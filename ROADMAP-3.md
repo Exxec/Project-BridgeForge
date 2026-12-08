@@ -100,13 +100,32 @@ its change.
     low for `0.98a`/`0.98a-RC8`, `0.98.5a-RC3` on RC9 not flagged, the major split).
   - *Still assumed:*
     - `shippable-work-file`: hygiene, and the game never loads those files. It stays.
-  - *Evidence does not settle it:*
-    - `undeclared-library-dependency`;
-    - `target-interface-method-missing`;
-    - `jar-interface-method-missing`;
-    - `jar-call-signature-changed`;
-    - `nexerelin-corvus-mode-import`;
-    - the hard-coded campaign lookup guards.
+  - *The code fixers, settled 2026-12-08* (RC8-65 to RC8-70: javap by three parallel read-only agents, then one scratch-mod
+    boot, BF993/BF993B-0985a-20261208, below):
+    - `jar-call-signature-changed`: **needed** (RC8-65; all three rules open on RC9 throw `NoSuchMethodError`). It stays.
+      RC9 itself changed no descriptor (RC7 -> RC9 api-diff); the rules matter for RC8-era mods revived now.
+    - `target-interface-method-missing` (loose scripts): **needed** where the game compiles the script, because Janino
+      refuses the class outright (RC8-67). Not needed for a script a jar class shadows, which is never compiled.
+    - `jar-interface-method-missing`: needed **only for a method something calls** (RC8-66: the class loads; the call
+      throws). Every contract method but `AutofireAIPlugin.getTargetMissile` is called by RC9. It stays at tier `code`.
+    - `nexerelin-corvus-mode-import`: needed **only for a script the game compiles** (RC8-67: Hiver's `modPlugin` yes,
+      UAF 0.8.4c1's unreferenced `UAFGen.java` no); the rewrite is equivalent from `onNewGame` on (RC8-69).
+    - `undeclared-library-dependency`: **not needed by the game** (RC8-68: plugins run in name order whatever is declared,
+      and all jars share one class loader). The declaration only makes the launcher tick the library and refuse a mod
+      whose library is missing; `probe-group install` relies on it. Its text ("does not enable it first") is wrong.
+    - The campaign lookup guards (`hard-coded-campaign-system-reference`/`-entity-reference`): the game returns null for a
+      missing id (RC8-70), so the guard is inert when the id exists and turns a Fatal into a skipped method when it does
+      not, which depends on the setup (a random sector, a total conversion), not on the build.
+    - **For the owner** (recommendations first; no code changes until the rulings):
+      1. `undeclared-library-dependency`: keep it standing for the launcher's tick-and-refuse and the harness (recommended:
+         cheap and it never changes what the game loads), or make it a decision? Either way its text is corrected.
+      2. Lookup guards: keep them unasked only for ids no file of the mod defines (`external-or-core-unresolved`), and
+         accept the ones the mod defines or creates in the same file as authored (recommended), or keep them as now?
+      3. Narrow two checks to what the game compiles (recommended): `nexerelin-corvus-mode-import` and
+         `target-interface-method-missing` only for scripts the game compiles (registered, under `plugins/`/`world/`, the
+         `modPlugin`, or named by one of those), and never for a jar-shadowed script.
+      4. Whether an `AbstractMethodError` in combat is Fatal or caught: a duel-runner combat run (98.23 j) would show it.
+         Not needed to keep `jar-interface-method-missing` as it is; wanted only if the owner wants it auto-applied.
   - 451 more archived variants changed by other rules (OP trims, merges with the reference build), mostly in four total
     conversions: to reassess after 99.2.
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
@@ -120,7 +139,17 @@ its change.
     DATAFMT2-0985a-20261207 (launcher start; it stopped at the launcher after the launcher had saved the mod list, because
     the harness's Play click does not work with the Fast Rendering launcher: to look at) and DATAFMT2B-0985a-20261207 (direct,
     SMOKE_PASS). Both ran after the idle gate; the rig was restored afterwards. Harness in Test1 `bridgeforge-state/exp-99-4-20261207/`.
-  - Still to run: the launcher's display itself (a screenshot of the picker), if wanted; then the unsettled code fixers.
+  - **Done 2026-12-08 (Test1):** the code fixers. Three read-only agents worked through javap of RC7, RC8 and RC9, plus
+    RC9's own Janino offline, for the six findings in parallel; then one boot of four scratch mods (`zz-bf-993*`, built by
+    `bridgeforge-state/exp-99-3-20261208/build.sh`: one class linked against RC8's API, two compiled against stub copies
+    of the old interfaces, a loose script, and three mods for plugin order). BF993-0985a-20261208 settled order,
+    interfaces and Janino (RC8-66 to RC8-68). Its three reflective calls were refused by the game's sandbox
+    (`SecurityException: File access and reflection are not allowed to scripts`, diagnosed from the log), so
+    BF993B-0985a-20261208 called them directly: `NoSuchMethodError` for all three (RC8-65). Both SMOKE_PASS after the idle
+    gate; the rig was restored, keeping another experiment's disabled `zz-bf-sa-shunt-check`. Run with the new
+    `bridgeforge-rule-experiment` skill, whose `restore` was fixed on the way to remove only the folders it installed.
+  - Still to run, if the owner wants them: the launcher's display (a picker screenshot) and a combat run for an
+    `AbstractMethodError` in `onHit` (99.3 question 4).
 
 **98. The 0.98.5a-RC9 hotfix (owner 2026-11-25).** The owner installed RC9 over RC7 on White_Legion and asked for it on
 Test1, then for a check of what the roadmap and the workflow need. Owner rulings the same day: "Yes, bump to RC9", "Port all
