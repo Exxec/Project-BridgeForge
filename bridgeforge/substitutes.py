@@ -283,7 +283,7 @@ def target_series(vanilla_core: Path | None = None, state: Path | None = None) -
     target's, else TARGET_SERIES.
 
     A fixed "0.98a" never counted a 0.98.5a provider as current after the move to 0.98.5a-RC7 (96.3, 96.5 A8), and the
-    0.98.5a launcher unchecks a 0.98a mod, so a 0.98a provider is not current there either."""
+    0.98.5a launcher warns about a 0.98a mod (RC8-64: a warning, not an untick), so a 0.98a provider is not current there."""
     build = None
     if vanilla_core is not None:
         from bridgeforge.rig.rig_doctor import core_build

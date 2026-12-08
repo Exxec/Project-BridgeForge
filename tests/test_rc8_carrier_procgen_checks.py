@@ -302,6 +302,47 @@ class ModInfoAndShadowingTests(unittest.TestCase):
             self.assertEqual(len(findings), 1)
             self.assertEqual(findings[0].classification, "REVIEW")
 
+    def test_different_major_game_version_is_high_and_cites_rc8_64(self) -> None:
+        # RC8-64 (live, 2026-12-07): RC9's launcher will not tick a 0.97a mod and drops it from the enabled list.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _write(root / "mod_info.json", '{"id":"fixture","gameVersion":"0.97a-RC11"}')
+            findings = _findings(scan_mod(root, target=TargetProfile("0.98.5a-RC9")), "mod-info-game-version-inexact")
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0].severity, "high")
+            self.assertIn("RC8-64", findings[0].explanation)
+            self.assertIn("major:differs", findings[0].evidence)
+
+    def test_same_major_game_version_is_a_low_severity_label(self) -> None:
+        # RC8-64: 0.98a and 0.98a-RC8 on 0.98.5a-RC9 only draw a launcher warning; the mod stays enabled.
+        for declared in ("0.98a-RC8", "0.98a"):
+            with self.subTest(declared=declared), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                _write(root / "mod_info.json", '{"id":"fixture","gameVersion":"%s"}' % declared)
+                findings = _findings(scan_mod(root, target=TargetProfile("0.98.5a-RC9")), "mod-info-game-version-inexact")
+                self.assertEqual(len(findings), 1)
+                self.assertEqual(findings[0].severity, "low")
+                self.assertEqual(findings[0].classification, "REVIEW")
+                self.assertNotIn("unchecks", findings[0].explanation)
+                self.assertIn("RC8-64", findings[0].explanation)
+                self.assertIn("major:same", findings[0].evidence)
+
+    def test_older_rc_of_the_target_base_is_not_flagged_on_rc9(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _write(root / "mod_info.json", '{"id":"fixture","gameVersion":"0.98.5a-RC3"}')
+            self.assertEqual(_findings(scan_mod(root, target=TargetProfile("0.98.5a-RC9")), "mod-info-game-version-inexact"), [])
+
+    def test_game_major_splits_like_the_launcher(self) -> None:
+        from bridgeforge.scan.scan_libraries import _game_major
+
+        self.assertEqual(_game_major("0.98.5a-RC9"), "0.98")
+        self.assertEqual(_game_major("0.98a-RC8"), "0.98")
+        self.assertEqual(_game_major("0.98a"), "0.98")
+        self.assertEqual(_game_major("0.97a-RC11"), "0.97")
+        self.assertEqual(_game_major("0.9.1a"), "0.9")
+        self.assertEqual(_game_major("0.65.2a"), "0.65")
+
     def test_exact_game_version_is_not_flagged(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
