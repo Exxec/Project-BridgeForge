@@ -1,0 +1,1 @@
+- RC8-63 and RC8-64 (ROADMAP-3 99.4): live evidence that `data-file-not-utf8` is needed for CSV files too, and that the launcher drops a mod only on a major gameVersion mismatch.
