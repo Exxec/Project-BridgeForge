@@ -1,0 +1,1 @@
+- Fix: `who-locks` and `rig-doctor`'s `path_locks` check run the process cwd/open-file scan in a child interpreter, so a native crash in psutil's `open_files()` (seen on Test1 on an `msedgewebview2.exe` process) becomes a stated limitation instead of killing `rig-doctor` and `bf-test`'s launch gate with it.
