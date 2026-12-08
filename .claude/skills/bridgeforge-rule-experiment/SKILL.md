@@ -70,7 +70,8 @@ python .claude/skills/bridgeforge-rule-experiment/scripts/scratch_mods.py restor
 - **A failed run is diagnosed, never re-run blind** (the `bridgeforge-live-triage` skill). `read_results.py` exits 1 with
   the reason when the plugin never ran or stopped part way.
 - **Always restore,** even after a failure, and check with `scratch_mods.py status`: no backup pending, no `zz-bf-*`.
-  `install` refuses to run over an unrestored experiment.
+  `install` refuses to run over an unrestored experiment or to overwrite a folder already in the rig, and `restore`
+  removes only the folders `install` recorded: Test1's rig keeps older experiments' scratch mods, disabled.
 - Experiments are never recorded or archived (`probe-group record` is for revived mods).
 
 ## 5. Record it
