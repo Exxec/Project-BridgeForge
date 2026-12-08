@@ -1,0 +1,1 @@
+- Fix: `mod-info-game-version-inexact` now tells a different major game version (the launcher refuses the mod; `high`) from another version of the same major (`0.98a` on 0.98.5a: the launcher only warns; `low`, a label), as proven live in RC8-64. The fix and its tier are unchanged.

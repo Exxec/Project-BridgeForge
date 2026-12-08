@@ -78,25 +78,54 @@ its change.
   - *The data-format fixers, now tested* (DATAFMT-BOOT-0985a-20261127; RC8-60 to RC8-62). Owner 2026-11-27: "I will
     follow your recommendations on what to do as I can't imagine these would effect any mods significantly."
     - `csv-fullwidth-number`: needed, because full-width digits read as 0 (RC8-61). The standing fix stays.
-    - `data-file-not-utf8`: needed for JSON files, where the byte becomes U+FFFD (RC8-60). In a CSV only one byte was tested,
-      and it read as an ASCII apostrophe. The fix makes the file valid UTF-8, which the game reads correctly, and a CSV that
-      mixes UTF-8 text with such a byte is untested. So the standing fix stays as it is, for both kinds of file.
+    - `data-file-not-utf8`: needed for JSON files, where the byte becomes U+FFFD (RC8-60), and, since 2026-12-07, proven
+      needed for CSV files too (RC8-63). The game decodes every file as UTF-8. In descriptions and rules every CP-1252 byte
+      except 0x91/0x92 then shows as an apostrophe (`caf` plus CP-1252 0xE9 read `caf'`, an em dash read `'`). In a CSV a mod reads
+      through the API it stays U+FFFD. A mixed file keeps its valid UTF-8 text, and so does the fixer. The standing fix stays.
     - `csv-row-extra-columns` and `csv-missing-design-type-column`: change nothing the game reads (RC8-62). Their standing
       approvals are withdrawn on Test1, and the findings are accepted as authored (the revive skill). Already-archived
       changes stay: they alter nothing the game reads.
     - The space-before-quote case misleads only BridgeForge's own CSV reader (Python's csv), not the game. Queued: read
       such rows the way the game does, and stop flagging them.
+  - `mod-info-game-version-inexact`, settled 2026-12-07 (RC8-64): the launcher drops a mod whose major version differs
+    (`0.97a-RC11` on RC9: not tickable, removed from the saved enabled list at start), so the fix is needed there. For
+    `0.98a` or `0.98a-RC*` on 0.98.5a the launcher only warns and keeps the mod enabled: there the fix is a label. A direct
+    start loads every one. The check's explanation ("the launcher unchecks a mod whose base version differs") is wrong for
+    the second case. **Done 2026-12-07** (owner: follow the advisor; option A, kept small): one id, tier still `auto`, so `revive`
+    and the retarget still write the target version, a same-major one now as a version stamp (like `+bf.N`), not a fix 99
+    proves needed. The check moved to `scan/scan_game_version.py` (scan_libraries was at the 800-line ceiling; re-exported
+    there), where `_game_major` splits as the launcher does; a different major is
+    `high` and names the launcher's refusal, a same-major one is `low` and called a label (both REVIEW, evidence
+    `major:differs`/`major:same`). Tests: `test_rc8_carrier_procgen_checks` `ModInfoAndShadowingTests` (major high, same-major
+    low for `0.98a`/`0.98a-RC8`, `0.98.5a-RC3` on RC9 not flagged, the major split).
   - *Still assumed:*
-    - `mod-info-game-version-inexact`: it labels the build validated. Mods declaring older builds (the probe, LazyLib)
-      load on RC9 by direct start; the launcher's display is untested. The standing fix stays as the retarget label.
     - `shippable-work-file`: hygiene, and the game never loads those files. It stays.
-  - *Evidence does not settle it:*
-    - `undeclared-library-dependency`;
-    - `target-interface-method-missing`;
-    - `jar-interface-method-missing`;
-    - `jar-call-signature-changed`;
-    - `nexerelin-corvus-mode-import`;
-    - the hard-coded campaign lookup guards.
+  - *The code fixers, settled 2026-12-08* (RC8-65 to RC8-70: javap by three parallel read-only agents, then one scratch-mod
+    boot, BF993/BF993B-0985a-20261208, below):
+    - `jar-call-signature-changed`: **needed** (RC8-65; all three rules open on RC9 throw `NoSuchMethodError`). It stays.
+      RC9 itself changed no descriptor (RC7 -> RC9 api-diff); the rules matter for RC8-era mods revived now.
+    - `target-interface-method-missing` (loose scripts): **needed** where the game compiles the script, because Janino
+      refuses the class outright (RC8-67). Not needed for a script a jar class shadows, which is never compiled.
+    - `jar-interface-method-missing`: needed **only for a method something calls** (RC8-66: the class loads; the call
+      throws). Every contract method but `AutofireAIPlugin.getTargetMissile` is called by RC9. It stays at tier `code`.
+    - `nexerelin-corvus-mode-import`: needed **only for a script the game compiles** (RC8-67: Hiver's `modPlugin` yes,
+      UAF 0.8.4c1's unreferenced `UAFGen.java` no); the rewrite is equivalent from `onNewGame` on (RC8-69).
+    - `undeclared-library-dependency`: **not needed by the game** (RC8-68: plugins run in name order whatever is declared,
+      and all jars share one class loader). The declaration only makes the launcher tick the library and refuse a mod
+      whose library is missing; `probe-group install` relies on it. Its text ("does not enable it first") is wrong.
+    - The campaign lookup guards (`hard-coded-campaign-system-reference`/`-entity-reference`): the game returns null for a
+      missing id (RC8-70), so the guard is inert when the id exists and turns a Fatal into a skipped method when it does
+      not, which depends on the setup (a random sector, a total conversion), not on the build.
+    - **For the owner** (recommendations first; no code changes until the rulings):
+      1. `undeclared-library-dependency`: keep it standing for the launcher's tick-and-refuse and the harness (recommended:
+         cheap and it never changes what the game loads), or make it a decision? Either way its text is corrected.
+      2. Lookup guards: keep them unasked only for ids no file of the mod defines (`external-or-core-unresolved`), and
+         accept the ones the mod defines or creates in the same file as authored (recommended), or keep them as now?
+      3. Narrow two checks to what the game compiles (recommended): `nexerelin-corvus-mode-import` and
+         `target-interface-method-missing` only for scripts the game compiles (registered, under `plugins/`/`world/`, the
+         `modPlugin`, or named by one of those), and never for a jar-shadowed script.
+      4. Whether an `AbstractMethodError` in combat is Fatal or caught: a duel-runner combat run (98.23 j) would show it.
+         Not needed to keep `jar-interface-method-missing` as it is; wanted only if the owner wants it auto-applied.
   - 451 more archived variants changed by other rules (OP trims, merges with the reference build), mostly in four total
     conversions: to reassess after 99.2.
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
@@ -105,10 +134,22 @@ its change.
     Not tested: the refit screen's handling when a player edits such a ship;
   - **Done 2026-11-27:** start-up tests of the data-format cases, run as one scratch mod read back through the API
     (RC8-60 to RC8-62).
-  - Still to run:
-    - a CSV that mixes UTF-8 text with a CP-1252 byte;
-    - the launcher's display of a mismatched gameVersion;
-  - then the unsettled code fixers.
+  - **Done 2026-12-07 (Test1, live testing opened by the owner that morning):** a CSV mixing UTF-8 with CP-1252 bytes,
+    read through every loader (RC8-63), and the launcher's handling of four mismatched gameVersions (RC8-64). Runs
+    DATAFMT2-0985a-20261207 (launcher start; it stopped at the launcher after the launcher had saved the mod list, because
+    the harness's Play click does not work with the Fast Rendering launcher: to look at) and DATAFMT2B-0985a-20261207 (direct,
+    SMOKE_PASS). Both ran after the idle gate; the rig was restored afterwards. Harness in Test1 `bridgeforge-state/exp-99-4-20261207/`.
+  - **Done 2026-12-08 (Test1):** the code fixers. Three read-only agents worked through javap of RC7, RC8 and RC9, plus
+    RC9's own Janino offline, for the six findings in parallel; then one boot of four scratch mods (`zz-bf-993*`, built by
+    `bridgeforge-state/exp-99-3-20261208/build.sh`: one class linked against RC8's API, two compiled against stub copies
+    of the old interfaces, a loose script, and three mods for plugin order). BF993-0985a-20261208 settled order,
+    interfaces and Janino (RC8-66 to RC8-68). Its three reflective calls were refused by the game's sandbox
+    (`SecurityException: File access and reflection are not allowed to scripts`, diagnosed from the log), so
+    BF993B-0985a-20261208 called them directly: `NoSuchMethodError` for all three (RC8-65). Both SMOKE_PASS after the idle
+    gate; the rig was restored, keeping another experiment's disabled `zz-bf-sa-shunt-check`. Run with the new
+    `bridgeforge-rule-experiment` skill, whose `restore` was fixed on the way to remove only the folders it installed.
+  - Still to run, if the owner wants them: the launcher's display (a picker screenshot) and a combat run for an
+    `AbstractMethodError` in `onHit` (99.3 question 4).
 
 **98. The 0.98.5a-RC9 hotfix (owner 2026-11-25).** The owner installed RC9 over RC7 on White_Legion and asked for it on
 Test1, then for a check of what the roadmap and the workflow need. Owner rulings the same day: "Yes, bump to RC9", "Port all
