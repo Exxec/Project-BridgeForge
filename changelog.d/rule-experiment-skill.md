@@ -1,0 +1,1 @@
+- Add the `bridgeforge-rule-experiment` skill: settle whether a fixer is needed (ROADMAP-3 item 99) by javap first, then one gated rig-only scratch-mod boot, with scripts that install and restore scratch mods behind a backup, run the idle gate and one direct smoke boot, and read the prefixed result lines.
