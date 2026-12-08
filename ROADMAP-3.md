@@ -91,8 +91,13 @@ its change.
     (`0.97a-RC11` on RC9: not tickable, removed from the saved enabled list at start), so the fix is needed there. For
     `0.98a` or `0.98a-RC*` on 0.98.5a the launcher only warns and keeps the mod enabled: there the fix is a label. A direct
     start loads every one. The check's explanation ("the launcher unchecks a mod whose base version differs") is wrong for
-    the second case. **For the owner:** keep the fix standing for a major mismatch only, and make a same-major one a label
-    the retarget applies (still written, no longer called a launcher failure)? Or keep it standing as it is?
+    the second case. **Done 2026-12-07** (owner: follow the advisor; option A, kept small): one id, tier still `auto`, so `revive`
+    and the retarget still write the target version, a same-major one now as a version stamp (like `+bf.N`), not a fix 99
+    proves needed. The check moved to `scan/scan_game_version.py` (scan_libraries was at the 800-line ceiling; re-exported
+    there), where `_game_major` splits as the launcher does; a different major is
+    `high` and names the launcher's refusal, a same-major one is `low` and called a label (both REVIEW, evidence
+    `major:differs`/`major:same`). Tests: `test_rc8_carrier_procgen_checks` `ModInfoAndShadowingTests` (major high, same-major
+    low for `0.98a`/`0.98a-RC8`, `0.98.5a-RC3` on RC9 not flagged, the major split).
   - *Still assumed:*
     - `shippable-work-file`: hygiene, and the game never loads those files. It stays.
   - *Evidence does not settle it:*

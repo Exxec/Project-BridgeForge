@@ -6,7 +6,8 @@ import re
 from ..models import ScanResult
 from pathlib import Path
 from .scan_classfile import _iter_jar_class_files, _parse_class_file
-from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, GAME_VERSION_RC_PATTERN, LIBRARY_DEPENDENCY_IDS, LIBRARY_PACKAGES, LIBRARY_PATTERNS, _java_for_major, _relative
+from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, LIBRARY_DEPENDENCY_IDS, LIBRARY_PACKAGES, LIBRARY_PATTERNS, _java_for_major, _relative
+from .scan_game_version import _base_game_version, _game_major, _scan_mod_info_game_version, _version_series  # noqa: F401
 from .scan_content import _source_class_index
 from .scan_jarchecks import _console_command_classes
 from .scan_javatext import _blank_java_comments
@@ -223,44 +224,6 @@ def _infer_environment(result: ScanResult) -> None:
             result.add(id="target-bytecode-exceeds-profile", category="java", severity="high", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"Detected {_java_for_major(max(majors))} bytecode exceeds target Java {result.target.java}.")
     if result.estimated_starsector == "UNKNOWN":
         result.add(id="version-inference-blocked", category="environment", severity="medium", classification="UNKNOWN", confidence="DETERMINISTIC", explanation="No trustworthy declared Starsector version was available. Do not make confident compatibility or migration claims until metadata or independent target evidence is supplied.")
-
-
-def _base_game_version(version: str) -> str:
-    """'0.98a-RC8' -> '0.98a'. The launcher accepts any RC of the same base version."""
-    return re.sub(r"-RC\d+$", "", version.strip(), flags=re.I).lower()
-
-
-def _version_series(version: str) -> str:
-    """'0.98a-RC8' -> '0.98', '0.9.1a' -> '0.9.1', '0.98.x' -> '0.98'."""
-    base = _base_game_version(version)
-    return re.sub(r"(?:\.x|[a-z]+)$", "", base)
-
-
-def _scan_mod_info_game_version(result: ScanResult) -> None:
-    target_version = result.target.starsector
-    declared = result.declared_starsector
-    if not target_version or not declared or declared == target_version:
-        return
-    # A generic target ('0.98.x', the default) used to skip this check entirely, so the 2026-09-14 batch
-    # of 0.53a-0.9.1a mods never heard that the launcher would untick every one of them.
-    if not GAME_VERSION_RC_PATTERN.match(target_version):
-        if not re.fullmatch(r"\d+(?:\.\d+)*\.x", target_version.strip()) or _version_series(declared) == _version_series(target_version):
-            return
-        target_version = f"{_version_series(target_version)}a"
-    # The launcher matches on the BASE version: mods declaring 0.98a-RC5 / 0.98a-RC7 loaded and ran
-    # all week in an RC8 rig (LazyLib, LunaLib, Console Commands, MagicLib), so an older RC is fine.
-    if _base_game_version(declared) == _base_game_version(target_version):
-        return
-    result.add(
-        id="mod-info-game-version-inexact",
-        category="metadata",
-        severity="high",
-        classification="REVIEW",
-        confidence="DETERMINISTIC",
-        explanation=f"mod_info.json gameVersion ('{declared}') targets a different base game version than the configured target ({target_version}). The Starsector launcher unchecks a mod whose base version differs. An older release candidate of the same version (e.g. 0.98a-RC5 on RC8) is accepted, so only the base version matters.",
-        file="mod_info.json",
-        evidence=[f"declared:{declared}", f"target:{target_version}"],
-    )
 
 
 TOOLBOX_ID = "aotd_theory_of_toolbox"
