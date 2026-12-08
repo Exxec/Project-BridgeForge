@@ -39,6 +39,12 @@ Put every case into one boot. Folders are named `zz-bf-*`, ids `bf_*`, `"descrip
 - **A plugin that logs, not one that asserts:** a `BaseModPlugin` whose `onApplicationLoad` tries each case in its own
   try/catch and logs `PREFIX <case> <result>` with `Global.getLogger`, then `PREFIX DONE`. Log code points as `<U+XXXX>`
   when text is involved, so the log's own encoding cannot blur the result.
+- **No reflection, even in a jar:** the game's sandbox throws `SecurityException: File access and reflection are not
+  allowed to scripts` for `java.lang.reflect.Method` (BF993-0985a-20261208). `Class.forName` and `newInstance` work; call
+  methods directly, through an interface, or as a method reference.
+- **Calls linked against an older API:** compile that one class against the older core's `starfarer.api.jar`, and the
+  rest against the target's. For a class implementing an interface as an old mod did, compile against a stub copy of the
+  old interface kept out of the jar (`99.3` BF993 build in `bridgeforge-state/exp-99-3-20261208/`).
 - **Compile with the core's javac** (Java 17), never another JDK, and with `-proc:none`:
   ```
   <core>\..\jre\bin\javac --release 17 -proc:none -cp "<core>\starfarer.api.jar;<core>\log4j-1.2.9.jar;<core>\json.jar" -d classes src\...
