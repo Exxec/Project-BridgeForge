@@ -50,7 +50,7 @@ class LockTests(unittest.TestCase):
 
     def test_merges_sources_and_reports_limitations(self):
         with resolved_temp_dir() as root:
-            with patch("bridgeforge.locks._process_paths", return_value=([
+            with patch("bridgeforge.locks._isolated_process_paths", return_value=([
                 {"pid": 42, "name": "tail", "sources": ["cwd"], "watcher_candidate": True}], [])), patch(
                 "bridgeforge.locks._restart_manager", return_value=[
                     {"pid": 42, "name": "tail", "sources": ["restart_manager"]}]):
@@ -62,7 +62,7 @@ class LockTests(unittest.TestCase):
 
     def test_unavailable_checks_are_not_claimed_clear(self):
         with resolved_temp_dir() as root:
-            with patch("bridgeforge.locks._process_paths", return_value=([], ["denied"])), patch(
+            with patch("bridgeforge.locks._isolated_process_paths", return_value=([], ["denied"])), patch(
                 "bridgeforge.locks._restart_manager", side_effect=OSError("unsupported")):
                 result = who_locks(root)
             self.assertEqual(result["status"], "NO_PROCESS_FOUND")
@@ -195,3 +195,55 @@ class ProcessPathBranchTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             with self.assertRaises(ValueError):
                 who_locks(root / "absent")
+
+
+class IsolatedScanTests(unittest.TestCase):
+    """The open-file scan runs in a child: psutil 7.2.2's open_files() crashed the whole interpreter on Test1 on an
+    msedgewebview2.exe process (2026-12-07), which took rig-doctor, and bf-test's launch gate, down with it."""
+
+    def _run_with(self, **completed):
+        from bridgeforge import locks
+
+        def fake_run(command, **kwargs):
+            self.assertEqual(command[1:3], ["-m", "bridgeforge.locks"])
+            return subprocess.CompletedProcess(command, completed.get("returncode", 0), completed.get("stdout", ""), "")
+
+        with resolved_temp_dir() as root, patch.object(locks.subprocess, "run", side_effect=fake_run), \
+                patch("bridgeforge.locks._restart_manager", return_value=[]):
+            return who_locks(root)
+
+    def test_a_crashed_child_is_a_limitation_and_who_locks_still_returns(self):
+        result = self._run_with(returncode=3221225477)  # 0xC0000005, an access violation as Windows reports it
+        self.assertEqual(result["status"], "NO_PROCESS_FOUND")
+        self.assertTrue(any("crashed" in item and "incomplete" in item for item in result["limitations"]), result)
+
+    def test_unreadable_child_output_is_a_limitation(self):
+        result = self._run_with(stdout="not json")
+        self.assertTrue(any("incomplete" in item for item in result["limitations"]), result)
+
+    def test_a_child_timeout_is_a_limitation(self):
+        from bridgeforge import locks
+
+        with resolved_temp_dir() as root, patch.object(
+                locks.subprocess, "run", side_effect=subprocess.TimeoutExpired("scan", 1)), \
+                patch("bridgeforge.locks._restart_manager", return_value=[]):
+            result = who_locks(root)
+        self.assertTrue(any("timed out" in item for item in result["limitations"]), result)
+
+    def test_the_child_result_is_used(self):
+        import json
+
+        found = [{"pid": 7, "name": "tail", "command": [], "sources": ["cwd"], "watcher_candidate": True}]
+        result = self._run_with(stdout=json.dumps([found, ["1 process queries denied"]]))
+        self.assertEqual(result["status"], "FOUND")
+        self.assertEqual(result["processes"][0]["pid"], 7)
+        self.assertIn("1 process queries denied", result["limitations"])
+
+    @unittest.skipIf(psutil is None, "psutil not installed")
+    def test_the_real_child_runs(self):
+        from bridgeforge.locks import _isolated_process_paths
+
+        with resolved_temp_dir() as root:
+            found, limitations = _isolated_process_paths(root)
+        self.assertIsInstance(found, list)
+        self.assertIsInstance(limitations, list)

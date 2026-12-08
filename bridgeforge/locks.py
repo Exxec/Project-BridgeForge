@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -103,6 +106,31 @@ def _process_paths(target: Path) -> tuple[list[dict[str, object]], list[str]]:
     return found, limitations
 
 
+SCAN_TIMEOUT_SECONDS = 120
+
+
+def _isolated_process_paths(target: Path) -> tuple[list[dict[str, object]], list[str]]:
+    """`_process_paths` in one child interpreter. psutil 7.2.2's open_files() crashed the interpreter natively on Test1
+    (an msedgewebview2.exe process, 2026-12-07; Python 3.14 and 3.15), taking rig-doctor and bf-test's launch gate with
+    it. A crash, a timeout or unreadable output is a limitation here, never a clean result."""
+
+    incomplete = "process cwd/open-file scan {}; results incomplete"
+    package_parent = str(Path(__file__).resolve().parent.parent)  # where this bridgeforge is imported from
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [package_parent, os.environ.get("PYTHONPATH")])))
+    try:
+        completed = subprocess.run([sys.executable, "-m", "bridgeforge.locks", str(target)], capture_output=True,
+                                   text=True, timeout=SCAN_TIMEOUT_SECONDS, env=env, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return [], [incomplete.format(f"timed out after {SCAN_TIMEOUT_SECONDS}s")]
+    if completed.returncode != 0:
+        return [], [incomplete.format(f"crashed (exit {completed.returncode})")]
+    try:
+        found, limitations = json.loads(completed.stdout)
+    except (ValueError, TypeError):
+        return [], [incomplete.format("gave unreadable output")]
+    return list(found), list(limitations)
+
+
 def who_locks(path: Path) -> dict[str, object]:
     target = Path(path).expanduser().resolve()
     if not target.exists():
@@ -110,7 +138,7 @@ def who_locks(path: Path) -> dict[str, object]:
     files = [target] if target.is_file() else [p for p in (
         target / "starsector.log", target / "starsector-core/starsector.log",
         target / "mods/enabled_mods.json") if p.is_file()]
-    processes, limitations = _process_paths(target)
+    processes, limitations = _isolated_process_paths(target)
     try:
         processes.extend(_restart_manager(files))
     except OSError as exc:
@@ -128,3 +156,7 @@ def who_locks(path: Path) -> dict[str, object]:
             "status": "FOUND" if by_pid else "NO_PROCESS_FOUND",
             "processes": [by_pid[pid] for pid in sorted(by_pid)], "limitations": limitations,
             "note": "Candidates only: cwd and open files do not necessarily prevent deletion. No process was stopped."}
+
+
+if __name__ == "__main__":  # the child `_isolated_process_paths` runs: prints [found, limitations] as JSON
+    print(json.dumps(list(_process_paths(Path(sys.argv[1])))))
