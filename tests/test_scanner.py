@@ -405,6 +405,31 @@ class ScannerTests(unittest.TestCase):
             self.assertIn("ownership: defined-locally", other[0].evidence)
             self.assertNotIn("created-in-same-file", other[0].evidence)
 
+    def test_a_lookup_of_the_mods_own_id_is_accepted_and_an_external_one_stays_for_the_guard(self) -> None:
+        # Owner ruling 2026-12-08 (ROADMAP-3 99.3, RC8-70): the guard runs unasked only for an id the mod does not define.
+        from bridgeforge.fixers import compute_fix
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "mod_info.json").write_text('{"id":"fixture"}', encoding="utf-8")
+            (root / "data" / "scripts" / "world").mkdir(parents=True)
+            (root / "data" / "scripts" / "world" / "Gen.java").write_text(
+                'package data.scripts.world;\nclass Gen { void generate() { system.addPlanet("gen_p1", star, "P", "arid", 0, 100, 2000, 90); } }\n',
+                encoding="utf-8")
+            (root / "data" / "scripts" / "world" / "Use.java").write_text(
+                'package data.scripts.world;\nclass Use {\n    void own() {\n        SectorEntityToken p = Global.getSector().getEntityById("gen_p1");\n        p.getMarket();\n    }\n'
+                '    void core() {\n        SectorEntityToken j = Global.getSector().getEntityById("jangala");\n        j.getMarket();\n    }\n}\n',
+                encoding="utf-8")
+            lookups = {item.evidence[0]: item for item in scan_mod(root).findings if item.id == "hard-coded-campaign-entity-reference"}
+            self.assertEqual(lookups["gen_p1"].classification, "SAFE")
+            self.assertIn("accepted:mod-defined-id", lookups["gen_p1"].evidence)
+            self.assertEqual(lookups["jangala"].classification, "REVIEW")
+            self.assertNotIn("accepted:mod-defined-id", lookups["jangala"].evidence)
+            plan = compute_fix(root, "hard-coded-campaign-entity-reference")
+            after = "".join(change.after.decode("utf-8") for change in plan.changes)
+            self.assertIn("if (j == null)", after)
+            self.assertNotIn("if (p == null)", after)
+
 
     def test_scanner_reports_runtime_placeholders_in_source_and_compiled_classes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
