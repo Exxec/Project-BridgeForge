@@ -126,6 +126,20 @@ its change.
          `modPlugin`, or named by one of those), and never for a jar-shadowed script.
       4. Whether an `AbstractMethodError` in combat is Fatal or caught: a duel-runner combat run (98.23 j) would show it.
          Not needed to keep `jar-interface-method-missing` as it is; wanted only if the owner wants it auto-applied.
+    - **Owner rulings 2026-12-08:** "1, 2. yes keep. 3 and 4 sound good." So: (1) `undeclared-library-dependency` stays
+      standing, text corrected; (2) the lookup guards stay unasked only for `external-or-core-unresolved` ids; (3) both
+      checks narrowed; (4) the combat run, below.
+    - **Done 2026-12-08 (rulings 1 to 3):** `scan/scan_compile_set.py` answers which loose script the game compiles
+      (RC8-67): jar-shadowed (the mod's own jars, and a declared dependency's when the scan has provider roots), the start-up
+      folders, referenced (named by another Java source, a data file or `mod_info.json`, or a jar class), or unreferenced.
+      It errs toward compiled: a script anything names counts. `target-interface-method-missing` (loose scripts) and
+      `nexerelin-corvus-mode-import` now skip a jar-shadowed script, and for an unreferenced one report a `low` SAFE note
+      (evidence `compile:unreferenced`) that their fixers leave alone; a source outside `data/` is judged as before. A lookup of
+      an id the mod defines (`defined-locally`, `likely-mod-local-prefix`) is SAFE with evidence `accepted:mod-defined-id`
+      and the guard fixer skips it. Both `undeclared-library-dependency` texts now say what the declaration does (RC8-68).
+      Tests: `test_fixers` `LooseScriptCompileSetTests` (unreferenced note, start-up folder, named by a source, by a jar class,
+      jar-shadowed), the reworked `RefuseShadowedEditTests`/`RefuseCrossModShadowedEditTests` and
+      `NexerelinCorvusModeImportTests` (UAF's shape); `test_scanner` (own id accepted, `jangala` guarded).
   - 451 more archived variants changed by other rules (OP trims, merges with the reference build), mostly in four total
     conversions: to reassess after 99.2.
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
