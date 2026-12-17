@@ -16,8 +16,14 @@ the library mods (a desktop app, run by the owner).
     - Station Augments 2.4.3+bf.1, both the archive and the workspace: 7 combat-AI members;
     - CTB Stellar Convenience Store 0.5.7c: `ui.ooO0.<init>`.
   - REVIEW: All-the-Domain-Drones, two orphaned rule overrides (`ome_askHire`, `ome_wontHire`).
-  - `retarget --apply` over the 226 CLEAN workspaces (gameVersion, `+bf.N`, mod changelog line, carried baseline) is running;
-    the result is recorded when it ends.
+  - `retarget --apply` over the 226 CLEAN workspaces (gameVersion, `+bf.N`, mod changelog line, carried baseline): 215
+    retargeted. 11 failed, each for one reason: their `mod_info.json` writes the version as an object (`{"major", "minor",
+    "patch"}`), which `bump-version` refused ("set it by hand"); nothing was written for them, and `retarget` plans them
+    again (100.6).
+- 100.6 **bump-version and the object version form.** RC10's `ModManager$VersionInfo(JSONObject, String)` reads the object
+  with `getString("major")`, `optString("minor", "")` and `optString("patch", "")` and joins them with dots (javap
+  2026-12-17), so a string `"patch": "1+bf.1"` reads as `2.1.1+bf.1`, as a plain string version does. `bump-version` puts
+  the suffix there. Being built (stacked on #285); then `retarget --apply` for the 11.
   - `retarget`'s progress lines read "(from checkpoint)" on every item, though it keeps no checkpoint: it passed no time to
     `progress.report`. It now passes each item's time (`test_retarget_apply_progress_gives_each_items_time_not_from_checkpoint`).
 - 100.2 **The rename relink fixer** (owner: "yes for now"). Maps a mod's calls into obfuscated internals the new build renamed,
