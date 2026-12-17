@@ -8,7 +8,9 @@ earlier acceptance covers it for the same mod version:
   a `reports/live_accepted.jsonl` entry that `accept_run` wrote when it accepted that line for the member's current version;
 - caught exceptions, when such an entry of the current version accepted at least as many distinct ones.
 
-Anything not covered stops the group: nothing is recorded, and the report names what is uncovered.
+A finding not covered leaves out the member it belongs to (`split_uncovered`, ROADMAP-3 98.23 m): the other members are
+recorded, never accepting that member's lines, and the result names it. A finding no single member owns stops the group:
+nothing is recorded, and the report names what is uncovered.
 """
 from __future__ import annotations
 
@@ -125,7 +127,8 @@ def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None
     from .log_triage import triage_log
 
     keys = probe_fail_keys(log)
-    caught = int(triage_log(log, mods_dir=mods_dir)["caught_exceptions"].get("distinct") or 0)
+    caught_info = triage_log(log, mods_dir=mods_dir)["caught_exceptions"]
+    caught = int(caught_info.get("distinct") or 0)
     entries = [entry for workspace in workspaces for entry in _earlier_entries(workspace, context)]
     entries += _parity_entries(log, workspaces)
     covered = {key for entry in entries for key in entry["keys"]}
@@ -133,9 +136,69 @@ def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None
     caught_cover = max((entry["caught"] for entry in entries), default=0)
     uncovered_caught = caught > caught_cover
     used = [entry for entry in entries if (entry["keys"] & set(keys)) or (caught and entry["caught"] and not uncovered_caught)]
-    reason = None
-    if keys or caught:
-        reason = "carried from earlier acceptance of the same mod version: " + "; ".join(
-            sorted({f"{entry['reason']} ({entry['source']})" for entry in used})) if used else None
     return {"keys": keys, "caught": caught, "uncovered_keys": uncovered_keys, "uncovered_caught": uncovered_caught,
-            "reason": reason, "covered_by": sorted({entry["source"] for entry in used})}
+            "reason": _carried_reason(used) if keys or caught else None, "covered_by": sorted({entry["source"] for entry in used}),
+            "caught_groups": list(caught_info.get("groups") or []), "entries": entries}
+
+
+def _carried_reason(used: list[dict]) -> str | None:
+    if not used:
+        return None
+    return "carried from earlier acceptance of the same mod version: " + "; ".join(
+        sorted({f"{entry['reason']} ({entry['source']})" for entry in used}))
+
+
+def _key_owner(key: str, member_failures: dict[str, list[str]]) -> str | None:
+    """The member a probe FAIL key (`check|subject`) belongs to: the per-mod content-parity key names it, any other key is the
+    member whose group-report failures carry that line (probe_record.group_report's attribution). None when no member has it."""
+    check, _, subject = key.partition("|")
+    if check == "content-parity" and subject.startswith("mod="):
+        mod_id = subject[len("mod="):]
+        return mod_id if mod_id in member_failures else None
+    owners = [mod_id for mod_id, lines in member_failures.items() if any(line.startswith(key + "|") for line in lines)]
+    return owners[0] if len(owners) == 1 else None
+
+
+def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: dict[str, Path], context: dict | None = None) -> dict:
+    """ROADMAP-3 98.23 (m): split what `assess_group` found uncovered between the members it belongs to, so the covered members
+    can still be recorded.
+
+    A probe FAIL key goes to the member the group report attributed it to; a distinct caught exception to the mod its nearest
+    stack frame belongs to (`suspect`), and a member is left out for its caught exceptions only when they are more than its own
+    earlier acceptances of the same version cover. What cannot be given to one member stays the group's (`unattributed_*`), and
+    then nothing is recorded, as before. Returns {"left_out": {mod id: {"uncovered_probe_fail", "uncovered_caught_exceptions"}},
+    "unattributed_keys", "unattributed_caught", "others_keys" (the left-out members' keys, which no recorded member accepts),
+    "kept_caught" (the distinct caught exceptions left to the recorded members), "reason" (their carried reason)}."""
+    left: dict[str, dict] = {}
+    unattributed: list[str] = []
+    for key in carry["uncovered_keys"]:
+        owner = _key_owner(key, member_failures)
+        if owner in tested:
+            left.setdefault(owner, {"uncovered_probe_fail": [], "uncovered_caught_exceptions": []})["uncovered_probe_fail"].append(key)
+        else:
+            unattributed.append(key)
+    kept_caught = int(carry["caught"])
+    unattributed_caught = False
+    caught_entries = list(carry.get("entries") or [])  # covered group-wide: any member's acceptance covers, as before
+    if carry["uncovered_caught"]:
+        by_mod: dict[str, list[dict]] = {}
+        for group in carry.get("caught_groups") or []:
+            if group.get("suspect") in tested:
+                by_mod.setdefault(group["suspect"], []).append(group)
+        for mod_id, groups in sorted(by_mod.items()):
+            own_cover = max((entry["caught"] for entry in _earlier_entries(tested[mod_id], context)), default=0)
+            if len(groups) > own_cover:
+                left.setdefault(mod_id, {"uncovered_probe_fail": [], "uncovered_caught_exceptions": []})["uncovered_caught_exceptions"] = [
+                    f"{group.get('exception')} at {group.get('first_frame') or '?'}" for group in groups]
+        kept_caught -= sum(len(groups) for mod_id, groups in by_mod.items() if mod_id in left)
+        # The rest must be covered by a recorded member's own acceptance, never by a left-out member's.
+        caught_entries = [entry for mod_id, workspace in tested.items() if mod_id not in left for entry in _earlier_entries(workspace, context)]
+        unattributed_caught = kept_caught > max((entry["caught"] for entry in caught_entries), default=0)
+    others_keys = sorted({key for item in left.values() for key in item["uncovered_probe_fail"]})
+    kept_keys = set(carry["keys"]) - set(others_keys)
+    used = [entry for entry in carry.get("entries") or [] if entry["keys"] & kept_keys]
+    if kept_caught > 0 and not unattributed_caught:
+        used += [entry for entry in caught_entries if entry["caught"] >= kept_caught and entry not in used]
+    return {"left_out": left, "unattributed_keys": unattributed, "unattributed_caught": unattributed_caught,
+            "others_keys": others_keys, "kept_caught": max(kept_caught, 0),
+            "reason": _carried_reason(used) if kept_keys or kept_caught > 0 else None}

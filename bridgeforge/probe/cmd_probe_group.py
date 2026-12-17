@@ -444,6 +444,9 @@ def _probe_record(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
         print(f"probe config: {inputs['source']}")
         if result.get("stopped"):
             print(f"STOPPED, not everything recorded: {result['stopped']}")
+        for item in result.get("left_out") or []:  # 98.23 (m): the other members were recorded
+            lines = item["uncovered_probe_fail"] + item["uncovered_caught_exceptions"]
+            print(f"LEFT OUT {item['workspace']} ({item['mod_id']}): no acceptance covers {'; '.join(lines)}")
         print(f"Recorded LIVE_VALIDATED ({result['probe_version']}): {', '.join(result['recorded']) or 'none'}")
         if args.archive:
             print(f"Archived to Done/: {', '.join(result['archived']) or 'none'}")
@@ -546,7 +549,7 @@ def _run_probe_group(args: argparse.Namespace) -> int:
     result = outcome
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
-    return 1 if args.probe_group_command == "record" and result.get("stopped") else 0
+    return 1 if args.probe_group_command == "record" and (result.get("stopped") or result.get("left_out")) else 0
 
 
 def run_cli(args: argparse.Namespace) -> int:
