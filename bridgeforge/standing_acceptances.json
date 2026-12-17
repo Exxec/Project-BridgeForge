@@ -19,6 +19,15 @@
       "evidence": ["RC8-58", "RC8-59"],
       "date": "2026-11-27",
       "roadmap": "99.1"
+    },
+    {
+      "id": "SA-99.3-missing-design-type-column",
+      "finding": "csv-missing-design-type-column",
+      "covers": "a ship_data.csv or weapon_data.csv without the tech/manufacturer column; the file loads and its rows show design type \"Common\"",
+      "owner_ruling": "\"I will follow your recommendations on what to do as I can't imagine these would effect any mods significantly\" (owner 2026-11-27: standing approval withdrawn, accepted as authored), made a standing acceptance for every mod (owner 2026-12-17)",
+      "evidence": ["RC8-62"],
+      "date": "2026-11-27",
+      "roadmap": "99.3"
     }
   ]
 }

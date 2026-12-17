@@ -4,7 +4,8 @@ RC9 keeps and fires a weapon larger than its slot (RC8-56) or of the wrong type 
 launching as many as there are bays (RC8-58). The owner ruled "Keep as authored" for all three (99.1), so
 `variant-weapon-slot-mismatch` and `variant-wings-exceed-bays` are no longer questions: revive records them as accepted as
 authored, with the rule and the evidence, and never trims them. `variant-weapon-slot-missing` (a Fatal, RC8-17) is still
-fixed when approved and asked about when not.
+fixed when approved and asked about when not. On 2026-12-17 the owner added `csv-missing-design-type-column` (RC8-62 c);
+`csv-row-extra-columns` stays out, because its spilled (MANUAL) rows load into the wrong columns.
 """
 from __future__ import annotations
 
@@ -28,6 +29,8 @@ from tests.test_rc8_variant_and_asset_checks import (
 )
 
 MISMATCH, WINGS, MISSING = "variant-weapon-slot-mismatch", "variant-wings-exceed-bays", "variant-weapon-slot-missing"
+# The fixture's ship_data.csv and weapon_data.csv have no tech/manufacturer column, so each also carries one of these.
+DESIGN, EXTRA = "csv-missing-design-type-column", "csv-row-extra-columns"
 VARIANT = "data/variants/demo_variant.variant"
 BEHAVIOUR = Path(__file__).resolve().parent.parent / "docs" / "RC8_BEHAVIOUR.md"
 
@@ -72,6 +75,20 @@ class StandingAcceptanceTableTests(unittest.TestCase):
             self.assertTrue(rows <= set(entry["evidence"]), finding)
             self.assertEqual(entry["roadmap"], "99.1")
 
+    def test_missing_design_type_column_is_accepted_on_rc8_62(self) -> None:
+        # Owner 2026-12-17: the 99.3 ruling (2026-11-27) joins the table. RC9 loads the file and shows "Common" (RC8-62 c).
+        entry = acceptance_for(DESIGN)
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry["evidence"], ["RC8-62"])
+        self.assertEqual(entry["roadmap"], "99.3")
+        self.assertIn("2026-12-17", entry["owner_ruling"])
+
+    def test_extra_columns_is_not_accepted_a_spilled_row_loads_into_the_wrong_columns(self) -> None:
+        # RC8-62 (a) proves only that trailing cells are ignored; a row with content past the header (MANUAL) has its
+        # earlier cells shifted, and a tier `none` for the whole id would accept that too (98.23 l, 2026-12-17).
+        self.assertIsNone(acceptance_for(EXTRA))
+        self.assertEqual(tier_for(EXTRA), "auto")
+
     def test_slot_missing_is_not_accepted_it_is_a_fatal(self) -> None:
         self.assertIsNone(acceptance_for(MISSING))
         self.assertEqual(tier_for(MISSING), "auto")
@@ -105,7 +122,7 @@ class ReviveAppliesStandingAcceptanceTests(unittest.TestCase):
         self.assertEqual(after, before)  # kept as authored
         self.assertEqual([p for p in result["packets"] if p["finding"] in (MISMATCH, WINGS)], [])
         accepted = {r["finding"]: r for r in result["standing_acceptances"]}
-        self.assertEqual(sorted(accepted), [MISMATCH, WINGS])
+        self.assertEqual(sorted(accepted), [DESIGN, MISMATCH, WINGS])
         self.assertEqual(accepted[MISMATCH]["count"], 2)  # the oversize gun and the missile in a ballistic slot
         self.assertIn("RC8-56", accepted[MISMATCH]["evidence"])
         self.assertEqual(stored["standing_acceptances"], result["standing_acceptances"])
@@ -139,7 +156,7 @@ class ReviveAppliesStandingAcceptanceTests(unittest.TestCase):
         self.assertEqual([a["finding"] for a in result["applied"] if a["finding"].startswith("variant-")], [MISSING])
         self.assertEqual(data["weaponGroups"], [{"weapons": {"WS1": "big_gun", "WS2": "rocket", "WS3": "small_gun"}}])
         self.assertEqual(data["wings"], ["wing_a", "wing_b", "wing_c"])
-        self.assertEqual(sorted(r["finding"] for r in result["standing_acceptances"]), [MISMATCH, WINGS])
+        self.assertEqual(sorted(r["finding"] for r in result["standing_acceptances"]), [DESIGN, MISMATCH, WINGS])
 
 
 class NewFindingTests(unittest.TestCase):
@@ -149,6 +166,7 @@ class NewFindingTests(unittest.TestCase):
         self.assertTrue(blocks_when_new(MISMATCH))
         self.assertTrue(blocks_when_new(WINGS))
         self.assertTrue(blocks_when_new(MISSING))
+        self.assertTrue(blocks_when_new(DESIGN))
         self.assertFalse(blocks_when_new("variant-built-in-wings-exceed-bays"))  # tier none, not a ruling
 
     def _packet(self, *baseline: str) -> dict:
@@ -168,6 +186,16 @@ class NewFindingTests(unittest.TestCase):
             result = verify(self._packet(f"{MISSING}|{VARIANT}", f"{MISMATCH}|{VARIANT}"), root, scanned=authored)
         self.assertEqual(result["status"], "PASS")
 
+    def test_an_agent_that_drops_the_design_type_column_fails_verify(self) -> None:
+        ship_data = "data/hulls/ship_data.csv"
+        introduced = [{"id": DESIGN, "file": ship_data, "classification": "REVIEW", "evidence": ["columns:9"]}]
+        with resolved_temp_dir() as root:
+            result = verify(self._packet(f"{MISSING}|{VARIANT}"), root, scanned=introduced)
+            authored = verify(self._packet(f"{MISSING}|{VARIANT}", f"{DESIGN}|{ship_data}"), root, scanned=introduced)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["new_findings"], [f"{DESIGN}|{ship_data}"])
+        self.assertEqual(authored["status"], "PASS")
+
 
 class ReportDraftTests(unittest.TestCase):
     def test_draft_lists_them_as_accepted_not_as_review_items(self) -> None:
@@ -178,15 +206,17 @@ class ReportDraftTests(unittest.TestCase):
             core = root / "core"
             core.mkdir()
             text = draft_revival_report(workspace / "working", core)["report_text"]
-        review, _, accepted = text.partition("## Accepted as authored by standing rule (3)")
+        review, _, accepted = text.partition("## Accepted as authored by standing rule (5)")
+        self.assertIn(DESIGN, accepted)  # both CSVs of the fixture lack the tech/manufacturer column
+        self.assertNotIn(DESIGN, review)
         self.assertNotIn(MISMATCH, review)
         self.assertNotIn(WINGS, review)
         self.assertIn(MISMATCH, accepted)
         self.assertIn("RC8-58", accepted)
         # The counts say what the list shows: the REVIEW items listed, and the standing ones apart.
         listed = review.split("## Review items (non-blocking)", 1)[1].split("\n## ", 1)[0].count("\n- [")
-        self.assertIn(f"{listed} REVIEW item(s) noted below, 3 accepted by standing rule", review)
-        self.assertIn(f"{listed} REVIEW item(s) below, 3 accepted by standing rule", review)
+        self.assertIn(f"{listed} REVIEW item(s) noted below, 5 accepted by standing rule", review)
+        self.assertIn(f"{listed} REVIEW item(s) below, 5 accepted by standing rule", review)
 
 
 if __name__ == "__main__":

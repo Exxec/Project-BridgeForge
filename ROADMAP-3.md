@@ -983,6 +983,10 @@ order then continue live testing followed by more roadmap work based on your rec
       After review: the acceptance keeps only the author's findings. One a change introduces is still new work in
       `escalation verify`, the auto-accept gate's no-new-findings and `recipe-trial` (`blocks_when_new`); the draft's
       counts name the REVIEW items listed and the standing ones apart.
+      Owner 2026-12-17: the two withdrawn slot fixers are kept, run only by hand with `fix`, and `csv-missing-design-type-column`
+      joins the table (tier `none`, RC8-62 c, still blocking when a change introduces it), while `csv-row-extra-columns` stays
+      out because one id covers both harmless padding (RC8-62 a) and spilled rows the scanner marks MANUAL, whose cells load
+      into the wrong columns.
     - (m) `probe-group record --accept` refuses the whole group when one member has a probe line or caught exception no
       acceptance covers (99.2). The members that are covered should be recorded, and the uncovered one named.
   - *Deferred to G5:*

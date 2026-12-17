@@ -35,7 +35,7 @@
     "csv-field-bare-quote": "none",
     "csv-fullwidth-number": "auto",
     "fullwidth-punctuation-in-text": "auto",
-    "csv-missing-design-type-column": "auto",
+    "csv-missing-design-type-column": "none",
     "csv-row-extra-columns": "auto",
     "data-class-reference-missing": "decision",
     "data-file-not-utf8": "auto",

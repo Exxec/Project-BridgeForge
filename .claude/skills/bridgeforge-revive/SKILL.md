@@ -128,6 +128,8 @@ Never edit Done/ in place.
 - `csv-row-extra-columns` (trailing cells, a space before a quoted field) and `csv-missing-design-type-column`: accept as
   authored. The game ignores cells past the header, reads the quoted field correctly, and shows "Common" without the
   column (RC8-62). Their standing approvals were withdrawn on 2026-11-27 (owner: "I will follow your recommendations").
+  Since 2026-12-17 revive accepts `csv-missing-design-type-column` itself (standing table). `csv-row-extra-columns` is not in
+  the table: accept padding per workspace, but a spilled row (MANUAL, content past the header) loads into the wrong columns.
   `csv-fullwidth-number` stays a standing fix, because full-width digits read as 0 (RC8-61). So does `data-file-not-utf8`:
   in JSON the byte becomes U+FFFD (RC8-60).
 - Record each acceptance per workspace with `escalation accept "<ws>" <finding> --reason`, quoting the rule. Do not use the
