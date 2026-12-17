@@ -18,6 +18,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "substitution_proposals": ("substitution-proposals",),
     "baseline_audit": ("baseline-audit", "baseline-accept"),
     "baseline_accept_finding": ("baseline-accept-finding",),
+    "carry_records": ("carry-records",),
     "decision": ("decision",),
     "rig.rig_reset": ("rig-reset",),
     "rig.rig_up": ("rig-up",),

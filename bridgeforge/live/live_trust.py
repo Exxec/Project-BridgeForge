@@ -277,6 +277,11 @@ def _recorded_changes(workspace: Path) -> dict[str, str]:
             why = f"escalation {entry['packet']}" if entry.get("packet") else f"fixer {entry.get('finding')} (escalation ledger)"
             for name in names:
                 found.setdefault(str(name).split("!", 1)[0], why)
+    # REVIVE.json and ledger entries carried from an earlier workspace of the mod (carry-records, ROADMAP-3 98.23 d)
+    from bridgeforge.carry_records import carried_changes
+
+    for relative, why in carried_changes(workspace).items():
+        found.setdefault(relative, why)
     manual = workspace / "reports" / SHIPPED_CHANGES
     if manual.is_file():
         try:
