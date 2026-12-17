@@ -981,7 +981,10 @@ order then continue live testing followed by more roadmap work based on your rec
       group, recording nothing. `probe-group record` exits 1 when any member was left out. Review fixes the same day: a left-out
       member's caught exceptions are taken from the rest whatever left it out, and only recorded members' acceptances cover
       what remains; a caught exception belongs to one member only when every mod frame of its stack is that member's
-      (`involved == [suspect]`); a content id two members' probe configs list has no single owner. Each stops the group. Tests: `tests/test_group_accept.py`
+      (`involved == [suspect]`); a content id two members' probe configs list has no single owner. Each stops the group.
+      A recorded member's probe FAIL key counts as covered only by a recorded member's own acceptance: a key only a left-out
+      member's acceptance covers leaves its owner out too (repeated until stable), or stops the group when it has no single
+      owner. Tests: `tests/test_group_accept.py`
       (three members, one uncovered, records two; all covered as before; an unowned line stops; caught-exception split;
       exit code).
   - *Deferred to G5:*

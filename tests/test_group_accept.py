@@ -136,6 +136,22 @@ class AcceptRecordTests(unittest.TestCase):
         self.assertIn("left out: content-ids|variant:hull_c_Std", " ".join(s["archive"] for s in result["skipped"]))
         self.assertNotIn("Live run", report_c)
 
+    def test_a_key_only_a_left_out_members_acceptance_covers_leaves_its_owner_out_too(self) -> None:
+        # A is left out for its own line; B's line is covered only by A's standing acceptance, which no recorded member may use.
+        fail_c = PREFIX + "BF-PROBE|0.2.9|content-ids|FAIL|variant:hull_c_Std|broken"
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK, FAIL_A, FAIL_B, fail_c], names="ABC")
+            fx.accept_standing("A", "content-ids", "variant:hull_b_Std", "A's word on B's variant")
+            fx.accept_standing("C", "content-ids", "variant:hull_c_Std", "C's own")
+            result = fx.record(accept=True, note="played")
+            report_c = fx.report("C")
+        self.assertIsNone(result["stopped"])
+        self.assertEqual(result["recorded"], ["C"])
+        self.assertEqual([(i["workspace"], i["uncovered_probe_fail"]) for i in result["left_out"]],
+                         [("A", ["content-ids|variant:hull_a_Std"]), ("B", ["content-ids|variant:hull_b_Std"])])
+        self.assertIn("C's own", report_c)
+        self.assertNotIn("A's word", report_c)
+
     def test_three_members_all_covered_record_as_before(self) -> None:
         with resolved_temp_dir() as root:
             fx = _Fixture(root, [OK, FAIL_A], names="ABC")

@@ -56,7 +56,7 @@ def _earlier_entries(workspace: Path, context: dict | None = None) -> list[dict]
             if (isinstance(item, dict) and str(item.get("version")) == version and str(item.get("reason") or "").strip()
                     and context is not None and item.get("context") == context):
                 entries.append({"keys": set(item.get("keys") or []), "caught": int(item.get("caught_distinct") or 0),
-                                "reason": str(item["reason"]).strip(), "source": f"{workspace.name} {item.get('test_id')}"})
+                                "reason": str(item["reason"]).strip(), "source": f"{workspace.name} {item.get('test_id')}", "workspace": workspace.name})
     standing = workspace / "working" / ACCEPTED_PROBE_FILE
     if standing.is_file():
         try:
@@ -66,7 +66,7 @@ def _earlier_entries(workspace: Path, context: dict | None = None) -> list[dict]
         for item in data.get("accepted", []) if isinstance(data, dict) else []:
             if isinstance(item, dict) and item.get("check") and item.get("subject") and str(item.get("reason") or "").strip():
                 entries.append({"keys": {f"{item['check']}|{item['subject']}"}, "caught": 0, "reason": str(item["reason"]).strip(),
-                                "source": f"{workspace.name} probe_accepted.json"})
+                                "source": f"{workspace.name} probe_accepted.json", "workspace": workspace.name})
     return entries
 
 
@@ -115,7 +115,7 @@ def _parity_entries(log: Path, workspaces: list[Path]) -> list[dict]:
         if all(kind and missing == len(ids) and all((kind, ident) in accepted for ident in ids) for kind, missing, ids in rows[mod_id]):
             used = sorted({accepted[(kind, ident)] for kind, _, ids in rows[mod_id] for ident in ids})
             entries.append({"keys": {f"content-parity|mod={mod_id}"}, "caught": 0, "reason": "; ".join(used),
-                            "source": f"{workspace.name} probe_accepted.json"})
+                            "source": f"{workspace.name} probe_accepted.json", "workspace": workspace.name})
     return entries
 
 
@@ -179,6 +179,28 @@ def _caught_owner(group: dict, tested: dict[str, Path]) -> str | None:
     return suspect if suspect in tested and list(group.get("involved") or []) == [suspect] else None
 
 
+def _uncover_left_out_cover(carry: dict, left: dict, leave, member_failures: dict[str, list[str]], tested: dict[str, Path],
+                            group_members: dict | None) -> list[str]:
+    """A key the group counted as covered is covered for the recorded members only by a recorded member's own acceptance, never
+    by a left-out member's. Repeat until stable (leaving one member out can uncover another's key): a key no recorded acceptance
+    covers leaves out its one owner, as an uncovered key does; a key with no single owner is returned, and stops the group."""
+    unattributed: list[str] = []
+    while True:
+        taken = {key for item in left.values() for key in item["uncovered_probe_fail"]}
+        recorded = {tested[mod_id].name for mod_id in tested if mod_id not in left}
+        covered = {key for entry in carry.get("entries") or [] if entry.get("workspace") in recorded for key in entry["keys"]}
+        loose = [key for key in carry["keys"] if key not in taken and key not in covered and key not in unattributed
+                 and key not in carry["uncovered_keys"]]  # the uncovered keys were placed already
+        if not loose:
+            return unattributed
+        for key in loose:
+            owner = _key_owner(key, member_failures, group_members)
+            if owner in tested:
+                leave(owner)["uncovered_probe_fail"].append(key)
+            else:
+                unattributed.append(key)
+
+
 def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: dict[str, Path], context: dict | None = None,
                     group_members: dict | None = None) -> dict:
     """ROADMAP-3 98.23 (m): split what `assess_group` found uncovered between the members it belongs to, so the covered members
@@ -212,6 +234,7 @@ def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: 
     for mod_id, own in sorted(by_mod.items()):
         if len(own) > max((entry["caught"] for entry in _earlier_entries(tested[mod_id], context)), default=0):
             leave(mod_id)
+    unattributed += _uncover_left_out_cover(carry, left, leave, member_failures, tested, group_members)
     for mod_id in left:
         left[mod_id]["uncovered_caught_exceptions"] = [f"{g.get('exception')} at {g.get('first_frame') or '?'}" for g in by_mod.get(mod_id, [])]
     kept_caught = int(carry["caught"]) - sum(len(by_mod.get(mod_id, [])) for mod_id in left)
@@ -221,7 +244,8 @@ def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: 
     unattributed_caught = tangled or kept_caught > max((entry["caught"] for entry in caught_entries), default=0)
     others_keys = sorted({key for item in left.values() for key in item["uncovered_probe_fail"]})
     kept_keys = set(carry["keys"]) - set(others_keys)
-    used = [entry for entry in carry.get("entries") or [] if entry["keys"] & kept_keys]
+    recorded = {tested[mod_id].name for mod_id in tested if mod_id not in left}
+    used = [entry for entry in carry.get("entries") or [] if entry.get("workspace") in recorded and entry["keys"] & kept_keys]
     if kept_caught > 0 and not unattributed_caught:
         used += [entry for entry in caught_entries if entry["caught"] >= kept_caught and entry not in used]
     return {"left_out": left, "unattributed_keys": unattributed, "unattributed_caught": unattributed_caught,
