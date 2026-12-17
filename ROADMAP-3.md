@@ -962,7 +962,8 @@ order then continue live testing followed by more roadmap work based on your rec
       and White_Legion's rig is `_rig-0985a`; `--providers` reaches only missing-content packets, not the scan.
     - (j) `probe-group duel` waits only for "Reading save data from". The main menu writes that line only when `continue`
       names a save the rig has, so twice the slot-fit runs were reported as never reaching a menu that was up. Live runs
-      accept the menu music line too (`MENU_READY`); the duel runner should as well.
+      accept the menu music line too (`MENU_READY`); the duel runner should as well. **Done 2026-12-17:** `run_duel` waits
+      for `MENU_READY`. Test: `test_duel_run` `test_the_menu_music_line_alone_counts_as_the_menu_up` (fails on the old wait).
     - (k) 93.24 left one screen copy: `game_click.capture_client` copies the game's rectangle from the screen
       (`CopyFromScreen`). It serves the menu reader, live runs' stall screenshots and the duel runner. With the game in
       front that is only the game, but with a window over it the picture shows the owner's window. Draw it with
