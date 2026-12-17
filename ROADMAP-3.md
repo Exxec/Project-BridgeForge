@@ -970,6 +970,16 @@ order then continue live testing followed by more roadmap work based on your rec
     - (l) Revive still asks the owner to approve the fixer for every `variant-weapon-slot-mismatch`, though the standing
       rule now accepts them as authored. A standing acceptance that revive applies by itself, quoting the rule, would end
       the question.
+      **Done 2026-12-17.** `bridgeforge/standing_acceptances.json` holds the owner's rulings for every mod, each with the
+      owner's words, what it covers and the RC8 rows that prove it (`standing_acceptance.py` reads it). It names
+      `variant-weapon-slot-mismatch` (size and type, RC8-56/57/59) and `variant-wings-exceed-bays` (RC8-58/59); both are
+      tier `none` now, so revive neither runs their fixers (not even under a left-over `AUTOMATION_POLICY.json` approval)
+      nor makes a packet, and finding-stats, `escalation verify` and the auto-accept gate stop counting them. REVIVE.json
+      (`standing_acceptances`), REVIVE.md and the report draft list them under "Accepted as authored by standing rule"
+      instead of as review items. `variant-weapon-slot-missing` stays tier `auto` (RC8-17). The fixers remain for `fix` by
+      hand. `render`/`next_action` moved to `revive_render.py` to keep `revive.py` under its cap (now 834). Tests:
+      `tests/test_standing_acceptance.py` (table, revive with and without approvals, slot-missing still asked and fixed,
+      report draft); `test_finding_stats` exempts standing-accepted fixers from the reachability check.
     - (m) `probe-group record --accept` refuses the whole group when one member has a probe line or caught exception no
       acceptance covers (99.2). The members that are covered should be recorded, and the uncovered one named.
   - *Deferred to G5:*

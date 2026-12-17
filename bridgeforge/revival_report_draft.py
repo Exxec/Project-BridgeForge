@@ -120,7 +120,11 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
         "## Review items (non-blocking)",
         "",
     ]
+    from .standing_acceptance import acceptance_for, accepted_records, render_lines
+
     review_findings = [finding for finding in findings if finding.classification == "REVIEW"]
+    standing = [finding for finding in review_findings if acceptance_for(finding.id)]
+    review_findings = [finding for finding in review_findings if not acceptance_for(finding.id)]
     if review_findings:
         for finding in review_findings:
             report_lines.append(f"- [{finding.id}] `{finding.file or ''}` — {finding.explanation}")
@@ -129,6 +133,8 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
     if accepted:
         report_lines += ["", "## Accepted by baseline (reviewed earlier, not re-reviewed here)", ""]
         report_lines += [f"- [{finding.id}] `{finding.file or ''}` ({finding.classification}) — {finding.explanation}" for finding in accepted]
+    # The owner's standing acceptances (98.23 l): listed with the ruling and its evidence, not as review items.
+    report_lines += render_lines(accepted_records(standing))
     report_lines += ["", "READY_FOR_LIVE_TEST"]
     report_text = "\n".join(report_lines) + "\n"
 

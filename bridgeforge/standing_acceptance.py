@@ -1,0 +1,66 @@
+"""The owner's standing acceptances: findings accepted as authored for every mod (ROADMAP-3 98.23 l, 2026-12-17).
+
+Live tests proved RC9 keeps and fires a weapon larger than its slot (RC8-56) or of the wrong type (RC8-57), and keeps
+wings beyond the bays, launching as many as there are bays (RC8-58). The owner ruled "Keep as authored" for all three as
+the standing rule (99.1), yet revive still asked for the withdrawn fixers on every mod. `standing_acceptances.json` holds
+each such ruling with the owner's words and the evidence rows; the findings it names are tier `none`, and revive and the
+report draft list them as accepted as authored instead of asking. A per-mod or per-queue acceptance stays with
+`baseline-accept` and `escalation accept`; this table is only for rulings the owner made for every mod.
+"""
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+
+TABLE_PATH = Path(__file__).with_name("standing_acceptances.json")
+REQUIRED_FIELDS = ("id", "finding", "covers", "owner_ruling", "evidence", "date", "roadmap")
+
+
+@lru_cache(maxsize=1)
+def _table() -> tuple[dict, ...]:
+    data = json.loads(TABLE_PATH.read_text(encoding="utf-8"))
+    entries = tuple(data.get("acceptances") or [])
+    for entry in entries:
+        missing = [field for field in REQUIRED_FIELDS if not entry.get(field)]
+        if missing:
+            raise ValueError(f"{TABLE_PATH.name}: {entry.get('id') or entry.get('finding') or '?'} lacks {', '.join(missing)}")
+    return entries
+
+
+def standing_acceptances() -> list[dict]:
+    return [dict(entry) for entry in _table()]
+
+
+def acceptance_for(finding_id: str) -> dict | None:
+    return next((dict(entry) for entry in _table() if entry["finding"] == finding_id), None)
+
+
+def _value(finding: object, key: str) -> object:
+    return finding.get(key) if isinstance(finding, dict) else getattr(finding, key, None)
+
+
+def accepted_records(findings: list) -> list[dict]:
+    """One record per standing acceptance that covers any of `findings` (dicts or Finding objects): the ruling, its
+    evidence, how many findings it covers and in which files."""
+    records = []
+    for entry in _table():
+        covered = [f for f in findings if _value(f, "id") == entry["finding"]]
+        if covered:
+            files = sorted({str(_value(f, "file")) for f in covered if _value(f, "file")})
+            records.append({"id": entry["id"], "finding": entry["finding"], "covers": entry["covers"],
+                            "owner_ruling": entry["owner_ruling"], "evidence": list(entry["evidence"]),
+                            "roadmap": entry["roadmap"], "count": len(covered), "files": files})
+    return records
+
+
+def render_lines(records: list[dict]) -> list[str]:
+    """Markdown lines for REVIVE.md and the report draft: what was kept as authored, and on whose word."""
+    if not records:
+        return []
+    lines = ["", f"## Accepted as authored by standing rule ({sum(r['count'] for r in records)})", ""]
+    for record in records:
+        lines.append(f"- `{record['finding']}` x{record['count']} ({record['covers']}): {record['owner_ruling']}; "
+                     f"evidence {', '.join(record['evidence'])} (docs/RC8_BEHAVIOUR.md), ROADMAP-3 {record['roadmap']}. "
+                     f"Files: {', '.join(record['files']) or '-'}")
+    return lines
