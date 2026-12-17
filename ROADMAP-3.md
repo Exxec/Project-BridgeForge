@@ -44,7 +44,9 @@ the library mods (a desktop app, run by the owner).
   - Station Augments: 2.4.3 (2026-06-19) is still the latest release; the last commit was 2026-08-25. It stays our port.
   - Owner to decide per mod whether to take the newer upstream versions.
 - 100.5 **98.23 (l) follow-up** (owner: "I'll follow your recommendation"). The two withdrawn slot fixers are kept and run
-  only by hand. `csv-row-extra-columns` and `csv-missing-design-type-column` join the standing acceptances (#284).
+  only by hand. `csv-missing-design-type-column` joins the standing acceptances (RC8-62 c; #284). `csv-row-extra-columns`
+  does not: RC8-62 (a) proves only that empty trailing cells are ignored, while the same id is MANUAL/high for a row whose
+  content spills past the header and loads into the wrong columns. Empty padding stays accepted per workspace.
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
