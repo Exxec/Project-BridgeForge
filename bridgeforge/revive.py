@@ -819,9 +819,8 @@ def _draft_report(working: Path, vanilla_core: Path | None, status: str, *, writ
     Only after UNATTENDED_DONE: any other status still has work in it. The drafter re-checks for
     itself (MANUAL findings, a compile PASS against --vanilla-core) and says BLOCKED rather than
     fabricate a pass. It writes working/reports/REVIVAL_REPORT.md and REVIVAL_PLAN.md only with
-    --apply, and never over an existing report, unless `bump-version` extended it: then the old pair is kept as
-    `REVIVAL_*.<old version>.md` and redrafted (ROADMAP-3 98.23 e). Libraries resolve where revive's scan found them, plus
-    the folders named with `--providers` (ROADMAP-3 item 93.36).
+    --apply, never over an existing report unless it ends with `bump-version`'s section (kept as REVIVAL_*.<old>.md; 98.23 e).
+    Libraries resolve where revive's scan found them, plus the folders named with `--providers` (ROADMAP-3 item 93.36).
     """
     from .revival_report_draft import draft_revival_report, write_revival_report_draft
 

@@ -30,6 +30,7 @@ from pathlib import Path
 
 from .baseline import finding_baseline_key, mod_baseline_keys
 from .compile_check import compile_loose_scripts
+from .mod_files import read_mod_info
 from .models import TargetProfile
 from .report_status import SETTLED_STATUSES, last_status
 from .safeio import atomic_write_bytes, atomic_write_text
@@ -188,7 +189,7 @@ def _bumped_from(root: Path, report_path: Path) -> str | None:
     `Version X -> <current>.` line followed only by READY_FOR_LIVE_TEST. Anything recorded after the bump (a `## Live run`
     section and its LIVE_VALIDATED, written by `probe-group record` without a version change) or a settled status means the
     report is no longer the bump's, so None: it is never moved aside (review of 98.23 e)."""
-    version = (_load_lenient_json_file(root / "mod_info.json") or {}).get("version")
+    version = (read_mod_info(root) or {}).get("version")
     if not isinstance(version, str) or not version or not report_path.is_file():
         return None
     text = report_path.read_text(encoding="utf-8")
