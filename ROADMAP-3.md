@@ -950,10 +950,12 @@ order then continue live testing followed by more roadmap work based on your rec
     **Done 2026-12-17.**
     - `bump-version` moves a name's `[BF rN]` tag to the new `+bf.N` (through `build_tag`, edited in place); an untagged
       name is left alone. Both files are written atomically.
-    - `write_revival_report_draft` (what `revive --draft-report` calls) redrafts when the report's last
-      `Version X -> V.` line names the mod's current version: the old report and plan are first copied to
-      `REVIVAL_REPORT.X.md`/`REVIVAL_PLAN.X.md` (a free name, never over an earlier copy). Any other existing report
-      is still refused.
+    - `write_revival_report_draft` (what `revive --draft-report` calls) redrafts only when the report ends with the bump's
+      section: its last `Version X -> V.` line names the mod's current version and only READY_FOR_LIVE_TEST follows. A
+      `## Live run` section recorded after the bump (`probe-group record` keeps the version), or any settled status, means
+      the report is refused as before. The old report and plan are first copied to `REVIVAL_REPORT.X.md`/
+      `REVIVAL_PLAN.X.md`, sharing one free suffix, never over an earlier copy. The version edit keeps the file's bytes
+      (line endings, BOM) outside the version string.
     - Tests: `tests/test_workspace_tools.py` (tag moved, untagged name kept); `tests/test_revival_report_draft.py`
       (bump then redraft keeps both files and refuses the next redraft; an earlier copy is never overwritten).
   - (f) 98.20's visibility check.
@@ -968,7 +970,7 @@ order then continue live testing followed by more roadmap work based on your rec
       `revokes_fixer` line each in `ESCALATION_RULINGS.jsonl`. `revoke` should accept a fixer id for such rulings.
       **Done 2026-12-17.** `escalation revoke QUEUE --fixer FIXER_ID --reason ...` (`escalation_precedent.revoke_fixer_approval`)
       does what the script did: keeps the policy as `AUTOMATION_POLICY.json.<date>.bak` (a free name), takes the fixer out
-      atomically and appends `{"date", "revokes_fixer", "reason"}`. Refused without a reason, when the fixer has no
+      atomically, after appending `{"date", "revokes_fixer", "reason"}` (log before policy, as `revoke_ruling`). Refused without a reason, when the fixer has no
       standing approval, and when a standing approve-fixer ruling with an id covers it (revoke that by id, so what derives
       from it falls too). `revoke` takes a ruling id or `--fixer`, exactly one. Tests: `tests/test_escalation_revoke_fixer.py`.
     - (i) Revive on White_Legion found no Nexerelin to resolve UAF's ground-battle classes against, and stopped on four

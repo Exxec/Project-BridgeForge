@@ -62,10 +62,11 @@ def _write_bumped_mod_info(working: Path, info_path: Path, info: dict, old: str,
             raise ValueError(f"{info_path}: the build tag and version would not agree ({tagged['new_version']} vs {new}); set them by hand.")
         atomic_write_bytes(info_path, tagged["_new_bytes"])
         return str(tagged["new_name"])
-    text = info_path.read_text(encoding="utf-8")
-    if text.count(json.dumps(old)) != 1:
-        raise ValueError(f"{info_path}: the version string appears {text.count(json.dumps(old))} times; set it by hand.")
-    atomic_write_text(info_path, text.replace(json.dumps(old), json.dumps(new), 1))
+    # Bytes in, bytes out: only the version string changes, line endings and any BOM stay as they were.
+    raw, old_literal = info_path.read_bytes(), json.dumps(old).encode("utf-8")
+    if raw.count(old_literal) != 1:
+        raise ValueError(f"{info_path}: the version string appears {raw.count(old_literal)} times; set it by hand.")
+    atomic_write_bytes(info_path, raw.replace(old_literal, json.dumps(new).encode("utf-8"), 1))
     return None
 
 

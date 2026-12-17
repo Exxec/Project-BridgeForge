@@ -68,6 +68,19 @@ class RevokeFixerApprovalTests(unittest.TestCase):
         self.assertTrue(unchanged)
         self.assertEqual(backups, [])
 
+    def test_the_log_line_is_written_before_the_policy_changes(self) -> None:
+        # As revoke_ruling does: a failed policy write still leaves the revocation on record (backup first).
+        from unittest import mock
+
+        with resolved_temp_dir() as root:
+            queue = _queue(root)
+            with mock.patch("bridgeforge.safeio.atomic_write_text", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                revoke_fixer_approval(queue, "variant-wings-exceed-bays", "why", today="2026-12-17")
+            log = load_log(queue)
+            backups = list(queue.glob("AUTOMATION_POLICY.json.*.bak"))
+        self.assertEqual(log[-1].get("revokes_fixer"), "variant-wings-exceed-bays")
+        self.assertEqual(len(backups), 1)
+
     def test_refuses_without_a_reason(self) -> None:
         with resolved_temp_dir() as root:
             queue = _queue(root)

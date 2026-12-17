@@ -57,6 +57,17 @@ class WorkspaceToolTests(unittest.TestCase):
         self.assertEqual((info["name"], info["version"]), ("Some Mod", "1.2+bf.1"))
         self.assertIsNone(result["new_name"])
 
+    def test_bump_version_keeps_the_mod_info_line_endings(self) -> None:
+        for tagged in ("Some Mod", "Some Mod [BF r1]"):
+            with self.subTest(name=tagged), resolved_temp_dir() as root:
+                working = root / "Mod" / "working"
+                working.mkdir(parents=True)
+                (working / "mod_info.json").write_bytes(f'{{\n"id":"m",\n"name":"{tagged}",\r\n"version":"1.2+bf.1"\n}}\n'.encode())
+                bump_version(root / "Mod", "note", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+                raw = (working / "mod_info.json").read_bytes()
+            self.assertEqual(raw.count(b"\r\n"), 1)
+            self.assertIn(b'"version":"1.2+bf.2"', raw)
+
     def test_restore_from_done_brings_back_reports_and_baseline(self) -> None:
         with resolved_temp_dir() as root:
             done = root / "Done" / "Mod"

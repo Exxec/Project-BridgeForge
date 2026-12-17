@@ -236,11 +236,12 @@ def revoke_fixer_approval(queue: Path, fixer: str, reason: str, today: str | Non
     while backup.exists():
         backup, n = queue / f"AUTOMATION_POLICY.json.{day}-{n}.bak", n + 1
     atomic_write_bytes(backup, raw)
-    remaining = {key: value for key, value in approved.items() if key != fixer}
-    atomic_write_text(policy_path, json.dumps({**data, "approved_fixers": remaining}, indent=2, ensure_ascii=False) + "\n")
+    # The log line before the policy changes, as revoke_ruling does: a failed policy write leaves the revocation on record.
     entry = {"date": day, "revokes_fixer": fixer, "reason": reason}
     with (queue / RULINGS_FILE).open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    remaining = {key: value for key, value in approved.items() if key != fixer}
+    atomic_write_text(policy_path, json.dumps({**data, "approved_fixers": remaining}, indent=2, ensure_ascii=False) + "\n")
     return {"revoked_fixer": fixer, "backup": str(backup), "entry": entry}
 
 

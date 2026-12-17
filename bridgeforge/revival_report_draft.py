@@ -31,6 +31,7 @@ from pathlib import Path
 from .baseline import finding_baseline_key, mod_baseline_keys
 from .compile_check import compile_loose_scripts
 from .models import TargetProfile
+from .report_status import SETTLED_STATUSES, last_status
 from .safeio import atomic_write_bytes, atomic_write_text
 from bridgeforge.scan.scanner import _load_lenient_json_file, scan_mod
 
@@ -175,7 +176,7 @@ def write_revival_report_draft(mod_dir: Path, vanilla_core: Path | None = None, 
     if existing and not force and bumped_from is None:
         return {**draft, "status": "REFUSED", "reason": "Would overwrite an existing file; pass force=True to replace it.",
                 "existing": [str(path) for path in existing]}
-    kept = [str(_keep_copy(path, bumped_from)) for path in existing] if bumped_from else []
+    kept = [str(path) for path in _keep_copies(existing, bumped_from)] if bumped_from else []
     reports_dir.mkdir(parents=True, exist_ok=True)
     atomic_write_text(report_path, draft["report_text"])
     atomic_write_text(plan_path, draft["plan_text"])
@@ -183,19 +184,35 @@ def write_revival_report_draft(mod_dir: Path, vanilla_core: Path | None = None, 
 
 
 def _bumped_from(root: Path, report_path: Path) -> str | None:
-    """The version `bump-version` moved from, when the report's last bump section names the mod's current version."""
+    """The version `bump-version` moved from, when the report ENDS with its section for the mod's current version: the last
+    `Version X -> <current>.` line followed only by READY_FOR_LIVE_TEST. Anything recorded after the bump (a `## Live run`
+    section and its LIVE_VALIDATED, written by `probe-group record` without a version change) or a settled status means the
+    report is no longer the bump's, so None: it is never moved aside (review of 98.23 e)."""
     version = (_load_lenient_json_file(root / "mod_info.json") or {}).get("version")
     if not isinstance(version, str) or not version or not report_path.is_file():
         return None
-    found = re.findall(rf"^Version (.+?) -> {re.escape(version)}\.$", report_path.read_text(encoding="utf-8"), re.MULTILINE)
-    return found[-1] if found else None
+    text = report_path.read_text(encoding="utf-8")
+    if last_status(text) in SETTLED_STATUSES:
+        return None
+    found = list(re.finditer(rf"^Version (.+?) -> {re.escape(version)}\.[ \t]*\r?$", text, re.MULTILINE))
+    if not found or text[found[-1].end():].strip() != "READY_FOR_LIVE_TEST":
+        return None
+    return found[-1].group(1)
 
 
-def _keep_copy(path: Path, version: str) -> Path:
-    """Copy `path` beside itself as `<stem>.<version>.md`, or `<stem>.<version>-N.md` when that name is taken. Never deletes."""
+def _keep_copies(paths: list[Path], version: str) -> list[Path]:
+    """Copy each of `paths` beside itself as `<stem>.<version>.md`, all with one suffix (`-N` when any of those names is
+    taken), so a kept report and plan stay a pair. Never deletes."""
     label = re.sub(r"[^\w.+-]", "_", version)
-    target, n = path.with_name(f"{path.stem}.{label}{path.suffix}"), 2
-    while target.exists():
-        target, n = path.with_name(f"{path.stem}.{label}-{n}{path.suffix}"), n + 1
-    atomic_write_bytes(target, path.read_bytes())
-    return target
+
+    def named(path: Path, n: int) -> Path:
+        return path.with_name(f"{path.stem}.{label}{'' if n == 1 else f'-{n}'}{path.suffix}")
+
+    n = 1
+    while any(named(path, n).exists() for path in paths):
+        n += 1
+    kept = []
+    for path in paths:
+        atomic_write_bytes(named(path, n), path.read_bytes())
+        kept.append(named(path, n))
+    return kept
