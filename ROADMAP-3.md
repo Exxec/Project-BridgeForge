@@ -978,7 +978,10 @@ order then continue live testing followed by more roadmap work based on your rec
       named (`left_out` in the result, `LEFT OUT <workspace>` on the console); the rest are recorded through `accept_run`,
       which takes the left-out findings as `others`: they need no reason, the report says they were not accepted there, and
       they are never remembered in a recorded member's `live_accepted.jsonl`. A line no single member owns still stops the
-      group, recording nothing. `probe-group record` exits 1 when any member was left out. Tests: `tests/test_group_accept.py`
+      group, recording nothing. `probe-group record` exits 1 when any member was left out. Review fixes the same day: a left-out
+      member's caught exceptions are taken from the rest whatever left it out, and only recorded members' acceptances cover
+      what remains; a caught exception belongs to one member only when every mod frame of its stack is that member's
+      (`involved == [suspect]`); a content id two members' probe configs list has no single owner. Each stops the group. Tests: `tests/test_group_accept.py`
       (three members, one uncovered, records two; all covered as before; an unowned line stops; caught-exception split;
       exit code).
   - *Deferred to G5:*

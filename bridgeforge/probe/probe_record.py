@@ -395,7 +395,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             # 98.23 (m): leave out only the members the uncovered lines belong to; a line no one member owns still stops the group.
             split = split_uncovered(carry, {m: v.get("failures") or [] for m, v in report["members"].items()},
                                     {m: workspaces[m] for m in sorted(report["members"]) if workspaces.get(m) is not None},
-                                    context=context_of(manifest))
+                                    context=context_of(manifest), group_members=config.get("group_members"))
             if split["unattributed_keys"] or split["unattributed_caught"]:
                 stopped = {"why": "findings no earlier acceptance of the same mod version covers, and no single member owns",
                            "uncovered_probe_fail": split["unattributed_keys"] or carry["uncovered_keys"],

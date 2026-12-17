@@ -192,7 +192,7 @@ class SplitUncoveredTests(unittest.TestCase):
             queue = root / "In operation"
             tested = {m: _workspace(queue, m.upper(), m, f"hull_{m}").parent for m in ("a", "b")}
             split = split_uncovered(self._carry([{"exception": "java.lang.NullPointerException", "first_frame": "at b.X.y(X.java:1)",
-                                                  "suspect": "b"}]), {"a": [], "b": []}, tested)
+                                                  "suspect": "b", "involved": ["b"]}]), {"a": [], "b": []}, tested)
         self.assertEqual(list(split["left_out"]), ["b"])
         self.assertEqual(split["left_out"]["b"]["uncovered_caught_exceptions"], ["java.lang.NullPointerException at at b.X.y(X.java:1)"])
         self.assertEqual(split["kept_caught"], 0)
@@ -207,6 +207,56 @@ class SplitUncoveredTests(unittest.TestCase):
                                     {"a": [], "b": []}, tested)
         self.assertEqual(split["left_out"], {})
         self.assertTrue(split["unattributed_caught"])
+
+    def test_a_left_out_members_covered_caught_exceptions_are_not_given_to_the_others(self) -> None:
+        # Review of 0dd95527: A left out for a key kept its 2 caught exceptions, covered by A's own waiver, in B's record.
+        context = {"probe_config_sha256": "x"}
+        groups = [{"exception": f"java.lang.E{i}", "first_frame": f"at a.X.m{i}", "suspect": "a", "involved": ["a"]} for i in (1, 2)]
+        with resolved_temp_dir() as root:
+            queue = root / "In operation"
+            tested = {m: _workspace(queue, m.upper(), m, f"hull_{m}").parent for m in ("a", "b")}
+            (tested["a"] / "reports" / "live_accepted.jsonl").parent.mkdir(parents=True, exist_ok=True)
+            (tested["a"] / "reports" / "live_accepted.jsonl").write_text(json.dumps(
+                {"test_id": "OLD", "version": "", "keys": [], "caught_distinct": 2, "reason": "A's two NPEs", "context": context}) + "\n",
+                encoding="utf-8")
+            entries = [{"keys": set(), "caught": 2, "reason": "A's two NPEs", "source": "A OLD"}]
+            carry = {"keys": ["content-ids|variant:hull_a_Std"], "caught": 2, "uncovered_keys": ["content-ids|variant:hull_a_Std"],
+                     "uncovered_caught": False, "caught_groups": groups, "entries": entries, "reason": None}
+            split = split_uncovered(carry, {"a": ["content-ids|variant:hull_a_Std|broken"], "b": []}, tested, context=context)
+        self.assertEqual(list(split["left_out"]), ["a"])
+        self.assertEqual(len(split["left_out"]["a"]["uncovered_caught_exceptions"]), 2)
+        self.assertEqual(split["kept_caught"], 0)
+        self.assertFalse(split["unattributed_caught"])
+        self.assertIsNone(split["reason"])
+
+    def test_a_stack_through_two_members_has_no_single_owner_and_stops(self) -> None:
+        # B's loose script calls A's jar, which throws: the suspect is A, but B is on the stack too.
+        group = {"exception": "java.lang.NullPointerException", "first_frame": "at a.Api.call", "suspect": "a", "involved": ["a", "b"]}
+        with resolved_temp_dir() as root:
+            queue = root / "In operation"
+            tested = {m: _workspace(queue, m.upper(), m, f"hull_{m}").parent for m in ("a", "b")}
+            alone = split_uncovered(self._carry([group]), {"a": [], "b": []}, tested)
+            with_key = split_uncovered({**self._carry([group]), "keys": ["content-ids|variant:hull_a_Std"], "uncovered_caught": False,
+                                        "uncovered_keys": ["content-ids|variant:hull_a_Std"]},
+                                       {"a": ["content-ids|variant:hull_a_Std|broken"], "b": []}, tested,
+                                       group_members={"a": {"variants": ["hull_a_Std"]}, "b": {"variants": ["hull_b_Std"]}})
+        self.assertEqual(alone["left_out"], {})
+        self.assertTrue(alone["unattributed_caught"])
+        self.assertEqual(list(with_key["left_out"]), ["a"])
+        self.assertTrue(with_key["unattributed_caught"])  # A is left out and the trace runs through A: the group stops
+
+    def test_a_content_id_two_members_define_has_no_single_owner(self) -> None:
+        # group_report gives a shared id (an addon overriding a base variant) to the first member listed.
+        key = "content-ids|variant:hull_x_Std"
+        with resolved_temp_dir() as root:
+            queue = root / "In operation"
+            tested = {m: _workspace(queue, m.upper(), m, f"hull_{m}").parent for m in ("a", "b")}
+            split = split_uncovered({"keys": [key], "caught": 0, "uncovered_keys": [key], "uncovered_caught": False, "caught_groups": [],
+                                     "entries": [], "reason": None},
+                                    {"a": [key + "|broken"], "b": []}, tested,
+                                    group_members={"a": {"variants": ["hull_x_Std"]}, "b": {"variants": ["hull_x_Std", "hull_b_Std"]}})
+        self.assertEqual(split["left_out"], {})
+        self.assertEqual(split["unattributed_keys"], [key])
 
 
 class RecordExitCodeTests(unittest.TestCase):
