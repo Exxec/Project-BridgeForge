@@ -19,19 +19,21 @@ The S1-S4 documents are proposed strategy; this policy does not itself approve i
 DOC-001 (source-audited 2026-10-18, fixed the same day): `archive --refresh` and group `--archive --refresh` move the prior
 archive to `Done/_replaced-<date>/` and restore it if the new write fails; never delete an archive. Implementation status of
 items 73/75 is in `docs/ROADMAP_STATUS.md`; the runs still needed on this machine are in `docs/LOCAL_HANDOFF.md` section 0b.
-## Target (owner 2026-11-25)
+## Target (owner 2026-12-17)
 
-Revivals now target **0.98.5a-RC9**, the hotfix of 0.98.5a (owner 2026-11-25: "Yes, bump to RC9"; ROADMAP-3 item 98). Trust
-the build the core reports (`bridgeforge target show` prints `target_core_reports`), not a folder name or memory.
-- **White_Legion:** the owner installed RC9 over RC7 in `C:\Program Files (x86)\Fractal Softworks\Starsector985a` (Java 17;
-  its `jre\bin` has `javac`); White_Legion has no RC7 core any more.
-- **Test1:** RC9 is `C:\Games\Starsector-0.98.5a-RC9`, installed beside RC7 (`C:\Games\Starsector-0.98.5a-RC7`), which
-  stays: it is the previous target, the old core of the RC7 -> RC9 comparison, and the build the gene bank (94.G3) was
-  described against. The 0.98.5a rig `In operation\_rig-0985a` links to RC9 (repointed 2026-11-25, 98.5); `_rig-genes`
-  stays on RC7 for the gene bank until 98.6.
+Revivals now target **0.98.5a-RC10**, the second hotfix of 0.98.5a (owner 2026-12-17: "yes" to the bump; ROADMAP-3 item 100).
+Trust the build the core reports (`bridgeforge target show` prints `target_core_reports`), not a folder name or memory.
+- **White_Legion:** RC9 was installed over RC7 in `C:\Program Files (x86)\Fractal Softworks\Starsector985a` (Java 17; its
+  `jre\bin` has `javac`). Check what that core reports before using it as RC10.
+- **Test1:** RC10 is `C:\Games\Starsector-0.98.5a-RC10`, installed beside RC9 (`C:\Games\Starsector-0.98.5a-RC9`, the
+  previous target and the old core of the RC9 -> RC10 comparison) and RC7 (`C:\Games\Starsector-0.98.5a-RC7`, the build the
+  gene bank (94.G3) was described against). The 0.98.5a rig `In operation\_rig-0985a` links to RC10 (repointed 2026-12-17,
+  100.3) and runs Fast Rendering v1.0.10 with StarsectorPrepatcher 0.23.0, which is built for RC10 and needs no name table;
+  `_rig-genes` stays on RC7 for the gene bank until 98.6.
   `C:\Games\Starsector-0.98.5a-RC3` reports RC3 (believed to be RC7 until checked, 2026-11-17; items 92.38, 92.40).
 Pass `--vanilla-core @target` (any core argument resolves the token from `bridgeforge-state/target.json`; `bridgeforge
-target show`). RC7 is the previous target and the reference for archives validated from 2026-11-15 to 2026-11-25; RC8
+target show`). RC9 is the previous target and the reference for archives validated from 2026-11-25 to 2026-12-17; RC7 is
+the reference for archives validated from 2026-11-15 to 2026-11-25; RC8
 (`C:\Program Files (x86)\Fractal Softworks\Starsector`, registry status QUALIFIED) is the reference for archives validated
 before 2026-11-15. When a new game version appears: `bridgeforge
 target-bump NEW_CORE` (api-diff, target-impact, catalogue and registry entry in `bridgeforge-state/targets/<build>/`, then

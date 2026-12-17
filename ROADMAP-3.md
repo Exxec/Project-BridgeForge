@@ -1,3 +1,51 @@
+**100. The 0.98.5a-RC10 hotfix (owner 2026-12-17).** The owner: "a new starsector hotfix has landed at
+C:\Games\Starsector-0.98.5a-RC10\", then, on the four questions: "1. yes" (bump the target), "2. yes I don't know if they've
+been updated yet" (check the three broken mods upstream), "3. yes for now" (build a rename relink fixer), "4. I'll follow your
+recommendation" (98.23 l). Updated Fast Rendering, Java and Prepatcher downloads were left in Test1's Downloads; TriOS may update
+the library mods (a desktop app, run by the owner).
+- 100.1 **Done 2026-12-17.** **Catalogue and target bump** (Test1, `bridgeforge-catalogue` skill).
+  - `target-impact` RC9 -> RC10 over `Done/`: 347 mods, 344 CLEAN, 3 BREAKS (Nightcross skipped, SUPERSEDED).
+  - Jar diff RC9 -> RC10: `starfarer_obf.jar` 1354 classes renamed and 1204 changed; `fs.common_obf.jar` 26 renamed and 33
+    changed; `fs.sound_obf.jar` 16 renamed and 7 changed; `starfarer.api.jar` 1 class added and 65 changed.
+  - The API diff: 1 method removed. `ThreatShipConstructionScript(String, ShipAPI, float, float)` became
+    `(String, float, ShipAPI, float, float)`; vanilla passes the ship's CR as the new second argument. No fixer rule applies.
+  - `target-bump C:\Games\Starsector-0.98.5a-RC10\starsector-core` over `Done/` and `In operation/`: 576 mods, CLEAN 571,
+    BREAKS 4, REVIEW 1. The target is 0.98.5a-RC10 (`bridgeforge-state/targets/0.98.5a-RC10/CATALOGUE.md`).
+  - BREAKS, all calls into renamed obfuscated internals:
+    - Wide Horizons 1.5.1b: `SpecStore.super(Class, String)`;
+    - Station Augments 2.4.3+bf.1, both the archive and the workspace: 7 combat-AI members;
+    - CTB Stellar Convenience Store 0.5.7c: `ui.ooO0.<init>`.
+  - REVIEW: All-the-Domain-Drones, two orphaned rule overrides (`ome_askHire`, `ome_wontHire`).
+  - `retarget --apply` over the 226 CLEAN workspaces (gameVersion, `+bf.N`, mod changelog line, carried baseline) is running;
+    the result is recorded when it ends.
+  - `retarget`'s progress lines read "(from checkpoint)" on every item, though it keeps no checkpoint: it passed no time to
+    `progress.report`. It now passes each item's time (`test_retarget_apply_progress_gives_each_items_time_not_from_checkpoint`).
+- 100.2 **The rename relink fixer** (owner: "yes for now"). Maps a mod's calls into obfuscated internals the new build renamed,
+  by name-blind matching of the two cores, and rewrites only those references. A mapping is REVIEW at most. Being built.
+- 100.3 **Done 2026-12-17.** **The rig on RC10.**
+  - `_rig-0985a\starsector-core` links to `C:\Games\Starsector-0.98.5a-RC10\starsector-core`.
+  - Fast Rendering v1.0.10 and StarsectorPrepatcher 0.23.0 replace v1.0.3 and 0.18.9 (`setup_frpp.py`; JDK 25 stays). The old
+    folders and launcher are in `_addons\rc9-frpp-aside-20261217\`. The stock `fr.vmparams` did not change between the two FR
+    versions, and Prepatcher's settings file kept no local edits.
+  - Prepatcher 0.23.0 declares gameVersion 0.98.5a-RC10 and ships no name tables. Its agent binds the game's names from the
+    installed core at start-up (`RoleBindings`, `BindingCache`, `GameNamespace.forRuntimeInstallation`; javap 2026-12-17), so
+    no RC10 table is needed (the `prepatcher-table` skill is not needed for this build). rig-doctor's `prepatcher_namespace`
+    said WARN because the agent had no detector class; such an agent is now SKIPPED, with its log named as the evidence
+    (`test_an_agent_that_binds_names_at_start_up_has_no_table_to_predict`).
+  - Not done: the Java 28 download is the Mikohime 0.8.3 configurator, an interactive tool with no JDK inside; the rig keeps
+    JDK 25. `run-j27-frpp.bat` names a `fr.rig.j27.vmparams` now aside; rerun `setup_j27.py` before using it.
+  - Proof run still to do: one small group with the `live-run` skill, after the idle gate. Prepatcher's log must show patches
+    applied and no WARN or ERROR.
+- 100.4 **The three BREAKS upstream** (research 2026-12-17: GitHub releases and their `mod_info.json`; the forum refused
+  automated reads).
+  - Wide Horizons: active. 1.5.1e (2026-12-02) declares 0.98.5a-RC9; our archive is 1.5.1b.
+  - CTB (CJY's Toy Box): 0.5.8a (2026-11-08) declares 0.98a-RC8 and is not save-compatible with earlier versions; our archive
+    is 0.5.7c.
+  - Station Augments: 2.4.3 (2026-06-19) is still the latest release; the last commit was 2026-08-25. It stays our port.
+  - Owner to decide per mod whether to take the newer upstream versions.
+- 100.5 **98.23 (l) follow-up** (owner: "I'll follow your recommendation"). The two withdrawn slot fixers are kept and run
+  only by hand. `csv-row-extra-columns` and `csv-missing-design-type-column` join the standing acceptances (#284).
+
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
 significant and we may have to check other rules and reassess them. Ontop of reversing this rule for already revived mods."
