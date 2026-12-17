@@ -17,6 +17,8 @@ import shutil
 from datetime import date
 from pathlib import Path
 
+from bridgeforge.build_tag import DEFAULT_LABEL, build_tag
+from bridgeforge.safeio import atomic_write_bytes, atomic_write_text
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 
@@ -35,19 +37,36 @@ def bump_version(workspace: Path, note: str, *, day: str | None = None, changelo
     if not isinstance(old, str) or not old:
         raise ValueError(f"{info_path}: version is not a plain string ({old!r}); set it by hand.")
     new = next_version(old)
-    text = info_path.read_text(encoding="utf-8")
-    if text.count(json.dumps(old)) != 1:
-        raise ValueError(f"{info_path}: the version string appears {text.count(json.dumps(old))} times; set it by hand.")
-    info_path.write_text(text.replace(json.dumps(old), json.dumps(new), 1), encoding="utf-8")
+    new_name = _write_bumped_mod_info(working, info_path, info, old, new)
     day = day or date.today().isoformat()
     report = working / "reports" / "REVIVAL_REPORT.md"
     report.parent.mkdir(parents=True, exist_ok=True)
     body = report.read_text(encoding="utf-8").rstrip() if report.is_file() else "# Revival report"
-    report.write_text(body + f"\n\n## {new} ({day}) (BridgeForge by Exxec)\n\n{note.strip()}\n\nVersion {old} -> {new}.\n\n"
-                      "READY_FOR_LIVE_TEST\n", encoding="utf-8")
-    name = str(info.get("name") or Path(workspace).name)
+    atomic_write_text(report, body + f"\n\n## {new} ({day}) (BridgeForge by Exxec)\n\n{note.strip()}\n\nVersion {old} -> {new}.\n\n"
+                      "READY_FOR_LIVE_TEST\n")
+    name = new_name or str(info.get("name") or Path(workspace).name)
     line = add_entry(name, note.strip().split("\n")[0], version=new, day=day, path=changelog)
-    return {"workspace": str(workspace), "old": old, "new": new, "report": str(report), "changelog": line}
+    return {"workspace": str(workspace), "old": old, "new": new, "new_name": new_name, "report": str(report), "changelog": line}
+
+
+_NAME_BUILD_TAG = re.compile(rf"\[{re.escape(DEFAULT_LABEL)}\s+r\d+\]\s*$")
+
+
+def _write_bumped_mod_info(working: Path, info_path: Path, info: dict, old: str, new: str) -> str | None:
+    """Write `new` as the version; a name carrying a `[BF rN]` tag moves to the same N (ROADMAP-3 98.23 e: the board warns
+    when the two disagree). Returns the new name, or None when the name has no tag (then only the version changes)."""
+    if _NAME_BUILD_TAG.search(str(info.get("name") or "")):
+        build = int(re.search(r"\+bf\.(\d+)$", new).group(1))
+        tagged = build_tag(working, set_value=build)
+        if tagged["mod_info"] != str(info_path) or tagged["new_version"] != new:
+            raise ValueError(f"{info_path}: the build tag and version would not agree ({tagged['new_version']} vs {new}); set them by hand.")
+        atomic_write_bytes(info_path, tagged["_new_bytes"])
+        return str(tagged["new_name"])
+    text = info_path.read_text(encoding="utf-8")
+    if text.count(json.dumps(old)) != 1:
+        raise ValueError(f"{info_path}: the version string appears {text.count(json.dumps(old))} times; set it by hand.")
+    atomic_write_text(info_path, text.replace(json.dumps(old), json.dumps(new), 1))
+    return None
 
 
 ARCHIVE_OWN_FOLDERS = ("original", "workspace")  # what `archive` writes beside the shipped mod folder

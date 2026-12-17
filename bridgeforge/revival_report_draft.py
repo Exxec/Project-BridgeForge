@@ -24,12 +24,14 @@ finding set, standalone `compile_loose_scripts` for the compile signal) rather t
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 
 from .baseline import finding_baseline_key, mod_baseline_keys
 from .compile_check import compile_loose_scripts
 from .models import TargetProfile
+from .safeio import atomic_write_bytes, atomic_write_text
 from bridgeforge.scan.scanner import _load_lenient_json_file, scan_mod
 
 SCHEMA_VERSION = 1
@@ -156,7 +158,11 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
 
 
 def write_revival_report_draft(mod_dir: Path, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None, force: bool = False) -> dict:
-    """`draft_revival_report`, then write `reports/REVIVAL_REPORT.md`/`REVIVAL_PLAN.md` (never overwrites without `force`)."""
+    """`draft_revival_report`, then write `reports/REVIVAL_REPORT.md`/`REVIVAL_PLAN.md` (never overwrites without `force`).
+
+    One exception (ROADMAP-3 98.23 e): when the report ends a `bump-version` section for the mod's current version, the old
+    report and plan are copied to `REVIVAL_REPORT.<old version>.md` / `REVIVAL_PLAN.<old version>.md` (a free name, never
+    over an earlier copy) and the pair is redrafted for the new build."""
     draft = draft_revival_report(mod_dir, vanilla_core=vanilla_core, provider_roots=provider_roots)
     if draft["status"] != "OK":
         return draft
@@ -164,10 +170,32 @@ def write_revival_report_draft(mod_dir: Path, vanilla_core: Path | None = None, 
     reports_dir = root / "reports"
     report_path = reports_dir / "REVIVAL_REPORT.md"
     plan_path = reports_dir / "REVIVAL_PLAN.md"
-    existing = [str(path) for path in (report_path, plan_path) if path.is_file()]
-    if existing and not force:
-        return {**draft, "status": "REFUSED", "reason": "Would overwrite an existing file; pass force=True to replace it.", "existing": existing}
+    existing = [path for path in (report_path, plan_path) if path.is_file()]
+    bumped_from = _bumped_from(root, report_path) if existing and not force else None
+    if existing and not force and bumped_from is None:
+        return {**draft, "status": "REFUSED", "reason": "Would overwrite an existing file; pass force=True to replace it.",
+                "existing": [str(path) for path in existing]}
+    kept = [str(_keep_copy(path, bumped_from)) for path in existing] if bumped_from else []
     reports_dir.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(draft["report_text"], encoding="utf-8")
-    plan_path.write_text(draft["plan_text"], encoding="utf-8")
-    return {**draft, "status": "WRITTEN", "report_path": str(report_path), "plan_path": str(plan_path)}
+    atomic_write_text(report_path, draft["report_text"])
+    atomic_write_text(plan_path, draft["plan_text"])
+    return {**draft, "status": "WRITTEN", "report_path": str(report_path), "plan_path": str(plan_path), "kept_previous": kept}
+
+
+def _bumped_from(root: Path, report_path: Path) -> str | None:
+    """The version `bump-version` moved from, when the report's last bump section names the mod's current version."""
+    version = (_load_lenient_json_file(root / "mod_info.json") or {}).get("version")
+    if not isinstance(version, str) or not version or not report_path.is_file():
+        return None
+    found = re.findall(rf"^Version (.+?) -> {re.escape(version)}\.$", report_path.read_text(encoding="utf-8"), re.MULTILINE)
+    return found[-1] if found else None
+
+
+def _keep_copy(path: Path, version: str) -> Path:
+    """Copy `path` beside itself as `<stem>.<version>.md`, or `<stem>.<version>-N.md` when that name is taken. Never deletes."""
+    label = re.sub(r"[^\w.+-]", "_", version)
+    target, n = path.with_name(f"{path.stem}.{label}{path.suffix}"), 2
+    while target.exists():
+        target, n = path.with_name(f"{path.stem}.{label}-{n}{path.suffix}"), n + 1
+    atomic_write_bytes(target, path.read_bytes())
+    return target

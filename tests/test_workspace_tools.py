@@ -31,6 +31,32 @@ class WorkspaceToolTests(unittest.TestCase):
         self.assertTrue(report.rstrip().endswith("READY_FOR_LIVE_TEST"))
         self.assertIn("- **Some Mod** 1.2+bf.1: Relinked a tooltip call.", log)
 
+    def test_bump_version_moves_the_name_build_tag_with_the_version(self) -> None:
+        # ROADMAP-3 98.23 (e): `[BF rN]` and `+bf.N` name the same build (project_board warns when they disagree).
+        with resolved_temp_dir() as root:
+            working = root / "Mod" / "working"
+            working.mkdir(parents=True)
+            (working / "mod_info.json").write_text('{\n  # kept\n  "id":"m",\n  "name":"Some Mod [BF r2]",\n  "version":"1.2+bf.2",\n}\n',
+                                                   encoding="utf-8")
+            result = bump_version(root / "Mod", "Fixed a crash.", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+            text = (working / "mod_info.json").read_text(encoding="utf-8")
+            log = merged_text(root / "MOD_CHANGELOG.md")
+        self.assertIn('"name":"Some Mod [BF r3]"', text)
+        self.assertIn('"version":"1.2+bf.3"', text)
+        self.assertIn("# kept", text)  # edited in place, comments and trailing commas survive
+        self.assertEqual(result["new_name"], "Some Mod [BF r3]")
+        self.assertIn("- **Some Mod [BF r3]** 1.2+bf.3: Fixed a crash.", log)
+
+    def test_bump_version_leaves_an_untagged_name_alone(self) -> None:
+        with resolved_temp_dir() as root:
+            working = root / "Mod" / "working"
+            working.mkdir(parents=True)
+            (working / "mod_info.json").write_text('{"id":"m","name":"Some Mod","version":"1.2"}', encoding="utf-8")
+            result = bump_version(root / "Mod", "note", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+            info = json.loads((working / "mod_info.json").read_text(encoding="utf-8"))
+        self.assertEqual((info["name"], info["version"]), ("Some Mod", "1.2+bf.1"))
+        self.assertIsNone(result["new_name"])
+
     def test_restore_from_done_brings_back_reports_and_baseline(self) -> None:
         with resolved_temp_dir() as root:
             done = root / "Done" / "Mod"

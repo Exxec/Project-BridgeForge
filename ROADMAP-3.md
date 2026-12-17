@@ -947,6 +947,15 @@ order then continue live testing followed by more roadmap work based on your rec
     reads (99.2). The carry should cover both.
   - (e) After `bump-version`, `revive --draft-report` refused to replace the old report. It should keep a copy and redraft.
     `bump-version` should also move a name's `[BF rN]` tag.
+    **Done 2026-12-17.**
+    - `bump-version` moves a name's `[BF rN]` tag to the new `+bf.N` (through `build_tag`, edited in place); an untagged
+      name is left alone. Both files are written atomically.
+    - `write_revival_report_draft` (what `revive --draft-report` calls) redrafts when the report's last
+      `Version X -> V.` line names the mod's current version: the old report and plan are first copied to
+      `REVIVAL_REPORT.X.md`/`REVIVAL_PLAN.X.md` (a free name, never over an earlier copy). Any other existing report
+      is still refused.
+    - Tests: `tests/test_workspace_tools.py` (tag moved, untagged name kept); `tests/test_revival_report_draft.py`
+      (bump then redraft keeps both files and refuses the next redraft; an earlier copy is never overwritten).
   - (f) 98.20's visibility check.
   - (g) Live runs on White_Legion in the `live-run` skill: the local gate (ignoring VS Code's java), the preference snapshot
     and restore, and rig-doctor after each run. Take the snapshot just before each launch: the day's run script restored a
@@ -957,6 +966,11 @@ order then continue live testing followed by more roadmap work based on your rec
       Test1's three 2026-09-29 approvals (`variant-wings-exceed-bays`, `variant-weapon-slot-mismatch`,
       `variant-weapon-slot-missing`) were taken out of `AUTOMATION_POLICY.json` by script, with a backup and one dated
       `revokes_fixer` line each in `ESCALATION_RULINGS.jsonl`. `revoke` should accept a fixer id for such rulings.
+      **Done 2026-12-17.** `escalation revoke QUEUE --fixer FIXER_ID --reason ...` (`escalation_precedent.revoke_fixer_approval`)
+      does what the script did: keeps the policy as `AUTOMATION_POLICY.json.<date>.bak` (a free name), takes the fixer out
+      atomically and appends `{"date", "revokes_fixer", "reason"}`. Refused without a reason, when the fixer has no
+      standing approval, and when a standing approve-fixer ruling with an id covers it (revoke that by id, so what derives
+      from it falls too). `revoke` takes a ruling id or `--fixer`, exactly one. Tests: `tests/test_escalation_revoke_fixer.py`.
     - (i) Revive on White_Legion found no Nexerelin to resolve UAF's ground-battle classes against, and stopped on four
       `jar-linkage-unresolved` packets that Test1 does not raise. Revive looks for providers in `In operation/_rig/mods`,
       and White_Legion's rig is `_rig-0985a`; `--providers` reaches only missing-content packets, not the scan.

@@ -97,6 +97,50 @@ class DraftRevivalReportTests(unittest.TestCase):
             forced = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core, force=True)
             self.assertEqual(forced["status"], "WRITTEN")
 
+    def test_after_bump_version_the_old_pair_is_kept_under_its_version_and_redrafted(self) -> None:
+        # ROADMAP-3 98.23 (e): revive --draft-report refused to replace the report `bump-version` had just extended.
+        from bridgeforge.workspace_tools import bump_version
+
+        with resolved_temp_dir() as root:
+            vanilla_core = root / "vanilla-core"
+            vanilla_core.mkdir()
+            mod_dir = _clean_mod(root / "Mod" / "working")
+            info = mod_dir / "mod_info.json"
+            info.write_text(info.read_text(encoding="utf-8").replace('"name":"Fixture"', '"name":"Fixture","version":"1.0+bf.1"'),
+                            encoding="utf-8")
+            self.assertEqual(write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)["status"], "WRITTEN")
+            old_plan = (mod_dir / "reports" / "REVIVAL_PLAN.md").read_text(encoding="utf-8")
+            bump_version(root / "Mod", "Fixed a crash.", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+            bumped = (mod_dir / "reports" / "REVIVAL_REPORT.md").read_text(encoding="utf-8")
+            redrafted = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)
+            kept_report = (mod_dir / "reports" / "REVIVAL_REPORT.1.0+bf.1.md").read_text(encoding="utf-8")
+            kept_plan = (mod_dir / "reports" / "REVIVAL_PLAN.1.0+bf.1.md").read_text(encoding="utf-8")
+            new_report = (mod_dir / "reports" / "REVIVAL_REPORT.md").read_text(encoding="utf-8")
+            again = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)  # the redraft is not a bump: refused
+        self.assertEqual(redrafted["status"], "WRITTEN")
+        self.assertEqual(len(redrafted["kept_previous"]), 2)
+        self.assertEqual((kept_report, kept_plan), (bumped, old_plan))
+        self.assertNotIn("Version 1.0+bf.1 -> 1.0+bf.2.", new_report)
+        self.assertEqual(again["status"], "REFUSED")
+
+    def test_a_second_redraft_of_the_same_bump_never_overwrites_the_kept_copy(self) -> None:
+        with resolved_temp_dir() as root:
+            vanilla_core = root / "vanilla-core"
+            vanilla_core.mkdir()
+            mod_dir = _clean_mod(root / "Fixture")
+            info = mod_dir / "mod_info.json"
+            info.write_text(info.read_text(encoding="utf-8").replace('"name":"Fixture"', '"name":"Fixture","version":"1.0+bf.2"'),
+                            encoding="utf-8")
+            reports = mod_dir / "reports"
+            reports.mkdir()
+            (reports / "REVIVAL_REPORT.md").write_text("# old\n\nVersion 1.0+bf.1 -> 1.0+bf.2.\n", encoding="utf-8")
+            (reports / "REVIVAL_REPORT.1.0+bf.1.md").write_text("earlier copy\n", encoding="utf-8")
+            redrafted = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)
+            earlier = (reports / "REVIVAL_REPORT.1.0+bf.1.md").read_text(encoding="utf-8")
+            second = (reports / "REVIVAL_REPORT.1.0+bf.1-2.md").read_text(encoding="utf-8")
+        self.assertEqual(redrafted["status"], "WRITTEN")
+        self.assertEqual((earlier, second), ("earlier copy\n", "# old\n\nVersion 1.0+bf.1 -> 1.0+bf.2.\n"))
+
     def test_the_drafted_pair_satisfies_audit_revivals_own_structural_checks(self) -> None:
         """The point of drafting is that `release`'s own gate (audit_revival) can read it - not
         just that it looks like a report. Package attestation is skipped (no archive yet), so

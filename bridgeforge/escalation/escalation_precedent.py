@@ -207,6 +207,43 @@ def revoke_ruling(queue: Path, target_id: str, reason: str, today: str | None = 
     return {"revoked": target_id, "invalidated": newly}
 
 
+def revoke_fixer_approval(queue: Path, fixer: str, reason: str, today: str | None = None) -> dict:
+    """Withdraw a fixer approval recorded before rulings had ids (ROADMAP-3 98.23 h), as the 2026-11-27 script did on Test1.
+
+    The fixer leaves AUTOMATION_POLICY.json (the old file is kept first as `AUTOMATION_POLICY.json.<date>.bak`, a free name),
+    and one dated `{"revokes_fixer": fixer, "reason": ...}` line is appended to ESCALATION_RULINGS.jsonl. Refused without a
+    reason, when the fixer has no standing approval, and when a standing approve-fixer ruling with an id covers it: that one
+    is revoked by its id, so whatever derives from it falls too."""
+    from bridgeforge.safeio import atomic_write_bytes, atomic_write_text
+
+    queue = Path(queue)
+    if not reason.strip():
+        raise ValueError("a revocation needs a reason.")
+    policy_path = queue / "AUTOMATION_POLICY.json"
+    raw = policy_path.read_bytes() if policy_path.is_file() else b""
+    data = json.loads(raw.decode("utf-8-sig")) if raw else {}
+    approved = data.get("approved_fixers") if isinstance(data, dict) else None
+    if not isinstance(approved, dict) or fixer not in approved:
+        raise ValueError(f"fixer {fixer} has no standing approval in {policy_path}.")
+    log = load_log(queue)
+    bad = invalid_ids(log, today)
+    with_id = [r["id"] for r in log if r.get("ruling") == "approve-fixer" and r.get("finding") == fixer and r.get("id")
+               and r["id"] not in bad]
+    if with_id:
+        raise ValueError(f"fixer {fixer} is approved by ruling {', '.join(with_id)}; revoke it by id.")
+    day = today or date.today().isoformat()
+    backup, n = queue / f"AUTOMATION_POLICY.json.{day}.bak", 2
+    while backup.exists():
+        backup, n = queue / f"AUTOMATION_POLICY.json.{day}-{n}.bak", n + 1
+    atomic_write_bytes(backup, raw)
+    remaining = {key: value for key, value in approved.items() if key != fixer}
+    atomic_write_text(policy_path, json.dumps({**data, "approved_fixers": remaining}, indent=2, ensure_ascii=False) + "\n")
+    entry = {"date": day, "revokes_fixer": fixer, "reason": reason}
+    with (queue / RULINGS_FILE).open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return {"revoked_fixer": fixer, "backup": str(backup), "entry": entry}
+
+
 def baseline_precedents(queue: Path, finding_id: str, *, exclude: str | None = None) -> list[dict]:
     """Reasons recorded in workspace baselines for keys of `finding_id`, one precedent per mod and reason."""
     from bridgeforge.baseline import mod_baseline_path
