@@ -15,7 +15,8 @@ from pathlib import Path
 
 from bridgeforge.automation import tier_for
 from bridgeforge.revive import next_action, revive
-from bridgeforge.standing_acceptance import acceptance_for, accepted_records, standing_acceptances
+from bridgeforge.escalation.escalation import verify
+from bridgeforge.standing_acceptance import acceptance_for, accepted_records, blocks_when_new, standing_acceptances
 from tests.support import resolved_temp_dir, write_text as _write
 from tests.test_rc8_variant_and_asset_checks import (
     SHIP_DATA_HEADER,
@@ -141,6 +142,33 @@ class ReviveAppliesStandingAcceptanceTests(unittest.TestCase):
         self.assertEqual(sorted(r["finding"] for r in result["standing_acceptances"]), [MISMATCH, WINGS])
 
 
+class NewFindingTests(unittest.TestCase):
+    """The ruling keeps the author's mismatches; one a fixer or an agent introduces is still new work (review of 6d030304)."""
+
+    def test_a_standing_accepted_id_still_blocks_when_new(self) -> None:
+        self.assertTrue(blocks_when_new(MISMATCH))
+        self.assertTrue(blocks_when_new(WINGS))
+        self.assertTrue(blocks_when_new(MISSING))
+        self.assertFalse(blocks_when_new("variant-built-in-wings-exceed-bays"))  # tier none, not a ruling
+
+    def _packet(self, *baseline: str) -> dict:
+        return {"id": "p", "finding": MISSING, "file": VARIANT, "vanilla_core": None, "baseline_keys": list(baseline)}
+
+    def test_an_agent_that_introduces_a_mismatch_fails_verify(self) -> None:
+        # The slot-missing fixer refused; the agent moved a LARGE gun from the missing slot into a SMALL one.
+        introduced = [{"id": MISMATCH, "file": VARIANT, "classification": "REVIEW", "evidence": ["variant:demo_variant"]}]
+        with resolved_temp_dir() as root:
+            result = verify(self._packet(f"{MISSING}|{VARIANT}"), root, scanned=introduced)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["new_findings"], [f"{MISMATCH}|{VARIANT}"])
+
+    def test_the_authors_own_mismatch_does_not_fail_verify(self) -> None:
+        authored = [{"id": MISMATCH, "file": VARIANT, "classification": "REVIEW", "evidence": ["variant:demo_variant"]}]
+        with resolved_temp_dir() as root:
+            result = verify(self._packet(f"{MISSING}|{VARIANT}", f"{MISMATCH}|{VARIANT}"), root, scanned=authored)
+        self.assertEqual(result["status"], "PASS")
+
+
 class ReportDraftTests(unittest.TestCase):
     def test_draft_lists_them_as_accepted_not_as_review_items(self) -> None:
         from bridgeforge.revival_report_draft import draft_revival_report
@@ -155,6 +183,10 @@ class ReportDraftTests(unittest.TestCase):
         self.assertNotIn(WINGS, review)
         self.assertIn(MISMATCH, accepted)
         self.assertIn("RC8-58", accepted)
+        # The counts say what the list shows: the REVIEW items listed, and the standing ones apart.
+        listed = review.split("## Review items (non-blocking)", 1)[1].split("\n## ", 1)[0].count("\n- [")
+        self.assertIn(f"{listed} REVIEW item(s) noted below, 3 accepted by standing rule", review)
+        self.assertIn(f"{listed} REVIEW item(s) below, 3 accepted by standing rule", review)
 
 
 if __name__ == "__main__":

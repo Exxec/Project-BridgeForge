@@ -87,7 +87,12 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
     dep_names = [str(item.get("name") or item.get("id")) for item in dependencies if isinstance(item, dict) and (item.get("name") or item.get("id"))]
     dependency_check_text = f"PASS (declared: {', '.join(dep_names)})" if dep_names else "PASS (no dependencies declared)"
 
-    review_count = by_classification.get("REVIEW", 0)
+    from .standing_acceptance import acceptance_for, accepted_records, render_lines
+
+    # Findings the owner accepted as authored for every mod are listed apart from the REVIEW items (98.23 l).
+    standing = [finding for finding in findings if finding.classification == "REVIEW" and acceptance_for(finding.id)]
+    review_count = by_classification.get("REVIEW", 0) - len(standing)
+    standing_note = f", {len(standing)} accepted by standing rule" if standing else ""
     safe_count = by_classification.get("SAFE", 0)
     file_count = len(result.files)
     # The build of the core the draft compiled against, as that core reports it (96.5 A1: drafts said RC8 for RC7 revivals).
@@ -108,9 +113,9 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
         "",
         "## Validation",
         "",
-        f"- SOURCE REVIEW — PASS ({file_count} files scanned, {review_count} REVIEW item(s) noted below, {safe_count} SAFE)",
+        f"- SOURCE REVIEW — PASS ({file_count} files scanned, {review_count} REVIEW item(s) noted below{standing_note}, {safe_count} SAFE)",
         f"- COMPILE — {compile_text}",
-        f"- STATIC VALIDATION — PASS (0 MANUAL findings; {review_count} REVIEW item(s) below)",
+        f"- STATIC VALIDATION — PASS (0 MANUAL findings; {review_count} REVIEW item(s) below{standing_note})",
         "- PACKAGE VALIDATION — NOT PERFORMED (no release archive built yet)",
         f"- DEPENDENCY CHECK — {dependency_check_text}",
         f"- API SIGNATURE CHECK — {compile_text}",
@@ -120,11 +125,7 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
         "## Review items (non-blocking)",
         "",
     ]
-    from .standing_acceptance import acceptance_for, accepted_records, render_lines
-
-    review_findings = [finding for finding in findings if finding.classification == "REVIEW"]
-    standing = [finding for finding in review_findings if acceptance_for(finding.id)]
-    review_findings = [finding for finding in review_findings if not acceptance_for(finding.id)]
+    review_findings = [finding for finding in findings if finding.classification == "REVIEW" and not acceptance_for(finding.id)]
     if review_findings:
         for finding in review_findings:
             report_lines.append(f"- [{finding.id}] `{finding.file or ''}` — {finding.explanation}")

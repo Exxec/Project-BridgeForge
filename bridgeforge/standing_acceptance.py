@@ -36,6 +36,15 @@ def acceptance_for(finding_id: str) -> dict | None:
     return next((dict(entry) for entry in _table() if entry["finding"] == finding_id), None)
 
 
+def blocks_when_new(finding_id: str) -> bool:
+    """Whether a finding that appears after a change (a fixer's, an agent's) is new work. A standing acceptance keeps the
+    author's findings, not ones a change introduces: an agent moving a LARGE gun into a SMALL slot must still fail
+    verification, though the id is tier `none` (review of 6d030304)."""
+    from .automation import ACTIONABLE, tier_for
+
+    return tier_for(finding_id) in ACTIONABLE or acceptance_for(finding_id) is not None
+
+
 def _value(finding: object, key: str) -> object:
     return finding.get(key) if isinstance(finding, dict) else getattr(finding, key, None)
 

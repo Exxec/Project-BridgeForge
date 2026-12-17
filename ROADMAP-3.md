@@ -980,6 +980,9 @@ order then continue live testing followed by more roadmap work based on your rec
       hand. `render`/`next_action` moved to `revive_render.py` to keep `revive.py` under its cap (now 834). Tests:
       `tests/test_standing_acceptance.py` (table, revive with and without approvals, slot-missing still asked and fixed,
       report draft); `test_finding_stats` exempts standing-accepted fixers from the reachability check.
+      After review: the acceptance keeps only the author's findings. One a change introduces is still new work in
+      `escalation verify`, the auto-accept gate's no-new-findings and `recipe-trial` (`blocks_when_new`); the draft's
+      counts name the REVIEW items listed and the standing ones apart.
     - (m) `probe-group record --accept` refuses the whole group when one member has a probe line or caught exception no
       acceptance covers (99.2). The members that are covered should be recorded, and the uncovered one named.
   - *Deferred to G5:*
