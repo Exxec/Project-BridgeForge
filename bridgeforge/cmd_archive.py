@@ -301,7 +301,10 @@ def _run_restore_from_done(args: argparse.Namespace) -> int:
           + (f"\n  kept as the previous build's: {', '.join(result['previous_build_reports'])}" if result["previous_build_reports"] else "")
           + (f"\n  NOTE: {result['note']}" if result["note"] else ""))
     carried = result.get("carried")
-    if carried:
+    if carried and carried.get("error"):
+        print(f"  the restore is complete, but carrying the moved workspace's records failed: {carried['error']}\n"
+              f"  finish it with: {carried['rerun']}")
+    elif carried:
         print(f"  carried from the moved workspace: {carried['carried']} record(s), {carried['present']} already there, "
               f"{len(carried['left_behind'])} left behind (a file changed)")
         for row in carried["left_behind"]:

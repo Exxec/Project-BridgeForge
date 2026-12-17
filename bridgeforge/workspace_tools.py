@@ -117,7 +117,11 @@ def restore_from_done(done_mod: Path, queue: Path, *, for_retarget: bool = False
         # jar-patch and work-file records, REVIVE/ledger entries, SHIPPED_CHANGES (ROADMAP-3 98.23 d; by script on 2026-11-27).
         from .carry_records import carry_records, summary
 
-        carried = summary(carry_records(moved, ws, apply=True, day=day))
+        try:
+            carried = summary(carry_records(moved, ws, apply=True, day=day))
+        except (OSError, ValueError) as exc:  # the restore itself is done: say so, and how to finish the carry (review 2026-12-17)
+            carried = {"carried": 0, "present": 0, "left_behind": [], "baseline_note": None, "error": str(exc),
+                       "rerun": f'bridgeforge carry-records "{moved}" "{ws}" --apply'}
         baseline = baseline or any(reports.glob("baseline*.json"))
     return {"workspace": str(ws), "restored_reports": [i.name for i in kept if i.is_file()], "baseline": baseline,
             "carried": carried,

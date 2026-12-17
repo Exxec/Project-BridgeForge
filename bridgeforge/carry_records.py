@@ -8,7 +8,9 @@ unexplained; on 2026-11-27 they were carried by a one-off script, each from the 
 (99.2). This module is that script, built in.
 
 The rule: a record is carried only when every file it speaks about has the same SHA-256 in both working copies (absent from both
-counts as the same). A record about a file that changed is left behind, listed with the changed files. A record that names no
+counts as the same, except for a baseline key or probe acceptance, which then proves nothing and is left behind; a jar member
+`jars/x.jar!pkg/A.class` is compared as its jar). A name that leaves the working copy, through `..` or a link, is refused, and
+linked folders in the old workspace are never walked. A record about a file that changed is left behind, listed with the changed files. A record that names no
 file (a probe acceptance without `"files"`, a baseline key without a file, the SHIPPED_CHANGES `live`/`baseline` waivers) speaks
 about the whole shipped copy (copy_drift's set). Nothing is ever deleted and the old workspace is only read. Carried entries keep
 their text and gain a dated `carried_from` note.
@@ -47,6 +49,39 @@ WHOLE = "the whole shipped copy"
 SHOWN_CHANGED = 5  # changed files named per left-behind record
 
 
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or bool(getattr(os.path, "isjunction", lambda _p: False)(path))
+
+
+def file_state(ws: Path, name: str) -> str | None:
+    """SHA-256 of `ws/working/<name>` (None when absent, "folder" for a folder). A jar member (`jars/x.jar!pkg/A.class`, as
+    baseline keys and the ledger name them) is the jar's state. Raises ValueError for a name that leaves the working copy,
+    through `..` or through a link: the old workspace is untrusted input (review 2026-12-17)."""
+    base = Path(os.path.realpath(ws / "working"))
+    path = Path(os.path.realpath(base / name.split("!", 1)[0]))
+    if os.path.commonpath([str(path), str(base)]) != str(base):
+        raise ValueError(name)
+    if path.is_file():
+        return sha256_file(path)
+    return "folder" if path.exists() else None
+
+
+def _walk_files(root: Path) -> list[Path]:
+    """Files under `root`, never entering a linked folder (junction or symlink) and skipping linked files."""
+    if not root.is_dir() or _is_link(root):
+        return []
+    found = []
+    for folder, dirs, names in os.walk(root, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if not _is_link(Path(folder) / d))
+        found += [Path(folder) / n for n in sorted(names) if not _is_link(Path(folder) / n)]
+    return sorted(found)
+
+
+def _strings(value: object) -> list[str]:
+    """A record's list of names; anything else (a string, a number) names nothing."""
+    return [n for n in value if isinstance(n, str) and n] if isinstance(value, list) else []
+
+
 class _Files:
     """Compares a working-relative path between the old and the new workspace (cached)."""
 
@@ -54,27 +89,22 @@ class _Files:
         self.old, self.new = old, new
         self._whole: list[str] | None = None
 
-    @staticmethod
-    def _state(ws: Path, name: str) -> str | None:
-        path = Path(os.path.normpath(ws / "working" / name))
-        if os.path.commonpath([str(path), str(ws)]) != str(ws):
-            raise ValueError(name)
-        if path.is_file():
-            return sha256_file(path)
-        return "folder" if path.exists() else None
-
-    def changed(self, names: list[str] | None) -> list[str]:
+    def changed(self, names: list[str] | None, *, absent_leaves: bool = False) -> list[str]:
+        """The names whose state differs. `absent_leaves`: a name absent from both copies counts as changed (a baseline key or
+        probe acceptance about a file neither copy has proves nothing about the new one)."""
         if names is None:
             return self.whole()
         out = []
         for name in names:
             try:
-                same = self._state(self.old, name) == self._state(self.new, name)
+                before, after = file_state(self.old, name), file_state(self.new, name)
             except ValueError:
                 out.append(f"{name} (outside the workspace)")
                 continue
-            if not same:
+            if before != after:
                 out.append(name)
+            elif before is None and absent_leaves:
+                out.append(f"{name} (file absent)")
         return out
 
     def whole(self) -> list[str]:
@@ -87,13 +117,13 @@ class _Files:
 
 
 def _row(kind: str, subject: str, names: list[str] | None, files: _Files, payload: object = None, *,
-         present: bool = False, blocked: str | None = None) -> dict:
+         present: bool = False, blocked: str | None = None, absent_leaves: bool = False) -> dict:
     row = {"kind": kind, "subject": subject, "files": WHOLE if names is None else names, "state": "CARRY", "reason": None,
            "payload": payload}
     if present:
         row["state"], row["reason"] = "PRESENT", "already in the new workspace"
         return row
-    changed = [] if blocked else files.changed(names)
+    changed = [] if blocked else files.changed(names, absent_leaves=absent_leaves)
     if blocked or changed:
         shown = ", ".join(changed[:SHOWN_CHANGED]) + (f" and {len(changed) - SHOWN_CHANGED} more" if len(changed) > SHOWN_CHANGED else "")
         row["state"], row["reason"] = "LEAVE", blocked or f"changed: {shown}"
@@ -109,12 +139,15 @@ def _read_json(path: Path) -> dict:
 
 
 def _strip_note(entry: dict) -> dict:
-    return {k: v for k, v in entry.items() if k != "carried_from"}
+    return {k: v for k, v in entry.items() if k not in ("carried_from", "carried_sha256")}
+
+
+def _strip_hashes(entry: dict) -> dict:
+    return {k: v for k, v in entry.items() if k != "carried_sha256"}
 
 
 def _names(value: object) -> list[str] | None:
-    names = [n for n in value if isinstance(n, str) and n] if isinstance(value, list) else []
-    return names or None
+    return _strings(value) or None
 
 
 def _plan_probe(old: Path, new: Path, files: _Files) -> list[dict]:
@@ -123,7 +156,7 @@ def _plan_probe(old: Path, new: Path, files: _Files) -> list[dict]:
     for entry in _read_json(old / PROBE_ACCEPTED).get("accepted") or []:
         if isinstance(entry, dict) and entry.get("check") and entry.get("subject"):
             rows.append(_row("probe-acceptance", f"{entry['check']}|{entry['subject']}", _names(entry.get("files")), files, entry,
-                             present=(entry["check"], entry["subject"]) in have))
+                             present=(entry["check"], entry["subject"]) in have, absent_leaves=True))
     return rows
 
 
@@ -143,30 +176,42 @@ def _plan_baseline(old: Path, new: Path, files: _Files) -> list[dict]:
     for key in keys:
         parts = key.split("|", 2)
         names = [parts[1]] if len(parts) > 1 and parts[1] else None
-        rows.append(_row("baseline-key", key, names, files, key, present=key in have, blocked=blocked))
+        rows.append(_row("baseline-key", key, names, files, key, present=key in have, blocked=blocked, absent_leaves=True))
     return rows
 
 
 def _plan_copies(old: Path, new: Path, files: _Files) -> list[dict]:
-    """Fixer backups, jar-patch folders and moved work files: copied to the same path when the file they speak about is the same."""
+    """Fixer backups, jar-patch folders and moved work files: copied to the same path when the file they speak about is the same.
+    Linked folders in the old workspace are never walked (review 2026-12-17)."""
     rows = []
     working = old / "working"
-    for backup in sorted(p for p in working.rglob("*.pre-bf-*") if p.is_file()):
+    for backup in (p for p in _walk_files(working) if ".pre-bf-" in p.name):
         relative = backup.relative_to(working).as_posix()
         target = relative.partition(".pre-bf-")[0]
         rows.append(_copy_row("backup", relative, [target], f"working/{relative}", old, new, files))
-    for folder in sorted(p for p in (old / "scratch").glob("jar-patch-*") if p.is_dir()):
+    scratch = old / "scratch"
+    folders = [] if not scratch.is_dir() or _is_link(scratch) else sorted(p for p in scratch.glob("jar-patch-*") if p.is_dir() and not _is_link(p))
+    for folder in folders:
         jars = [str(_read_json(r).get("jar") or "").replace("\\", "/") for r in sorted(folder.glob("PATCH-*.json"))]
         relative = f"scratch/{folder.name}"
         if not all(jars) or not jars:
             rows.append(_row("jar-patch", relative, [], files, blocked="no PATCH-*.json in it names a jar"))
-            continue
-        rows.append(_row("jar-patch", relative, jars, files, relative, present=(new / relative).exists()))
-    kept = old / "scratch" / "work-files"
-    for item in sorted(p for p in kept.rglob("*") if p.is_file()) if kept.is_dir() else []:
+        elif (new / relative).exists() and not _same_tree(folder, new / relative):
+            rows.append(_row("jar-patch", relative, jars, files, blocked=f"the new workspace has another {relative}"))
+        else:
+            rows.append(_row("jar-patch", relative, jars, files, relative, present=(new / relative).exists()))
+    kept = scratch / "work-files"
+    for item in _walk_files(kept) if not _is_link(scratch) else []:
         relative = item.relative_to(kept).as_posix()
         rows.append(_copy_row("work-file", relative, [relative], f"scratch/work-files/{relative}", old, new, files))
     return rows
+
+
+def _same_tree(a: Path, b: Path) -> bool:
+    """Every file of `a` is in `b` with the same bytes, and `b` holds no other file."""
+    left = {p.relative_to(a).as_posix(): sha256_file(p) for p in _walk_files(a)}
+    right = {p.relative_to(b).as_posix(): sha256_file(p) for p in _walk_files(b)}
+    return left == right
 
 
 def _copy_row(kind: str, subject: str, names: list[str], relative: str, old: Path, new: Path, files: _Files) -> dict:
@@ -178,30 +223,49 @@ def _copy_row(kind: str, subject: str, names: list[str], relative: str, old: Pat
     return _row(kind, subject, names, files, relative)
 
 
-def _plan_history(old: Path, new: Path, files: _Files) -> list[dict]:
-    """REVIVE.json `applied` entries and APPLIED ledger lines, for reports/CARRIED_RECORDS.json."""
-    carried = _read_json(new / "reports" / CARRIED_RECORDS)
-    have = {(section, json.dumps(_strip_note(e), sort_keys=True)) for section in ("revive_applied", "ledger_applied")
-            for e in carried.get(section) or [] if isinstance(e, dict)}
-    rows = []
-    for entry in _read_json(old / "reports" / "revive" / "REVIVE.json").get("applied") or []:
-        names = _names([str(n).replace(" (removed)", "") for n in entry.get("files") or []]) if isinstance(entry, dict) else None
-        if names:
-            rows.append(_row("revive-applied", str(entry.get("finding")), names, files, ("revive_applied", entry),
-                             present=("revive_applied", json.dumps(entry, sort_keys=True)) in have))
+def _audit_names(section: str, entry: dict) -> list[str]:
+    """The working-relative names the shipped-copy audit reads from a REVIVE `applied` entry or an APPLIED ledger line. A REVIVE
+    name under `../` is a file moved out to scratch/, which the audit never matches; ` (removed)` is dropped."""
+    if section == "revive_applied":
+        names = [n.replace("\\", "/").replace(" (removed)", "") for n in _strings(entry.get("files"))]
+        return [n for n in names if not n.startswith("../")]
+    raw = ([entry["file"]] if isinstance(entry.get("file"), str) and entry["file"] else []) + _strings(entry.get("files"))
+    return [n.split("!", 1)[0] for n in raw]
+
+
+def _history_entries(old: Path) -> list[tuple[str, dict]]:
+    """REVIVE `applied` entries, APPLIED ledger lines, and what an earlier carry put in the old reports/CARRIED_RECORDS.json."""
+    found = [("revive_applied", e) for e in _read_json(old / "reports" / "revive" / "REVIVE.json").get("applied") or []
+             if isinstance(e, dict)]
     ledger = old / "reports" / "escalations" / "ledger.jsonl"
     for line in ledger.read_text(encoding="utf-8").splitlines() if ledger.is_file() else []:
         try:
             entry = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(entry, dict) or entry.get("outcome") != "APPLIED":
+        if isinstance(entry, dict) and entry.get("outcome") == "APPLIED":
+            found.append(("ledger_applied", entry))
+    earlier = _read_json(old / "reports" / CARRIED_RECORDS)
+    for section in ("revive_applied", "ledger_applied"):
+        found += [(section, e) for e in earlier.get(section) or [] if isinstance(e, dict)]
+    return found
+
+
+def _plan_history(old: Path, new: Path, files: _Files) -> list[dict]:
+    """REVIVE.json `applied` entries and APPLIED ledger lines, for reports/CARRIED_RECORDS.json."""
+    carried = _read_json(new / "reports" / CARRIED_RECORDS)
+    have = {(section, json.dumps(_strip_note(e), sort_keys=True)) for section in ("revive_applied", "ledger_applied")
+            for e in carried.get(section) or [] if isinstance(e, dict)}
+    rows, seen = [], set()
+    for section, entry in _history_entries(old):
+        names = _audit_names(section, entry)
+        identity = (section, json.dumps(_strip_note(entry), sort_keys=True))
+        if not names or identity in seen:
             continue
-        names = _names(([entry["file"]] if entry.get("file") else []) + list(entry.get("files") or []))
-        if names:
-            subject = str(entry.get("packet") or entry.get("finding"))
-            rows.append(_row("ledger", subject, [n.split("!", 1)[0] for n in names], files, ("ledger_applied", entry),
-                             present=("ledger_applied", json.dumps(entry, sort_keys=True)) in have))
+        seen.add(identity)
+        kind = "revive-applied" if section == "revive_applied" else "ledger"
+        subject = str(entry.get("finding") if kind == "revive-applied" else entry.get("packet") or entry.get("finding"))
+        rows.append(_row(kind, subject, names, files, (section, entry), present=identity in have))
     return rows
 
 
@@ -229,27 +293,29 @@ def _apply(rows: list[dict], old: Path, new: Path, note: dict) -> None:
         by_kind.setdefault(row["kind"], []).append(row["payload"])
     if by_kind.get("probe-acceptance"):
         data = _read_json(new / PROBE_ACCEPTED) or {"accepted": []}
-        data.setdefault("accepted", []).extend({**e, "carried_from": note} for e in by_kind["probe-acceptance"])
+        data.setdefault("accepted", []).extend({"carried_from": note, **e} for e in by_kind["probe-acceptance"])
         atomic_write_json(new / PROBE_ACCEPTED, data)
     if by_kind.get("baseline-key"):
         _apply_baseline(by_kind["baseline-key"], old, new, note)
     for relative in by_kind.get("backup", []) + by_kind.get("work-file", []):  # paths from the workspace root
         _copy_file(old / relative, new / relative)
     for relative in by_kind.get("jar-patch", []):
-        for item in sorted(p for p in (old / relative).rglob("*") if p.is_file()):
+        for item in _walk_files(old / relative):
             _copy_file(item, new / relative / item.relative_to(old / relative))
     if by_kind.get("revive-applied") or by_kind.get("ledger"):
         carried = _read_json(new / "reports" / CARRIED_RECORDS) or {"schema_version": 1}
         for section, entry in by_kind.get("revive-applied", []) + by_kind.get("ledger", []):
-            carried.setdefault(section, []).append({**entry, "carried_from": note})
+            # The first carry's note is kept; the hashes are of the new copy, so the audit excuses a file only while it matches
+            hashes = {name: file_state(new, name) for name in _audit_names(section, entry)}
+            carried.setdefault(section, []).append({"carried_from": note, **_strip_hashes(entry), "carried_sha256": hashes})
         atomic_write_json(new / "reports" / CARRIED_RECORDS, carried)
     if by_kind.get("shipped-change"):
         data = _read_json(new / SHIPPED_CHANGES) or {"schema_version": 1, "files": {}}
         for key, relative, entry in by_kind["shipped-change"]:
             if relative is None:
-                data[key] = {**entry, "carried_from": note}
+                data[key] = {"carried_from": note, **entry}
             else:
-                data.setdefault("files", {})[relative] = {**entry, "carried_from": note}
+                data.setdefault("files", {})[relative] = {"carried_from": note, **entry}
         atomic_write_json(new / SHIPPED_CHANGES, data)
 
 
@@ -302,17 +368,27 @@ def carry_records(old_ws: Path, new_ws: Path, *, apply: bool = False, day: str |
 
 
 def carried_changes(workspace: Path) -> dict[str, str]:
-    """{working-relative path: why} from reports/CARRIED_RECORDS.json, for the shipped-copy audit (live_trust._recorded_changes)."""
-    data = _read_json(Path(workspace) / "reports" / CARRIED_RECORDS)
+    """{working-relative path: why} from reports/CARRIED_RECORDS.json, for the shipped-copy audit (live_trust._recorded_changes).
+    A path is excused only while its file still has the hash recorded at carry time: an entry says why a file differed then,
+    not why it differs after a later edit (review 2026-12-17)."""
+    workspace = Path(workspace)
+    data = _read_json(workspace / "reports" / CARRIED_RECORDS)
     found: dict[str, str] = {}
-    for entry in data.get("revive_applied") or []:
-        for name in entry.get("files") or [] if isinstance(entry, dict) else []:
-            found.setdefault(str(name).replace("\\", "/"), f"revive {entry.get('finding')} (carried)")
-    for entry in data.get("ledger_applied") or []:
-        if isinstance(entry, dict):
-            why = f"escalation {entry['packet']} (carried)" if entry.get("packet") else f"fixer {entry.get('finding')} (carried ledger)"
-            for name in ([entry["file"]] if entry.get("file") else []) + list(entry.get("files") or []):
-                found.setdefault(str(name).split("!", 1)[0], why)
+    for section in ("revive_applied", "ledger_applied"):
+        for entry in data.get(section) or []:
+            if not isinstance(entry, dict) or not isinstance(entry.get("carried_sha256"), dict):
+                continue
+            if section == "revive_applied":
+                why = f"revive {entry.get('finding')} (carried)"
+            else:
+                why = f"escalation {entry['packet']} (carried)" if entry.get("packet") else f"fixer {entry.get('finding')} (carried ledger)"
+            for name in _audit_names(section, entry):
+                try:
+                    current = file_state(workspace, name)
+                except ValueError:
+                    continue
+                if name in entry["carried_sha256"] and entry["carried_sha256"][name] == current:
+                    found.setdefault(name, why)
     return found
 
 

@@ -958,6 +958,13 @@ order then continue live testing followed by more roadmap work based on your rec
     the `_stale-<date>/` folder it makes and prints what it left behind. Tests: `tests/test_carry_records.py` (identical
     carried, changed left behind and named, dry run writes nothing, version change stays stale, outside paths refused, the CLI,
     restore carries by itself).
+    Review fixes, the same day: a jar member (`jars/x.jar!pkg/A.class`, as Broken-Star's baseline names one) is compared as its
+    jar, and a baseline key or probe acceptance about a file absent from both copies is left behind (it read as identical and
+    carried while the jar had changed); a second carry keeps what the first carried, with its first note; CARRIED_RECORDS
+    entries record each file's sha256 and excuse it in the audit only while it still matches; a failed carry inside restore
+    reports the finished restore and the `carry-records ... --apply` that completes it; a present jar-patch folder is compared
+    file by file; names are contained to `working/` through realpath and linked folders are not walked; a `files` that is not
+    a list names nothing. Tests: `ReviewFixTests` and `test_a_failed_carry_still_reports_the_restore_and_how_to_rerun_it`.
   - (e) After `bump-version`, `revive --draft-report` refused to replace the old report. It should keep a copy and redraft.
     `bump-version` should also move a name's `[BF rN]` tag.
   - (f) 98.20's visibility check.

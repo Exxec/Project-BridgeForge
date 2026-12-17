@@ -196,7 +196,141 @@ class CarryRecordsTests(unittest.TestCase):
         self.assertIn("carried", applied.getvalue())
 
 
+class ReviewFixTests(unittest.TestCase):
+    """The 2026-12-17 review of the first commit."""
+
+    def _left(self, result: dict, kind: str) -> dict[str, str]:
+        return {row["subject"]: row["reason"] for row in result["left_behind"] if row["kind"] == kind}
+
+    def test_a_baseline_key_inside_a_changed_jar_is_left_behind(self) -> None:
+        # Broken-Star's baseline keeps `hullmod-instance-state|jars/brokenstar.jar!.../X.class|field:enabled`: the member path
+        # exists in neither copy, so it read as identical and carried while the jar had changed
+        with resolved_temp_dir() as root:
+            old, new = _pair(root)
+            key = "hullmod-instance-state|jars/j.jar!data/hullmods/X.class|field:enabled"
+            _write(old / "working" / "reports" / "baseline.json", json.dumps({"findings": [key], "stamp": {"version": "1.0"}}))
+            _write(new / "working" / "jars" / "j.jar", "a rebuilt jar")
+            result = carry_records(old, new, day=DAY)
+        self.assertIn("jars/j.jar", self._left(result, "baseline-key")[key])
+
+    def test_a_probe_acceptance_naming_a_jar_member_compares_the_jar(self) -> None:
+        with resolved_temp_dir() as root:
+            old, new = _pair(root)
+            _write(old / "working" / "reports" / "probe_accepted.json", json.dumps({"accepted": [
+                {"check": "c", "subject": "s", "reason": "r", "files": ["jars/j.jar!data/X.class"]}]}))
+            same = carry_records(old, new, day=DAY)
+            _write(new / "working" / "jars" / "j.jar", "a rebuilt jar")
+            changed = carry_records(old, new, day=DAY)
+        self.assertEqual([row["subject"] for row in same["carried"] if row["kind"] == "probe-acceptance"], ["c|s"])
+        self.assertIn("jars/j.jar", self._left(changed, "probe-acceptance")["c|s"])
+
+    def test_a_baseline_key_about_a_file_absent_from_both_is_left_behind(self) -> None:
+        with resolved_temp_dir() as root:
+            old, new = _pair(root)
+            key = "id-g|data/gone.csv|ev"
+            _write(old / "working" / "reports" / "baseline.json", json.dumps({"findings": [key], "stamp": {"version": "1.0"}}))
+            result = carry_records(old, new, day=DAY)
+        self.assertIn("file absent", self._left(result, "baseline-key")[key])
+
+    def test_a_second_carry_keeps_what_the_first_carried_with_its_first_note(self) -> None:
+        with resolved_temp_dir() as root:
+            first, middle = _pair(root)
+            carry_records(first, middle, apply=True, day=DAY)
+            later = root / "q" / "Mod-later"
+            _mod(later / "working", b_text="B changed")
+            carry_records(middle, later, apply=True, day="2026-12-18")
+            carried = _json(later / "reports" / CARRIED_RECORDS)
+        self.assertEqual([e["finding"] for e in carried["revive_applied"]], ["fa"])
+        self.assertEqual([e["finding"] for e in carried["ledger_applied"]], ["fa"])
+        self.assertEqual(carried["revive_applied"][0]["carried_from"]["workspace"], "_stale-2026-12-17/Mod")
+        self.assertEqual(carried["revive_applied"][0]["carried_from"]["date"], DAY)
+
+    def test_a_carried_audit_record_stops_excusing_a_file_changed_after_the_carry(self) -> None:
+        from bridgeforge.carry_records import carried_changes
+
+        with resolved_temp_dir() as root:
+            old, new = _pair(root)
+            carry_records(old, new, apply=True, day=DAY)
+            before = carried_changes(new)
+            _write(new / "working" / "data" / "a.csv", "edited later\n")
+            after = carried_changes(new)
+        self.assertEqual(before.get("data/a.csv"), "revive fa (carried)")
+        self.assertNotIn("data/a.csv", after)
+
+    def test_an_entry_without_recorded_hashes_excuses_nothing(self) -> None:
+        from bridgeforge.carry_records import carried_changes
+
+        with resolved_temp_dir() as root:
+            _mod(root / "Mod" / "working")
+            _write(root / "Mod" / "reports" / CARRIED_RECORDS, json.dumps({"revive_applied": [{"finding": "f", "files": ["data/a.csv"]}]}))
+            self.assertEqual(carried_changes(root / "Mod"), {})
+
+    def test_a_present_jar_patch_folder_with_other_files_is_left_behind(self) -> None:
+        with resolved_temp_dir() as root:
+            old, new = _pair(root)
+            _write(new / "scratch" / "jar-patch-2026-11-01" / "PATCH-j.json", json.dumps({"jar": "jars/j.jar", "other": 1}))
+            result = carry_records(old, new, day=DAY)
+        self.assertIn("scratch/jar-patch-2026-11-01", self._left(result, "jar-patch"))
+
+    def test_a_name_leaving_the_working_copy_is_outside_the_workspace(self) -> None:
+        with resolved_temp_dir() as root:
+            old, new = _pair(root)
+            _write(old / "working" / "reports" / "probe_accepted.json", json.dumps({"accepted": [
+                {"check": "c", "subject": "s", "reason": "r", "files": ["../reports/SHIPPED_CHANGES.json"]}]}))
+            result = carry_records(old, new, day=DAY)
+        self.assertIn("outside the workspace", self._left(result, "probe-acceptance")["c|s"])
+
+    def test_a_linked_folder_in_the_old_working_copy_is_not_walked(self) -> None:
+        from tests.support import link_dir
+
+        with resolved_temp_dir() as root:
+            old, new = _pair(root)
+            elsewhere = root / "elsewhere"
+            _write(elsewhere / "secret.txt.pre-bf-fix-x.bak", "not the mod's")
+            _write(elsewhere / "data" / "a.csv", "A\n")
+            link_dir(elsewhere, old / "working" / "linked")
+            _write(old / "working" / "reports" / "probe_accepted.json", json.dumps({"accepted": [
+                {"check": "c", "subject": "s", "reason": "r", "files": ["linked/data/a.csv"]}]}))
+            result = carry_records(old, new, apply=True, day=DAY)
+            copied = (new / "working" / "linked").exists()
+        self.assertFalse(copied)
+        self.assertNotIn("linked/secret.txt.pre-bf-fix-x.bak", [row["subject"] for row in result["carried"]])
+        self.assertIn("outside the workspace", self._left(result, "probe-acceptance")["c|s"])
+
+    def test_files_that_are_not_a_list_of_names_are_ignored(self) -> None:
+        from bridgeforge.carry_records import carried_changes
+
+        with resolved_temp_dir() as root:
+            old, new = _pair(root)
+            _write(old / "reports" / "revive" / "REVIVE.json", json.dumps({"applied": [{"finding": "fs", "files": "data/a.csv"}]}))
+            _write(old / "reports" / "escalations" / "ledger.jsonl", json.dumps(
+                {"finding": "fl", "files": 7, "outcome": "APPLIED"}) + "\n")
+            result = carry_records(old, new, day=DAY)
+            _write(new / "reports" / CARRIED_RECORDS, json.dumps({"revive_applied": [{"finding": "x", "files": "data/a.csv"}],
+                                                                   "ledger_applied": [{"finding": "y", "files": 3}]}))
+            excused = carried_changes(new)
+        self.assertEqual([row for row in result["carried"] + result["left_behind"] if row["kind"] in ("revive-applied", "ledger")], [])
+        self.assertEqual(excused, {})
+
+
 class RestoreCarriesTests(unittest.TestCase):
+    def test_a_failed_carry_still_reports_the_restore_and_how_to_rerun_it(self) -> None:
+        from unittest import mock
+
+        with resolved_temp_dir() as root:
+            queue = root / "In operation"
+            done = root / "Done" / "Mod"
+            _mod(done / "Mod")
+            _mod(queue / "Mod" / "working")
+            with mock.patch("bridgeforge.carry_records.carry_records", side_effect=OSError("disk full")):
+                result = restore_from_done(done, queue, for_retarget=True, day=DAY)
+            restored = (queue / "Mod" / "working" / "mod_info.json").is_file()
+        self.assertTrue(restored)
+        self.assertIn("disk full", result["carried"]["error"])
+        self.assertIn("carry-records", result["carried"]["rerun"])
+        self.assertIn("_stale-2026-12-17", result["carried"]["rerun"])
+        self.assertTrue(result["carried"]["rerun"].endswith("--apply"))
+
     def test_restore_for_retarget_carries_the_stale_workspace_s_records(self) -> None:
         with resolved_temp_dir() as root:
             queue = root / "In operation"
