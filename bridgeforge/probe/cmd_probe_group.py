@@ -334,6 +334,8 @@ def _probe_live_queue(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
         print(f"{len(result['groups'])} group(s) run; summary {out}")
         for row in result["attention"]:
             print(f"  look at group {row['group']} ({', '.join(row['members'])}): {row['summary']}")
+        if result.get("stopped"):  # pause or 100.10 interruption; shown under --quiet too
+            print(f"STOPPED: {result['stopped']}")
     return result
 
 

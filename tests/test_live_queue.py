@@ -1,12 +1,15 @@
 """probe-group live-queue (ROADMAP-3 95.3): a plan's groups installed, played, judged and, with --archive, recorded in order."""
 from __future__ import annotations
 
+import io
 import json
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
-from bridgeforge.live_queue import CONFIG_RELATIVE, live_queue
+from bridgeforge.live_queue import CONFIG_RELATIVE, INTERRUPTED_LINE, live_queue
 from tests.support import resolved_temp_dir
 
 
@@ -48,8 +51,8 @@ class LiveQueueTests(unittest.TestCase):
             return {"recorded": passed, "archived": passed, "skipped": [{"mod_id": m, "verdict": (verdicts or {}).get(m)} for m in members if m not in passed]}
 
         out = root / "out" / "lq.json"
-        result = live_queue(plan, root, rig, out, play=play, install=install, judge=judge, record=record, quiet=True,
-                            test_prefix="LQ", **options)
+        options.setdefault("quiet", True)
+        result = live_queue(plan, root, rig, out, play=play, install=install, judge=judge, record=record, test_prefix="LQ", **options)
         return result, calls, out
 
     def test_passing_groups_are_archived_and_a_stuck_one_is_not(self) -> None:
@@ -64,14 +67,20 @@ class LiveQueueTests(unittest.TestCase):
         self.assertEqual([r["group"] for r in result["attention"]], [2])
         self.assertEqual(written["groups"], result["groups"])
 
-    def test_a_person_at_the_machine_stops_the_queue_and_the_group_is_played_again(self) -> None:
-        # 100.10: LIVE_INTERRUPTED is inconclusive. Its group is not recorded or checkpointed, and the next groups would meet the
-        # same person, so the queue stops; the same command plays that group and the rest.
+    def test_a_person_at_the_machine_stops_the_queue_and_the_next_run_plays_the_group(self) -> None:
+        # 100.10 (owner 2026-12-18): LIVE_INTERRUPTED is inconclusive. Its group is not recorded or checkpointed and is not
+        # replayed in the same invocation (the person is likely still there); the queue stops and says so, and the next
+        # invocation, after the idle gate, plays that group and the rest.
         with resolved_temp_dir() as root:
-            result, calls, out = self._run(root, {2: "LIVE_INTERRUPTED"}, archive=True)
+            err = io.StringIO()
+            with redirect_stderr(err):
+                result, calls, out = self._run(root, {2: "LIVE_INTERRUPTED"}, archive=True, quiet=False)
             self.assertTrue(out.with_name("lq.partial.jsonl").is_file())
             self.assertEqual([c for c in calls if c[0] in ("play", "record")], [("play", "LQ-G1"), ("record", "LQ-G1"), ("play", "LQ-G2")])
-            self.assertIn("a person used the test machine", result["stopped"])
+            self.assertEqual(result["stopped"], f"group 2 {INTERRUPTED_LINE}")
+            self.assertIn("[2/3] group 2: ", err.getvalue())
+            self.assertIn("will be re-run by the next `live-queue` invocation, after the idle gate", err.getvalue())
+            self.assertNotIn("[3/3]", err.getvalue())
             self.assertEqual([r["group"] for r in result["attention"]], [2])
             self.assertNotIn("verdicts", result["groups"][1])
             (root / "rig" / "logs").mkdir(parents=True)
@@ -173,6 +182,18 @@ class LiveQueueTests(unittest.TestCase):
                                 quiet=True, test_prefix="LQ")
         self.assertEqual(result["groups"][0]["error"], "RuntimeError: provider missing")
         self.assertEqual(played, ["LQ-G2", "LQ-G3"])
+
+    def test_the_command_prints_why_the_queue_stopped_even_when_quiet(self) -> None:
+        # 100.10: with --quiet there is no progress line, so the command itself says the group will be re-run next time.
+        from bridgeforge.probe.cmd_probe_group import _probe_live_queue
+        stopped = f"group 2 {INTERRUPTED_LINE}"
+        args = SimpleNamespace(out=Path("lq.json"), refresh=False, archive=True, plan=Path("plan.json"), group=None, note=None,
+                               test_prefix="LQ", bat=None, also_enable=[], quiet=True, json=False)
+        out = io.StringIO()
+        with mock.patch("bridgeforge.live_queue.live_queue", return_value={"groups": [], "attention": [], "stopped": stopped}), \
+                redirect_stdout(out), redirect_stderr(io.StringIO()):
+            _probe_live_queue(args, Path("queue"), Path("rig"))
+        self.assertIn(f"STOPPED: {stopped}", out.getvalue())
 
 
 if __name__ == "__main__":

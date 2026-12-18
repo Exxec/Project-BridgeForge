@@ -10,7 +10,8 @@ The 96.2 ports ran every group by hand: a task script per group (rig-doctor, ins
 - a run that does not end LIVE_DONE is never recorded: its stage and detail go to the summary's `attention` list, with the
   log and the harness's actions file (96.9) to triage (the `bridgeforge-live-triage` skill);
 - a run that ends LIVE_INTERRUPTED (100.10: a person used the test machine) stops the queue like a pause: the group is not
-  checkpointed, so the same command plays it and the rest again once the machine is free.
+  checkpointed and is not played again in the same invocation; the next `live-queue` run, started after the idle gate, plays it
+  (under `<id>-R<n>`, see `_unused_test_id`) and the rest (owner 2026-12-18).
 
 `archive` is the owner's standing permission for this batch (owner 2026-11-19, 96.2: "sure archive them if they pass"); without it
 the queue only plays and reports, as `regress` does for validated mods. One progress line per group and a checkpoint, so an
@@ -28,6 +29,10 @@ from .live.interruption import VERDICT as INTERRUPTED
 from .live.pause import refusal
 from .progress import Checkpoint, report
 from .safeio import atomic_write_text
+
+# 100.10: what the queue says when a person used the test machine during a group's run (progress line and summary).
+INTERRUPTED_LINE = ("interrupted (LIVE_INTERRUPTED, inconclusive: a person used the test machine); queue stopped, the group is not "
+                    "checkpointed and will be re-run by the next `live-queue` invocation, after the idle gate")
 
 CONFIG_RELATIVE = Path("saves") / "common" / "bf_probe_config.data"
 
@@ -105,9 +110,12 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
             row["summary"] = _summary(row)
             rows.append(row)
             if (row.get("live") or {}).get("verdict") == INTERRUPTED:
-                # 100.10: not checkpointed, so the same command plays it again; the next groups would meet the same person.
+                # 100.10 (owner 2026-12-18): stop, do not checkpoint, and do not replay now. A person at Test1 is usually still
+                # there right after the interruption, so an immediate replay would likely be interrupted again, and the project
+                # rule is never to re-run without a diagnosis: the interruption is the diagnosis, and the next queue run goes
+                # through the idle gate first. The next groups would meet the same person, so they wait too.
                 if not quiet:
-                    report(index, len(chosen), f"group {group['group']}", f"{row['summary']}: a person used the test machine, queue stopped", None)
+                    report(index, len(chosen), f"group {group['group']}", f"{row['summary']}: {INTERRUPTED_LINE}", None)
                 break
             if (row.get("live") or {}).get("stage") == "refused":
                 # Not checkpointed, so a resumed queue plays it once live testing is back; the rest wait too (review, 2026-11-27).
@@ -126,8 +134,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
     if paused:
         result["stopped"] = "live testing is paused: run the same command again after `live resume` to play the rest"
     elif interrupted:
-        result["stopped"] = ("a person used the test machine during the last group's run (LIVE_INTERRUPTED, inconclusive): run the same "
-                             "command again when nobody is at the machine; it plays that group and the rest")
+        result["stopped"] = f"group {rows[-1]['group']} {INTERRUPTED_LINE}"
     out.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(out, json.dumps(result, indent=2, ensure_ascii=False))
     if not (paused or interrupted):  # a stopped queue keeps its checkpoint, so the groups it played are not played again
