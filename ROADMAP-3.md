@@ -67,6 +67,55 @@ the library mods (a desktop app, run by the owner).
   only by hand. `csv-missing-design-type-column` joins the standing acceptances (RC8-62 c; #284). `csv-row-extra-columns`
   does not: RC8-62 (a) proves only that empty trailing cells are ignored, while the same id is MANUAL/high for a row whose
   content spills past the header and loads into the wrong columns. Empty padding stays accepted per workspace.
+- 100.8 **Authors' files kept** (owner 2026-12-17: "Follow recommendations", on the six Wide Horizons and CJY's Toy Box
+  questions: relink both, accept the as-authored findings, restore both authors' files and stop the two fixers that changed
+  them, relink 0.5.7c only for an existing save, move the locked 1.5.1b workspaces aside once unlocked, Particle Engine from
+  the owner).
+  - Restored: Wide Horizons Content's `rules.csv` (now byte-identical to `original/`) and CJY's Toy Box's `mod_info.json`
+    dependency list (LazyLib only, as authored; gameVersion stays 0.98.5a-RC10). The fixed copies and the backups are in each
+    workspace's `scratch/restored-20261217/`.
+  - Why the fixers ran. CSV padding is SAFE, and revive applies an all-SAFE `auto` fixer unattended. CJY's Toy Box keeps
+    each library's calls in a wrapper class (`CTBGraphicsLibAction`) with no check of its own; its plugin sets
+    `hasShaderLib = isModEnabled("shaderLib")` and that flag guards every call into the wrapper. The scanner looked for the
+    check only in the file that uses the library, so the finding had no `guard:present` and the fixer declared GraphicsLib,
+    MagicLib and BoxUtil.
+  - The fix (stacked on #284): a standing acceptance may name the `classifications` it covers, and `csv-row-extra-columns`
+    joins for SAFE padding only; revive neither trims nor asks about it, and a spilled MANUAL row still comes to the owner.
+    An `isModEnabled("<id>")` check in any file of the mod now marks the library `guard:present`, so the fixer leaves it to
+    a person. `tests/test_author_files_kept.py`; each of the four changed lines was mutated and its test failed.
+  - Relinked with #291's branch (dry run, then `--apply`; jars backed up in `scratch/obf-relink-20261217/`):
+    Wide Horizons Core `WideHorizons.jar` (`SpecStore.super` -> `o00000` in `WHMusicPoolAccess`) and CJY's Toy Box
+    `CjyToyBox.jar` and `CTBAnimation.jar` (`ui.ooO0` -> `ui.l`, superclass and constructor). javap shows the RC10 names.
+    CJY's Toy Box ships its source; `CTBPortraitOverride.java` now names `ui.l` too. The Wide Horizons Core finding left
+    is the RC8 fallback: `find098aRc8` names `loading.specs.b`, absent since RC9 and caught by the mod. The RC10 path
+    resolves (RC10 has the `specs.o0ooO...` class with `o00000()` returning `WeightedRandomPicker`, javap).
+  - Accepted per workspace with `escalation accept`, quoting the owner. Wide Horizons Core: the RC8 fallback, the
+    internal references now resolving, the replacement sector generator, and the guarded Nexerelin start. Its LazyLib
+    calls are unguarded (`MathUtils` in `WHPulseAnomalyEntityPlugin`), so the standing fix declares LazyLib.
+    Wide Horizons Content: the three boss items without descriptions, the two design-type findings and Eidolon's lists.
+    CJY's Toy Box: all 37 packets, each with the same finding id and file in the scan of the live-validated 0.5.7c archive.
+  - Accepting CJY's Toy Box's source findings surfaced their jar twins (`hullmod-instance-state` x2,
+    `saved-object-holds-market-ref`) as new packets. Revive dropped accepted findings before pairing a jar class with its
+    source. The pairing is now `source_coverage.drop_covered_jar_findings`, which `_scan` applies against the accepted findings,
+    so an accepted source finding covers the class compiled from it (`AcceptedSourceCoversItsJarClassTests`, mutated).
+    `revive.py` fell to 824 lines (cap lowered).
+  - Independent review: no CRITICAL; one HIGH, fixed. A plugin that throws when the library is missing (Hiigaran
+    Descendants' pattern) counted as a guard, so the library went undeclared. The fail-fast check is now read in every
+    file, and a guard must be a condition or an assignment (`if (`, `=`, `!`, `&&`, `||`, `?`), not a log line. `_scan`
+    pairs a jar class only with an *accepted* source finding; open pairs are left to `build_packets` as before, so a
+    classification that differs on the jar still reaches the fixer gate. Tests for each, mutated. Known limit: naming
+    the CSV fixer for a repairable spilled row also trims that file's padding, since the fixer works on the whole tree; its
+    pending diff shows it.
+  - All three revive to UNATTENDED_DONE; each draft reads READY_FOR_LIVE_TEST. Wide Horizons Content lists its 6 padded
+    rows as accepted by standing rule.
+  - Follow-up: revive left both Wide Horizons mods at gameVersion 0.98.5a-RC9, as RC9 shares RC10's 0.98.5a base. They
+    were set to RC10 by hand (`fix --finding mod-info-game-version-inexact --target-game-version 0.98.5a-RC10`). Revive
+    should pass the target's exact build to that fixer.
+  - **Station Augments live run RC10-SA1-0985a-20261217** (idle gate passed: Test1 idle 2362 s, no java): LIVE_DONE, stages
+    main-menu, campaign, combat-1. Prepatcher 0.23.0 CLEAN, 86 patches on 54 classes, WARN 0, ERROR 0. probe report: FATAL 0,
+    MOD-ERROR 0, `niko_stationAugments` PASS. The five Console Commands class-sweep lines are in its `probe_accepted.json`; no
+    other linkage error. `Invalid augment id: SA_defensePlatforms` is the mod's own log line, also in RC9SA-LIVE, RC9SA-SR and
+    P962SA-LIVE.
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
