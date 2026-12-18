@@ -213,7 +213,7 @@ the library mods (a desktop app, run by the owner).
   normal finding path takes the target text as given; a wildcard target should leave the declared version alone.
 - 100.15 **CI red on every PR from 2026-12-18: CPython 3.15.3 keeps a source zip entry's UTF-8 name flag.** Translation's jar
   rewrite passed the source `ZipInfo` to `writestr`, so `test_translation_conformance`'s `jars/test.jar` differed in that one
-  bit from the shared fixture. The rewrite now clears it on a copy (`translation._rewritten_entry`).
+  bit from the shared fixture. The rewrite now clears it on a copy (`translation._rewritten_entry`). **Built 2026-12-18, PR #298; CI green on 3.15.3.**
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
