@@ -76,6 +76,27 @@ class _User32:
         return int(owner.value) or None
 
 
+_TICK_API: list = []
+
+
+def tick_now() -> int | None:
+    """The tick the recorder writes (GetTickCount, ms since boot), for stamping the harness's own input (100.10); None outside
+    Windows or when it cannot be read."""
+    if sys.platform != "win32":
+        return None
+    try:
+        if not _TICK_API:
+            import ctypes
+
+            kernel32 = ctypes.WinDLL("kernel32")
+            kernel32.GetTickCount.restype = ctypes.c_uint32
+            kernel32.GetTickCount.argtypes = []
+            _TICK_API.append(kernel32.GetTickCount)
+        return int(_TICK_API[0]()) & 0xFFFFFFFF
+    except (OSError, AttributeError):
+        return None
+
+
 def sample(api, game_pids: set[int]) -> tuple[int, int | None, int | None, int | None, str]:
     """(tick, last input tick, cursor x, cursor y, foreground kind); a call that failed leaves its field empty."""
     last_input = api.last_input()  # read before the tick, so the input is never later than it

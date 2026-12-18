@@ -64,6 +64,20 @@ class LiveQueueTests(unittest.TestCase):
         self.assertEqual([r["group"] for r in result["attention"]], [2])
         self.assertEqual(written["groups"], result["groups"])
 
+    def test_a_person_at_the_machine_stops_the_queue_and_the_group_is_played_again(self) -> None:
+        # 100.10: LIVE_INTERRUPTED is inconclusive. Its group is not recorded or checkpointed, and the next groups would meet the
+        # same person, so the queue stops; the same command plays that group and the rest.
+        with resolved_temp_dir() as root:
+            result, calls, out = self._run(root, {2: "LIVE_INTERRUPTED"}, archive=True)
+            self.assertTrue(out.with_name("lq.partial.jsonl").is_file())
+            self.assertEqual([c for c in calls if c[0] in ("play", "record")], [("play", "LQ-G1"), ("record", "LQ-G1"), ("play", "LQ-G2")])
+            self.assertIn("a person used the test machine", result["stopped"])
+            self.assertEqual([r["group"] for r in result["attention"]], [2])
+            self.assertNotIn("verdicts", result["groups"][1])
+            again, calls, _ = self._run(root, {}, archive=True)
+        self.assertEqual([c for c in calls if c[0] == "play"], [("play", "LQ-G2"), ("play", "LQ-G3")])
+        self.assertNotIn("stopped", again)
+
     def test_without_archive_nothing_is_recorded(self) -> None:
         with resolved_temp_dir() as root:
             result, calls, _ = self._run(root, {})

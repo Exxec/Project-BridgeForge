@@ -69,7 +69,7 @@ def drive_reload(log: Path, hands: Hands, menu_timeout: float = 240, compare_tim
     try:
         return _drive_reload(log, hands, result, at, menu_timeout, compare_timeout, load_timeout, settle_seconds)
     finally:
-        _write_actions(log, result.actions)
+        _write_actions(log, result.actions, hands)
 
 
 def _drive_reload(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_timeout: float, compare_timeout: float,

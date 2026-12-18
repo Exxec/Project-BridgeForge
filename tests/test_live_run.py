@@ -651,3 +651,93 @@ class FreshRigMenuTests(unittest.TestCase):
                     self.assertEqual(result.verdict, 'LIVE_STUCK')
                     self.assertEqual(result.stage, 'main-menu')
                     self.assertEqual(game.actions, [])
+
+
+class InterruptedRunTests(unittest.TestCase):
+    """100.10: input the harness did not send makes the verdict LIVE_INTERRUPTED (RC10-CTB2-0985a-20261218 was ended by a person
+    and needed triage by hand). The harness's own input, stamped by `recording`, never does."""
+
+    FIXTURES = Path(__file__).resolve().parent / "fixtures" / "live_input"
+
+    def _drive_stamped(self, base: Path, **fake) -> live_run.LiveResult:
+        from unittest import mock
+
+        clock = iter(range(5_000_000, 50_000_000, 3_000))  # each stamp 3 s after the last
+        log = base / "run.stdout.log"
+        game = FakeGame(log, 1, None, **fake)
+        with mock.patch("bridgeforge.live.input_recorder.tick_now", lambda: next(clock)):
+            return live_run.drive(log, game.hands(), menu_timeout=0.2, campaign_timeout=0.2, combat_timeout=0.2)
+
+    @staticmethod
+    def _record(log: Path, actions: list[dict], person: list[int] = ()) -> None:
+        """The input record the harness's own input (and a person's at the `person` ticks) would leave: one row per input."""
+        from bridgeforge.live.input_recorder import HEADER
+
+        inputs = [(front + 300, None) for a in actions for front in a["fronts"]]  # an Alt tap: the cursor stays where it was
+        inputs += [(a["tick"] + 400, (100 + i, 200)) for i, a in enumerate(actions)]
+        inputs += [(tick, (1919, 0)) for tick in person]
+        first = min(tick for tick, _ in inputs) - 1000
+        rows, cursor = [f"00:00:00,{first},{first - 900_000},900000,5,5,game"], (5, 5)
+        for i, (tick, moved_to) in enumerate(sorted(inputs, key=lambda item: item[0]), 1):
+            cursor = moved_to or cursor
+            rows.append(f"00:00:{i % 60:02d},{tick + 100},{tick},100,{cursor[0]},{cursor[1]},game")
+        Path(f"{log}.input.csv").write_text(HEADER + "\n" + "\n".join(rows) + "\n", encoding="ascii")
+
+    def test_each_action_carries_its_tick_and_its_fronts(self) -> None:
+        with resolved_temp_dir() as base:
+            result = self._drive_stamped(base)
+        self.assertEqual(result.verdict, "LIVE_DONE", result)
+        self.assertTrue(all(isinstance(a["tick"], int) for a in result.actions))
+        self.assertGreaterEqual(sum(len(a["fronts"]) for a in result.actions), len(result.actions) // 2)  # a front before most actions
+        ticks = [a["tick"] for a in result.actions]
+        self.assertEqual(ticks, sorted(ticks))
+
+    def test_a_front_no_action_followed_is_written_too(self) -> None:
+        # Review of 100.10: a run that ends after a front() (a misread menu) still sent that Alt tap; it is the last entry.
+        from unittest import mock
+
+        with resolved_temp_dir() as base, mock.patch("bridgeforge.live.input_recorder.tick_now", lambda: 7_000):
+            log = base / "run.stdout.log"
+            actions: list[dict] = []
+            hands = live_run.recording(FakeGame(log).hands(), log, actions)
+            hands.front()
+            live_run._write_actions(log, actions, hands)
+            saved = json.loads(Path(f"{log}.actions.json").read_text(encoding="utf-8"))
+        self.assertEqual([(a["action"], a["fronts"]) for a in saved], [("front", [7_000])])
+
+    def test_a_passing_run_with_only_the_harness_input_stays_passed(self) -> None:
+        with resolved_temp_dir() as base:
+            result = self._drive_stamped(base)
+            self._record(Path(result.log), result.actions)
+            judged = live_run.with_evidence(result, base, None)
+        self.assertEqual((judged.verdict, judged.interruption), ("LIVE_DONE", None))
+
+    def test_a_person_at_the_machine_makes_even_a_pass_interrupted(self) -> None:
+        with resolved_temp_dir() as base:
+            result = self._drive_stamped(base)
+            last = result.actions[-1]["tick"]
+            self._record(Path(result.log), result.actions, person=[last + 20_000, last + 21_000])
+            judged = live_run.with_evidence(result, base, None)
+        self.assertEqual(judged.verdict, "LIVE_INTERRUPTED")
+        self.assertEqual(judged.stages, ["main-menu", "campaign", "combat-1"])  # what the run did is kept
+        self.assertEqual(judged.interruption["foreign"], 2)
+        self.assertIn("cursor 1919,0", judged.detail)
+        self.assertIn("Before this the run read LIVE_DONE", judged.detail)
+
+    def test_the_ctb2_run_is_interrupted_not_stuck(self) -> None:
+        # RC10-CTB2-0985a-20261218: no harness input yet, a person's from the first second, then the game exited before its menu.
+        with resolved_temp_dir() as base:
+            log = base / "RC10-CTB2.stdout.log"
+            game = FakeGame(log)
+            log.write_text("", encoding="utf-8")
+            game.alive = False
+            result = live_run.drive(log, game.hands(), menu_timeout=0.2)
+            fixture = self.FIXTURES / "RC10-CTB2-0985a-20261218.input.csv"
+            Path(f"{log}.input.csv").write_text(fixture.read_text(encoding="ascii"), encoding="ascii")
+            judged = live_run.with_evidence(result, base, None)
+            interactive = live_run.with_evidence(live_run.LiveResult("LIVE_DONE", stages=["interactive"], log=str(log)), base, None,
+                                                 judge_input=False)
+        self.assertEqual((judged.verdict, judged.stage), ("LIVE_INTERRUPTED", "main-menu"))
+        self.assertIn("the first at 00:01:50 (cursor 1493,835, other in front)", judged.detail)
+        self.assertIn("LIVE_STUCK at main-menu", judged.detail)
+        self.assertEqual(interactive.verdict, "LIVE_DONE")  # --interactive: the operator's input is the run

@@ -23,6 +23,7 @@ from bridgeforge.log_triage import MAIN_MENU_RE
 from bridgeforge.launch import EXIT_POLL_SECONDS, GameRefused, LaunchNoProcess, settle_exit  # noqa: F401  (re-exported: callers and tests import them from here)
 from bridgeforge.live.window_gone import (GameNotInFront, GameWindowGone, checked_front,  # noqa: F401  (re-exported: 93.50, 98.12)
                                           detail as window_gone_detail)
+from bridgeforge.live.run_evidence import NOTHING_STARTED, with_evidence  # noqa: F401  (re-exported: save_reload_run and tests, 100.10)
 from bridgeforge.live.main_menu import (MENU_CHECK_READS, MenuMisread, _main_menu_shown, _menu_buttons,  # noqa: F401
                                       click_menu, menu_point)  # (re-exported: save_reload_run, duel_run and tests import them from here)
 
@@ -86,11 +87,12 @@ class Hands:
     front: Callable[[], bool | None] = lambda: None  # False: the game did not come to the front (98.12, `checked_front`)
     geometry: Callable[[], tuple] | None = None
     capture: Callable[[Path], bool] | None = None  # a screenshot of the game window to this path; True once written
+    flush: Callable[[], None] | None = None  # recording's: front() taps no action followed, as one last entry (100.10)
 
 
 @dataclass
 class LiveResult:
-    verdict: str  # LIVE_DONE | LIVE_STUCK
+    verdict: str  # LIVE_DONE | LIVE_STUCK | LIVE_INTERRUPTED (100.10: a person used the machine; inconclusive, run it again)
     stage: str | None = None
     detail: str | None = None
     rounds: int = 0
@@ -103,19 +105,41 @@ class LiveResult:
     prepatcher: dict | None = None
     # 98.13: who had the desktop during the launch, from <log>.input.csv (input_recorder.summary); None without a record.
     desktop: dict | None = None
+    # 100.10: the input the harness did not send (interruption.judge), when there was enough to call the run interrupted.
+    interruption: dict | None = None
 
 
 def recording(hands: Hands, log: Path, actions: list[dict]) -> Hands:
     """`hands`, with each key, click and scroll appended to `actions` as {"t", "action", "log_bytes"}, and a front() that retries
-    once and then stops the run, noting each failure (98.12, `checked_front`)."""
+    once and then stops the run, noting each failure (98.12, `checked_front`). 100.10: on Windows an action also carries `tick`
+    (the input recorder's clock) and `fronts` (the ticks of the front() Alt taps since the last action), for `interruption`."""
+    from .input_recorder import tick_now as clock
+
     start = time.monotonic()
+    fronts: list[int] = []
 
     def note(text: str) -> None:
         try:
             size = log.stat().st_size
         except OSError:
             size = None
-        actions.append({"t": round(time.monotonic() - start, 1), "action": text, "log_bytes": size})
+        entry = {"t": round(time.monotonic() - start, 1), "action": text, "log_bytes": size}
+        stamp = clock()
+        if stamp is not None:
+            entry["tick"] = stamp
+            entry["fronts"] = list(fronts)
+        fronts.clear()
+        actions.append(entry)
+
+    def front() -> bool | None:
+        stamp = clock()
+        if stamp is not None:
+            fronts.append(stamp)
+        return hands.front()
+
+    def flush() -> None:
+        if fronts:  # a run that ended after a front() (a misread menu, a vanished window) still sent its Alt tap
+            note("front")
 
     def click(fx: float, fy: float) -> None:
         note(f"click {fx:.4f},{fy:.4f}")
@@ -129,8 +153,8 @@ def recording(hands: Hands, log: Path, actions: list[dict]) -> Hands:
         note("scroll " + ",".join(str(a) for a in args))
         hands.scroll(*args)
 
-    return Hands(click=click, key=key, scroll=scroll, sleep=hands.sleep, alive=hands.alive, front=checked_front(hands.front, note),
-                 geometry=hands.geometry, capture=hands.capture)
+    return Hands(click=click, key=key, scroll=scroll, sleep=hands.sleep, alive=hands.alive, front=checked_front(front, note),
+                 geometry=hands.geometry, capture=hands.capture, flush=flush)
 
 
 def _log_text(log: Path) -> str:
@@ -304,10 +328,12 @@ def to_mission_list(hands: Hands, shot: Path | None = None) -> bool | None:
     return shown
 
 
-def _write_actions(log: Path, actions: list[dict]) -> None:
-    """`<log>.actions.json`: the run's keys and clicks against the log's size, for a stuck run's triage (96.9)."""
+def _write_actions(log: Path, actions: list[dict], hands: Hands | None = None) -> None:
+    """`<log>.actions.json`: the run's keys and clicks against the log's size, for triage (96.9); `hands` adds late front()s (100.10)."""
     from bridgeforge.safeio import atomic_write_json
 
+    if hands is not None and hands.flush is not None:
+        hands.flush()
     try:
         atomic_write_json(Path(f"{log}.actions.json"), actions, indent=1)
     except OSError:
@@ -507,7 +533,7 @@ def drive(log: Path, hands: Hands, menu_timeout: float = 240, campaign_timeout: 
         return result
     finally:
         # Every run keeps its actions file, a passing one too (98.13): LIVE3 could not be compared with LIVE2, which kept none.
-        _write_actions(log, result.actions)
+        _write_actions(log, result.actions, hands)
 
 
 def _drive(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_timeout: float, campaign_timeout: float,
@@ -740,25 +766,7 @@ def live_run(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", menu
     since = run_started()
     result = _live_run(rig, test_id, bat_name, menu_timeout, natural_exit, exit_wait, save_reload, graceful_exit, interactive,
                        scenario, direct)
-    return with_evidence(result, rig, since, Path(rig) / bat_name)
-
-
-NOTHING_STARTED = ("refused", "LAUNCH_NO_PROCESS")  # stages at which no game process ran: nothing to summarise
-
-
-def with_evidence(result: LiveResult, rig: Path, since, launcher: Path | None = None) -> LiveResult:
-    """`result` with Prepatcher's summary of the launch that began at `since` (98.18) and who had the desktop (98.13). A run that
-    started no game gets neither, and a summary that fails is UNREADABLE: the evidence never costs the run its result (review,
-    2026-11-27)."""
-    from .input_recorder import summary as desktop_summary
-    from .prepatcher_log import safe_summary
-
-    if result.stage in NOTHING_STARTED:
-        return result
-    result.prepatcher = safe_summary(rig, since, launcher)
-    if result.log:
-        result.desktop = desktop_summary(Path(f"{result.log}.input.csv"))
-    return result
+    return with_evidence(result, rig, since, Path(rig) / bat_name, judge_input=not interactive)
 
 
 def _live_run(rig: Path, test_id: str, bat_name: str, menu_timeout: float, natural_exit: bool, exit_wait: float, save_reload: bool,

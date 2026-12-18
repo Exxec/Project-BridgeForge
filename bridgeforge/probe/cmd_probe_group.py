@@ -276,14 +276,14 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
         clear_stale_fingerprint(rig)
     live, reloaded = _play(args, rig, direct)
     result = {"verdict": live.verdict, "stage": live.stage, "detail": live.detail, "rounds": live.rounds, "stages": live.stages, "log": live.log,
-              "prepatcher": live.prepatcher, "desktop": live.desktop}
+              "prepatcher": live.prepatcher, "desktop": live.desktop, "interruption": live.interruption}
     first_prepatcher, first_desktop = describe_prepatcher(live.prepatcher), describe_desktop(live.desktop)
     if reloaded is not None:
         from bridgeforge.save.save_fingerprint import parse_fingerprint
         block = parse_fingerprint(Path(reloaded.log).read_text(encoding="utf-8", errors="replace")) if reloaded.log and Path(reloaded.log).is_file() else None
         result["reload"] = {"verdict": reloaded.verdict, "stage": reloaded.stage, "detail": reloaded.detail, "stages": reloaded.stages,
                             "log": reloaded.log, "reload_after_save": bool(block and block["compare_observed"]), "fingerprint": block,
-                            "prepatcher": reloaded.prepatcher, "desktop": reloaded.desktop}
+                            "prepatcher": reloaded.prepatcher, "desktop": reloaded.desktop, "interruption": reloaded.interruption}
         if not args.json:
             for line in (describe_prepatcher(reloaded.prepatcher), describe_desktop(reloaded.desktop)):
                 if line:
@@ -299,7 +299,9 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
             print(f"  {'first launch: ' if args.save_reload else ''}{first_prepatcher}")
         if first_desktop:
             print(f"  {'first launch: ' if args.save_reload else ''}{first_desktop}")
-        if live.verdict != "LIVE_DONE":
+        if live.verdict == "LIVE_INTERRUPTED":  # 100.10: a person used the machine; inconclusive, never a mod failure
+            print(f"  interrupted (at {live.stage}): {live.detail}")
+        elif live.verdict != "LIVE_DONE":
             print(f"  stuck at {live.stage}: {live.detail}")
         else:
             print(f"  Next: bridgeforge probe-group report \"{live.log}\", then record --archive.")
