@@ -103,6 +103,23 @@ class ArchiveGateBaselineTests(unittest.TestCase):
             (ws / "reports" / "SHIPPED_CHANGES.json").write_text(json.dumps({"baseline": "re-read at bf.9, unchanged findings"}), encoding="utf-8")
             self.assertTrue(self._gate(ws)["allowed"])
 
+    def test_the_stale_baseline_hint_names_a_path_baseline_accept_takes(self) -> None:
+        """ROADMAP-3 100.13: the hint said `baseline-accept Station.Augments-2.4.3+bf.1`, which answered "has no baseline to
+        accept" from the repository root; the quoted path it names now works from any folder."""
+        import re
+
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "Zorg", "V18+bf.8", {"findings": ["k"]})
+            stamp_baseline(ws / "working" / "reports" / "baseline.json", ws / "working", "accepted")
+            (ws / "working" / "mod_info.json").write_text(json.dumps({"id": "zorg", "version": "V18+bf.9"}), encoding="utf-8")
+            hint = re.search(r'baseline-accept "([^"]+)"', self._gate(ws)["problems"][0])
+            self.assertIsNotNone(hint)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["baseline-accept", hint.group(1), "--reason", "relink only, findings unchanged"]), 0)
+            self.assertEqual(audit_workspace(ws)["status"], "OK")
+            with self.assertRaisesRegex(ValueError, "not a workspace: give its path"):
+                accept_workspace(Path("Zorg"), "a bare name")
+
     def test_a_workspace_with_no_baseline_is_not_blocked(self) -> None:
         with resolved_temp_dir() as queue:
             self.assertTrue(self._gate(_workspace(queue, "Plain", "1.0"))["allowed"])
