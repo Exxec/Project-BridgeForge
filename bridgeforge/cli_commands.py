@@ -38,6 +38,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "dropped_sweep": ("dropped-features",),
     "hand_remove": ("remove",),
     "target_impact": ("target-impact",),
+    "obf_relink": ("obf-relink",),
     "target_bump": ("target", "target-bump", "retarget"),
     "vanilla_migration": ("vanilla-migration",),
     "move_machine": ("migrate-inventory", "relocate", "migrate-verify"),

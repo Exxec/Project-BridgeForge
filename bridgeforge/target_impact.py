@@ -265,7 +265,7 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
               "linkage": linkage, "interfaces": interfaces, "data": data,
               "sources": [{"file": f, "line": line, "call": rule} for f, line, rule in sources],
               "touches": touches(folder, jars, old_core, new_core), "resolved_on_new": resolved}
-    record["next"], record["fixers_only"] = worklist(folder, record, new_core) if verdict != "CLEAN" else ([], False)
+    record["next"], record["fixers_only"] = worklist(folder, record, new_core, old_core) if verdict != "CLEAN" else ([], False)
     return record
 
 
@@ -290,11 +290,12 @@ def _workspace_for(folder: Path) -> tuple[list[str], Path]:
     return [], folder
 
 
-def worklist(folder: Path, record: dict, new_core: Path) -> tuple[list[str], bool]:
+def worklist(folder: Path, record: dict, new_core: Path, old_core: Path | None = None) -> tuple[list[str], bool]:
     """The next steps for one mod, most mechanical first, and whether the gated fixers alone would clear it (ROADMAP-3
     item 89): fixers for dropped call forms in sources and jars and for forwarding classes, `relink` for return-type-only
     changes (recompiles the class from its shipped or decompiled source, unedited; ROADMAP-3 item 95.13), a hand port for
-    everything else. An archived mod is restored to a workspace first."""
+    everything else. An archived mod is restored to a workspace first. Calls into renamed game internals get `obf-relink`
+    instead of a hand port when its plan maps every jar (ROADMAP-3 item 100.2)."""
     from .jar_call_rewrites import matching_rule
 
     setup, target = _workspace_for(folder)
@@ -314,6 +315,16 @@ def worklist(folder: Path, record: dict, new_core: Path) -> tuple[list[str], boo
             steps.append(f'relink {len(relinks)} call(s): bridgeforge jar-packets, then patch-jar-class --vanilla-core "{new_core}"')
         fixers_only = False
     hand = [p for p in record["linkage"] if p not in by_rule and p not in relinks]
+    internal = [p for p in hand if _obf_relink_ready(folder, old_core, new_core, p)]
+    if internal:
+        command = f'bridgeforge obf-relink "{{}}" --old-core "{old_core}" --new-core "{new_core}"'
+        if target.name == "working":  # --apply needs a workspace; elsewhere the plan is read-only
+            command = command.format(target.parent) + " --apply"
+        else:
+            command = command.format(target) + " (read-only here: --apply needs a workspace, restore-from-done first)"
+        steps.append(f"obf-relink {len(internal)} renamed internal(s) (REVIEW each mapping, then live-test): {command}")
+        hand = [p for p in hand if p not in internal]
+        fixers_only = False
     if hand:
         steps.append("hand port: " + ", ".join(sorted({_member(p) for p in hand}))[:300])
         fixers_only = False
@@ -333,6 +344,30 @@ def worklist(folder: Path, record: dict, new_core: Path) -> tuple[list[str], boo
             steps.append(f"review {d['kind']}: {d['detail']}")
             fixers_only = False
     return (setup + steps if steps else steps), fixers_only and bool(steps)
+
+
+def _obf_relink_ready(folder: Path, old_core: Path | None, new_core: Path, problem: dict) -> bool:
+    """`obf-relink`'s plan for the mod's jars maps every jar (none REFUSED), for a problem naming a game internal."""
+    from .obfuscated_members import is_internal
+
+    if old_core is None or not is_internal(problem["owner"]):
+        return False
+    return _obf_plan_ready(str(folder), str(old_core), str(new_core))
+
+
+@lru_cache(maxsize=64)
+def _obf_plan_ready(folder: str, old_core: str, new_core: str) -> bool:
+    import zipfile
+
+    from .atlas.atlas_classfile import ClassFormatError
+    from .bytecode.obf_plan import build_plan
+
+    jars = _declared_jars(Path(folder), _mod_info(Path(folder)) or {})
+    try:
+        plan = build_plan(jars, Path(old_core), Path(new_core))
+    except (OSError, ValueError, zipfile.BadZipFile, ClassFormatError):
+        return False  # a core without the obfuscated jars, or a jar it cannot read: the hand port stays
+    return bool(jars) and all(row["status"] != "REFUSED" for row in plan["jars"])
 
 
 def _member(problem: dict) -> str:
