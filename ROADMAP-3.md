@@ -26,7 +26,7 @@ the library mods (a desktop app, run by the owner).
   the suffix there (#289, stacked on #285; an independent review found no CRITICAL or HIGH, and its three findings were
   fixed: stored versions written as the dict's repr before this change are read in the joined form, a null patch is
   refused, a test class moved back). `retarget --apply` with that branch on Test1 retargeted 10 of the 11, each with a
-  one-token patch edit (ICE `3` -> `"3+bf.1"`, Exotica `"1"` -> `"1+bf.1"`).
+  one-token patch edit (ICE `3` -> `"3+bf.1"`, Exotica `"1"` -> `"1+bf.1"`). Awaiting merge (#289 after #285).
 - 100.7 **Done 2026-12-17.** The eleventh, Vayra-Merged, has a plain version but `#"gameVersion":"0.9.1a-RC8",` above the
   real key; the gameVersion fixer edited the comment and its read-back refused. It now keeps the first edit that reads back
   as the target (#290, `test_a_commented_out_game_version_before_the_real_one_is_left_alone`); Vayra-Merged is retargeted
@@ -35,7 +35,9 @@ the library mods (a desktop app, run by the owner).
   - `retarget`'s progress lines read "(from checkpoint)" on every item, though it keeps no checkpoint: it passed no time to
     `progress.report`. It now passes each item's time (`test_retarget_apply_progress_gives_each_items_time_not_from_checkpoint`).
 - 100.2 **The rename relink fixer** (owner: "yes for now"). Maps a mod's calls into obfuscated internals the new build renamed,
-  by name-blind matching of the two cores, and rewrites only those references. A mapping is REVIEW at most. Being built.
+  by name-blind matching of the two cores, and rewrites only those references. A mapping is REVIEW at most. **Built
+  2026-12-17, PR #291 (awaiting merge).** Station Augments' seven combat-AI members were relinked with it and the mod archived
+  LIVE_VALIDATED from RC10-SA1 (100.8).
 - 100.3 **Done 2026-12-17.** **The rig on RC10.**
   - `_rig-0985a\starsector-core` links to `C:\Games\Starsector-0.98.5a-RC10\starsector-core`.
   - Fast Rendering v1.0.10 and StarsectorPrepatcher 0.23.0 replace v1.0.3 and 0.18.9 (`setup_frpp.py`; JDK 25 stays). The old
@@ -66,7 +68,8 @@ the library mods (a desktop app, run by the owner).
 - 100.5 **98.23 (l) follow-up** (owner: "I'll follow your recommendation"). The two withdrawn slot fixers are kept and run
   only by hand. `csv-missing-design-type-column` joins the standing acceptances (RC8-62 c; #284). `csv-row-extra-columns`
   does not: RC8-62 (a) proves only that empty trailing cells are ignored, while the same id is MANUAL/high for a row whose
-  content spills past the header and loads into the wrong columns. Empty padding stays accepted per workspace.
+  content spills past the header and loads into the wrong columns. Empty padding was accepted per workspace until #292
+  (100.8), with which revive keeps the authors' empty CSV padding under the standing ruling; spilled content stays MANUAL.
 - 100.8 **Authors' files kept** (owner 2026-12-17: "Follow recommendations", on the six Wide Horizons and CJY's Toy Box
   questions: relink both, accept the as-authored findings, restore both authors' files and stop the two fixers that changed
   them, relink 0.5.7c only for an existing save, move the locked 1.5.1b workspaces aside once unlocked, Particle Engine from
@@ -177,6 +180,16 @@ the library mods (a desktop app, run by the owner).
       campaign-layout `type:wh_dark_star_01` (Ulmar) and `type:wh_dark_star_02` (Zykra) "in system(s) the mod did not create (no
       procgen weight)". WH Core's `WHDarkStarSystemGenerator.generate` creates those systems with Content's star types, which
       Content's `star_gen_data.csv` gives weight 0. Not recorded until the owner rules.
+    - **Owner 2026-12-18: "Yes to all"** (accept CTB's empty ctb_trader patrol as authored, run a duel for the harpoon gun,
+      accept WH Content's two dark-star lines). Written to each workspace's `probe_accepted.json`.
+      - The dark stars' guard, from javap: WH Core's `WHSectorProcGen` calls `generateDarkStarSystems` only when
+        `WHSectorHelper.isContentEnabled()`; RC10-WH2, Core without Content, has none.
+      - CTB's reason says plainly that Test1 holds no record of 0.5.7c's own live run, so "unchanged since 0.5.7c" rests on the
+        faction file alone.
+      - WH Content still cannot be recorded from WHC1: in a two-member group the campaign-layout lines are attributed to
+        neither mod, so no workspace's acceptance applies (100.16).
+      - CTB stays unrecorded until the harpoon duel (MOD-ERROR=1). #297 does not judge duel runs, so its input recorder is read
+        by hand.
 - 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
   command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
   commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
@@ -185,21 +198,27 @@ the library mods (a desktop app, run by the owner).
   **Built 2026-12-18, PR #295 (awaiting merge).** `rule-command-not-provided` (`scan/scan_rule_commands.py`, RC8-71) takes rule
   commands over from `data-class-reference-missing`. On CTB 0.5.8a's original it reports exactly `Nex_RebellionActions` and
   `Nex_StabilizePackage` (provider nexerelin); vanilla RC10's 196 commands all resolve. `tests/test_rule_commands.py`; 17
-  mutants caught. Not yet run over Done/ (`findings-diff`), where findings may move from the old id to the new one.
+  mutants caught. Live evidence for RC8-71: CTB4 reached LIVE_DONE once Nexerelin was declared, so both commands resolve
+  from Nexerelin's jar. **Before merge:** run `done-audit` and `findings-diff` over Done/ on this branch (background). The
+  new id is in `done_audit.CRASH_CLASS`, so baselines accepted under `data-class-reference-missing` may stop covering these
+  findings. Without `--providers` the check gives UNKNOWN for most mods. Measure both counts.
 - 100.10 **A person at Test1 mid-run** (owner 2026-12-18: "yes"). The gate checks idle only before launch; CTB2 was ended by a
   person and needed hand triage. The live run reads its own input recorder. Input the harness did not send (`actions.json`)
   makes the verdict LIVE_INTERRUPTED, a re-runnable inconclusive result, never LIVE_STUCK or a mod failure.
   **Built 2026-12-18, PR #297 (awaiting merge, with 100.12).** The harness's own unlogged Alt tap in `bring_to_front` explains
   the input WH1 showed with the cursor still; actions now carry `tick` and `fronts`. Two or more foreign input events make
-  LIVE_INTERRUPTED: CTB2 has 18; WH1, WH2, SA1, CTB3 and seven more runs have 0. `record` refuses such a log; `live-queue`
-  replays the group as `<id>-R2`. 24 mutants caught. Still to prove on Test1: one clean `probe-group live` (LIVE_DONE, `tick`
-  and `fronts` in `actions.json`).
+  LIVE_INTERRUPTED: CTB2 has 18; WH1, WH2, SA1, CTB3 and seven more runs have 0. `record` refuses such a log. 24 mutants
+  caught. **Owner to rule:** the PR also makes `live-queue` replay an interrupted group as `<id>-R2` by itself, which the brief
+  did not ask for and which sits close to the rule against re-running blind; keep it or drop it. Follow-ups: one clean
+  `probe-group live` on Test1 (LIVE_DONE, `tick` and `fronts` in `actions.json`); duel runs judged too; LIVE_INTERRUPTED in
+  the machine-local live-triage and live-run skills.
 - 100.11 **Revive passes the target's exact build to the gameVersion fixer** (owner 2026-12-18: "yes"). RC9 and RC10 share
   the 0.98.5a base, so revive left both Wide Horizons mods at RC9.
   **Built 2026-12-18, PR #296 (awaiting merge; stacked on #292).** The check returns early on a shared base, so the fixer never
   ran. Revive now runs the fixer as a build stamp after its rounds, as `retarget` does, only for an exact RC target, an older
   RC of the same base, the fixer approved and `--apply` (`revive_version.py`, `tests/test_revive_build_stamp.py`; 11 mutants
-  caught). Not yet run on the Wide Horizons workspaces.
+  caught). Not yet run on the Wide Horizons workspaces. **Owner to rule:** the archived WH Core 1.5.1e still declares RC9;
+  restamp it (`restore-from-done`, revive, `archive --refresh`) once #296 merges, or leave it.
 - 100.12 **A JVM crash report stays in the run's logs.** The live launch sets `-XX:ErrorFile` to the run's logs folder, so
   `hs_err` never lands in the core behind the junction. The verdict names the problematic native frame (CTB3:
   `StarsectorPrepatcherOpenAL.dll`).
@@ -211,9 +230,23 @@ the library mods (a desktop app, run by the owner).
   `working/` says to give the path. `ArchiveGateBaselineTests`; both changed lines mutated and caught.
 - 100.14 **`revive --target 0.98.x` writes the literal `0.98.x` into `gameVersion`** (found building 100.11, not fixed). The
   normal finding path takes the target text as given; a wildcard target should leave the declared version alone.
-- 100.15 **CI red on every PR from 2026-12-18: CPython 3.15.3 keeps a source zip entry's UTF-8 name flag.** Translation's jar
-  rewrite passed the source `ZipInfo` to `writestr`, so `test_translation_conformance`'s `jars/test.jar` differed in that one
-  bit from the shared fixture. The rewrite now clears it on a copy (`translation._rewritten_entry`). **Built 2026-12-18, PR #298; CI green on 3.15.3.**
+- 100.15 **CI red on every PR since 2026-12-17: CPython 3.15.2 and later keep a source zip entry's flag bits.** Translation's
+  jar rewrite passed the source `ZipInfo` to `writestr`, so `test_translation_conformance`'s `jars/test.jar` differs from the
+  shared fixture in the UTF-8 name flag. **Fixed by #287** (2026-12-17, CI green; merge it first, then rebase the rest).
+  #298, opened 2026-12-18 for the same failure, was a duplicate and is closed.
+- 100.16 **Group lines a member's acceptance cannot reach.** `probe_record` gives a campaign-layout line to a mod only when
+  the group has one member. In WHC1 (WH Content with WH Core), the dark-star, Hybrasil Echo and `mod-systems` lines went to
+  the group, so neither workspace's `probe_accepted.json` applied and WH Content cannot be recorded. Attribute a `type:`
+  line to the mod that defines that body type, and a `system:` line to the mod whose code creates the system. Otherwise let a
+  member's acceptance of the exact `check|subject` cover a group line. Then record WH Content from WHC1.
+- 100.17 **A helper cache entry that is not a folder ends the scan.** `bytecode._helper`'s
+  `mkdir(parents=True, exist_ok=True)` raised FileExistsError on Test1's locked, pending-delete
+  `%TEMP%\bridgeforge-helpers-exxec\bytecode\<digest>` (8 suite errors, 2026-12-18). An unsafe cache folder already
+  degrades to "helper unavailable" (`helper_cache.helper_directory`); this OSError should too. Separately, the suite under
+  `test_guard` still used the system temp folder with TMP and TEMP exported from Git Bash; find out why.
+- 100.18 **RC8_BEHAVIOUR row ids collide across open PRs.** #275, #279 and #295 each append rows to the end of the same
+  table (RC8-63 to RC8-71), so the second to merge conflicts there. Reserve ids when an item starts, or keep rows as
+  fragments the way the changelog does.
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
