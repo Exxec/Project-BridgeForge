@@ -166,21 +166,54 @@ the library mods (a desktop app, run by the owner).
       (idle 955 s). It is the first such crash in the rig's logs, so it is environmental, not CTB. The JVM wrote
       `hs_err_pid28888.log` into the RC10 install through the rig's junction. It was moved to the run's logs, leaving the
       install as it was (100.12). Re-queued as CTB4, then WHC1 (Wide Horizons Content with Particle Engine).
+    - **RC10-CTB4-0985a-20261218:** LIVE_DONE (main-menu, campaign, combat-1), FATAL 0, Prepatcher CLEAN, with Nexerelin
+      declared. Not recorded; two lines wait for the owner. (1) MOD-ERROR: `Error while initializing plugin
+      [data.scripts.weapons.CTBHarpoonGunEffect]`, a class new in 0.5.8a that reads `Global.getCombatEngine()` at load, when
+      there is none. (2) probe FAIL `faction-fleet-gen|ctb_trader`: FleetFactoryV3 built an empty patrolMedium. The faction
+      file is byte-identical to 0.5.7c, twelve hulls carry `ctb_trader_bp`, and it has no doctrine block. Also five test hulls
+      never deployed (WARN).
+    - **RC10-WHC1-0985a-20261218:** Wide Horizons Content with Core and Particle Engine. LIVE_DONE, FATAL 0, MOD-ERROR 0,
+      Prepatcher CLEAN. The run had four full suites beside it, so its load times are slow. Both mods UNCLEAR, from group lines:
+      campaign-layout `type:wh_dark_star_01` (Ulmar) and `type:wh_dark_star_02` (Zykra) "in system(s) the mod did not create (no
+      procgen weight)". WH Core's `WHDarkStarSystemGenerator.generate` creates those systems with Content's star types, which
+      Content's `star_gen_data.csv` gives weight 0. Not recorded until the owner rules.
 - 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
   command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
   commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
   each command whose class is in neither vanilla, the mod nor a declared dependency. Where a known provider supplies the
   class (Nexerelin for `Nex_*`), the finding is REVIEW and suggests declaring it; it is never applied unattended.
+  **Built 2026-12-18, PR #295 (awaiting merge).** `rule-command-not-provided` (`scan/scan_rule_commands.py`, RC8-71) takes rule
+  commands over from `data-class-reference-missing`. On CTB 0.5.8a's original it reports exactly `Nex_RebellionActions` and
+  `Nex_StabilizePackage` (provider nexerelin); vanilla RC10's 196 commands all resolve. `tests/test_rule_commands.py`; 17
+  mutants caught. Not yet run over Done/ (`findings-diff`), where findings may move from the old id to the new one.
 - 100.10 **A person at Test1 mid-run** (owner 2026-12-18: "yes"). The gate checks idle only before launch; CTB2 was ended by a
   person and needed hand triage. The live run reads its own input recorder. Input the harness did not send (`actions.json`)
   makes the verdict LIVE_INTERRUPTED, a re-runnable inconclusive result, never LIVE_STUCK or a mod failure.
+  **Built 2026-12-18, PR #297 (awaiting merge, with 100.12).** The harness's own unlogged Alt tap in `bring_to_front` explains
+  the input WH1 showed with the cursor still; actions now carry `tick` and `fronts`. Two or more foreign input events make
+  LIVE_INTERRUPTED: CTB2 has 18; WH1, WH2, SA1, CTB3 and seven more runs have 0. `record` refuses such a log; `live-queue`
+  replays the group as `<id>-R2`. 24 mutants caught. Still to prove on Test1: one clean `probe-group live` (LIVE_DONE, `tick`
+  and `fronts` in `actions.json`).
 - 100.11 **Revive passes the target's exact build to the gameVersion fixer** (owner 2026-12-18: "yes"). RC9 and RC10 share
   the 0.98.5a base, so revive left both Wide Horizons mods at RC9.
+  **Built 2026-12-18, PR #296 (awaiting merge; stacked on #292).** The check returns early on a shared base, so the fixer never
+  ran. Revive now runs the fixer as a build stamp after its rounds, as `retarget` does, only for an exact RC target, an older
+  RC of the same base, the fixer approved and `--apply` (`revive_version.py`, `tests/test_revive_build_stamp.py`; 11 mutants
+  caught). Not yet run on the Wide Horizons workspaces.
 - 100.12 **A JVM crash report stays in the run's logs.** The live launch sets `-XX:ErrorFile` to the run's logs folder, so
   `hs_err` never lands in the core behind the junction. The verdict names the problematic native frame (CTB3:
   `StarsectorPrepatcherOpenAL.dll`).
+  **Built 2026-12-18, PR #297.** `-XX:ErrorFile=../logs/<TESTID>.hs_err_pid%p.log` through the game's JAVA_TOOL_OPTIONS; the
+  verdict names the problematic frame and the top Java frame. Only a real crash proves where the file lands.
 - 100.13 **archive's hint for a stale baseline names the workspace path.** It suggested `baseline-accept
   Station.Augments-2.4.3+bf.1`, which answers "has no baseline to accept"; the path form works.
+  **Built 2026-12-18, PR #294 (awaiting merge).** The hint quotes the workspace path; `baseline-accept` given a folder with no
+  `working/` says to give the path. `ArchiveGateBaselineTests`; both changed lines mutated and caught.
+- 100.14 **`revive --target 0.98.x` writes the literal `0.98.x` into `gameVersion`** (found building 100.11, not fixed). The
+  normal finding path takes the target text as given; a wildcard target should leave the declared version alone.
+- 100.15 **CI red on every PR from 2026-12-18: CPython 3.15.3 keeps a source zip entry's UTF-8 name flag.** Translation's jar
+  rewrite passed the source `ZipInfo` to `writestr`, so `test_translation_conformance`'s `jars/test.jar` differed in that one
+  bit from the shared fixture. The rewrite now clears it on a copy (`translation._rewritten_entry`).
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
