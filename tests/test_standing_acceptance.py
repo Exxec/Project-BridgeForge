@@ -5,7 +5,7 @@ launching as many as there are bays (RC8-58). The owner ruled "Keep as authored"
 `variant-weapon-slot-mismatch` and `variant-wings-exceed-bays` are no longer questions: revive records them as accepted as
 authored, with the rule and the evidence, and never trims them. `variant-weapon-slot-missing` (a Fatal, RC8-17) is still
 fixed when approved and asked about when not. On 2026-12-17 the owner added `csv-missing-design-type-column` (RC8-62 c);
-`csv-row-extra-columns` stays out, because its spilled (MANUAL) rows load into the wrong columns.
+`csv-row-extra-columns` joined for its SAFE padding only on 2026-12-17 (100.8): spilled (MANUAL) rows load into the wrong columns.
 """
 from __future__ import annotations
 
@@ -83,10 +83,10 @@ class StandingAcceptanceTableTests(unittest.TestCase):
         self.assertEqual(entry["roadmap"], "99.3")
         self.assertIn("2026-12-17", entry["owner_ruling"])
 
-    def test_extra_columns_is_not_accepted_a_spilled_row_loads_into_the_wrong_columns(self) -> None:
+    def test_extra_columns_covers_only_padding_a_spilled_row_loads_into_the_wrong_columns(self) -> None:
         # RC8-62 (a) proves only that trailing cells are ignored; a row with content past the header (MANUAL) has its
-        # earlier cells shifted, and a tier `none` for the whole id would accept that too (98.23 l, 2026-12-17).
-        self.assertIsNone(acceptance_for(EXTRA))
+        # earlier cells shifted, so the id keeps tier `auto` and its entry covers only SAFE findings (100.8, 2026-12-17).
+        self.assertEqual(acceptance_for(EXTRA)["classifications"], ["SAFE"])
         self.assertEqual(tier_for(EXTRA), "auto")
 
     def test_slot_missing_is_not_accepted_it_is_a_fatal(self) -> None:
@@ -97,7 +97,8 @@ class StandingAcceptanceTableTests(unittest.TestCase):
         proven = set(re.findall(r"^\| (RC8-\d+) \|", BEHAVIOUR.read_text(encoding="utf-8"), re.M))
         self.assertTrue(standing_acceptances())
         for entry in standing_acceptances():
-            self.assertEqual(tier_for(entry["finding"]), "none", entry["finding"])
+            # An entry for some classifications only leaves the rest of its id as work, so the id keeps its tier (100.8).
+            self.assertEqual(tier_for(entry["finding"]), "auto" if entry.get("classifications") else "none", entry["finding"])
             self.assertTrue(entry["evidence"])
             self.assertEqual(set(entry["evidence"]) - proven, set(), f"{entry['id']} cites rows docs/RC8_BEHAVIOUR.md lacks")
 

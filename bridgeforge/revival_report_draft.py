@@ -87,13 +87,14 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
     dep_names = [str(item.get("name") or item.get("id")) for item in dependencies if isinstance(item, dict) and (item.get("name") or item.get("id"))]
     dependency_check_text = f"PASS (declared: {', '.join(dep_names)})" if dep_names else "PASS (no dependencies declared)"
 
-    from .standing_acceptance import acceptance_for, accepted_records, render_lines
+    from .standing_acceptance import accepted_records, accepts, render_lines
 
     # Findings the owner accepted as authored for every mod are listed apart from the REVIEW items (98.23 l).
-    standing = [finding for finding in findings if finding.classification == "REVIEW" and acceptance_for(finding.id)]
-    review_count = by_classification.get("REVIEW", 0) - len(standing)
+    # A SAFE one too: CSV padding is accepted as authored, only for the SAFE classification (100.8).
+    standing = [finding for finding in findings if finding.classification in ("REVIEW", "SAFE") and accepts(finding)]
+    review_count = by_classification.get("REVIEW", 0) - sum(1 for finding in standing if finding.classification == "REVIEW")
     standing_note = f", {len(standing)} accepted by standing rule" if standing else ""
-    safe_count = by_classification.get("SAFE", 0)
+    safe_count = by_classification.get("SAFE", 0) - sum(1 for finding in standing if finding.classification == "SAFE")
     file_count = len(result.files)
     # The build of the core the draft compiled against, as that core reports it (96.5 A1: drafts said RC8 for RC7 revivals).
     from .game_version import core_game_version
@@ -125,7 +126,7 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
         "## Review items (non-blocking)",
         "",
     ]
-    review_findings = [finding for finding in findings if finding.classification == "REVIEW" and not acceptance_for(finding.id)]
+    review_findings = [finding for finding in findings if finding.classification == "REVIEW" and not accepts(finding)]
     if review_findings:
         for finding in review_findings:
             report_lines.append(f"- [{finding.id}] `{finding.file or ''}` — {finding.explanation}")
