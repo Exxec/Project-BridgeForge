@@ -15,6 +15,7 @@ re-verifies CSV structure, JSON-like parsing and class-file parsing afterwards.
 
 from __future__ import annotations
 
+import copy
 import csv
 import json
 import os
@@ -516,6 +517,21 @@ def _apply_java(path: Path, rel: str, entries: dict, applied: Counter, problems:
     applied["java"] += len(edits)
 
 
+_UTF8_NAME_FLAG = 0x800
+
+
+def _rewritten_entry(info: zipfile.ZipInfo) -> zipfile.ZipInfo:
+    """A copy of a source entry's header for the rewritten jar, without the source's UTF-8 name flag.
+
+    zipfile sets that flag itself for a name that is not ASCII. CPython 3.15.3 began keeping a
+    source entry's flag, so the same jar came out with other bytes than on 3.15.2 (CI, 2026-12-18:
+    test_translation_conformance's jars/test.jar differed in that bit only).
+    """
+    entry = copy.copy(info)
+    entry.flag_bits = info.flag_bits & ~_UTF8_NAME_FLAG
+    return entry
+
+
 def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> None:
     by_class: dict[str, dict[int, dict]] = defaultdict(dict)
     for entry in entries.values():
@@ -541,7 +557,7 @@ def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> N
                     else:
                         data = new
                         count += len(replacements)
-            dst.writestr(info, data, compress_type=info.compress_type)
+            dst.writestr(_rewritten_entry(info), data, compress_type=info.compress_type)
     with zipfile.ZipFile(tmp) as check:
         for info in check.infolist():
             data = read_limited(check, info)  # CRC verified on read

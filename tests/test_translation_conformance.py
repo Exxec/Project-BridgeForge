@@ -24,3 +24,16 @@ class SharedTranslationConformanceTests(unittest.TestCase):
                 if path.is_file():
                     relative = path.relative_to(fixture / "expected-output")
                     self.assertEqual((output / relative).read_bytes(), path.read_bytes(), str(relative))
+
+    def test_a_rewritten_jar_entry_drops_the_source_utf8_name_flag_on_a_copy(self):
+        # CPython 3.15.3 keeps a source entry's flag bits in writestr; 3.15.2 did not (CI, 2026-12-18).
+        import zipfile
+
+        from bridgeforge.translation import _rewritten_entry
+
+        source = zipfile.ZipInfo("Fixture.class")
+        source.flag_bits = 0x808
+        entry = _rewritten_entry(source)
+        self.assertEqual(entry.flag_bits, 0x008)
+        self.assertEqual(source.flag_bits, 0x808)
+        self.assertEqual(entry.filename, "Fixture.class")

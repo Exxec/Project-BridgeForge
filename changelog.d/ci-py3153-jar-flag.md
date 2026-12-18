@@ -1,0 +1,1 @@
+- Translation's jar rewrite clears a source entry's UTF-8 name flag, so the rewritten jar has the same bytes on CPython 3.15.3, which began keeping it (CI red on every PR from 2026-12-18).
