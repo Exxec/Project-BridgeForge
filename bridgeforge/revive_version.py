@@ -1,0 +1,76 @@
+"""Revive's game-version helpers: the version a mod was made for, its reference core, and the target build stamp.
+
+Split from revive.py (at its line cap) for ROADMAP-3 item 100.11."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from .mod_files import read_mod_info
+
+STAMP_FINDING = "mod-info-game-version-inexact"
+
+
+def _declared_game_version(workspace: Path) -> str | None:
+    """mod_info gameVersion as the author shipped it: original/ first (working/ may already be bumped), then working/."""
+    originals = sorted((workspace / "original").glob("*/mod_info.json")) + sorted((workspace / "original").glob("*/*/mod_info.json"))
+    for folder in [*(path.parent for path in originals), workspace / "working"]:
+        if isinstance(version := (read_mod_info(folder) or {}).get("gameVersion"), str):
+            return version
+    return None
+
+
+def _resolve_reference_core(workspace: Path, vanilla_core: Path) -> Path | None:
+    """The installed core the mod was made for, from its declared gameVersion, among the installs beside the target core
+    (CLAUDE.md: reference installs sit beside RC8 under Fractal Softworks/). ROADMAP-3 item 92.17."""
+    from .game_version import reference_core_for
+
+    install_root = Path(vanilla_core).resolve().parent.parent
+    return reference_core_for(_declared_game_version(workspace), [install_root], exclude=Path(vanilla_core))
+
+
+def _working_game_version(working: Path) -> str | None:
+    value = (read_mod_info(working) or {}).get("gameVersion")
+    return value if isinstance(value, str) else None
+
+
+def _rc_number(version: str) -> int:
+    """'0.98.5a-RC9' -> 9; a version without a release candidate -> 0."""
+    match = re.search(r"-RC(\d+)$", version.strip(), flags=re.I)
+    return int(match.group(1)) if match else 0
+
+
+def stamp_pending(build_stamp: dict | None) -> bool:
+    """A stamp not written leaves the revival short of its target label: revive is not UNATTENDED_DONE (review of 100.11)."""
+    return bool(build_stamp) and build_stamp["state"] != "APPLIED"
+
+
+def stamp_target_build(working: Path, target: str, *, approved: set[str], apply: bool) -> tuple[dict | None, dict | None]:
+    """Write the target's exact build over another release candidate of the same base version (ROADMAP-3 item 100.11).
+
+    `mod-info-game-version-inexact` passes 0.98.5a-RC9 on 0.98.5a-RC10 (the launcher matches on the base version, RC8-64),
+    so its fixer never ran and Wide Horizons 1.5.1e stayed RC9 after `revive --apply` against the RC10 core (2026-12-17).
+    The same fixer, under the same approval, now writes the target build as the revival's label, as `retarget` does.
+    Only for an exact build (`0.98.5a-RC10`, never the generic `0.98.x`) and only when working/ says another version with
+    the same base; a different base is the finding's own path. Returns (applied entry or None, report or None)."""
+    from bridgeforge.scan.scan_common import GAME_VERSION_RC_PATTERN
+
+    from .fixers import FixerError, apply_fix, compute_fix
+    from .game_version import base_version
+
+    declared = _working_game_version(working)
+    if not target or not GAME_VERSION_RC_PATTERN.match(target) or not declared or declared == target:
+        return None, None
+    if base_version(declared) != base_version(target) or _rc_number(declared) > _rc_number(target):
+        return None, None  # another base is the finding's own path; a newer RC than the target is never lowered
+    report = {"from": declared, "to": target}
+    try:
+        plan = compute_fix(working, STAMP_FINDING, {"target_game_version": target})
+    except FixerError as exc:
+        return None, {**report, "state": "FIXER_REFUSED", "reason": str(exc)}
+    if STAMP_FINDING not in approved:
+        return None, {**report, "state": "AWAITING_APPROVAL"}
+    if not apply:
+        return None, {**report, "state": "READY_NOT_APPLIED"}
+    apply_fix(plan)
+    return {"finding": STAMP_FINDING, "files": ["mod_info.json"], "why": "approved (target build stamp, 100.11)"}, {**report, "state": "APPLIED"}

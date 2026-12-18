@@ -1,0 +1,1 @@
+- Item 100.11: `revive` writes the target's exact build into `gameVersion` when the mod names an older release candidate of the same base (0.98.5a-RC9 on an RC10 core), under the `mod-info-game-version-inexact` approval; `REVIVE.json` reports it as `build_stamp`, and a stamp not written keeps the run at FIXES_PENDING with a line in REVIVE.md.

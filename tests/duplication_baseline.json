@@ -126,7 +126,6 @@
       "revenantlib_contract.py::_locate",
       "revise.py::_info",
       "revival_report_draft.py::draft_revival_report",
-      "revive.py::_declared_game_version",
       "rig/rig_doctor.py::_check_enabled_mods_resolve",
       "rig/rig_doctor.py::_declared_id",
       "rig/rig_doctor.py::_mods_by_id",

@@ -30,6 +30,7 @@ from pathlib import Path
 from .automation import ACTIONABLE, bucket, tier_for
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
+from .revive_version import _declared_game_version, _resolve_reference_core, stamp_pending, stamp_target_build  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
 from .standing_acceptance import accepted_records, accepts
 from bridgeforge.file_hash import sha256_file_or_none as _sha256  # 96.5 A10
@@ -150,27 +151,6 @@ def _reference_comparison(working: Path, vanilla_core: Path | None, reference_co
         over[label] = {f.file for f in found.findings if f.id == "variant-op-over-budget"}
     return {"variant-op-over-budget": {"reference": len(over["reference"]), "target": len(over["target"]),
                                        "regressions": sorted(over["target"] - over["reference"])}}
-
-
-def _declared_game_version(workspace: Path) -> str | None:
-    """mod_info gameVersion as the author shipped it: original/ first (working/ may already be bumped), then working/."""
-    from bridgeforge.scan.scanner import _load_lenient_json_file
-
-    originals = sorted((workspace / "original").glob("*/mod_info.json")) + sorted((workspace / "original").glob("*/*/mod_info.json"))
-    for path in [*originals, workspace / "working" / "mod_info.json"]:
-        info = _load_lenient_json_file(path) if path.is_file() else None
-        if isinstance(info, dict) and isinstance(info.get("gameVersion"), str):
-            return info["gameVersion"]
-    return None
-
-
-def _resolve_reference_core(workspace: Path, vanilla_core: Path) -> Path | None:
-    """The installed core the mod was made for, from its declared gameVersion, among the installs beside the target core
-    (CLAUDE.md: reference installs sit beside RC8 under Fractal Softworks/). ROADMAP-3 item 92.17."""
-    from .game_version import reference_core_for
-
-    install_root = Path(vanilla_core).resolve().parent.parent
-    return reference_core_for(_declared_game_version(workspace), [install_root], exclude=Path(vanilla_core))
 
 
 def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, reference_core: Path | None = None,
@@ -697,6 +677,11 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
         if not applied:
             break
         findings = _scan(working, vanilla_core, target, reference_core, keep=last)
+    stamped, build_stamp = stamp_target_build(working, target, approved=approved, apply=apply)  # same base, other RC (100.11)
+    if stamped:
+        applied_all.append(stamped)
+        rounds.append({"round": len(rounds) + 1, "applied": [stamped], "findings": len(findings)})
+        findings = _scan(working, vanilla_core, target, reference_core, keep=last)
     # Rebuild jar classes whose src/ BridgeForge edited, when approved (ROADMAP-3 item 92.25): proven against the reference
     # core first, so a jar built from other source is refused, never overwritten.
     if apply and vanilla_core is not None and "jar-source-not-rebuilt" in approved and any(f["id"] == "jar-source-not-rebuilt" for f in findings):
@@ -764,7 +749,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     attach_precedent(packets, workspace)
     hardest = bucket(remaining_tiers)
     if hardest in ("none",):
-        status = "UNATTENDED_DONE"
+        status = "FIXES_PENDING" if stamp_pending(build_stamp) else "UNATTENDED_DONE"
     elif hardest == "auto":
         status = "FIXES_PENDING"  # only fixable findings left: approve them, or rerun with --apply
     else:
@@ -772,7 +757,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     result = {
         "schema_version": SCHEMA_VERSION, "mode": "REVIVE", "workspace": str(workspace), "apply": apply, "target": target,
         "compile_checked": vanilla_core is not None, "reference_core": str(reference_core) if reference_core else None, "policy": str(policy_path), "approved": sorted(approved), "named_approvals": sorted(approve or []),
-        "status": status, "hardest_tier": hardest, "rounds": rounds, "applied": applied_all,
+        "status": status, "hardest_tier": hardest, "rounds": rounds, "applied": applied_all, "build_stamp": build_stamp,
         "findings_before": len(first), "findings_after": len(findings), "standing_acceptances": accepted_records(findings),
         "reference_comparison": _reference_comparison(working, vanilla_core, reference_core),
         "packets": [{"id": p["id"], "kind": p["kind"], "tier": p["tier"], "finding": p["finding"], "merged": p.get("merged"), "file": p["file"],

@@ -29,6 +29,10 @@ def render(result: dict) -> str:
              f"{'applied' if result['apply'] else 'dry run'}", ""]
     for item in result["applied"]:
         lines.append(f"- fixed `{item['finding']}` ({item['why']}): {', '.join(item['files'])}")
+    stamp = result.get("build_stamp")
+    if stamp and stamp["state"] != "APPLIED":  # 100.11: a mod revived for the target says so, or the report says why not
+        lines.append(f"- gameVersion `{stamp['from']}` -> `{stamp['to']}` not written ({stamp['state']}"
+                     + (f": {stamp['reason']}" if stamp.get("reason") else "") + "): approve `mod-info-game-version-inexact` and rerun with --apply")
     agent = [p for p in result["packets"] if p["kind"] == "agent"]
     owner = [p for p in result["packets"] if p["kind"] in ("owner", "recreation")]
     if agent:

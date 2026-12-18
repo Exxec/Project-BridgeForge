@@ -1,0 +1,104 @@
+{
+ "mutants": [
+  {
+   "claim": "100.11",
+   "name": "no stamp call",
+   "module": "bridgeforge/revive.py",
+   "old": "stamped, build_stamp = stamp_target_build(working, target, approved=approved, apply=apply)",
+   "new": "stamped, build_stamp = None, None",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "approval ignored",
+   "module": "bridgeforge/revive_version.py",
+   "old": "    if STAMP_FINDING not in approved:\n",
+   "new": "    if False:\n",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "apply ignored",
+   "module": "bridgeforge/revive_version.py",
+   "old": "    if not apply:\n",
+   "new": "    if False:\n",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "generic target stamped",
+   "module": "bridgeforge/revive_version.py",
+   "old": "not target or not GAME_VERSION_RC_PATTERN.match(target) or",
+   "new": "not target or",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "different base stamped too",
+   "module": "bridgeforge/revive_version.py",
+   "old": "base_version(declared) != base_version(target) or ",
+   "new": "",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "no rescan after stamp",
+   "module": "bridgeforge/revive.py",
+   "old": "        rounds.append({\"round\": len(rounds) + 1, \"applied\": [stamped], \"findings\": len(findings)})\n        findings = _scan(working, vanilla_core, target, reference_core, keep=last)\n",
+   "new": "        rounds.append({\"round\": len(rounds) + 1, \"applied\": [stamped], \"findings\": len(findings)})\n",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "stamp not recorded as applied",
+   "module": "bridgeforge/revive.py",
+   "old": "        applied_all.append(stamped)\n",
+   "new": "",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "newer RC lowered",
+   "module": "bridgeforge/revive_version.py",
+   "old": " or _rc_number(declared) > _rc_number(target):",
+   "new": ":",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "pending stamp leaves UNATTENDED_DONE",
+   "module": "bridgeforge/revive.py",
+   "old": "status = \"FIXES_PENDING\" if stamp_pending(build_stamp) else \"UNATTENDED_DONE\"",
+   "new": "status = \"UNATTENDED_DONE\"",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "refusal swallowed",
+   "module": "bridgeforge/revive_version.py",
+   "old": "return None, {**report, \"state\": \"FIXER_REFUSED\", \"reason\": str(exc)}",
+   "new": "return None, None",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  },
+  {
+   "claim": "100.11",
+   "name": "render silent",
+   "module": "bridgeforge/revive_render.py",
+   "old": "    if stamp and stamp[\"state\"] != \"APPLIED\":",
+   "new": "    if False:",
+   "selector": "tests.test_revive_build_stamp",
+   "source": "transcript"
+  }
+ ],
+ "about": "ROADMAP-3 100.11 mutants (11, all CAUGHT 2026-12-18). Replay from the checkout root: python .claude/skills/bridgeforge-pr/scripts/mutate_batch.py SPEC RESULTS."
+}
