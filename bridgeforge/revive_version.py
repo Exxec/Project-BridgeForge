@@ -40,6 +40,21 @@ def _rc_number(version: str) -> int:
     return int(match.group(1)) if match else 0
 
 
+_WILDCARD_TARGET = re.compile(r"(?:^|\.)[xX*](?:\.|$)")
+
+
+def wildcard_target_refusal(finding_id: str, target: str | None) -> str | None:
+    """Why revive must not run the gameVersion fixer with this target, or None (ROADMAP-3 item 100.14).
+
+    `revive --target 0.98.x` wrote the literal "0.98.x" into mod_info gameVersion: the check raises the finding against
+    another series (it normalises the wildcard to 0.98a for its own comparison only) and revive handed the fixer the raw
+    target. A wildcard names no build, so the declared version stays as the author wrote it and the finding stays open."""
+    if finding_id != STAMP_FINDING or not target or not _WILDCARD_TARGET.search(target.strip()):
+        return None
+    return (f"target '{target}' is a wildcard, not a game version: gameVersion is left as declared. Rerun with an exact "
+            "build (--target 0.98.5a-RC10, or --vanilla-core @target so revive reads it from the core) to write it.")
+
+
 def stamp_pending(build_stamp: dict | None) -> bool:
     """A stamp not written leaves the revival short of its target label: revive is not UNATTENDED_DONE (review of 100.11)."""
     return bool(build_stamp) and build_stamp["state"] != "APPLIED"

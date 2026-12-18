@@ -30,7 +30,7 @@ from pathlib import Path
 from .automation import ACTIONABLE, bucket, tier_for
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
-from .revive_version import _declared_game_version, _resolve_reference_core, stamp_pending, stamp_target_build  # noqa: F401  (100.11)
+from .revive_version import _declared_game_version, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
 from .standing_acceptance import accepted_records, accepts
 from bridgeforge.file_hash import sha256_file_or_none as _sha256  # 96.5 A10
@@ -202,9 +202,9 @@ def packet_id(finding_id: str, file: str) -> str:
 
 def _fix_options(finding_id: str, working: Path, target: str, vanilla_core: Path | None, findings: list[dict],
                  reference_core: Path | None = None) -> list[dict]:
-    # scan_findings: the fixer reuses this run's scan instead of rescanning the whole mod (the five
-    # file-list fixers each did, so one round could cost six full scans on a large mod).
+    # scan_findings: the fixer reuses this run's scan instead of rescanning the whole mod (the five file-list fixers each did, so one round could cost six full scans on a large mod).
     base = {"target_game_version": target, "vanilla_core": vanilla_core, "scan_findings": findings, "reference_core": reference_core}
+    if refusal := wildcard_target_refusal(finding_id, target): return [{**base, "refuse": refusal}]  # never write "0.98.x" (100.14)
     if finding_id == "variant-op-over-budget" and reference_core is None:
         # Owner ruling 2026-09-27 option 2 (RC8-06): trim only what the new build's costs pushed over, which needs the
         # core the mod was made for. Without one, revive refuses rather than trim authored loadouts (ROADMAP-3 92.17).

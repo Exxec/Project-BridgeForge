@@ -9,6 +9,7 @@ import json
 import unittest
 from pathlib import Path
 
+from bridgeforge.escalation.escalation import list_packets
 from bridgeforge.revive import render, revive
 from tests.support import resolved_temp_dir
 from tests.test_revive_target_92 import _core, _mod
@@ -125,6 +126,35 @@ class ReviveBuildStampTests(unittest.TestCase):
             result = revive(workspace, vanilla_core=core, apply=True)
         self.assertIsNone(result["build_stamp"])
         self.assertIn(FINDING, {p["finding"] for p in result["packets"]})
+
+
+class WildcardTargetTests(unittest.TestCase):
+    """ROADMAP-3 item 100.14: `revive --target 0.98.x` wrote the literal "0.98.x" into gameVersion (the check raises the
+    finding for another series, and revive handed the fixer the raw target)."""
+
+    def _revive(self, declared: str, target: str) -> tuple[dict, str, list[dict]]:
+        with resolved_temp_dir() as root:
+            workspace = _mod(root, declared)
+            result = revive(workspace, target=target, apply=True, approve=[FINDING])
+            return result, _declared(workspace), [p for p in list_packets(workspace) if p["finding"] == FINDING]
+
+    def test_a_wildcard_target_is_never_written_into_game_version(self) -> None:
+        result, declared, packets = self._revive("0.97a-RC11", "0.98.x")
+        self.assertEqual(declared, "0.97a-RC11")
+        self.assertNotIn(FINDING, [a["finding"] for a in result["applied"]])
+        self.assertEqual([p["fixer"]["state"] for p in packets], ["FIXER_REFUSED"])  # the finding stays open, with the reason
+        self.assertIn("wildcard", packets[0]["fixer"]["reason"])
+        self.assertIn("0.98.5a-RC10", packets[0]["fixer"]["reason"])  # names an exact build to rerun with
+
+    def test_a_wildcard_target_on_another_rc_of_the_series_writes_nothing(self) -> None:
+        result, declared, _packets = self._revive("0.98.5a-RC9", "0.98.x")
+        self.assertEqual(declared, "0.98.5a-RC9")
+        self.assertIsNone(result["build_stamp"])
+
+    def test_an_exact_target_still_rewrites_another_series(self) -> None:
+        result, declared, _packets = self._revive("0.97a-RC11", "0.98.5a-RC10")
+        self.assertEqual(declared, "0.98.5a-RC10")
+        self.assertIn(FINDING, [a["finding"] for a in result["applied"]])
 
 
 if __name__ == "__main__":
