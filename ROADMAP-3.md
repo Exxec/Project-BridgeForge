@@ -59,7 +59,10 @@ the library mods (a desktop app, run by the owner).
   - CTB (CJY's Toy Box): 0.5.8a (2026-11-08) declares 0.98a-RC8 and is not save-compatible with earlier versions; our archive
     is 0.5.7c.
   - Station Augments: 2.4.3 (2026-06-19) is still the latest release; the last commit was 2026-08-25. It stays our port.
-  - Owner to decide per mod whether to take the newer upstream versions.
+  - Owner, 2026-12-17: "I say start with newer upstream versions." The release zips match GitHub's asset digests
+    (Wide Horizons v1.5.1e `sha256:298c88fa...`, two mods, Core and Content; CjyToyBox v0.5.8a `sha256:f5a31a53...`). Both are
+    taken in as new workspaces (`Wide-Horizons-1.5.1e`, `Wide-Horizons-Content-1.5.1e`, `CjyToyBox-0.5.8a`) and revived on
+    RC10. Station Augments, with no newer release, gets 100.2's relink on our copy.
 - 100.5 **98.23 (l) follow-up** (owner: "I'll follow your recommendation"). The two withdrawn slot fixers are kept and run
   only by hand. `csv-missing-design-type-column` joins the standing acceptances (RC8-62 c; #284). `csv-row-extra-columns`
   does not: RC8-62 (a) proves only that empty trailing cells are ignored, while the same id is MANUAL/high for a row whose
