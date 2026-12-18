@@ -1,0 +1,1 @@
+- **Maelstrom Shadow-Light Power Company** 1.0.0+bf.1: Retargeted to Starsector 0.98.5a-RC10 (gameVersion 0.98a-RC8 -> 0.98.5a-RC10): `target-impact` found no API, linkage or data change affecting this mod (no archive with a mod folder to compare it with). Not yet live-tested on 0.98.5a-RC10.
