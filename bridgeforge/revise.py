@@ -29,7 +29,7 @@ from pathlib import Path
 
 from .archive_checks import check_reason
 from .mod_files import read_mod_info
-from .mod_info_version import VersionFormError, version_of, with_version
+from .mod_info_version import VersionFormError, stored_version, version_of, with_version
 from .safeio import atomic_write_bytes, atomic_write_json
 from bridgeforge.file_hash import sha256_file as _file_sha  # 96.5 A10
 
@@ -224,7 +224,7 @@ def _bound_run(workspace: Path, journal: dict, test_id: str) -> dict:
         wrong.append(f"provenance {line.get('provenance', 'UNKNOWN (legacy)')}: not bound to staged inputs by a manifest")
     if line.get("shipped_sha256") != candidate:
         wrong.append("it tested other bytes than the prepared candidate")
-    if str(line.get("version")) != journal["new_version"]:
+    if stored_version(line.get("version")) != journal["new_version"]:  # 100.6: a stored object repr is joined
         wrong.append(f"it tested version {line.get('version')}, not {journal['new_version']}")
     if wrong:
         raise ReviseError(f"run {test_id} does not qualify: " + "; ".join(wrong))

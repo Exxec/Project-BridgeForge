@@ -42,6 +42,8 @@ def _earlier_entries(workspace: Path, context: dict | None = None) -> list[dict]
     """Acceptances that still apply to the workspace: same mod version, plus the standing probe_accepted.json lines."""
     from bridgeforge.probe.probe_record import ACCEPTED_PROBE_FILE
 
+    from bridgeforge.mod_info_version import stored_version  # a pre-100.6 record holds an object version's repr
+
     entries: list[dict] = []
     version = _current_version(workspace)
     log = workspace / "reports" / ACCEPTED_LOG
@@ -52,7 +54,7 @@ def _earlier_entries(workspace: Path, context: dict | None = None) -> list[dict]
             except ValueError:
                 continue
             # An entry without a recorded context (written before R1) never matches: a version alone is not the same circumstances.
-            if (isinstance(item, dict) and str(item.get("version")) == version and str(item.get("reason") or "").strip()
+            if (isinstance(item, dict) and stored_version(item.get("version")) == version and str(item.get("reason") or "").strip()
                     and context is not None and item.get("context") == context):
                 entries.append({"keys": set(item.get("keys") or []), "caught": int(item.get("caught_distinct") or 0),
                                 "reason": str(item["reason"]).strip(), "source": f"{workspace.name} {item.get('test_id')}"})

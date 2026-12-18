@@ -9,9 +9,13 @@ three are text, and its `getString()` joins them as `major.minor.patch`. A strin
 - `version_of(info)`: the version as the game shows it (the object joined), or VersionFormError when it is neither form.
 - `with_version(raw, new)`: mod_info.json's bytes with only the version value (string form) or the patch value (object form)
   replaced, everything else byte-identical (whitespace, key order, comments, BOM, line endings).
+- `stored_version(value)`: a version a run or acceptance record stored, in the joined form. Records written before 100.6 hold
+  an object version as its Python repr (`"{'major': '2', 'minor': '1', 'patch': '1'}"`, Exotica's live_accepted.jsonl);
+  compare stored versions only through this, so those records still match the same version.
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 
@@ -20,6 +24,7 @@ from bridgeforge.corpus.corpus_releases import version_text
 from bridgeforge.scan.scanner import _parse_json
 
 _BOM = b"\xef\xbb\xbf"
+_PARTS = frozenset(("major", "minor", "patch"))
 _PATCH = re.compile(rf'(?P<key>[\'"]patch[\'"])\s*:\s*(?P<value>{_STRING_LITERAL}|[^\s,{{}}#/]+)')
 
 
@@ -31,12 +36,30 @@ def version_of(info: dict) -> str:
     """The version as the game shows it: the string, or the object's `major.minor.patch`."""
     version = info.get("version")
     if isinstance(version, dict):
-        if str(version.get("patch", "")).strip() == "":
+        patch = version.get("patch")
+        if patch is None or str(patch).strip() == "":  # `"patch": null` too: it would join as "None"
             raise VersionFormError(f"version object has no patch ({version!r}); adding one changes the version's shape, so set it by hand")
         return version_text(version)
     if isinstance(version, str) and version:
         return version
     raise VersionFormError(f"version is neither a string nor a major/minor/patch object ({version!r}); set it by hand")
+
+
+def stored_version(value: object) -> str:
+    """`value` as a record stored it, with an object version (or its Python repr, parsed only by ast.literal_eval) joined."""
+    if isinstance(value, dict):
+        return version_text(value)
+    text = str(value)
+    if not (text.startswith("{") and text.endswith("}")):
+        return text
+    try:
+        parsed = ast.literal_eval(text)
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return text
+    if (isinstance(parsed, dict) and "major" in parsed and set(parsed) <= _PARTS
+            and all(isinstance(part, (str, int)) and not isinstance(part, bool) for part in parsed.values())):
+        return version_text(parsed)
+    return text
 
 
 def with_version(raw: bytes, new: str) -> bytes:

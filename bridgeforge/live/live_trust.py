@@ -162,6 +162,12 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
 # 36.7 stale results
 # ---------------------------------------------------------------------------------------------------------------
 
+def _tested_version(run: dict) -> str | None:
+    from bridgeforge.mod_info_version import stored_version  # a pre-100.6 record holds an object version's repr
+
+    return None if run.get("version") is None else stored_version(run["version"])
+
+
 def live_status(workspace: Path) -> dict:
     """CURRENT: the newest PASS run tested exactly the files shipped now. STALE: something changed since.
     UNKNOWN_BUILD: the report says LIVE_VALIDATED but no run record holds a hash (runs before 2026-10-04).
@@ -181,13 +187,13 @@ def live_status(workspace: Path) -> dict:
     trusted = [r for r in passes if r.get("provenance", "LEGACY") != "UNKNOWN"]
     if not trusted and passes:
         last = passes[-1]
-        return {"status": "UNBOUND", "test_id": last["test_id"], "tested_version": last.get("version"), "date": last.get("date"),
+        return {"status": "UNBOUND", "test_id": last["test_id"], "tested_version": _tested_version(last), "date": last.get("date"),
                 "provenance": "UNKNOWN", "reason": "the run was recorded without a pre-launch manifest binding it to the staged inputs"}
     if trusted:
         last = trusted[-1]
         current = shipped_hash(workspace / "working")
         return {"status": "CURRENT" if current == last["shipped_sha256"] else "STALE", "test_id": last["test_id"],
-                "tested_version": last.get("version"), "date": last.get("date"),
+                "tested_version": _tested_version(last), "date": last.get("date"),
                 "provenance": "BOUND" if last.get("provenance") == "BOUND" else "UNKNOWN", "manifest_id": last.get("manifest_id")}
     report = workspace / "working" / "reports" / "REVIVAL_REPORT.md"
     if report.is_file() and "LIVE_VALIDATED" in report.read_text(encoding="utf-8", errors="replace"):
