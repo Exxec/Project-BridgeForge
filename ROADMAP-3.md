@@ -23,7 +23,15 @@ the library mods (a desktop app, run by the owner).
 - 100.6 **bump-version and the object version form.** RC10's `ModManager$VersionInfo(JSONObject, String)` reads the object
   with `getString("major")`, `optString("minor", "")` and `optString("patch", "")` and joins them with dots (javap
   2026-12-17), so a string `"patch": "1+bf.1"` reads as `2.1.1+bf.1`, as a plain string version does. `bump-version` puts
-  the suffix there. Being built (stacked on #285); then `retarget --apply` for the 11.
+  the suffix there (#289, stacked on #285; an independent review found no CRITICAL or HIGH, and its three findings were
+  fixed: stored versions written as the dict's repr before this change are read in the joined form, a null patch is
+  refused, a test class moved back). `retarget --apply` with that branch on Test1 retargeted 10 of the 11, each with a
+  one-token patch edit (ICE `3` -> `"3+bf.1"`, Exotica `"1"` -> `"1+bf.1"`).
+- 100.7 **Done 2026-12-17.** The eleventh, Vayra-Merged, has a plain version but `#"gameVersion":"0.9.1a-RC8",` above the
+  real key; the gameVersion fixer edited the comment and its read-back refused. It now keeps the first edit that reads back
+  as the target (#290, `test_a_commented_out_game_version_before_the_real_one_is_left_alone`); Vayra-Merged is retargeted
+  to 3.3.14+bf.2. All 226 CLEAN workspaces now declare 0.98.5a-RC10. Their 226 mod changelog fragments are in the main
+  checkout's `mod-changelog.d/`, uncommitted, as the RC9 retarget's were.
   - `retarget`'s progress lines read "(from checkpoint)" on every item, though it keeps no checkpoint: it passed no time to
     `progress.report`. It now passes each item's time (`test_retarget_apply_progress_gives_each_items_time_not_from_checkpoint`).
 - 100.2 **The rename relink fixer** (owner: "yes for now"). Maps a mod's calls into obfuscated internals the new build renamed,
