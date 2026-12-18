@@ -132,7 +132,43 @@ class JudgeTests(unittest.TestCase):
 
 
 class ConsumerTests(unittest.TestCase):
-    """LIVE_INTERRUPTED is never a pass: `probe-group live` exits 1 and plays no reload after it, and says it was interrupted."""
+    """LIVE_INTERRUPTED is never a pass: `probe-group live` exits 1 and plays no reload after it, and says it was interrupted;
+    `probe-group report` warns and `record` refuses the log, which a LIVE_DONE turned LIVE_INTERRUPTED keeps whole."""
+
+    @staticmethod
+    def _log(base: Path, run: str = "RC10-CTB2-0985a-20261218", actions: bool = True) -> Path:
+        log = base / f"{run}.stdout.log"
+        log.write_text("", encoding="utf-8")
+        Path(f"{log}.input.csv").write_bytes((FIXTURES / f"{run}.input.csv").read_bytes())
+        if actions:
+            Path(f"{log}.actions.json").write_bytes((FIXTURES / f"{run}.actions.json").read_bytes())
+        return log
+
+    def test_the_files_beside_a_log_are_judged(self) -> None:
+        from tests.support import resolved_temp_dir
+
+        with resolved_temp_dir() as base:
+            self.assertEqual(interruption.judge_run(self._log(base))["foreign"], 18)
+            self.assertIsNone(interruption.judge_run(self._log(base, "RC10-WH1-0985a-20261217")))
+            # No actions file: the harness did not drive the run (--interactive); the operator's input is the run.
+            self.assertIsNone(interruption.judge_run(self._interactive(base)))
+
+    def _interactive(self, base: Path) -> Path:
+        folder = base / "interactive"
+        folder.mkdir()
+        return self._log(folder, actions=False)
+
+    def test_record_refuses_an_interrupted_run_and_report_warns(self) -> None:
+        from bridgeforge.probe.probe_record import group_report, record_group
+        from tests.support import resolved_temp_dir
+
+        with resolved_temp_dir() as base:
+            log = self._log(base)
+            recorded = record_group(log, {}, base / "queue", base / "rig", test_id="RC10-CTB2-0985a-20261218", archive=True)
+            report = group_report(log, {})
+        self.assertEqual((recorded["recorded"], recorded["archived"]), ([], []))
+        self.assertTrue(recorded["stopped"]["why"].startswith("LIVE_INTERRUPTED: 18 inputs the harness did not send"))
+        self.assertEqual(report["interruption"]["foreign"], 18)
 
     def test_probe_group_live_stops_and_says_interrupted(self) -> None:
         import argparse

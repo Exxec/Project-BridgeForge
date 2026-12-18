@@ -92,7 +92,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                     report(index, len(chosen), f"group {group['group']}", saved["summary"], None)
                 continue
             started = time.monotonic()
-            test_id = f"{prefix}-G{group['group']}"
+            test_id = _unused_test_id(rig, f"{prefix}-G{group['group']}")
             row: dict = {"group": group["group"], "members": _members(group), "test_id": test_id}
             refused = refusal()
             if refused:  # paused (98.16): the group is not installed either
@@ -133,6 +133,16 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
     if not (paused or interrupted):  # a stopped queue keeps its checkpoint, so the groups it played are not played again
         checkpoint.finish()
     return result
+
+
+def _unused_test_id(rig: Path, test_id: str) -> str:
+    """`test_id`, or `<test_id>-R<n>` when a run under it already has a manifest: a group played again after LIVE_INTERRUPTED
+    (100.10) is a new run, and a run id keeps one manifest (run_manifest refuses a different one under the same id)."""
+    candidate, number = test_id, 1
+    while (Path(rig) / "logs" / f"{candidate}.manifest.json").exists():
+        number += 1
+        candidate = f"{test_id}-R{number}"
+    return candidate
 
 
 def _needs_a_look(row: dict, archive: bool) -> bool:

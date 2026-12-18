@@ -483,6 +483,10 @@ def _probe_report(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
     result["probe_config_source"] = inputs["source"]
     if not args.json:
         print(f"FATAL={result['fatal']} MOD-ERROR={result['mod_errors']}; content-ids ran: {result['content_ids_ran']}")
+        if result.get("interruption"):  # 100.10: LIVE_INTERRUPTED; record refuses this log
+            found = result["interruption"]
+            print(f"  WARN LIVE_INTERRUPTED: {found['foreign']} inputs the harness did not send (first at {found['first']}); "
+                  "a person used the machine, so these verdicts are inconclusive and record refuses the run")
         for mod_id, verdict in sorted(result["members"].items()):
             print(f"  {verdict['verdict']:<10} {mod_id}")
             for item in verdict["failures"] + verdict["crashes"]:

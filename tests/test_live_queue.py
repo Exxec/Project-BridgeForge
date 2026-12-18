@@ -74,8 +74,11 @@ class LiveQueueTests(unittest.TestCase):
             self.assertIn("a person used the test machine", result["stopped"])
             self.assertEqual([r["group"] for r in result["attention"]], [2])
             self.assertNotIn("verdicts", result["groups"][1])
+            (root / "rig" / "logs").mkdir(parents=True)
+            (root / "rig" / "logs" / "LQ-G2.manifest.json").write_text("{}", encoding="utf-8")  # the interrupted run's
             again, calls, _ = self._run(root, {}, archive=True)
-        self.assertEqual([c for c in calls if c[0] == "play"], [("play", "LQ-G2"), ("play", "LQ-G3")])
+        # A run id keeps one manifest, so the group's second run gets its own id.
+        self.assertEqual([c for c in calls if c[0] == "play"], [("play", "LQ-G2-R2"), ("play", "LQ-G3")])
         self.assertNotIn("stopped", again)
 
     def test_without_archive_nothing_is_recorded(self) -> None:

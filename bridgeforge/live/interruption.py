@@ -178,6 +178,21 @@ def judge(csv_path: Path, actions: list[dict]) -> dict | None:
     return {"file": str(csv_path), "foreign": len(found), "first": _where(found[0]), "last": _where(found[-1])}
 
 
+def judge_run(log: Path) -> dict | None:
+    """`judge` for a run's log from the files beside it (`<log>.input.csv`, `<log>.actions.json`), for the steps that read a log
+    and not a LiveResult: `probe-group report` and `record` (a LIVE_DONE turned LIVE_INTERRUPTED keeps a complete log). None
+    without an actions file: the harness did not drive the run (`--interactive`, where the operator's input is the run)."""
+    import json
+
+    try:
+        actions = json.loads(Path(f"{log}.actions.json").read_text(encoding="utf-8"))
+    except OSError:
+        return None
+    except ValueError:
+        actions = []
+    return judge(Path(f"{log}.input.csv"), actions if isinstance(actions, list) else [])
+
+
 def detail(found: dict, verdict: str, stage: str | None, before: str | None) -> str:
     """The LIVE_INTERRUPTED detail: when and where the foreign input was, and what the run had said before."""
     said = f"{verdict}" + (f" at {stage}" if stage else "") + (f": {before}" if before else "")
