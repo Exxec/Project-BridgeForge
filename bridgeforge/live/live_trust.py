@@ -22,6 +22,7 @@ import re
 from datetime import date
 from pathlib import Path
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
+from bridgeforge.corpus.corpus_releases import version_text  # an object version joined, as the game shows it (100.6)
 
 LIVE_DIR = "_live"
 RUN_LOG = "live_runs.jsonl"
@@ -111,7 +112,7 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
         digest = shipped_hash(working)
         judged = ((evidence or {}).get("members") or {}).get(str(info.get("id"))) if (evidence or {}).get("status") == "ACCEPTABLE" else None
         bound = bool(judged and judged.get("ok") and judged.get("candidate_sha256") == digest)
-        members.append({"workspace": workspace.name, "mod_id": info.get("id"), "version": str(info.get("version") or ""),
+        members.append({"workspace": workspace.name, "mod_id": info.get("id"), "version": version_text(info.get("version")),
                         "shipped_sha256": digest, "verdict": verdicts.get(str(info.get("id")), "UNKNOWN"),
                         "provenance": "BOUND" if bound else "UNKNOWN"})
     counts = dict(triage.get("counts") or {})

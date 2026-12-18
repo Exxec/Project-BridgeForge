@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from bridgeforge.corpus.corpus_releases import version_text  # an object version joined (100.6)
 from bridgeforge.live.live_accept import ACCEPTED_LOG, probe_fail_keys
 
 
@@ -22,7 +23,7 @@ def _current_version(workspace: Path) -> str:
     from bridgeforge.scan.scanner import _load_lenient_json_file
 
     info = _load_lenient_json_file(workspace / "working" / "mod_info.json")
-    return str(info.get("version") or "") if isinstance(info, dict) else ""
+    return version_text(info.get("version")) if isinstance(info, dict) else ""
 
 
 def context_of(manifest: dict | None) -> dict | None:

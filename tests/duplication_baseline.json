@@ -124,7 +124,6 @@
       "release.py::release_mod",
       "research/research_report.py::_mod_ids",
       "revenantlib_contract.py::_locate",
-      "revise.py::_info",
       "revival_report_draft.py::draft_revival_report",
       "revive.py::_declared_game_version",
       "rig/rig_doctor.py::_check_enabled_mods_resolve",
@@ -160,7 +159,6 @@
       "translation.py::_mod_id",
       "vendor_plan.py::copy_plan",
       "vendor_plan.py::vendor_plan",
-      "workspace_tools.py::bump_version",
       "workspace_tools.py::declare_providers"
     ],
     "version-text": [

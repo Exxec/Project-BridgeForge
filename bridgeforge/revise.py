@@ -28,7 +28,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from .archive_checks import check_reason
-from .safeio import atomic_write_json, atomic_write_text
+from .mod_files import read_mod_info
+from .mod_info_version import VersionFormError, version_of, with_version
+from .safeio import atomic_write_bytes, atomic_write_json
 from bridgeforge.file_hash import sha256_file as _file_sha  # 96.5 A10
 
 SCHEMA_VERSION = 1
@@ -113,21 +115,19 @@ class _Lock:
 
 
 def _info(working: Path) -> dict:
-    from bridgeforge.scan.scanner import _load_lenient_json_file
-
-    info = _load_lenient_json_file(working / "mod_info.json") if (working / "mod_info.json").is_file() else None
-    if not isinstance(info, dict):
+    info = read_mod_info(working)
+    if info is None:
         raise ReviseError(f"{working / 'mod_info.json'} is missing or unreadable")
     return info
 
 
-def _write_version(working: Path, old: str, new: str) -> None:
+def _write_version(working: Path, new: str) -> None:
+    """Only the version (or an object version's patch) changes, byte for byte (ROADMAP-3 100.6)."""
     path = working / "mod_info.json"
-    text = path.read_text(encoding="utf-8")
-    needle = json.dumps(old)
-    if text.count(needle) != 1:
-        raise ReviseError(f"{path}: the version string appears {text.count(needle)} times; set it by hand and use --keep-version")
-    atomic_write_text(path, text.replace(needle, json.dumps(new), 1), newline="")
+    try:
+        atomic_write_bytes(path, with_version(path.read_bytes(), new))
+    except VersionFormError as exc:
+        raise ReviseError(f"{path}: {exc} and use --keep-version") from exc
 
 
 def _previous(done_dir: Path, workspace: Path) -> dict | None:
@@ -170,15 +170,16 @@ def prepare(workspace: Path, reason: str, *, done_dir: Path, refresh_candidate: 
             journal["migration"] = _migration_summary(workspace, journal.get("previous"), working)
             _set_state(workspace, journal, "PREPARED")
             return {**journal, "mode": "REVISE_PREPARE", "reused": False, "refreshed": True}
-        old = info.get("version")
-        if not isinstance(old, str) or not old:
-            raise ReviseError(f"mod_info version is not a plain string ({old!r}); set it by hand and use --keep-version")
+        try:
+            old = version_of(info)  # a {major, minor, patch} object joined as the game shows it (100.6)
+        except VersionFormError as exc:
+            raise ReviseError(f"mod_info {exc} and use --keep-version") from exc
         new = old if keep_version else next_version(old)
         previous = _previous(done_dir, workspace)
         if previous and previous["version"] == new:
             raise ReviseError(f"version {new} is the one already archived; a revision needs a new version")
         if not keep_version:
-            _write_version(working, old, new)
+            _write_version(working, new)
         mod_id = str(info.get("id") or workspace.name)
         revision_id = re.sub(r"[^\w.-]", "_", f"{mod_id}-{new}")
         if _journal_path(workspace, revision_id).is_file():

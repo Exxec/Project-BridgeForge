@@ -21,6 +21,7 @@ import re
 from datetime import date
 from pathlib import Path
 
+from bridgeforge.corpus.corpus_releases import version_text  # an object version joined (100.6)
 from bridgeforge.live.live_trust import write_run_record
 from bridgeforge.safeio import atomic_write_text
 from bridgeforge.log_triage import triage_log
@@ -165,7 +166,7 @@ def remember_accepted(workspace: Path, test_id: str, keys: list[str], caught: di
     from bridgeforge.scan.scanner import _load_lenient_json_file
 
     info = _load_lenient_json_file(workspace / "working" / "mod_info.json")
-    entry = {"test_id": test_id, "date": today, "version": str(info.get("version") or "") if isinstance(info, dict) else "",
+    entry = {"test_id": test_id, "date": today, "version": version_text(info.get("version")) if isinstance(info, dict) else "",
              "keys": keys, "caught_distinct": int(caught.get("distinct") or 0), "reason": reason.strip(), "context": context}
     path = workspace / "reports" / ACCEPTED_LOG
     previous = path.read_text(encoding="utf-8") if path.is_file() else ""
