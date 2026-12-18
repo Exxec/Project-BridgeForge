@@ -116,6 +116,28 @@ the library mods (a desktop app, run by the owner).
     MOD-ERROR 0, `niko_stationAugments` PASS. The five Console Commands class-sweep lines are in its `probe_accepted.json`; no
     other linkage error. `Invalid augment id: SA_defensePlatforms` is the mod's own log line, also in RC9SA-LIVE, RC9SA-SR and
     P962SA-LIVE.
+  - **Wide Horizons Core live run RC10-WH1-0985a-20261217** (gate passed at idle 783 s): LIVE_DONE, stages main-menu,
+    campaign, combat-1. Prepatcher CLEAN, 84 on 52 classes. FATAL 0, MOD-ERROR 0. Open probe lines:
+    - `campaign-layout`/`content-parity` miss Hybrasil Echo. javap of `WideHorizons.jar`: the one path to
+      `WHHybrasilEchoSystemGenerator.getOrCreateForStaticRift` is `WHDarkStationInteractionDialogPlugin.optionSelected` ->
+      `synchronizeStaticRift` -> `WHStaticRiftManager.calibrateStaticRiftForStation`, so the system exists only after the
+      player picks that option at a dark station. Conditional content; awaits the owner's ruling.
+    - `class-sweep` FAILs `WHBlackProjectStart` (Nexerelin's `CustomStart`), `WHCommand` and `WHDiagRuntimeCommand` (Console
+      Commands' `BaseCommand`). Setup-dependent; the standing class-sweep rule needs a run with both enabled (RC10-WH2).
+  - **CJY's Toy Box live run RC10-CTB1-0985a-20261217**: LIVE_STUCK before the main menu. Fatal at load: `Command
+    [Nex_RebellionActions] not found`. The author's `rules.csv` has 14 rows calling Nexerelin commands
+    (`Nex_RebellionActions`, `Nex_StabilizePackage`), as in the archived 0.5.7c; `mod_info.json` declares only LazyLib. The
+    restore is not the cause: the withdrawn fix had added GraphicsLib, MagicLib and BoxUtil, not Nexerelin. Declaring
+    Nexerelin would edit the author's file: REVIEW, for the owner. The author's notes (`FOR MODDERS.txt`, the language list,
+    `log.txt`) do not mention Nexerelin.
+  - **RC10-CTB2-0985a-20261218** (CTB with Nexerelin 0.12.3 and MagicLib): loaded past the Fatal to the main menu, then the
+    game exited while the harness was still waiting for the menu to settle. Inconclusive, cause a person at Test1: the
+    gate checks idle only before launch. Evidence: `actions.json` is `[]` (no harness input); `input.csv` shows input every
+    second from 00:01:49, before the game was in front, with the cursor at the screen's top-right corner (1919,0; 1816,3).
+    WH1's pre-click phase shows only the harness's moves about every 5 s. The stdout ends with the JVM's CodeCache summary
+    and there is no `exit.json`; WH1 and RC9SA-SR2 were KILLED by the harness and have neither, so CTB2's game exited
+    cleanly (Exit or window close). No hs_err, no Fatal dialog. Re-queued as RC10-WH2 (Nexerelin, MagicLib, Console
+    Commands: the class-sweep rule and the Nexerelin-on-RC10 control), then RC10-CTB3.
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
