@@ -1,3 +1,22 @@
+**103. Proposal: lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (2026-12-18, for the owner's approval).** The owner held
+these "until after the G series" (2026-11-22) because they pay off at the next game build. Two builds have landed since (RC9
+2026-11-25, RC10 2026-12-17), and each cost hand work these items remove:
+- 226 workspaces were retargeted to RC10 with no live check (100.7). 95.11 (targeted re-validation: smoke everything, full live
+  runs only where the catalogue is not CLEAN) is the only step that turns "retargeted" into "known to load".
+- Every RC10 break (Station Augments, Wide Horizons, CTB) was relinked by hand outside revive (100.8). 96.11 wires the gated and
+  rename relink fixers (100.2, #291) into revive.
+- 95.2 labels findings the previous build shares, so the owner's decision sheets list only what the build changed.
+- 103.1 **The decision.** Proposed order after 101: 102 (merge train), 95.11 with 93.3's one-command rig, 96.11, 95.2, then
+  94.G5. 94.G4's BridgeForge part (gene-scope target-impact, read-only RC7 -> RC10 over the gene bank) can run alongside, as it
+  needs no rig. Limits: one machine for suites and live runs, and file overlap with open PRs (96.11 waits on #292 and #296;
+  95.11 on #297; 95.2 is checked against #295 first). This changes the strategic order, so it needs the owner's explicit yes.
+
+**102. A merge train for the open pull requests (proposed 2026-12-18).** 23 PRs are open, some stacked; the CI break (100.15),
+the duplicate #298 and the RC8 row-id collisions (100.18) all came from that backlog. `merge-train` exists (80.1).
+- 102.1 **One ordered, green list.** Keep every open PR rebased on its base and its CI green, and post one ordered list ("merge
+  these N in this order, each is green") with stacks and file conflicts resolved ahead, so a merge session is a list of clicks.
+  Flag two open PRs naming the same item (with 101.2's check).
+
 **101. Roadmap status that tools can read, and a board generated from it (owner 2026-12-18: "If this is a significant
 benefit add and schedule it shortly after roadmap status update/check with advisor").** Found 2026-12-18: status is free prose
 in a 6500-line file ("Done", "Built", "Fixed", "awaiting merge", "being built"), nothing checks it against GitHub, and #298
