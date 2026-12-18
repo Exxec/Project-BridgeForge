@@ -40,8 +40,11 @@ the library mods (a desktop app, run by the owner).
     (`test_an_agent_that_binds_names_at_start_up_has_no_table_to_predict`).
   - Not done: the Java 28 download is the Mikohime 0.8.3 configurator, an interactive tool with no JDK inside; the rig keeps
     JDK 25. `run-j27-frpp.bat` names a `fr.rig.j27.vmparams` now aside; rerun `setup_j27.py` before using it.
-  - Proof run still to do: one small group with the `live-run` skill, after the idle gate. Prepatcher's log must show patches
-    applied and no WARN or ERROR.
+  - **Proof run RC10-PROOF1-0985a-20261217** (Neutrino, `run-j25-frpp.bat`, after the idle gate: Test1 idle 11831 s, no java):
+    LIVE_DONE, stages main-menu, campaign, combat-1. Prepatcher 0.23.0: CLEAN, 84 patches applied on 52 classes, WARN 0,
+    ERROR 0, nothing rolled back or failed open (RC9's PROOF1: 63 on 40). log-triage FATAL 0, MOD-ERROR 0; no linkage error;
+    no dialog besides the game window. stderr's three `neutrino_*_Hull is not a valid ship variant id` lines appear in the
+    same number in RC9NC-LIVE2, LIVE6 and LIVE7, so they predate RC10.
 - 100.4 **The three BREAKS upstream** (research 2026-12-17: GitHub releases and their `mod_info.json`; the forum refused
   automated reads).
   - Wide Horizons: active. 1.5.1e (2026-12-02) declares 0.98.5a-RC9; our archive is 1.5.1b.
