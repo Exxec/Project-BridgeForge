@@ -148,6 +148,39 @@ the library mods (a desktop app, run by the owner).
     - CJY's Toy Box declares `nexerelin`. Its Java guards Nexerelin (`CTBModPlugin` `hasNexerelin = ...isModEnabled("nexerelin")`),
       but a `rules.csv` command is resolved while the game loads, before any mod code runs (CTB1), so no guard can cover those 14
       rows. The old `mod_info.json` is in `scratch/nex-dependency-20261218/`. Revive (dry run): UNATTENDED_DONE, findings 82 -> 82.
+  - **2026-12-18 results.**
+    - **RC10-WH2-0985a-20261218:** LIVE_DONE (main-menu, campaign, combat-1) with Nexerelin 0.12.3, MagicLib 1.6.1 and Console
+      Commands. Class sweep 137 loaded, 0 failed. probe report PASS (Hybrasil Echo accepted). Nexerelin 0.12.3 starts a new game
+      on RC10.
+    - **Wide Horizons Core and Station Augments recorded LIVE_VALIDATED and archived** (owner: "yes").
+      - WH Core needed `audit-explain` for `jars/WideHorizons.jar`. A javap -v diff against the 1.5.1e original shows one class,
+        `WHMusicPoolAccess`, calling `SpecStore.o00000` in place of `SpecStore.super`.
+      - Station Augments' baseline was re-stamped from +bf.3 to +bf.4, because the bump is the relink.
+      - Both records first refused: the rig's MagicLib and GraphicsLib had been updated after the runs, and the binding check
+        caught it. They were recorded with the tested copies put back.
+    - **Rig libraries updated** from the owner's updated install, read only: Particle Engine 0.10.3 (new), MagicLib 1.6.1 ->
+      1.6.3, GraphicsLib 1.12.3 -> 1.12.4, AshLib 2.2.3 -> 2.3.1. The old copies are in `_rig-0985a/_replaced-20261218/`. The
+      install's Nexerelin is 0.12.2d, older than the rig's 0.12.3, which stays.
+    - **RC10-CTB3-0985a-20261218:** a native crash 4 s after start, before any mod loaded (`EXCEPTION_ACCESS_VIOLATION` in
+      `StarsectorPrepatcherOpenAL.dll`, in `ALC10.alcCreateContext`, from `sound.new` during audio init). Nobody touched Test1
+      (idle 955 s). It is the first such crash in the rig's logs, so it is environmental, not CTB. The JVM wrote
+      `hs_err_pid28888.log` into the RC10 install through the rig's junction. It was moved to the run's logs, leaving the
+      install as it was (100.12). Re-queued as CTB4, then WHC1 (Wide Horizons Content with Particle Engine).
+- 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
+  command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
+  commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
+  each command whose class is in neither vanilla, the mod nor a declared dependency. Where a known provider supplies the
+  class (Nexerelin for `Nex_*`), the finding is REVIEW and suggests declaring it; it is never applied unattended.
+- 100.10 **A person at Test1 mid-run** (owner 2026-12-18: "yes"). The gate checks idle only before launch; CTB2 was ended by a
+  person and needed hand triage. The live run reads its own input recorder. Input the harness did not send (`actions.json`)
+  makes the verdict LIVE_INTERRUPTED, a re-runnable inconclusive result, never LIVE_STUCK or a mod failure.
+- 100.11 **Revive passes the target's exact build to the gameVersion fixer** (owner 2026-12-18: "yes"). RC9 and RC10 share
+  the 0.98.5a base, so revive left both Wide Horizons mods at RC9.
+- 100.12 **A JVM crash report stays in the run's logs.** The live launch sets `-XX:ErrorFile` to the run's logs folder, so
+  `hs_err` never lands in the core behind the junction. The verdict names the problematic native frame (CTB3:
+  `StarsectorPrepatcherOpenAL.dll`).
+- 100.13 **archive's hint for a stale baseline names the workspace path.** It suggested `baseline-accept
+  Station.Augments-2.4.3+bf.1`, which answers "has no baseline to accept"; the path form works.
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
