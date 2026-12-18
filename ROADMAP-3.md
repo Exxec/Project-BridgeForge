@@ -138,6 +138,16 @@ the library mods (a desktop app, run by the owner).
     and there is no `exit.json`; WH1 and RC9SA-SR2 were KILLED by the harness and have neither, so CTB2's game exited
     cleanly (Exit or window close). No hs_err, no Fatal dialog. Re-queued as RC10-WH2 (Nexerelin, MagicLib, Console
     Commands: the class-sweep rule and the Nexerelin-on-RC10 control), then RC10-CTB3.
+  - **Owner 2026-12-18:** "yes, i don't know much about this so i'll follow your recommendation for this. For now add nex. to
+    its mod_info.json unless we know more like if it has a guard for nex. etc." Applied:
+    - Record and archive Station Augments (RC10-SA1), and Wide Horizons Core once RC10-WH2 passes; after the queued runs, so
+      nothing touches the rig mid-run.
+    - Hybrasil Echo accepted as conditional content in Wide Horizons Core's `working/reports/probe_accepted.json` (three lines:
+      `campaign-layout` `system:Hybrasil Echo` and `mod-systems`, `content-parity` `systems:Hybrasil Echo`). `probe-group
+      report` on WH1 now reads PASS.
+    - CJY's Toy Box declares `nexerelin`. Its Java guards Nexerelin (`CTBModPlugin` `hasNexerelin = ...isModEnabled("nexerelin")`),
+      but a `rules.csv` command is resolved while the game loads, before any mod code runs (CTB1), so no guard can cover those 14
+      rows. The old `mod_info.json` is in `scratch/nex-dependency-20261218/`. Revive (dry run): UNATTENDED_DONE, findings 82 -> 82.
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
