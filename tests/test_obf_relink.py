@@ -32,6 +32,16 @@ public class OldA {
     public int alphaOld(int x) { return x + count; }
     public String betaOld() { return "beta-" + count; }
     public static int gammaOld() { return 42; }
+    public static int callI(OldI f) { return f.applyOld(5); }
+    public static int callA(OldA a) { return a.alphaOld(1); }
+    public static String callP(OldP p) { return p.firstOld() + " " + p.secondOld(); }
+}""",
+    "OldI": "package com.fs.starfarer.x;\npublic interface OldI { int applyOld(int x); }",
+    "OldP": "package com.fs.starfarer.x;\npublic interface OldP { boolean firstOld(); boolean secondOld(); }",
+    "OldPImpl": """package com.fs.starfarer.x;
+public class OldPImpl implements OldP {
+    public boolean firstOld() { return System.nanoTime() > 0; }
+    public boolean secondOld() { return System.currentTimeMillis() < 0; }
 }""",
     "Twin1": "package com.fs.starfarer.x;\npublic class Twin1 { public int value() { return 1; } }",
     "Twin2": "package com.fs.starfarer.x;\npublic class Twin2 { public int value() { return 1; } }",
@@ -50,6 +60,16 @@ public class NewQ {
     public int zetaNew(int x) { return x + countNew; }
     public String yotaNew() { return "beta-" + countNew; }
     public static int xiNew() { return 42; }
+    public static int callI(NewJ f) { return f.qq(5); }
+    public static int callA(NewQ a) { return a.zetaNew(1); }
+    public static String callP(NewR p) { return p.firstNew() + " " + p.secondNew(); }
+}""",
+    "NewJ": "package com.fs.starfarer.x;\npublic interface NewJ { int qq(int x); }",
+    "NewR": "package com.fs.starfarer.x;\npublic interface NewR { boolean firstNew(); boolean secondNew(); }",
+    "NewRImpl": """package com.fs.starfarer.x;
+public class NewRImpl implements NewR {
+    public boolean firstNew() { return System.nanoTime() > 0; }
+    public boolean secondNew() { return System.currentTimeMillis() < 0; }
 }""",
     "TwinA": "package com.fs.starfarer.x;\npublic class TwinA { public int other() { return 1; } }",
     "TwinB": "package com.fs.starfarer.x;\npublic class TwinB { public int other() { return 1; } }",
@@ -74,6 +94,20 @@ public class M {
     "Sub": "package mod;\npublic class Sub extends com.fs.starfarer.x.OldA { public int alphaOld(int x) { return 100 + x; } }",
     "Other": "package mod;\npublic class Other { public int alphaOld(int x) { return -x; } }",
 }
+# Review of PR 291: an override two mod classes down, a lambda on a renamed interface, an interface matched by position only.
+CHAIN = {
+    "A": "package mod;\npublic class A extends com.fs.starfarer.x.OldA { public int alphaOld(int x) { return 100 + x; } }",
+    "B": "package mod;\npublic class B extends A { public int alphaOld(int x) { return 200 + x; } }",
+    "M": """package mod;
+public class M { public static void main(String[] a) {
+  System.out.println(com.fs.starfarer.x.OldA.callA(new A()) + " " + com.fs.starfarer.x.OldA.callA(new B())); } }""",
+}
+LAMBDA = {"M": """package mod;
+public class M { public static void main(String[] a) { System.out.println(com.fs.starfarer.x.OldA.callI(x -> x + 1)); } }"""}
+POSITION = {"M": """package mod;
+public class M { public static void main(String[] a) {
+  System.out.println(com.fs.starfarer.x.OldA.callP(new com.fs.starfarer.x.OldP() {
+    public boolean firstOld() { return true; } public boolean secondOld() { return false; } })); } }"""}
 AMBIGUOUS = {"Amb": "package amb;\npublic class Amb { public int run() { return new com.fs.starfarer.x.Twin1().value(); } }"}
 PARTIAL = {"Part": "package part;\npublic class Part { public int run() { return new com.fs.starfarer.x.Keep().two(); } }"}
 
@@ -123,11 +157,87 @@ class ObfRelinkTests(unittest.TestCase):
             cls._compile(root, sources, package, classes, root / "old-classes")
             jars.append(cls._jar(classes, working / "jars" / f"{name}.jar"))
         _write(working / "mod_info.json", json.dumps({"id": "t", "name": "t", "version": "1", "jars": [f"jars/{j.name}" for j in jars]}))
+        for case, sources in (("chain", CHAIN), ("lambda", LAMBDA), ("position", POSITION)):
+            classes = root / f"{case}-classes"
+            cls._compile(root, sources, "mod", classes, root / "old-classes")
+            working = root / f"ws-{case}" / "working"
+            cls._jar(classes, working / "jars" / "mod.jar")
+            names = ["jars/mod.jar"]
+            if case == "lambda":  # a second jar written without directory entries, as some build tools do; `jar uf` adds them
+                with zipfile.ZipFile(working / "jars" / "copy.jar", "w") as archive:
+                    for path in sorted(classes.rglob("*.class")):
+                        archive.write(path, path.relative_to(classes).as_posix())
+                names.append("jars/copy.jar")
+            _write(working / "mod_info.json", json.dumps({"id": case, "name": case, "version": "1", "jars": names}))
 
-    def _setup(self, root: Path) -> dict[str, Path]:
-        for name in ("old-core", "new-core", "ws"):
+    def _setup(self, root: Path, workspace: str = "ws") -> dict[str, Path]:
+        for name in ("old-core", "new-core"):
             shutil.copytree(self._built / name, root / name)
+        shutil.copytree(self._built / workspace, root / "ws")
         return {"old": root / "old-core", "new": root / "new-core", "ws": root / "ws", "working": root / "ws" / "working"}
+
+    def _relinked_output(self, workspace: str) -> tuple[str, str, dict]:
+        """(output on the old core before, output on the new core after the relink, the result) for one workspace."""
+        with resolved_temp_dir() as root:
+            paths = self._setup(root, workspace)
+            jar = paths["working"] / "jars" / "mod.jar"
+            before = self._run_main(paths["old"], jar)
+            result = run(paths["ws"], paths["old"], paths["new"], apply=True, jdk=self.jdk.home)
+            return before, self._run_main(paths["new"], jar), result
+
+    def test_an_override_two_mod_classes_down_is_renamed_too(self) -> None:
+        before, after, result = self._relinked_output("ws-chain")
+        self.assertEqual(before, "101 201")
+        self.assertEqual(after, before)
+        self.assertEqual(sorted((o["class"], o["new_name"]) for o in result["overrides"]), [("mod/A", "zetaNew"), ("mod/B", "zetaNew")])
+
+    def test_a_lambda_on_a_renamed_interface_names_the_new_method(self) -> None:
+        before, after, result = self._relinked_output("ws-lambda")
+        self.assertEqual(before, "6")
+        self.assertEqual(after, before)  # was AbstractMethodError: the site still named applyOld
+        self.assertEqual([(d["name"], d["new_name"], d["status"]) for d in result["dynamic"]][:1], [("applyOld", "qq", "REVIEW")])
+
+    def test_a_jar_without_directory_entries_is_installed(self) -> None:
+        _before, _after, result = self._relinked_output("ws-lambda")
+        self.assertEqual([(r["jar"], r.get("installed"), r.get("errors")) for r in result["jars"]],
+                         [("mod.jar", True, None), ("copy.jar", True, None)])
+
+    def test_position_only_evidence_is_labelled_and_checked_against_game_implementations(self) -> None:
+        before, after, result = self._relinked_output("ws-position")
+        with resolved_temp_dir() as root:
+            paths = self._setup(root, "ws-position")
+            run(paths["ws"], paths["old"], paths["new"], apply=True, jdk=self.jdk.home)
+            report = (paths["ws"] / "reports" / "OBF_RELINK.md").read_text(encoding="utf-8")
+        self.assertEqual((before, after), ("true false", "true false"))
+        overrides = {o["name"]: o for o in result["overrides"]}
+        self.assertEqual({n: o["new_name"] for n, o in overrides.items()}, {"firstOld": "firstNew", "secondOld": "secondNew"})
+        self.assertTrue(all(o["how"].startswith("position only (no code to compare); game implementations agree 1, disagree 0")
+                            for o in overrides.values()), overrides)
+        self.assertIn("## Position-only evidence", report)
+        self.assertTrue(report.startswith("# obf-relink: ws\n"))
+
+    def test_a_jar_that_fails_still_leaves_a_report_naming_the_jars_changed(self) -> None:
+        from unittest import mock
+
+        import bridgeforge.obf_relink as module
+
+        real = module.relink_jar
+
+        def second_fails(plan, row, *args, **kwargs):
+            if row["jar"] == "copy.jar":
+                raise OSError("disk went away")
+            return real(plan, row, *args, **kwargs)
+
+        with resolved_temp_dir() as root:
+            paths = self._setup(root, "ws-lambda")
+            with mock.patch.object(module, "relink_jar", side_effect=second_fails):
+                result = run(paths["ws"], paths["old"], paths["new"], apply=True, jdk=self.jdk.home)
+            saved = json.loads((paths["ws"] / "reports" / "OBF_RELINK.json").read_text(encoding="utf-8"))
+            report = (paths["ws"] / "reports" / "OBF_RELINK.md").read_text(encoding="utf-8")
+        self.assertEqual(saved["changed_jars"], ["mod.jar"])
+        self.assertEqual(result["changed_jars"], ["mod.jar"])
+        self.assertIn("Jars changed: mod.jar.", report)
+        self.assertIn("disk went away", report)
 
     def _run_main(self, core: Path, jar: Path) -> str:
         classpath = f"{core / 'starfarer_obf.jar'}{__import__('os').pathsep}{jar}"
@@ -218,11 +328,29 @@ class ObfRelinkTests(unittest.TestCase):
         self.assertIn(("method", "mod/Other", "alphaOld", "(I)I"), refs)  # OldA -> Other, not on to Third
         self.assertIn(("method", "mod/Third", "alphaOld", "(I)I"), refs)  # the original Other -> Third
 
-    def test_apply_needs_a_workspace(self) -> None:
+    def test_apply_needs_a_workspace_outside_done(self) -> None:
+        from unittest import mock
+
         with resolved_temp_dir() as root:
             paths = self._setup(root)
             with self.assertRaises(ObfRelinkError):
                 run(paths["working"], paths["old"], paths["new"], apply=True, jdk=self.jdk.home)
+            with mock.patch("bridgeforge.obf_relink.done_dir", return_value=root), self.assertRaises(ObfRelinkError):
+                run(paths["ws"], paths["old"], paths["new"], apply=True, jdk=self.jdk.home)
+
+    def test_only_member_left_needs_one_member_left_on_each_side(self) -> None:
+        from bridgeforge.bytecode.obf_match import Matching, member_map
+        from bridgeforge.bytecode.obf_model import ClassModel, MemberModel
+
+        def method(name: str, shape: str) -> MemberModel:
+            return MemberModel(1, name, "()V", shape, (), 3, frozenset())
+
+        old = ClassModel("p/K", 1, "java/lang/Object", (), (), (method("b", "s1"), method("d", "s2")), frozenset())
+        new = ClassModel("p/K", 1, "java/lang/Object", (), (), (method("e", "s3"),), frozenset())
+        matching = Matching({"p/K": old}, {"p/K": new}, frozenset({"p/K"}), frozenset({"p/K"}))
+        matching.add("p/K", "p/K", {"method": "test"})
+        mapped = member_map(matching, "p/K")
+        self.assertEqual((mapped[("method", "b", "()V")]["name"], mapped[("method", "d", "()V")]["name"]), (None, None))
 
     def test_target_impact_names_obf_relink_instead_of_a_hand_port(self) -> None:
         with resolved_temp_dir() as root:

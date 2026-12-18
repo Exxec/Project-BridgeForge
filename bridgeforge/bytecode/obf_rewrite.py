@@ -44,6 +44,9 @@ class Plan:
     classes: dict[str, str]
     refs: dict[tuple[str, str, str, str], str] = field(default_factory=dict)
     declared: dict[tuple[str, str], str] = field(default_factory=dict)
+    # (name, descriptor) of an invokedynamic call site -> new name: a lambda whose functional interface is a renamed
+    # internal names the interface's method, which LambdaMetafactory looks up by that name.
+    dynamic: dict[tuple[str, str], str] = field(default_factory=dict)
 
     def class_name(self, name: str) -> str:
         if name.startswith("["):
@@ -119,6 +122,7 @@ class _Body:
         self.kept: set[int] = set()  # Utf8 indices read where this module never rewrites (strings, annotations, names)
         self.unknown_attribute = False
         self.nat_reads: set[int] = set()  # NameAndType entries an EnclosingMethod attribute names
+        self.bootstraps: list[tuple[int, tuple[int, ...]]] = []  # (method handle index, argument indices) per bootstrap method
         self.members: list[tuple[str, int, int]] = []  # (kind, offset of name index, offset of descriptor index)
 
     def u2(self, pos: int) -> int:
@@ -148,6 +152,12 @@ class _Body:
             self.slots.append((body, "signature"))
         elif name == "EnclosingMethod":
             self.nat_reads.add(self.u2(body + 2))
+        elif name == "BootstrapMethods":
+            pos = body + 2
+            for _ in range(self.u2(body)):
+                count = self.u2(pos + 2)
+                self.bootstraps.append((self.u2(pos), tuple(self.u2(pos + 4 + 2 * k) for k in range(count))))
+                pos += 4 + 2 * count
         elif name == "SourceFile":
             self.kept.add(self.u2(body))
         elif name == "Code":
@@ -229,6 +239,13 @@ class _Rewrite:
             if new_name != name:
                 entry[2] = pool.add([12, self.repoint(nat[1], new_name), self.repoint(nat[2], plan.descriptor(descriptor))])
         for entry in pool.entries[:self.original]:
+            if entry and entry[0] in (17, 18):
+                nat = pool.entries[entry[2]]
+                name, descriptor = pool.text(nat[1]), pool.text(nat[2])
+                new_name = plan.dynamic.get((name, descriptor), name)
+                if new_name != name:
+                    entry[2] = pool.add([12, self.repoint(nat[1], new_name), self.repoint(nat[2], plan.descriptor(descriptor))])
+        for entry in pool.entries[:self.original]:
             if entry and entry[0] == 12:
                 entry[2] = self.repoint(entry[2], plan.descriptor(pool.text(entry[2])))
             elif entry and entry[0] == 7:
@@ -294,6 +311,8 @@ class ClassUse:
     refs: frozenset[tuple[str, str, str, str]]  # (kind, owner, name, descriptor)
     classes: frozenset[str]  # every class name in a Class entry, descriptor or signature (array elements unwrapped)
     strings: frozenset[str]
+    # per invokedynamic site: (bootstrap owner, bootstrap name, site name, site descriptor, MethodType arguments)
+    dynamic: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = ()
 
 
 def describe(data: bytes) -> ClassUse:
@@ -328,8 +347,18 @@ def describe(data: bytes) -> ClassUse:
         access, this_index, super_index, count = struct.unpack_from(">HHHH", body.data, 0)
         interfaces = tuple(pool.text(pool.entries[body.u2(8 + 2 * k)][1]) for k in range(count))
         strings = frozenset(pool.text(e[1]) for e in pool.entries if e and e[0] == 8)
+        dynamic = []
+        for entry in pool.entries:
+            if entry and entry[0] in (17, 18) and entry[1] < len(body.bootstraps):
+                handle, arguments = body.bootstraps[entry[1]]
+                ref = pool.entries[struct.unpack(">H", pool.entries[handle][1][1:3])[0]]
+                bsm_nat = pool.entries[ref[2]]
+                nat = pool.entries[entry[2]]
+                types = tuple(pool.text(pool.entries[a][1]) for a in arguments if pool.entries[a] and pool.entries[a][0] == 16)
+                dynamic.append((pool.text(pool.entries[ref[1]][1]), pool.text(bsm_nat[1]), pool.text(nat[1]), pool.text(nat[2]), types))
         return ClassUse(pool.text(pool.entries[this_index][1]), access,
                         pool.text(pool.entries[super_index][1]) if super_index else "", interfaces, tuple(own["method"]),
-                        tuple(own["field"]), frozenset(refs), frozenset(names), strings)
+                        tuple(own["field"]), frozenset(refs), frozenset(names), strings,
+                        tuple(dynamic))
     except (struct.error, IndexError, KeyError, TypeError) as exc:
         raise ClassFormatError(str(exc)) from exc

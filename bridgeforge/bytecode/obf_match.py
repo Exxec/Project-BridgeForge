@@ -153,7 +153,7 @@ def match_similar(matching: Matching, wanted: list[str]) -> None:
             matching.evidence.setdefault(name, {**evidence, "method": "ambiguous", "best_class": best[1]})
             continue
         reverse = _ranked(open_new[best[1]][1], open_new[best[1]][0], open_old)
-        if reverse and reverse[0][1] != name and reverse[0][0] > best[0]:
+        if reverse and reverse[0][1] != name and reverse[0][0] >= best[0]:  # a tie is not a mutual choice
             matching.evidence.setdefault(name, {**evidence, "method": "ambiguous", "best_class": best[1], "reverse_best": reverse[0][1]})
             continue
         matching.add(name, best[1], evidence)
@@ -204,7 +204,9 @@ def member_map(matching: Matching, old_class: str) -> dict[tuple[str, str, str],
             static = member.access & ACC_STATIC
             candidates = [j for j, other in enumerate(new_members) if j not in taken and other.access & ACC_STATIC == static
                           and new_keys[j][1] == descriptor and (other.name == "<init>") == (member.name == "<init>")]
-            if len(candidates) == 1:
+            rivals = [k for k, other in enumerate(old_members) if k not in chosen and other.access & ACC_STATIC == static
+                      and old_keys[k][1] == descriptor and (other.name == "<init>") == (member.name == "<init>")]
+            if len(candidates) == 1 and len(rivals) == 1:  # one left on each side: with two old ones, which survived is a guess
                 chosen[i] = (candidates[0], "only member left with this descriptor")
                 taken.add(candidates[0])
         for i, member in enumerate(old_members):
@@ -234,3 +236,23 @@ def declaring_class(models: dict[str, ClassModel], owner: str, kind: str, name: 
             return None
         stack += [c for c in (model.super_name, *model.interfaces) if c]
     return None
+
+
+def implementer_check(matching: Matching, old_class: str, name: str, descriptor: str, new_name: str) -> dict:
+    """How many of the old core's direct subtypes of `old_class` that implement `name descriptor` with code have that
+    implementation matched by code to a method called `new_name` on the new core ("agree"), or to another name
+    ("disagree"). Evidence for a member matched only by its position, as an interface's abstract methods are."""
+    agree = disagree = 0
+    for sub, model in matching.old.items():
+        if old_class not in (model.super_name, *model.interfaces) or sub not in matching.forward:
+            continue
+        if not any(m.shape and (m.name, m.descriptor) == (name, descriptor) for m in model.methods):
+            continue
+        entry = member_map(matching, sub).get(("method", name, descriptor), {})
+        if entry.get("name") is None or str(entry.get("how", "")).startswith("same position"):
+            continue
+        if entry["name"] == new_name:
+            agree += 1
+        else:
+            disagree += 1
+    return {"agree": agree, "disagree": disagree}

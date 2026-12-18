@@ -19,7 +19,7 @@ from pathlib import Path
 from ..atlas.atlas_classfile import ClassFormatError
 from ..linkage import _class_names, _resolve, core_index
 from ..scan.scan_classfile import iter_class_files_in_jars
-from .obf_match import Matching, declaring_class, match_cores, match_similar, member_map
+from .obf_match import Matching, declaring_class, implementer_check, match_cores, match_similar, member_map
 from .obf_rewrite import ClassUse, Plan, describe
 
 ACC_STATIC, ACC_PRIVATE = 0x0008, 0x0002
@@ -54,6 +54,7 @@ class _Planner:
         self.problems: dict[str, list[dict]] = {}
         self.proposals: dict[tuple, dict] = {}
         self.overrides: dict[tuple[str, str, str], dict] = {}
+        self.dynamic: list[dict] = []
 
     # -- old-core hierarchy, through the mod's own classes and the obfuscated jars
     def obf(self, name: str) -> bool:
@@ -62,6 +63,25 @@ class _Planner:
     def _declares(self, name: str, kind: str, member: str, descriptor: str) -> bool:
         use = self.mod.uses[name]
         return any(n == member and d == descriptor for _a, n, d in (use.fields if kind == "field" else use.methods))
+
+    def game_declaring(self, cls: str, name: str, descriptor: str) -> str | None:
+        """The obfuscated class declaring the method a mod class's own method overrides, found above every mod class of
+        its chain (a mod class B extending mod class A extending a game class overrides the game's method too)."""
+        use = self.mod.uses[cls]
+        seen, queue = set(), [c for c in (use.super_name, *use.interfaces) if c]
+        while queue:
+            current = queue.pop(0)
+            if current in seen:
+                continue
+            seen.add(current)
+            if current in self.mod.uses:
+                parent = self.mod.uses[current]
+                queue += [c for c in (parent.super_name, *parent.interfaces) if c]
+            elif self.obf(current):
+                found = declaring_class(self.m.old, current, "method", name, descriptor)
+                if found is not None:
+                    return found
+        return None
 
     def declaring(self, owner: str, kind: str, name: str, descriptor: str) -> str | None:
         """The mod class or obfuscated class declaring the member a reference resolves to; None when it is outside both."""
@@ -104,7 +124,23 @@ class _Planner:
             return {"name": name, "how": "implements an API or Object method: the name is kept"}
         if declaring not in self.members:
             self.members[declaring] = member_map(self.m, declaring)
-        return self.members[declaring].get((kind, name, descriptor), {"name": None, "how": "not in the class"})
+        target = self.members[declaring].get((kind, name, descriptor), {"name": None, "how": "not in the class"})
+        if not str(target.get("how", "")).startswith("same position") or target.get("name") is None:
+            return target
+        return self._position_only(declaring, kind, name, descriptor, target)
+
+    def _position_only(self, declaring: str, kind: str, name: str, descriptor: str, target: dict) -> dict:
+        """A match resting only on declaration order is labelled so, and for a method checked against the game's own
+        implementations of it: each subtype's implementation, matched by its code, must carry the proposed new name."""
+        model = self.m.old[declaring]
+        has_code = any(m.shape for m in model.methods if (m.name, m.descriptor) == (name, descriptor)) if kind == "method" else False
+        how = "position only" + ("" if has_code else " (no code to compare)")
+        if kind != "method":
+            return {**target, "how": how, "position_only": True}
+        check = implementer_check(self.m, declaring, name, descriptor, target["name"])
+        how += f"; game implementations agree {check['agree']}, disagree {check['disagree']}"
+        result = {**target, "how": how, "position_only": True, "implementations": check}
+        return {**result, "name": None} if check["disagree"] else result
 
     def problem(self, owner: str, level: str, text: str) -> None:
         self.problems.setdefault(owner, []).append({"level": level, "problem": text})
@@ -133,13 +169,10 @@ def _override_renames(planner: _Planner) -> dict[tuple[str, str, str], dict]:
         for access, method, descriptor in use.methods:
             if access & (ACC_STATIC | ACC_PRIVATE) or method in ("<init>", "<clinit>"):
                 continue
-            for parent in (use.super_name, *use.interfaces):
-                declaring = planner.declaring(parent, "method", method, descriptor) if parent else None
-                if declaring is None or declaring in planner.mod.uses:
-                    continue
+            declaring = planner.game_declaring(name, method, descriptor)
+            if declaring is not None:
                 target = planner.member_of(declaring, "method", method, descriptor)
                 renames[(name, method, descriptor)] = {**target, "declaring": declaring}
-                break
     return renames
 
 
@@ -234,7 +267,44 @@ def _plan_members(planner: _Planner, class_map: dict[str, str]) -> None:
                 planner.problem(cls, "UNKNOWN", f"{kind} {owner}.{name}{descriptor} -> {new_owner}.{target['name']}{new_descriptor} "
                                                 f"resolves to {landed or 'nothing'} on the new core, not {expected}")
             planner.proposals[(jar.name, cls, *key)] = {**proposal, "status": "REVIEW" if resolves else "UNKNOWN"}
+    _plan_dynamic(planner, full)
     _reflection(planner)
+
+
+_LAMBDA = "java/lang/invoke/LambdaMetafactory"
+
+
+def _plan_dynamic(planner: _Planner, full: Plan) -> None:
+    """Lambdas whose functional interface is an obfuscated class: the call site is named after the interface's method, and
+    LambdaMetafactory implements that name, so a renamed method renames the site. altMetafactory (marker interfaces,
+    bridges) and a game bootstrap method are MANUAL; other bootstraps (string concatenation) only need descriptors."""
+    planner.dynamic = []
+    for jar, _entry, use in planner.mod.copies:
+        for owner, method, name, descriptor, types in use.dynamic:
+            interface = descriptor.rpartition(")")[2]
+            interface = interface[1:-1] if interface.startswith("L") else ""
+            if owner != _LAMBDA:
+                if planner.obf(owner):
+                    planner.problem(use.name, "MANUAL", f"invokedynamic {name}{descriptor} bootstraps through game internal {owner}")
+                continue
+            if not planner.obf(interface):
+                continue
+            row = {"jar": jar.name, "class": use.name, "interface": interface, "name": name, "site_descriptor": descriptor,
+                   "descriptor": types[0] if types else None}
+            if method != "metafactory" or not types:
+                planner.problem(use.name, "MANUAL", f"lambda {name}{descriptor} uses LambdaMetafactory.{method}: not followed")
+                planner.dynamic.append({**row, "status": "MANUAL"})
+                continue
+            declaring = planner.declaring(interface, "method", name, types[0])
+            target = planner.member_of(declaring, "method", name, types[0]) if declaring else {"name": name, "how": "declared outside the obfuscated jars"}
+            row.update({"declaring": declaring, "how": target.get("how"), "new_name": target.get("name"),
+                        "new_interface": full.class_name(interface), "new_site_descriptor": full.descriptor(descriptor)})
+            landed = declaring_class(planner.m.new, full.class_name(interface), "method", target.get("name") or "", full.descriptor(types[0]))
+            if target.get("name") is None or (declaring and landed != full.class_name(declaring)):
+                planner.problem(use.name, "UNKNOWN", f"lambda for {interface}.{name}{types[0]}: {target.get('how')}")
+                planner.dynamic.append({**row, "status": "UNKNOWN"})
+                continue
+            planner.dynamic.append({**row, "status": "REVIEW"})
 
 
 _REFLECTION = frozenset({("java/lang/Class", n) for n in ("forName", "getMethod", "getDeclaredMethod", "getField", "getDeclaredField")}
@@ -275,7 +345,8 @@ def _summarise(planner: _Planner, jars: list[Path], class_map: dict[str, str], u
         renames = [p for p in planner.proposals.values() if p["jar"] == jar.name and p.get("status") == "REVIEW"
                    and (p["new_name"], p["new_owner"], p["new_descriptor"]) != (p["name"], p["owner"], p["descriptor"])]
         touched = sorted({c for c in classes if used.get((jar.name, c), set()) & set(changes)} | {p["class"] for p in renames}
-                         | {c for c, n, _d in planner.overrides if c in classes and planner.overrides[(c, n, _d)].get("name") != n})
+                         | {c for c, n, _d in planner.overrides if c in classes and planner.overrides[(c, n, _d)].get("name") != n}
+                         | {d["class"] for d in planner.dynamic if d["jar"] == jar.name and d.get("new_name") not in (None, d["name"])})
         status = "REFUSED" if blocked else ("READY" if touched else "NOTHING_TO_DO")
         per_jar.append({"jar": jar.name, "path": str(jar), "status": status, "classes_to_rewrite": touched, "blocked_classes": blocked})
     classes_out = {old: {"new": class_map.get(old), "evidence": m.evidence.get(old, {}), "renamed": class_map.get(old) not in (None, old),
@@ -287,6 +358,7 @@ def _summarise(planner: _Planner, jars: list[Path], class_map: dict[str, str], u
             "members": sorted(planner.proposals.values(), key=lambda p: (p["class"], p["owner"], p["name"], p["descriptor"])),
             "overrides": [{"class": c, "name": n, "descriptor": d, "new_name": t.get("name"), "how": t.get("how"),
                            "declaring": t.get("declaring")} for (c, n, d), t in sorted(planner.overrides.items())],
+            "dynamic": planner.dynamic,
             "problems": [{"class": c, **p} for c, items in sorted(planner.problems.items()) for p in items],
             "unreadable": planner.mod.unreadable,
             "matcher": {"exact_rounds": m.rounds, "matched_classes": len(m.forward), "old_classes": len(m.old)}}
@@ -299,4 +371,6 @@ def rewrite_plan(plan: dict, jar_name: str, class_name: str) -> Plan:
             if (p["jar"], p["class"]) == (jar_name, class_name) and p.get("status") == "REVIEW" and p["new_name"] != p["name"]}
     declared = {(o["name"], o["descriptor"]): o["new_name"] for o in plan["overrides"]
                  if o["class"] == class_name and o.get("new_name") and o["new_name"] != o["name"]}
-    return Plan(classes, refs, declared)
+    dynamic = {(d["name"], d["site_descriptor"]): d["new_name"] for d in plan.get("dynamic", [])
+               if (d["jar"], d["class"]) == (jar_name, class_name) and d["status"] == "REVIEW" and d["new_name"] != d["name"]}
+    return Plan(classes, refs, declared, dynamic)

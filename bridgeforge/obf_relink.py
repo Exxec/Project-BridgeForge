@@ -32,6 +32,7 @@ from pathlib import Path
 from .bytecode.java_toolchain import find_jdk
 from .bytecode.obf_plan import build_plan, rewrite_plan
 from .bytecode.obf_rewrite import Plan, describe, rewrite_class_bytes
+from .paths import done_dir
 from .safeio import atomic_write_json, atomic_write_text, verify_written
 from .zipsafe import entry_sha256, javap_class_name, read_class
 
@@ -40,6 +41,14 @@ REPORT = "OBF_RELINK"
 
 class ObfRelinkError(ValueError):
     pass
+
+
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        Path(path).resolve().relative_to(Path(root).resolve())
+    except ValueError:
+        return False
+    return True
 
 
 def mod_folder(path: Path) -> tuple[Path, Path | None]:
@@ -73,6 +82,11 @@ def _check_rewritten(plan: dict, jar_name: str, class_name: str, data: bytes) ->
             errors.append(f"{class_name}: {'.'.join(new[1:3])}{new[3]} is not referenced after the rewrite")
         if old != new and old in use.refs:
             errors.append(f"{class_name}: {'.'.join(old[1:3])}{old[3]} is still referenced")
+    sites = {(name, descriptor) for _o, _m, name, descriptor, _t in use.dynamic}
+    for d in plan.get("dynamic", []):
+        if (d["jar"], d["class"]) == (jar_name, class_name) and d["status"] == "REVIEW" \
+                and (d["new_name"], d["new_site_descriptor"]) not in sites:
+            errors.append(f"{class_name}: the lambda site {d['new_name']}{d['new_site_descriptor']} is missing after the rewrite")
     renamed = {old for old, c in plan["classes"].items() if c["renamed"]}
     images = {c["new"] for c in plan["classes"].values() if c["renamed"]}
     left = sorted((use.classes & renamed) - images)
@@ -123,7 +137,8 @@ def _check_copy(original: Path, copy: Path, written: dict[str, bytes]) -> list[s
                     errors.append(f"{info.filename} is not the rewritten class")
             elif entry_sha256(before, info) != entry_sha256(after, info.filename):
                 errors.append(f"{info.filename} changed but was not rewritten")
-        extra = sorted(names - {i.filename for i in before.infolist()})
+        # `jar uf` adds the directory entries a jar written without them lacks; a directory entry holds nothing.
+        extra = sorted(n for n in names - {i.filename for i in before.infolist()} if not n.endswith("/"))
         errors += [f"{name} was added" for name in extra]
     return errors
 
@@ -187,6 +202,8 @@ def run(path: Path, old_core: Path, new_core: Path, *, apply: bool = False, prov
     if apply and workspace is None:
         raise ObfRelinkError(f"--apply works on a workspace (In operation/<Mod> with working/), not {path}: "
                              "restore an archive with restore-from-done first")
+    if apply and _inside(workspace, done_dir()):
+        raise ObfRelinkError(f"--apply never writes into Done/ ({workspace}): restore-from-done makes a workspace")
     jars = declared_jars(folder)
     if not jars:
         raise ObfRelinkError(f"{folder} declares no jar that exists")
@@ -196,17 +213,30 @@ def run(path: Path, old_core: Path, new_core: Path, *, apply: bool = False, prov
     if apply:
         backup_dir = workspace / "scratch" / f"obf-relink-{date.today().isoformat()}"
         rows = []
-        for row in plan["jars"]:
-            rows.append(relink_jar(plan, row, Path(row["path"]), new_core, providers, backup_dir, jdk) if row["status"] == "READY" else row)
-        result.update({"jars": rows, "applied": True})
-        atomic_write_json(workspace / "reports" / f"{REPORT}.json", result)
-        atomic_write_text(workspace / "reports" / f"{REPORT}.md", render(result))
+        try:
+            for row in plan["jars"]:
+                if row["status"] != "READY":
+                    rows.append(row)
+                    continue
+                try:
+                    rows.append(relink_jar(plan, row, Path(row["path"]), new_core, providers, backup_dir, jdk))
+                except (ObfRelinkError, OSError, ValueError, zipfile.BadZipFile) as exc:  # the other jars still go on
+                    rows.append({**row, "installed": False, "errors": [f"{type(exc).__name__}: {exc}"]})
+        finally:  # whatever happened, the report says which jars changed
+            done = {row["jar"] for row in rows}
+            rows += [{**row, "installed": False, "errors": ["not reached"]} for row in plan["jars"] if row["jar"] not in done]
+            result.update({"jars": rows, "applied": True, "changed_jars": [row["jar"] for row in rows if row.get("installed")]})
+            atomic_write_json(workspace / "reports" / f"{REPORT}.json", result)
+            atomic_write_text(workspace / "reports" / f"{REPORT}.md", render(result))
     return result
 
 
 def render(result: dict) -> str:
-    lines = [f"# obf-relink: {Path(result['path']).name}", "",
+    folder = Path(result["path"])
+    lines = [f"# obf-relink: {folder.parent.name if folder.name == 'working' else folder.name}", "",
              f"{result['old_core']} -> {result['new_core']}. Every mapping is REVIEW (structure, not proof); live-test before archiving.", ""]
+    if result.get("applied"):
+        lines += [f"Jars changed: {', '.join(result.get('changed_jars') or []) or 'none'}.", ""]
     for row in result["jars"]:
         state = "installed" if row.get("installed") else ("NOT installed: " + "; ".join(row["errors"]) if row.get("errors") else row["status"])
         lines.append(f"- {row['jar']}: {row['status']} ({state}); classes {', '.join(row['classes_to_rewrite']) or 'none'}"
@@ -219,12 +249,19 @@ def render(result: dict) -> str:
             lines.append(f"- {old} -> {c['new']} ({evidence})" + ("; the old name now names another class" if c["old_name_now_names_another_class"] else ""))
     members = [p for p in result["members"] if p.get("new_name") and (p["new_name"], p["new_owner"]) != (p["name"], p["owner"])]
     overrides = [o for o in result["overrides"] if o.get("new_name") and o["new_name"] != o["name"]]
-    if members or overrides:
+    lambdas = [d for d in result.get("dynamic", []) if d.get("new_name") and d["new_name"] != d["name"]]
+    if members or overrides or lambdas:
         lines += ["", "## Members", ""]
         lines += [f"- {p['owner']}.{p['name']}{p['descriptor']} -> {p['new_owner']}.{p['new_name']}{p['new_descriptor']} ({p['how']}; "
                   f"in {p['class']})" for p in members]
         lines += [f"- {o['class']} overrides {o['declaring']}.{o['name']}{o['descriptor']}: renamed to {o['new_name']} ({o['how']})"
                   for o in overrides]
+        lines += [f"- lambda for {d['interface']}.{d['name']} in {d['class']}: site renamed to {d['new_name']} ({d['how']})" for d in lambdas]
+    weak = sorted({f"- {p.get('declaring')}.{p['name']}{p['descriptor']} -> {p.get('new_name')} ({p['how']})"
+                   for p in [*result["members"], *result["overrides"]] if "position only" in str(p.get("how"))})
+    if weak:
+        lines += ["", "## Position-only evidence", "",
+                  "These rest on the members' declaration order among identical ones; live-test them first:", ""] + weak
     if result["problems"]:
         lines += ["", "## Not relinked", ""] + [f"- {p['level']} {p['class']}: {p['problem']}" for p in result["problems"]]
     return "\n".join(lines) + "\n"
