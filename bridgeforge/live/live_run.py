@@ -107,6 +107,8 @@ class LiveResult:
     desktop: dict | None = None
     # 100.10: the input the harness did not send (interruption.judge), when there was enough to call the run interrupted.
     interruption: dict | None = None
+    # 100.12: this launch's JVM fatal-error file (jvm_crash.find), when the game crashed natively.
+    jvm_crash: dict | None = None
 
 
 def recording(hands: Hands, log: Path, actions: list[dict]) -> Hands:
@@ -699,8 +701,11 @@ def running_game(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", 
     pinned = direct.pinned_prefs(LIVE_PINNED) if direct is not None else LIVE_PINNED
     prefs = pinned_launcher_prefs(pinned) if pin_prefs else contextlib.nullcontext()
     prefs.__enter__()
+    from .jvm_crash import launch_env
+
     try:
-        process = launch.start_game(rig, bat, log, err, env=direct.env() if direct is not None else None)
+        # 100.12: the JVM's fatal-error file goes to logs/<TESTID>.hs_err_pid<pid>.log, not into the core (the game install).
+        process = launch.start_game(rig, bat, log, err, env=launch_env(test_id, direct.env() if direct is not None else None))
     except Exception:
         prefs.__exit__(None, None, None)
         launch.release_manifest(rig, test_id, bat)

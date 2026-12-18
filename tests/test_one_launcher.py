@@ -60,6 +60,8 @@ class OneLauncherTests(unittest.TestCase):
             pin.assert_called_once_with(LIVE_PINNED)  # ROADMAP-3 93.28: New Game's "Skip it" needs canSkipTutorial
             self.assertEqual(start.call_args.args[1], rig / "run-j25-direct.bat")
             self.assertEqual(start.call_args.args[2], rig / "logs" / "ONE-1.stdout.log")
+            # 100.12: the JVM's fatal-error file goes to the run's logs, through the game process's environment only.
+            self.assertTrue(start.call_args.kwargs["env"]["JAVA_TOOL_OPTIONS"].endswith("-XX:ErrorFile=../logs/ONE-1.hs_err_pid%p.log"))
 
     def test_the_game_is_started_in_one_place_only(self) -> None:
         for module in (boot_test, live_run):
