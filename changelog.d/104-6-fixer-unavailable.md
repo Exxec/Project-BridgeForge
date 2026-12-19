@@ -1,0 +1,1 @@
+- Item 104.6: a jar fixer whose bytecode helper cannot build or run (a locked temp folder) is listed by `revive` under "Fixers that could not run" with its reason and makes it exit 1; `fix` reports it and exits 2 instead of a traceback.

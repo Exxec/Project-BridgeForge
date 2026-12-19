@@ -148,3 +148,10 @@ LONG_RUNNING_COMMANDS = (
     ("migrate-verify", "write"),
     ("migrate-verify", "check"),
 )
+
+# Commands that read a whole corpus but are exempt from the rule above, each with the owner's decision. They offer no --quiet,
+# so test_progress's check never asks for them; this names the exemption instead of leaving it implicit.
+NOT_LONG_RUNNING = {
+    ("revalidate-plan",): "owner 2026-12-19 (ROADMAP-3 95.11): the planner reads Done/ in seconds and runs nothing; no "
+                          "per-item progress or checkpoint",
+}

@@ -31,6 +31,7 @@ from .automation import ACTIONABLE, bucket, tier_for
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
 from .revive_build import BytecodeUnavailable, declared_build, deferring_stamp, relink_then_stamp
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
+from .revive_jars import approved_rebuilds, could_not_run, refusal
 from .previous_build import annotate_packets, compare as compare_previous, packet_lines, packet_summary
 from .revive_version import _declared_game_version, _reference_comparison, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
@@ -251,8 +252,8 @@ def _try_fixers(working: Path, findings: list[dict], *, target: str, vanilla_cor
                 continue
             try:
                 plan = compute_fix(working, finding_id, options)
-            except (FixerError, BytecodeUnavailable) as exc:  # no JDK or helper build: refused, not a crashed run (96.11)
-                pending.append({"finding": finding_id, "state": "FIXER_REFUSED", "reason": str(exc), "classifications": classifications})
+            except (FixerError, BytecodeUnavailable) as exc:  # no JDK or helper build: refused, not a crashed run (96.11), and said (104.6)
+                pending.append(refusal(finding_id, str(exc), unavailable=isinstance(exc, BytecodeUnavailable), classifications=classifications))
                 continue
             for reason in options.get("partial_refusals") or []:
                 pending.append({"finding": finding_id, "state": "FIXER_REFUSED", "reason": reason, "classifications": classifications})
@@ -468,14 +469,15 @@ def build_packets(workspace: Path, findings: list[dict], pending_fixes: list[dic
             continue
         # An automatic fixer that refused (a lookup the guard fixer cannot edit, 2026-10-01) leaves code work, not a
         # decision: it goes to an agent per file like any code finding.
-        refused_auto = tier == "auto" and (fixer_state.get(finding["id"]) or {}).get("state") == "FIXER_REFUSED"
+        # A fixer whose tool could not run is not code work: its packet is the owner's (104.6).
+        refused_auto = tier == "auto" and (fixer_state.get(finding["id"]) or {}).get("state") == "FIXER_REFUSED" and not could_not_run(fixer_state.get(finding["id"]))
         per_file = (tier in AGENT_TIERS or refused_auto) and finding.get("file")
         groups.setdefault((finding["id"], (finding.get("file") or "") if per_file else ""), []).append(finding)
     for (finding_id, file), group in sorted(groups.items()):
         tier = tier_for(finding_id)
         fix = fixer_state.get(finding_id)
         files = sorted({f["file"] for f in group if f.get("file")})
-        refused_auto = tier == "auto" and fix is not None and fix["state"] == "FIXER_REFUSED"
+        refused_auto = tier == "auto" and fix is not None and fix["state"] == "FIXER_REFUSED" and not could_not_run(fix)
         kind = "agent" if (tier in AGENT_TIERS or refused_auto) and files else "owner"
         if fix is not None and fix["state"] != "FIXER_REFUSED":
             kind = "owner"  # the fix exists; it needs a yes, not a new fix
@@ -667,53 +669,14 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     steps, findings, obf_relink, build_stamp = relink_then_stamp(workspace, findings, rescan=lambda: _scan(working, vanilla_core, target, reference_core, keep=last), declared=linked_build, vanilla_core=vanilla_core, relink_from=relink_from, named=set(approve or []), apply=apply, provider_roots=last.get("provider_roots"), target=target, approved=approved, reference_core=reference_core)
     applied_all += [entry for entry, _ in steps]
     rounds += [{"round": len(rounds) + 1 + n, "applied": [entry], "findings": count} for n, (entry, count) in enumerate(steps)]
-    # Rebuild jar classes whose src/ BridgeForge edited, when approved (ROADMAP-3 item 92.25): proven against the reference
-    # core first, so a jar built from other source is refused, never overwritten.
-    if apply and vanilla_core is not None and "jar-source-not-rebuilt" in approved and any(f["id"] == "jar-source-not-rebuilt" for f in findings):
-        from bridgeforge.bytecode.jar_batch import _info
-        from bridgeforge.bytecode.src_to_jar import SrcToJarError, src_to_jar
-
-        built = []
-        for jar_rel in [j for j in _info(working).get("jars") or [] if isinstance(j, str) and (working / j).is_file()]:
-            try:
-                run = src_to_jar(workspace, jar_rel, vanilla_core=Path(vanilla_core), reference_core=reference_core,
-                                 extra_classpath=libs, apply=True)
-            except (SrcToJarError, OSError) as exc:
-                pending.append({"finding": "jar-source-not-rebuilt", "state": "FIXER_REFUSED", "reason": f"{jar_rel}: {exc}"})
-                continue
-            if run.get("installed"):
-                built.append(jar_rel)
-            elif run["status"] != "NOTHING_TO_BUILD":
-                reasons = run.get("refusals") or [str(e) for e in (run.get("compile") or {}).get("errors", [])[:3]]
-                pending.append({"finding": "jar-source-not-rebuilt", "state": "FIXER_REFUSED", "reason": f"{jar_rel}: " + "; ".join(reasons)})
-        if built:
-            entry = {"finding": "jar-source-not-rebuilt", "files": built, "why": "approved (src-to-jar)"}
-            applied_all.append(entry)
-            rounds.append({"round": len(rounds) + 1, "applied": [entry], "findings": len(findings)})
-            findings = _scan(working, vanilla_core, target, reference_core, keep=last)
-    # Relink, when approved in the policy: recompile classes whose game calls RC8 changed only by return type, from
-    # unedited source, patched only when nothing else changes (jar_batch; 19 queued mods by hand, 2026-09-30).
-    if apply and vanilla_core is not None and "jar-linkage-unresolved" in approved and any(f["id"] == "jar-linkage-unresolved" for f in findings):
-        from bridgeforge.bytecode.jar_batch import relink_workspace
-
-        relinked = relink_workspace(workspace, vanilla_core, apply=True)
-        if relinked["state"] in ("RELINKED", "PARTIAL") and any(j.get("state") == "RELINKED" for j in relinked["jars"]):
-            entry = {"finding": "jar-linkage-unresolved", "files": [j["jar"] for j in relinked["jars"] if j.get("state") == "RELINKED"],
-                     "why": "approved (relink)"}
-            applied_all.append(entry)
-            rounds.append({"round": len(rounds) + 1, "applied": [entry], "findings": len(findings)})
-            findings = _scan(working, vanilla_core, target, reference_core, keep=last)
-    # Interface ports, when approved: known RC8 contract changes on jar classes (jar_batch.port_interfaces).
-    if apply and vanilla_core is not None and "jar-interface-method-missing" in approved and any(f["id"] == "jar-interface-method-missing" for f in findings):
-        from bridgeforge.bytecode.jar_batch import port_interfaces
-
-        ported = port_interfaces(workspace, vanilla_core, apply=True)
-        done = [j["jar"] for j in ported["jars"] if j.get("state") == "PORTED"]
-        if done:
-            entry = {"finding": "jar-interface-method-missing", "files": done, "why": "approved (port-interfaces)"}
-            applied_all.append(entry)
-            rounds.append({"round": len(rounds) + 1, "applied": [entry], "findings": len(findings)})
-            findings = _scan(working, vanilla_core, target, reference_core, keep=last)
+    # Jar rebuilds a policy approved (src-to-jar 92.25, relink, interface ports); a tool that cannot run is refused (104.6).
+    rebuilt, findings, refused = approved_rebuilds(workspace, findings, approved=approved, apply=apply, vanilla_core=vanilla_core,
+                                                   reference_core=reference_core, libs=libs,
+                                                   rescan=lambda: _scan(working, vanilla_core, target, reference_core, keep=last))
+    pending += refused
+    for entry, count in rebuilt:
+        applied_all.append(entry)
+        rounds.append({"round": len(rounds) + 1, "applied": [entry], "findings": count})
     remaining_tiers = [tier_for(f["id"]) for f in findings if not _informational(f) and not accepts(f)]
     roots = providers if providers else [workspace.parent, workspace.parent / "_rig" / "mods"]
     cache: dict = {}
@@ -745,7 +708,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     result = {
         "schema_version": SCHEMA_VERSION, "mode": "REVIVE", "workspace": str(workspace), "apply": apply, "target": target,
         "compile_checked": vanilla_core is not None, "reference_core": str(reference_core) if reference_core else None, "policy": str(policy_path), "approved": sorted(approved), "named_approvals": sorted(approve or []),
-        "status": status, "hardest_tier": hardest, "rounds": rounds, "applied": applied_all, "build_stamp": build_stamp, "obf_relink": obf_relink,
+        "status": status, "hardest_tier": hardest, "rounds": rounds, "applied": applied_all, "fixers_not_run": [p for p in pending if could_not_run(p)], "build_stamp": build_stamp, "obf_relink": obf_relink,
         "findings_before": len(first), "findings_after": len(findings), "standing_acceptances": accepted_records(findings),
         "reference_comparison": _reference_comparison(working, vanilla_core, reference_core), "previous_build": previous,
         "packets": [{"id": p["id"], "kind": p["kind"], "tier": p["tier"], "finding": p["finding"], "merged": p.get("merged"), "file": p["file"],

@@ -29,6 +29,21 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   as a could-not-read skip (or a per-mod unread state) instead of an empty class set. Owner 2026-12-19: "yes your
   recommendations sound good".
   Status: OPEN
+- 104.6 **A jar fixer that cannot run fails loudly.** On 2026-12-19 this machine's `%TEMP%\bridgeforge-helpers-exxec\bytecode`
+  and `bytecode-rewrite` were access-denied (100.17), so `revive --apply --approve jar-call-signature-changed` applied no
+  jar fix, and still exited 0 with no message on six workspaces. #311 had made BytecodeUnavailable a FIXER_REFUSED
+  instead of a crash, but revive then made the refusal an agent packet ("escalation run"), printed no reason, and exited
+  0; `fix` ended in a traceback. Reproduced on a scratch copy of DroneLib with the original jar (exit 0, an agent packet,
+  no reason). Owner 2026-12-19: "Yes".
+  Built 2026-12-19: a fixer whose tool cannot build or run is FIXER_REFUSED with `cause: TOOL_UNAVAILABLE`
+  (`bridgeforge/revive_jars.py`). revive lists it under "Fixers that could not run" with the reason, makes its packet the
+  owner's with "the fixer could not run (...); clear that, then revive --approve", adds `fixers_not_run` to REVIVE.json,
+  prints each to stderr and exits 1. The approved src-to-jar, relink and interface-port rebuilds moved to the same module
+  and refuse the same way. `fix` prints "the fixer X could not run: ..." and exits 2. A helper marker that cannot be read
+  (`is_file()` raises PermissionError before Python 3.14) is the helper's unavailable error (`helper_cache.helper_built`,
+  used by the bytecode, rewrite, delegate and AST helpers). Tests: `tests/test_fixer_unavailable.py` (locked helper folders
+  through the real scan, fixer and helper build: revive exits 1 with the reason, `fix` exits 2; the marker case).
+  Status: PR #319
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -2666,7 +2681,44 @@ unproven).
     restores. Coverage: read 161 of 368. Not read: 5 folders with no mod_info.json. Skipped by rule: 188 flat, 13 `_`,
     and 1 closed (Nightcross). Six smoke-only groups are blocked (shown as such) on a provider the rig `_rig-0985a` lacks: armaa (2 members), and
     Terraforming, yunruindustries, IndEvo, US, ORA, cmutils, roider, SCY, swp and secretsofthefrontier (1 each).
-  Status: PR #316
+  - **Follow-ups (owner 2026-12-19: "Yes" to the recommendations).** Built 2026-12-19 (`bridgeforge/probe/revalidate_steps.py`):
+    - **First steps:** `done-audit` on the current code, then a `restore-from-done --for-retarget` only for a member whose
+      queue copy differs from its archive by evidence: no copy; another `mod_info` version (unless the copy's revival
+      report records `retarget --apply` from exactly that archive version, `Version <archive> -> <copy>.`, to the copy's
+      gameVersion, so a plan made again after a retarget restores nothing); or, at the same version, done-audit's STALE
+      record from an audit of this Done/ and queue (`--done-audit`, default `Done/DONE_AUDIT.json`, which now names its
+      queue). Anything else is a non-blocking `check:` step. The planner does not hash: 156 archive/queue pairs took 388 s
+      on 2026-12-19 (Epta Consortium alone 11.8 s); done-audit does that with progress and a checkpoint.
+    - **Exempt groups:** a group whose members' last revival-report heading names the target build as its run's core
+      reported (`rig_label`'s "<build> rig"; the build is read from the impact's new core) gets no smoke and is listed
+      with its test id. A run named only by the archive note exempts nothing.
+    - **Providers:** `probe-group plan`'s resolver (`dependency_closure`, `_providers_for`, its default
+      `--provider-source` folders), with a new `probe_group.provider_index` so the queue and sources are read once per plan.
+      Each provider found goes on the member's `stage_providers` for `install --stage-providers`; one the rig already holds
+      is not staged again (the resolver follows a provider's own dependencies without looking in the rig). A group is
+      blocked only for a dependency no provider covers. The rig's mods/ is only read.
+    - **Retarget before the smoke:** per group, `target-impact` over the CLEAN members' queue copies, then `retarget
+      --impact <that report> --apply`. target-impact now labels a `working/` root `<workspace>/working`, so several stay apart.
+    - **Owner's decisions on the other two points:** the flat folders stay parked (100.20); the planner, which reads Done/
+      in about 4 s (2.9 s with the follow-ups, measured 2026-12-19), is exempt from the per-item progress and checkpoint
+      rule. It offers no `--quiet`, so `tests/test_progress.py` never asked for it; the exemption is named in
+      `progress.NOT_LONG_RUNNING`.
+    - Review fixes, the same day: a provider's own dependency the rig or the group holds no longer blocks; a done-audit
+      "equal" counts only when no shipped file of the copy is newer than the audit file; a retarget record of a version
+      with spaces ("0.4.5 Alpha") is read.
+    - Tests: `tests/test_revalidate_plan_followups.py` (14 tests), `tests/test_revalidate_plan.py`
+      `test_a_member_the_queue_lacks_is_restored_first_and_one_it_holds_is_not` (a same-version copy is now a
+      non-blocking check). 32 mutants with 104.6's, all caught (`mutate_batch.py`; one survivor of the first batch, "a check
+      blocks", was killed by a new assertion).
+    - **Real RC9 -> RC10 plan, regenerated 2026-12-19** (the 2026-12-19 report, Done/ and queue on White_Legion, rig
+      `_rig-0985a`, read only; 2.9 s): 65 groups over 161 archives; 3 exempt (RC10-SA1, RC10-WH2, RC10-WHC1), 62 smoke
+      only, 0 live; 1 blocked (group 23, GRP2D: ORA, whose queue copy Outer-Rim-Alliance is FIXES_PENDING; the resolver
+      does not read Done/); 14 restores (6 absent; 8 at an unarchived later version: Navarchy of Tania, KIND STRANGER,
+      Outer Rim Alliance, First Persean Empire, The Nomads, Sylphon RnD, Vayra's Ship Pack, RevenantLib), 4 checks (no
+      done-audit on this machine); 140 copies already retargeted to RC10 from their archive; 158 CLEAN members get the
+      retarget step; 12 providers staged (armaa for 2 members; Terraforming, yunruindustries, IndEvo, US, patchlib,
+      cmutils, roider, RetroLib, SCY, swp, secretsofthefrontier).
+  Status: PR #319
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own

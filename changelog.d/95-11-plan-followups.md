@@ -1,0 +1,1 @@
+- Item 95.11: `revalidate-plan` starts with done-audit, restores only queue copies that differ from their archive by evidence (a `check:` step otherwise), exempts groups already live-validated on the target build, stages the providers `probe-group plan` would find, and retargets CLEAN members before their smoke run.

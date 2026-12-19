@@ -254,7 +254,7 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
         for record in records:
             counts[record["status"]] = counts.get(record["status"], 0) + 1
         covered = coverage(records, len(every) - len(folders))
-        result = {"schema_version": 1, "mode": "DONE_AUDIT", "done": str(done), "counts": counts, "mods": records,
+        result = {"schema_version": 1, "mode": "DONE_AUDIT", "done": str(done), "queue": str(queue), "counts": counts, "mods": records,
                   "all_findings": all_findings, "code": code, "coverage": covered}
         (done / RESULT_JSON).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         lines = ["# Done/ audit", "", "Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())), "",

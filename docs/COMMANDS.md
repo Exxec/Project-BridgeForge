@@ -1172,7 +1172,9 @@ plan re-validation on a new build from a TARGET_IMPACT.json: smoke every archive
 | `--impact` IMPACT | required | TARGET_IMPACT.json from `target-impact` (old build to new) over Done/ |
 | `--done` DONE | - | the archive folder (default: <data root>/Done) |
 | `--queue` QUEUE | - | where restored workspaces go (default: In operation beside Done/) |
-| `--rig` RIG | - | the rig: named in the printed commands, and its mods/ is read (never written) to list dependencies it lacks |
+| `--rig` RIG | - | the rig: named in the printed commands, and its mods/ is read (never written) to find the dependencies it lacks and their providers |
+| `--provider-source` MODS_DIR | repeatable | a mods/ folder providers may be staged from, as `probe-group plan` takes it (default: the same as there); repeatable |
+| `--done-audit` FILE | - | a DONE_AUDIT.json of this Done/ and queue (default: <done>/DONE_AUDIT.json when present): its STALE records say which same-version queue copies to restore |
 | `--write` FILE | - | write the plan JSON (a probe-group plan) and a .md beside it |
 | `--json` | - | - |
 | `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |

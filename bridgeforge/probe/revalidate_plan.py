@@ -8,13 +8,17 @@ minutes a group; most of them `target-impact` finds CLEAN. The plan therefore:
   report records (`## Live run <id> (...)` or `## Live probe run <id> (...)`, in the order they were written; else the archive
   note's `Live-validated ... (test <id>)`; `archive` copies no `live_runs.jsonl`). An archive with no recorded
   run is a group of its own. The archive note's test id is compared with the report's and a disagreement is listed;
-- smokes every group (`probe-group install N --stage-providers`, then `probe-group smoke`: boot to the main menu);
+- starts with `done-audit` on the current code (owner 2026-12-19);
+- exempts a group whose members' last recorded live run was on the target build, by the build that run's core reported;
+- smokes every other group (`probe-group install N --stage-providers`, then `probe-group smoke`: boot to the main menu), after
+  `target-impact` and `retarget --apply` over its CLEAN members' queue copies, so the run tests the version to be archived;
 - adds a full live run (`probe-group live-queue --group N`) when any member's verdict is not CLEAN. A member with no verdict in
   the impact report, or one for another id or version (the archive was refreshed after the report), is not CLEAN either: it
   is planned live, its prerequisite is a new `target-impact` run, and the coverage line counts it as not read;
-- lists each member's prerequisites: target-impact's own `next` (fixers, relink, hand port), verbatim, and a
-  `restore-from-done` when the queue holds no workspace of that name (`install` and `live-queue` read `<queue>/<name>/working`).
-  A group with a prerequisite other than restoring a workspace is `blocked`: its live run means something only after it.
+- lists each member's prerequisites: target-impact's own `next` (fixers, relink, hand port), verbatim; a `restore-from-done
+  --for-retarget` when the queue's copy is missing or differs from the archive by evidence, a `check` where nothing decides it
+  (`revalidate_steps.queue_copy`); with `--rig`, providers `probe-group plan`'s resolver finds are staged, and a dependency
+  none covers is listed. A group with a prerequisite other than a restore or a check is `blocked`.
 
 The plan is a `probe-group` plan: `groups[].group` and each member's `workspace`, `mod_id` and `dependencies` are what
 `install_group` and `live_queue` read, so both take the plan file as it is. It never suggests `--archive`.
@@ -23,8 +27,9 @@ Skipped by rule and named: `_` folders, archives the owner closed (SUPERSEDED, N
 (mod_info.json at the top of `Done/<X>/`, not written by `archive`; PARKED by the owner 2026-12-19, 100.20), the last with
 their impact verdict, so a parked BREAKS stays visible. A folder holding no archived mod could not be read.
 
-The planner reads Done/, the queue's folder names, the impact report and, with `--rig`, the mod ids in the rig's mods/. It
-runs nothing and writes only the plan.
+The planner reads Done/, the queue's mod_info and revival reports, the impact report, a done-audit and, with `--rig`, the
+rig's mods/ and the provider sources. It runs nothing and writes only the plan. It is exempt from the per-item progress and
+checkpoint rule (owner 2026-12-19; `progress.NOT_LONG_RUNNING`).
 """
 from __future__ import annotations
 
@@ -35,6 +40,7 @@ import sys
 from pathlib import Path
 
 from bridgeforge import corpus_coverage as cov
+from bridgeforge.probe import revalidate_steps as steps
 
 SCHEMA_VERSION = 1
 MODE = "REVALIDATE_PLAN"
@@ -50,14 +56,15 @@ class RevalidatePlanError(ValueError):
     """An impact report or Done/ folder that cannot be read."""
 
 
-def _report_test(archive: Path) -> str | None:
+def _report_run(archive: Path) -> tuple[str | None, str | None]:
+    """(test id, build its core reported) of the last live run the revival report records."""
     from bridgeforge.previous_build import _LIVE_HEADING
     from bridgeforge.report_status import archive_report
 
     report = archive_report(archive)
     text = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
-    runs = [test for test, _ in _LIVE_HEADING.findall(text)]
-    return runs[-1] if runs else None
+    runs = _LIVE_HEADING.findall(text)
+    return (runs[-1][0], steps.run_build(runs[-1][1])) if runs else (None, None)
 
 
 def _note_test(archive: Path) -> str | None:
@@ -67,14 +74,16 @@ def _note_test(archive: Path) -> str | None:
 
 
 def archive_group_key(archive: Path) -> dict:
-    """`{"test_id", "source", "note"}`: the live run that validated the archive last (None when none is recorded) and the
-    archive note's test id."""
+    """`{"test_id", "source", "note", "build"}`: the live run that validated the archive last (None when none is recorded), the
+    archive note's test id, and the build that run's core reported (only a revival report heading records it)."""
     archive = Path(archive)
     note = _note_test(archive)
-    for source, test in (("report", _report_test(archive)), ("note", note)):
-        if test:
-            return {"test_id": test, "source": source, "note": note}
-    return {"test_id": None, "source": None, "note": note}
+    test, build = _report_run(archive)
+    if test:
+        return {"test_id": test, "source": "report", "note": note, "build": build}
+    if note:
+        return {"test_id": note, "source": "note", "note": note, "build": None}
+    return {"test_id": None, "source": None, "note": note, "build": None}
 
 
 def _discover(done: Path) -> tuple[list[dict], list[dict]]:
@@ -125,10 +134,10 @@ def _records_by_archive(impact: dict, done: Path) -> dict[str, dict]:
 
 
 def _is_setup(step: str) -> bool:
-    return step.startswith(RESTORE) or step.startswith(QUEUE_HOLDS)
+    return step.startswith(RESTORE) or step.startswith(QUEUE_HOLDS) or step.startswith(steps.CHECK)
 
 
-def _member(archive: dict, record: dict | None, queue: Path, impact: dict, done: Path) -> dict:
+def _member(archive: dict, record: dict | None, queue: Path, impact: dict, done: Path, audit: dict[str, dict] | None) -> dict:
     from bridgeforge.archive import _version_text
 
     folder: Path = archive["folder"]
@@ -136,111 +145,122 @@ def _member(archive: dict, record: dict | None, queue: Path, impact: dict, done:
                and _version_text(record.get("version")) == archive["version"])
     verdict = record["verdict"] if current else NO_VERDICT.text
     if not current:
-        steps = [f'rerun target-impact, then plan again: bridgeforge target-impact "{impact.get("old_core")}" '
+        todo = [f'rerun target-impact, then plan again: bridgeforge target-impact "{impact.get("old_core")}" '
                  f'"{impact.get("new_core")}" "{done}" --write DIR'
                  + (f" (the report has {record.get('id')} {_version_text(record.get('version'))}, the archive {archive['version']})" if record else "")]
     else:
         # target-impact's own next, verbatim, except its workspace step: that one names the queue of the machine and the day the
         # report was made, so it is worked out again here.
-        steps = [str(step) for step in record.get("next") or [] if not _is_setup(str(step))] if verdict != CLEAN else []
-    if (queue / folder.name / "working").is_dir():
-        steps.insert(0, f"{QUEUE_HOLDS} {queue / folder.name}: install tests that copy; if it changed since this archive "
-                        f"(`done-audit` shows the archive STALE), restore the archive over it with `{RESTORE} ... --for-retarget`")
-    else:
-        steps.insert(0, f'{RESTORE} "{folder}" --queue "{queue}" --for-retarget')
+        todo = [str(step) for step in record.get("next") or [] if not _is_setup(str(step))] if verdict != CLEAN else []
+    # The queue's copy is restored only when it differs from the archive by evidence (revalidate_steps.queue_copy).
+    copy = steps.queue_copy(archive, queue, audit)
     return {"workspace": folder.name, "mod_id": archive["id"], "version": archive["version"], "dependencies": archive["dependencies"],
             "total_conversion": archive["total_conversion"], "archive": str(folder), "verdict": verdict,
-            "fixers_only": bool(current and record.get("fixers_only")), "steps": steps, "current": current}
+            "fixers_only": bool(current and record.get("fixers_only")), "queue_copy": copy,
+            "steps": steps.queue_steps(archive, copy, queue, done) + todo, "current": current}
 
 
-def _rig_ids(rig: Path | None) -> set[str] | None:
-    """Mod ids installed in the rig's mods/ (read only), or None when no rig is given or it has no mods/."""
-    from bridgeforge.probe.probe_group import rig_mod_ids
-
-    mods = Path(rig) / "mods" if rig else None
-    return set(rig_mod_ids(mods)) if mods is not None and mods.is_dir() else None
-
-
-def _missing_dependencies(members: list[dict], rig_ids: set[str] | None, rig: Path | None) -> None:
-    """A dependency neither the rig nor the group provides is a prerequisite: `install_group` stages only the providers
-    `probe-group plan` found, and this plan finds none, so such a group would not boot (review 2026-12-19)."""
-    if rig_ids is None:
-        return
-    in_group = {m["mod_id"] for m in members}
-    for member in members:
-        for dep in member["dependencies"]:
-            if dep not in rig_ids and dep not in in_group:
-                member["steps"].append(f"dependency {dep} is not in the rig ({rig}): install its provider there first")
-
-
-def _commands(number: int, live: bool, plan_path: str, queue: Path, rig: Path | None) -> list[str]:
-    rig_arg = f' --rig "{rig}"' if rig else ""
-    commands = [f'bridgeforge probe-group install {number} --plan "{plan_path}" --queue "{queue}"{rig_arg} --stage-providers',
-                f'bridgeforge probe-group smoke --queue "{queue}"{rig_arg}']
-    if live:
+def _commands(group: dict, plan_path: str, queue: Path, rig: Path | None, impact: dict, members: list[dict]) -> list[str]:
+    """Retarget the CLEAN members, then install with their providers and smoke; live only where a member is not CLEAN."""
+    if group["exempt"]:
+        return []
+    number, rig_arg = group["group"], f' --rig "{rig}"' if rig else ""
+    out_dir = str(Path(plan_path).parent / f"retarget-group-{number}") if plan_path != "PLAN.json" else f"retarget-group-{number}"
+    commands = steps.retarget_commands(members, impact, queue, out_dir) + [
+        f'bridgeforge probe-group install {number} --plan "{plan_path}" --queue "{queue}"{rig_arg} --stage-providers',
+        f'bridgeforge probe-group smoke --queue "{queue}"{rig_arg}']
+    if group["live"]:
         commands.append(f'bridgeforge probe-group live-queue --plan "{plan_path}" --queue "{queue}"{rig_arg} --group {number}')
     return commands
 
 
-def _group(members: list[dict], test_id: str | None) -> dict:
-    live = any(m["verdict"] != CLEAN for m in members)
-    return {"validated_by": test_id, "smoke": True, "live": live,
+def _group(members: list[dict], key: dict, target_build: str | None) -> dict:
+    """One group. Exempt when every member's last recorded run was on the target build, as its core reported (owner 2026-12-19)."""
+    exempt = ({"test_id": key["test_id"], "build": target_build}
+              if target_build and all(k["build"] == target_build and k["source"] == "report" for k in key["keys"]) else None)
+    live = not exempt and any(m["verdict"] != CLEAN for m in members)
+    todo = [] if exempt else [m for m in members if m["steps"]]
+    providers = sorted({f"{p['mod_id']} {p['version']} from {p.get('source') or p['workspace']}"
+                        for m in members for p in m.get("stage_providers") or []}) if not exempt else []
+    return {"validated_by": key["test_id"], "exempt": exempt, "smoke": not exempt, "live": live,
             "reasons": [{"workspace": m["workspace"], "verdict": m["verdict"]} for m in members if m["verdict"] != CLEAN],
-            "prerequisites": [{"workspace": m["workspace"], "steps": m["steps"], "fixers_only": m["fixers_only"]}
-                              for m in members if m["steps"]],
-            "blocked": any(not _is_setup(step) for m in members for step in m["steps"]),
+            "prerequisites": [{"workspace": m["workspace"], "steps": m["steps"], "fixers_only": m["fixers_only"]} for m in todo],
+            "blocked": any(not _is_setup(step) for m in todo for step in m["steps"]), "providers": providers,
             "members": [{k: v for k, v in m.items() if k not in ("steps", "current")} for m in members]}
 
 
-def plan_revalidation(impact: dict, done: Path, queue: Path, *, plan_path: Path | None = None, rig: Path | None = None) -> dict:
+def _summary(groups: list[dict], archives: int) -> dict:
+    tested = [g for g in groups if not g["exempt"]]
+    members = [m for g in tested for m in g["members"]]
+    return {"groups": len(groups), "archives": archives, "exempt": len(groups) - len(tested),
+            "smoke_only": sum(not g["live"] for g in tested), "live": sum(g["live"] for g in tested),
+            "live_blocked": sum(g["live"] and g["blocked"] for g in tested),
+            "smoke_only_blocked": sum(not g["live"] and g["blocked"] for g in tested),
+            "no_recorded_run": sum(g["validated_by"] is None for g in groups),
+            "restores": sum(m["queue_copy"]["state"] in ("absent", "differs") for m in members),
+            "checks": sum(m["queue_copy"]["state"] == "check" for m in members),
+            "retargets": sum(m["verdict"] == CLEAN for m in members),
+            "providers_staged": len({p["mod_id"] for m in members for p in m.get("stage_providers") or []})}
+
+
+def plan_revalidation(impact: dict, done: Path, queue: Path, *, plan_path: Path | None = None, rig: Path | None = None,
+                      target_build: str | None = None, provider_sources: list[Path] | tuple = (), audit: dict | None = None) -> dict:
     """The plan (see the module docstring). `plan_path` fills in the commands' text; `rig` too, and its mods/ is read (never
-    written) for dependencies no member provides."""
+    written) for dependencies, with `provider_sources` as `probe-group plan` takes them. `target_build` (the build the new core
+    reports) exempts groups already live-validated on it; `audit` (a DONE_AUDIT.json of this Done/ and queue) says which
+    queue copies of the same version differ from their archive."""
     done, queue = Path(done).expanduser().resolve(), Path(queue).expanduser().resolve()
     if not done.is_dir():
         raise RevalidatePlanError(f"{done} is not a directory.")
     archives, skipped = _discover(done)
     records = _records_by_archive(impact, done)
+    audited = steps.audit_by_archive(audit, done, queue)
     for skip in skipped:
         if skip["_reason"] is cov.FLAT_UNSUPPORTED and skip["archive"] in records:
             skip["verdict"] = records[skip["archive"]].get("verdict")
-    rig_ids = _rig_ids(rig)
     by_key: dict[str, list[dict]] = {}
-    keys, disagree, unread = {}, [], []
+    keys: dict[str, dict] = {}
+    disagree, unread = [], []
     for archive in archives:
         name = archive["folder"].name
-        member = _member(archive, records.get(name), queue, impact, done)
+        member = _member(archive, records.get(name), queue, impact, done, audited)
         if not member["current"]:
             unread.append(NO_VERDICT)
         key = archive_group_key(archive["folder"])
         if key["source"] == "report" and key["note"] and key["note"] != key["test_id"]:
             disagree.append({"archive": name, "report": key["test_id"], "note": key["note"]})
         group_key = key["test_id"] or f"\0solo:{name}"  # no recorded run: a group of its own
-        keys[group_key] = key["test_id"]
+        keys.setdefault(group_key, {"test_id": key["test_id"], "keys": []})["keys"].append(key)
         by_key.setdefault(group_key, []).append(member)
+    resolver = steps.ProviderResolver(rig, queue, list(provider_sources))
     for members in by_key.values():
-        _missing_dependencies(members, rig_ids, rig)
-    groups = [_group(sorted(members, key=lambda m: m["workspace"].casefold()), keys[k]) for k, members in by_key.items()]
-    groups.sort(key=lambda g: (not g["live"], g["validated_by"] is None, g["validated_by"] or "", g["members"][0]["workspace"].casefold()))
+        resolver.resolve(members)
+    ordered = {k: sorted(members, key=lambda m: m["workspace"].casefold()) for k, members in by_key.items()}
+    groups = [(_group(ordered[k], keys[k], target_build), ordered[k]) for k in ordered]
+    groups.sort(key=lambda gm: (bool(gm[0]["exempt"]), not gm[0]["live"], gm[0]["validated_by"] is None, gm[0]["validated_by"] or "",
+                                gm[0]["members"][0]["workspace"].casefold()))
     shown_plan = str(plan_path) if plan_path else "PLAN.json"
-    for number, group in enumerate(groups, 1):
+    for number, (group, members) in enumerate(groups, 1):
         group["group"] = number
-        group["commands"] = _commands(number, group["live"], shown_plan, queue, rig)
+        group["commands"] = _commands(group, shown_plan, queue, rig, impact, members)
+    groups = [group for group, _ in groups]
     ready = [g["group"] for g in groups if g["live"] and not g["blocked"]]
     rig_arg = f' --rig "{rig}"' if rig else ""
     coverage = cov.tally(len(archives) - len(unread), [s["_reason"] for s in skipped] + unread)
     return {
         "schema_version": SCHEMA_VERSION, "mode": MODE, "done": str(done), "queue": str(queue),
-        "impact": {"old_core": impact.get("old_core"), "new_core": impact.get("new_core")},
+        "impact": {"old_core": impact.get("old_core"), "new_core": impact.get("new_core")}, "target_build": target_build,
+        "done_audit": ({"used": True, "code": (audit or {}).get("code")} if audited is not None else
+                       {"used": False, "why": "none given" if audit is None else "an audit of another Done/ or queue"}),
+        # Owner 2026-12-19: done-audit first, on the current code; its STALE records decide which same-version copies differ.
+        "first_steps": [f'bridgeforge done-audit --done "{done}" --queue "{queue}" --vanilla-core @target'],
         "groups": [{"group": g["group"], **{k: v for k, v in g.items() if k != "group"}} for g in groups],
-        "summary": {"groups": len(groups), "archives": len(archives), "smoke_only": sum(not g["live"] for g in groups),
-                    "live": sum(g["live"] for g in groups), "live_blocked": sum(g["live"] and g["blocked"] for g in groups),
-                    "smoke_only_blocked": sum(not g["live"] and g["blocked"] for g in groups),
-                    "no_recorded_run": sum(g["validated_by"] is None for g in groups)},
+        "summary": _summary(groups, len(archives)),
         "live_queue": (f'bridgeforge probe-group live-queue --plan "{shown_plan}" --queue "{queue}"{rig_arg} '
                        + " ".join(f"--group {n}" for n in ready)) if ready else None,
         "skipped": [{k: v for k, v in s.items() if k != "_reason"} for s in skipped],
         "note_disagrees": disagree, "coverage": coverage,
-        "note": "Nothing was run. Smoke every group; run live only the groups marked live, after their prerequisites. "
+        "note": "Nothing was run. Run the first steps, then smoke every group not exempt; run live only the groups marked live, after their prerequisites. "
                 "Never pass --archive from this plan: recording is the owner's decision per batch.",
     }
 
@@ -249,17 +269,24 @@ def render(plan: dict) -> str:
     s = plan["summary"]
     lines = [f"# Re-validation plan: {s['groups']} groups, {s['archives']} archives", "",
              f"Old core: `{plan['impact']['old_core']}`", f"New core: `{plan['impact']['new_core']}`", "",
-             f"Smoke every group. Full live: {s['live']} group(s), {s['live_blocked']} of them blocked until their prerequisites "
+             f"Smoke every group not exempt. Full live: {s['live']} group(s), {s['live_blocked']} of them blocked until their prerequisites "
              f"are done; smoke only: {s['smoke_only']}, {s['smoke_only_blocked']} of them blocked (a dependency the rig lacks); groups with "
-             f"no recorded live run: {s['no_recorded_run']}.", "",
-             cov.line(plan["coverage"]), "", plan["note"], ""]
+             f"no recorded live run: {s['no_recorded_run']}; exempt (already live-validated on {plan['target_build'] or 'the target'}): "
+             f"{s['exempt']}.", "",
+             f"Before the smoke runs: {s['restores']} restore(s), {s['checks']} copy(ies) to check, {s['retargets']} CLEAN member(s) "
+             f"to retarget, {s['providers_staged']} provider(s) to stage.", "",
+             cov.line(plan["coverage"]), "", plan["note"], "", "## First", ""]
+    lines += [f"1. `{step}`" for step in plan["first_steps"]] + [""]
     if plan.get("live_queue"):
         lines += ["Live runs ready now (after each group's restore step):", "", f"    {plan['live_queue']}", ""]
     lines += ["## Groups", ""]
     for g in plan["groups"]:
-        kind = ("full live" if g["live"] else "smoke only") + (" (blocked)" if g["blocked"] else "")
+        kind = (f"exempt: live-validated on {g['exempt']['build']} ({g['exempt']['test_id']})" if g["exempt"] else
+                ("full live" if g["live"] else "smoke only") + (" (blocked)" if g["blocked"] else ""))
         lines.append(f"### Group {g['group']}: {kind}; validated by {g['validated_by'] or 'no recorded live run'}")
-        lines.append("Members: " + ", ".join(f"{m['workspace']} ({m['verdict']})" for m in g["members"]))
+        lines.append("Members: " + ", ".join(f"{m['workspace']} ({m['verdict']}; queue copy {m['queue_copy']['state']})"
+                                             for m in g["members"]))
+        lines += [f"- stage provider {p}" for p in g["providers"]]
         for p in g["prerequisites"]:
             lines.append(f"- {p['workspace']} first:")
             lines += [f"  - `{step}`" if step.startswith("bridgeforge ") else f"  - {step}" for step in p["steps"]]
@@ -282,10 +309,30 @@ def add_parser(subcommands) -> None:
     command.add_argument("--impact", type=Path, required=True, help="TARGET_IMPACT.json from `target-impact` (old build to new) over Done/")
     command.add_argument("--done", type=Path, help="the archive folder (default: <data root>/Done)")
     command.add_argument("--queue", type=Path, help="where restored workspaces go (default: In operation beside Done/)")
-    command.add_argument("--rig", type=Path, help="the rig: named in the printed commands, and its mods/ is read (never written) to list dependencies it lacks")
+    command.add_argument("--rig", type=Path, help="the rig: named in the printed commands, and its mods/ is read (never written) to "
+                         "find the dependencies it lacks and their providers")
+    command.add_argument("--provider-source", action="append", type=Path, default=None, metavar="MODS_DIR",
+                         help="a mods/ folder providers may be staged from, as `probe-group plan` takes it (default: the same as there); repeatable")
+    command.add_argument("--done-audit", type=Path, metavar="FILE", help="a DONE_AUDIT.json of this Done/ and queue (default: "
+                         "<done>/DONE_AUDIT.json when present): its STALE records say which same-version queue copies to restore")
     command.add_argument("--write", type=Path, metavar="FILE", help="write the plan JSON (a probe-group plan) and a .md beside it")
     command.add_argument("--json", action="store_true")
     cov.add_argument(command)
+
+
+def _cli_inputs(args: argparse.Namespace, done: Path, impact: dict) -> dict:
+    """The target build the impact's new core reports, the done-audit and the provider sources."""
+    from bridgeforge import game_version
+    from bridgeforge.probe.probe_group import DEFAULT_PROVIDER_SOURCES
+
+    new_core = impact.get("new_core")
+    audit_path = args.done_audit or (done / "DONE_AUDIT.json")
+    audit = json.loads(audit_path.read_text(encoding="utf-8")) if args.done_audit or audit_path.is_file() else None
+    sources = args.provider_source if args.provider_source is not None else [p for p in DEFAULT_PROVIDER_SOURCES if p.is_dir()]
+    if isinstance(audit, dict):
+        audit = {**audit, steps.AUDIT_TIME: audit_path.stat().st_mtime}  # a copy changed after it is a check, not "same"
+    return {"target_build": game_version.core_game_version(Path(new_core)) if isinstance(new_core, str) and new_core else None,
+            "audit": audit if isinstance(audit, dict) else None, "provider_sources": sources}
 
 
 def run_cli(args: argparse.Namespace) -> int:
@@ -301,7 +348,8 @@ def run_cli(args: argparse.Namespace) -> int:
         impact = json.loads(Path(args.impact).read_text(encoding="utf-8"))
         if not isinstance(impact, dict) or not isinstance(impact.get("records"), list):
             raise RevalidatePlanError(f"{args.impact} is not a TARGET_IMPACT.json (no records list).")
-        plan = plan_revalidation(impact, done, queue, plan_path=args.write.resolve() if args.write else None, rig=args.rig)
+        plan = plan_revalidation(impact, done, queue, plan_path=args.write.resolve() if args.write else None, rig=args.rig,
+                                 **_cli_inputs(args, done, impact))
     except (RevalidatePlanError, OSError, ValueError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2

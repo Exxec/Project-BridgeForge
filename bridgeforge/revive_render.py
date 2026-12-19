@@ -12,6 +12,8 @@ def next_action(packet: dict, workspace: Path) -> str:
     """The one command (or decision) that clears a packet (ROADMAP-3 item 92.11)."""
     ws = f'"{workspace}"'
     finding = packet["finding"]
+    if packet.get("could_not_run"):  # 104.6: the fixer's tool could not run; nothing to approve or port
+        return f"the fixer could not run ({packet['could_not_run']}); clear that, then `bridgeforge revive {ws} --apply --approve {finding}`"
     if finding == "description-missing":
         return f"`bridgeforge descriptions draft {ws}`, review the sheet, then `bridgeforge descriptions apply {ws} <sheet>`"
     if finding == "player-text-non-english":
@@ -31,6 +33,10 @@ def render(result: dict) -> str:
              f"{'applied' if result['apply'] else 'dry run'}", ""]
     for item in result["applied"]:
         lines.append(f"- fixed `{item['finding']}` ({item['why']}): {', '.join(item['files'])}")
+    not_run = result.get("fixers_not_run") or []
+    if not_run:  # 104.6: a fixer whose tool could not build or run is not "nothing to do"
+        lines += ["", f"## Fixers that could not run ({len(not_run)})", ""]
+        lines += [f"- `{item['finding']}`: {item['reason']}" for item in not_run] + [""]
     stamp = result.get("build_stamp")
     if stamp and stamp["state"] != "APPLIED":  # 100.11: a mod revived for the target says so, or the report says why not
         lines.append(f"- gameVersion `{stamp['from']}` -> `{stamp['to']}` not written ({stamp['state']}"
@@ -55,7 +61,8 @@ def render(result: dict) -> str:
         # (ROADMAP-3 item 92.11, 2026-11-16).
         ws = Path(result["workspace"])
         lines += ["", f"## Blocking UNATTENDED_DONE ({len(result['packets'])})", ""]
-        lines += [f"- {p['finding']}: {next_action(p, ws)}" for p in result["packets"]]
+        reasons = {item["finding"]: item["reason"] for item in not_run}
+        lines += [f"- {p['finding']}: {next_action({**p, 'could_not_run': reasons.get(p['finding'])}, ws)}" for p in result["packets"]]
     lines += render_lines(result.get("standing_acceptances") or [])
     comparison = (result.get("reference_comparison") or {}).get("variant-op-over-budget")
     if comparison and comparison["target"]:

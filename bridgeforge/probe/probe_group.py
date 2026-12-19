@@ -180,7 +180,19 @@ def _source_index(sources: list[Path]) -> list[dict[str, list[Path]]]:
     return indexes
 
 
-def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | tuple = ()) -> tuple[list[dict], list[str]]:
+def provider_index(queue: Path, extra_sources: list[Path] | tuple = ()) -> tuple[dict[str, list[Path]], list[dict[str, list[Path]]]]:
+    """(queue workspaces by the mod id they declare, each extra source's index): what `_providers_for` reads, built once so a
+    caller resolving many members (revalidate-plan, 65 groups) reads the queue once rather than per member (9 reads, 12.8 s)."""
+    by_id: dict[str, list[Path]] = {}
+    for workspace in sorted(p for p in Path(queue).iterdir() if p.is_dir() and not p.name.startswith("_")):
+        mod_id = _mod_info(workspace / "working").get("id") if (workspace / "working" / "mod_info.json").is_file() else None
+        if isinstance(mod_id, str) and mod_id:
+            by_id.setdefault(mod_id, []).append(workspace)
+    return by_id, _source_index(list(extra_sources))
+
+
+def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | tuple = (),
+                   index: tuple[dict[str, list[Path]], list[dict[str, list[Path]]]] | None = None) -> tuple[list[dict], list[str]]:
     """Ready workspaces in the queue that provide each missing dependency id (ROADMAP 36.1, 2026-10-04: SCY Nation
     Utility, Yunru's Glinthawk/Old School and MUDA waited on SCY, YunruCore and ORA). A provider must declare the id
     in working/mod_info.json and its latest revive must be UNATTENDED_DONE; none or two is a problem, never a guess.
@@ -191,12 +203,7 @@ def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | 
     problems: list[str] = []
     pending = list(missing)
     seen: set[str] = set()
-    by_id: dict[str, list[Path]] = {}
-    for workspace in sorted(p for p in Path(queue).iterdir() if p.is_dir() and not p.name.startswith("_")):
-        mod_id = _mod_info(workspace / "working").get("id") if (workspace / "working" / "mod_info.json").is_file() else None
-        if isinstance(mod_id, str) and mod_id:
-            by_id.setdefault(mod_id, []).append(workspace)
-    extra = _source_index(list(extra_sources))
+    by_id, extra = index if index is not None else provider_index(queue, extra_sources)
     while pending:
         mod_id = pending.pop(0)
         if mod_id in seen:
