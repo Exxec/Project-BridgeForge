@@ -1,3 +1,313 @@
+**104. The basics: checks that say how much they looked at (owner 2026-12-18: "yes add 104").** Found 2026-12-18, each
+quietly wrong for a while: done-audit skipped 188 of 354 archives as NO_MOD_ROOT (100.19); roadmap-lint's item pattern matched
+none of ROADMAP-3's entries; `docs/ROADMAP_STATUS.md` was three weeks stale; a duplicate PR (#298 of #287) and three PRs
+claiming the same RC8 row ids (100.18); a locked cache folder ended the bytecode scan (100.17); a bullet in new roadmap text
+parsed as a second 95.2; WH Content could not be recorded from a group run (100.16). The pattern: a check that reports "nothing
+found" without saying how much it read. Scheduled after 102, before 95.11 (owner: "Continue order of implementation").
+- 104.1 **Coverage in every corpus command.** Each whole-corpus command (done-audit, target-impact, finding-stats, corpus-index,
+  retarget, dependency-graph, gene bank walks) ends with how many items it read, skipped and why, and fails when skips pass a
+  set share (done-audit would have failed at 193 of 354).
+  Status: OPEN
+- 104.2 **Lints tested against the real files.** A self-test runs each lint and parser over the repository's current files
+  (ROADMAP-3, RC8_BEHAVIOUR, the baselines) and fails when a pattern matches nothing it should, as roadmap-lint's did.
+  Status: OPEN
+- 104.3 **The board's PR check without noise.** `roadmap-board --gh` reports stacked PRs and PRs on different lettered parts
+  (98.23 (d) and (m)) as duplicates, and asks for top-level PRs (#288, #293) in a Status line no top-level item with
+  sub-items can carry. Read stacks from `merge-plan` (102), keep lettered parts apart, and let a top-level item name its PRs.
+  Status: OPEN
+- 104.4 **Finish 100.16, 100.17 and 100.19.** Group-line attribution, the helper cache's fallback, done-audit's flat archives.
+  Status: OPEN (100.19 being built, 2026-12-18)
+
+**103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18).** The owner held
+these "until after the G series" (2026-11-22) because they pay off at the next game build. Two builds have landed since (RC9
+2026-11-25, RC10 2026-12-17), and each cost hand work these items remove:
+- 226 workspaces were retargeted to RC10 with no live check (100.7). 95.11 (targeted re-validation: smoke everything, full live
+  runs only where the catalogue is not CLEAN) is the only step that turns "retargeted" into "known to load".
+- Every RC10 break (Station Augments, Wide Horizons, CTB) was relinked by hand outside revive (100.8). 96.11 wires the gated and
+  rename relink fixers (100.2, #291) into revive.
+- Item 95.2 labels findings the previous build shares, so the owner's decision sheets list only what the build changed.
+- 103.1 **The decision.** Proposed order after 101: 102 (merge train), 95.11 with 93.3's one-command rig, 96.11, 95.2, then
+  94.G5. 94.G4's BridgeForge part (gene-scope target-impact, read-only RC7 -> RC10 over the gene bank) can run alongside, as it
+  needs no rig. Limits: one machine for suites and live runs, and file overlap with open PRs (96.11 waits on #292 and #296;
+  95.11 on #297; 95.2 is checked against #295 first). This changes the strategic order, so it needs the owner's explicit yes.
+  **Owner 2026-12-18: "yes approve 103, proceed with that order".** The hold on 95.11, 96.11 and 95.2 is lifted.
+
+**102. A merge train for the open pull requests (owner approved 2026-12-18, item 103's order).** 23 PRs are open, some stacked; the CI break (100.15),
+the duplicate #298 and the RC8 row-id collisions (100.18) all came from that backlog. `merge-train` exists (80.1).
+- 102.1 **One ordered, green list.** Keep every open PR rebased on its base and its CI green, and post one ordered list ("merge
+  these N in this order, each is green") with stacks and file conflicts resolved ahead, so a merge session is a list of clicks.
+  Flag two open PRs naming the same item (with 101.2's check).
+
+**101. Roadmap status that tools can read, and a board generated from it (owner 2026-12-18: "If this is a significant
+benefit add and schedule it shortly after roadmap status update/check with advisor").** Found 2026-12-18: status is free prose
+in a 6500-line file ("Done", "Built", "Fixed", "awaiting merge", "being built"), nothing checks it against GitHub, and #298
+duplicated #287 unnoticed. Scheduled after the whole-roadmap status review of 2026-12-18 (an agent's classification of items
+79-99, checked with the advisor), which supplies the first statuses.
+- 101.1 **One status line per sub-item.** `Status: OPEN | PR #N | NEEDS-LIVE | NEEDS-OWNER (<what>) | DONE <date> (#N) |
+  CLOSED (<why or superseding item>)`, directly under the sub-item's first line. The prose stays the record of evidence and
+  decisions. `roadmap-lint` refuses a sub-item without a valid status (existing items converted in one pass from the review).
+- 101.2 **`bridgeforge roadmap-board`.** Writes `docs/ROADMAP_BOARD.md`: one column per status, each card linking to its
+  entry, and a "decisions needed" list of the NEEDS-OWNER items at the top. With `gh` it also flags a `PR #N` item whose PR
+  merged or closed, an open PR no item names, and two open PRs naming the same item. Optionally mirrors one way to a GitHub
+  Project; the roadmap stays the only place a status is changed.
+- 101.3 **Finished items move out.** A top-level item whose sub-items are all DONE or CLOSED moves to
+  `docs/archive/ROADMAP-3-done.md`, as pages 1 and 2 were archived; links to it keep working.
+
+**100. The 0.98.5a-RC10 hotfix (owner 2026-12-17).** The owner: "a new starsector hotfix has landed at
+C:\Games\Starsector-0.98.5a-RC10\", then, on the four questions: "1. yes" (bump the target), "2. yes I don't know if they've
+been updated yet" (check the three broken mods upstream), "3. yes for now" (build a rename relink fixer), "4. I'll follow your
+recommendation" (98.23 l). Updated Fast Rendering, Java and Prepatcher downloads were left in Test1's Downloads; TriOS may update
+the library mods (a desktop app, run by the owner).
+- 100.1 **Done 2026-12-17.** **Catalogue and target bump** (Test1, `bridgeforge-catalogue` skill).
+  - `target-impact` RC9 -> RC10 over `Done/`: 347 mods, 344 CLEAN, 3 BREAKS (Nightcross skipped, SUPERSEDED).
+  - Jar diff RC9 -> RC10: `starfarer_obf.jar` 1354 classes renamed and 1204 changed; `fs.common_obf.jar` 26 renamed and 33
+    changed; `fs.sound_obf.jar` 16 renamed and 7 changed; `starfarer.api.jar` 1 class added and 65 changed.
+  - The API diff: 1 method removed. `ThreatShipConstructionScript(String, ShipAPI, float, float)` became
+    `(String, float, ShipAPI, float, float)`; vanilla passes the ship's CR as the new second argument. No fixer rule applies.
+  - `target-bump C:\Games\Starsector-0.98.5a-RC10\starsector-core` over `Done/` and `In operation/`: 576 mods, CLEAN 571,
+    BREAKS 4, REVIEW 1. The target is 0.98.5a-RC10 (`bridgeforge-state/targets/0.98.5a-RC10/CATALOGUE.md`).
+  - BREAKS, all calls into renamed obfuscated internals:
+    - Wide Horizons 1.5.1b: `SpecStore.super(Class, String)`;
+    - Station Augments 2.4.3+bf.1, both the archive and the workspace: 7 combat-AI members;
+    - CTB Stellar Convenience Store 0.5.7c: `ui.ooO0.<init>`.
+  - REVIEW: All-the-Domain-Drones, two orphaned rule overrides (`ome_askHire`, `ome_wontHire`).
+  - `retarget --apply` over the 226 CLEAN workspaces (gameVersion, `+bf.N`, mod changelog line, carried baseline): 215
+    retargeted. 11 failed, each for one reason: their `mod_info.json` writes the version as an object (`{"major", "minor",
+    "patch"}`), which `bump-version` refused ("set it by hand"); nothing was written for them, and `retarget` plans them
+    again (100.6).
+- 100.6 **bump-version and the object version form.** RC10's `ModManager$VersionInfo(JSONObject, String)` reads the object
+  with `getString("major")`, `optString("minor", "")` and `optString("patch", "")` and joins them with dots (javap
+  2026-12-17), so a string `"patch": "1+bf.1"` reads as `2.1.1+bf.1`, as a plain string version does. `bump-version` puts
+  the suffix there (#289, stacked on #285; an independent review found no CRITICAL or HIGH, and its three findings were
+  fixed: stored versions written as the dict's repr before this change are read in the joined form, a null patch is
+  refused, a test class moved back). `retarget --apply` with that branch on Test1 retargeted 10 of the 11, each with a
+  one-token patch edit (ICE `3` -> `"3+bf.1"`, Exotica `"1"` -> `"1+bf.1"`). Awaiting merge (#289 after #285).
+- 100.7 **Done 2026-12-17.** The eleventh, Vayra-Merged, has a plain version but `#"gameVersion":"0.9.1a-RC8",` above the
+  real key; the gameVersion fixer edited the comment and its read-back refused. It now keeps the first edit that reads back
+  as the target (#290, `test_a_commented_out_game_version_before_the_real_one_is_left_alone`); Vayra-Merged is retargeted
+  to 3.3.14+bf.2. All 226 CLEAN workspaces now declare 0.98.5a-RC10. Their 226 mod changelog fragments are in the main
+  checkout's `mod-changelog.d/`, uncommitted, as the RC9 retarget's were.
+  - `retarget`'s progress lines read "(from checkpoint)" on every item, though it keeps no checkpoint: it passed no time to
+    `progress.report`. It now passes each item's time (`test_retarget_apply_progress_gives_each_items_time_not_from_checkpoint`).
+- 100.2 **The rename relink fixer** (owner: "yes for now"). Maps a mod's calls into obfuscated internals the new build renamed,
+  by name-blind matching of the two cores, and rewrites only those references. A mapping is REVIEW at most. **Built
+  2026-12-17, PR #291 (awaiting merge).** Station Augments' seven combat-AI members were relinked with it and the mod archived
+  LIVE_VALIDATED from RC10-SA1 (100.8).
+- 100.3 **Done 2026-12-17.** **The rig on RC10.**
+  - `_rig-0985a\starsector-core` links to `C:\Games\Starsector-0.98.5a-RC10\starsector-core`.
+  - Fast Rendering v1.0.10 and StarsectorPrepatcher 0.23.0 replace v1.0.3 and 0.18.9 (`setup_frpp.py`; JDK 25 stays). The old
+    folders and launcher are in `_addons\rc9-frpp-aside-20261217\`. The stock `fr.vmparams` did not change between the two FR
+    versions, and Prepatcher's settings file kept no local edits.
+  - Prepatcher 0.23.0 declares gameVersion 0.98.5a-RC10 and ships no name tables. Its agent binds the game's names from the
+    installed core at start-up (`RoleBindings`, `BindingCache`, `GameNamespace.forRuntimeInstallation`; javap 2026-12-17), so
+    no RC10 table is needed (the `prepatcher-table` skill is not needed for this build). rig-doctor's `prepatcher_namespace`
+    said WARN because the agent had no detector class; such an agent is now SKIPPED, with its log named as the evidence
+    (`test_an_agent_that_binds_names_at_start_up_has_no_table_to_predict`).
+  - Not done: the Java 28 download is the Mikohime 0.8.3 configurator, an interactive tool with no JDK inside; the rig keeps
+    JDK 25. `run-j27-frpp.bat` names a `fr.rig.j27.vmparams` now aside; rerun `setup_j27.py` before using it.
+  - **Proof run RC10-PROOF1-0985a-20261217** (Neutrino, `run-j25-frpp.bat`, after the idle gate: Test1 idle 11831 s, no java):
+    LIVE_DONE, stages main-menu, campaign, combat-1. Prepatcher 0.23.0: CLEAN, 84 patches applied on 52 classes, WARN 0,
+    ERROR 0, nothing rolled back or failed open (RC9's PROOF1: 63 on 40). log-triage FATAL 0, MOD-ERROR 0; no linkage error;
+    no dialog besides the game window. stderr's three `neutrino_*_Hull is not a valid ship variant id` lines appear in the
+    same number in RC9NC-LIVE2, LIVE6 and LIVE7, so they predate RC10.
+- 100.4 **The three BREAKS upstream** (research 2026-12-17: GitHub releases and their `mod_info.json`; the forum refused
+  automated reads).
+  - Wide Horizons: active. 1.5.1e (2026-12-02) declares 0.98.5a-RC9; our archive is 1.5.1b.
+  - CTB (CJY's Toy Box): 0.5.8a (2026-11-08) declares 0.98a-RC8 and is not save-compatible with earlier versions; our archive
+    is 0.5.7c.
+  - Station Augments: 2.4.3 (2026-06-19) is still the latest release; the last commit was 2026-08-25. It stays our port.
+  - Owner, 2026-12-17: "I say start with newer upstream versions." The release zips match GitHub's asset digests
+    (Wide Horizons v1.5.1e `sha256:298c88fa...`, two mods, Core and Content; CjyToyBox v0.5.8a `sha256:f5a31a53...`). Both are
+    taken in as new workspaces (`Wide-Horizons-1.5.1e`, `Wide-Horizons-Content-1.5.1e`, `CjyToyBox-0.5.8a`) and revived on
+    RC10. Station Augments, with no newer release, gets 100.2's relink on our copy.
+- 100.5 **98.23 (l) follow-up** (owner: "I'll follow your recommendation"). The two withdrawn slot fixers are kept and run
+  only by hand. `csv-missing-design-type-column` joins the standing acceptances (RC8-62 c; #284). `csv-row-extra-columns`
+  does not: RC8-62 (a) proves only that empty trailing cells are ignored, while the same id is MANUAL/high for a row whose
+  content spills past the header and loads into the wrong columns. Empty padding was accepted per workspace until #292
+  (100.8), with which revive keeps the authors' empty CSV padding under the standing ruling; spilled content stays MANUAL.
+- 100.8 **Authors' files kept** (owner 2026-12-17: "Follow recommendations", on the six Wide Horizons and CJY's Toy Box
+  questions: relink both, accept the as-authored findings, restore both authors' files and stop the two fixers that changed
+  them, relink 0.5.7c only for an existing save, move the locked 1.5.1b workspaces aside once unlocked, Particle Engine from
+  the owner).
+  - Restored: Wide Horizons Content's `rules.csv` (now byte-identical to `original/`) and CJY's Toy Box's `mod_info.json`
+    dependency list (LazyLib only, as authored; gameVersion stays 0.98.5a-RC10). The fixed copies and the backups are in each
+    workspace's `scratch/restored-20261217/`.
+  - Why the fixers ran. CSV padding is SAFE, and revive applies an all-SAFE `auto` fixer unattended. CJY's Toy Box keeps
+    each library's calls in a wrapper class (`CTBGraphicsLibAction`) with no check of its own; its plugin sets
+    `hasShaderLib = isModEnabled("shaderLib")` and that flag guards every call into the wrapper. The scanner looked for the
+    check only in the file that uses the library, so the finding had no `guard:present` and the fixer declared GraphicsLib,
+    MagicLib and BoxUtil.
+  - The fix (stacked on #284): a standing acceptance may name the `classifications` it covers, and `csv-row-extra-columns`
+    joins for SAFE padding only; revive neither trims nor asks about it, and a spilled MANUAL row still comes to the owner.
+    An `isModEnabled("<id>")` check in any file of the mod now marks the library `guard:present`, so the fixer leaves it to
+    a person. `tests/test_author_files_kept.py`; each of the four changed lines was mutated and its test failed.
+  - Relinked with #291's branch (dry run, then `--apply`; jars backed up in `scratch/obf-relink-20261217/`):
+    Wide Horizons Core `WideHorizons.jar` (`SpecStore.super` -> `o00000` in `WHMusicPoolAccess`) and CJY's Toy Box
+    `CjyToyBox.jar` and `CTBAnimation.jar` (`ui.ooO0` -> `ui.l`, superclass and constructor). javap shows the RC10 names.
+    CJY's Toy Box ships its source; `CTBPortraitOverride.java` now names `ui.l` too. The Wide Horizons Core finding left
+    is the RC8 fallback: `find098aRc8` names `loading.specs.b`, absent since RC9 and caught by the mod. The RC10 path
+    resolves (RC10 has the `specs.o0ooO...` class with `o00000()` returning `WeightedRandomPicker`, javap).
+  - Accepted per workspace with `escalation accept`, quoting the owner. Wide Horizons Core: the RC8 fallback, the
+    internal references now resolving, the replacement sector generator, and the guarded Nexerelin start. Its LazyLib
+    calls are unguarded (`MathUtils` in `WHPulseAnomalyEntityPlugin`), so the standing fix declares LazyLib.
+    Wide Horizons Content: the three boss items without descriptions, the two design-type findings and Eidolon's lists.
+    CJY's Toy Box: all 37 packets, each with the same finding id and file in the scan of the live-validated 0.5.7c archive.
+  - Accepting CJY's Toy Box's source findings surfaced their jar twins (`hullmod-instance-state` x2,
+    `saved-object-holds-market-ref`) as new packets. Revive dropped accepted findings before pairing a jar class with its
+    source. The pairing is now `source_coverage.drop_covered_jar_findings`, which `_scan` applies against the accepted findings,
+    so an accepted source finding covers the class compiled from it (`AcceptedSourceCoversItsJarClassTests`, mutated).
+    `revive.py` fell to 824 lines (cap lowered).
+  - Independent review: no CRITICAL; one HIGH, fixed. A plugin that throws when the library is missing (Hiigaran
+    Descendants' pattern) counted as a guard, so the library went undeclared. The fail-fast check is now read in every
+    file, and a guard must be a condition or an assignment (`if (`, `=`, `!`, `&&`, `||`, `?`), not a log line. `_scan`
+    pairs a jar class only with an *accepted* source finding; open pairs are left to `build_packets` as before, so a
+    classification that differs on the jar still reaches the fixer gate. Tests for each, mutated. Known limit: naming
+    the CSV fixer for a repairable spilled row also trims that file's padding, since the fixer works on the whole tree; its
+    pending diff shows it.
+  - All three revive to UNATTENDED_DONE; each draft reads READY_FOR_LIVE_TEST. Wide Horizons Content lists its 6 padded
+    rows as accepted by standing rule.
+  - Follow-up: revive left both Wide Horizons mods at gameVersion 0.98.5a-RC9, as RC9 shares RC10's 0.98.5a base. They
+    were set to RC10 by hand (`fix --finding mod-info-game-version-inexact --target-game-version 0.98.5a-RC10`). Revive
+    should pass the target's exact build to that fixer.
+  - **Station Augments live run RC10-SA1-0985a-20261217** (idle gate passed: Test1 idle 2362 s, no java): LIVE_DONE, stages
+    main-menu, campaign, combat-1. Prepatcher 0.23.0 CLEAN, 86 patches on 54 classes, WARN 0, ERROR 0. probe report: FATAL 0,
+    MOD-ERROR 0, `niko_stationAugments` PASS. The five Console Commands class-sweep lines are in its `probe_accepted.json`; no
+    other linkage error. `Invalid augment id: SA_defensePlatforms` is the mod's own log line, also in RC9SA-LIVE, RC9SA-SR and
+    P962SA-LIVE.
+  - **Wide Horizons Core live run RC10-WH1-0985a-20261217** (gate passed at idle 783 s): LIVE_DONE, stages main-menu,
+    campaign, combat-1. Prepatcher CLEAN, 84 on 52 classes. FATAL 0, MOD-ERROR 0. Open probe lines:
+    - `campaign-layout`/`content-parity` miss Hybrasil Echo. javap of `WideHorizons.jar`: the one path to
+      `WHHybrasilEchoSystemGenerator.getOrCreateForStaticRift` is `WHDarkStationInteractionDialogPlugin.optionSelected` ->
+      `synchronizeStaticRift` -> `WHStaticRiftManager.calibrateStaticRiftForStation`, so the system exists only after the
+      player picks that option at a dark station. Conditional content; awaits the owner's ruling.
+    - `class-sweep` FAILs `WHBlackProjectStart` (Nexerelin's `CustomStart`), `WHCommand` and `WHDiagRuntimeCommand` (Console
+      Commands' `BaseCommand`). Setup-dependent; the standing class-sweep rule needs a run with both enabled (RC10-WH2).
+  - **CJY's Toy Box live run RC10-CTB1-0985a-20261217**: LIVE_STUCK before the main menu. Fatal at load: `Command
+    [Nex_RebellionActions] not found`. The author's `rules.csv` has 14 rows calling Nexerelin commands
+    (`Nex_RebellionActions`, `Nex_StabilizePackage`), as in the archived 0.5.7c; `mod_info.json` declares only LazyLib. The
+    restore is not the cause: the withdrawn fix had added GraphicsLib, MagicLib and BoxUtil, not Nexerelin. Declaring
+    Nexerelin would edit the author's file: REVIEW, for the owner. The author's notes (`FOR MODDERS.txt`, the language list,
+    `log.txt`) do not mention Nexerelin.
+  - **RC10-CTB2-0985a-20261218** (CTB with Nexerelin 0.12.3 and MagicLib): loaded past the Fatal to the main menu, then the
+    game exited while the harness was still waiting for the menu to settle. Inconclusive, cause a person at Test1: the
+    gate checks idle only before launch. Evidence: `actions.json` is `[]` (no harness input); `input.csv` shows input every
+    second from 00:01:49, before the game was in front, with the cursor at the screen's top-right corner (1919,0; 1816,3).
+    WH1's pre-click phase shows only the harness's moves about every 5 s. The stdout ends with the JVM's CodeCache summary
+    and there is no `exit.json`; WH1 and RC9SA-SR2 were KILLED by the harness and have neither, so CTB2's game exited
+    cleanly (Exit or window close). No hs_err, no Fatal dialog. Re-queued as RC10-WH2 (Nexerelin, MagicLib, Console
+    Commands: the class-sweep rule and the Nexerelin-on-RC10 control), then RC10-CTB3.
+  - **Owner 2026-12-18:** "yes, i don't know much about this so i'll follow your recommendation for this. For now add nex. to
+    its mod_info.json unless we know more like if it has a guard for nex. etc." Applied:
+    - Record and archive Station Augments (RC10-SA1), and Wide Horizons Core once RC10-WH2 passes; after the queued runs, so
+      nothing touches the rig mid-run.
+    - Hybrasil Echo accepted as conditional content in Wide Horizons Core's `working/reports/probe_accepted.json` (three lines:
+      `campaign-layout` `system:Hybrasil Echo` and `mod-systems`, `content-parity` `systems:Hybrasil Echo`). `probe-group
+      report` on WH1 now reads PASS.
+    - CJY's Toy Box declares `nexerelin`. Its Java guards Nexerelin (`CTBModPlugin` `hasNexerelin = ...isModEnabled("nexerelin")`),
+      but a `rules.csv` command is resolved while the game loads, before any mod code runs (CTB1), so no guard can cover those 14
+      rows. The old `mod_info.json` is in `scratch/nex-dependency-20261218/`. Revive (dry run): UNATTENDED_DONE, findings 82 -> 82.
+  - **2026-12-18 results.**
+    - **RC10-WH2-0985a-20261218:** LIVE_DONE (main-menu, campaign, combat-1) with Nexerelin 0.12.3, MagicLib 1.6.1 and Console
+      Commands. Class sweep 137 loaded, 0 failed. probe report PASS (Hybrasil Echo accepted). Nexerelin 0.12.3 starts a new game
+      on RC10.
+    - **Wide Horizons Core and Station Augments recorded LIVE_VALIDATED and archived** (owner: "yes").
+      - WH Core needed `audit-explain` for `jars/WideHorizons.jar`. A javap -v diff against the 1.5.1e original shows one class,
+        `WHMusicPoolAccess`, calling `SpecStore.o00000` in place of `SpecStore.super`.
+      - Station Augments' baseline was re-stamped from +bf.3 to +bf.4, because the bump is the relink.
+      - Both records first refused: the rig's MagicLib and GraphicsLib had been updated after the runs, and the binding check
+        caught it. They were recorded with the tested copies put back.
+    - **Rig libraries updated** from the owner's updated install, read only: Particle Engine 0.10.3 (new), MagicLib 1.6.1 ->
+      1.6.3, GraphicsLib 1.12.3 -> 1.12.4, AshLib 2.2.3 -> 2.3.1. The old copies are in `_rig-0985a/_replaced-20261218/`. The
+      install's Nexerelin is 0.12.2d, older than the rig's 0.12.3, which stays.
+    - **RC10-CTB3-0985a-20261218:** a native crash 4 s after start, before any mod loaded (`EXCEPTION_ACCESS_VIOLATION` in
+      `StarsectorPrepatcherOpenAL.dll`, in `ALC10.alcCreateContext`, from `sound.new` during audio init). Nobody touched Test1
+      (idle 955 s). It is the first such crash in the rig's logs, so it is environmental, not CTB. The JVM wrote
+      `hs_err_pid28888.log` into the RC10 install through the rig's junction. It was moved to the run's logs, leaving the
+      install as it was (100.12). Re-queued as CTB4, then WHC1 (Wide Horizons Content with Particle Engine).
+    - **RC10-CTB4-0985a-20261218:** LIVE_DONE (main-menu, campaign, combat-1), FATAL 0, Prepatcher CLEAN, with Nexerelin
+      declared. Not recorded; two lines wait for the owner. (1) MOD-ERROR: `Error while initializing plugin
+      [data.scripts.weapons.CTBHarpoonGunEffect]`, a class new in 0.5.8a that reads `Global.getCombatEngine()` at load, when
+      there is none. (2) probe FAIL `faction-fleet-gen|ctb_trader`: FleetFactoryV3 built an empty patrolMedium. The faction
+      file is byte-identical to 0.5.7c, twelve hulls carry `ctb_trader_bp`, and it has no doctrine block. Also five test hulls
+      never deployed (WARN).
+    - **RC10-WHC1-0985a-20261218:** Wide Horizons Content with Core and Particle Engine. LIVE_DONE, FATAL 0, MOD-ERROR 0,
+      Prepatcher CLEAN. The run had four full suites beside it, so its load times are slow. Both mods UNCLEAR, from group lines:
+      campaign-layout `type:wh_dark_star_01` (Ulmar) and `type:wh_dark_star_02` (Zykra) "in system(s) the mod did not create (no
+      procgen weight)". WH Core's `WHDarkStarSystemGenerator.generate` creates those systems with Content's star types, which
+      Content's `star_gen_data.csv` gives weight 0. Not recorded until the owner rules.
+    - **Owner 2026-12-18: "Yes to all"** (accept CTB's empty ctb_trader patrol as authored, run a duel for the harpoon gun,
+      accept WH Content's two dark-star lines). Written to each workspace's `probe_accepted.json`.
+      - The dark stars' guard, from javap: WH Core's `WHSectorProcGen` calls `generateDarkStarSystems` only when
+        `WHSectorHelper.isContentEnabled()`; RC10-WH2, Core without Content, has none.
+      - CTB's reason says plainly that Test1 holds no record of 0.5.7c's own live run, so "unchanged since 0.5.7c" rests on the
+        faction file alone.
+      - WH Content still cannot be recorded from WHC1: in a two-member group the campaign-layout lines are attributed to
+        neither mod, so no workspace's acceptance applies (100.16).
+      - CTB stays unrecorded until the harpoon duel (MOD-ERROR=1). #297 does not judge duel runs, so its input recorder is read
+        by hand.
+- 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
+  command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
+  commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
+  each command whose class is in neither vanilla, the mod nor a declared dependency. Where a known provider supplies the
+  class (Nexerelin for `Nex_*`), the finding is REVIEW and suggests declaring it; it is never applied unattended.
+  **Built 2026-12-18, PR #295 (awaiting merge).** `rule-command-not-provided` (`scan/scan_rule_commands.py`, RC8-71) takes rule
+  commands over from `data-class-reference-missing`. On CTB 0.5.8a's original it reports exactly `Nex_RebellionActions` and
+  `Nex_StabilizePackage` (provider nexerelin); vanilla RC10's 196 commands all resolve. `tests/test_rule_commands.py`; 17
+  mutants caught. Live evidence for RC8-71: CTB4 reached LIVE_DONE once Nexerelin was declared, so both commands resolve
+  from Nexerelin's jar. **Before merge:** run `done-audit` and `findings-diff` over Done/ on this branch (background). The
+  new id is in `done_audit.CRASH_CLASS`, so baselines accepted under `data-class-reference-missing` may stop covering these
+  findings. Without `--providers` the check gives UNKNOWN for most mods. Measure both counts.
+- 100.10 **A person at Test1 mid-run** (owner 2026-12-18: "yes"). The gate checks idle only before launch; CTB2 was ended by a
+  person and needed hand triage. The live run reads its own input recorder. Input the harness did not send (`actions.json`)
+  makes the verdict LIVE_INTERRUPTED, a re-runnable inconclusive result, never LIVE_STUCK or a mod failure.
+  **Built 2026-12-18, PR #297 (awaiting merge, with 100.12).** The harness's own unlogged Alt tap in `bring_to_front` explains
+  the input WH1 showed with the cursor still; actions now carry `tick` and `fronts`. Two or more foreign input events make
+  LIVE_INTERRUPTED: CTB2 has 18; WH1, WH2, SA1, CTB3 and seven more runs have 0. `record` refuses such a log. 24 mutants
+  caught. **Owner to rule:** the PR also makes `live-queue` replay an interrupted group as `<id>-R2` by itself, which the brief
+  did not ask for and which sits close to the rule against re-running blind; keep it or drop it. Follow-ups: one clean
+  `probe-group live` on Test1 (LIVE_DONE, `tick` and `fronts` in `actions.json`); duel runs judged too; LIVE_INTERRUPTED in
+  the machine-local live-triage and live-run skills.
+- 100.11 **Revive passes the target's exact build to the gameVersion fixer** (owner 2026-12-18: "yes"). RC9 and RC10 share
+  the 0.98.5a base, so revive left both Wide Horizons mods at RC9.
+  **Built 2026-12-18, PR #296 (awaiting merge; stacked on #292).** The check returns early on a shared base, so the fixer never
+  ran. Revive now runs the fixer as a build stamp after its rounds, as `retarget` does, only for an exact RC target, an older
+  RC of the same base, the fixer approved and `--apply` (`revive_version.py`, `tests/test_revive_build_stamp.py`; 11 mutants
+  caught). Not yet run on the Wide Horizons workspaces. **Owner to rule:** the archived WH Core 1.5.1e still declares RC9;
+  restamp it (`restore-from-done`, revive, `archive --refresh`) once #296 merges, or leave it.
+- 100.12 **A JVM crash report stays in the run's logs.** The live launch sets `-XX:ErrorFile` to the run's logs folder, so
+  `hs_err` never lands in the core behind the junction. The verdict names the problematic native frame (CTB3:
+  `StarsectorPrepatcherOpenAL.dll`).
+  **Built 2026-12-18, PR #297.** `-XX:ErrorFile=../logs/<TESTID>.hs_err_pid%p.log` through the game's JAVA_TOOL_OPTIONS; the
+  verdict names the problematic frame and the top Java frame. Only a real crash proves where the file lands.
+- 100.13 **archive's hint for a stale baseline names the workspace path.** It suggested `baseline-accept
+  Station.Augments-2.4.3+bf.1`, which answers "has no baseline to accept"; the path form works.
+  **Built 2026-12-18, PR #294 (awaiting merge).** The hint quotes the workspace path; `baseline-accept` given a folder with no
+  `working/` says to give the path. `ArchiveGateBaselineTests`; both changed lines mutated and caught.
+- 100.14 **`revive --target 0.98.x` writes the literal `0.98.x` into `gameVersion`** (found building 100.11, not fixed). The
+  normal finding path takes the target text as given; a wildcard target should leave the declared version alone.
+- 100.15 **CI red on every PR since 2026-12-17: CPython 3.15.2 and later keep a source zip entry's flag bits.** Translation's
+  jar rewrite passed the source `ZipInfo` to `writestr`, so `test_translation_conformance`'s `jars/test.jar` differs from the
+  shared fixture in the UTF-8 name flag. **Fixed by #287** (2026-12-17, CI green; merge it first, then rebase the rest).
+  #298, opened 2026-12-18 for the same failure, was a duplicate and is closed.
+- 100.16 **Group lines a member's acceptance cannot reach.** `probe_record` gives a campaign-layout line to a mod only when
+  the group has one member. In WHC1 (WH Content with WH Core), the dark-star, Hybrasil Echo and `mod-systems` lines went to
+  the group, so neither workspace's `probe_accepted.json` applied and WH Content cannot be recorded. Attribute a `type:`
+  line to the mod that defines that body type, and a `system:` line to the mod whose code creates the system. Otherwise let a
+  member's acceptance of the exact `check|subject` cover a group line. Then record WH Content from WHC1.
+- 100.17 **A helper cache entry that is not a folder ends the scan.** `bytecode._helper`'s
+  `mkdir(parents=True, exist_ok=True)` raised FileExistsError on Test1's locked, pending-delete
+  `%TEMP%\bridgeforge-helpers-exxec\bytecode\<digest>` (8 suite errors, 2026-12-18). An unsafe cache folder already
+  degrades to "helper unavailable" (`helper_cache.helper_directory`); this OSError should too. Separately, the suite under
+  `test_guard` still used the system temp folder with TMP and TEMP exported from Git Bash; find out why.
+- 100.18 **RC8_BEHAVIOUR row ids collide across open PRs.** #275, #279 and #295 each append rows to the end of the same
+  table (RC8-63 to RC8-71), so the second to merge conflicts there. Reserve ids when an item starts, or keep rows as
+  fragments the way the changelog does.
+- 100.19 **done-audit skips flat archives.** `done_audit.archived_root` accepts only a `Done/<Mod>/` holding one mod folder (beside
+  `original/` and `workspace/`). 188 of 354 archives keep the mod's files at the top (CTB 0.5.7c, Wide Horizons 1.5.1e), so
+  done-audit reported them NO_MOD_ROOT and checked nothing in them (2026-12-18: NO_MOD_ROOT 193, CLEAN 11, STALE 149). Found
+  running #295's precondition, which therefore covered only the 161 nested archives (2656 findings before and after, none
+  moved). Fix the root rule, then redo #295's comparison over all of Done/.
+
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
 significant and we may have to check other rules and reassess them. Ontop of reversing this rule for already revived mods."
@@ -78,25 +388,54 @@ its change.
   - *The data-format fixers, now tested* (DATAFMT-BOOT-0985a-20261127; RC8-60 to RC8-62). Owner 2026-11-27: "I will
     follow your recommendations on what to do as I can't imagine these would effect any mods significantly."
     - `csv-fullwidth-number`: needed, because full-width digits read as 0 (RC8-61). The standing fix stays.
-    - `data-file-not-utf8`: needed for JSON files, where the byte becomes U+FFFD (RC8-60). In a CSV only one byte was tested,
-      and it read as an ASCII apostrophe. The fix makes the file valid UTF-8, which the game reads correctly, and a CSV that
-      mixes UTF-8 text with such a byte is untested. So the standing fix stays as it is, for both kinds of file.
+    - `data-file-not-utf8`: needed for JSON files, where the byte becomes U+FFFD (RC8-60), and, since 2026-12-07, proven
+      needed for CSV files too (RC8-63). The game decodes every file as UTF-8. In descriptions and rules every CP-1252 byte
+      except 0x91/0x92 then shows as an apostrophe (`caf` plus CP-1252 0xE9 read `caf'`, an em dash read `'`). In a CSV a mod reads
+      through the API it stays U+FFFD. A mixed file keeps its valid UTF-8 text, and so does the fixer. The standing fix stays.
     - `csv-row-extra-columns` and `csv-missing-design-type-column`: change nothing the game reads (RC8-62). Their standing
       approvals are withdrawn on Test1, and the findings are accepted as authored (the revive skill). Already-archived
       changes stay: they alter nothing the game reads.
     - The space-before-quote case misleads only BridgeForge's own CSV reader (Python's csv), not the game. Queued: read
       such rows the way the game does, and stop flagging them.
+  - `mod-info-game-version-inexact`, settled 2026-12-07 (RC8-64): the launcher drops a mod whose major version differs
+    (`0.97a-RC11` on RC9: not tickable, removed from the saved enabled list at start), so the fix is needed there. For
+    `0.98a` or `0.98a-RC*` on 0.98.5a the launcher only warns and keeps the mod enabled: there the fix is a label. A direct
+    start loads every one. The check's explanation ("the launcher unchecks a mod whose base version differs") is wrong for
+    the second case. **Done 2026-12-07** (owner: follow the advisor; option A, kept small): one id, tier still `auto`, so `revive`
+    and the retarget still write the target version, a same-major one now as a version stamp (like `+bf.N`), not a fix 99
+    proves needed. The check moved to `scan/scan_game_version.py` (scan_libraries was at the 800-line ceiling; re-exported
+    there), where `_game_major` splits as the launcher does; a different major is
+    `high` and names the launcher's refusal, a same-major one is `low` and called a label (both REVIEW, evidence
+    `major:differs`/`major:same`). Tests: `test_rc8_carrier_procgen_checks` `ModInfoAndShadowingTests` (major high, same-major
+    low for `0.98a`/`0.98a-RC8`, `0.98.5a-RC3` on RC9 not flagged, the major split).
   - *Still assumed:*
-    - `mod-info-game-version-inexact`: it labels the build validated. Mods declaring older builds (the probe, LazyLib)
-      load on RC9 by direct start; the launcher's display is untested. The standing fix stays as the retarget label.
     - `shippable-work-file`: hygiene, and the game never loads those files. It stays.
-  - *Evidence does not settle it:*
-    - `undeclared-library-dependency`;
-    - `target-interface-method-missing`;
-    - `jar-interface-method-missing`;
-    - `jar-call-signature-changed`;
-    - `nexerelin-corvus-mode-import`;
-    - the hard-coded campaign lookup guards.
+  - *The code fixers, settled 2026-12-08* (RC8-65 to RC8-70: javap by three parallel read-only agents, then one scratch-mod
+    boot, BF993/BF993B-0985a-20261208, below):
+    - `jar-call-signature-changed`: **needed** (RC8-65; all three rules open on RC9 throw `NoSuchMethodError`). It stays.
+      RC9 itself changed no descriptor (RC7 -> RC9 api-diff); the rules matter for RC8-era mods revived now.
+    - `target-interface-method-missing` (loose scripts): **needed** where the game compiles the script, because Janino
+      refuses the class outright (RC8-67). Not needed for a script a jar class shadows, which is never compiled.
+    - `jar-interface-method-missing`: needed **only for a method something calls** (RC8-66: the class loads; the call
+      throws). Every contract method but `AutofireAIPlugin.getTargetMissile` is called by RC9. It stays at tier `code`.
+    - `nexerelin-corvus-mode-import`: needed **only for a script the game compiles** (RC8-67: Hiver's `modPlugin` yes,
+      UAF 0.8.4c1's unreferenced `UAFGen.java` no); the rewrite is equivalent from `onNewGame` on (RC8-69).
+    - `undeclared-library-dependency`: **not needed by the game** (RC8-68: plugins run in name order whatever is declared,
+      and all jars share one class loader). The declaration only makes the launcher tick the library and refuse a mod
+      whose library is missing; `probe-group install` relies on it. Its text ("does not enable it first") is wrong.
+    - The campaign lookup guards (`hard-coded-campaign-system-reference`/`-entity-reference`): the game returns null for a
+      missing id (RC8-70), so the guard is inert when the id exists and turns a Fatal into a skipped method when it does
+      not, which depends on the setup (a random sector, a total conversion), not on the build.
+    - **For the owner** (recommendations first; no code changes until the rulings):
+      1. `undeclared-library-dependency`: keep it standing for the launcher's tick-and-refuse and the harness (recommended:
+         cheap and it never changes what the game loads), or make it a decision? Either way its text is corrected.
+      2. Lookup guards: keep them unasked only for ids no file of the mod defines (`external-or-core-unresolved`), and
+         accept the ones the mod defines or creates in the same file as authored (recommended), or keep them as now?
+      3. Narrow two checks to what the game compiles (recommended): `nexerelin-corvus-mode-import` and
+         `target-interface-method-missing` only for scripts the game compiles (registered, under `plugins/`/`world/`, the
+         `modPlugin`, or named by one of those), and never for a jar-shadowed script.
+      4. Whether an `AbstractMethodError` in combat is Fatal or caught: a duel-runner combat run (98.23 j) would show it.
+         Not needed to keep `jar-interface-method-missing` as it is; wanted only if the owner wants it auto-applied.
   - 451 more archived variants changed by other rules (OP trims, merges with the reference build), mostly in four total
     conversions: to reassess after 99.2.
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
@@ -105,10 +444,22 @@ its change.
     Not tested: the refit screen's handling when a player edits such a ship;
   - **Done 2026-11-27:** start-up tests of the data-format cases, run as one scratch mod read back through the API
     (RC8-60 to RC8-62).
-  - Still to run:
-    - a CSV that mixes UTF-8 text with a CP-1252 byte;
-    - the launcher's display of a mismatched gameVersion;
-  - then the unsettled code fixers.
+  - **Done 2026-12-07 (Test1, live testing opened by the owner that morning):** a CSV mixing UTF-8 with CP-1252 bytes,
+    read through every loader (RC8-63), and the launcher's handling of four mismatched gameVersions (RC8-64). Runs
+    DATAFMT2-0985a-20261207 (launcher start; it stopped at the launcher after the launcher had saved the mod list, because
+    the harness's Play click does not work with the Fast Rendering launcher: to look at) and DATAFMT2B-0985a-20261207 (direct,
+    SMOKE_PASS). Both ran after the idle gate; the rig was restored afterwards. Harness in Test1 `bridgeforge-state/exp-99-4-20261207/`.
+  - **Done 2026-12-08 (Test1):** the code fixers. Three read-only agents worked through javap of RC7, RC8 and RC9, plus
+    RC9's own Janino offline, for the six findings in parallel; then one boot of four scratch mods (`zz-bf-993*`, built by
+    `bridgeforge-state/exp-99-3-20261208/build.sh`: one class linked against RC8's API, two compiled against stub copies
+    of the old interfaces, a loose script, and three mods for plugin order). BF993-0985a-20261208 settled order,
+    interfaces and Janino (RC8-66 to RC8-68). Its three reflective calls were refused by the game's sandbox
+    (`SecurityException: File access and reflection are not allowed to scripts`, diagnosed from the log), so
+    BF993B-0985a-20261208 called them directly: `NoSuchMethodError` for all three (RC8-65). Both SMOKE_PASS after the idle
+    gate; the rig was restored, keeping another experiment's disabled `zz-bf-sa-shunt-check`. Run with the new
+    `bridgeforge-rule-experiment` skill, whose `restore` was fixed on the way to remove only the folders it installed.
+  - Still to run, if the owner wants them: the launcher's display (a picker screenshot) and a combat run for an
+    `AbstractMethodError` in `onHit` (99.3 question 4).
 
 **98. The 0.98.5a-RC9 hotfix (owner 2026-11-25).** The owner installed RC9 over RC7 on White_Legion and asked for it on
 Test1, then for a check of what the roadmap and the workflow need. Owner rulings the same day: "Yes, bump to RC9", "Port all
@@ -962,7 +1313,8 @@ order then continue live testing followed by more roadmap work based on your rec
       and White_Legion's rig is `_rig-0985a`; `--providers` reaches only missing-content packets, not the scan.
     - (j) `probe-group duel` waits only for "Reading save data from". The main menu writes that line only when `continue`
       names a save the rig has, so twice the slot-fit runs were reported as never reaching a menu that was up. Live runs
-      accept the menu music line too (`MENU_READY`); the duel runner should as well.
+      accept the menu music line too (`MENU_READY`); the duel runner should as well. **Done 2026-12-17:** `run_duel` waits
+      for `MENU_READY`. Test: `test_duel_run` `test_the_menu_music_line_alone_counts_as_the_menu_up` (fails on the old wait).
     - (k) 93.24 left one screen copy: `game_click.capture_client` copies the game's rectangle from the screen
       (`CopyFromScreen`). It serves the menu reader, live runs' stall screenshots and the duel runner. With the game in
       front that is only the game, but with a window over it the picture shows the owner's window. Draw it with

@@ -78,6 +78,32 @@ class InstallTests(unittest.TestCase):
         self.assertIn("main-menu: the main menu read as 11 buttons", result["problem"])
         self.assertEqual(result["desktop"]["segments"], "game 1s")
 
+    def test_the_menu_music_line_alone_counts_as_the_menu_up(self) -> None:
+        # 98.23 (j): with `continue` naming no save the rig has, the menu never logs "Reading save data from"; twice the
+        # slot-fit runs were reported as never reaching a menu that was up. The music line must be enough.
+        import contextlib
+        from unittest import mock
+
+        from bridgeforge.live import live_run
+
+        with resolved_temp_dir() as base:
+            log = base / "duel.stdout.log"
+            log.write_text("1 [main] INFO  Playing music with id [miscallenous_main_menu.ogg]\n", encoding="utf-8")
+            hands = live_run.Hands(click=lambda fx, fy: None, key=lambda v: None, scroll=lambda *a: None,
+                                   sleep=lambda s: None, front=lambda: None, geometry=lambda: (0, 0, 0, 1920, 1440))
+
+            @contextlib.contextmanager
+            def game(*_args, **_kwargs):
+                yield log, hands, 14
+
+            with mock.patch.object(duel_run, "install_duel_mod"), mock.patch.object(live_run, "running_game", game), \
+                    mock.patch.object(live_run, "wait_for", wraps=live_run.wait_for) as waited, \
+                    mock.patch.object(duel_run, "_play_duels", return_value="stub: played nothing") as played:
+                result = duel_run.run_duel(base, "DUEL-T")
+        self.assertEqual(result["problem"], "stub: played nothing")
+        played.assert_called_once()
+        self.assertIs(waited.call_args.args[1], live_run.MENU_READY)
+
     def test_a_game_not_in_front_plays_no_duel(self) -> None:
         # 98.12: a game that does not come to the front, also on a second try, gets no click, and the run says why.
         import contextlib
