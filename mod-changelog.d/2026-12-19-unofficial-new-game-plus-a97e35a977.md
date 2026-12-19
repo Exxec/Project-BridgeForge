@@ -1,0 +1,1 @@
+- **Unofficial New Game Plus** 2.7.0+bf.2: Translated the last 4 Chinese cells (3 background developer notes, 1 sprite author credit) to English; owner 2026-12-19 'Yes to all' (decision 6); translate-batch records in scratch/translate-work

@@ -1,0 +1,1 @@
+- **Arc Light Bureau** 1.12.3+bf.2: Translated the remaining Chinese player text to English: 1451 strings (CSV, JSON, rules, strings.json, 55 jar string constants in TraverserDesignBureau3.jar mirrored into jars/src); 347 reuse the author's own English for identical text; owner 2026-12-19 'Yes to all' (decision 6); translate-batch records in scratch/translate-work

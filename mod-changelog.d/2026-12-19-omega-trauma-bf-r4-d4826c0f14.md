@@ -1,0 +1,1 @@
+- **Omega-Trauma [BF r4]** 0.1.1+bf.4: Translated the remaining Chinese player text to English: 148 strings (130 string constants in jars/Omega_Psychasthenia.jar, hermes skin names and other data); owner 2026-12-19 'Yes to all' (decision 6); translate-batch records in scratch/translate-work

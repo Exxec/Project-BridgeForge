@@ -1,0 +1,1 @@
+- **Arc Light Bureau Plus [Arc Light Bureau Plus]** 1.1.1+bf.2: Translated the remaining Chinese player text to English: 142 strings (ship, weapon, hull mod data, descriptions, MagicBounty data, 5 jar string constants); owner 2026-12-19 'Yes to all' (decision 6); translate-batch records in scratch/translate-work

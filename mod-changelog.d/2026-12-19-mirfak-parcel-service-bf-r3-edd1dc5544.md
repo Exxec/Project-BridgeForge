@@ -1,0 +1,1 @@
+- **  [Mirfak Parcel Service] [BF r3]** 0.7.2+bf.3: Translated the last 2 Chinese lines of the test mission text to English; owner 2026-12-19 'Yes to all' (decision 6); translate-batch records in scratch/translate-work
