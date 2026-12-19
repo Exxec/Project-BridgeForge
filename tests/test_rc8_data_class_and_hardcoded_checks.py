@@ -107,10 +107,8 @@ class DataClassReferenceMissingTests(unittest.TestCase):
                 "fixtureMissing,OpenInteractionDialog,,TotallyMissingCmd,,,\n",
             )
             result = scan_mod(root, vanilla_core=vanilla)
-            flagged = [hit for hit in _findings(result, "data-class-reference-missing") if hit.file.endswith("rules.csv")]
-            classes = [item for hit in flagged for item in hit.evidence if item.startswith("class:")]
-            self.assertFalse(any(item.endswith(".AddBarEvent") for item in classes))
-            self.assertTrue(any(item.endswith(".TotallyMissingCmd") for item in classes))
+            commands = [item for hit in _findings(result, "rule-command-not-provided") for item in hit.evidence if item.startswith("command:")]
+            self.assertEqual(commands, ["command:TotallyMissingCmd"])
 
     def test_rule_command_in_conditions_is_checked(self) -> None:
         # Hiver Swarm 1.07: "!Nex_Commission hasFactionCommission" in conditions stopped RC8 at startup without
@@ -123,8 +121,10 @@ class DataClassReferenceMissingTests(unittest.TestCase):
                 'fixtureCond,PopulateOptions,"$isPerson\n!$player.flag\n!Nex_Commission hasFactionCommission",,,,\n',
             )
             result = scan_mod(root, vanilla_core=Path(vanilla_dir))
-            classes = [item for hit in _findings(result, "data-class-reference-missing") for item in hit.evidence if item.startswith("class:")]
-            self.assertEqual(classes, ["class:com.fs.starfarer.api.impl.campaign.rulecmd.Nex_Commission"])
+            commands = [item for hit in _findings(result, "rule-command-not-provided") for item in hit.evidence if item.startswith("command:")]
+            self.assertEqual(commands, ["command:Nex_Commission"])
+            # Judged by rule-command-not-provided alone (item 100.9): no second finding for the same command.
+            self.assertEqual([hit for hit in _findings(result, "data-class-reference-missing") if hit.file.endswith("rules.csv")], [])
 
     def test_vanilla_namespace_reference_resolves_with_vanilla_core(self) -> None:
         import zipfile
