@@ -4760,7 +4760,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - `--copy-jdk` produced a copy that matched its source;
   - after each scratch rig was removed, the core's 5598 files were unchanged.
   Tests: `tests/test_rig_create.py` (22 mutants, all caught once the hash-check test was added).
-  Status: OPEN (PR pending)
+  Status: PR #314
 - 93.4 **Every rig states its build and refuses the wrong one.** Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and
   `C:\Games\Starsector-0.98.5a-RC3` turned out to be RC3 (92.40). `rig-doctor`, `probe-group install|smoke|live` print the build
   the rig's core reports and refuse when it is not the target build (override with a flag and a reason).
@@ -4774,7 +4774,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   and notes a `gameVersion` that predates the core's build or has another major (`rig_create.resolve_libraries`,
   `tests/test_rig_create.py`). Not yet: `probe-group install` and `rig-up` resolving from a libraries folder, and 93.1's
   undeclared dependencies.
-  Status: OPEN (resolver built in `rig-create-test`, PR #TBD; `probe-group install` still to do; Particle Engine found missing by hand again, 100.8)
+  Status: OPEN (resolver built in `rig-create-test`, PR #314; `probe-group install` still to do; Particle Engine found missing by hand again, 100.8)
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
