@@ -26,7 +26,7 @@
         "python -m bridgeforge probe-group record <TESTID> --observe-exit ..."
       ],
       "source_doc": {
-        "path": "docs/ROADMAP_STATUS.md",
+        "path": "docs/archive/ROADMAP_STATUS-2026-11-26.md",
         "anchor": "R1 run-input provenance",
         "status_line": "| R1 run-input provenance |"
       },
@@ -81,7 +81,7 @@
         "python -m bridgeforge revise finalize ..."
       ],
       "source_doc": {
-        "path": "docs/ROADMAP_STATUS.md",
+        "path": "docs/archive/ROADMAP_STATUS-2026-11-26.md",
         "anchor": "R5 revision lifecycle",
         "status_line": "| R5 revision lifecycle |"
       },
@@ -109,7 +109,7 @@
         "python -m bridgeforge save-upgrade evaluate SPEC EVIDENCE --run-id ID --run-hash HASH"
       ],
       "source_doc": {
-        "path": "docs/ROADMAP_STATUS.md",
+        "path": "docs/archive/ROADMAP_STATUS-2026-11-26.md",
         "anchor": "R6 save-upgrade scenarios",
         "status_line": "| R6 save-upgrade scenarios |"
       },
@@ -135,7 +135,7 @@
         "python -m bridgeforge snapshot-restore-check <snapshot> --to <new empty folder outside the repo> --source-root <repo>"
       ],
       "source_doc": {
-        "path": "docs/ROADMAP_STATUS.md",
+        "path": "docs/archive/ROADMAP_STATUS-2026-11-26.md",
         "anchor": "R8 restore exercise"
       },
       "updated": "2026-10-21"
@@ -421,7 +421,7 @@
       },
       "commands": [],
       "source_doc": {
-        "path": "docs/ROADMAP_STATUS.md",
+        "path": "docs/archive/ROADMAP_STATUS-2026-11-26.md",
         "anchor": "R3 auto-accept policy"
       },
       "updated": "2026-10-21"

@@ -104,34 +104,7 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
                 if isinstance(script, str) and script.strip() and not script.strip().startswith("#"):
                     references.append((_relative(root, skill), "skill-effect-script", script.strip()))
 
-    rules_path = root / "data" / "campaign" / "rules.csv"
-    rules_header = _csv_header(rules_path) or []
-    if "script" in rules_header and vanilla_core is not None:
-        rules_rows = _read_csv_rows(rules_path) or []
-        relative = _relative(root, rules_path)
-        for row in rules_rows:
-            values = list(row.values())
-            if values and str(values[0] or "").strip().startswith("#"):
-                continue
-            script_text = row.get("script") or ""
-            for line in script_text.splitlines():
-                line = line.strip()
-                if not line or line.startswith("#") or line.startswith("$"):
-                    continue
-                match = _RULE_COMMAND_PATTERN.match(line)
-                if not match:
-                    continue
-                command = match.group(1)
-                references.append((relative, "script(rule-command)", f"com.fs.starfarer.api.impl.campaign.rulecmd.{command}"))
-            # Conditions run commands too ("!Nex_Commission hasFactionCommission"), resolved at load like scripts:
-            # Hiver Swarm's Nexerelin-only condition stopped RC8 at startup without Nexerelin (GRP8B-20261005).
-            for line in (row.get("conditions") or "").splitlines():
-                line = line.strip().lstrip("!").strip()
-                if not line or line.startswith("#") or line.startswith("$"):
-                    continue
-                match = _RULE_COMMAND_PATTERN.match(line)
-                if match:
-                    references.append((relative, "script(rule-command)", f"com.fs.starfarer.api.impl.campaign.rulecmd.{match.group(1)}"))
+    # rules.csv commands are judged by scan_rule_commands (rule-command-not-provided, item 100.9).
 
     settings_path = root / "data" / "config" / "settings.json"
     settings = _load_lenient_json_file(settings_path)
@@ -157,31 +130,15 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
     local_source_fqns = set(_source_class_index(root))
     vanilla_jar_classes = _vanilla_api_jar_class_info(vanilla_core) if vanilla_core is not None else {}
     vanilla_loose_fqns = _vanilla_loose_script_fqns(vanilla_core) if vanilla_core is not None else set()
-    local_simple_names = {name.rsplit(".", 1)[-1] for name in result.compiled_class_names} | {
-        name.rsplit(".", 1)[-1] for name in local_source_fqns
-    }
-    # Vanilla rule commands also live in rulecmd sub-packages (e.g. rulecmd.salvage.AddBarEvent), so a bare
-    # rules.csv command resolves by simple name against any vanilla class under a ".rulecmd." package.
-    vanilla_rulecmd_simple_names = {
-        name.rsplit(".", 1)[-1] for name in (set(vanilla_jar_classes) | vanilla_loose_fqns) if ".rulecmd." in name
-    }
 
     # A declared dependency's own jar (SEEKER 0.6.6's weapons name MagicLib's data.scripts.weapons.MagicVectorThruster,
     # which MagicLib 1.5.6 still ships for compatibility; 2026-09-28). Needs explicit provider_roots.
     dependency_classes = _dependency_jar_class_names(root, provider_roots)
-    has_rule_commands = any(field == "script(rule-command)" for _file, field, _name in references)
-    rule_packages = _rule_command_packages(root, vanilla_core, provider_roots) if dependency_classes and has_rule_commands else set()
 
-    def resolve(fqn: str, is_rule_command: bool) -> str:
+    def resolve(fqn: str) -> str:
         if fqn in result.compiled_class_names or fqn in local_source_fqns or fqn in dependency_classes:
             return "resolved"
-        if is_rule_command and any(f"{package}.{fqn.rsplit('.', 1)[-1]}" in dependency_classes for package in rule_packages):
-            return "resolved"
         if vanilla_core is not None and (fqn in vanilla_jar_classes or fqn in vanilla_loose_fqns):
-            return "resolved"
-        if is_rule_command and fqn.rsplit(".", 1)[-1] in local_simple_names:
-            return "resolved"
-        if is_rule_command and fqn.rsplit(".", 1)[-1] in vanilla_rulecmd_simple_names:
             return "resolved"
         if _is_external_dependency_class(fqn):
             return "external"
@@ -197,7 +154,7 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
         if key in seen:
             continue
         seen.add(key)
-        status = resolve(class_name, field == "script(rule-command)")
+        status = resolve(class_name)
         if status == "resolved":
             continue
         if status == "external":

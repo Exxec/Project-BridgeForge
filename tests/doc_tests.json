@@ -7,6 +7,7 @@
     "test_finding_stats": ["docs/BUG_CLASSES.md"],
     "test_gene_trace": ["docs/FEATURE_GENOME_ROADMAP.md"],
     "test_roadmap_lint": ["ROADMAP-3.md", "docs/archive/ROADMAP-2.md", "docs/archive/ROADMAP.md"],
+    "test_roadmap_status": ["ROADMAP-3.md"],
     "test_scan_port": ["docs/TEMPLAR_CRUSADE_PLAN.md"],
     "test_source_paths": ["docs/BUG_CLASSES.md"]
   },
@@ -16,6 +17,7 @@
     "test_finding_stats",
     "test_gene_trace",
     "test_roadmap_lint",
+    "test_roadmap_status",
     "test_scan_port",
     "test_source_paths"
   ]
