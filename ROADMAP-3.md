@@ -1,3 +1,23 @@
+**104. The basics: checks that say how much they looked at (owner 2026-12-18: "yes add 104").** Found 2026-12-18, each
+quietly wrong for a while: done-audit skipped 188 of 354 archives as NO_MOD_ROOT (100.19); roadmap-lint's item pattern matched
+none of ROADMAP-3's entries; `docs/ROADMAP_STATUS.md` was three weeks stale; a duplicate PR (#298 of #287) and three PRs
+claiming the same RC8 row ids (100.18); a locked cache folder ended the bytecode scan (100.17); a bullet in new roadmap text
+parsed as a second 95.2; WH Content could not be recorded from a group run (100.16). The pattern: a check that reports "nothing
+found" without saying how much it read. Scheduled after 102, before 95.11 (owner: "Continue order of implementation").
+- 104.1 **Coverage in every corpus command.** Each whole-corpus command (done-audit, target-impact, finding-stats, corpus-index,
+  retarget, dependency-graph, gene bank walks) ends with how many items it read, skipped and why, and fails when skips pass a
+  set share (done-audit would have failed at 193 of 354).
+  Status: OPEN
+- 104.2 **Lints tested against the real files.** A self-test runs each lint and parser over the repository's current files
+  (ROADMAP-3, RC8_BEHAVIOUR, the baselines) and fails when a pattern matches nothing it should, as roadmap-lint's did.
+  Status: OPEN
+- 104.3 **The board's PR check without noise.** `roadmap-board --gh` reports stacked PRs and PRs on different lettered parts
+  (98.23 (d) and (m)) as duplicates, and asks for top-level PRs (#288, #293) in a Status line no top-level item with
+  sub-items can carry. Read stacks from `merge-plan` (102), keep lettered parts apart, and let a top-level item name its PRs.
+  Status: OPEN
+- 104.4 **Finish 100.16, 100.17 and 100.19.** Group-line attribution, the helper cache's fallback, done-audit's flat archives.
+  Status: OPEN (100.19 being built, 2026-12-18)
+
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18).** The owner held
 these "until after the G series" (2026-11-22) because they pay off at the next game build. Two builds have landed since (RC9
 2026-11-25, RC10 2026-12-17), and each cost hand work these items remove:
