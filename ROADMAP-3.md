@@ -385,6 +385,36 @@ the library mods (a desktop app, run by the owner).
   next steps see only linkage problems, so a jar whose only hit is the meaning call does not list this fixer; the source
   twin (`signature_rewrites`) has no author-version gate.
   Status: PR #317
+- 100.23 **Relink a return-type-only call in the bytecode, without source** (owner 2026-12-19: "Yes"). `relink` recompiles
+  from shipped or decompiled source. FSF ExtendPack's `aEP_BurstDissipate` and `aEP_SoftfluxDissipate` are Kotlin with a
+  member named `const`, which Java cannot express, so the decompiled source fails (`<identifier> expected`). Both call
+  `TooltipMakerAPI.addImageWithText(F)V`, which RC10 declares as `(F)Lcom/fs/starfarer/api/ui/UIPanelAPI;`.
+  Built 2026-12-19: `bytecode/bytecode_relink.py`, a fallback of `relink` for the classes whose source is missing or whose
+  jar the source route left NOT_PATCHED. The source row stays in the result, marked `superseded_by: bytecode`.
+  - **Gate (`relink_plan`).** It is read from the target core, not the finding's truncated candidates:
+    - a method call whose old return is void;
+    - exactly one core method of that name with the same parameters, returning a value and resolving from the owner;
+    - every invoke of the method has its kind (static or not, interface or class owner; `ClassInfo.static_methods`).
+    Anything else refuses the class, including a non-void return changed to a subtype, which would need the class
+    hierarchy to prove.
+  - **Helper.** `relink-return-type` calls the new descriptor and pops the value (POP, or POP2 for long and double).
+    Frames are unaffected, and the helper's javadoc gives the argument. A class that still names the old method afterwards
+    (a method handle) is refused.
+  - **Approval and install.** REVIEW, under the same `jar-linkage-unresolved` approval revive's relink uses. The jar is
+    written by `jar_patch.install_jar_classes`, the install path `patch-jar-class` already used, extracted for both.
+  Tests: `tests/test_bytecode_relink.py`:
+  - the classes are relinked with no source, and with source that does not compile;
+  - the calls sit in a loop, a branch and a try, run under `-Xverify:all`, and are followed by `pop`/`pop2` in javap;
+  - every other jar entry is byte-identical, and a rescan is clean;
+  - each refusal: a parameter change, a non-void return, two candidates, a constructor, a field, a static method that
+    became an instance one, and a surviving method handle;
+  - a jar fixed partly from source and partly in bytecode ends RELINKED, as its dry run said (independent review).
+  - a bytecode helper that cannot build or run raises BytecodeUnavailable, which revive reports as a fixer that could not
+    run (104.6) and `relink` exits 1; it is never a class with nothing to do.
+  Thirteen mutants, all caught. Applied 2026-12-19 to FSF ExtendPack's two classes: only those two jar entries changed,
+  javap shows the new descriptor followed by `pop`, and the JVM links both with `-Xverify:all`. Open: a non-void return
+  changed to a subtype is refused, and method access is not checked (the core index records none).
+  Status: PR #321
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is

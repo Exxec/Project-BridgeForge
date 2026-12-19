@@ -171,16 +171,20 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
     jdk = find_jdk(None)
     java = jdk.javac.with_name("java.exe" if jdk.javac.suffix else "java") if jdk else None
     by_jar: dict[str, list[tuple[Path, bool]]] = {}
+    # (jar, outer class) -> {class entry: its references}, for the bytecode route (100.23)
+    entries: dict[tuple[str, str], dict[str, list[dict]]] = {}
     for entry in problems:
         jar_name, _, member = entry.partition("!")
         jar_rel = next(j for j in jars if j.name == jar_name).relative_to(working).as_posix()
         outer = member.removesuffix(".class").split("$", 1)[0]
+        entries.setdefault((jar_rel, outer), {})[member] = problems[entry]
         target = ws / "scratch" / stamp / (outer + ".java")
         decompiled = False
         if not target.exists():
             source, decompiled = _source_for(ws, working, jar_rel, outer, java)
             if source is None:
-                result["missing_source"].append(outer)
+                if outer not in result["missing_source"]:
+                    result["missing_source"].append(outer)
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
@@ -232,10 +236,43 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
         else:
             row["state"] = "WOULD_RELINK"
         result["jars"].append(row)
-    states = {r["state"] for r in result["jars"]}
+    _bytecode_fallback(result, ws, entries, vanilla_core, providers, apply=apply)
+    states = {r["state"] for r in result["jars"] if not r.get("superseded_by")}
     result["state"] = ("RELINKED" if states <= {"RELINKED"} and not result["missing_source"] else
                        "WOULD_RELINK" if states <= {"WOULD_RELINK"} and not result["missing_source"] else "PARTIAL")
     return result
+
+
+def _bytecode_fallback(result: dict, ws: Path, entries: dict[tuple[str, str], dict[str, list[dict]]], vanilla_core: Path,
+                       providers: list[Path], *, apply: bool) -> None:
+    """The classes the source route could not fix (no source, or their jar NOT_PATCHED) go to the bytecode relink
+    (`bytecode_relink`, 100.23), which takes only a void return that became a value. A source row it replaces is kept,
+    marked `superseded_by`, as the evidence of why."""
+    from bridgeforge.bytecode.bytecode_relink import relink_jar_classes
+
+    failed = {r["jar"]: r for r in result["jars"] if r["state"] == "NOT_PATCHED"}
+    todo: dict[str, dict[str, list[dict]]] = {}
+    for (jar_rel, outer), classes in entries.items():
+        # a NOT_PATCHED source row patched none of its jar's classes: all of them go
+        if outer in result["missing_source"] or jar_rel in failed:
+            todo.setdefault(jar_rel, {}).update(classes)
+    for jar_rel, classes in sorted(todo.items()):
+        row = relink_jar_classes(ws, jar_rel, classes, vanilla_core, apply=apply, providers=providers)
+        if row["state"] == "NOT_PATCHED":
+            row["why"] = row["refused"][:2]
+        refused = {r["class"] for r in row["refused"]}
+        fixed = {e.removesuffix(".class").split("$", 1)[0] for e in classes if e not in refused} if row["state"] != "NOT_PATCHED" else set()
+        result["missing_source"] = [o for o in result["missing_source"] if o not in fixed]
+        if jar_rel in failed and row["state"] in ("WOULD_RELINK", "RELINKED"):
+            failed[jar_rel]["superseded_by"] = "bytecode"
+        result["jars"].append(row)
+    if apply and todo:  # a source row judged before the bytecode route ran saw its jar's other classes still unresolved
+        from bridgeforge.linkage import unresolved_references
+        for row in result["jars"]:
+            if row.get("route") is None and row["state"] == "PARTIAL" and row["jar"] in todo:
+                jar = ws / "working" / row["jar"]
+                if not unresolved_references([jar], vanilla_core, providers):
+                    row["state"] = "RELINKED"
 
 
 def relink_queue(queue: Path, vanilla_core: Path, *, apply: bool = False, quiet: bool = False, restart: bool = False) -> dict:

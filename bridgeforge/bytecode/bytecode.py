@@ -123,6 +123,26 @@ def rename_method_call(input_path: Path, output_path: Path, owner: str, name: st
     return int(done.stdout.strip())
 
 
+def relink_return_type(input_path: Path, output_path: Path, owner: str, name: str, descriptor: str, new_descriptor: str,
+                       expected: int) -> int:
+    """Call `new_descriptor` (same owner, name and parameters; the void return now a value) at each matching invoke and pop
+    the value, into a copy of a .class file with a fresh constant pool (100.23; the frame argument is in the Java helper's
+    javadoc). Returns the number of calls relinked (must be `expected`)."""
+    source, output = input_path.expanduser().resolve(), output_path.expanduser().resolve()
+    if source.suffix.lower() != ".class" or not source.is_file() or source == output:
+        raise ValueError("relink_return_type needs an existing .class input and a different output path.")
+    close = descriptor.find(")")
+    if close < 1 or not descriptor.endswith(")V") or new_descriptor[:close + 1] != descriptor[:close + 1] or new_descriptor.endswith(")V"):
+        raise ValueError("relink_return_type keeps the parameters and changes a void return to a value.")
+    helper, asm = _rewrite_helper(), _asm()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    done = _run([_java_tools()[1], "-cp", str(helper) + __import__("os").pathsep + str(asm), "bridgeforge.bytecode.BridgeforgeBytecodeRewrite",
+                 str(source), str(output), "relink-return-type", owner, name, descriptor, "0", owner, name, new_descriptor,
+                 str(expected)], capture_output=True, text=True, check=False)
+    if done.returncode: raise BytecodeUnavailable((done.stderr or done.stdout).strip())
+    return int(done.stdout.strip())
+
+
 def rewrite_class(input_path: Path, output_path: Path, rule: object) -> int:
     """Apply one exact same-descriptor rule to a .class copy; never changes input."""
     source, output = input_path.expanduser().resolve(), output_path.expanduser().resolve()

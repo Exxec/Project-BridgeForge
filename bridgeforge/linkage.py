@@ -46,6 +46,7 @@ class ClassInfo:
     refs: set[tuple[str, str, str, str]] = field(default_factory=set)  # (kind, owner, name, descriptor)
     access: int = 0
     abstract_methods: set[tuple[str, str]] = field(default_factory=set)
+    static_methods: set[tuple[str, str]] = field(default_factory=set)  # the bytecode relink's opcode gate (100.23)
 
 
 def parse_class(data: bytes) -> ClassInfo | None:
@@ -109,6 +110,8 @@ def parse_class(data: bytes) -> ClassInfo | None:
                 members.add((utf8.get(name_index, ""), utf8.get(descriptor_index, "")))
                 if members is info.methods and flags & 0x0400:  # ACC_ABSTRACT
                     info.abstract_methods.add((utf8.get(name_index, ""), utf8.get(descriptor_index, "")))
+                if members is info.methods and flags & 0x0008:  # ACC_STATIC
+                    info.static_methods.add((utf8.get(name_index, ""), utf8.get(descriptor_index, "")))
         for tag, owner, name_type in refs:
             name_index, descriptor_index = nat.get(name_type, (-1, -1))
             owner_name = class_name(owner)
