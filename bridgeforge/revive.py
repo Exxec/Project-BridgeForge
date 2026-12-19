@@ -28,9 +28,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .automation import ACTIONABLE, bucket, tier_for
-from .bytecode.bytecode import BytecodeUnavailable
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
-from .revive_build import declared_build, obf_relink_step
+from .revive_build import BytecodeUnavailable, declared_build, relink_then_stamp
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
 from .revive_version import _declared_game_version, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
@@ -650,8 +649,7 @@ def append_ledger(workspace: Path, entry: dict, now=None) -> None:
 def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | None = None, policy_path: Path | None = None,
            approve: list[str] | None = None, apply: bool = False, max_rounds: int = 5, write: bool = True,
            draft_report: bool = False, providers: list[Path] | None = None, provider_index: Path | None = None, now=None,
-           reference_core: Path | None = None, api_catalogue: dict | None = None, libs: list[Path] | None = None,
-           relink_from: Path | None = None) -> dict:
+           reference_core: Path | None = None, api_catalogue: dict | None = None, libs: list[Path] | None = None, relink_from: Path | None = None) -> dict:
     workspace = Path(workspace).expanduser().resolve()
     if not target:  # the core's own version, so reviving against 0.98.5a writes 0.98.5a (ROADMAP-3 item 89)
         from .game_version import core_game_version
@@ -667,8 +665,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     approved = set(approve or []) | set(policy["approved_fixers"])
     if reference_core is None and vanilla_core is not None:
         reference_core = _resolve_reference_core(workspace, Path(vanilla_core))
-    linked_build = declared_build(working)  # the build the jars link against, before any fixer stamps the target (96.11)
-    rounds, applied_all = [], []
+    rounds, applied_all, linked_build = [], [], declared_build(working)  # the build the jars link against, before any stamp (96.11)
     last: dict = {}  # the newest scan of working/, registered as revive's scan (96.5 P3)
     findings = _scan(working, vanilla_core, target, reference_core, keep=last)
     first = [dict(f) for f in findings]
@@ -681,22 +678,10 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
         if not applied:
             break
         findings = _scan(working, vanilla_core, target, reference_core, keep=last)
-    # Renamed game internals: obf-relink's plan, applied only when named for this run (revive_build; ROADMAP-3 item 96.11).
-    # Before the build stamp: jars still naming the old build's internals keep the old label, and the next run finds its core.
-    relinked_obf, obf_relink = obf_relink_step(workspace, findings, declared=linked_build, vanilla_core=vanilla_core, relink_from=relink_from,
-                                               named=set(approve or []), apply=apply, provider_roots=last.get("provider_roots"))
-    if relinked_obf:
-        applied_all.append(relinked_obf)
-        rounds.append({"round": len(rounds) + 1, "applied": [relinked_obf], "findings": len(findings)})
-        findings = _scan(working, vanilla_core, target, reference_core, keep=last)
-    hold = obf_relink is not None and obf_relink["state"] != "APPLIED"
-    stamped, build_stamp = stamp_target_build(working, target, approved=approved, apply=apply and not hold)  # same base, other RC (100.11)
-    if hold and build_stamp:
-        build_stamp = {**build_stamp, "state": "HELD", "reason": f"obf-relink {obf_relink['state']}: the jars still name {linked_build}'s internals"}
-    if stamped:
-        applied_all.append(stamped)
-        rounds.append({"round": len(rounds) + 1, "applied": [stamped], "findings": len(findings)})
-        findings = _scan(working, vanilla_core, target, reference_core, keep=last)
+    # Renamed game internals (obf-relink, named per run; 96.11), then the same-base build stamp (100.11), held while unrelinked.
+    steps, findings, obf_relink, build_stamp = relink_then_stamp(workspace, findings, rescan=lambda: _scan(working, vanilla_core, target, reference_core, keep=last), declared=linked_build, vanilla_core=vanilla_core, relink_from=relink_from, named=set(approve or []), apply=apply, provider_roots=last.get("provider_roots"), target=target, approved=approved)
+    applied_all += [entry for entry, _ in steps]
+    rounds += [{"round": len(rounds) + 1 + n, "applied": [entry], "findings": count} for n, (entry, count) in enumerate(steps)]
     # Rebuild jar classes whose src/ BridgeForge edited, when approved (ROADMAP-3 item 92.25): proven against the reference
     # core first, so a jar built from other source is refused, never overwritten.
     if apply and vanilla_core is not None and "jar-source-not-rebuilt" in approved and any(f["id"] == "jar-source-not-rebuilt" for f in findings):

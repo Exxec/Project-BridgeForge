@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import os
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
+from .bytecode.bytecode import BytecodeUnavailable  # noqa: F401  re-exported for revive._try_fixers (revive.py is at its line ceiling)
 from .mod_files import read_mod_info
 
 OBF_RELINK = "obf-relink"
@@ -122,6 +124,30 @@ def obf_relink_step(workspace: Path, findings: list[dict], *, declared: str | No
         return None, {**report, "state": "AWAITING_APPROVAL",
                       "reason": f"name it for this run: --approve {OBF_RELINK} (a standing approval does not cover it; every mapping is REVIEW)"}
     return None, {**report, "state": "READY_NOT_APPLIED", "reason": "rerun with --apply"}
+
+
+def relink_then_stamp(workspace: Path, findings: list[dict], *, rescan: Callable[[], list[dict]], declared: str | None,
+                      vanilla_core: Path | None, relink_from: Path | None, named: set[str], apply: bool,
+                      provider_roots: list[Path] | None, target: str, approved: set[str]) -> tuple[list[tuple[dict, int]], list[dict], dict | None, dict | None]:
+    """obf-relink, then the same-base build stamp (100.11), which is HELD while a jar still names the old build's internals:
+    a target label on such jars would hide the core the next run must relink from. Returns ([(applied entry, findings
+    before it)], findings after, obf-relink report, build stamp report)."""
+    from .revive_version import stamp_target_build
+
+    steps: list[tuple[dict, int]] = []
+    relinked, report = obf_relink_step(workspace, findings, declared=declared, vanilla_core=vanilla_core, relink_from=relink_from,
+                                       named=named, apply=apply, provider_roots=provider_roots)
+    if relinked:
+        steps.append((relinked, len(findings)))
+        findings = rescan()
+    hold = report is not None and report["state"] != "APPLIED"
+    stamped, stamp = stamp_target_build(Path(workspace) / "working", target, approved=approved, apply=apply and not hold)
+    if hold and stamp:
+        stamp = {**stamp, "state": "HELD", "reason": f"obf-relink {report['state']}: the jars still name {declared}'s internals"}
+    if stamped:
+        steps.append((stamped, len(findings)))
+        findings = rescan()
+    return steps, findings, report, stamp
 
 
 def render_lines(report: dict | None, workspace: Path) -> list[str]:
