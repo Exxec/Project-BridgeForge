@@ -5,7 +5,7 @@ these "until after the G series" (2026-11-22) because they pay off at the next g
   runs only where the catalogue is not CLEAN) is the only step that turns "retargeted" into "known to load".
 - Every RC10 break (Station Augments, Wide Horizons, CTB) was relinked by hand outside revive (100.8). 96.11 wires the gated and
   rename relink fixers (100.2, #291) into revive.
-- 95.2 labels findings the previous build shares, so the owner's decision sheets list only what the build changed.
+- Item 95.2 labels findings the previous build shares, so the owner's decision sheets list only what the build changed.
 - 103.1 **The decision.** Proposed order after 101: 102 (merge train), 95.11 with 93.3's one-command rig, 96.11, 95.2, then
   94.G5. 94.G4's BridgeForge part (gene-scope target-impact, read-only RC7 -> RC10 over the gene bank) can run alongside, as it
   needs no rig. Limits: one machine for suites and live runs, and file overlap with open PRs (96.11 waits on #292 and #296;
