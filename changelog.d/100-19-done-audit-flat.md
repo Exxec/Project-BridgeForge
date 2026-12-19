@@ -1,0 +1,1 @@
+- `done-audit` audits a flat Done/ folder (mod_info.json at its top, no nested mod folder) as its own mod root instead of reporting NO_MOD_ROOT, and does not judge such a folder by `archive`'s zip rule; a folder with both a top-level and a nested mod_info.json stays NO_MOD_ROOT (100.19).

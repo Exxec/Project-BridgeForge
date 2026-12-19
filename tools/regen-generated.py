@@ -1,7 +1,7 @@
 """Regenerate the generated files (ROADMAP-3 item 80.1) and clear the merge driver marker.
 
 Runs `python -m tests.test_cli_golden --write` (tests/cli_help_golden.json) and `python -m bridgeforge docs-index`
-(docs/COMMANDS.md, docs/CHECKS.md) from the repository root. Use after a merge or rebase that touched them; see
+(docs/COMMANDS.md, docs/CHECKS.md) and `python -m bridgeforge roadmap-board --write docs/ROADMAP_BOARD.md` (item 101) from the repository root. Use after a merge or rebase that touched them; see
 tools/merge-regen.py. Review the diff before committing.
 """
 from __future__ import annotations
@@ -11,10 +11,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GENERATED = ("tests/cli_help_golden.json", "docs/COMMANDS.md", "docs/CHECKS.md")
+GENERATED = ("tests/cli_help_golden.json", "docs/COMMANDS.md", "docs/CHECKS.md", "docs/ROADMAP_BOARD.md")
 STEPS = (
     ("-m", "tests.test_cli_golden", "--write"),
     ("-m", "bridgeforge", "docs-index"),
+    ("-m", "bridgeforge", "roadmap-board", "--write", "docs/ROADMAP_BOARD.md"),
 )
 
 
