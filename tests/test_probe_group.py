@@ -1004,6 +1004,10 @@ class GroupLayoutAttributionTests(unittest.TestCase):
         self.assertEqual(len(report["members"]["content"]["accepted"]), 1)
         self.assertEqual(report["members"]["core"]["verdict"], "PASS")
 
+    def test_a_mod_that_is_not_a_member_owns_nothing(self) -> None:
+        report = self._report(None, lines=["campaign-layout|FAIL|system:Echo|not in the sector"], parity={"other": {"systems": ["Echo"]}})
+        self.assertEqual(report["unattributed"], ["campaign-layout|system:Echo|not in the sector"])
+
     def test_a_system_name_equal_to_a_content_id_does_not_take_its_owner(self) -> None:
         report = self._report(None, lines=["campaign-layout|FAIL|system:origo|not in the sector"], parity={"core": {"systems": ["origo"]}})
         self.assertEqual(report["members"]["core"]["failures"], ["campaign-layout|system:origo|not in the sector"])

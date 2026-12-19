@@ -193,7 +193,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
         for kind in ("hulls", "variants", "wings", "items", "factions", "commodities", "missions", "classes"):
             for item in ids.get(kind, []):
                 owner.setdefault(item, mod_id)
-    layout_owner = _layout_owners(config)
+    layout_owner = {subject: mod_id for subject, mod_id in _layout_owners(config).items() if mod_id in members}
     verdicts = {mod_id: {"failures": [], "crashes": []} for mod_id in members}
     unattributed, seen_content, filler_sides, optional_integrations, sweep_artefacts = [], False, [], [], []
     # `enabled`: the run's own enabled ids (its manifest's, 93.29 review); without them, the rig's enabled_mods.json now
