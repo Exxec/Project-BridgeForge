@@ -2739,7 +2739,12 @@ unproven).
     - Tests: `tests/test_revalidate_plan_round2.py` (newer, behind and unorderable copies; Done/ providers, their order and
       exclusions; the retarget build), `tests/test_fixer_unavailable.py`
       `test_a_dry_run_or_an_unapproved_fixer_reports_it_but_exits_0`; `tests/test_revalidate_plan_followups.py` updated
-      (Gamma 1.0 -> 1.0+bf.1 is now newer; the retarget step names RC10).
+      (Gamma 1.0 -> 1.0+bf.1 is now newer; the retarget step names RC10). 20 mutants, all caught (`mutate_batch.py`; one
+      survivor of the first batch, "every provider labelled queue", was killed by a new test).
+    - Review fixes, the same day: versions whose numbers are a prefix of each other ("1.4.11-rc2" and "1.4.11", "1.2.0" and
+      "1.2+bf.1") cannot be ordered, so a check, never a skipped restore; a provider staged from Done/ whose mod another
+      group smokes from its queue copy gets a group note naming that group and the order (the rig's mods/ keeps a group's
+      members, and `stage_providers` will not overwrite a differing copy).
     - **Real RC9 -> RC10 plan, round 2 (2026-12-19):** the same impact report, Done/ and queue on White_Legion, rig
       `_rig-0985a` read only, and the fresh `Done/DONE_AUDIT.json` (15:36, code 636c1c89). That audit predates #319's
       `queue` field, so the planner was given a scratch copy naming `In operation` (mtime kept): 354 of its 355 records agree
@@ -2748,6 +2753,7 @@ unproven).
       `Done/Outer-Rim-Alliance`, an RC8-era archive); 8 newer copies smoked as they are; 7 restores (6 absent, and
       All-the-Domain-Drones, which done-audit found STALE); the 4 checks settled by the audit (D-MOD-Services,
       Logistics-Notifications and Blue-Friend-Balls equal to their archives, All-the-Domain-Drones STALE); 13 providers.
+      Group 23 (GRP2D) runs before group 28, which smokes ORA's queue copy 0.95rc1+bf.2; its note says so.
   Status: PR #322
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
