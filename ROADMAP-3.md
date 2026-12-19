@@ -235,7 +235,14 @@ the library mods (a desktop app, run by the owner).
         neither mod, so no workspace's acceptance applies (100.16).
       - CTB stays unrecorded until the harpoon duel (MOD-ERROR=1). #297 does not judge duel runs, so its input recorder is read
         by hand.
-  Status: NEEDS-LIVE (CTB harpoon duel before CTB is recorded; code merged 2026-12-18)
+  - **WH Content 1.5.1e recorded and archived 2026-12-19** from RC10-WHC1-0985a-20261218 (owner 2026-12-19: "Yes"), with WH
+    Core 1.5.1e recorded LIVE_VALIDATED in its workspace from the same run (its archive in Done/ left as it is, owner
+    2026-12-18). `record --accept` first stopped: WH Core's three Nexerelin/Console Commands classes (and `all-classes`) were
+    uncovered in the group run, so WH Core was left out and its layout acceptances stopped counting, leaving `mod-systems` and
+    `system:Hybrasil Echo` owned by no one. They were accepted under the standing class-sweep rule (owner 2026-11-27): neither
+    library was enabled in WHC1, the classes extend their APIs, and RC10-WH2 with both enabled loaded all 137 classes. The older
+    `Done/Wide Horizons - Content-1.5.1b` is a flat folder (100.20) and was left in place, so this archive did not `--refresh`.
+  Status: NEEDS-LIVE (CTB harpoon duel before CTB is recorded; WH Content archived 2026-12-19)
 - 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
   command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
   commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
@@ -319,7 +326,19 @@ the library mods (a desktop app, run by the owner).
   `finding_stats._archived_copy`, `restore-from-done` (`workspace_tools._shipped_folder`) and `corpus_releases`
   (`Done/*/*/mod_info.json`) do not. The owner rules first whether they are archives or stray copies; that also sets the
   denominator for 104.1's coverage share and how many groups 95.11 smokes.
-  Status: NEEDS-OWNER (are the 188 flat Done/ folders archives or stray copies?)
+  Owner 2026-12-19: "Safe to ignore for now." Nothing in Done/ moves; 104.1 reports such folders as a named by-rule skip.
+  Status: PARKED (owner 2026-12-19: "Safe to ignore for now")
+- 100.21 **`record --accept` splits a group without 100.16's attribution.** `probe_record.group_report` gives a group's
+  campaign-layout lines to their owner (`_layout_owners`, `_accepting_member`, #303) and skips the `class-sweep|all-classes`
+  summary, but `group_accept.split_uncovered` decides who is left out through `_key_owner`, which knows neither. In
+  RC10-WHC1 (2026-12-19) WH Core's uncovered classes left it out, its `mod-systems` and `system:Hybrasil Echo` lines then had
+  no owner, and the whole group stopped instead of recording WH Content alone. Give `_key_owner` the same attribution as
+  `group_report` (one function both use), with a test built on WHC1's lines.
+  Built 2026-12-19 (#313): `probe_record.LineOwners` is the one attribution `group_report` and `group_accept._key_owner` share;
+  a summary key belongs to the member owning every line it summarises. `tests/test_group_accept.py` replays WHC1's lines (before:
+  the three keys stop the group; after: only WH Core is left out). Open: a layout line covered only through
+  `live_accepted.jsonl` still stops a group.
+  Status: DONE 2026-12-19 (#313)
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
@@ -4772,7 +4791,12 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - `--copy-jdk` produced a copy that matched its source;
   - after each scratch rig was removed, the core's 5598 files were unchanged.
   Tests: `tests/test_rig_create.py` (22 mutants, all caught once the hash-check test was added).
-  Status: PR #314
+  Owner 2026-12-19 ("yes your recommendations sound good"):
+  - rig-doctor baselines are written only with `--write-baselines`, because they are shared files;
+  - the launcher keeps the name `run-j<major>-frpp.bat`, which the live commands use;
+  - a failure after the rig is complete leaves the rig in place and a re-run is refused; a `--replace` option may come later.
+  Still by hand: Mikohime (`setup_j28_miko.py`), the licence key (the owner's), the probe (`rig-up --probe-config`).
+  Status: NEEDS-OWNER (close, or keep open for the hand steps above; code merged 2026-12-19)
 - 93.4 **Every rig states its build and refuses the wrong one.** Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and
   `C:\Games\Starsector-0.98.5a-RC3` turned out to be RC3 (92.40). `rig-doctor`, `probe-group install|smoke|live` print the build
   the rig's core reports and refuse when it is not the target build (override with a flag and a reason).
@@ -4786,7 +4810,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   and notes a `gameVersion` that predates the core's build or has another major (`rig_create.resolve_libraries`,
   `tests/test_rig_create.py`). Not yet: `probe-group install` and `rig-up` resolving from a libraries folder, and 93.1's
   undeclared dependencies.
-  Status: OPEN (resolver built in `rig-create-test`, PR #314; `probe-group install` still to do; Particle Engine found missing by hand again, 100.8)
+  Status: OPEN (resolver built in `rig-create-test`, merged 2026-12-19; `probe-group install` still to do; Particle Engine found missing by hand again, 100.8)
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
