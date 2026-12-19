@@ -248,8 +248,9 @@ class CliTests(FixtureMixin, unittest.TestCase):
             _rc10_archive(done, "SA", "sa", "RC10-SA1-0985a-20261217")
             impact["records"].append(_record("SA", "sa"))
             _held(queue, "Gamma")
+            _held(queue, "Delta")
             _write(done / "DONE_AUDIT.json", json.dumps({"mode": "DONE_AUDIT", "done": str(done), "queue": str(queue),
-                                                         "mods": [{"mod": "Gamma", "stale": True}]}))
+                                                         "mods": [{"mod": "Gamma", "stale": True}, {"mod": "Delta", "stale": False}]}))
             (root / "i.json").write_text(json.dumps(impact), encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
             with mock.patch("bridgeforge.game_version.core_game_version", return_value=RC10) as read, \
@@ -261,6 +262,7 @@ class CliTests(FixtureMixin, unittest.TestCase):
         self.assertEqual(plan["target_build"], RC10)
         self.assertEqual(_group_of(plan, "SA")["exempt"]["test_id"], "RC10-SA1-0985a-20261217")
         self.assertTrue(_steps(plan, "Gamma")[0].startswith(RESTORE))
+        self.assertEqual(_member(plan, "Delta")["queue_copy"]["state"], "same")  # audited after the copy was written
 
 
 class ProgressExemptionTests(unittest.TestCase):
