@@ -248,7 +248,9 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual([(p["kind"], p["owner"]) for p in record["linkage"]], [("supertype", "com/fs/starfarer/combat/ai/F")])
         self.assertIn("- jar `sa.jar!data/Shunt.class` extends or implements `com.fs.starfarer.combat.ai.F`, which the new core lacks",
                       render(result))
-        self.assertTrue(any("hand port: com.fs.starfarer.combat.ai.F" in step for step in record["next"]))
+        # F is G on the new core, unchanged: obf-relink maps it, so the step is that, not a hand port (100.2).
+        self.assertTrue(any(step.startswith("obf-relink 1 renamed internal") for step in record["next"]), record["next"])
+        self.assertFalse(any(step.startswith("hand port") for step in record["next"]), record["next"])
         # The ported copy implements G, which only the new core has: CLEAN, and G is listed as newly resolved (no "missing").
         self.assertEqual(by_mod["queue/saported"]["verdict"], "CLEAN")
         self.assertEqual(by_mod["queue/saported"]["resolved_on_new"], ["com.fs.starfarer.combat.ai.G"])
