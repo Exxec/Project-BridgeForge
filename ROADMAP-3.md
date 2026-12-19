@@ -12,7 +12,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   and keeps its checkpoint past the share), retarget (line only; a failed retarget still exits 1), finding-stats, dependency-graph, corpus-index build, gene census and gene
   bank alleles end with `coverage: read N of M; skipped ...` and put it in their JSON. Flat Done/ folders a reader does not
   support are a by-rule skip until the owner rules on 100.20. Tests: `tests/test_corpus_coverage.py`.
-  Status: OPEN
+  Status: PR #312
 - 104.2 **Lints tested against the real files.** A self-test runs each lint and parser over the repository's current files
   (ROADMAP-3, RC8_BEHAVIOUR, the baselines) and fails when a pattern matches nothing it should, as roadmap-lint's did.
   Status: DONE 2026-12-18 (#306, #307)
