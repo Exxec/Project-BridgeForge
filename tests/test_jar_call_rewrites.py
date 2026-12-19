@@ -93,6 +93,29 @@ class JarCallRewriteTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout.strip(), "4")  # getLevel() 3 + 1
 
+    def test_revive_applies_the_approved_jar_fix_beside_a_neighbour_bundling_the_old_api(self) -> None:
+        """96.11: `revive --approve jar-call-signature-changed` changed nothing for Vayra's Sector. A queue neighbour (Salvage
+        Everything) bundles the old API classes; counted as a provider, it hid the break from revive's scan."""
+        from bridgeforge.revive import revive
+
+        with resolved_temp_dir() as root:
+            old_classes = _compile(self.javac, root / "oldbuild", OLD)
+            _jar(_compile(self.javac, root / "newbuild", NEW), root / "new" / "starfarer.api.jar")
+            queue = root / "In operation"
+            workspace = queue / "Mod"
+            _jar(_compile(self.javac, root / "modbuild", MOD, classpath=old_classes), workspace / "working" / "jars" / "m.jar")
+            (workspace / "working" / "mod_info.json").write_text(json.dumps({"id": "m", "name": "m", "version": "1", "jars": ["jars/m.jar"]}),
+                                                                 encoding="utf-8")
+            _jar(old_classes, queue / "Bundler" / "working" / "jars" / "api-copy.jar")
+            (queue / "Bundler" / "working" / "mod_info.json").write_text(
+                json.dumps({"id": "bundler", "name": "b", "version": "1", "jars": ["jars/api-copy.jar"]}), encoding="utf-8")
+            jar = workspace / "working" / "jars" / "m.jar"
+            raw = jar.read_bytes()
+            result = revive(workspace, vanilla_core=root / "new", approve=["jar-call-signature-changed"], apply=True, write=False)
+            changed = jar.read_bytes() != raw
+        self.assertIn({"finding": "jar-call-signature-changed", "files": ["jars/m.jar"], "why": "approved"}, result["applied"])
+        self.assertTrue(changed)
+
     def test_a_getter_argument_needs_a_no_argument_instance_call(self) -> None:
         from bridgeforge.bytecode.bytecode import append_constant_argument
 

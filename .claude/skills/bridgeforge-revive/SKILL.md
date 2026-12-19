@@ -28,11 +28,16 @@ bridgeforge revive "In operation/<Name>" --vanilla-core "<target starsector-core
 - **A jar that ships its source** (`jars/src`, `src/`): edit the source and rebuild with
   `bridgeforge src-to-jar "<ws>" --jar jars/X.jar --vanilla-core <core> --source-root jars/src --lib <library jars>`. A proof
   must PASS before it installs. No source: bytecode packets, or an owner-approved patch.
-- **Return-type-only linkage** (a call whose game method now returns a value): `bridgeforge relink "<ws>" --vanilla-core <core>`.
-- **A call whose game method changed its parameters** (`target-impact` says `jar-call-signature-changed`) is not a scan
-  finding, so `revive --approve jar-call-signature-changed` does nothing (Vayra's Sector, 2026-11-19; ROADMAP-3 96.11).
-  Run the fixer directly, dry-run first, then check the rewritten call with `javap -c`:
-  `bridgeforge fix "<ws>/working" --finding jar-call-signature-changed --vanilla-core <core> [--apply]`.
+- **Return-type-only linkage** (a call whose game method now returns a value): revive runs `relink` with
+  `--approve jar-linkage-unresolved` (or the queue's standing approval); by hand, `bridgeforge relink "<ws>" --vanilla-core <core>`.
+- **A call whose game method changed its parameters** (`jar-call-signature-changed`): revive's scan finds it and
+  `--approve jar-call-signature-changed` applies it. Check the rewritten call with `javap -c`. Before 96.11 a queue
+  neighbour bundling the game's API classes (Salvage Everything) hid the break from the scan (Vayra's Sector, 2026-11-19).
+- **Calls into game internals the target renamed** (RC10: Station Augments, Wide Horizons, CTB): revive computes
+  `obf-relink`'s plan from the core of the build `working/mod_info.json` declares to the target, and applies it only with
+  `--approve obf-relink` named for that run. A standing approval does not cover it. REVIEW the plan in REVIVE.md, then
+  live-test. When no installed core reports the declared build, pass `--relink-from <core the jars link against>`. A
+  gameVersion fix, same base (RC9 -> RC10) or another (0.97a -> 0.98.5a), waits until every jar is relinked (ROADMAP-3 96.11).
 - **The report draft says BLOCKED on javac errors** that are only missing libraries: since 93.36, revive passes its own
   providers; with an older build, run `revival-report-draft <working> --vanilla-core <core> --providers <RC8 mods> --apply`.
 
