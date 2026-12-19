@@ -15,6 +15,7 @@ re-verifies CSV structure, JSON-like parsing and class-file parsing afterwards.
 
 from __future__ import annotations
 
+import copy
 import csv
 import json
 import os
@@ -516,6 +517,17 @@ def _apply_java(path: Path, rel: str, entries: dict, applied: Counter, problems:
     applied["java"] += len(edits)
 
 
+def _fresh_entry(info: zipfile.ZipInfo) -> zipfile.ZipInfo:
+    """A copy of `info` with the general-purpose flags cleared, so the written jar does not depend on the Python version.
+
+    CPython up to 3.15.1 reset `flag_bits` when writing an entry; 3.15.2 (CI, 2026-12-17) keeps the source's, so a jar
+    whose entries carry the UTF-8 name flag (0x800) came out with different header bytes. zipfile sets 0x800 itself for
+    a name that needs it."""
+    fresh = copy.copy(info)
+    fresh.flag_bits = 0
+    return fresh
+
+
 def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> None:
     by_class: dict[str, dict[int, dict]] = defaultdict(dict)
     for entry in entries.values():
@@ -541,7 +553,7 @@ def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> N
                     else:
                         data = new
                         count += len(replacements)
-            dst.writestr(info, data, compress_type=info.compress_type)
+            dst.writestr(_fresh_entry(info), data, compress_type=info.compress_type)
     with zipfile.ZipFile(tmp) as check:
         for info in check.infolist():
             data = read_limited(check, info)  # CRC verified on read
