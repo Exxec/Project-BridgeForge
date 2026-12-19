@@ -2633,9 +2633,9 @@ unproven).
     BREAKS 2, both in flat folders (CTB Stellar Convenience Store, Wide Horizons 1.5.1b), and the rest CLEAN.
   - **The plan from that report:** 65 groups over 161 archives, all smoke only, 0 live, 4 with no recorded run, 6
     restores. Coverage: read 161 of 368. Not read: 5 folders with no mod_info.json. Skipped by rule: 188 flat, 13 `_`,
-    and 1 closed (Nightcross). Six groups are blocked on a provider the rig `_rig-0985a` lacks: armaa (2 groups), and
+    and 1 closed (Nightcross). Six groups are blocked on a provider the rig `_rig-0985a` lacks: armaa (2 members), and
     Terraforming, yunruindustries, IndEvo, US, ORA, cmutils, roider, SCY, swp and secretsofthefrontier (1 each).
-  Status: OPEN (hold lifted 2026-12-18, item 103)
+  Status: PR #316
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
