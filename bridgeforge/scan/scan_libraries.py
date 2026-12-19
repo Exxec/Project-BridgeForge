@@ -611,7 +611,9 @@ def _scan_library_required_by_throw(root: Path, result: ScanResult) -> None:
                     classification="REVIEW",
                     confidence="HIGH",
                     explanation=f"{_relative(root, source)} throws when {library} is not enabled, so the mod needs {library}, but "
-                                "mod_info.json does not declare it; the game's launcher then does not enable it first.",
+                                "mod_info.json does not declare it. The game itself never reads the declaration (RC8-68), but "
+                                "without it the launcher neither ticks the library with this mod nor refuses to launch "
+                                "without it, so a missing library is this mod's crash instead of a launcher message.",
                     file="mod_info.json",
                     evidence=[f"library:{library}", f"dependency-id:{dependency_id}", "required:throws-without", _relative(root, source)],
                 )
@@ -749,7 +751,9 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
             explanation=(
                 f"Code references {library}'s package(s) ({', '.join(prefixes)}), but mod_info.json does not "
                 f"declare a matching '{dependency_id}' dependency. An undeclared mandatory dependency lets the "
-                f"mod load and crash later, the first time it calls {library}."
+                f"mod load and crash later, the first time it calls {library}. The game loads plugins in name order and "
+                "shares one class loader whatever is declared (RC8-68); the declaration makes the launcher tick the "
+                "library with this mod and refuse to launch without it."
                 + (
                     " An isModEnabled(...) guard was found (in a referencing source file, or in a loaded class "
                     "that checks this mod id), suggesting an optional integration rather than a hard dependency. "

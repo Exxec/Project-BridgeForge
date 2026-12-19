@@ -14,6 +14,8 @@ from .scan_campaign import _lookup_null_guarded, _scan_core_campaign_plugin_rere
 from .scan_combat import _scan_hulk_death_effect_repeats, _scan_hullmod_fleet_dereference, _scan_hullmod_instance_state, _scan_rules_firebest_populate_options, _scan_saved_object_holds_market_ref, _scan_weapon_effect_static_state
 from .scan_common import CUSTOM_DIALOG_DELEGATE_PATTERN, CUSTOM_UI_PLUGIN_PATTERN, EXTERNAL_CAMPAIGN_MEMORY_PREFIXES, EXTERNAL_MOD_API_PACKAGES, HARDCODED_ENTITY_LOOKUP_PATTERN, HARDCODED_SYSTEM_LOOKUP_PATTERN, LEGACY_API_RULES, LIBRARY_PACKAGES, MEMORY_SELF_STORE_PATTERN, PERCENT_MULTIPLIER_PATTERN, RELEASE_BLOCKING_TODO_PATTERN, ROBOT_INPUT_INJECTION_PATTERN, RUNTIME_PLACEHOLDER_PATTERN, TARGET_INTERFACE_CONTRACTS, _INTERFACE_BASE_CLASSES, _relative
 from .scan_compile import _scan_dependency_version_major, _scan_loose_script_janino_risk
+from .scan_classfile import _dependency_jar_class_names
+from .scan_compile_set import JAR_SHADOWED, UNREFERENCED, LooseScriptCompileSet
 from .scan_factions import _scan_faction_trait_weight_legacy_personality_ids, _scan_personality_ids
 from .scan_fleets import _external_memory_keys_harmless, _scan_bare_market_fleet_source, _scan_legacy_event_report
 from .scan_jarchecks import LEGACY_VANILLA_CLASSES, VANILLA_LOOSE_SCRIPT_CLASSES, _console_command_classes, _scan_jar_interface_methods, _scan_jar_linkage
@@ -33,6 +35,8 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
     imports: set[str] = set()
     import_locations: dict[str, tuple[str, int | None]] = {}
     content_owners: dict[str, list[str]] = {}
+    compile_set = LooseScriptCompileSet(root, result.compiled_class_names,
+                                        (lambda: _dependency_jar_class_names(root, provider_roots)) if provider_roots else None)
     for source in root.rglob("*.java"):
         relative = _relative(root, source)
         try:
@@ -78,13 +82,30 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                     base = _INTERFACE_BASE_CLASSES.get(interface)
                     if base and re.search(r"\bextends\s+(?:[\w.]+\.)?" + base + r"\b", text):
                         continue
+                    # RC8-67 (owner 2026-12-08, 99.3): Janino refuses the file only when the game compiles it. A jar class
+                    # of the same name wins and the file is never compiled; a file nothing names is never compiled either.
+                    state = compile_set.state(source, text) if relative.startswith("data/") else None
+                    if state == JAR_SHADOWED:
+                        continue
+                    if state == UNREFERENCED:
+                        result.add(
+                            id="target-interface-method-missing",
+                            category="source-api",
+                            severity="low",
+                            classification="SAFE",
+                            confidence="HIGH",
+                            explanation=f"This loose script implements Starsector's {interface} without the 0.98a-required {contract['signature']}, but nothing in the mod names it, so the game never compiles it (RC8-67) and nothing fails. Left as written; add {contract['signature']} if the mod is changed to use it.",
+                            file=relative,
+                            evidence=[interface, contract["signature"], "compile:unreferenced"],
+                        )
+                        continue
                     result.add(
                         id="target-interface-method-missing",
                         category="source-api",
                         severity="critical",
                         classification="MANUAL",
                         confidence="DETERMINISTIC",
-                        explanation=f"This source implements Starsector's {interface} but lacks the 0.98a-required {contract['signature']}. It will fail Janino/Javac loading before the mod can start. {contract['suggestion']}",
+                        explanation=f"This source implements Starsector's {interface} but lacks the 0.98a-required {contract['signature']}. The game's Janino refuses to compile a loose script that lacks it, and javac refuses a jar source, whether or not the method is ever called (RC8-67). {contract['suggestion']}",
                         file=relative,
                         evidence=[interface, contract["signature"]],
                     )

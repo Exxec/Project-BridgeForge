@@ -6,6 +6,7 @@ import re
 from ..models import ScanResult
 from pathlib import Path
 from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file
+from .scan_compile_set import JAR_SHADOWED, UNREFERENCED, LooseScriptCompileSet
 from .scan_common import CAMPAIGN_ENTITY_CREATION_PATTERN, CAMPAIGN_SYSTEM_CREATION_PATTERN, _relative
 from .scan_javatext import _blank_java_comments, _method_body_with_helpers
 from .scan_json import _parse_json, _read_csv_rows_lenient
@@ -266,6 +267,18 @@ def _scan_campaign_identifier_context(root: Path, result: ScanResult) -> None:
             return "likely-mod-local-prefix"
         return "external-or-core-unresolved"
 
+    def accept_mod_defined(finding, state: str) -> None:
+        # Owner ruling 2026-12-08 (ROADMAP-3 99.3, RC8-70): the guard runs unasked only for an id the mod does not
+        # define; a lookup of the mod's own id is accepted as written, since its absence would be the mod's own bug.
+        if state == "external-or-core-unresolved" or "null-guarded" in finding.evidence:
+            return
+        finding.classification = "SAFE"
+        finding.evidence.append("accepted:mod-defined-id")
+        finding.explanation += (" The mod defines this id itself, so the lookup is accepted as written (owner 2026-12-08)."
+                                if state == "defined-locally" else
+                                " The id carries the mod's own prefix, though no definition was found in its sources, so the "
+                                "lookup is accepted as written (owner 2026-12-08).")
+
     lookups: list[dict[str, str]] = []
     for finding in result.findings:
         if finding.id == "hard-coded-campaign-system-reference" and finding.evidence:
@@ -273,12 +286,14 @@ def _scan_campaign_identifier_context(root: Path, result: ScanResult) -> None:
             state = ownership(identifier, local_systems)
             finding.evidence.append(f"ownership: {state}")
             same_file(finding, identifier)
+            accept_mod_defined(finding, state)
             lookups.append({"kind": "system", "id": identifier, "ownership": state})
         elif finding.id == "hard-coded-campaign-entity-reference" and finding.evidence:
             identifier = finding.evidence[0]
             state = ownership(identifier, local_entities)
             finding.evidence.append(f"ownership: {state}")
             same_file(finding, identifier)
+            accept_mod_defined(finding, state)
             lookups.append({"kind": "entity", "id": identifier, "ownership": state})
     result.migration_context["campaign_identifier_context"] = {
         "defined_system_ids": sorted(local_systems),
@@ -387,14 +402,16 @@ _NEX_CORVUS_CALL = re.compile(r"\bSectorManager\s*\.\s*(?:getManager\s*\(\s*\)\s
 def _scan_nexerelin_corvus_mode_import(root: Path, result: ScanResult) -> None:
     """A loose script importing Nexerelin's SectorManager only to ask getCorvusMode() (ROADMAP 34.13).
 
-    Janino compiles every loose script at startup, so without Nexerelin the import alone fails (Hiver Swarm,
-    2026-10-04), whatever isModEnabled check guards the call. Nexerelin 0.12.2d's new-game entry point
+    When the game compiles the script, without Nexerelin the import alone fails (Hiver Swarm's modPlugin, 2026-10-04),
+    whatever isModEnabled check guards the call. The game compiles only its start-up set and scripts something names
+    (RC8-67): UAF 0.8.4c1's unreferenced UAFGen.java is never compiled, so it is noted, not changed (owner 2026-12-08). Nexerelin 0.12.2d's new-game entry point
     (ExerelinNewGameSetup.generateStarSystems, javap and its bundled source, 2026-10-04) writes
     `$nex_randomSector` = !corvusMode to sector memory, so the same answer needs no import. A mod that requires
     Nexerelin is skipped: there the import always resolves."""
     raw = result.metadata.get("dependencies") or result.metadata.get("requiredDependencies") or []
     if "nexerelin" in json.dumps(raw).lower():
         return
+    compile_set = LooseScriptCompileSet(root, result.compiled_class_names)
     for source in sorted((root / "data").rglob("*.java")) if (root / "data").is_dir() else []:
         try:
             text = source.read_text(encoding="utf-8", errors="replace")
@@ -403,29 +420,45 @@ def _scan_nexerelin_corvus_mode_import(root: Path, result: ScanResult) -> None:
         blank = _blank_java_comments(text, strings=True)
         if not _NEX_SECTOR_MANAGER_IMPORT.search(blank):
             continue
-        # A jar class of the same name wins and the loose file is never compiled (Kadur Remnant ships
-        # data/scripts/KadurModPlugin.java beside the same class in KadurRemnant.jar; read 2026-10-04).
-        package = re.search(r"^\s*package\s+([\w.]+)\s*;", blank, re.M)
-        if package and f"{package.group(1)}.{source.stem}" in result.compiled_class_names:
-            continue
         calls = len(_NEX_CORVUS_CALL.findall(blank))
         others = len(re.findall(r"\bSectorManager\b", blank)) - calls - 1
-        if calls and others == 0 and "exerelin." not in _NEX_SECTOR_MANAGER_IMPORT.sub("", blank):
+        if not (calls and others == 0 and "exerelin." not in _NEX_SECTOR_MANAGER_IMPORT.sub("", blank)):
+            continue
+        # A jar class of the same name wins and the loose file is never compiled (Kadur Remnant ships
+        # data/scripts/KadurModPlugin.java beside the same class in KadurRemnant.jar; read 2026-10-04).
+        state = compile_set.state(source, text)
+        if state == JAR_SHADOWED:
+            continue
+        if state == UNREFERENCED:
             result.add(
                 id="nexerelin-corvus-mode-import",
                 category="scripts",
-                severity="critical",
-                classification="REVIEW",
+                severity="low",
+                classification="SAFE",
                 confidence="HIGH",
                 explanation=(
-                    "This loose script imports Nexerelin's SectorManager only for getCorvusMode(). Janino compiles "
-                    "every loose script at startup, so without Nexerelin the import fails to compile. Nexerelin's "
-                    "new-game setup writes $nex_randomSector (= !corvusMode) to sector memory, which gives the "
-                    "same answer with no import."
+                    "This loose script imports Nexerelin's SectorManager only for getCorvusMode(), but nothing in the "
+                    "mod names it, so the game never compiles it (RC8-67) and the import cannot fail. Left as written."
                 ),
                 file=_relative(root, source),
-                evidence=[f"calls:{calls}", "import:exerelin.campaign.SectorManager"],
+                evidence=[f"calls:{calls}", "import:exerelin.campaign.SectorManager", "compile:unreferenced"],
             )
+            continue
+        result.add(
+            id="nexerelin-corvus-mode-import",
+            category="scripts",
+            severity="critical",
+            classification="REVIEW",
+            confidence="HIGH",
+            explanation=(
+                "This loose script imports Nexerelin's SectorManager only for getCorvusMode(). The game compiles it "
+                "(RC8-67), so without Nexerelin the import fails to compile. Nexerelin's new-game setup writes "
+                "$nex_randomSector (= !corvusMode) to sector memory before any onNewGame (RC8-69), which gives the "
+                "same answer with no import."
+            ),
+            file=_relative(root, source),
+            evidence=[f"calls:{calls}", "import:exerelin.campaign.SectorManager"],
+        )
 
 
 _COORDINATE_NUMBER = r"-?\d+(?:\.\d+)?f?"

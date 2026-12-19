@@ -435,6 +435,82 @@ class CarrierBaysProposalFixerTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), original)
 
 
+def _register_scripts(root: Path) -> None:
+    """Name the fixtures' loose scripts the way a mod's spec files do, so the game would compile them (RC8-67)."""
+    _write(root / "data" / "shipsystems" / "old.system", '{"id":"old","statsScript":"data.shipsystems.scripts.Old"}')
+    _write(root / "data" / "weapons" / "proj" / "hit.proj", '{"id":"hit","onHitEffect":"data.scripts.Hit"}')
+    _write(root / "data" / "hullmods" / "hull_mods.csv", "name,id,script\nTow,tow,data.hullmods.Tow\n")
+
+
+class LooseScriptCompileSetTests(unittest.TestCase):
+    """RC8-67, owner ruling 2026-12-08 (ROADMAP-3 99.3): Janino refuses a file only when the game compiles it."""
+
+    def _mod(self, root: Path, relative: str = "data/hullmods/Tow.java") -> Path:
+        _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
+        _write(root / relative, TargetInterfaceMethodMissingTests.MOD)
+        return root / relative
+
+    def test_an_unreferenced_script_is_a_safe_note_the_fixer_leaves(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            path = self._mod(root)
+            findings = _findings(scan_mod(root), "target-interface-method-missing")
+            self.assertEqual(len(findings), 2)
+            self.assertTrue(all(f.classification == "SAFE" and f.severity == "low" for f in findings))
+            self.assertTrue(all("compile:unreferenced" in f.evidence for f in findings))
+            with self.assertRaises(FixerError):
+                compute_fix(root, "target-interface-method-missing")
+            self.assertEqual(path.read_text(encoding="utf-8"), TargetInterfaceMethodMissingTests.MOD)
+
+    def test_a_script_the_startup_set_compiles_is_flagged_though_nothing_names_it(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            self._mod(root, "data/scripts/plugins/Tow.java")
+            findings = _findings(scan_mod(root), "target-interface-method-missing")
+            self.assertEqual([f.classification for f in findings], ["MANUAL", "MANUAL"])
+
+    def test_a_script_another_source_names_is_flagged(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            self._mod(root)
+            _write(root / "data" / "scripts" / "plugins" / "Use.java", "package data.scripts.plugins;\npublic class Use { Object t = new data.hullmods.Tow(); }\n")
+            self.assertEqual([f.classification for f in _findings(scan_mod(root), "target-interface-method-missing")], ["MANUAL", "MANUAL"])
+
+    def test_a_script_a_jar_class_names_is_flagged(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            self._mod(root)
+            write_jar(root / "jars" / "fixture.jar", {"bf/Loader.class": build_class_file("bf/Loader", "data/hullmods/Tow")})
+            self.assertEqual([f.classification for f in _findings(scan_mod(root), "target-interface-method-missing")], ["MANUAL", "MANUAL"])
+
+    def test_a_rule_command_rules_csv_names_by_its_simple_name_is_compiled(self) -> None:
+        from bridgeforge.scan.scan_compile_set import REFERENCED, LooseScriptCompileSet
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            path = root / "data" / "scripts" / "rulecmd" / "MyCmd.java"
+            _write(path, "package com.x.rulecmd;\npublic class MyCmd {}\n")
+            _write(root / "data" / "campaign" / "rules.csv", "id,trigger,conditions,script\nr1,OpenInteractionDialog,MyCmd,\n")
+            self.assertEqual(LooseScriptCompileSet(root).state(path, path.read_text(encoding="utf-8")), REFERENCED)
+
+    def test_a_lone_mission_definition_is_compiled(self) -> None:
+        from bridgeforge.scan.scan_compile_set import STARTUP, LooseScriptCompileSet
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            path = root / "data" / "missions" / "m1" / "MissionDefinition.java"
+            _write(path, "package data.missions.m1;\npublic class MissionDefinition {}\n")
+            self.assertEqual(LooseScriptCompileSet(root).state(path, path.read_text(encoding="utf-8")), STARTUP)
+
+    def test_a_jar_shadowed_script_is_not_flagged(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            self._mod(root)
+            _register_scripts(root)
+            write_jar(root / "jars" / "fixture.jar", {"data/hullmods/Tow.class": build_class_file("data/hullmods/Tow")})
+            self.assertEqual(_findings(scan_mod(root), "target-interface-method-missing"), [])
+
+
 class TargetInterfaceMethodMissingTests(unittest.TestCase):
     SYSTEM = "package data.shipsystems.scripts;\nimport com.fs.starfarer.api.plugins.ShipSystemStatsScript;\npublic class Old implements ShipSystemStatsScript {\n    public void apply() {}\n    public float getActiveOverride(com.fs.starfarer.api.combat.ShipAPI s) { return 2f; }\n}\n"
     HIT = "package data.scripts;\npublic class Hit implements OnHitEffectPlugin {\n    public void onHit(DamagingProjectileAPI projectile, CombatEntityAPI target, Vector2f point, boolean shieldHit, CombatEngineAPI engine) { engine.getTotalElapsedTime(false); }\n}\n"
@@ -447,6 +523,7 @@ class TargetInterfaceMethodMissingTests(unittest.TestCase):
             _write(root / "data" / "shipsystems" / "scripts" / "Old.java", self.SYSTEM)
             _write(root / "data" / "scripts" / "Hit.java", self.HIT)
             _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
+            _register_scripts(root)
             self.assertEqual(len(_findings(scan_mod(root), "target-interface-method-missing")), 8)
             apply_fix(compute_fix(root, "target-interface-method-missing"))
             system = (root / "data" / "shipsystems" / "scripts" / "Old.java").read_text(encoding="utf-8")
@@ -1446,49 +1523,38 @@ class RefuseShadowedEditTests(unittest.TestCase):
 
     MOD = "package data.hullmods;\npublic class Tow implements HullModEffect {\n    public void init() {}\n}\n"
 
-    def test_refuses_when_the_mods_own_jar_shadows_the_edited_file(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
-            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
-            _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
+    def _mod(self, root: Path, shadowed: bool) -> None:
+        _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
+        _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
+        _register_scripts(root)
+        if shadowed:
             write_jar(root / "jars" / "fixture.jar", {"data/hullmods/Tow.class": build_class_file("data/hullmods/Tow")})
-            self.assertEqual(len(_findings(scan_mod(root), "target-interface-method-missing")), 2)
-            with self.assertRaises(FixerError) as ctx:
-                compute_fix(root, "target-interface-method-missing")
-            self.assertIn("shadowed", str(ctx.exception))
-            self.assertIn("data.hullmods.Tow", str(ctx.exception))
-            # Refused before any write - the loose source is untouched.
-            self.assertEqual((root / "data" / "hullmods" / "Tow.java").read_text(encoding="utf-8"), self.MOD)
 
-    def test_allow_shadowed_edit_overrides_the_refusal(self) -> None:
+    def test_the_mods_own_jar_shadowing_the_file_leaves_nothing_to_fix(self) -> None:
+        # Since 2026-12-08 (RC8-67) the scan itself drops a script its own jar shadows: the game never compiles it.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
-            _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
-            write_jar(root / "jars" / "fixture.jar", {"data/hullmods/Tow.class": build_class_file("data/hullmods/Tow")})
-            plan = compute_fix(root, "target-interface-method-missing", {"allow_shadowed_edit": True})
-            apply_fix(plan)
-            self.assertIn("showInRefitScreenModPickerFor", (root / "data" / "hullmods" / "Tow.java").read_text(encoding="utf-8"))
+            self._mod(root, shadowed=True)
+            self.assertEqual(_findings(scan_mod(root), "target-interface-method-missing"), [])
+            for options in ({}, {"allow_shadowed_edit": True}):
+                with self.assertRaises(FixerError):
+                    compute_fix(root, "target-interface-method-missing", options)
+            self.assertEqual((root / "data" / "hullmods" / "Tow.java").read_text(encoding="utf-8"), self.MOD)
 
     def test_no_jar_present_is_not_refused(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
-            _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
+            self._mod(root, shadowed=False)
             plan = compute_fix(root, "target-interface-method-missing")
             apply_fix(plan)
             self.assertIn("showInRefitScreenModPickerFor", (root / "data" / "hullmods" / "Tow.java").read_text(encoding="utf-8"))
 
-    def test_cli_surfaces_the_refusal_and_the_override_flag_clears_it(self) -> None:
+    def test_cli_reports_nothing_to_fix_for_a_shadowed_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
-            _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
-            write_jar(root / "jars" / "fixture.jar", {"data/hullmods/Tow.class": build_class_file("data/hullmods/Tow")})
-            exit_code = main(["fix", str(root), "--finding", "target-interface-method-missing", "--apply"])
-            self.assertEqual(exit_code, 2)
-            exit_code = main(["fix", str(root), "--finding", "target-interface-method-missing", "--apply", "--allow-shadowed-edit"])
-            self.assertEqual(exit_code, 0)
+            self._mod(root, shadowed=True)
+            self.assertEqual(main(["fix", str(root), "--finding", "target-interface-method-missing", "--apply"]), 2)
+            self.assertEqual((root / "data" / "hullmods" / "Tow.java").read_text(encoding="utf-8"), self.MOD)
 
 
 class RefuseCrossModShadowedEditTests(unittest.TestCase):
@@ -1513,6 +1579,7 @@ class RefuseCrossModShadowedEditTests(unittest.TestCase):
             mod = root / "mod"
             _write(mod / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a","dependencies":[{"id":"basemod"}]}')
             _write(mod / "data" / "hullmods" / "Tow.java", self.MOD)
+            _register_scripts(mod)
             with self.assertRaises(FixerError) as ctx:
                 compute_fix(mod, "target-interface-method-missing", {"provider_roots": [root / "providers"]})
             self.assertIn("Base Mod", str(ctx.exception))
@@ -1526,6 +1593,7 @@ class RefuseCrossModShadowedEditTests(unittest.TestCase):
             mod = root / "mod"
             _write(mod / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a","dependencies":[{"id":"basemod"}]}')
             _write(mod / "data" / "hullmods" / "Tow.java", self.MOD)
+            _register_scripts(mod)
             plan = compute_fix(mod, "target-interface-method-missing", {"allow_shadowed_edit": True, "provider_roots": [root / "providers"]})
             apply_fix(plan)
             self.assertIn("showInRefitScreenModPickerFor", (mod / "data" / "hullmods" / "Tow.java").read_text(encoding="utf-8"))
@@ -1537,6 +1605,7 @@ class RefuseCrossModShadowedEditTests(unittest.TestCase):
             mod = root / "mod"
             _write(mod / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a","dependencies":[{"id":"basemod"}]}')
             _write(mod / "data" / "hullmods" / "Tow.java", self.MOD)
+            _register_scripts(mod)
             exit_code = main(["fix", str(mod), "--finding", "target-interface-method-missing", "--apply", "--providers", str(root / "providers")])
             self.assertEqual(exit_code, 2)
             exit_code = main(["fix", str(mod), "--finding", "target-interface-method-missing", "--apply", "--allow-shadowed-edit", "--providers", str(root / "providers")])
@@ -1957,7 +2026,7 @@ class PortHullModStateCommandTests(unittest.TestCase):
 class NexerelinCorvusModeImportTests(unittest.TestCase):
     # ROADMAP 34.13 (2026-10-04): Hiver Swarm's plugin failed to compile without Nexerelin.
     def _mod(self, root: Path, dependencies: str = "[]") -> Path:
-        (root / "mod_info.json").write_text('{"id":"fixture","dependencies":' + dependencies + '}', encoding="utf-8")
+        (root / "mod_info.json").write_text('{"id":"fixture","modPlugin":"data.scripts.Plugin","dependencies":' + dependencies + '}', encoding="utf-8")
         path = root / "data" / "scripts" / "Plugin.java"
         path.parent.mkdir(parents=True)
         path.write_text(
@@ -1990,6 +2059,20 @@ class NexerelinCorvusModeImportTests(unittest.TestCase):
             with zipfile.ZipFile(root / "jars" / "m.jar", "w") as jar:
                 jar.writestr("data/scripts/Plugin.class", b"\xca\xfe\xba\xbe\x00\x00\x00\x3d")
             self.assertEqual(_findings(scan_mod(root), "nexerelin-corvus-mode-import"), [])
+
+    def test_a_script_nothing_names_is_a_safe_note_the_fixer_leaves(self) -> None:
+        # UAF 0.8.4c1's UAFGen.java: nothing names it, so the game never compiles it (RC8-67, owner 2026-12-08).
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = self._mod(root)
+            (root / "mod_info.json").write_text('{"id":"fixture","dependencies":[]}', encoding="utf-8")
+            before = path.read_text(encoding="utf-8")
+            findings = _findings(scan_mod(root), "nexerelin-corvus-mode-import")
+            self.assertEqual([(f.classification, f.severity) for f in findings], [("SAFE", "low")])
+            self.assertIn("compile:unreferenced", findings[0].evidence)
+            with self.assertRaises(FixerError):
+                compute_fix(root, "nexerelin-corvus-mode-import")
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
 
     def test_not_flagged_when_the_mod_requires_nexerelin(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

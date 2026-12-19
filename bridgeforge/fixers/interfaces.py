@@ -49,7 +49,9 @@ def _fix_target_interface_method_missing(root: Path, options: dict) -> list[File
     Bodies are untouched. Classes compiled into a jar need the jar rebuilt, so those are refused.
     """
 
-    files = sorted({f.file for f in _findings_of(root, options, "target-interface-method-missing") if f.file})
+    # A script nothing names is never compiled (RC8-67, owner 2026-12-08): the scan notes it and it is left as written.
+    files = sorted({f.file for f in _findings_of(root, options, "target-interface-method-missing")
+                    if f.file and "compile:unreferenced" not in f.evidence})
     loose = [rel for rel in files if rel.startswith("data/")]
     if not loose:
         detail = f" (jar sources need a rebuild: {', '.join(files[:5])})" if files else ""

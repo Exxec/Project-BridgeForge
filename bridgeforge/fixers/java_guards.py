@@ -83,7 +83,9 @@ def _fix_nexerelin_corvus_mode_import(root: Path, options: dict) -> list[FileCha
 
     replacement = '(!Global.getSector().getMemoryWithoutUpdate().getBoolean("$nex_randomSector"))'
     changes: list[FileChange] = []
-    for rel in sorted({f.file for f in _findings_of(root, options, "nexerelin-corvus-mode-import") if f.file}):
+    # A script nothing names is never compiled (RC8-67, owner 2026-12-08): noted by the scan, left as written.
+    for rel in sorted({f.file for f in _findings_of(root, options, "nexerelin-corvus-mode-import")
+                       if f.file and "compile:unreferenced" not in f.evidence}):
         path = root / rel
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
@@ -225,7 +227,8 @@ def _fix_campaign_lookup_guard(root: Path, options: dict, finding_id: str) -> li
     method = "getStarSystem" if finding_id == "hard-coded-campaign-system-reference" else "getEntityById"
     names_by_file: dict[str, set[str]] = {}
     for finding in _findings_of(root, options, finding_id):
-        if finding.file and finding.evidence and "null-guarded" not in finding.evidence and "created-in-same-file" not in finding.evidence:
+        skip = {"null-guarded", "created-in-same-file", "accepted:mod-defined-id"}  # the last: owner 2026-12-08, RC8-70
+        if finding.file and finding.evidence and not skip.intersection(finding.evidence):
             names_by_file.setdefault(finding.file, set()).add(finding.evidence[0])
     changes, refused = [], []
     for relative, names in sorted(names_by_file.items()):
