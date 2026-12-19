@@ -194,6 +194,19 @@ def _group(members: list[dict], key: dict, target_build: str | None) -> dict:
             "members": [{k: v for k, v in m.items() if k not in ("steps", "current")} for m in members]}
 
 
+def _note_archived_providers(groups: list[tuple[dict, list[dict]]]) -> None:
+    """A provider staged from Done/ whose mod another group smokes from its queue copy: both land in the rig's mods/ (install
+    leaves a group's members there), and `stage_providers` refuses a rig copy that differs, so the order matters (review
+    2026-12-19: ORA, staged from its archive for GRP2D, is smoked as its newer queue copy in its own group)."""
+    smoked = {m["mod_id"]: group["group"] for group, members in groups if not group["exempt"] for m in members}
+    for group, members in groups:
+        for provider in sorted({(p["mod_id"], p["source"]) for m in members for p in m.get("stage_providers") or []
+                                if p.get("provided_by") == "Done" and p["mod_id"] in smoked and smoked[p["mod_id"]] != group["group"]}):
+            group["notes"].append(f"{provider[0]} is staged from its archive ({provider[1]}), and group {smoked[provider[0]]} smokes its "
+                                  f"queue copy: run this group first, or remove group {smoked[provider[0]]}'s copy from the rig's mods/ "
+                                  "before it (stage_providers will not overwrite a differing copy)")
+
+
 def _summary(groups: list[dict], archives: int) -> dict:
     tested = [g for g in groups if not g["exempt"]]
     members = [m for g in tested for m in g["members"]]
@@ -249,6 +262,7 @@ def plan_revalidation(impact: dict, done: Path, queue: Path, *, plan_path: Path 
     for number, (group, members) in enumerate(groups, 1):
         group["group"] = number
         group["commands"] = _commands(group, shown_plan, queue, rig, impact, members, target_build)
+    _note_archived_providers(groups)
     groups = [group for group, _ in groups]
     ready = [g["group"] for g in groups if g["live"] and not g["blocked"]]
     rig_arg = f' --rig "{rig}"' if rig else ""

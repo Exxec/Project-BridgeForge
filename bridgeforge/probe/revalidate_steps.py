@@ -88,7 +88,9 @@ def _retargeted_from(working: Path, archive_version: str, copy_version: str, gam
 
 def later_version(copy: str, archive: str) -> bool | None:
     """True when `copy` is a later version than `archive`, False when it is earlier, None when they cannot be ordered (the same
-    numbers in other text: "1.0a" and "1.0"). `+bf.N` orders copies of one base; `supersession.version_key` the bases."""
+    numbers in other text: "1.0a" and "1.0"; or one's numbers a prefix of the other's: "1.4.11-rc2" is a pre-release of
+    "1.4.11", "1.2.0" the same as "1.2"; review 2026-12-19). `+bf.N` orders copies of one base; `supersession.version_key`
+    the bases."""
     from bridgeforge.supersession import version_key
 
     def split(version: str) -> tuple[str, int]:
@@ -99,7 +101,8 @@ def later_version(copy: str, archive: str) -> bool | None:
     if copy_base == archive_base:
         return None if copy_bf == archive_bf else copy_bf > archive_bf
     copy_key, archive_key = version_key(copy_base), version_key(archive_base)
-    return None if copy_key == archive_key else copy_key > archive_key
+    shared = min(len(copy_key), len(archive_key))
+    return None if copy_key[:shared] == archive_key[:shared] else copy_key > archive_key
 
 
 def queue_copy(archive: dict, queue: Path, audit: dict[str, dict] | None) -> dict:

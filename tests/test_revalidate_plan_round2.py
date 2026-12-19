@@ -26,7 +26,9 @@ class LaterVersionTests(unittest.TestCase):
                                         ("1.3.0+bf.3", "1.2.0+bf.1", True), ("0.95rc1+bf.2", "0.95rc1", True),
                                         ("1.4.11-rc2+bf.2", "1.4.11-rc2", True), ("0.4.5 Alpha+bf.1", "0.4.5 Alpha", True),
                                         ("1.0+bf.1", "1.0+bf.2", False), ("0.9", "1.0", False), ("1.0", "1.0+bf.1", False),
-                                        ("1.0a", "1.0", None), ("beta", "alpha", None)]:
+                                        ("1.0a", "1.0", None), ("beta", "alpha", None),
+                                        # A pre-release or a trailing zero is not later (review 2026-12-19).
+                                        ("1.4.11-rc2", "1.4.11", None), ("1.2.0", "1.2+bf.1", None), ("1.10", "1.9.9", True)]:
             with self.subTest(copy=copy, archive=archive):
                 self.assertIs(later_version(copy, archive), expected)
 
@@ -103,6 +105,25 @@ class DoneProviderTests(FixtureMixin, unittest.TestCase):
         self.assertFalse(_group_of(plan, "Muda")["blocked"])
         self.assertEqual(_group_of(plan, "Muda")["providers"],
                          [f"ORA 0.95rc1 from Done ({archive / 'Outer-Rim-Alliance'})"])
+        # ORA's own group smokes its newer queue copy: the rig cannot hold both, so the order is named (review 2026-12-19).
+        ora_group = _group_of(plan, "Outer-Rim-Alliance")["group"]
+        archived = [n for n in _group_of(plan, "Muda")["notes"] if "staged from its archive" in n]
+        self.assertEqual(len(archived), 1)
+        self.assertIn(f"group {ora_group} smokes its queue copy: run this group first", archived[0])
+        self.assertFalse(any("staged from its archive" in n for n in _group_of(plan, "Outer-Rim-Alliance")["notes"]))
+
+    def test_an_archived_provider_s_own_dependencies_are_followed(self) -> None:
+        with resolved_temp_dir() as root:
+            done, queue, impact, rig = self._setup(root)
+            folder = self._ora(done)
+            info = json.loads((folder / "Outer-Rim-Alliance" / "mod_info.json").read_text(encoding="utf-8"))
+            _write(folder / "Outer-Rim-Alliance" / "mod_info.json", json.dumps({**info, "dependencies": [{"id": "orabase"}]}))
+            base = _archive(done, "Ora-Base", "orabase", runs=("GRP4-20261005f",))
+            _write(base / "Ora-Base" / "mod_info.json", json.dumps({"id": "orabase", "version": "2.0", "gameVersion": "0.98a-RC8"}))
+            plan = plan_revalidation(impact, done, queue, rig=rig, provider_sources=[])
+        self.assertEqual([(p["mod_id"], p["provided_by"]) for p in _member(plan, "Muda")["stage_providers"]],
+                         [("ORA", "Done"), ("orabase", "Done")])
+        self.assertFalse(_group_of(plan, "Muda")["blocked"])
 
     def test_a_ready_queue_copy_comes_before_done_and_done_before_an_outside_source(self) -> None:
         with resolved_temp_dir() as root:
