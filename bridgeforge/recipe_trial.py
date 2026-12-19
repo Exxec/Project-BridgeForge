@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable
 
 from bridgeforge.automation import TIERS_PATH, tier_for
+from bridgeforge.standing_acceptance import acceptance_for
 from bridgeforge.escalation.escalation_precedent import STANDING_THRESHOLD, invalid_ids, load_log, person_only
 from bridgeforge.fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix
 from bridgeforge.progress import Checkpoint, report as report_progress
@@ -167,7 +168,7 @@ def try_recipe(source: Path, finding_id: str, group: list[dict], before_all: lis
         except Exception as exc:
             return {**row, "reasons": [_scrub(f"second run: {type(exc).__name__}: {exc}", base)]}
         return {**row, "reasons": [f"not idempotent: a second run still changes {len(again.changes)} file(s)"]}
-    introduced = sorted(key for key in _keys(after) - _keys(before) if tier_for(key[0]) != "none")
+    introduced = sorted(key for key in _keys(after) - _keys(before) if tier_for(key[0]) != "none" or acceptance_for(key[0]))
     if introduced:
         return {**row, "reasons": [f"introduced {key[0]} in {key[1] or 'the mod'}" for key in introduced[:5]]}
     if not remaining and not refusals:

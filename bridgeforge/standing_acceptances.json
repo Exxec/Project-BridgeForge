@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "note": "Findings the owner accepted as authored for every mod, as a standing rule (ROADMAP-3 98.23 l). revive records them under 'Accepted as authored' with the ruling and the evidence and never turns them into a question; their tier in automation_tiers.json is 'none'. Each entry quotes the owner and cites the docs/RC8_BEHAVIOUR.md rows that prove the game keeps what the finding describes. Withdraw one only on the owner's word, with the roadmap item that records it.",
+  "acceptances": [
+    {
+      "id": "SA-99.1-weapon-slot-mismatch",
+      "finding": "variant-weapon-slot-mismatch",
+      "covers": "a weapon larger than its slot, or of a type the slot does not take",
+      "owner_ruling": "\"Keep as authored\" for size mismatches, then the same for type mismatches, as the standing rule (owner 2026-11-27)",
+      "evidence": ["RC8-56", "RC8-57", "RC8-59"],
+      "date": "2026-11-27",
+      "roadmap": "99.1"
+    },
+    {
+      "id": "SA-99.1-wings-exceed-bays",
+      "finding": "variant-wings-exceed-bays",
+      "covers": "more wings than the hull has fighter bays; only as many launch as there are bays",
+      "owner_ruling": "\"Keep as authored\", the same for extra wings, as the standing rule (owner 2026-11-27)",
+      "evidence": ["RC8-58", "RC8-59"],
+      "date": "2026-11-27",
+      "roadmap": "99.1"
+    },
+    {
+      "id": "SA-99.3-missing-design-type-column",
+      "finding": "csv-missing-design-type-column",
+      "covers": "a ship_data.csv or weapon_data.csv without the tech/manufacturer column; the file loads and its rows show design type \"Common\"",
+      "owner_ruling": "\"I will follow your recommendations on what to do as I can't imagine these would effect any mods significantly\" (owner 2026-11-27: standing approval withdrawn, accepted as authored), made a standing acceptance for every mod (owner 2026-12-17)",
+      "evidence": ["RC8-62"],
+      "date": "2026-11-27",
+      "roadmap": "99.3"
+    }
+  ]
+}
