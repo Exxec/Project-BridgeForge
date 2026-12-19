@@ -37,7 +37,7 @@ bridgeforge revive "In operation/<Name>" --vanilla-core "<target starsector-core
   `obf-relink`'s plan from the core of the build `working/mod_info.json` declares to the target, and applies it only with
   `--approve obf-relink` named for that run. A standing approval does not cover it. REVIEW the plan in REVIVE.md, then
   live-test. When no installed core reports the declared build, pass `--relink-from <core the jars link against>`. A
-  same-base gameVersion stamp (RC9 -> RC10) waits until every jar is relinked (ROADMAP-3 96.11).
+  gameVersion fix, same base (RC9 -> RC10) or another (0.97a -> 0.98.5a), waits until every jar is relinked (ROADMAP-3 96.11).
 - **The report draft says BLOCKED on javac errors** that are only missing libraries: since 93.36, revive passes its own
   providers; with an older build, run `revival-report-draft <working> --vanilla-core <core> --providers <RC8 mods> --apply`.
 

@@ -29,7 +29,7 @@ from pathlib import Path
 
 from .automation import ACTIONABLE, bucket, tier_for
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
-from .revive_build import BytecodeUnavailable, declared_build, relink_then_stamp
+from .revive_build import BytecodeUnavailable, declared_build, deferring_stamp, relink_then_stamp
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
 from .revive_version import _declared_game_version, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
@@ -671,7 +671,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     first = [dict(f) for f in findings]
     pending: list[dict] = []
     for number in range(1, max_rounds + 1):
-        applied, pending = _try_fixers(working, findings, target=target, vanilla_core=vanilla_core, approved=approved, apply=apply,
+        applied, pending = _try_fixers(working, deferring_stamp(findings), target=target, vanilla_core=vanilla_core, approved=approved, apply=apply,
                                        named=set(approve or []), reference_core=reference_core)
         rounds.append({"round": number, "applied": applied, "findings": len(findings)})
         applied_all += applied
@@ -679,7 +679,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
             break
         findings = _scan(working, vanilla_core, target, reference_core, keep=last)
     # Renamed game internals (obf-relink, named per run; 96.11), then the same-base build stamp (100.11), held while unrelinked.
-    steps, findings, obf_relink, build_stamp = relink_then_stamp(workspace, findings, rescan=lambda: _scan(working, vanilla_core, target, reference_core, keep=last), declared=linked_build, vanilla_core=vanilla_core, relink_from=relink_from, named=set(approve or []), apply=apply, provider_roots=last.get("provider_roots"), target=target, approved=approved)
+    steps, findings, obf_relink, build_stamp = relink_then_stamp(workspace, findings, rescan=lambda: _scan(working, vanilla_core, target, reference_core, keep=last), declared=linked_build, vanilla_core=vanilla_core, relink_from=relink_from, named=set(approve or []), apply=apply, provider_roots=last.get("provider_roots"), target=target, approved=approved, reference_core=reference_core)
     applied_all += [entry for entry, _ in steps]
     rounds += [{"round": len(rounds) + 1 + n, "applied": [entry], "findings": count} for n, (entry, count) in enumerate(steps)]
     # Rebuild jar classes whose src/ BridgeForge edited, when approved (ROADMAP-3 item 92.25): proven against the reference

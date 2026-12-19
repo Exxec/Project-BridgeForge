@@ -126,24 +126,45 @@ def obf_relink_step(workspace: Path, findings: list[dict], *, declared: str | No
     return None, {**report, "state": "READY_NOT_APPLIED", "reason": "rerun with --apply"}
 
 
+def deferring_stamp(findings: list[dict]) -> list[dict]:
+    """The findings revive's fixer rounds may act on: without the gameVersion finding while a jar names a game internal the
+    target renamed. That fixer writes another base version (0.97a -> 0.98.5a) in the rounds, before the relink; owner
+    2026-12-19, on 96.11's question 3: hold it as the same-base stamp is held. `relink_then_stamp` runs it afterwards."""
+    from .revive_version import STAMP_FINDING
+
+    return [f for f in findings if f.get("id") != STAMP_FINDING] if internal_breaks(findings) else findings
+
+
 def relink_then_stamp(workspace: Path, findings: list[dict], *, rescan: Callable[[], list[dict]], declared: str | None,
                       vanilla_core: Path | None, relink_from: Path | None, named: set[str], apply: bool,
-                      provider_roots: list[Path] | None, target: str, approved: set[str]) -> tuple[list[tuple[dict, int]], list[dict], dict | None, dict | None]:
-    """obf-relink, then the same-base build stamp (100.11), which is HELD while a jar still names the old build's internals:
-    a target label on such jars would hide the core the next run must relink from. Returns ([(applied entry, findings
-    before it)], findings after, obf-relink report, build stamp report)."""
-    from .revive_version import stamp_target_build
+                      provider_roots: list[Path] | None, target: str, approved: set[str],
+                      reference_core: Path | None = None) -> tuple[list[tuple[dict, int]], list[dict], dict | None, dict | None]:
+    """obf-relink, then the gameVersion fixes, which are HELD while a jar still names the old build's internals: a target
+    label on such jars would hide the core the next run must relink from. The same-base stamp (100.11) and the other-base
+    fixer the rounds deferred (`deferring_stamp`) both wait. Returns ([(applied entry, findings before it)], findings
+    after, obf-relink report, build stamp report)."""
+    from .revive import _try_fixers
+    from .revive_version import STAMP_FINDING, stamp_target_build
 
     steps: list[tuple[dict, int]] = []
+    working = Path(workspace) / "working"
     relinked, report = obf_relink_step(workspace, findings, declared=declared, vanilla_core=vanilla_core, relink_from=relink_from,
                                        named=named, apply=apply, provider_roots=provider_roots)
     if relinked:
         steps.append((relinked, len(findings)))
         findings = rescan()
     hold = report is not None and report["state"] != "APPLIED"
-    stamped, stamp = stamp_target_build(Path(workspace) / "working", target, approved=approved, apply=apply and not hold)
-    if hold and stamp:
-        stamp = {**stamp, "state": "HELD", "reason": f"obf-relink {report['state']}: the jars still name {declared}'s internals"}
+    deferred = [f for f in findings if f.get("id") == STAMP_FINDING] if report is not None else []
+    if deferred and not hold:  # relinked: the other-base gameVersion fix the rounds held back runs now, under its own gate
+        applied, _pending = _try_fixers(working, deferred, target=target, vanilla_core=vanilla_core, approved=approved, apply=apply,
+                                        named=named, reference_core=reference_core)
+        steps += [(entry, len(findings)) for entry in applied]
+        if applied:
+            findings = rescan()
+    stamped, stamp = stamp_target_build(working, target, approved=approved, apply=apply and not hold)
+    if hold and (stamp or deferred):
+        stamp = {**(stamp or {"from": declared, "to": target}), "state": "HELD",
+                 "reason": f"obf-relink {report['state']}: the jars still name {declared}'s internals"}
     if stamped:
         steps.append((stamped, len(findings)))
         findings = rescan()

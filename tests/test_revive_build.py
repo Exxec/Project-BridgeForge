@@ -117,6 +117,26 @@ class ReviveObfRelinkTests(unittest.TestCase):
         self.assertIn("relink first", render(waiting))
         self.assertEqual((done["obf_relink"]["state"], done["build_stamp"]["state"], declared_after), ("APPLIED", "APPLIED", "0.98a-RC8"))
 
+    def test_an_other_base_game_version_fix_waits_for_the_relink_too(self) -> None:
+        # Owner 2026-12-19 (96.11 question 3): the fixer that writes another base version (0.97a -> the target) ran in revive's
+        # rounds, before the relink, so the jars got the target label while still naming the old build's internals.
+        with resolved_temp_dir() as root:
+            paths = self._setup(root)
+            info_path = paths["ws"] / "working" / "mod_info.json"
+            info_path.write_text(json.dumps({**json.loads(info_path.read_text(encoding="utf-8")), "gameVersion": "0.97a-RC11"}), encoding="utf-8")
+            waiting = revive(paths["ws"], target="0.98a-RC8", vanilla_core=paths["new"], relink_from=paths["old"],
+                             approve=["mod-info-game-version-inexact"], apply=True)
+            declared_while_waiting = json.loads(info_path.read_text(encoding="utf-8"))["gameVersion"]
+            done = revive(paths["ws"], target="0.98a-RC8", vanilla_core=paths["new"], relink_from=paths["old"],
+                          approve=["mod-info-game-version-inexact", "obf-relink"], apply=True)
+            declared_after = json.loads(info_path.read_text(encoding="utf-8"))["gameVersion"]
+        self.assertEqual(declared_while_waiting, "0.97a-RC11")
+        self.assertEqual(waiting["build_stamp"]["state"], "HELD")
+        self.assertEqual(waiting["status"], "ESCALATED")
+        self.assertEqual(done["obf_relink"]["state"], "APPLIED")
+        self.assertEqual(declared_after, "0.98a-RC8")
+        self.assertIn("mod-info-game-version-inexact", [a["finding"] for a in done["applied"]])
+
     def test_a_partial_relink_keeps_the_stamp_held(self) -> None:
         # Review of 96.11: one jar relinked while another stays REFUSED (an ambiguous or partial match) is not done.
         with resolved_temp_dir() as root:
