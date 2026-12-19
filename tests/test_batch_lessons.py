@@ -522,7 +522,7 @@ class GameVersionDefaultTargetTests(unittest.TestCase):
         # The 2026-09-14 batch (0.53a-0.9.1a) got no version finding because '0.98.x' skipped the check.
         hits = self._version_findings("0.9.1a-RC8")
         self.assertEqual(len(hits), 1)
-        self.assertEqual(hits[0].evidence, ["declared:0.9.1a-RC8", "target:0.98a"])
+        self.assertEqual(hits[0].evidence, ["declared:0.9.1a-RC8", "target:0.98a", "major:differs"])
 
     def test_same_series_any_rc_is_quiet(self) -> None:
         self.assertEqual(self._version_findings("0.98a-RC7"), [])
