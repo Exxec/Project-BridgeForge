@@ -132,11 +132,17 @@ def _stacked(pulls: list[dict]) -> Callable[[int, int], bool]:
     return lambda a, b: a in ancestors(b) or b in ancestors(a)
 
 
-def _duplicates(claims: dict[tuple[str, str], list[int]], stacked: Callable[[int, int], bool]) -> list[str]:
+def _named_prs(statuses: dict, item_id: str) -> set[int]:
+    return {n for i, s in statuses.items() if i == item_id or i.startswith(item_id + ".") for n in s["prs"]}
+
+
+def _duplicates(claims: dict[tuple[str, str], list[int]], stacked: Callable[[int, int], bool], statuses: dict) -> list[str]:
+    """Two open PRs, neither stacked on the other, naming one item and part. Not reported when the item's Status line names
+    every one of them: the split is acknowledged (99.3's #276 and #280, 2026-12-18; owner: "yes add the 99.3 rule")."""
     found = []
     for (item_id, part), numbers in sorted(claims.items(), key=lambda c: (id_sort_key(c[0][0]), c[0][1])):
         apart = sorted({n for a in numbers for b in numbers if a != b and not stacked(a, b) for n in (a, b)})
-        if len(apart) > 1:
+        if len(apart) > 1 and not set(apart) <= _named_prs(statuses, item_id):
             found.append(f"{item_id}{f' ({part})' if part else ''}: open PRs {', '.join('#' + str(n) for n in apart)} all name it")
     return found
 
@@ -147,7 +153,8 @@ def gh_findings(text: str, pulls: list[dict]) -> list[str]:
 
     Item 104.3 cut the noise: a title naming only a top-level item that has sub-items is an umbrella mention and is skipped;
     lettered parts are kept apart ("98.23 (d)" and "98.23 (j)" are not duplicates); and PRs stacked on one another are one
-    piece of work, so only two open PRs neither stacked on the other, naming the same item and part, are reported."""
+    piece of work, so only two open PRs neither stacked on the other, naming the same item and part, are reported, and not
+    when the item's Status line already names them all."""
     result = analyse(text)
     statuses, by_number = result["statuses"], {p["number"]: p for p in pulls}
     ids = {i.id for i in result["items"]}  # an archived item's pointer still names it
@@ -170,11 +177,10 @@ def gh_findings(text: str, pulls: list[dict]) -> list[str]:
                 continue
             for part in sorted(parts) or [""]:
                 claims.setdefault((item_id, part), []).append(pull["number"])
-            named = {n for i, s in statuses.items() if i == item_id or i.startswith(item_id + ".") for n in s["prs"]}
-            if pull["number"] not in named:
+            if pull["number"] not in _named_prs(statuses, item_id):
                 where = "" if item_id in ids else " (not in the roadmap)"
                 found.append(f"{item_id}{where}: open PR #{pull['number']} ({pull['title']}) is not named in its Status line")
-    return found + _duplicates(claims, _stacked(open_pulls))
+    return found + _duplicates(claims, _stacked(open_pulls), statuses)
 
 
 def run_gh(argv: list[str]) -> str:

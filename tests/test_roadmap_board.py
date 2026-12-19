@@ -113,8 +113,16 @@ class GhTests(unittest.TestCase):
         self.assertEqual(_titled_ids("docs: 99.4, notes"), [])
 
     def test_two_open_prs_naming_one_item_are_reported(self) -> None:
+        roadmap = ROADMAP.replace("Status: PR #281, #283 (review fixes)", "Status: PR #281")
+        found = gh_findings(roadmap, [_pull(281, "OPEN", "Fix item 12.2: a"), _pull(283, "OPEN", "Fix item 12.2: b")])
+        self.assertIn("12.2: open PRs #281, #283 all name it", found)
+
+    def test_two_open_prs_the_status_line_names_together_are_an_acknowledged_split(self) -> None:
+        # 99.3 on 2026-12-18: #276 into main and #280 stacked on #279, both named in 99.3's Status line.
         found = gh_findings(ROADMAP, [_pull(281, "OPEN", "Fix item 12.2: a"), _pull(283, "OPEN", "Fix item 12.2: b")])
-        self.assertEqual(found, ["12.2: open PRs #281, #283 all name it"])
+        self.assertEqual(found, [])
+        three = [_pull(281, "OPEN", "Fix item 12.2: a"), _pull(283, "OPEN", "Fix item 12.2: b"), _pull(285, "OPEN", "Fix item 12.2: c")]
+        self.assertIn("12.2: open PRs #281, #283, #285 all name it", gh_findings(ROADMAP, three))
 
     def test_a_title_naming_only_a_top_level_item_with_sub_items_is_an_umbrella_mention(self) -> None:
         # Item 104.3: "Fix item 99: ...", "chore: item 100, ..." named the item, not a sub-item's work; 9 has no sub-items.
@@ -147,9 +155,10 @@ class GhTests(unittest.TestCase):
 
     def test_two_prs_into_main_naming_one_item_in_either_title_form_are_a_true_duplicate(self) -> None:
         # #287 and #298, 2026-12-18: the same CI fix twice.
-        found = gh_findings(ROADMAP, [_pull(281, "OPEN", "Fix item 12.2: zipfile flag bits"),
+        roadmap = ROADMAP.replace("Status: PR #281, #283 (review fixes)", "Status: PR #281")  # 100.15 named only #287
+        found = gh_findings(roadmap, [_pull(281, "OPEN", "Fix item 12.2: zipfile flag bits"),
                                       _pull(283, "OPEN", "fix: translation jar rewrite clears flags (item 12.2)")])
-        self.assertEqual(found, ["12.2: open PRs #281, #283 all name it"])
+        self.assertIn("12.2: open PRs #281, #283 all name it", found)
 
     def test_the_cli_prints_findings_from_an_injected_runner_and_never_writes(self) -> None:
         with resolved_temp_dir() as root:
