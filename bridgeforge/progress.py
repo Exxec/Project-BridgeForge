@@ -102,8 +102,10 @@ def report(done: int, total: int, name: str, detail: str, seconds: float | None)
 # Commands that walk a whole queue or archive. Each must print per-item progress (and offer --quiet)
 # and resume from a checkpoint; tests/test_progress.py holds every entry to that. Add new ones here.
 LONG_RUNNING_COMMANDS = (
+    ("merge-plan",),  # one gh call per PR; progress only, no checkpoint (a resumed run would serve stale PR state)
     ("gene", "census"),
     ("gene", "prove-set"),
+    ("gene", "impact"),
     ("gene", "bank", "put"),
     ("gene", "bank", "rebuild"),
     ("gene", "bank", "alleles"),

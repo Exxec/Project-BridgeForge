@@ -1,0 +1,1 @@
+- **(KIND STRANGER) Free Stars Union** 1.2.0+bf.2: Retargeted to Starsector 0.98.5a-RC10 (gameVersion 0.98.5a-RC9 -> 0.98.5a-RC10): 2 file(s) differ from the last archive (`data/variants/aic_colossusr_std.variant`, `mod_info.json`), changed before this retarget; `target-impact` found nothing left to change. Not yet live-tested on 0.98.5a-RC10.

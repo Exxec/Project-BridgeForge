@@ -124,9 +124,7 @@
       "release.py::release_mod",
       "research/research_report.py::_mod_ids",
       "revenantlib_contract.py::_locate",
-      "revise.py::_info",
       "revival_report_draft.py::draft_revival_report",
-      "revive.py::_declared_game_version",
       "rig/rig_doctor.py::_check_enabled_mods_resolve",
       "rig/rig_doctor.py::_declared_id",
       "rig/rig_doctor.py::_mods_by_id",
@@ -160,7 +158,6 @@
       "translation.py::_mod_id",
       "vendor_plan.py::copy_plan",
       "vendor_plan.py::vendor_plan",
-      "workspace_tools.py::bump_version",
       "workspace_tools.py::declare_providers"
     ],
     "version-text": [
@@ -172,7 +169,6 @@
       "corpus/corpus_releases.py::version_text",
       "genome/gene.py::_version_text",
       "graphicslib_compat.py::scan_graphicslib_compat",
-      "live/live_ledger.py::_version",
       "live/live_trust.py::save_made_with",
       "mass_test.py::collect_targets",
       "master_log.py::_version_shown",

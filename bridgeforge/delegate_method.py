@@ -23,7 +23,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from .bytecode.helper_cache import helper_directory
+from .bytecode.helper_cache import helper_directory, make_helper_folder
 
 from .bytecode.bytecode import BytecodeUnavailable, _asm, inspect_bytecode
 from .bytecode.bytecode_diff import changed_methods
@@ -69,7 +69,7 @@ def _delegate_helper() -> Path:
     output = helper_directory("delegate", hashlib.sha256(source.read_bytes() + asm.read_bytes()).hexdigest()[:16], BytecodeUnavailable)  # private per-user folder (93.51)
     if (output / "bridgeforge" / "bytecode" / "BridgeforgeDelegateMethod.class").is_file():
         return output
-    output.mkdir(parents=True, exist_ok=True)
+    make_helper_folder(output, BytecodeUnavailable)
     done = subprocess.run([helper_java_tools()[0], "-cp", str(asm), "-d", str(output), str(source)], capture_output=True, text=True, check=False)
     if done.returncode:
         raise BytecodeUnavailable((done.stderr or done.stdout).strip())

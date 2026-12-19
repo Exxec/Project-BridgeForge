@@ -1,0 +1,1 @@
+- archive's hint for a stale accepted-findings baseline names the workspace path (`baseline-accept "In operation/<Mod>"`), which works from any folder; the bare name it printed answered "has no baseline to accept". `baseline-accept` now says when its argument is not a workspace (ROADMAP-3 100.13).

@@ -1,0 +1,53 @@
+#
+# A fatal error has been detected by the Java Runtime Environment:
+#
+#  EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x00007ffa6afa83b0, pid=28888, tid=30472
+#
+# JRE version: OpenJDK Runtime Environment Temurin-25.0.4.1+1 (25.0.4.1+1) (build 25.0.4.1+1-LTS)
+# Java VM: OpenJDK 64-Bit Server VM Temurin-25.0.4.1+1 (25.0.4.1+1-LTS, mixed mode, sharing, tiered, compressed oops, compressed class ptrs, shenandoah gc, windows-amd64)
+# Problematic frame:
+# C  [StarsectorPrepatcherOpenAL.dll+0x783b0]
+#
+# No core dump will be written. Minidumps are not enabled by default on client versions of Windows
+#
+# If you would like to submit a bug report, please visit:
+#   https://github.com/adoptium/adoptium-support/issues
+# The crash happened outside the Java Virtual Machine in native code.
+# See problematic frame for where to report the bug.
+#
+
+---------------  S U M M A R Y ------------
+
+Command Line: -DlaunchDirect=true -DstartRes=1920x1440 -DstartFS=false -DstartSound=true -Xmx4g -Xms4g -Xss4m -XX:+UnlockDiagnosticVMOptions -XX:+UnlockExperimentalVMOptions -XX:-BytecodeVerificationLocal -XX:-BytecodeVerificationRemote -XX:+ShowCodeDetailsInExceptionMessages -XX:+ExtensiveErrorReports -XX:+PrintCommandLineFlags -XX:+PrintCodeCache -XX:+UseShenandoahGC -XX:+DisableExplicitGC -XX:+UseFastStosb -XX:+UseXmmI2D -XX:+UseXmmI2F -XX:+AlwaysPreTouch -XX:+ZeroTLAB -XX:+UseStringDeduplication -XX:+EnableVectorSupport -XX:+EnableVectorAggressiveReboxing -XX:+EnableVectorReboxing -XX:+UseVectorCmov -XX:+UseVectorStubs -XX:ThreadPriorityPolicy=1 -Xlog:async -Djava.library.path=native\\windows -Djava.util.Arrays.useLegacyMergeSort=true --enable-preview --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.locks=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.lang.ref=ALL-UNNAMED --add-opens=java.base/java.text=ALL-UNNAMED --add-opens=java.desktop/java.awt.font=ALL-UNNAMED --add-opens=java.desktop/java.awt=ALL-UNNAMED --add-exports=java.base/jdk.internal.ref=ALL-UNNAMED --add-exports=java.base/jdk.internal.misc=ALL-UNNAMED --add-exports=java.base/sun.nio.ch=ALL-UNNAMED -Dcom.fs.starfarer.settings.paths.saves=../saves -Dcom.fs.starfarer.settings.paths.screenshots=../screenshots -Dcom.fs.starfarer.settings.paths.mods=../mods -Dcom.fs.starfarer.settings.paths.logs=../logs -Dcom.genir.renderer.watchdog=0 -javaagent:C:/BridgeForge/In operation/_rig-0985a/fast_rendering/fr.jar -javaagent:../mods/StarsectorPrepatcher/agent/StarsectorPrepatcherAgent.jar com.fs.starfarer.StarfarerLauncher
+
+Host: (removed from the fixture), Windows 11 , 64 bit
+Time: Fri Dec 18 08:06:48 2026 Central Standard Time elapsed time: 4.011877 seconds (0d 0h 0m 4s)
+
+---------------  T H R E A D  ---------------
+
+Current thread (0x000001fa658f3a70):  JavaThread "main"             [_thread_in_native, id=30472, stack(0x000000a5d0f00000,0x000000a5d1300000) (4096K)]
+
+Stack: [0x000000a5d0f00000,0x000000a5d1300000],  sp=0x000000a5d12fe980,  free space=4090k
+Native frames: (J=compiled Java code, j=interpreted, Vv=VM code, C=native code)
+C  [StarsectorPrepatcherOpenAL.dll+0x783b0]  (no source info available)
+C  0x000001fa75eed611  (no source info available)
+
+The last pc belongs to native method entry point (kind = native) (printed below).
+Java frames: (J=compiled Java code, j=interpreted, Vv=VM code)
+j  org.lwjgl.openal.ALC10.nalcCreateContext(JJ)J+0
+j  org.lwjgl.openal.ALC10.alcCreateContext(Lorg/lwjgl/openal/ALCdevice;Ljava/nio/IntBuffer;)Lorg/lwjgl/openal/ALCcontext;+8
+j  org.lwjgl.openal.AL.init(Ljava/lang/String;IIZZ)V+69
+j  org.lwjgl.openal.AL.create(Ljava/lang/String;IIZZ)V+248
+j  org.lwjgl.openal.AL.create(Ljava/lang/String;IIZ)V+5
+j  org.lwjgl.openal.AL.create()V+6
+j  sound.new$1.run()Ljava/lang/Object;+0
+j  java.security.AccessController.doPrivileged(Ljava/security/PrivilegedAction;)Ljava/lang/Object;+1 java.base@25.0.4.1
+j  sound.new.o00000(IIII)V+42
+j  com.fs.starfarer.combat.CombatMain.main([Ljava/lang/String;)V+891
+j  com.fs.starfarer.StarfarerLauncher.o00000(ZZLjava/lang/String;Ljava/lang/String;)V+350
+j  com.fs.starfarer.StarfarerLauncher.<init>(Z)V+447
+j  com.fs.starfarer.StarfarerLauncher.<init>()V+2
+j  com.fs.starfarer.StarfarerLauncher.main([Ljava/lang/String;)V+3
+v  ~StubRoutines::call_stub 0x000001fa75ee12ed
+
+siginfo: EXCEPTION_ACCESS_VIOLATION (0xc0000005), reading address 0x000001fa16829004

@@ -7,6 +7,7 @@ from bridgeforge.revival_report_draft import draft_revival_report, write_revival
 from bridgeforge.revival_audit import audit_revival
 from tests.support import resolved_temp_dir
 
+OLD_BUMPED = "# old\n\n## 1.0+bf.2 (2026-12-17) (BridgeForge by Exxec)\n\nnote\n\nVersion 1.0+bf.1 -> 1.0+bf.2.\n\nREADY_FOR_LIVE_TEST\n"
 
 def _clean_mod(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
@@ -96,6 +97,91 @@ class DraftRevivalReportTests(unittest.TestCase):
 
             forced = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core, force=True)
             self.assertEqual(forced["status"], "WRITTEN")
+
+    def test_after_bump_version_the_old_pair_is_kept_under_its_version_and_redrafted(self) -> None:
+        # ROADMAP-3 98.23 (e): revive --draft-report refused to replace the report `bump-version` had just extended.
+        from bridgeforge.workspace_tools import bump_version
+
+        with resolved_temp_dir() as root:
+            vanilla_core = root / "vanilla-core"
+            vanilla_core.mkdir()
+            mod_dir = _clean_mod(root / "Mod" / "working")
+            info = mod_dir / "mod_info.json"
+            info.write_text(info.read_text(encoding="utf-8").replace('"name":"Fixture"', '"name":"Fixture","version":"1.0+bf.1"'),
+                            encoding="utf-8")
+            self.assertEqual(write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)["status"], "WRITTEN")
+            old_plan = (mod_dir / "reports" / "REVIVAL_PLAN.md").read_text(encoding="utf-8")
+            bump_version(root / "Mod", "Fixed a crash.", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+            bumped = (mod_dir / "reports" / "REVIVAL_REPORT.md").read_text(encoding="utf-8")
+            redrafted = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)
+            kept_report = (mod_dir / "reports" / "REVIVAL_REPORT.1.0+bf.1.md").read_text(encoding="utf-8")
+            kept_plan = (mod_dir / "reports" / "REVIVAL_PLAN.1.0+bf.1.md").read_text(encoding="utf-8")
+            new_report = (mod_dir / "reports" / "REVIVAL_REPORT.md").read_text(encoding="utf-8")
+            again = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)  # the redraft is not a bump: refused
+        self.assertEqual(redrafted["status"], "WRITTEN")
+        self.assertEqual(len(redrafted["kept_previous"]), 2)
+        self.assertEqual((kept_report, kept_plan), (bumped, old_plan))
+        self.assertNotIn("Version 1.0+bf.1 -> 1.0+bf.2.", new_report)
+        self.assertEqual(again["status"], "REFUSED")
+
+    def test_a_second_redraft_of_the_same_bump_never_overwrites_the_kept_copy(self) -> None:
+        with resolved_temp_dir() as root:
+            vanilla_core = root / "vanilla-core"
+            vanilla_core.mkdir()
+            mod_dir = _clean_mod(root / "Fixture")
+            info = mod_dir / "mod_info.json"
+            info.write_text(info.read_text(encoding="utf-8").replace('"name":"Fixture"', '"name":"Fixture","version":"1.0+bf.2"'),
+                            encoding="utf-8")
+            reports = mod_dir / "reports"
+            reports.mkdir()
+            (reports / "REVIVAL_REPORT.md").write_text(OLD_BUMPED, encoding="utf-8")
+            (reports / "REVIVAL_REPORT.1.0+bf.1.md").write_text("earlier copy\n", encoding="utf-8")
+            redrafted = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)
+            earlier = (reports / "REVIVAL_REPORT.1.0+bf.1.md").read_text(encoding="utf-8")
+            second = (reports / "REVIVAL_REPORT.1.0+bf.1-2.md").read_text(encoding="utf-8")
+        self.assertEqual(redrafted["status"], "WRITTEN")
+        self.assertEqual((earlier, second), ("earlier copy\n", OLD_BUMPED))
+
+    def _bumped_fixture(self, root: Path, report: str) -> tuple[Path, Path]:
+        vanilla_core = root / "vanilla-core"
+        vanilla_core.mkdir()
+        mod_dir = _clean_mod(root / "Fixture")
+        info = mod_dir / "mod_info.json"
+        info.write_text(info.read_text(encoding="utf-8").replace('"name":"Fixture"', '"name":"Fixture","version":"1.0+bf.1"'),
+                        encoding="utf-8")
+        (mod_dir / "reports").mkdir()
+        (mod_dir / "reports" / "REVIVAL_REPORT.md").write_text(report, encoding="utf-8")
+        return mod_dir, vanilla_core
+
+    def test_a_live_run_recorded_after_the_bump_is_never_moved_aside(self) -> None:
+        # Review of 98.23 (e): probe_record appends `## Live run <id>` and the verdict after the bump section, version unchanged.
+        report = ("# Revival report\n\nLIVE_VALIDATED\n\n## 1.0+bf.1 (2026-12-17) (BridgeForge by Exxec)\n\nFixed.\n\n"
+                  "Version 1.0 -> 1.0+bf.1.\n\nREADY_FOR_LIVE_TEST\n\n## Live run T1\n\nPassed.\n\nLIVE_VALIDATED\n")
+        with resolved_temp_dir() as root:
+            mod_dir, vanilla_core = self._bumped_fixture(root, report)
+            result = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)
+            kept = sorted(p.name for p in (mod_dir / "reports").glob("REVIVAL_*.*.md"))
+            unchanged = (mod_dir / "reports" / "REVIVAL_REPORT.md").read_text(encoding="utf-8") == report
+        self.assertEqual(result["status"], "REFUSED")
+        self.assertEqual(kept, [])
+        self.assertTrue(unchanged)
+
+    def test_a_bump_tail_with_a_settled_status_after_it_is_refused(self) -> None:
+        report = "# R\n\nVersion 1.0 -> 1.0+bf.1.\n\nREADY_FOR_LIVE_TEST\n\nSUPERSEDED\n"
+        with resolved_temp_dir() as root:
+            mod_dir, vanilla_core = self._bumped_fixture(root, report)
+            result = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)
+        self.assertEqual(result["status"], "REFUSED")
+
+    def test_the_kept_report_and_plan_share_one_suffix(self) -> None:
+        report = "# R\n\nVersion 1.0 -> 1.0+bf.1.\n\nREADY_FOR_LIVE_TEST\n"
+        with resolved_temp_dir() as root:
+            mod_dir, vanilla_core = self._bumped_fixture(root, report)
+            reports = mod_dir / "reports"
+            (reports / "REVIVAL_PLAN.md").write_text("plan\n", encoding="utf-8")
+            (reports / "REVIVAL_REPORT.1.0.md").write_text("earlier\n", encoding="utf-8")  # only the report's name is taken
+            result = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)
+        self.assertEqual(sorted(Path(p).name for p in result["kept_previous"]), ["REVIVAL_PLAN.1.0-2.md", "REVIVAL_REPORT.1.0-2.md"])
 
     def test_the_drafted_pair_satisfies_audit_revivals_own_structural_checks(self) -> None:
         """The point of drafting is that `release`'s own gate (audit_revival) can read it - not

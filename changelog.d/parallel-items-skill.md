@@ -1,0 +1,1 @@
+- New project skill `bridgeforge-parallel-items`: several roadmap items at once in worktrees, each reviewed independently and its findings sent back to the builder before the PR.

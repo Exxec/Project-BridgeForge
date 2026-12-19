@@ -1,0 +1,1 @@
+- `bump-version`, `retarget --apply` and `revise prepare` handle a `{"major", "minor", "patch"}` mod_info version: `+bf.N` goes into `patch` as a string (the game reads all three as text and joins them; javap, RC10), only that token changes, an object without a patch is refused, and the version is reported, logged and recorded as `major.minor.patch+bf.N` (100.6).

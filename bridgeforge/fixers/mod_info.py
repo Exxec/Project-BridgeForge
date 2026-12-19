@@ -25,23 +25,27 @@ def _fix_mod_info_game_version_inexact(root: Path, options: dict) -> list[FileCh
         raise FixerError(f"No mod_info.json found at {path}.")
     raw = path.read_bytes()
     text, had_bom = _decode(raw)
-    match = _GAME_VERSION_PATTERN.search(text)
-    if match is None:
+    matches = list(_GAME_VERSION_PATTERN.finditer(text))
+    if not matches:
         raise FixerError(f"{path} has no 'gameVersion' string to fix.")
-    old_literal = match.group("value")
-    quote = old_literal[0]
-    old_value = _string_literal_to_text(old_literal)
-    if old_value == target_version:
-        raise FixerError(f"{path} gameVersion is already '{target_version}'; nothing to fix.")
-    new_literal = _text_to_string_literal(target_version, quote)
-    new_text = text[: match.start("value")] + new_literal + text[match.end("value") :]
     try:
-        parsed, _tolerances = _parse_json(new_text)
+        current, _tolerances = _parse_json(text)
     except json.JSONDecodeError as exc:
-        raise FixerError(f"Edited {path} failed to re-parse: {exc}") from exc
-    if not isinstance(parsed, dict) or parsed.get("gameVersion") != target_version:
-        raise FixerError(f"Edited {path} did not round-trip gameVersion as expected.")
-    return [FileChange(path=path, before=raw, after=_encode(new_text, had_bom))]
+        raise FixerError(f"{path} does not parse: {exc}") from exc
+    if isinstance(current, dict) and current.get("gameVersion") == target_version:
+        raise FixerError(f"{path} gameVersion is already '{target_version}'; nothing to fix.")
+    # The first textual match may be a commented-out key (Vayra-Merged's `#"gameVersion":"0.9.1a-RC8",` above the real one,
+    # ROADMAP-3 100.7): edit each in turn and keep the first edit the parser reads back as the target.
+    for match in matches:
+        new_literal = _text_to_string_literal(target_version, match.group("value")[0])
+        new_text = text[: match.start("value")] + new_literal + text[match.end("value") :]
+        try:
+            parsed, _tolerances = _parse_json(new_text)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict) and parsed.get("gameVersion") == target_version:
+            return [FileChange(path=path, before=raw, after=_encode(new_text, had_bom))]
+    raise FixerError(f"Edited {path} did not round-trip gameVersion as expected.")
 
 
 # ---------------------------------------------------------------------------

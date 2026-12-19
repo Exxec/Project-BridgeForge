@@ -6,7 +6,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
-from .helper_cache import helper_directory
+from .helper_cache import helper_directory, make_helper_folder
 
 ASM_SHA256 = "8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281"
 
@@ -46,7 +46,7 @@ def _helper() -> Path:
     output = helper_directory("bytecode", hashlib.sha256(b"release-17" + source.read_bytes() + asm.read_bytes()).hexdigest()[:16], BytecodeUnavailable)  # private per-user folder (93.51)
     marker = output / "bridgeforge" / "bytecode" / "BridgeforgeBytecode.class"
     if marker.is_file(): return output
-    output.mkdir(parents=True, exist_ok=True)
+    make_helper_folder(output, BytecodeUnavailable)
     done = _run([_java_tools()[0], "--release", "17", "-cp", str(asm), "-d", str(output), str(source)], capture_output=True, text=True, check=False)
     if done.returncode: raise BytecodeUnavailable((done.stderr or done.stdout).strip())
     return output
@@ -57,7 +57,7 @@ def _rewrite_helper() -> Path:
     output = helper_directory("bytecode-rewrite", hashlib.sha256(b"release-17" + source.read_bytes() + asm.read_bytes()).hexdigest()[:16], BytecodeUnavailable)  # private per-user folder (93.51)
     marker = output / "bridgeforge" / "bytecode" / "BridgeforgeBytecodeRewrite.class"
     if marker.is_file(): return output
-    output.mkdir(parents=True, exist_ok=True)
+    make_helper_folder(output, BytecodeUnavailable)
     done = _run([_java_tools()[0], "--release", "17", "-cp", str(asm), "-d", str(output), str(source)], capture_output=True, text=True, check=False)
     if done.returncode: raise BytecodeUnavailable((done.stderr or done.stdout).strip())
     return output

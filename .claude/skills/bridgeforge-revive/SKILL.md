@@ -122,9 +122,18 @@ Never edit Done/ in place.
 - The owner withdrew the 2026-09-29 rule that dropped these weapons and wings. `variant-weapon-slot-missing` (a weapon in a
   slot the hull lacks) was re-approved as a standing fixer the same day ("Re-approve it"): that is a Fatal when the ship is
   drawn (RC8-17).
+- Revive applies the two "Keep as authored" rulings itself (98.23 l, `bridgeforge/standing_acceptances.json`): it lists them
+  under "Accepted as authored by standing rule" in REVIVE.md and the report draft and never asks. Add a new ruling for every
+  mod there, with the owner's words and the RC8 rows, and set its finding's tier to `none`.
 - `csv-row-extra-columns` (trailing cells, a space before a quoted field) and `csv-missing-design-type-column`: accept as
   authored. The game ignores cells past the header, reads the quoted field correctly, and shows "Common" without the
   column (RC8-62). Their standing approvals were withdrawn on 2026-11-27 (owner: "I will follow your recommendations").
+  Since 2026-12-17 revive accepts `csv-missing-design-type-column` itself (standing table), and the SAFE padding of
+  `csv-row-extra-columns` (100.8: an entry may name the `classifications` it covers). A spilled row (MANUAL, content past
+  the header) is not covered: it loads into the wrong columns and still comes to the owner.
+- `undeclared-library-dependency` is declared only when no file of the mod checks `isModEnabled("<id>")` (100.8). A
+  check in another class (CTB's `hasShaderLib` flag guarding its wrapper classes) marks it `guard:present`, and the fixer
+  leaves it to the owner: declaring it makes an optional library mandatory.
   `csv-fullwidth-number` stays a standing fix, because full-width digits read as 0 (RC8-61). So does `data-file-not-utf8`:
   in JSON the byte becomes U+FFFD (RC8-60).
 - Record each acceptance per workspace with `escalation accept "<ws>" <finding> --reason`, quoting the rule. Do not use the

@@ -31,6 +31,44 @@ class WorkspaceToolTests(unittest.TestCase):
         self.assertTrue(report.rstrip().endswith("READY_FOR_LIVE_TEST"))
         self.assertIn("- **Some Mod** 1.2+bf.1: Relinked a tooltip call.", log)
 
+    def test_bump_version_moves_the_name_build_tag_with_the_version(self) -> None:
+        # ROADMAP-3 98.23 (e): `[BF rN]` and `+bf.N` name the same build (project_board warns when they disagree).
+        with resolved_temp_dir() as root:
+            working = root / "Mod" / "working"
+            working.mkdir(parents=True)
+            (working / "mod_info.json").write_text('{\n  # kept\n  "id":"m",\n  "name":"Some Mod [BF r2]",\n  "version":"1.2+bf.2",\n}\n',
+                                                   encoding="utf-8")
+            result = bump_version(root / "Mod", "Fixed a crash.", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+            text = (working / "mod_info.json").read_text(encoding="utf-8")
+            log = merged_text(root / "MOD_CHANGELOG.md")
+        self.assertIn('"name":"Some Mod [BF r3]"', text)
+        self.assertIn('"version":"1.2+bf.3"', text)
+        self.assertIn("# kept", text)  # edited in place, comments and trailing commas survive
+        self.assertEqual(result["new_name"], "Some Mod [BF r3]")
+        self.assertIn("- **Some Mod [BF r3]** 1.2+bf.3: Fixed a crash.", log)
+
+    def test_bump_version_leaves_an_untagged_name_alone(self) -> None:
+        with resolved_temp_dir() as root:
+            working = root / "Mod" / "working"
+            working.mkdir(parents=True)
+            (working / "mod_info.json").write_text('{"id":"m","name":"Some Mod","version":"1.2"}', encoding="utf-8")
+            result = bump_version(root / "Mod", "note", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+            info = json.loads((working / "mod_info.json").read_text(encoding="utf-8"))
+        self.assertEqual((info["name"], info["version"]), ("Some Mod", "1.2+bf.1"))
+        self.assertIsNone(result["new_name"])
+
+    def test_bump_version_keeps_the_mod_info_line_endings(self) -> None:
+        for tagged in ("Some Mod", "Some Mod [BF r1]"):
+            with self.subTest(name=tagged), resolved_temp_dir() as root:
+                working = root / "Mod" / "working"
+                working.mkdir(parents=True)
+                (working / "mod_info.json").write_bytes(f'{{\n"id":"m",\n"name":"{tagged}",\r\n"version":"1.2+bf.1"\n}}\n'.encode())
+                bump_version(root / "Mod", "note", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+                raw = (working / "mod_info.json").read_bytes()
+            self.assertEqual(raw.count(b"\r\n"), 1)
+            self.assertIn(b'"version":"1.2+bf.2"', raw)
+
+
     def test_restore_from_done_brings_back_reports_and_baseline(self) -> None:
         with resolved_temp_dir() as root:
             done = root / "Done" / "Mod"
@@ -233,3 +271,48 @@ class DeclareProvidersTests(unittest.TestCase):
         self.assertEqual(info["dependencies"], [{"id": "ORA", "name": "Outer Rim Alliance"}])
         self.assertEqual(result["state"], "DECLARED")
         self.assertEqual(refused["state"], "NOT_SWAP")
+
+
+class ObjectVersionBumpTests(unittest.TestCase):
+    """ROADMAP-3 100.6: 11 of 226 workspaces carry `"version": {"major", "minor", "patch"}`; RC10's launcher (javap,
+    ModManager$VersionInfo, 2026-12-17) reads all three as text and joins them, so `+bf.N` goes into patch."""
+
+    def _bump(self, mod_info: bytes, name: str = "Some Mod") -> tuple[dict, bytes, str]:
+        with resolved_temp_dir() as root:
+            working = root / "Mod" / "working"
+            working.mkdir(parents=True)
+            (working / "mod_info.json").write_bytes(mod_info)
+            result = bump_version(root / "Mod", "Retargeted.", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+            return result, (working / "mod_info.json").read_bytes(), merged_text(root / "MOD_CHANGELOG.md")
+
+    def test_an_int_patch_becomes_a_suffixed_string_and_ints_stay_ints(self) -> None:
+        raw = b'{\r\n  "id": "m", # kept\r\n  "name": "Some Mod",\r\n  "version": {"major":0, "minor":4, "patch":3},\r\n}\r\n'
+        result, after, log = self._bump(raw)
+        self.assertEqual(after, raw.replace(b'"patch":3', b'"patch":"3+bf.1"'))  # byte-identical outside the patch token
+        self.assertEqual((result["old"], result["new"]), ("0.4.3", "0.4.3+bf.1"))
+        self.assertIn("- **Some Mod** 0.4.3+bf.1: Retargeted.", log)
+
+    def test_a_string_patch_is_suffixed_in_its_own_quotes(self) -> None:
+        raw = '{"id":"m","name":"Some Mod","version":{"major":"2","minor":"1","patch":"1"}}'.encode()
+        result, after, _ = self._bump(raw)
+        self.assertEqual(after, raw.replace(b'"patch":"1"', b'"patch":"1+bf.1"'))
+        self.assertEqual(result["new"], "2.1.1+bf.1")
+
+    def test_an_already_suffixed_patch_counts_on(self) -> None:
+        raw = b'{"id":"m","name":"Some Mod [BF r1]","version":{"major":"2","minor":"1","patch":"1+bf.1"}}'
+        result, after, _ = self._bump(raw)
+        info = json.loads(after)
+        self.assertEqual(info["version"], {"major": "2", "minor": "1", "patch": "1+bf.2"})
+        self.assertEqual((info["name"], result["new"], result["new_name"]), ("Some Mod [BF r2]", "2.1.1+bf.2", "Some Mod [BF r2]"))
+
+    def test_an_object_without_a_patch_is_refused_and_left_alone(self) -> None:
+        # A null patch too: str(None) would have joined it as "2.1.None+bf.1" (review of #289).
+        for raw in (b'{"id":"m","name":"Some Mod","version":{"major":2,"minor":1}}',
+                    b'{"id":"m","name":"Some Mod","version":{"major":2,"minor":1,"patch":null}}'):
+            with self.subTest(raw=raw), resolved_temp_dir() as root:
+                working = root / "Mod" / "working"
+                working.mkdir(parents=True)
+                (working / "mod_info.json").write_bytes(raw)
+                with self.assertRaisesRegex(ValueError, "no patch"):
+                    bump_version(root / "Mod", "note", day="2026-12-17", changelog=root / "MOD_CHANGELOG.md")
+                self.assertEqual((working / "mod_info.json").read_bytes(), raw)

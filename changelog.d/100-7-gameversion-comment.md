@@ -1,0 +1,1 @@
+- `mod-info-game-version-inexact` (and so `retarget`) edits the real `gameVersion` when a commented-out one comes first, as in Vayra-Merged (100.7).

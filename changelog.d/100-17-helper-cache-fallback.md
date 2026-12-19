@@ -1,0 +1,1 @@
+- A compiled-helper cache folder that cannot be created or read (a locked, pending-delete `bridgeforge-helpers-*/<kind>/<digest>` on Test1) is now the helper's "unavailable" error, so a scan degrades as it does without a JDK instead of ending (8 suite errors on Test1, 2026-12-18; ROADMAP-3 100.17).

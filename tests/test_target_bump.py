@@ -198,6 +198,18 @@ class CatalogueAndRetargetTests(unittest.TestCase):
         self.assertFalse(again["baseline_carried"])
         self.assertEqual((stale["status"], stale["stamped_version"]), ("STALE_VERSION", "0.9"))
 
+    def test_retarget_apply_bumps_an_object_version_in_its_patch(self) -> None:
+        """100.6: retarget --apply to RC10 failed on 11 workspaces with `version is not a plain string`."""
+        with resolved_temp_dir() as root:
+            rows = retarget_plan(self._impact(root), "0.98.5a-RC3")
+            info_path = root / "Alpha" / "working" / "mod_info.json"
+            info = json.loads(info_path.read_text(encoding="utf-8"))
+            info_path.write_text(json.dumps({**info, "version": {"major": 0, "minor": 4, "patch": 3}}, indent=2), encoding="utf-8")
+            result = apply_retarget(rows[0], "0.98.5a-RC3", changelog=root / "MOD_CHANGELOG.md")
+            after = json.loads(info_path.read_text(encoding="utf-8"))
+        self.assertEqual(result["new"], "0.4.3+bf.1")
+        self.assertEqual((after["gameVersion"], after["version"]), ("0.98.5a-RC3", {"major": 0, "minor": 4, "patch": "3+bf.1"}))
+
     def test_a_retarget_after_a_hand_port_names_what_changed_since_the_archive(self) -> None:
         """98.10: Neutrino Corporation and Station Augments were restored from Done/, their jars hand-ported to RC9, then
         retargeted, and the record said `target-impact` "found no API, linkage or data change affecting this mod"."""

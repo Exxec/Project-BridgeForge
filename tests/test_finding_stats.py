@@ -62,6 +62,10 @@ class TierTableTests(unittest.TestCase):
         # Item 73 B4 (item 75 R4): the preset field merge applies only an approved field-specific proposal or a matching
         # semantic ruling, so it is tier decision and runs through `fix` with that approval, never unattended in revive.
         review_only = {"orbit-period-computed-unguarded", "system-generation-unguarded", "preset-entry-drops-vanilla-fields"}
+        # 98.23 (l): a fixer whose finding the owner accepted as authored for every mod is kept for `fix` by hand only.
+        from bridgeforge.standing_acceptance import standing_acceptances
+
+        review_only |= {entry["finding"] for entry in standing_acceptances()}
         stranded = sorted(f for f in SUPPORTED_FINDINGS if tier_for(f) not in ("auto", "input") and f not in review_only)
         self.assertEqual(stranded, [])
 

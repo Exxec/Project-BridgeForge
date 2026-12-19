@@ -8,6 +8,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from bridgeforge.cli import main
+from bridgeforge.roadmap_lint import roadmap_text, violations
 from bridgeforge.roadmap_status import (StatusError, analyse, apply_table, lint, load_status_baseline, parse_status,
                                         prune_baseline, read_raw)
 from tests.support import resolved_temp_dir
@@ -211,7 +212,10 @@ class RatchetTests(unittest.TestCase):
             roadmap, baseline, status_baseline = root / "ROADMAP.md", root / "b.json", root / "s.json"
             roadmap.write_text("1. **Old.** Proposed.\n", encoding="utf-8")
             (root / "ROADMAP-2.md").write_text(ROADMAP, encoding="utf-8")
-            baseline.write_text('{"items": []}', encoding="utf-8")
+            # 12.3 claims Done without evidence; the Done-evidence lint reads this form since item 104.2, so it is baselined
+            done = [v["key"] for v in violations(roadmap_text(roadmap))]
+            self.assertEqual([k.split("|")[0] for k in done], ["12.3"])
+            baseline.write_text(json.dumps({"items": done}), encoding="utf-8")
             status_baseline.write_text(json.dumps({"items": analyse(ROADMAP)["unstatused"]}), encoding="utf-8")
             argv = ["roadmap-lint", "--roadmap", str(roadmap), "--baseline", str(baseline), "--status-baseline", str(status_baseline)]
             with redirect_stdout(io.StringIO()):

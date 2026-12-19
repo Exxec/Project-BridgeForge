@@ -1296,8 +1296,39 @@ order then continue live testing followed by more roadmap work based on your rec
     acceptances from the earlier workspace, for byte-identical files only, with the owner's ruling quoted.
     `restore-from-done --for-retarget` has the same gap, and a wider one: it also loses every record the shipped-copy audit
     reads (99.2). The carry should cover both.
+    **Done 2026-12-17.** `bridgeforge carry-records FROM TO [--apply]` (`bridgeforge/carry_records.py`; a dry run unless
+    `--apply`; never deletes, never writes FROM). A record carries only when every file it names has the same SHA-256 in both
+    working copies; one about a changed file is listed as left behind with the changed files. A probe acceptance or baseline
+    key naming no file speaks about the whole shipped copy; a probe acceptance may name its own `"files"`. Carried entries keep
+    their ruling text and gain `carried_from` (workspace, date, why). Probe acceptances and SHIPPED_CHANGES entries join the new
+    workspace's lists; backups, `scratch/jar-patch-*/` and `scratch/work-files/` are copied; REVIVE `applied` entries and
+    APPLIED ledger lines go to `reports/CARRIED_RECORDS.json`, which the shipped-copy audit now reads (REVIVE.json is rewritten
+    by every revive, and the ledger's readers count attempts). Baseline: the keys carry with their reasons but the stamp is
+    copied, never renewed, so across a version change they stay STALE_VERSION until `baseline-accept` (ROADMAP 70); they are
+    never merged into a baseline the new workspace keeps at another version. `restore-from-done --for-retarget` carries from
+    the `_stale-<date>/` folder it makes and prints what it left behind. Tests: `tests/test_carry_records.py` (identical
+    carried, changed left behind and named, dry run writes nothing, version change stays stale, outside paths refused, the CLI,
+    restore carries by itself).
+    Review fixes, the same day: a jar member (`jars/x.jar!pkg/A.class`, as Broken-Star's baseline names one) is compared as its
+    jar, and a baseline key or probe acceptance about a file absent from both copies is left behind (it read as identical and
+    carried while the jar had changed); a second carry keeps what the first carried, with its first note; CARRIED_RECORDS
+    entries record each file's sha256 and excuse it in the audit only while it still matches; a failed carry inside restore
+    reports the finished restore and the `carry-records ... --apply` that completes it; a present jar-patch folder is compared
+    file by file; names are contained to `working/` through realpath and linked folders are not walked; a `files` that is not
+    a list names nothing. Tests: `ReviewFixTests` and `test_a_failed_carry_still_reports_the_restore_and_how_to_rerun_it`.
   - (e) After `bump-version`, `revive --draft-report` refused to replace the old report. It should keep a copy and redraft.
     `bump-version` should also move a name's `[BF rN]` tag.
+    **Done 2026-12-17.**
+    - `bump-version` moves a name's `[BF rN]` tag to the new `+bf.N` (through `build_tag`, edited in place); an untagged
+      name is left alone. Both files are written atomically.
+    - `write_revival_report_draft` (what `revive --draft-report` calls) redrafts only when the report ends with the bump's
+      section: its last `Version X -> V.` line names the mod's current version and only READY_FOR_LIVE_TEST follows. A
+      `## Live run` section recorded after the bump (`probe-group record` keeps the version), or any settled status, means
+      the report is refused as before. The old report and plan are first copied to `REVIVAL_REPORT.X.md`/
+      `REVIVAL_PLAN.X.md`, sharing one free suffix, never over an earlier copy. The version edit keeps the file's bytes
+      (line endings, BOM) outside the version string.
+    - Tests: `tests/test_workspace_tools.py` (tag moved, untagged name kept); `tests/test_revival_report_draft.py`
+      (bump then redraft keeps both files and refuses the next redraft; an earlier copy is never overwritten).
   - (f) 98.20's visibility check.
   - (g) Live runs on White_Legion in the `live-run` skill: the local gate (ignoring VS Code's java), the preference snapshot
     and restore, and rig-doctor after each run. Take the snapshot just before each launch: the day's run script restored a
@@ -1308,6 +1339,11 @@ order then continue live testing followed by more roadmap work based on your rec
       Test1's three 2026-09-29 approvals (`variant-wings-exceed-bays`, `variant-weapon-slot-mismatch`,
       `variant-weapon-slot-missing`) were taken out of `AUTOMATION_POLICY.json` by script, with a backup and one dated
       `revokes_fixer` line each in `ESCALATION_RULINGS.jsonl`. `revoke` should accept a fixer id for such rulings.
+      **Done 2026-12-17.** `escalation revoke QUEUE --fixer FIXER_ID --reason ...` (`escalation_precedent.revoke_fixer_approval`)
+      does what the script did: keeps the policy as `AUTOMATION_POLICY.json.<date>.bak` (a free name), takes the fixer out
+      atomically, after appending `{"date", "revokes_fixer", "reason"}` (log before policy, as `revoke_ruling`). Refused without a reason, when the fixer has no
+      standing approval, and when a standing approve-fixer ruling with an id covers it (revoke that by id, so what derives
+      from it falls too). `revoke` takes a ruling id or `--fixer`, exactly one. Tests: `tests/test_escalation_revoke_fixer.py`.
     - (i) Revive on White_Legion found no Nexerelin to resolve UAF's ground-battle classes against, and stopped on four
       `jar-linkage-unresolved` packets that Test1 does not raise. Revive looks for providers in `In operation/_rig/mods`,
       and White_Legion's rig is `_rig-0985a`; `--providers` reaches only missing-content packets, not the scan.
@@ -1322,8 +1358,40 @@ order then continue live testing followed by more roadmap work based on your rec
     - (l) Revive still asks the owner to approve the fixer for every `variant-weapon-slot-mismatch`, though the standing
       rule now accepts them as authored. A standing acceptance that revive applies by itself, quoting the rule, would end
       the question.
+      **Done 2026-12-17.** `bridgeforge/standing_acceptances.json` holds the owner's rulings for every mod, each with the
+      owner's words, what it covers and the RC8 rows that prove it (`standing_acceptance.py` reads it). It names
+      `variant-weapon-slot-mismatch` (size and type, RC8-56/57/59) and `variant-wings-exceed-bays` (RC8-58/59); both are
+      tier `none` now, so revive neither runs their fixers (not even under a left-over `AUTOMATION_POLICY.json` approval)
+      nor makes a packet, and finding-stats, `escalation verify` and the auto-accept gate stop counting them. REVIVE.json
+      (`standing_acceptances`), REVIVE.md and the report draft list them under "Accepted as authored by standing rule"
+      instead of as review items. `variant-weapon-slot-missing` stays tier `auto` (RC8-17). The fixers remain for `fix` by
+      hand. `render`/`next_action` moved to `revive_render.py` to keep `revive.py` under its cap (now 834). Tests:
+      `tests/test_standing_acceptance.py` (table, revive with and without approvals, slot-missing still asked and fixed,
+      report draft); `test_finding_stats` exempts standing-accepted fixers from the reachability check.
+      After review: the acceptance keeps only the author's findings. One a change introduces is still new work in
+      `escalation verify`, the auto-accept gate's no-new-findings and `recipe-trial` (`blocks_when_new`); the draft's
+      counts name the REVIEW items listed and the standing ones apart.
+      Owner 2026-12-17: the two withdrawn slot fixers are kept, run only by hand with `fix`, and `csv-missing-design-type-column`
+      joins the table (tier `none`, RC8-62 c, still blocking when a change introduces it), while `csv-row-extra-columns` stays
+      out because one id covers both harmless padding (RC8-62 a) and spilled rows the scanner marks MANUAL, whose cells load
+      into the wrong columns.
     - (m) `probe-group record --accept` refuses the whole group when one member has a probe line or caught exception no
       acceptance covers (99.2). The members that are covered should be recorded, and the uncovered one named.
+      **Done 2026-12-17.** `group_accept.split_uncovered` gives each uncovered probe FAIL key to the member the group report
+      attributed it to (a content-parity key to the mod it names), and each uncovered caught exception to the mod whose
+      frame threw (`suspect`) when that member's own acceptances do not cover its count. Those members are left out and
+      named (`left_out` in the result, `LEFT OUT <workspace>` on the console); the rest are recorded through `accept_run`,
+      which takes the left-out findings as `others`: they need no reason, the report says they were not accepted there, and
+      they are never remembered in a recorded member's `live_accepted.jsonl`. A line no single member owns still stops the
+      group, recording nothing. `probe-group record` exits 1 when any member was left out. Review fixes the same day: a left-out
+      member's caught exceptions are taken from the rest whatever left it out, and only recorded members' acceptances cover
+      what remains; a caught exception belongs to one member only when every mod frame of its stack is that member's
+      (`involved == [suspect]`); a content id two members' probe configs list has no single owner. Each stops the group.
+      A recorded member's probe FAIL key counts as covered only by a recorded member's own acceptance: a key only a left-out
+      member's acceptance covers leaves its owner out too (repeated until stable), or stops the group when it has no single
+      owner. Tests: `tests/test_group_accept.py`
+      (three members, one uncovered, records two; all covered as before; an unowned line stops; caught-exception split;
+      exit code).
   - *Deferred to G5:*
     - a probe check that every ring band and every graphics key resolves to its mod's own file;
     - a static check for graphics keys two mods share;
