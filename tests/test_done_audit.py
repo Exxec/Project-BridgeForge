@@ -30,6 +30,31 @@ class DoneAuditTests(unittest.TestCase):
         self.assertIn("re-archive it", report)
         self.assertFalse(checkpoint_left)
 
+    def test_a_flat_archive_is_audited_as_its_own_mod_root(self) -> None:
+        """ROADMAP-3 100.19 (2026-12-18): 188 of 354 folders in the owner's Done/ hold mod_info.json, data/ and jars/ at the
+        top, with no original/, workspace/ or zip. done-audit called all of them NO_MOD_ROOT and scanned nothing in them.
+        Such a folder is its own mod root; the zip rule is `archive`'s layout, so a flat folder is not judged PACKAGING."""
+        from bridgeforge.done_audit import archived_root
+
+        with resolved_temp_dir() as root:
+            done, queue = root / "Done", root / "queue"
+            plugin = ("package data.plugins;\npublic class P {\n    public void set(String name) {\n"
+                      "        Global.getSector().getStarSystem(name).getPlanets();\n    }\n}\n")
+            _write(done / "Flat" / "mod_info.json", '{"id": "f", "version": "1"}')
+            _write(done / "Flat" / "data" / "plugins" / "P.java", plugin)
+            _write(done / "Both" / "mod_info.json", '{"id": "b"}')  # a top-level mod_info.json and a nested one: ambiguous
+            _write(done / "Both" / "Both" / "mod_info.json", '{"id": "b"}')
+            _write(done / "Tool" / "readme.txt", "not a mod")
+            result = done_audit(done, queue, quiet=True)
+            flat_root = archived_root(done / "Flat")
+        by = {r["mod"]: r for r in result["mods"]}
+        self.assertEqual(flat_root, done / "Flat")
+        self.assertEqual(by["Flat"]["status"], "FINDINGS")
+        self.assertEqual(by["Flat"]["packaging"], [])
+        self.assertIn("campaign-lookup-dereferenced-unguarded", [h["id"] for h in by["Flat"]["findings"]])
+        self.assertEqual(by["Both"]["status"], "NO_MOD_ROOT")
+        self.assertEqual(by["Tool"]["status"], "NO_MOD_ROOT")
+
     def test_all_findings_lists_every_finding_and_the_run_names_its_code(self) -> None:
         """ROADMAP-3 98.19 review: findings-diff over done-audit compared only crash-class, MANUAL and UNKNOWN findings, and two
         runs could not be told apart. --all-findings lists every finding (accepted ones marked); the result and the checkpoint
