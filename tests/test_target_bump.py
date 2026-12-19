@@ -264,6 +264,24 @@ class CatalogueAndRetargetTests(unittest.TestCase):
         self.assertEqual(applied.call_count, 1)
         self.assertEqual(applied.call_args.kwargs["done_root"], data_root() / "Done")
 
+    def test_retarget_apply_progress_gives_each_items_time_not_from_checkpoint(self) -> None:
+        # ROADMAP-3 100.1: the RC10 retarget printed "(from checkpoint)" on every line, though it keeps no checkpoint.
+        from bridgeforge import target_bump
+
+        with resolved_temp_dir() as root:
+            state = root / "state"
+            set_target(state, _core(root, "new", "0.98.5a-RC3"))
+            impact = root / "TARGET_IMPACT.json"
+            impact.write_text(json.dumps(self._impact(root)), encoding="utf-8")
+            args = argparse.Namespace(command="retarget", impact=impact, apply=True, json=True)
+            progress = io.StringIO()
+            with patch.object(target_bump, "state_dir", return_value=state), \
+                    patch.object(target_bump, "apply_retarget", return_value={"new": "1.0+bf.1"}), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(progress):
+                target_bump.run_cli(args)
+        self.assertNotIn("from checkpoint", progress.getvalue())
+        self.assertRegex(progress.getvalue(), r"\[1/1\] .*: 1\.0\+bf\.1 \(\d+\.\ds\)")
+
     def test_a_retarget_with_no_archive_says_it_was_not_compared(self) -> None:
         from bridgeforge.target_bump import retarget_note
 
