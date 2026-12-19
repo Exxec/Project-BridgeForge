@@ -4760,6 +4760,12 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - `--copy-jdk` produced a copy that matched its source;
   - after each scratch rig was removed, the core's 5598 files were unchanged.
   Tests: `tests/test_rig_create.py` (22 mutants, all caught once the hash-check test was added).
+  **Owner 2026-12-19 (PR #314's questions): "To answer your questions yes your recommendations sound good."** Three decisions,
+  all matching the current behaviour:
+  - rig-doctor's baselines are not written by default (`--write-baselines` stays opt-in);
+  - the launcher keeps the name `run-j<major>-frpp.bat`;
+  - a failure after the rig is complete leaves the rig in place, and a re-run is refused (a `--replace` option may come later
+    if this becomes a nuisance).
   Status: PR #314
 - 93.4 **Every rig states its build and refuses the wrong one.** Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and
   `C:\Games\Starsector-0.98.5a-RC3` turned out to be RC3 (92.40). `rig-doctor`, `probe-group install|smoke|live` print the build
