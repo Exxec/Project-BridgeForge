@@ -140,9 +140,10 @@ class CompareTests(unittest.TestCase):
     def test_nothing_to_label_scans_nothing(self) -> None:
         with resolved_temp_dir() as root:
             old = _core(root / "Starsector-RC9", "0.98.5a-RC9")
-            with mock.patch.object(pb, "_previous_scan", side_effect=AssertionError("scanned")):
+            with mock.patch.object(pb, "_previous_scan", side_effect=AssertionError("scanned")) as scan:
                 result = pb.compare(self._workspace(root), [], vanilla_core=None, previous_core=old, needed=False)
-        self.assertEqual(result["state"], pb.UNKNOWN)
+        scan.assert_not_called()  # compare catches any scan error, so the call itself is the evidence
+        self.assertEqual((result["state"], result["core"]), (pb.UNKNOWN, None))
 
 
 class ValidationTests(unittest.TestCase):
