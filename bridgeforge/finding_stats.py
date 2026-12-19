@@ -20,6 +20,7 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import corpus_coverage as cov
 from .automation import ACTIONABLE, TIER_ORDER, bucket, tier_descriptions, tier_for
 from .baseline import finding_dict_baseline_key, mod_baseline_keys
 from .progress import Checkpoint
@@ -32,6 +33,17 @@ VERIFIED_OUTCOMES = {"VERIFIED", "APPLIED"}
 
 class FindingStatsError(ValueError):
     """Raised for a missing root."""
+
+
+# Why a folder or workspace was not counted (ROADMAP-3 104.1). A record's `skip` names one of these.
+NOT_A_WORKSPACE = cov.Reason("not a workspace or archive (no working/, stored scan or mod folder)", cov.UNREAD)
+SKIPS = {
+    "no-mod-info": cov.Reason("no working/mod_info.json to scan", cov.UNREAD),
+    "no-stored-scan": cov.Reason("no registered scan to read (run scan, or pass --scan / --rescan-stale)", cov.UNREAD),
+    "scan-failed": cov.Reason("scan failed", cov.UNREAD),
+    "unreadable": cov.Reason("workspace files could not be read", cov.UNREAD),
+}
+UNRECORDED = cov.Reason("not counted (a checkpoint record from before 104.1 gives no reason id)", cov.UNREAD)
 
 
 def _latest_scan(workspace: Path) -> Path | None:
@@ -51,18 +63,51 @@ def _archived_copy(candidate: Path) -> Path | None:
     return folder if folder is not None and folder != candidate else None
 
 
+def _is_workspace(candidate: Path) -> bool:
+    return bool((candidate / "working" / "mod_info.json").is_file() or _latest_scan(candidate) is not None
+                or (candidate / "reports" / REGISTRY_NAME).is_file() or _archived_copy(candidate))
+
+
 def discover_workspaces(roots: list[Path]) -> list[Path]:
     """A workspace is a folder with a `working/mod_info.json`, a stored scan under `reports/`, or a `Done/` archive
     (`workspace/` beside the shipped copy). Folders starting with `_` (`Done/_previous`, `_replaced-*`) are history."""
+    return discover_with_skips(roots)[0]
+
+
+def discover_with_skips(roots: list[Path]) -> tuple[list[Path], list[tuple[str, cov.Reason]]]:
+    """discover_workspaces, plus (folder name, reason) for each child of a root that is not one (ROADMAP-3 104.1). A folder
+    with mod_info.json at its top (188 of 354 in the owner's Done/) is a flat archive `_archived_copy` does not read; which
+    readers should, waits on the owner (100.20), so it is skipped by rule, not failed. A root that is itself a workspace
+    reports none of its children."""
     found: set[Path] = set()
+    skipped: list[tuple[str, cov.Reason]] = []
     for root in roots:
         root = Path(root).expanduser().resolve()
         if not root.is_dir():
             raise FindingStatsError(f"{root} is not a directory.")
-        for candidate in [root, *sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith("_"))]:
-            if (candidate / "working" / "mod_info.json").is_file() or _latest_scan(candidate) is not None                     or (candidate / "reports" / REGISTRY_NAME).is_file() or _archived_copy(candidate):
+        root_is_workspace = _is_workspace(root)
+        if root_is_workspace:
+            found.add(root)
+        for candidate in sorted(p for p in root.iterdir() if p.is_dir()):
+            if candidate.name.startswith("_"):
+                reason = cov.UNDERSCORE
+            elif _is_workspace(candidate):
                 found.add(candidate)
-    return sorted(found)
+                continue
+            elif (candidate / "mod_info.json").is_file():
+                reason = cov.FLAT_UNSUPPORTED
+            else:
+                reason = NOT_A_WORKSPACE
+            if not root_is_workspace:
+                skipped.append((candidate.name, reason))
+    return sorted(found), skipped
+
+
+def coverage(records_unscanned: list[dict], scanned: int, passed_over: list[tuple[str, cov.Reason]]) -> dict:
+    """The run's tally: discovery's skips plus each workspace not counted, by its record's `skip` id."""
+    skips = [reason for _, reason in passed_over]
+    skips += [SKIPS.get(row.get("skip"), UNRECORDED) for row in records_unscanned]
+    return cov.tally(scanned, skips)
 
 
 def _mod_dir(workspace: Path) -> Path:
@@ -168,7 +213,7 @@ def _workspace_record(workspace: Path, scan: bool, vanilla_core: Path | None, *,
     try:
         if scan:
             if not (working / "mod_info.json").is_file():
-                return {"workspace": workspace.name, "unscanned": "no working/mod_info.json to scan"}
+                return {"workspace": workspace.name, "unscanned": "no working/mod_info.json to scan", "skip": "no-mod-info"}
             result = scan_mod(working, vanilla_core=vanilla_core, compile_check=vanilla_core is not None)
             findings, source = [asdict(f) for f in result.findings], f"scanned {working}"
         else:
@@ -178,10 +223,11 @@ def _workspace_record(workspace: Path, scan: bool, vanilla_core: Path | None, *,
                 assessment = scan_registry.assess(workspace)
             if assessment.get("report") is None:
                 return {"workspace": workspace.name, "unscanned": assessment["detail"] + " (run `bridgeforge scan`, or pass --scan / --rescan-stale)",
+                        "skip": "no-stored-scan",
                         "freshness": {"state": assessment["state"], "detail": assessment["detail"]}}
             findings, source = _read_report(assessment["report"]), str(assessment["report"])
     except (ValueError, OSError) as exc:
-        return {"workspace": workspace.name, "unscanned": f"scan failed: {exc}",
+        return {"workspace": workspace.name, "unscanned": f"scan failed: {exc}", "skip": "scan-failed",
                 "freshness": {"state": "INCOMPLETE", "detail": str(exc)}}
     key = _key(assessment)
     accepted_keys = _accepted_keys(workspace)
@@ -226,7 +272,7 @@ def finding_stats(roots: list[Path], *, scan: bool = False, vanilla_core: Path |
     record, seconds, resumed)` is called after each workspace."""
     import time
 
-    workspaces = discover_workspaces(roots)
+    workspaces, passed_over = discover_with_skips(roots)
     mods, unscanned, stale_rows = [], [], []
     freshness_counts: Counter[str] = Counter()
     occurrences: Counter[str] = Counter()
@@ -234,19 +280,30 @@ def finding_stats(roots: list[Path], *, scan: bool = False, vanilla_core: Path |
     ai_verified: dict[str, list[str]] = defaultdict(list)
     with Checkpoint(checkpoint, _checkpoint_header(roots, scan, vanilla_core, rescan_stale)) as saved:
         for index, workspace in enumerate(workspaces, 1):
-            for entry in read_ledger(workspace):
+            started = time.monotonic()
+            fresh = False
+            try:
+                ledger = read_ledger(workspace)
+                record = saved.get(workspace.name)
+                assessment = None
+                if record is not None:
+                    reusable, assessment = _reusable(record, workspace, scan, vanilla_core)
+                    record = record if reusable else None
+                resumed = record is not None
+                if record is None:
+                    record = _workspace_record(workspace, scan, vanilla_core, rescan_stale=rescan_stale, assessment=assessment)
+                    fresh = True
+            except (OSError, ValueError) as exc:
+                # A workspace another process holds (Permission denied on its ledger.jsonl, 2026-12-19) or a ledger that is not
+                # UTF-8 ended the whole run; it is one workspace not counted (ROADMAP-3 104.1). Not checkpointed, so a resume
+                # tries it again.
+                ledger, resumed = [], False
+                record = {"workspace": workspace.name, "unscanned": f"could not read: {exc}", "skip": "unreadable"}
+            if fresh:
+                saved.add(workspace.name, record)
+            for entry in ledger:
                 if entry.get("outcome") in VERIFIED_OUTCOMES and entry.get("runner") == "agent" and entry.get("finding"):
                     ai_verified[entry["finding"]].append(workspace.name)
-            started = time.monotonic()
-            record = saved.get(workspace.name)
-            assessment = None
-            if record is not None:
-                reusable, assessment = _reusable(record, workspace, scan, vanilla_core)
-                record = record if reusable else None
-            resumed = record is not None
-            if record is None:
-                record = _workspace_record(workspace, scan, vanilla_core, rescan_stale=rescan_stale, assessment=assessment)
-                saved.add(workspace.name, record)
             if progress:
                 progress(index, len(workspaces), record, time.monotonic() - started, resumed)
             freshness = record.get("freshness") or {"state": "NONE", "detail": "no stored scan"}
@@ -254,7 +311,7 @@ def finding_stats(roots: list[Path], *, scan: bool = False, vanilla_core: Path |
             if freshness["state"] in NOT_CURRENT:
                 stale_rows.append({"workspace": record["workspace"], **freshness})
             if "unscanned" in record:
-                unscanned.append({"workspace": record["workspace"], "reason": record["unscanned"]})
+                unscanned.append({"workspace": record["workspace"], "reason": record["unscanned"], "skip": record.get("skip")})
                 continue
             for finding_id, count in record.pop("ids").items():
                 occurrences[finding_id] += count
@@ -275,6 +332,8 @@ def finding_stats(roots: list[Path], *, scan: bool = False, vanilla_core: Path |
         "freshness": {state: freshness_counts.get(state, 0) for state in (*STATES, "FRESH_UNREGISTERED", "NONE")},
         "not_current": stale_rows,
         "workspaces": len(workspaces), "scanned": len(mods), "unscanned": unscanned,
+        "coverage": coverage(unscanned, len(mods), passed_over),
+        "passed_over": [{"folder": name, "reason": reason.text} for name, reason in passed_over if reason is not cov.UNDERSCORE],
         "buckets": {tier: buckets.get(tier, 0) for tier in TIER_ORDER},
         "projected_buckets": {tier: projected.get(tier, 0) for tier in TIER_ORDER},
         "unattended_now": buckets.get("none", 0) + buckets.get("auto", 0),
@@ -288,6 +347,7 @@ def finding_stats(roots: list[Path], *, scan: bool = False, vanilla_core: Path |
 def render(stats: dict) -> str:
     scanned = stats["scanned"] or 1
     lines = [f"# Finding stats ({stats['scanned']} of {stats['workspaces']} workspaces, {stats['source']})", "",
+             *([cov.line(stats["coverage"]), ""] if stats.get("coverage") else []),
              f"Unattended now (fixers only): {stats['unattended_now']} ({100 * stats['unattended_now'] // scanned}%)",
              f"Unattended if every `mechanical` finding had a fixer: {stats['unattended_with_mechanical_fixers']} "
              f"({100 * stats['unattended_with_mechanical_fixers'] // scanned}%)", "",

@@ -229,15 +229,26 @@ class PlanTests(unittest.TestCase):
         with resolved_temp_dir() as root, mock.patch.object(alleles, "RootIndex", failing), \
                 mock.patch.object(alleles, "zip_mod_infos", deflate64):
             result = self._plan(root)
-            args = SimpleNamespace(corpus=root / "Done", out=root / "plan.json", bank=root / "Genes", exclude=None, quiet=True)
-            with NO_SYSTEMS, mock.patch("bridgeforge.paths.data_root", return_value=root), contextlib.redirect_stdout(io.StringIO()):
+            args = SimpleNamespace(corpus=root / "Done", out=root / "plan.json", bank=root / "Genes", exclude=None, quiet=True,
+                                   max_unread_share=1.0)  # the share is tested below; here the error alone fails the run
+            with NO_SYSTEMS, mock.patch("bridgeforge.paths.data_root", return_value=root), contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
                 code = run_alleles_cli(args)
+            args.max_unread_share = 0.10
+            with NO_SYSTEMS, mock.patch("bridgeforge.paths.data_root", return_value=root), contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                low = run_alleles_cli(args)
         rows = {r["path"]: r for r in result["roots"]}
         self.assertEqual(rows["Done/Mentioner"]["error"], "defines: KeyError: 'boom'")
         self.assertEqual(sorted(rows["Done/Mentioner"]["mentions"]), MENTIONS)
         zips = {z["path"]: z["state"] for z in result["zips"]}
         self.assertEqual(zips["Done/Other.zip"], "unreadable (NotImplementedError)")
         self.assertEqual((result["summary"]["errors"], result["summary"]["roots"], code), (1, 7, 1))  # an error fails the run
+        # ROADMAP-3 104.1: the root, the zip and the .7z that could not be read are counted; past the 10% share the run exits 3.
+        self.assertEqual(result["coverage"]["could_not_read"], {"mod root could not be scanned (error)": 1, "zip could not be read": 1,
+                                                                "archive format not read, or folder could not be listed": 1})
+        self.assertEqual(low, 3)
+        self.assertIn("coverage too low", err.getvalue())
 
     def test_a_plan_over_one_archive_labels_its_copies_as_a_plan_over_done_does(self) -> None:
         # Review of slice 2b: the kind came from the corpus folder's name, so Done/X gave `working` where Done/ gave `archive`.

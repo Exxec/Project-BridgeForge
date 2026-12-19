@@ -192,7 +192,7 @@ class FindingStatsTests(unittest.TestCase):
             queue = self._queue(root)
             err = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(err):
-                self.assertEqual(main(["finding-stats", str(queue), "--scan", "--write", str(root / "out")]), 0)
+                self.assertEqual(main(["finding-stats", str(queue), "--scan", "--write", str(root / "out"), "--max-unread-share", "1"]), 0)
             self.assertFalse((root / "out" / "FINDING_STATS.partial.jsonl").exists())
             self.assertTrue((root / "out" / "FINDING_STATS.md").is_file())
         self.assertIn("[1/6] Almost:", err.getvalue())
@@ -219,8 +219,8 @@ class FindingStatsTests(unittest.TestCase):
             queue = self._queue(root)
             out = io.StringIO()
             with redirect_stdout(out), redirect_stderr(io.StringIO()):
-                self.assertEqual(main(["finding-stats", str(queue), "--write", str(root / "out")]), 0)
-                self.assertEqual(main(["finding-stats", str(queue), "--json"]), 0)
+                self.assertEqual(main(["finding-stats", str(queue), "--write", str(root / "out"), "--max-unread-share", "1"]), 0)
+                self.assertEqual(main(["finding-stats", str(queue), "--json", "--max-unread-share", "1"]), 0)
                 self.assertEqual(main(["finding-stats", str(root / "missing")]), 2)
             written = (root / "out" / "FINDING_STATS.md").read_text(encoding="utf-8")
         self.assertIn("# Finding stats (5 of 6 workspaces, latest registered scan)", out.getvalue())

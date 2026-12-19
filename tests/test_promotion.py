@@ -99,9 +99,10 @@ class PromotionTests(unittest.TestCase):
                 workspace = _attempt(queue, name, before, after)
                 (workspace / "working" / "mod_info.json").write_text("{}", encoding="utf-8")
             # finding-stats needs a stored scan or mod_info per workspace; mod_info.json above suffices, and
-            # PROMOTE_AFTER (3) verified fixes across 2+ mods make the id a candidate.
+            # PROMOTE_AFTER (3) verified fixes across 2+ mods make the id a candidate. None of the workspaces has a scan, so
+            # finding-stats counts none of them as read (104.1): the share is lifted, as promotion reads only the ledgers.
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                self.assertEqual(main(["finding-stats", str(queue), "--promotion", str(root / "out")]), 0)
+                self.assertEqual(main(["finding-stats", str(queue), "--promotion", str(root / "out"), "--max-unread-share", "1"]), 0)
             text = (root / "out" / "PROMOTION_CANDIDATES.md").read_text(encoding="utf-8")
         self.assertIn("`orbit-period-computed-unguarded`", text)
         self.assertIn("Shape 1: 2 hunk(s) in 2 mod(s)", text)

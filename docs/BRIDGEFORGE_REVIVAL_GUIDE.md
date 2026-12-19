@@ -356,6 +356,16 @@ those as fixers next):
 python -m bridgeforge finding-stats "In operation" --write "In operation"
 ```
 
+Every whole-corpus command (`finding-stats`, `done-audit`, `target-impact`, `target-bump`, `retarget`, `dependency-graph`,
+`corpus-index build`, `gene census`, `gene bank alleles`) ends with a `coverage: read N of M; skipped ...` line on stderr
+and the same counts under `coverage` in its JSON (ROADMAP-3 104.1). A skip is either by rule (`_` folders, closed archives,
+flat Done/ folders a reader does not support yet, 100.20) or could-not-read (no mod_info.json, no registered scan, an
+unreadable file). When the could-not-read share passes `--max-unread-share` (default 0.1) the command exits 3 after writing
+its output; pass a higher share to accept the run. `retarget` prints the line (and the coverage of the TARGET_IMPACT.json it
+reads) but keeps exit 1 for a failed retarget. `target-bump` past the share writes everything but does not make the new
+build the target, and keeps its impact checkpoint so a rerun checks only what was missing. `finding-stats` without `--scan` counts a workspace with no registered
+scan as not read, so run `--rescan-stale` first or expect exit 3 on a queue that was never scanned.
+
 ## 2c. Jars: src-to-jar and relink
 
 **A jar that ships its source** (`src/`, `jars/src/`). Fixers, agent packets and translations edit the source, but the game

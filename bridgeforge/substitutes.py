@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from bridgeforge.scan.scanner import _base_game_version, _load_lenient_json_file
+from . import corpus_coverage as cov
 from .revival_audit import _completion_statuses
 
 SCHEMA_VERSION = 1
@@ -539,6 +540,9 @@ def dependency_substitutes(mod_dir: Path, provider_roots: list[Path], *, vanilla
     }
 
 
+GRAPH_NO_WORKSPACE = cov.Reason("no working/mod_info.json (not a workspace)", cov.UNREAD)  # ROADMAP-3 104.1
+
+
 def dependency_graph(queue_root: Path, provider_roots: list[Path], *, vanilla_core: Path | None = None,
                      index_path: Path | None = None, policy_path: Path | None = None, write_reports: bool = False, now=None,
                      checkpoint: Path | None = None, progress=None) -> dict:
@@ -551,6 +555,10 @@ def dependency_graph(queue_root: Path, provider_roots: list[Path], *, vanilla_co
     """
     queue_root = Path(queue_root).expanduser().resolve()
     workspaces = sorted(info.parent for info in queue_root.glob("*/working/mod_info.json"))
+    # ROADMAP-3 104.1: every other folder of the queue, and why it was not read.
+    listed = {w.parent for w in workspaces}
+    passed_over = [cov.UNDERSCORE if p.name.startswith("_") else GRAPH_NO_WORKSPACE
+                   for p in sorted(queue_root.iterdir()) if p.is_dir() and p not in listed] if queue_root.is_dir() else []
     needs: dict[str, dict] = {}
     mods = []
     import time
@@ -594,6 +602,7 @@ def dependency_graph(queue_root: Path, provider_roots: list[Path], *, vanilla_co
     order = sorted(needs.values(), key=lambda entry: (-len(entry["unblocks"]), (entry.get("workspace") or {}).get("manual_findings") or 10**6, entry["mod_id"]))
     return {
         "schema_version": SCHEMA_VERSION, "mode": "DEPENDENCY_GRAPH", "queue": str(queue_root), "queued_mods": len(mods),
+        "coverage": cov.tally(len(mods), passed_over),
         "revival_order": order, "mods": mods,
         "unprovided": [{"workspace": mod["workspace"], "ids": mod["unprovided"]} for mod in mods if mod["unprovided"]],
     }

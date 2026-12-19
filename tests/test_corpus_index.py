@@ -111,8 +111,8 @@ class CorpusIndexTests(unittest.TestCase):
             downloads, db = _archive(root), root / "index.sqlite"
             err = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(err):
-                self.assertEqual(main(["corpus-index", "build", str(downloads), "--db", str(db)]), 0)
-                self.assertEqual(main(["corpus-index", "build", str(downloads), "--db", str(db)]), 0)
+                self.assertEqual(main(["corpus-index", "build", str(downloads), "--db", str(db), "--max-unread-share", "1"]), 0)
+                self.assertEqual(main(["corpus-index", "build", str(downloads), "--db", str(db), "--max-unread-share", "1"]), 0)
         self.assertIn("[1/6] indexed ", err.getvalue())
         self.assertIn("[6/6] ... unchanged files skipped", err.getvalue())
 
@@ -150,7 +150,8 @@ class CorpusIndexTests(unittest.TestCase):
             downloads, db = _archive(root), root / "index.sqlite"
             out = io.StringIO()
             with redirect_stdout(out):
-                self.assertEqual(main(["corpus-index", "build", str(downloads), "--db", str(db), "--max-bytes", "100"]), 0)
+                self.assertEqual(main(["corpus-index", "build", str(downloads), "--db", str(db), "--max-bytes", "100",
+                                       "--max-unread-share", "1"]), 0)
                 self.assertEqual(main(["corpus-index", "search", "shieldbypass", "--db", str(db)]), 0)
                 self.assertEqual(main(["corpus-index", "search", "nowhere_to_be_found", "--db", str(db)]), 1)
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):

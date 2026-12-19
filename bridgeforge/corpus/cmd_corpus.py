@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+from .. import corpus_coverage
+
 
 def add_parser(subcommands) -> None:
     corpus_recheck_cmd = subcommands.add_parser("corpus-recheck", help="re-scan every mod with real revival work recorded (ROADMAP P14 item 32): finding counts, compile signal and declared status in one roll-up")
@@ -30,6 +32,7 @@ def add_parser(subcommands) -> None:
     corpus_build_cmd.add_argument("--max-bytes", type=int, default=4 * 1024 * 1024, help="skip (and report) text files larger than this")
     corpus_build_cmd.add_argument("--quiet", action="store_true", help="no per-file progress lines on stderr")
     corpus_build_cmd.add_argument("--json", action="store_true")
+    corpus_coverage.add_argument(corpus_build_cmd)
     corpus_search_cmd = corpus_index_sub.add_parser("search", help="find files whose content (3+ characters, case-insensitive) or path contains TEXT")
     corpus_search_cmd.add_argument("text")
     corpus_search_cmd.add_argument("--db", type=Path, default=Path("bridgeforge-state") / "corpus-index.sqlite")
@@ -77,6 +80,7 @@ def add_parser(subcommands) -> None:
     graph_cmd.add_argument("--restart", action="store_true", help="with --write: ignore an earlier interrupted run's <queue>/DEPENDENCY_GRAPH.partial.jsonl")
     graph_cmd.add_argument("--quiet", action="store_true", help="no per-mod progress lines on stderr")
     graph_cmd.add_argument("--json", action="store_true")
+    corpus_coverage.add_argument(graph_cmd)
     subs_cmd.add_argument("--json", action="store_true")
     stats_cmd = subcommands.add_parser("finding-stats", help="count findings across workspaces by automation tier: how many mods could be revived unattended, and which finding ids to automate next (roadmap P15 item 1)")
     stats_cmd.add_argument("roots", type=Path, nargs="*", help="queue folders or single workspaces; default <repo>/In operation")
@@ -88,6 +92,7 @@ def add_parser(subcommands) -> None:
     stats_cmd.add_argument("--promotion", type=Path, metavar="DIR", help="also write DIR/PROMOTION_CANDIDATES.md: for each id in the 'write a fixer' list, the verified agent edits grouped by shape, with a before/after example (roadmap item 73 A4)")
     stats_cmd.add_argument("--quiet", action="store_true", help="no per-workspace progress lines on stderr")
     stats_cmd.add_argument("--json", action="store_true")
+    corpus_coverage.add_argument(stats_cmd)
     sup_cmd = subcommands.add_parser("supersession", help="find queued mods whose author has released a newer version (in the real install's mods/ or a modpack); read-only")
     sup_cmd.add_argument("queue", type=Path, help="the queue folder (In operation)")
     sup_cmd.add_argument("--against", type=Path, action="append", default=[], metavar="DIR", help="a folder of mods to compare with; repeatable")
@@ -224,7 +229,7 @@ def _run_finding_stats(args: argparse.Namespace) -> int:
         (args.write / "FINDING_STATS.md").write_text(render(stats) + (render_delta(delta(previous, stats)) if previous else ""), encoding="utf-8")
         print(f"Written: {args.write / 'FINDING_STATS.md'}", file=sys.stderr)
     print(json.dumps(stats, indent=2, ensure_ascii=False) if args.json else render(stats), end="\n" if args.json else "")
-    return 0
+    return corpus_coverage.finish(stats["coverage"], corpus_coverage.limit(args))
 
 
 def _run_dependency_graph(args: argparse.Namespace) -> int:
@@ -255,7 +260,7 @@ def _run_dependency_graph(args: argparse.Namespace) -> int:
         return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 0
+        return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
     print(f"{result['queued_mods']} queued mod(s) in {result['queue']}")
     for rank_number, entry in enumerate(result["revival_order"], 1):
         state = entry.get("workspace") or {}
@@ -265,7 +270,7 @@ def _run_dependency_graph(args: argparse.Namespace) -> int:
               + (f", licence {licence}" if licence else "") + f"): unblocks {len(entry['unblocks'])}: {', '.join(entry['unblocks'])}")
     for entry in result["unprovided"]:
         print(f"   {entry['workspace']}: no provider for {', '.join(entry['ids'][:6])}{' ...' if len(entry['ids']) > 6 else ''}")
-    return 0
+    return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
 
 
 def _run_corpus_recheck(args: argparse.Namespace) -> int:
@@ -461,7 +466,9 @@ def _run_corpus_index(args: argparse.Namespace) -> int:
         return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 0 if args.corpus_index_command == "build" or result["content_hits"] or result["name_hits"] else 1
+        if args.corpus_index_command == "build":
+            return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
+        return 0 if result["content_hits"] or result["name_hits"] else 1
     if args.corpus_index_command == "build":
         print(f"Indexed {result['root']} -> {result['db']}: {result['reindexed']} read, {result['unchanged']} unchanged, {result['forgotten']} gone")
     else:
@@ -478,7 +485,9 @@ def _run_corpus_index(args: argparse.Namespace) -> int:
     not_searched = ", ".join(f"{count} {reason}" for reason, count in result["not_searched"].items())
     print(f"Coverage: {result['text_files_searched']} text files searched, {result['files_listed']} files listed by name"
           + (f"; NOT searched: {not_searched}" if not_searched else "; nothing skipped"))
-    return 0 if args.corpus_index_command == "build" or result["content_hits"] or result["name_hits"] else 1
+    if args.corpus_index_command == "build":
+        return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
+    return 0 if result["content_hits"] or result["name_hits"] else 1
 
 
 def _run_content_diff(args: argparse.Namespace) -> int:

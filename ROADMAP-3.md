@@ -7,6 +7,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
 - 104.1 **Coverage in every corpus command.** Each whole-corpus command (done-audit, target-impact, finding-stats, corpus-index,
   retarget, dependency-graph, gene bank walks) ends with how many items it read, skipped and why, and fails when skips pass a
   set share (done-audit would have failed at 193 of 354).
+  Built 2026-12-19: `bridgeforge/corpus_coverage.py` (one `Reason` per skip, declared once as could-not-read or by rule; `tally`,
+  `line`, `finish`, `--max-unread-share`, default 0.1, exit 3). done-audit, target-impact, target-bump (does not set the target
+  and keeps its checkpoint past the share), retarget (line only; a failed retarget still exits 1), finding-stats, dependency-graph, corpus-index build, gene census and gene
+  bank alleles end with `coverage: read N of M; skipped ...` and put it in their JSON. Flat Done/ folders a reader does not
+  support are a by-rule skip until the owner rules on 100.20. Tests: `tests/test_corpus_coverage.py`.
   Status: OPEN
 - 104.2 **Lints tested against the real files.** A self-test runs each lint and parser over the repository's current files
   (ROADMAP-3, RC8_BEHAVIOUR, the baselines) and fails when a pattern matches nothing it should, as roadmap-lint's did.
