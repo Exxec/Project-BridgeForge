@@ -189,7 +189,8 @@ class PrepatcherNamespaceTests(unittest.TestCase):
 
         with resolved_temp_dir() as rig, \
                 mock.patch.object(rig_doctor, "_check_launcher_prefs", return_value=rig_doctor._check("launcher_prefs", "PASS", "-")), \
-                mock.patch.object(rig_doctor, "_long_paths_enabled", return_value=True):
+                mock.patch.object(rig_doctor, "_long_paths_enabled", return_value=True), \
+                mock.patch.object(rig_doctor, "_check_path_locks", return_value=rig_doctor._check("path_locks", "PASS", "-")):
             _core(rig, "combat/B/D", "combat/A/super", RC9_CLASSES)
             _agent(rig, {"linux-0.98.5a-RC8": LINUX}, ["linux-0.98.5a-RC8"], False)
             report = rig_doctor.rig_doctor(rig)
