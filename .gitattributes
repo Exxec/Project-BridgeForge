@@ -18,3 +18,4 @@ fixtures/translation-conformance/** -text
 tests/cli_help_golden.json merge=bfregen
 docs/COMMANDS.md merge=bfregen
 docs/CHECKS.md merge=bfregen
+docs/ROADMAP_BOARD.md merge=bfregen
