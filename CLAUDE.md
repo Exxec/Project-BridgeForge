@@ -18,7 +18,7 @@ The S1-S4 documents are proposed strategy; this policy does not itself approve i
 
 DOC-001 (source-audited 2026-10-18, fixed the same day): `archive --refresh` and group `--archive --refresh` move the prior
 archive to `Done/_replaced-<date>/` and restore it if the new write fails; never delete an archive. Implementation status of
-items 73/75 is in `docs/ROADMAP_STATUS.md`; the runs still needed on this machine are in `docs/LOCAL_HANDOFF.md` section 0b.
+items 73/75 was in `docs/archive/ROADMAP_STATUS-2026-11-26.md`; status now lives in ROADMAP-3's `Status:` lines and `docs/ROADMAP_BOARD.md` (item 101); the runs still needed on this machine are in `docs/LOCAL_HANDOFF.md` section 0b.
 ## Target (owner 2026-12-17)
 
 Revivals now target **0.98.5a-RC10**, the second hotfix of 0.98.5a (owner 2026-12-17: "yes" to the bump; ROADMAP-3 item 100).
@@ -244,8 +244,15 @@ fragments together; `release-notes assemble` folds both at release time, and `re
 - Commit subjects follow the roadmap: "Fix item N: ...", "Add item N: ...". The body explains
   what was found, the evidence, and ends with the full-suite result, e.g.
   "Full suite: 966 tests, OK (skipped=10)."
-- When an item is finished, mark it `**Done <date>.**` in `ROADMAP-3.md` with what was built and
-  which tests cover it.
+- Every sub-item of `ROADMAP-3.md` (`- NN.M ...`, and a top-level `**NN. ...**` item without sub-items) ends with one
+  `  Status:` line (item 101): `OPEN`, `PR #N`, `NEEDS-LIVE (what)`, `NEEDS-OWNER (what)`, `PARKED (owner DATE)`,
+  `DONE DATE (#PR)` or `CLOSED (why)`; a remainder takes its least-finished state plus a note. Add or update it with the
+  change: `PR #N` when the PR opens, `DONE <date> (#PR)` when the item is finished. Keep the evidence (what was built,
+  which tests cover it) in the prose; older entries still carry `**Done <date>.**` and `roadmap-lint` still checks them.
+  Then regenerate the board (`bridgeforge roadmap-board --write docs/ROADMAP_BOARD.md`). `roadmap-lint` fails a new
+  sub-item without a Status line; `tests/roadmap_status_baseline.json` only shrinks (`roadmap-status prune-baseline`).
+  Before a release or a roadmap review, run `bridgeforge roadmap-board --gh` (merged PRs still named as open work, open PRs
+  no Status line names), and `roadmap-archive-done` to move finished items to `docs/archive/ROADMAP-3-done.md`.
 
 ## Changelog fragments (ROADMAP-3 item 80.1)
 
@@ -254,7 +261,7 @@ A pull request adds `changelog.d/<slug>.md` (one bullet) and never edits `CHANGE
 
 ## Generated files and merges (ROADMAP-3 item 80.1)
 
-`tests/cli_help_golden.json`, `docs/COMMANDS.md` and `docs/CHECKS.md` are generated. `.gitattributes` marks them `merge=bfregen`.
+`tests/cli_help_golden.json`, `docs/COMMANDS.md`, `docs/CHECKS.md` and `docs/ROADMAP_BOARD.md` (item 101) are generated. `.gitattributes` marks them `merge=bfregen`.
 Enable the driver once per clone (git never runs a repository-supplied driver by itself):
 
 ```
@@ -263,6 +270,6 @@ git config merge.bfregen.driver "python tools/merge-regen.py %O %A %B %P"
 ```
 
 On a conflict the driver takes the other side and records the path in `<git-dir>/bf-regen-needed`; then run
-`python tools/regen-generated.py` (reruns `python -m tests.test_cli_golden --write` and `python -m bridgeforge docs-index`),
+`python tools/regen-generated.py` (reruns `python -m tests.test_cli_golden --write`, `python -m bridgeforge docs-index` and `roadmap-board --write`),
 review and commit. Without the driver, resolve such a conflict the same way by hand. `test_cli_golden` and `test_checks_index`
 still fail a stale file in CI.

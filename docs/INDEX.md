@@ -9,7 +9,7 @@ proposed work and dated evidence. It does not implement the case lifecycle or re
 - [Architecture](../ARCHITECTURE.md): source-audited module/command/workspace map.
 - [Revival guide](BRIDGEFORGE_REVIVAL_GUIDE.md): current operator commands; use `--help` for exact options.
 - [Commands](COMMANDS.md) and [checks](CHECKS.md): generated references; validate with `python -m bridgeforge docs-index --check`.
-- [Current status](ROADMAP_STATUS.md) and [local handoff](LOCAL_HANDOFF.md): evidence state and local tasks, not blanket completion claims.
+- [Roadmap board](ROADMAP_BOARD.md) (generated from ROADMAP-3's `Status:` lines; `bridgeforge roadmap-board`) and [local handoff](LOCAL_HANDOFF.md): evidence state and local tasks, not blanket completion claims.
 - [Bug ledger](../BUGS.md): DOC-001 (archive refresh deleted the old archive) was fixed 2026-10-18 and moves it to `Done/_replaced-<date>/`; not yet exercised on a real `Done/` archive.
 
 ## Direction, governance and implementation plans
@@ -26,7 +26,7 @@ proposed work and dated evidence. It does not implement the case lifecycle or re
   [completion log](ROADMAP_COMPLETION_LOG.md) are historical tranche records, not competing current backlogs.
 - [Automation plan](AUTOMATION_PLAN.md), [item 75 implementation handoff](ROADMAP_IMPLEMENTATION_HANDOFF.md),
   [hardening plan](HARDENING_PLAN.md): tactical specifications. Items 73 and 75 were implemented offline on 2026-10-18 (per-item
-  status lines in each; table in [ROADMAP_STATUS](ROADMAP_STATUS.md)); their live acceptance is pending.
+  status lines in each; the old table in [archive/ROADMAP_STATUS-2026-11-26.md](archive/ROADMAP_STATUS-2026-11-26.md)); their live acceptance is pending.
 - [Feature tracing and transplant plan](FEATURE_TRANSPLANT_PLAN.md): ROADMAP-3 item 84 design note (long term,
   not built; starts after item 83 B3).
 - [Execution efficiency plan](EXECUTION_EFFICIENCY_PLAN.md): S2 bounded concurrency, analysis reuse, resource budgets
