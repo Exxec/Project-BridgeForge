@@ -56,6 +56,17 @@ class NewerCopyTests(FixtureMixin, unittest.TestCase):
         self.assertEqual(plan["summary"]["restores"], 4)  # Alpha, Beta, Gamma, Epsilon: absent
         self.assertIn("newer than archive: archive after it passes", text)
 
+    def test_a_retarget_recorded_in_a_kept_report_still_counts(self) -> None:
+        # revive --draft-report keeps the report it replaces as REVIVAL_REPORT.<version>.md (43 copies on 2026-12-19).
+        from tests.test_revalidate_plan_followups import _retarget_record
+
+        with resolved_temp_dir() as root:
+            done, queue, impact = self.corpus(root)
+            _held(queue, "Delta", version="1.0+bf.1", game_version=RC10, report="# Revival Report: Delta\n\nREADY_FOR_LIVE_TEST\n")
+            _write(queue / "Delta" / "working" / "reports" / "REVIVAL_REPORT.1.0.md", _retarget_record("1.0", "1.0+bf.1", RC10))
+            plan = plan_revalidation(impact, done, queue)
+        self.assertEqual(_member(plan, "Delta")["queue_copy"]["state"], "retargeted")
+
     def test_a_copy_behind_its_archive_is_restored_and_one_that_cannot_be_ordered_is_a_check(self) -> None:
         with resolved_temp_dir() as root:
             done, queue, impact = self.corpus(root)

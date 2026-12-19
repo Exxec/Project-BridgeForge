@@ -74,10 +74,14 @@ def _changed_since(working: Path, when: object) -> bool | None:
 
 
 def _retargeted_from(working: Path, archive_version: str, copy_version: str, game_version: object) -> str | None:
-    """The build a recorded `retarget --apply` moved this archive's version to, when the copy is that retarget's result."""
-    report = working / "reports" / "REVIVAL_REPORT.md"
+    """The build a recorded `retarget --apply` moved this archive's version to, when the copy is that retarget's result. The
+    record may sit in a kept report (`REVIVAL_REPORT.<version>.md`): a later `revive --draft-report` keeps the report it
+    replaces under that name (43 queue copies on 2026-12-19, 16:18)."""
+    reports = working / "reports"
     try:
-        text = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+        kept = sorted(reports.glob("REVIVAL_REPORT.*.md")) if reports.is_dir() else []
+        text = "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in [reports / "REVIVAL_REPORT.md", *kept]
+                         if path.is_file())
     except OSError:
         return None
     for build, old, new in _RETARGETED.findall(text):

@@ -2745,6 +2745,11 @@ unproven).
       "1.2+bf.1") cannot be ordered, so a check, never a skipped restore; a provider staged from Done/ whose mod another
       group smokes from its queue copy gets a group note naming that group and the order (the rig's mods/ keeps a group's
       members, and `stage_providers` will not overwrite a differing copy).
+    - Found while regenerating the plan, the same day: at 16:18 a `revive --draft-report` on 43 retargeted queue copies
+      replaced their REVIVAL_REPORT.md and kept the old one as `REVIVAL_REPORT.<version>.md`, so the retarget record was no
+      longer read and they showed as newer (before round 2 they would have been restored over). The record is now read from
+      the kept reports too (`test_a_retarget_recorded_in_a_kept_report_still_counts`; its mutant, kept reports not read, was
+      caught).
     - **Real RC9 -> RC10 plan, round 2 (2026-12-19):** the same impact report, Done/ and queue on White_Legion, rig
       `_rig-0985a` read only, and the fresh `Done/DONE_AUDIT.json` (15:36, code 636c1c89). That audit predates #319's
       `queue` field, so the planner was given a scratch copy naming `In operation` (mtime kept): 354 of its 355 records agree
