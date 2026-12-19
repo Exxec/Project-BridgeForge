@@ -950,6 +950,70 @@ class CampaignLayoutAttributionTests(unittest.TestCase):
         self.assertEqual(report["members"]["mod_a"]["verdict"], "PASS")
 
 
+class GroupLayoutAttributionTests(unittest.TestCase):
+    """ROADMAP-3 100.16: in a group of two (RC10-WHC1-0985a-20261218, Wide Horizons Content and Core) the campaign-layout lines
+    went to the group, so neither member's acceptance applied. A `system:` or `type:` line belongs to the member whose
+    content_parity lists it; a line no member owns (`mod-systems`) is accepted by a member's exact acceptance."""
+
+    _PREFIX = "9 [main] INFO  com.bridgeforge.probe.ProbeLog  - BF-PROBE|0.3.6|"
+
+    def _report(self, accepted, lines=None, parity=None):
+        lines = lines if lines is not None else [
+            "campaign-layout|FAIL|system:Echo|the mod creates this system but it is not in the sector",
+            "campaign-layout|FAIL|type:dark_star|in 1 system(s) the mod did not create (no procgen weight: should not happen): [Ulmar]",
+            "campaign-layout|FAIL|mod-systems|systems expected=1 missing=1; mod body types=1 counts={dark_star=1}"]
+        config = {"group_members": {"core": {"hulls": []}, "content": {"hulls": ["origo"]}},
+                  "content_parity": parity if parity is not None else {"core": {"systems": ["Echo"]}, "content": {"planet_types": ["dark_star"]}}}
+        with resolved_temp_dir() as root:
+            log = root / "run.stdout.log"
+            log.write_text("".join(self._PREFIX + line + "\n" for line in ["content-ids|OK|all-content|checked=1 failed=0", *lines]),
+                           encoding="utf-8")
+            return group_report(log, config, accepted=accepted)
+
+    def test_a_system_or_type_line_fails_only_the_member_that_owns_it(self) -> None:
+        report = self._report(None, lines=["campaign-layout|FAIL|system:Echo|not in the sector",
+                                           "campaign-layout|FAIL|type:dark_star|in 1 system(s) the mod did not create"])
+        self.assertEqual(report["unattributed"], [])
+        self.assertEqual(report["members"]["core"]["failures"], ["campaign-layout|system:Echo|not in the sector"])
+        self.assertEqual(report["members"]["content"]["failures"], ["campaign-layout|type:dark_star|in 1 system(s) the mod did not create"])
+
+    def test_each_member_s_acceptances_clear_its_own_lines_and_the_group_passes(self) -> None:
+        accepted = {"core": [{"check": "campaign-layout", "subject": "system:Echo", "reason": "r"},
+                             {"check": "campaign-layout", "subject": "mod-systems", "reason": "r"}],
+                    "content": [{"check": "campaign-layout", "subject": "type:dark_star", "reason": "r"}]}
+        report = self._report(accepted)
+        self.assertEqual(report["unattributed"], [])
+        self.assertEqual({m: v["verdict"] for m, v in report["members"].items()}, {"core": "PASS", "content": "PASS"})
+        self.assertEqual([item.split("|")[1] for item in report["members"]["core"]["accepted"]], ["system:Echo", "mod-systems"])
+        self.assertEqual([item.split("|")[1] for item in report["members"]["content"]["accepted"]], ["type:dark_star"])
+
+    def test_an_unowned_line_no_member_accepted_stays_with_the_group(self) -> None:
+        accepted = {"core": [{"check": "campaign-layout", "subject": "system:Echo", "reason": "r"},
+                             {"check": "content-parity", "subject": "mod-systems", "reason": "another check"}],
+                    "content": [{"check": "campaign-layout", "subject": "type:dark_star", "reason": "r"}]}
+        report = self._report(accepted)
+        self.assertEqual([item.split("|")[1] for item in report["unattributed"]], ["mod-systems"])
+        self.assertEqual({v["verdict"] for v in report["members"].values()}, {"UNCLEAR"})
+
+    def test_a_name_two_members_list_is_not_owned_but_either_acceptance_covers_it(self) -> None:
+        parity = {"core": {"systems": ["Echo"]}, "content": {"systems": ["Echo"]}}
+        line = ["campaign-layout|FAIL|system:Echo|not in the sector"]
+        self.assertEqual(len(self._report(None, lines=line, parity=parity)["unattributed"]), 1)
+        report = self._report({"content": [{"check": "campaign-layout", "subject": "system:Echo", "reason": "r"}]}, lines=line, parity=parity)
+        self.assertEqual(report["unattributed"], [])
+        self.assertEqual(len(report["members"]["content"]["accepted"]), 1)
+        self.assertEqual(report["members"]["core"]["verdict"], "PASS")
+
+    def test_a_mod_that_is_not_a_member_owns_nothing(self) -> None:
+        report = self._report(None, lines=["campaign-layout|FAIL|system:Echo|not in the sector"], parity={"other": {"systems": ["Echo"]}})
+        self.assertEqual(report["unattributed"], ["campaign-layout|system:Echo|not in the sector"])
+
+    def test_a_system_name_equal_to_a_content_id_does_not_take_its_owner(self) -> None:
+        report = self._report(None, lines=["campaign-layout|FAIL|system:origo|not in the sector"], parity={"core": {"systems": ["origo"]}})
+        self.assertEqual(report["members"]["core"]["failures"], ["campaign-layout|system:origo|not in the sector"])
+        self.assertEqual(report["members"]["content"]["failures"], [])
+
+
 class CombatPerfTests(unittest.TestCase):
     """Probe 0.2.24 logs combat-perf FAIL when the field runs away (RC8-27: 2,388 wreck hulks after one Bone-Breaker kill)."""
 

@@ -166,6 +166,27 @@ def _interruption(log: Path) -> dict | None:
     return judge_run(Path(log))
 
 
+_LAYOUT_KINDS = {"system": "systems", "type": "planet_types"}  # campaign-layout subject prefix -> content_parity kind
+
+
+def _layout_owners(config: dict) -> dict[str, str]:
+    """{"system:<name>" or "type:<id>": mod id} from each member's own content_parity: a group's campaign-layout lines name a
+    system or a body type, not a content id. A name two members list has no owner. RC10-WHC1-0985a-20261218 (2026-12-18):
+    Content's dark-star types and Core's Hybrasil Echo all went to the group, so neither member's acceptance applied (100.16)."""
+    seen: dict[str, set[str]] = {}
+    for mod_id, kinds in (config.get("content_parity") or {}).items():
+        for prefix, kind in _LAYOUT_KINDS.items():
+            for name in (kinds or {}).get(kind) or []:
+                seen.setdefault(f"{prefix}:{name}", set()).add(mod_id)
+    return {subject: next(iter(mods)) for subject, mods in seen.items() if len(mods) == 1}
+
+
+def _accepting_member(check: str, subject: str, accepted: dict[str, list[dict]] | None, members) -> str | None:
+    """The first member (in sorted order) whose acceptances name exactly this `check|subject`, or None."""
+    return next((mod_id for mod_id in sorted(members) if any(a["check"] == check and a["subject"] == subject
+                                                             for a in (accepted or {}).get(mod_id, []))), None)
+
+
 def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted: dict[str, list[dict]] | None = None,
                  enabled: list[str] | None = None) -> dict:
     """One verdict per member: probe FAIL lines matched by the content id or faction they name, and crashes
@@ -179,6 +200,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
         for kind in ("hulls", "variants", "wings", "items", "factions", "commodities", "missions", "classes"):
             for item in ids.get(kind, []):
                 owner.setdefault(item, mod_id)
+    layout_owner = {subject: mod_id for subject, mod_id in _layout_owners(config).items() if mod_id in members}
     verdicts = {mod_id: {"failures": [], "crashes": []} for mod_id in members}
     unattributed, seen_content, filler_sides, optional_integrations, sweep_artefacts = [], False, [], [], []
     # `enabled`: the run's own enabled ids (its manifest's, 93.29 review); without them, the rig's enabled_mods.json now
@@ -208,11 +230,16 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
         if match["status"] != "FAIL":
             continue
         subject = match["subject"].split(":", 1)[-1].split("/", 1)[0].split("@", 1)[0]  # market-supply names "commodity@industry"
-        mod_id = owner.get(subject)
+        layout = match["check"] in ("campaign-layout", "combat-perf", "market-supply")
+        mod_id = layout_owner.get(match["subject"]) if match["check"] == "campaign-layout" else owner.get(subject)
         if (match["check"], match["subject"]) in (("market-supply", "commodities"), ("mission-fleets", "all-missions"), ("class-sweep", "all-classes")):
             continue  # a summary line repeating the per-item FAIL lines above it
-        if mod_id is None and match["check"] in ("campaign-layout", "combat-perf", "market-supply") and len(members) == 1:
+        if mod_id is None and layout and len(members) == 1:
             mod_id = next(iter(members))  # a sector-layout line names a system, not a content id: with one member it is that member's
+        if mod_id is None and match["check"] == "campaign-layout":
+            # A line no member owns (`mod-systems` is one line for the whole group): a member that accepted exactly this line
+            # takes it, so its acceptance applies (100.16). Not combat-perf: a runaway field in a group stays the group's.
+            mod_id = _accepting_member(match["check"], match["subject"], accepted, members)
         if mod_id is None and match["check"] == "bounty" and subject in members:
             # A MagicLib bounty line names "<mod id>/<bounty id>", not a content id; YunruCore's eight went to the group and its
             # own acceptances could not apply (P962YC-LIVE-0985a-20261119).
