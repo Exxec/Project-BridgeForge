@@ -15,11 +15,14 @@ uvx "ruff@${RUFF_PIN:-latest}" check . || failed=1
 step "roadmap-lint"
 "$PY" -m bridgeforge roadmap-lint || failed=1
 
+step "roadmap board (regenerates docs/ROADMAP_BOARD.md when stale; item 101)"
+"$PY" -m bridgeforge roadmap-board --write docs/ROADMAP_BOARD.md || failed=1
+
 step "docs index (regenerates docs/CHECKS.md and docs/COMMANDS.md when stale)"
 "$PY" -m bridgeforge docs-index || failed=1
 
 step "generated files and release notes"
-"$PY" -m unittest tests.test_cli_golden tests.test_checks_index tests.test_roadmap_lint tests.test_release_notes 2>&1 | tail -3
+"$PY" -m unittest tests.test_cli_golden tests.test_checks_index tests.test_roadmap_lint tests.test_roadmap_status tests.test_roadmap_board tests.test_release_notes 2>&1 | tail -3
 [ "${PIPESTATUS[0]}" -eq 0 ] || failed=1
 
 step "changes"
