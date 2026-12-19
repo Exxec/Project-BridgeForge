@@ -1053,6 +1053,19 @@ class ModInfoGameVersionInexactTests(unittest.TestCase):
             self.assertEqual(data["gameVersion"], "0.98a")
             self.assertEqual(data["id"], "fixture")
 
+    def test_a_commented_out_game_version_before_the_real_one_is_left_alone(self) -> None:
+        # Vayra-Merged (ROADMAP-3 100.7, 2026-12-17): `#"gameVersion":"0.9.1a-RC8",` above the real key. The first match was
+        # the comment, so the edit did not round-trip and the RC10 retarget refused the mod.
+        text = ('{\r\n\t"id":"fixture",\r\n\t#"gameVersion":"0.9.1a-RC8",\r\n\t"gameVersion": "0.98a-RC8",\r\n'
+                '\t"name":"Fixture"\r\n}\r\n')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "mod_info.json").write_bytes(text.encode("ascii"))
+            change = compute_fix(root, "mod-info-game-version-inexact", {"target_game_version": "0.98.5a-RC10"})
+            after = change.changes[0].after.decode("ascii")
+        expected = text.replace('"gameVersion": "0.98a-RC8"', '"gameVersion": "0.98.5a-RC10"')
+        self.assertEqual(after, expected)
+
 
 class CsvSpaceBeforeQuoteTests(unittest.TestCase):
     def test_a_space_before_an_opening_quote_is_dropped_when_that_fits_the_header(self) -> None:

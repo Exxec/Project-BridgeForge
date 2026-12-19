@@ -33,8 +33,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from bridgeforge.automation import ACTIONABLE, tier_for
 from bridgeforge.revive import _scan, append_ledger, finding_key, render_packet
+from bridgeforge.standing_acceptance import blocks_when_new
 
 SCHEMA_VERSION = 1
 
@@ -92,7 +92,7 @@ def verify(packet: dict, working: Path, scanned: list[dict] | None = None) -> di
     targets = set(packet.get("merged") or [packet["finding"]])
     remaining = [f for f in findings if f["id"] in targets and (not target_file or (f.get("file") or "") == target_file)]
     baseline = set(packet.get("baseline_keys") or [])
-    new = sorted({"|".join(finding_key(f)) for f in findings if tier_for(f["id"]) in ACTIONABLE} - baseline)
+    new = sorted({"|".join(finding_key(f)) for f in findings if blocks_when_new(f["id"])} - baseline)
     stale = sorted(name for name, digest in (packet.get("file_sha256") or {}).items()
                    if working.joinpath(name).is_file() and digest and hashlib.sha256(working.joinpath(name).read_bytes()).hexdigest() != digest)
     reasons = []

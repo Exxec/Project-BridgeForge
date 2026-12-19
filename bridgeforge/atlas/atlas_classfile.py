@@ -73,6 +73,8 @@ class _Pool:
     def __init__(self) -> None:
         self.utf8: dict[int, str] = {}
         self.entries: dict[int, tuple[int, int, int]] = {}  # index -> (tag, a, b)
+        self.raw: dict[int, bytes] = {}  # index -> the entry's bytes after its tag, for a lossless rewrite (obf-relink, 100.2)
+        self.count = 0  # constant_pool_count
 
     def text(self, idx: int) -> str:
         return self.utf8.get(idx, "")
@@ -101,6 +103,7 @@ def _read_pool(data: bytes) -> tuple[_Pool, int]:
         if tag == 1:
             length = struct.unpack_from(">H", data, pos)[0]
             pool.utf8[index] = data[pos + 2:pos + 2 + length].decode("utf-8", errors="replace")
+            pool.raw[index] = data[pos + 2:pos + 2 + length]
             pos += 2 + length
         elif tag in _FIXED:
             a = b = 0
@@ -109,12 +112,14 @@ def _read_pool(data: bytes) -> tuple[_Pool, int]:
             elif tag in (9, 10, 11, 12):
                 a, b = struct.unpack_from(">HH", data, pos)
             pool.entries[index] = (tag, a, b)
+            pool.raw[index] = data[pos:pos + _FIXED[tag]]
             pos += _FIXED[tag]
             if tag in (5, 6):
                 index += 1
         else:
             raise ClassFormatError(f"bad constant tag {tag}")
         index += 1
+    pool.count = count
     return pool, pos
 
 

@@ -161,7 +161,7 @@ class DriveTests(unittest.TestCase):
         from unittest import mock
 
         written = []
-        with mock.patch.object(save_reload_run, "_write_actions", lambda log, actions: written.append((Path(log).name, list(actions)))):
+        with mock.patch.object(save_reload_run, "_write_actions", lambda log, actions, _hands=None: written.append((Path(log).name, list(actions)))):
             result, clicks = self._reload([LOAD, *reload_log(SAME, True)])
         self.assertEqual(result.verdict, "LIVE_DONE", result)
         self.assertEqual(len(written), 1)

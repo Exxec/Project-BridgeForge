@@ -22,6 +22,7 @@ import re
 from datetime import date
 from pathlib import Path
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
+from bridgeforge.corpus.corpus_releases import version_text  # an object version joined, as the game shows it (100.6)
 
 LIVE_DIR = "_live"
 RUN_LOG = "live_runs.jsonl"
@@ -111,7 +112,7 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
         digest = shipped_hash(working)
         judged = ((evidence or {}).get("members") or {}).get(str(info.get("id"))) if (evidence or {}).get("status") == "ACCEPTABLE" else None
         bound = bool(judged and judged.get("ok") and judged.get("candidate_sha256") == digest)
-        members.append({"workspace": workspace.name, "mod_id": info.get("id"), "version": str(info.get("version") or ""),
+        members.append({"workspace": workspace.name, "mod_id": info.get("id"), "version": version_text(info.get("version")),
                         "shipped_sha256": digest, "verdict": verdicts.get(str(info.get("id")), "UNKNOWN"),
                         "provenance": "BOUND" if bound else "UNKNOWN"})
     counts = dict(triage.get("counts") or {})
@@ -161,6 +162,12 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
 # 36.7 stale results
 # ---------------------------------------------------------------------------------------------------------------
 
+def _tested_version(run: dict) -> str | None:
+    from bridgeforge.mod_info_version import stored_version  # a pre-100.6 record holds an object version's repr
+
+    return None if run.get("version") is None else stored_version(run["version"])
+
+
 def live_status(workspace: Path) -> dict:
     """CURRENT: the newest PASS run tested exactly the files shipped now. STALE: something changed since.
     UNKNOWN_BUILD: the report says LIVE_VALIDATED but no run record holds a hash (runs before 2026-10-04).
@@ -180,13 +187,13 @@ def live_status(workspace: Path) -> dict:
     trusted = [r for r in passes if r.get("provenance", "LEGACY") != "UNKNOWN"]
     if not trusted and passes:
         last = passes[-1]
-        return {"status": "UNBOUND", "test_id": last["test_id"], "tested_version": last.get("version"), "date": last.get("date"),
+        return {"status": "UNBOUND", "test_id": last["test_id"], "tested_version": _tested_version(last), "date": last.get("date"),
                 "provenance": "UNKNOWN", "reason": "the run was recorded without a pre-launch manifest binding it to the staged inputs"}
     if trusted:
         last = trusted[-1]
         current = shipped_hash(workspace / "working")
         return {"status": "CURRENT" if current == last["shipped_sha256"] else "STALE", "test_id": last["test_id"],
-                "tested_version": last.get("version"), "date": last.get("date"),
+                "tested_version": _tested_version(last), "date": last.get("date"),
                 "provenance": "BOUND" if last.get("provenance") == "BOUND" else "UNKNOWN", "manifest_id": last.get("manifest_id")}
     report = workspace / "working" / "reports" / "REVIVAL_REPORT.md"
     if report.is_file() and "LIVE_VALIDATED" in report.read_text(encoding="utf-8", errors="replace"):
@@ -277,6 +284,11 @@ def _recorded_changes(workspace: Path) -> dict[str, str]:
             why = f"escalation {entry['packet']}" if entry.get("packet") else f"fixer {entry.get('finding')} (escalation ledger)"
             for name in names:
                 found.setdefault(str(name).split("!", 1)[0], why)
+    # REVIVE.json and ledger entries carried from an earlier workspace of the mod (carry-records, ROADMAP-3 98.23 d)
+    from bridgeforge.carry_records import carried_changes
+
+    for relative, why in carried_changes(workspace).items():
+        found.setdefault(relative, why)
     manual = workspace / "reports" / SHIPPED_CHANGES
     if manual.is_file():
         try:
@@ -633,6 +645,6 @@ def archive_gate(workspace: Path) -> dict:
         waived = manual.is_file() and str(json.loads(manual.read_text(encoding="utf-8")).get("baseline") or "").strip()
         if not waived:
             problems.append(f"accepted-findings baseline {baseline['status']} (accepted at {baseline['stamped_version'] or 'no recorded version'}, mod now "
-                            f"{baseline['current_version']}): `bridgeforge baseline-accept {Path(workspace).name} --reason \"...\"`, or give a written reason "
+                            f"{baseline['current_version']}): `bridgeforge baseline-accept \"{workspace}\" --reason \"...\"`, or give a written reason "
                             f"under \"baseline\" in reports/{SHIPPED_CHANGES}")
     return {"allowed": not problems, "problems": problems, "audit": audit, "live": live, "baseline": baseline}

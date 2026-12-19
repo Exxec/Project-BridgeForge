@@ -8,7 +8,10 @@ The 96.2 ports ran every group by hand: a task script per group (rig-doctor, ins
 - a run that ends LIVE_DONE is judged with `probe-group report`; with `archive`, `record_group(..., archive=True)` records
   and archives its PASS members (record itself skips any other verdict, and refuses a run not bound to its inputs);
 - a run that does not end LIVE_DONE is never recorded: its stage and detail go to the summary's `attention` list, with the
-  log and the harness's actions file (96.9) to triage (the `bridgeforge-live-triage` skill).
+  log and the harness's actions file (96.9) to triage (the `bridgeforge-live-triage` skill);
+- a run that ends LIVE_INTERRUPTED (100.10: a person used the test machine) stops the queue like a pause: the group is not
+  checkpointed and is not played again in the same invocation; the next `live-queue` run, started after the idle gate, plays it
+  (under `<id>-R<n>`, see `_unused_test_id`) and the rest (owner 2026-12-18).
 
 `archive` is the owner's standing permission for this batch (owner 2026-11-19, 96.2: "sure archive them if they pass"); without it
 the queue only plays and reports, as `regress` does for validated mods. One progress line per group and a checkpoint, so an
@@ -22,9 +25,14 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
+from .live.interruption import VERDICT as INTERRUPTED
 from .live.pause import refusal
 from .progress import Checkpoint, report
 from .safeio import atomic_write_text
+
+# 100.10: what the queue says when a person used the test machine during a group's run (progress line and summary).
+INTERRUPTED_LINE = ("interrupted (LIVE_INTERRUPTED, inconclusive: a person used the test machine); queue stopped, the group is not "
+                    "checkpointed and will be re-run by the next `live-queue` invocation, after the idle gate")
 
 CONFIG_RELATIVE = Path("saves") / "common" / "bf_probe_config.data"
 
@@ -89,7 +97,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                     report(index, len(chosen), f"group {group['group']}", saved["summary"], None)
                 continue
             started = time.monotonic()
-            test_id = f"{prefix}-G{group['group']}"
+            test_id = _unused_test_id(rig, f"{prefix}-G{group['group']}")
             row: dict = {"group": group["group"], "members": _members(group), "test_id": test_id}
             refused = refusal()
             if refused:  # paused (98.16): the group is not installed either
@@ -101,6 +109,14 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                     row["error"] = f"{type(exc).__name__}: {exc}"
             row["summary"] = _summary(row)
             rows.append(row)
+            if (row.get("live") or {}).get("verdict") == INTERRUPTED:
+                # 100.10 (owner 2026-12-18): stop, do not checkpoint, and do not replay now. A person at Test1 is usually still
+                # there right after the interruption, so an immediate replay would likely be interrupted again, and the project
+                # rule is never to re-run without a diagnosis: the interruption is the diagnosis, and the next queue run goes
+                # through the idle gate first. The next groups would meet the same person, so they wait too.
+                if not quiet:
+                    report(index, len(chosen), f"group {group['group']}", f"{row['summary']}: {INTERRUPTED_LINE}", None)
+                break
             if (row.get("live") or {}).get("stage") == "refused":
                 # Not checkpointed, so a resumed queue plays it once live testing is back; the rest wait too (review, 2026-11-27).
                 if not quiet:
@@ -112,15 +128,28 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
     finally:
         checkpoint.close()
     paused = bool(rows) and (rows[-1].get("live") or {}).get("stage") == "refused"
+    interrupted = bool(rows) and (rows[-1].get("live") or {}).get("verdict") == INTERRUPTED
     result = {"mode": "PROBE_GROUP_LIVE_QUEUE", "date": f"{date.today():%Y-%m-%d}", "archive": archive, "groups": rows,
               "attention": [r for r in rows if _needs_a_look(r, archive)]}
     if paused:
         result["stopped"] = "live testing is paused: run the same command again after `live resume` to play the rest"
+    elif interrupted:
+        result["stopped"] = f"group {rows[-1]['group']} {INTERRUPTED_LINE}"
     out.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(out, json.dumps(result, indent=2, ensure_ascii=False))
-    if not paused:  # a paused queue keeps its checkpoint, so the groups it played are not played again
+    if not (paused or interrupted):  # a stopped queue keeps its checkpoint, so the groups it played are not played again
         checkpoint.finish()
     return result
+
+
+def _unused_test_id(rig: Path, test_id: str) -> str:
+    """`test_id`, or `<test_id>-R<n>` when a run under it already has a manifest: a group played again after LIVE_INTERRUPTED
+    (100.10) is a new run, and a run id keeps one manifest (run_manifest refuses a different one under the same id)."""
+    candidate, number = test_id, 1
+    while (Path(rig) / "logs" / f"{candidate}.manifest.json").exists():
+        number += 1
+        candidate = f"{test_id}-R{number}"
+    return candidate
 
 
 def _needs_a_look(row: dict, archive: bool) -> bool:
@@ -141,7 +170,8 @@ def _run_group(row: dict, plan: dict, number: int, rig: Path, test_id: str, bat:
     install(plan, number)
     live = play(rig, test_id, bat_name=bat) if bat else play(rig, test_id)
     row["live"] = {"verdict": live.verdict, "stage": live.stage, "detail": live.detail, "log": live.log,
-                   "prepatcher": getattr(live, "prepatcher", None), "desktop": getattr(live, "desktop", None)}  # 98.18; a stubbed play may return an older shape
+                   "prepatcher": getattr(live, "prepatcher", None), "desktop": getattr(live, "desktop", None),  # 98.18; a stubbed play may return an older shape
+                   "interruption": getattr(live, "interruption", None)}  # 100.10: LIVE_INTERRUPTED, run the group again
     if live.verdict != "LIVE_DONE":
         actions = Path(f"{live.log}.actions.json") if live.log else None
         row["triage"] = {"log": live.log, "actions": str(actions) if actions and actions.is_file() else None}

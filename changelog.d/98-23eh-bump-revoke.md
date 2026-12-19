@@ -1,0 +1,1 @@
+- `bump-version` moves a name's `[BF rN]` tag with `+bf.N`, and `revive --draft-report` after a bump keeps the old report and plan as `REVIVAL_*.<old version>.md` and redrafts; `escalation revoke --fixer FIXER_ID` withdraws a fixer approval recorded without a ruling id, keeping a dated policy backup and logging a `revokes_fixer` line (98.23 e, h).

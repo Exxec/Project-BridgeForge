@@ -10,22 +10,17 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Status: OPEN
 - 104.2 **Lints tested against the real files.** A self-test runs each lint and parser over the repository's current files
   (ROADMAP-3, RC8_BEHAVIOUR, the baselines) and fails when a pattern matches nothing it should, as roadmap-lint's did.
-  Status: OPEN
+  Status: DONE 2026-12-18 (#306, #307)
 - 104.3 **The board's PR check without noise.** `roadmap-board --gh` reports stacked PRs and PRs on different lettered parts
   (98.23 (d) and (m)) as duplicates, and asks for top-level PRs (#288, #293) in a Status line no top-level item with
   sub-items can carry. Read stacks from `merge-plan` (102), keep lettered parts apart, and let a top-level item name its PRs.
-  Status: OPEN
+  Status: DONE 2026-12-18 (#306, #307)
 - 104.4 **Finish 100.16, 100.17 and 100.19.** Group-line attribution, the helper cache's fallback, done-audit's flat archives.
   Status: OPEN (100.19 being built, 2026-12-18)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
-**102. A merge train for the open pull requests (owner approved 2026-12-18, item 103's order).** 23 PRs are open, some stacked; the CI break (100.15),
-the duplicate #298 and the RC8 row-id collisions (100.18) all came from that backlog. `merge-train` exists (80.1).
-- 102.1 **One ordered, green list.** Keep every open PR rebased on its base and its CI green, and post one ordered list ("merge
-  these N in this order, each is green") with stacks and file conflicts resolved ahead, so a merge session is a list of clicks.
-  Flag two open PRs naming the same item (with 101.2's check).
-  Status: OPEN (being built, 2026-12-18)
+**102. A merge train for the open pull requests (owner approved 2026-12-18, item 103's order)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **101. Roadmap status that tools can read, and a board generated from it (owner 2026-12-18: "If this is a significant
 benefit add and schedule it shortly after roadmap status update/check with advisor").** Found 2026-12-18: status is free prose
@@ -35,15 +30,15 @@ duplicated #287 unnoticed. Scheduled after the whole-roadmap status review of 20
 - 101.1 **One status line per sub-item.** `Status: OPEN | PR #N | NEEDS-LIVE | NEEDS-OWNER (<what>) | DONE <date> (#N) |
   CLOSED (<why or superseding item>)`, directly under the sub-item's first line. The prose stays the record of evidence and
   decisions. `roadmap-lint` refuses a sub-item without a valid status (existing items converted in one pass from the review).
-  Status: PR #299
+  Status: DONE 2026-12-18 (#299)
 - 101.2 **`bridgeforge roadmap-board`.** Writes `docs/ROADMAP_BOARD.md`: one column per status, each card linking to its
   entry, and a "decisions needed" list of the NEEDS-OWNER items at the top. With `gh` it also flags a `PR #N` item whose PR
   merged or closed, an open PR no item names, and two open PRs naming the same item. Optionally mirrors one way to a GitHub
   Project; the roadmap stays the only place a status is changed.
-  Status: PR #299
+  Status: DONE 2026-12-18 (#299, #306)
 - 101.3 **Finished items move out.** A top-level item whose sub-items are all DONE or CLOSED moves to
   `docs/archive/ROADMAP-3-done.md`, as pages 1 and 2 were archived; links to it keep working.
-  Status: PR #299 (conversion and first move in the merged-last conversion PR)
+  Status: PR #300 (conversion and first move)
 
 **100. The 0.98.5a-RC10 hotfix (owner 2026-12-17).** The owner: "a new starsector hotfix has landed at
 C:\Games\Starsector-0.98.5a-RC10\", then, on the four questions: "1. yes" (bump the target), "2. yes I don't know if they've
@@ -75,7 +70,7 @@ the library mods (a desktop app, run by the owner).
   fixed: stored versions written as the dict's repr before this change are read in the joined form, a null patch is
   refused, a test class moved back). `retarget --apply` with that branch on Test1 retargeted 10 of the 11, each with a
   one-token patch edit (ICE `3` -> `"3+bf.1"`, Exotica `"1"` -> `"1+bf.1"`). Awaiting merge (#289 after #285).
-  Status: PR #289 (after #285)
+  Status: DONE 2026-12-18 (#289)
 - 100.7 **Done 2026-12-17.** The eleventh, Vayra-Merged, has a plain version but `#"gameVersion":"0.9.1a-RC8",` above the
   real key; the gameVersion fixer edited the comment and its read-back refused. It now keeps the first edit that reads back
   as the target (#290, `test_a_commented_out_game_version_before_the_real_one_is_left_alone`); Vayra-Merged is retargeted
@@ -83,12 +78,12 @@ the library mods (a desktop app, run by the owner).
   checkout's `mod-changelog.d/`, uncommitted, as the RC9 retarget's were.
   - `retarget`'s progress lines read "(from checkpoint)" on every item, though it keeps no checkpoint: it passed no time to
     `progress.report`. It now passes each item's time (`test_retarget_apply_progress_gives_each_items_time_not_from_checkpoint`).
-  Status: PR #290
+  Status: DONE 2026-12-18 (#290)
 - 100.2 **The rename relink fixer** (owner: "yes for now"). Maps a mod's calls into obfuscated internals the new build renamed,
   by name-blind matching of the two cores, and rewrites only those references. A mapping is REVIEW at most. **Built
   2026-12-17, PR #291 (awaiting merge).** Station Augments' seven combat-AI members were relinked with it and the mod archived
   LIVE_VALIDATED from RC10-SA1 (100.8).
-  Status: PR #291
+  Status: DONE 2026-12-18 (#291)
 - 100.3 **Done 2026-12-17.** **The rig on RC10.**
   - `_rig-0985a\starsector-core` links to `C:\Games\Starsector-0.98.5a-RC10\starsector-core`.
   - Fast Rendering v1.0.10 and StarsectorPrepatcher 0.23.0 replace v1.0.3 and 0.18.9 (`setup_frpp.py`; JDK 25 stays). The old
@@ -123,7 +118,7 @@ the library mods (a desktop app, run by the owner).
   does not: RC8-62 (a) proves only that empty trailing cells are ignored, while the same id is MANUAL/high for a row whose
   content spills past the header and loads into the wrong columns. Empty padding was accepted per workspace until #292
   (100.8), with which revive keeps the authors' empty CSV padding under the standing ruling; spilled content stays MANUAL.
-  Status: PR #284, #292
+  Status: DONE 2026-12-18 (#284, #292)
 - 100.8 **Authors' files kept** (owner 2026-12-17: "Follow recommendations", on the six Wide Horizons and CJY's Toy Box
   questions: relink both, accept the as-authored findings, restore both authors' files and stop the two fixers that changed
   them, relink 0.5.7c only for an existing save, move the locked 1.5.1b workspaces aside once unlocked, Particle Engine from
@@ -244,7 +239,7 @@ the library mods (a desktop app, run by the owner).
         neither mod, so no workspace's acceptance applies (100.16).
       - CTB stays unrecorded until the harpoon duel (MOD-ERROR=1). #297 does not judge duel runs, so its input recorder is read
         by hand.
-  Status: NEEDS-LIVE (CTB harpoon duel before record; WH Content record waits on 100.16; code in #292)
+  Status: NEEDS-LIVE (CTB harpoon duel before CTB is recorded; code merged 2026-12-18)
 - 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
   command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
   commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
@@ -257,7 +252,7 @@ the library mods (a desktop app, run by the owner).
   from Nexerelin's jar. **Before merge:** run `done-audit` and `findings-diff` over Done/ on this branch (background). The
   new id is in `done_audit.CRASH_CLASS`, so baselines accepted under `data-class-reference-missing` may stop covering these
   findings. Without `--providers` the check gives UNKNOWN for most mods. Measure both counts.
-  Status: PR #295 (Done/ findings-diff before merge)
+  Status: DONE 2026-12-18 (#295) (Done/ findings-diff: 12 findings moved to rule-command-not-provided, nothing lost)
 - 100.10 **A person at Test1 mid-run** (owner 2026-12-18: "yes"). The gate checks idle only before launch; CTB2 was ended by a
   person and needed hand triage. The live run reads its own input recorder. Input the harness did not send (`actions.json`)
   makes the verdict LIVE_INTERRUPTED, a re-runnable inconclusive result, never LIVE_STUCK or a mod failure.
@@ -268,7 +263,7 @@ the library mods (a desktop app, run by the owner).
   did not ask for and which sits close to the rule against re-running blind; keep it or drop it. Follow-ups: one clean
   `probe-group live` on Test1 (LIVE_DONE, `tick` and `fronts` in `actions.json`); duel runs judged too; LIVE_INTERRUPTED in
   the machine-local live-triage and live-run skills.
-  Status: PR #297 (one clean live run on Test1 to prove it)
+  Status: NEEDS-LIVE (one clean live run on Test1 to prove it; code merged 2026-12-18)
 - 100.11 **Revive passes the target's exact build to the gameVersion fixer** (owner 2026-12-18: "yes"). RC9 and RC10 share
   the 0.98.5a base, so revive left both Wide Horizons mods at RC9.
   **Built 2026-12-18, PR #296 (awaiting merge; stacked on #292).** The check returns early on a shared base, so the fixer never
@@ -276,21 +271,21 @@ the library mods (a desktop app, run by the owner).
   RC of the same base, the fixer approved and `--apply` (`revive_version.py`, `tests/test_revive_build_stamp.py`; 11 mutants
   caught). Not yet run on the Wide Horizons workspaces. **Owner to rule:** the archived WH Core 1.5.1e still declares RC9;
   restamp it (`restore-from-done`, revive, `archive --refresh`) once #296 merges, or leave it.
-  Status: PR #296 (after #292)
+  Status: DONE 2026-12-18 (#296)
 - 100.12 **A JVM crash report stays in the run's logs.** The live launch sets `-XX:ErrorFile` to the run's logs folder, so
   `hs_err` never lands in the core behind the junction. The verdict names the problematic native frame (CTB3:
   `StarsectorPrepatcherOpenAL.dll`).
   **Built 2026-12-18, PR #297.** `-XX:ErrorFile=../logs/<TESTID>.hs_err_pid%p.log` through the game's JAVA_TOOL_OPTIONS; the
   verdict names the problematic frame and the top Java frame. Only a real crash proves where the file lands.
-  Status: PR #297
+  Status: DONE 2026-12-18 (#297)
 - 100.13 **archive's hint for a stale baseline names the workspace path.** It suggested `baseline-accept
   Station.Augments-2.4.3+bf.1`, which answers "has no baseline to accept"; the path form works.
   **Built 2026-12-18, PR #294 (awaiting merge).** The hint quotes the workspace path; `baseline-accept` given a folder with no
   `working/` says to give the path. `ArchiveGateBaselineTests`; both changed lines mutated and caught.
-  Status: PR #294
+  Status: DONE 2026-12-18 (#294)
 - 100.14 **`revive --target 0.98.x` writes the literal `0.98.x` into `gameVersion`** (found building 100.11, not fixed). The
   normal finding path takes the target text as given; a wildcard target should leave the declared version alone.
-  Status: PR #296
+  Status: DONE 2026-12-18 (#296)
 - 100.15 **CI red on every PR since 2026-12-17: CPython 3.15.2 and later keep a source zip entry's flag bits.** Translation's
   jar rewrite passed the source `ZipInfo` to `writestr`, so `test_translation_conformance`'s `jars/test.jar` differs from the
   shared fixture in the UTF-8 name flag. **Fixed by #287** (2026-12-17, CI green; merge it first, then rebase the rest).
@@ -301,13 +296,13 @@ the library mods (a desktop app, run by the owner).
   the group, so neither workspace's `probe_accepted.json` applied and WH Content cannot be recorded. Attribute a `type:`
   line to the mod that defines that body type, and a `system:` line to the mod whose code creates the system. Otherwise let a
   member's acceptance of the exact `check|subject` cover a group line. Then record WH Content from WHC1.
-  Status: OPEN
+  Status: DONE 2026-12-18 (#303)
 - 100.17 **A helper cache entry that is not a folder ends the scan.** `bytecode._helper`'s
   `mkdir(parents=True, exist_ok=True)` raised FileExistsError on Test1's locked, pending-delete
   `%TEMP%\bridgeforge-helpers-exxec\bytecode\<digest>` (8 suite errors, 2026-12-18). An unsafe cache folder already
   degrades to "helper unavailable" (`helper_cache.helper_directory`); this OSError should too. Separately, the suite under
   `test_guard` still used the system temp folder with TMP and TEMP exported from Git Bash; find out why.
-  Status: OPEN
+  Status: DONE 2026-12-18 (#305)
 - 100.18 **RC8_BEHAVIOUR row ids collide across open PRs.** #275, #279 and #295 each append rows to the end of the same
   table (RC8-63 to RC8-71), so the second to merge conflicts there. Reserve ids when an item starts, or keep rows as
   fragments the way the changelog does.
@@ -317,7 +312,7 @@ the library mods (a desktop app, run by the owner).
   done-audit reported them NO_MOD_ROOT and checked nothing in them (2026-12-18: NO_MOD_ROOT 193, CLEAN 11, STALE 149). Found
   running #295's precondition, which therefore covered only the 161 nested archives (2656 findings before and after, none
   moved). Fix the root rule, then redo #295's comparison over all of Done/.
-  Status: OPEN (being built, 2026-12-18)
+  Status: DONE 2026-12-18 (#302)
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
@@ -451,7 +446,7 @@ its change.
          Not needed to keep `jar-interface-method-missing` as it is; wanted only if the owner wants it auto-applied.
   - 451 more archived variants changed by other rules (OP trims, merges with the reference build), mostly in four total
     conversions: to reassess after 99.2.
-  Status: OPEN (remainder: #280 question 4 combat run needs live; space-before-quote CSV reading; built in #275, #276, #279, #280, merged 2026-12-18)
+  Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading; code fixers merged 2026-12-18)
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
   - **Done 2026-11-27:** the campaign: NPC fleet autofit (`DefaultFleetInflater`), save/reload, and the game's own fit
     verdict (`WeaponSlotAPI.weaponFits`) for the 99.1 cases and an over-budget variant (RC8-59, SLOTCAMP-SR-0985a-20261127).
@@ -1333,8 +1328,39 @@ order then continue live testing followed by more roadmap work based on your rec
     acceptances from the earlier workspace, for byte-identical files only, with the owner's ruling quoted.
     `restore-from-done --for-retarget` has the same gap, and a wider one: it also loses every record the shipped-copy audit
     reads (99.2). The carry should cover both.
+    **Done 2026-12-17.** `bridgeforge carry-records FROM TO [--apply]` (`bridgeforge/carry_records.py`; a dry run unless
+    `--apply`; never deletes, never writes FROM). A record carries only when every file it names has the same SHA-256 in both
+    working copies; one about a changed file is listed as left behind with the changed files. A probe acceptance or baseline
+    key naming no file speaks about the whole shipped copy; a probe acceptance may name its own `"files"`. Carried entries keep
+    their ruling text and gain `carried_from` (workspace, date, why). Probe acceptances and SHIPPED_CHANGES entries join the new
+    workspace's lists; backups, `scratch/jar-patch-*/` and `scratch/work-files/` are copied; REVIVE `applied` entries and
+    APPLIED ledger lines go to `reports/CARRIED_RECORDS.json`, which the shipped-copy audit now reads (REVIVE.json is rewritten
+    by every revive, and the ledger's readers count attempts). Baseline: the keys carry with their reasons but the stamp is
+    copied, never renewed, so across a version change they stay STALE_VERSION until `baseline-accept` (ROADMAP 70); they are
+    never merged into a baseline the new workspace keeps at another version. `restore-from-done --for-retarget` carries from
+    the `_stale-<date>/` folder it makes and prints what it left behind. Tests: `tests/test_carry_records.py` (identical
+    carried, changed left behind and named, dry run writes nothing, version change stays stale, outside paths refused, the CLI,
+    restore carries by itself).
+    Review fixes, the same day: a jar member (`jars/x.jar!pkg/A.class`, as Broken-Star's baseline names one) is compared as its
+    jar, and a baseline key or probe acceptance about a file absent from both copies is left behind (it read as identical and
+    carried while the jar had changed); a second carry keeps what the first carried, with its first note; CARRIED_RECORDS
+    entries record each file's sha256 and excuse it in the audit only while it still matches; a failed carry inside restore
+    reports the finished restore and the `carry-records ... --apply` that completes it; a present jar-patch folder is compared
+    file by file; names are contained to `working/` through realpath and linked folders are not walked; a `files` that is not
+    a list names nothing. Tests: `ReviewFixTests` and `test_a_failed_carry_still_reports_the_restore_and_how_to_rerun_it`.
   - (e) After `bump-version`, `revive --draft-report` refused to replace the old report. It should keep a copy and redraft.
     `bump-version` should also move a name's `[BF rN]` tag.
+    **Done 2026-12-17.**
+    - `bump-version` moves a name's `[BF rN]` tag to the new `+bf.N` (through `build_tag`, edited in place); an untagged
+      name is left alone. Both files are written atomically.
+    - `write_revival_report_draft` (what `revive --draft-report` calls) redrafts only when the report ends with the bump's
+      section: its last `Version X -> V.` line names the mod's current version and only READY_FOR_LIVE_TEST follows. A
+      `## Live run` section recorded after the bump (`probe-group record` keeps the version), or any settled status, means
+      the report is refused as before. The old report and plan are first copied to `REVIVAL_REPORT.X.md`/
+      `REVIVAL_PLAN.X.md`, sharing one free suffix, never over an earlier copy. The version edit keeps the file's bytes
+      (line endings, BOM) outside the version string.
+    - Tests: `tests/test_workspace_tools.py` (tag moved, untagged name kept); `tests/test_revival_report_draft.py`
+      (bump then redraft keeps both files and refuses the next redraft; an earlier copy is never overwritten).
   - (f) 98.20's visibility check.
   - (g) Live runs on White_Legion in the `live-run` skill: the local gate (ignoring VS Code's java), the preference snapshot
     and restore, and rig-doctor after each run. Take the snapshot just before each launch: the day's run script restored a
@@ -1345,6 +1371,11 @@ order then continue live testing followed by more roadmap work based on your rec
       Test1's three 2026-09-29 approvals (`variant-wings-exceed-bays`, `variant-weapon-slot-mismatch`,
       `variant-weapon-slot-missing`) were taken out of `AUTOMATION_POLICY.json` by script, with a backup and one dated
       `revokes_fixer` line each in `ESCALATION_RULINGS.jsonl`. `revoke` should accept a fixer id for such rulings.
+      **Done 2026-12-17.** `escalation revoke QUEUE --fixer FIXER_ID --reason ...` (`escalation_precedent.revoke_fixer_approval`)
+      does what the script did: keeps the policy as `AUTOMATION_POLICY.json.<date>.bak` (a free name), takes the fixer out
+      atomically, after appending `{"date", "revokes_fixer", "reason"}` (log before policy, as `revoke_ruling`). Refused without a reason, when the fixer has no
+      standing approval, and when a standing approve-fixer ruling with an id covers it (revoke that by id, so what derives
+      from it falls too). `revoke` takes a ruling id or `--fixer`, exactly one. Tests: `tests/test_escalation_revoke_fixer.py`.
     - (i) Revive on White_Legion found no Nexerelin to resolve UAF's ground-battle classes against, and stopped on four
       `jar-linkage-unresolved` packets that Test1 does not raise. Revive looks for providers in `In operation/_rig/mods`,
       and White_Legion's rig is `_rig-0985a`; `--providers` reaches only missing-content packets, not the scan.
@@ -1359,8 +1390,40 @@ order then continue live testing followed by more roadmap work based on your rec
     - (l) Revive still asks the owner to approve the fixer for every `variant-weapon-slot-mismatch`, though the standing
       rule now accepts them as authored. A standing acceptance that revive applies by itself, quoting the rule, would end
       the question.
+      **Done 2026-12-17.** `bridgeforge/standing_acceptances.json` holds the owner's rulings for every mod, each with the
+      owner's words, what it covers and the RC8 rows that prove it (`standing_acceptance.py` reads it). It names
+      `variant-weapon-slot-mismatch` (size and type, RC8-56/57/59) and `variant-wings-exceed-bays` (RC8-58/59); both are
+      tier `none` now, so revive neither runs their fixers (not even under a left-over `AUTOMATION_POLICY.json` approval)
+      nor makes a packet, and finding-stats, `escalation verify` and the auto-accept gate stop counting them. REVIVE.json
+      (`standing_acceptances`), REVIVE.md and the report draft list them under "Accepted as authored by standing rule"
+      instead of as review items. `variant-weapon-slot-missing` stays tier `auto` (RC8-17). The fixers remain for `fix` by
+      hand. `render`/`next_action` moved to `revive_render.py` to keep `revive.py` under its cap (now 834). Tests:
+      `tests/test_standing_acceptance.py` (table, revive with and without approvals, slot-missing still asked and fixed,
+      report draft); `test_finding_stats` exempts standing-accepted fixers from the reachability check.
+      After review: the acceptance keeps only the author's findings. One a change introduces is still new work in
+      `escalation verify`, the auto-accept gate's no-new-findings and `recipe-trial` (`blocks_when_new`); the draft's
+      counts name the REVIEW items listed and the standing ones apart.
+      Owner 2026-12-17: the two withdrawn slot fixers are kept, run only by hand with `fix`, and `csv-missing-design-type-column`
+      joins the table (tier `none`, RC8-62 c, still blocking when a change introduces it), while `csv-row-extra-columns` stays
+      out because one id covers both harmless padding (RC8-62 a) and spilled rows the scanner marks MANUAL, whose cells load
+      into the wrong columns.
     - (m) `probe-group record --accept` refuses the whole group when one member has a probe line or caught exception no
       acceptance covers (99.2). The members that are covered should be recorded, and the uncovered one named.
+      **Done 2026-12-17.** `group_accept.split_uncovered` gives each uncovered probe FAIL key to the member the group report
+      attributed it to (a content-parity key to the mod it names), and each uncovered caught exception to the mod whose
+      frame threw (`suspect`) when that member's own acceptances do not cover its count. Those members are left out and
+      named (`left_out` in the result, `LEFT OUT <workspace>` on the console); the rest are recorded through `accept_run`,
+      which takes the left-out findings as `others`: they need no reason, the report says they were not accepted there, and
+      they are never remembered in a recorded member's `live_accepted.jsonl`. A line no single member owns still stops the
+      group, recording nothing. `probe-group record` exits 1 when any member was left out. Review fixes the same day: a left-out
+      member's caught exceptions are taken from the rest whatever left it out, and only recorded members' acceptances cover
+      what remains; a caught exception belongs to one member only when every mod frame of its stack is that member's
+      (`involved == [suspect]`); a content id two members' probe configs list has no single owner. Each stops the group.
+      A recorded member's probe FAIL key counts as covered only by a recorded member's own acceptance: a key only a left-out
+      member's acceptance covers leaves its owner out too (repeated until stable), or stops the group when it has no single
+      owner. Tests: `tests/test_group_accept.py`
+      (three members, one uncovered, records two; all covered as before; an unowned line stops; caught-exception split;
+      exit code).
   - *Deferred to G5:*
     - a probe check that every ring band and every graphics key resolves to its mod's own file;
     - a static check for graphics keys two mods share;
@@ -1370,7 +1433,7 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
-  Status: OPEN (remainder: (b), (c), (f), (g), (i), (k); (j) #281 merged; (d) #283, (e)/(h) #285, (l) #284, (m) #286; deferred list to G5)
+  Status: OPEN (remainder: (b), (c), (f), (g), (i), (k); (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
@@ -1389,7 +1452,7 @@ Check S series implementation plan and if applicable add remaining items to road
   (All the Domain Drones or Metelson). Present that case with evidence and a recommendation, then record the ruling.
   - Two recipes are ready for owner review and 24 need more evidence (the 2026-11-01 trial).
   - A reserved holdout with providers and affected-case invalidation remain to build, as reuse earns them.
-  Status: NEEDS-OWNER (close: overtaken by 99.3 and RC8-63 in #275)
+  Status: NEEDS-OWNER (close: overtaken by 99.3 and RC8-63)
 - 97.3 (M) **Scenario families and maintained qualification** (S3.2, S3.4). New-game, campaign, combat and integration
   families, each with a healthy and a known-bug control. When a provider, rule or candidate changes, the obligations it
   affects reopen. Carried by 93.30 (the scenario testbed) and 95.11 (targeted re-validation), not as a separate track.
@@ -2269,7 +2332,7 @@ unproven).
   classes, using the bundled ASM, and re-check linkage and interfaces. Priority: after the G series (the next game build).
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
-  Status: NEEDS-OWNER (close when #291 merges: delivered by 100.2)
+  Status: NEEDS-OWNER (close: delivered by 100.2, merged 2026-12-18)
 - 96.15 (S) **A snapshot error that never clears.** Test1's `state-snapshot` reported one error on every run, "Permission
   denied" on `Done/_previous/Fuel-Siphoning-1.2.2/Readme.txt`. That file no longer exists. The error came from a
   `snapshot.partial.jsonl` line written before H4 (2026-10-12), which checkpointed the Done source together with its error.
@@ -2328,7 +2391,7 @@ unproven).
   present), so the acceptance is written with that evidence and only exceptions reach the owner. On 2026-11-17 the owner ruled on
   64 baseline findings (UAF 39, Sunrider 25) and 24 probe findings (Musashi 4, Bultach 2, Tania 6, UAF 12); measure on these how
   many the rules settle before enabling them.
-  Status: OPEN (partly delivered by standing acceptances: 98.23 (l), 100.5, #292)
+  Status: OPEN (partly delivered by standing acceptances: 98.23 (l), 100.5, 100.8)
 - 95.2 (M) **Findings the previous build shares, labelled (93.34).** The owner's decision sheet shows what the target build changes
   first and the pre-existing findings apart.
   Added 2026-11-19 (96.2 lessons): also label a finding whose check is newer than the archive's live validation. Vayra's Sector's
@@ -4621,7 +4684,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     LOCAL_ONLY workspace. Nothing is approved, and nothing is written into a mod.
   - **The run it made possible:** given with the translated build's export, the pack's entries do not apply. Every one
     read NEEDS_TRANSLATION, and the report did not say why. Project Go now flags `pack_for_other_text` per unit.
-  Status: OPEN (BridgeForge's gene-scope part not built; Project Go's pack approval moves to G5's first host slice)
+  Status: DONE 2026-12-18 (#304) (BridgeForge's gene-scope part; Project Go's pack approval moves to G5's first host slice)
 - 94.G5 **Insertion**: carrier mod first, then integration on workspace copies (GD-5); collision checks; XStream aliases
   (`ModPlugin.configureXStream`, 0.98.5a API) proven with Salvor; VoidSmith variants and faction-knowledge proposals;
   SpriteForge restyles on request.
@@ -5981,7 +6044,7 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   `bf_csv_quote_probe`): mod_info, plugin, javac against the jar and RC8, jar, copy into the rig, edit
   enabled_mods.json, grep `BF-*` lines. They produced the strongest evidence of the day (RC3 vs RC4; RC8-38/39).
   Collected lines go into the run record and `probe-group report`.
-  Status: OPEN (no rig-check command; #278 documents scratch mods in a skill)
+  Status: OPEN (no rig-check command; the scratch-mods skill merged 2026-12-18)
 - 88.4 A/B live runs: `probe-group live --variant NAME=FOLDER` runs the same group against two builds of one mod and
   reports both (RC3 vs RC4 needed a hand swap of the rig folder, and the probe's class list then named the wrong build).
   Status: OPEN

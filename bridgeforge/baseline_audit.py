@@ -88,6 +88,8 @@ def accept_workspace(workspace: Path, reason: str) -> dict:
     if not reason.strip():
         raise ValueError("a reason is required to accept a baseline again")
     working = Path(workspace) / "working"
+    if not working.is_dir():  # a bare name read against the current folder (archive's old hint, ROADMAP-3 100.13)
+        raise ValueError(f"{workspace} is not a workspace: give its path, e.g. \"In operation/{Path(workspace).name}\"")
     path = mod_baseline_path(working)
     if path is None:
         raise ValueError(f"{workspace} has no baseline to accept")

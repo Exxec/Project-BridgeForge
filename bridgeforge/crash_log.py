@@ -9,6 +9,7 @@ frames at the crash. BridgeForge adds which mod owns each Java frame, using `log
 """
 from __future__ import annotations
 
+import glob
 import re
 from pathlib import Path
 from typing import Any
@@ -27,10 +28,13 @@ _KEY_LINES = {
 _FRAME_METHOD = re.compile(r"^[jJ]\s+(?:\d+\s+(?:c1|c2|jvmci)?\s*)?(?P<qualified>[\w$.]+)\(")
 
 
-def find_crash_logs(directory: Path) -> list[Path]:
-    """`hs_err_pid*.log` directly in `directory`: the JVM writes them to its working directory, not a subfolder."""
+def find_crash_logs(directory: Path, prefix: str | None = None) -> list[Path]:
+    """`hs_err_pid*.log` directly in `directory`: the JVM writes them to its working directory, not a subfolder. With `prefix`,
+    `<prefix>.hs_err_pid*.log` instead: a live run names its own in the rig's logs folder (ROADMAP-3 100.12), which other runs
+    share, so only that run's are taken."""
+    pattern = f"{glob.escape(prefix)}.hs_err_pid*.log" if prefix else "hs_err_pid*.log"
     try:
-        return sorted(Path(directory).glob("hs_err_pid*.log"))
+        return sorted(Path(directory).glob(pattern))
     except OSError:
         return []
 

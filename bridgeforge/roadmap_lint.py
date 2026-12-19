@@ -12,9 +12,12 @@ import re
 import sys
 from pathlib import Path
 
-from .roadmap_status import DEFAULT_STATUS_BASELINE, done_archive, lint as status_lint, load_status_baseline, read_raw
+from .roadmap_status import DEFAULT_STATUS_BASELINE, SUB, TOP, done_archive, lint as status_lint, load_status_baseline, read_raw
 from .safeio import atomic_write_json
 
+# Pages 1-2 write `NN. **Title**` (indented `- NNa. **` for sub-items). ROADMAP-3 writes `**NN. Title.**` and column-0
+# `- NN.M ...`, which `roadmap_status` parses (TOP, SUB); both forms are items here, so a Done claim on either needs evidence.
+# Until 2026-12-18 only the first form was read and the ratchet saw 8 of ROADMAP-3's 298 items (ROADMAP-3 item 104.2).
 HEADER = re.compile(r"^(?P<indent>\s*)(?:- )?(?P<id>\d+[a-z]?(?:\.\d+)?)\. \*\*")
 DONE = re.compile(r"\*\*(?:[A-Za-z0-9 ,()'/\-]*\s)?Done\b|\bDone 20\d\d-\d\d-\d\d|\*\*Done")
 EVIDENCE = (re.compile(r"tests/[\w/]*test_\w+|\bTests?:|`tests\.test_"), re.compile(r"\b[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-20\d{6}\b"),
@@ -61,15 +64,22 @@ def items(text: str) -> list[dict]:
     """[{"key", "line", "text"}]: each numbered item with its continuation lines. `key` is the number plus the start of the title
     (the roadmap restarts numbering in later sections, and a key built from a count would shift when an item is inserted above)."""
     lines = text.splitlines()
-    starts = [(i, HEADER.match(line)) for i, line in enumerate(lines)]
-    starts = [(i, m) for i, m in starts if m]
+    starts = [(i, m) for i, line in enumerate(lines) if (m := _header(line))]
     found = []
     for k, (i, m) in enumerate(starts):
-        indent = len(m.group("indent"))
-        end = next((j for j, n in starts[k + 1:] if len(n.group("indent")) <= indent), len(lines))
+        indent = _indent(m)
+        end = next((j for j, n in starts[k + 1:] if _indent(n) <= indent), len(lines))
         title = re.sub(r"\s+", " ", lines[i][m.end():]).strip()[:60]
         found.append({"key": f"{m.group('id')}|{title}", "line": i + 1, "text": "\n".join(lines[i:end])})
     return found
+
+
+def _header(line: str) -> re.Match | None:
+    return HEADER.match(line) or TOP.match(line) or SUB.match(line)
+
+
+def _indent(m: re.Match) -> int:
+    return len(m.groupdict().get("indent") or "")
 
 
 def violations(text: str) -> list[dict]:

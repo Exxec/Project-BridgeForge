@@ -1,0 +1,1 @@
+- **(KIND STRANGER) Metelson_Industries** 7.3.4+bf.2: Retargeted to Starsector 0.98.5a-RC10 (gameVersion 0.98.5a-RC9 -> 0.98.5a-RC10): `target-impact` found no API, linkage or data change affecting this mod. Not yet live-tested on 0.98.5a-RC10.

@@ -159,6 +159,34 @@ def mod_load_failures(log_text: str, mods_dir: Path | None, enabled: set[str] | 
     return found
 
 
+def _interruption(log: Path) -> dict | None:
+    """100.10: input the harness did not send during the run (interruption.judge_run); the report says so, record refuses."""
+    from bridgeforge.live.interruption import judge_run
+
+    return judge_run(Path(log))
+
+
+_LAYOUT_KINDS = {"system": "systems", "type": "planet_types"}  # campaign-layout subject prefix -> content_parity kind
+
+
+def _layout_owners(config: dict) -> dict[str, str]:
+    """{"system:<name>" or "type:<id>": mod id} from each member's own content_parity: a group's campaign-layout lines name a
+    system or a body type, not a content id. A name two members list has no owner. RC10-WHC1-0985a-20261218 (2026-12-18):
+    Content's dark-star types and Core's Hybrasil Echo all went to the group, so neither member's acceptance applied (100.16)."""
+    seen: dict[str, set[str]] = {}
+    for mod_id, kinds in (config.get("content_parity") or {}).items():
+        for prefix, kind in _LAYOUT_KINDS.items():
+            for name in (kinds or {}).get(kind) or []:
+                seen.setdefault(f"{prefix}:{name}", set()).add(mod_id)
+    return {subject: next(iter(mods)) for subject, mods in seen.items() if len(mods) == 1}
+
+
+def _accepting_member(check: str, subject: str, accepted: dict[str, list[dict]] | None, members) -> str | None:
+    """The first member (in sorted order) whose acceptances name exactly this `check|subject`, or None."""
+    return next((mod_id for mod_id in sorted(members) if any(a["check"] == check and a["subject"] == subject
+                                                             for a in (accepted or {}).get(mod_id, []))), None)
+
+
 def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted: dict[str, list[dict]] | None = None,
                  enabled: list[str] | None = None) -> dict:
     """One verdict per member: probe FAIL lines matched by the content id or faction they name, and crashes
@@ -172,6 +200,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
         for kind in ("hulls", "variants", "wings", "items", "factions", "commodities", "missions", "classes"):
             for item in ids.get(kind, []):
                 owner.setdefault(item, mod_id)
+    layout_owner = {subject: mod_id for subject, mod_id in _layout_owners(config).items() if mod_id in members}
     verdicts = {mod_id: {"failures": [], "crashes": []} for mod_id in members}
     unattributed, seen_content, filler_sides, optional_integrations, sweep_artefacts = [], False, [], [], []
     # `enabled`: the run's own enabled ids (its manifest's, 93.29 review); without them, the rig's enabled_mods.json now
@@ -201,11 +230,16 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
         if match["status"] != "FAIL":
             continue
         subject = match["subject"].split(":", 1)[-1].split("/", 1)[0].split("@", 1)[0]  # market-supply names "commodity@industry"
-        mod_id = owner.get(subject)
+        layout = match["check"] in ("campaign-layout", "combat-perf", "market-supply")
+        mod_id = layout_owner.get(match["subject"]) if match["check"] == "campaign-layout" else owner.get(subject)
         if (match["check"], match["subject"]) in (("market-supply", "commodities"), ("mission-fleets", "all-missions"), ("class-sweep", "all-classes")):
             continue  # a summary line repeating the per-item FAIL lines above it
-        if mod_id is None and match["check"] in ("campaign-layout", "combat-perf", "market-supply") and len(members) == 1:
+        if mod_id is None and layout and len(members) == 1:
             mod_id = next(iter(members))  # a sector-layout line names a system, not a content id: with one member it is that member's
+        if mod_id is None and match["check"] == "campaign-layout":
+            # A line no member owns (`mod-systems` is one line for the whole group): a member that accepted exactly this line
+            # takes it, so its acceptance applies (100.16). Not combat-perf: a runaway field in a group stays the group's.
+            mod_id = _accepting_member(match["check"], match["subject"], accepted, members)
         if mod_id is None and match["check"] == "bounty" and subject in members:
             # A MagicLib bounty line names "<mod id>/<bounty id>", not a content id; YunruCore's eight went to the group and its
             # own acceptances could not apply (P962YC-LIVE-0985a-20261119).
@@ -253,6 +287,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
             "members": verdicts, "content_parity": parity, "campaign_perf": perf, "unattributed": unattributed, "combat_filler_sides": filler_sides,
             "combat_rounds": combat_rounds(log_text), "combat_undeployed": combat_undeployed(log_text, config),
             "optional_integration_classes": optional_integrations, "sweep_artefact_classes": sweep_artefacts,
+            "interruption": _interruption(log),
             "note": "INCOMPLETE means the probe's content-ids check never ran (start a New Game and wait one in-game day)."}
 
 
@@ -328,6 +363,14 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
     from bridgeforge.release import apply_standing_licence
 
     today = today or date.today().isoformat()
+    from bridgeforge.live.interruption import VERDICT, judge_run
+
+    interrupted = judge_run(Path(log))
+    if interrupted:  # 100.10: a person used the machine during the run; nothing is recorded from it
+        return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": None,
+                "recorded": [], "archived": [], "skipped": [], "run_record": None, "known_noise": None, "snapshot": None,
+                "stopped": {"why": f"{VERDICT}: {interrupted['foreign']} inputs the harness did not send, the first at "
+                                   f"{interrupted['first']}; run the group again with nobody at the machine", "interruption": interrupted}}
     report = group_report(log, config, mods_dir=Path(rig) / "mods", accepted=accepted_probe_findings(queue, Path(rig) / "mods"),
                           enabled=enabled)
     text = Path(log).read_text(encoding="utf-8", errors="replace")
@@ -378,27 +421,42 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                                   process_exit_code=exit_code, process_exit_observed=exit_observed,
                                   scenario=scenario_blocks or None, exercised=exercised or None)
     recorded, skipped, archived = [], [], []
-    carry, stopped = None, None
+    carry, stopped, left_out, others = None, None, {}, None
     if accept and evidence["status"] != "ACCEPTABLE":
         return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
                 "recorded": [], "archived": [], "skipped": [], "run_record": str(Path(queue) / "_live" / f"{test_id}.json"),
-                "stopped": {"why": "the run is not bound to its staged inputs", "evidence_status": evidence["status"], "problems": evidence["problems"]},
+                "stopped": {"why": "the run is not bound to its staged inputs", "evidence_status": evidence["status"], "problems": evidence["problems"]}, "left_out": [],
                 "known_noise": run_record["known_noise"], "snapshot": None}
     if accept:
         # G5: record through live_accept.accept_run, carrying probe FAIL lines an earlier acceptance of the same mod version covers.
-        from bridgeforge.group_accept import assess_group, context_of
+        from bridgeforge.group_accept import assess_group, context_of, split_uncovered
 
         if not (note or "").strip():
             raise ProbeGroupError("--accept needs --note: say what was run and seen (it is written into each report).")
         carry = assess_group(log, tested, Path(rig) / "mods", context=context_of(manifest))
         if carry["uncovered_keys"] or carry["uncovered_caught"]:
-            stopped = {"why": "findings no earlier acceptance of the same mod version covers",
-                       "uncovered_probe_fail": carry["uncovered_keys"], "uncovered_caught_exceptions": carry["uncovered_caught"]}
-            return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
-                    "recorded": [], "archived": [], "skipped": [], "stopped": stopped,
-                    "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": None}
+            # 98.23 (m): leave out only the members the uncovered lines belong to; a line no one member owns still stops the group.
+            split = split_uncovered(carry, {m: v.get("failures") or [] for m, v in report["members"].items()},
+                                    {m: workspaces[m] for m in sorted(report["members"]) if workspaces.get(m) is not None},
+                                    context=context_of(manifest), group_members=config.get("group_members"))
+            if split["unattributed_keys"] or split["unattributed_caught"]:
+                stopped = {"why": "findings no earlier acceptance of the same mod version covers, and no single member owns",
+                           "uncovered_probe_fail": split["unattributed_keys"] or carry["uncovered_keys"],
+                           "uncovered_caught_exceptions": split["unattributed_caught"] or carry["uncovered_caught"]}
+                return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
+                        "recorded": [], "archived": [], "skipped": [], "stopped": stopped, "left_out": [],
+                        "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": None}
+            left_out = split["left_out"]
+            names = [workspaces[m].name for m in sorted(left_out)]
+            others = {"members": names, "keys": split["others_keys"], "caught": int(carry["caught"]) - split["kept_caught"]}
+            carry = {**carry, "reason": split["reason"]}
     for mod_id, verdict in sorted(report["members"].items()):
         workspace = workspaces.get(mod_id)
+        if mod_id in left_out:
+            item = left_out[mod_id]
+            skipped.append({"mod_id": mod_id, "verdict": verdict["verdict"], "workspace": workspace.name, "archive": "left out: "
+                            + "; ".join(item["uncovered_probe_fail"] + item["uncovered_caught_exceptions"]) + " (no acceptance covers it)"})
+            continue
         if verdict["verdict"] != "PASS" or workspace is None:
             skipped.append({"mod_id": mod_id, "verdict": verdict["verdict"], "workspace": workspace.name if workspace else None,
                             "archive": "" if workspace else "no single workspace: two or more share this mod id (rig folders too)"})
@@ -412,7 +470,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                 if f"## Live run {test_id}" not in body:
                     accept_run(workspace, log, test_id=test_id, note=note or "", mods_dir=Path(rig) / "mods",
                                accept_findings=carry["reason"] if carry else None, today=today, write_record=False,
-                               rig=rig, evidence=evidence, manifest=manifest)
+                               rig=rig, evidence=evidence, manifest=manifest, others=others)
             except AcceptError as exc:  # any other refusal stops the group here; members already recorded stay recorded
                 stopped = {"why": str(exc), "workspace": workspace.name}
                 skipped.append({"mod_id": mod_id, "verdict": "PASS", "workspace": workspace.name, "archive": f"accept refused: {exc}"})
@@ -453,6 +511,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
         snapshot_note = snapshot_after_archive(done)
     return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
             "recorded": recorded, "archived": archived, "skipped": skipped, "stopped": stopped,
+            "left_out": [{"mod_id": m, "workspace": workspaces[m].name, **left_out[m]} for m in sorted(left_out)],
             "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": snapshot_note,
             "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow)}
 

@@ -17,6 +17,13 @@ these "until after the G series" (2026-11-22) because they pay off at the next g
   **Owner 2026-12-18: "yes approve 103, proceed with that order".** The hold on 95.11, 96.11 and 95.2 is lifted.
   Status: DONE 2026-12-18 (owner: "yes approve 103, proceed with that order")
 
+**102. A merge train for the open pull requests (owner approved 2026-12-18, item 103's order).** 23 PRs are open, some stacked; the CI break (100.15),
+the duplicate #298 and the RC8 row-id collisions (100.18) all came from that backlog. `merge-train` exists (80.1).
+- 102.1 **One ordered, green list.** Keep every open PR rebased on its base and its CI green, and post one ordered list ("merge
+  these N in this order, each is green") with stacks and file conflicts resolved ahead, so a merge session is a list of clicks.
+  Flag two open PRs naming the same item (with 101.2's check).
+  Status: DONE 2026-12-18 (#301)
+
 **91. Side by side: the old and the new build together (owner 2026-11-15: "for the side to side ideas, go ahead and implement. apply same process for other repos").**
 - 91.1 **Done 2026-11-15.** `vanilla-migration OLD_CORE NEW_CORE [--write DIR]`: for every member `api-diff` lists as removed and every
   same-signature parameter rename, vanilla's call sites in both builds' `starfarer.api.zip`, paired by file, with what the new code

@@ -29,6 +29,10 @@ from pathlib import Path
 
 from .automation import ACTIONABLE, bucket, tier_for
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
+from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
+from .revive_version import _declared_game_version, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
+from .source_coverage import drop_covered_jar_findings
+from .standing_acceptance import accepted_records, accepts
 from bridgeforge.file_hash import sha256_file_or_none as _sha256  # 96.5 A10
 
 SCHEMA_VERSION = 1
@@ -149,27 +153,6 @@ def _reference_comparison(working: Path, vanilla_core: Path | None, reference_co
                                        "regressions": sorted(over["target"] - over["reference"])}}
 
 
-def _declared_game_version(workspace: Path) -> str | None:
-    """mod_info gameVersion as the author shipped it: original/ first (working/ may already be bumped), then working/."""
-    from bridgeforge.scan.scanner import _load_lenient_json_file
-
-    originals = sorted((workspace / "original").glob("*/mod_info.json")) + sorted((workspace / "original").glob("*/*/mod_info.json"))
-    for path in [*originals, workspace / "working" / "mod_info.json"]:
-        info = _load_lenient_json_file(path) if path.is_file() else None
-        if isinstance(info, dict) and isinstance(info.get("gameVersion"), str):
-            return info["gameVersion"]
-    return None
-
-
-def _resolve_reference_core(workspace: Path, vanilla_core: Path) -> Path | None:
-    """The installed core the mod was made for, from its declared gameVersion, among the installs beside the target core
-    (CLAUDE.md: reference installs sit beside RC8 under Fractal Softworks/). ROADMAP-3 item 92.17."""
-    from .game_version import reference_core_for
-
-    install_root = Path(vanilla_core).resolve().parent.parent
-    return reference_core_for(_declared_game_version(workspace), [install_root], exclude=Path(vanilla_core))
-
-
 def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, reference_core: Path | None = None,
           keep: dict | None = None) -> list[dict]:
     """Scan findings minus the ones the mod's own baseline accepts (working/reports/baseline*.json):
@@ -186,7 +169,9 @@ def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, r
         keep.update(result=result, provider_roots=providers)
     findings = [asdict(f) for f in result.findings]
     _record_settings_baseline(working, findings)
-    return [f for f in findings if finding_dict_baseline_key(f) not in accepted]
+    # An accepted source finding covers the jar class compiled from it (100.8); open ones pair up in build_packets.
+    accepted_sources = [f for f in findings if finding_dict_baseline_key(f) in accepted]
+    return drop_covered_jar_findings([f for f in findings if finding_dict_baseline_key(f) not in accepted], sources=accepted_sources)
 
 
 def _record_settings_baseline(working: Path, findings: list[dict]) -> None:
@@ -217,9 +202,9 @@ def packet_id(finding_id: str, file: str) -> str:
 
 def _fix_options(finding_id: str, working: Path, target: str, vanilla_core: Path | None, findings: list[dict],
                  reference_core: Path | None = None) -> list[dict]:
-    # scan_findings: the fixer reuses this run's scan instead of rescanning the whole mod (the five
-    # file-list fixers each did, so one round could cost six full scans on a large mod).
+    # scan_findings: the fixer reuses this run's scan instead of rescanning the whole mod (the five file-list fixers each did, so one round could cost six full scans on a large mod).
     base = {"target_game_version": target, "vanilla_core": vanilla_core, "scan_findings": findings, "reference_core": reference_core}
+    if refusal := wildcard_target_refusal(finding_id, target): return [{**base, "refuse": refusal}]  # never write "0.98.x" (100.14)
     if finding_id == "variant-op-over-budget" and reference_core is None:
         # Owner ruling 2026-09-27 option 2 (RC8-06): trim only what the new build's costs pushed over, which needs the
         # core the mod was made for. Without one, revive refuses rather than trim authored loadouts (ROADMAP-3 92.17).
@@ -269,9 +254,9 @@ def _try_fixers(working: Path, findings: list[dict], *, target: str, vanilla_cor
     for finding in findings:
         by_id.setdefault(finding["id"], []).append(finding)
     for finding_id in sorted(by_id):
-        if finding_id not in SUPPORTED_FINDINGS or tier_for(finding_id) != "auto":
+        # A finding the owner accepted as authored for every mod is never trimmed, even beside fixable ones (100.8).
+        if finding_id not in SUPPORTED_FINDINGS or tier_for(finding_id) != "auto" or not (group := [f for f in by_id[finding_id] if not accepts(f)]):
             continue
-        group = by_id[finding_id]
         classifications = sorted({f["classification"] for f in group})
         unattended = classifications == ["SAFE"]
         person_gated = bool({"MANUAL", "UNKNOWN"} & set(classifications)) and finding_id not in named
@@ -492,23 +477,10 @@ def build_packets(workspace: Path, findings: list[dict], pending_fixes: list[dic
     packets = []
     fixer_state = {item["finding"]: item for item in pending_fixes}
     groups: dict[tuple[str, str], list[dict]] = {}
-    # One packet per class: a finding on a jar class whose source the mod also ships (and the same finding is raised on that
-    # source) is fixed in the source and carried into the jar by src-to-jar; `jar-source-not-rebuilt` keeps the mod from
-    # UNATTENDED_DONE until it is. Bultach Coalition had 6 hull mods packeted twice, jar and src (ROADMAP-3 item 92.3).
-    source_classes = {(f["id"], f["file"].replace("\\", "/")[:-5]) for f in findings
-                      if (f.get("file") or "").endswith(".java") and "!" not in f["file"]}
-
-    def covered_by_source(finding: dict) -> bool:
-        jar, _, member = (finding.get("file") or "").partition("!")
-        if not member.endswith(".class") or not jar.endswith(".jar"):
-            return False
-        stem = member[:-6].split("$", 1)[0]
-        return any(fid == finding["id"] and (src == stem or src.endswith("/" + stem)) for fid, src in source_classes)
-
-    findings = [f for f in findings if not covered_by_source(f)]
+    findings = drop_covered_jar_findings(findings)  # one packet per class, jar and src (92.3; source_coverage.py)
     for finding in findings:
         tier = tier_for(finding["id"])
-        if tier not in ACTIONABLE or _informational(finding):
+        if tier not in ACTIONABLE or _informational(finding) or accepts(finding):  # a standing acceptance asks nothing (100.8)
             continue
         # An automatic fixer that refused (a lookup the guard fixer cannot edit, 2026-10-01) leaves code work, not a
         # decision: it goes to an agent per file like any code finding.
@@ -705,6 +677,11 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
         if not applied:
             break
         findings = _scan(working, vanilla_core, target, reference_core, keep=last)
+    stamped, build_stamp = stamp_target_build(working, target, approved=approved, apply=apply)  # same base, other RC (100.11)
+    if stamped:
+        applied_all.append(stamped)
+        rounds.append({"round": len(rounds) + 1, "applied": [stamped], "findings": len(findings)})
+        findings = _scan(working, vanilla_core, target, reference_core, keep=last)
     # Rebuild jar classes whose src/ BridgeForge edited, when approved (ROADMAP-3 item 92.25): proven against the reference
     # core first, so a jar built from other source is refused, never overwritten.
     if apply and vanilla_core is not None and "jar-source-not-rebuilt" in approved and any(f["id"] == "jar-source-not-rebuilt" for f in findings):
@@ -752,7 +729,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
             applied_all.append(entry)
             rounds.append({"round": len(rounds) + 1, "applied": [entry], "findings": len(findings)})
             findings = _scan(working, vanilla_core, target, reference_core, keep=last)
-    remaining_tiers = [tier_for(f["id"]) for f in findings if not _informational(f)]
+    remaining_tiers = [tier_for(f["id"]) for f in findings if not _informational(f) and not accepts(f)]
     roots = providers if providers else [workspace.parent, workspace.parent / "_rig" / "mods"]
     cache: dict = {}
 
@@ -772,7 +749,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     attach_precedent(packets, workspace)
     hardest = bucket(remaining_tiers)
     if hardest in ("none",):
-        status = "UNATTENDED_DONE"
+        status = "FIXES_PENDING" if stamp_pending(build_stamp) else "UNATTENDED_DONE"
     elif hardest == "auto":
         status = "FIXES_PENDING"  # only fixable findings left: approve them, or rerun with --apply
     else:
@@ -780,8 +757,8 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     result = {
         "schema_version": SCHEMA_VERSION, "mode": "REVIVE", "workspace": str(workspace), "apply": apply, "target": target,
         "compile_checked": vanilla_core is not None, "reference_core": str(reference_core) if reference_core else None, "policy": str(policy_path), "approved": sorted(approved), "named_approvals": sorted(approve or []),
-        "status": status, "hardest_tier": hardest, "rounds": rounds, "applied": applied_all,
-        "findings_before": len(first), "findings_after": len(findings),
+        "status": status, "hardest_tier": hardest, "rounds": rounds, "applied": applied_all, "build_stamp": build_stamp,
+        "findings_before": len(first), "findings_after": len(findings), "standing_acceptances": accepted_records(findings),
         "reference_comparison": _reference_comparison(working, vanilla_core, reference_core),
         "packets": [{"id": p["id"], "kind": p["kind"], "tier": p["tier"], "finding": p["finding"], "merged": p.get("merged"), "file": p["file"],
                      "fixer_files": len((p.get("fixer") or {}).get("files") or []) if (p.get("fixer") or {}).get("diff") else 0} for p in packets],
@@ -819,8 +796,8 @@ def _draft_report(working: Path, vanilla_core: Path | None, status: str, *, writ
     Only after UNATTENDED_DONE: any other status still has work in it. The drafter re-checks for
     itself (MANUAL findings, a compile PASS against --vanilla-core) and says BLOCKED rather than
     fabricate a pass. It writes working/reports/REVIVAL_REPORT.md and REVIVAL_PLAN.md only with
-    --apply, and never over an existing report. Libraries resolve where revive's scan found them, plus
-    the folders named with `--providers` (ROADMAP-3 item 93.36).
+    --apply, never over an existing report unless it ends with `bump-version`'s section (kept as REVIVAL_*.<old>.md; 98.23 e).
+    Libraries resolve where revive's scan found them, plus the folders named with `--providers` (ROADMAP-3 item 93.36).
     """
     from .revival_report_draft import draft_revival_report, write_revival_report_draft
 
@@ -830,55 +807,3 @@ def _draft_report(working: Path, vanilla_core: Path | None, status: str, *, writ
     draft = (write_revival_report_draft(working, vanilla_core, providers) if write
              else draft_revival_report(working, vanilla_core, providers))
     return {key: value for key, value in draft.items() if key not in ("report_text", "plan_text")}
-
-
-def next_action(packet: dict, workspace: Path) -> str:
-    """The one command (or decision) that clears a packet (ROADMAP-3 item 92.11)."""
-    ws = f'"{workspace}"'
-    finding = packet["finding"]
-    if finding == "description-missing":
-        return f"`bridgeforge descriptions draft {ws}`, review the sheet, then `bridgeforge descriptions apply {ws} <sheet>`"
-    if finding == "player-text-non-english":
-        return f"`bridgeforge translate-batch {ws}/working --in-place`, then review"
-    if finding == "jar-source-not-rebuilt":
-        return f"`bridgeforge src-to-jar {ws} --jar <jar> --vanilla-core <core>` (or approve `jar-source-not-rebuilt` in revive)"
-    if packet["kind"] == "agent":
-        return f"`bridgeforge escalation run {ws} {packet['id']}` (or `--all`)"
-    if packet["tier"] == "auto":
-        return f"approve the fixer: `bridgeforge revive {ws} --apply --approve {finding}`"
-    return (f"decide; if it stands as authored, `bridgeforge escalation accept {ws} {finding} --reason \"<evidence>\"`")
-
-
-def render(result: dict) -> str:
-    lines = [f"# Revive: {Path(result['workspace']).name}", "", f"Status: **{result['status']}** (hardest remaining tier: {result['hardest_tier']})",
-             f"Findings: {result['findings_before']} -> {result['findings_after']}; compile check: {'yes' if result['compile_checked'] else 'no (pass --vanilla-core)'}; "
-             f"{'applied' if result['apply'] else 'dry run'}", ""]
-    for item in result["applied"]:
-        lines.append(f"- fixed `{item['finding']}` ({item['why']}): {', '.join(item['files'])}")
-    agent = [p for p in result["packets"] if p["kind"] == "agent"]
-    owner = [p for p in result["packets"] if p["kind"] in ("owner", "recreation")]
-    if agent:
-        lines += ["", f"## For an AI agent ({len(agent)})", ""] + [f"- {p['id']} ({p['tier']}): `{p['file']}`" for p in agent]
-    if owner:
-        # A ready fixer's diff is in the packet; say so here (ROADMAP-3 item 92.6: the Rammer trim was only seen by diffing afterwards).
-        lines += ["", f"## For the owner ({len(owner)})", ""] + [
-            f"- {p['id']} ({p['tier']})" + (f": fixer ready, {p['fixer_files']} file(s) would change; diff in reports/escalations/{p['id']}.md"
-                                            if p.get("fixer_files") else "") for p in owner]
-    if result["packets"] and result["status"] != "UNATTENDED_DONE":
-        # Say what stands between the mod and UNATTENDED_DONE (the gameVersion bump and the live probe wait for it), with the
-        # action that clears each. Scrapyard Armories' only blocker was one cosmetic description and nothing said so
-        # (ROADMAP-3 item 92.11, 2026-11-16).
-        ws = Path(result["workspace"])
-        lines += ["", f"## Blocking UNATTENDED_DONE ({len(result['packets'])})", ""]
-        lines += [f"- {p['finding']}: {next_action(p, ws)}" for p in result["packets"]]
-    comparison = (result.get("reference_comparison") or {}).get("variant-op-over-budget")
-    if comparison and comparison["target"]:
-        lines += ["", f"Over-budget variants: {comparison['target']} on the target, {comparison['reference']} on the reference core; "
-                      f"{len(comparison['regressions'])} pushed over by the target (only these may be trimmed)."]
-    draft = result.get("report_draft")
-    if draft:
-        lines += ["", f"Report draft: {draft['status']}"]
-        lines += [f"- {item}" for item in draft.get("blocking", [])]
-        lines += [f"- {draft[key]}" for key in ("reason", "report_path", "plan_path") if draft.get(key)]
-    lines += ["", result["next"]]
-    return "\n".join(lines) + "\n"

@@ -206,6 +206,7 @@ def evaluate_attempt(packet: dict | None, workspace: Path, sandbox: Path, change
     from bridgeforge.automation import tier_for
     from bridgeforge.escalation.escalation import verify
     from bridgeforge.revive import _informational, _scan
+    from bridgeforge.standing_acceptance import acceptance_for
 
     workspace = Path(workspace)
     policy, policy_sha = load_policy(workspace)
@@ -235,7 +236,9 @@ def evaluate_attempt(packet: dict | None, workspace: Path, sandbox: Path, change
     fresh = after_keys - before_keys
     by_id = {f["id"]: f for f in after if not _informational(f)}
     # A tier of `none`, or a SAFE classification, does not excuse a MANUAL/UNKNOWN finding that is new.
-    blocking = [k for k in sorted(fresh) if tier_for(k[0]) != "none" or (by_id.get(k[0]) or {}).get("classification") in EXCLUDED_CLASSIFICATIONS]
+    # A standing acceptance keeps the author's findings, not one the attempt introduces (98.23 l review).
+    blocking = [k for k in sorted(fresh) if tier_for(k[0]) != "none" or acceptance_for(k[0])
+                or (by_id.get(k[0]) or {}).get("classification") in EXCLUDED_CLASSIFICATIONS]
     checks.append(_check("no-new-findings", FAIL if blocking else PASS, ("new: " + ", ".join(f"{i} ({tier_for(i)})" for i, _, _ in blocking[:5])) if blocking else "none",
                          tool=tool, inputs=_digest(sorted(before_keys)), outputs=_digest(sorted(after_keys))))
     checks.append(_compile_check(changed, before, after, vanilla, tool))

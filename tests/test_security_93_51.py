@@ -64,6 +64,48 @@ class HelperCacheTests(unittest.TestCase):
             with self.assertRaises(HelperCacheUnsafe):
                 helper_cache.helper_directory("bytecode", "d")
 
+    def test_a_helper_folder_that_cannot_be_made_is_the_caller_s_unavailable_error(self) -> None:
+        """100.17: on Test1 a locked, pending-delete `<temp>/bridgeforge-helpers-*/bytecode/<digest>` made mkdir raise
+        FileExistsError and the scan ended (8 suite errors, 2026-12-18); it now degrades as without a JDK."""
+        from bridgeforge import delegate_method
+        from bridgeforge.bytecode import bytecode
+        from bridgeforge.bytecode.bytecode import BytecodeUnavailable
+
+        with resolved_temp_dir() as base, mock.patch.object(helper_cache.tempfile, "gettempdir", return_value=str(base)):
+            for kind in ("ast", "bytecode", "bytecode-rewrite", "delegate"):
+                _write(helper_cache_root(base) / kind, "")  # a file where the kind's folder goes: mkdir raises
+            for name, build, error in (("ast", java_ast._ensure_helper, java_ast.AstUnavailable),
+                                       ("bytecode", bytecode._helper, BytecodeUnavailable),
+                                       ("bytecode-rewrite", bytecode._rewrite_helper, BytecodeUnavailable),
+                                       ("delegate", delegate_method._delegate_helper, BytecodeUnavailable)):
+                with self.subTest(helper=name), self.assertRaisesRegex(error, "helper folder"):
+                    build()
+        with resolved_temp_dir() as base:
+            with mock.patch.object(Path, "mkdir", side_effect=FileExistsError("pending delete")), \
+                    self.assertRaisesRegex(BytecodeUnavailable, "pending delete"):
+                helper_cache.make_helper_folder(base / "x", BytecodeUnavailable)
+
+    def test_an_unreadable_cache_root_is_the_caller_s_unavailable_error(self) -> None:
+        from bridgeforge.bytecode.bytecode import BytecodeUnavailable
+
+        with mock.patch.object(helper_cache.os, "lstat", side_effect=PermissionError("locked")), \
+                self.assertRaisesRegex(BytecodeUnavailable, "locked"):
+            helper_cache.helper_directory("bytecode", "d", BytecodeUnavailable)
+
+    def test_a_scan_goes_on_without_the_ast_facts_when_the_helper_folder_cannot_be_made(self) -> None:
+        from bridgeforge.scan.scanner import scan_mod
+
+        with resolved_temp_dir() as base, mock.patch.object(helper_cache.tempfile, "gettempdir", return_value=str(base)):
+            _write(helper_cache_root(base) / "ast", "")
+            mod = base / "mod"
+            _write(mod / "mod_info.json", '{"id": "m", "name": "M", "version": "1", "gameVersion": "0.98.5a"}')
+            _write(mod / "src" / "A.java", "package a; public class A { void f() { } }\n")
+            java_ast.clear_memo()
+            result = scan_mod(mod)
+        unavailable = [finding for finding in result.findings if finding.id == "source-ast-unavailable"]
+        self.assertEqual(len(unavailable), 1)
+        self.assertIn("helper folder", unavailable[0].explanation)
+
     def test_the_helpers_use_the_private_root(self) -> None:
         with resolved_temp_dir() as base, mock.patch.object(helper_cache.tempfile, "gettempdir", return_value=str(base)):
             self.assertEqual(java_ast._helper_directory().parent.parent, helper_cache_root(base))
