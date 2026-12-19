@@ -2493,7 +2493,7 @@ unproven).
   after the last live validation 2026-10-05". The `jar-call-signature-changed` packet reads the same, with the check dated
   2026-11-15. Mutation-checked with `mutate_batch.py`, every mutant caught. Tests: `tests/test_previous_build.py` (classify,
   registry core, compare, validation date, check dates and their table, packets, revive, sheet, report draft).
-  Status: OPEN (hold lifted 2026-12-18, item 103)
+  Status: PR #315
 - 95.3 (M) **One command per stage chain.** `revive-queue` (93.14): intake, revive, decision sheet, accept, input-tier fixes
   (`bridgeforge fix`, which revive does not apply), report draft; `live-queue`: install, smoke, live, report and record per group,
   unattended, resuming after the last finished step. Each of these is a separate command today, and the Test1 live runs needed
