@@ -39,7 +39,8 @@ VERDICTS = ("BREAKS", "RELINK", "REVIEW", "CLEAN")
 # 13 to 17 of RC8's columns each (tags, rarity, tech/manufacturer, ...) and was LIVE_VALIDATED on RC8, so the loader reads a
 # missing column as blank (2026-11-15). A fixer adding blank columns would change nothing.
 # `vanilla-now-provides` is a lead for retiring a workaround (item 91), not a defect.
-INFORMATIONAL = {"replace-lacks-new-columns", "vanilla-now-provides"}
+# `csv-columns-added` is `gene impact`'s (94.G4): a gene's row reads a column the new core added as blank, as above.
+INFORMATIONAL = {"replace-lacks-new-columns", "vanilla-now-provides", "csv-columns-added"}
 CHECKPOINT_NAME = "TARGET_IMPACT.partial.jsonl"
 _SKIP_DIRS = {"original", "workspace", "scratch", "reports", "_previous", "disabled_files"}
 
@@ -253,20 +254,26 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
     sources = sorted(_source_hits(folder, new_core) - _source_hits(folder, old_core))
     data = (data_hits(folder, old_core, new_core) + meaning_hits(folder, old_core, new_core, jars)
             + id_collisions(folder, old_core, new_core) + now_provides(folder, old_core, new_core))
-    if interfaces or sources or any(not p.get("return_type_only") for p in linkage):
-        verdict = "BREAKS"
-    elif linkage:
-        verdict = "RELINK"
-    elif any(d["kind"] not in INFORMATIONAL for d in data):
-        verdict = "REVIEW"
-    else:
-        verdict = "CLEAN"
-    record = {"id": info.get("id"), "version": info.get("version"), "path": str(folder), "verdict": verdict,
+    record = {"id": info.get("id"), "version": info.get("version"), "path": str(folder), "verdict": "CLEAN",
               "linkage": linkage, "interfaces": interfaces, "data": data,
               "sources": [{"file": f, "line": line, "call": rule} for f, line, rule in sources],
               "touches": touches(folder, jars, old_core, new_core), "resolved_on_new": resolved}
-    record["next"], record["fixers_only"] = worklist(folder, record, new_core, old_core) if verdict != "CLEAN" else ([], False)
+    record["verdict"] = verdict_of(record)
+    record["next"], record["fixers_only"] = (worklist(folder, record, new_core, old_core) if record["verdict"] != "CLEAN"
+                                             else ([], False))
     return record
+
+
+def verdict_of(record: dict) -> str:
+    """BREAKS, RELINK, REVIEW or CLEAN from an impact record's linkage, interfaces, sources and data (also `gene impact`'s)."""
+    linkage = record["linkage"]
+    if record["interfaces"] or record["sources"] or any(not p.get("return_type_only") for p in linkage):
+        return "BREAKS"
+    if linkage:
+        return "RELINK"
+    if any(d["kind"] not in INFORMATIONAL for d in record.get("data", [])):
+        return "REVIEW"
+    return "CLEAN"
 
 
 def _workspace_for(folder: Path) -> tuple[list[str], Path]:
@@ -296,15 +303,13 @@ def worklist(folder: Path, record: dict, new_core: Path, old_core: Path | None =
     changes (recompiles the class from its shipped or decompiled source, unedited; ROADMAP-3 item 95.13), a hand port for
     everything else. An archived mod is restored to a workspace first. Calls into renamed game internals get `obf-relink`
     instead of a hand port when its plan maps every jar (ROADMAP-3 item 100.2)."""
-    from .jar_call_rewrites import matching_rule
-
     setup, target = _workspace_for(folder)
     fix = 'bridgeforge fix "{folder}" --finding {fid} --vanilla-core "{core}" --apply'
     steps: list[str] = []
     fixers_only = True
     if record["sources"]:
         steps.append(fix.format(folder=target, fid="rc8-signature-changed", core=new_core))
-    by_rule = [p for p in record["linkage"] if p["kind"] == "method" and matching_rule(p["owner"], p["name"], p["descriptor"], new_core)]
+    by_rule = _rule_matched(record, new_core)
     if by_rule:
         steps.append(fix.format(folder=target, fid="jar-call-signature-changed", core=new_core))
     relinks = [p for p in record["linkage"] if p.get("return_type_only") and p not in by_rule]
@@ -329,12 +334,7 @@ def worklist(folder: Path, record: dict, new_core: Path, old_core: Path | None =
         steps.append("hand port: " + ", ".join(sorted({_member(p) for p in hand}))[:300])
         fixers_only = False
     if record["interfaces"]:
-        from .forwarding_methods import missing_forwards
-        from .linkage import core_index
-
-        core = core_index(str(Path(new_core).resolve()))
-        texts = (s.read_text(encoding="utf-8", errors="replace") for s in folder.rglob("*.java"))
-        if any("implements" in text and missing_forwards(text, core) for text in texts):
+        if _forwarding_fixable(folder, new_core):
             steps.append(fix.format(folder=target, fid="forwarding-class-method-missing", core=new_core) + ", then patch-jar-class")
         else:
             steps.append("hand: implement " + ", ".join(m.replace("/", ".") for i in record["interfaces"] for m in i["methods"])[:300])
@@ -368,6 +368,33 @@ def _obf_plan_ready(folder: str, old_core: str, new_core: str) -> bool:
     except (OSError, ValueError, zipfile.BadZipFile, ClassFormatError):
         return False  # a core without the obfuscated jars, or a jar it cannot read: the hand port stays
     return bool(jars) and all(row["status"] != "REFUSED" for row in plan["jars"])
+
+
+def _rule_matched(record: dict, new_core: Path) -> list[dict]:
+    """The linkage problems `jar-call-signature-changed` has a rewrite rule for on `new_core`."""
+    from .jar_call_rewrites import matching_rule
+
+    return [p for p in record["linkage"] if p["kind"] == "method" and matching_rule(p["owner"], p["name"], p["descriptor"], new_core)]
+
+
+def _forwarding_fixable(folder: Path, new_core: Path) -> bool:
+    """True when a source of `folder` is a forwarding class `forwarding-class-method-missing` can complete."""
+    from .forwarding_methods import missing_forwards
+    from .linkage import core_index
+
+    core = core_index(str(Path(new_core).resolve()))
+    texts = (s.read_text(encoding="utf-8", errors="replace") for s in Path(folder).rglob("*.java"))
+    return any("implements" in text and missing_forwards(text, core) for text in texts)
+
+
+def gated_fixers(folder: Path, record: dict, new_core: Path) -> list[str]:
+    """The gated fixer ids that apply to an impact record, in `worklist`'s order (`gene impact` lists them, 94.G4)."""
+    fixers = ["rc8-signature-changed"] if record["sources"] else []
+    if _rule_matched(record, new_core):
+        fixers.append("jar-call-signature-changed")
+    if record["interfaces"] and _forwarding_fixable(folder, new_core):
+        fixers.append("forwarding-class-method-missing")
+    return fixers
 
 
 def _member(problem: dict) -> str:
@@ -456,23 +483,29 @@ def target_impact(roots: list[Path], old_core: Path, new_core: Path, *, checkpoi
                 progress(done, len(mods), label, record, seconds)
     records = [by_label[label] for label, _ in mods]
     verdicts = Counter(r["verdict"] for r in records)
-    members: dict[str, set[str]] = {}
-    for r in records:
-        for p in r["linkage"]:
-            members.setdefault(_member(p), set()).add(r["mod"])
-        for item in r["interfaces"]:
-            for method in item["methods"]:
-                members.setdefault(f"implement {method.replace('/', '.')}", set()).add(r["mod"])
-        for s in r["sources"]:
-            members.setdefault(f"source {s['call']}(...)", set()).add(r["mod"])
-        for d in r.get("data", []):
-            members.setdefault(f"{d['kind']} {d['detail'].split(':')[0]}", set()).add(r["mod"])
     return {"schema_version": SCHEMA_VERSION, "mode": "TARGET_IMPACT", "old_core": str(old_core), "new_core": str(new_core),
             "mods": len(records), "verdicts": {v: verdicts.get(v, 0) for v in VERDICTS},
-            "by_member": sorted(({"member": m, "mods": sorted(names)} for m, names in members.items()), key=lambda e: (-len(e["mods"]), e["member"])),
+            "by_member": by_member(records, "mod"),
             "records": records, "skipped": skipped,
             "note": "Only what differs between the two cores. CLEAN means none of these checks changed, not that the mod "
                     "works on the new version: content, settings and behaviour changes need the scan and a live test."}
+
+
+def by_member(records: list[dict], key: str) -> list[dict]:
+    """[{"member", "mods"}]: each game member, call form or data kind the records hit, with the `key` labels hitting it, most
+    shared first (`gene impact` groups genes the same way)."""
+    members: dict[str, set[str]] = {}
+    for r in records:
+        for p in r["linkage"]:
+            members.setdefault(_member(p), set()).add(r[key])
+        for item in r["interfaces"]:
+            for method in item["methods"]:
+                members.setdefault(f"implement {method.replace('/', '.')}", set()).add(r[key])
+        for s in r["sources"]:
+            members.setdefault(f"source {s['call']}(...)", set()).add(r[key])
+        for d in r.get("data", []):
+            members.setdefault(f"{d['kind']} {d['detail'].split(':')[0]}", set()).add(r[key])
+    return sorted(({"member": m, "mods": sorted(names)} for m, names in members.items()), key=lambda e: (-len(e["mods"]), e["member"]))
 
 
 def _closed_status(folder: Path) -> str | None:
