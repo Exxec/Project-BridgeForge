@@ -6,7 +6,7 @@ existing tools named below are foundations, not evidence that these extensions a
 
 **Implementation status (2026-10-18):** all items except B3 and E3 were built offline on 2026-10-18 (A2 and H2 were
 superseded by R2 and R5; B2 added no rule). Nothing here has had its live acceptance run. The per-item line under each
-heading below summarizes this; the authoritative table is [ROADMAP_STATUS.md](ROADMAP_STATUS.md) and the live to-do list
+heading below summarizes this; the old table is [archive/ROADMAP_STATUS-2026-11-26.md](archive/ROADMAP_STATUS-2026-11-26.md), current status is ROADMAP-3's `Status:` lines ([board](ROADMAP_BOARD.md)) and the live to-do list
 is `LOCAL_HANDOFF.md` section 0b. The specification text is unchanged.
 
 This file is the specification: each work item names the files to touch, the behaviour, the tests and when it is done. An

@@ -54,8 +54,13 @@ Run `scripts/checks.sh` from the checkout root. It runs ruff, roadmap-lint, the 
   `docs/CHECKS.md`; that failure turns up only in the full suite.
 - **Code changes:** add `changelog.d/<slug>.md`, one bullet ("- Item N: what changed for the user"). Never edit
   CHANGELOG.md. Roadmap-only PRs need no fragment.
-- **Finished item:** add `**Done <date>.**` to its ROADMAP-3.md entry, saying what was built and naming the tests
-  (`tests/test_x.py` `test_name`). roadmap-lint refuses a Done entry without evidence.
+- **Roadmap Status line (item 101):** each ROADMAP-3.md sub-item ends with `  Status: ...`. Set it to `PR #N` when the PR
+  opens and `DONE <date> (#N)` when the item is finished (a remainder: its least-finished state plus a note). Keep what was
+  built and the tests (`tests/test_x.py` `test_name`) in the entry's prose. Then run
+  `python -m bridgeforge roadmap-board --write docs/ROADMAP_BOARD.md`. roadmap-lint fails a malformed or duplicate Status
+  line, a new sub-item without one, and (older entries) a `**Done` entry without evidence.
+- **Before a release or roadmap review:** `python -m bridgeforge roadmap-board --gh` lists merged PRs still named as open
+  work and open PRs no Status line names.
 
 ## 4. The full suite
 
