@@ -18,8 +18,9 @@ from datetime import date
 from pathlib import Path
 
 from bridgeforge.build_tag import DEFAULT_LABEL, build_tag
+from bridgeforge.mod_files import read_mod_info
+from bridgeforge.mod_info_version import VersionFormError, version_of, with_version
 from bridgeforge.safeio import atomic_write_bytes, atomic_write_text
-from bridgeforge.scan.scanner import _load_lenient_json_file
 
 
 def next_version(version: str) -> str:
@@ -32,12 +33,13 @@ def bump_version(workspace: Path, note: str, *, day: str | None = None, changelo
 
     working = Path(workspace).expanduser().resolve() / "working"
     info_path = working / "mod_info.json"
-    info = _load_lenient_json_file(info_path) or {}
-    old = info.get("version")
-    if not isinstance(old, str) or not old:
-        raise ValueError(f"{info_path}: version is not a plain string ({old!r}); set it by hand.")
+    info = read_mod_info(working) or {}
+    try:
+        old = version_of(info)  # a {major, minor, patch} object joined as the game shows it (ROADMAP-3 100.6)
+    except VersionFormError as exc:
+        raise ValueError(f"{info_path}: {exc}.") from exc
     new = next_version(old)
-    new_name = _write_bumped_mod_info(working, info_path, info, old, new)
+    new_name = _write_bumped_mod_info(working, info_path, info, new)
     day = day or date.today().isoformat()
     report = working / "reports" / "REVIVAL_REPORT.md"
     report.parent.mkdir(parents=True, exist_ok=True)
@@ -52,22 +54,22 @@ def bump_version(workspace: Path, note: str, *, day: str | None = None, changelo
 _NAME_BUILD_TAG = re.compile(rf"\[{re.escape(DEFAULT_LABEL)}\s+r\d+\]\s*$")
 
 
-def _write_bumped_mod_info(working: Path, info_path: Path, info: dict, old: str, new: str) -> str | None:
+def _write_bumped_mod_info(working: Path, info_path: Path, info: dict, new: str) -> str | None:
     """Write `new` as the version; a name carrying a `[BF rN]` tag moves to the same N (ROADMAP-3 98.23 e: the board warns
-    when the two disagree). Returns the new name, or None when the name has no tag (then only the version changes)."""
+    when the two disagree). Returns the new name, or None when the name has no tag (then only the version changes).
+    Bytes in, bytes out: only the version (or an object version's patch) and the tagged name change (100.6)."""
+    raw, new_name = info_path.read_bytes(), None
     if _NAME_BUILD_TAG.search(str(info.get("name") or "")):
         build = int(re.search(r"\+bf\.(\d+)$", new).group(1))
         tagged = build_tag(working, set_value=build)
-        if tagged["mod_info"] != str(info_path) or tagged["new_version"] != new:
+        if tagged["mod_info"] != str(info_path) or not (tagged["version_is_object"] or tagged["new_version"] == new):
             raise ValueError(f"{info_path}: the build tag and version would not agree ({tagged['new_version']} vs {new}); set them by hand.")
-        atomic_write_bytes(info_path, tagged["_new_bytes"])
-        return str(tagged["new_name"])
-    # Bytes in, bytes out: only the version string changes, line endings and any BOM stay as they were.
-    raw, old_literal = info_path.read_bytes(), json.dumps(old).encode("utf-8")
-    if raw.count(old_literal) != 1:
-        raise ValueError(f"{info_path}: the version string appears {raw.count(old_literal)} times; set it by hand.")
-    atomic_write_bytes(info_path, raw.replace(old_literal, json.dumps(new).encode("utf-8"), 1))
-    return None
+        raw, new_name = tagged["_new_bytes"], str(tagged["new_name"])
+    try:
+        atomic_write_bytes(info_path, with_version(raw, new))  # a string version build_tag already set is set again to the same
+    except VersionFormError as exc:
+        raise ValueError(f"{info_path}: {exc}.") from exc
+    return new_name
 
 
 ARCHIVE_OWN_FOLDERS = ("original", "workspace")  # what `archive` writes beside the shipped mod folder

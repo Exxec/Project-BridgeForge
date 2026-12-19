@@ -78,6 +78,15 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(first["state"], "PREPARED")
         self.assertEqual(first["publication"][:14], "not authorized")
 
+    def test_an_object_version_is_bumped_in_its_patch(self) -> None:
+        # ROADMAP-3 100.6: the game joins {major, minor, patch} as text (javap, RC10, 2026-12-17).
+        with resolved_temp_dir() as root:
+            fx = Fixture(root, {"major": 3, "minor": 0, "patch": 2})  # type: ignore[arg-type]
+            journal = fx.prepare()
+            version = fx.version()
+        self.assertEqual((journal["previous_version_in_work"], journal["new_version"]), ("3.0.2", "3.0.2+bf.1"))
+        self.assertEqual(version, {"major": 3, "minor": 0, "patch": "2+bf.1"})
+
     def test_the_previous_archive_is_recorded_and_the_same_version_is_refused(self) -> None:
         with resolved_temp_dir() as root:
             fx = Fixture(root, "3.0", archived=True)

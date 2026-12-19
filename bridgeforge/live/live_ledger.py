@@ -13,9 +13,9 @@ from pathlib import Path
 
 
 def _version(value: object) -> str | None:
-    if isinstance(value, dict):  # mod_info.json's {"major": "0", "minor": "3", "patch": "3"} form
-        return ".".join(str(value[k]) for k in ("major", "minor", "patch") if value.get(k) not in (None, ""))
-    return str(value) if value not in (None, "") else None
+    from bridgeforge.mod_info_version import stored_version  # an object, or a pre-100.6 record's repr of one, joined
+
+    return stored_version(value) if value not in (None, "") else None
 
 
 def _load(path: Path) -> dict | None:
