@@ -17,7 +17,7 @@ changes wait as fragments in `changelog.d/` until they are assembled under the n
 given wheel, use the docs at its tag.
 
 Start with the [documentation index](docs/INDEX.md), [revival guide](docs/BRIDGEFORGE_REVIVAL_GUIDE.md),
-[CLI reference](docs/COMMANDS.md) and [current status](docs/ROADMAP_STATUS.md).
+[CLI reference](docs/COMMANDS.md) and [roadmap board](docs/ROADMAP_BOARD.md) (generated from ROADMAP-3's `Status:` lines).
 The proposed long-term direction is in [VISION](docs/VISION.md), [STRATEGIC_ROADMAP](docs/STRATEGIC_ROADMAP.md)
 and [NEXT_MILESTONE](docs/NEXT_MILESTONE.md); these are proposals, not implementation claims. Claude sessions also use
 the project skills in `.claude/skills/`: the commit and pull-request routine, one mod from intake to archive, and
@@ -72,7 +72,7 @@ Scan freshness is judged by input content through `scan-registry.json` (`finding
 prepared, tested and then finalized without changing the tested bytes (`revise prepare|finalize`). Auto-acceptance of agent
 changes is report-only: `escalation run --auto-accept` refuses until its prerequisites have live evidence. Details and the
 command sequence are in the [revival guide](docs/BRIDGEFORGE_REVIVAL_GUIDE.md) section 12; status per item is in
-[ROADMAP_STATUS](docs/ROADMAP_STATUS.md).
+[ROADMAP_BOARD](docs/ROADMAP_BOARD.md).
 
 **Added 2026-10-21 (offline unless stated).** `archive` and `revise finalize` now run `dropped-features` (what the older tree had
 that `working/` lacks, minus `reports/REMOVALS.json`; record deliberate removals with `remove`) and a content-parity audit, and
