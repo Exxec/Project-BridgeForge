@@ -20,12 +20,14 @@ from .safeio import atomic_write_text
 DEFAULT_BOARD = Path("docs") / "ROADMAP_BOARD.md"
 DONE_SHOWN = 15
 SECTION_ORDER = ("OPEN", "PR", "NEEDS-LIVE", "NEEDS-OWNER", "PARKED", "DONE", "CLOSED")
-GH_LIST = ("gh", "pr", "list", "--state", "all", "--limit", "1000", "--json", "number,state,title,headRefName")
+GH_LIST = ("gh", "pr", "list", "--state", "all", "--limit", "1000", "--json", "number,state,title,headRefName,baseRefName")
 # "Fix item 98.23 (m):", "Fix items 98.23 (e), (h):", "Add items 100.10 and 100.12:", "Fix item 82:". Up to the first colon,
 # dotted ids anywhere, a bare number only right after "item(s)" (so "item list for 5 mods" names nothing).
 TITLE_ITEMS = re.compile(r"\bitems?\s+([^:]*)", re.I)
 TITLE_DOTTED = re.compile(r"(?<![\w.])(\d+\.(?:\d+|G\d+))(?![\w.]*\d)")
 TITLE_LEAD = re.compile(r"^(\d+)(?![\w.])")
+# A lettered part belongs to the id before it: "98.23 (j)", "98.23 (e), (h)". "(RC10 build 3)" is not a part (item 104.3).
+TITLE_PART = re.compile(r"\(([a-z])\)")
 Runner = Callable[[list[str]], str]
 
 
@@ -92,17 +94,60 @@ def render(text: str, roadmap: Path, board: Path | None = None, archived_text: s
     return "\n".join(out) + "\n"
 
 
-def _titled_ids(title: str) -> list[str]:
+def _titled_claims(title: str) -> dict[str, frozenset[str]]:
+    """{id: its lettered parts (empty for the whole item)} for each item the title names, in title order."""
     m = TITLE_ITEMS.search(title)
     if not m:
-        return []
-    lead = TITLE_LEAD.match(m.group(1))
-    return list(dict.fromkeys(([lead.group(1)] if lead else []) + TITLE_DOTTED.findall(m.group(1))))
+        return {}
+    text = m.group(1)
+    lead = TITLE_LEAD.match(text)
+    starts = ([(0, lead.group(1))] if lead else []) + [(d.start(), d.group(1)) for d in TITLE_DOTTED.finditer(text)]
+    claims: dict[str, set[str]] = {}
+    for k, (start, item_id) in enumerate(starts):
+        end = starts[k + 1][0] if k + 1 < len(starts) else len(text)
+        claims.setdefault(item_id, set()).update(TITLE_PART.findall(text, start, end))
+    return {item_id: frozenset(parts) for item_id, parts in claims.items()}
+
+
+def _titled_ids(title: str) -> list[str]:
+    return list(_titled_claims(title))
+
+
+def _umbrella(item_id: str, ids: set[str]) -> bool:
+    """A bare top-level id whose item has sub-items ("Fix item 99: ..."): the title points at the item, not at the work."""
+    return "." not in item_id and any(i.startswith(item_id + ".") for i in ids)
+
+
+def _stacked(pulls: list[dict]) -> Callable[[int, int], bool]:
+    """Whether one open PR is stacked on the other, directly or through others (its base is the other's head branch)."""
+    by_head = {p.get("headRefName"): p["number"] for p in pulls if p.get("headRefName")}
+    parent = {p["number"]: by_head.get(p.get("baseRefName")) for p in pulls}
+
+    def ancestors(number: int) -> set[int]:
+        seen: set[int] = set()
+        while (number := parent.get(number)) is not None and number not in seen:
+            seen.add(number)
+        return seen
+
+    return lambda a, b: a in ancestors(b) or b in ancestors(a)
+
+
+def _duplicates(claims: dict[tuple[str, str], list[int]], stacked: Callable[[int, int], bool]) -> list[str]:
+    found = []
+    for (item_id, part), numbers in sorted(claims.items(), key=lambda c: (id_sort_key(c[0][0]), c[0][1])):
+        apart = sorted({n for a in numbers for b in numbers if a != b and not stacked(a, b) for n in (a, b)})
+        if len(apart) > 1:
+            found.append(f"{item_id}{f' ({part})' if part else ''}: open PRs {', '.join('#' + str(n) for n in apart)} all name it")
+    return found
 
 
 def gh_findings(text: str, pulls: list[dict]) -> list[str]:
     """Where the Status lines and GitHub's pull requests disagree: a named PR merged or closed while the item is unfinished, an
-    open PR whose title names an item whose Status lines do not name it, and two open PRs naming one item."""
+    open PR whose title names an item whose Status lines do not name it, and two open PRs naming one item (item 101).
+
+    Item 104.3 cut the noise: a title naming only a top-level item that has sub-items is an umbrella mention and is skipped;
+    lettered parts are kept apart ("98.23 (d)" and "98.23 (j)" are not duplicates); and PRs stacked on one another are one
+    piece of work, so only two open PRs neither stacked on the other, naming the same item and part, are reported."""
     result = analyse(text)
     statuses, by_number = result["statuses"], {p["number"]: p for p in pulls}
     ids = {i.id for i in result["items"]}  # an archived item's pointer still names it
@@ -117,20 +162,19 @@ def gh_findings(text: str, pulls: list[dict]) -> list[str]:
                 found.append(f"{item_id}: #{number} is merged but the Status is {status['state']}: set DONE or update the remainder")
             elif pull and pull["state"] == "CLOSED":
                 found.append(f"{item_id}: #{number} was closed unmerged; the Status still names it")
-    claims: dict[str, list[int]] = {}
-    for pull in sorted(pulls, key=lambda p: p["number"]):
-        if pull["state"] != "OPEN":
-            continue
-        for item_id in _titled_ids(pull["title"]):
-            claims.setdefault(item_id, []).append(pull["number"])
+    claims: dict[tuple[str, str], list[int]] = {}
+    open_pulls = sorted((p for p in pulls if p["state"] == "OPEN"), key=lambda p: p["number"])
+    for pull in open_pulls:
+        for item_id, parts in _titled_claims(pull["title"]).items():
+            if _umbrella(item_id, ids):
+                continue
+            for part in sorted(parts) or [""]:
+                claims.setdefault((item_id, part), []).append(pull["number"])
             named = {n for i, s in statuses.items() if i == item_id or i.startswith(item_id + ".") for n in s["prs"]}
             if pull["number"] not in named:
                 where = "" if item_id in ids else " (not in the roadmap)"
                 found.append(f"{item_id}{where}: open PR #{pull['number']} ({pull['title']}) is not named in its Status line")
-    for item_id in sorted(claims, key=id_sort_key):
-        if len(claims[item_id]) > 1:
-            found.append(f"{item_id}: open PRs {', '.join('#' + str(n) for n in claims[item_id])} all name it")
-    return found
+    return found + _duplicates(claims, _stacked(open_pulls))
 
 
 def run_gh(argv: list[str]) -> str:

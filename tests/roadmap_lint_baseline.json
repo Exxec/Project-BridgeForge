@@ -1,6 +1,22 @@
 {
   "schema_version": 1,
   "items": [
-    "1|Done 2026-09-14.**"
+    "100.1|**Done 2026-12-17.** **Catalogue and target bump** (Test1, `",
+    "100.7|**Done 2026-12-17.** The eleventh, Vayra-Merged, has a plain",
+    "1|Done 2026-09-14.**",
+    "89.12|**Done 2026-11-15.** The forwarding check's declaration patt",
+    "90.1|**Done 2026-11-15.** `bridgeforge-state/target.json` names t",
+    "90.2|**Done 2026-11-15.** `target-bump NEW_CORE [roots] [--from O",
+    "90.3|**Done 2026-11-15.** `retarget [--impact FILE] [--apply]`: e",
+    "91.1|**Done 2026-11-15.** `vanilla-migration OLD_CORE NEW_CORE [-",
+    "91.2|**Done 2026-11-15.** `target-impact` records `touches` (chan",
+    "91.3|**Done 2026-11-15.** `new-vanilla-id-collision` (REVIEW): a ",
+    "92.15|**Done 2026-11-16.** **Crafted descriptions must be grounded",
+    "92.2|**Done 2026-11-16.** **Fixer for return-type-only jar linkag",
+    "92.38|**Done 2026-11-16.** **CLAUDE.md names the target install by",
+    "92.7|**Done 2026-11-16.** **Approve fixer families across the que",
+    "98.1|**Done 2026-11-25.** **RC9 on Test1, beside RC7.** Installed",
+    "98.2|**Done 2026-11-25.** **Catalogue, RC7 -> RC9** (`target-impa",
+    "98.5|**Done 2026-11-25.** **Repoint the 0.98.5a rigs.** `_rig-098"
   ]
 }
