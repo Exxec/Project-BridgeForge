@@ -60,7 +60,19 @@ def helper_directory(kind: str, digest: str, unavailable: type[Exception] = Help
     without a JDK instead of ending (a planted folder would otherwise stop every scan)."""
     try:
         return helper_cache_root() / kind / digest
-    except HelperCacheUnsafe as exc:
+    except (HelperCacheUnsafe, OSError) as exc:  # OSError: a locked root on Test1 (100.17)
         if unavailable is HelperCacheUnsafe:
             raise
         raise unavailable(str(exc)) from exc
+
+
+def make_helper_folder(folder: Path, unavailable: type[Exception] = HelperCacheUnsafe) -> Path:
+    """Create a helper's folder before compiling into it; an OSError is the caller's "helper unavailable" error.
+
+    On Test1 a locked, pending-delete `bytecode/<digest>` folder made mkdir raise FileExistsError and the scan ended
+    (8 suite errors, 2026-12-18, ROADMAP-3 100.17); a scan now goes on as it does without a JDK."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise unavailable(f"Could not make the helper folder {folder} ({exc}); remove it, {_ELSEWHERE}.") from exc
+    return folder
