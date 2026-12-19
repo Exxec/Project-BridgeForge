@@ -123,7 +123,8 @@ in a cloud session. Build and test what you can, then add an entry to `docs/LOCA
 `.claude/skills/` holds the project's skills. Use them rather than re-deriving the steps:
 - `bridgeforge-pr`: the commit and PR routine, with `scripts/checks.sh` and `scripts/mutate_check.py`;
 - `bridgeforge-revive`: one mod from intake to archive;
-- `bridgeforge-catalogue`: Done/ against a new game build.
+- `bridgeforge-catalogue`: Done/ against a new game build;
+- `bridgeforge-rule-experiment`: whether a fixer is needed, by javap or one rig-only scratch-mod boot (item 99).
 
 The machine-specific skills live in each machine's `~/.claude/skills`, not in this public repository: `test1-run` (running
 on the second PC) and `memory-mirror`.
