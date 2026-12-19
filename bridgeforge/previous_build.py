@@ -39,7 +39,11 @@ INTRODUCED, CHANGED, PRE_EXISTING, UNKNOWN = "INTRODUCED", "CHANGED", "PRE_EXIST
 TARGET = "TARGET"  # a packet with at least one finding the target build introduces or changes
 GROUP_ORDER = (TARGET, UNKNOWN, PRE_EXISTING)
 CHECK_DATES = Path(__file__).with_name("check_dates.json")
-_LIVE_HEADING = re.compile(r"^## Live run (\S+) \((\d{4}-\d\d-\d\d)", re.M)
+# `## Live run <id> (<date>, <rig>)` (accept_run) and `## Live probe run <id> (group run, <rig>)` (probe_record, no date: the
+# id ends in it, GRP1B-20261005); read only from a report that ends LIVE_VALIDATED.
+_LIVE_HEADING = re.compile(r"^## Live (?:probe )?run (\S+) \(([^)\n]*)\)", re.M)
+_ISO_DAY = re.compile(r"\d{4}-\d\d-\d\d")
+_ID_DAY = re.compile(r"(20\d\d)(\d\d)(\d\d)$")
 _REPORTS = ("REVIVAL_REPORT.md", "REVIVAL_REPORT.previous-build.md")
 
 
@@ -119,13 +123,22 @@ def last_validation(workspace: Path) -> dict | None:
                 found.append((str(run["date"]), str(run.get("test_id") or ""), "reports/live_runs.jsonl"))
     for name in _REPORTS:
         report = workspace / "working" / "reports" / name
-        if report.is_file():
-            found += [(day, test, f"working/reports/{name}") for test, day in
-                      _LIVE_HEADING.findall(report.read_text(encoding="utf-8", errors="replace"))]
+        text = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+        if "LIVE_VALIDATED" in text:
+            found += [(day, test, f"working/reports/{name}") for test, detail in _LIVE_HEADING.findall(text)
+                      if (day := _heading_day(test, detail))]
     if not found:
         return None
     day, test, source = max(found)
     return {"date": day, "test_id": test, "source": source}
+
+
+def _heading_day(test_id: str, detail: str) -> str | None:
+    """The run's day from its heading, else from a test id ending in YYYYMMDD; None when neither says."""
+    if day := _ISO_DAY.search(detail):
+        return day.group(0)
+    match = _ID_DAY.search(test_id)
+    return "-".join(match.groups()) if match else None
 
 
 def load_check_dates(path: Path | None = None) -> dict[str, dict]:
@@ -148,6 +161,16 @@ def check_newer(findings: list[dict], validated: dict | None, dates: dict[str, d
     return out
 
 
+def _locate(vanilla_core: Path | None, previous_core: Path | None, state: Path | None) -> dict:
+    from .game_version import core_game_version
+
+    if previous_core is not None:
+        return {"build": core_game_version(previous_core), "core": str(previous_core), "reason": None}
+    if vanilla_core is not None:
+        return find_previous_core(Path(vanilla_core), state)
+    return {"build": None, "core": None, "reason": "no target core given"}
+
+
 def _previous_scan(working: Path, core: Path, build: str | None, provider_roots: list[Path] | None) -> list[dict]:
     from .models import TargetProfile
     from bridgeforge.scan.scanner import scan_mod
@@ -158,23 +181,21 @@ def _previous_scan(working: Path, core: Path, build: str | None, provider_roots:
 
 
 def compare(workspace: Path, findings: list[dict], *, vanilla_core: Path | None, target: str | None = None,
-            provider_roots: list[Path] | None = None, previous_core: Path | None = None, state: Path | None = None) -> dict:
-    """The comparison record revive keeps in REVIVE.json and hands to packets, the sheet and the report draft."""
-    from .game_version import core_game_version
-
+            provider_roots: list[Path] | None = None, previous_core: Path | None = None, state: Path | None = None,
+            needed: bool = True) -> dict:
+    """The comparison record revive keeps in REVIVE.json and hands to packets, the sheet and the report draft. With
+    `needed` False (no packet and no report draft to label) the previous build is not scanned."""
     workspace = Path(workspace)
-    if previous_core is not None:
-        found = {"build": core_game_version(previous_core), "core": str(previous_core), "reason": None}
-    elif vanilla_core is not None:
-        found = find_previous_core(Path(vanilla_core), state)
-    else:
-        found = {"build": None, "core": None, "reason": "no target core given"}
-    previous, reason = None, found["reason"]
-    if found["core"]:
-        try:
+    found: dict = {"build": None, "core": None, "reason": "nothing to label (no packet, no report draft)"}
+    previous = None
+    try:  # a label must never abort the revive: any failure leaves the findings UNKNOWN, with the reason
+        if needed:
+            found = _locate(vanilla_core, previous_core, state)
+        if found["core"]:
             previous = _previous_scan(workspace / "working", Path(found["core"]), found["build"], provider_roots)
-        except (OSError, ValueError, RuntimeError) as exc:
-            reason = f"the scan against {found['core']} failed: {exc}"
+    except Exception as exc:  # noqa: BLE001  (a damaged core or registry record: zipfile, json, subprocess errors alike)
+        found = {**found, "reason": f"the previous build could not be scanned{' (' + str(found['core']) + ')' if found['core'] else ''}: {exc!r}"}
+    reason = found["reason"]
     replace = {str(c): "<core>" for c in (vanilla_core, found["core"]) if c}
     replace.update({str(Path(c).resolve()): "<core>" for c in (vanilla_core, found["core"]) if c})
     replace.update({b: "<build>" for b in (target, found["build"]) if b})

@@ -2468,6 +2468,31 @@ unproven).
   implementation or at your recommended order". Priority: after the G series (it pays off at the next game build).
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  **Built 2026-12-19** (`bridgeforge/previous_build.py`). Revive scans the same `working/` again against the previous build.
+  That build is the one `bridgeforge-state/targets/<target>/build.json` names as `previous`, at its recorded core, whose jars
+  must match the recorded fingerprint. The scan uses the same providers, compile check and the previous build as target. Each
+  finding is compared by baseline key:
+  - PRE_EXISTING: the same classification, explanation and evidence, ignoring core paths and the two build names;
+  - CHANGED: the same key with other text;
+  - INTRODUCED: absent from the previous scan;
+  - UNKNOWN: absent, but the previous scan holds an UNKNOWN finding the target scan lacks (that scan decided less); also every
+    finding when there is no previous core, or when the lookup or scan fails, with the reason.
+  The scan is skipped when there is no packet and no report draft. Where the labels show:
+  - REVIVE.md lists the packets in that order: what the target introduces or changes, then UNKNOWN, then "Already so on
+    <build>";
+  - each packet .md has an "On the previous build" section;
+  - `escalation sheet` adds the `previous_build` and `check_newer` columns and puts the target build's rows first (schema 3);
+  - the drafted revival report labels its review and accepted items.
+  Check age: `bridgeforge/check_dates.json` (`tools/check-dates.py`, from `git log --first-parent` over `bridgeforge/`) dates
+  each literal finding id's first mainline appearance. That date is a lower bound for the check (a renamed id takes the
+  rename's date), so a finding is labelled only when it is strictly after the mod's last live validation. The validation is the
+  newest PASS in `reports/live_runs.jsonl`, or a `## Live (probe) run` heading in a LIVE_VALIDATED revival report, including
+  the archived `*.previous-build.md`. A probe-run heading gives its date through its test id. Both dates and the test id are
+  shown. On a scratch copy of Vayra's Sector's RC8 workspace (validated GRP1B-20261005), revived against RC10: its three
+  `saved-object-holds-market-ref` packets read "Already so on 0.98.5a-RC9", each with "check first in BridgeForge 2026-10-11,
+  after the last live validation 2026-10-05". The `jar-call-signature-changed` packet reads the same, with the check dated
+  2026-11-15. Mutation-checked with `mutate_batch.py`, every mutant caught. Tests: `tests/test_previous_build.py` (classify,
+  registry core, compare, validation date, check dates and their table, packets, revive, sheet, report draft).
   Status: OPEN (hold lifted 2026-12-18, item 103)
 - 95.3 (M) **One command per stage chain.** `revive-queue` (93.14): intake, revive, decision sheet, accept, input-tier fixes
   (`bridgeforge fix`, which revive does not apply), report draft; `live-queue`: install, smoke, live, report and record per group,

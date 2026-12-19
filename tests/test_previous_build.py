@@ -121,6 +121,30 @@ class PreviousCoreTests(unittest.TestCase):
         self.assertIn("no previous build", found["reason"])
 
 
+class CompareTests(unittest.TestCase):
+    def _workspace(self, root: Path) -> Path:
+        (root / "ws" / "working").mkdir(parents=True)
+        (root / "ws" / "working" / "mod_info.json").write_text(json.dumps({"id": "m", "name": "M", "version": "1"}), encoding="utf-8")
+        return root / "ws"
+
+    def test_a_damaged_registry_record_leaves_findings_unknown_instead_of_failing(self) -> None:
+        with resolved_temp_dir() as root:
+            new = _core(root / "Starsector-RC10", "0.98.5a-RC10")
+            folder = root / "state" / "targets" / "0.98.5a-RC10"
+            folder.mkdir(parents=True)
+            (folder / "build.json").write_text("{not json", encoding="utf-8")
+            result = pb.compare(self._workspace(root), [_finding(ASSET)], vanilla_core=new, state=root / "state")
+        self.assertEqual((result["state"], set(result["statuses"].values())), (pb.UNKNOWN, {pb.UNKNOWN}))
+        self.assertIn("could not be scanned", result["reason"])
+
+    def test_nothing_to_label_scans_nothing(self) -> None:
+        with resolved_temp_dir() as root:
+            old = _core(root / "Starsector-RC9", "0.98.5a-RC9")
+            with mock.patch.object(pb, "_previous_scan", side_effect=AssertionError("scanned")):
+                result = pb.compare(self._workspace(root), [], vanilla_core=None, previous_core=old, needed=False)
+        self.assertEqual(result["state"], pb.UNKNOWN)
+
+
 class ValidationTests(unittest.TestCase):
     def _workspace(self, root: Path) -> Path:
         (root / "ws" / "working" / "reports").mkdir(parents=True)
@@ -141,10 +165,18 @@ class ValidationTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             ws = self._workspace(root)
             (ws / "working" / "reports" / "REVIVAL_REPORT.previous-build.md").write_text(
-                "# Revival report\n\n## Live run RC8-G4 (2026-10-05, RC8 rig)\n\nok\n\n## Live probe run P9 (2026-12-01, rig)\n\nLIVE_VALIDATED\n",
-                encoding="utf-8")
+                "# Revival report\n\n## Live run RC8-G4 (2026-10-01, RC8 rig)\n\nok\n\n"
+                "## Live probe run GRP1B-20261005 (group run, RC8 rig)\n\nLIVE_VALIDATED\n", encoding="utf-8")
             found = pb.last_validation(ws)
-        self.assertEqual((found["date"], found["test_id"]), ("2026-10-05", "RC8-G4"))
+        # probe_record's heading has no date; the group run's id ends in it (Vayra's Sector's RC8 archive, 2026-10-05).
+        self.assertEqual((found["date"], found["test_id"]), ("2026-10-05", "GRP1B-20261005"))
+
+    def test_a_heading_in_a_report_that_is_not_live_validated_is_not_a_validation(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            (ws / "working" / "reports" / "REVIVAL_REPORT.md").write_text(
+                "# Revival report\n\n## Live run DIAG-3 (2026-10-06, RC8 rig)\n\nREADY_FOR_LIVE_TEST\n", encoding="utf-8")
+            self.assertIsNone(pb.last_validation(ws))
 
     def test_nothing_recorded_is_none(self) -> None:
         with resolved_temp_dir() as root:

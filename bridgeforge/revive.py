@@ -734,7 +734,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     attach_precedent(packets, workspace)
     # 95.2: the same working/ scanned on the previous build; each packet says whether that build already had it.
     packets = annotate_packets(packets, previous := compare_previous(workspace, [asdict(f) for f in last["result"].findings], vanilla_core=vanilla_core,
-                                                                     target=target, provider_roots=last.get("provider_roots"), previous_core=previous_core))
+                                                                     target=target, provider_roots=last.get("provider_roots"), previous_core=previous_core, needed=bool(packets) or draft_report))
     hardest = bucket(remaining_tiers)
     if hardest in ("none",):
         status = "FIXES_PENDING" if stamp_pending(build_stamp) else "UNATTENDED_DONE"
