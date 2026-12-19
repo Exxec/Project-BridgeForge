@@ -29,6 +29,14 @@ class RoadmapLintTests(unittest.TestCase):
         self.assertEqual(found, {"2", "4b"})
         self.assertEqual(len(items(SAMPLE)), 7)  # numbering that restarts still gives each item its own entry
 
+    def test_roadmap_3_forms_are_items_and_a_done_claim_there_needs_evidence(self) -> None:
+        # Item 104.2: HEADER read only `NN. **`, so ROADMAP-3's `**NN. Title.**` and `- NN.M` items were never checked.
+        page3 = ("**12. A hotfix.** Goal.\n- 12.1 **Done 2026-12-17.** **Built.** Nothing proves it.\n"
+                 "- 12.2 (M) **Done 2026-12-17.** Tests: `tests/test_x.py`.\n- 12.G3 **Open.** Body.\n  - (a) a part.\n"
+                 "**13. Single.** **Done 2026-12-18.** No evidence.\n")
+        self.assertEqual([i["key"].split("|")[0] for i in items(page3)], ["12", "12.1", "12.2", "12.G3", "13"])
+        self.assertEqual({v["key"].split("|")[0] for v in violations(page3)}, {"12.1", "13"})
+
     def test_the_command_fails_on_a_new_violation_and_tolerates_a_baselined_one(self) -> None:
         with resolved_temp_dir() as root:
             roadmap, baseline = root / "ROADMAP.md", root / "baseline.json"

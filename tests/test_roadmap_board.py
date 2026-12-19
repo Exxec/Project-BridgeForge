@@ -48,8 +48,8 @@ ROADMAP = """**12. A hotfix (owner 2026-12-17).** The owner asked for it.
 """
 
 
-def _pull(number: int, state: str, title: str) -> dict:
-    return {"number": number, "state": state, "title": title, "headRefName": f"branch-{number}"}
+def _pull(number: int, state: str, title: str, base: str = "main") -> dict:
+    return {"number": number, "state": state, "title": title, "headRefName": f"branch-{number}", "baseRefName": base}
 
 
 class BoardTests(unittest.TestCase):
@@ -113,8 +113,52 @@ class GhTests(unittest.TestCase):
         self.assertEqual(_titled_ids("docs: 99.4, notes"), [])
 
     def test_two_open_prs_naming_one_item_are_reported(self) -> None:
+        roadmap = ROADMAP.replace("Status: PR #281, #283 (review fixes)", "Status: PR #281")
+        found = gh_findings(roadmap, [_pull(281, "OPEN", "Fix item 12.2: a"), _pull(283, "OPEN", "Fix item 12.2: b")])
+        self.assertIn("12.2: open PRs #281, #283 all name it", found)
+
+    def test_two_open_prs_the_status_line_names_together_are_an_acknowledged_split(self) -> None:
+        # 99.3 on 2026-12-18: #276 into main and #280 stacked on #279, both named in 99.3's Status line.
         found = gh_findings(ROADMAP, [_pull(281, "OPEN", "Fix item 12.2: a"), _pull(283, "OPEN", "Fix item 12.2: b")])
-        self.assertEqual(found, ["12.2: open PRs #281, #283 all name it"])
+        self.assertEqual(found, [])
+        three = [_pull(281, "OPEN", "Fix item 12.2: a"), _pull(283, "OPEN", "Fix item 12.2: b"), _pull(285, "OPEN", "Fix item 12.2: c")]
+        self.assertIn("12.2: open PRs #281, #283, #285 all name it", gh_findings(ROADMAP, three))
+
+    def test_a_title_naming_only_a_top_level_item_with_sub_items_is_an_umbrella_mention(self) -> None:
+        # Item 104.3: "Fix item 99: ...", "chore: item 100, ..." named the item, not a sub-item's work; 9 has no sub-items.
+        found = gh_findings(ROADMAP, [_pull(277, "OPEN", "Fix item 12: rig-doctor"), _pull(278, "OPEN", "chore: item 12, notes"),
+                                      _pull(279, "OPEN", "Add items 12: board"), _pull(280, "OPEN", "Fix item 9: z")])
+        self.assertEqual(found, ["9: open PR #280 (Fix item 9: z) is not named in its Status line"])
+
+    def test_lettered_parts_are_apart_and_a_status_naming_their_prs_is_satisfied(self) -> None:
+        roadmap = ROADMAP.replace("Status: OPEN (remainder: mission list; (d) #284)",
+                                  "Status: OPEN (remainder: (b); (d) #283, (e)/(h) #285, (j) #281, (l) #284, (m) #286)")
+        pulls = [_pull(281, "OPEN", "Fix item 12.3 (j): duel runner"), _pull(283, "OPEN", "Fix item 12.3 (d): x"),
+                 _pull(284, "OPEN", "Fix item 12.3 (l): y"), _pull(285, "OPEN", "Fix items 12.3 (e), (h): z"),
+                 _pull(286, "OPEN", "Fix item 12.3 (m): w")]
+        self.assertEqual(gh_findings(roadmap, pulls), [])
+        from bridgeforge.roadmap_board import _titled_claims
+        self.assertEqual(_titled_claims("Fix items 94.G3 and 98.23 (e), (h): x"), {"94.G3": frozenset(), "98.23": frozenset("eh")})
+        self.assertEqual(_titled_claims("Fix item 98.4 (RC10 build 3): y"), {"98.4": frozenset()})
+
+    def test_the_same_lettered_part_in_two_open_prs_is_a_duplicate(self) -> None:
+        found = gh_findings(ROADMAP, [_pull(284, "OPEN", "Fix item 12.3 (d): a"), _pull(287, "OPEN", "Fix items 12.3 (c), (d): b")])
+        self.assertIn("12.3 (d): open PRs #284, #287 all name it", found)
+        self.assertFalse([f for f in found if f.startswith("12.3 (c)")])
+
+    def test_stacked_prs_are_one_piece_of_work_and_siblings_on_one_base_are_duplicates(self) -> None:
+        pulls = [_pull(299, "OPEN", "Add item 12.1: board"), _pull(300, "OPEN", "Add item 12.1: conversion", "branch-299"),
+                 _pull(301, "OPEN", "Add item 12.1: more", "branch-300"),  # three deep: 301 on 300 on 299
+                 _pull(310, "OPEN", "Fix item 12.4: a", "branch-299"), _pull(311, "OPEN", "Fix item 12.4: b", "branch-299")]
+        duplicates = [f for f in gh_findings(ROADMAP, pulls) if f.endswith("all name it")]
+        self.assertEqual(duplicates, ["12.4: open PRs #310, #311 all name it"])
+
+    def test_two_prs_into_main_naming_one_item_in_either_title_form_are_a_true_duplicate(self) -> None:
+        # #287 and #298, 2026-12-18: the same CI fix twice.
+        roadmap = ROADMAP.replace("Status: PR #281, #283 (review fixes)", "Status: PR #281")  # 100.15 named only #287
+        found = gh_findings(roadmap, [_pull(281, "OPEN", "Fix item 12.2: zipfile flag bits"),
+                                      _pull(283, "OPEN", "fix: translation jar rewrite clears flags (item 12.2)")])
+        self.assertIn("12.2: open PRs #281, #283 all name it", found)
 
     def test_the_cli_prints_findings_from_an_injected_runner_and_never_writes(self) -> None:
         with resolved_temp_dir() as root:
