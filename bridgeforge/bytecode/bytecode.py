@@ -80,21 +80,45 @@ def inspect_bytecode(inputs: list[Path]) -> dict[str, object]:
     return result
 
 
+_JAVA_NAME = r"[A-Za-z_$][\w$]*"
+_APPENDED = re.compile(rf"(?:static:{_JAVA_NAME}(?:/{_JAVA_NAME})*:{_JAVA_NAME}:\(L[\w$/]+;\)[ZBCSIJFD]|null|false)(?:,(?:null|false))*")
+
+
 def append_constant_argument(input_path: Path, output_path: Path, owner: str, name: str, descriptor: str, opcode: int,
                              new_descriptor: str, constant: str, expected: int) -> int:
     """Push `null` or `false` before each matching call and give it `new_descriptor` (one trailing parameter more), into a
     copy of a .class file; the Java helper checks the shape. `getter:NAME:()I:K` instead appends the receiver's NAME() + K
-    to a no-argument instance call (95.14). Returns the number of calls rewritten (must be `expected`)."""
+    to a no-argument instance call (95.14). Several comma-separated null/false values may be appended, the first optionally
+    `static:OWNER:NAME:(T)R` (the last argument passed to a static method; 100.4). Returns the calls rewritten (must be `expected`)."""
     source, output = input_path.expanduser().resolve(), output_path.expanduser().resolve()
     if source.suffix.lower() != ".class" or not source.is_file() or source == output:
         raise ValueError("append_constant_argument needs an existing .class input and a different output path.")
-    if constant not in {"null", "false"} and not re.fullmatch(r"getter:[A-Za-z_$][\w$]*:\(\)I:-?\d{1,3}", constant):
-        raise ValueError("The appended value is null, false or getter:NAME:()I:K.")
+    if not re.fullmatch(r"getter:[A-Za-z_$][\w$]*:\(\)I:-?\d{1,3}", constant) and not _APPENDED.fullmatch(constant):
+        raise ValueError("The appended values are null or false, comma-separated, the first optionally static:OWNER:NAME:(T)R; "
+                         "or one getter:NAME:()I:K.")
     helper, asm = _rewrite_helper(), _asm()
     output.parent.mkdir(parents=True, exist_ok=True)
     done = _run([_java_tools()[1], "-cp", str(helper) + __import__("os").pathsep + str(asm), "bridgeforge.bytecode.BridgeforgeBytecodeRewrite",
                  str(source), str(output), "append-constant-argument", owner, name, descriptor, str(opcode), owner, constant,
                  new_descriptor, str(expected)], capture_output=True, text=True, check=False)
+    if done.returncode: raise BytecodeUnavailable((done.stderr or done.stdout).strip())
+    return int(done.stdout.strip())
+
+
+def rename_method_call(input_path: Path, output_path: Path, owner: str, name: str, descriptor: str, opcode: int, new_name: str,
+                       expected: int) -> int:
+    """Call `new_name` (same owner and descriptor) at each exact matching call, into a copy of a .class file with a fresh
+    constant pool, so the old Methodref is gone (100.4). Returns the number of calls renamed (must be `expected`)."""
+    source, output = input_path.expanduser().resolve(), output_path.expanduser().resolve()
+    if source.suffix.lower() != ".class" or not source.is_file() or source == output:
+        raise ValueError("rename_method_call needs an existing .class input and a different output path.")
+    if not re.fullmatch(r"[A-Za-z_$][\w$]*", new_name) or new_name == name:
+        raise ValueError("The new name is a plain Java identifier other than the old one.")
+    helper, asm = _rewrite_helper(), _asm()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    done = _run([_java_tools()[1], "-cp", str(helper) + __import__("os").pathsep + str(asm), "bridgeforge.bytecode.BridgeforgeBytecodeRewrite",
+                 str(source), str(output), "rename-method-call", owner, name, descriptor, str(opcode), owner, new_name, descriptor,
+                 str(expected)], capture_output=True, text=True, check=False)
     if done.returncode: raise BytecodeUnavailable((done.stderr or done.stdout).strip())
     return int(done.stdout.strip())
 

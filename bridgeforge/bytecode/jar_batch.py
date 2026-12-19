@@ -56,11 +56,46 @@ def _drop_overloads(calls: dict[str, int], overloads: set[str]) -> dict[str, int
     return rest
 
 
-# RC8 renames with the same descriptor, verified against the RC8 jar before use (2026-10-01).
+# Renames with the same descriptor, verified against the target jar before use (2026-10-01). A key is "owner.name" (any
+# descriptor) or "owner.name(descriptor)" (that one only; ROADMAP-3 100.4).
 RENAMED_METHODS = {
     # Kadur Remnant missions; RC8 keeps (FactionAPI, FullName.Gender) -> String and prefers an unused portrait.
     "com/fs/starfarer/api/impl/campaign/events/OfficerManagerEvent.pickPortrait": "pickPortraitPreferNonDuplicate",
+    # 0.9.1a's static setExtraSalvage(cargo, memory, expire) is 0.95a's and RC10's addExtraSalvage, same descriptor
+    # (jaghaimo/starsector-api 12408ff; RC10 BaseSalvageSpecial.java 58). Not the instance setExtraSalvage(CargoAPI)V, which
+    # became addTempExtraSalvage. jar_call_rewrites makes the same rename in bytecode, with no source needed.
+    "com/fs/starfarer/api/impl/campaign/rulecmd/salvage/special/BaseSalvageSpecial.setExtraSalvage"
+    "(Lcom/fs/starfarer/api/campaign/CargoAPI;Lcom/fs/starfarer/api/campaign/rules/MemoryAPI;F)V": "addExtraSalvage",
 }
+
+
+def renamed_method(owner: str, name: str, descriptor: str) -> str | None:
+    """The new name for one call, from a descriptor-keyed entry first, else a name-only one."""
+    return RENAMED_METHODS.get(f"{owner}.{name}{descriptor}") or RENAMED_METHODS.get(f"{owner}.{name}")
+
+
+def _parameter_count(descriptor: str) -> int:
+    return len(re.findall(r"\[*(?:L[^;]+;|[ZBCSIJFD])", descriptor[1:descriptor.index(")")]))
+
+
+def rename_source_calls(text: str, renames: dict[tuple[str, str, str], str]) -> str:
+    """`Owner.name(` -> `Owner.new(` in Java source, for each (owner, name, descriptor) rename. A descriptor-keyed entry
+    renames only calls with that descriptor's argument count, so a same-name overload keeps its name."""
+    from bridgeforge.procgen_args import _arguments
+
+    for (owner, name, descriptor), new_name in renames.items():
+        keyed = f"{owner}.{name}{descriptor}" in RENAMED_METHODS
+        call = re.compile(rf"\b({re.escape(owner.rsplit('/', 1)[-1])}\s*\.\s*){re.escape(name)}(\s*\()")
+        out, last = [], 0
+        for match in call.finditer(text):
+            args = _arguments(text, match.end() - 1)
+            given = 0 if args is None or (len(args) == 1 and not args[0].strip()) else len(args)
+            if keyed and (args is None or given != _parameter_count(descriptor)):
+                continue
+            out.append(text[last:match.start()] + match.group(1) + new_name + match.group(2))
+            last = match.end()
+        text = "".join(out) + text[last:]
+    return text
 
 
 def _benign(check: dict, overloads: set[str] | None = None) -> bool:
@@ -120,13 +155,13 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
     # recompiles onto it. Tried only when every such reference has a same-name RC8 candidate; checked after compiling.
     from bridgeforge.linkage import core_index
     core = core_index(str(Path(vanilla_core).resolve()))
-    renames = {}
+    renames: dict[tuple[str, str, str], str] = {}
     for p in hard:
-        new_name = RENAMED_METHODS.get(f"{p['owner']}.{p['name']}")
+        new_name = renamed_method(p["owner"], p["name"], p["descriptor"])
         if new_name and (new_name, p["descriptor"]) in (core.get(p["owner"]).methods if core.get(p["owner"]) else set()):
-            renames[f"{p['owner']}.{p['name']}"] = new_name
-    hard = [p for p in hard if f"{p['owner']}.{p['name']}" not in renames]
-    result["renamed"] = sorted(f"{k} -> {v}" for k, v in renames.items())
+            renames[(p["owner"], p["name"], p["descriptor"])] = new_name
+    hard = [p for p in hard if (p["owner"], p["name"], p["descriptor"]) not in renames]
+    result["renamed"] = sorted(f"{o}.{n} -> {v}" for (o, n, _), v in renames.items())
     overload = all(p["kind"] == "method" and p.get("candidates") for p in hard)
     if hard and not overload:
         result["state"] = "NEEDS_PORT"
@@ -149,11 +184,7 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
-            text = target.read_text(encoding="utf-8", errors="replace")
-            for old_ref, new_name in renames.items():
-                owner, name = old_ref.rsplit(".", 1)
-                text = re.sub(rf"\b({re.escape(owner.rsplit('/', 1)[-1])}\s*\.\s*){re.escape(name)}(\s*\()",
-                              lambda m, new_name=new_name: m.group(1) + new_name + m.group(2), text)
+            text = rename_source_calls(target.read_text(encoding="utf-8", errors="replace"), renames)
             target.write_text(text, encoding="utf-8")
         by_jar.setdefault(jar_rel, []).append((target, decompiled))
     for jar_rel, pairs in by_jar.items():
@@ -178,7 +209,7 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
             check = patch_jar_classes(ws, jar_rel, sources, vanilla_core=vanilla_core)
         row = {"jar": jar_rel, "classes": len(sources), "decompiled": any(d for _, d in pairs)}
         overloads = {o.split("(", 1)[0] for o in result.get("overload_relink") or []}
-        renamed_calls = {f"{k}": f"{k.rsplit('.', 1)[0]}.{v}" for k, v in renames.items()}
+        renamed_calls = {f"{o}.{n}": f"{o}.{v}" for (o, n, _), v in renames.items()}
         for c in check["classes"]:  # a renamed call: old name -n, new name +n at the same sites
             calls = c.get("calls_changed") or {}
             for old_site, new_site in renamed_calls.items():
