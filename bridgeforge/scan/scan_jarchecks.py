@@ -59,8 +59,8 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
     from ..jar_call_rewrites import matching_rule, meaning_changed_calls
 
     unresolved = unresolved_references(jars, vanilla_core, others)
-    # Calls that link but whose parameter changed meaning (Misc.getOfficerSalary(PersonAPI, boolean); ROADMAP-3 100.4).
-    meaning = meaning_changed_calls(jars, vanilla_core)
+    # Calls that link but whose parameter changed meaning (Misc.getOfficerSalary(PersonAPI, boolean); ROADMAP-3 100.22).
+    meaning = meaning_changed_calls(jars, vanilla_core, root)
     for entry in sorted(unresolved.keys() | meaning.keys()):
         all_problems = unresolved.get(entry, [])
         jar_name, _, member = entry.partition("!")

@@ -80,7 +80,7 @@ def _declarations_cached(zip_path: str) -> dict[tuple[str, str, tuple[str, ...]]
 
 def parameter_names(core: Path, owner: str, method: str, types: tuple[str, ...]) -> tuple[str, ...] | None:
     """The parameter names the core's `starfarer.api.zip` gives one method (dotted owner, types as written in source), or
-    None without the zip or the declaration. A gate built on it fails closed (jar_call_rewrites' meaning gate, 100.4)."""
+    None without the zip or the declaration. A gate built on it fails closed (jar_call_rewrites' meaning gate, 100.22)."""
     source = source_zip_beside(core)
     if source is None:
         return None

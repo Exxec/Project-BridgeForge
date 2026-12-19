@@ -1,4 +1,4 @@
-"""jar-call-signature-changed, ROADMAP-3 item 100.4 (owner 2026-12-19): Misc.getOfficerSalary's two drifts and
+"""jar-call-signature-changed, ROADMAP-3 item 100.22 (owner 2026-12-19): Misc.getOfficerSalary's two drifts and
 BaseSalvageSpecial.setExtraSalvage's rename, rewritten in a jar's bytecode and run under the verifier on the new core."""
 from __future__ import annotations
 
@@ -67,7 +67,8 @@ class SalarySalvageRuleTests(unittest.TestCase):
         if self.javac is None:
             self.skipTest("no JDK found")
 
-    def _setup(self, root: Path, old: dict, new: dict, mod_source: dict, *, zip_sources: dict | None = None) -> tuple[Path, Path, Path]:
+    def _setup(self, root: Path, old: dict, new: dict, mod_source: dict, *, zip_sources: dict | None = None,
+               game_version: str = "0.95.1a-RC6") -> tuple[Path, Path, Path]:
         old_classes = _compile(self.javac, root / "oldbuild", old)
         new_classes = _compile(self.javac, root / "newbuild", new)
         _jar(old_classes, root / "old" / "starfarer.api.jar")
@@ -76,7 +77,8 @@ class SalarySalvageRuleTests(unittest.TestCase):
             _api_source_zip(root / "new", zip_sources)
         mod = root / "mod"
         _jar(_compile(self.javac, root / "modbuild", mod_source, classpath=old_classes), mod / "jars" / "m.jar")
-        (mod / "mod_info.json").write_text(json.dumps({"id": "m", "name": "m", "version": "1", "jars": ["jars/m.jar"]}), encoding="utf-8")
+        (mod / "mod_info.json").write_text(json.dumps({"id": "m", "name": "m", "version": "1", "gameVersion": game_version,
+                                                       "jars": ["jars/m.jar"]}), encoding="utf-8")
         return mod, new_classes, old_classes
 
     def _run(self, mod: Path, new_classes: Path, main: str) -> subprocess.CompletedProcess:
@@ -103,6 +105,46 @@ class SalarySalvageRuleTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         # (merc) -> mercenary from isMercenary, no populated-system or inactive multiplier; (merc, false) -> mercenary false.
         self.assertEqual(run.stdout.strip(), "true,false,false;false,false,false;")
+
+    def test_a_mod_made_for_the_new_build_keeps_its_two_argument_call(self) -> None:
+        """A mod whose author declared 0.98.5a means checkIfInPopulatedSystem: only the removed one-argument call is rewritten."""
+        with resolved_temp_dir() as root:
+            mod, new_classes, _ = self._setup(root, OLD_SALARY, NEW_SALARY, SALARY_MOD, zip_sources={_API + "util/Misc.java": NEW_MISC},
+                                              game_version="0.98.5a-RC9")
+            before = [f for f in scan_mod(mod, vanilla_core=root / "new").findings if f.id == "jar-call-signature-changed"]
+            apply_fix(compute_fix(mod, "jar-call-signature-changed", {"vanilla_core": root / "new"}))
+            run = self._run(mod, new_classes, "mod.Pay")
+        self.assertEqual(len(before), 1)
+        self.assertEqual(len(before[0].evidence), 1)
+        self.assertNotIn("changed meaning", before[0].evidence[0])
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout.strip(), "true,false,false;true,false,true;")  # the second call is RC10's own forward
+
+    def test_the_author_version_comes_from_original_before_a_stamped_working_copy(self) -> None:
+        from bridgeforge.jar_call_rewrites import mod_made_before
+
+        with resolved_temp_dir() as root:
+            working, original = root / "ws" / "working", root / "ws" / "original" / "Mod"
+            for folder, version in ((working, "0.98.5a-RC10"), (original, "0.95.1a-RC6")):
+                folder.mkdir(parents=True)
+                (folder / "mod_info.json").write_text(json.dumps({"id": "m", "gameVersion": version}), encoding="utf-8")
+            (root / "plain").mkdir()
+            (root / "plain" / "mod_info.json").write_text(json.dumps({"id": "m", "gameVersion": "0.98a-RC8"}), encoding="utf-8")
+            (root / "bare").mkdir()
+            (root / "bare" / "mod_info.json").write_text(json.dumps({"id": "m"}), encoding="utf-8")
+            self.assertTrue(mod_made_before(working, "0.98.5a"))
+            self.assertTrue(mod_made_before(root / "plain", "0.98.5a"))
+            self.assertFalse(mod_made_before(root / "plain", "0.98a"))
+            self.assertFalse(mod_made_before(root / "bare", "0.98.5a"))  # nothing declared: the rule stays closed
+
+    def test_an_unreadable_jar_does_not_stop_the_scan_with_the_meaning_gate_open(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, _, _ = self._setup(root, OLD_SALARY, NEW_SALARY, SALARY_MOD, zip_sources={_API + "util/Misc.java": NEW_MISC})
+            (mod / "jars" / "bad.jar").write_bytes(b"PK\x03\x04 not a jar")
+            info = json.loads((mod / "mod_info.json").read_text(encoding="utf-8"))
+            (mod / "mod_info.json").write_text(json.dumps({**info, "jars": ["jars/bad.jar", "jars/m.jar"]}), encoding="utf-8")
+            found = [f.id for f in scan_mod(mod, vanilla_core=root / "new").findings if f.id == "jar-call-signature-changed"]
+        self.assertEqual(found, ["jar-call-signature-changed"])
 
     def test_the_meaning_gate_needs_the_targets_source_to_rename_the_boolean(self) -> None:
         """The (P,Z)F descriptor exists on both cores, so only the target's starfarer.api.zip can open the meaning gate."""

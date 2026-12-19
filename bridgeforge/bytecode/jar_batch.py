@@ -57,7 +57,7 @@ def _drop_overloads(calls: dict[str, int], overloads: set[str]) -> dict[str, int
 
 
 # Renames with the same descriptor, verified against the target jar before use (2026-10-01). A key is "owner.name" (any
-# descriptor) or "owner.name(descriptor)" (that one only; ROADMAP-3 100.4).
+# descriptor) or "owner.name(descriptor)" (that one only; ROADMAP-3 100.22).
 RENAMED_METHODS = {
     # Kadur Remnant missions; RC8 keeps (FactionAPI, FullName.Gender) -> String and prefers an unused portrait.
     "com/fs/starfarer/api/impl/campaign/events/OfficerManagerEvent.pickPortrait": "pickPortraitPreferNonDuplicate",
@@ -161,7 +161,7 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
         if new_name and (new_name, p["descriptor"]) in (core.get(p["owner"]).methods if core.get(p["owner"]) else set()):
             renames[(p["owner"], p["name"], p["descriptor"])] = new_name
     hard = [p for p in hard if (p["owner"], p["name"], p["descriptor"]) not in renames]
-    result["renamed"] = sorted(f"{o}.{n} -> {v}" for (o, n, _), v in renames.items())
+    result["renamed"] = sorted({f"{o}.{n} -> {v}" for (o, n, _), v in renames.items()})
     overload = all(p["kind"] == "method" and p.get("candidates") for p in hard)
     if hard and not overload:
         result["state"] = "NEEDS_PORT"

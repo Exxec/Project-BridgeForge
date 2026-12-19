@@ -10,7 +10,7 @@ import org.objectweb.asm.Opcodes;
 
 /**
  * One exact symbolic substitution. `rename-method-call` is `remap-method-reference` with a fresh constant pool, so the old
- * Methodref is gone (BaseSalvageSpecial.setExtraSalvage -> addExtraSalvage, ROADMAP-3 100.4).
+ * Methodref is gone (BaseSalvageSpecial.setExtraSalvage -> addExtraSalvage, ROADMAP-3 100.22).
  * It does not add instructions or compute frames, except `append-constant-argument`:
  * a call whose target gained one trailing parameter gets `null` (a reference) or `false` (a boolean) pushed right before
  * it and the new descriptor (0.98.5a-RC3's ShipAIConfig(ShipAPI) and ShipAPI.isBeingIgnored(boolean), 2026-11-15). The
@@ -20,7 +20,7 @@ import org.objectweb.asm.Opcodes;
  * the stack, is duplicated, NAME is called on it and K added (DUP, INVOKE NAME, push K, IADD). 0.98.5a-RC7's
  * PersonBountyEventData.reportSuccess(int completedLevel) gets getLevel() + 1, which counts one success as RC8's
  * reportSuccess() did (ROADMAP-3 95.14).
- * Several values may be appended, comma-separated, each `null` or `false` (ROADMAP-3 100.4). The first may instead be
+ * Several values may be appended, comma-separated, each `null` or `false` (ROADMAP-3 100.22). The first may instead be
  * `static:OWNER:NAME:(T)R`: the call's last argument, a reference T on top of the stack, is duplicated and passed to that
  * static method, whose R result is appended (Misc.getOfficerSalary(p) -> (p, Misc.isMercenary(p), false, false), RC8's own
  * formula). DUP of a one-slot reference and a static call keep the stack map frames valid.

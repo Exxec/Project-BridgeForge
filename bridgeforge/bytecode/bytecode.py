@@ -89,7 +89,7 @@ def append_constant_argument(input_path: Path, output_path: Path, owner: str, na
     """Push `null` or `false` before each matching call and give it `new_descriptor` (one trailing parameter more), into a
     copy of a .class file; the Java helper checks the shape. `getter:NAME:()I:K` instead appends the receiver's NAME() + K
     to a no-argument instance call (95.14). Several comma-separated null/false values may be appended, the first optionally
-    `static:OWNER:NAME:(T)R` (the last argument passed to a static method; 100.4). Returns the calls rewritten (must be `expected`)."""
+    `static:OWNER:NAME:(T)R` (the last argument passed to a static method; 100.22). Returns the calls rewritten (must be `expected`)."""
     source, output = input_path.expanduser().resolve(), output_path.expanduser().resolve()
     if source.suffix.lower() != ".class" or not source.is_file() or source == output:
         raise ValueError("append_constant_argument needs an existing .class input and a different output path.")
@@ -108,7 +108,7 @@ def append_constant_argument(input_path: Path, output_path: Path, owner: str, na
 def rename_method_call(input_path: Path, output_path: Path, owner: str, name: str, descriptor: str, opcode: int, new_name: str,
                        expected: int) -> int:
     """Call `new_name` (same owner and descriptor) at each exact matching call, into a copy of a .class file with a fresh
-    constant pool, so the old Methodref is gone (100.4). Returns the number of calls renamed (must be `expected`)."""
+    constant pool, so the old Methodref is gone (100.22). Returns the number of calls renamed (must be `expected`)."""
     source, output = input_path.expanduser().resolve(), output_path.expanduser().resolve()
     if source.suffix.lower() != ".class" or not source.is_file() or source == output:
         raise ValueError("rename_method_call needs an existing .class input and a different output path.")
