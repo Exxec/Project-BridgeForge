@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .revive_build import render_lines as obf_lines
 from .standing_acceptance import render_lines
 
 
@@ -32,7 +33,9 @@ def render(result: dict) -> str:
     stamp = result.get("build_stamp")
     if stamp and stamp["state"] != "APPLIED":  # 100.11: a mod revived for the target says so, or the report says why not
         lines.append(f"- gameVersion `{stamp['from']}` -> `{stamp['to']}` not written ({stamp['state']}"
-                     + (f": {stamp['reason']}" if stamp.get("reason") else "") + "): approve `mod-info-game-version-inexact` and rerun with --apply")
+                     + (f": {stamp['reason']}" if stamp.get("reason") else "") + ")"
+                     + (": relink first (below)" if stamp["state"] == "HELD" else ": approve `mod-info-game-version-inexact` and rerun with --apply"))
+    lines += obf_lines(result.get("obf_relink"), Path(result["workspace"]))  # 96.11
     agent = [p for p in result["packets"] if p["kind"] == "agent"]
     owner = [p for p in result["packets"] if p["kind"] in ("owner", "recreation")]
     if agent:

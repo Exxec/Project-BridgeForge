@@ -234,7 +234,11 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
             mod_classes.setdefault(class_name, (jar, info))
     provided = set(mod_classes)
     for jar in extra_jars or []:
-        provided |= _class_names(jar)
+        # Another mod's copy of a class the core defines provides nothing: the game puts its own jars on the launch classpath
+        # (vmparams `-classpath ...starfarer.api.jar;starfarer_obf.jar...`) and the copy loads, if at all, only with that mod
+        # enabled. Salvage Everything bundles 3000 API classes; as a queue neighbour it hid Vayra's Sector's
+        # reportSuccess()V break from every scan (ROADMAP-3 item 96.11, 2026-12-19).
+        provided |= _class_names(jar) - core.keys()
     result: dict[str, list[dict]] = {}
     for class_name, (jar, info) in sorted(mod_classes.items()):
         problems = []

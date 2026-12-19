@@ -17,6 +17,30 @@ from .scan_javatext import _blank_java_comments
 from .scan_json import _load_lenient_json_file, _read_csv_rows_lenient
 
 
+def other_mod_jars(root: Path, mod_id: object, vanilla_core: Path, provider_roots: list[Path] | None = None) -> list[Path]:
+    """The jars the linkage checks count as providers for the mod at `root` (revive's obf-relink passes the same; 96.11).
+
+    The jars each other rig mod declares, not every jar in its folder (FlowerGod's build/cp held a copy of starfarer.api.jar,
+    which hid every break, 2026-09-30). Plus the scan's provider roots (a queue's workspaces, a reference install's mods/): a
+    library the mod uses without declaring it, such as Nexerelin's NGCAddStartingShipsByFleetType for Bultach's custom start,
+    resolved only with a rig (ROADMAP-3 item 92.35, 2026-11-16)."""
+    rig_mods = Path(vanilla_core).resolve().parent / "mods"
+    info_paths = sorted(rig_mods.glob("*/mod_info.json")) if rig_mods.is_dir() else []
+    for provider in provider_roots or []:
+        provider = Path(provider)
+        if provider.is_dir() and provider.resolve() != rig_mods:
+            info_paths += sorted(provider.glob("*/mod_info.json")) + sorted(provider.glob("*/working/mod_info.json"))
+    others = []
+    for info_path in info_paths:
+        if info_path.parent.resolve() == Path(root).resolve():
+            continue
+        info = _load_lenient_json_file(info_path) or {}
+        if not isinstance(info, dict) or info.get("id") == mod_id:
+            continue
+        others += [info_path.parent / j for j in info.get("jars") or [] if isinstance(j, str) and (info_path.parent / j).is_file()]
+    return others
+
+
 def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
     """jar-linkage-unresolved: a declared jar calls a game method or field RC8 does not have (bridgeforge/linkage.py).
     Too Much Information's beginTable(...)V (RC8 returns UIPanelAPI) is a NoSuchMethodError the first time the tooltip
@@ -31,25 +55,7 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
     jars = [root / entry for entry in declared if isinstance(entry, str) and (root / entry).is_file()]
     if not jars:
         return
-    # Providers: the jars each other rig mod declares, not every jar in its folder (FlowerGod's build/cp held a
-    # copy of starfarer.api.jar, which hid every break, 2026-09-30).
-    # Plus the scan's provider roots (a queue's workspaces, a reference install's mods/): a library the mod uses without
-    # declaring it, such as Nexerelin's NGCAddStartingShipsByFleetType for Bultach's custom start, resolved only with a rig
-    # (ROADMAP-3 item 92.35, 2026-11-16).
-    rig_mods = Path(vanilla_core).resolve().parent / "mods"
-    info_paths = sorted(rig_mods.glob("*/mod_info.json")) if rig_mods.is_dir() else []
-    for provider in provider_roots or []:
-        provider = Path(provider)
-        if provider.is_dir() and provider.resolve() != rig_mods:
-            info_paths += sorted(provider.glob("*/mod_info.json")) + sorted(provider.glob("*/working/mod_info.json"))
-    others = []
-    for info_path in info_paths:
-        if info_path.parent.resolve() == Path(root).resolve():
-            continue
-        info = _load_lenient_json_file(info_path) or {}
-        if not isinstance(info, dict) or info.get("id") == result.metadata.get("id"):
-            continue
-        others += [info_path.parent / j for j in info.get("jars") or [] if isinstance(j, str) and (info_path.parent / j).is_file()]
+    others = other_mod_jars(root, result.metadata.get("id"), vanilla_core, provider_roots)
     from ..jar_call_rewrites import matching_rule
 
     for entry, all_problems in unresolved_references(jars, vanilla_core, others).items():

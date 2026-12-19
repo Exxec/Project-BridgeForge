@@ -4077,6 +4077,7 @@ run the mechanical part of a revival unattended (scan, permitted fixers, rescan,
 | `--max-rounds` MAX_ROUNDS | default 5 | - |
 | `--providers` PROVIDERS | repeatable | where to look for mods that provide missing content, for the options in missing-content packets (default: the workspace's queue folder and its _rig/mods); --draft-report's compile check also resolves libraries there; repeatable |
 | `--reference-core` REFERENCE_CORE | - | the older starsector-core the mod was made for (default: the installed core matching the original mod_info gameVersion): variant-op-over-budget trims only what the target pushed over, src-to-jar proves src/ against it, missing-content packets propose renamed replacements |
+| `--relink-from` CORE | - | the starsector-core the working copy's jars link against, for obf-relink of renamed game internals (default: the installed core whose version is exactly working/mod_info gameVersion); obf-relink applies only with --approve obf-relink |
 | `--lib` LIB | repeatable | a library jar the mod compiles against without declaring it (LazyLib, Nexerelin, ...), for src-to-jar; repeatable |
 | `--provider-index` PROVIDER_INDEX | - | saved `provider-index build` output, as for dependency-substitutes |
 | `--draft-report` | - | when the run ends UNATTENDED_DONE, draft REVIVAL_REPORT.md/REVIVAL_PLAN.md with revival-report-draft (written only with --apply, never over an existing report unless bump-version extended it: that pair is kept as REVIVAL_*.<old version>.md and redrafted; needs --vanilla-core for its compile check) |

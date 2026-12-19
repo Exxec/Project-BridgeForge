@@ -2262,6 +2262,36 @@ unproven).
   flow (`relink` likewise). Priority: after the G series (it pays off at the next game build).
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  **Built 2026-12-19.**
+  - **Why the fixer did nothing.** The scan has reported `jar-call-signature-changed` since item 89. In this queue,
+    though, `linkage.unresolved_references` counted Salvage Everything's jar as a provider, and that jar bundles 3000 game
+    API classes, among them the old `PersonBountyEventData`. So Vayra's Sector's `reportSuccess()V` break was never
+    reported. Another mod's copy of a class the core defines now provides nothing. On copies, revive with
+    `--approve jar-call-signature-changed --apply` against RC10:
+    - main: 62 -> 62 findings, jar unchanged;
+    - branch: 64 -> 62 findings, `jars/VayraSector.jar` rewritten.
+    Read-only over the 333 queue workspaces on RC10, the same copy hid 23 references in 9 mods, among them:
+    - Vayra-Merged's two `reportSuccess()V` calls;
+    - DroneLib's `isBeingIgnored()Z`;
+    - `addImageWithText(F)V` in Exotica, DME and FSF ExtendPack.
+  - **obf-relink inside revive** (`revive_build.py`). A `jar-linkage-unresolved` reference into a game internal gets
+    `obf-relink`'s plan. The plan runs from the installed core whose version is exactly the `working/mod_info.json`
+    gameVersion at entry (or `--relink-from CORE`) to the target. It applies only with `--approve obf-relink` named for the
+    run, because every mapping is REVIEW. A standing approval, `jar-linkage-unresolved`'s included, reports the plan only.
+    - A same-base build stamp waits while any jar is unrelinked (HELD), so the next run still finds the old core.
+    - Station Augments' RC9 jar (copy): the plan was AWAITING_APPROVAL unnamed. Named, the result was APPLIED, 22 -> 20
+      findings, and every one of the jar's 234 entries is byte-identical to the hand-relinked jar archived LIVE_VALIDATED
+      (100.8).
+    - Wide Horizons 1.5.1b: READY, 1 class. CTB 0.5.7c declares 0.98a-RC8, so NO_OLD_CORE; with `--relink-from` RC9 both
+      jars are READY.
+  - `relink` (return-type only) already ran under `jar-linkage-unresolved`. A bytecode helper that cannot build is now a
+    refused fixer, not a crashed revive.
+  - Tests:
+    - `tests/test_jar_linkage.py` `test_another_mods_copy_of_a_game_class_does_not_hide_a_break`;
+    - `tests/test_jar_call_rewrites.py` `test_revive_applies_the_approved_jar_fix_beside_a_neighbour_bundling_the_old_api`;
+    - `tests/test_revive_build.py`: named, standing, dry-run, no old core, stamp held, partial, exact core, crash.
+  - Mutation-checked: 12 mutants, all caught.
+  - Open: a different-base gameVersion fix (for example 0.97a) still runs in revive's rounds before the relink.
   Status: OPEN (hold lifted 2026-12-18, item 103)
 - 96.12 (S) **Syncing a mod into the rig leaves stale files.** `probe-group install`'s sync and `prepare-test --sync` add
   and update files and never remove one (`sync_working_copy`: "never deleting extras"). Broken Star's bf.4 fix moved two

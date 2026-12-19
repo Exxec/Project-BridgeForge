@@ -78,6 +78,23 @@ class JarLinkageTests(unittest.TestCase):
         self.assertIn("jar-linkage-unresolved", alone)
         self.assertNotIn("jar-linkage-unresolved", provided)
 
+    def test_another_mods_copy_of_a_game_class_does_not_hide_a_break(self) -> None:
+        # ROADMAP-3 item 96.11 (2026-12-19): Salvage Everything's jar bundles 3000 game API classes, among them the old
+        # PersonBountyEventData. As a queue neighbour it "provided" reportSuccess()V, so Vayra's Sector's break was never
+        # reported and `revive --approve jar-call-signature-changed` had nothing to fix.
+        with resolved_temp_dir() as root:
+            old_api = _compile(self.javac, root / "old", OLD_API)
+            _jar(_compile(self.javac, root / "new", NEW_API), root / "starsector-core" / "starfarer.api.jar")
+            bundler = root / "Queue" / "Bundler" / "working"
+            _jar(old_api, bundler / "jars" / "bundled-api.jar")
+            (bundler / "mod_info.json").write_text(json.dumps({"id": "bundler", "name": "b", "version": "1", "jars": ["jars/bundled-api.jar"]}),
+                                                   encoding="utf-8")
+            mod = root / "mod"
+            _jar(_compile(self.javac, root / "modbuild", MOD, classpath=old_api), mod / "jars" / "m.jar")
+            (mod / "mod_info.json").write_text(json.dumps({"id": "m", "name": "m", "version": "1", "jars": ["jars/m.jar"]}), encoding="utf-8")
+            found = [f.id for f in scan_mod(mod, vanilla_core=root / "starsector-core", provider_roots=[root / "Queue"]).findings]
+        self.assertIn("jar-linkage-unresolved", found)
+
     def test_a_removed_no_argument_constructor_is_reported(self) -> None:
         # 0.98.5a-RC3 (2026-11-15): ShipAIConfig() became ShipAIConfig(ShipAPI). Constructors are not inherited, but the
         # hierarchy walk reached Object.<init>()V and called Polaris Prime's `new ShipAIConfig()` resolved.
