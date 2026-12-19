@@ -187,6 +187,77 @@ def _accepting_member(check: str, subject: str, accepted: dict[str, list[dict]] 
                                                              for a in (accepted or {}).get(mod_id, []))), None)
 
 
+# The content-id kinds a FAIL line's subject is matched against, in group_members.
+CONTENT_KINDS = ("hulls", "variants", "wings", "items", "factions", "commodities", "missions", "classes")
+# Summary lines repeating per-item FAIL lines above them: (check, subject) -> (the per-item lines' check, their subject prefixes).
+# mission-fleets counts the probe's `content-ids|mission-variant:<id>` and `mission-wing:<id>` lines (CampaignProbeScript
+# checkMissionFleets); the other two count their own check's lines.
+SUMMARY_ITEMS = {("market-supply", "commodities"): ("market-supply", ()),
+                 ("mission-fleets", "all-missions"): ("content-ids", ("mission-variant:", "mission-wing:")),
+                 ("class-sweep", "all-classes"): ("class-sweep", ())}
+SUMMARY_LINES = frozenset(SUMMARY_ITEMS)
+
+
+def content_subject(subject: str) -> str:
+    """The content id a FAIL line's subject names: `variant:x` -> x, `<mod>/<bounty>` -> <mod>, `commodity@industry` -> commodity."""
+    return subject.split(":", 1)[-1].split("/", 1)[0].split("@", 1)[0]
+
+
+class LineOwners:
+    """The one attribution of a probe FAIL line (`check`, `subject`) to a group member, shared by `group_report` and
+    `group_accept._key_owner` (100.21): RC10-WHC1-0985a-20261218 left Wide Horizons Core out for its class-sweep lines, and
+    `_key_owner`, which knew none of group_report's layout and acceptance rules, gave `mod-systems`, `system:Hybrasil Echo` and
+    `class-sweep|all-classes` to no one, so the whole record stopped instead of recording Content."""
+
+    def __init__(self, config: dict, accepted: dict[str, list[dict]] | None = None) -> None:
+        self.members = config.get("group_members") or {}
+        self.accepted = accepted
+        self.listing: dict[str, list[str]] = {}  # content id -> the members listing it, in member order
+        for mod_id, ids in self.members.items():
+            for kind in CONTENT_KINDS:
+                for item in (ids.get(kind) or [] if isinstance(ids, dict) else []):
+                    owners = self.listing.setdefault(item, [])
+                    if mod_id not in owners:
+                        owners.append(mod_id)
+        self.layout = {subject: mod_id for subject, mod_id in _layout_owners(config).items() if mod_id in self.members}
+
+    def shared(self, check: str, subject: str) -> bool:
+        """Two or more members list the content id this line names (an addon overriding a base hull)."""
+        return check != "campaign-layout" and len(self.listing.get(content_subject(subject)) or []) > 1
+
+    def owner(self, check: str, subject: str, *, first_listed: bool = True) -> str | None:
+        """The member a FAIL line belongs to, or None. A content id two members list goes to the first listed with
+        `first_listed` (group_report's verdicts), to no one without it (leaving a member out must not guess)."""
+        content = content_subject(subject)
+        if check == "campaign-layout":
+            mod_id = self.layout.get(subject)
+        else:
+            listing = self.listing.get(content) or []
+            mod_id = listing[0] if len(listing) == 1 or (listing and first_listed) else None
+            if listing and mod_id is None:
+                return None
+        if mod_id is None and check in ("campaign-layout", "combat-perf", "market-supply") and len(self.members) == 1:
+            mod_id = next(iter(self.members))  # a sector-layout line names a system, not a content id: with one member it is that member's
+        if mod_id is None and check == "campaign-layout":
+            # A line no member owns (`mod-systems` is one line for the whole group): a member that accepted exactly this line
+            # takes it, so its acceptance applies (100.16). Not combat-perf: a runaway field in a group stays the group's.
+            mod_id = _accepting_member(check, subject, self.accepted, self.members)
+        if mod_id is None and check == "bounty" and content in self.members:
+            # A MagicLib bounty line names "<mod id>/<bounty id>", not a content id; YunruCore's eight went to the group and its
+            # own acceptances could not apply (P962YC-LIVE-0985a-20261119).
+            mod_id = content
+        return mod_id
+
+    def summary_owner(self, check: str, subject: str, keys: list[str] | tuple) -> str | None:
+        """A summary line (`class-sweep|all-classes`) belongs to the member every per-item line it summarises (the FAIL keys
+        `check|subject` in `keys`) belongs to, or to no one when they belong to several, to none, or one has no owner."""
+        item_check, prefixes = SUMMARY_ITEMS[(check, subject)]
+        items = [(c, s) for c, _, s in (key.partition("|") for key in keys)
+                 if c == item_check and (c, s) not in SUMMARY_ITEMS and (not prefixes or s.startswith(prefixes))]
+        found = {self.owner(c, s, first_listed=False) for c, s in items}
+        return found.pop() if len(found) == 1 and None not in found else None
+
+
 def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted: dict[str, list[dict]] | None = None,
                  enabled: list[str] | None = None) -> dict:
     """One verdict per member: probe FAIL lines matched by the content id or faction they name, and crashes
@@ -195,12 +266,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
     from bridgeforge.log_triage import triage_log
 
     members = config.get("group_members") or {}
-    owner: dict[str, str] = {}
-    for mod_id, ids in members.items():
-        for kind in ("hulls", "variants", "wings", "items", "factions", "commodities", "missions", "classes"):
-            for item in ids.get(kind, []):
-                owner.setdefault(item, mod_id)
-    layout_owner = {subject: mod_id for subject, mod_id in _layout_owners(config).items() if mod_id in members}
+    owners = LineOwners(config, accepted)
     verdicts = {mod_id: {"failures": [], "crashes": []} for mod_id in members}
     unattributed, seen_content, filler_sides, optional_integrations, sweep_artefacts = [], False, [], [], []
     # `enabled`: the run's own enabled ids (its manifest's, 93.29 review); without them, the rig's enabled_mods.json now
@@ -229,21 +295,9 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
             continue  # judged by live_content_parity / campaign_perf below, per mod
         if match["status"] != "FAIL":
             continue
-        subject = match["subject"].split(":", 1)[-1].split("/", 1)[0].split("@", 1)[0]  # market-supply names "commodity@industry"
-        layout = match["check"] in ("campaign-layout", "combat-perf", "market-supply")
-        mod_id = layout_owner.get(match["subject"]) if match["check"] == "campaign-layout" else owner.get(subject)
-        if (match["check"], match["subject"]) in (("market-supply", "commodities"), ("mission-fleets", "all-missions"), ("class-sweep", "all-classes")):
+        if (match["check"], match["subject"]) in SUMMARY_LINES:
             continue  # a summary line repeating the per-item FAIL lines above it
-        if mod_id is None and layout and len(members) == 1:
-            mod_id = next(iter(members))  # a sector-layout line names a system, not a content id: with one member it is that member's
-        if mod_id is None and match["check"] == "campaign-layout":
-            # A line no member owns (`mod-systems` is one line for the whole group): a member that accepted exactly this line
-            # takes it, so its acceptance applies (100.16). Not combat-perf: a runaway field in a group stays the group's.
-            mod_id = _accepting_member(match["check"], match["subject"], accepted, members)
-        if mod_id is None and match["check"] == "bounty" and subject in members:
-            # A MagicLib bounty line names "<mod id>/<bounty id>", not a content id; YunruCore's eight went to the group and its
-            # own acceptances could not apply (P962YC-LIVE-0985a-20261119).
-            mod_id = subject
+        mod_id = owners.owner(match["check"], match["subject"])
         entry = f"{match['check']}|{match['subject']}|{match['detail'].strip()[:200]}"
         if mod_id and any(a["check"] == match["check"] and a["subject"] == match["subject"] for a in (accepted or {}).get(mod_id, [])):
             verdicts[mod_id].setdefault("accepted", []).append(entry)
@@ -371,8 +425,8 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                 "recorded": [], "archived": [], "skipped": [], "run_record": None, "known_noise": None, "snapshot": None,
                 "stopped": {"why": f"{VERDICT}: {interrupted['foreign']} inputs the harness did not send, the first at "
                                    f"{interrupted['first']}; run the group again with nobody at the machine", "interruption": interrupted}}
-    report = group_report(log, config, mods_dir=Path(rig) / "mods", accepted=accepted_probe_findings(queue, Path(rig) / "mods"),
-                          enabled=enabled)
+    accepted = accepted_probe_findings(queue, Path(rig) / "mods")
+    report = group_report(log, config, mods_dir=Path(rig) / "mods", accepted=accepted, enabled=enabled)
     text = Path(log).read_text(encoding="utf-8", errors="replace")
     version = (re.search(r"BF-PROBE\|(\d+\.\d+\.\d+)\|", text) or [None, "?"])[1]
     workspaces = _workspaces_by_mod_id(queue, Path(rig) / "mods")
@@ -438,7 +492,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             # 98.23 (m): leave out only the members the uncovered lines belong to; a line no one member owns still stops the group.
             split = split_uncovered(carry, {m: v.get("failures") or [] for m, v in report["members"].items()},
                                     {m: workspaces[m] for m in sorted(report["members"]) if workspaces.get(m) is not None},
-                                    context=context_of(manifest), group_members=config.get("group_members"))
+                                    context=context_of(manifest), config=config, accepted=accepted)  # group_report's attribution (100.21)
             if split["unattributed_keys"] or split["unattributed_caught"]:
                 stopped = {"why": "findings no earlier acceptance of the same mod version covers, and no single member owns",
                            "uncovered_probe_fail": split["unattributed_keys"] or carry["uncovered_keys"],
