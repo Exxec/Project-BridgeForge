@@ -369,7 +369,7 @@ the library mods (a desktop app, run by the owner).
   The validator and the descriptor-keyed renames are tested too. Thirteen mutants, all caught. Open: `target-impact`'s
   next steps see only linkage problems, so a jar whose only hit is the meaning call does not list this fixer; the source
   twin (`signature_rewrites`) has no author-version gate.
-  Status: OPEN
+  Status: PR #317
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
