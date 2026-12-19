@@ -176,6 +176,19 @@ class PrepatcherNamespaceTests(unittest.TestCase):
         self.assertIn(f"the agent jar has no {pn.DETECTOR}", no_detector["detail"])
         self.assertIn("no table", no_engine["detail"])
 
+    def test_an_agent_that_binds_names_at_start_up_has_no_table_to_predict(self) -> None:
+        # Prepatcher 0.23.0 (RC10, 2026-12-17) ships no detector and no .tsv: RoleBindings binds names from the installed core.
+        with resolved_temp_dir() as rig:
+            _core(rig, "combat/B/D", "combat/A/super", RC9_CLASSES)
+            agent = rig / pn.AGENT_RELATIVE
+            agent.parent.mkdir(parents=True)
+            with zipfile.ZipFile(agent, "w") as jar:
+                jar.writestr(pn.RUNTIME_BINDER, b"\xca\xfe\xba\xbe")
+            found = pn.check(rig)
+        self.assertEqual(found["status"], "SKIPPED")
+        self.assertIn("binds", found["detail"])
+        self.assertIn("prepatcher.log", found["detail"])
+
     def test_the_first_of_two_rows_wins_as_in_the_agent(self) -> None:
         text = (f"C\t{CANONICAL_RESULT}\tcombat/B/D\nC\t{CANONICAL_RESULT}\tcombat/X/Y\nC\t{CANONICAL_MAP}\tcombat/A/super\n"
                 "C\ta/Engine\tq/Rc9\n")
@@ -189,7 +202,8 @@ class PrepatcherNamespaceTests(unittest.TestCase):
 
         with resolved_temp_dir() as rig, \
                 mock.patch.object(rig_doctor, "_check_launcher_prefs", return_value=rig_doctor._check("launcher_prefs", "PASS", "-")), \
-                mock.patch.object(rig_doctor, "_long_paths_enabled", return_value=True):
+                mock.patch.object(rig_doctor, "_long_paths_enabled", return_value=True), \
+                mock.patch.object(rig_doctor, "_check_path_locks", return_value=rig_doctor._check("path_locks", "PASS", "-")):
             _core(rig, "combat/B/D", "combat/A/super", RC9_CLASSES)
             _agent(rig, {"linux-0.98.5a-RC8": LINUX}, ["linux-0.98.5a-RC8"], False)
             report = rig_doctor.rig_doctor(rig)
