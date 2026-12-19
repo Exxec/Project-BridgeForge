@@ -354,15 +354,21 @@ the library mods (a desktop app, run by the owner).
     checkIfInPopulatedSystem (x0.1 for an `$inactive` officer), and rule (b) would match it again on the next scan or fix
     run. `bc_sleeper` makes both calls in one class.
   - **(b)** It appends `false, false`. A new meaning gate opens only when the target's `starfarer.api.zip` names that
-    boolean something other than `mercenary` (`api_sources.parameter_names`; no zip, no rule). The scan now also reports
-    calls that link but changed meaning (`meaning_changed_calls`).
+    boolean something other than `mercenary` (`api_sources.parameter_names`; no zip, no rule). It also opens only for a
+    mod whose author declared a build before 0.98.5a (`mod_made_before`: original/'s mod_info first, as working/ may be
+    stamped; nothing declared, no rule). The finding is tier `auto`, and a mod made for 0.98.5a means
+    checkIfInPopulatedSystem (independent review). The scan now also reports calls that link but changed meaning
+    (`meaning_changed_calls`); its jar walk skips an unreadable jar and an oversize class.
   - **(c)** A rename through the new `rename-method-call` helper action, which builds a fresh constant pool so the old
     Methodref is gone. `RENAMED_METHODS` takes descriptor-keyed entries (`renamed_method`), and relink's source rename
     counts arguments for them (`rename_source_calls`).
 
   Tests: `tests/test_jar_call_salary_salvage.py`. The rewritten classes run under `-Xverify:all`, a rescan is clean, and a
   second fix run finds nothing. The meaning gate opens on neither the absent zip nor the old name. The rename leaves the
-  instance form alone. The validator and the descriptor-keyed renames are tested too. Ten mutants, all caught.
+  instance form alone. A mod declaring 0.98.5a keeps its two-argument call, and an unreadable jar does not stop the scan.
+  The validator and the descriptor-keyed renames are tested too. Thirteen mutants, all caught. Open: `target-impact`'s
+  next steps see only linkage problems, so a jar whose only hit is the meaning call does not list this fixer; the source
+  twin (`signature_rewrites`) has no author-version gate.
   Status: OPEN
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
