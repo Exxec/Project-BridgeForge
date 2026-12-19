@@ -1,0 +1,1 @@
+- **FSF Miltary Company - [a111164_ExtendPack]** 3.19rc2+bf.2: RC10: addImageWithText calls relinked (6 classes; 4 recompiled from hand-fixed decompiled source, 2 relinked in bytecode)
