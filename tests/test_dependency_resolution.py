@@ -56,16 +56,17 @@ class DependencyResolutionTests(unittest.TestCase):
                 _write(core / "data" / "config" / "settings.json",
                        json.dumps({"ruleCommandPackages": ["com.fs.starfarer.api.impl.campaign.rulecmd", vanilla_extra]}))
                 found = scan_mod(mod, vanilla_core=core, provider_roots=[providers]).findings
-            return sorted({e for f in found if f.id == "data-class-reference-missing" for e in f.evidence if e.startswith("class:")})
+            return sorted({e for f in found if f.id == "data-class-reference-missing" for e in f.evidence if e.startswith("class:")}
+                          | {e for f in found if f.id == "rule-command-not-provided" for e in f.evidence if e.startswith("command:")})
 
         effect = "class:data.scripts.LibEffect"
         self.assertEqual(missing(["org.lib.rulecmd"], []), [effect])  # listed by the mod itself
         self.assertEqual(missing([], ["org.lib.rulecmd"]), [effect])  # listed by the dependency: lists merge
         self.assertEqual(missing([], [], vanilla_extra.replace(".", "/")), [effect])  # listed by vanilla's settings only
         # Not listed anywhere, or listed with a space the game keeps: the game cannot find it, so it stays reported.
-        command = "class:com.fs.starfarer.api.impl.campaign.rulecmd.LibCmd"
-        self.assertEqual(missing(["org.other.rulecmd"], []), [command, effect])
-        self.assertEqual(missing([" org.lib.rulecmd"], []), [command, effect])
+        command = "command:LibCmd"
+        self.assertEqual(missing(["org.other.rulecmd"], []), [effect, command])
+        self.assertEqual(missing([" org.lib.rulecmd"], []), [effect, command])
 
     def test_report_draft_resolves_against_providers(self) -> None:
         # SEEKER 0.6.6 (2026-09-28): revive's scan resolved MagicLib weapon effects, but the report draft

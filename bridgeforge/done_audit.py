@@ -31,6 +31,7 @@ CRASH_CLASS = frozenset({
     "nexerelin-corvus-mode-import", "json-missing-comma", "content-reference-unresolved", "builtin-wing-is-hullmod",
     "hard-coded-campaign-system-reference", "hard-coded-campaign-entity-reference", "personality-id-unknown",
     "spawned-ship-captain-personality-risk", "removed-api-call", "procgen-call-argument-suspect", "settings-key-missing", "faction-known-tag-unmatched",
+    "rule-command-not-provided",  # a Fatal at load (RC8-71); REVIEW when a known provider is undeclared, so not MANUAL
 })
 # Compatibility risks (owner question 2026-10-04, AoTD): reported per archive, not counted as findings.
 COMPAT_CLASS = frozenset({"industry-plugin-override", "new-game-plugin-override", "temporary-market-fleet-source"})
