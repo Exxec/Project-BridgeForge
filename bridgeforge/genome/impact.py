@@ -235,7 +235,7 @@ def gene_impact(bank, entry: dict, old_core: Path, new_core: Path) -> dict:
     base = {"gene": f"{entry['anchor']} [{entry['manifest'][:12]}]", "anchor": entry["anchor"], "kind": entry["kind"],
             "manifest": entry["manifest"], "builds": entry["builds"], "banked_from": entry["sources"],
             "members": dict(Counter(m["what"] for m in gene["members"]))}
-    scratch = Path(tempfile.mkdtemp(prefix="bf-gene-impact-"))
+    scratch = Path(tempfile.mkdtemp(prefix="bf-gene-impact-")).resolve()  # a runner's TEMP is an 8.3 alias (RUNNER~1)
     try:
         folder = scratch / "gene"
         built, _ = materialize(bank, gene, folder, old_core)
