@@ -397,7 +397,7 @@ the library mods (a desktop app, run by the owner).
   Thirteen mutants, all caught. Applied 2026-12-19 to FSF ExtendPack's two classes: only those two jar entries changed,
   javap shows the new descriptor followed by `pop`, and the JVM links both with `-Xverify:all`. Open: a non-void return
   changed to a subtype is refused, and method access is not checked (the core index records none).
-  Status: OPEN
+  Status: PR #321
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
