@@ -19,6 +19,8 @@ import io
 import sqlite3
 import zipfile
 from pathlib import Path
+
+from .. import corpus_coverage as cov
 from bridgeforge.zipsafe import read_limited
 
 SCHEMA_VERSION = 2  # 2: content_rows maps each content rowid to its source (2026-09-27)
@@ -227,11 +229,34 @@ def build_index(root: Path, db: Path, max_bytes: int = DEFAULT_MAX_BYTES, progre
         connection.close()
 
 
+# The skip texts the index stores, by kind (ROADMAP-3 104.1): matched by prefix, since the stored text carries the limit, the
+# suffix or the exception. A size limit, binary content and a refused member path are the index's own rules; everything else
+# is a file it meant to read and could not.
+_BY_RULE_PREFIXES = {"larger than ": "larger than --max-bytes", "binary content": "binary content",
+                     "unsafe member path": "unsafe member path (refused)"}
+_UNREAD_PREFIXES = {"archive inside an archive": "archive inside an archive", "encrypted .7z": "encrypted .7z",
+                    "unreadable: ": "unreadable file"}
+
+
+def skip_reason(text: str) -> cov.Reason:
+    """The coverage Reason of a stored skip text; a text no rule names raises, so a new skip site must declare its kind."""
+    for prefix, label in _BY_RULE_PREFIXES.items():
+        if text.startswith(prefix):
+            return cov.Reason(label, cov.BY_RULE)
+    for prefix, label in _UNREAD_PREFIXES.items():
+        if text.startswith(prefix):
+            return cov.Reason(label, cov.UNREAD)
+    if text.endswith(" archives are not read") or " archives are not read (" in text:
+        return cov.Reason(text.split(" (")[0], cov.UNREAD)
+    raise CorpusIndexError(f"corpus-index skip text with no declared kind: {text!r} (declare it in corpus_index.skip_reason)")
+
+
 def _coverage(connection: sqlite3.Connection) -> dict:
     searched = connection.execute("SELECT COUNT(*) FROM content").fetchone()[0]
     listed = connection.execute("SELECT COUNT(*) FROM files").fetchone()[0]
     reasons = dict(connection.execute("SELECT reason, COUNT(*) FROM skipped GROUP BY reason ORDER BY reason").fetchall())
-    return {"text_files_searched": searched, "files_listed": listed, "not_searched": reasons}
+    skips = [skip_reason(text) for text, count in reasons.items() for _ in range(count)]
+    return {"text_files_searched": searched, "files_listed": listed, "not_searched": reasons, "coverage": cov.tally(listed, skips)}
 
 
 def search_index(db: Path, text: str, limit: int = 50, names_only: bool = False) -> dict:

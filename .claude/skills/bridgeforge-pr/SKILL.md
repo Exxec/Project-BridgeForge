@@ -91,7 +91,9 @@ A check that passes its tests can still drop real findings, or add new ones, acr
      target set"), and `find_jdk` finds no rig JDK, so every jar check is skipped (seen 2026-11-27).
    - Before each run, move `Done\DONE_AUDIT.json` away, and check that the run exits 0. A run that crashes writes no new
      file, so the other run's would be compared with itself (`findings-diff` refuses two files from the same checkout and
-     HEAD, which the JSON records). Copy the new file aside after each run.
+     HEAD, which the JSON records). Copy the new file aside after each run. Exit 3 means the run finished and wrote its
+     file but could not read more than `--max-unread-share` of the archives (104.1): read its `coverage:` line, and compare
+     the two runs' coverage before their findings.
    - Run the branch first and main last, so `Done\DONE_AUDIT.md` ends as main's audit. The checkpoint records the code, so an
      interrupted run resumed under the other checkout starts over.
 3. `bridgeforge findings-diff main.json branch.json --id <the check's id>` lists, per archive, the findings dropped and the

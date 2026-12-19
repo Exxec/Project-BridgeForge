@@ -36,6 +36,8 @@ import time
 import zipfile
 from pathlib import Path
 
+from bridgeforge import corpus_coverage as cov
+
 PLAN_SCHEMA = "bridgeforge-gene-alleles"
 PLAN_VERSION = 1
 MOD_INFO = "mod_info.json"
@@ -79,6 +81,7 @@ class _Walk:
         self.zips: list[Path] = []
         self.unread: list[Path] = []
         self.skipped: list[tuple[Path, str]] = []
+        self.excluded: list[Path] = []
 
     def children(self, folder: Path) -> list[Path]:
         try:
@@ -113,6 +116,7 @@ class _Walk:
         else:
             for entry in self.children(folder):
                 if folder == self.corpus and any(Path(entry.name).match(glob) for glob in self.excludes):
+                    self.excluded.append(entry)
                     continue
                 if _is_dir(entry):
                     self.visit(entry)
@@ -382,18 +386,39 @@ def plan(corpus: Path, *, bank: Path | None = None, excludes: tuple[str, ...] = 
         raise AllelesError(f"{corpus} is not under the data root, so its copies could not be banked by relative path")
     pilots, anchors = bank_anchors(bank)
     in_done = Path(corpus).resolve().is_relative_to((base / "Done").resolve())
-    roots, zips, unread, skipped = corpus_roots(Path(corpus), excludes, archive=in_done)
+    walk = _Walk(Path(corpus), excludes, in_done)
+    walk.visit(Path(corpus))
+    roots, zips, unread, skipped = walk.roots, walk.zips, walk.unread, walk.skipped
     # The anchors and excludes go in as digests, not lists: a longer list must restart the run, not count as grown.
     head = {"command": "gene bank alleles", "corpus": _rel(Path(corpus), base), "anchors": _sha(json.dumps(anchors).encode()),
             "excludes": _sha(json.dumps(list(excludes)).encode()), "roots": [_rel(root, base) for root, _ in roots]}
     with Checkpoint(checkpoint_path, head) as checkpoint:
         rows = _scan_rows(roots, anchors, checkpoint, quiet, base)
     scanned = {r["mod_info_sha256"] for r in rows if r["mod_info_sha256"]}
-    return {"schema": PLAN_SCHEMA, "schema_version": PLAN_VERSION, "corpus": head["corpus"], "excludes": list(excludes),
-            "pilot_anchors": pilots, "anchors": anchors, "roots": rows, "zips": _zip_rows(zips, scanned, base),
+    zip_rows = _zip_rows(zips, scanned, base)
+    return {"coverage": plan_coverage(rows, zip_rows, len(unread), len(skipped), len(walk.excluded)),"schema": PLAN_SCHEMA, "schema_version": PLAN_VERSION, "corpus": head["corpus"], "excludes": list(excludes),
+            "pilot_anchors": pilots, "anchors": anchors, "roots": rows, "zips": zip_rows,
             "unread_archives": [_rel(p, base) for p in unread],
             "skipped": [{"path": _rel(p, base), "reason": why} for p, why in skipped],
             "summary": summarize(rows, pilots, anchors)}
+
+
+# Why the walk did not read an item (ROADMAP-3 104.1). Copies BridgeForge made and folders --exclude names are left out on
+# purpose; a root that errored, an unreadable zip and an archive format or folder the walk cannot open could not be read.
+ROOT_ERROR = cov.Reason("mod root could not be scanned (error)", cov.UNREAD)
+ZIP_UNREADABLE = cov.Reason("zip could not be read", cov.UNREAD)
+ARCHIVE_OR_FOLDER_UNREAD = cov.Reason("archive format not read, or folder could not be listed", cov.UNREAD)
+OWN_COPY = cov.Reason("BridgeForge's own copy (proof carrier, scratch, author-descriptions copy) or an empty working/", cov.BY_RULE)
+EXCLUDED = cov.Reason("top-level folder matches --exclude", cov.BY_RULE)
+
+
+def plan_coverage(rows: list[dict], zip_rows: list[dict], unread: int, skipped: int, excluded: int) -> dict:
+    """Roots and zips read, against everything the walk met."""
+    errors = sum(1 for r in rows if r["error"])
+    bad_zips = sum(1 for z in zip_rows if z["state"].startswith("unreadable"))
+    skips = ([ROOT_ERROR] * errors + [ZIP_UNREADABLE] * bad_zips + [ARCHIVE_OR_FOLDER_UNREAD] * unread
+             + [OWN_COPY] * skipped + [EXCLUDED] * excluded)
+    return cov.tally(len(rows) - errors + len(zip_rows) - bad_zips, skips)
 
 
 def summarize(rows: list[dict], pilots: list[str], anchors: list[str]) -> dict:
@@ -437,7 +462,7 @@ def run_alleles_cli(args) -> int:
     for anchor in result["pilot_anchors"]:
         row = summary["anchors"][anchor]
         print(f"  {anchor}: {row['roots']} root(s), {row['mod_versions']} mod version(s), {row['mention_only']} mention only")
-    return 1 if summary["errors"] else 0
+    return cov.finish(result["coverage"], cov.limit(args)) or (1 if summary["errors"] else 0)
 
 
 __all__ = ["AllelesError", "DEFINED_KINDS", "MOD_INFO", "PLAN_SCHEMA", "PLAN_VERSION", "RootIndex", "bank_anchors",
