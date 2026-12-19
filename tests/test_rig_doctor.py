@@ -252,7 +252,7 @@ class EnabledModsResolveCheckTests(unittest.TestCase):
 
     def test_mods_are_compared_with_the_rig_cores_own_base_version(self) -> None:
         # 96.3/96.5 A8: the fixed "0.98a" warned about every mod revived to 0.98.5a on the 0.98.5a rig, and passed a 0.98a mod
-        # that rig's launcher unchecks.
+        # that rig's launcher warns about (RC8-64).
         import zipfile
 
         with tempfile.TemporaryDirectory() as directory:
