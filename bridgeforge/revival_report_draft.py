@@ -44,8 +44,10 @@ _VALIDATION_LABELS_NOT_MECHANICALLY_CHECKABLE = (
 )
 
 
-def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None) -> dict:
-    """Compute (never write) a REVIVAL_REPORT.md/REVIVAL_PLAN.md draft, or refuse with why not."""
+def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None,
+                         previous_build: dict | None = None) -> dict:
+    """Compute (never write) a REVIVAL_REPORT.md/REVIVAL_PLAN.md draft, or refuse with why not. `previous_build` (revive's
+    comparison, ROADMAP-3 95.2) labels each listed finding with whether the previous build already had it."""
     root = Path(mod_dir).expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"{root} is not an existing directory.")
@@ -130,15 +132,20 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
         "## Review items (non-blocking)",
         "",
     ]
+    from .previous_build import finding_label
+
+    def label(finding) -> str:
+        return finding_label(finding_baseline_key(finding), previous_build)
+
     review_findings = [finding for finding in findings if finding.classification == "REVIEW" and not accepts(finding)]
     if review_findings:
         for finding in review_findings:
-            report_lines.append(f"- [{finding.id}] `{finding.file or ''}` — {finding.explanation}")
+            report_lines.append(f"- [{finding.id}] `{finding.file or ''}` — {finding.explanation}" + label(finding))
     else:
         report_lines.append("(none)")
     if accepted:
         report_lines += ["", "## Accepted by baseline (reviewed earlier, not re-reviewed here)", ""]
-        report_lines += [f"- [{finding.id}] `{finding.file or ''}` ({finding.classification}) — {finding.explanation}" for finding in accepted]
+        report_lines += [f"- [{finding.id}] `{finding.file or ''}` ({finding.classification}) — {finding.explanation}" + label(finding) for finding in accepted]
     # The owner's standing acceptances (98.23 l): listed with the ruling and its evidence, not as review items.
     report_lines += render_lines(accepted_records(standing))
     report_lines += ["", "READY_FOR_LIVE_TEST"]
@@ -167,13 +174,14 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
     }
 
 
-def write_revival_report_draft(mod_dir: Path, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None, force: bool = False) -> dict:
+def write_revival_report_draft(mod_dir: Path, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None, force: bool = False,
+                               previous_build: dict | None = None) -> dict:
     """`draft_revival_report`, then write `reports/REVIVAL_REPORT.md`/`REVIVAL_PLAN.md` (never overwrites without `force`).
 
     One exception (ROADMAP-3 98.23 e): when the report ends a `bump-version` section for the mod's current version, the old
     report and plan are copied to `REVIVAL_REPORT.<old version>.md` / `REVIVAL_PLAN.<old version>.md` (a free name, never
     over an earlier copy) and the pair is redrafted for the new build."""
-    draft = draft_revival_report(mod_dir, vanilla_core=vanilla_core, provider_roots=provider_roots)
+    draft = draft_revival_report(mod_dir, vanilla_core=vanilla_core, provider_roots=provider_roots, previous_build=previous_build)
     if draft["status"] != "OK":
         return draft
     root = Path(mod_dir).expanduser().resolve()

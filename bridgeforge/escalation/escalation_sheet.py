@@ -13,6 +13,8 @@ What `--apply` does (owner decision 2, 2026-10-14, with the R4 limits):
   the same operation and intent, nothing valid conflicts, the evidence is complete, and the finding is not person-only.
   Each such application logs the source ruling ids and predicate hash with "standing approval from N prior rulings".
 - The owner's `intent` column makes an explicit `accept` reusable later; without it the ruling is precedent only.
+Rows of findings the target build introduces or changes come first; `previous_build` says per mod whether the previous build
+already had the finding and `check_newer` names a check newer than the mod's last live validation (ROADMAP-3 95.2).
 Applying calls `escalation_queue.rule`, the one mechanism for rulings. Writes only the sheet, and on apply what `rule` writes.
 """
 from __future__ import annotations
@@ -24,15 +26,16 @@ import time
 from pathlib import Path
 
 from bridgeforge.baseline import finding_dict_baseline_key, mod_baseline_keys
+from bridgeforge.previous_build import GROUP_ORDER, TARGET, UNKNOWN, group_of, newer_text, phrase
 from bridgeforge.escalation.escalation_precedent import precedents, question_predicate, question_shape, standing_answer, standing_eligibility
 from bridgeforge.progress import Checkpoint, report
 from bridgeforge.report_status import is_closed
 from bridgeforge.safeio import atomic_write_text
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3  # 3: the previous-build columns (95.2)
 CHECKPOINT_FILE = "ESCALATION_SHEET.partial.jsonl"
 COLUMNS = ("group", "finding", "shape", "mods", "precedent_count", "precedent_answer", "precedent_reason", "prefilled",
-           "standing_mods", "answer", "reason", "intent", "confirm", "queue")
+           "standing_mods", "previous_build", "check_newer", "answer", "reason", "intent", "confirm", "queue")
 ANSWERS = ("accept", "approve-fixer", "skip")
 MODS_SEPARATOR = ";"
 _KEPT_FIELDS = ("id", "classification", "category", "evidence")
@@ -64,8 +67,12 @@ def _open_decisions(workspace: Path) -> list[dict]:
             if finding_dict_baseline_key(finding) in accepted:
                 continue
             shape = question_shape(finding.get("explanation") or "")
-            entry = found.setdefault((finding["id"], shape), {"finding": finding["id"], "shape": shape, "findings": []})
+            entry = found.setdefault((finding["id"], shape), {"finding": finding["id"], "shape": shape, "findings": [], "previous": [], "check_newer": []})
             entry["findings"].append({k: finding.get(k) for k in _KEPT_FIELDS})
+            info, key = packet.get("previous_build") or {}, finding_dict_baseline_key(finding)  # 95.2; kept apart from the findings
+            entry["previous"].append([(info.get("statuses") or {}).get(key, UNKNOWN), info.get("build"), info.get("target_build")])
+            if key in (info.get("check_newer") or {}):
+                entry["check_newer"].append(info["check_newer"][key])
     return list(found.values())
 
 
@@ -76,6 +83,7 @@ def build_sheet(queue: Path, quiet: bool = False) -> list[dict]:
     header = {"schema_version": SCHEMA_VERSION, "queue": str(queue), "workspaces": [w.name for w in workspaces],
               "revive_mtimes": {w.name: (w / "reports" / "revive" / "REVIVE.json").stat().st_mtime for w in workspaces}}
     groups: dict[tuple[str, str], dict[str, list[dict]]] = {}
+    previous: dict[tuple[str, str], dict[str, dict]] = {}
     with Checkpoint(queue / CHECKPOINT_FILE, header) as checkpoint:
         for number, workspace in enumerate(workspaces, 1):
             started = time.perf_counter()
@@ -87,9 +95,11 @@ def build_sheet(queue: Path, quiet: bool = False) -> list[dict]:
                 report(number, len(workspaces), workspace.name, f"{len(record['decisions'])} decision(s)", None if cached is not None else time.perf_counter() - started)
             for item in record["decisions"]:
                 groups.setdefault((item["finding"], item["shape"]), {})[workspace.name] = item["findings"]
+                previous.setdefault((item["finding"], item["shape"]), {})[workspace.name] = item
         checkpoint.finish()
     rows = []
-    for number, ((finding, shape), by_mod) in enumerate(sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])), 1):
+    rank = {key: GROUP_ORDER.index(_row_group(by_mod)) for key, by_mod in previous.items()}
+    for number, ((finding, shape), by_mod) in enumerate(sorted(groups.items(), key=lambda kv: (rank[kv[0]], -len(kv[1]), kv[0])), 1):
         mods = sorted(by_mod)
         # A mod's own earlier baseline reasons are not precedent for its own open question.
         earlier = [p for p in precedents(queue, finding) if not (p["mods"] and set(p["mods"]) <= set(mods))]
@@ -101,9 +111,28 @@ def build_sheet(queue: Path, quiet: bool = False) -> list[dict]:
                      "precedent_answer": suggestion["answer"] if suggestion else (earlier[0]["answer"] if earlier else ""),
                      "precedent_reason": suggestion["reason"] if suggestion else (reasons[0] if reasons else ""),
                      "prefilled": "yes" if suggestion else "no", "standing_mods": MODS_SEPARATOR.join(standing),
+                     "previous_build": MODS_SEPARATOR.join(f"{m}: {_mod_phrase(previous[(finding, shape)][m])}" for m in mods),
+                     "check_newer": MODS_SEPARATOR.join(f"{m}: {newer_text(e)}" for m in mods for e in previous[(finding, shape)][m].get("check_newer") or []),
                      "answer": suggestion["answer"] if suggestion else "", "reason": suggestion["reason"] if suggestion else "",
                      "intent": "", "confirm": "", "queue": str(queue)})
     return rows
+
+
+def _statuses(item: dict) -> list[str]:
+    return [status for status, _, _ in item.get("previous") or []] or [UNKNOWN]
+
+
+def _mod_phrase(item: dict) -> str:
+    """One mod's answer: the target build's own finding wins over pre-existing, and UNKNOWN is never read as pre-existing."""
+    entries = item.get("previous") or [[UNKNOWN, None, None]]
+    group = group_of(_statuses(item))
+    chosen = next((e for e in entries if group != TARGET or e[0] not in ("PRE_EXISTING", UNKNOWN)), entries[0])
+    status = chosen[0] if group == TARGET else ("PRE_EXISTING" if group == "PRE_EXISTING" else UNKNOWN)
+    return phrase(status, chosen[1], chosen[2])
+
+
+def _row_group(by_mod: dict[str, dict]) -> str:
+    return group_of([s for item in by_mod.values() for s in _statuses(item)])
 
 
 def write_sheet(queue: Path, destination: Path, quiet: bool = False) -> dict:

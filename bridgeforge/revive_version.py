@@ -89,3 +89,21 @@ def stamp_target_build(working: Path, target: str, *, approved: set[str], apply:
         return None, {**report, "state": "READY_NOT_APPLIED"}
     apply_fix(plan)
     return {"finding": STAMP_FINDING, "files": ["mod_info.json"], "why": "approved (target build stamp, 100.11)"}, {**report, "state": "APPLIED"}
+
+
+def _reference_comparison(working: Path, vanilla_core: Path | None, reference_core: Path | None) -> dict | None:
+    """Over-budget variants on the core the mod was made for vs the target: the difference is what the new build's costs
+    pushed over (the only trims the 2026-09-27 ruling allows). It settled the six-mod batch (42 authored, 0 regressions) but
+    took a hand-written script (ROADMAP-3 item 92.23, 2026-11-16)."""
+    if vanilla_core is None or reference_core is None:
+        return None
+    from .models import ScanResult, TargetProfile
+    from bridgeforge.scan.scanner import _scan_variant_validity
+
+    over = {}
+    for label, core in (("reference", Path(reference_core)), ("target", Path(vanilla_core))):
+        found = ScanResult(input_path=working, target=TargetProfile())
+        _scan_variant_validity(working, found, core)
+        over[label] = {f.file for f in found.findings if f.id == "variant-op-over-budget"}
+    return {"variant-op-over-budget": {"reference": len(over["reference"]), "target": len(over["target"]),
+                                       "regressions": sorted(over["target"] - over["reference"])}}
