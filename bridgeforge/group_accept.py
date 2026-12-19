@@ -9,16 +9,20 @@ earlier acceptance covers it for the same mod version:
 - caught exceptions, when such an entry of the current version accepted at least as many distinct ones.
 
 A finding not covered leaves out the member it belongs to (`split_uncovered`, ROADMAP-3 98.23 m): the other members are
-recorded, never accepting that member's lines, and the result names it. A finding no single member owns stops the group:
-nothing is recorded, and the report names what is uncovered.
+recorded, never accepting that member's lines, and the result names it. A finding no single member owns (by
+group_report's own attribution, probe_record.LineOwners, 100.21) stops the group: nothing is recorded, and the report names what is uncovered.
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from bridgeforge.corpus.corpus_releases import version_text  # an object version joined (100.6)
 from bridgeforge.live.live_accept import ACCEPTED_LOG, probe_fail_keys
+
+if TYPE_CHECKING:
+    from bridgeforge.probe.probe_record import LineOwners
 
 
 def _current_version(workspace: Path) -> str:
@@ -151,28 +155,36 @@ def _carried_reason(used: list[dict]) -> str | None:
         sorted({f"{entry['reason']} ({entry['source']})" for entry in used}))
 
 
-# The content-id kinds probe_record.group_report attributes FAIL lines by.
-_CONTENT_KINDS = ("hulls", "variants", "wings", "items", "factions", "commodities", "missions", "classes")
+def _owners(config: dict | None, group_members: dict | None, accepted: dict[str, list[dict]] | None) -> LineOwners:
+    """The group's shared line attribution (probe_record.LineOwners, 100.21); a bare `group_members` stands for the config."""
+    from bridgeforge.probe.probe_record import LineOwners
+
+    return LineOwners(config if config is not None else {"group_members": group_members or {}}, accepted)
 
 
-def _key_owner(key: str, member_failures: dict[str, list[str]], group_members: dict | None = None) -> str | None:
+def _key_owner(key: str, member_failures: dict[str, list[str]], owners: LineOwners, keys: list[str] | tuple = ()) -> str | None:
     """The one member a probe FAIL key (`check|subject`) belongs to, or None when it is not exactly one.
 
-    The per-mod content-parity key names its mod. Any other key: the members whose probe config lists the content id it names
-    (group_report gives a shared id, an addon overriding a base hull, to the first member listed, so it is checked here against
-    every member, and two owners mean no owner); a key naming no listed id goes to the member whose group-report failures
-    carry it (bounty and single-member layout lines)."""
+    The per-mod content-parity key names its mod. A summary key (`class-sweep|all-classes`) belongs to the member owning every
+    per-item key in `keys` it summarises (probe_record.SUMMARY_ITEMS). Any other key: group_report's own attribution
+    (`owners`, a probe_record.LineOwners), except that a content id two members list (an addon overriding a base hull, which
+    group_report gives to the first member listed) has no owner; a key it gives no one goes to the member whose group-report
+    failures carry it."""
+    from bridgeforge.probe.probe_record import SUMMARY_LINES
+
     check, _, subject = key.partition("|")
     if check == "content-parity" and subject.startswith("mod="):
         mod_id = subject[len("mod="):]
         return mod_id if mod_id in member_failures else None
-    content_id = subject.split(":", 1)[-1].split("/", 1)[0].split("@", 1)[0]  # as group_report parses it
-    listing = sorted(mod_id for mod_id, ids in (group_members or {}).items()
-                     if isinstance(ids, dict) and any(content_id in (ids.get(kind) or []) for kind in _CONTENT_KINDS))
-    if listing:
-        return listing[0] if len(listing) == 1 else None
-    owners = [mod_id for mod_id, lines in member_failures.items() if any(line.startswith(key + "|") for line in lines)]
-    return owners[0] if len(owners) == 1 else None
+    if (check, subject) in SUMMARY_LINES:
+        return owners.summary_owner(check, subject, keys)
+    if owners.shared(check, subject):
+        return None
+    mod_id = owners.owner(check, subject, first_listed=False)
+    if mod_id is not None:
+        return mod_id
+    found = [mod_id for mod_id, lines in member_failures.items() if any(line.startswith(key + "|") for line in lines)]
+    return found[0] if len(found) == 1 else None
 
 
 def _caught_owner(group: dict, tested: dict[str, Path]) -> str | None:
@@ -183,7 +195,7 @@ def _caught_owner(group: dict, tested: dict[str, Path]) -> str | None:
 
 
 def _uncover_left_out_cover(carry: dict, left: dict, leave, member_failures: dict[str, list[str]], tested: dict[str, Path],
-                            group_members: dict | None) -> list[str]:
+                            owners: LineOwners) -> list[str]:
     """A key the group counted as covered is covered for the recorded members only by a recorded member's own acceptance, never
     by a left-out member's. Repeat until stable (leaving one member out can uncover another's key): a key no recorded acceptance
     covers leaves out its one owner, as an uncovered key does; a key with no single owner is returned, and stops the group."""
@@ -197,7 +209,7 @@ def _uncover_left_out_cover(carry: dict, left: dict, leave, member_failures: dic
         if not loose:
             return unattributed
         for key in loose:
-            owner = _key_owner(key, member_failures, group_members)
+            owner = _key_owner(key, member_failures, owners, carry["keys"])
             if owner in tested:
                 leave(owner)["uncovered_probe_fail"].append(key)
             else:
@@ -205,7 +217,7 @@ def _uncover_left_out_cover(carry: dict, left: dict, leave, member_failures: dic
 
 
 def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: dict[str, Path], context: dict | None = None,
-                    group_members: dict | None = None) -> dict:
+                    group_members: dict | None = None, config: dict | None = None, accepted: dict[str, list[dict]] | None = None) -> dict:
     """ROADMAP-3 98.23 (m): split what `assess_group` found uncovered between the members it belongs to, so the covered members
     can still be recorded.
 
@@ -214,6 +226,8 @@ def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: 
     its own than its own earlier acceptances of the same version cover. Every caught exception of a left-out member, whatever
     left it out, is taken from the rest; what remains must be covered by a recorded member's own acceptance, never a left-out
     member's. What cannot be given to one member stays the group's (`unattributed_*`), and then nothing is recorded, as before.
+    `config` (the group's probe config) and `accepted` (accepted_probe_findings) give `_key_owner` group_report's attribution
+    (100.21); without `config`, `group_members` alone is used.
     Returns {"left_out": {mod id: {"uncovered_probe_fail", "uncovered_caught_exceptions"}}, "unattributed_keys",
     "unattributed_caught", "others_keys" (the left-out members' keys, which no recorded member accepts), "kept_caught" (the
     distinct caught exceptions left to the recorded members), "reason" (their carried reason)}."""
@@ -222,8 +236,9 @@ def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: 
 
     left: dict[str, dict] = {}
     unattributed: list[str] = []
+    owners = _owners(config, group_members, accepted)
     for key in carry["uncovered_keys"]:
-        owner = _key_owner(key, member_failures, group_members)
+        owner = _key_owner(key, member_failures, owners, carry["keys"])
         if owner in tested:
             leave(owner)["uncovered_probe_fail"].append(key)
         else:
@@ -237,7 +252,7 @@ def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: 
     for mod_id, own in sorted(by_mod.items()):
         if len(own) > max((entry["caught"] for entry in _earlier_entries(tested[mod_id], context)), default=0):
             leave(mod_id)
-    unattributed += _uncover_left_out_cover(carry, left, leave, member_failures, tested, group_members)
+    unattributed += _uncover_left_out_cover(carry, left, leave, member_failures, tested, owners)
     for mod_id in left:
         left[mod_id]["uncovered_caught_exceptions"] = [f"{g.get('exception')} at {g.get('first_frame') or '?'}" for g in by_mod.get(mod_id, [])]
     kept_caught = int(carry["caught"]) - sum(len(by_mod.get(mod_id, [])) for mod_id in left)

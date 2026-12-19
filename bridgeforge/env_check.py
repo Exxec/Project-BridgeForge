@@ -215,7 +215,7 @@ def verify_rig_launchers(rig: Path, bats: list[str] | None = None) -> list[dict]
         for token in launch["tokens"]:
             if token.startswith("@") and len(token) > 1:
                 problems.append({"bat": name, "id": "argfile-missing", "message": f"argument file {token[1:]} does not exist"})
-        prep_expected = name.endswith("-prep.bat") or "prepatcher" in name
+        prep_expected = name.endswith(("-prep.bat", "-frpp.bat")) or "prepatcher" in name  # -frpp: Fast Rendering + Prepatcher (93.42)
         if prep_expected and not result["prepatcher_last"]:
             problems.append({"bat": name, "id": "prep-launcher-without-agent", "message": "a -prep launcher must carry the Prepatcher agent, last"})
         if not prep_expected and result["prepatcher_present"] and "miko" not in name:

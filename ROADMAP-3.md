@@ -4752,7 +4752,27 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   **Owner 2026-11-27: "Move 93.3 to standard rather than park it."** Queued again. A second rig was built by hand that day,
   White_Legion's `_rig-0985a`: libraries hash-checked against Test1's, the JDK copied with a manifest, the launchers copied,
   Mikohime set up by `setup_j28_miko.py`, and rig-doctor's baselines written. That is the command's specification.
-  Status: OPEN
+  **Built 2026-12-19** as `rig-create-test` (`bridgeforge/rig/rig_create.py`). It is a new command, not an extension of
+  `rig-create`, which registers a P10 historical reference rig and builds nothing. It refuses before making anything when the
+  folder exists (an empty one or a dangling junction too), when the rig would sit inside the game install, or when the core
+  reports no build. It then makes the four folders, the junction and an empty `enabled_mods.json`, and copies hash-checked
+  libraries (93.5). `--copy-jdk` copies the JDK into `<rig>/jdk/` with a SHA-256 manifest. It writes `run-j<major>-direct.bat`
+  through `java_matrix`. `--fast-rendering` writes `fr.rig.vmparams` and `run-j<major>-frpp.bat` the way `setup_frpp.py` did
+  (93.42), and the launcher self-test now treats `-frpp.bat` as a Prepatcher launcher. It records `core_build` and a `created`
+  block in `rig_up_state.json`; `rig-up` keeps both. It runs rig-doctor, which writes its shared baselines only with
+  `--write-baselines`. A failure part way removes only the new folder, the junction as a link. Still by hand: Mikohime
+  (`setup_j28_miko.py`), the licence key (the owner, in the launcher), the probe (`rig-up --probe-config`).
+  Version text from a mod or a download is made plain before it reaches a launcher, so it cannot run a command there or add a
+  JVM option. A link inside a library, the JDK or the Fast Rendering folder is refused rather than followed. A JDK or rig path
+  that is non-ASCII or holds a character cmd.exe acts on (`"`, `%`, `!`) is refused (93.47's rule).
+  Real runs on White_Legion against RC10's core, into a scratch folder:
+  - the libraries and Prepatcher matched `_rig-0985a`'s byte for byte;
+  - without `--copy-jdk`, `run-j25-direct.bat` was byte-identical to the hand-built one;
+  - `fr.rig.vmparams` differs only in its header line and in quotes around the Prepatcher agent path;
+  - `--copy-jdk` produced a copy that matched its source;
+  - after each scratch rig was removed, the core's 5598 files were unchanged.
+  Tests: `tests/test_rig_create.py` (22 mutants, all caught once the hash-check test was added).
+  Status: PR #314
 - 93.4 **Every rig states its build and refuses the wrong one.** Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and
   `C:\Games\Starsector-0.98.5a-RC3` turned out to be RC3 (92.40). `rig-doctor`, `probe-group install|smoke|live` print the build
   the rig's core reports and refuse when it is not the target build (override with a flag and a reason).
@@ -4761,7 +4781,12 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   mod_info. `probe-group install` resolves each declared (and 93.1-detected undeclared) dependency by id from a libraries folder,
   copies it, picks one version when several exist (MagicLib 1.5.6 and 1.6.1 side by side), and flags a library whose own
   `gameVersion` predates the target.
-  Status: OPEN (Particle Engine found missing by hand again, 100.8)
+  **Built so far 2026-12-19 (93.3's `rig-create-test`):** `--lib ID` and `--deps-of MOD` resolve ids from `--libs-from`. The
+  resolver follows dependencies of dependencies, takes the highest version when one id has several folders (and refuses a tie),
+  and notes a `gameVersion` that predates the core's build or has another major (`rig_create.resolve_libraries`,
+  `tests/test_rig_create.py`). Not yet: `probe-group install` and `rig-up` resolving from a libraries folder, and 93.1's
+  undeclared dependencies.
+  Status: OPEN (resolver built in `rig-create-test`, PR #314; `probe-group install` still to do; Particle Engine found missing by hand again, 100.8)
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
