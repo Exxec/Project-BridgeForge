@@ -201,11 +201,12 @@ class StepTests(FixtureMixin, unittest.TestCase):
     def test_a_member_the_queue_lacks_is_restored_first_and_one_it_holds_is_not(self) -> None:
         with resolved_temp_dir() as root:
             done, queue, impact = self.corpus(root)
-            _write(queue / "Delta" / "working" / "mod_info.json", "{}")
+            _write(queue / "Delta" / "working" / "mod_info.json", '{"id": "delta", "version": "1.0"}')
             plan = plan_revalidation(impact, done, queue)
         steps = {p["workspace"]: p["steps"] for g in plan["groups"] for p in g["prerequisites"]}
         self.assertEqual(len(steps["Delta"]), 1)
-        self.assertTrue(steps["Delta"][0].startswith(f"the queue already holds {queue / 'Delta'}"))  # tested as it is: said so
+        # Held at the archive's version with no done-audit to compare the files: a check, never a guess (owner 2026-12-19).
+        self.assertTrue(steps["Delta"][0].startswith(f"check: whether {queue / 'Delta'} differs"))
         self.assertEqual(steps["Gamma"], [f'{RESTORE} "{done / "Gamma"}" --queue "{queue}" --for-retarget'])
         # Beta's report step restored it into the other machine's queue: replaced by this queue's, not added twice.
         self.assertEqual([step for step in steps["Beta"] if RESTORE in step],
