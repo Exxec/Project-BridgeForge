@@ -83,7 +83,8 @@ def discover_with_skips(roots: list[Path]) -> tuple[list[tuple[str, Path]], list
         if not root.is_dir():
             raise TargetImpactError(f"{root} is not a directory.")
         if _mod_info(root) is not None:
-            found.append((root.name, root))
+            # A workspace's working/ is labelled by its workspace, so several in one run stay apart (revalidate-plan's retarget).
+            found.append((f"{root.parent.name}/{root.name}" if root.name == "working" else root.name, root))
             continue
         for child in sorted(p for p in root.iterdir() if p.is_dir()):
             label = f"{root.name}/{child.name}"

@@ -103,8 +103,9 @@ def _rewrite_class(data: bytes, relinks: list[tuple[str, str, str, str]], core: 
 def relink_jar_classes(workspace: Path, jar_rel: str, problems: dict[str, list[dict]], vanilla_core: Path, *, apply: bool,
                        providers: list[Path] | None = None) -> dict:
     """The bytecode route for one jar: `problems` is {class entry: its unresolved references}. One row, as the source
-    route's: state WOULD_RELINK, RELINKED, PARTIAL (some classes refused) or NOT_PATCHED (none could be)."""
-    from bridgeforge.bytecode.bytecode import BytecodeUnavailable
+    route's: state WOULD_RELINK, RELINKED, PARTIAL (some classes refused) or NOT_PATCHED (none could be). A helper that
+    cannot build or run raises BytecodeUnavailable, which revive reports as a fixer that could not run (104.6), never as a
+    class with nothing to do."""
     from bridgeforge.bytecode.jar_patch import install_jar_classes
     from bridgeforge.linkage import unresolved_references
 
@@ -122,7 +123,7 @@ def relink_jar_classes(workspace: Path, jar_rel: str, problems: dict[str, list[d
                 work.mkdir()
                 try:
                     data, why = _rewrite_class(read_limited(archive, archive.getinfo(entry), MAX_CLASS_BYTES), relinks, core, work)
-                except (BytecodeUnavailable, KeyError, ValueError) as exc:  # never "nothing to do": the helper failed
+                except (KeyError, ValueError) as exc:  # the helper refused this class's shape
                     why = f"bytecode helper: {exc}"
             if data is None:
                 row["refused"].append({"class": entry, "why": why})

@@ -242,14 +242,19 @@ def _run_archive(args: argparse.Namespace) -> int:
 
 
 def _run_relink(args: argparse.Namespace) -> int:
+    from bridgeforge.bytecode.bytecode import BytecodeUnavailable
     from bridgeforge.bytecode.jar_batch import relink_queue, relink_workspace
     path = args.path.expanduser().resolve()
-    if (path / "working" / "mod_info.json").is_file():
-        result = relink_workspace(path, args.vanilla_core, apply=args.apply)
-        rows = [result]
-    else:
-        result = relink_queue(path, args.vanilla_core, apply=args.apply, quiet=args.quiet, restart=args.restart)
-        rows = result["workspaces"]
+    try:
+        if (path / "working" / "mod_info.json").is_file():
+            result = relink_workspace(path, args.vanilla_core, apply=args.apply)
+            rows = [result]
+        else:
+            result = relink_queue(path, args.vanilla_core, apply=args.apply, quiet=args.quiet, restart=args.restart)
+            rows = result["workspaces"]
+    except BytecodeUnavailable as exc:  # the bytecode route's helper could not build or run (104.6)
+        print(f"bridgeforge: relink could not run its bytecode helper: {exc}", file=sys.stderr)
+        return 1
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0

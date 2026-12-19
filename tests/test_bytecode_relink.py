@@ -136,6 +136,20 @@ class BytecodeRelinkTests(unittest.TestCase):
         self.assertEqual(done["state"], "RELINKED")
         self.assertEqual(run.stdout.strip(), "3", run.stderr)
 
+    def test_a_helper_that_cannot_run_fails_loudly(self) -> None:
+        """104.6: a helper that cannot build or run is never a class with nothing to do."""
+        from bridgeforge.bytecode.bytecode import BytecodeUnavailable
+        from bridgeforge.bytecode.jar_batch import relink_workspace
+
+        with resolved_temp_dir() as root, mock.patch.dict(os.environ, {"BF_DECOMPILER": ""}):
+            ws, core, _api = self._build(root)
+            jar = ws / "working" / "jars" / "m.jar"
+            before = jar.read_bytes()
+            with mock.patch("bridgeforge.bytecode.bytecode._rewrite_helper", side_effect=BytecodeUnavailable("access denied")), \
+                    self.assertRaises(BytecodeUnavailable):
+                relink_workspace(ws, core, apply=True)
+            self.assertEqual(jar.read_bytes(), before)
+
     def test_a_method_handle_to_the_old_method_refuses_the_class(self) -> None:
         from bridgeforge.bytecode.jar_batch import relink_workspace
 
