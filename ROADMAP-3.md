@@ -2626,14 +2626,14 @@ unproven).
   - **Shape:** the plan is a `probe-group` plan (`groups[].group`, and members' `workspace`, `mod_id`, `dependencies`),
     so `install` and `live-queue` take it as it is. Records are matched by label (`Done/<name>`), not by path.
   - **Skipped by rule and named:** `_` folders, closed archives and flat folders. A flat folder is listed with its verdict.
-  - Tests: `tests/test_revalidate_plan.py`, 21 tests, one of which feeds the plan through `live_queue` with stand-ins. 22
+  - Tests: `tests/test_revalidate_plan.py`, 22 tests, one of which feeds the plan through `live_queue` with stand-ins. 24
     mutants, all caught (`scripts/mutate_batch.py`).
   - **Real RC9 -> RC10 plan, 2026-12-19:** the 2026-12-17 report was stale for three archives refreshed since (Station
     Augments bf.4, Wide Horizons and WH Content 1.5.1e). A fresh `target-impact` over Done/ read 349 of 368 and found
     BREAKS 2, both in flat folders (CTB Stellar Convenience Store, Wide Horizons 1.5.1b), and the rest CLEAN.
   - **The plan from that report:** 65 groups over 161 archives, all smoke only, 0 live, 4 with no recorded run, 6
     restores. Coverage: read 161 of 368. Not read: 5 folders with no mod_info.json. Skipped by rule: 188 flat, 13 `_`,
-    and 1 closed (Nightcross). Six groups are blocked on a provider the rig `_rig-0985a` lacks: armaa (2 members), and
+    and 1 closed (Nightcross). Six smoke-only groups are blocked (shown as such) on a provider the rig `_rig-0985a` lacks: armaa (2 members), and
     Terraforming, yunruindustries, IndEvo, US, ORA, cmutils, roider, SCY, swp and secretsofthefrontier (1 each).
   Status: PR #316
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):

@@ -313,6 +313,21 @@ class CliTests(FixtureMixin, unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("bridgeforge:", err)
 
+    def test_a_smoke_only_group_missing_a_dependency_is_shown_blocked(self) -> None:
+        with resolved_temp_dir() as root:
+            done, queue, impact = self.corpus(root)
+            _archive(done, "Theta", "theta", runs=("G7-0985a-20261127",), dependencies=("nowhere",))
+            impact["records"].append(_record("Theta", "theta"))
+            (root / "rig" / "mods").mkdir(parents=True)
+            plan = plan_revalidation(impact, done, queue, rig=root / "rig")
+            text = render(plan)
+        group = _group_of(plan, "Theta")
+        self.assertFalse(group["live"])
+        self.assertTrue(group["blocked"])
+        self.assertIn(f"### Group {group['group']}: smoke only (blocked)", text)
+        self.assertEqual(plan["summary"]["smoke_only_blocked"], 1)  # Theta's; the other smoke-only groups lack nothing
+        self.assertIn("1 of them blocked (a dependency the rig lacks)", text)
+
     def test_a_markdown_write_target_is_refused(self) -> None:
         with resolved_temp_dir() as root:
             done, queue, impact = self.corpus(root)

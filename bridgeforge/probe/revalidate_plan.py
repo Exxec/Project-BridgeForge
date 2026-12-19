@@ -234,6 +234,7 @@ def plan_revalidation(impact: dict, done: Path, queue: Path, *, plan_path: Path 
         "groups": [{"group": g["group"], **{k: v for k, v in g.items() if k != "group"}} for g in groups],
         "summary": {"groups": len(groups), "archives": len(archives), "smoke_only": sum(not g["live"] for g in groups),
                     "live": sum(g["live"] for g in groups), "live_blocked": sum(g["live"] and g["blocked"] for g in groups),
+                    "smoke_only_blocked": sum(not g["live"] and g["blocked"] for g in groups),
                     "no_recorded_run": sum(g["validated_by"] is None for g in groups)},
         "live_queue": (f'bridgeforge probe-group live-queue --plan "{shown_plan}" --queue "{queue}"{rig_arg} '
                        + " ".join(f"--group {n}" for n in ready)) if ready else None,
@@ -249,13 +250,14 @@ def render(plan: dict) -> str:
     lines = [f"# Re-validation plan: {s['groups']} groups, {s['archives']} archives", "",
              f"Old core: `{plan['impact']['old_core']}`", f"New core: `{plan['impact']['new_core']}`", "",
              f"Smoke every group. Full live: {s['live']} group(s), {s['live_blocked']} of them blocked until their prerequisites "
-             f"are done; smoke only: {s['smoke_only']}; groups with no recorded live run: {s['no_recorded_run']}.", "",
+             f"are done; smoke only: {s['smoke_only']}, {s['smoke_only_blocked']} of them blocked (a dependency the rig lacks); groups with "
+             f"no recorded live run: {s['no_recorded_run']}.", "",
              cov.line(plan["coverage"]), "", plan["note"], ""]
     if plan.get("live_queue"):
         lines += ["Live runs ready now (after each group's restore step):", "", f"    {plan['live_queue']}", ""]
     lines += ["## Groups", ""]
     for g in plan["groups"]:
-        kind = "full live" + (" (blocked)" if g["blocked"] else "") if g["live"] else "smoke only"
+        kind = ("full live" if g["live"] else "smoke only") + (" (blocked)" if g["blocked"] else "")
         lines.append(f"### Group {g['group']}: {kind}; validated by {g['validated_by'] or 'no recorded live run'}")
         lines.append("Members: " + ", ".join(f"{m['workspace']} ({m['verdict']})" for m in g["members"]))
         for p in g["prerequisites"]:
