@@ -12,6 +12,7 @@ import re
 import sys
 from pathlib import Path
 
+from .roadmap_status import DEFAULT_STATUS_BASELINE, done_archive, lint as status_lint, load_status_baseline, read_raw
 from .safeio import atomic_write_json
 
 HEADER = re.compile(r"^(?P<indent>\s*)(?:- )?(?P<id>\d+[a-z]?(?:\.\d+)?)\. \*\*")
@@ -50,6 +51,9 @@ def roadmap_text(first: Path) -> str:
         if i:
             part = CONTINUED_HEADING.sub("", part)
         parts.append(part.strip("\n"))
+    for page in roadmap_pages(first):  # finished items moved out by `roadmap-archive-done` keep their evidence checks (item 101)
+        if (done := done_archive(page)).is_file():
+            parts.append(done.read_text(encoding="utf-8").replace("\r\n", "\n").strip("\n"))
     return "\n\n".join(parts) + "\n"
 
 
@@ -90,19 +94,32 @@ def add_parser(subcommands) -> None:
     lint.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
     lint.add_argument("--all", action="store_true", help="also list the tolerated ones")
     lint.add_argument("--json", action="store_true")
+    lint.add_argument("--status-baseline", type=Path, default=DEFAULT_STATUS_BASELINE, help="ids of the active page allowed to lack a Status: line (item 101; may only shrink)")
 
 
 def run_cli(args: argparse.Namespace) -> int:
     found = violations(roadmap_text(Path(args.roadmap)))
     tolerated = load_baseline(args.baseline)
     new = [v for v in found if v["key"] not in tolerated]
+    active = roadmap_pages(Path(args.roadmap))[-1]  # Status lines live on the active (last) page only (item 101)
+    status = status_lint(read_raw(active), load_status_baseline(args.status_baseline)) if active.is_file() else \
+        {"errors": [], "new": [], "stale": [], "statused": [], "tolerated": 0}
     if args.json:
-        print(json.dumps({"new": new, "tolerated": [v for v in found if v["key"] in tolerated]}, indent=2))
+        print(json.dumps({"new": new, "tolerated": [v for v in found if v["key"] in tolerated], "status": status}, indent=2))
     else:
         print(f"{len(new)} new and {len(found) - len(new)} tolerated Done item(s) without evidence")
         for v in (found if args.all else new):
             print(f"  line {v['line']} item {v['key']}: {v['title']}")
-    return 1 if new else 0
+        print(f"{active.name}: {len(status['errors'])} Status line error(s), {len(status['new'])} new item(s) without a Status "
+              f"line, {status['tolerated']} tolerated, {len(status['stale'])} baseline id(s) to prune")
+        for error in status["errors"]:
+            print(f"  line {error['line']}: {error['error']}")
+        for item_id in status["new"]:
+            print(f"  {item_id}: no Status line (add `  Status: OPEN` or another state as the item's last line)")
+        if status["stale"]:
+            print("  baseline ids no longer without a Status line; run `bridgeforge roadmap-status prune-baseline`: "
+                  + ", ".join(status["stale"]))
+    return 1 if new or status["errors"] or status["new"] or status["statused"] else 0
 
 
 if __name__ == "__main__":
