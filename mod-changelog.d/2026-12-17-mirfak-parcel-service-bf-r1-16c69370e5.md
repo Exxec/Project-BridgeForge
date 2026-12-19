@@ -1,0 +1,1 @@
+- **  [Mirfak Parcel Service] [BF r1]** 0.7.2+bf.2: Retargeted to Starsector 0.98.5a-RC10 (gameVersion 0.98 -> 0.98.5a-RC10): `target-impact` found no API, linkage or data change affecting this mod (no archive with a mod folder to compare it with). Not yet live-tested on 0.98.5a-RC10.
