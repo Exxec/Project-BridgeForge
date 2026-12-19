@@ -12,7 +12,7 @@ The recursive Python inventory contains **334 files**: 186 at package root and 1
 | `bridgeforge/atlas/` | 18 | Atlas database, extraction, census, matching and reports. |
 | `bridgeforge/corpus/` | 7 | Corpus indexing, release inventory and corpus command handlers. |
 | `bridgeforge/escalation/` | 8 | Packets, agents, sheets, rules and escalation decisions. |
-| `bridgeforge/probe/` | 9 | Probe build/configuration, group planning, installation and reporting (`probe_record`: report, record, smoke). |
+| `bridgeforge/probe/` | 9 | Probe build/configuration, group planning, installation and reporting (`probe_record`: report, record, smoke); `revalidate_plan`: which archived groups a new build smokes or plays live (95.11). |
 | `bridgeforge/rig/` | 6 | Rig setup, preferences, diagnosis, reset and rig command handlers. |
 | `bridgeforge/live/` | 6 | Live-run orchestration, log/result handling and the live ledger. |
 | `bridgeforge/bytecode/` | 11 | Java/bytecode/JAR analysis, toolchain and helper compilation. |
@@ -61,6 +61,7 @@ The parser exposes **185 top-level names** and **267 command paths including sub
 | `bridgeforge/save/cmd_save.py` | `compat-set`, `save-compat`, `save-removal-plan`, `save-doctor`, `save-fingerprint`, `save-format-survey`, `save-content`, `save-diff`, `save-growth`, `save-inspect`, `save-provenance`, `save-removal`, `save-scripts`, `save-summary`, `save-snapshot`, `scenario` | 16 |
 | `bridgeforge/rig/cmd_rig.py` | `accept`, `soak-report`, `log-triage`, `prepare-test`, `env-check`, `java-matrix`, `boot-test`, `dossier`, `build-probe-mod`, `probe-config`, `bootstrap`, `rig-create`, `rig-doctor`, `who-locks`, `test-plan`, `perf-gate` | 16 |
 | `bridgeforge/probe/cmd_probe_group.py` | `probe-group` | 1 |
+| `bridgeforge/probe/revalidate_plan.py` | `revalidate-plan` | 1 |
 | `bridgeforge/cmd_behavior.py` | `lookup`, `novelty`, `behavior-decide`, `archaeology`, `behavior-diff`, `behavior-map`, `coverage`, `expect`, `hypotheses`, `probe-baseline`, `release-behavior-evaluate`, `risk-register`, `save-baseline` | 13 |
 | `bridgeforge/corpus/cmd_corpus.py` | `dependency-substitutes`, `provider-index`, `supersession`, `finding-stats`, `dependency-graph`, `corpus-recheck`, `sibling-assets`, `vendor-copy`, `revival-report-draft`, `diff-data`, `rebuild-from-reference`, `corpus-index`, `content-diff`, `verify-shadow`, `vendor-plan` | 15 |
 | `bridgeforge/corpus/corpus_releases.py` | `corpus` | 1 |
