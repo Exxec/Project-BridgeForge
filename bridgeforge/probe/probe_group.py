@@ -192,7 +192,8 @@ def provider_index(queue: Path, extra_sources: list[Path] | tuple = ()) -> tuple
 
 
 def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | tuple = (),
-                   index: tuple[dict[str, list[Path]], list[dict[str, list[Path]]]] | None = None) -> tuple[list[dict], list[str]]:
+                   index: tuple[dict[str, list[Path]], list[dict[str, list[Path]]]] | None = None,
+                   archives: dict[str, list[Path]] | None = None) -> tuple[list[dict], list[str]]:
     """Ready workspaces in the queue that provide each missing dependency id (ROADMAP 36.1, 2026-10-04: SCY Nation
     Utility, Yunru's Glinthawk/Old School and MUDA waited on SCY, YunruCore and ORA). A provider must declare the id
     in working/mod_info.json and its latest revive must be UNATTENDED_DONE; none or two is a problem, never a guess.
@@ -211,6 +212,16 @@ def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | 
         seen.add(mod_id)
         candidates = by_id.get(mod_id, [])
         ready = [w for w in candidates if _latest_revive_status(w) in PROVIDER_READY]
+        if not ready and (held := (archives or {}).get(mod_id)):
+            # revalidate-plan: Done/'s live-validated archives, after the queue and before the outside sources (owner 2026-12-19).
+            if len(held) > 1:
+                problems.append(f"{mod_id}: two or more live-validated archives in Done/ ({', '.join(h.parent.name for h in held)})")
+                continue
+            info = _mod_info(held[0])
+            found.append({"mod_id": mod_id, "workspace": held[0].name, "version": str(info.get("version") or ""), "source": str(held[0]),
+                          "origin": str(held[0].parent), "provided_by": "Done"})
+            pending += [d["id"] for d in info.get("dependencies") or [] if isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"] not in seen]
+            continue
         if not ready and not candidates:
             # Every source holding exactly one copy offers it; the newest version wins (Roider Union: 2.3.1 installed,
             # 2.6 in the archive, and Roider Armatura needs 2.6's items, 2026-10-04).

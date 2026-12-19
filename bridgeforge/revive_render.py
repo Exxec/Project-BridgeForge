@@ -36,7 +36,8 @@ def render(result: dict) -> str:
     not_run = result.get("fixers_not_run") or []
     if not_run:  # 104.6: a fixer whose tool could not build or run is not "nothing to do"
         lines += ["", f"## Fixers that could not run ({len(not_run)})", ""]
-        lines += [f"- `{item['finding']}`: {item['reason']}" for item in not_run] + [""]
+        lines += [f"- `{item['finding']}`: {item['reason']}" + ("" if item.get("fails_run", True) else " (not applied in this run: a dry "
+                  "run or an unapproved fixer)") for item in not_run] + [""]
     stamp = result.get("build_stamp")
     if stamp and stamp["state"] != "APPLIED":  # 100.11: a mod revived for the target says so, or the report says why not
         lines.append(f"- gameVersion `{stamp['from']}` -> `{stamp['to']}` not written ({stamp['state']}"

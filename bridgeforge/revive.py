@@ -253,7 +253,8 @@ def _try_fixers(working: Path, findings: list[dict], *, target: str, vanilla_cor
             try:
                 plan = compute_fix(working, finding_id, options)
             except (FixerError, BytecodeUnavailable) as exc:  # no JDK or helper build: refused, not a crashed run (96.11), and said (104.6)
-                pending.append(refusal(finding_id, str(exc), unavailable=isinstance(exc, BytecodeUnavailable), classifications=classifications))
+                pending.append(refusal(finding_id, str(exc), unavailable=isinstance(exc, BytecodeUnavailable), fails_run=permitted and apply,
+                                       classifications=classifications))
                 continue
             for reason in options.get("partial_refusals") or []:
                 pending.append({"finding": finding_id, "state": "FIXER_REFUSED", "reason": reason, "classifications": classifications})
