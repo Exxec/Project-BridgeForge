@@ -23,7 +23,9 @@ from pathlib import Path
 
 RESTORE = "bridgeforge restore-from-done"
 CHECK = "check:"
-_RETARGETED = re.compile(r"^Retargeted to Starsector (\S+) \(gameVersion [^\n]*\n\nVersion (\S+) -> (\S+)\.$", re.M)
+# A version may hold spaces ("0.4.5 Alpha"); the last " -> " on the line splits old from new (bump_version's own line).
+_RETARGETED = re.compile(r"^Retargeted to Starsector (\S+) \(gameVersion [^\n]*\n\nVersion ([^\n]+) -> ([^\n]+?)\.$", re.M)
+AUDIT_TIME = "file_mtime"  # set by the caller from the DONE_AUDIT.json it read: what the audit saw is no newer than this
 _RIG_BUILD = re.compile(r"(?:^|,\s*)(\S+) rig$")
 
 
@@ -41,10 +43,25 @@ def _audit_matches(audit: dict | None, done: Path, queue: Path) -> bool:
 
 
 def audit_by_archive(audit: dict | None, done: Path, queue: Path) -> dict[str, dict] | None:
-    """done-audit's records by archive name, or None when the audit is of another Done/ or queue (or none was given)."""
+    """done-audit's records by archive name, each with the audit file's time, or None when the audit is of another Done/ or
+    queue (or none was given)."""
     if not _audit_matches(audit, done, queue):
         return None
-    return {r["mod"]: r for r in audit.get("mods") or [] if isinstance(r, dict) and isinstance(r.get("mod"), str)}
+    when = audit.get(AUDIT_TIME)
+    return {r["mod"]: {**r, AUDIT_TIME: when} for r in audit.get("mods") or [] if isinstance(r, dict) and isinstance(r.get("mod"), str)}
+
+
+def _changed_since(working: Path, when: object) -> bool | None:
+    """Whether a shipped file of the copy is newer than the audit (None when that cannot be read): a copy edited after a
+    done-audit that found it equal is no longer known to be equal (review 2026-12-19)."""
+    from bridgeforge.live.live_trust import shipped_files
+
+    if not isinstance(when, (int, float)):
+        return None
+    try:
+        return any(path.stat().st_mtime > when for path in shipped_files(working).values())
+    except OSError:
+        return None
 
 
 def _retargeted_from(working: Path, archive_version: str, copy_version: str, game_version: object) -> str | None:
@@ -83,7 +100,11 @@ def queue_copy(archive: dict, queue: Path, audit: dict[str, dict] | None) -> dic
     if stale is True:
         return {"state": "differs", "evidence": "done-audit: STALE (shipped files differ from the archive)"}
     if stale is False:
-        return {"state": "same", "evidence": "done-audit: the shipped files equal the archive's"}
+        changed = _changed_since(working, record.get(AUDIT_TIME))
+        if changed is False:
+            return {"state": "same", "evidence": "done-audit: the shipped files equal the archive's"}
+        return {"state": "check", "evidence": f"same version {version}; done-audit found it equal, but " + (
+            "a shipped file changed after that audit" if changed else "the audit's time is not known")}
     why = "no done-audit of this Done/ and queue" if audit is None else (
         "done-audit has no record of it" if record is None else f"done-audit could not compare it ({record.get('status')})")
     return {"state": "check", "evidence": f"same version {version}; {why}"}
@@ -130,8 +151,11 @@ class ProviderResolver:
             found, problems = _providers_for(self.queue, missing, self.sources, index=self._index)
             # Each entry as the resolver gives it: `stage_providers` checks the staged copy's version against it as written.
             member["stage_providers"] = [p for p in found if p["mod_id"] not in self.installed]
+            # The resolver reports a provider's own dependency it cannot find, even one the rig or the group already has
+            # (review 2026-12-19): only a dependency neither covers blocks. Each problem starts "<mod id>: ".
+            uncovered = [p for p in problems if p.split(":", 1)[0] not in self.installed and p.split(":", 1)[0] not in in_group]
             member["steps"] += [f"dependency {problem}: neither the rig ({self.rig}) nor a provider source has it; install it there first"
-                                for problem in problems]
+                                for problem in uncovered]
 
 
 def retarget_commands(members: list[dict], impact: dict, queue: Path, out_dir: str) -> list[str]:

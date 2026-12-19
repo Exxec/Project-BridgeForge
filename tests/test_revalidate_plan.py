@@ -207,6 +207,7 @@ class StepTests(FixtureMixin, unittest.TestCase):
         self.assertEqual(len(steps["Delta"]), 1)
         # Held at the archive's version with no done-audit to compare the files: a check, never a guess (owner 2026-12-19).
         self.assertTrue(steps["Delta"][0].startswith(f"check: whether {queue / 'Delta'} differs"))
+        self.assertFalse(_group_of(plan, "Delta")["blocked"])  # a check is setup, not a blocker
         self.assertEqual(steps["Gamma"], [f'{RESTORE} "{done / "Gamma"}" --queue "{queue}" --for-retarget'])
         # Beta's report step restored it into the other machine's queue: replaced by this queue's, not added twice.
         self.assertEqual([step for step in steps["Beta"] if RESTORE in step],

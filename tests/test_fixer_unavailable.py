@@ -79,6 +79,29 @@ class LockedHelperTests(unittest.TestCase):
         self.assertIn("helper folder", err)
 
 
+class ApprovedRebuildTests(unittest.TestCase):
+    def test_an_approved_rebuild_whose_tool_cannot_run_is_refused_with_its_cause(self) -> None:
+        # src-to-jar caught only SrcToJarError and OSError, relink and port-interfaces nothing: a crashed revive.
+        from bridgeforge.bytecode.bytecode import BytecodeUnavailable
+        from bridgeforge.revive_jars import TOOL_UNAVAILABLE, approved_rebuilds
+
+        findings = [{"id": f} for f in ("jar-source-not-rebuilt", "jar-linkage-unresolved", "jar-interface-method-missing")]
+        down = BytecodeUnavailable("helper locked")
+        with resolved_temp_dir() as root:
+            (root / "working" / "jars").mkdir(parents=True)
+            (root / "working" / "jars" / "m.jar").write_bytes(b"PK")
+            (root / "working" / "mod_info.json").write_text('{"id": "m", "jars": ["jars/m.jar"]}', encoding="utf-8")
+            with mock.patch("bridgeforge.bytecode.src_to_jar.src_to_jar", side_effect=down), \
+                    mock.patch("bridgeforge.bytecode.jar_batch.relink_workspace", side_effect=down), \
+                    mock.patch("bridgeforge.bytecode.jar_batch.port_interfaces", side_effect=down):
+                steps, after, refused = approved_rebuilds(root, findings, approved={f["id"] for f in findings}, apply=True,
+                                                          vanilla_core=root, reference_core=None, libs=None, rescan=list)
+        self.assertEqual((steps, after), ([], findings))
+        self.assertEqual([(r["finding"], r["cause"]) for r in refused],
+                         [(f["id"], TOOL_UNAVAILABLE) for f in findings])
+        self.assertTrue(all("helper locked" in r["reason"] for r in refused))
+
+
 class HelperMarkerTests(unittest.TestCase):
     def test_a_helper_whose_marker_cannot_be_read_is_unavailable_not_a_permission_error(self) -> None:
         # Python before 3.14 raises PermissionError from is_file() inside an access-denied folder; it must not escape the fixer.

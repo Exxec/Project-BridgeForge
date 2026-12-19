@@ -329,6 +329,8 @@ def _cli_inputs(args: argparse.Namespace, done: Path, impact: dict) -> dict:
     audit_path = args.done_audit or (done / "DONE_AUDIT.json")
     audit = json.loads(audit_path.read_text(encoding="utf-8")) if args.done_audit or audit_path.is_file() else None
     sources = args.provider_source if args.provider_source is not None else [p for p in DEFAULT_PROVIDER_SOURCES if p.is_dir()]
+    if isinstance(audit, dict):
+        audit = {**audit, steps.AUDIT_TIME: audit_path.stat().st_mtime}  # a copy changed after it is a check, not "same"
     return {"target_build": game_version.core_game_version(Path(new_core)) if isinstance(new_core, str) and new_core else None,
             "audit": audit if isinstance(audit, dict) else None, "provider_sources": sources}
 

@@ -12,14 +12,14 @@ def next_action(packet: dict, workspace: Path) -> str:
     """The one command (or decision) that clears a packet (ROADMAP-3 item 92.11)."""
     ws = f'"{workspace}"'
     finding = packet["finding"]
+    if packet.get("could_not_run"):  # 104.6: the fixer's tool could not run; nothing to approve or port
+        return f"the fixer could not run ({packet['could_not_run']}); clear that, then `bridgeforge revive {ws} --apply --approve {finding}`"
     if finding == "description-missing":
         return f"`bridgeforge descriptions draft {ws}`, review the sheet, then `bridgeforge descriptions apply {ws} <sheet>`"
     if finding == "player-text-non-english":
         return f"`bridgeforge translate-batch {ws}/working --in-place`, then review"
     if finding == "jar-source-not-rebuilt":
         return f"`bridgeforge src-to-jar {ws} --jar <jar> --vanilla-core <core>` (or approve `jar-source-not-rebuilt` in revive)"
-    if packet.get("could_not_run"):  # 104.6: the fixer's tool could not run; nothing to approve or port
-        return f"the fixer could not run ({packet['could_not_run']}); clear that, then `bridgeforge revive {ws} --apply --approve {finding}`"
     if packet["kind"] == "agent":
         return f"`bridgeforge escalation run {ws} {packet['id']}` (or `--all`)"
     if packet["tier"] == "auto":

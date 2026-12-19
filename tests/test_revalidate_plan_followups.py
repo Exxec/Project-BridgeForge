@@ -7,12 +7,14 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from bridgeforge.cli import main
 from bridgeforge.probe.revalidate_plan import plan_revalidation, render
+from bridgeforge.probe.revalidate_steps import AUDIT_TIME
 from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
 from tests.test_revalidate_plan import RESTORE, FixtureMixin, _archive, _group_of, _record
@@ -66,23 +68,32 @@ class QueueStateTests(FixtureMixin, unittest.TestCase):
             done, queue, impact = self.corpus(root)
             _held(queue, "Delta", version="1.0+bf.1", game_version=RC10, report=_retarget_record("1.0", "1.0+bf.1", RC10))
             _held(queue, "Gamma", version="1.0+bf.1", game_version=RC10, report=_retarget_record("0.8", "1.0+bf.1", RC10))
+            # A version with a space, as bump_version writes it (review 2026-12-19: "0.4.5 Alpha" read as differing).
+            _archive(done, "Kappa", "kappa", version="0.4.5 Alpha", runs=("G5-0985a-20261127",))
+            impact["records"].append(_record("Kappa", "kappa", version="0.4.5 Alpha"))
+            _held(queue, "Kappa", version="0.4.5 Alpha+bf.1", game_version=RC10,
+                  report=_retarget_record("0.4.5 Alpha", "0.4.5 Alpha+bf.1", RC10))
             plan = plan_revalidation(impact, done, queue)
         self.assertFalse(any(RESTORE in step for step in _steps(plan, "Delta")))  # replanning after retarget restores nothing
         self.assertEqual(_member(plan, "Delta")["queue_copy"]["state"], "retargeted")
         self.assertIn(RC10, _member(plan, "Delta")["queue_copy"]["evidence"])
         # A retarget recorded from another version is not this archive's: the copy differs.
         self.assertTrue(_steps(plan, "Gamma")[0].startswith(RESTORE))
+        self.assertEqual(_member(plan, "Kappa")["queue_copy"]["state"], "retargeted")
 
     def test_a_held_copy_of_the_same_version_follows_done_audit_and_is_a_check_without_it(self) -> None:
         with resolved_temp_dir() as root:
             done, queue, impact = self.corpus(root)
             for name in ("Alpha", "Beta", "Gamma", "Delta"):
                 _held(queue, name)
-            audit = {"mode": "DONE_AUDIT", "done": str(done), "queue": str(queue), "code": {"head": "abc123"},
+            audit = {"mode": "DONE_AUDIT", "done": str(done), "queue": str(queue), "code": {"head": "abc123"}, AUDIT_TIME: time.time() + 3600,
                      "mods": [{"mod": "Delta", "status": "STALE", "stale": True}, {"mod": "Gamma", "status": "CLEAN", "stale": False},
                               {"mod": "Alpha", "status": "ERROR", "stale": None}]}
             plan = plan_revalidation(impact, done, queue, audit=audit)
             other_queue = plan_revalidation(impact, done, queue, audit={**audit, "queue": str(root / "elsewhere")})
+            # Gamma's copy changed after the audit that found it equal, or the audit's time is unknown: no longer evidence.
+            older = plan_revalidation(impact, done, queue, audit={**audit, AUDIT_TIME: 0})
+            untimed = plan_revalidation(impact, done, queue, audit={k: v for k, v in audit.items() if k != AUDIT_TIME})
         self.assertTrue(_steps(plan, "Delta")[0].startswith(RESTORE))
         self.assertIn("done-audit", _member(plan, "Delta")["queue_copy"]["evidence"])
         self.assertEqual(_member(plan, "Gamma")["queue_copy"]["state"], "same")
@@ -91,7 +102,9 @@ class QueueStateTests(FixtureMixin, unittest.TestCase):
             self.assertEqual(_member(plan, name)["queue_copy"]["state"], "check")
             self.assertTrue(any(step.startswith("check:") for step in _steps(plan, name)))
         self.assertEqual(plan["summary"]["checks"], 2)
-        self.assertFalse(_group_of(plan, "Delta")["blocked"])  # a check is setup, not a blocker
+        self.assertFalse(_group_of(plan, "Delta")["blocked"])  # a restore is setup, not a blocker
+        self.assertIn("changed after that audit", _member(older, "Gamma")["queue_copy"]["evidence"])
+        self.assertEqual(_member(untimed, "Gamma")["queue_copy"]["state"], "check")
         self.assertEqual(_member(other_queue, "Delta")["queue_copy"]["state"], "check")  # an audit of another queue is not evidence
 
     def test_done_audit_on_the_current_code_is_the_first_step(self) -> None:
@@ -172,6 +185,22 @@ class ProviderTests(FixtureMixin, unittest.TestCase):
             _write(rig / "mods" / "LazyLib-3.0.0" / "mod_info.json", json.dumps({"id": "lw_lazylib"}))
             plan = plan_revalidation(impact, done, queue, rig=rig, provider_sources=[source])
         self.assertEqual([p["mod_id"] for p in _member(plan, "Theta")["stage_providers"]], ["armaa"])
+        self.assertFalse(_group_of(plan, "Theta")["blocked"])
+
+    def test_a_provider_s_dependency_only_the_rig_holds_does_not_block(self) -> None:
+        # The resolver reports lw_lazylib as having no provider (no source holds it); the rig has it, so nothing is missing.
+        with resolved_temp_dir() as root:
+            done, queue, impact = self.corpus(root)
+            _archive(done, "Theta", "theta", runs=("G7-0985a-20261127",), dependencies=("armaa",))
+            impact["records"].append(_record("Theta", "theta"))
+            source = root / "install" / "mods"
+            _write(source / "Arma" / "mod_info.json", json.dumps({"id": "armaa", "version": "3.3.9", "gameVersion": "0.98a",
+                                                                 "dependencies": [{"id": "lw_lazylib"}]}))
+            rig = self._rig(root)
+            _write(rig / "mods" / "LazyLib-3.0.0" / "mod_info.json", json.dumps({"id": "lw_lazylib"}))
+            plan = plan_revalidation(impact, done, queue, rig=rig, provider_sources=[source])
+        self.assertEqual([p["mod_id"] for p in _member(plan, "Theta")["stage_providers"]], ["armaa"])
+        self.assertEqual(_steps(plan, "Theta"), [f'{RESTORE} "{done / "Theta"}" --queue "{queue}" --for-retarget'])
         self.assertFalse(_group_of(plan, "Theta")["blocked"])
 
     def test_a_dependency_of_a_dependency_is_found_and_one_no_provider_covers_blocks(self) -> None:
