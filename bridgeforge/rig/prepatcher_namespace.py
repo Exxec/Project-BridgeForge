@@ -27,6 +27,9 @@ from bridgeforge.zipsafe import read_class, read_limited
 AGENT_RELATIVE = Path("mods") / "StarsectorPrepatcher" / "agent" / "StarsectorPrepatcherAgent.jar"
 TABLE_PREFIX = "com/starsector/prepatcher/agent/"
 DETECTOR = "com/starsector/prepatcher/namespace/GameNamespaceDetector.class"
+# From 0.23.0 (built for RC10; seen 2026-12-17, ROADMAP-3 100.3) the agent ships no detector and no .tsv: `RoleBindings` and
+# `BindingCache` bind the names from the installed core at start-up (`GameNamespace.forRuntimeInstallation`, javap).
+RUNTIME_BINDER = "com/starsector/prepatcher/agent/RoleBindings.class"
 ENGINE = "com/fs/starfarer/combat/CombatEngine.class"
 CANONICAL_RESULT = "com/fs/starfarer/combat/Object/String"
 CANONICAL_COMBAT_MAP = "com/fs/starfarer/combat/A/B"
@@ -146,7 +149,8 @@ def predicted_table(agent_jar: Path, core: Path) -> dict:
 def check(runtime_dir: Path) -> dict[str, object]:
     """rig-doctor's `prepatcher_namespace` check: PASS when the agent will load a table whose classes all exist in the core (or
     the core is the canonical build), FAIL when the table it will load names classes the core lacks, WARN when its detector
-    throws or matches no table or several (the agent then fails open and the game runs unpatched), SKIPPED without the agent."""
+    throws or matches no table or several (the agent then fails open and the game runs unpatched), SKIPPED without the agent
+    or with one that binds the names itself at start-up (0.23.0 and later)."""
     def result(status: str, detail: str) -> dict[str, object]:
         return {"name": "prepatcher_namespace", "status": status, "detail": detail}
 
@@ -157,6 +161,12 @@ def check(runtime_dir: Path) -> dict[str, object]:
     if not (core / "starfarer_obf.jar").is_file():
         return result("WARN", "the rig's core has no starfarer_obf.jar to read CombatEngine from")
     try:
+        with zipfile.ZipFile(agent) as jar:
+            names = set(jar.namelist())
+        if DETECTOR not in names and RUNTIME_BINDER in names:
+            return result("SKIPPED", "this agent binds the game's names from the installed core at start-up (no name tables, "
+                                     "nothing to predict offline); after a run, mods/StarsectorPrepatcher/logs/prepatcher.log "
+                                     "shows what it bound and applied")
         found = predicted_table(agent, core)
     except (OSError, zipfile.BadZipFile, ValueError, KeyError) as exc:  # AgentUnreadable is a ValueError
         return result("WARN", f"could not read the agent or the core: {exc}")
