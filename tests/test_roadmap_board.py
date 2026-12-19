@@ -172,6 +172,15 @@ class ArchiveDoneTests(unittest.TestCase):
         self.assertIn("**10. Single, finished.** Text.\r\n  Status: DONE 2026-10-01 (#90)\r\n", archive)
         self.assertEqual([i.kind for i in analyse(source)["items"] if i.id in ("10", "11")], ["pointer", "pointer"])
 
+    def test_a_bold_record_after_the_sub_items_stays_but_one_in_the_items_own_text_moves(self) -> None:
+        text = ROADMAP.replace("  Status: CLOSED (culled)\n", "  Status: CLOSED (culled)\n\n**Owner follow-ups 2026-10-20.** Kept.\n") \
+            .replace("**10. Single, finished.** Text.\n", "**10. Single, finished.** Text.\n\n**Closed 2026-11-23.** Its own note.\n")
+        moves = finished_items(text, DEST)
+        source, archive = move_text(text, None, moves, "done", "ROADMAP-3.md")
+        self.assertIn("**Owner follow-ups 2026-10-20.** Kept.", source)
+        self.assertNotIn("Owner follow-ups", archive)
+        self.assertIn("**Closed 2026-11-23.** Its own note.\n  Status: DONE 2026-10-01 (#90)\n", archive)
+
     def test_a_broken_move_is_refused(self) -> None:
         import bridgeforge.roadmap_archive as archive_module
         moves = finished_items(ROADMAP, DEST)

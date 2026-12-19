@@ -148,6 +148,9 @@ def segment(lines: list[str]) -> list[Item]:
             end += 1
         end = _trim(lines, i, end)
         own_end = next((j for j in range(i + 1, end) if SUB.match(lines[j])), end)
+        # After its sub-items, a column-0 bold paragraph is a separate record (79's "Owner follow-ups", 81's "Hygiene review",
+        # 86's "S-series implementation"), not part of the item; in an item's own text it is (84's "Closed", 83's checkpoint).
+        end = _trim(lines, i, next((j for j in range(own_end, end) if lines[j].startswith("**")), end))
         found.append(Item(item_id, kind, i, end, _trim(lines, i, own_end), parent, _title(kind, lines[i]), own_end < end))
     prefixes = {item.id.split(".")[0] for item in found if item.kind == "sub"}
     return [Item(**{**item.__dict__, "has_subs": item.has_subs or item.id in prefixes}) if item.kind == "top" else item
