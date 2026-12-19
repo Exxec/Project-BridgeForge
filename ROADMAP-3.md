@@ -1377,6 +1377,21 @@ order then continue live testing followed by more roadmap work based on your rec
       into the wrong columns.
     - (m) `probe-group record --accept` refuses the whole group when one member has a probe line or caught exception no
       acceptance covers (99.2). The members that are covered should be recorded, and the uncovered one named.
+      **Done 2026-12-17.** `group_accept.split_uncovered` gives each uncovered probe FAIL key to the member the group report
+      attributed it to (a content-parity key to the mod it names), and each uncovered caught exception to the mod whose
+      frame threw (`suspect`) when that member's own acceptances do not cover its count. Those members are left out and
+      named (`left_out` in the result, `LEFT OUT <workspace>` on the console); the rest are recorded through `accept_run`,
+      which takes the left-out findings as `others`: they need no reason, the report says they were not accepted there, and
+      they are never remembered in a recorded member's `live_accepted.jsonl`. A line no single member owns still stops the
+      group, recording nothing. `probe-group record` exits 1 when any member was left out. Review fixes the same day: a left-out
+      member's caught exceptions are taken from the rest whatever left it out, and only recorded members' acceptances cover
+      what remains; a caught exception belongs to one member only when every mod frame of its stack is that member's
+      (`involved == [suspect]`); a content id two members' probe configs list has no single owner. Each stops the group.
+      A recorded member's probe FAIL key counts as covered only by a recorded member's own acceptance: a key only a left-out
+      member's acceptance covers leaves its owner out too (repeated until stable), or stops the group when it has no single
+      owner. Tests: `tests/test_group_accept.py`
+      (three members, one uncovered, records two; all covered as before; an unowned line stops; caught-exception split;
+      exit code).
   - *Deferred to G5:*
     - a probe check that every ring band and every graphics key resolves to its mod's own file;
     - a static check for graphics keys two mods share;

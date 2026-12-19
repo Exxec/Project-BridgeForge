@@ -421,27 +421,42 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                                   process_exit_code=exit_code, process_exit_observed=exit_observed,
                                   scenario=scenario_blocks or None, exercised=exercised or None)
     recorded, skipped, archived = [], [], []
-    carry, stopped = None, None
+    carry, stopped, left_out, others = None, None, {}, None
     if accept and evidence["status"] != "ACCEPTABLE":
         return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
                 "recorded": [], "archived": [], "skipped": [], "run_record": str(Path(queue) / "_live" / f"{test_id}.json"),
-                "stopped": {"why": "the run is not bound to its staged inputs", "evidence_status": evidence["status"], "problems": evidence["problems"]},
+                "stopped": {"why": "the run is not bound to its staged inputs", "evidence_status": evidence["status"], "problems": evidence["problems"]}, "left_out": [],
                 "known_noise": run_record["known_noise"], "snapshot": None}
     if accept:
         # G5: record through live_accept.accept_run, carrying probe FAIL lines an earlier acceptance of the same mod version covers.
-        from bridgeforge.group_accept import assess_group, context_of
+        from bridgeforge.group_accept import assess_group, context_of, split_uncovered
 
         if not (note or "").strip():
             raise ProbeGroupError("--accept needs --note: say what was run and seen (it is written into each report).")
         carry = assess_group(log, tested, Path(rig) / "mods", context=context_of(manifest))
         if carry["uncovered_keys"] or carry["uncovered_caught"]:
-            stopped = {"why": "findings no earlier acceptance of the same mod version covers",
-                       "uncovered_probe_fail": carry["uncovered_keys"], "uncovered_caught_exceptions": carry["uncovered_caught"]}
-            return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
-                    "recorded": [], "archived": [], "skipped": [], "stopped": stopped,
-                    "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": None}
+            # 98.23 (m): leave out only the members the uncovered lines belong to; a line no one member owns still stops the group.
+            split = split_uncovered(carry, {m: v.get("failures") or [] for m, v in report["members"].items()},
+                                    {m: workspaces[m] for m in sorted(report["members"]) if workspaces.get(m) is not None},
+                                    context=context_of(manifest), group_members=config.get("group_members"))
+            if split["unattributed_keys"] or split["unattributed_caught"]:
+                stopped = {"why": "findings no earlier acceptance of the same mod version covers, and no single member owns",
+                           "uncovered_probe_fail": split["unattributed_keys"] or carry["uncovered_keys"],
+                           "uncovered_caught_exceptions": split["unattributed_caught"] or carry["uncovered_caught"]}
+                return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
+                        "recorded": [], "archived": [], "skipped": [], "stopped": stopped, "left_out": [],
+                        "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": None}
+            left_out = split["left_out"]
+            names = [workspaces[m].name for m in sorted(left_out)]
+            others = {"members": names, "keys": split["others_keys"], "caught": int(carry["caught"]) - split["kept_caught"]}
+            carry = {**carry, "reason": split["reason"]}
     for mod_id, verdict in sorted(report["members"].items()):
         workspace = workspaces.get(mod_id)
+        if mod_id in left_out:
+            item = left_out[mod_id]
+            skipped.append({"mod_id": mod_id, "verdict": verdict["verdict"], "workspace": workspace.name, "archive": "left out: "
+                            + "; ".join(item["uncovered_probe_fail"] + item["uncovered_caught_exceptions"]) + " (no acceptance covers it)"})
+            continue
         if verdict["verdict"] != "PASS" or workspace is None:
             skipped.append({"mod_id": mod_id, "verdict": verdict["verdict"], "workspace": workspace.name if workspace else None,
                             "archive": "" if workspace else "no single workspace: two or more share this mod id (rig folders too)"})
@@ -455,7 +470,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                 if f"## Live run {test_id}" not in body:
                     accept_run(workspace, log, test_id=test_id, note=note or "", mods_dir=Path(rig) / "mods",
                                accept_findings=carry["reason"] if carry else None, today=today, write_record=False,
-                               rig=rig, evidence=evidence, manifest=manifest)
+                               rig=rig, evidence=evidence, manifest=manifest, others=others)
             except AcceptError as exc:  # any other refusal stops the group here; members already recorded stay recorded
                 stopped = {"why": str(exc), "workspace": workspace.name}
                 skipped.append({"mod_id": mod_id, "verdict": "PASS", "workspace": workspace.name, "archive": f"accept refused: {exc}"})
@@ -496,6 +511,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
         snapshot_note = snapshot_after_archive(done)
     return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
             "recorded": recorded, "archived": archived, "skipped": skipped, "stopped": stopped,
+            "left_out": [{"mod_id": m, "workspace": workspaces[m].name, **left_out[m]} for m in sorted(left_out)],
             "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": snapshot_note,
             "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow)}
 

@@ -55,10 +55,15 @@ def _mod_id(workspace: Path) -> str | None:
 def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: str, days: float | None = None,
                not_exercised: str | None = None, mods_dir: Path | None = None, accept_findings: str | None = None,
                record_only: bool = False, today: str | None = None, write_record: bool = True,
-               rig: Path | None = None, evidence: dict | None = None, manifest: dict | None = None) -> dict[str, object]:
+               rig: Path | None = None, evidence: dict | None = None, manifest: dict | None = None,
+               others: dict | None = None) -> dict[str, object]:
     """Accept one workspace's run. Fails closed (ROADMAP item 75 R1): the run needs its pre-launch manifest, found in
     `<rig>/logs/<test id>.manifest.json`, and `run_manifest.evaluate_run` must show this workspace's mod bound to the run.
-    A group caller passes the `evidence` and `manifest` it already evaluated for the whole group."""
+    A group caller passes the `evidence` and `manifest` it already evaluated for the whole group.
+
+    `others` ({"members", "keys", "caught"}): findings of group members left out of this record (ROADMAP-3 98.23 m). They
+    are not this workspace's: they need no reason here, the report names them as not accepted, and they are never remembered
+    as accepted for this mod."""
     workspace = Path(workspace).expanduser().resolve()
     log = Path(log).expanduser().resolve()
     report_path = workspace / "working" / "reports" / "REVIVAL_REPORT.md"
@@ -94,11 +99,21 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
             problems.append(f"soak INCOMPLETE: {soak['reason']}")
     findings: list[str] = []
     probe_fail = triage["probe"]["counts_by_status"].get("FAIL", 0)
-    if probe_fail:
-        findings.append(f"{probe_fail} probe FAIL line(s)")
     caught = triage["caught_exceptions"]
-    if caught["distinct"]:
-        findings.append(f"{caught['total_events']} caught exception(s), {caught['distinct']} distinct")
+    keys, own_caught = probe_fail_keys(log), caught
+    if others is None:
+        if probe_fail:
+            findings.append(f"{probe_fail} probe FAIL line(s)")
+        if caught["distinct"]:
+            findings.append(f"{caught['total_events']} caught exception(s), {caught['distinct']} distinct")
+    else:
+        not_mine = set(others.get("keys") or [])
+        keys = [key for key in keys if key not in not_mine]
+        own_caught = {**caught, "distinct": max(int(caught["distinct"]) - int(others.get("caught") or 0), 0)}
+        if keys:
+            findings.append(f"{len(keys)} distinct probe FAIL line(s) not of the members left out")
+        if own_caught["distinct"]:
+            findings.append(f"{own_caught['distinct']} distinct caught exception(s) not of the members left out")
     if findings and not (accept_findings or "").strip():
         problems.append("findings need a reason (--accept-findings): " + "; ".join(findings))
     if problems:
@@ -123,6 +138,9 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
             lines.append(f"Soak: {soak['campaign_days_covered']:g} campaign days covered of the {days:g} asked for ({soak['verdict']}).")
         if findings:
             lines.append(f"Findings accepted by the owner ({'; '.join(findings)}): {accept_findings.strip()}")
+        if others and others.get("members"):
+            lines.append(f"Not accepted here: the findings of {', '.join(others['members'])}, left out of this record "
+                         f"({len(others.get('keys') or [])} probe FAIL line(s), {int(others.get('caught') or 0)} distinct caught exception(s)).")
         lines.append(f"Owner's account: {note.strip()}")
         lines.append(f"Not exercised: {not_exercised.strip()}" if (not_exercised or "").strip() else "Not exercised: nothing recorded.")
         lines += ["", "LIVE_VALIDATED", ""]
@@ -138,7 +156,7 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
     if findings:
         from bridgeforge.group_accept import context_of
 
-        remember_accepted(workspace, test_id, probe_fail_keys(log), caught, accept_findings or "", today, context_of(manifest))
+        remember_accepted(workspace, test_id, keys, own_caught, accept_findings or "", today, context_of(manifest))
     return {
         "schema_version": 1, "mode": "LIVE_ACCEPT", "workspace": workspace.name, "test_id": test_id,
         "report": None if record_only else str(report_path), "run_record": str(queue / "_live" / f"{test_id}.json"),
