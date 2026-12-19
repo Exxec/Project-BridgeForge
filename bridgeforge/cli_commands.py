@@ -22,6 +22,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "decision": ("decision",),
     "rig.rig_reset": ("rig-reset",),
     "rig.rig_up": ("rig-up",),
+    "rig.rig_create": ("rig-create-test",),
     "run_manifest": ("run-manifest",),
     "revise": ("revise",),
     "cmd_case": ("case",),

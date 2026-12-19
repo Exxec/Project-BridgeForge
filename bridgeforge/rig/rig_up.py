@@ -67,6 +67,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     from bridgeforge.probe.probe_group import (LUNALIB_ID, PROBE_MOD_ID, SPEEDUP_MOD_ID, _mod_info, _move_aside_duplicate_ids, _refuse_running_game,
                               _reset_combat_round, dependency_closure, dependency_version_conflicts, expand_also_enable, lunalib_rule,
                               merge_configs, rig_mod_ids, sync_working_copy)
+    from bridgeforge.rig.rig_doctor import core_build
 
     rig, queue = Path(rig).expanduser().resolve(), Path(queue).expanduser().resolve()
     if not _is_link(rig / "starsector-core"):
@@ -128,7 +129,10 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     state = {"schema_version": 1, "mode": "RIG_UP_STATE", "date": today or date.today().isoformat(), "rig": str(rig),
              "enabled": [{"id": mod_id, "version": str(_mod_info(mods_dir / installed[mod_id]).get("version") or ""), "folder": installed[mod_id],
                           "shipped_sha256": shipped_hash(mods_dir / installed[mod_id]) if mod_id in members else None} for mod_id in enabled if mod_id in installed],
-             "probe_config": probe_note}
+             "probe_config": probe_note, "core_build": core_build(rig / "starsector-core")}
+    created = (read_rig_state(rig) or {}).get("created")
+    if created is not None:
+        state["created"] = created  # what rig-create-test made (93.3) outlives every rig-up
     atomic_write_json(rig / RIG_STATE_FILE, state)
     record_candidates(rig, {mod_id: ws / "working" for mod_id, ws in members.items()})  # the manifest binds these to the staged files
     working_copies = {mod_id: ws / "working" for mod_id, ws in members.items()}
