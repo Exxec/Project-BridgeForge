@@ -1,0 +1,1 @@
+- The translation jar rewrite no longer depends on the Python version: entries start from clear flags (CPython 3.15.2 kept the source flag bits, so the shared conformance fixture failed on CI).
