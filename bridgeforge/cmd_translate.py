@@ -207,10 +207,15 @@ def _run_fix(args: argparse.Namespace) -> int:
         "provider_roots": args.providers or None,
         "substitutions": _load_substitutions(args.substitutions),
     }
+    from .bytecode.bytecode import BytecodeUnavailable
+
     try:
         plan = compute_fix(args.mod_dir, args.finding, options)
     except FixerError as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
+    except BytecodeUnavailable as exc:  # a jar fixer whose helper cannot build or run (ROADMAP-3 104.6): not a traceback
+        print(f"bridgeforge: the fixer {args.finding} could not run: {exc}", file=sys.stderr)
         return 2
     if not args.apply:
         diffs = {str(change.path): unified_diff_for_change(change) for change in plan.changes}

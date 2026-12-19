@@ -66,6 +66,17 @@ def helper_directory(kind: str, digest: str, unavailable: type[Exception] = Help
         raise unavailable(str(exc)) from exc
 
 
+def helper_built(marker: Path, unavailable: type[Exception] = HelperCacheUnsafe) -> bool:
+    """Whether a helper's marker class is there; a marker that cannot be read is the caller's "helper unavailable" error.
+
+    Before Python 3.14, `is_file()` inside an access-denied folder raises PermissionError instead of answering False, and it
+    escaped the jar fixer past revive's refusal handling (this machine, 2026-12-19, ROADMAP-3 104.6)."""
+    try:
+        return marker.is_file()
+    except OSError as exc:
+        raise unavailable(f"Could not read the helper {marker} ({exc}); remove its folder, {_ELSEWHERE}.") from exc
+
+
 def make_helper_folder(folder: Path, unavailable: type[Exception] = HelperCacheUnsafe) -> Path:
     """Create a helper's folder before compiling into it; an OSError is the caller's "helper unavailable" error.
 

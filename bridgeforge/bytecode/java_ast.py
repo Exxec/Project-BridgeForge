@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from collections import OrderedDict
 from pathlib import Path
-from .helper_cache import helper_directory, make_helper_folder
+from .helper_cache import helper_built, helper_directory, make_helper_folder
 
 
 def _java_tools() -> tuple[str, str]:
@@ -52,7 +52,7 @@ def _ensure_helper() -> Path:
     source = _helper_source()
     output = _helper_directory()
     marker = output / "bridgeforge" / "ast" / "BridgeforgeAst.class"
-    if marker.is_file():
+    if helper_built(marker, AstUnavailable):
         return output
     make_helper_folder(output, AstUnavailable)
     completed = _run([_java_tools()[0], "--release", "17", "-d", str(output), str(source)], capture_output=True, text=True, check=False)
