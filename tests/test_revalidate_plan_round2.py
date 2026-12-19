@@ -112,6 +112,15 @@ class DoneProviderTests(FixtureMixin, unittest.TestCase):
         self.assertIn(f"group {ora_group} smokes its queue copy: run this group first", archived[0])
         self.assertFalse(any("staged from its archive" in n for n in _group_of(plan, "Outer-Rim-Alliance")["notes"]))
 
+    def test_a_provider_from_an_outside_source_says_so(self) -> None:
+        with resolved_temp_dir() as root:
+            done, queue, impact, rig = self._setup(root)
+            source = root / "install" / "mods"
+            _write(source / "ORA" / "mod_info.json", json.dumps({"id": "ORA", "version": "0.96", "gameVersion": "0.98a"}))
+            plan = plan_revalidation(impact, done, queue, rig=rig, provider_sources=[source])
+        self.assertEqual([p["provided_by"] for p in _member(plan, "Muda")["stage_providers"]], ["provider source"])
+        self.assertEqual(_group_of(plan, "Muda")["providers"], [f"ORA 0.96 from {source / 'ORA'}"])
+
     def test_an_archived_provider_s_own_dependencies_are_followed(self) -> None:
         with resolved_temp_dir() as root:
             done, queue, impact, rig = self._setup(root)
