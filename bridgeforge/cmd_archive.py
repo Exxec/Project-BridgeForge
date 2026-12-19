@@ -116,7 +116,8 @@ def add_parser(subcommands) -> None:
     restore_cmd.add_argument("--queue", type=Path, help="default: <repo>/In operation")
     restore_cmd.add_argument("--for-retarget", action="store_true",
                              help="porting to a new game build: move a workspace of the same name to <queue>/_stale-<date>/ (never "
-                                  "deleted) and keep the archived report and plan as *.previous-build.md, so revive drafts the new build's")
+                                  "deleted) and keep the archived report and plan as *.previous-build.md, so revive drafts the new build's; "
+                                  "then carry its records whose files are byte-identical (carry-records)")
     done_audit_cmd = subcommands.add_parser("done-audit", help="re-scan every archived revival in Done/: STALE when the queue copy changed since archiving, plus crash-class and MANUAL/UNKNOWN findings the baseline does not accept (writes Done/DONE_AUDIT.md)")
     done_audit_cmd.add_argument("--done", type=Path, help="default: <repo>/Done")
     done_audit_cmd.add_argument("--queue", type=Path, help="default: <repo>/In operation")
@@ -299,6 +300,17 @@ def _run_restore_from_done(args: argparse.Namespace) -> int:
           + (f"\n  moved the existing workspace to {result['moved_aside']}" if result["moved_aside"] else "")
           + (f"\n  kept as the previous build's: {', '.join(result['previous_build_reports'])}" if result["previous_build_reports"] else "")
           + (f"\n  NOTE: {result['note']}" if result["note"] else ""))
+    carried = result.get("carried")
+    if carried and carried.get("error"):
+        print(f"  the restore is complete, but carrying the moved workspace's records failed: {carried['error']}\n"
+              f"  finish it with: {carried['rerun']}")
+    elif carried:
+        print(f"  carried from the moved workspace: {carried['carried']} record(s), {carried['present']} already there, "
+              f"{len(carried['left_behind'])} left behind (a file changed)")
+        for row in carried["left_behind"]:
+            print(f"    leave {row['kind']} {row['subject']}: {row['reason']}")
+        if carried["baseline_note"]:
+            print(f"  NOTE: {carried['baseline_note']}")
     return 0
 
 

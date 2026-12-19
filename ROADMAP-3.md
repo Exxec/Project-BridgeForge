@@ -1296,6 +1296,26 @@ order then continue live testing followed by more roadmap work based on your rec
     acceptances from the earlier workspace, for byte-identical files only, with the owner's ruling quoted.
     `restore-from-done --for-retarget` has the same gap, and a wider one: it also loses every record the shipped-copy audit
     reads (99.2). The carry should cover both.
+    **Done 2026-12-17.** `bridgeforge carry-records FROM TO [--apply]` (`bridgeforge/carry_records.py`; a dry run unless
+    `--apply`; never deletes, never writes FROM). A record carries only when every file it names has the same SHA-256 in both
+    working copies; one about a changed file is listed as left behind with the changed files. A probe acceptance or baseline
+    key naming no file speaks about the whole shipped copy; a probe acceptance may name its own `"files"`. Carried entries keep
+    their ruling text and gain `carried_from` (workspace, date, why). Probe acceptances and SHIPPED_CHANGES entries join the new
+    workspace's lists; backups, `scratch/jar-patch-*/` and `scratch/work-files/` are copied; REVIVE `applied` entries and
+    APPLIED ledger lines go to `reports/CARRIED_RECORDS.json`, which the shipped-copy audit now reads (REVIVE.json is rewritten
+    by every revive, and the ledger's readers count attempts). Baseline: the keys carry with their reasons but the stamp is
+    copied, never renewed, so across a version change they stay STALE_VERSION until `baseline-accept` (ROADMAP 70); they are
+    never merged into a baseline the new workspace keeps at another version. `restore-from-done --for-retarget` carries from
+    the `_stale-<date>/` folder it makes and prints what it left behind. Tests: `tests/test_carry_records.py` (identical
+    carried, changed left behind and named, dry run writes nothing, version change stays stale, outside paths refused, the CLI,
+    restore carries by itself).
+    Review fixes, the same day: a jar member (`jars/x.jar!pkg/A.class`, as Broken-Star's baseline names one) is compared as its
+    jar, and a baseline key or probe acceptance about a file absent from both copies is left behind (it read as identical and
+    carried while the jar had changed); a second carry keeps what the first carried, with its first note; CARRIED_RECORDS
+    entries record each file's sha256 and excuse it in the audit only while it still matches; a failed carry inside restore
+    reports the finished restore and the `carry-records ... --apply` that completes it; a present jar-patch folder is compared
+    file by file; names are contained to `working/` through realpath and linked folders are not walked; a `files` that is not
+    a list names nothing. Tests: `ReviewFixTests` and `test_a_failed_carry_still_reports_the_restore_and_how_to_rerun_it`.
   - (e) After `bump-version`, `revive --draft-report` refused to replace the old report. It should keep a copy and redraft.
     `bump-version` should also move a name's `[BF rN]` tag.
   - (f) 98.20's visibility check.
