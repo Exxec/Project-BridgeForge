@@ -2610,7 +2610,32 @@ unproven).
   `target-impact` is not CLEAN.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
-  Status: OPEN (hold lifted 2026-12-18, item 103)
+  Built 2026-12-19: `bridgeforge revalidate-plan --impact TARGET_IMPACT.json` (`bridgeforge/probe/revalidate_plan.py`) plans the
+  runs and runs nothing.
+  - **Groups** are the archive's own: the test id of the last `## Live run` / `## Live probe run` heading in
+    `workspace/REVIVAL_REPORT.md`, else the last PASS in `workspace/live_runs.jsonl`, else the archive note's test id. An
+    archive with no recorded run is a group of its own. A note that names another run than the report is listed.
+  - **Runs:** every group gets a smoke (`probe-group install N --stage-providers`, then `probe-group smoke`). A group also
+    gets a full live run (`probe-group live-queue --group N`, never `--archive`) when a member's verdict is not CLEAN. A
+    member also counts as not CLEAN when the report has no verdict for its current id and version. Such a member is
+    counted as not read on the coverage line, and its prerequisite is a fresh `target-impact`.
+  - **Prerequisites:** target-impact's own `next`, verbatim except its workspace step, which is worked out again against
+    this queue: `restore-from-done` when the queue lacks the workspace, else a note that the queue's copy is what gets tested.
+    With `--rig`, a dependency neither the rig's mods/ nor the group provides is listed too: `install` stages only the
+    providers `probe-group plan` found. A group with anything beyond a restore or that note is `blocked`.
+  - **Shape:** the plan is a `probe-group` plan (`groups[].group`, and members' `workspace`, `mod_id`, `dependencies`),
+    so `install` and `live-queue` take it as it is. Records are matched by label (`Done/<name>`), not by path.
+  - **Skipped by rule and named:** `_` folders, closed archives and flat folders. A flat folder is listed with its verdict.
+  - Tests: `tests/test_revalidate_plan.py`, 22 tests, one of which feeds the plan through `live_queue` with stand-ins. 24
+    mutants, all caught (`scripts/mutate_batch.py`).
+  - **Real RC9 -> RC10 plan, 2026-12-19:** the 2026-12-17 report was stale for three archives refreshed since (Station
+    Augments bf.4, Wide Horizons and WH Content 1.5.1e). A fresh `target-impact` over Done/ read 349 of 368 and found
+    BREAKS 2, both in flat folders (CTB Stellar Convenience Store, Wide Horizons 1.5.1b), and the rest CLEAN.
+  - **The plan from that report:** 65 groups over 161 archives, all smoke only, 0 live, 4 with no recorded run, 6
+    restores. Coverage: read 161 of 368. Not read: 5 folders with no mod_info.json. Skipped by rule: 188 flat, 13 `_`,
+    and 1 closed (Nightcross). Six smoke-only groups are blocked (shown as such) on a provider the rig `_rig-0985a` lacks: armaa (2 members), and
+    Terraforming, yunruindustries, IndEvo, US, ORA, cmutils, roider, SCY, swp and secretsofthefrontier (1 each).
+  Status: PR #316
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
