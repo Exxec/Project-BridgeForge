@@ -43,7 +43,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (`is_file()` raises PermissionError before Python 3.14) is the helper's unavailable error (`helper_cache.helper_built`,
   used by the bytecode, rewrite, delegate and AST helpers). Tests: `tests/test_fixer_unavailable.py` (locked helper folders
   through the real scan, fixer and helper build: revive exits 1 with the reason, `fix` exits 2; the marker case).
-  Status: PR #0
+  Status: PR #319
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -2703,16 +2703,22 @@ unproven).
       in about 4 s (2.9 s with the follow-ups, measured 2026-12-19), is exempt from the per-item progress and checkpoint
       rule. It offers no `--quiet`, so `tests/test_progress.py` never asked for it; the exemption is named in
       `progress.NOT_LONG_RUNNING`.
-    - Tests: `tests/test_revalidate_plan_followups.py` (13 tests), `tests/test_revalidate_plan.py`
-      `test_a_member_the_queue_lacks_is_restored_first_and_one_it_holds_is_not` (a same-version copy is now a check).
+    - Review fixes, the same day: a provider's own dependency the rig or the group holds no longer blocks; a done-audit
+      "equal" counts only when no shipped file of the copy is newer than the audit file; a retarget record of a version
+      with spaces ("0.4.5 Alpha") is read.
+    - Tests: `tests/test_revalidate_plan_followups.py` (14 tests), `tests/test_revalidate_plan.py`
+      `test_a_member_the_queue_lacks_is_restored_first_and_one_it_holds_is_not` (a same-version copy is now a
+      non-blocking check). 32 mutants with 104.6's, all caught (`mutate_batch.py`; one survivor of the first batch, "a check
+      blocks", was killed by a new assertion).
     - **Real RC9 -> RC10 plan, regenerated 2026-12-19** (the 2026-12-19 report, Done/ and queue on White_Legion, rig
-      `_rig-0985a`): 65 groups over 161 archives; 3 exempt (RC10-SA1, RC10-WH2, RC10-WHC1), 62 smoke only, 0 live; 1
-      blocked (ORA: Outer-Rim-Alliance is in the queue but FIXES_PENDING, and the resolver does not read Done/); 21
-      restores (6 absent, 15 at another version), 4 checks (no done-audit on this machine), 133 copies already
-      retargeted to RC10 from their archive; 158 CLEAN members get the retarget step; 12 providers staged (armaa for 2
-      members; Terraforming, yunruindustries, IndEvo, US, patchlib, cmutils, roider, RetroLib, SCY, swp,
-      secretsofthefrontier).
-  Status: PR #316
+      `_rig-0985a`, read only; 2.9 s): 65 groups over 161 archives; 3 exempt (RC10-SA1, RC10-WH2, RC10-WHC1), 62 smoke
+      only, 0 live; 1 blocked (group 23, GRP2D: ORA, whose queue copy Outer-Rim-Alliance is FIXES_PENDING; the resolver
+      does not read Done/); 14 restores (6 absent; 8 at an unarchived later version: Navarchy of Tania, KIND STRANGER,
+      Outer Rim Alliance, First Persean Empire, The Nomads, Sylphon RnD, Vayra's Ship Pack, RevenantLib), 4 checks (no
+      done-audit on this machine); 140 copies already retargeted to RC10 from their archive; 158 CLEAN members get the
+      retarget step; 12 providers staged (armaa for 2 members; Terraforming, yunruindustries, IndEvo, US, patchlib,
+      cmutils, roider, RetroLib, SCY, swp, secretsofthefrontier).
+  Status: PR #319
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
