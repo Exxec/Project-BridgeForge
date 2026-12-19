@@ -10,33 +10,17 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Status: OPEN
 - 104.2 **Lints tested against the real files.** A self-test runs each lint and parser over the repository's current files
   (ROADMAP-3, RC8_BEHAVIOUR, the baselines) and fails when a pattern matches nothing it should, as roadmap-lint's did.
-  Status: OPEN
+  Status: DONE 2026-12-18 (#306, #307)
 - 104.3 **The board's PR check without noise.** `roadmap-board --gh` reports stacked PRs and PRs on different lettered parts
   (98.23 (d) and (m)) as duplicates, and asks for top-level PRs (#288, #293) in a Status line no top-level item with
   sub-items can carry. Read stacks from `merge-plan` (102), keep lettered parts apart, and let a top-level item name its PRs.
-  Status: OPEN
+  Status: DONE 2026-12-18 (#306, #307)
 - 104.4 **Finish 100.16, 100.17 and 100.19.** Group-line attribution, the helper cache's fallback, done-audit's flat archives.
   Status: OPEN (100.19 being built, 2026-12-18)
 
-**103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18).** The owner held
-these "until after the G series" (2026-11-22) because they pay off at the next game build. Two builds have landed since (RC9
-2026-11-25, RC10 2026-12-17), and each cost hand work these items remove:
-- 226 workspaces were retargeted to RC10 with no live check (100.7). 95.11 (targeted re-validation: smoke everything, full live
-  runs only where the catalogue is not CLEAN) is the only step that turns "retargeted" into "known to load".
-- Every RC10 break (Station Augments, Wide Horizons, CTB) was relinked by hand outside revive (100.8). 96.11 wires the gated and
-  rename relink fixers (100.2, #291) into revive.
-- Item 95.2 labels findings the previous build shares, so the owner's decision sheets list only what the build changed.
-- 103.1 **The decision.** Proposed order after 101: 102 (merge train), 95.11 with 93.3's one-command rig, 96.11, 95.2, then
-  94.G5. 94.G4's BridgeForge part (gene-scope target-impact, read-only RC7 -> RC10 over the gene bank) can run alongside, as it
-  needs no rig. Limits: one machine for suites and live runs, and file overlap with open PRs (96.11 waits on #292 and #296;
-  95.11 on #297; 95.2 is checked against #295 first). This changes the strategic order, so it needs the owner's explicit yes.
-  **Owner 2026-12-18: "yes approve 103, proceed with that order".** The hold on 95.11, 96.11 and 95.2 is lifted.
+**103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
-**102. A merge train for the open pull requests (owner approved 2026-12-18, item 103's order).** 23 PRs are open, some stacked; the CI break (100.15),
-the duplicate #298 and the RC8 row-id collisions (100.18) all came from that backlog. `merge-train` exists (80.1).
-- 102.1 **One ordered, green list.** Keep every open PR rebased on its base and its CI green, and post one ordered list ("merge
-  these N in this order, each is green") with stacks and file conflicts resolved ahead, so a merge session is a list of clicks.
-  Flag two open PRs naming the same item (with 101.2's check).
+**102. A merge train for the open pull requests (owner approved 2026-12-18, item 103's order)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **101. Roadmap status that tools can read, and a board generated from it (owner 2026-12-18: "If this is a significant
 benefit add and schedule it shortly after roadmap status update/check with advisor").** Found 2026-12-18: status is free prose
@@ -46,12 +30,15 @@ duplicated #287 unnoticed. Scheduled after the whole-roadmap status review of 20
 - 101.1 **One status line per sub-item.** `Status: OPEN | PR #N | NEEDS-LIVE | NEEDS-OWNER (<what>) | DONE <date> (#N) |
   CLOSED (<why or superseding item>)`, directly under the sub-item's first line. The prose stays the record of evidence and
   decisions. `roadmap-lint` refuses a sub-item without a valid status (existing items converted in one pass from the review).
+  Status: DONE 2026-12-18 (#299)
 - 101.2 **`bridgeforge roadmap-board`.** Writes `docs/ROADMAP_BOARD.md`: one column per status, each card linking to its
   entry, and a "decisions needed" list of the NEEDS-OWNER items at the top. With `gh` it also flags a `PR #N` item whose PR
   merged or closed, an open PR no item names, and two open PRs naming the same item. Optionally mirrors one way to a GitHub
   Project; the roadmap stays the only place a status is changed.
+  Status: DONE 2026-12-18 (#299, #306)
 - 101.3 **Finished items move out.** A top-level item whose sub-items are all DONE or CLOSED moves to
   `docs/archive/ROADMAP-3-done.md`, as pages 1 and 2 were archived; links to it keep working.
+  Status: PR #300 (conversion and first move)
 
 **100. The 0.98.5a-RC10 hotfix (owner 2026-12-17).** The owner: "a new starsector hotfix has landed at
 C:\Games\Starsector-0.98.5a-RC10\", then, on the four questions: "1. yes" (bump the target), "2. yes I don't know if they've
@@ -75,6 +62,7 @@ the library mods (a desktop app, run by the owner).
     retargeted. 11 failed, each for one reason: their `mod_info.json` writes the version as an object (`{"major", "minor",
     "patch"}`), which `bump-version` refused ("set it by hand"); nothing was written for them, and `retarget` plans them
     again (100.6).
+  Status: DONE 2026-12-17
 - 100.6 **bump-version and the object version form.** RC10's `ModManager$VersionInfo(JSONObject, String)` reads the object
   with `getString("major")`, `optString("minor", "")` and `optString("patch", "")` and joins them with dots (javap
   2026-12-17), so a string `"patch": "1+bf.1"` reads as `2.1.1+bf.1`, as a plain string version does. `bump-version` puts
@@ -82,6 +70,7 @@ the library mods (a desktop app, run by the owner).
   fixed: stored versions written as the dict's repr before this change are read in the joined form, a null patch is
   refused, a test class moved back). `retarget --apply` with that branch on Test1 retargeted 10 of the 11, each with a
   one-token patch edit (ICE `3` -> `"3+bf.1"`, Exotica `"1"` -> `"1+bf.1"`). Awaiting merge (#289 after #285).
+  Status: DONE 2026-12-18 (#289)
 - 100.7 **Done 2026-12-17.** The eleventh, Vayra-Merged, has a plain version but `#"gameVersion":"0.9.1a-RC8",` above the
   real key; the gameVersion fixer edited the comment and its read-back refused. It now keeps the first edit that reads back
   as the target (#290, `test_a_commented_out_game_version_before_the_real_one_is_left_alone`); Vayra-Merged is retargeted
@@ -89,10 +78,12 @@ the library mods (a desktop app, run by the owner).
   checkout's `mod-changelog.d/`, uncommitted, as the RC9 retarget's were.
   - `retarget`'s progress lines read "(from checkpoint)" on every item, though it keeps no checkpoint: it passed no time to
     `progress.report`. It now passes each item's time (`test_retarget_apply_progress_gives_each_items_time_not_from_checkpoint`).
+  Status: DONE 2026-12-18 (#290)
 - 100.2 **The rename relink fixer** (owner: "yes for now"). Maps a mod's calls into obfuscated internals the new build renamed,
   by name-blind matching of the two cores, and rewrites only those references. A mapping is REVIEW at most. **Built
   2026-12-17, PR #291 (awaiting merge).** Station Augments' seven combat-AI members were relinked with it and the mod archived
   LIVE_VALIDATED from RC10-SA1 (100.8).
+  Status: DONE 2026-12-18 (#291)
 - 100.3 **Done 2026-12-17.** **The rig on RC10.**
   - `_rig-0985a\starsector-core` links to `C:\Games\Starsector-0.98.5a-RC10\starsector-core`.
   - Fast Rendering v1.0.10 and StarsectorPrepatcher 0.23.0 replace v1.0.3 and 0.18.9 (`setup_frpp.py`; JDK 25 stays). The old
@@ -110,6 +101,7 @@ the library mods (a desktop app, run by the owner).
     ERROR 0, nothing rolled back or failed open (RC9's PROOF1: 63 on 40). log-triage FATAL 0, MOD-ERROR 0; no linkage error;
     no dialog besides the game window. stderr's three `neutrino_*_Hull is not a valid ship variant id` lines appear in the
     same number in RC9NC-LIVE2, LIVE6 and LIVE7, so they predate RC10.
+  Status: DONE 2026-12-17
 - 100.4 **The three BREAKS upstream** (research 2026-12-17: GitHub releases and their `mod_info.json`; the forum refused
   automated reads).
   - Wide Horizons: active. 1.5.1e (2026-12-02) declares 0.98.5a-RC9; our archive is 1.5.1b.
@@ -120,11 +112,13 @@ the library mods (a desktop app, run by the owner).
     (Wide Horizons v1.5.1e `sha256:298c88fa...`, two mods, Core and Content; CjyToyBox v0.5.8a `sha256:f5a31a53...`). Both are
     taken in as new workspaces (`Wide-Horizons-1.5.1e`, `Wide-Horizons-Content-1.5.1e`, `CjyToyBox-0.5.8a`) and revived on
     RC10. Station Augments, with no newer release, gets 100.2's relink on our copy.
+  Status: DONE 2026-12-17 (upstream versions taken in, 100.8)
 - 100.5 **98.23 (l) follow-up** (owner: "I'll follow your recommendation"). The two withdrawn slot fixers are kept and run
   only by hand. `csv-missing-design-type-column` joins the standing acceptances (RC8-62 c; #284). `csv-row-extra-columns`
   does not: RC8-62 (a) proves only that empty trailing cells are ignored, while the same id is MANUAL/high for a row whose
   content spills past the header and loads into the wrong columns. Empty padding was accepted per workspace until #292
   (100.8), with which revive keeps the authors' empty CSV padding under the standing ruling; spilled content stays MANUAL.
+  Status: DONE 2026-12-18 (#284, #292)
 - 100.8 **Authors' files kept** (owner 2026-12-17: "Follow recommendations", on the six Wide Horizons and CJY's Toy Box
   questions: relink both, accept the as-authored findings, restore both authors' files and stop the two fixers that changed
   them, relink 0.5.7c only for an existing save, move the locked 1.5.1b workspaces aside once unlocked, Particle Engine from
@@ -245,6 +239,7 @@ the library mods (a desktop app, run by the owner).
         neither mod, so no workspace's acceptance applies (100.16).
       - CTB stays unrecorded until the harpoon duel (MOD-ERROR=1). #297 does not judge duel runs, so its input recorder is read
         by hand.
+  Status: NEEDS-LIVE (CTB harpoon duel before CTB is recorded; code merged 2026-12-18)
 - 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
   command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
   commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
@@ -257,6 +252,7 @@ the library mods (a desktop app, run by the owner).
   from Nexerelin's jar. **Before merge:** run `done-audit` and `findings-diff` over Done/ on this branch (background). The
   new id is in `done_audit.CRASH_CLASS`, so baselines accepted under `data-class-reference-missing` may stop covering these
   findings. Without `--providers` the check gives UNKNOWN for most mods. Measure both counts.
+  Status: DONE 2026-12-18 (#295) (Done/ findings-diff: 12 findings moved to rule-command-not-provided, nothing lost)
 - 100.10 **A person at Test1 mid-run** (owner 2026-12-18: "yes"). The gate checks idle only before launch; CTB2 was ended by a
   person and needed hand triage. The live run reads its own input recorder. Input the harness did not send (`actions.json`)
   makes the verdict LIVE_INTERRUPTED, a re-runnable inconclusive result, never LIVE_STUCK or a mod failure.
@@ -267,6 +263,7 @@ the library mods (a desktop app, run by the owner).
   did not ask for and which sits close to the rule against re-running blind; keep it or drop it. Follow-ups: one clean
   `probe-group live` on Test1 (LIVE_DONE, `tick` and `fronts` in `actions.json`); duel runs judged too; LIVE_INTERRUPTED in
   the machine-local live-triage and live-run skills.
+  Status: NEEDS-LIVE (one clean live run on Test1 to prove it; code merged 2026-12-18)
 - 100.11 **Revive passes the target's exact build to the gameVersion fixer** (owner 2026-12-18: "yes"). RC9 and RC10 share
   the 0.98.5a base, so revive left both Wide Horizons mods at RC9.
   **Built 2026-12-18, PR #296 (awaiting merge; stacked on #292).** The check returns early on a shared base, so the fixer never
@@ -274,39 +271,48 @@ the library mods (a desktop app, run by the owner).
   RC of the same base, the fixer approved and `--apply` (`revive_version.py`, `tests/test_revive_build_stamp.py`; 11 mutants
   caught). Not yet run on the Wide Horizons workspaces. **Owner to rule:** the archived WH Core 1.5.1e still declares RC9;
   restamp it (`restore-from-done`, revive, `archive --refresh`) once #296 merges, or leave it.
+  Status: DONE 2026-12-18 (#296)
 - 100.12 **A JVM crash report stays in the run's logs.** The live launch sets `-XX:ErrorFile` to the run's logs folder, so
   `hs_err` never lands in the core behind the junction. The verdict names the problematic native frame (CTB3:
   `StarsectorPrepatcherOpenAL.dll`).
   **Built 2026-12-18, PR #297.** `-XX:ErrorFile=../logs/<TESTID>.hs_err_pid%p.log` through the game's JAVA_TOOL_OPTIONS; the
   verdict names the problematic frame and the top Java frame. Only a real crash proves where the file lands.
+  Status: DONE 2026-12-18 (#297)
 - 100.13 **archive's hint for a stale baseline names the workspace path.** It suggested `baseline-accept
   Station.Augments-2.4.3+bf.1`, which answers "has no baseline to accept"; the path form works.
   **Built 2026-12-18, PR #294 (awaiting merge).** The hint quotes the workspace path; `baseline-accept` given a folder with no
   `working/` says to give the path. `ArchiveGateBaselineTests`; both changed lines mutated and caught.
+  Status: DONE 2026-12-18 (#294)
 - 100.14 **`revive --target 0.98.x` writes the literal `0.98.x` into `gameVersion`** (found building 100.11, not fixed). The
   normal finding path takes the target text as given; a wildcard target should leave the declared version alone.
+  Status: DONE 2026-12-18 (#296)
 - 100.15 **CI red on every PR since 2026-12-17: CPython 3.15.2 and later keep a source zip entry's flag bits.** Translation's
   jar rewrite passed the source `ZipInfo` to `writestr`, so `test_translation_conformance`'s `jars/test.jar` differs from the
   shared fixture in the UTF-8 name flag. **Fixed by #287** (2026-12-17, CI green; merge it first, then rebase the rest).
   #298, opened 2026-12-18 for the same failure, was a duplicate and is closed.
+  Status: DONE 2026-12-18 (#287)
 - 100.16 **Group lines a member's acceptance cannot reach.** `probe_record` gives a campaign-layout line to a mod only when
   the group has one member. In WHC1 (WH Content with WH Core), the dark-star, Hybrasil Echo and `mod-systems` lines went to
   the group, so neither workspace's `probe_accepted.json` applied and WH Content cannot be recorded. Attribute a `type:`
   line to the mod that defines that body type, and a `system:` line to the mod whose code creates the system. Otherwise let a
   member's acceptance of the exact `check|subject` cover a group line. Then record WH Content from WHC1.
+  Status: DONE 2026-12-18 (#303)
 - 100.17 **A helper cache entry that is not a folder ends the scan.** `bytecode._helper`'s
   `mkdir(parents=True, exist_ok=True)` raised FileExistsError on Test1's locked, pending-delete
   `%TEMP%\bridgeforge-helpers-exxec\bytecode\<digest>` (8 suite errors, 2026-12-18). An unsafe cache folder already
   degrades to "helper unavailable" (`helper_cache.helper_directory`); this OSError should too. Separately, the suite under
   `test_guard` still used the system temp folder with TMP and TEMP exported from Git Bash; find out why.
+  Status: DONE 2026-12-18 (#305)
 - 100.18 **RC8_BEHAVIOUR row ids collide across open PRs.** #275, #279 and #295 each append rows to the end of the same
   table (RC8-63 to RC8-71), so the second to merge conflicts there. Reserve ids when an item starts, or keep rows as
   fragments the way the changelog does.
+  Status: OPEN
 - 100.19 **done-audit skips flat archives.** `done_audit.archived_root` accepts only a `Done/<Mod>/` holding one mod folder (beside
   `original/` and `workspace/`). 188 of 354 archives keep the mod's files at the top (CTB 0.5.7c, Wide Horizons 1.5.1e), so
   done-audit reported them NO_MOD_ROOT and checked nothing in them (2026-12-18: NO_MOD_ROOT 193, CLEAN 11, STALE 149). Found
   running #295's precondition, which therefore covered only the 161 nested archives (2656 findings before and after, none
   moved). Fix the root rule, then redo #295's comparison over all of Done/.
+  Status: DONE 2026-12-18 (#302)
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
@@ -326,6 +332,7 @@ its change.
     "Re-approve it" for `variant-weapon-slot-missing`, a Fatal when the ship is drawn (RC8-17).
   - Test1's three approvals of 2026-09-29 were withdrawn by script (98.23 h), and slot-missing was re-approved with ruling
     `Rc189b0071e40`. `docs/BUG_CLASSES.md` LOA-VAR-01 is corrected. The revive skill carries the rules.
+  Status: DONE 2026-11-27
 - 99.2 **The withdrawn rule, reversed in archived mods.** Owner: "Start now", then "Retarget all 20 to RC9".
   - Inventory (read-only, Test1's `Done/` against the RC9 core). BridgeForge made about 160 of the archives; the other 193
     folders in `Done/` are mods as downloaded. 22 archives lost entries to the withdrawn rule: 40 weapons (5 for size, 35 for
@@ -380,6 +387,7 @@ its change.
       record and only for byte-identical files. Restore should carry them itself.
     - Queued as 98.23 (m): `probe-group record --accept` stops the whole group when one member has an uncovered line. On
       2026-11-27 the way through was `accept` per workspace with `--accept-findings`.
+  Status: NEEDS-OWNER (7 staged archives blocked; some blockers are agent packets: undeclared-library-dependency, faction-known-lists-missing)
 - 99.3 **Every other standing rule, by evidence** (an audit of the code, docs and tests, spot-checked).
   - *Proven needed:* `faction-known-lists-missing`, `procgen-planet-row-missing`, `procgen-mod-body-leak` (if the author
     meant it), `jar-linkage-unresolved`, `rules-csv-curly-quote-unreadable`, `variant-weapon-slot-missing`.
@@ -438,6 +446,7 @@ its change.
          Not needed to keep `jar-interface-method-missing` as it is; wanted only if the owner wants it auto-applied.
   - 451 more archived variants changed by other rules (OP trims, merges with the reference build), mostly in four total
     conversions: to reassess after 99.2.
+  Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading; code fixers merged 2026-12-18)
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
   - **Done 2026-11-27:** the campaign: NPC fleet autofit (`DefaultFleetInflater`), save/reload, and the game's own fit
     verdict (`WeaponSlotAPI.weaponFits`) for the 99.1 cases and an over-budget variant (RC8-59, SLOTCAMP-SR-0985a-20261127).
@@ -460,6 +469,7 @@ its change.
     `bridgeforge-rule-experiment` skill, whose `restore` was fixed on the way to remove only the folders it installed.
   - Still to run, if the owner wants them: the launcher's display (a picker screenshot) and a combat run for an
     `AbstractMethodError` in `onHit` (99.3 question 4).
+  Status: DONE 2026-12-18 (#275) (refit screen not tested live)
 
 **98. The 0.98.5a-RC9 hotfix (owner 2026-11-25).** The owner installed RC9 over RC7 on White_Legion and asked for it on
 Test1, then for a check of what the roadmap and the workflow need. Owner rulings the same day: "Yes, bump to RC9", "Port all
@@ -468,12 +478,14 @@ four", "Finish on RC7, re-bank later" (the gene bank), and "Live testing is ok f
   from the owner's installer; the core reports 0.98.5a-RC9. RC7 stays at `C:\Games\Starsector-0.98.5a-RC7`: White_Legion no
   longer has it, and it is the old core of the comparison and the build the gene bank (94.G3) was described against.
   White_Legion's registry now names RC9 as the target (`target set`).
+  Status: DONE 2026-11-25
 - 98.2 **Done 2026-11-25.** **Catalogue, RC7 -> RC9** (`target-impact` over Test1's `Done/`, the `bridgeforge-catalogue`
   skill, about 5 minutes): 350 archives, CLEAN 346, BREAKS 4, RELINK 0, REVIEW 0. Every break is a call into obfuscated game
   internals the hotfix renamed; no public API member changed for any archive.
   - Neutrino Corporation 1.8.9+bf.1: `combat.systems.return.advanceEvenIfPaused` and `.fire` (its drone system AI).
   - Station Augments 2.4.3+bf.2: `combat.ai.system.oO0O.o00000(...)`, `loading.specs.M.createSystem` and `createSystemAI`.
   - Wide Horizons 1.5.0 and 1.5.1a: `loading.specs.b.o00000` (two archives of one mod).
+  Status: DONE 2026-11-25
 - 98.3 **Done 2026-11-25.** **The target moves to RC9.** `target-bump C:\Games\Starsector-0.98.5a-RC9\starsector-core --from
   ...RC7...` on Test1 recorded RC9 (previous RC7) and made it the target; White_Legion's registry names it too.
   - *api-diff, RC7 -> RC9:* no class, method or field removed; 5 public classes changed, by additions only:
@@ -483,6 +495,7 @@ four", "Finish on RC7, re-bank later" (the gene bank), and "Live testing is ok f
     Augments. 358 CLEAN mods use one of the 5 changed classes; the catalogue lists them first for live tests.
   - CLAUDE.md "Target", the README, the revival guide, `docs/LOCAL_HANDOFF.md`, `docs/ROADMAP_STATUS.md` and the revive
     and catalogue skills name RC9. `retarget` was not run: the CLEAN archives need no change (the owner's question said so).
+  Status: DONE 2026-11-25
 - 98.4 (M) **Port the four.** Approved ("Port all four"). Neutrino Corporation and Station Augments were ported to RC7 with
   the hand tools of 96.14 (`scratch/rc7-remap/` in their workspaces): the same tools map RC9's names. Wide Horizons is ported
   once; the 1.5.0 archive moves to `Done/_replaced-<date>/` if 1.5.1a supersedes it. Then `+bf.N`, a live run on an RC9 rig,
@@ -638,6 +651,7 @@ four", "Finish on RC7, re-bank later" (the gene bank), and "Live testing is ok f
     cell (`rules-csv-curly-quote-unreadable`). The other is `UAFGen.java` importing Nexerelin's `SectorManager`
     (`nexerelin-corvus-mode-import`; every loose script compiles at startup, so it fails without Nexerelin). Next: stage
     0.8.4c1 as a workspace with the same fixes, then a live run when live testing resumes, then `--archive --refresh`.
+  Status: NEEDS-OWNER (restate for RC10: Neutrino bf.3 fresh run then archive; UAF 0.8.4c1 swap into Done/)
 - 98.21 (S) **Mikohime Java 28 on White_Legion's rig: built, not proven.** Owner 2026-11-27: "J28 setup on white legion for
   now then later we can mirror to test1 as usually white legion is updated sooner". The owner's RC8 install runs Mikohime
   Unofficial Configurator v0.8.1 with jdk-28+24 (`28-beta+24-ea`). Neither of its documents names a game version, and its
@@ -686,12 +700,15 @@ four", "Finish on RC7, re-bank later" (the gene bank), and "Live testing is ok f
     J28A-SR's passing round 2. It is not a J28 crash: no exception, no Fatal.
   - The J28 runs are never recorded: Mikohime's Janino and XStream are not the game's, so they are another class of
     evidence.
+  Status: NEEDS-OWNER (restate for RC10 or park: J28 rig mirror overtaken by 100.3; J28BATCH-SR stall cause open)
 - 98.5 **Done 2026-11-25.** **Repoint the 0.98.5a rigs.** `_rig-0985a`'s `starsector-core` links to RC9 (RC9's launcher,
   `vmparams` and `jre` equal RC7's); `rig-doctor` isolation and launcher_prefs PASS. `_rig-genes` stays on RC7: the gene
   bank is on RC7 until 98.6.
+  Status: DONE 2026-11-25
 - 98.6 (M) **Re-bank the gene bank on RC9**, after 94.G3 slice 2 completes on RC7 (owner: "Finish on RC7, re-bank later").
   The bank holds one build (`checked_build`), so this is a second bank or rebuild learning one core per build: decide when
   it starts.
+  Status: NEEDS-OWNER (restate for RC10 or park: re-bank the gene bank, written for RC9)
 
 Found during 98.4 (2026-11-25), added under the owner's standing instruction to keep adding findings (2026-11-16):
 - 98.7 **Done 2026-11-25.** **target-impact and the linkage check miss a removed supertype.** Station Augments' anonymous AI class implements
@@ -737,6 +754,7 @@ Found during 98.4 (2026-11-25), added under the owner's standing instruction to 
   reported twice, and one assertion could not fail; all three are fixed. Acceptance, against RC9's real jars with this
   code: Station Augments' RC7-ported jar reports the call to `oO0O.o00000` and then the supertype `combat.ai.F`; the
   RC9-patched jar reports nothing.
+  Status: DONE 2026-11-25
 - 98.8 (S) **settings-key-missing: a key the mod sets before it reads it, or reads under a catch.** The scanner raised four
   packets for Wide Horizons 1.5.1b, naming 15 keys, and none is a real miss (javap over the whole jar):
   - 14 keys (`coreWorldScale`, `constellationSize`, ...) are written by the same jar with `SettingsAPI.set*`, from its
@@ -820,6 +838,7 @@ Found during 98.4 (2026-11-25), added under the owner's standing instruction to 
   - *Also:* `jar_reads` became `jar_settings` (one javap launch per jar gives reads and writes), and its duplication
     baseline entry is renamed with it.
   - *Mutation check:* 35 mutants through `mutate_batch.py`, all caught at the final commit.
+  Status: DONE 2026-11-26
 - 98.9 (S) **data-class-reference-missing ignores a dependency's jars.** Wide Horizons Content's `rules.csv` commands
   (`WHStartBarEventDialog`, `WHStrangeM2Cmd`, ...) are classes in its dependency Wide Horizons Core's jar, under the
   `ruleCommandPackages` entry `org.widehorizons.rulecmd`. The scanner looked only in the mod's own jars. Resolve rule
@@ -845,6 +864,7 @@ Found during 98.4 (2026-11-25), added under the owner's standing instruction to 
     - an unlisted package, and one listed with a leading space, stay reported;
     - a full class name that is not a rule command is never looked up by its simple name.
   - *Mutation check:* 9 mutants, all caught.
+  Status: DONE 2026-11-26
 - 98.10 (S) **`retarget` records "no change" after a hand port.** For Neutrino Corporation and Station Augments it wrote
   "`target-impact` found no API, linkage or data change affecting this mod" into the revival report and the changelog,
   although each jar was hand-patched first. `retarget` should take a note, or notice that the working jar differs from the
@@ -877,6 +897,7 @@ Found during 98.4 (2026-11-25), added under the owner's standing instruction to 
       five-file cap);
     - `test_retarget_apply_looks_for_archives_in_the_data_roots_done`.
   - *Mutation check:* 12 mutants, all caught.
+  Status: DONE 2026-11-26
 
 Found during 98.4's runs (2026-11-26), queued the same way:
 - 98.11 (S) **The main-menu reader can click the wrong button, and nothing checks that the mission list opened.**
@@ -922,6 +943,7 @@ Found during 98.4's runs (2026-11-26), queued the same way:
     - eight buttons plus one extra band read like nine with Continue, and nine that lose a band read like eight (band
       spacing, or whether a save exists, could tell them apart);
     - an unreadable capture, or ten unsteady readings, still click the measured fraction.
+  Status: OPEN (remainder: confirm the mission list is up, tell 8+1 bands from 9, no blind clicks; strict menu reading done)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
   actions log, and retry once or stop.
@@ -953,6 +975,7 @@ Found during 98.4's runs (2026-11-26), queued the same way:
     - `tests/test_duel_run.py` `test_a_game_not_in_front_plays_no_duel`.
   - *Mutation check:* 12 mutants, all caught. The duel test gives the run a short battle wait, so a regression that plays on
     fails in seconds.
+  Status: DONE 2026-11-26
 - 98.13 (S) **A passing run keeps no actions file,** so a failed run has no baseline to compare with (LIVE3 could not be
   compared with LIVE2). Write `<log>.actions.json` for every run.
   - *Also:* the per-second input recorder used for 98.4 (cursor position, whether the game window is in front, the
@@ -984,6 +1007,7 @@ Found during 98.4's runs (2026-11-26), queued the same way:
     `tests/test_save_fingerprint.py` `test_the_reload_keeps_an_actions_file_of_its_own`; `tests/test_direct_start.py`
     `test_the_launch_is_recorded_beside_its_log`; `tests/test_duel_run.py` (the duel's desktop record). Mutation check: 17 mutants
     through `mutate_batch.py`, all caught.
+  Status: DONE 2026-11-27
 - 98.14 (M) **StarsectorPrepatcher for RC9: build its name table ourselves, for the rig only.** Approved (owner 2026-11-26:
   "Build an RC9 table ourselves", over asking the author or waiting). The licence is MIT plus the Commons Clause, so
   modifying it for our own use is allowed; selling it is not.
@@ -1045,6 +1069,7 @@ Found during 98.4's runs (2026-11-26), queued the same way:
     - The game's log: no Fatal or linkage error. Its four ERROR lines also appear in earlier RC9 runs without a working
       Prepatcher.
     - This meets the Done criterion above. Diagnostic, never recorded.
+  Status: DONE 2026-11-26
 
 Found during the runs of 2026-11-26 evening, and the owner's go-ahead the same night ("Queue and implement in your preferred
 order then continue live testing followed by more roadmap work based on your recommended order"). Order: 98.16, 98.17,
@@ -1073,6 +1098,7 @@ order then continue live testing followed by more roadmap work based on your rec
     `tests/test_untrusted_input.py` `test_a_corrupt_deflate_stream_is_skipped_and_the_jar_read_on`.
     Mutation check: the corrupt-entry mutant is caught; the separator mutant can only fail on POSIX (a Windows path reads
     both separators), so CI's Ubuntu shards check it.
+  Status: DONE 2026-11-26
 - 98.16 (S) **A pause the code enforces.** The owner paused live testing at about 20:05, but an idle gate already in the
   background kept polling, and launched RC9NC-LIVE4 at 22:03 when Test1 went idle. *Fix:* `bridgeforge live pause [--reason]`
   and `live resume` keep a flag on the machine. `probe-group live`, `smoke`, `live-queue` and `duel`, and the
@@ -1102,6 +1128,7 @@ order then continue live testing followed by more roadmap work based on your rec
     `refused`, a boot test and a runtime smoke refused, a paused queue, `{}` in status, and the CLI;
     `tests/test_java_matrix.py` `test_a_refused_variant_leaves_the_ledger_alone`.
   - *Mutation check:* 8 mutants through `mutate_batch.py`, all caught (first version); the review fixes, 9 more, all caught.
+  Status: DONE 2026-11-26
 - 98.17 (S) **`rig-doctor` checks Prepatcher against the rig's build.** Stock 0.18.9 picks a table by
   `CombatEngine.getResults()`'s return type, and on Windows RC9 that is the Linux RC8 table (RC9NC-LIVE4 above). *Fix:*
   `rig-doctor` reads the agent jar's tables and the rig core's `CombatEngine` offline. It says which table the agent will
@@ -1142,6 +1169,7 @@ order then continue live testing followed by more roadmap work based on your rec
     jar without the detector and a core without CombatEngine, the first of two rows, no agent, `rig-doctor` running it,
     the manifest's hash, and an older manifest without the key.
   - *Mutation check:* 9 mutants through `mutate_batch.py`, all caught (first version); the review fixes, 11 more, all caught.
+  Status: DONE 2026-11-26
 - 98.18 (S) **Every live result carries a Prepatcher summary:** patches applied, warnings, errors, rollbacks and the agent
   version, read from `mods/StarsectorPrepatcher/logs/prepatcher.log` for the run's time window. The proof run above needed
   that check by hand.
@@ -1167,6 +1195,7 @@ order then continue live testing followed by more roadmap work based on your rec
     unpinned by tests. All fixed; on RC9SA-SR2's real log it reads "prepatcher 0.18.9: CLEAN; applied 65 on 43 classes".
   - *Tests:* `tests/test_prepatcher_log.py`; `tests/test_direct_start.py`'s reload stub returns a LiveResult, as
     `drive_reload` does. Mutation check: 19 mutants on the first version, all caught; the review fixes, 15 more, all caught.
+  Status: DONE 2026-11-27
 - 98.19 (S) **`findings-diff`: one check over `Done/`, old code against new.** `findings-diff A.json B.json` compares two
   runs of `finding-stats`-style per-archive finding lists and prints what was dropped and what appeared, per archive. The
   `bridgeforge-pr` skill runs it for any change to a scanner check. 98.8's hand-made sweep (53 findings become 20, nothing
@@ -1196,6 +1225,7 @@ order then continue live testing followed by more roadmap work based on your rec
     skill's worktree command failed on `@target`. All fixed.
   - *Tests:* `tests/test_findings_diff.py`; `tests/test_done_audit.py`
     `test_all_findings_lists_every_finding_and_the_run_names_its_code`. Mutation check: 17 mutants on the first version, all caught; the review fixes, 12 more, all caught.
+  Status: DONE 2026-11-27
 - *Machine-local skills* (each machine's `~/.claude/skills`, mirrored by `memory-mirror`, not this repository):
   - `live-run`: the bounded idle gate, the input recorder, the run `.cmd` generator, the post-run checks and the pause
     procedure;
@@ -1209,6 +1239,7 @@ order then continue live testing followed by more roadmap work based on your rec
   Test1. They are committed by this item's PR, copied byte for byte (`release-notes --check` lists all 18 as pending).
   - *Open:* make the gap visible. For example, `hygiene` could report untracked record fragments, and `archive` could end
     by naming the files to commit. Queued; not built.
+  Status: OPEN (remainder: make unrecorded fragments visible; recurred in 100.7; same as 98.23 (f))
 - 98.22 **Live testing on White_Legion, 2026-11-27.** The owner, in order:
   - "yes accept then run live testing on white legion. When complete re-run the last few revived mods under combination of
     J28, FR, Prepatcher";
@@ -1261,6 +1292,7 @@ order then continue live testing followed by more roadmap work based on your rec
       -10000 and radius 0, live-validated in bf.10.
     - Not tested: with Ironclads enabled, and saves made before bf.11. Their ring bands keep the old keys, because
       `RingBandAPI` has no setter for a band's key.
+  Status: NEEDS-OWNER (UAF 0.8.4c1's four setup-dependent class-sweep FAILs; Zorg bf.11 with Ironclads untested)
 - 98.23 **Findings of the White_Legion day, and the owner's ruling.** Owner: "Move 93.3 to standard rather than park it. ...
   The rest can be added but unless you deem it beneficial we can defer for when G5 starts." Advisor-recommended now (a-g),
   the rest deferred to G5:
@@ -1401,6 +1433,7 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
+  Status: OPEN (remainder: (b), (c), (f), (g), (i), (k); (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
@@ -1413,18 +1446,22 @@ Check S series implementation plan and if applicable add remaining items to road
     loaded from), and an S3 case adapter for `evaluate_upgrade`.
   - Then one rig run: load the old save with the new build, save to the new slot, restart, reload and compare.
   - It is the base for upgrading real saves on a new game build (95). Not started.
+  Status: OPEN
 - 97.2 (S) **Recipe reuse, the owner's look at one case** (S2.3, docs/S2_RECIPE_GOVERNANCE.md). `data-file-not-utf8`
   stays BLOCKED until the owner looks at one case where fixing the encoding exposes `rules-csv-curly-quote-unreadable`
   (All the Domain Drones or Metelson). Present that case with evidence and a recommendation, then record the ruling.
   - Two recipes are ready for owner review and 24 need more evidence (the 2026-11-01 trial).
   - A reserved holdout with providers and affected-case invalidation remain to build, as reuse earns them.
+  Status: NEEDS-OWNER (close: overtaken by 99.3 and RC8-63)
 - 97.3 (M) **Scenario families and maintained qualification** (S3.2, S3.4). New-game, campaign, combat and integration
   families, each with a healthy and a known-bug control. When a provider, rule or candidate changes, the obligations it
   affects reopen. Carried by 93.30 (the scenario testbed) and 95.11 (targeted re-validation), not as a separate track.
   **Closed 2026-11-19 (roadmap review): superseded by 93.30 and 95.11.**
+  Status: CLOSED (superseded by 93.30 and 95.11, 2026-11-19)
 - 97.4 (S) **Measured review minutes** (S2 overall). Measure the owner's active review time only when a speed-up claim
   is made; it is no longer an acceptance step.
   **Closed 2026-11-19 (roadmap review): culled.** A standing rule, not work: measure review minutes only when a speed-up is claimed (owner parked it).
+  Status: CLOSED (culled, 2026-11-19)
 - 97.5 (S) **Roadmap review** (owner 2026-11-19: "Work in whatever order you think is optimal. Anything you deem low value or
   not really helpful you can cull from roadmap."). Every open item from 78 to 97 was read, except the 94.G series and
   96.5 P9/P10. 42 items now end in a `**Closed 2026-11-19 (roadmap review): ...**` line, each with its reason; no text was
@@ -1438,6 +1475,7 @@ Check S series implementation plan and if applicable add remaining items to road
   and item 84 (nothing records that the 94.G series replaced it).
   The order for the rest (owner: "whatever order you think is optimal"): 96.5 P5/P8, 93.51, P9, P10, 95.5, then the 94.G
   series, with Test1 work (93.x rig items, 95.4, 95.11, 96.2) between CI waits.
+  Status: DONE 2026-11-19
 - Parked (owner 2026-11-17), with the reason recorded beside the S-series entry below:
   - S4.1 supported configurations;
   - S4.2 private exchange and recovery;
@@ -1452,6 +1490,7 @@ Check S series implementation plan and if applicable add remaining items to road
     1.87-RC3 (0.95.1a-RC6).
   - Nightcross is closed as SUPERSEDED once 95.15 merges.
   - KoC's G3 record, which names Tania's save, matters only to the record and is left as it is (93.38 fixes new records).
+  Status: DONE 2026-11-17
 - 96.1 **Done 2026-11-17.** **Skills.**
   - In this repository, `.claude/skills/`:
     - `bridgeforge-pr`: the commit and PR routine, with `scripts/checks.sh` (ruff, roadmap-lint, docs-index, the golden and
@@ -1468,6 +1507,7 @@ Check S series implementation plan and if applicable add remaining items to road
       both machines.
   - Also in use: the `skill-creator` skill to write these; an independent review agent per batch of diffs, which found 11
     problems in 95's PRs, all fixed before merging. To do: `security-review` on 93.33 and `fewer-permission-prompts`.
+  Status: DONE 2026-11-17
 - 96.2 **Port the abandoned archives the catalogue flagged.** Kadur Remnant (the gated `jar-call-signature-changed` fixer),
   Broken Star (`relink`), Vayra's Sector (`PersonBountyEventData.reportSuccess(int)`: decide the argument from vanilla's own
   callers, 95.14), YunruCore (`hullmod:low_maintenance` now collides with an RC7 hull mod: rename the mod's id, with a
@@ -1499,6 +1539,7 @@ Check S series implementation plan and if applicable add remaining items to road
   merged the same day. The remap scripts are kept in each workspace's `scratch/rc7-remap/`. Station Augments' shield-shunt
   combat path needs a station with that augment in battle and was not exercised: a wrong mapping logs and skips it rather
   than crashing.
+  Status: DONE 2026-11-19
 - 96.3 **Docs pass**, by an agent with review: README, `docs/BRIDGEFORGE_REVIVAL_GUIDE.md`, `docs/LOCAL_HANDOFF.md`,
   `docs/ROADMAP_STATUS.md` and CLAUDE.md against what items 93.20-93.38, 95 and 96 changed; then push.
   **Done 2026-11-17.** An agent rewrote the five files for the 0.98.5a-RC7 target. The guide gained sections 0a (intake to
@@ -1513,6 +1554,7 @@ Check S series implementation plan and if applicable add remaining items to road
   - `dependency-substitutes`, which never counts a 0.98.5a provider as current.
 
   With 96.5 A1.
+  Status: OPEN (remainder: rig_doctor TARGET_BASE_GAME_VERSION still "0.98a")
 - 96.4 **Release.** Once item 95's PRs are merged: `release-notes assemble --version <next>`, the pyproject version, a PR; a
   tag only on the owner's word. Revived mods that change get their own `+bf.N` bump through `bump-version`.
   **Notes assembled 2026-11-17; the tag waits on the owner.** `release-notes assemble --version 0.4.0` moved the 88 pending
@@ -1529,6 +1571,7 @@ Check S series implementation plan and if applicable add remaining items to road
     an installed-wheel check passed.
   - The draft's and then the public release's assets were downloaded. Both matched `SHA256SUMS.txt` and GitHub's digests.
   - It is a pre-release like 0.2.0: promotion waits on the paused live work, and is the owner's call.
+  Status: DONE 2026-11-17
 - 96.5 **Repo-wide suggestions** from three independent review agents on 2026-11-17 (performance and parallelism;
   architecture and process; CI and tooling). Measured on this machine, read-only. They are listed for the owner to
   approve, not done unasked. Sizes S/M/L, the most valuable first. Owner 2026-11-17: follow the recommended order of the
@@ -2057,6 +2100,7 @@ Check S series implementation plan and if applicable add remaining items to road
       (digests equal hashlib's for empty, small and multi-chunk files; None and OSError cases; nested tree order; each of
       the 27 routed names is the shared function; the three wrappers' missing-file results). revive.py lost its copy, so
       A6's size ratchet lowered its cap from 886 to 884, as designed; docs/CHECKS.md lost scan_registry's `_sha256` row.
+  Status: OPEN (remainder: P10 corpus-index pool; A4's inline mod_info reads)
 - 96.6 (S) **`archive` does what `record --archive` does first.** On 2026-11-17 the owner said "archive all". All four plain
   `archive` runs refused (Templars, KoC, Eridani, Scrapyard):
   - `audit-explain --auto` then proved 9 of their unexplained files: KoC's moved work files, Scrapyard's credits file and
@@ -2107,6 +2151,7 @@ Check S series implementation plan and if applicable add remaining items to road
 
   Left as they were: a proof recorded on a refused attempt is keyed by path and not re-checked when the file changes again
   (older design); `record_group` still records the standing licence before `archive_mod`.
+  Status: DONE 2026-11-17
 - 96.7 (S) **Release 0.4.1: the four security fixes.** The owner was asked, 2026-11-17, whether to tag a 0.4.1 with the javap
   fix once it merged, and to add a known-issue line to v0.4.0's release page: "yes". The security review that followed 93.45
   found 93.46-93.48.
@@ -2136,6 +2181,7 @@ Check S series implementation plan and if applicable add remaining items to road
     - At 01:23 UTC v0.4.1 became a full release, marked Latest. Its notes' opening sentence now says so; nothing else changed.
     - Read back: the flags, `releases/latest`, the notes, the asset digests and the tag.
     - 0.4.0 and 0.2.0 stay pre-releases. A full release certifies the package, not any mod: the live work stays open.
+  Status: DONE 2026-11-17
 
 **95. Less hand work and faster re-validation for game updates (owner 2026-11-17: "1 through 5 add to roadmap. 6 I'm not sure we can do that always but if it can be optional that would be great. All others approved."; "Implement the smaller items not the greater phases like S and G").**
 **Approved.** Found taking the six-mod batch, United Aurora Federation and Sunrider through revival and live tests on
@@ -2164,6 +2210,7 @@ unproven).
   tag `v0.4.2` (object `c5eb5f1`). Suite at the source commit 3075 tests OK; main CI passed (run 44443836062); 401 wheel and
   732 sdist files equal their blobs, checked again on the public download; the installed-wheel check passed on both wheels.
   `docs/RELEASE_0_4_2.md` is the receipt, with the asset hashes.
+  Status: DONE 2026-11-18
 - 96.9 (S) **The live harness checks where it is, and logs when it acted.** After Escape, Exit and OK, `to_mission_list`
   clicked Missions blind. When those keys were lost (93.59: during the probe's save), the run went on clicking the campaign
   map until LIVE_STUCK, with nothing in the result saying why.
@@ -2186,6 +2233,7 @@ unproven).
     - a first exit that works needs no retry;
     - every action is recorded against a growing log.
     Removing the retry, or the recording, fails two tests each (mutation-checked).
+  Status: DONE 2026-11-19
 - 96.10 (S) **`restore-from-done` for a re-port.** Porting Vayra's Sector to RC7 took three manual steps:
   - a September workspace of the same name made the restore refuse ("already exists"). It was moved to
     `In operation/_stale-2026-11-19/` by hand;
@@ -2206,6 +2254,7 @@ unproven).
       without the flag and moved aside with it; reports renamed; a second re-port the same day keeps both stale copies;
     - `tests/test_target_impact.py`: the Station Augments layout gets a restore step.
   - Mutation-checked: without the rename, or with `original/` counted as a mod folder, a test fails.
+  Status: DONE 2026-11-19
 - 96.11 (M) **Revive applies the build-change fixes it is approved for.** `jar-call-signature-changed` is found by
   `target-impact`'s API diff, not by the scan, so `revive --approve jar-call-signature-changed` changed nothing for Vayra's
   Sector, and the fixer had to run as `bridgeforge fix ... --finding jar-call-signature-changed --apply` (as for Kadur
@@ -2213,6 +2262,7 @@ unproven).
   flow (`relink` likewise). Priority: after the G series (it pays off at the next game build).
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  Status: OPEN (hold lifted 2026-12-18, item 103)
 - 96.12 (S) **Syncing a mod into the rig leaves stale files.** `probe-group install`'s sync and `prepare-test --sync` add
   and update files and never remove one (`sync_working_copy`: "never deleting extras"). Broken Star's bf.4 fix moved two
   `data/weapons/decorative/*.wpn` into `data/weapons/`, and the rig copy kept the old ones. P962BS5 passed live, but record
@@ -2232,6 +2282,7 @@ unproven).
     - a new rig folder copied whole;
     - two stale batches kept apart.
   - **Mutation-checked:** 4 mutants, all caught after a passing baseline.
+  Status: DONE 2026-11-22
 - 96.13 (S) **The probe writes no combat END when a battle ends early.** `BfProbeCombatPlugin` writes `combat-perf`,
   `combat-summary` and `combat END` only once `combatSeconds` have passed. In P962SA2-LIVE-0985a-20261119 Station Augments'
   one frigate destroyed the filler enemy first: the game closed the battle (mission score 100%), and the probe wrote none of
@@ -2267,6 +2318,7 @@ unproven).
   - **Live 2026-11-22:** P034-TANIA-20261122 and P034-BULTACH-20261122 on Test1's RC7 rig, probe 0.3.4: LIVE_DONE both. Every
     battle (1 and 2) logged `combat-end` with reason `time` at t=60s. The report shows FATAL 0, MOD-ERROR 0 and both members
     PASS; `run-manifest check` is ACCEPTABLE. Not recorded: these are re-tests of archived mods, run to prove the probe.
+  Status: DONE 2026-11-22
 - 96.14 (M) **A tool for game classes the obfuscator renamed.** Neutrino Corporation and Station Augments both called game
   classes that RC7's obfuscator renamed with unchanged members (`systems.F` -> `systems.return`, `specs.do` -> `specs.M`,
   `ai.ooOO` -> `ai.C`, ...). Each port needed hand tools, kept in the workspaces' `scratch/rc7-remap/`:
@@ -2280,6 +2332,7 @@ unproven).
   classes, using the bundled ASM, and re-check linkage and interfaces. Priority: after the G series (the next game build).
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  Status: NEEDS-OWNER (close: delivered by 100.2, merged 2026-12-18)
 - 96.15 (S) **A snapshot error that never clears.** Test1's `state-snapshot` reported one error on every run, "Permission
   denied" on `Done/_previous/Fuel-Siphoning-1.2.2/Readme.txt`. That file no longer exists. The error came from a
   `snapshot.partial.jsonl` line written before H4 (2026-10-12), which checkpointed the Done source together with its error.
@@ -2290,6 +2343,7 @@ unproven).
   checkpoint was moved aside (kept as `snapshot.partial.jsonl.stale-20261119`) and a fresh snapshot started. Gate R8 stays
   open until that snapshot ends with no errors and `snapshot-restore-check` passes. That snapshot ended the same day with 0
   errors, and its checkpoint cleared.
+  Status: DONE 2026-11-19
 - 96.17 (S) **The restore check judged mod copies by strict JSON.** On Test1, 2026-11-19, `snapshot-restore-check`
   restored and verified all 460,382 files of the fresh snapshot into `C:\Users\exxec\BridgeForge-restore-check-20261119`,
   then failed its status check. Every failure was "not readable JSON" in a mod copy kept under `bridgeforge-state`
@@ -2316,6 +2370,7 @@ unproven).
   state the commands read. From the environment: the game install, the JDK, Fast Rendering and the libraries. Nothing was
   recorded or archived under the restored root: its `snapshot.json` names the real snapshot folder. `restore-manifest.json`
   was not edited, so its `recoverable` still reads false; no command records the rig scenario.
+  Status: DONE 2026-11-19
 - 96.16 (S) **A flaky research test on Windows CI.** `tests/test_research_inputs.py`
   `test_flags_reach_the_report_and_the_cache_lands_beside_the_report` failed once on Windows shard 3/4 for PR #185 (run
   44643449898): it found 2 cached `TemCrusade.java` copies where it expects 1. It passes locally, and main's run on the
@@ -2328,6 +2383,7 @@ unproven).
     two-second boundary. They then hashed apart and made two cache folders.
   - Reproduced: two jars built 2.1 s apart hashed `1938697e…` and `38aaa31d…`.
   - The fix is a fixed `ZipInfo` time in `make_jar`. The same reproduction now gives one hash.
+  Status: DONE 2026-11-19
 - 95.1 (M) **Owner rulings as standing policy.** The owner ruled the same way many times: CSV rows with no file that nothing uses
   (Musashi, Bultach, UAF: "keep them and ignore warning if it doesn't affect anything"), findings the reference build shares in a
   mod that works there (UAF: "Your clear to proceed"), and behaviour as authored with evidence (Sunrider: "yes"). Encode them as
@@ -2335,6 +2391,7 @@ unproven).
   present), so the acceptance is written with that evidence and only exceptions reach the owner. On 2026-11-17 the owner ruled on
   64 baseline findings (UAF 39, Sunrider 25) and 24 probe findings (Musashi 4, Bultach 2, Tania 6, UAF 12); measure on these how
   many the rules settle before enabling them.
+  Status: OPEN (partly delivered by standing acceptances: 98.23 (l), 100.5, 100.8)
 - 95.2 (M) **Findings the previous build shares, labelled (93.34).** The owner's decision sheet shows what the target build changes
   first and the pre-existing findings apart.
   Added 2026-11-19 (96.2 lessons): also label a finding whose check is newer than the archive's live validation. Vayra's Sector's
@@ -2344,6 +2401,7 @@ unproven).
   implementation or at your recommended order". Priority: after the G series (it pays off at the next game build).
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  Status: OPEN (hold lifted 2026-12-18, item 103)
 - 95.3 (M) **One command per stage chain.** `revive-queue` (93.14): intake, revive, decision sheet, accept, input-tier fixes
   (`bridgeforge fix`, which revive does not apply), report draft; `live-queue`: install, smoke, live, report and record per group,
   unattended, resuming after the last finished step. Each of these is a separate command today, and the Test1 live runs needed
@@ -2375,6 +2433,7 @@ unproven).
 
     Mutation-checked: recording a stuck run, recording without `--archive`, and dropping the unarchived-PASS rule each fail
     a test.
+  Status: OPEN (remainder: intake, one decision sheet, accept and fix in one chain; revive-queue exists)
 - 95.4 (M) **A live harness without wrappers.** Direct start (93.21), first-run preferences pre-flight and pins (93.28), the
   report's own run config (93.29), mission-list reading (93.37) and the run's own save (93.38) in `probe-group smoke|live|record`,
   so `bridgeforge-state/live-wrappers/` can retire.
@@ -2413,6 +2472,7 @@ unproven).
     directly too, and the CLI no longer refuses the pair. This unblocks the gates that need a save-reload run on Test1:
     bf-0b-15 (SEEKER Betelgeuse) and bf-strag-station-augments. Test: `tests/test_direct_start.py` (the reload start receives
     `direct`). Without the pass-through the test fails.
+  Status: DONE 2026-11-23
 - 95.5 (M) **Run-manifest hash reuse (93.27).** About 5 minutes per live run on Test1.
   **Done 2026-11-19.** `file_hash.cached_hashes(cache_file)` opens a hash cache keyed by resolved path, size and modification
   time (ns); inside it `sha256_many` takes unchanged files from the cache and hashes the rest in 8 threads, and the cache is
@@ -2422,22 +2482,27 @@ unproven).
   is a speed-up, not evidence: a file whose size or time changed is always hashed again. Tests: `tests/test_hash_cache.py`
   (reuse across scopes, a changed size or time re-hashed, no cache file without a scope, a foreign or unreadable cache starts
   empty, tree hashes equal with and without the cache), mutation-checked on the stamp comparison and the save.
+  Status: DONE 2026-11-19
 - 95.6 (M, optional) **Two-machine sync.** `sync --to HOST` for the memory folder, workspaces and Done/, hash-verified in both
   directions, never overwriting a newer change without asking; off by default (owner: "if it can be optional that would be
   great"). On 2026-11-17 development ran on White_Legion and live tests on Test1, with workspaces copied by hand (scp).
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
   and the memory mirror cover it.
+  Status: CLOSED (covered by the Test1 procedure and the memory mirror, owner 2026-11-22)
 - 95.7 (L) **Scan cache.** Split the scanner's checks into mod-only (cached by file hash and checker version) and build-dependent
   (linkage, API, compile, vanilla data), so a re-scan for a new build re-runs only the build-dependent ones.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  Status: PARKED (owner 2026-11-22: after the G series)
 - 95.8 (M) **Member-use index.** Index once which game classes and members each mod's jars and scripts use (corpus-index), so
   "which mods use what the new build changed" is a lookup over the api-diff.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  Status: PARKED (owner 2026-11-22: after the G series)
 - 95.9 (M) **Parallel scanning** across mods, with the existing checkpoint and resume.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  Status: PARKED (owner 2026-11-22: after the G series)
 - 95.10 (S) **Acceptances carried across builds.** Baseline keys are normalized already (92.x); carry each acceptance to the new
   target unless the finding's evidence changed.
   **Done 2026-11-17.** `retarget --apply` changes only mod_info.json, but its `+bf.N` version bump made every baseline
@@ -2448,10 +2513,12 @@ unproven).
   gameVersion is undone, so the next plan offers the retarget again instead of skipping it as "already" retargeted. Tests:
   `tests/test_target_bump.py` `test_retarget_carries_a_current_baseline_and_leaves_a_stale_one_stale`,
   `test_a_retarget_whose_version_bump_fails_is_undone_and_planned_again`.
+  Status: DONE 2026-11-17
 - 95.11 (M) **Targeted re-validation.** On a new build, smoke every archived group and run full live tests only where
   `target-impact` is not CLEAN.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  Status: OPEN (hold lifted 2026-12-18, item 103)
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
@@ -2471,6 +2538,7 @@ unproven).
   **(g) Done (verified 2026-11-23):** `live_run` reads the probe's `combat-round|INFO|round N of M` line (`ROUND_LINE`) and records stages `combat-1` to `combat-M` (`tests/test_live_run.py`); **(h) Done (verified 2026-11-23):** `revive --draft-report` passes its providers to the report draft (93.36; `tests/test_revive.py` `test_the_report_draft_resolves_libraries_where_the_scan_does_and_in_named_providers`).
   **Closed 2026-11-23 (owner, roadmap reassessment: "Close superseded/obsolete").** (b): it duplicates 93.29, which is reopened.
   **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** (d): every ARCHIVE_NOTE already lists the changes since the previous archive (item 70).
+  Status: OPEN (remainder: (c) acceptance analytics, (f) minimised console; (e) parked until a new machine or build, which has come)
 - 95.13 (S) **target-impact points at `relink`.** The three RELINK mods (AoTD Vaults of Knowledge 5.0.7, Broken Star, Nightcross)
   and Sunrider share one member: `StarSystemGenerator.addStableLocations(StarSystemAPI, int)` returns a `List` on RC7.
   `bridgeforge relink` already recompiles return-type-only calls from shipped or decompiled source, unedited; target-impact's next
@@ -2483,6 +2551,7 @@ unproven).
   and say so instead of restoring over it; review 2026-11-17 found both cases. A loose mod folder keeps the jar-packets route,
   as `relink` needs a workspace. Test: `tests/test_target_impact.py`
   `test_an_archive_is_restored_first_and_a_workspace_is_relinked_directly` (fails on the old code).
+  Status: DONE 2026-11-17
 - 95.14 (M) **A changed member's default argument, decided once.** `OfficerManagerEvent.pickPortraitPreferNonDuplicate` gained a
   `Random` and a rule exists, so Kadur Remnant clears with the gated fixer; `PersonBountyEventData.reportSuccess()` gained an `int`
   and Vayra's Sector is listed as a hand port. Record what RC7's own callers pass as a rule (`jar_call_rewrites`) with that
@@ -2499,6 +2568,7 @@ unproven).
     `VayraUniqueBountyIntel`) rewritten, unresolved `reportSuccess` references 2 -> 0. The port itself goes through 96.2.
   Tests: `tests/test_jar_call_rewrites.py` (scan, fix, rescan and a run under `-Xverify:all` that prints the passed
   argument, 4 for level 3, and fails with `+0`; gated off on the old API; malformed getter specs refused).
+  Status: DONE 2026-11-19
 - 95.15 (S) **Superseded archives skipped.** Seven mod ids are archived twice (14 archives: PatchLib 1.1.0 and 1.1.2, AI Tweaks
   2.2.10 and 2.2.11, Vram Optimizer 1.0.50 and 1.0.51, SEEKER 0.3.0 and 0.6, Epta Consortium 2.0.3 and 2.1.3, Templars 0.9.8f and
   0.9.9e, Neutrino 1.87-RC3 Nostalgia Edition and 1.8.9), some on the owner's word (Templars and Epta, 2026-10-13). A superseded
@@ -2517,6 +2587,7 @@ unproven).
     - A closed library still provides its jars to mods that depend on it.
   - Tests: `tests/test_done_audit.py` (`test_an_archive_the_owner_closed_is_listed_not_audited`, the checkpoint and refusal
     cases) and `tests/test_target_impact.py` (`test_an_archive_the_owner_closed_is_listed_not_checked`, `ClosedProviderTests`).
+  Status: DONE 2026-11-17
 
 **94. Feature genome: extract and insert features across mods and builds (owner 2026-11-17: "design roadmap from now to endgoal of being able to extract and insert features like DNA"; "all approved. Please make sure everything is traceable and each repo gets a copy of its roadmap specific portion").**
 **Review and decisions D1-D4 (2026-11-17):** FEATURE_GENOME_ROADMAP.md section 14. G1 starts after item 96 (D1),
@@ -2828,6 +2899,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     eight `PROVENANCE.md` files with SUSPECT decisions, too few for a benchmark. Recommendation, not yet decided: build
     GR-3 from G2's own subtraction and isolation proofs as they accumulate, starting with P1-P3.
   Next: GR-5 (Java probe spike; it needs live testing, paused by the owner 2026-11-19), then 94.G2 starting with P1.
+  Status: DONE 2026-11-19
 - 94.G2 **Sequencing and proof**: closure for campaign features and registration slicing; subtraction and isolation proofs per
   gene. Project Go exports a gene's strings as one unit. Acceptance adds (WP5): every proof file carries the evidence header
   and passes `gene evidence check` against its gene with `--root`. Started 2026-11-19 on the owner's "Sounds good continue",
@@ -4271,6 +4343,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
       P4's carriers are unchanged;
     - mutation check: 14 mutants, all caught;
     - full suite: 3521 tests, OK (skipped=13); hermeticity PASS.
+  Status: DONE 2026-11-23
 - 94.G3 **Gene bank**: content-addressed store, alleles across the corpus, lineage, licence state; RevenantLib distributes genes
   from vanished authors (GD-3). The store's payloads live under `data_root()`, like `Done/`, never in this public
   repository; only manifests of the owner's own or permitted content become committed fixtures (2026-11-19).
@@ -4581,6 +4654,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *Licence state per gene:* slice 3a's `gene bank licences` (415 records, all LOCAL_ONLY, 0 narrowed, 0 drift).
   - *Rebuildable from sources:* slice 2b's rebuilds, in place and into an empty folder, gave the same ROOT.
   - *Lineage:* 0 shared blobs across mods, in the bank (3a) and beyond it (3b). 3c moved to G5. Re-banking on RC9 is 98.6.
+  Status: DONE 2026-11-23
 - 94.G4 **Adaptation**: target-impact, gated fixers and `src-to-jar` at gene scope; Project Go carries translations; SpriteForge
   validates sprites and slots.
   **Project Go's part, slice 1 (2026-11-22, Project-Go #19): `ssmt-cli gene-carry`, a read-only report.**
@@ -4610,6 +4684,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     LOCAL_ONLY workspace. Nothing is approved, and nothing is written into a mod.
   - **The run it made possible:** given with the translated build's export, the pack's entries do not apply. Every one
     read NEEDS_TRANSLATION, and the report did not say why. Project Go now flags `pack_for_other_text` per unit.
+  Status: DONE 2026-12-18 (#304) (BridgeForge's gene-scope part; Project Go's pack approval moves to G5's first host slice)
 - 94.G5 **Insertion**: carrier mod first, then integration on workspace copies (GD-5); collision checks; XStream aliases
   (`ModPlugin.configureXStream`, 0.98.5a API) proven with Salvor; VoidSmith variants and faction-knowledge proposals;
   SpriteForge restyles on request.
@@ -4621,10 +4696,13 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *Invariant:* atlas rows hold paths and modification times, which never enter the bank.
   - *Limit:* ids only. Classes, shadowed files and duplicate registrations, G5's other collisions, are separate G5 checks.
     Indexing genes as atlas entries (3c's reading B) is reconsidered only if the join proves too thin.
+  Status: OPEN
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
+  Status: OPEN
 - 94.G7 **Engineering**: composed carriers (VoidSmith checks fleet roles), agent-edited genes with independent verification,
   recipes; owner designs labelled as departures.
+  Status: OPEN
 - Pilots (GD-4): P1 Scrapyard Armories `sa_lobster_tanks`, P2 Navarchy of Tania junkyard spawner, P3 Eridani Combine star
   system, P4 Bultach Coalition custom start. Local-only under GD-2.
 - Multi-agent mode (owner asked 2026-11-17 "should we turn on ultracode for the genome phase?"; recommendation, not a decision): an
@@ -4650,10 +4728,12 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   class (in the mod's jar) references nothing of the library is not counted (judged from bytecode: a loose script the game
   compiles can fail on an unused import, so it still counts); a registered custom-start class counts as guarded. Both mods now
   get the SAFE `optional-library-integration` note. Tests: `tests/test_batch_lessons.py` (incl. the loose-script counter-case).
+  Status: DONE 2026-11-17
 - 93.2 **Done 2026-11-17.** **Libraries the check did not know.** BoxUtil (id `BoxUtil`, `org/boxutil/`; Eridani depends on it)
   and AshLib (id `ashlib`, `ashlib/`) were in neither table, read from zz BoxUtil-1.4.9 and Ashlib-2.2.3. Added to
   `BUNDLED_LIBRARY_PACKAGE_PREFIXES` and `LIBRARY_DEPENDENCY_IDS`, so an undeclared use is found and declared. Tests:
   `tests/test_batch_lessons.py`.
+  Status: DONE 2026-11-17
 - 93.3 **One command to make a test rig.** `_rig-0985a` on Test1 was built by hand (junction to the core, launcher copied, four
   folders, six libraries copied). `rig-create-test --core <starsector-core> --libs-from <mods folder> --name _rig-<build>`: create
   the folders and junction, write launchers, record the core's build in `rig_up_state.json`, never touch an existing rig.
@@ -4662,62 +4742,79 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   **Owner 2026-11-27: "Move 93.3 to standard rather than park it."** Queued again. A second rig was built by hand that day,
   White_Legion's `_rig-0985a`: libraries hash-checked against Test1's, the JDK copied with a manifest, the launchers copied,
   Mikohime set up by `setup_j28_miko.py`, and rig-doctor's baselines written. That is the command's specification.
+  Status: OPEN
 - 93.4 **Every rig states its build and refuses the wrong one.** Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and
   `C:\Games\Starsector-0.98.5a-RC3` turned out to be RC3 (92.40). `rig-doctor`, `probe-group install|smoke|live` print the build
   the rig's core reports and refuse when it is not the target build (override with a flag and a reason).
+  Status: OPEN
 - 93.5 **Rig libraries from the mods' dependencies.** BoxUtil was missing from the rig and noticed only by reading Eridani's
   mod_info. `probe-group install` resolves each declared (and 93.1-detected undeclared) dependency by id from a libraries folder,
   copies it, picks one version when several exist (MagicLib 1.5.6 and 1.6.1 side by side), and flags a library whose own
   `gameVersion` predates the target.
+  Status: OPEN (Particle Engine found missing by hand again, 100.8)
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
   and the memory mirror cover it.
+  Status: CLOSED (covered by the Test1 procedure and the memory mirror, owner 2026-11-22)
 - 93.7 **Run where there is a desktop, or refuse.** A game started from an SSH command lands in a non-interactive session.
   `smoke`/`live` detect it and either refuse with the remedy or launch through an interactive scheduled task in the logged-on
   user's session (`schtasks /IT`), streaming the log back. Delete the task after its run: a one-off task created with
   `/SC ONCE /ST 23:59` and started at once with `/Run` also fires by itself at 23:59 that day (three such tasks were found and
   deleted on Test1, 2026-11-17).
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): the skills work around it.
+  Status: PARKED (owner 2026-11-22)
 - 93.8 **Pre-flight before clicks.** User logged on and unlocked, expected resolution, no other Starsector/java process
   (`who-locks`), rig not held by another run manifest; today all by hand.
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").**
+  Status: PARKED (owner 2026-11-23)
 - 93.9 **Launchers that travel with the rig.** `run-j25-direct.bat` hard-codes `_rig\jdk-25...`; a new rig works only by borrowing
   it. Resolve the JDK relative to the rig or from one shared JDK location.
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): one working rig; parked until a
   new machine or game build.
+  Status: NEEDS-OWNER (unpark: parked until a new machine or build, which has come)
 - 93.10 **Probe targets from the applied fixes.** Generate probe checks from the revive ledger: Tania's junk-fleet spawn in combat
   with an AI-replacement mod (the captain fix), Lobster tanks on two ships, Bultach's per-ship hull mods, KoC's `dual_apmg` load
   line, Eridani's translated rules lines, crafted descriptions present in the codex.
+  Status: OPEN
 - 93.11 **AI-replacement compat set.** The owner runs AI Tweaks, and the module/spawned-ship captain crash is AI-replacement specific
   (RC8 report pending confirmation); a standard compat set with it turns that risk into a tested one.
   **Partly built (verified 2026-11-23):** `bridgeforge/compat_sets/standard.json` includes `aitweaks` (`tests/test_compat_sets.py`); left: a run on RC7 with that set.
+  Status: NEEDS-LIVE (AI-replacement compat run, now on RC10)
 - 93.12 **Paired before/after runs.** The same probe scenario on the RC8 rig with the original mod and on the 0.98.5a rig with the
   revived one, diffed (`behavior-diff` exists; nothing pairs the runs).
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): it doubles every run for little
   gain.
+  Status: PARKED (owner 2026-11-22)
 - 93.13 **Known-noise baseline per build.** Log lines a clean rig with only the libraries produces on each build, so `log-triage`
   reports what the mods add.
+  Status: OPEN
 - 93.14 **One command for a batch.** The six-mod batch ran intake -> revive -> standard approvals -> agent packets -> src-to-jar ->
   descriptions -> translation -> revive by hand, per mod. `revive-queue` chains it and stops only at owner decisions, gathered
   into one decisions sheet for the batch (`escalation sheet` builds one).
   **Closed 2026-11-19 (roadmap review): superseded by 95.3.**
+  Status: CLOSED (superseded by 95.3, 2026-11-19)
 - 93.15 **Rebuild the jar right after an agent fix.** `src-to-jar` runs only in an approved revive. `escalation run --apply` runs it
   when a jar mod's source fix verifies, taking library jars from the reference install's `mods/` so `--lib` is not needed.
+  Status: OPEN
 - 93.16 **Packets say the source is jar-backed.** Bultach's agents also removed `readResolve` and moved unlisted fields
   (`rightArm`, `nearbyShips`); a packet for a jar-backed source says "compiled into jars/X.jar and rebuilt by src-to-jar" and
   lists every field the fix may move.
+  Status: OPEN
 - 93.17 **Parallel agent packets.** Bultach's 33 packets ran one after another (about 40 minutes); packets on different files are
   independent and can run a few at a time (bounded, item 76's E3).
+  Status: OPEN
 - 93.18 **A machine-independent workspace bundle.** Move workspaces as a zip with UTF-8 names (zip's language-encoding flag; tar
   through the Windows console mangled them, 92.40), and keep paths in workspace reports relative: Test1's packets and REVIVE.json
   still name White_Legion paths.
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
   and the memory mirror cover it.
+  Status: CLOSED (covered by the Test1 procedure and the memory mirror, owner 2026-11-22)
 - 93.19 **Warn about a stale installed copy.** The project `.venv` holds an old non-editable `bridgeforge` in `site-packages`; a
   script run outside the checkout imported it and got old code (2026-11-17). `doctor` warns when the installed copy and the
   checkout differ.
   **Closed 2026-11-19 (roadmap review): already built.** `hygiene.py` `installed_package` check (96.5 A2).
+  Status: DONE 2026-11-19 (closed as already built)
 - 93.20 **No licence key on the rig machine (owner to sort out).** Group 1's smoke on Test1 (G1-SMOKE-0985a-20261117) sat at
   the launcher for 240 s (its log ends at the launcher's fonts) and was reported SUSPECT_FATAL_DIALOG. Test1's Java preferences
   for the game (`HKCU\Software\JavaSoft\Prefs\com\fs\starfarer`) are empty: no `serial`, and none of the values a played game
@@ -4726,6 +4823,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   direct start (93.21) check it. `rig-doctor` and `smoke`/`live` check that the value exists (never read out, print or copy it)
   and refuse at once with the remedy: start the launcher on that machine once and enter the key.
   **Done (verified 2026-11-23):** `rig-doctor` checks that the licence key is stored, without reading it (`bridgeforge/rig/rig_doctor.py` `_check_launcher_prefs`, built under 93.28; `tests/test_rig_prefs.py`).
+  Status: DONE 2026-11-23
 - 93.21 **Start the game without the launcher.** RC7's `StarfarerLauncher.main` checks the system property `launchDirect`; when
   it is set and the stored key validates, it starts the game at `startRes` (`WxH`), `startFS` and `startSound` and never builds
   the launcher (javap 2026-11-17; RC8's jar has the same four names in the same classes, not disassembled). The launcher's own
@@ -4742,15 +4840,18 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   menu in 96 s, and every group's live run started this way through `bridgeforge-state/live-wrappers/`; the harness itself still
   clicks the launcher until this is built.
   **Closed 2026-11-19 (roadmap review): superseded by 95.4.**
+  Status: CLOSED (superseded by 95.4, 2026-11-19)
 - 93.22 **The rig window must fit the desktop.** The live click fractions were measured in a 1920x1440 window
   (`rig_prefs.RIG_RESOLUTION`); Test1's desktop is 1920x1080 at 96 DPI (2026-11-17), so that window runs off the screen.
   Pre-flight (93.8) compares the desktop with the pinned size and refuses with the remedy (a larger desktop mode, or click
   fractions measured at another size).
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): the skills work around it.
+  Status: PARKED (owner 2026-11-22)
 - 93.23 **A launcher click that misses is retried and recorded.** `launcher_click.click_launcher_once` posts one click at
   50%/68% of the window (measured on RC8's launcher) and never again; on Test1 the run then waited out its timeout. Retry until
   the log moves past the launcher and capture the launcher window at each try. Lower priority once 93.21 lands.
   **Closed 2026-11-19 (roadmap review): culled.** The item itself says lower priority once 93.21 lands; 95.4's direct start removes the launcher click.
+  Status: CLOSED (culled, 2026-11-19)
 - 93.24 **Captures that show the game window.** On Test1 the full-screen capture (`window_watch.save_screenshot`) showed the
   scheduled task's console where the launcher was, although the launcher was the foreground window and set topmost, and the
   taskbar clock in both captures was 12 hours old (G1-SMOKE-0985a-20261117-no-main-menu.png and the G1-PEEK-0985a-20261117
@@ -4778,6 +4879,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
       the virtual screen nor `CopyFromScreen`.
     - The script was run against an invalid window: it compiled, refused the handle (exit 3) and wrote nothing.
   - The minimised console of 93.24's first half stays open.
+  Status: PARKED (owner 2026-11-22: minimised-console half; capture half done 2026-11-27)
 - 93.25 **Two stale notes.** `probe_group.smoke_group` says `run-j25-direct.bat` starts java "so there is no launcher to
   click"; the bat starts `StarfarerLauncher`, which shows the launcher ("direct" means without `starsector.exe`). The
   `signature_rewrites`/`jar_call_rewrites` notes that 0.98.5a has only `ShipAIConfig(ShipAPI)` hold for RC3: `api-diff` RC3 ->
@@ -4788,6 +4890,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   `signature_rewrites` and `jar_call_rewrites` notes now say "0.98.5a-RC3", with RC7's restored constructor. Test:
   `tests/test_signature_rewrites.py` `test_a_core_with_both_ship_ai_config_constructors_keeps_that_gate_closed` (RC7's shape:
   `new ShipAIConfig()` left alone, `isBeingIgnored()` still rewritten).
+  Status: DONE 2026-11-17
 - 93.26 **Done 2026-11-17.** **Owner acceptances reach content parity.** `probe_accepted.json` entries never applied to
   content-parity lines (`group_report` added `parity_failure_lines` after the per-line acceptance), so Musashi's four CSV rows with
   no .ship/.wpn file (owner: "keep them and ignore warning if it doesn't affect anything"), Bultach's two and Tania's two stayed
@@ -4799,11 +4902,13 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   `content-parity|mod=<id>`, which no per-id entry matched, so Tania's passing re-run G4B-LIVE-0985a-20261117 still stopped
   ("findings no earlier acceptance of the same mod version covers"). `group_accept._parity_entries` covers that key when every id of
   the mod's content-parity FAIL lines is accepted and no list was capped. Tests: `tests/test_group_accept.py`.
+  Status: DONE 2026-11-17
 - 93.27 **Reuse run-manifest hashes.** Every live run hashed each enabled mod folder whole before the game started (about 5 minutes
   on Test1: wrapper 08:14:20, game 08:19:16 for group 1, with GraphicsLib and Scrapyard) and again at release. Keep (path, size,
   mtime, hash) per rig, re-read only changed files, hash in parallel. Owner 2026-11-17 followed the recommendation to build it after
   the six live tests, so the batch's evidence stays one method.
   **Closed 2026-11-19 (roadmap review): superseded by 95.5.**
+  Status: CLOSED (superseded by 95.5, 2026-11-19)
 - 93.28 **First-run game preferences.** A Windows user who never played shows "Key configuration options have changed" over the
   main menu and cannot skip the tutorial (rules.csv `ngcSkipTutorialNoSkip`, "Need to start at least one game with the tutorial in
   order to be able to skip it"; `NGCCanSkipTutorial` is `!isNewPlayer()`, backed by the Java preference `canSkipTutorial`). Test1
@@ -4820,6 +4925,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - Review fixes, the same day: rig-doctor's tests no longer depend on the Windows user's preferences (a CI runner has none,
     which would FAIL the check). `HasPrefTests` runs the presence check against a throwaway registry key and fails if any value
     is read.
+  Status: DONE 2026-11-17
 - 93.29 **A report reads its own run's probe config.** `probe-group report` uses the rig's current config, so group 3's report after
   `install 4` named Tania instead of KoC (2026-11-17). Keep the config, or its hash, with the run manifest and read that.
   **Closed 2026-11-19 (roadmap review): superseded by 95.4.**
@@ -4846,6 +4952,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     failure or a repeat prepare. All fixed. Not covered: the log is matched to its run by file name, and the mods' own
     folders are read as they are now.
   - *Tests:* `tests/test_run_config.py`. Mutation check: 13 mutants through `mutate_batch.py`, all caught.
+  Status: DONE 2026-11-27
 - 93.30 **Scenario testbed (owner design 2026-11-17).** Hidden mission factions whose fleets the code builds by hand (Tania's Blood
   Trail and Frost Fire: `createEmptyFleet` then `addFleetMember("tania_blood_stork_main_Death_Special")`, spawned by
   `tania_mission_unlocker_per_rep` at WELCOMING/FRIENDLY standing) cannot be exercised by `faction-fleet-gen`. Owner: "start a new
@@ -4857,14 +4964,17 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   we can park it").** Recommended against parking: hidden factions' code-built fleets are the ships 93.66's hull coverage
   cannot reach. 93.66 covers every hull and skin the mod ships.
   **Owner 2026-11-22:** kept queued ("I want to be able to test all ships hidden or not."); 93.66 covers every ship fighting.
+  Status: OPEN
 - 93.31 **Sound files the game cannot load.** Bultach 1.1.7's `melta_fire.ogg` is FLAC in an Ogg container and the game decodes only
   Vorbis ("This Ogg bitstream does not contain Vorbis audio data"); re-encoded with ffmpeg libvorbis on the owner's word ("Fix it"),
   explained in SHIPPED_CHANGES.json (no file of the mod plays it). Add a scanner check for non-Vorbis and empty `.ogg` files and a
   fixer that re-encodes when ffmpeg is present.
+  Status: OPEN
 - 93.32 **Fewer acceptances: content the game cannot load is information.** CSV rows with no .ship/.wpn/.system file (Musashi 4,
   Bultach 2) and systems a mod creates only under a condition (Tania's `Zufalliger Krieg`, Nexerelin random mode only) are not
   shortfalls: report them as INFO with the reason, so the owner rules only on what can matter.
   **Closed 2026-11-19 (roadmap review): superseded by 95.1.**
+  Status: CLOSED (superseded by 95.1, 2026-11-19)
 - 93.33 **Bounded jar reads (hardening gap, found 2026-11-17).** `scan_classfile.iter_class_files_in_jars` (`archive.open(item)`
   then `.read()`) and `behavior_discovery.py` line 182 (`archive.read(member)`) read class entries of untrusted jars unbounded, against
   the `zipsafe.read_limited` rule, and `tests/test_safeio_ratchet.py` does not count zip reads. Found by the 2026-11-17 ultracode
@@ -4881,6 +4991,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     The detector now follows such expressions, checks each function separately, and covers chained `.open(x).read()`.
   - Seven walks catch errors per jar, so one oversize class ended the walk of its jar. They use `zipsafe.read_class`, which
     returns None for that class, and read on.
+  Status: DONE 2026-11-17
 - 93.34 **Findings that are already so on the previous build.** UAF 0.8.4c runs in the owner's RC8 game, yet its first revive listed
   115 findings: most (over-budget variants, oversized weapons, missing descriptions, unused weapon files, hull-mod instance state,
   the `fearless` personality no vanilla build defines) are identical on RC8. Mark each finding the reference build shares as
@@ -4888,11 +4999,13 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   broken (owner 2026-11-17: "UAF works fine under RC8, I'm surprised these are all detected issues?"). Check the
   `script-sandbox-forbidden-api` rule against UAF's live boot: its mod plugin loads on RC8.
   **Closed 2026-11-19 (roadmap review): superseded by 95.2.**
+  Status: CLOSED (superseded by 95.2, 2026-11-19)
 - 93.35 **Fast Rendering and Prepatcher on 0.98.5a.** The installed Fast Rendering v1.0.0rc1 (readme: "Starsector 0.98a-RC8 Windows")
   and StarsectorPrepatcher 0.18.4 (gameVersion 0.98a-RC8) are RC8 builds; Fast Rendering patches game classes with an ASM agent.
   `java-matrix setup` already has the `fr` launcher and `--prepatcher`; add them to the 0.98.5a rig once 0.98.5a builds exist and a
   smoke boot proves them.
   **Closed 2026-11-19 (roadmap review): superseded by 93.42.**
+  Status: CLOSED (superseded by 93.42, 2026-11-19)
 - 93.36 **The report draft cannot be told where the libraries are.** `revive --draft-report` checks the compile against the queue
   folder and `_rig/mods` only; White_Legion has no rig, so Sunrider's draft stayed BLOCKED on "5 javac error(s)" that were only
   LazyLib and MagicLib not found, although `revive --providers` named a mods folder holding both (it feeds missing-content packets,
@@ -4901,6 +5014,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   **Done 2026-11-17.** Both: `revive._provider_roots` now serves revive's scan and `--draft-report` alike (rig, queue,
   `PROVIDER_SOURCES.json`, the reference install's `mods/`), and the draft adds the `--providers` folders. Test:
   `tests/test_revive.py` `test_the_report_draft_resolves_libraries_where_the_scan_does_and_in_named_providers` (fails on the old code).
+  Status: DONE 2026-11-17
 - 93.37 **The live harness misses the probe mission in a long mission list.** United Aurora Federation adds its own missions; in
   UAF-LIVE-0985a-20261117 combat round 1 started and ended, round 2's line was logged ("hulls 61-86 of 86; restart the mission"), and
   no `combat|START` followed, so the click back into the mission list did not start the probe mission. Read the list from the screen
@@ -4917,6 +5031,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   `test_a_first_round_that_starts_nothing_is_retried_without_a_continue_click`,
   `test_continue_waits_for_the_game_to_define_the_mission_again` (each fails on the old loop). Screen-reading the list stays open if
   a screenshot shows the click itself misses. Next: re-run UAF and Bultach.
+  Status: DONE 2026-11-17
 - 93.39 **The second of two combat rounds re-ran the first, so its hulls never fought.** Probe 0.2.13 advanced its round counter on
   every `defineMission`. The game calls that once when a battle ends as well as when the next one starts, so the counter rose twice
   per battle, and with two rounds every second battle was round 1 again. Every two-round live run on Test1 shows it:
@@ -4947,6 +5062,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - SR5-LIVE-0985a-20261117 (Bultach Coalition; 105 hulls; Fast Rendering + Prepatcher, 93.42): round 1 fought hulls 1-60
     (30 ships), round 2 fought hulls 61-105 (41 ships). PASS, with the owner's two accepted content-parity ids; recorded
     LIVE_VALIDATED. Archive refused (93.41, 93.44).
+  Status: DONE 2026-11-17
 - 93.40 **A battle that starts and never ends leaves no evidence.** SR4-LIVE-0985a-20261117 (Bultach Coalition alone, probe
   0.3.3, the first run after 93.39):
   - round 1 was defined at 241.9 s; the probe logged `combat|START` at 244.6 s and battle music started at 245.8 s;
@@ -4961,6 +5077,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   Next: re-run Bultach and read the screenshot if it stops again. Check that Test1's desktop is idle before a run
   (GetLastInputInfo), since a person using it takes the clicks and key presses.
   The next Bultach run (SR5, with Fast Rendering) fought both rounds, so SR4's stall has not recurred and its cause is unknown.
+  Status: DONE 2026-11-17
 - 93.41 (S) **A run under Prepatcher records as UNBOUND.**
   - SR5-LIVE-0985a-20261117 passed, but its evidence was REFUSED: "staged inputs drifted during the run: staged files of
     starsector_prepatcher changed since launch".
@@ -4974,6 +5091,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   manifest hashed the old log, so it cannot be re-recorded under this fix. Bultach needs one re-run once live testing
   resumes (93.44 first). Test: `tests/test_run_manifest.py` `test_a_mods_own_runtime_log_is_not_drift_but_its_payload_is`
   (fails on the old hash).
+  Status: DONE 2026-11-17
 - 93.42 (M) **Fast Rendering and Prepatcher in every live test, built in.**
   - Owner 2026-11-17: "please copy, send and setup the following with each live test" (StarsectorPrepatcher 0.18.8,
     fast_rendering v1.0.2rc1).
@@ -4996,6 +5114,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     has one (with 95.4's direct start).
   - **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): one working rig; parked until a
     new machine or game build.
+  Status: OPEN (restate: text names FR 1.0.2rc1 and Prepatcher 0.18.8; its parking trigger has come)
 - 93.43 (S) **JDK 27 on the rig** (owner asked 2026-11-17 "Should we add java 27?"; recommended; waits while live testing
   is paused).
   - Prepatcher 0.18.8 supports "Java 17 or Java 27+", so the rig's JDK 25 is outside its range.
@@ -5027,6 +5146,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     `jdk-25.0.4.1+1` sorts first.
   - **Owner 2026-11-22:** the comparison run is skipped until a Prepatcher release supports RC7 ("For everything else I will
     follow your recommendations.").
+  Status: NEEDS-LIVE (J27/FRPP run; rerun setup_j27.py first, 100.3)
 - 93.44 (S) **Bultach's archive: an unexplained `star_gen_data.csv`.** `audit-shipped` lists
   `data/campaign/procgen/star_gen_data.csv` as added and UNEXPLAINED (not in the original). Find the step that added it (the
   RC7 revive's records, an escalation, or a hand edit) and explain it from that record. Then re-record SR5 (after 93.41) and
@@ -5039,6 +5159,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   "fixer <finding> (escalation ledger)", and it skips ledger lines that are not objects (the old code raised on them). Test:
   `tests/test_live_trust.py` `test_a_fixer_run_in_the_escalation_ledger_explains_the_files_it_lists` (fails on the old
   reader). Bultach's archive now waits only on its re-run (93.41).
+  Status: DONE 2026-11-17
 - 93.45 (S) **A jar entry's name reached javap's JVM as an option.** Found 2026-11-17 while batching javap for 96.5 P1.
   - **Where:** `settings_keys.jar_reads` (the settings-key check) and `procgen_args.jar_suspects` (the procgen-argument check)
     gave javap each selected class as `entry[:-6].replace("/", ".")`.
@@ -5057,6 +5178,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - both walks give javap only `a.B` from a jar full of hostile names.
 
   Each test fails with its guard removed (mutation-checked).
+  Status: DONE 2026-11-17
 - 93.46 (S) **A line break in a mod's jar path reached javac's argument file, and javac ran the mod's annotation
   processor.** Found 2026-11-17 by the independent security review of 93.45. Reproduced with the real
   `compile_check.compile_loose_scripts` on JDK 25.0.5.
@@ -5092,6 +5214,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - the reviewer's case end to end, which ran the processor before the fix.
 
   Each guard's test fails with the guard removed (mutation-checked).
+  Status: DONE 2026-11-17
 - 93.47 (S) **A mod's id reached cmd.exe and PowerShell.** Found 2026-11-17 by the security review of 93.45, which ran an
   injected command through each in a copy of the code; the flow was then confirmed in the source.
   - **Where:** `mass_test` named each boot's log `mass-<mod id>`, taken from the mod's mod_info.json. Through `java_matrix`
@@ -5116,6 +5239,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - both screenshot scripts carry no path.
 
   All 5 fail on the old code.
+  Status: DONE 2026-11-17
 - 93.48 (S) **`src-to-jar` could write a mod's bytes over any existing file.** A lead from the 93.45 security review,
   reproduced 2026-11-17.
   - **Where:** `src_to_jar.prove_authoritative` compares the jar's classes with those the original sources compile to. It
@@ -5146,6 +5270,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - `corpus-index` checks 7-Zip members, and `corpus_releases` extracts them into memory;
   - `sibling-assets` refuses `..`, and its escape cases copy a file onto itself;
   - `delegate-method` takes its class names from the user's own spec.
+  Status: DONE 2026-11-17
 - 93.49 (S/M) **A probe battle can stall, so its round never ends.** SR6-LIVE-0985a-20261117 (Bultach Coalition, probe 0.3.3,
   Fast Rendering + Prepatcher, JDK 25, the setup SR5 passed with) ended LIVE_STUCK at `combat-round-1`.
   - **Timeline:** round 1 started at 203.6 s. For about 100 s after that the log shows only repeated LunaLib settings errors
@@ -5172,6 +5297,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     (why the battle ended, who was left) come with 96.13's probe 0.3.4.
   - **Live 2026-11-22:** see 96.13: P034-TANIA-20261122 and P034-BULTACH-20261122 ended every battle with `combat-end` reason
     `time`.
+  Status: CLOSED (the reading was wrong; nothing to build in the probe, 2026-11-22)
 - 93.50 (S) **A vanished game window ends a live run with an exception.** SR7-LIVE-0985a-20261117 (Bultach again, after SR6)
   passed its smoke. Then, during New Game:
   - the game read the newest save (log line 30197 at 120.4 s: `Reading save data from [..\saves\save_HekaWillis_...]`,
@@ -5203,6 +5329,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
       save folders moved, two batches in one second kept apart.
   - **Mutation-checked** with `mutate_batch.py`: 10 mutants, all caught after a passing baseline.
   - Not covered by a test: that `real_hands` raises `GameWindowGone`, because it needs a real game window.
+  Status: DONE 2026-11-22
 - 93.58 (S) **The display goes dark mid-run.** Test1's power plan turns the display off after 180 s without input
   (`powercfg` VIDEOIDLE 0xb4, read 2026-11-19). The 96.2 runs P962KR and P962KR2 (Kadur Remnant) reached the campaign, then the
   harness's Escape and menu clicks never reached the game: LIVE_STUCK at the first combat round, the log silent after the
@@ -5213,6 +5340,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   (P962BS4), so that one has another cause, under 96.2. Tests: `tests/test_display_awake.py` (held inside and released
   after, also on error; nothing released when nothing was held; `live_run` holds it around the game; Windows accepts the
   request).
+  Status: DONE 2026-11-19
 - 93.59 (S) **The harness leaves the campaign while the probe saves.** With `--save-after-checks` the probe calls `cmdSave()`
   right after its first `campaign END`, and the harness pressed Escape about a second after that line. From END to the probe's
   `save|campaign|cmdSave returned true`: P962KR3 (Kadur Remnant, passed) 2.3 s; P962BS4 (Broken Star) 27.8 s and P962YC2
@@ -5227,6 +5355,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   YunruCore and Broken Star re-runs on Test1 (96.2).
   Confirmed live 2026-11-19: P962VY (Vayra's Sector, YunruCore), P962BS5/BS6 (Broken Star) and P962NC (Neutrino) all
   reached `probe-saved` before `combat-1` and ended LIVE_DONE.
+  Status: DONE 2026-11-19
 - 93.60 (S) **GraphicsLib's cache read as drift.** P962NC-LIVE-0985a-20261119 (Neutrino Corporation, PASS) was refused at
   record: "staged files of shaderLib changed since launch". GraphicsLib 1.12.1 writes generated normal maps into its own
   `cache/` while the game runs: 182 files, all under `cache/`, dated during the run. The same class as Prepatcher's
@@ -5235,6 +5364,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   GraphicsLib's staged hash. Any other change to GraphicsLib is still drift. Tests: `tests/test_run_manifest.py`: a cache
   file written during the run is not drift, a changed shader is. Without the entry the test fails (mutation-checked). Live
   confirmation: the Neutrino re-run on Test1 (96.2).
+  Status: DONE 2026-11-19
 - 93.51 (S) **Two lower-risk leads from the 93.45 security review,** read 2026-11-17, not yet fixed:
   - BridgeForge's helper classes are cached in the temp folder and reused without a check (`bytecode.py`, `java_ast.py`,
     `delegate_method.py`). On a shared POSIX `/tmp` another local user could plant one. Windows' temp folder is per user.
@@ -5255,6 +5385,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   an unsafe folder is the caller's unavailable error; every metacharacter refused in any argument without running;
   a plain path and an `.exe` adapter still run). Removing either check fails its tests. An independent security review
   found both holes closed; its points (the scan-ending error, the message, the trailing dot, more tests) are taken.
+  Status: DONE 2026-11-19
 - 93.61 (S) **`descriptions draft` crashed on a CSV row with extra cells.** Station Augments' 96.2 port (owner 2026-11-19:
   "Accept 1-3, draft descriptions") stopped with `AttributeError: 'list' object has no attribute 'strip'` in
   `sibling_assets._read_rows`: a sibling mod's descriptions.csv had a row with more cells than its header, which
@@ -5263,6 +5394,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   not part of the row the game reads, the rule `gene.py` already follows for CSV members. Tests:
   `tests/test_descriptions_draft.py` (a row with extra cells and a short row are read, trimmed). Without the fix the test
   errors as above.
+  Status: DONE 2026-11-19
 - 93.62 (S) **The combat wait was shorter than its own retries plus a round.** SA-SR2-20261119 (Station Augments' 96.2
   save-reload gate) ended LIVE_STUCK at combat-round-1, "no 'combat END' probe line after the probe mission started"; the
   screenshot `SA-SR2-20261119.round1-no-end.png` showed the mission list. `wait_for_combat_end` presses SPACE again after
@@ -5276,6 +5408,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   loses SPACE presses (`lost_spaces`) and runs a round for a time (`round_seconds`). With the default wait a run whose
   third press starts the round is LIVE_DONE, with three presses. A wait shorter than the retries plus a round is
   LIVE_STUCK at combat-round-1, as SA-SR2 was. `combat_wait()` is 255 s and exceeds 180 + 62 s.
+  Status: DONE 2026-11-19
 - 93.63 (S) **The save-reload hint named a command that does not exist.** After SA-SR3-20261119's reload, `probe-group live
   --save-reload` printed "Next: bridgeforge run-manifest evaluate for SA-SR3-20261119-reload"; `run-manifest` has only
   `prepare`, `release` and `check`, so it failed with "invalid choice: 'evaluate'". The same name stood in
@@ -5285,6 +5418,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   `systems` is the only differing section it points at RC8-41. The other mentions now say `run-manifest check`. Tests:
   `tests/test_probe_group.py` `ReloadNextStepTests`: the hinted command parses with the real CLI parser (`check`, the reload
   run id, `--json`), and only a lone `systems` diff names RC8-41.
+  Status: DONE 2026-11-19
 - 93.65 (S) **The probe report passed a member the game never loaded.** P1B-CAR-20261120 booted P1's gene carrier on Test1:
   LIVE_DONE, report PASS, `run-manifest check` ACCEPTABLE. But at 607 ms the game had logged `ModManager - Error loading mod
   from [..\mods\P1-carrier]` and `JSONObject["description"] not found.` RC7 skipped the mod and ran vanilla plus the probe,
@@ -5310,6 +5444,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
       ships fought.
   - **P1's boot halves are both done:** this one, and the subtraction boot, BLOCKED_BY_DEPENDENT, which the owner ruled
     the expected outcome on 2026-11-20.
+  Status: DONE 2026-11-20
 - 93.66 (M) **Every ship fights, hidden or not** (owner 2026-11-22: "I want to be able to test all ships hidden or not").
   - **Measured first** (BridgeForge's own selection, read-only, five revived mods):
     - every deployable hull with a variant file already fought, hidden or restricted tags included (UAF 34 of 47 tagged,
@@ -5352,6 +5487,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     field it (RC8_BEHAVIOUR RC8-48). The other two empty-variant hulls stayed in reserve (93.67).
   **Done 2026-11-23: the pass condition is met with probe 0.3.6 (93.67, 93.68).** P036-BULTACH-20261123 and
   P036-TANIA-20261123 on Test1's RC7 rig: every planned hull, hidden or not, logged `combat-deployment`.
+  Status: DONE 2026-11-22
 - 93.67 (M) **Reserves never deploy before a probe battle's 60 s end, so not every planned hull fights.**
   P034-BULTACH-20261122 (Test1, RC7 rig, probe 0.3.4) had 108 planned hulls in 2 rounds of 60 (30 a side). Every one was
   added to a fleet with no `addToFleet` failure, but only 67 logged `combat-deployment`. Round 1 deployed 34 ships (modules
@@ -5424,6 +5560,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     - Every battle ended `reason=time` at 60 s; report FATAL 0, MOD-ERROR 0, members PASS.
     - "removed from reserves by the probe 0" every time: `spawnFleetMember` takes the member out of the reserves itself
       (RC8_BEHAVIOUR RC8-50).
+  Status: DONE 2026-11-23
 - 93.68 (S) **A ship section takes a standalone slot in the probe plan.** See 93.67's live result: 32 of Bultach's 108
   planned hulls are sections other variants list under `modules`. Plan them through their parent (the parent's variant
   brings them), and judge their coverage by the parent's deployment.
@@ -5440,6 +5577,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     caught.
   **Done 2026-11-23: passed live with 93.67** (P036-BULTACH-20261123: 5 sections planned through their parents, all
   logged).
+  Status: DONE 2026-11-23
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
   SEEKER 0.6.6 replaced it, and 0.6.6 has neither. The owner ruled 2026-11-19: "Close as superseded". `gates.json` allowed
@@ -5448,6 +5586,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   and is left out of the live-pending plan. bf-0b-15 is SUPERSEDED with the two archives as evidence;
   bf-strag-station-augments is PASS (SA-SR3-20261119 and its reload, item 93.62). Tests: `tests/test_gates.py`
   (a SUPERSEDED record needs evidence and validates; a superseded gate is not planned).
+  Status: DONE 2026-11-19
 - 93.52 (S) **save-doctor reported equal versions as changed.** Found testing Salvor's provider on real saves (owner
   2026-11-17: "improve/test Salvor" between CI waits). `save_doctor.installed_mods`, the provider contract Salvor imports,
   stored mod_info's `{"major", "minor", "patch"}` version as its Python repr. A save made with 1.20.0 then read as
@@ -5465,6 +5604,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
 
   Test: `tests/test_save_doctor.py` (an object version against the dotted one, and a real change still reported);
   mutation-checked.
+  Status: DONE 2026-11-17
 - 93.53 (S) **save-doctor called three loadable saves WILL_LIKELY_FAIL.** Three of the owner's seven RC8 saves (Warren
   Koyamatsu) had six CLASS_UNRESOLVED packages each with no mod missing.
   - **Aliases:** the names are XStream aliases. Star Lords' `LordsModPlugin.configureXStream` registers
@@ -5493,6 +5633,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - a capital-led package that is reported while `WSR.V` is not.
 
   Each fails with its guard removed (mutation-checked).
+  Status: DONE 2026-11-17
 - 93.54 (S) **The main menu reader counted two buttons twice at 1920x1080.** Found by Salvor's rig step R2 on Test1
   (0.98.5a-RC7, fullscreen 1920x1080): the automatic Continue click opened the Missions screen. `screen_read.main_menu_buttons`
   samples four columns and keeps the one with the most button rows. At x 0.70 the text of New Game and Load Game breaks
@@ -5502,6 +5643,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   touches an end of the scanned rows (clipped there, not cut). The run's screenshot now reads nine rows, with Continue at
   y 372 and Missions at y 452, which matches the screen. Test: `tests/test_screen_read.py`
   `test_a_column_where_text_cuts_buttons_in_two_is_not_chosen` (fails without the fix: 11 rows).
+  Status: DONE 2026-11-17
 - 93.55 (S) **save-doctor passed a save holding a faction no enabled mod defines.** Salvor's RC7 rig run on Test1
   (2026-11-17), once 93.54 let the Continue click land: the candidate was a Templars save with Templars removed (Salvor
   dropped `TemCrusadeManager` and the mod entry; static checks said NO_KNOWN_PROBLEM). The game stopped loading in
@@ -5527,6 +5669,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     neither are nested `id` leaves;
   - with no core, the check is skipped and the result says so;
   - an installed but disabled mod's faction is undefined.
+  Status: DONE 2026-11-17
 - 93.56 (S) **save-doctor passed a save whose vanilla factions still list a removed mod's content.** Salvor's R4 run
   7890f07c on Test1 (2026-11-18), the first with a removal that adds no faction: LeonardCallisto's save without Scrapyard
   Armories, repaired to NO_KNOWN_PROBLEM with 0 objects removed. The launch was observed; the load stopped at "Fatal: Ship
@@ -5546,6 +5689,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   Tests: `tests/test_save_doctor.py` (each list kind, a skin's hull id and a mod's hull defined, `knownIndustries` and a
   non-faction element ignored, the check skipped without a core). Collecting nothing, or collecting outside a Faction, fails
   it (mutation-checked). Next: Salvor's `repair` drops those ids from the lists, and the candidate is run again.
+  Status: DONE 2026-11-18
 - 93.57 (S) **A MagicLib bounty line went to the group, not its mod.** YunruCore's 96.2 live run (P962YC-LIVE-0985a-20261119)
   read UNCLEAR: its eight bounty lines (`bounty|yunrucore/<id>|MagicLib has no bounty data for this id (not loaded)`) were
   attributed to no member, because `group_report` matches a line's subject against content ids and a bounty names
@@ -5554,6 +5698,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   **Done 2026-11-19.** A bounty line whose subject starts with a member's mod id belongs to that member, so it fails that
   member or is cleared by its acceptance. Tests: `tests/test_probe_group.py`
   (`test_a_bounty_line_belongs_to_the_mod_it_names_and_its_acceptance_applies`; fails without the change).
+  Status: DONE 2026-11-19
 - 93.38 **A group record describes another run's save.** `record_group` takes `save_made_with` from the rig's newest save
   (`_newest_save_made_with`, by modification time), so G3-LIVE-0985a-20261117 (Everybody loves KoC), recorded after group 4's live
   run, lists `navarchy_of_tania` and not KoC among its save's mods. Take the save the run's own log names, or none, and correct
@@ -5562,6 +5707,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   the run's log says the game saved to (`CampaignGameManager - Saving to ..\saves/save_X...`, from G3's own log), only a plain
   `save_*` name inside the rig's `saves/`, and None when the run saved nothing. Test: `tests/test_probe_group.py`
   `test_record_describes_the_save_its_own_log_wrote` (another run's newer save present; no save; a name escaping `saves/`).
+  Status: DONE 2026-11-17
 
 **92. Less hand work found reviving six mods against 0.98.5a-RC7 (owner 2026-11-16: "add these improvements to roadmap we will implement in queue after these mods are revived but not yet live tested").**
 **Approved, queued: start once Scrapyard Armories, Bultach Coalition, Eridani Combine, Everybody loves KoC, Musashi
@@ -5574,58 +5720,70 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   leniently too, or suppress `description-missing` on that file while `data-file-not-utf8`/`csv-encoding-unverified` is open.
   Test: a cp1252 descriptions.csv with a described hull yields no `description-missing`.
   Built: the mod's descriptions.csv is read leniently like vanilla's (`scan_references.py`). Tests: `tests/test_false_positives_92.py`.
+  Status: DONE 2026-11-16
 - 92.2 **Done 2026-11-16.** **Fixer for return-type-only jar linkage when source ships.** Navarchy of Tania: 3 `jar-linkage-unresolved` classes
   (`tania_mustafar_system`, `tania_requiem_system`, `tania_random_mode_fodder`) all call
   `StarSystemGenerator.addStableLocations(StarSystemAPI, int)`, `V` before, `List` in 0.98.5a. The packet itself says recompiling
   relinks with no source change, and the mod ships `src/`. When every unresolved member differs only in return type and a
   matching source exists, recompile (`jar-packets` + `patch-jar-class`) as a gated fixer instead of a code-tier packet.
   Built: subsumed by 92.25: `src-to-jar --relink path/Class` rebuilds return-type-only classes from shipped source after the same proof (Tania's three systems).
+  Status: DONE 2026-11-16
 - 92.3 **Done 2026-11-16.** **One packet per hullmod for jar + src duplicates.** Bultach Coalition: 6 hullmods flagged `hullmod-instance-state` twice,
   once as `jars/ORKS.jar!…class` and once as `src/….java` (33 agent packets). Merge into one packet ("fix the source, rebuild the
   jar class") so the two copies cannot be fixed differently.
   Built: `revive.build_packets` drops a jar-class finding when the same finding is raised on that class's shipped source; `jar-source-not-rebuilt` then holds the mod until `src-to-jar` runs. Tests: `tests/test_small_fixes_92.py`.
+  Status: DONE 2026-11-16
 - 92.4 **Done 2026-11-16.** **`intake --strip-junk`.** 2 of 6 intakes (Scrapyard: 4 `*.png~`; Tania: 2 `*.png~` + `desktop.ini`) were blocked by
   `archive-junk-member` and needed a hand-rebuilt `-clean.zip`. Drop exactly the members that finding names into a derived zip,
   keep the raw zip, record the dropped list in `intake.json`.
   Built: `intake --strip-junk` writes `<name>-clean.zip` without exactly the members `archive-junk-member` names (only when those are the sole blocking hazards; never over an existing file), keeps the raw archive, records `raw_archive`, its sha256 and `stripped_members` in intake.json; the blocked message now names the hazards and suggests the flag. Tests: `tests/test_intake_strip_junk.py`.
+  Status: DONE 2026-11-16
 - 92.5 **Done 2026-11-16.** **Batch intake by mod-folder name.** `intake` takes one archive; six mods meant six calls, each needing the exact folder name
   ("koch" was `Everybody loves KoC-1.05.49a`, "eridiani" `Eridani Combine-1.0.3.6`). Accept several sources and
   `--from-mods DIR NAME...` with fuzzy matching that shows the match and refuses ambiguity.
   Built: `intake` takes several sources; `--from-mods DIR` resolves loose names by word similarity (`intake.resolve_mod_folder`: all six batch names resolve on the real mods folder, MagicLib x2 and 'navarchy' alone are refused as ties); one failing source does not stop the rest. Tests: `tests/test_intake_strip_junk.py`.
+  Status: DONE 2026-11-16
 - 92.6 **Done 2026-11-16.** **Dry-run diffs for owner approvals.** `revive` lists owner packets but not what each approval would write; the Scrapyard
   `variant-op-over-budget` trim (dropped `heavyarmor` and all 13 flux capacitors, 98 -> 72 OP) was only visible by diffing
   afterwards. Show the per-file diff each approvable fixer would apply, and give `variant-op-over-budget` a trim strategy
   (capacitors/vents first vs hullmods first).
   Built: correction, each owner packet's markdown already carried the ready fixer's diff (`render_packet`, a ```diff block the session's summaries had stripped); REVIVE.md now points to it with the changed-file count. Trim strategy not added: 92.17 leaves only regression trims. Tests: `tests/test_small_fixes_92.py`.
+  Status: DONE 2026-11-16
 - 92.7 **Done 2026-11-16.** **Approve fixer families across the queue at once.** The same auto-tier owner packets recur across the five queued mods
   (`variant-op-over-budget`, `variant-wings-exceed-bays`, `variant-weapon-slot-mismatch`, `shippable-work-file`,
   `data-file-not-utf8`, `procgen-star-row-missing`). One command to approve chosen families for chosen workspaces, previewing 92.6's
   diffs, then revive each.
   Built: correction, already present: `escalation rule <finding> <queue> --approve-fixer` records a standing approval in AUTOMATION_POLICY.json and `revive-queue` applies it. Nothing new built.
+  Status: DONE 2026-11-16
 - 92.8 **Done 2026-11-16.** **`escalation run --agent` discovery.** No `claude` on PATH on this machine (sessions run in the VS Code extension); the
   first `--all` run failed with only the shell's error. Fall back to the extension's `resources/native-binary/claude.exe`, or fail
   before starting with what is missing. Also: `--watch-dir` reported the parent session's own memory writes as the agent's
   (same folder, concurrent); attribute by process or warn that concurrent writers are included.
   Built: correction, BridgeForge already resolves a `claude` missing from PATH to the extension's bundled binary (`escalation.resolve_agent_command`, P15 20.13); the first run failed because the session prefixed its own `which claude &&`. `escalation run --agent` now defaults to `claude -p --permission-mode acceptEdits`. The --watch-dir attribution part is open. Tests: `tests/test_small_fixes_92.py`.
+  Status: OPEN (remainder: --watch-dir attribution)
 - 92.9 **Done 2026-11-16.** **Local target set-up and target-aware wording.** `target show` is empty here and CLAUDE.md names
   `C:\Games\Starsector-0.98.5a-RC3`, absent on this machine; the installed 0.98.5 core is
   `C:\Program Files (x86)\Fractal Softworks\Starsector985a` (`starfarer_obf.jar`: 0.98.5a-RC7), so `@target` does not resolve.
   `target set` it (RC7 > RC3) and update CLAUDE.md; have `revive` warn when `--vanilla-core`'s build differs from the registry's.
   Packet text still says "RC8" when the target is RC7; name the build from the target.
   Built (part): `target show` prints `target_core_reports`, the build read from the core, and a warning when it differs from the registry (no local path printed). Open: finding texts that say "RC8" for reference behaviour. Tests: `tests/test_revive_target_92.py`.
+  Status: OPEN (remainder: finding texts that still say RC8)
 - 92.10 **Done 2026-11-16.** **Readme files in the mod root are information only.** Scrapyard's `Changelog.json` and `Special Thanks.json` (prose, never
   loaded by the game) became UNKNOWN `unverified-json-syntax` agent packets; the agent could only wrap the prose in JSON arrays
   (its note: renaming to `.txt` would be natural but was outside the allowed files). Classify root files other than
   `mod_info.json` as information, or let the packet allow a rename.
   Built: `scan_mod` ends with `_demote_root_readme_json`: any JSON-syntax finding on a mod-root file (not mod_info.json) that no .java/.jar/.json/.csv/.kt in the mod names becomes SAFE with evidence `root-file-unreferenced`, so revive treats it as a note. Real data: Scrapyard's Changelog.json and Special Thanks.json -> SAFE. Tests: `tests/test_false_positives_92.py` (a root file the mod's code loads keeps its classification).
+  Status: DONE 2026-11-16
 - 92.11 **Done 2026-11-16.** **Say what still blocks UNATTENDED_DONE.** After every fix Scrapyard's only remaining packet was one cosmetic
   `description-missing` (`emp_station`), which alone holds back the `gameVersion` bump and the live probe; the output did not say
   so. Print the remaining blockers and the one action that clears each (draft text, `baseline-accept`).
   Built: REVIVE.md gains `## Blocking UNATTENDED_DONE (N)` with one action per packet (`revive.next_action`). Tests: `tests/test_small_fixes_92.py`.
+  Status: DONE 2026-11-16
 - 92.12 **Done 2026-11-16.** **`psutil` imported at module load.** `case_qualification.py` (and `portfolio*.py`) import `psutil` at top level, so with
   system Python (no psutil) even `bridgeforge intake --help` dies in `register_all`. Import it lazily in the functions that need
   it, or have `cli.main` name the `.venv` when a dependency is missing.
   Built: `cli.main` names the missing module and the fix (`.venv` or `pip install -e .`) instead of a traceback; psutil stays a declared dependency. Tests: `tests/test_small_fixes_92.py`.
+  Status: DONE 2026-11-16
 - 92.13 **Done 2026-11-16.** **`revive` scans with `0.98.x`, so `gameVersion` is never bumped (highest priority of 92).** `revive --vanilla-core
   <985a>` resolves its target to `0.98.5a-RC7` (REVIVE.json `target`) but its scans record `target.starsector: "0.98.x"`
   (`reports/scan-*-revive/bridgeforge.compat.json`). `scan/scan_libraries.py` `_scan_mod_info_game_version` returns early when
@@ -5634,10 +5792,12 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   with `fix --finding mod-info-game-version-inexact --target-game-version 0.98.5a-RC7 --apply`. Pass revive's resolved target into
   every scan it runs; test: a `"0.98"` mod revived against an 0.98.5a core gets `mod-info-game-version-inexact` and the bump.
   Built: every revive scan uses `TargetProfile(starsector=<resolved target>)` (`revive._target_profile`). Tests: `tests/test_revive_target_92.py`.
+  Status: DONE 2026-11-16
 - 92.14 **Done 2026-11-16.** **`fix` rescan ignores `--target-game-version`.** The same fix reported "Finding 'mod-info-game-version-inexact' STILL
   PRESENT after rescan" although `mod_info.json` then read `0.98.5a-RC7`: the verifying rescan does not use the option the fix
   was given. Rescan with the fix's own target options.
   Built: `fix` rescans with its `--target-game-version` and `--vanilla-core`. Tests: `tests/test_fixers_92.py`.
+  Status: DONE 2026-11-16
 - 92.15 **Done 2026-11-16.** **Crafted descriptions must be grounded in the spec.** `descriptions draft` crafted for Scrapyard's `emp_station` "a
   short-range electromagnetic pulse ... shields, weapons, and engines disrupted ... draws on flux reserves"; the `.system` is
   `"type":"EMP"` (vanilla's arc emitter), range 800, 700 EMP + 300 energy per arc, used only by the station `sa_tesla_spike`.
@@ -5645,10 +5805,12 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   station) and vanilla's row for the same system/weapon `type` into the crafting prompt; flag claims about mechanics absent from
   the spec.
   Built: see 92.30.
+  Status: DONE 2026-11-16
 - 92.16 **Done 2026-11-16.** **Credits text names the old target.** `descriptions.py` `_credits` writes "Revival for Starsector 0.98a-RC8" into
   `BRIDGEFORGE_CREDITS.txt` regardless of target (Scrapyard, revived for 0.98.5a-RC7). Use the workspace's revive target (ties in
   with 92.9).
   Built: `_credits` writes the revived mod_info gameVersion. Tests: `tests/test_small_fixes_92.py`.
+  Status: DONE 2026-11-16
 - 92.17 **Done 2026-11-16.** **`revive --approve variant-op-over-budget` bypasses the owner ruling without `--reference-core` (high priority).**
   RC8-06 / owner ruling 2026-09-27 option 2: trim only what the new game's costs pushed over; variants authored over budget stay.
   `fixers/variants.py` applies that filter only `if reference`, and `revive` passes no reference core unless given one, so the
@@ -5658,16 +5820,19 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   `gameVersion` (all six declare 0.98a/RC8; RC8 is the registry's previous build) and refuse to apply this fixer when none
   resolves. Test: an over-budget variant that is over budget on the reference core too is left alone by `revive`.
   Built: `game_version.reference_core_for` / `revive._resolve_reference_core` find the installed core whose own version has the original mod_info's base version among the installs beside the target core; `revive` passes it to fixers, records it in REVIVE.json, and refuses `variant-op-over-budget` without one (the standalone `fix` path is unchanged). Tests: `tests/test_revive_target_92.py`.
+  Status: DONE 2026-11-16
 - 92.18 **Done 2026-11-16.** **`shippable-work-file` creates its own `fixer-backup-orphaned`.** Musashi: the fixer moved `graphics/mm/ships/isetsu/debug.log`
   to `scratch/work-files/` (by design) and left `debug.log.pre-bf-fix-shippable-work-file.bak` (0 bytes) beside the now-absent
   file; the next scan raised `fixer-backup-orphaned` (inspect, "archive refuses until resolved"). A fixer that removes a file on
   purpose should not leave a backup in `working/` (scratch holds the copy), or the check should skip backups whose fixer removes.
   Built: root cause was an empty file: Musashi's `isetsu/debug.log` was 0 bytes, got no scratch copy, and the removal fell back to a 0-byte .bak; `apply_fix` keeps no backup of an empty removed file. Tests: `tests/test_fixers_92.py`.
+  Status: DONE 2026-11-16
 - 92.19 **Done 2026-11-16.** **`data-file-not-utf8` refuses unambiguous cp1252.** Musashi `data/strings/descriptions.csv`: the only high bytes are
   0xA0 (NBSP), 0xAB/0xBB (« »), 8 lines, none valid multi-byte UTF-8, yet the fixer wants `fix --encoding FILE=ENC` by hand
   because they are not "CP-1252 punctuation". When no line is valid multi-byte UTF-8 and every bad byte maps to a printable
   cp1252/Latin-1 character, apply cp1252.
   Built: 0xAB/0xBB count as CP-1252 typography when they appear in matched pairs (an unpaired one is still refused: Shift-JIS/Mac Roman). Tests: `tests/test_fixers_92.py`.
+  Status: DONE 2026-11-16
 - 92.20 **Audit archived OP trims against the ruling (after 92.17; needs the machine with the full `Done/`).** On this machine
   `Done/` holds six empty `original/` stubs (checked 2026-11-16), so nothing could be checked here. Archives trimmed via
   `fix --reference-core` followed the ruling; ones trimmed by `revive` without a reference core may not have (92.17). A read-only
@@ -5677,27 +5842,32 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   restore those variant files from `original/`, `revise prepare`/`finalize` as `+bf.N`, `mod-changelog add`, and
   `archive --refresh` (old archive to `Done/_replaced-<date>/`). Batch the live checks into one probe session per group.
   Done when the sweep lists every archive as CLEAN/RESTORED with its counts.
+  Status: OPEN (read-only Test1 sweep of archived OP trims; do with 99.3's variant sweep)
 - 92.21 **Done 2026-11-16.** **92.13 also inverts once the version is right.** After `fix --target-game-version 0.98.5a-RC7` set the correct value,
   the next `revive` scan (generic `0.98.x`, normalised to `0.98a`) raised `mod-info-game-version-inexact` on all six mods
   ("declared 0.98.5a-RC7 ... target 0.98a"), while the fixer, given revive's real target, refused ("already '0.98.5a-RC7'").
   Worked around with `escalation accept ... --reason "... 92.13"` per mod; drop those acceptances when 92.13 lands.
   Also confirmed `revive --reference-core` is used only for substitution proposals (`revive.py:278`), never passed to fixers.
   Built: covered by 92.13 (a correctly bumped mod is not flagged). Tests: `tests/test_revive_target_92.py`.
+  Status: DONE 2026-11-16
 - 92.22 **Done 2026-11-16.** **`baseline-accept-finding` scans without the vanilla core.** `baseline_accept_finding.py:107` calls
   `scan_mod(working)` with no `vanilla_core`, so findings that need vanilla data (`variant-op-over-budget` priced with vanilla
   weapons/hull mods) do not exist for it: "no finding matches" on 4 of 5 mods, while Bultach (own-weapon variants) matched 3 of 15.
   `escalation accept` on the packet worked. Take `--vanilla-core` (default `@target`) or reuse the latest stored revive scan.
   Built: `baseline-accept-finding --vanilla-core` (works with @target). Tests: `tests/test_small_fixes_92.py`.
+  Status: DONE 2026-11-16
 - 92.23 **Done 2026-11-16.** **Revive reference scan as a report, every run.** The decisive evidence for the OP question (per mod: over on RC8 vs over on
   0.98.5a, regressions = the difference; this batch 1/22/15/3/1 authored, 0 regressions) took an ad-hoc script over
   `_scan_variant_validity`. Have `revive` write that comparison for each value-type finding (OP, wings, slots) when a reference core
   is known, and use it for 92.17.
   Built: REVIVE.json `reference_comparison` (variant-op-over-budget on the reference vs the target, regressions = the difference), shown in REVIVE.md. Real data: Tania 22/22/0, auto-resolved RC8 reference. Tests: `tests/test_revive_target_92.py`.
+  Status: DONE 2026-11-16
 - 92.24 **Done 2026-11-16.** **Detect empty workspace skeletons.** On this machine `Done/` (6 mods) and the older `In operation/` projects (Scy-Nation,
   Hiigaran-Descendants, ...) are directory trees with zero files, all created 2026-11-02 11:51-12:01 (a copy that carried folders
   but no files); nothing reported it. `board`/`hygiene`/`done-audit` should flag a workspace or archive with no files (and a
   `working/` without `mod_info.json`) as BROKEN, not unknown.
   Built: `board` stage `EMPTY_SKELETON` for a folder tree with no files (real repo: 12 In operation projects and the Done/ stubs). Tests: `tests/test_board_92.py`.
+  Status: DONE 2026-11-16
 - 92.25 **Done 2026-11-16.** **CRITICAL: agent fixes to `src/` never reach the jar the game loads.** `escalation run --apply` edits `src/**/*.java` and
   verifies by rescanning the source; nothing rebuilds the jar. Navarchy of Tania: 8 applied agent fixes (hull-mod state, hard-coded
   entity/system references, orbit guard) were inert in `jars/tania.jar`; the scan still flagged the jar copy
@@ -5714,17 +5884,20 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   Open: sources are compiled as UTF-8; an author who built with a platform default (cp1252 on Windows with JDK 8-17) would be
   refused by the proof (safe, but a manual step). Try the platform encodings after UTF-8 and compile the patch with the one that
   matched. Found by CI 2026-11-17: the non-ASCII test's own javac read its source as cp1252 on the Windows runner.
+  Status: OPEN (remainder: sources built in a platform encoding)
 - 92.26 **Done 2026-11-16.** **`patch-jar-class` cannot compile against library mods or old class versions.** Tania's spawner imports LazyLib; there is
   no option for dependency jars ("package org.lazywizard.lazylib does not exist"). Resolve dependency jars from `mod_info.json`
   dependencies via the provider index / mods folder (Tania: LazyLib, MagicLib, Nexerelin `ExerelinCore.jar`; Eridani: LazyLib,
   MagicLib, GraphicsLib `Graphics.jar`, BoxUtil `BoxUtilMod.jar`); compile at the jar class's major version, not always 17; pass
   `-implicit:none -sourcepath ""` (MagicLib.jar ships `.java` sources that javac otherwise compiles and fails on).
   Built: `patch-jar-class --lib`, `run_javac(release=)`, `jar_patch.shipped_release` (class major version -> --release); `-sourcepath ""` was already in DEFAULT_JAVAC_ARGS. Tests: `tests/test_src_to_jar.py` (Java 8 jar stays 52).
+  Status: DONE 2026-11-16
 - 92.27 **Done 2026-11-16.** **`spawned-ship-captain-personality-risk` fixer refuses jar sources.** Tania had 16 3-argument `spawnShipOrWing` calls in a
   jar-backed source (11 amalgam ships, 5 neutral giant asteroids); the fixer's own template (5-argument overload with
   `bfSpawnCaptain()`, STEADY; javap confirms the overload in 0.98.5a) applied cleanly by hand. Allow it on `src/` once 92.25 rebuilds
   the jar. The packet excerpt showed 2 of the 16 calls; print the count.
   Built: the captain fixer edits a jar mod's `src/` (still refuses `jars/...`); its backup raises `jar-source-not-rebuilt`. Real data: Tania's original source gets the 16 calls rewritten as done by hand. Tests: `tests/test_fixers_92.py`.
+  Status: DONE 2026-11-16
 - 92.28 **Done 2026-11-16.** **False positives found in this batch** (each accepted with evidence; fix the check, add a test per case):
   `csv-vanilla-row-override` counts commented rows: all 27 "overrides" (Musashi 17 ship_data + 6 weapon_data, Eridani 4) are
   `#Name,id,...` rows the loader skips. `star-type-undefined` matched a faction id: Tania's `star_federation` is
@@ -5733,24 +5906,29 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   four systems "called from onGameLoad" unguarded.
   Built: `csv-vanilla-row-override` skips rows whose first cell starts with '#'; `star-type-undefined` blanks faction-call arguments; `system-generation-unguarded` (caller-level guard) not yet. Tests: `tests/test_false_positives_92.py`.
   Built (2026-11-16, second pass): `system-generation-unguarded` treats a generation call inside `if (... getEntityById("x") == null ...) { }` or getStarSystem in the plugin method as guarded (`scan_campaign._inside_existence_check`); Tania's original now has no finding, an unguarded plugin is still reported. Tests: `tests/test_false_positives_92.py`.
+  Status: DONE 2026-11-16
 - 92.29 **Done 2026-11-16.** **Acceptances keyed by evidence lapse when an agent edits the file.** Tania's accepted `system-generation-unguarded` came
   back after the Carinasystem agent fix changed the finding's evidence list; it had to be accepted again. Key mod-level
   acceptances by finding id + subject (system name, file), not the full evidence.
   Built: baseline keys drop line numbers from the evidence part (`baseline.stable_evidence`), applied to stored keys on load so older baselines still match; a different subject still counts as new. Tests: `tests/test_small_fixes_92.py`; 1111 baseline/escalation/archive tests pass.
+  Status: DONE 2026-11-16
 - 92.31 **Done 2026-11-16.** **`player-text-non-english` counts JSON `#` comments.** Eridani Combine after `translate-batch` (59 units translated,
   2189 -> 761 CJK characters): 753 of the 761 were `#` comments in the mod's `.faction` file, `engine_styles.json`,
   `hull_styles.json` (Starsector JSON allows `#` comments) and a `designTypeColors` key that is never displayed. Blank `#`
   comments (as `_load_lenient_json_file` does) and skip JSON keys before counting.
   Built: JSON-style data files are counted without trailing `#`/`//` comments and object keys (`scan_text._json_player_part`). Real data: Eridani working copy now clean, the untranslated original still flagged (1431 characters, was 2189 with comments). Tests: `tests/test_fixers_92.py`.
+  Status: DONE 2026-11-16
 - 92.32 **Done 2026-11-16.** **Full-width punctuation fixer.** The real leftovers were `：` (U+FF1A, x2 in the `mod_info.json` author line) and `，`
   (U+FF0C, a hull-mod tooltip in `hull_mods.csv`), outside the game font; replaced by hand with `:` and `, `. A SAFE fixer for
   full-width ASCII punctuation (U+FF01-FF5E, U+3001/3002) in English player text, after translation.
   Built: check `fullwidth-punctuation-in-text` (SAFE, auto) and its fixer (`fixers.encoding._fix_fullwidth_punctuation`, shared rule `scan_text.fullwidth_punctuation_fixed`): lines still holding other CJK are left to translation, line endings and BOM kept. Real data: Eridani's pre-fix files give exactly the two hand-fixed lines. Tests: `tests/test_fixers_92.py`.
+  Status: DONE 2026-11-16
 - 92.33 **Done 2026-11-16.** **Translating jar strings leaves `src/` untranslated.** `translate-batch --in-place` patched 18 strings in Eridani's
   mod jar (19:49) but `src/` keeps the Chinese, so a later `src-to-jar` rebuild of such a class would revert the
   translation; the 92.25 proof now refuses (the jar no longer matches the source), which is safe but blocks the rebuild.
   Apply translations to the matching `src/` string literals too, and record the jar classes changed in the src-to-jar ledger.
   Built: `translate-apply` mirrors each translated jar string into the matching `src/<class>.java` literal (raw or \u-escaped form); `src-to-jar` proves against the jar in `original/` by default, so neither a translated nor an already-patched working jar blocks the proof. Tests: `tests/test_translation_92.py`, `tests/test_src_to_jar.py`.
+  Status: DONE 2026-11-16
 - 92.34 **Done 2026-11-16.** **`hullmod-instance-state` misses fields set only at declaration but mutated.** Bultach Coalition: the agents also (rightly)
   moved `bt_puncher.rightArm` (`new bt_SinuousSegment[2]`, filled per ship) and `bt_stolen_blastdampeners.nearbyShips`
   (`new HashSet<>()`, add/remove per ship), and removed `readResolve` (it only re-created a moved field), but the packets did not list
@@ -5759,40 +5937,47 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   touches moved. The same run showed `javap` output must be read as bytes (cp1252 'è' constants left `_javap_stats` stdout None);
   fixed in `jar_patch._javap_stats` and `src_to_jar._javap_text` (test: `test_non_ascii_string_constants_do_not_break_the_proof`).
   Built (part): the evidence cap of 12 fields is gone (bt_puncher.rightArm was the 13th; real data now lists 16). Collections stay excluded on purpose (a Map keyed by ship is the correct per-ship pattern), so `nearbyShips` and `readResolve` still need `--allow-removed`. Tests: existing hullmod-instance-state suites (159).
+  Status: DONE 2026-11-16
 - 92.35 **Done 2026-11-16.** **Library-provided classes in the vanilla namespace.** Bultach's `jar-linkage-unresolved` on `bt_murtach_start` named
   `rulecmd.newgame.NGCAddStartingShipsByFleetType.generateFleetFromVariantIds` "class missing"; Nexerelin 0.12.2d's
   `ExerelinCore.jar` ships that class (javap), and the start extends Nexerelin's `CustomStart`, registered only in
   `data/config/exerelin/customStarts.json`. Resolve linkage against the jars of libraries the mod uses even when undeclared (here
   via its `exerelin` imports), and treat classes only reachable through a library's config as optional.
   Built: `_scan_jar_linkage`/`_scan_jar_interface_methods` take the scan's provider roots (incl. queue workspaces' working/), and `revive` adds the reference install's `mods/`. Real data: Bultach's NGCAddStartingShipsByFleetType resolves through Nexerelin. Tests: `tests/test_jar_linkage.py`.
+  Status: DONE 2026-11-16
 - 92.30 **Done 2026-11-16.** **Crafted descriptions, second and third samples (extends 92.15).** Bultach: 8 of 14 crafted rows contradicted their spec (a TELEPORTER/PHASE_DISPLACER system described as a weapons overdrive, a BURN_DRIVE given blast damage, an ENGINE_MOD given a fuel cost, a Bultach hull called Gestalt); corrected by hand. Musashi: 5 of 9 crafted rows contradicted the data: Tadaiji Lance
   (2800 energy/shot, range 1200, hints STRIKE, LARGE) and Bushi Rift Cannon (1300/shot, STRIKE) as "general combat" weapons; a
   phase cloak given an unsupported flux claim; a "slow" torpedo the spec does not show; the Raidsuit's class (ship_data
   designation Destroyer vs `.ship` hullSize FRIGATE). Feed `weapon_data` damage/shot, range, size, hints and tags, the system
   `.system` type, and hull designation/size into the prompt; reject rows that state a role contradicting STRIKE/PD hints.
   Built: facts now carry damage/shot, damage/second, range, hints, bays, speed, defense, active/cooldown, and the spec files' hullSize, weapon type/size/specClass, system type/aiType; the prompt reads STRIKE/PD/system types literally; `check_against_facts` rejects STRIKE-as-general, PD without defence, a wrong hull class and a system text not describing its spec type. Replayed on the batch's real drafts it rejects 5 of the 13 hand-found errors (the rest were judgement calls the richer facts and prompt address). Tests: `tests/test_descriptions_draft.py`.
+  Status: DONE 2026-11-16
 - 92.36 **Done 2026-11-16.** **Prune escalation sandboxes after verification.** Bultach Coalition's workspace was 2.1 GB, 1.7 GB of it
   `scratch/escalations` (one full working copy per agent attempt, 33 packets). Once a packet is APPLIED or FAILED, keep the note,
   the diff against the first backup and the verify result, and drop the sandbox copy (or hard-link unchanged files); report the
   bytes freed.
   Built: `escalation prune WS [--apply]` (`escalation/prune.py`): only attempts the ledger shows finished; changed files kept under attempt-N/changed/, PRUNED.json written, `working/` removed via safe_rmtree within scratch/. Real data (dry run): Bultach 21 attempts, 1722.9 MB. Tests: `tests/test_escalation_prune.py`.
+  Status: DONE 2026-11-16
 - 92.37 **Done 2026-11-16.** **Workspaces with no backup, and a supported copy to the main machine.** On White_Legion `bridgeforge-state/snapshot.json`
   is absent, so `state-snapshot` never ran after the six revivals; the only copy was the working disk (and this machine's `Done/`
   had already lost its files, 92.24). The six workspaces and zips were copied to Test1 by hand (`tar | ssh tar`, refusing existing
   names; 2.7 GB). `hygiene`/`board` should warn when revived workspaces have no snapshot destination, and a `sync-to HOST:PATH`
   (or `state-snapshot --to` over SSH) should copy named workspaces, refuse to overwrite, and verify file counts and hashes.
   Built (part): `board` has a Backup section listing UNATTENDED_DONE workspaces when no snapshot destination is configured. `sync-to` dropped (owner 2026-11-16: sync means GitHub; the six workspaces were copied to Test1 once, 52,252 files, counts and key hashes verified). Tests: `tests/test_board_92.py`.
+  Status: DONE 2026-11-16
 - 92.38 **Done 2026-11-16.** **CLAUDE.md names the target install by folder, not build.** CLAUDE.md says revivals target 0.98.5a-RC3 at
   `C:\Games\Starsector-0.98.5a-RC3`; on Test1 that folder holds RC7 (owner 2026-11-16), White_Legion's is `Starsector985a` (also
   RC7, read from `starfarer_obf.jar`). State the build as `target show` reports it, and make `target show` print the version read
   from the core beside the registry entry so a stale folder name cannot mislead (with 92.9).
   Built: CLAUDE.md states the build (0.98.5a, RC7 per `target show`) and warns that Test1's RC3-named folder holds RC7; see 92.9 for `target_core_reports`.
   Correction 2026-11-17 (92.40): that claim was wrong; Test1's RC3 folder reports RC3. CLAUDE.md now says so.
+  Status: DONE 2026-11-16
 - 92.39 **Done 2026-11-17.** **Acceptances did not travel between machines.** Everybody loves KoC's accepted
   `vanilla-path-shadowing` came back on Test1: its evidence names the absolute core path
   (`vanilla-path:C:/Program Files (x86)/.../Starsector985a/starsector-core/...` here, `C:\Games\...` there), so the baseline key
   differed. Built: `baseline.stable_evidence` cuts any absolute path up to a `starsector-core` folder (either slash, drive or POSIX)
   to `starsector-core/...`, for new keys and stored ones as they load. Tests: `tests/test_small_fixes_92.py`.
+  Status: DONE 2026-11-17
 - 92.40 **Test1's "RC7" was RC3; and a copy mangled non-ASCII names.** Live-test preparation on Test1 (2026-11-17):
   `core_game_version` read `0.98.5a-RC3` from `C:\Games\Starsector-0.98.5a-RC3` and its `starfarer_obf.jar` differed from
   White_Legion's RC7 (sha256 1d8301ec... vs 8b917602...), contradicting 92.38's note; Bultach raised an RC3-only
@@ -5804,30 +5989,9 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   build).
   **Owner 2026-11-22:** its remainder (cross-machine copy tooling) is closed as covered ("For everything else I will follow
   your recommendations."): the Test1 procedure and the memory mirror cover it.
+  Status: CLOSED (covered by the Test1 procedure and the memory mirror, owner 2026-11-22)
 
-**91. Side by side: the old and the new build together (owner 2026-11-15: "for the side to side ideas, go ahead and implement. apply same process for other repos").**
-- 91.1 **Done 2026-11-15.** `vanilla-migration OLD_CORE NEW_CORE [--write DIR]`: for every member `api-diff` lists as removed and every
-  same-signature parameter rename, vanilla's call sites in both builds' `starfarer.api.zip`, paired by file, with what the new code
-  passes in the new positions, and each gated fixer rule checked against it (BACKED / DIFFERS / NO_VANILLA_CALLS). `target-bump`
-  writes it into `targets/<build>/`. RC8 -> 0.98.5a: BACKED 3, DIFFERS 3 (vanilla passes the ship it has where `ShipAIConfig(null)`
-  keeps RC8's defaults), NO_VANILLA_CALLS 1. It showed `pickPortraitPreferNonDuplicate(f, g)` -> `(f, g, null)` is exact: 0.98.5a's
-  body is RC8's plus `if (random != null) return picker.pick(random)`, and vanilla's `PromoteOfficerIntel` passes null. New gated
-  rule in `signature_rewrites.TARGET_RULES` and `jar_call_rewrites.RULES` (INVOKESTATIC): Kadur Remnant (both copies) is now
-  fixers-only. `reportSuccess(int)` stays a hand port: the int changes the result and vanilla passes the bounty's level.
-- 91.2 **Done 2026-11-15.** `target-impact` records `touches` (changed API classes a mod uses: references, descriptors, supertypes,
-  imports; and calls to a changed name). The catalogue's "Live-test order for CLEAN mods" ranks them: 61 CLEAN mods touch changed
-  classes (most: `DModManager.addDMods`, `BaseIndustry.getSupply`).
-- 91.3 **Done 2026-11-15.** `new-vanilla-id-collision` (REVIEW): a content id the mod defines that the new vanilla defines for the
-  first time (the mod's row silently replaces vanilla's new content). Found YunruCore's `low_maintenance` hull mod (3 copies).
-  `resolved_on_new`: links that fail on the old core and resolve on the new.
-- 91.4 **Done 2026-11-15.** `vanilla-now-provides` (information only): a static helper whose name and arity match a method the new
-  API added under a new name; 3 leads (Exotica `getWidth/getHeight`, Void-Tec `getScript`, likely name coincidences).
-- Real run RC8 -> 0.98.5a (471 folders): BREAKS 35, RELINK 4, REVIEW 4, CLEAN 428; fixers alone clear 25 of 43.
-- Sister repos, same idea (agents, 2026-11-15): Salvor PR #13 `salvor version-check SAVE --core NEW` (classes a save names that
-  the new core lacks; an RC8 save: none vanilla, 64 mod classes unresolved -> UNKNOWN); VoidSmith PR #15 `vanilla-diff` (39 hulls,
-  21 weapons, 9 hull mods changed; 977 generated files name a changed id); Project Go PR #13 `string-diff` (94 added, 2 removed, 308
-  changed of 5,822 strings; carry-over of a translation pack). RevenantLib: nothing to add (its dual-build check is 90.4).
-- Tests: `tests/test_target_delta.py` (7), `test_signature_rewrites` (portrait rule), existing target tests.
+**91. Side by side: the old and the new build together (owner 2026-11-15: "for the side to side ideas,...** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **90. A new game build in one run (owner 2026-11-15: "Go ahead with item 90"; design `docs/MULTI_VERSION_COMPAT_DESIGN.md`, owner decisions the same day).**
 The RC8 -> 0.98.5a move (item 89) took a dozen hand-run commands, each given the core path again, and a scratch script to merge
@@ -5838,97 +6002,33 @@ their results.
   claiming a recorded build is refused. `export` drops local paths. `--vanilla-core @target` (any argument that is exactly
   `@target`, also in lists) resolves in `cli.main`; nothing resolves without the token. Local state: RC8 QUALIFIED, 0.98.5a-RC3
   OBSERVED and the target.
+  Status: DONE 2026-11-15
 - 90.2 **Done 2026-11-15.** `target-bump NEW_CORE [roots] [--from OLD] [--stats FINDING_STATS.json] [--no-set] [--restart --quiet]`:
   api-diff, target-impact (checkpoint in `targets/<build>/impact/`), `CATALOGUE.md/.json` (the item 89 scratch merge made
   permanent, joined to a full scan by folder name), registry entry, then the target moves. Real run RC8 -> 0.98.5a over `Done/` and
   `In operation/` (471 folders): BREAKS 35, RELINK 4, REVIEW 1, CLEAN 431; fixers alone clear 23 of 40. Item 89's v3 had BREAKS
   36: RevenantLib 1.3.0+bf.2 (RevenantLib PR #4) is now clean. Listed in `progress.LONG_RUNNING_COMMANDS`.
+  Status: DONE 2026-11-15
 - 90.3 **Done 2026-11-15.** `retarget [--impact FILE] [--apply]`: every CLEAN workspace not yet on the target gets `gameVersion`
   (the `mod-info-game-version-inexact` edit) and `bump_version` (`+bf.N`, a revival-report section ending READY_FOR_LIVE_TEST, a
   MOD_CHANGELOG line). Archives, non-CLEAN and already-moved mods are listed with the reason. Plans only without `--apply`;
   the 0.98.5a plan lists 287 workspaces, not applied (owner to decide).
+  Status: DONE 2026-11-15
 - 90.4 Open: a `dormant` verdict for dual-build mods (a call the old core lacks, made only in a method the old core's interfaces do
   not declare, as RevenantLib's forwards). Needs a per-method call-site listing from the ASM helper; linkage reads only the
   constant pool.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
+  Status: PARKED (owner 2026-11-22: after the G series)
 - 90.5 Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by `target-bump`.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
   **Owner 2026-11-23 (roadmap reassessment):** 90.5 now also carries 82.4's scope (STATIC/OBSERVED/VALIDATED status, an applicability predicate and invalidation conditions for recorded facts and rulings).
+  Status: PARKED (owner 2026-11-22: after the G series; carries 82.4)
 - Tests: `tests/test_target_bump.py` (10: registry, fingerprint refusal, status kept, token resolution in paths/strings/lists,
   bump end to end with checkpoint removal, catalogue join, retarget plan and apply).
 
-**89. 0.98.5a-RC3 as the target (owner 2026-11-15: "check against api of latest starsector ... find conflict with current mods and revive mods ... adding new automation, checks and fixers"; then "for now target the newer version unless possible to refactor so they can target both with a simple mod_info version change").**
-The owner installed 0.98.5a-RC3 at `C:\Games\Starsector-0.98.5a-RC3` (Java 17, Zulu 17.0.10; its `jre\bin` has `javac`/`javap`).
-A dual target through `mod_info.json` alone is not possible for mods that break: a class compiled for 0.98.5a's
-`ShipAIConfig(ShipAPI)` cannot link on RC8. Outputs of the measurements below are in `bridgeforge-state/api-diff/` and
-`bridgeforge-state/target-impact/0.98.5a-RC3/` (local, gitignored).
-- 89.1 Measured: `api-diff` RC8 -> 0.98.5a-RC3: 3076 -> 3172 classes, none removed, 20 methods and 2 fields removed; `ShipAPI`
-  gained six methods, `CampaignTerrainPlugin`, `WeaponAPI`, `MissileAPI` more. One same-descriptor meaning change, found by
-  comparing parameter names in the two `starfarer.api.zip` sources: `Misc.getOfficerSalary(PersonAPI, boolean)` was `mercenary`,
-  is `checkIfInPopulatedSystem`. Content: no hull, weapon, wing, hull mod or ship system removed; 115 story and dev `rules.csv`
-  ids removed; new `ship_data.csv` columns `parts/dmod`, `salary`, `salMult`; `settings.json` drops
-  `factionCommissionStipendPerLevel` and gains a `rules` list of rule files and about 180 `ext_*` keys.
-  **Done (verified 2026-11-23):** the measurement is recorded above and `api-diff` (`bridgeforge/api_diff.py`, registered in `cli_commands.py`) is built; the output files are local and were not re-read.
-- 89.2 Built `target-impact OLD_CORE NEW_CORE [roots] --write DIR`: per mod, what fails on the new core and not the old (jar
-  linkage, interface contracts, dropped call forms; data: rule ids a mod overrides that were removed, replaced CSVs lacking new
-  columns, settings keys read and removed), with progress and a checkpoint. First run (471 mod folders in `Done/` and
-  `In operation/`, before the data layer): BREAKS 36, RELINK 4, CLEAN 431; `Done/` archives: 10 break, 2 need a relink.
-  `tests/test_target_impact.py`.
-  **Done (verified 2026-11-23):** `target-impact` is built (`bridgeforge/target_impact.py`; `tests/test_target_impact.py`).
-- 89.3 Gated rules (applied only when the target core's own API jar lacks the old member and has the new one):
-  `new ShipAIConfig()` -> `(null)` (RC8's defaults exactly, both sources), `isBeingIgnored()` -> `(false)`,
-  `Misc.getOfficerSalary(p)` -> `(p, Misc.isMercenary(p), false, false)` and `(p, b)` -> `(p, b, false, false)`; the
-  `rc8-signature-changed` check and fixer pass the core (`TargetGatedRewriteTests`).
-  **Done (verified 2026-11-23):** the target-gated rules are built, `TargetGatedRewriteTests` in `tests/test_signature_rewrites.py` (`test_newer_target_flags_and_rewrites_each_dropped_form`, `test_rc8_target_leaves_the_old_forms_alone`, `test_no_target_core_means_no_gated_rule`).
-- 89.4 Finding `jar-call-signature-changed` (auto, REVIEW) and fixer: the same calls rewritten in jar bytecode (ASM
-  `append-constant-argument`, a fresh constant pool so no stale Methodref remains for linkage); `jar-linkage-unresolved` no longer
-  repeats them. Polaris Prime's and RevenantLib's jars rewrite as expected (dry run); the test runs the rewritten class with
-  `-Xverify:all` (`tests/test_jar_call_rewrites.py`).
-  **Done (verified 2026-11-23):** finding `jar-call-signature-changed` and its jar-bytecode fixer exist (`bridgeforge/jar_call_rewrites.py`, ASM `append-constant-argument`); `tests/test_jar_call_rewrites.py` `test_scan_fix_rescan_and_run_on_the_new_core` rewrites and runs the class.
-- 89.5 Finding `forwarding-class-method-missing` (auto, REVIEW) and fixer: a class implementing a game interface by forwarding to
-  one field gets forwards for the methods the target added and loses `@Override` on methods no supertype has any more. RevenantLib's
-  `dl_DroneAPI` compiles against 0.98.5a after it and 89.3 (6 forwards, 1 call, 1 `@Override`; scratch copy, working copy untouched)
-  (`tests/test_forwarding_methods.py`).
-  **Done (verified 2026-11-23):** finding `forwarding-class-method-missing` and its fixer exist (`bridgeforge/forwarding_methods.py`); `tests/test_forwarding_methods.py` `test_scan_fix_and_compile_on_the_new_core` compiles the result on the new core.
-- 89.6 Fixes: `linkage._resolve` walked a constructor up to `Object.<init>()V`, so a removed no-argument constructor was never
-  reported; `linkage` reads jar entries with `zipsafe.read_limited` and indexes `txw2-3.0.2.jar`; `compile-check` built the full
-  provider index for every mod with dependencies (74 of AI-War's 130 s), now ids map to folders from `mod_info.json`, cached;
-  `finding-stats` scans `Done/` archives (shipped copy, `workspace/baseline.json`, `_` folders skipped); eight test files use
-  `tests.support.javac_path()` so JDK tests run where the only JDK is the rig's.
-- 89.7 Open: the archive-wide `finding-stats --scan` against 0.98.5a (running after this merge); revival of the breaking mods
-  (fixers above, then `patch-jar-class --vanilla-core <0.98.5a core>` where source exists); hand ports for
-  `PersonBountyEventData.reportSuccess(int)` and `pickPortraitPreferNonDuplicate(..., Random)`; obfuscated internals in Station
-  Augments and Neutrino 1.8.9; a 0.98.5a rig and live runs; whether a `rules.csv` row overriding a vanilla id behaves as on RC8
-  under the new `rules` list (live). Proposed: a target profile so finding text says "the target" instead of "RC8".
-  **Owner 2026-11-22:** closed ("For everything else I will follow your recommendations."): its RC3 leftovers were superseded
-  by the RC7 target.
-- 89.8 **Done 2026-11-15.** Same signature, other meaning: `api_sources.parameter_renames` compares parameter names of every
-  public/protected method in the two `starfarer.api.zip` bundles; `api-diff` adds `parameters_renamed` to its catalogue (and
-  prints them) whenever both zips sit beside the jars, as the game ships them; `target-impact` reports a mod calling such a
-  member (jar reference by owner, name and arity; source call by name and arity in a file naming the class) as
-  `parameter-meaning-changed` (REVIEW). RC8 -> 0.98.5a-RC3 gives exactly the one 89.1 found by hand, `getOfficerSalary`.
-  `tests/test_api_sources.py`.
-- 89.9 **Done 2026-11-15.** `revive --target` defaults to the `--vanilla-core`'s own version (`game_version.core_game_version`, the newest
-  version string in its `starfarer_obf.jar`: 0.98.5a-RC3 there, 0.98a-RC8 in RC8), else 0.98a-RC8; reviving against 0.98.5a no longer
-  writes RC8 into `mod_info.json`. With 89.3-89.5 the gated fixers run inside `revive --vanilla-core <0.98.5a core>` (approval as
-  for any fixer). `tests/test_game_version.py`.
-- 89.10 Measured 2026-11-15: a replaced CSV missing columns is tolerated. Ironclads replaces three data CSVs lacking 13-17 of RC8's
-  columns each and was LIVE_VALIDATED on RC8, so `target-impact` lists `replace-lacks-new-columns` as information (no REVIEW verdict
-  by itself) and no blank-column fixer was added (it would change nothing).
-  **Done (verified 2026-11-23):** `bridgeforge/target_impact.py` lists `replace-lacks-new-columns` in `INFORMATIONAL` (no verdict by itself) and no fixer exists, as decided (`tests/test_target_impact.py`).
-- 89.11 **Done 2026-11-15.** `target-impact` writes a worklist: per mod that breaks, the next steps in order (the gated `fix`
-  commands with the new core, a relink through `jar-packets`/`patch-jar-class`, a hand port, a review) and `fixers_only` when the
-  gated fixers alone clear it, with a count in the report. Also fixed: the ASM and AST helpers were cached by source hash only, so a
-  helper compiled by the rig's Java 25 failed under the game's Java 17 (UnsupportedClassVersionError); they are now compiled
-  with `--release 17` and cached by that. `tests/test_target_impact.py`.
-- 89.12 **Done 2026-11-15.** The forwarding check's declaration pattern backtracked for 1,000 s of CPU on Angry Periphery 4 and stalled
-  the archive scan; types now match without free spaces or commas, and a generic method's `<T>` is allowed.
-- 89.13 **Done 2026-11-15.** Guards: with no JDK found, `helper_java_tools` falls back to bare names and their FileNotFoundError
-  ended a whole scan; the AST and ASM helper launches now raise `AstUnavailable`/`BytecodeUnavailable` (the scan reports
-  `source-ast-unavailable`). `tests/test_scan_robustness.py` also gives the whole scanner a time budget on a mod with very long
-  lines, with and without a core, so a backtracking pattern fails the suite (it fails with 89.12's old pattern).
+**89. 0.98.5a-RC3 as the target (owner 2026-11-15: "check against api of latest starsector ... find con...** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **88. Hand work from the Exotica RC4 and New Galactic Order sessions, made routine (owner-approved 2026-10-26: "all
 approved for now set in roadmap").** Each entry names the hand work it replaces. Suggested order: 88.1-88.2, 88.3, then
@@ -5936,38 +6036,50 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
 - 88.1 `probe-group record` writes who ran the session: "Owner ran New Game..." is printed even for unattended
   `probe-group live` runs (NGO-LIVE-20261026; corrected by hand). Take it from the live run record.
   **Closed 2026-11-19 (roadmap review): already built.** 96.5 A1: the record credits the run, not the owner (`tests/test_build_labels.py`).
+  Status: DONE 2026-11-19 (closed as already built)
 - 88.2 The live harness treats "the game window is gone" after the probe's `done` marker and a graceful close as LIVE_DONE
   (87.9, EXO-RC3-LIVE-20261026).
+  Status: NEEDS-OWNER (close: graceful_exit closes the game after the done marker, live_run.py:638)
 - 88.3 `rig-check`: scaffold, build, install and collect rig-only check mods. Today two were hand-made (`bf_exotica_check`,
   `bf_csv_quote_probe`): mod_info, plugin, javac against the jar and RC8, jar, copy into the rig, edit
   enabled_mods.json, grep `BF-*` lines. They produced the strongest evidence of the day (RC3 vs RC4; RC8-38/39).
   Collected lines go into the run record and `probe-group report`.
+  Status: OPEN (no rig-check command; the scratch-mods skill merged 2026-12-18)
 - 88.4 A/B live runs: `probe-group live --variant NAME=FOLDER` runs the same group against two builds of one mod and
   reports both (RC3 vs RC4 needed a hand swap of the rig folder, and the probe's class list then named the wrong build).
+  Status: OPEN
 - 88.5 `intake` reads .rar/.7z itself (7-Zip CLI, py7zr) and takes `--drop-junk` to remove desktop.ini/Thumbs.db with a
   record; both of today's archives were extracted by hand and NGO was blocked by a desktop.ini.
+  Status: OPEN (remainder: .rar/.7z intake; junk half done by 92.4)
 - 88.6 87.11's CSV layout check plus a `fix` that re-maps rows written in a reference core's layout by column name,
   refusing when a dropped column holds a value (hand script for NGO's ship_systems.csv, 2026-10-26).
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").** It waits for a second mod with the same CSV layout problem (item 88's header).
+  Status: PARKED (owner 2026-11-23)
 - 88.7 `test_guard` fails fast with "environment incomplete" when a declared dependency (psutil) is missing, instead of
   running into 141 import errors and replacing `bridgeforge-state/last-suite.json` with that result.
+  Status: OPEN
 - 88.8 **Done 2026-10-26.** The project `.venv` has `setuptools` 84.2.1 (`uv pip install --python .venv/Scripts/python.exe
   setuptools`); `tests.test_package_discovery` now passes locally (S branch).
+  Status: DONE 2026-10-26
 - 88.9 `bridgeforge ci-local --linux`: the WSL recipe (vendored manylinux wheels, tracked-file tarball, git repo,
   `set -e` and literal paths) as a command, run before pushing; the S branch passed every local check and failed 17
   tests on Ubuntu CI.
   **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** A local copy of Ubuntu CI, which itself caught the 17 failures the entry names.
+  Status: CLOSED (culled, 2026-11-23)
 - 88.10 A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the outputs are a
   diagnosis report and a test build, and `probe-group plan` keeps it out of revival groups.
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").** Exotica tooling, from the 2.1.1-RC4 test build.
+  Status: PARKED (owner 2026-11-23)
 - 88.11 Merge order: the S branch carries all of B0-B6; item 87 merges on top of it with three import fixes and a
   regeneration, done and verified in `integration/s-series-with-87` (87 affected tests OK). Merge S first, then that
   branch, rather than item 87 onto main directly.
   **Closed 2026-11-19 (roadmap review): culled.** A merge order for branches merged long ago.
+  Status: CLOSED (culled, 2026-11-19)
 - 88.12 **Done 2026-10-26.** `probe-group live` presses SPACE again after each 90 s without the probe's "combat END" (the round runs
   about 60 s once unpaused). The single press 2 s after deploying could leave the mission paused (EXO-RC4B-LIVE-20261026 stopped
   logging after deployment; the owner had been unpausing combat by hand). Five later unattended runs finished combat on their own.
   Test: `tests/test_live_run.py` (`test_combat_left_paused_by_the_first_space_is_unpaused_by_a_retry`).
+  Status: DONE 2026-10-26
 - 88.13-88.18 below come from the Exotica #76 Refit-screen sessions (EXO-MANUAL-20261027B-H) and the three upstream PRs
   (RkShaRkz/ExoticaTechnologies #77-#79); owner-approved 2026-10-27 ("yes add to roadmap"). Suggested order: 88.14, 88.16,
   88.15, 88.17, 88.13; 88.18 is deferred.
@@ -5977,37 +6089,46 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   the IDE. Unit tests whose mocks implement an older API are left out. Errors are compared with the unpatched checkout, so
   library drift (4 baseline javac errors from LazyLib 3.0 hiding `DrawableString.setColor`) is told apart from breakage.
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").** Exotica tooling, from the #76 Refit-screen sessions.
+  Status: PARKED (owner 2026-11-23)
 - 88.14 The script sandbox refuses `java.lang.reflect` in mod code ("File access and reflection are not allowed to scripts",
   EXO-MANUAL-20261027F; a fix that used it never ran). Add the RC8_BEHAVIOUR row, and have `delegate-method` and
   `patch-jar-class` refuse a helper class whose constant pool names `java/lang/reflect/*` or `java/io/File`; the safe form is
   MethodHandles with the reflect objects typed as Object (how Exotica's RefitButtonAdder does it).
   **Partly built (verified 2026-11-23):** the RC8-40 row is in `docs/RC8_BEHAVIOUR.md`, `bridgeforge/scan/scan_jarchecks.py` flags a jar class naming `java/lang/reflect/*`, `java/io/File` or `java/nio/file/*`, and `bridgeforge/rebuild_jar.py` refuses one; left: the same refusal in `delegate-method` and `patch-jar-class` (`bridgeforge/delegate_method.py`, `bridgeforge/bytecode/jar_patch.py`), which have none.
+  Status: OPEN (remainder: the same refusal in delegate-method and patch-jar-class)
 - 88.15 `save-slots SAVE [SAVE2]`: per fleet member and per module slot, the mod tags (a prefix such as `$$EXOTICA$$`) and
   hull mods from a campaign.xml, and the difference between two saves. The saves were the decisive evidence in every #76 run;
   each was read with a hand script (`save_slots.py`).
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").** Exotica tooling, from the #76 Refit-screen sessions.
+  Status: PARKED (owner 2026-11-23)
 - 88.16 An `-Interactive` session copies its evidence when the game closes: the save folder(s) written during the session
   (campaign.xml and .bak), the stdout log and the triage, into the workspace's `reports/.../evidence/<TESTID>/`. Done by hand
   after each of seven runs.
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").** Exotica tooling, from the #76 Refit-screen sessions.
+  Status: PARKED (owner 2026-11-23)
 - 88.17 Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and records the starting
   state. Runs D-G "reproduced" an AlphaSubcore bug only because they started from a save that already carried it; the
   maintainer's build from New Game was clean (run H).
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").** Exotica tooling, from the #76 Refit-screen sessions.
+  Status: PARKED (owner 2026-11-23)
 - 88.18 Deferred: a Refit-screen driver that records the owner's clicks once (fixed resolution and ship) and replays them per
   build with screenshot checks, so before/after runs need no person. Module positions and LunaLib panels make it fragile.
   **Closed 2026-11-19 (roadmap review): culled.** Deferred as fragile (a Refit-screen click replay); the probe and scenarios cover the same ground.
+  Status: CLOSED (culled, 2026-11-19)
 - 88.19-88.23 below come from the Ironclads v.11+bf.2 runs of 2026-10-30 (RC8-41, RC8-42). Proposed, not started.
 - 88.19 `live --save-reload` calls a reload LIVE_DONE at the compare line, before the load ends: ICBF2-J28FR's Fatal came 243 ms
   later, was reported as LIVE_DONE, and `log-triage` said FATAL=0. Stay up after the compare line and fail on a dialog.
   **Done (verified 2026-11-23):** completed under 88.22 (PR #215): `save_reload_run.drive_reload` stays up `RELOAD_SETTLE_SECONDS` after the compare line and fails on a dialog, a Fatal line or an exit (`tests/test_save_fingerprint.py` `DriveTests`).
+  Status: DONE 2026-11-23
 - 88.20 Fast Rendering launchers set `-XX:+ShowMessageBoxOnError`. The box outlives the killed java (owner becomes csrss) and blocks
   every click of later runs; the watcher does not list it (two false LIVE_STUCK at new-game, CTL30-J28FR). Detect and record its
   text, press No, and refuse to start while one is open. The scratch driver did this with EnumWindows and BM_CLICK.
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").**
+  Status: PARKED (owner 2026-11-23)
 - 88.21 A total conversion that replaces `mission_list.csv` can never bind a combat run: `install` adds the probe's row, so the staged
   hash differs from the candidate (ICBF2C-J25 REFUSED). bf.2 needed a second run on exact bytes with no combat expected. Let the
   manifest name that one probe-row change, or add combat evidence that carries the staged difference openly.
+  Status: OPEN
 - 88.22 `drive_reload` clicked Continue and started a New Game on Java 28 direct (ICBF2C-J28): the log shows a new sector and a new
   save, and the run ended as no compare line. FR096-IC7-J25FR hit the reverse: the New Game flow opened the load screen and loaded an
   old save, reported as stuck at new-game. Confirm the save-load log line after the click. Also: REMOVALS.json needs its `files`
@@ -6039,12 +6160,15 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   - **Left:**
     - 88.22's reverse case, a New Game that loaded an old save: 93.50 now moves the rig's old saves aside at install.
     - REMOVALS.json's `files` category (77.19) is not part of this.
+  Status: OPEN (remainder: REMOVALS.json files category)
 - 88.23 `fleet-presence` WARN "0 fleets" is mostly false: route fleets spawn only near the player (RC8-41 evidence). Count routes per
   faction from the save or the API instead. `faction-known-lists` should be read with hull bays: 0 known fighters matters on a carrier.
   Window screenshots (`*-window1.png`) can catch the desktop when the game is not in front; keep them out of shared evidence.
+  Status: OPEN
 - 88.24 **Done 2026-11-01.** `java_matrix.flags_to_drop` leaves `--enable-preview` out of every generated JDK 28+ launcher (direct, FR, Mikohime) and
   records it in `dropped_flags`; on jdk-28+13 it corrupts save loads (RC8-42). Stock `fr.vmparams` is only read, and its line 41 still carries the flag.
   Tests: `tests/test_java_matrix.py` `EnablePreviewOnJava28`. Live: `J28DX-j28-base-1` and `J28DX-j28-fr-stock` -20261101b on regenerated launchers.
+  Status: DONE 2026-11-01
 
 **87. Kotlin jars and module identity, from the Exotica 2.1.1-RC3 diagnosis (owner 2026-10-26: "fix mod and create a RC4
 version of Exotica", "apply lessons learned and handwork to bridgeforge").** Exotica's RC3 test build lost exotics on
@@ -6056,70 +6180,56 @@ built by delegating eight method bodies to a Java helper (`In operation/Exotica-
   helper class (ASM, `bridgeforge/java/BridgeforgeDelegateMethod.java`); verified by bytecode that exactly the named methods
   changed and none were added or removed; the output is a new jar patched with the JDK `jar` tool. Tests:
   `tests/test_delegate_method.py` (runs the patched jar under `-Xverify:all`; refusals).
+  Status: DONE 2026-10-26
 - 87.2 **Done 2026-10-26.** `decompile-jar` counts Kotlin sources (`.kt`, which `rebuild-jar` cannot compile) apart from Java
   and says so in `next`; Exotica's jar gave 319 `.kt` beside 56 `.java`, reported as "56 source files". Test:
   `tests/test_decompile.py`.
+  Status: DONE 2026-10-26
 - 87.3 **Done 2026-10-26.** BridgeForge's own Java helpers (bytecode inspect/rewrite, Java AST) compile and run with one JDK
   (`JdkInfo.java`, `helper_java_tools`). On the owner's machine PATH has Java 8's `java` beside JDK 25's `javac`: the helpers
   compiled a version-69 class the runtime refused, so bytecode inspection and Java AST analysis failed there. Tests:
   `tests/test_java_toolchain.py`.
+  Status: DONE 2026-10-26
 - 87.4 **Done 2026-10-26.** `patch-jar-class` no longer refuses the loss of IntelliJ's `$$$reportNull$$$N` (`@NotNull`
   instrumentation javac never emits), like `lambda$`/`access$`. Test: `tests/test_jar_patch.py`.
+  Status: DONE 2026-10-26
 - 87.5 RC8-37 (module ids are not unique within a ship) and RC8-38 (`HullVariantSpec` identity; an unset module slot returns
   `SpecStore`'s shared spec) added to `docs/RC8_BEHAVIOUR.md`.
   **Closed 2026-11-19 (roadmap review): already built.** `docs/RC8_BEHAVIOUR.md` RC8-37 and RC8-38.
+  Status: DONE 2026-11-19 (closed as already built)
 - 87.6 Proposed, not built: a REVIEW scan finding for jar code that keys per-module state by `getHullVariantId()` while the
   mod (or a mod it supports) ships variants that repeat a module id (RC8-37). Needs owner approval.
   **Closed 2026-11-19 (roadmap review): culled.** Proposed, never approved; the Exotica fix it came from is upstream (PRs #80-#82).
+  Status: CLOSED (culled, 2026-11-19)
 - 87.7 Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only `bf_exotica_check`
   13 PASS/0 FAIL/1 SKIP, while RC3-fix2 (EXO-RC3-LIVE-20261026) fails the two predicted checks (identical-module
   clobbering, prefix-sibling bleed). Results in the RC4 workspace's `working/reports/REVIVAL_REPORT.md`. Still pending:
   the owner's hands-on refit session (`docs/LOCAL_HANDOFF.md`, "Exotica 2.1.1-RC4").
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").** Exotica RC4 work.
+  Status: PARKED (owner 2026-11-23)
 - 87.8 **Done 2026-10-26.** `intake`'s publish rename waits about a minute (backoff capped at 8 s) instead of ~14 s. Exotica RC4
   (8 MB) and New Galactic Order (35 MB) both failed with "Access is denied" after the old retries and passed on an immediate
   rerun of the same bytes, as a first antivirus scan of new bytes would (the Yunru pack hit it on 2026-10-04). Test:
   `tests/test_raw_intake_and_lunalib_rule.py`.
+  Status: DONE 2026-10-26
 - 87.10 **Done 2026-10-26.** `csv-field-bare-quote` (REVIEW, low): a row that Python's `csv` reads as too wide but RC8
   reads whole because of a bare quote pair inside a quoted field (RC8-39, proven on the rig with a quote probe mod) is no
   longer reported as a MANUAL `csv-row-extra-columns` spill; the quote marks vanish in game. Found on New Galactic Order's
   descriptions.csv. Test: `tests/test_revival_lessons.py`.
+  Status: DONE 2026-10-26
 - 87.11 Proposed, not built: a check for CSV rows written in another layout than their file's header (New Galactic
   Order's ship_systems.csv: three rows in vanilla 0.9a's 26-column layout under the mod's 24-column header, so every value
   after column 8 loaded one column off, e.g. EMP active 0.5 s instead of 4). Detection: a too-wide row whose values line up
   with vanilla's header for that file (any reference core) once the missing columns are empty. Fixed by hand in NGO.
   **Closed 2026-11-19 (roadmap review): superseded by 88.6.**
+  Status: CLOSED (superseded by 88.6, 2026-11-19)
 - 87.9 Observation, not fixed: `probe-group live` raised "the game window is gone" on EXO-RC3-LIVE-20261026 after the probe's
   `done` marker (campaign, combat) and the graceful close, while `drive` still navigated to the mission list. The run was
   complete; the harness should treat a window that closes after `done` as LIVE_DONE.
   **Closed 2026-11-19 (roadmap review): superseded by 88.2.**
+  Status: CLOSED (superseded by 88.2, 2026-11-19)
 
-**86. Re-check the archive across environments and against AoTD (owner 2026-10-22; after item 83, uses 85.1).** Everything
-archived was live-validated on Java 25 direct, alone or in small groups. Scope (Done/ 2026-10-22): 112 archives carry code (jars
-or loose scripts) and are re-checked; 42 are data-only (portraits, sprites, CSV) and are skipped, since launcher, Java and the
-pre-patcher only change how code loads and runs. Runs are grouped (`probe-group regress` grouping: no shared mod or content
-ids, dependencies present), about 15-25 groups per environment; a failing group is split with `probe-group bisect`. Order:
-- 86.1 Forecast first, offline: `atlas sweep aotd` over every indexed archive (Mod Atlas, item 67's first use) ranks each mod's
-  predicted conflicts with Ashes of the Domain (Vaults of Knowledge, Theory of Toolbox fork, Building Menu Overhaul, Ashlib)
-  and refreshes the census. Done when every code archive has a forecast and a risk rank.
-  **Closed 2026-11-19 (roadmap review): culled.** AoTD passes; owner 2026-11-17: AoTD is under an overhaul and can be ignored for now.
-- 86.2 AoTD alone: the `aotd` set with the probe on the pre-patcher launchers (AoTD's Toolbox fork needs the Prepatcher
-  javaagent), Java 25 direct-prep and FR Java 28 prep. Its own FAIL lines become the AoTD baseline, so later group runs only
-  report what a revived mod adds. Done when the AoTD baseline is recorded.
-  **Closed 2026-11-19 (roadmap review): culled.** AoTD passes; owner 2026-11-17: AoTD is under an overhaul and can be ignored for now.
-- 86.3 Environment pass 1, Java 28 direct (furthest from the original validation), code archives in groups, no AoTD. Done when
-  every group is PASS or bisected to named mods.
-  **Closed 2026-11-19 (roadmap review): superseded by 95.11 and 93.42.**
-- 86.4 Environment pass 2, FR Java 28, same groups.
-  **Closed 2026-11-19 (roadmap review): superseded by 95.11 and 93.42.**
-- 86.5 AoTD pass: the code archives grouped with `--also-enable aotd` on Java 25 direct-prep; mods 86.1 ranks high-risk run
-  first, in small groups (2-3), the rest in normal groups. Then FR Java 28 prep for the groups that passed. Done when every
-  code archive has an AoTD verdict (PASS, FAIL with a named cause, or an accepted incompatibility recorded in its workspace).
-  **Closed 2026-11-19 (roadmap review): culled.** AoTD passes; owner 2026-11-17: AoTD is under an overhaul and can be ignored for now.
-- 86.6 Pre-patcher variants of passes 1-2 only for archives that patch game classes or depend on the Prepatcher.
-  **Closed 2026-11-19 (roadmap review): superseded by 95.11 and 93.42.**
-- Results go into each workspace's live record and gates.json; an archive is re-archived (`revise`) only when a fix is needed.
-  New and revised mods are not part of this item: they get the `standard` bundle before archiving (85.1).
+**86. Re-check the archive across environments and against AoTD (owner 2026-10-22; after item 83, uses...** Moved to docs/archive/ROADMAP-3-done.md (all done).
 **S-series implementation (owner 2026-10-24: "plan S series implementation then proceed to start S1").**
 [Implementation plan](docs/S_SERIES_IMPLEMENTATION_PLAN.md) translates S1-S4 into dependency-ordered slices. **S1 is complete and owner-accepted 2026-10-25 for the bounded RC8 local-new-game workflow**; [completion evidence](docs/S1_COMPLETION_REVIEW.md) and [progress/handoff](docs/S1_PROGRESS.md) retain the limits. Human active-review time is NOT_MEASURED in the accepted baseline. S2 baseline and S3 initial work retain their separate open delivery/acceptance gates; save upgrades, publication and S4 human/support commitments are not included.
 **Owner 2026-11-17: "I'm not sure the S series is worthwhile now as the second user seems a bit extreme."** The "second
@@ -6134,111 +6244,11 @@ user" is S4's goal: a second operator who installs, reproduces, restores and sup
 the private exchange kit and the fresh-workstation trial kit stay as they are, unused, and no second-operator trial is
 awaited. S2 and S3 gate nothing. Their remaining work that serves the owner is queued as ordinary items in item 97.
 
-**85. Automation and fewer tokens per task (owner-approved 2026-10-22).** From this session's hand work. Nothing below is
-built yet; LIVE TEST NOT PERFORMED.
-- 85.1 Live-batch command: `live-batch plan` turns LIVE_PENDING gates (`gates.json` needs, `board --live-pending` blocks) into
-  a run plan; `live-batch run` performs it unattended (rig-up, probe-group live with the gate's launcher, report); `live-batch
-  summary` writes a compact per-run verdict file with the next `record` / `baseline-accept` / `revise finalize` commands, and
-  can notify when done. Replaces hand-written PowerShell runners (the 2026-10-22 runner skipped every run through a
-  return-value bug). Done when the 2026-10-22 batch can be reproduced from gates.json alone.
-  Environment bundles (owner 2026-10-22: "going forward we will need to bundle the various environments in live testing"):
-  a named bundle is a list of launch environments (launcher, Java, pre-patcher on/off), e.g. `standard` = FR Java 25, FR Java
-  28 and direct Java 28, each with and without the pre-patcher (the six-launch Ironclads matrix of 2026-10-22). A gate names
-  a bundle instead of one launcher; `live-batch plan` expands it, stages each candidate once and runs it through every
-  environment before moving on, and records the gate PASS only when every environment passes (per-environment results kept
-  in the run records). Archive-eligible runs use the `standard` bundle unless the gate says otherwise.
-  **Closed 2026-11-19 (roadmap review): superseded by 95.3.**
-- 85.2 Refactor-review evidence: one command that produces item 83 section 6's evidence for a PR as JSON (test counts
-  before/after, skips, coverage, CLI golden hash, rename similarity, wheel file list, Salvor suite against the branch). Done
-  when a refactor PR's review reads that one file.
-  **Closed 2026-11-19 (roadmap review): culled.** Evidence tooling for item 83's refactor, which is finished.
-- 85.3 Workspace brief: one page per workspace (versions, changed files, open findings, accepted baselines, past live runs,
-  earlier reviews and decisions such as reports/ASTRA_LIVE_REVIEW.md), printed before any investigation. Done when the EPTA
-  Alicerce/narcepolis question would have been answered from the brief.
-  **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** A convenience page over records that already exist one by one.
-- 85.4 Crash intake: given a player's starsector.log and enabled_mods.json, name the failing mod and stack, match it to a
-  workspace and propose the gate that reproduces it. Done when a recorded crash log is matched to its workspace and gate.
-  **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** `log-triage` already sorts a Starsector log into FATAL, MOD-ERROR and known noise.
-- Harness fixes from the same batch: BUGS.md LIVE-001 (report attribution), LIVE-002 (total conversions and the combat
-  stage), LIVE-003 (pre-patcher drift), LIVE-004 (stale extras in rig copies).
+**85. Automation and fewer tokens per task (owner-approved 2026-10-22)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
-**84. Feature tracing and transplanting (owner-approved 2026-10-22; long term).** Goal: BridgeForge can pick a mod apart and
-trace every feature end to end (data ids, assets, code, hooks, runtime behaviour), and can transplant a named feature from one
-mod into another with its dependencies, id remapping, conflict and save checks, live validation and recorded provenance. Design
-note: [docs/FEATURE_TRANSPLANT_PLAN.md](docs/FEATURE_TRANSPLANT_PLAN.md). Rules: bytecode stays authoritative and decompiled
-code is a reading aid; no research finding becomes a migration or transplant rule automatically (item 82's sequence: finding ->
-validated pattern -> candidate -> approved rule); a gate is never upgraded without recorded evidence; starts after item 83's
-refactor (B3 at least), because T0 depends on the package layout. Nothing below is built; LIVE TEST NOT PERFORMED.
-- T0 Feature graph. Builds one queryable per-mod graph joining every id (hull, weapon, hullmod, ship system, faction, market,
-  rules.csv entry, sprite, sound, string) to the code that creates, reads or registers it, and to what calls that code.
-  Reuses Atlas (census, classfile, exemplars), the D-series (archaeology, behavior-map) and scanner facts, merged per concept
-  as item 82.2's reconciliation decides; the 82.8 method map. Done when `research report` answers questions from the graph
-  instead of by re-scanning.
-- T1 Feature boundaries. Builds the named-feature record: its files, classes, ids, memory keys, scripts, listeners and hook
-  points, produced by `research report` and stored as a reviewable record. Reuses T0, `research report` (82.1), REMOVALS
-  records. Done when the Templar Crusade and SEEKER station modules each have a boundary record a person agrees with.
-- T2 Runtime trace. Builds probe stages that confirm a feature's entry points and hooks fire, with the evidence linked back
-  into the graph (STATIC -> OBSERVED). Reuses the probe mod, `probe-group live`, live records, gates.json scheduling and
-  `board --live-pending`. Done when one feature's hooks are OBSERVED in a recorded run.
-- T3 Data-only transplant. Builds dependency closure (assets, CSV rows, settings keys, library dependencies), id and
-  namespace remap, a collision check against the target, and install into a target workspace through `revise`. Reuses
-  scanner id indexes, content parity, `revise prepare/finalize`, the archive gate. Done when one EPTA ship line moves into a
-  test mod, then builds, boots and passes a live gate.
-- T4 Code transplant planning. Builds the plan for code-backed features: decompile the feature's classes, remap packages,
-  list the hook points to adapt (ModPlugin onNewGame/onGameLoad, listeners, rules.csv, economy) and rebuild against the
-  target's classpath. Reuses `decompile-jar`, 82.7-82.9 (readable code, method map, `research diff`), `rebuild-jar`,
-  `bytecode-inspect`. Adapting the hooks is human or agent work that BridgeForge checks; never automatic. Done when one
-  code-backed feature is transplanted into a test mod and passes a live gate.
-- T5 Save safety. Builds the answer to what an existing save needs when a feature is added or removed. Reuses the save tools
-  (save-doctor, save compatibility, fingerprints), migration packs (docs/MIGRATION_PACK_CONTRACT.md), REMOVALS and
-  `revise migration`. Done when adding and removing the T4 feature both load an existing save cleanly in a live run.
-- T6 Provenance and permission. Builds a provenance record for every transplanted file: source mod, version, file hash,
-  author and licence. Reuses release_policy.json and the archive gate; without the author's permission the result stays
-  LOCAL_ONLY. Done when the archive gate refuses a transplant with missing provenance.
+**84. Feature tracing and transplanting (owner-approved 2026-10-22; long term)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
-**Closed 2026-11-23 (owner, roadmap reassessment: "Close superseded/obsolete").** Superseded by item 94, the feature genome track (G1-G7), which carries the same goal with proofs.
-
-**83. Structural refactor across the repos (owner-approved 2026-10-22).** Reorganisation only, no behaviour change: BridgeForge's
-flat 291-module package into subpackages, `fixers.py` split, docs/roadmaps consolidated, command audit and grouping with aliases,
-test-speed split; Project Go GUI shell split; optional VoidSmith splits; Salvor import updates. Plan, rules and review evidence:
-[docs/REFACTOR_PLAN_2026-10.md](docs/REFACTOR_PLAN_2026-10.md). Executed by a separate agent; each PR reviewed against its section 6.
-
-B0 implementation checkpoint 2026-10-22 (merged in PR #64, `f252b033`): recursive source inventories, package-relative
-audit/fingerprint identities and nested test selection are implemented. Covered by
-[tests/test_source_paths.py](tests/test_source_paths.py) and the existing audit/registry/merge-train tests;
-2,602 tests, OK (12 skips unchanged), hermeticity PASS, coverage 83.06% (baseline 82.46%).
-CLI golden/generated docs unchanged. Search inventory, fingerprint refresh and later move obligations:
-[docs/REFACTOR_B0_AUDIT.md](docs/REFACTOR_B0_AUDIT.md). B1 onward remains pending; LIVE TEST NOT PERFORMED.
-
-B1 implementation checkpoint 2026-10-22 (owner-approved after review fixes; merge pending CI): earlier roadmap pages and the completed October 18
-audit moved to [docs/archive/](docs/archive/README.md); ROADMAP-3 is the active backlog. Archive navigation and current
-entry points are repaired; the still-cited architecture assessment stays current. Legacy roadmap-lint paths still check
-all 336 item keys with the unchanged evidence baseline, covered by tests/test_roadmap_lint.py.
-Validation: 2,603 tests, OK (12 skips unchanged), hermeticity PASS; coverage 83.07%; gates lint has zero contradictions.
-Companion citation PRs: [VoidSmith #13](https://github.com/Exxec/Project-VoidSmith/pull/13),
-[Salvor #12](https://github.com/Exxec/Project-Salvor/pull/12), [Go #10](https://github.com/Exxec/Project-Go/pull/10).
-Review fix: root numbering resumes after the archived page count, preserving future ROADMAP-4.md and later pages;
-the relocation test detects an unevidenced Done claim on page 4. Companion follow-ups use the stable hardening plan
-and merge after B1 (the original citation PRs were already merged).
-No pending owner/live/research gate is closed by this archive step.
-
-B3 checkpoint 2026-10-23: research independently rechecked (78 tests); Atlas continued in an isolated
-review worktree, 2612 tests, 12 unchanged skips, coverage 83.1088957%, hermeticity PASS.
-See [Atlas evidence](docs/REFACTOR_B3_ATLAS_AUDIT.md) and [stack](docs/REFACTOR_STACK.md).
-Review/merge and remaining B3 families are pending; LIVE TEST NOT PERFORMED.
-
-B3 corpus checkpoint 2026-10-23: six modules moved with import-only AST changes, 2612 tests,
-12 unchanged skips, coverage 83.1088957%, hermeticity PASS; Salvor 208 tests (4 unchanged skips).
-See [corpus evidence](docs/REFACTOR_B3_CORPUS_AUDIT.md). Local dependent branch only; escalation
-is the next family. B3 and owner review/merge remain open; LIVE TEST NOT PERFORMED.
-
-**B3 implementation checkpoint 2026-10-23:** all planned families now live in subpackages on the local stacked branches,
-with consumer facades and preserved history. Full per-family suites, coverage, CLI, wheel and installed Salvor checks pass.
-See [completion evidence](docs/REFACTOR_B3_COMPLETION.md) and [stack](docs/REFACTOR_STACK.md).
-Owner review/merge, B4-B6 and all live gates remain open; LIVE TEST NOT PERFORMED.
-
-B4/B5 checkpoint 2026-10-23: owner chose to retain the current CLI; grouping/deprecations declined. B5 fast/slow unittest CI partitions implemented and locally validated; [evidence](docs/REFACTOR_B5_TEST_SPEED.md). Owner review/merge, hosted CI and B6 remain open.
-**Done (verified 2026-11-23):** BridgeForge phases B0-B6 are on `main`: the package is split into subpackages (`bridgeforge/atlas/`, `escalation/`, `genome/`, `probe/`, `research/`, `save/`, `scan/` and others), `ARCHITECTURE.md` and `docs/REFACTOR_B6_CLOSEOUT.md` exist, and the "Owner review/merge ... remain open" lines above were written before the merges; the Project Go GUI split (Project-Go #11) and the VoidSmith split (Project-VoidSmith #14) are merged; Salvor's S1 import update was not re-checked here.
+**83. Structural refactor across the repos (owner-approved 2026-10-22)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **82. Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21).** Not a new research
 architecture. S1 stays the critical path; runtime evidence is the limiting resource. Guiding rule: every research
@@ -6325,104 +6335,43 @@ conclusions.
   validated pattern (conditions) -> migration candidate (can it safely guide an intervention?) -> approved deterministic
   rule (explicit approval, safety checks, regression evidence). Learn API patterns from other mods, never copy their code
   without the usual attribution and permission rules.
+  Status: PARKED (owner 2026-11-23: 82.12, old game API; the rest done or closed, 82.4 carried by 90.5)
 
-**80. Less hand work across the projects (owner 2026-10-21: "work them all in your preferred order").** Order: 80.1, then
-80.2 with 80.6, 80.3, 80.5, 80.4, 80.7, 80.8.
-- 80.1 **Built offline, merged (#41, #47, #51, #53); live pending where it needs the rig.** Merge-friendly changes: `changelog.d/` fragments assembled at release (no PR edits CHANGELOG.md); generated files
-  (CLI golden, COMMANDS.md, CHECKS.md) regenerated on conflict or by CI; pre-push runs the cross-cutting tests (probe
-  contract, safeio ratchet, docs index, CLI golden) plus the tests of touched modules; a `merge-train` command.
-  **Done (verified 2026-11-23):** changelog fragments (`changelog.d/`), `bridgeforge/merge_train.py` (`merge-train`) and the merge driver for generated files exist (`tests/test_merge_train.py`); the live part stays as written above.
-- 80.2 **Built offline, merged (#43); live pending where it needs the rig.** Rig-session planner: `board --live-pending` gathers pending live gates from every repo, groups them by rig
-  configuration and prints one session plan with commands; results are written back as PASS/FAIL/NOT_TESTED (with 79.7).
-  **Done (verified 2026-11-23):** `board --live-pending` is built (`bridgeforge/gates.py` `live_pending_plan`, `cmd_archive.py`; `tests/test_gates.py`).
-- 80.3 **Built offline, merged (#45); live pending where it needs the rig.** Archive gate wired: `archive` and `revise finalize` run dropped-features, content parity and the orphaned-backup
-  check and refuse unexplained drops; a passing live run with probe 0.3.x offers `archive --refresh`.
-  **Done (verified 2026-11-23):** `bridgeforge/archive_checks.py` (`pre_archive_checks`) runs the dropped-feature sweep, content parity and the orphaned-backup check from `archive` and `revise finalize`, and `archive --refresh` exists.
-- 80.4 **Built offline, merged (#44); live pending where it needs the rig.** `decision apply DRAFT` (77.20): ticked boxes become baseline keys, REMOVALS entries, roadmap lines and rig steps.
-  **Done (verified 2026-11-23):** `bridgeforge/decision.py` `apply_draft` applies ticked boxes (accept findings, record removals, schedule a roadmap line, add a rig step); `tests/test_decision.py`.
-- 80.5 **Built in Salvor, merged (Project-Salvor PR #7); first nightly pin PR not yet observed.** Pin autopilot: Salvor tests nightly against BridgeForge main and opens a pin-bump PR when green; shared-fixture
-  drift with Project Go turns blocking once Project Go updates.
-  **Done (verified 2026-11-23):** Salvor's pin autopilot has run: the Salvor repository merged bot-opened pin-bump PRs from branch `bot/bridgeforge-pin` (#23 on 2026-11-19, #24 on 2026-11-23) after fixing the workflow (#22, #28); the "not yet observed" in the header above is out of date.
-- 80.6 **Built offline, merged (#43); live pending where it needs the rig.** Status generated from `gates.json` per repo (R7): status tables and the rig plan come from it; a lint fails CI when
-  a status doc contradicts it.
-  **Done (verified 2026-11-23):** status generated from `gates.json` and a lint for contradictions are built (`bridgeforge/gates.py` `lint_gates`; `tests/test_gates.py`).
-- 80.7 **Built offline, merged (#46); live pending where it needs the rig.** Review triage: VoidSmith's 726 calibration rows and BridgeForge's escalation packets grouped by the reason they
-  wait, so one decision clears a group.
-  **Done (verified 2026-11-23):** `escalation triage` is built (`bridgeforge/escalation/escalation_triage.py` `triage`; `tests/test_escalation_triage.py`).
-- 80.8 **Built offline, merged (#48); live pending where it needs the rig.** Agent hygiene preflight (77.13): untracked code, unexpected edits to tracked files and broken builds listed before an
-  agent session ends or a commit is made.
-  **Done (verified 2026-11-23):** `hygiene` is built (`bridgeforge/hygiene.py`; `tests/test_hygiene.py`).
-- 80.9 **Built (PR pending merge, pairs with Project Go H3); hosted CI proof is this PR's own run.** Real-manifest contract check (2026-10-22): next to the shared-fixture comparison, CI imports
-  an actual coverage manifest exported by Project Go from a fixture mod, so a producer change that breaks the consumer
-  fails CI instead of being found by hand.
-  **Done (merged as #60); closed 2026-11-19.** Found by the live-pending sweep: the PR this line waited for is merged, and its
-  CI run was the hosted proof.
+**80. Less hand work across the projects (owner 2026-10-21: "work them all in your preferred order")** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
-**81. Dissection: research from current mods (owner 2026-10-21: "throw current mods at bridgeforge and see if we can
-glean more research").** Read-only over the player's installed mods and any folder given, built on `atlas`, `api-diff`,
-`corpus-index` and `provider-index`; every result is labelled STATIC (what code references, not what runs).
-- 81.1 **Built offline, merged (#42); live pending where it needs the rig.** API usage census: which RC8 API classes/methods each mod's jars and loose scripts call; `api how SYMBOL` links an
-  `api-diff` removal to the replacements working mods use, with example files.
-  **Done (verified 2026-11-23):** `atlas api-usage` and `api how` are built (`bridgeforge/atlas/atlas_census.py`, `bridgeforge/api_how.py`; `tests/test_atlas_census.py`).
-- 81.2 **Built offline, merged (#50); live pending where it needs the rig.** Migration mining: where two versions of a mod exist, cluster the API replacements between them into candidate
-  rewrite rules with a count of independent mods (R4 needs three before a ruling).
-  **Done (verified 2026-11-23):** `atlas migrations` is built (`bridgeforge/atlas/atlas_migrations.py`; `tests/test_atlas_migrations.py`).
-- 81.3 **Built offline, merged (#42); live pending where it needs the rig.** Save-risk census: persistent-data keys, scripts added on every load (duplicate-script risk), readResolve, transient
-  fields, per mod.
-  **Done (verified 2026-11-23):** `atlas save-risk` is built (`bridgeforge/atlas/atlas_census_save.py`; `tests/test_atlas_census.py`).
-- 81.4 **Built offline, merged (#42); live pending where it needs the rig.** Library census: LazyLib, MagicLib, GraphicsLib and other library calls and the versions they need.
-  **Done (verified 2026-11-23):** `atlas libraries` is built (`bridgeforge/atlas/atlas_census_libs.py`; `tests/test_atlas_census.py`).
-- 81.5 **Built offline, merged (#50); live pending where it needs the rig.** Feature exemplar index: working implementations of raids/FGIs, intel, custom entities, rings, station modules,
-  for recreation work.
-  **Done (verified 2026-11-23):** `atlas exemplars` is built (`bridgeforge/atlas/atlas_exemplars.py`; `tests/test_atlas_census.py`).
+**81. Dissection: research from current mods (owner 2026-10-21: "throw current mods at bridgeforge and...** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **Hygiene review 2026-10-19 (owner: "perform hygiene check then check roadmap for any worthwhile additions. implement if able then commit/push").** Item 77.3's lock-test timeout is implemented: the three live psutil scans query only their real fixture PIDs in a disposable subprocess with a 30-second timeout; fixture-child shutdown also has a deadline and kill/reap fallback. A regression verifies timeout propagation as a failure. Focused validation: 11 tests pass. This bounds test execution, not the production `who-locks` command, and supplies no game evidence. See `tests/test_locks.py`.
 
-**78. Probe enhancements (owner 2026-10-20: "add and work them all").** The probe proves boot, id resolution and
-combat, but missed a whole missing rules.csv (FIX-001), never proves a save reloads (R6 has no emitter, Project Go's
-SAVE_RELOAD stays NOT_TESTED) and needs hand-written hooks per feature. In work 2026-10-20, offline (LIVE TEST NOT
-PERFORMED until the next rig session):
-- 78.1 Manifest id echo: the probe logs the run manifest id first; the evaluator refuses a mismatch (R1 trust).
-  **Closed 2026-11-19 (roadmap review): already built.** the probe echoes the run's manifest id first (`graceful_exit.py`, `probe-mod`).
-- 78.2 Save-and-reload fingerprint: per-mod sector fingerprint before `cmdSave()` and after reload, compared; sets
-  `milestones.reload_after_save` only when observed equal; becomes R6's in-game evidence emitter and covers SEEKER SK-6c
-  and part of Salvor R4.
-  **Closed 2026-11-19 (roadmap review): already built.** `save/save_fingerprint.py`; `reload_after_save` in `probe/cmd_probe_group.py`.
-- 78.3 Live content parity (77.17): per-mod loaded counts against counts taken from the candidate before launch.
-  **Closed 2026-11-19 (roadmap review): already built.** `live/live_content_parity.py`.
-- 78.4 Declarative per-mod scenarios: `reports/PROBE_SCENARIO.json` (settings for the rig copy, steps, expected log
-  lines with deadlines), so rig steps 13-15 and future recreations need no probe code.
-  **Closed 2026-11-19 (roadmap review): already built.** `probe/probe_scenario.py` (`reports/PROBE_SCENARIO.json`).
-- 78.5 One probe: fold Salvor's `salvor_rig_probe` load/save/day stages into this probe as a `salvor` profile (after
-  78.2 lands); Salvor's `rig-build-probe` builds that profile.
-  **Closed 2026-11-19 (roadmap review): already built.** `probe/probe_salvor_profile.py` and the probe's `SalvorProfile`.
-- 78.6 Clean exit: the probe writes a done marker; the harness closes the window and records a natural exit by default.
-  **Closed 2026-11-19 (roadmap review): already built.** `graceful_exit.py`: done marker, then WM_CLOSE, natural exit recorded.
-- 78.7 "What was exercised" per mod; a mod with nothing exercised is flagged HOLLOW.
-  **Closed 2026-11-19 (roadmap review): already built.** `exercised.py` (HOLLOW).
-- 78.8 Campaign frame time under load per day (`campaign_perf`), for the Crusade and SPW.
-  **Closed 2026-11-19 (roadmap review): already built.** `campaign_perf.py`.
+**78. Probe enhancements (owner 2026-10-20: "add and work them all")** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **79. Same treatment for other components (proposed 2026-10-20).** The probe gaps have counterparts elsewhere:
 - 79.1 Scanner coverage report: per mod, which checks actually ran on which files (a scan can be as hollow as a probe
   run); unread file types listed instead of silently skipped.
+  Status: OPEN
 - 79.2 Offline save fingerprint: Salvor and VoidSmith compute the same fingerprint sections from a save's XML, so a
   repaired or edited save can be compared with the probe's in-game fingerprint (78.2) and with its own original.
   **Closed 2026-11-19 (roadmap review): already built.** `save/save_fingerprint_offline.py`.
+  Status: DONE 2026-11-19 (closed as already built)
 - 79.3 VoidSmith Save Workshop: every written copy carries an expected-fingerprint file; the probe's reload compares
   against it, closing "one Workshop copy loaded in game" and the capacity recompute question in one run.
   **Closed 2026-11-19 (roadmap review): culled.** A VoidSmith feature; belongs in that repository's plan.
+  Status: CLOSED (culled, 2026-11-19)
 - 79.4 Duel, raid and capacity sub-mods: the same manifest echo, done marker and scenario format as the main probe.
   **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** Consistency work for side mods; the main probe already has all three (78.1, 78.4, 78.6).
+  Status: CLOSED (culled, 2026-11-23)
 - 79.5 Project Go assurance import: read the new record blocks (fingerprint, content parity, scenario, exercised) as
   gate evidence; a HOLLOW member never passes CAMPAIGN.
   **Closed 2026-11-19 (roadmap review): culled.** A Project Go feature; belongs in that repository's plan.
+  Status: CLOSED (culled, 2026-11-19)
 - 79.6 SPW: map `campaign_perf` and combat-perf into `performance-report.json` so revivals carry a performance
   baseline (SPW roadmap item 5).
   **Closed 2026-11-19 (roadmap review): culled.** An SPW feature; belongs in that repository's plan.
+  Status: CLOSED (culled, 2026-11-19)
 - 79.7 **Built offline, merged (#49); live pending where it needs the rig.** Rig harness: one launcher path (probe-group live, bf-test.ps1, boot-test) with the same manifest, exit and
   done-marker handling, instead of three.
   **Done (verified 2026-11-23):** one launcher path is built (`bridgeforge/launch.py`, used by `boot-test` and `probe-group live`; `tools/bf-test.ps1` calls it; `tests/test_one_launcher.py`); the rig-live part stays as written above.
+  Status: DONE 2026-10-18
 
 **Owner follow-ups 2026-10-20 ("add both to roadmap. We should reassess other mods to see if they dropped any features").**
 
