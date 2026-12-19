@@ -414,3 +414,16 @@ class ReindexFormatSlotsTests(unittest.TestCase):
         self.assertEqual(value, "in %2$d days, %1$s")
         self.assertEqual(_placeholders(value), _placeholders("%s 在 %d 天"))
         self.assertEqual(document["_reindexed"], ["e1"])
+
+
+class JarEntryFlagTests(unittest.TestCase):
+    def test_a_rewritten_entry_starts_from_clear_flags_and_leaves_the_source_alone(self) -> None:
+        # CPython 3.15.2 keeps a passed ZipInfo's flag_bits when writing; earlier versions reset them (CI, 2026-12-17).
+        from bridgeforge.translation import _fresh_entry
+
+        source = zipfile.ZipInfo("Fixture.class", (2026, 1, 1, 0, 0, 0))
+        source.flag_bits = 0x808
+        fresh = _fresh_entry(source)
+        self.assertEqual(fresh.flag_bits, 0)
+        self.assertEqual(source.flag_bits, 0x808)
+        self.assertEqual((fresh.filename, fresh.date_time), (source.filename, source.date_time))
