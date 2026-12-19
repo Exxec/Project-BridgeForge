@@ -469,7 +469,9 @@ def _jvm_crashes_beside(log: Path, owner_index: dict[str, str] | None) -> list[d
     # crash is listed but never counted as this session's.
     started = getattr(info, "st_birthtime", None) or (info.st_ctime if sys.platform == "win32" else None)
     crashes = []
-    for crash_path in find_crash_logs(log.parent):
+    # 100.12: a live run's own file, `<TESTID>.hs_err_pid<pid>.log` beside `<TESTID>.stdout.log` in the rig's logs folder.
+    own = find_crash_logs(log.parent, prefix=log.name.split(".stdout.log")[0]) if ".stdout.log" in log.name else []
+    for crash_path in [*find_crash_logs(log.parent), *own]:
         crash = parse_crash_log(crash_path)
         try:
             written = crash_path.stat().st_mtime

@@ -276,14 +276,15 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
         clear_stale_fingerprint(rig)
     live, reloaded = _play(args, rig, direct)
     result = {"verdict": live.verdict, "stage": live.stage, "detail": live.detail, "rounds": live.rounds, "stages": live.stages, "log": live.log,
-              "prepatcher": live.prepatcher, "desktop": live.desktop}
+              "prepatcher": live.prepatcher, "desktop": live.desktop, "interruption": live.interruption, "jvm_crash": live.jvm_crash}
     first_prepatcher, first_desktop = describe_prepatcher(live.prepatcher), describe_desktop(live.desktop)
     if reloaded is not None:
         from bridgeforge.save.save_fingerprint import parse_fingerprint
         block = parse_fingerprint(Path(reloaded.log).read_text(encoding="utf-8", errors="replace")) if reloaded.log and Path(reloaded.log).is_file() else None
         result["reload"] = {"verdict": reloaded.verdict, "stage": reloaded.stage, "detail": reloaded.detail, "stages": reloaded.stages,
                             "log": reloaded.log, "reload_after_save": bool(block and block["compare_observed"]), "fingerprint": block,
-                            "prepatcher": reloaded.prepatcher, "desktop": reloaded.desktop}
+                            "prepatcher": reloaded.prepatcher, "desktop": reloaded.desktop, "interruption": reloaded.interruption,
+                            "jvm_crash": reloaded.jvm_crash}
         if not args.json:
             for line in (describe_prepatcher(reloaded.prepatcher), describe_desktop(reloaded.desktop)):
                 if line:
@@ -299,7 +300,9 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
             print(f"  {'first launch: ' if args.save_reload else ''}{first_prepatcher}")
         if first_desktop:
             print(f"  {'first launch: ' if args.save_reload else ''}{first_desktop}")
-        if live.verdict != "LIVE_DONE":
+        if live.verdict == "LIVE_INTERRUPTED":  # 100.10: a person used the machine; inconclusive, never a mod failure
+            print(f"  interrupted (at {live.stage}): {live.detail}")
+        elif live.verdict != "LIVE_DONE":
             print(f"  stuck at {live.stage}: {live.detail}")
         else:
             print(f"  Next: bridgeforge probe-group report \"{live.log}\", then record --archive.")
@@ -331,6 +334,8 @@ def _probe_live_queue(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
         print(f"{len(result['groups'])} group(s) run; summary {out}")
         for row in result["attention"]:
             print(f"  look at group {row['group']} ({', '.join(row['members'])}): {row['summary']}")
+        if result.get("stopped"):  # pause or 100.10 interruption; shown under --quiet too
+            print(f"STOPPED: {result['stopped']}")
     return result
 
 
@@ -480,6 +485,10 @@ def _probe_report(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
     result["probe_config_source"] = inputs["source"]
     if not args.json:
         print(f"FATAL={result['fatal']} MOD-ERROR={result['mod_errors']}; content-ids ran: {result['content_ids_ran']}")
+        if result.get("interruption"):  # 100.10: LIVE_INTERRUPTED; record refuses this log
+            found = result["interruption"]
+            print(f"  WARN LIVE_INTERRUPTED: {found['foreign']} inputs the harness did not send (first at {found['first']}); "
+                  "a person used the machine, so these verdicts are inconclusive and record refuses the run")
         for mod_id, verdict in sorted(result["members"].items()):
             print(f"  {verdict['verdict']:<10} {mod_id}")
             for item in verdict["failures"] + verdict["crashes"]:

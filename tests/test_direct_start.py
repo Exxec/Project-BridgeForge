@@ -144,6 +144,7 @@ class RunningGameDirectTests(unittest.TestCase):
     def test_a_direct_start_places_the_window_and_never_clicks_the_launcher(self) -> None:
         calls = self._run(DirectStart("1920x1440", -200))
         self.assertIn("-DlaunchDirect=true -DstartRes=1920x1440", calls["popen"]["JAVA_TOOL_OPTIONS"])
+        self.assertIn("-DstartSound=true -XX:ErrorFile=../logs/D-1.hs_err_pid%p.log", calls["popen"]["JAVA_TOOL_OPTIONS"])
         self.assertEqual((calls["clicked"], calls["placed"]), (0, [-200]))
         self.assertEqual(calls["pinned"][0]["resolution"], "1920x1440")
 
@@ -154,7 +155,9 @@ class RunningGameDirectTests(unittest.TestCase):
 
     def test_without_direct_the_launcher_is_clicked_as_before(self) -> None:
         calls = self._run(None)
-        self.assertIsNone(calls["popen"])
+        # 100.12: no direct-start options; JAVA_TOOL_OPTIONS ends with the fatal-error file in the run's logs
+        self.assertNotIn("-DlaunchDirect", calls["popen"]["JAVA_TOOL_OPTIONS"])
+        self.assertTrue(calls["popen"]["JAVA_TOOL_OPTIONS"].endswith("-XX:ErrorFile=../logs/D-1.hs_err_pid%p.log"))
         self.assertEqual((calls["clicked"], calls["placed"]), (1, []))
 
 

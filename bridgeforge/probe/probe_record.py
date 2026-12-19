@@ -159,6 +159,13 @@ def mod_load_failures(log_text: str, mods_dir: Path | None, enabled: set[str] | 
     return found
 
 
+def _interruption(log: Path) -> dict | None:
+    """100.10: input the harness did not send during the run (interruption.judge_run); the report says so, record refuses."""
+    from bridgeforge.live.interruption import judge_run
+
+    return judge_run(Path(log))
+
+
 def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted: dict[str, list[dict]] | None = None,
                  enabled: list[str] | None = None) -> dict:
     """One verdict per member: probe FAIL lines matched by the content id or faction they name, and crashes
@@ -253,6 +260,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
             "members": verdicts, "content_parity": parity, "campaign_perf": perf, "unattributed": unattributed, "combat_filler_sides": filler_sides,
             "combat_rounds": combat_rounds(log_text), "combat_undeployed": combat_undeployed(log_text, config),
             "optional_integration_classes": optional_integrations, "sweep_artefact_classes": sweep_artefacts,
+            "interruption": _interruption(log),
             "note": "INCOMPLETE means the probe's content-ids check never ran (start a New Game and wait one in-game day)."}
 
 
@@ -328,6 +336,14 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
     from bridgeforge.release import apply_standing_licence
 
     today = today or date.today().isoformat()
+    from bridgeforge.live.interruption import VERDICT, judge_run
+
+    interrupted = judge_run(Path(log))
+    if interrupted:  # 100.10: a person used the machine during the run; nothing is recorded from it
+        return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": None,
+                "recorded": [], "archived": [], "skipped": [], "run_record": None, "known_noise": None, "snapshot": None,
+                "stopped": {"why": f"{VERDICT}: {interrupted['foreign']} inputs the harness did not send, the first at "
+                                   f"{interrupted['first']}; run the group again with nobody at the machine", "interruption": interrupted}}
     report = group_report(log, config, mods_dir=Path(rig) / "mods", accepted=accepted_probe_findings(queue, Path(rig) / "mods"),
                           enabled=enabled)
     text = Path(log).read_text(encoding="utf-8", errors="replace")
