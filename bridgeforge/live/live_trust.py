@@ -633,6 +633,6 @@ def archive_gate(workspace: Path) -> dict:
         waived = manual.is_file() and str(json.loads(manual.read_text(encoding="utf-8")).get("baseline") or "").strip()
         if not waived:
             problems.append(f"accepted-findings baseline {baseline['status']} (accepted at {baseline['stamped_version'] or 'no recorded version'}, mod now "
-                            f"{baseline['current_version']}): `bridgeforge baseline-accept {Path(workspace).name} --reason \"...\"`, or give a written reason "
+                            f"{baseline['current_version']}): `bridgeforge baseline-accept \"{workspace}\" --reason \"...\"`, or give a written reason "
                             f"under \"baseline\" in reports/{SHIPPED_CHANGES}")
     return {"allowed": not problems, "problems": problems, "audit": audit, "live": live, "baseline": baseline}
