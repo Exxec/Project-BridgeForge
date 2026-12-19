@@ -339,6 +339,31 @@ the library mods (a desktop app, run by the owner).
   the three keys stop the group; after: only WH Core is left out). Open: a layout line covered only through
   `live_accepted.jsonl` still stops a group.
   Status: DONE 2026-12-19 (#313)
+- 100.22 **Three jar-call rules for RC10: `Misc.getOfficerSalary` twice, `BaseSalvageSpecial.setExtraSalvage`** (owner
+  2026-12-19: "Yes"). Better Colonies, Content Unlocking Missions and DME each call one of them; the evidence is the RC8, RC9
+  and RC10 `starfarer.api.zip` sources and 0.9.1a's from jaghaimo/starsector-api commit 12408ff. (a) RC8's
+  `getOfficerSalary(PersonAPI)` is gone on RC9 and RC10: a NoSuchMethodError. (b) `getOfficerSalary(PersonAPI, boolean)` still
+  links, but its boolean went from `mercenary` to `checkIfInPopulatedSystem` (RC10 Misc.java 4511). Better Colonies'
+  `bc_sleeper` passes true, so at a colony a mercenary's salary shows about 20 times too low. (c) 0.9.1a's static
+  `setExtraSalvage(CargoAPI, MemoryAPI, float)` is `addExtraSalvage` with the same descriptor. "add" merges where "set"
+  replaced, which is the same on DME's fresh memory. The instance `setExtraSalvage(CargoAPI)` became `addTempExtraSalvage`
+  and is left alone. All three are REVIEW.
+  Built 2026-12-19: three `jar_call_rewrites.RULES` under `jar-call-signature-changed`.
+  - **(a)** It writes `(p, Misc.isMercenary(p), false, false)`, RC8's formula and the source twin's, with a new `static:`
+    appended value (DUP the last argument, call the static method). The brief asked for `(p, false)`. That form now means
+    checkIfInPopulatedSystem (x0.1 for an `$inactive` officer), and rule (b) would match it again on the next scan or fix
+    run. `bc_sleeper` makes both calls in one class.
+  - **(b)** It appends `false, false`. A new meaning gate opens only when the target's `starfarer.api.zip` names that
+    boolean something other than `mercenary` (`api_sources.parameter_names`; no zip, no rule). The scan now also reports
+    calls that link but changed meaning (`meaning_changed_calls`).
+  - **(c)** A rename through the new `rename-method-call` helper action, which builds a fresh constant pool so the old
+    Methodref is gone. `RENAMED_METHODS` takes descriptor-keyed entries (`renamed_method`), and relink's source rename
+    counts arguments for them (`rename_source_calls`).
+
+  Tests: `tests/test_jar_call_salary_salvage.py`. The rewritten classes run under `-Xverify:all`, a rescan is clean, and a
+  second fix run finds nothing. The meaning gate opens on neither the absent zip nor the old name. The rename leaves the
+  instance form alone. The validator and the descriptor-keyed renames are tested too. Ten mutants, all caught.
+  Status: OPEN
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is

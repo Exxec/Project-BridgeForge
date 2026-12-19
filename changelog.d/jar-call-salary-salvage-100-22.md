@@ -1,0 +1,1 @@
+- Item 100.22: `jar-call-signature-changed` rewrites RC8's `Misc.getOfficerSalary(person)` and `(person, mercenary)` to RC10's four-argument form with RC8's values (the second only when the target's API source renamed its boolean), and 0.9.1a's static `BaseSalvageSpecial.setExtraSalvage(cargo, memory, expire)` to `addExtraSalvage`; `relink` renames take descriptor-keyed entries.
