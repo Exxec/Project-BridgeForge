@@ -213,9 +213,9 @@ class ReviveTests(unittest.TestCase):
             seen: list[list[Path]] = []
             real = revival_report_draft.draft_revival_report
 
-            def spy(mod_dir, vanilla_core=None, provider_roots=None):
+            def spy(mod_dir, vanilla_core=None, provider_roots=None, **kwargs):
                 seen.append([Path(p).resolve() for p in provider_roots or []])
-                return real(mod_dir, vanilla_core, provider_roots)
+                return real(mod_dir, vanilla_core, provider_roots, **kwargs)
 
             with mock.patch.object(revival_report_draft, "draft_revival_report", spy):
                 result = revive(clean, vanilla_core=core, draft_report=True, reference_core=reference, providers=[named])

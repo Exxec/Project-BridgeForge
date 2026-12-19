@@ -1,0 +1,894 @@
+{
+ "schema_version": 1,
+ "source": "tools/check-dates.py (git log --first-parent, ROADMAP-3 95.2)",
+ "ids": {
+  "aotd-toolbox-version-below-minimum": {
+   "date": "2026-10-11",
+   "commit": "12f667f8"
+  },
+  "ashlib-api-usage": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "ashlib-version-evidence": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "ashlib-version-marker-unreadable": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "asset-reference-missing": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "black-hole-type-missing-flag": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "builtin-wing-is-hullmod": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "bundled-library-classes": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "bundled-source-stale": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "bytecode-runtime-placeholder-reference": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "campaign-fleet-reference-missing": {
+   "date": "2026-09-14",
+   "commit": "0512260a"
+  },
+  "campaign-lookup-dereferenced-unguarded": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "campaign-memory-live-object": {
+   "date": "2026-09-01",
+   "commit": "e3cb5bf3"
+  },
+  "campaign-spawn-registration-disabled": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "campaign-ui-robot-input-injection": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "carrier-bays-proposal": {
+   "date": "2026-09-14",
+   "commit": "8f88b252"
+  },
+  "carrier-without-bays-or-wings": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "configured-source-class-missing-from-jar": {
+   "date": "2026-08-31",
+   "commit": "b7d70658"
+  },
+  "console-command-optional": {
+   "date": "2026-09-14",
+   "commit": "8f88b252"
+  },
+  "content-id-renamed-by-provider": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "content-reference-removed-in-vanilla": {
+   "date": "2026-09-27",
+   "commit": "4b6686c2"
+  },
+  "content-reference-unresolved": {
+   "date": "2026-09-14",
+   "commit": "8f88b252"
+  },
+  "conversion-faction-names-missing-content": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "conversion-faction-names-removed-hull": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "conversion-vanilla-lifecycle-plugin": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "core-campaign-plugin-reregistered": {
+   "date": "2026-09-14",
+   "commit": "0512260a"
+  },
+  "csv-encoding-unverified": {
+   "date": "2026-08-31",
+   "commit": "7157aaa1"
+  },
+  "csv-field-bare-quote": {
+   "date": "2026-10-26",
+   "commit": "a88a7c07"
+  },
+  "csv-fullwidth-number": {
+   "date": "2026-09-14",
+   "commit": "79ae7772"
+  },
+  "csv-missing-design-type-column": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "csv-row-extra-columns": {
+   "date": "2026-09-09",
+   "commit": "5de24ac5"
+  },
+  "csv-slash-quote-escape": {
+   "date": "2026-09-29",
+   "commit": "51705cc3"
+  },
+  "csv-vanilla-row-override": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "data-class-reference-missing": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "data-file-not-utf8": {
+   "date": "2026-09-14",
+   "commit": "79ae7772"
+  },
+  "declared-dependencies": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "declared-library-unreferenced": {
+   "date": "2026-08-31",
+   "commit": "b7d70658"
+  },
+  "dependency-version-major-mismatch": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "description-missing": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "design-type-color-duplicate-key": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "design-type-color-unused": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "design-type-without-color": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "duplicate-source-layout": {
+   "date": "2026-08-31",
+   "commit": "7157aaa1"
+  },
+  "external-campaign-memory-key": {
+   "date": "2026-09-01",
+   "commit": "e3cb5bf3"
+  },
+  "external-mod-api-import": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "external-mod-api-import-declared": {
+   "date": "2026-09-21",
+   "commit": "8f431a0c"
+  },
+  "faction-file-unparsed": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "faction-known-lists-missing": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "faction-known-tag-unmatched": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "faction-trait-weight-legacy-personality-id": {
+   "date": "2026-09-21",
+   "commit": "b9bc466f"
+  },
+  "factions-csv-relists-neutral": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "fighter-wing-role-invalid": {
+   "date": "2026-09-09",
+   "commit": "5de24ac5"
+  },
+  "fighter-wing-role-missing": {
+   "date": "2026-09-09",
+   "commit": "5de24ac5"
+  },
+  "fixer-backup-orphaned": {
+   "date": "2026-10-20",
+   "commit": "7948c226"
+  },
+  "fleet-source-bare-market": {
+   "date": "2026-09-13",
+   "commit": "b25f8a06"
+  },
+  "fleet-type-name-missing": {
+   "date": "2026-09-27",
+   "commit": "2b0a613c"
+  },
+  "forwarding-class-method-missing": {
+   "date": "2026-11-15",
+   "commit": "d9b3850c"
+  },
+  "fullwidth-punctuation-in-text": {
+   "date": "2026-11-16",
+   "commit": "8a5457cf"
+  },
+  "graphicslib-api-usage": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "graphicslib-missile-self-destruct-removed": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "graphicslib-no-self-destruct-config-removed": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "graphicslib-shader-settings-renamed": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "graphicslib-version-evidence": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "graphicslib-version-marker-unreadable": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "hard-coded-campaign-entity-reference": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "hard-coded-campaign-system-reference": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "hardcoded-hyperspace-coordinates": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "hardcoded-terrain-grid-size": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "hulk-death-effect-repeats": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "hullmod-fleet-dereference-unguarded": {
+   "date": "2026-10-13",
+   "commit": "09a84412"
+  },
+  "hullmod-instance-state": {
+   "date": "2026-09-13",
+   "commit": "dab9e168"
+  },
+  "industry-plugin-override": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "internal-jvm-api": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "invalid-csv": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "invalid-mod-info": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "jar-call-signature-changed": {
+   "date": "2026-11-15",
+   "commit": "d9b3850c"
+  },
+  "jar-entry-unreadable": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "jar-interface-method-missing": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "jar-linkage-unresolved": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "jar-path-traversal": {
+   "date": "2026-08-31",
+   "commit": "401a0cd1"
+  },
+  "jar-scan-limit": {
+   "date": "2026-08-31",
+   "commit": "70063d93"
+  },
+  "jar-source-not-rebuilt": {
+   "date": "2026-11-16",
+   "commit": "8a5457cf"
+  },
+  "json-bareword-value": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "json-content-after-root": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "json-duplicate-key": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "json-empty-array-element": {
+   "date": "2026-09-14",
+   "commit": "c73b53a6"
+  },
+  "json-encoding-unverified": {
+   "date": "2026-08-31",
+   "commit": "f824ef40"
+  },
+  "json-escaped-apostrophe": {
+   "date": "2026-09-14",
+   "commit": "c73b53a6"
+  },
+  "json-hash-comment": {
+   "date": "2026-09-09",
+   "commit": "5de24ac5"
+  },
+  "json-java-number-suffix": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "json-lenient-number": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "json-missing-comma": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "json-orgjson-separator": {
+   "date": "2026-09-14",
+   "commit": "e29d2798"
+  },
+  "json-raw-control-char": {
+   "date": "2026-09-14",
+   "commit": "c73b53a6"
+  },
+  "json-single-quoted-string": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "json-slash-comment": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "json-trailing-brackets": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "json-unquoted-key": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "large-bundled-archive": {
+   "date": "2026-08-31",
+   "commit": "7157aaa1"
+  },
+  "lazylib-3-internal-runtime-layout": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "lazylib-kepler-orbit-removed": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "lazylib-lazy-font-draw-text": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "lazylib-version-evidence": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "legacy-api-hyperspace-terrain": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "legacy-custom-dialog-delegate-signature": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "legacy-event-report-noop": {
+   "date": "2026-09-13",
+   "commit": "b25f8a06"
+  },
+  "legacy-market-condition": {
+   "date": "2026-09-29",
+   "commit": "51705cc3"
+  },
+  "legacy-vanilla-class-import": {
+   "date": "2026-09-14",
+   "commit": "8f88b252"
+  },
+  "library-import-unused-in-jar": {
+   "date": "2026-09-14",
+   "commit": "8f88b252"
+  },
+  "local-weapon-spec-unregistered": {
+   "date": "2026-09-09",
+   "commit": "5de24ac5"
+  },
+  "loose-script-compile-error": {
+   "date": "2026-09-20",
+   "commit": "aa85901b"
+  },
+  "loose-script-compile-unavailable": {
+   "date": "2026-09-20",
+   "commit": "aa85901b"
+  },
+  "loose-script-janino-compile-error": {
+   "date": "2026-09-27",
+   "commit": "2b0a613c"
+  },
+  "loose-script-janino-risk": {
+   "date": "2026-09-13",
+   "commit": "dab9e168"
+  },
+  "loose-script-shadowed-by-dependency-jar": {
+   "date": "2026-09-21",
+   "commit": "88c2cd55"
+  },
+  "loose-script-shadowed-by-jar": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "magiclib-activator-lifecycle": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "magiclib-activator-manager": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "magiclib-activators-package": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "magiclib-add-activator": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "magiclib-combat-activator": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "market-on-hyperspace-entity": {
+   "date": "2026-10-18",
+   "commit": "7f36a430"
+  },
+  "missing-custom-ui-button-pressed-callback": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "missing-mod-info": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "mission-local-fleet-reference-missing": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "mission-local-variant-hull-missing": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "mission-local-variant-weapon-missing": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "mission-map-reference-missing": {
+   "date": "2026-10-18",
+   "commit": "7f36a430"
+  },
+  "mission-required-file-missing": {
+   "date": "2026-09-13",
+   "commit": "dab9e168"
+  },
+  "mission-variant-not-defined": {
+   "date": "2026-10-18",
+   "commit": "7f36a430"
+  },
+  "mod-info-game-version-inexact": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "mod-info-jar-missing": {
+   "date": "2026-09-20",
+   "commit": "aa85901b"
+  },
+  "mod-info-triage-banner": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "module-captain-personality-risk": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "new-game-plugin-override": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "nexerelin-corvus-mode-import": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "non-ascii-file-path": {
+   "date": "2026-09-14",
+   "commit": "79ae7772"
+  },
+  "non-ascii-identifier": {
+   "date": "2026-09-14",
+   "commit": "79ae7772"
+  },
+  "non-strict-json-trailing-comma": {
+   "date": "2026-08-31",
+   "commit": "401a0cd1"
+  },
+  "obfuscated-internal-api-resolved": {
+   "date": "2026-10-18",
+   "commit": "7f36a430"
+  },
+  "obfuscated-internal-api-use": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "optional-library-integration": {
+   "date": "2026-09-28",
+   "commit": "c60d3546"
+  },
+  "orbit-period-computed-unguarded": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "orbit-period-zero": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "per-frame-market-work": {
+   "date": "2026-10-11",
+   "commit": "12f667f8"
+  },
+  "person-names-duplicate-row": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "personality-id-unknown": {
+   "date": "2026-09-13",
+   "commit": "dab9e168"
+  },
+  "player-text-non-english": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "port-dropped-feature": {
+   "date": "2026-10-18",
+   "commit": "b0f46bee"
+  },
+  "preset-entry-drops-vanilla-fields": {
+   "date": "2026-09-27",
+   "commit": "4b6686c2"
+  },
+  "preset-entry-overrides-vanilla": {
+   "date": "2026-09-27",
+   "commit": "4b6686c2"
+  },
+  "preset-whole-entry-replace-changes-vanilla-fields": {
+   "date": "2026-09-21",
+   "commit": "c8d1e229"
+  },
+  "preset-whole-entry-replace-loses-vanilla-fields": {
+   "date": "2026-09-21",
+   "commit": "c8d1e229"
+  },
+  "procgen-call-argument-suspect": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "procgen-mod-body-leak": {
+   "date": "2026-09-27",
+   "commit": "2b0a613c"
+  },
+  "procgen-planet-row-missing": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "procgen-star-row-missing": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "rc8-signature-changed": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "release-blocking-source-todo": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "removed-api-call": {
+   "date": "2026-09-14",
+   "commit": "08d15e8a"
+  },
+  "removed-market-condition-id": {
+   "date": "2026-09-22",
+   "commit": "d236ea10"
+  },
+  "removed-without-record": {
+   "date": "2026-10-20",
+   "commit": "bf3b99a8"
+  },
+  "replace-drops-rc8-entries": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "replace-entry-ignored": {
+   "date": "2026-09-22",
+   "commit": "87b685c9"
+  },
+  "replace-entry-stale": {
+   "date": "2026-09-22",
+   "commit": "87b685c9"
+  },
+  "retired-vanilla-class-copy": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "revenantlib-fold-conflict": {
+   "date": "2026-09-20",
+   "commit": "dc77f39c"
+  },
+  "rule-command-not-provided": {
+   "date": "2026-12-18",
+   "commit": "6b9aa54b"
+  },
+  "rules-condition-merged-lines": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "rules-condition-unknown-faction": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "rules-csv-curly-quote-unreadable": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "rules-csv-duplicate-id": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "rules-csv-whitespace-only-line": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "rules-firebest-populate-options": {
+   "date": "2026-09-13",
+   "commit": "dab9e168"
+  },
+  "runtime-placeholder-unsupported-operation": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "saved-object-holds-market-ref": {
+   "date": "2026-10-11",
+   "commit": "e6a23407"
+  },
+  "script-sandbox-forbidden-api": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "security-manager": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "settings-json-override-accepted": {
+   "date": "2026-09-28",
+   "commit": "c60d3546"
+  },
+  "settings-json-override-breadth": {
+   "date": "2026-09-22",
+   "commit": "87b685c9"
+  },
+  "settings-json-override-merged": {
+   "date": "2026-10-18",
+   "commit": "3d48b87d"
+  },
+  "settings-key-missing": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "ship-data-missing-fighter-bays-column": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "ship-data-supplies-legacy-column": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "shippable-work-file": {
+   "date": "2026-09-14",
+   "commit": "966297c2"
+  },
+  "shiproles-obsolete-fighter-role": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "shiproles-wing-id": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "skill-unregistered": {
+   "date": "2026-09-29",
+   "commit": "51705cc3"
+  },
+  "source-ast-unavailable": {
+   "date": "2026-08-31",
+   "commit": "d4256fbf"
+  },
+  "source-import-unresolved": {
+   "date": "2026-09-14",
+   "commit": "8f88b252"
+  },
+  "source-library-dependency-undeclared": {
+   "date": "2026-09-09",
+   "commit": "5de24ac5"
+  },
+  "source-lombok-annotation-processing": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "spawned-ship-captain-personality-risk": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "star-type-undefined": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "suspicious-percent-multiplier": {
+   "date": "2026-09-01",
+   "commit": "f9d897a3"
+  },
+  "system-generation-unguarded": {
+   "date": "2026-09-14",
+   "commit": "0512260a"
+  },
+  "target-bytecode-exceeds-profile": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "target-interface-method-missing": {
+   "date": "2026-09-02",
+   "commit": "9850a7f0"
+  },
+  "temporary-market-fleet-source": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "undeclared-library-dependency": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "unreadable-jar": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "unreadable-json": {
+   "date": "2026-08-31",
+   "commit": "7157aaa1"
+  },
+  "unreadable-mod-info": {
+   "date": "2026-08-31",
+   "commit": "7157aaa1"
+  },
+  "unreadable-source": {
+   "date": "2026-08-31",
+   "commit": "520d07d3"
+  },
+  "unverified-json-syntax": {
+   "date": "2026-08-31",
+   "commit": "7157aaa1"
+  },
+  "unverified-mod-info-syntax": {
+   "date": "2026-08-31",
+   "commit": "7157aaa1"
+  },
+  "vanilla-class-duplicated-in-jar": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "vanilla-file-identical-copy": {
+   "date": "2026-09-22",
+   "commit": "87b685c9"
+  },
+  "vanilla-path-shadowing": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "vanilla-script-shadow-repointable": {
+   "date": "2026-09-22",
+   "commit": "adb52676"
+  },
+  "variant-built-in-wings-exceed-bays": {
+   "date": "2026-10-11",
+   "commit": "f97b824a"
+  },
+  "variant-id-in-weapon-slot": {
+   "date": "2026-09-09",
+   "commit": "5de24ac5"
+  },
+  "variant-op-over-budget": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "variant-weapon-slot-mismatch": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "variant-weapon-slot-missing": {
+   "date": "2026-09-29",
+   "commit": "51705cc3"
+  },
+  "variant-wings-exceed-bays": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "version-inference-blocked": {
+   "date": "2026-08-31",
+   "commit": "7157aaa1"
+  },
+  "weapon-effect-static-combat-state": {
+   "date": "2026-09-13",
+   "commit": "dab9e168"
+  },
+  "wing-data-missing-role-desc-column": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "wing-op-cost-blank": {
+   "date": "2026-09-11",
+   "commit": "d6372d32"
+  },
+  "working-copy-tool-debris": {
+   "date": "2026-09-21",
+   "commit": "7975854c"
+  },
+  "wrapper-directory-layout": {
+   "date": "2026-08-31",
+   "commit": "401a0cd1"
+  }
+ }
+}

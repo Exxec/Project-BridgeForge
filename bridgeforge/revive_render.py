@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .previous_build import comparison_note, render_grouped
 from .revive_build import render_lines as obf_lines
 from .standing_acceptance import render_lines
 
@@ -38,13 +39,16 @@ def render(result: dict) -> str:
     lines += obf_lines(result.get("obf_relink"), Path(result["workspace"]))  # 96.11
     agent = [p for p in result["packets"] if p["kind"] == "agent"]
     owner = [p for p in result["packets"] if p["kind"] in ("owner", "recreation")]
+    previous = result.get("previous_build")  # 95.2: the target build's own findings first, then UNKNOWN, then the pre-existing
+    if agent or owner:
+        lines += ["", comparison_note(previous)]
     if agent:
-        lines += ["", f"## For an AI agent ({len(agent)})", ""] + [f"- {p['id']} ({p['tier']}): `{p['file']}`" for p in agent]
+        lines += ["", f"## For an AI agent ({len(agent)})", ""] + render_grouped(agent, previous, lambda p: f"- {p['id']} ({p['tier']}): `{p['file']}`")
     if owner:
         # A ready fixer's diff is in the packet; say so here (ROADMAP-3 item 92.6: the Rammer trim was only seen by diffing afterwards).
-        lines += ["", f"## For the owner ({len(owner)})", ""] + [
+        lines += ["", f"## For the owner ({len(owner)})", ""] + render_grouped(owner, previous, lambda p: (
             f"- {p['id']} ({p['tier']})" + (f": fixer ready, {p['fixer_files']} file(s) would change; diff in reports/escalations/{p['id']}.md"
-                                            if p.get("fixer_files") else "") for p in owner]
+                                            if p.get("fixer_files") else "")))
     if result["packets"] and result["status"] != "UNATTENDED_DONE":
         # Say what stands between the mod and UNATTENDED_DONE (the gameVersion bump and the live probe wait for it), with the
         # action that clears each. Scrapyard Armories' only blocker was one cosmetic description and nothing said so

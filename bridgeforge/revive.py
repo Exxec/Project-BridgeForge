@@ -31,7 +31,8 @@ from .automation import ACTIONABLE, bucket, tier_for
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
 from .revive_build import BytecodeUnavailable, declared_build, deferring_stamp, relink_then_stamp
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
-from .revive_version import _declared_game_version, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
+from .previous_build import annotate_packets, compare as compare_previous, packet_lines, packet_summary
+from .revive_version import _declared_game_version, _reference_comparison, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
 from .standing_acceptance import accepted_records, accepts
 from bridgeforge.file_hash import sha256_file_or_none as _sha256  # 96.5 A10
@@ -134,24 +135,6 @@ def _target_profile(target: str | None):
     from .models import TargetProfile
 
     return TargetProfile(starsector=target) if target else None
-
-
-def _reference_comparison(working: Path, vanilla_core: Path | None, reference_core: Path | None) -> dict | None:
-    """Over-budget variants on the core the mod was made for vs the target: the difference is what the new build's costs
-    pushed over (the only trims the 2026-09-27 ruling allows). It settled the six-mod batch (42 authored, 0 regressions) but
-    took a hand-written script (ROADMAP-3 item 92.23, 2026-11-16)."""
-    if vanilla_core is None or reference_core is None:
-        return None
-    from .models import ScanResult, TargetProfile
-    from bridgeforge.scan.scanner import _scan_variant_validity
-
-    over = {}
-    for label, core in (("reference", Path(reference_core)), ("target", Path(vanilla_core))):
-        found = ScanResult(input_path=working, target=TargetProfile())
-        _scan_variant_validity(working, found, core)
-        over[label] = {f.file for f in found.findings if f.id == "variant-op-over-budget"}
-    return {"variant-op-over-budget": {"reference": len(over["reference"]), "target": len(over["target"]),
-                                       "regressions": sorted(over["target"] - over["reference"])}}
 
 
 def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, reference_core: Path | None = None,
@@ -605,6 +588,7 @@ def render_packet(packet: dict) -> str:
         lines += _render_precedent(packet["precedent"])
     if packet.get("import_resolution"):
         lines += _render_import_resolution(packet["import_resolution"])
+    lines += packet_lines(packet)  # 95.2
     if packet["kind"] == "agent":
         lines += ["", "## Files you may change", ""] + [f"- `{name}`" for name in packet["allowed_files"]]
         for name, excerpt in packet["excerpts"].items():
@@ -649,7 +633,8 @@ def append_ledger(workspace: Path, entry: dict, now=None) -> None:
 def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | None = None, policy_path: Path | None = None,
            approve: list[str] | None = None, apply: bool = False, max_rounds: int = 5, write: bool = True,
            draft_report: bool = False, providers: list[Path] | None = None, provider_index: Path | None = None, now=None,
-           reference_core: Path | None = None, api_catalogue: dict | None = None, libs: list[Path] | None = None, relink_from: Path | None = None) -> dict:
+           reference_core: Path | None = None, api_catalogue: dict | None = None, libs: list[Path] | None = None, relink_from: Path | None = None,
+           previous_core: Path | None = None) -> dict:
     workspace = Path(workspace).expanduser().resolve()
     if not target:  # the core's own version, so reviving against 0.98.5a writes 0.98.5a (ROADMAP-3 item 89)
         from .game_version import core_game_version
@@ -747,6 +732,9 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
 
     packets = build_packets(workspace, findings, pending, vanilla_core=vanilla_core, now=now, options_for=options_for, imports_for=imports_for)
     attach_precedent(packets, workspace)
+    # 95.2: the same working/ scanned on the previous build; each packet says whether that build already had it.
+    packets = annotate_packets(packets, previous := compare_previous(workspace, [asdict(f) for f in last["result"].findings], vanilla_core=vanilla_core,
+                                                                     target=target, provider_roots=last.get("provider_roots"), previous_core=previous_core))
     hardest = bucket(remaining_tiers)
     if hardest in ("none",):
         status = "FIXES_PENDING" if stamp_pending(build_stamp) else "UNATTENDED_DONE"
@@ -759,14 +747,15 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
         "compile_checked": vanilla_core is not None, "reference_core": str(reference_core) if reference_core else None, "policy": str(policy_path), "approved": sorted(approved), "named_approvals": sorted(approve or []),
         "status": status, "hardest_tier": hardest, "rounds": rounds, "applied": applied_all, "build_stamp": build_stamp, "obf_relink": obf_relink,
         "findings_before": len(first), "findings_after": len(findings), "standing_acceptances": accepted_records(findings),
-        "reference_comparison": _reference_comparison(working, vanilla_core, reference_core),
+        "reference_comparison": _reference_comparison(working, vanilla_core, reference_core), "previous_build": previous,
         "packets": [{"id": p["id"], "kind": p["kind"], "tier": p["tier"], "finding": p["finding"], "merged": p.get("merged"), "file": p["file"],
-                     "fixer_files": len((p.get("fixer") or {}).get("files") or []) if (p.get("fixer") or {}).get("diff") else 0} for p in packets],
+                     "fixer_files": len((p.get("fixer") or {}).get("files") or []) if (p.get("fixer") or {}).get("diff") else 0,
+                     "previous_build": packet_summary(p)[0], "check_newer": packet_summary(p)[1]} for p in packets],
         "next": "Live test (the probe) after UNATTENDED_DONE; `bridgeforge escalation run` for agent packets; owner packets need a decision.",
     }
     if draft_report:
         result["report_draft"] = _draft_report(working, vanilla_core, status, write=write and apply, reference_core=reference_core,
-                                               providers=providers)
+                                               providers=providers, previous_build=previous)
     if write:
         from .report import write_artifacts
 
@@ -790,7 +779,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
 
 
 def _draft_report(working: Path, vanilla_core: Path | None, status: str, *, write: bool, reference_core: Path | None = None,
-                  providers: list[Path] | None = None) -> dict:
+                  providers: list[Path] | None = None, previous_build: dict | None = None) -> dict:
     """`revival-report-draft` for a mod revive finished with nothing left to do (P15 item 8).
 
     Only after UNATTENDED_DONE: any other status still has work in it. The drafter re-checks for
@@ -804,6 +793,6 @@ def _draft_report(working: Path, vanilla_core: Path | None, status: str, *, writ
     if status != "UNATTENDED_DONE":
         return {"status": "NOT_DRAFTED", "reason": f"revive ended {status}; a report is drafted only when nothing is left to do"}
     providers = _provider_roots(working, reference_core, providers)
-    draft = (write_revival_report_draft(working, vanilla_core, providers) if write
-             else draft_revival_report(working, vanilla_core, providers))
+    draft = (write_revival_report_draft(working, vanilla_core, providers, previous_build=previous_build) if write
+             else draft_revival_report(working, vanilla_core, providers, previous_build=previous_build))
     return {key: value for key, value in draft.items() if key not in ("report_text", "plan_text")}
