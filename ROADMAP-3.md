@@ -22,6 +22,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Status: DONE 2026-12-18 (#306, #307)
 - 104.4 **Finish 100.16, 100.17 and 100.19.** Group-line attribution, the helper cache's fallback, done-audit's flat archives.
   Status: DONE 2026-12-18 (#302, #303, #305)
+- 104.5 **target-impact counts a mod whose jars it cannot read as read.** `linkage.jar_classes` and
+  `linkage._class_names_cached` catch OSError and BadZipFile and return an empty result, so a declared jar that is corrupt,
+  truncated or locked gives no linkage problems: the mod comes out CLEAN and 104.1's coverage line counts it as read, and
+  target-bump's share gate never sees it. The swallow predates 104.1; found by #312's review (2026-12-19). Report such a jar
+  as a could-not-read skip (or a per-mod unread state) instead of an empty class set. Owner 2026-12-19: "yes your
+  recommendations sound good".
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
