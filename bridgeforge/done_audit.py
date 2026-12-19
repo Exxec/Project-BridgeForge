@@ -38,9 +38,13 @@ RESULT_JSON, RESULT_MD, CHECKPOINT = "DONE_AUDIT.json", "DONE_AUDIT.md", "DONE_A
 
 
 def archived_root(folder: Path) -> Path | None:
-    """The mod folder inside Done/<Mod>/ (beside original/ and workspace/)."""
+    """The mod folder inside Done/<Mod>/ (beside original/ and workspace/, as `archive` writes it), or Done/<Mod>/ itself when
+    mod_info.json sits at its top (a flat folder: 188 of 354 in the owner's Done/, 2026-12-18, ROADMAP-3 100.19). None when
+    there is no mod_info.json, or more than one candidate (a top-level one and a nested one, or two nested)."""
     candidates = [p for p in Path(folder).iterdir() if p.is_dir() and p.name not in ("original", "workspace")
                   and (p / "mod_info.json").is_file()]
+    if (Path(folder) / "mod_info.json").is_file():
+        candidates.append(Path(folder))
     return candidates[0] if len(candidates) == 1 else None
 
 
@@ -160,7 +164,8 @@ def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_ro
         if data["id"] in CRASH_CLASS or data["classification"] in ("MANUAL", "UNKNOWN"):
             hits.append({"id": data["id"], "classification": data["classification"], "file": data.get("file"),
                          "evidence": (data.get("evidence") or [])[:3]})
-    packaging = packaging_problems(folder, root)
+    # The zip rule describes `archive`'s layout; a flat folder was not made by `archive` and has no zip beside its mod folder.
+    packaging = [] if root == Path(folder) else packaging_problems(folder, root)
     behind = status_behind_live_record(folder, working)
     status = "STALE" if stale else ("PACKAGING" if packaging else ("FINDINGS" if hits else ("STATUS_BEHIND" if behind else "CLEAN")))
     record = {"mod": folder.name, "status": status, "stale": stale, "status_behind": behind, "packaging": packaging, "findings": hits,
