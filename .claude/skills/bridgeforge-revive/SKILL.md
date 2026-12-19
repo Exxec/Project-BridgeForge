@@ -1,6 +1,6 @@
 ---
 name: bridgeforge-revive
-description: Take one Starsector mod through BridgeForge from intake to an archived, live-validated revival on the current target build (0.98.5a-RC9). Covers intake, revive with approvals, input-tier fixes, jar rebuilds from source, the owner's decision sheet, acceptances with evidence, the report draft, live tests on the Test1 rig, record and archive, and re-archiving a changed mod with a +bf.N bump. Use it whenever the user names a mod to revive, port, retarget or re-test ("revive X next", "port the abandoned ones", "UAF works on RC8, why so many findings?"), even if they don't say "revive".
+description: Take one Starsector mod through BridgeForge from intake to an archived, live-validated revival on the current target build (0.98.5a-RC10). Covers intake, revive with approvals, input-tier fixes, jar rebuilds from source, the owner's decision sheet, acceptances with evidence, the report draft, live tests on the Test1 rig, record and archive, and re-archiving a changed mod with a +bf.N bump. Use it whenever the user names a mod to revive, port, retarget or re-test ("revive X next", "port the abandoned ones", "UAF works on RC8, why so many findings?"), even if they don't say "revive".
 ---
 
 # Reviving one mod
@@ -149,3 +149,16 @@ Never edit Done/ in place.
 - Record and archive may run on White_Legion as long as the result is synced to Test1, which holds the main `Done/` ("You can
   keep archives on white legion as long as they get synced to test1", 2026-11-27). Sync the recorded workspace, hash-checked,
   then `archive --refresh` there. Commit any changelog or licence fragment either machine writes (98.20).
+- **A `rules.csv` command from another mod.** Example: `Nex_RebellionActions` is a Nexerelin command. A missing command is a
+  Fatal at load, and no `isModEnabled` guard in the Java covers it: commands resolve while rules load, before mod code
+  runs. Declare that mod a dependency in `mod_info.json` ("For now add nex. to its mod_info.json unless we know more like if
+  it has a guard for nex.", owner 2026-12-18, CJY's Toy Box; ROADMAP-3 100.8, check 100.9). Back up the old file in
+  `scratch/` and record it.
+- **Conditional content the probe misses.** Example: a star system created only from a dialog option (Wide Horizons'
+  Hybrasil Echo, javap call chain). Accept it in `probe_accepted.json` with the call chain as evidence (owner 2026-12-18:
+  "i'll follow your recommendation").
+- **After a live run, change nothing the run staged before you record it.** That includes the rig's library copies.
+  `record` refuses when a staged file changed since launch. Put the tested copies back to record, then update (100.8,
+  2026-12-18).
+- **archive's stale-baseline hint gave a bare name before 100.13.** Pass `baseline-accept` the path:
+  `baseline-accept "In operation/<Mod>" --reason "..."`.

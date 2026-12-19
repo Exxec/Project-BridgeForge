@@ -225,7 +225,10 @@ def run_duel(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", comb
     since = run_started()  # 98.18: the duel launch carries Prepatcher's summary too
     with lr.running_game(rig, test_id, bat_name) as (log, hands, vanilla_rows):
         hands = dataclasses.replace(hands, front=lr.checked_front(hands.front))  # stop when the game will not come to the front (98.12)
-        if not lr.wait_for(log, lr.MENU_LOADED, 240, hands):
+        # MENU_READY, not MENU_LOADED: the main menu writes "Reading save data from" only when `continue` names a save the
+        # rig has, so twice the slot-fit runs were reported as never reaching a menu that was up (98.23 j). Live runs
+        # accept the menu music line too.
+        if not lr.wait_for(log, lr.MENU_READY, 240, hands):
             problem = "main-menu: the game never logged that the main menu was up"
         else:
             try:
