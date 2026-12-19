@@ -1,0 +1,1 @@
+- **Bounties Expanded** 0.4.2+bf.2: RC10: PersonBountyEventData.reportSuccess() calls rewritten to reportSuccess(int) (jar-call-signature-changed, ROADMAP-3 96.11)
