@@ -1,0 +1,1 @@
+- 98.23 (j): `probe-group duel` treats the main menu as up on the menu music line too, as live runs do, so a rig whose `continue` names no save no longer reads as stuck before the menu.
