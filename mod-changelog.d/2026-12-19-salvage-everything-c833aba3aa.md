@@ -1,0 +1,1 @@
+- **Salvage Everything** 1.1.2+bf.2: RC10: jar slimmed to the mod's own classes; 2,754 bundled game-class copies (2,829 jar entries) removed, with bundled Kotlin, log4j and org.json (owner 2026-12-19)
