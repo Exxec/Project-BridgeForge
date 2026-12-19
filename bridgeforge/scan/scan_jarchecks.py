@@ -56,26 +56,33 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
     if not jars:
         return
     others = other_mod_jars(root, result.metadata.get("id"), vanilla_core, provider_roots)
-    from ..jar_call_rewrites import matching_rule
+    from ..jar_call_rewrites import matching_rule, meaning_changed_calls
 
-    for entry, all_problems in unresolved_references(jars, vanilla_core, others).items():
+    unresolved = unresolved_references(jars, vanilla_core, others)
+    # Calls that link but whose parameter changed meaning (Misc.getOfficerSalary(PersonAPI, boolean); ROADMAP-3 100.22).
+    meaning = meaning_changed_calls(jars, vanilla_core, root)
+    for entry in sorted(unresolved.keys() | meaning.keys()):
+        all_problems = unresolved.get(entry, [])
         jar_name, _, member = entry.partition("!")
         jar_rel = next(_relative(root, j) for j in jars if j.name == jar_name)
         # Calls a bytecode rule rewrites are their own finding, with a fixer (jar_call_rewrites; 0.98.5a-RC3, 2026-11-15).
         fixable = [(p, matching_rule(p["owner"], p["name"], p["descriptor"], vanilla_core)) for p in all_problems if p["kind"] == "method"]
         fixable = [(p, rule) for p, rule in fixable if rule is not None]
-        if fixable:
+        rules = [rule for _, rule in fixable] + meaning.get(entry, [])
+        if rules:
             result.add(
                 id="jar-call-signature-changed",
                 category="bytecode",
                 severity="high",
                 classification="REVIEW",
                 confidence="DETERMINISTIC",
-                explanation=("This class calls a game method or constructor that gained one trailing parameter on the target "
-                             "(a NoSuchMethodError when it runs). The fixer pushes the documented equivalent (null or false) "
-                             "and calls the new signature, in the jar's bytecode; no source or recompile needed."),
+                explanation=("This class calls a game method or constructor whose signature or meaning changed on the target: "
+                             "it gained trailing parameters or was renamed (a NoSuchMethodError when it runs), or a parameter "
+                             "kept its type but now means something else (it runs and computes another value). The fixer "
+                             "rewrites each listed call to the documented equivalent in the jar's bytecode; no source or "
+                             "recompile needed."),
                 file=f"{jar_rel}!{member}",
-                evidence=[rule.label() for _, rule in fixable][:8],
+                evidence=[rule.label() for rule in rules][:8],
             )
         problems = [p for p in all_problems if not any(p is q for q, _ in fixable)]
         if not problems:

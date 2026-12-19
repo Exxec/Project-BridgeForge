@@ -18,7 +18,7 @@ def _fix_jar_call_signature_changed(root: Path, options: dict) -> list:
     for rel in jars:
         path = root / rel
         raw = path.read_bytes()
-        new, _records = rewrite_jar(path, Path(core))
+        new, _records = rewrite_jar(path, Path(core), root)
         if new is not None and new != raw:
             changes.append(_f.FileChange(path=path, before=raw, after=new))
     if not changes:
