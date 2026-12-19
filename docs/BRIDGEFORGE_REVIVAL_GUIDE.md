@@ -858,7 +858,7 @@ registry the sister repos pin (`docs/MULTI_VERSION_COMPAT_DESIGN.md`).
 | Game "crashed" but the log is clean | A Fatal error dialog. Look at the screen; the log never shows it. |
 | `UNKNOWN` everywhere | You forgot `--vanilla-core`. |
 | `@target` is refused | No target is recorded beside this checkout: `target set <core>` there, or name the core path. |
-| A mod unchecked itself in the launcher | Its `gameVersion` targets a different **base** version (`0.98a` or `0.98` on 0.98.5a). `revive --vanilla-core @target` sets it; by hand, `fix --finding mod-info-game-version-inexact --target-game-version 0.98.5a-RC7`. |
+| A mod unchecked itself in the launcher | Its `gameVersion` targets a different **major** version (`0.97a` or older on 0.98.5a; RC8-64). A same-major one (`0.98a`) only draws a launcher warning. `revive --vanilla-core @target` sets it; by hand, `fix --finding mod-info-game-version-inexact --target-game-version 0.98.5a-RC9`. |
 | The report draft is BLOCKED on javac errors that are only missing libraries | Revive's draft resolves libraries where its scan does (93.36). On its own: `revival-report-draft "<working>" --vanilla-core @target --providers "<mods folder>" --apply`. |
 | `rig-doctor` FAILs `launcher_prefs` | No licence key is stored for this Windows user. The owner starts the launcher on that machine once and enters it. BridgeForge only checks that it exists; never read, print or copy it. |
 | A smoke or live run started over SSH waits and times out | The game started in a non-interactive session (93.7). Start it in the logged-on user's session, as an interactive scheduled task, and delete the task afterwards. |
