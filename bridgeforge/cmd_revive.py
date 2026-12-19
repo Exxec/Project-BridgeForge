@@ -54,7 +54,7 @@ def add_parser(subcommands) -> None:
     revive_cmd.add_argument("--reference-core", type=Path, help="the older starsector-core the mod was made for (default: the installed core matching the original mod_info gameVersion): variant-op-over-budget trims only what the target pushed over, src-to-jar proves src/ against it, missing-content packets propose renamed replacements")
     revive_cmd.add_argument("--lib", type=Path, action="append", default=[], help="a library jar the mod compiles against without declaring it (LazyLib, Nexerelin, ...), for src-to-jar; repeatable")
     revive_cmd.add_argument("--provider-index", type=Path, help="saved `provider-index build` output, as for dependency-substitutes")
-    revive_cmd.add_argument("--draft-report", action="store_true", help="when the run ends UNATTENDED_DONE, draft REVIVAL_REPORT.md/REVIVAL_PLAN.md with revival-report-draft (written only with --apply, never over an existing report; needs --vanilla-core for its compile check)")
+    revive_cmd.add_argument("--draft-report", action="store_true", help="when the run ends UNATTENDED_DONE, draft REVIVAL_REPORT.md/REVIVAL_PLAN.md with revival-report-draft (written only with --apply, never over an existing report unless bump-version extended it: that pair is kept as REVIVAL_*.<old version>.md and redrafted; needs --vanilla-core for its compile check)")
     revive_cmd.add_argument("--json", action="store_true")
     esc_cmd = subcommands.add_parser("escalation", help="list, show, verify or run the escalation packets revive wrote (roadmap P15 item 3)")
     esc_sub = esc_cmd.add_subparsers(dest="escalation_command", required=True)
@@ -100,9 +100,10 @@ def add_parser(subcommands) -> None:
     esc_sheet_mode.add_argument("--apply", type=Path, metavar="SHEET.csv", help="apply the answered rows (an untouched suggestion is not an answer unless confirm=yes) and eligible standing rulings")
     esc_sheet.add_argument("--quiet", action="store_true", help="no per-workspace progress lines on stderr")
     esc_sheet.add_argument("--json", action="store_true")
-    esc_revoke = esc_sub.add_parser("revoke", help="withdraw one ruling by id (see ESCALATION_RULINGS.jsonl); standing applications derived from it fall with it and the baseline keys they added are removed")
+    esc_revoke = esc_sub.add_parser("revoke", help="withdraw one ruling by id (see ESCALATION_RULINGS.jsonl); standing applications derived from it fall with it and the baseline keys they added are removed. --fixer withdraws a fixer approval recorded without an id (ROADMAP-3 98.23 h)")
     esc_revoke.add_argument("queue", type=Path)
-    esc_revoke.add_argument("ruling_id")
+    esc_revoke.add_argument("ruling_id", nargs="?", help="the ruling's id (omit with --fixer)")
+    esc_revoke.add_argument("--fixer", metavar="FIXER_ID", help="take this fixer out of AUTOMATION_POLICY.json (a dated backup is kept) and log a dated revokes_fixer line; refused when no standing approval exists, or when one with a ruling id does (revoke that by id)")
     esc_revoke.add_argument("--reason", required=True)
     esc_revoke.add_argument("--json", action="store_true")
     esc_prune = esc_sub.add_parser("prune", help="drop the mod copy inside each finished agent attempt (scratch/escalations/<packet>/attempt-N/working), keeping prompt, note, output and the changed files; dry run unless --apply (ROADMAP-3 92.36)")
@@ -283,8 +284,16 @@ def _run_escalation(args: argparse.Namespace) -> int:
         print(f"{len(result['groups'])} group(s). Written: {written['md']}" if written else f"{len(result['groups'])} group(s); pass --write DIR for the commands.")
         return 0
     if args.escalation_command == 'revoke':
-        from bridgeforge.escalation.escalation_precedent import revoke_ruling
+        from bridgeforge.escalation.escalation_precedent import revoke_fixer_approval, revoke_ruling
+        if (args.ruling_id is None) == (args.fixer is None):
+            print("bridgeforge: escalation revoke takes a ruling id or --fixer FIXER_ID, not both or neither.", file=sys.stderr)
+            return 2
         try:
+            if args.fixer:
+                result = revoke_fixer_approval(args.queue, args.fixer, args.reason)
+                print(json.dumps(result, indent=2) if args.json
+                      else f"Revoked the approval of fixer {result['revoked_fixer']}; policy backup: {result['backup']}.")
+                return 0
             result = revoke_ruling(args.queue, args.ruling_id, args.reason)
         except (ValueError, OSError) as exc:
             print(f"bridgeforge: {exc}", file=sys.stderr)

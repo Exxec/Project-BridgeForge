@@ -173,9 +173,6 @@
     "review.py": {
       "write_text": 5
     },
-    "revival_report_draft.py": {
-      "write_text": 2
-    },
     "revive.py": {
       "write_text": 5
     },
@@ -216,7 +213,7 @@
       "write_text": 1
     },
     "workspace_tools.py": {
-      "write_text": 4
+      "write_text": 2
     }
   },
   "schema_version": 1
