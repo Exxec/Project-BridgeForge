@@ -645,6 +645,9 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
     scan_vanilla_row_overrides(root, result, vanilla_root)
     scan_factions_csv_relists_neutral(root, result, vanilla_root)
     _scan_data_class_references_missing(root, result, vanilla_root, provider_roots)
+    from .scan_rule_commands import _scan_rule_command_not_provided
+
+    _scan_rule_command_not_provided(root, result, vanilla_root, provider_roots)
     _scan_hardcoded_hyperspace_coordinates(root, result)
     _scan_hardcoded_terrain_grid_size(root, result)
     _scan_variant_validity(root, result, vanilla_root)
