@@ -139,7 +139,7 @@ def add_parser(subcommands) -> None:
     explain_cmd.add_argument("--auto", action="store_true", help="record every difference whose category the files prove (credits, syntax-only JSON, manufacturer column, unloaded archive, translation); no files or reason needed")
     explain_cmd.add_argument("--live", action="store_true")
     explain_cmd.add_argument("--json", action="store_true")
-    relink_cmd = subcommands.add_parser("relink", help="recompile classes whose game calls the target build changed only by return type (jar-linkage-unresolved), from shipped or decompiled source, unedited; patch only when nothing else changes. A queue folder or one workspace")
+    relink_cmd = subcommands.add_parser("relink", help="recompile classes whose game calls the target build changed only by return type (jar-linkage-unresolved), from shipped or decompiled source, unedited; patch only when nothing else changes. A class with no source, or whose source does not compile, is relinked in its bytecode when its void return became a value (new descriptor, then pop). A queue folder or one workspace")
     relink_cmd.add_argument("path", type=Path, help="a queue (In operation) or one workspace")
     relink_cmd.add_argument("--vanilla-core", type=Path, required=True)
     relink_cmd.add_argument("--apply", action="store_true", help="install (backups in scratch/jar-patch-<date>/); default: report only")
@@ -254,7 +254,11 @@ def _run_relink(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
     for row in rows:
-        print(f"{row['state']:13} {row['workspace']}" + "".join(f"\n  {j['jar']}: {j['state']} ({j['classes']} class(es))" for j in row.get("jars") or [])
+        print(f"{row['state']:13} {row['workspace']}" + "".join(f"\n  {j['jar']}: {j['state']} ({j['classes']} class(es)"
+                                                          + (f", {j['route']} {j['classification']}" if j.get("route") else "")
+                                                          + (f", replaced by the {j['superseded_by']} route" if j.get("superseded_by") else "") + ")"
+                                                          + "".join(f"\n    refused {r['class']}: {r['why']}" for r in j.get("refused") or [])
+                                                          for j in row.get("jars") or [])
               + (f"\n  no source: {', '.join(row['missing_source'])}" if row.get("missing_source") else "")
               + (f"\n  removed in RC8: {', '.join(row['port'])}" if row.get("port") else ""))
     if "counts" in result:

@@ -197,6 +197,31 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
     if not install or refusals:
         return result
 
+    backup, kept = install_jar_classes(workspace, jar_path, new_classes)
+    copied = []
+    if source_root:
+        root = (working / source_root).resolve()
+        for source in sources:
+            target = root / _package_path(source) / source.name
+            if target.resolve() == source:
+                continue
+            if target.is_file():
+                (backup / "src-before" / target.relative_to(root)).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(target, backup / "src-before" / target.relative_to(root))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            verify_written(target, source.read_bytes())
+            copied.append(str(target.relative_to(working)))
+    result.update({"installed": True, "backup_jar": str(kept), "sources_copied": copied})
+    (backup / f"PATCH-{jar_path.stem}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return result
+
+
+def install_jar_classes(workspace: Path, jar_path: Path, new_classes: dict[str, bytes]) -> tuple[Path, Path]:
+    """Swap `new_classes` ({entry: bytes}) into the jar: the old jar is kept in scratch/jar-patch-<date>/, every other entry
+    is copied with its own ZipInfo (the live-proven way; a .NET-rewritten jar loaded no class, Station Augments
+    2026-10-11), and the write is verified. Returns (backup folder, kept jar). Used by `patch_jar_classes` and the bytecode
+    relink (100.23)."""
     backup = workspace / "scratch" / f"jar-patch-{date.today().isoformat()}"
     backup.mkdir(parents=True, exist_ok=True)
     kept = backup / f"{jar_path.name}.before"
@@ -228,23 +253,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
                 raise
             time.sleep(1)
     verify_written(jar_path, payload)
-    copied = []
-    if source_root:
-        root = (working / source_root).resolve()
-        for source in sources:
-            target = root / _package_path(source) / source.name
-            if target.resolve() == source:
-                continue
-            if target.is_file():
-                (backup / "src-before" / target.relative_to(root)).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(target, backup / "src-before" / target.relative_to(root))
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
-            verify_written(target, source.read_bytes())
-            copied.append(str(target.relative_to(working)))
-    result.update({"installed": True, "backup_jar": str(kept), "sources_copied": copied})
-    (backup / f"PATCH-{jar_path.stem}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-    return result
+    return backup, kept
 
 
 _OBJECT_METHODS = ("equals:(Ljava/lang/Object;)Z", "hashCode:()I", "toString:()Ljava/lang/String;", "getClass:()Ljava/lang/Class;")
