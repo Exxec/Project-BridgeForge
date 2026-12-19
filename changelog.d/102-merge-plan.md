@@ -1,0 +1,1 @@
+- `merge-plan`: one read-only, ordered merge list of the open PRs (stacks after their base, green and conflict-free first, oldest first, `--first` to pin), with blocked PRs and their failing checks, file overlaps and duplicate roadmap items (ROADMAP-3 item 102).

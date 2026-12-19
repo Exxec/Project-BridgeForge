@@ -1,3 +1,20 @@
+**102. One ordered merge list of the open pull requests (owner approved 2026-12-18: "yes approve 103, proceed with that order").**
+About 23 PRs were open on 2026-12-18, several stacked (296 -> 292 -> 284, 289 -> 285, 280 -> 279), and the owner merges by hand.
+- 102.1 **Done 2026-12-18.** `bridgeforge merge-plan [--first N] [--json] [--write FILE] [--quiet]` (`bridgeforge/merge_plan.py`;
+  not `merge-train plan`, whose positional PR list would read "plan" as a PR). Read-only: one `gh pr list`, then one
+  `gh pr view` per PR with a progress line. Order: PRs into main first, a stacked PR after its base; within a tier green before
+  pending, mergeable before unknown, oldest first (`createdAt`, then number); `--first` pins a PR and its stack ancestors.
+  Draft, red CI (failing check names), CONFLICTING, an orphan base and anything stacked on those go to "Blocked". Files two
+  PRs into main both change are listed as likely conflicts ("needs: rebase after #M"); CHANGELOG.md and the generated files
+  are kept apart. Titles naming the same dotted item (letters kept apart: 98.23 (l) is not 98.23 (m)) are flagged.
+  Tests: `tests/test_merge_plan.py` (`test_a_three_deep_stack_follows_its_base_and_main_prs_come_first`,
+  `test_first_pins_a_pr_and_its_stack_ancestors_ahead_of_the_rest`,
+  `test_red_ci_is_blocked_with_the_failing_check_names_and_its_stack_waits`,
+  `test_file_overlap_between_main_prs_is_reported_and_generated_files_kept_apart`,
+  `test_two_prs_naming_the_same_item_are_duplicates_and_letters_keep_them_apart`,
+  `test_the_same_gh_data_in_any_order_gives_the_same_output`); 8 mutants, all killed. First live run: 8 PRs in order
+  (#287 pinned), 15 blocked on red CI, one duplicate (99.3: #276, #280).
+
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
 significant and we may have to check other rules and reassess them. Ontop of reversing this rule for already revived mods."

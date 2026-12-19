@@ -59,6 +59,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "cmd_archive": ("audit-shipped", "audit-explain", "archive", "relink", "bump-version", "declare-providers", "close", "restore-from-done", "promote", "board", "intake", "archive-preflight", "archive-stage", "build-tag", "release", "release-policy", "done-audit", "fold"),
     "release_notes": ("release-notes",),
     "merge_train": ("merge-train",),
+    "merge_plan": ("merge-plan",),
     "cmd_shadow": ("shadow-triage",),
     "cmd_gates": ("gates",),
     'research.cmd_research': ("research",),
