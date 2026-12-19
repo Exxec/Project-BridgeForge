@@ -1,6 +1,3 @@
-<<<<<<< HEAD
-**103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
-=======
 **104. The basics: checks that say how much they looked at (owner 2026-12-18: "yes add 104").** Found 2026-12-18, each
 quietly wrong for a while: done-audit skipped 188 of 354 archives as NO_MOD_ROOT (100.19); roadmap-lint's item pattern matched
 none of ROADMAP-3's entries; `docs/ROADMAP_STATUS.md` was three weeks stale; a duplicate PR (#298 of #287) and three PRs
@@ -21,20 +18,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
 - 104.4 **Finish 100.16, 100.17 and 100.19.** Group-line attribution, the helper cache's fallback, done-audit's flat archives.
   Status: OPEN (100.19 being built, 2026-12-18)
 
-**103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18).** The owner held
-these "until after the G series" (2026-11-22) because they pay off at the next game build. Two builds have landed since (RC9
-2026-11-25, RC10 2026-12-17), and each cost hand work these items remove:
-- 226 workspaces were retargeted to RC10 with no live check (100.7). 95.11 (targeted re-validation: smoke everything, full live
-  runs only where the catalogue is not CLEAN) is the only step that turns "retargeted" into "known to load".
-- Every RC10 break (Station Augments, Wide Horizons, CTB) was relinked by hand outside revive (100.8). 96.11 wires the gated and
-  rename relink fixers (100.2, #291) into revive.
-- Item 95.2 labels findings the previous build shares, so the owner's decision sheets list only what the build changed.
-- 103.1 **The decision.** Proposed order after 101: 102 (merge train), 95.11 with 93.3's one-command rig, 96.11, 95.2, then
-  94.G5. 94.G4's BridgeForge part (gene-scope target-impact, read-only RC7 -> RC10 over the gene bank) can run alongside, as it
-  needs no rig. Limits: one machine for suites and live runs, and file overlap with open PRs (96.11 waits on #292 and #296;
-  95.11 on #297; 95.2 is checked against #295 first). This changes the strategic order, so it needs the owner's explicit yes.
-  **Owner 2026-12-18: "yes approve 103, proceed with that order".** The hold on 95.11, 96.11 and 95.2 is lifted.
->>>>>>> origin/docs/100-rc10-target
+**103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **102. A merge train for the open pull requests (owner approved 2026-12-18, item 103's order).** 23 PRs are open, some stacked; the CI break (100.15),
 the duplicate #298 and the RC8 row-id collisions (100.18) all came from that backlog. `merge-train` exists (80.1).
