@@ -43,6 +43,17 @@ class _Fixture:
         path.write_text(json.dumps({"accepted": [{"check": check, "subject": subject, "reason": reason}]}), encoding="utf-8")
 
 
+WHC1_CLASSES = [("org.widehorizons.campaign.customstart.WHBlackProjectStart", "exerelin/campaign/customstart/CustomStart"),
+                 ("org.widehorizons.dev.WHCommand", "org/lazywizard/console/BaseCommand"),
+                 ("org.widehorizons.dev.WHDiagRuntimeCommand", "org/lazywizard/console/BaseCommand")]
+
+
+def _accept_all(fx: _Fixture, name: str, lines: list[tuple[str, str]]) -> None:
+    path = fx.queue / name / "working" / "reports" / "probe_accepted.json"
+    path.write_text(json.dumps({"accepted": [{"check": check, "subject": subject, "reason": f"accepted {subject}"}
+                                             for check, subject in lines]}), encoding="utf-8")
+
+
 class AcceptRecordTests(unittest.TestCase):
     def test_a_clean_group_is_recorded_through_accept_run_with_the_note(self) -> None:
         with resolved_temp_dir() as root:
@@ -169,6 +180,35 @@ class AcceptRecordTests(unittest.TestCase):
         self.assertEqual(result["recorded"], [])
         self.assertEqual(result["stopped"]["uncovered_probe_fail"], ["content-ids|variant:nobody_Std"])
 
+    def test_whc1_core_left_out_for_its_classes_takes_its_layout_and_summary_lines_and_content_is_recorded(self) -> None:
+        # 100.21: RC10-WHC1-0985a-20261218's FAIL lines (A = Wide Horizons Core, B = Content). Core's class-sweep lines are not
+        # accepted here, so Core is left out; its accepted mod-systems and Hybrasil Echo lines then cover nothing, and before the
+        # fix `_key_owner` gave them and class-sweep|all-classes to no one, so the whole record stopped.
+        fails = ["content-parity|FAIL|mod=mod_a|kind=systems missing 0/1: Hybrasil Echo",
+                 "campaign-layout|FAIL|system:Hybrasil Echo|the mod creates this system but it is not in the sector",
+                 "campaign-layout|FAIL|type:wh_dark_star_02|in 1 system(s) the mod did not create (no procgen weight: should not happen): [Zykra]",
+                 "campaign-layout|FAIL|type:wh_dark_star_01|in 1 system(s) the mod did not create (no procgen weight: should not happen): [Ulmar]",
+                 "campaign-layout|FAIL|mod-systems|systems expected=1 missing=1; mod body types=3 counts={wh_dark_star_01=1, wh_dark_star_02=1}",
+                 *[f"class-sweep|FAIL|{name}|java.lang.NoClassDefFoundError: {parent}" for name, parent in WHC1_CLASSES],
+                 "class-sweep|FAIL|all-classes|loaded=134 failed=3"]
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK, *(PREFIX + "BF-PROBE|0.3.6|" + line for line in fails)])
+            fx.config["group_members"]["mod_a"]["classes"] = [name for name, _ in WHC1_CLASSES] + ["org.widehorizons.WideHorizonsModPlugin"]
+            fx.config["content_parity"] = {"mod_a": {"systems": ["Hybrasil Echo"]},
+                                           "mod_b": {"planet_types": ["wh_dark_star_01", "wh_dark_star_02", "wh_static_neutron_star"]}}
+            _accept_all(fx, "A", [("campaign-layout", "system:Hybrasil Echo"), ("campaign-layout", "mod-systems"),
+                                  ("content-parity", "systems:Hybrasil Echo")])
+            _accept_all(fx, "B", [("campaign-layout", "type:wh_dark_star_01"), ("campaign-layout", "type:wh_dark_star_02")])
+            result = fx.record(accept=True, note="played")
+            report_b = fx.report("B")
+        self.assertIsNone(result["stopped"])
+        self.assertEqual(result["recorded"], ["B"])
+        self.assertEqual([item["workspace"] for item in result["left_out"]], ["A"])
+        self.assertEqual(sorted(result["left_out"][0]["uncovered_probe_fail"]),
+                         sorted(["campaign-layout|mod-systems", "campaign-layout|system:Hybrasil Echo", "class-sweep|all-classes",
+                                 "content-parity|mod=mod_a", *(f"class-sweep|{name}" for name, _ in WHC1_CLASSES)]))
+        self.assertIn("Live run GRP-A", report_b)
+
     def test_a_remembered_acceptance_covers_the_same_version_only(self) -> None:
         with resolved_temp_dir() as root:
             fx = _Fixture(root, [OK, FAIL_A])
@@ -273,6 +313,52 @@ class SplitUncoveredTests(unittest.TestCase):
                                     group_members={"a": {"variants": ["hull_x_Std"]}, "b": {"variants": ["hull_x_Std", "hull_b_Std"]}})
         self.assertEqual(split["left_out"], {})
         self.assertEqual(split["unattributed_keys"], [key])
+
+
+    def test_a_summary_line_belongs_to_the_member_owning_every_line_it_summarises(self) -> None:
+        # 100.21: class-sweep|all-classes repeats the per-class lines; it is one member's only when they all are.
+        summary = "class-sweep|all-classes"
+        members = {"a": {"classes": ["a.One", "a.Two"]}, "b": {"classes": ["b.One"]}}
+        with resolved_temp_dir() as root:
+            queue = root / "In operation"
+            tested = {m: _workspace(queue, m.upper(), m, f"hull_{m}").parent for m in ("a", "b")}
+
+            def split(keys: list[str]) -> dict:
+                return split_uncovered({"keys": keys, "caught": 0, "uncovered_keys": keys, "uncovered_caught": False,
+                                        "caught_groups": [], "entries": [], "reason": None},
+                                       {"a": [], "b": []}, tested, config={"group_members": members})
+
+            one = split(["class-sweep|a.One", "class-sweep|a.Two", summary])
+            two = split(["class-sweep|a.One", "class-sweep|b.One", summary])
+        self.assertEqual(one["unattributed_keys"], [])
+        self.assertEqual(sorted(one["left_out"]["a"]["uncovered_probe_fail"]), ["class-sweep|a.One", "class-sweep|a.Two", summary])
+        self.assertEqual(two["unattributed_keys"], [summary])
+        self.assertEqual(sorted(two["left_out"]), ["a", "b"])
+
+    def test_the_market_and_mission_summaries_follow_the_lines_they_count(self) -> None:
+        # market-supply|commodities counts market-supply lines ("commodity" or "commodity@industry"); mission-fleets|all-missions
+        # counts the probe's content-ids|mission-variant:/mission-wing: lines (CampaignProbeScript.checkMissionFleets).
+        members = {"a": {"commodities": ["c_a"], "variants": ["a_Std"], "wings": ["a_wing"]},
+                   "b": {"commodities": ["c_b"], "variants": ["b_Std"]}}
+        cases = [("market-supply|commodities", ["market-supply|c_a", "market-supply|c_a@farming"], "a"),
+                 ("market-supply|commodities", ["market-supply|c_a", "market-supply|c_b@farming"], None),
+                 ("mission-fleets|all-missions", ["content-ids|mission-variant:a_Std", "content-ids|mission-wing:a_wing"], "a"),
+                 ("mission-fleets|all-missions", ["content-ids|mission-variant:a_Std", "content-ids|variant:b_Std"], "a"),
+                 ("mission-fleets|all-missions", ["content-ids|mission-variant:a_Std", "content-ids|mission-variant:b_Std"], None)]
+        with resolved_temp_dir() as root:
+            queue = root / "In operation"
+            tested = {m: _workspace(queue, m.upper(), m, f"hull_{m}").parent for m in ("a", "b")}
+            for summary, items, owner in cases:
+                with self.subTest(summary=summary, items=items):
+                    keys = [*items, summary]
+                    split = split_uncovered({"keys": keys, "caught": 0, "uncovered_keys": [summary], "uncovered_caught": False,
+                                             "caught_groups": [], "entries": [], "reason": None},
+                                            {"a": [], "b": []}, tested, config={"group_members": members})
+                    if owner:
+                        self.assertEqual(split["left_out"][owner]["uncovered_probe_fail"][0], summary)
+                        self.assertEqual(split["unattributed_keys"], [])
+                    else:
+                        self.assertEqual(split["unattributed_keys"], [summary])
 
 
 class RecordExitCodeTests(unittest.TestCase):
