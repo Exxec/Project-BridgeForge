@@ -53,7 +53,7 @@ def relink_plan(problems: list[dict], core: dict[str, ClassInfo]) -> tuple[list[
     for p in problems:
         where = f"{p['owner'].replace('/', '.')}.{p['name']}{p['descriptor']}"
         if p["kind"] != "method" or p["name"].startswith("<"):
-            return [], f"{where or p['owner']}: not a method call"
+            return [], f"{where}: not a method call"
         old = p["descriptor"]
         if not old.endswith(")V"):
             return [], f"{where}: the old return is not void"

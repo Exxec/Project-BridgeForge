@@ -88,6 +88,18 @@ def shipped_release(jar_path: Path, sources: list[Path]) -> str | None:
     return None
 
 
+def _read_named(jar_path: Path, names) -> dict[str, bytes]:
+    """The jar's entries with these names, looked up by name (not a walk of the jar's classes)."""
+    found = {}
+    with zipfile.ZipFile(jar_path) as archive:
+        for name in names:
+            try:
+                info = archive.getinfo(name)
+            except KeyError:
+                continue
+            found[name] = read_limited(archive, info, MAX_CLASS_BYTES)
+    return found
+
 def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla_core: Path | None = None,
                       provider_roots: list[Path] | None = None, source_root: str | None = None,
                       allow_removed: list[str] | None = None, install: bool = False, jdk: Path | None = None,
@@ -139,8 +151,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
         return {**result, "status": "FAIL", "reason": "compile failed"}
 
     new_classes = {p.relative_to(out_dir / "classes").as_posix(): p.read_bytes() for p in (out_dir / "classes").rglob("*.class")}
-    with zipfile.ZipFile(jar_path) as archive:
-        shipped = {name: read_limited(archive, name, MAX_CLASS_BYTES) for name in archive.namelist() if name in new_classes}
+    shipped = _read_named(jar_path, new_classes)
     allowed = set(allow_removed or [])
     refusals = []
     for name, data in sorted(new_classes.items()):

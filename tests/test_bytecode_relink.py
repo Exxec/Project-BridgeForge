@@ -117,6 +117,25 @@ class BytecodeRelinkTests(unittest.TestCase):
         self.assertEqual(done["state"], "RELINKED")
         self.assertEqual(run.stdout.strip(), "3", run.stderr)
 
+    def test_a_jar_fixed_partly_from_source_and_partly_in_bytecode_ends_relinked(self) -> None:
+        """Review of 100.23: the source row was judged before the bytecode route ran, saw the other class still unresolved,
+        and left the workspace PARTIAL after a dry run that said WOULD_RELINK."""
+        from bridgeforge.bytecode.jar_batch import relink_workspace
+
+        mod = {**MOD, "mod/Plain.java": "package mod; public class Plain { static void go(com.fs.starfarer.api.ui.Tip t) { t.table(2f); } }"}
+        with resolved_temp_dir() as root, mock.patch.dict(os.environ, {"BF_DECOMPILER": ""}):
+            ws, core, api = self._build(root, mod)
+            source = ws / "working" / "src" / "mod" / "Plain.java"
+            source.parent.mkdir(parents=True)
+            source.write_text(mod["mod/Plain.java"], encoding="utf-8")
+            dry = relink_workspace(ws, core)
+            done = relink_workspace(ws, core, apply=True)
+            run = self._run(ws / "working" / "jars" / "m.jar", api)
+        self.assertEqual(dry["state"], "WOULD_RELINK")
+        self.assertEqual([(r.get("route"), r["state"]) for r in done["jars"]], [(None, "RELINKED"), ("bytecode", "RELINKED")])
+        self.assertEqual(done["state"], "RELINKED")
+        self.assertEqual(run.stdout.strip(), "3", run.stderr)
+
     def test_a_method_handle_to_the_old_method_refuses_the_class(self) -> None:
         from bridgeforge.bytecode.jar_batch import relink_workspace
 

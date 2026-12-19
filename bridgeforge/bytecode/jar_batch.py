@@ -266,6 +266,13 @@ def _bytecode_fallback(result: dict, ws: Path, entries: dict[tuple[str, str], di
         if jar_rel in failed and row["state"] in ("WOULD_RELINK", "RELINKED"):
             failed[jar_rel]["superseded_by"] = "bytecode"
         result["jars"].append(row)
+    if apply and todo:  # a source row judged before the bytecode route ran saw its jar's other classes still unresolved
+        from bridgeforge.linkage import unresolved_references
+        for row in result["jars"]:
+            if row.get("route") is None and row["state"] == "PARTIAL" and row["jar"] in todo:
+                jar = ws / "working" / row["jar"]
+                if not unresolved_references([jar], vanilla_core, providers):
+                    row["state"] = "RELINKED"
 
 
 def relink_queue(queue: Path, vanilla_core: Path, *, apply: bool = False, quiet: bool = False, restart: bool = False) -> dict:
