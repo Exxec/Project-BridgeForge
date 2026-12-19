@@ -132,7 +132,7 @@ class ObfRelinkTests(unittest.TestCase):
             path = root / "src" / out.name / package / f"{name}.java"
             _write(path, text)
             paths.append(path)
-        command = [str(cls.jdk.javac), "-proc:none", "--release", "17", "-d", str(out)]
+        command = [str(cls.jdk.javac), "-proc:none", "-encoding", "UTF-8", "--release", "17", "-d", str(out)]
         if classpath is not None:
             command += ["-cp", str(classpath)]
         subprocess.run(command + [str(p) for p in paths], check=True, capture_output=True)
