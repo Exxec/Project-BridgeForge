@@ -16,29 +16,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   sub-items can carry. Read stacks from `merge-plan` (102), keep lettered parts apart, and let a top-level item name its PRs.
   Status: DONE 2026-12-18 (#306, #307)
 - 104.4 **Finish 100.16, 100.17 and 100.19.** Group-line attribution, the helper cache's fallback, done-audit's flat archives.
-  Status: OPEN (100.19 being built, 2026-12-18)
+  Status: DONE 2026-12-18 (#302, #303, #305)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **102. A merge train for the open pull requests (owner approved 2026-12-18, item 103's order)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
-**101. Roadmap status that tools can read, and a board generated from it (owner 2026-12-18: "If this is a significant
-benefit add and schedule it shortly after roadmap status update/check with advisor").** Found 2026-12-18: status is free prose
-in a 6500-line file ("Done", "Built", "Fixed", "awaiting merge", "being built"), nothing checks it against GitHub, and #298
-duplicated #287 unnoticed. Scheduled after the whole-roadmap status review of 2026-12-18 (an agent's classification of items
-79-99, checked with the advisor), which supplies the first statuses.
-- 101.1 **One status line per sub-item.** `Status: OPEN | PR #N | NEEDS-LIVE | NEEDS-OWNER (<what>) | DONE <date> (#N) |
-  CLOSED (<why or superseding item>)`, directly under the sub-item's first line. The prose stays the record of evidence and
-  decisions. `roadmap-lint` refuses a sub-item without a valid status (existing items converted in one pass from the review).
-  Status: DONE 2026-12-18 (#299)
-- 101.2 **`bridgeforge roadmap-board`.** Writes `docs/ROADMAP_BOARD.md`: one column per status, each card linking to its
-  entry, and a "decisions needed" list of the NEEDS-OWNER items at the top. With `gh` it also flags a `PR #N` item whose PR
-  merged or closed, an open PR no item names, and two open PRs naming the same item. Optionally mirrors one way to a GitHub
-  Project; the roadmap stays the only place a status is changed.
-  Status: DONE 2026-12-18 (#299, #306)
-- 101.3 **Finished items move out.** A top-level item whose sub-items are all DONE or CLOSED moves to
-  `docs/archive/ROADMAP-3-done.md`, as pages 1 and 2 were archived; links to it keep working.
-  Status: PR #300 (conversion and first move)
+**101. Roadmap status that tools can read, and a board generated from it (owner 2026-12-18: "If this is...** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **100. The 0.98.5a-RC10 hotfix (owner 2026-12-17).** The owner: "a new starsector hotfix has landed at
 C:\Games\Starsector-0.98.5a-RC10\", then, on the four questions: "1. yes" (bump the target), "2. yes I don't know if they've
@@ -256,11 +240,12 @@ the library mods (a desktop app, run by the owner).
 - 100.10 **A person at Test1 mid-run** (owner 2026-12-18: "yes"). The gate checks idle only before launch; CTB2 was ended by a
   person and needed hand triage. The live run reads its own input recorder. Input the harness did not send (`actions.json`)
   makes the verdict LIVE_INTERRUPTED, a re-runnable inconclusive result, never LIVE_STUCK or a mod failure.
-  **Built 2026-12-18, PR #297 (awaiting merge, with 100.12).** The harness's own unlogged Alt tap in `bring_to_front` explains
+  **Built 2026-12-18, PR #297 (with 100.12).** The harness's own unlogged Alt tap in `bring_to_front` explains
   the input WH1 showed with the cursor still; actions now carry `tick` and `fronts`. Two or more foreign input events make
   LIVE_INTERRUPTED: CTB2 has 18; WH1, WH2, SA1, CTB3 and seven more runs have 0. `record` refuses such a log. 24 mutants
-  caught. **Owner to rule:** the PR also makes `live-queue` replay an interrupted group as `<id>-R2` by itself, which the brief
-  did not ask for and which sits close to the rule against re-running blind; keep it or drop it. Follow-ups: one clean
+  caught. The owner left the `<id>-R2` question to Claude (2026-12-18: "I'll leave that for you to decide"): `live-queue` stops
+  at an interrupted group without checkpointing it, so the next run of the queue gives that group a fresh id (`<id>-R2`); there
+  is no replay within the same run, so nothing re-runs blind. Merged 2026-12-18 (#297, through #308). Follow-ups: one clean
   `probe-group live` on Test1 (LIVE_DONE, `tick` and `fronts` in `actions.json`); duel runs judged too; LIVE_INTERRUPTED in
   the machine-local live-triage and live-run skills.
   Status: NEEDS-LIVE (one clean live run on Test1 to prove it; code merged 2026-12-18)
@@ -313,6 +298,16 @@ the library mods (a desktop app, run by the owner).
   running #295's precondition, which therefore covered only the 161 nested archives (2656 findings before and after, none
   moved). Fix the root rule, then redo #295's comparison over all of Done/.
   Status: DONE 2026-12-18 (#302)
+  #295's comparison redone over all of Done/ with the fix (348 of 354 archives audited; 6 have no mod_info.json): 11345
+  findings before and after, 12 moved one for one from `data-class-reference-missing` to `rule-command-not-provided` in four
+  flat archives (CTB Stellar Convenience Store, Sephira Labs 1.1 and 1.2, XVP), no acceptance lost.
+- 100.20 **The other archive readers and the flat folders.** The 188 flat folders 100.19 made readable were not written by
+  `archive`: none has `ARCHIVE_NOTE.md`, `workspace/` or a queue workspace, 183 have no zip, and some mods sit there in two
+  versions (AI Tweaks 2.2.10 and 2.2.11, PatchLib 1.1.0 and 1.1.2). `target_impact._mod_folder` reads them;
+  `finding_stats._archived_copy`, `restore-from-done` (`workspace_tools._shipped_folder`) and `corpus_releases`
+  (`Done/*/*/mod_info.json`) do not. The owner rules first whether they are archives or stray copies; that also sets the
+  denominator for 104.1's coverage share and how many groups 95.11 smokes.
+  Status: NEEDS-OWNER (are the 188 flat Done/ folders archives or stray copies?)
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
@@ -708,7 +703,10 @@ four", "Finish on RC7, re-bank later" (the gene bank), and "Live testing is ok f
 - 98.6 (M) **Re-bank the gene bank on RC9**, after 94.G3 slice 2 completes on RC7 (owner: "Finish on RC7, re-bank later").
   The bank holds one build (`checked_build`), so this is a second bank or rebuild learning one core per build: decide when
   it starts.
-  Status: NEEDS-OWNER (restate for RC10 or park: re-bank the gene bank, written for RC9)
+  Recommendation 2026-12-18 (94.G4, #304): restate for RC10 with one bank folder per build. 94.G4's gene impact RC7 -> RC10
+  found all 228 genes CLEAN, pilots P1-P4 included, so the re-bank needs no fixer; a per-build folder keeps RC7's bank (the
+  build 94.G3 described) intact beside the RC10 one, where a multi-build rebuild would change every gene record at once.
+  Status: NEEDS-OWNER (restate for RC10 with a per-build bank folder (recommended), or park)
 
 Found during 98.4 (2026-11-25), added under the owner's standing instruction to keep adding findings (2026-11-16):
 - 98.7 **Done 2026-11-25.** **target-impact and the linkage check miss a removed supertype.** Station Augments' anonymous AI class implements

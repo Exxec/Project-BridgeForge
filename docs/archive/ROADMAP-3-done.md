@@ -377,3 +377,21 @@ PERFORMED until the next rig session):
 - 78.8 Campaign frame time under load per day (`campaign_perf`), for the Crusade and SPW.
   **Closed 2026-11-19 (roadmap review): already built.** `campaign_perf.py`.
   Status: DONE 2026-11-19 (closed as already built)
+
+**101. Roadmap status that tools can read, and a board generated from it (owner 2026-12-18: "If this is a significant
+benefit add and schedule it shortly after roadmap status update/check with advisor").** Found 2026-12-18: status is free prose
+in a 6500-line file ("Done", "Built", "Fixed", "awaiting merge", "being built"), nothing checks it against GitHub, and #298
+duplicated #287 unnoticed. Scheduled after the whole-roadmap status review of 2026-12-18 (an agent's classification of items
+79-99, checked with the advisor), which supplies the first statuses.
+- 101.1 **One status line per sub-item.** `Status: OPEN | PR #N | NEEDS-LIVE | NEEDS-OWNER (<what>) | DONE <date> (#N) |
+  CLOSED (<why or superseding item>)`, directly under the sub-item's first line. The prose stays the record of evidence and
+  decisions. `roadmap-lint` refuses a sub-item without a valid status (existing items converted in one pass from the review).
+  Status: DONE 2026-12-18 (#299)
+- 101.2 **`bridgeforge roadmap-board`.** Writes `docs/ROADMAP_BOARD.md`: one column per status, each card linking to its
+  entry, and a "decisions needed" list of the NEEDS-OWNER items at the top. With `gh` it also flags a `PR #N` item whose PR
+  merged or closed, an open PR no item names, and two open PRs naming the same item. Optionally mirrors one way to a GitHub
+  Project; the roadmap stays the only place a status is changed.
+  Status: DONE 2026-12-18 (#299, #306)
+- 101.3 **Finished items move out.** A top-level item whose sub-items are all DONE or CLOSED moves to
+  `docs/archive/ROADMAP-3-done.md`, as pages 1 and 2 were archived; links to it keep working.
+  Status: DONE 2026-12-19 (#300)
