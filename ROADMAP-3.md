@@ -282,6 +282,11 @@ the library mods (a desktop app, run by the owner).
 - 100.18 **RC8_BEHAVIOUR row ids collide across open PRs.** #275, #279 and #295 each append rows to the end of the same
   table (RC8-63 to RC8-71), so the second to merge conflicts there. Reserve ids when an item starts, or keep rows as
   fragments the way the changelog does.
+- 100.19 **done-audit skips flat archives.** `done_audit.archived_root` accepts only a `Done/<Mod>/` holding one mod folder (beside
+  `original/` and `workspace/`). 188 of 354 archives keep the mod's files at the top (CTB 0.5.7c, Wide Horizons 1.5.1e), so
+  done-audit reported them NO_MOD_ROOT and checked nothing in them (2026-12-18: NO_MOD_ROOT 193, CLEAN 11, STALE 149). Found
+  running #295's precondition, which therefore covered only the 161 nested archives (2656 findings before and after, none
+  moved). Fix the root rule, then redo #295's comparison over all of Done/.
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
