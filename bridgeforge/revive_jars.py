@@ -3,7 +3,9 @@
 A fixer that ran and declined is FIXER_REFUSED. One whose tool could not build or run (a bytecode helper in an access-denied
 temp folder, no JDK) is FIXER_REFUSED with `cause: TOOL_UNAVAILABLE`: revive lists it with its reason, makes it an owner
 packet (an agent cannot make the helper run), and its command exits 1. On 2026-12-19 such a refusal became an agent packet
-with no reason shown and the run exited 0 on six workspaces, as if nothing were left to do.
+with no reason shown and the run exited 0 on six workspaces, as if nothing were left to do. The exit 1 applies only when the
+fixer would have run (`fails_run`: --apply, and approved or all SAFE; owner 2026-12-19, "Yes"): a dry run or an unapproved
+fixer still lists it in REVIVE.md and REVIVE.json.
 """
 from __future__ import annotations
 
@@ -15,9 +17,11 @@ from .bytecode.bytecode import BytecodeUnavailable
 TOOL_UNAVAILABLE = "TOOL_UNAVAILABLE"
 
 
-def refusal(finding: str, reason: str, *, unavailable: bool = False, **extra) -> dict:
-    """A FIXER_REFUSED entry; `unavailable` when the fixer's tool could not build or run."""
-    return {"finding": finding, "state": "FIXER_REFUSED", "reason": reason, **extra, **({"cause": TOOL_UNAVAILABLE} if unavailable else {})}
+def refusal(finding: str, reason: str, *, unavailable: bool = False, fails_run: bool = True, **extra) -> dict:
+    """A FIXER_REFUSED entry; `unavailable` when the fixer's tool could not build or run, and then `fails_run` when this run
+    would have applied it (the approved rebuilds below run only then)."""
+    cause = {"cause": TOOL_UNAVAILABLE, "fails_run": fails_run} if unavailable else {}
+    return {"finding": finding, "state": "FIXER_REFUSED", "reason": reason, **extra, **cause}
 
 
 def could_not_run(entry: dict | None) -> bool:

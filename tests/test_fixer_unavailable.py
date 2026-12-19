@@ -65,11 +65,23 @@ class LockedHelperTests(unittest.TestCase):
         self.assertIn(f"{FINDING} could not run", err)
         self.assertIn("helper folder", err)  # the reason, not just the fact
         self.assertIn("## Fixers that could not run (1)", out)
-        self.assertEqual([(f["finding"], f["state"]) for f in result["fixers_not_run"]], [(FINDING, "FIXER_REFUSED")])
+        self.assertEqual([(f["finding"], f["state"], f["fails_run"]) for f in result["fixers_not_run"]], [(FINDING, "FIXER_REFUSED", True)])
         packet = next(p for p in result["packets"] if p["finding"] == FINDING)
         self.assertEqual(packet["kind"], "owner")  # nothing for an agent to port: the tool must be made to run
         blocking = next(line for line in out.split("## Blocking UNATTENDED_DONE", 1)[1].splitlines() if line.startswith(f"- {FINDING}:"))
         self.assertIn("the fixer could not run (Could not make the helper folder", blocking)  # not "approve" or "escalation run"
+
+    def test_a_dry_run_or_an_unapproved_fixer_reports_it_but_exits_0(self) -> None:
+        # Owner 2026-12-19 ("Yes"): exit 1 only when revive applies (--apply) and the fixer would have run.
+        for argv in (("--approve", FINDING), ("--apply",)):
+            with self.subTest(argv=argv), self._locked() as (workspace, core):
+                code, out, err = _run("revive", str(workspace), *argv, "--vanilla-core", str(core))
+                result = json.loads((workspace / "reports" / "revive" / "REVIVE.json").read_text(encoding="utf-8"))
+            self.assertEqual(code, 0, err)
+            self.assertIn("## Fixers that could not run (1)", out)
+            self.assertEqual([(f["finding"], f["fails_run"]) for f in result["fixers_not_run"]], [(FINDING, False)])
+            self.assertIn(f"{FINDING} could not run", err)
+            self.assertIn("does not fail this run", err)
 
     def test_fix_reports_the_fixer_that_could_not_run_instead_of_a_traceback(self) -> None:
         with self._locked() as (workspace, core):
@@ -97,8 +109,8 @@ class ApprovedRebuildTests(unittest.TestCase):
                 steps, after, refused = approved_rebuilds(root, findings, approved={f["id"] for f in findings}, apply=True,
                                                           vanilla_core=root, reference_core=None, libs=None, rescan=list)
         self.assertEqual((steps, after), ([], findings))
-        self.assertEqual([(r["finding"], r["cause"]) for r in refused],
-                         [(f["id"], TOOL_UNAVAILABLE) for f in findings])
+        self.assertEqual([(r["finding"], r["cause"], r["fails_run"]) for r in refused],
+                         [(f["id"], TOOL_UNAVAILABLE, True) for f in findings])  # approved and applied: each fails the run
         self.assertTrue(all("helper locked" in r["reason"] for r in refused))
 
 

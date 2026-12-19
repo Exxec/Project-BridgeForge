@@ -60,7 +60,7 @@ class QueueStateTests(FixtureMixin, unittest.TestCase):
             plan = plan_revalidation(impact, done, queue)
         steps = _steps(plan, "Delta")
         self.assertEqual(steps[0], f'{RESTORE} "{done / "Delta"}" --queue "{queue}" --for-retarget')
-        self.assertEqual(_member(plan, "Delta")["queue_copy"], {"state": "differs", "evidence": "version 0.9 in the queue, 1.0 in the archive"})
+        self.assertEqual(_member(plan, "Delta")["queue_copy"], {"state": "differs", "evidence": "version 0.9 in the queue, 1.0 in the archive (behind)"})
         self.assertFalse(_group_of(plan, "Delta")["blocked"])
 
     def test_a_copy_retargeted_from_this_archive_is_tested_as_it_is(self) -> None:
@@ -77,8 +77,10 @@ class QueueStateTests(FixtureMixin, unittest.TestCase):
         self.assertFalse(any(RESTORE in step for step in _steps(plan, "Delta")))  # replanning after retarget restores nothing
         self.assertEqual(_member(plan, "Delta")["queue_copy"]["state"], "retargeted")
         self.assertIn(RC10, _member(plan, "Delta")["queue_copy"]["evidence"])
-        # A retarget recorded from another version is not this archive's: the copy differs.
-        self.assertTrue(_steps(plan, "Gamma")[0].startswith(RESTORE))
+        # A retarget recorded from another version is not this archive's; the copy is still later than the archive (1.0), so
+        # it is newer, smoked as it is, never restored over (owner 2026-12-19; round 2).
+        self.assertEqual(_member(plan, "Gamma")["queue_copy"]["state"], "newer")
+        self.assertFalse(any(RESTORE in step for step in _steps(plan, "Gamma")))
         self.assertEqual(_member(plan, "Kappa")["queue_copy"]["state"], "retargeted")
 
     def test_a_held_copy_of_the_same_version_follows_done_audit_and_is_a_check_without_it(self) -> None:
@@ -221,12 +223,12 @@ class RetargetTests(FixtureMixin, unittest.TestCase):
     def test_clean_members_are_retargeted_before_the_smoke_run(self) -> None:
         with resolved_temp_dir() as root:
             done, queue, impact = self.corpus(root)
-            plan = plan_revalidation(impact, done, queue, plan_path=root / "out" / "PLAN.json")
+            plan = plan_revalidation(impact, done, queue, plan_path=root / "out" / "PLAN.json", target_build=RC10)
         commands = _group_of(plan, "Beta")["commands"]  # Alpha CLEAN, Beta BREAKS
         impact_dir = root / "out" / f"retarget-group-{_group_of(plan, 'Beta')['group']}"
         self.assertEqual(commands[0], f'bridgeforge target-impact "C:/old/starsector-core" "C:/new/starsector-core" '
                                       f'"{queue / "Alpha" / "working"}" --write "{impact_dir}"')
-        self.assertEqual(commands[1], f'bridgeforge retarget --impact "{impact_dir / "TARGET_IMPACT.json"}" --apply')
+        self.assertEqual(commands[1], f'bridgeforge retarget --impact "{impact_dir / "TARGET_IMPACT.json"}" --build "{RC10}" --apply')
         self.assertTrue(commands[2].startswith("bridgeforge probe-group install"))
         self.assertFalse(any("Beta" in c for c in commands[:2]))  # BREAKS is fixed first, never retargeted as it is
 

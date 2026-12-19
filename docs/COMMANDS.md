@@ -1244,6 +1244,7 @@ move every workspace the version delta leaves CLEAN to the target build (gameVer
 | Argument | Notes | Help |
 |---|---|---|
 | `--impact` IMPACT | - | TARGET_IMPACT.json (default: the target build's, from target-bump) |
+| `--build` BUILD | - | the build to retarget to, e.g. 0.98.5a-RC10 (default: the target's, from target.json); revalidate-plan names its own |
 | `--apply` | - | write the changes |
 | `--json` | - | - |
 

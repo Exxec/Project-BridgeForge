@@ -238,10 +238,12 @@ def _run_revive(args: argparse.Namespace) -> int:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else render_revive(result), end="\n" if args.json else "")
-    # ROADMAP-3 104.6: a fixer whose tool could not build or run fails the command, with its reason, so a batch notices.
+    # ROADMAP-3 104.6: a fixer whose tool could not build or run fails the command, with its reason, so a batch notices; only
+    # when this run would have applied it (owner 2026-12-19): a dry run or an unapproved fixer is reported and exits 0.
     for item in result.get("fixers_not_run") or []:
-        print(f"bridgeforge: the fixer {item['finding']} could not run: {item['reason']}", file=sys.stderr)
-    return 1 if result.get("fixers_not_run") else 0
+        print(f"bridgeforge: the fixer {item['finding']} could not run: {item['reason']}" + ("" if item.get("fails_run", True) else
+              " (a dry run or an unapproved fixer: it does not fail this run)"), file=sys.stderr)
+    return 1 if any(item.get("fails_run", True) for item in result.get("fixers_not_run") or []) else 0
 
 
 def _run_escalation(args: argparse.Namespace) -> int:

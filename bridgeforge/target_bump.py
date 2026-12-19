@@ -291,6 +291,8 @@ def add_parser(subcommands) -> None:
     retarget = subcommands.add_parser("retarget", help="move every workspace the version delta leaves CLEAN to the target build "
                                                        "(gameVersion, +bf.N, report, mod changelog); plans unless --apply")
     retarget.add_argument("--impact", type=Path, help="TARGET_IMPACT.json (default: the target build's, from target-bump)")
+    retarget.add_argument("--build", help="the build to retarget to, e.g. 0.98.5a-RC10 (default: the target's, from target.json); "
+                          "revalidate-plan names its own")
     retarget.add_argument("--apply", action="store_true", help="write the changes")
     retarget.add_argument("--json", action="store_true")
 
@@ -343,9 +345,11 @@ def _run_bump(args, state: Path) -> int:
 def _run_retarget(args, state: Path) -> int:
     from .fixers.common import FixerError
 
-    target = load_target(state)
+    # --build: the build a caller's plan names (revalidate-plan, owner 2026-12-19), so target.json is not needed to apply it.
+    build = (getattr(args, "build", None) or "").strip()
+    target = {"build": build} if build else load_target(state)
     if not target:
-        raise TargetError("no target set; run `bridgeforge target set CORE` or `target-bump`.")
+        raise TargetError("no target set; run `bridgeforge target set CORE` or `target-bump`, or pass --build.")
     path = args.impact or build_dir(state, target["build"]) / "impact" / "TARGET_IMPACT.json"
     if not path.is_file():
         raise TargetError(f"{path} not found; run `bridgeforge target-bump` first or pass --impact.")

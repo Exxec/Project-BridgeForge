@@ -43,7 +43,9 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (`is_file()` raises PermissionError before Python 3.14) is the helper's unavailable error (`helper_cache.helper_built`,
   used by the bytecode, rewrite, delegate and AST helpers). Tests: `tests/test_fixer_unavailable.py` (locked helper folders
   through the real scan, fixer and helper build: revive exits 1 with the reason, `fix` exits 2; the marker case).
-  Status: PR #319
+  Narrowed 2026-12-19 (owner: "Yes"; with 95.11 round 2): the exit 1 applies only with `--apply` and a fixer that would have
+  run; a dry run or an unapproved fixer is reported and exits 0 (`test_a_dry_run_or_an_unapproved_fixer_reports_it_but_exits_0`).
+  Status: PR #322
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -2748,7 +2750,46 @@ unproven).
       done-audit on this machine); 140 copies already retargeted to RC10 from their archive; 158 CLEAN members get the
       retarget step; 12 providers staged (armaa for 2 members; Terraforming, yunruindustries, IndEvo, US, patchlib,
       cmutils, roider, RetroLib, SCY, swp, secretsofthefrontier).
-  Status: PR #319
+  - **Round 2 (owner 2026-12-19: "Yes" to the four recommendations).** Built 2026-12-19:
+    - **Newer queue copies:** a copy at a later, unarchived version than its archive (a later base, or the same base with a
+      higher `+bf.N`; `revalidate_steps.later_version`) is `newer`: the smoke tests it as it is, it is never restored over
+      (restore-from-done is what moves a copy to `_stale-`), and the member says "newer than archive: archive after it
+      passes" (a setup step, not a blocker). A copy behind its archive is still restored; two versions that cannot be ordered
+      ("1.0a" against "1.0") are a `check:`. Absent copies and same-version STALE copies are restored as before.
+    - **Done/ as a provider source:** after the queue's ready workspaces and before the outside sources
+      (`_providers_for(archives=...)`), only nested archives whose revival report ends LIVE_VALIDATED and built for 0.98
+      (`revalidate_steps.archive_providers`); never a flat folder (100.20), a closed archive or an unvalidated one; two such
+      archives of one id are a problem, never a guess. Each staged provider records `provided_by` (queue, Done, provider
+      source) and the group's provider line names it.
+    - **Retarget build:** `retarget --build B` (new) retargets to B without reading target.json; the plan's step passes its
+      own `target_build`, and with none there is no retarget step (a group note says why).
+    - **Revive exit (104.6):** the exit 1 for a fixer that could not run applies only with `--apply` and a fixer that would
+      have run (approved or all SAFE; `fails_run` on the entry). A dry run or an unapproved fixer is still listed in
+      REVIVE.md/json and on stderr, and exits 0.
+    - Tests: `tests/test_revalidate_plan_round2.py` (newer, behind and unorderable copies; Done/ providers, their order and
+      exclusions; the retarget build), `tests/test_fixer_unavailable.py`
+      `test_a_dry_run_or_an_unapproved_fixer_reports_it_but_exits_0`; `tests/test_revalidate_plan_followups.py` updated
+      (Gamma 1.0 -> 1.0+bf.1 is now newer; the retarget step names RC10). 20 mutants, all caught (`mutate_batch.py`; one
+      survivor of the first batch, "every provider labelled queue", was killed by a new test).
+    - Review fixes, the same day: versions whose numbers are a prefix of each other ("1.4.11-rc2" and "1.4.11", "1.2.0" and
+      "1.2+bf.1") cannot be ordered, so a check, never a skipped restore; a provider staged from Done/ whose mod another
+      group smokes from its queue copy gets a group note naming that group and the order (the rig's mods/ keeps a group's
+      members, and `stage_providers` will not overwrite a differing copy).
+    - Found while regenerating the plan, the same day: at 16:18 a `revive --draft-report` on 43 retargeted queue copies
+      replaced their REVIVAL_REPORT.md and kept the old one as `REVIVAL_REPORT.<version>.md`, so the retarget record was no
+      longer read and they showed as newer (before round 2 they would have been restored over). The record is now read from
+      the kept reports too (`test_a_retarget_recorded_in_a_kept_report_still_counts`; its mutant, kept reports not read, was
+      caught).
+    - **Real RC9 -> RC10 plan, round 2 (2026-12-19):** the same impact report, Done/ and queue on White_Legion, rig
+      `_rig-0985a` read only, and the fresh `Done/DONE_AUDIT.json` (15:36, code 636c1c89). That audit predates #319's
+      `queue` field, so the planner was given a scratch copy naming `In operation` (mtime kept): 354 of its 355 records agree
+      with that queue (a record compares exactly where the queue holds a copy; the one exception is Nightcross, closed).
+      Result: 65 groups over 161 archives; 3 exempt, 62 smoke only, 0 live, **0 blocked** (GRP2D now stages ORA 0.95rc1 from
+      `Done/Outer-Rim-Alliance`, an RC8-era archive); 8 newer copies smoked as they are; 7 restores (6 absent, and
+      All-the-Domain-Drones, which done-audit found STALE); the 4 checks settled by the audit (D-MOD-Services,
+      Logistics-Notifications and Blue-Friend-Balls equal to their archives, All-the-Domain-Drones STALE); 13 providers.
+      Group 23 (GRP2D) runs before group 28, which smokes ORA's queue copy 0.95rc1+bf.2; its note says so.
+  Status: PR #322
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
