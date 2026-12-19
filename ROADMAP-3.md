@@ -223,7 +223,14 @@ the library mods (a desktop app, run by the owner).
         neither mod, so no workspace's acceptance applies (100.16).
       - CTB stays unrecorded until the harpoon duel (MOD-ERROR=1). #297 does not judge duel runs, so its input recorder is read
         by hand.
-  Status: NEEDS-LIVE (CTB harpoon duel before CTB is recorded; code merged 2026-12-18)
+  - **WH Content 1.5.1e recorded and archived 2026-12-19** from RC10-WHC1-0985a-20261218 (owner 2026-12-19: "Yes"), with WH
+    Core 1.5.1e recorded LIVE_VALIDATED in its workspace from the same run (its archive in Done/ left as it is, owner
+    2026-12-18). `record --accept` first stopped: WH Core's three Nexerelin/Console Commands classes (and `all-classes`) were
+    uncovered in the group run, so WH Core was left out and its layout acceptances stopped counting, leaving `mod-systems` and
+    `system:Hybrasil Echo` owned by no one. They were accepted under the standing class-sweep rule (owner 2026-11-27): neither
+    library was enabled in WHC1, the classes extend their APIs, and RC10-WH2 with both enabled loaded all 137 classes. The older
+    `Done/Wide Horizons - Content-1.5.1b` is a flat folder (100.20) and was left in place, so this archive did not `--refresh`.
+  Status: NEEDS-LIVE (CTB harpoon duel before CTB is recorded; WH Content archived 2026-12-19)
 - 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
   command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
   commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
@@ -307,7 +314,15 @@ the library mods (a desktop app, run by the owner).
   `finding_stats._archived_copy`, `restore-from-done` (`workspace_tools._shipped_folder`) and `corpus_releases`
   (`Done/*/*/mod_info.json`) do not. The owner rules first whether they are archives or stray copies; that also sets the
   denominator for 104.1's coverage share and how many groups 95.11 smokes.
-  Status: NEEDS-OWNER (are the 188 flat Done/ folders archives or stray copies?)
+  Owner 2026-12-19: "Safe to ignore for now." Nothing in Done/ moves; 104.1 reports such folders as a named by-rule skip.
+  Status: PARKED (owner 2026-12-19: "Safe to ignore for now")
+- 100.21 **`record --accept` splits a group without 100.16's attribution.** `probe_record.group_report` gives a group's
+  campaign-layout lines to their owner (`_layout_owners`, `_accepting_member`, #303) and skips the `class-sweep|all-classes`
+  summary, but `group_accept.split_uncovered` decides who is left out through `_key_owner`, which knows neither. In
+  RC10-WHC1 (2026-12-19) WH Core's uncovered classes left it out, its `mod-systems` and `system:Hybrasil Echo` lines then had
+  no owner, and the whole group stopped instead of recording WH Content alone. Give `_key_owner` the same attribution as
+  `group_report` (one function both use), with a test built on WHC1's lines.
+  Status: OPEN
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
