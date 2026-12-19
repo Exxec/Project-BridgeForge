@@ -322,7 +322,11 @@ the library mods (a desktop app, run by the owner).
   RC10-WHC1 (2026-12-19) WH Core's uncovered classes left it out, its `mod-systems` and `system:Hybrasil Echo` lines then had
   no owner, and the whole group stopped instead of recording WH Content alone. Give `_key_owner` the same attribution as
   `group_report` (one function both use), with a test built on WHC1's lines.
-  Status: OPEN
+  Built 2026-12-19 (#313): `probe_record.LineOwners` is the one attribution `group_report` and `group_accept._key_owner` share;
+  a summary key belongs to the member owning every line it summarises. `tests/test_group_accept.py` replays WHC1's lines (before:
+  the three keys stop the group; after: only WH Core is left out). Open: a layout line covered only through
+  `live_accepted.jsonl` still stops a group.
+  Status: DONE 2026-12-19 (#313)
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
