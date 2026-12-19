@@ -30,7 +30,8 @@ from pathlib import Path
 from .automation import ACTIONABLE, bucket, tier_for
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
-from .standing_acceptance import accepted_records
+from .source_coverage import drop_covered_jar_findings
+from .standing_acceptance import accepted_records, accepts
 from bridgeforge.file_hash import sha256_file_or_none as _sha256  # 96.5 A10
 
 SCHEMA_VERSION = 1
@@ -188,7 +189,9 @@ def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, r
         keep.update(result=result, provider_roots=providers)
     findings = [asdict(f) for f in result.findings]
     _record_settings_baseline(working, findings)
-    return [f for f in findings if finding_dict_baseline_key(f) not in accepted]
+    # An accepted source finding covers the jar class compiled from it (100.8); open ones pair up in build_packets.
+    accepted_sources = [f for f in findings if finding_dict_baseline_key(f) in accepted]
+    return drop_covered_jar_findings([f for f in findings if finding_dict_baseline_key(f) not in accepted], sources=accepted_sources)
 
 
 def _record_settings_baseline(working: Path, findings: list[dict]) -> None:
@@ -271,9 +274,9 @@ def _try_fixers(working: Path, findings: list[dict], *, target: str, vanilla_cor
     for finding in findings:
         by_id.setdefault(finding["id"], []).append(finding)
     for finding_id in sorted(by_id):
-        if finding_id not in SUPPORTED_FINDINGS or tier_for(finding_id) != "auto":
+        # A finding the owner accepted as authored for every mod is never trimmed, even beside fixable ones (100.8).
+        if finding_id not in SUPPORTED_FINDINGS or tier_for(finding_id) != "auto" or not (group := [f for f in by_id[finding_id] if not accepts(f)]):
             continue
-        group = by_id[finding_id]
         classifications = sorted({f["classification"] for f in group})
         unattended = classifications == ["SAFE"]
         person_gated = bool({"MANUAL", "UNKNOWN"} & set(classifications)) and finding_id not in named
@@ -494,23 +497,10 @@ def build_packets(workspace: Path, findings: list[dict], pending_fixes: list[dic
     packets = []
     fixer_state = {item["finding"]: item for item in pending_fixes}
     groups: dict[tuple[str, str], list[dict]] = {}
-    # One packet per class: a finding on a jar class whose source the mod also ships (and the same finding is raised on that
-    # source) is fixed in the source and carried into the jar by src-to-jar; `jar-source-not-rebuilt` keeps the mod from
-    # UNATTENDED_DONE until it is. Bultach Coalition had 6 hull mods packeted twice, jar and src (ROADMAP-3 item 92.3).
-    source_classes = {(f["id"], f["file"].replace("\\", "/")[:-5]) for f in findings
-                      if (f.get("file") or "").endswith(".java") and "!" not in f["file"]}
-
-    def covered_by_source(finding: dict) -> bool:
-        jar, _, member = (finding.get("file") or "").partition("!")
-        if not member.endswith(".class") or not jar.endswith(".jar"):
-            return False
-        stem = member[:-6].split("$", 1)[0]
-        return any(fid == finding["id"] and (src == stem or src.endswith("/" + stem)) for fid, src in source_classes)
-
-    findings = [f for f in findings if not covered_by_source(f)]
+    findings = drop_covered_jar_findings(findings)  # one packet per class, jar and src (92.3; source_coverage.py)
     for finding in findings:
         tier = tier_for(finding["id"])
-        if tier not in ACTIONABLE or _informational(finding):
+        if tier not in ACTIONABLE or _informational(finding) or accepts(finding):  # a standing acceptance asks nothing (100.8)
             continue
         # An automatic fixer that refused (a lookup the guard fixer cannot edit, 2026-10-01) leaves code work, not a
         # decision: it goes to an agent per file like any code finding.
@@ -754,7 +744,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
             applied_all.append(entry)
             rounds.append({"round": len(rounds) + 1, "applied": [entry], "findings": len(findings)})
             findings = _scan(working, vanilla_core, target, reference_core, keep=last)
-    remaining_tiers = [tier_for(f["id"]) for f in findings if not _informational(f)]
+    remaining_tiers = [tier_for(f["id"]) for f in findings if not _informational(f) and not accepts(f)]
     roots = providers if providers else [workspace.parent, workspace.parent / "_rig" / "mods"]
     cache: dict = {}
 

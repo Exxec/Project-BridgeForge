@@ -646,12 +646,12 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         dotted_needles = [prefix.replace("/", ".").rstrip(".") for prefix in prefixes if not prefix.startswith("kotlin")]
         source_hits: list[str] = []
         guarded = False
-        # Optional integration: every referencing source checks isModEnabled("<this library's id>") and none
-        # fails fast (throws) when it is missing. RC8 runs with -noverify (CLAUDE.md), so a library class resolves
-        # only when code using it runs, which the guard prevents when the library is absent.
+        # Optional integration: every referencing source checks isModEnabled("<this library's id>") and none fails fast (throws)
+        # when it is missing. RC8 runs with -noverify (CLAUDE.md): a library class resolves only when code using it runs.
+        id_condition = re.compile(r'(?:[=?!]|\bif\s*\(|&&|\|\|)\s*[\w.()\s]*?isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
         id_guard = re.compile(r'\bisModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
         fail_fast = re.compile(r'!\s*[\w.()\s]*isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)\s*\)\s*\{?\s*throw\b', re.IGNORECASE)
-        every_hit_id_guarded = True
+        every_hit_id_guarded, id_checked_anywhere = True, False
         fails_fast_hit = False
         # A class only Nexerelin loads (a custom start registered in its customStarts.json) is as safe as a guarded one;
         # Bultach mixes the two: ork_ModPlugin checks isModEnabled, bt_murtach_start is a registered start (93.1).
@@ -660,11 +660,12 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
             if "disabled_files" in source.relative_to(root).parts:
                 continue
             try:
-                # Comments are not code: DNEEP was flagged for Nexerelin by a BridgeForge comment naming
-                # "a Nexerelin random sector" (2026-10-05).
-                text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
+                text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))  # comments are not code (DNEEP, 2026-10-05)
             except OSError:
                 continue
+            # A check in another class guards too (CTB's hasShaderLib flag, 100.8); one that throws when it is missing requires it.
+            fails_fast_hit = fails_fast_hit or bool(fail_fast.search(text)) or _fails_fast_through_variable(text, dependency_id)
+            id_checked_anywhere = id_checked_anywhere or bool(id_condition.search(text))
             if not any(needle in text for needle in dotted_needles):
                 continue
             if not _library_used_beyond_imports(text, dotted_needles):
@@ -677,8 +678,6 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
             source_hits.append(_relative(root, source))
             if re.search(r"\bisModEnabled\s*\(", text):
                 guarded = True
-            if fail_fast.search(text) or _fails_fast_through_variable(text, dependency_id):
-                fails_fast_hit = True
             package = re.search(r"^\s*package\s+([\w.]+)\s*;", text, re.MULTILINE)
             class_name = f"{package.group(1)}.{source.stem}" if package else source.stem
             if class_name in library_loaded_only:
@@ -751,13 +750,13 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                 f"declare a matching '{dependency_id}' dependency. An undeclared mandatory dependency lets the "
                 f"mod load and crash later, the first time it calls {library}."
                 + (
-                    " An isModEnabled(...) guard was found (in a referencing source file, or in a loaded class "
+                    " An isModEnabled(...) guard was found (in a referencing source file, another source file of the mod, or a loaded class "
                     "that checks this mod id), suggesting an optional integration rather than a hard dependency. "
                     "A plugin may also use that check to fail fast when a required library is missing, so confirm."
-                    if guarded and not unguarded_users
+                    if (guarded or id_checked_anywhere) and not unguarded_users
                     else ""
                 )
             ),
             file="mod_info.json",
-            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guarded and not unguarded_users else []), *(["required:throws-without"] if fails_fast_hit else []), *[f"probe-present-but-unguarded-use:{u}" for u in unguarded_users[:5]], *source_hits[:5], *bytecode_hits[:5]],
+            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if (guarded or id_checked_anywhere) and not unguarded_users else []), *(["required:throws-without"] if fails_fast_hit else []), *[f"probe-present-but-unguarded-use:{u}" for u in unguarded_users[:5]], *source_hits[:5], *bytecode_hits[:5]],
         )

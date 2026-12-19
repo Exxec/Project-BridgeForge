@@ -28,6 +28,16 @@
       "evidence": ["RC8-62"],
       "date": "2026-11-27",
       "roadmap": "99.3"
+    },
+    {
+      "id": "SA-100.8-csv-row-padding",
+      "finding": "csv-row-extra-columns",
+      "classifications": ["SAFE"],
+      "covers": "empty cells past a CSV row's header (spreadsheet padding), which the game ignores; a spilled row (MANUAL, content past the header) is not covered and still comes to the owner",
+      "owner_ruling": "csv-row-extra-columns accepted as authored, standing approval withdrawn (owner 2026-11-27: \"I will follow your recommendations\"); the trim stops running unattended (owner 2026-12-17: \"Follow recommendations\", after it rewrote Wide Horizons Content's rules.csv)",
+      "evidence": ["RC8-62"],
+      "date": "2026-12-17",
+      "roadmap": "100.8"
     }
   ]
 }

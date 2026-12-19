@@ -15,6 +15,7 @@ from pathlib import Path
 
 TABLE_PATH = Path(__file__).with_name("standing_acceptances.json")
 REQUIRED_FIELDS = ("id", "finding", "covers", "owner_ruling", "evidence", "date", "roadmap")
+CLASSIFICATIONS = frozenset({"SAFE", "REVIEW", "MANUAL", "UNKNOWN"})
 
 
 @lru_cache(maxsize=1)
@@ -25,6 +26,9 @@ def _table() -> tuple[dict, ...]:
         missing = [field for field in REQUIRED_FIELDS if not entry.get(field)]
         if missing:
             raise ValueError(f"{TABLE_PATH.name}: {entry.get('id') or entry.get('finding') or '?'} lacks {', '.join(missing)}")
+        unknown = set(entry.get("classifications") or ()) - CLASSIFICATIONS
+        if unknown:
+            raise ValueError(f"{TABLE_PATH.name}: {entry['id']} names unknown classifications {', '.join(sorted(unknown))}")
     return entries
 
 
@@ -49,12 +53,27 @@ def _value(finding: object, key: str) -> object:
     return finding.get(key) if isinstance(finding, dict) else getattr(finding, key, None)
 
 
+def _covers(entry: dict, finding: object) -> bool:
+    """An entry covers a finding of its id; one that names `classifications` covers only those. `csv-row-extra-columns`
+    is SAFE for padding (RC8-62 a: the game ignores the cells) and MANUAL for a spilled row, whose cells load into the
+    wrong columns, so only the SAFE ones are accepted (ROADMAP-3 100.8)."""
+    if _value(finding, "id") != entry["finding"]:
+        return False
+    allowed = entry.get("classifications")
+    return not allowed or _value(finding, "classification") in allowed
+
+
+def accepts(finding: object) -> bool:
+    """Whether a standing acceptance covers this finding (a dict or a Finding): revive neither fixes it nor asks."""
+    return any(_covers(entry, finding) for entry in _table())
+
+
 def accepted_records(findings: list) -> list[dict]:
     """One record per standing acceptance that covers any of `findings` (dicts or Finding objects): the ruling, its
     evidence, how many findings it covers and in which files."""
     records = []
     for entry in _table():
-        covered = [f for f in findings if _value(f, "id") == entry["finding"]]
+        covered = [f for f in findings if _covers(entry, f)]
         if covered:
             files = sorted({str(_value(f, "file")) for f in covered if _value(f, "file")})
             records.append({"id": entry["id"], "finding": entry["finding"], "covers": entry["covers"],
