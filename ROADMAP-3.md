@@ -392,7 +392,11 @@ the library mods (a desktop app, run by the owner).
   - the calls sit in a loop, a branch and a try, run under `-Xverify:all`, and are followed by `pop`/`pop2` in javap;
   - every other jar entry is byte-identical, and a rescan is clean;
   - each refusal: a parameter change, a non-void return, two candidates, a constructor, a field, a static method that
-    became an instance one, and a surviving method handle.
+    became an instance one, and a surviving method handle;
+  - a jar fixed partly from source and partly in bytecode ends RELINKED, as its dry run said (independent review).
+  Thirteen mutants, all caught. Applied 2026-12-19 to FSF ExtendPack's two classes: only those two jar entries changed,
+  javap shows the new descriptor followed by `pop`, and the JVM links both with `-Xverify:all`. Open: a non-void return
+  changed to a subtype is refused, and method access is not checked (the core index records none).
   Status: OPEN
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
