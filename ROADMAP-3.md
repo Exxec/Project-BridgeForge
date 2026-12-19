@@ -78,17 +78,22 @@ its change.
   - *The data-format fixers, now tested* (DATAFMT-BOOT-0985a-20261127; RC8-60 to RC8-62). Owner 2026-11-27: "I will
     follow your recommendations on what to do as I can't imagine these would effect any mods significantly."
     - `csv-fullwidth-number`: needed, because full-width digits read as 0 (RC8-61). The standing fix stays.
-    - `data-file-not-utf8`: needed for JSON files, where the byte becomes U+FFFD (RC8-60). In a CSV only one byte was tested,
-      and it read as an ASCII apostrophe. The fix makes the file valid UTF-8, which the game reads correctly, and a CSV that
-      mixes UTF-8 text with such a byte is untested. So the standing fix stays as it is, for both kinds of file.
+    - `data-file-not-utf8`: needed for JSON files, where the byte becomes U+FFFD (RC8-60), and, since 2026-12-07, proven
+      needed for CSV files too (RC8-63). The game decodes every file as UTF-8. In descriptions and rules every CP-1252 byte
+      except 0x91/0x92 then shows as an apostrophe (`caf` plus CP-1252 0xE9 read `caf'`, an em dash read `'`). In a CSV a mod reads
+      through the API it stays U+FFFD. A mixed file keeps its valid UTF-8 text, and so does the fixer. The standing fix stays.
     - `csv-row-extra-columns` and `csv-missing-design-type-column`: change nothing the game reads (RC8-62). Their standing
       approvals are withdrawn on Test1, and the findings are accepted as authored (the revive skill). Already-archived
       changes stay: they alter nothing the game reads.
     - The space-before-quote case misleads only BridgeForge's own CSV reader (Python's csv), not the game. Queued: read
       such rows the way the game does, and stop flagging them.
+  - `mod-info-game-version-inexact`, settled 2026-12-07 (RC8-64): the launcher drops a mod whose major version differs
+    (`0.97a-RC11` on RC9: not tickable, removed from the saved enabled list at start), so the fix is needed there. For
+    `0.98a` or `0.98a-RC*` on 0.98.5a the launcher only warns and keeps the mod enabled: there the fix is a label. A direct
+    start loads every one. The check's explanation ("the launcher unchecks a mod whose base version differs") is wrong for
+    the second case. **For the owner:** keep the fix standing for a major mismatch only, and make a same-major one a label
+    the retarget applies (still written, no longer called a launcher failure)? Or keep it standing as it is?
   - *Still assumed:*
-    - `mod-info-game-version-inexact`: it labels the build validated. Mods declaring older builds (the probe, LazyLib)
-      load on RC9 by direct start; the launcher's display is untested. The standing fix stays as the retarget label.
     - `shippable-work-file`: hygiene, and the game never loads those files. It stays.
   - *Evidence does not settle it:*
     - `undeclared-library-dependency`;
@@ -105,10 +110,12 @@ its change.
     Not tested: the refit screen's handling when a player edits such a ship;
   - **Done 2026-11-27:** start-up tests of the data-format cases, run as one scratch mod read back through the API
     (RC8-60 to RC8-62).
-  - Still to run:
-    - a CSV that mixes UTF-8 text with a CP-1252 byte;
-    - the launcher's display of a mismatched gameVersion;
-  - then the unsettled code fixers.
+  - **Done 2026-12-07 (Test1, live testing opened by the owner that morning):** a CSV mixing UTF-8 with CP-1252 bytes,
+    read through every loader (RC8-63), and the launcher's handling of four mismatched gameVersions (RC8-64). Runs
+    DATAFMT2-0985a-20261207 (launcher start; it stopped at the launcher after the launcher had saved the mod list, because
+    the harness's Play click does not work with the Fast Rendering launcher: to look at) and DATAFMT2B-0985a-20261207 (direct,
+    SMOKE_PASS). Both ran after the idle gate; the rig was restored afterwards. Harness in Test1 `bridgeforge-state/exp-99-4-20261207/`.
+  - Still to run: the launcher's display itself (a screenshot of the picker), if wanted; then the unsettled code fixers.
 
 **98. The 0.98.5a-RC9 hotfix (owner 2026-11-25).** The owner installed RC9 over RC7 on White_Legion and asked for it on
 Test1, then for a check of what the roadmap and the workflow need. Owner rulings the same day: "Yes, bump to RC9", "Port all
