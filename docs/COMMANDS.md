@@ -1160,6 +1160,7 @@ which mods a newer game version breaks: jar linkage, interface contracts and dro
 | `--jobs` JOBS | - | worker processes checking mods side by side (default: up to 4, one CPU left free; 1 = in-process) |
 | `--quiet` | - | no per-mod progress lines on stderr |
 | `--json` | - | - |
+| `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## obf-relink
 
@@ -1217,6 +1218,7 @@ move to a new game build in one run: api-diff, target-impact, catalogue, registr
 | `--no-set` | - | record the build but keep the current target |
 | `--restart` | - | ignore an interrupted run's checkpoint |
 | `--quiet` | - | no per-mod progress lines on stderr |
+| `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## retarget
 
@@ -3201,6 +3203,7 @@ index (or refresh) every file under ROOT; unchanged files are skipped on re-runs
 | `--max-bytes` MAX_BYTES | default 4194304 | skip (and report) text files larger than this |
 | `--quiet` | - | no per-file progress lines on stderr |
 | `--json` | - | - |
+| `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## corpus-index search
 
@@ -3301,6 +3304,7 @@ across every queued workspace, which non-current mods need reviving and how many
 | `--restart` | - | with --write: ignore an earlier interrupted run's <queue>/DEPENDENCY_GRAPH.partial.jsonl |
 | `--quiet` | - | no per-mod progress lines on stderr |
 | `--json` | - | - |
+| `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## finding-stats
 
@@ -3317,6 +3321,7 @@ count findings across workspaces by automation tier: how many mods could be revi
 | `--promotion` DIR | - | also write DIR/PROMOTION_CANDIDATES.md: for each id in the 'write a fixer' list, the verified agent edits grouped by shape, with a before/after example (roadmap item 73 A4) |
 | `--quiet` | - | no per-workspace progress lines on stderr |
 | `--json` | - | - |
+| `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## supersession
 
@@ -3603,6 +3608,7 @@ re-scan every archived revival in Done/: STALE when the queue copy changed since
 | `--json` | - | - |
 | `--content-parity` | - | instead compare each shipped zip with its original/ (77.18): MISSING, SHADOW_REMOVAL, RENAMED, JUNK, SOURCE_OMITTED per mod and a verdict (writes CONTENT_PARITY.md/.json) |
 | `--write` DIR | - | with --content-parity: write the report to DIR instead of Done/ |
+| `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## audit-shipped
 
@@ -3828,6 +3834,7 @@ gene census of a corpus (GR-2): feature kinds per mod and, per plugin hook, how 
 | `corpus` | - | folder of mods or archives, e.g. Done (folders starting with _ are skipped) |
 | `--write` WRITE | required | the per-mod result (JSON); keep it outside the repository, it names third-party mods. A checkpoint sits beside it while running |
 | `--quiet` | - | no per-mod progress lines on stderr |
+| `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## gene prove
 
@@ -3959,6 +3966,7 @@ plan only: every copy of a mod under CORPUS that defines a banked anchor, what o
 | `--out` OUT | required | the plan JSON to write; it names mod folders, so keep it local |
 | `--exclude` GLOB | repeatable | skip top-level corpus folders matching this (repeatable), such as a rig's _rig-* |
 | `--quiet` | - | no progress lines on stderr |
+| `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 | `--bank` BANK | - | the bank folder (default: <data root>/Genes) |
 
 ## gene bank put-plan

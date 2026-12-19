@@ -28,6 +28,8 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from bridgeforge import corpus_coverage as cov
+
 from bridgeforge.atlas.atlas_classfile import ClassFormatError, parse_class
 from bridgeforge.behavior_discovery import LIFECYCLE_HOOKS, REGISTRATION_CALLS
 from bridgeforge.mod_files import read_mod_info
@@ -157,12 +159,26 @@ def summarize(rows: list[dict]) -> dict:
             "monolithic_plugins": monolithic}
 
 
+# Why census left a folder out (ROADMAP-3 104.1).
+NO_ID = cov.Reason("mod_info.json gives no id", cov.UNREAD)
+DUPLICATE = cov.Reason("same mod id and version as another copy (one is censused)", cov.BY_RULE)
+CENSUS_ERROR = cov.Reason("census failed (error)", cov.UNREAD)
+
+
 def mod_roots(corpus: Path) -> list[tuple[str, Path, str]]:
     """(folder name, mod root, "archive" or "raw") per top-level folder of `corpus` that holds a mod. An archive's working
     copy is what G2 extracts from; a raw folder is the mod itself, or the one folder below it that has mod_info.json.
     Folders starting with `_` (replaced copies, rigs) are skipped."""
-    found = []
-    for folder in sorted(p for p in Path(corpus).iterdir() if p.is_dir() and not p.name.startswith("_")):
+    return mod_roots_with_skips(corpus)[0]
+
+
+def mod_roots_with_skips(corpus: Path) -> tuple[list[tuple[str, Path, str]], list[tuple[str, cov.Reason]]]:
+    """mod_roots, plus (folder name, reason) for every top-level folder it left out."""
+    found, skipped = [], []
+    for folder in sorted(p for p in Path(corpus).iterdir() if p.is_dir()):
+        if folder.name.startswith("_"):
+            skipped.append((folder.name, cov.UNDERSCORE))
+            continue
         for candidate, source in ((folder / "workspace" / "working", "archive"), (folder / "working", "archive"), (folder, "raw")):
             if (candidate / "mod_info.json").is_file():
                 found.append((folder.name, candidate, source))
@@ -171,7 +187,9 @@ def mod_roots(corpus: Path) -> list[tuple[str, Path, str]]:
             nested = sorted(p.parent for p in folder.glob("*/mod_info.json") if p.parent.name not in ("original", "workspace"))
             if nested:
                 found.append((folder.name, nested[0], "raw"))
-    return found
+            else:
+                skipped.append((folder.name, cov.NO_MOD_ROOT))
+    return found, skipped
 
 
 def _identity_key(root: Path) -> tuple[str, str] | None:
@@ -193,9 +211,12 @@ def run_census(corpus: Path, write: Path | None = None, quiet: bool = False) -> 
 
     chosen: dict[tuple[str, str], tuple[str, Path, str]] = {}
     duplicates = []
-    for folder, root, source in mod_roots(corpus):
+    found, passed_over = mod_roots_with_skips(corpus)
+    skips = [reason for _, reason in passed_over]
+    for folder, root, source in found:
         key = _identity_key(root)
         if key is None:
+            skips.append(NO_ID)
             continue
         if key in chosen:
             keep = chosen[key] if chosen[key][2] == "archive" or source == "raw" else (folder, root, source)
@@ -222,7 +243,11 @@ def run_census(corpus: Path, write: Path | None = None, quiet: bool = False) -> 
                 status = (saved["plugin"] or {}).get("status")
                 report(number, len(items), folder, f"{sum(saved['kinds'].values())} item(s), plugin {status}",
                        None if resumed else time.monotonic() - started)
-        result = {"corpus": str(Path(corpus).resolve()), "summary": summarize(rows), "duplicates_skipped": sorted(duplicates), "mods": rows}
+        skips += [DUPLICATE] * len(duplicates)
+        errors = sum(1 for row in rows if (row.get("plugin") or {}).get("status") == "error")
+        skips += [CENSUS_ERROR] * errors
+        result = {"corpus": str(Path(corpus).resolve()), "summary": summarize(rows), "duplicates_skipped": sorted(duplicates), "mods": rows,
+                  "coverage": cov.tally(len(rows) - errors, skips)}
         if write is not None:  # the checkpoint goes only once the full result is on disk
             import json
 

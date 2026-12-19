@@ -39,6 +39,8 @@ def add_parser(subcommands) -> None:
     census_cmd.add_argument("--write", type=Path, required=True, help="the per-mod result (JSON); keep it outside the repository, it "
                                                                      "names third-party mods. A checkpoint sits beside it while running")
     census_cmd.add_argument("--quiet", action="store_true", help="no per-mod progress lines on stderr")
+    from bridgeforge.corpus_coverage import add_argument as add_coverage_argument
+    add_coverage_argument(census_cmd)
     prove_cmd = gene_sub.add_parser("prove", help="the static halves of a gene's subtraction and isolation proofs (94.G2), written with "
                                                   "gene.json as evidence files into a fresh folder; the boot halves need the test rig")
     prove_cmd.add_argument("mod", type=Path, help="mod folder or workspace (working/ is used)")
@@ -148,7 +150,8 @@ def _run_census(args: argparse.Namespace) -> int:
     result = run_census(args.corpus, args.write, quiet=args.quiet)
     print(render_summary(result["summary"]))
     print(f"Written: {args.write}")
-    return 0
+    from bridgeforge.corpus_coverage import finish, limit
+    return finish(result["coverage"], limit(args))
 
 
 def _run_prove(args: argparse.Namespace) -> int:

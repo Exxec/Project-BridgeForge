@@ -22,6 +22,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+from . import corpus_coverage as cov
 from .progress import Checkpoint, report
 from .report_status import closed_archive_status
 from bridgeforge.zipsafe import entry_sha256, read_limited
@@ -36,6 +37,24 @@ CRASH_CLASS = frozenset({
 # Compatibility risks (owner question 2026-10-04, AoTD): reported per archive, not counted as findings.
 COMPAT_CLASS = frozenset({"industry-plugin-override", "new-game-plugin-override", "temporary-market-fleet-source"})
 RESULT_JSON, RESULT_MD, CHECKPOINT = "DONE_AUDIT.json", "DONE_AUDIT.md", "DONE_AUDIT.partial.jsonl"
+# ROADMAP-3 104.1: the statuses of an archive done-audit did not scan, and why. Every other status was scanned.
+FOLDER_ERROR = cov.Reason("folder could not be opened (ERROR)", cov.UNREAD)
+NO_SINGLE_ROOT = cov.Reason("no single mod folder (no mod_info.json, or more than one)", cov.UNREAD)
+SKIP_REASONS = {"NO_MOD_ROOT": NO_SINGLE_ROOT, "ERROR": FOLDER_ERROR}
+
+
+def coverage(records: list[dict], underscore_folders: int = 0) -> dict:
+    """The run's coverage tally: a closed archive is skipped by rule, NO_MOD_ROOT and ERROR could not be read."""
+    skips = [cov.UNDERSCORE] * underscore_folders
+    read = 0
+    for record in records:
+        if record.get("closed"):
+            skips.append(cov.CLOSED)
+        elif record["status"] in SKIP_REASONS:
+            skips.append(SKIP_REASONS[record["status"]])
+        else:
+            read += 1
+    return cov.tally(read, skips)
 
 
 def archived_root(folder: Path) -> Path | None:
@@ -205,7 +224,8 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
 
     done, queue = Path(done).resolve(), Path(queue).resolve()
     providers = [p for p in (queue / "_rig" / "mods", queue, *outside_provider_sources(queue)) if p.is_dir()]
-    folders = sorted(p for p in done.iterdir() if p.is_dir() and not p.name.startswith("_"))
+    every = [p for p in done.iterdir() if p.is_dir()]
+    folders = sorted(p for p in every if not p.name.startswith("_"))
     code = code_identity()
     header = {"done": str(done), "queue": str(queue), "vanilla_core": str(vanilla_core) if vanilla_core else None,
               "all_findings": all_findings, "code": code}
@@ -233,10 +253,12 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
         counts: dict[str, int] = {}
         for record in records:
             counts[record["status"]] = counts.get(record["status"], 0) + 1
+        covered = coverage(records, len(every) - len(folders))
         result = {"schema_version": 1, "mode": "DONE_AUDIT", "done": str(done), "counts": counts, "mods": records,
-                  "all_findings": all_findings, "code": code}
+                  "all_findings": all_findings, "code": code, "coverage": covered}
         (done / RESULT_JSON).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
-        lines = ["# Done/ audit", "", "Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())), ""]
+        lines = ["# Done/ audit", "", "Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())), "",
+                 cov.line(covered), ""]
         for record in records:
             if record["status"] == "CLEAN" and not record.get("compat"):
                 continue

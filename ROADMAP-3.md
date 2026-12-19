@@ -7,7 +7,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
 - 104.1 **Coverage in every corpus command.** Each whole-corpus command (done-audit, target-impact, finding-stats, corpus-index,
   retarget, dependency-graph, gene bank walks) ends with how many items it read, skipped and why, and fails when skips pass a
   set share (done-audit would have failed at 193 of 354).
-  Status: OPEN
+  Built 2026-12-19: `bridgeforge/corpus_coverage.py` (one `Reason` per skip, declared once as could-not-read or by rule; `tally`,
+  `line`, `finish`, `--max-unread-share`, default 0.1, exit 3). done-audit, target-impact, target-bump (does not set the target
+  and keeps its checkpoint past the share), retarget (line only; a failed retarget still exits 1), finding-stats, dependency-graph, corpus-index build, gene census and gene
+  bank alleles end with `coverage: read N of M; skipped ...` and put it in their JSON. Flat Done/ folders a reader does not
+  support are a by-rule skip until the owner rules on 100.20. Tests: `tests/test_corpus_coverage.py`.
+  Status: PR #312
 - 104.2 **Lints tested against the real files.** A self-test runs each lint and parser over the repository's current files
   (ROADMAP-3, RC8_BEHAVIOUR, the baselines) and fails when a pattern matches nothing it should, as roadmap-lint's did.
   Status: DONE 2026-12-18 (#306, #307)
@@ -17,6 +22,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Status: DONE 2026-12-18 (#306, #307)
 - 104.4 **Finish 100.16, 100.17 and 100.19.** Group-line attribution, the helper cache's fallback, done-audit's flat archives.
   Status: DONE 2026-12-18 (#302, #303, #305)
+- 104.5 **target-impact counts a mod whose jars it cannot read as read.** `linkage.jar_classes` and
+  `linkage._class_names_cached` catch OSError and BadZipFile and return an empty result, so a declared jar that is corrupt,
+  truncated or locked gives no linkage problems: the mod comes out CLEAN and 104.1's coverage line counts it as read, and
+  target-bump's share gate never sees it. The swallow predates 104.1; found by #312's review (2026-12-19). Report such a jar
+  as a could-not-read skip (or a per-mod unread state) instead of an empty class set. Owner 2026-12-19: "yes your
+  recommendations sound good".
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

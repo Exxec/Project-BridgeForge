@@ -30,6 +30,7 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
+from . import corpus_coverage as cov
 from .progress import Checkpoint, report
 from .scan.scan_json import _load_lenient_json_file
 
@@ -69,7 +70,14 @@ def _mod_folder(candidate: Path) -> Path | None:
 
 def discover_mods(roots: list[Path]) -> list[tuple[str, Path]]:
     """(label, mod folder) for each child of each root that holds a mod; labels are `<root name>/<child name>`."""
+    return discover_with_skips(roots)[0]
+
+
+def discover_with_skips(roots: list[Path]) -> tuple[list[tuple[str, Path]], list[tuple[str, cov.Reason]]]:
+    """discover_mods, plus (label, reason) for every child it passed over (ROADMAP-3 104.1): a `_` folder by rule, a folder
+    holding no mod could not be read. Before, such a child was dropped without a trace."""
     found: list[tuple[str, Path]] = []
+    skipped: list[tuple[str, cov.Reason]] = []
     for root in roots:
         root = Path(root).expanduser().resolve()
         if not root.is_dir():
@@ -77,11 +85,17 @@ def discover_mods(roots: list[Path]) -> list[tuple[str, Path]]:
         if _mod_info(root) is not None:
             found.append((root.name, root))
             continue
-        for child in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith("_")):
+        for child in sorted(p for p in root.iterdir() if p.is_dir()):
+            label = f"{root.name}/{child.name}"
+            if child.name.startswith("_"):
+                skipped.append((label, cov.UNDERSCORE))
+                continue
             folder = _mod_folder(child)
-            if folder is not None:
-                found.append((f"{root.name}/{child.name}", folder))
-    return found
+            if folder is None:
+                skipped.append((label, cov.NO_MOD_ROOT))
+            else:
+                found.append((label, folder))
+    return found, skipped
 
 
 def _declared_jars(folder: Path, info: dict) -> list[Path]:
@@ -447,7 +461,7 @@ def target_impact(roots: list[Path], old_core: Path, new_core: Path, *, checkpoi
     for core in (old_core, new_core):
         if not (core / "starfarer.api.jar").is_file():
             raise TargetImpactError(f"{core} is not a starsector-core folder (no starfarer.api.jar).")
-    found = discover_mods(roots)
+    found, passed_over = discover_with_skips(roots)
     # A mod the owner closed (`close`: SUPERSEDED or NOT_REVIVABLE) is listed, not checked (ROADMAP-3 item 95.15).
     skipped = [{"mod": label, "status": status} for label, folder in found if (status := _closed_status(folder))]
     closed_labels = {s["mod"] for s in skipped}
@@ -487,6 +501,8 @@ def target_impact(roots: list[Path], old_core: Path, new_core: Path, *, checkpoi
             "mods": len(records), "verdicts": {v: verdicts.get(v, 0) for v in VERDICTS},
             "by_member": by_member(records, "mod"),
             "records": records, "skipped": skipped,
+            "coverage": cov.tally(len(records), [reason for _, reason in passed_over] + [cov.CLOSED] * len(skipped)),
+            "not_read": [{"mod": label, "reason": reason.text} for label, reason in passed_over if reason.kind == cov.UNREAD],
             "note": "Only what differs between the two cores. CLEAN means none of these checks changed, not that the mod "
                     "works on the new version: content, settings and behaviour changes need the scan and a live test."}
 
@@ -525,6 +541,8 @@ def render(result: dict) -> str:
     lines = [f"# Target impact: {result['mods']} mods", "", f"Old core: `{result['old_core']}`", f"New core: `{result['new_core']}`", "",
              f"BREAKS {v['BREAKS']}, RELINK {v['RELINK']} (recompile only), REVIEW {v.get('REVIEW', 0)} (data the new core treats differently), CLEAN {v['CLEAN']}", "", result["note"], "",
              *([f"Not checked, closed by the owner: {', '.join(f'{s['mod']} ({s['status']})' for s in skipped)}.", ""] if skipped else []),
+             *([cov.line(result["coverage"]), ""] if result.get("coverage") else []),
+             *([f"Could not read: {', '.join(f'{n['mod']} ({n['reason']})' for n in result['not_read'])}.", ""] if result.get("not_read") else []),
              "## By game member", "", "| Member | Mods | Which |", "|---|---|---|"]
     lines += [f"| `{_short(e['member'])}` | {len(e['mods'])} | {', '.join(e['mods'][:8])}{' ...' if len(e['mods']) > 8 else ''} |" for e in result["by_member"]]
     lines += ["", "## Mods that break or need a relink", ""]
@@ -565,6 +583,7 @@ def add_parser(subcommands) -> None:
     command.add_argument("--jobs", type=int, help="worker processes checking mods side by side (default: up to 4, one CPU left free; 1 = in-process)")
     command.add_argument("--quiet", action="store_true", help="no per-mod progress lines on stderr")
     command.add_argument("--json", action="store_true")
+    cov.add_argument(command)
 
 
 def run_cli(args: argparse.Namespace) -> int:
@@ -597,4 +616,4 @@ def run_cli(args: argparse.Namespace) -> int:
             checkpoint.unlink()  # the full result is written
         print(f"Written: {args.write / 'TARGET_IMPACT.md'}", file=sys.stderr)
     print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else render(result), end="")
-    return 0
+    return cov.finish(result["coverage"], cov.limit(args))

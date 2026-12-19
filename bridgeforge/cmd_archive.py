@@ -127,6 +127,8 @@ def add_parser(subcommands) -> None:
     done_audit_cmd.add_argument("--json", action="store_true")
     done_audit_cmd.add_argument("--content-parity", action="store_true", help="instead compare each shipped zip with its original/ (77.18): MISSING, SHADOW_REMOVAL, RENAMED, JUNK, SOURCE_OMITTED per mod and a verdict (writes CONTENT_PARITY.md/.json)")
     done_audit_cmd.add_argument("--write", type=Path, metavar="DIR", help="with --content-parity: write the report to DIR instead of Done/")
+    from .corpus_coverage import add_argument as add_coverage_argument
+    add_coverage_argument(done_audit_cmd)
     audit_cmd = subcommands.add_parser("audit-shipped", help="compare a workspace's shipped copy with original/: every changed, added or removed file must be explained by a recorded change (ROADMAP 36.3); also shows its live status (36.7)")
     audit_cmd.add_argument("workspace", type=Path)
     audit_cmd.add_argument("--json", action="store_true")
@@ -528,7 +530,8 @@ def _run_done_audit(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         print("Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())) + f". Report: {Path(done) / RESULT_MD}")
-    return 0
+    from .corpus_coverage import finish, limit
+    return finish(result["coverage"], limit(args))
 
 
 def _run_fold(args: argparse.Namespace) -> int:

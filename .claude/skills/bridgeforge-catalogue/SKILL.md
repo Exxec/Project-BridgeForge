@@ -21,6 +21,9 @@ bridgeforge target-impact "<previous core>" "<new core>" "<repo>\Done" --write "
 - **Skipped archives:** folders starting with `_` (for example `_replaced-<date>`) are skipped. So are archives the owner
   closed with `bridgeforge close "Done/<Mod>" --status SUPERSEDED|NOT_REVIVABLE --reason ...` (95.15); they are listed under
   `skipped`.
+- **Coverage (104.1):** the run ends with a `coverage: read N of M; skipped ...` line (also `coverage` and `not_read` in
+  TARGET_IMPACT.json). Give it to the owner with the counts. Exit 3 means more than `--max-unread-share` (default 0.1) of the
+  folders held no readable mod: the files are still written, but name the unread folders before summarising.
 
 ## 2. Summarise for the owner
 

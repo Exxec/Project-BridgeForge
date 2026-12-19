@@ -17,6 +17,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from . import corpus_coverage as cov
 from .progress import report
 from .safeio import atomic_write_bytes, atomic_write_json, atomic_write_text
 from .targets import (STATUSES, TargetError, build_dir, core_build, load_target, record_build, registry, set_target,
@@ -82,7 +83,12 @@ def render_catalogue(build: str, previous: str | None, rows: list[dict], scanned
 
 
 def bump(new_core: Path, roots: list[Path], state: Path, *, old_core: Path | None = None, stats: dict | None = None,
-         make_target: bool = True, restart: bool = False, progress=None) -> dict:
+         make_target: bool = True, restart: bool = False, progress=None,
+         max_unread_share: float = cov.DEFAULT_MAX_UNREAD_SHARE) -> dict:
+    """When target-impact could not read more than `max_unread_share` of the mods (ROADMAP-3 104.1), everything is still
+    written but the new build is not made the target and the impact checkpoint is kept: the catalogue misses those mods, and
+    a target already moved would make `target-bump` refuse the same build again. Fix them and run it again; the mods already
+    checked come from the checkpoint."""
     from .api_diff import diff_api_jars
     from .target_impact import CHECKPOINT_NAME, render, target_impact
 
@@ -113,15 +119,17 @@ def bump(new_core: Path, roots: list[Path], state: Path, *, old_core: Path | Non
     impact = target_impact(roots, old_core, new_core, checkpoint=checkpoint, progress=progress)
     atomic_write_json(out / "impact" / "TARGET_IMPACT.json", impact, indent=2, ensure_ascii=False)
     atomic_write_text(out / "impact" / "TARGET_IMPACT.md", render(impact))
-    if checkpoint.is_file():
+    low_coverage = cov.exceeded(impact["coverage"], max_unread_share)
+    if checkpoint.is_file() and not low_coverage:
         checkpoint.unlink()
     rows = catalogue(impact, stats)
     atomic_write_json(out / "CATALOGUE.json", rows, indent=2, ensure_ascii=False)
     atomic_write_text(out / "CATALOGUE.md", render_catalogue(build, previous, rows, stats is not None))
     entry = record_build(state, new_core, previous=previous)
-    if make_target:
+    if make_target and not low_coverage:
         set_target(state, new_core)
-    return {"build": build, "previous": previous, "folder": str(out), "verdicts": impact["verdicts"], "target_set": make_target,
+    return {"build": build, "previous": previous, "folder": str(out), "verdicts": impact["verdicts"],
+            "target_set": make_target and not low_coverage, "coverage": impact["coverage"],
             "api": {**api.get("summary", {}), "parameters_renamed": len(api.get("parameters_renamed", []))}, "status": entry["status"],
             "fixer_rules_vs_vanilla": migration["rule_verdicts"] if migration else None}
 
@@ -134,17 +142,37 @@ def retarget_plan(impact: dict, build: str) -> list[dict]:
     for record in impact["records"]:
         folder = Path(record["path"])
         if folder.name != "working":
-            rows.append({"mod": record["mod"], "action": "skip", "why": "not a workspace (archives move with `archive --refresh`)"})
+            rows.append({"mod": record["mod"], "action": "skip", "why": "not a workspace (archives move with `archive --refresh`)",
+                         "reason": NOT_WORKSPACE})
             continue
         if record["verdict"] != "CLEAN":
-            rows.append({"mod": record["mod"], "action": "skip", "why": f"{record['verdict']}: fix first (target-impact steps)"})
+            rows.append({"mod": record["mod"], "action": "skip", "why": f"{record['verdict']}: fix first (target-impact steps)",
+                         "reason": NOT_CLEAN})
             continue
         info = _load_lenient_json_file(folder / "mod_info.json") or {}
         if info.get("gameVersion") == build:
-            rows.append({"mod": record["mod"], "action": "skip", "why": f"already {build}"})
+            rows.append({"mod": record["mod"], "action": "skip", "why": f"already {build}", "reason": ALREADY_ON_BUILD})
             continue
         rows.append({"mod": record["mod"], "action": "retarget", "workspace": str(folder.parent), "from": info.get("gameVersion")})
     return rows
+
+
+# retarget's own skips (ROADMAP-3 104.1): each is by rule except a retarget that failed.
+NOT_WORKSPACE = cov.Reason("an archive, not a workspace (archives move with archive --refresh)", cov.BY_RULE)
+NOT_CLEAN = cov.Reason("not CLEAN on the new build (fix first)", cov.BY_RULE)
+ALREADY_ON_BUILD = cov.Reason("already on the target build", cov.BY_RULE)
+RETARGET_FAILED = cov.Reason("retarget failed", cov.UNREAD)
+
+
+def retarget_coverage(rows: list[dict]) -> dict:
+    """The rows retarget acted on (or plans to) are read; the rest are skipped with their reason."""
+    skips = []
+    for row in rows:
+        if row["action"] == "failed":
+            skips.append(RETARGET_FAILED)
+        elif row["action"] == "skip":
+            skips.append(row["reason"])
+    return cov.tally(len(rows) - len(skips), skips)
 
 
 LISTED_CHANGES = 5  # changed files a retarget note names; the rest are counted
@@ -258,6 +286,7 @@ def add_parser(subcommands) -> None:
     bump_cmd.add_argument("--no-set", action="store_true", help="record the build but keep the current target")
     bump_cmd.add_argument("--restart", action="store_true", help="ignore an interrupted run's checkpoint")
     bump_cmd.add_argument("--quiet", action="store_true", help="no per-mod progress lines on stderr")
+    cov.add_argument(bump_cmd)
 
     retarget = subcommands.add_parser("retarget", help="move every workspace the version delta leaves CLEAN to the target build "
                                                        "(gameVersion, +bf.N, report, mod changelog); plans unless --apply")
@@ -298,8 +327,15 @@ def _run_bump(args, state: Path) -> int:
         report(done, total, label, record["verdict"], seconds)
 
     result = bump(args.new_core, args.roots or [REPO_ROOT / "Done", REPO_ROOT / "In operation"], state, old_core=args.old_core,
-                  stats=stats, make_target=not args.no_set, restart=args.restart, progress=None if args.quiet else progress)
+                  stats=stats, make_target=not args.no_set, restart=args.restart, progress=None if args.quiet else progress,
+                  max_unread_share=cov.limit(args))
     print(json.dumps(result, indent=2))
+    code = cov.finish(result["coverage"], cov.limit(args))
+    if code:
+        print(("Not made the target: " if not args.no_set else "")
+              + f"the catalogue misses the mods target-impact could not read. Fix them and run target-bump again (its checkpoint "
+              f"keeps the mods already checked). Written: {result['folder']}", file=sys.stderr)
+        return code
     print(f"Catalogue: {Path(result['folder']) / 'CATALOGUE.md'}. Next: `bridgeforge retarget` (plan), then --apply.", file=sys.stderr)
     return 0
 
@@ -313,7 +349,8 @@ def _run_retarget(args, state: Path) -> int:
     path = args.impact or build_dir(state, target["build"]) / "impact" / "TARGET_IMPACT.json"
     if not path.is_file():
         raise TargetError(f"{path} not found; run `bridgeforge target-bump` first or pass --impact.")
-    rows = retarget_plan(json.loads(path.read_text(encoding="utf-8")), target["build"])
+    impact = json.loads(path.read_text(encoding="utf-8"))
+    rows = retarget_plan(impact, target["build"])
     todo = [r for r in rows if r["action"] == "retarget"]
     if args.apply:
         from .paths import data_root
@@ -326,12 +363,21 @@ def _run_retarget(args, state: Path) -> int:
                 row["action"], row["why"] = "failed", str(exc)
             # The item's own time: None would print "(from checkpoint)", and retarget keeps no checkpoint (100.1).
             report(index, len(todo), row["mod"], row.get("result", {}).get("new") or row["why"], time.monotonic() - started)
+    coverage = retarget_coverage(rows)
+    for row in rows:
+        row.pop("reason", None)  # the JSON keeps `why`; the Reason is the tally's
     if args.json:
         print(json.dumps(rows, indent=2))
     else:
         for r in rows:
             print(f"{r['action']:9} {r['mod']}" + (f"  ({r['why']})" if r.get("why") else f"  {r.get('from')} -> {target['build']}"))
         print(f"{len(todo)} to retarget to {target['build']}" + ("" if args.apply else "; nothing written (pass --apply)."))
+    # The impact this plan comes from: a TARGET_IMPACT.json written before 104.1 has no coverage.
+    impact_coverage = impact.get("coverage")
+    print("target-impact " + (cov.line(impact_coverage) if impact_coverage else "coverage: not recorded (TARGET_IMPACT.json "
+                              "predates ROADMAP-3 104.1)"), file=sys.stderr)
+    # Its only could-not-read skip is a failed retarget, which already exits 1 (review 2026-12-19): the line reports, no share.
+    print(cov.line(coverage), file=sys.stderr)
     return 1 if any(r["action"] == "failed" for r in rows) else 0
 
 

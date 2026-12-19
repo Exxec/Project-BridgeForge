@@ -489,6 +489,8 @@ def add_bank_parser(gene_sub) -> None:
     alleles_cmd.add_argument("--exclude", action="append", metavar="GLOB",
                              help="skip top-level corpus folders matching this (repeatable), such as a rig's _rig-*")
     alleles_cmd.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
+    from bridgeforge.corpus_coverage import add_argument as add_coverage_argument
+    add_coverage_argument(alleles_cmd)
     put_plan_cmd = bank_sub.add_parser("put-plan", help="put every pilot copy an alleles plan names, recording describe's refusals "
                                                         "in the bank; one progress line per copy, resumable (94.G3 slice 2b)")
     put_plan_cmd.add_argument("plan", type=Path, help="the plan `gene bank alleles` wrote, on this machine")
