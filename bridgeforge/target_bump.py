@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -318,11 +319,13 @@ def _run_retarget(args, state: Path) -> int:
         from .paths import data_root
 
         for index, row in enumerate(todo, 1):
+            started = time.monotonic()
             try:
                 row["result"] = apply_retarget(row, target["build"], done_root=data_root() / "Done")
             except (ValueError, OSError, FixerError) as exc:
                 row["action"], row["why"] = "failed", str(exc)
-            report(index, len(todo), row["mod"], row.get("result", {}).get("new") or row["why"], None)
+            # The item's own time: None would print "(from checkpoint)", and retarget keeps no checkpoint (100.1).
+            report(index, len(todo), row["mod"], row.get("result", {}).get("new") or row["why"], time.monotonic() - started)
     if args.json:
         print(json.dumps(rows, indent=2))
     else:

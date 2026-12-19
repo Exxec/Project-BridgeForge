@@ -1,0 +1,1 @@
+- The target is 0.98.5a-RC10 (100.1). rig-doctor reports a Prepatcher agent that binds names at start-up (0.23.0 and later) as SKIPPED with its log named, instead of WARN for a missing detector (100.3). `retarget --apply` prints each item's time, not "(from checkpoint)" (100.1).
