@@ -36,6 +36,7 @@ import json
 import sqlite3
 from pathlib import Path
 
+EXIT_NOT_ALL_CHECKED = 3  # no collision found, but the atlas could not answer for every id (94.G5 slice 3 review)
 REPORT_SCHEMA_VERSION = 3  # 2: registration kinds joined (slice 2); an unchecked row has a `reason`. 3: class rows (slice 3)
 # Gene kinds the atlas names otherwise (atlas_data.CSV_KINDS: ship_systems.csv -> system, special_items.csv -> special_item).
 ATLAS_KIND = {"shipsystem": "system", "special-item": "special_item"}
@@ -252,7 +253,9 @@ def add_parser(gene_sub) -> None:
     command = gene_sub.add_parser("collisions", help="id collisions of a banked gene (94.G5): for its anchor and every id in its "
                                                      "closure, the other mods the Mod Atlas says define, read or mutate that id, "
                                                      "and for each class it carries, the mods and vanilla classes of the same "
-                                                     "binary name; read-only on the bank and the atlas")
+                                                     "binary name; read-only on the bank and the atlas. Exit 1: a collision; "
+                                                     "3: none found, but some ids were not checked; 0: every id checked, "
+                                                     "none collides")
     command.add_argument("gene", help="the gene's anchor (kind:id) or manifest hash (8 or more characters)")
     command.add_argument("--host", help="only this indexed mod (id, name, folder or acronym, as `atlas show` takes); default: "
                                         "every indexed mod but the gene's own")
@@ -273,4 +276,5 @@ def run_cli(args) -> int:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else render(report))
-    return 1 if report["counts"]["colliding_ids"] else 0
+    counts = report["counts"]
+    return 1 if counts["colliding_ids"] else EXIT_NOT_ALL_CHECKED if counts["not_checked"] else 0

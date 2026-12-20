@@ -436,7 +436,8 @@ def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entr
                             skipped_entries.append(f"{jar}!{item.filename}: {exc}")
                         continue
                     yield jar, item.filename.replace("\\", "/"), data
-        except (OSError, zipfile.BadZipFile) as exc:
+        # ValueError: a name flagged UTF-8 that is not makes ZipFile() raise UnicodeDecodeError (94.G5 slice 3 review)
+        except (OSError, zipfile.BadZipFile, ValueError) as exc:
             if unreadable is not None:
                 unreadable.append(f"{jar}: {exc}")
             continue

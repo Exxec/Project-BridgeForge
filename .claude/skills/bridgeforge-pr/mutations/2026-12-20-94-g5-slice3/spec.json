@@ -4,7 +4,7 @@
    "claim": "ROADMAP-3 94.G5 slice 3",
    "name": "unreadable entry gives no fact",
    "module": "bridgeforge/atlas/atlas_jar.py",
-   "old": "            classes.append((name, \"\", None, _dropped(name, f\"{type(exc).__name__}: {exc}\")))  # its name is still a class (94.G5)\n",
+   "old": "            classes.append((name, \"\", None, _dropped(name, f\"{type(exc).__name__}: {exc}\", known)))  # its name is still a class (94.G5)\n",
    "new": "",
    "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_host_class_the_extractor_could_not_read_or_parse_still_collides",
    "source": "transcript"
@@ -13,7 +13,7 @@
    "claim": "ROADMAP-3 94.G5 slice 3",
    "name": "refused class gives no fact",
    "module": "bridgeforge/atlas/atlas_jar.py",
-   "old": "systems + _dropped(name, f\"refused by the class parser ({type(exc).__name__})\")",
+   "old": "systems + _dropped(name, f\"refused by the class parser ({type(exc).__name__})\", known)",
    "new": "systems",
    "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_host_class_the_extractor_could_not_read_or_parse_still_collides",
    "source": "transcript"
@@ -31,8 +31,8 @@
    "claim": "ROADMAP-3 94.G5 slice 3",
    "name": "headerless loose script gives no fact",
    "module": "bridgeforge/atlas/atlas_code.py",
-   "old": "        return [Fact(\"class\", fqcn, \"defines\", rel, 0, f\"loose sha={_digest(text)}; no class header read\", \"UNKNOWN\")]",
-   "new": "        return []",
+   "old": "        return [Fact(\"class\", fqcn, \"defines\", rel, 0, f\"loose sha={_digest(text)}; no class header read\", \"UNKNOWN\"), *extra]",
+   "new": "        return [*extra]",
    "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_host_class_the_extractor_could_not_read_or_parse_still_collides",
    "source": "transcript"
   },
@@ -58,7 +58,7 @@
    "claim": "ROADMAP-3 94.G5 slice 3",
    "name": "vanilla unread entry names dropped",
    "module": "bridgeforge/atlas/atlas_class_names.py",
-   "old": "        names |= {item.rsplit(\"!\", 1)[-1].split(\": \", 1)[0] for item in skipped}\n",
+   "old": "        names |= {item.removeprefix(f\"{jar}!\").split(\": \", 1)[0] for item in skipped}\n",
    "new": "",
    "selector": "tests.test_gene_class_collisions.NameTests",
    "source": "transcript"
@@ -76,8 +76,8 @@
    "claim": "ROADMAP-3 94.G5 slice 3",
    "name": "vanilla nested classes indexed",
    "module": "bridgeforge/atlas/atlas_class_names.py",
-   "old": "            if binary and \"$\" not in binary.rpartition(\".\")[2]:",
-   "new": "            if binary:",
+   "old": " if binary and not is_nested(binary, known)]",
+   "new": " if binary]",
    "selector": "tests.test_gene_class_collisions.NameTests",
    "source": "transcript"
   },
@@ -103,7 +103,7 @@
    "claim": "ROADMAP-3 94.G5 slice 3",
    "name": "dropped nested entry gives outer fact",
    "module": "bridgeforge/atlas/atlas_class_names.py",
-   "old": "    if name is None or \"$\" in name.rpartition(\".\")[2]:",
+   "old": "    if name is None or is_nested(name, known):",
    "new": "    if name is None:",
    "selector": "tests.test_gene_class_collisions.NameTests",
    "source": "transcript"
@@ -121,8 +121,8 @@
    "claim": "ROADMAP-3 94.G5 slice 3",
    "name": "gene loose comments not blanked",
    "module": "bridgeforge/genome/class_collisions.py",
-   "old": "source_class_name(_blank_java_comments(data.decode(\"utf-8-sig\", \"replace\")), stem)",
-   "new": "source_class_name(data.decode(\"utf-8-sig\", \"replace\"), stem)",
+   "old": "source_class_names(_blank_java_comments(data.decode(\"utf-8-sig\", \"replace\")), stem)",
+   "new": "source_class_names(data.decode(\"utf-8-sig\", \"replace\"), stem)",
    "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_loose_against_jar_and_jar_against_loose_join_by_binary_name",
    "source": "transcript"
   },
@@ -130,8 +130,8 @@
    "claim": "ROADMAP-3 94.G5 slice 3",
    "name": "gene jar digest dropped",
    "module": "bridgeforge/genome/class_collisions.py",
-   "old": "            digest = _digest(data) if data is not None else None",
-   "new": "            digest = None",
+   "old": "_digest(data) if data is not None else None\n",
+   "new": "None\n",
    "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_jar_class_collides_with_a_host_jar_class_and_identical_bytes_are_still_defines",
    "source": "transcript"
   },
@@ -193,8 +193,8 @@
    "claim": "ROADMAP-3 94.G5 slice 3",
    "name": "missing blob rows dropped",
    "module": "bridgeforge/genome/class_collisions.py",
-   "old": "            for path in unread]",
-   "new": "            for path in []]",
+   "old": "            for path, why in unread]",
+   "new": "            for path, why in []]",
    "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_missing_loose_blob_and_a_donor_without_a_mod_id_are_not_checked",
    "source": "transcript"
   },
@@ -214,6 +214,114 @@
    "old": "        rows += class_rows(",
    "new": "        rows + class_rows(",
    "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_clean_class_exits_zero_and_a_colliding_one_exits_one",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "orphan dollar class treated as nested",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "    return \"$\" in binary.rpartition(\".\")[2] and top_level(binary) != binary and top_level(binary) in known",
+   "new": "    return \"$\" in binary.rpartition(\".\")[2]",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_dollar_class_without_its_outer_class_and_a_second_loose_class_collide",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "gene dollar names not looked up",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "    for lookup in sorted({name} | {m[\"binary\"] for m in members}):",
+   "new": "    for lookup in [name]:",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_dollar_class_without_its_outer_class_and_a_second_loose_class_collide",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "second loose classes dropped",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "    return [package + stem] + [package + name for name in others]",
+   "new": "    return [package + stem]",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_dollar_class_without_its_outer_class_and_a_second_loose_class_collide",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "nested declarations counted top-level",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "        top.append(char if depth == 0 else \" \")",
+   "new": "        top.append(char)",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "string literals not blanked",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "_blank_java_comments(text, strings=True), [], 0",
+   "new": "_blank_java_comments(text), [], 0",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "package spacing kept",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "return re.sub(r\"\\s+\", \"\", match.group(1)) + \".\" if match else \"\"",
+   "new": "return match.group(1) + \".\" if match else \"\"",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "multi-release prefix kept",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "    entry = _VERSIONED.sub(\"\", entry.replace(\"\\\\\", \"/\"))",
+   "new": "    entry = entry.replace(\"\\\\\", \"/\")",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "jar open ValueError escapes extractor",
+   "module": "bridgeforge/atlas/atlas_jar.py",
+   "old": "    except (zipfile.BadZipFile, OSError, ValueError) as exc:",
+   "new": "    except (zipfile.BadZipFile, OSError) as exc:",
+   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "jar open ValueError escapes census",
+   "module": "bridgeforge/atlas/atlas_census.py",
+   "old": "    except (zipfile.BadZipFile, OSError, ValueError):",
+   "new": "    except (zipfile.BadZipFile, OSError):",
+   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "jar open ValueError escapes canonical walk",
+   "module": "bridgeforge/scan/scan_classfile.py",
+   "old": "        except (OSError, zipfile.BadZipFile, ValueError) as exc:",
+   "new": "        except (OSError, zipfile.BadZipFile) as exc:",
+   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "exit 3 gone",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "EXIT_NOT_ALL_CHECKED if counts[\"not_checked\"] else 0",
+   "new": "0",
+   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests.test_no_collision_with_a_row_not_checked_exits_three",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3 review",
+   "name": "jar member without bang named",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "            binary = entry_class_name(path.partition(\"!\")[2]) if \"!\" in path else None",
+   "new": "            binary = entry_class_name(path.partition(\"!\")[2] or path)",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_missing_loose_blob_and_a_donor_without_a_mod_id_are_not_checked",
    "source": "transcript"
   }
  ]

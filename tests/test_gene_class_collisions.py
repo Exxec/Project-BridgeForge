@@ -13,9 +13,10 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from bridgeforge.atlas.atlas_class_names import dropped_class_fact, entry_class_name, top_level, vanilla_class_facts
-from bridgeforge.genome.class_collisions import NO_BLOB, NO_DONOR_ID, NO_VANILLA
-from bridgeforge.genome.collisions import collisions, render
+from bridgeforge.atlas.atlas_class_names import (dropped_class_fact, entry_class_name, is_nested, source_class_names, top_level,
+                                                 vanilla_class_facts)
+from bridgeforge.genome.class_collisions import NO_BLOB, NO_DONOR_ID, NO_ENTRY, NO_VANILLA
+from bridgeforge.genome.collisions import EXIT_NOT_ALL_CHECKED, collisions, render
 from tests.support import resolved_temp_dir, write_text as _write
 from tests.test_atlas import build as build_atlas, class_bytes, make_jar, make_mod, make_vanilla
 from tests.test_gene_collisions import _cli, _hand_bank, _snapshot
@@ -103,8 +104,18 @@ class NameTests(unittest.TestCase):
             self.assertIsNone(entry_class_name(bad), bad)
         self.assertEqual(top_level("a.b.C$D$E"), "a.b.C")
         self.assertEqual(top_level("C$D"), "C")
-        self.assertIsNone(dropped_class_fact("a/C$D.class", "bad"))  # its outer class has its own entry
+        self.assertIsNone(dropped_class_fact("a/C$D.class", "bad", {"a.C"}))  # its outer class has its own entry
+        self.assertEqual(dropped_class_fact("a/C$D.class", "bad")[:3], ("class", "a.C$D", "defines"))  # no outer: top-level
         self.assertEqual(dropped_class_fact("a/C.class", "bad")[:3], ("class", "a.C", "defines"))
+        self.assertEqual(entry_class_name("META-INF/versions/11/a/B.class"), "a.B")  # a multi-release entry
+        self.assertFalse(is_nested("a.C$D", {"a.D"}))
+        self.assertTrue(is_nested("a.C$D", {"a.C"}))
+
+    def test_a_loose_script_gives_every_top_level_class_and_a_spaced_package(self) -> None:
+        text = ('package  data. scripts ;\nimport a.b;\npublic class Main { class Inner {} String s = "class Fake {"; }\n'
+                '@interface Note {}\nenum Mode { A }\ninterface Shape {}\n')
+        self.assertEqual(source_class_names(text, "Main"),
+                         ["data.scripts.Main", "data.scripts.Mode", "data.scripts.Note", "data.scripts.Shape"])
 
     def test_vanilla_class_names_come_from_every_core_jar_and_loose_script_and_an_unopenable_jar_says_so(self) -> None:
         with resolved_temp_dir() as root:
@@ -135,7 +146,9 @@ class ClassJoinTests(unittest.TestCase):
         make_jar(donor / "jars" / "m.jar", {"x/a/Gun.class": GUN})
         hosta = _jar_mod(root, "hosta", {"data/scripts/y/Bar.java": "package y;\npublic class Bar {}\n"})
         make_jar(hosta / "jars" / "m.jar", {"x/a/Gun.class": GUN_HOST, "data/scripts/Foo.class": class_bytes("data/scripts/Foo"),
-                                            "z/Outer.class": class_bytes("z/Outer"), "q/Dropped.class": b"\xca\xfe\xba\xbe junk"})
+                                            "z/Outer.class": class_bytes("z/Outer"), "q/Dropped.class": b"\xca\xfe\xba\xbe junk",
+                                            "o/Gen$X.class": class_bytes("o/Gen$X")})  # a `$` class with no outer class
+        _jar_mod(root, "pair", {"data/scripts/Pair.java": "package data.scripts;\nclass Pair {}\nclass Helper {}\n"})
         twin = _jar_mod(root, "twin", {"data/scripts/w/NoHead.java": "package w;\n// the header below is unreadable\nNoHead {}\n"})
         make_jar(twin / "jars" / "m.jar", {"x/a/Gun.class": GUN})
         _bad_crc_jar(_jar_mod(root, "crc") / "jars" / "m.jar")
@@ -164,6 +177,15 @@ class ClassJoinTests(unittest.TestCase):
         rows = _classes(report)
         self.assertEqual([h["mod"] for h in rows["class:data.scripts.Foo"]["collisions"]], ["hosta"])  # the commented package is not read
         self.assertEqual([(h["mod"], h["same_bytes"]) for h in rows["class:y.Bar"]["collisions"]], [("hosta", None)])
+
+    def test_a_dollar_class_without_its_outer_class_and_a_second_loose_class_collide(self) -> None:
+        rows = _classes(self._run([_member("jar-class", "jars/m.jar!o/Gen$X.class", class_bytes("o/Gen$X")),
+                                   _member("jar-class", "jars/m.jar!data/scripts/Helper.class", BAR),
+                                   _member("file", "data/scripts/Foo.java", b"package data.scripts;\nclass Foo {}\nclass Pair {}\n")]))
+        self.assertEqual([h["mod"] for h in rows["class:o.Gen"]["collisions"]], ["hosta"])  # found under o.Gen$X
+        self.assertEqual([h["mod"] for h in rows["class:data.scripts.Helper"]["collisions"]], ["pair"])  # the host's second class
+        self.assertEqual([h["mod"] for h in rows["class:data.scripts.Pair"]["collisions"]], ["pair"])  # the gene's second class
+        self.assertEqual(rows["class:data.scripts.Pair"]["members"], ["data/scripts/Foo.java"])
 
     def test_a_gene_carrying_only_a_nested_class_collides_with_a_host_defining_its_outer_class(self) -> None:
         rows = _classes(self._run([_member("jar-class", "jars/m.jar!z/Outer$Inner.class", OUTER_INNER)]))
@@ -212,6 +234,8 @@ class ClassJoinTests(unittest.TestCase):
         self.assertEqual(rows["class-member:data/scripts/Foo.java"]["reason"], NO_BLOB)
         rows = _classes(self._run([_member("jar-class", "jars/m.jar!y/Bar.class", BAR)], mod_id=None))
         self.assertEqual((rows["class:y.Bar"]["checked"], rows["class:y.Bar"]["reason"]), (False, NO_DONOR_ID))
+        rows = _classes(self._run([_member("jar-class", "jars/m.jar", BAR)]))
+        self.assertEqual(rows["class-member:jars/m.jar"]["reason"], NO_ENTRY)
 
 
 class UnanswerableAtlasTests(unittest.TestCase):
@@ -227,7 +251,19 @@ class UnanswerableAtlasTests(unittest.TestCase):
         make_jar(host / "jars" / "m.jar", {"y/Bar.class": BAR})
         (_jar_mod(root, "broken") / "jars").mkdir(parents=True)
         (root / "mods" / "broken" / "jars" / "m.jar").write_bytes(b"PK\x03\x04 truncated")
+        bad = bytearray(_jar_bytes({"n/A.class": BAR}))  # flag bit 11 (UTF-8 names) on a name that is not UTF-8
+        at = bad.index(b"PK\x01\x02")
+        bad[at + 8:at + 10] = b"\x00\x08"
+        bad[at + 46:at + 51] = b"n/\xff\xfe."
+        (_jar_mod(root, "badname") / "jars").mkdir(parents=True)
+        (root / "mods" / "badname" / "jars" / "m.jar").write_bytes(bytes(bad))  # ZipFile() raised UnicodeDecodeError
         cls.db = build_atlas(root)[0]
+
+    def test_no_collision_with_a_row_not_checked_exits_three(self) -> None:
+        with resolved_temp_dir() as root:
+            bank = _class_bank(root, [_member("jar-class", "jars/m.jar!fresh/Only.class", class_bytes("fresh/Only"))])
+            code, text = _cli("hullmod:x_tanks", bank, self.db)  # the unopenable jars leave the row unchecked
+        self.assertEqual((code, json.loads(text)["counts"]["colliding_ids"]), (EXIT_NOT_ALL_CHECKED, 0))
 
     def _report(self, sql: str | None) -> dict:
         with resolved_temp_dir() as root:
@@ -243,6 +279,7 @@ class UnanswerableAtlasTests(unittest.TestCase):
         row = _classes(self._report(None))["class:y.Bar"]
         self.assertFalse(row["checked"])
         self.assertIn("broken", row["reason"])
+        self.assertIn("badname", row["reason"])  # the build went on and recorded the jar as unreadable
         self.assertEqual([h["mod"] for h in row["collisions"]], ["hosta"])
 
     def test_an_atlas_indexed_before_class_names_or_without_vanilla_checks_no_class(self) -> None:

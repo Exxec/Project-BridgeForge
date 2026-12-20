@@ -92,7 +92,7 @@ def read_jar_classes(root: Path, jar: Path, watch: frozenset[str]) -> list[Class
                 # atlas build here (94.G5 slice 3, 2026-12-20)
                 except (ClassFormatError, zipfile.BadZipFile, OSError, RuntimeError, EOFError, NotImplementedError, zlib.error):
                     continue
-    except (zipfile.BadZipFile, OSError):
+    except (zipfile.BadZipFile, OSError, ValueError):  # ValueError: a name flagged UTF-8 that is not (94.G5 slice 3 review)
         pass
     return out
 

@@ -17,7 +17,7 @@ import zlib
 from pathlib import Path
 from typing import NamedTuple
 
-from .atlas_class_names import dropped_class_fact
+from .atlas_class_names import dropped_class_fact, entry_class_name, is_nested
 from .atlas_classfile import ACC_STATIC, ACC_SYNTHETIC, ACC_TRANSIENT, REGISTER_METHODS, ClassFormatError, ClassInfo, parse_class
 from .atlas_code import _MUTATORS, _PERSISTENT_REGISTER, CALLS, CAMPAIGN_PLUGIN_ROLES, CONSTANT_CLASSES, HEAVY_DESCRIPTORS, ID_LIKE, MAX_DYNAMIC_PER_FILE, MAX_JAR_ENTRIES, PICK_PRIORITIES, SAVED_BASES, CodeResult, _digest, _dynamic_fact, _is_role_hook, _simple
 from .atlas_data import Fact
@@ -101,11 +101,13 @@ def _class_level_fallback(info: ClassInfo, rel: str) -> list[Fact]:
     return facts
 
 
-def jar_class_facts(info: ClassInfo, rel: str, digest: str, registered: Registered) -> list[Fact]:
+def jar_class_facts(info: ClassInfo, rel: str, digest: str, registered: Registered, known: frozenset[str] = frozenset()) -> list[Fact]:
+    """`known`: the binary names of the jar's class entries; a `$` class whose outer class is not among them is a top-level
+    class of its own (94.G5 slice 3 review: generated and obfuscated names)."""
     fqcn = info.name.replace("/", ".")
     roles = {_simple(info.super_name)} | {_simple(name) for name in info.interfaces}
     facts = []
-    if "$" not in info.name:
+    if not is_nested(fqcn, known):
         facts.append(Fact("class", fqcn, "defines", rel, 0, f"jar sha={digest}", "SAFE"))
     facts += [Fact("hook", fqcn, "registers", rel, 0, f"declares {role}", "REVIEW") for role in sorted(roles) if _is_role_hook(role)]
     if roles & CAMPAIGN_PLUGIN_ROLES:
@@ -128,25 +130,25 @@ def _jar_literals(info: ClassInfo, rel: str) -> list[tuple[str, int, str, str]]:
     return [(rel, 0, value, ctx) for value in sorted({s for s in info.strings if ID_LIKE.match(s)})]
 
 
-def _read_classes(archive: zipfile.ZipFile, names: list[str]) -> list[tuple[str, str, ClassInfo | None, list[Fact]]]:
+def _read_classes(archive: zipfile.ZipFile, names: list[str], known: frozenset[str]) -> list[tuple[str, str, ClassInfo | None, list[Fact]]]:
     classes = []
     for name in names:
         try:
             data = read_limited(archive, name, MAX_CLASS_BYTES)  # bounded: a jar is untrusted input
         except (zipfile.BadZipFile, OSError, RuntimeError, EOFError, NotImplementedError, zlib.error) as exc:
-            classes.append((name, "", None, _dropped(name, f"{type(exc).__name__}: {exc}")))  # its name is still a class (94.G5)
+            classes.append((name, "", None, _dropped(name, f"{type(exc).__name__}: {exc}", known)))  # its name is still a class (94.G5)
             continue
         systems = class_star_system_facts(data, "")
         try:
             classes.append((name, _digest(data), parse_class(data, WATCH), systems))
         except (ClassFormatError, struct.error, IndexError, KeyError, ValueError) as exc:
             # a class naming createStarSystem that parse_class refuses still says so, and its name is still a class (94.G5)
-            classes.append((name, "", None, systems + _dropped(name, f"refused by the class parser ({type(exc).__name__})")))
+            classes.append((name, "", None, systems + _dropped(name, f"refused by the class parser ({type(exc).__name__})", known)))
     return classes
 
 
-def _dropped(name: str, why: str) -> list[Fact]:
-    fact = dropped_class_fact(name, why)
+def _dropped(name: str, why: str, known: frozenset[str]) -> list[Fact]:
+    fact = dropped_class_fact(name, why, known)
     return [fact] if fact else []
 
 
@@ -158,8 +160,10 @@ def extract_jar(root: Path, jar: Path) -> CodeResult:
             names = [n for n in archive.namelist() if n.endswith(".class")]
             if len(names) > MAX_JAR_ENTRIES:
                 return unreadable("too many entries")
-            classes = _read_classes(archive, names)
-    except (zipfile.BadZipFile, OSError) as exc:
+            known = frozenset(filter(None, map(entry_class_name, names)))
+            classes = _read_classes(archive, names, known)
+    # ValueError: a name flagged UTF-8 that is not makes ZipFile() raise UnicodeDecodeError, which ended the build (review)
+    except (zipfile.BadZipFile, OSError, ValueError) as exc:
         return unreadable(f"{type(exc).__name__}: {exc}")
     registered = registered_classes([info for _, _, info, _ in classes if info is not None])
     facts: list[Fact] = []
@@ -170,7 +174,7 @@ def extract_jar(root: Path, jar: Path) -> CodeResult:
         facts += [system._replace(file=rel) for system in systems]  # 94.G5: its star systems, or its name if unread
         if info is None:
             continue
-        facts += jar_class_facts(info, rel, digest, registered)
+        facts += jar_class_facts(info, rel, digest, registered, known)
         literals += _jar_literals(info, rel)
         constants.update({(_simple(info.name), field): value for field, value in info.constants.items()})
     return CodeResult(facts, literals, constants)
