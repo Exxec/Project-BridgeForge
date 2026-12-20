@@ -59,6 +59,35 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   old baseline's `stamp_history` with its `stamp`. Tests: `tests/test_baseline_audit.py` `StampHistoryTests`,
   `tests/test_carry_records.py` `test_a_carried_baseline_keeps_its_stamp_history` (11 mutants, all caught, `mutate_batch.py`).
   Status: PR #325
+- 104.8 **Fixers and a drafter that broke what they handled (RC10 revive sweep, 2026-12-19).** (1) `fullwidth-punctuation-in-text`
+  made `，` into `, ` line by line, so in an unquoted CSV field the comma split the row: Omega-Trauma descriptions.csv row
+  `KRM_planet2_description` went from 7 cells to 14 (its `.pre-bf-fix-...bak` has no wide row); the owner stopped CSV edits
+  until the fixer handles quoting. (2) `rc8-signature-changed`'s `addNebulaFromPNG` guard tested the ninth argument's text
+  (`"StarAge" not in`), so Tyrador's `TSC_Anomaly.java:98` (`StarAge TSC_constellation_Age`) got `, null`, which does not
+  compile; RC10 still has the 9-argument `(..., int, int, StarAge)` form (javap of RC10 Misc, 2026-12-19). (3)
+  `fleet-type-name-missing` wrote `default_fleet_type_names.json` with a trailing comma (The Mayorate, FSF), which
+  `non-strict-json-trailing-comma` then flagged. (4) `revival-report-draft --apply --force` on Unofficial-New-Game-Plus (RC10
+  core) listed gameVersion `0.98.5a-RC10` as "another version ... than the configured target (0.98a)". Owner 2026-12-19: "Yes
+  to all".
+  Built 2026-12-19: (1) a CSV is read with the game's rules (RC8-39 quote toggling carried over line breaks, `""` one quote);
+  the lines the check flags are converted as before, an unquoted field that gains `,` or `"` is quoted RFC 4180 style, `＂`
+  inside quotes becomes `""`; a field with a bare quote, the first field of a `#` row and a `＃` at a line start are refused
+  (RC8-47), and the fixer names them when nothing else changed. On a scratch copy of Omega's original CSV: 207 records, widths
+  identical before and after, 0 wide rows, 92 of 99 marks converted (the rest on lines with other CJK, as the check). (2) the
+  rule fires only on a ninth argument that is positively a String: a literal, a `Terrain` id (all `String`, javap RC10) or a
+  name the file declares only as `String`. Over In operation/ and Done/ the old code flagged 7 calls and the new 4: the
+  dropped 3 are Tyrador's two copies and Magellan's decompiled `KhamnConstellation.java:672`, each a `StarAge`-declared
+  variable; Ironclads' `Terrain.HYPERSPACE` calls stay. The docstring and note now say the added argument is the `StarAge`
+  (RC10 `(..., String terrainType, StarAge age)`). (3) entries are comma-separated, with a comma after the last only when
+  the object already has members (comments skipped). (4) the drafter's scan used `TargetProfile()` (0.98.x, read as 0.98a);
+  it now scans for the build the given core reports (`core_game_version`), as revive does (92.13). Tests:
+  `tests/test_fixers_92.py` `test_fullwidth_comma_in_an_unquoted_csv_field_quotes_the_field`,
+  `test_csv_records_whose_reading_would_change_are_refused`; `tests/test_signature_rewrites.py`
+  `test_a_staraged_typed_variable_is_rc8s_own_overload_and_is_left_alone`; `tests/test_fleet_type_names.py`
+  `test_fixer_writes_strict_json_with_no_trailing_comma`, `test_fixer_keeps_the_comma_before_existing_members`;
+  `tests/test_revival_report_draft.py` `test_the_scan_targets_the_build_the_given_core_reports` (19 mutants, all caught,
+  `mutate_batch.py`). Not run: Test1's `done-audit --all-findings` comparison; the corpus survey above stands in for it.
+  Status: PR #330
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

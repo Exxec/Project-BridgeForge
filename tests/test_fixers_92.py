@@ -5,7 +5,7 @@ import json
 import unittest
 from pathlib import Path
 
-from bridgeforge.fixers import apply_fix, compute_fix
+from bridgeforge.fixers import FixerError, apply_fix, compute_fix
 from bridgeforge.scan.scanner import scan_mod
 from tests.support import resolved_temp_dir
 
@@ -97,6 +97,54 @@ class FixerGapTests(unittest.TestCase):
         self.assertIn("Burst of %s seconds, holds %s charges.", csv_text)
         self.assertIn("示例，名", csv_text)  # an untranslated line is left to translation
         self.assertNotIn("fullwidth-punctuation-in-text", after)
+
+    def test_fullwidth_comma_in_an_unquoted_csv_field_quotes_the_field(self) -> None:
+        # 104.8: Omega-Trauma descriptions.csv row KRM_planet2_description (RC10 sweep 2026-12-19): an unquoted text1 holding
+        # `，`, an empty text2, then a quoted text3 running over several lines with `，` and a blank line inside. The
+        # line-by-line fix turned text1's commas into extra cells (7 -> 14). Synthetic text in the same shape.
+        from bridgeforge.scan.scan_content import _rc8_csv_widths
+
+        before = ("\ufeffid,type,text1,text2,text3,notes,Column 07\r\n"
+                  "KRM_p2,CUSTOM,The base of the Bureau\uff0c the facilities\uff0c and cracks\uff0cso quiet.,,"
+                  '"As your shuttle enters the atmosphere\uff0cyou see a scene.\r\n'
+                  "Buildings -no\uff0c wait\uff0c wreckage.\r\n\r\n"
+                  'Fortunately\uff0cmost survived.",,\r\n'
+                  'KRM_p3,CUSTOM,Says \uff02hi\uff02\uff0c then leaves.,,"He said \uff02no\uff02\uff0c twice.",,\r\n'
+                  "KRM_p4,CUSTOM,Plain row.,,,,\r\n"
+                  "KRM_p5,CUSTOM,Only \uff02quotes\uff02 here.,,,,\r\n")
+        with resolved_temp_dir() as root:
+            _write(root / "mod_info.json", INFO)
+            path = root / "data" / "strings" / "descriptions.csv"
+            _write(path, before.encode("utf-8"))
+            apply_fix(compute_fix(root, "fullwidth-punctuation-in-text", {}))
+            raw = path.read_bytes()
+            after = [f.id for f in scan_mod(root).findings]
+        text = raw.decode("utf-8-sig")
+        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
+        self.assertEqual(_rc8_csv_widths(text), {"id": 7, "KRM_p2": 7, "KRM_p3": 7, "KRM_p4": 7, "KRM_p5": 7})
+        self.assertIn('KRM_p2,CUSTOM,"The base of the Bureau, the facilities, and cracks, so quiet.",,"As your shuttle', text)
+        self.assertIn('enters the atmosphere, you see a scene.\r\nBuildings -no, wait, wreckage.\r\n\r\nFortunately, most survived.",,\r\n',
+                      text)
+        self.assertIn('KRM_p3,CUSTOM,"Says ""hi"", then leaves.",,"He said ""no"", twice.",,\r\n', text)  # RC8-39: "" is one quote
+        self.assertIn("KRM_p4,CUSTOM,Plain row.,,,,\r\n", text)  # untouched rows stay byte-identical
+        self.assertIn('KRM_p5,CUSTOM,"Only ""quotes"" here.",,,,\r\n', text)  # a gained quote alone also needs quoting
+        self.assertNotIn("fullwidth-punctuation-in-text", after)
+
+    def test_csv_records_whose_reading_would_change_are_refused(self) -> None:
+        # 104.8: wrapping a field that already holds a bare `"` would make that quote appear (RC8-39 drops it today); quoting
+        # the first field of a `#` row, or making `＃` the first character of a line, changes whether the row exists (RC8-47:
+        # only a row whose first raw character is `#` is dropped). Each is left for review and the file is not changed.
+        cases = {"bare quote": 'id,type,text1\nrow,CUSTOM,the "big" one\uff0c here\n',
+                 "commented row": "id,name\n#old_id\uff0cnote,Old name\n",
+                 "full-width hash": "id,name\n\uff03old,Old name\n"}
+        for label, before in cases.items():
+            with self.subTest(label), resolved_temp_dir() as root:
+                _write(root / "mod_info.json", INFO)
+                path = root / "data" / "strings" / "descriptions.csv"
+                _write(path, before)
+                with self.assertRaisesRegex(FixerError, "descriptions.csv"):
+                    compute_fix(root, "fullwidth-punctuation-in-text", {})
+                self.assertEqual(path.read_text(encoding="utf-8"), before)
 
     def test_fix_rescans_with_its_own_target(self) -> None:
         # 92.14: `fix --target-game-version 0.98.5a-RC7` set the value and still reported "STILL PRESENT".

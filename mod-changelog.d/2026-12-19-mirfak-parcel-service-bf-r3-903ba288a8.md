@@ -1,0 +1,1 @@
+- **  [Mirfak Parcel Service] [BF r3]** 0.7.2+bf.3: Removed the author's note file data/weapons/atropos_torp黄皮鱼雷注释.proj from the shipped copy (nothing references it); moved to scratch/removed/2026-12-19 and recorded in reports/REMOVALS.json (owner 2026-12-19)

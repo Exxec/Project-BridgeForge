@@ -108,14 +108,18 @@ def fullwidth_punctuation_fixed(line: str) -> str | None:
     line and a `，` in a hull-mod tooltip, outside the game font (ROADMAP-3 item 92.32, 2026-11-16)."""
     if not _FULLWIDTH_PUNCT.search(line) or _CJK_TEXT.search(_FULLWIDTH_PUNCT.sub("", line)):
         return None
+    return _FULLWIDTH_PUNCT.sub(lambda m: fullwidth_ascii(m.group(0), line[m.end():m.end() + 1]), line)
 
-    def ascii_form(match: re.Match) -> str:
-        char = match.group(0)
-        if char in "，、":
-            following = line[match.end():match.end() + 1]
-            return "," if not following or following.isspace() else ", "
-        return "." if char == "。" else chr(ord(char) - 0xFEE0)
-    return _FULLWIDTH_PUNCT.sub(ascii_form, line)
+
+def fullwidth_ascii(char: str, following: str) -> str:
+    """The ASCII form of one full-width punctuation mark; `following` is the next character of its line ('' at the end)."""
+    if char in "，、":
+        return "," if not following or following.isspace() else ", "
+    return "." if char == "。" else chr(ord(char) - 0xFEE0)
+
+
+def is_fullwidth_punctuation(char: str) -> bool:
+    return bool(_FULLWIDTH_PUNCT.fullmatch(char))
 
 
 def fullwidth_punctuation_files(root: Path) -> list[Path]:

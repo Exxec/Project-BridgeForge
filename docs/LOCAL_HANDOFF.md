@@ -35,6 +35,40 @@ Cloud sessions have no Starsector install, no test rig, no Windows, and no acces
 local session can pick it up. Each entry says what to run, what "done" looks like, and which
 roadmap item it closes. Delete an entry once it is done (the roadmap keeps the history).
 
+## White_Legion: reference cores for 12 `src-to-jar` proofs (2026-12-19)
+
+Owner 2026-12-19: "Yes to all i will open a second copy on white legion to run." Decision 5 of the RC10 queue revive
+(`bridgeforge-state/revive-rc10-20261219/SUMMARY.md` on Test1): 12 queue mods ship source newer than their jar
+(`jar-source-not-rebuilt`), and `src-to-jar`'s proof needs the core of the build each mod declares. Test1 has only 0.98a-RC8
+and 0.98.5a cores, and Test1 cannot reach White_Legion (no SSH, SMB or WinRM route; `memory-mirror` says the same).
+
+| Declared build | Mods (Test1 `In operation/`) |
+|---|---|
+| 0.7.2a | AI-War |
+| 0.8.1a | Tore-Up-Plenty |
+| 0.95a / 0.95a-RC15 | KIND-STRANGER-Artefact, KIND-STRANGER-Disassemble-Reassemble, KIND-STRANGER-Tiandong-Heavy-Industries, Orbital-Manipulation-and-Maintenance (jar `jar/FreitagCorporation.jar`), Tyrador-Safeguard-Coalition |
+| 0.95.1a | Arkships, Gensoukyou-Daze, Neutrino-Corporation-Nostalgia-Edition, Polaris-Prime, Traverser-Design-Bureau, Tritachyon |
+
+**On White_Legion (the simplest route):**
+1. Copy only the core jars (`starsector-core/*.jar`, no art or data) of `Starsector7.2`, `Starsector8.1` and
+   `Starsector9.5.1a` from `C:\Program Files (x86)\Fractal Softworks\` to Test1 over the existing SSH route (`test1-run`
+   skill), into `C:\Users\exxec\Documents\Project BridgeForge\bridgeforge-state\reference-cores\<build>\starsector-core\`
+   (gitignored; never commit Fractal Softworks files). The installs are read-only: copy, never write into them.
+2. A 0.95a core is needed for five mods and CLAUDE.md lists no 0.95a install: check whether one exists on White_Legion.
+   If not, say so; those five stay on `jar-source-not-rebuilt` until one is found or the owner rules.
+3. Check each copy with `bridgeforge target show`-style build reading (`game_version.core_game_version`) so the folder
+   holds the build its name says.
+
+**Then on Test1:** per mod, `bridgeforge src-to-jar "In operation/<M>" --jar <jar> --vanilla-core
+bridgeforge-state/reference-cores/<build>/starsector-core --source-root <src> --lib <declared libraries>` as a dry run (the
+2026-12-19 refusals are logged per mod); `--apply` only where the proof PASSes against a real `original/` jar (a PASS without
+`original/` proves nothing; Vacuum). Then `revive ... --vanilla-core @target --apply --draft-report`, and a `+bf` bump (or a
+`mod-changelog add` for a mod already bumped since its last archive). Set TMP/TEMP/TMPDIR away from the locked
+`%TEMP%\bridgeforge-helpers-exxec\` (100.17) until that folder is cleared.
+
+**Done when:** each of the 12 is either rebuilt with a passing proof or reported with its reason; the reference cores stay
+in `bridgeforge-state/reference-cores/` for later proofs.
+
 ## Current entry point: the 0.98.5a-RC9 target (2026-11-25)
 
 Revivals target 0.98.5a-RC9, the 0.98.5a hotfix (owner 2026-11-25; CLAUDE.md "Target", ROADMAP-3 item 98).
