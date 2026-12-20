@@ -110,7 +110,8 @@ class FixerGapTests(unittest.TestCase):
                   "Buildings -no\uff0c wait\uff0c wreckage.\r\n\r\n"
                   'Fortunately\uff0cmost survived.",,\r\n'
                   'KRM_p3,CUSTOM,Says \uff02hi\uff02\uff0c then leaves.,,"He said \uff02no\uff02\uff0c twice.",,\r\n'
-                  "KRM_p4,CUSTOM,Plain row.,,,,\r\n")
+                  "KRM_p4,CUSTOM,Plain row.,,,,\r\n"
+                  "KRM_p5,CUSTOM,Only \uff02quotes\uff02 here.,,,,\r\n")
         with resolved_temp_dir() as root:
             _write(root / "mod_info.json", INFO)
             path = root / "data" / "strings" / "descriptions.csv"
@@ -120,12 +121,13 @@ class FixerGapTests(unittest.TestCase):
             after = [f.id for f in scan_mod(root).findings]
         text = raw.decode("utf-8-sig")
         self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
-        self.assertEqual(_rc8_csv_widths(text), {"id": 7, "KRM_p2": 7, "KRM_p3": 7, "KRM_p4": 7})
+        self.assertEqual(_rc8_csv_widths(text), {"id": 7, "KRM_p2": 7, "KRM_p3": 7, "KRM_p4": 7, "KRM_p5": 7})
         self.assertIn('KRM_p2,CUSTOM,"The base of the Bureau, the facilities, and cracks, so quiet.",,"As your shuttle', text)
         self.assertIn('enters the atmosphere, you see a scene.\r\nBuildings -no, wait, wreckage.\r\n\r\nFortunately, most survived.",,\r\n',
                       text)
         self.assertIn('KRM_p3,CUSTOM,"Says ""hi"", then leaves.",,"He said ""no"", twice.",,\r\n', text)  # RC8-39: "" is one quote
-        self.assertIn("KRM_p4,CUSTOM,Plain row.,,,,\r\n", text)  # untouched rows stay byte-identical
+        self.assertIn("KRM_p4,CUSTOM,Plain row.,,,,\r\n", text)
+        self.assertIn('KRM_p5,CUSTOM,"Only ""quotes"" here.",,,,\r\n', text)  # a gained quote alone also needs quoting  # untouched rows stay byte-identical
         self.assertNotIn("fullwidth-punctuation-in-text", after)
 
     def test_csv_field_with_a_bare_quote_is_refused_not_rewrapped(self) -> None:
