@@ -34,7 +34,7 @@ from .atlas_data import SETTINGS_PATH, Fact
 
 REGISTRATION_KINDS = frozenset({"setting-path", "star-system", "custom-start"})
 INDEX_MARKER_KIND = "atlas-index"
-INDEX_MARKER_ID = "registrations-1"
+INDEX_MARKER_ID = "registrations-2"  # 2: class names of vanilla and of unread classes (94.G5 slice 3)
 NESTED_SETTINGS_DEPTH = {"plugins": 1, "graphics": 2}  # keys below the top-level key that name one registration
 CUSTOM_STARTS_PATH = "data/config/exerelin/customStarts.json"
 CREATE_SYSTEM = ("createStarSystem", "(Ljava/lang/String;)Lcom/fs/starfarer/api/campaign/StarSystemAPI;")
@@ -45,7 +45,7 @@ VANILLA_API_JAR = "starfarer.api.jar"
 
 def marker() -> Fact:
     return Fact(INDEX_MARKER_KIND, INDEX_MARKER_ID, "covers", "", 0,
-                "indexed for setting-path, star-system and custom-start facts (94.G5 slice 2)", "SAFE")
+                "indexed for setting-path, star-system and custom-start facts (94.G5 slice 2) and every class name (slice 3)", "SAFE")
 
 
 def pointer_token(key: object) -> str:

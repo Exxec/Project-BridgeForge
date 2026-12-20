@@ -27,7 +27,8 @@ reported as not checked, with its reason, never as clean. An allowlist, not a li
 Read-only on both sides: the atlas is opened with SQLite's `mode=ro` (atlas.connect creates its folder and runs the schema
 script, which on an older atlas adds tables), and the bank is only read. Atlas rows hold mod paths and modification times;
 neither is written anywhere, and the report omits the atlas's `mods.path`.
-Limit: ids only. Classes, shadowed files and duplicate registrations are later G5 checks.
+Slice 3 (2026-12-20) adds one `class:<top-level binary name>` row per class the gene carries (`genome/class_collisions.py`),
+against the other mods in scope and vanilla. Shadowed files and duplicate registrations are later G5 checks.
 """
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-REPORT_SCHEMA_VERSION = 2  # 2: registration kinds joined (slice 2); an unchecked row has a `reason`
+REPORT_SCHEMA_VERSION = 3  # 2: registration kinds joined (slice 2); an unchecked row has a `reason`. 3: class rows (slice 3)
 # Gene kinds the atlas names otherwise (atlas_data.CSV_KINDS: ship_systems.csv -> system, special_items.csv -> special_item).
 ATLAS_KIND = {"shipsystem": "system", "special-item": "special_item"}
 SETTING_KIND = "setting"
@@ -121,7 +122,8 @@ def gene_ids(manifest: dict) -> list[str]:
     return sorted(ids)
 
 
-def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str]]:
+def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str], list[dict]]:
+    """(the genes, their ids, the donors' mod ids, every manifest's members)."""
     from bridgeforge.genome.bank import BankError
     from bridgeforge.genome.bank_reports import _manifest
     from bridgeforge.genome.impact import bank_genes
@@ -129,8 +131,11 @@ def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str]]:
     try:
         chosen = bank_genes(bank, only=gene)
         ids: set[str] = set()
+        members: list[dict] = []
         for entry in chosen:
-            ids.update(gene_ids(_manifest(bank, entry)))
+            manifest = _manifest(bank, entry)
+            ids.update(gene_ids(manifest))
+            members += [m for m in manifest.get("members") or [] if isinstance(m, dict)]
         sources = [[s if isinstance(s, dict) else {} for s in e["sources"]] for e in chosen]
     except BankError as exc:
         raise CollisionError(str(exc)) from exc
@@ -142,7 +147,7 @@ def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str]]:
     genes = [{"manifest": e["manifest"], "anchor": e["anchor"], "records": len(e["records"]),
               "sources": [{k: s.get(k) for k in ("mod_id", "mod_version", "folder")} for s in found]}
              for e, found in zip(chosen, sources, strict=True)]
-    return genes, sorted(ids), donors
+    return genes, sorted(ids), donors, members
 
 
 def _classify(family: frozenset[str], mods: dict[str, list[dict]]) -> tuple[list[dict], list[dict]]:
@@ -165,11 +170,14 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
     from bridgeforge.atlas.atlas_report import id_data
     from bridgeforge.genome.bank import Bank
     from bridgeforge.genome.bank_reports import _root_text
+    from bridgeforge.genome.class_collisions import class_rows, gene_classes
 
     target = Bank(bank)
     if not (target.root / "ROOT").is_file():
         raise CollisionError(f"no gene bank at {target.root} (no ROOT); pass --bank")
-    genes, ids, donors = _bank_side(target, gene)
+    genes, ids, donors, members = _bank_side(target, gene)
+    classes, unread = gene_classes(target.root, members)
+    donor_without_id = any(not isinstance(s.get("mod_id"), str) for g in genes for s in g["sources"])
     conn = open_atlas(db)
     try:
         try:
@@ -195,6 +203,8 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
             same, cross = _classify(family, mods)
             partial = unreadable if kind == "star-system" else None
             rows.append({"id": ident, "checked": partial is None, "reason": partial, "collisions": same, "cross_kind": cross})
+        rows += class_rows(conn, classes, unread, scope=scope, donor_without_id=donor_without_id,
+                           allowed=lambda mod: mod in keep if host else mod not in donors)
     finally:
         conn.close()
     return {"schema_version": REPORT_SCHEMA_VERSION, "report": "gene-collisions", "gene": gene, "bank_root": _root_text(target),
@@ -204,7 +214,8 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
 
 def _counts(rows: list[dict]) -> dict:
     relations = [c["relation"] for r in rows for c in r["collisions"]]
-    return {"ids": len(rows), "not_checked": sum(not r["checked"] for r in rows),
+    return {"ids": len(rows), "classes": sum(r["id"].startswith("class") for r in rows),
+            "not_checked": sum(not r["checked"] for r in rows),
             "colliding_ids": sum(bool(r["collisions"]) for r in rows),
             "defines": relations.count("defines"), "uses": relations.count("uses"),
             "cross_kind": sum(len(r["cross_kind"]) for r in rows)}
@@ -218,7 +229,8 @@ def render(report: dict) -> str:
     lines = [f"gene {report['gene']}: {len(report['genes'])} banked manifest(s) ({identities}); bank ROOT "
              f"{(report['bank_root'] or 'missing')[:16]}",
              f"host: {hosts}",
-             f"{counts['ids']} id(s), {counts['not_checked']} not checked (the atlas cannot answer for them)"]
+             f"{counts['ids']} id(s) ({counts['classes']} class name(s)), {counts['not_checked']} not checked (the atlas "
+             "cannot answer for them)"]
     for row in report["ids"]:
         if not row["checked"]:
             lines.append(f"  {row['id']}  NOT CHECKED ({row['reason']})")
@@ -238,8 +250,9 @@ def render(report: dict) -> str:
 
 def add_parser(gene_sub) -> None:
     command = gene_sub.add_parser("collisions", help="id collisions of a banked gene (94.G5): for its anchor and every id in its "
-                                                     "closure, the other mods the Mod Atlas says define, read or mutate that id; "
-                                                     "read-only on the bank and the atlas")
+                                                     "closure, the other mods the Mod Atlas says define, read or mutate that id, "
+                                                     "and for each class it carries, the mods and vanilla classes of the same "
+                                                     "binary name; read-only on the bank and the atlas")
     command.add_argument("gene", help="the gene's anchor (kind:id) or manifest hash (8 or more characters)")
     command.add_argument("--host", help="only this indexed mod (id, name, folder or acronym, as `atlas show` takes); default: "
                                         "every indexed mod but the gene's own")

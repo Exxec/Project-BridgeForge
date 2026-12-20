@@ -1,0 +1,220 @@
+{
+ "mutants": [
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "unreadable entry gives no fact",
+   "module": "bridgeforge/atlas/atlas_jar.py",
+   "old": "            classes.append((name, \"\", None, _dropped(name, f\"{type(exc).__name__}: {exc}\")))  # its name is still a class (94.G5)\n",
+   "new": "",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_host_class_the_extractor_could_not_read_or_parse_still_collides",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "refused class gives no fact",
+   "module": "bridgeforge/atlas/atlas_jar.py",
+   "old": "systems + _dropped(name, f\"refused by the class parser ({type(exc).__name__})\")",
+   "new": "systems",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_host_class_the_extractor_could_not_read_or_parse_still_collides",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "census crash on zlib.error back",
+   "module": "bridgeforge/atlas/atlas_census.py",
+   "old": "EOFError, NotImplementedError, zlib.error):",
+   "new": "EOFError, NotImplementedError):",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "headerless loose script gives no fact",
+   "module": "bridgeforge/atlas/atlas_code.py",
+   "old": "        return [Fact(\"class\", fqcn, \"defines\", rel, 0, f\"loose sha={_digest(text)}; no class header read\", \"UNKNOWN\")]",
+   "new": "        return []",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_host_class_the_extractor_could_not_read_or_parse_still_collides",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "vanilla class names not indexed",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": " + vanilla_class_facts(path), []",
+   "new": ", []",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_vanilla_is_checked_even_against_one_named_host",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "vanilla unopenable jar not recorded",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "        if unreadable:\n            facts.append",
+   "new": "        if False:\n            facts.append",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "vanilla unread entry names dropped",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "        names |= {item.rsplit(\"!\", 1)[-1].split(\": \", 1)[0] for item in skipped}\n",
+   "new": "",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "vanilla loose scripts not indexed",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "    for path in sorted(data_dir.rglob(\"*.java\")) if data_dir.is_dir() else []:",
+   "new": "    for path in []:",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "vanilla nested classes indexed",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "            if binary and \"$\" not in binary.rpartition(\".\")[2]:",
+   "new": "            if binary:",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "top level keeps nested name",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "    outer = simple.split(\"$\", 1)[0] or simple",
+   "new": "    outer = simple",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_gene_carrying_only_a_nested_class_collides_with_a_host_defining_its_outer_class",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "entry traversal accepted",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": " or entry.startswith(\"/\") or any(p in (\"\", \".\", \"..\") for p in entry.split(\"/\")):",
+   "new": ":",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "dropped nested entry gives outer fact",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "    if name is None or \"$\" in name.rpartition(\".\")[2]:",
+   "new": "    if name is None:",
+   "selector": "tests.test_gene_class_collisions.NameTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "marker not bumped",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "INDEX_MARKER_ID = \"registrations-2\"",
+   "new": "INDEX_MARKER_ID = \"registrations-1\"",
+   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "gene loose comments not blanked",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "source_class_name(_blank_java_comments(data.decode(\"utf-8-sig\", \"replace\")), stem)",
+   "new": "source_class_name(data.decode(\"utf-8-sig\", \"replace\"), stem)",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_loose_against_jar_and_jar_against_loose_join_by_binary_name",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "gene jar digest dropped",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "            digest = _digest(data) if data is not None else None",
+   "new": "            digest = None",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_jar_class_collides_with_a_host_jar_class_and_identical_bytes_are_still_defines",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "vanilla filtered by host",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "if mod == VANILLA or allowed(mod)}",
+   "new": "if allowed(mod)}",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_vanilla_is_checked_even_against_one_named_host",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "donor not excluded",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "allowed=lambda mod: mod in keep if host else mod not in donors)",
+   "new": "allowed=lambda mod: mod in keep if host else True)",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_jar_class_collides_with_a_host_jar_class_and_identical_bytes_are_still_defines",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "unopenable host jar ignored",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "        rows.append({**row, \"checked\": partial is None, \"reason\": partial})",
+   "new": "        rows.append({**row, \"checked\": True, \"reason\": None})",
+   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "stale atlas checked",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "    if unmarked:\n",
+   "new": "    if False:\n",
+   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "no vanilla checked",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "    if not has_vanilla:\n",
+   "new": "    if False:\n",
+   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "donor without id checked",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "    if donor_without_id:\n",
+   "new": "    if False:\n",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_missing_loose_blob_and_a_donor_without_a_mod_id_are_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "missing blob rows dropped",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "            for path in unread]",
+   "new": "            for path in []]",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_missing_loose_blob_and_a_donor_without_a_mod_id_are_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "same bytes always false",
+   "module": "bridgeforge/genome/class_collisions.py",
+   "old": "    return bool(mine & theirs) if mine and theirs else None",
+   "new": "    return False if mine and theirs else None",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_jar_class_collides_with_a_host_jar_class_and_identical_bytes_are_still_defines",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 3",
+   "name": "class rows not added",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "        rows += class_rows(",
+   "new": "        rows + class_rows(",
+   "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_a_clean_class_exits_zero_and_a_colliding_one_exits_one",
+   "source": "transcript"
+  }
+ ]
+}

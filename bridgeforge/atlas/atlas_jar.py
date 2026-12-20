@@ -13,9 +13,11 @@ from ..zipsafe import MAX_CLASS_BYTES, read_limited
 import re
 import struct
 import zipfile
+import zlib
 from pathlib import Path
 from typing import NamedTuple
 
+from .atlas_class_names import dropped_class_fact
 from .atlas_classfile import ACC_STATIC, ACC_SYNTHETIC, ACC_TRANSIENT, REGISTER_METHODS, ClassFormatError, ClassInfo, parse_class
 from .atlas_code import _MUTATORS, _PERSISTENT_REGISTER, CALLS, CAMPAIGN_PLUGIN_ROLES, CONSTANT_CLASSES, HEAVY_DESCRIPTORS, ID_LIKE, MAX_DYNAMIC_PER_FILE, MAX_JAR_ENTRIES, PICK_PRIORITIES, SAVED_BASES, CodeResult, _digest, _dynamic_fact, _is_role_hook, _simple
 from .atlas_data import Fact
@@ -131,15 +133,21 @@ def _read_classes(archive: zipfile.ZipFile, names: list[str]) -> list[tuple[str,
     for name in names:
         try:
             data = read_limited(archive, name, MAX_CLASS_BYTES)  # bounded: a jar is untrusted input
-        except (zipfile.BadZipFile, OSError, RuntimeError, EOFError):
+        except (zipfile.BadZipFile, OSError, RuntimeError, EOFError, NotImplementedError, zlib.error) as exc:
+            classes.append((name, "", None, _dropped(name, f"{type(exc).__name__}: {exc}")))  # its name is still a class (94.G5)
             continue
         systems = class_star_system_facts(data, "")
         try:
             classes.append((name, _digest(data), parse_class(data, WATCH), systems))
-        except (ClassFormatError, struct.error, IndexError, KeyError, ValueError):
-            if systems:  # a class naming createStarSystem that parse_class refuses still says so (94.G5)
-                classes.append((name, "", None, systems))
+        except (ClassFormatError, struct.error, IndexError, KeyError, ValueError) as exc:
+            # a class naming createStarSystem that parse_class refuses still says so, and its name is still a class (94.G5)
+            classes.append((name, "", None, systems + _dropped(name, f"refused by the class parser ({type(exc).__name__})")))
     return classes
+
+
+def _dropped(name: str, why: str) -> list[Fact]:
+    fact = dropped_class_fact(name, why)
+    return [fact] if fact else []
 
 
 def extract_jar(root: Path, jar: Path) -> CodeResult:
@@ -159,7 +167,7 @@ def extract_jar(root: Path, jar: Path) -> CodeResult:
     constants: dict = {}
     for name, digest, info, systems in classes:
         rel = f"{jar_rel}!{name}"
-        facts += [system._replace(file=rel) for system in systems]  # 94.G5: the star systems the class creates
+        facts += [system._replace(file=rel) for system in systems]  # 94.G5: its star systems, or its name if unread
         if info is None:
             continue
         facts += jar_class_facts(info, rel, digest, registered)

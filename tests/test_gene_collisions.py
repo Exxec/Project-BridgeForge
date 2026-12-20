@@ -129,7 +129,7 @@ class JoinTests(unittest.TestCase):
         self.assertEqual([c["mod"] for c in rows["hullmod:x_tanks"]["collisions"]], ["hostb"])
         self.assertEqual(report["donor_mods"], ["donor"])
         self.assertEqual([c["mod"] for c in rows["hullmod:x_tanks"]["cross_kind"]], ["hosta"])  # a weapon of the same name
-        self.assertEqual(report["counts"], {"ids": 2, "not_checked": 0, "colliding_ids": 2, "defines": 2, "uses": 1,
+        self.assertEqual(report["counts"], {"ids": 2, "classes": 0, "not_checked": 0, "colliding_ids": 2, "defines": 2, "uses": 1,
                                             "cross_kind": 1})
 
     def test_a_named_host_limits_the_join_to_that_mod(self) -> None:

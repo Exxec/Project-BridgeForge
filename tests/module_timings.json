@@ -132,6 +132,7 @@
     "test_gene_bank_reports": 2.4,
     "test_gene_boot": 23.73,
     "test_gene_census": 4.34,
+    "test_gene_class_collisions": 8.2,
     "test_gene_closure": 2.83,
     "test_gene_collisions": 9.71,
     "test_gene_contract": 1.65,

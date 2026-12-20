@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import struct
 import zipfile
+import zlib
 from pathlib import Path
 from typing import NamedTuple
 
@@ -87,7 +88,9 @@ def read_jar_classes(root: Path, jar: Path, watch: frozenset[str]) -> list[Class
                     data = read_limited(archive, entry, MAX_CLASS_BYTES)
                     this, refs = class_refs(data)
                     out.append(ClassRefs(f"{rel_jar}!{entry}", this, refs, parse_class(data, watch)))
-                except (ClassFormatError, zipfile.BadZipFile, OSError, RuntimeError, EOFError):
+                # NotImplementedError (a compression Python lacks) and zlib.error (a corrupt deflate stream) ended the whole
+                # atlas build here (94.G5 slice 3, 2026-12-20)
+                except (ClassFormatError, zipfile.BadZipFile, OSError, RuntimeError, EOFError, NotImplementedError, zlib.error):
                     continue
     except (zipfile.BadZipFile, OSError):
         pass

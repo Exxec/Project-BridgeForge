@@ -163,10 +163,10 @@ def _class_header(text: str, stem: str) -> tuple[int, set[str]] | None:
 def _loose_class_facts(text: str, rel: str, stem: str, scripts: set[str], transient: frozenset[str] = frozenset()) -> list[Fact]:
     header = _class_header(text, stem)
     package = _PACKAGE_RE.search(text)
-    if not header:
-        return []
-    line, roles = header
     fqcn = (package.group(1) + "." if package else "") + stem
+    if not header:  # the game still looks the class up by this path: its name is a class even unread (94.G5 slice 3)
+        return [Fact("class", fqcn, "defines", rel, 0, f"loose sha={_digest(text)}; no class header read", "UNKNOWN")]
+    line, roles = header
     facts = [Fact("class", fqcn, "defines", rel, line, f"loose sha={_digest(text)}", "SAFE")]
     facts += [Fact("hook", fqcn, "registers", rel, line, f"declares {role}", "REVIEW") for role in sorted(roles) if _is_role_hook(role)]
     if roles & CAMPAIGN_PLUGIN_ROLES:
