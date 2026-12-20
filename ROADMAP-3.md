@@ -116,9 +116,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `test_a_rewritten_nebula_call_into_a_star_system_passes_a_null_age` (22 mutants, all caught, `mutate_batch.py`). The
   independent review found the quote-in-a-bareword and U+2028 cases (fixed above, with tests). Open: `/* */` block comments
   are not modelled (nextClean skips none; the game's comment pass was not found in starfarer_obf.jar); `fixer_refusals`
-  keeps a round's note even if a later round's fixer cleared that file. Not run: a corpus survey of JSON files the fixer
+  keeps a round's note even if a later round's fixer cleared that file. `_json_line_fixed` joins the `json-comment-strip`
+  list in `tests/duplication_baseline.json`: it rewrites text in place and needs character positions, which the lenient
+  reader does not give (as `fixers/json_data.py::_ObjectScan.ws`). Not run: a corpus survey of JSON files the fixer
   would now refuse.
-  Status: OPEN
+  Status: PR #334
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
