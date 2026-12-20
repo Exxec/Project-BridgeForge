@@ -50,6 +50,36 @@ class SignatureRewriteTests(unittest.TestCase):
             found = [f for f in scan_mod(mod).findings if f.id == "rc8-signature-changed"]
         self.assertEqual(found, [])
 
+    def test_a_staraged_typed_variable_is_rc8s_own_overload_and_is_left_alone(self) -> None:
+        # 104.8: Tyrador TSC_Anomaly.java:98 declares `StarAge TSC_constellation_Age` and passes it ninth; the old text guard
+        # let it through and `, null` did not compile ("StarAge cannot be converted to String"). RC10 still has the
+        # 9-argument (String,float,float,LocationAPI,String,String,int,int,StarAge) form (javap of RC10 Misc, 2026-12-19).
+        source = ('class T { void t(StarSystemAPI system, String terrainId) {\n'
+                  '        StarAge TSC_constellation_Age = StarAge.ANY;\n'
+                  '        if (x) {\n            TSC_constellation_Age = StarAge.YOUNG;\n        }\n'
+                  '        SectorEntityToken nebula = Misc.addNebulaFromPNG("data/campaign/terrain/neb.png",\n'
+                  '         0, 0, system, "terrain", "nebula_amber",\n'
+                  '         4, 4, TSC_constellation_Age // number of cells in texture  \n'
+                  '        );\n'
+                  '        Misc.addNebulaFromPNG("a.png", 0, 0, system, "terrain", "neb", 4, 4, "nebula");\n'
+                  '        Misc.addNebulaFromPNG("a.png", 0, 0, system, "terrain", "neb", 4, 4, terrainId);\n'
+                  '        Misc.addNebulaFromPNG("a.png", 0, 0, system, "terrain", "neb", 4, 4, unknownAge);\n'
+                  '} }\n')
+        with tempfile.TemporaryDirectory() as directory:
+            mod = Path(directory) / "mod"
+            (mod / "data" / "scripts").mkdir(parents=True)
+            (mod / "mod_info.json").write_text('{"id": "fx"}', encoding="utf-8")
+            path = mod / "data" / "scripts" / "T.java"
+            path.write_text(source, encoding="utf-8")
+            lines = sorted(int(f.evidence[0].split(":")[1]) for f in scan_mod(mod).findings if f.id == "rc8-signature-changed")
+            apply_fix(compute_fix(mod, "rc8-signature-changed"))
+            text = path.read_text(encoding="utf-8")
+        self.assertEqual(lines, [10, 11])  # the String literal and the String-declared variable; not the StarAge, not the unknown
+        self.assertIn("4, 4, TSC_constellation_Age // number of cells in texture  \n        );", text)
+        self.assertIn('4, 4, "nebula", null);', text)
+        self.assertIn("4, 4, terrainId, null);", text)
+        self.assertIn("4, 4, unknownAge);", text)
+
 
 TARGET_OLD = ('class D {\n  void d(ShipAPI ship, PersonAPI person) {\n'
               '    ShipAIConfig config = new ShipAIConfig();\n'

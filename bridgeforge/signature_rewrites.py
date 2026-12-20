@@ -6,8 +6,10 @@ Each rule names a call and the argument count of its pre-RC8 form; the RC8 form 
   vanilla passes true (starfarer.api.zip, Misc/SectorGen).
 - `new TileParams(tiles, w, h, cat, key, wide, high)` -> `..., null)`: RC8 added a trailing String name; vanilla
   passes null.
-- `Misc.addNebulaFromPNG(png, x, y, location, cat, key, wide, high, terrain)` -> `..., null)`: same added name. A 9-argument call
-  ending in a StarAge is RC8's own other overload and is left alone (Templars, 2026-10-13).
+- `Misc.addNebulaFromPNG(png, x, y, location, cat, key, wide, high, terrain)` -> `..., null)`: RC8 and RC10 have
+  `(..., String terrainType, StarAge age)`, so the added argument is the age (javap of RC10 Misc, 2026-12-19). A 9-argument
+  call ending in a StarAge is RC8's own other overload and is left alone (Templars, 2026-10-13); only a ninth argument
+  that is positively a String is rewritten (`_TEXT_GUARDS`, Tyrador, item 104.8).
 - `MarketAPI.addCondition(id, true|false, param)` -> `addCondition(id, param)`: RC8 has (String) and
   (String, Object) only; 0.7's boolean flag is gone.
 
@@ -55,9 +57,37 @@ RULES = [
     ("addMarket", re.compile(r"\.\s*addMarket\s*\("), 1, lambda a: True, lambda a: a + [" true"]),
     ("TileParams", re.compile(r"\bnew\s+(?:[\w.]+\.)?TileParams\s*\("), 7, lambda a: True, lambda a: a + [" null"]),
     # RC8 still has a 9-argument addNebulaFromPNG ending in a StarAge (javap 2026-10-13); only 0.7's form, ending in a terrain String, is gone.
-    ("addNebulaFromPNG", re.compile(r"\baddNebulaFromPNG\s*\("), 9, lambda a: "StarAge" not in a[8], lambda a: a + [" null"]),
+    # Which form a call is depends on the ninth argument's type, so `_TEXT_GUARDS` decides it from the source (item 104.8).
+    ("addNebulaFromPNG", re.compile(r"\baddNebulaFromPNG\s*\("), 9, lambda a: True, lambda a: a + [" null"]),
     ("addCondition", re.compile(r"\.\s*addCondition\s*\("), 3, lambda a: bool(_BOOLEAN.match(a[1])), lambda a: [a[0], a[2]]),
 ]
+
+_TERRAIN_CONSTANT = re.compile(r"^(?:[\w$]+\s*\.\s*)*Terrain\s*\.\s*[A-Z_][\w$]*$")
+_REFERENCE = re.compile(r"^(?:this\s*\.\s*)?([A-Za-z_$][\w$]*)$")
+
+
+def _is_string_argument(argument: str, text: str) -> bool:
+    """Whether a (comment- and string-blanked) argument is positively a String: a string literal, a `Terrain` id (every
+    `Terrain` field is `public static final String`, javap of RC10 starfarer.api.jar 2026-12-19), or a name the file
+    declares only as `String`. Anything else, a StarAge or a type the file does not show, is not."""
+    value = argument.strip()
+    if value.startswith('"') or _TERRAIN_CONSTANT.match(value):
+        return True
+    reference = _REFERENCE.match(value)
+    if reference is None:
+        return False
+    declared = re.findall(r"([\w$.]+)(?:\s*<[^<>;()]*>)?(?:\s*\[\s*\])*\s+" + re.escape(reference.group(1)) + r"\s*[=;,)]", text)
+    types = {t.rsplit(".", 1)[-1] for t in declared if t not in ("return", "new", "throw", "case", "else")}
+    return types == {"String"}
+
+
+# Rules whose old and RC8 forms take the same argument count, told apart by the source around the call (item 104.8).
+# addNebulaFromPNG: 0.7's form ends in `String terrainType`; RC8 and RC10 keep a 9-argument form ending in `StarAge age`
+# (javap of Misc, RC8 2026-10-13 and RC10 2026-12-19). Tyrador TSC_Anomaly.java:98 passes a `StarAge`-declared variable,
+# which the old text guard (`"StarAge" not in` the argument) let through, and `, null` did not compile. In the RC10 queue and
+# Done/ (2026-12-19) every 9-argument call ended in `StarAge.*`, a StarAge-declared variable (Tyrador, Magellan) or
+# `Terrain.HYPERSPACE` (Ironclads' 0.7 source), so only a positive String is rewritten.
+_TEXT_GUARDS = {"addNebulaFromPNG": lambda args, text: _is_string_argument(args[8], text)}
 
 _API = "com/fs/starfarer/api/"
 _PERSON = "Lcom/fs/starfarer/api/characters/PersonAPI;"
@@ -81,7 +111,7 @@ TARGET_RULES = [
 NOTES = {
     "addMarket": "RC8 has only addMarket(MarketAPI, boolean withJunkAndChatter)",
     "TileParams": "RC8 added a trailing String name",
-    "addNebulaFromPNG": "RC8 added a trailing String name",
+    "addNebulaFromPNG": "RC8 dropped 0.7's (..., String terrain) form; its own form adds a trailing StarAge",
     "addCondition": "RC8 dropped 0.7's boolean flag",
     "ShipAIConfig": "the target has only ShipAIConfig(ShipAPI shipIfAny); null keeps RC8's defaults",
     "isBeingIgnored": "the target has only isBeingIgnored(boolean byAlly); false is RC8's meaning",
@@ -116,6 +146,9 @@ def suspects(text: str, vanilla_core: Path | None = None) -> list[tuple[int, str
                 continue
             given = 0 if len(args) == 1 and not args[0].strip() else len(args)
             if given != count or not test(args):
+                continue
+            guard = _TEXT_GUARDS.get(name)
+            if guard is not None and not guard(args, text):
                 continue
             close = _close(text, open_index)
             found.append((text.count("\n", 0, match.start()) + 1, name, open_index, close))

@@ -13,6 +13,25 @@ def _fleet_type_display_name(fleet_type: str) -> str:
     return " ".join(w[:1].upper() + w[1:] for w in words if w)
 
 
+def _name_entries(types: list[str], names: dict, indent: str, more_follow: bool) -> str:
+    """`"type":"Name"` entries for a JSON object, comma-separated, with a comma after the last only when the object already
+    has members after the insertion point. The fixer once ended every entry with a comma, so a new file (The Mayorate, FSF;
+    RC10 sweep 2026-12-19) ended in a trailing comma: the game reads it, but non-strict-json-trailing-comma flagged it
+    (ROADMAP-3 item 104.8)."""
+    entries = [indent + json.dumps(t) + ":" + json.dumps(names.get(t) or _fleet_type_display_name(t)) for t in types]
+    return ",".join(entries) + ("," if more_follow else "")
+
+
+_JSON_FILLER = re.compile(r"(?:\s+|//[^\n]*|#[^\n]*|/\*.*?\*/)*", re.S)
+
+
+def _object_continues(text: str, index: int) -> bool:
+    """Whether the object whose `{` ends just before `index` has a member after it (the next character that is not space
+    or a comment is not `}`)."""
+    after = _JSON_FILLER.match(text, index).end()
+    return text[after:after + 1] not in ("}", "")
+
+
 def _fix_fleet_type_name_missing(root: Path, options: dict) -> list[FileChange]:
     """Add a `fleetTypeNames` entry per unnamed fleet type (P15 item 20.15), title-casing the type as Zorg18's
     hand fix did ("Zeta AI raid" -> "Zeta AI Raid"). Text insertion, so comments and formatting survive;
@@ -45,9 +64,8 @@ def _fix_fleet_type_name_missing(root: Path, options: dict) -> list[FileChange]:
             raw = path.read_bytes() if path.is_file() else b""
             text, had_bom = _decode(raw) if raw else ("{\n}\n", False)
             newline = "\r\n" if "\r\n" in text else "\n"
-            entries = "".join(newline + "\t" + json.dumps(t) + ":" + json.dumps(names.get(t) or _fleet_type_display_name(t)) + ","
-                              for t in sorted(set(types)))
             brace = text.index("{")
+            entries = _name_entries(sorted(set(types)), names, newline + "\t", _object_continues(text, brace + 1))
             text = text[:brace + 1] + entries + text[brace + 1:]
             changes.append(FileChange(path=path, before=raw, after=_encode(text, had_bom), existed_before=path.is_file()))
             continue
@@ -56,15 +74,15 @@ def _fix_fleet_type_name_missing(root: Path, options: dict) -> list[FileChange]:
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
         newline = "\r\n" if "\r\n" in text else "\n"
-        entries = "".join(
-            newline + "\t\t" + json.dumps(t) + ":" + json.dumps(names.get(t) or _fleet_type_display_name(t)) + ","
-            for t in sorted(set(types)))
         match = re.search(r'"fleetTypeNames"\s*:\s*\{', text)
         if match:
+            entries = _name_entries(sorted(set(types)), names, newline + "\t\t", _object_continues(text, match.end()))
             text = text[:match.end()] + entries + text[match.end():]
         else:
             brace = text.index("{")
-            text = text[:brace + 1] + newline + '\t"fleetTypeNames":{' + entries + newline + "\t}," + text[brace + 1:]
+            entries = _name_entries(sorted(set(types)), names, newline + "\t\t", False)
+            comma = "," if _object_continues(text, brace + 1) else ""
+            text = text[:brace + 1] + newline + '\t"fleetTypeNames":{' + entries + newline + "\t}" + comma + text[brace + 1:]
         changes.append(FileChange(path=path, before=raw, after=_encode(text, had_bom)))
     return changes
 
