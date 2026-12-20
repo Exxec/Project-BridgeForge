@@ -1,0 +1,1 @@
+- **Maelstrom Shadow-Light Power Company** 1.0.0+bf.2: Translated the remaining Chinese player text to English: 674 strings (weapons, hull mods, hulls, descriptions, strings.json, rules, factions, ship systems); owner 2026-12-19 'Yes to all' (decision 6); translate-batch records in scratch/translate-work

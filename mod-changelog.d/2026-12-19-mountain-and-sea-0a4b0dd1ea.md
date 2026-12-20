@@ -1,0 +1,1 @@
+- **Mountain and Sea** 1.0.2+bf.2: Translated the remaining Chinese player text to English: 15 hull names (from the mod's own ship_data.csv names), 3 planet and 5 station names in ShanHai_System.java, 3 variant names; owner 2026-12-19 'Yes to all' (decision 6); translate-batch records in scratch/translate-work
