@@ -58,7 +58,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   list) made the audit and the archive gate raise; it is now ignored and replaced at the next stamp. `carry-records` copies the
   old baseline's `stamp_history` with its `stamp`. Tests: `tests/test_baseline_audit.py` `StampHistoryTests`,
   `tests/test_carry_records.py` `test_a_carried_baseline_keeps_its_stamp_history` (11 mutants, all caught, `mutate_batch.py`).
-  Status: OPEN
+  Status: PR #325
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
