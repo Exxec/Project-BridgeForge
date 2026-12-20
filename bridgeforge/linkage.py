@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import struct
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -138,6 +139,28 @@ def jar_classes(jar: Path) -> dict[str, ClassInfo]:
     except (OSError, zipfile.BadZipFile):
         pass
     return found
+
+
+def jar_read_error(jar: Path) -> str | None:
+    """Why `jar` cannot be read whole, or None when every class entry reads (ROADMAP-3 104.5). `jar_classes` returns what
+    it managed to read, an empty or partial set, for a truncated, corrupt or locked jar; a caller that reports on a jar asks
+    this first, so it can say "could not read" instead of "nothing found". Walks with the canonical
+    `iter_class_files_in_jars` (bounded reads), which already keeps whole jars and single entries apart; either one is an
+    error here, an oversize class too, since `jar_classes` leaves it out of the set."""
+    from .scan.scan_classfile import iter_class_files_in_jars
+
+    unreadable: list[str] = []
+    skipped: list[str] = []
+    try:
+        for _ in iter_class_files_in_jars([jar], unreadable, skipped_entries=skipped):
+            pass
+    # An undecodable entry name (UnicodeDecodeError) or an encrypted central directory escape the walker (review 2026-12-20).
+    except (ValueError, RuntimeError, NotImplementedError, zlib.error, EOFError) as exc:
+        return f"{type(exc).__name__}: {exc}"
+    problems = unreadable + skipped
+    if not problems:
+        return None
+    return problems[0] + (f" (and {len(problems) - 1} more)" if len(problems) > 1 else "")
 
 
 def _class_names(jar: Path) -> frozenset[str]:

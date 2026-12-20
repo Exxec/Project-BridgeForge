@@ -28,6 +28,21 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   target-bump's share gate never sees it. The swallow predates 104.1; found by #312's review (2026-12-19). Report such a jar
   as a could-not-read skip (or a per-mod unread state) instead of an empty class set. Owner 2026-12-19: "yes your
   recommendations sound good".
+  Built 2026-12-20: `linkage.jar_read_error(jar)` walks every class entry with the canonical `iter_class_files_in_jars` (bounded
+  reads, not parsed) and names the error for a
+  truncated, corrupt or locked jar, including one whose directory reads but one entry fails its CRC part-way through, which
+  `jar_classes` returned as a partial set. `target_impact.mod_impact` asks it first: a mod with an unreadable declared jar
+  gets the verdict UNREADABLE (the name `gene impact` already used; never CLEAN, so retarget, target-bump and the revalidate
+  plan treat it as work first), `unreadable_jars` names each jar and error, linkage is not computed from a partial set, and
+  the next step is `jar tf` and a replacement from the release. `touches` and `meaning_hits` get only the readable jars: a
+  corrupt deflate stream, an unsupported compression method, an encrypted entry or a non-UTF-8 name had ended the whole run
+  there (review 2026-12-20). `gene impact` carries `unreadable_jars` too. Coverage counts it under "a declared jar could not be read"
+  (UNREAD) instead of read, so the share gate sees it, and `not_read` lists it. The checkpoint schema is 2, so a schema 1
+  checkpoint's CLEAN record for such a mod is not resumed. `jar_classes` keeps its return type (51 callers). Tests:
+  `tests/test_target_impact.py` `UnreadableJarTests` (a truncated jar, a bad CRC entry, the four jars that crashed the run, the
+  CLI's exit 3, an old checkpoint); 14 mutants, 13 caught. The survivor passes all jars to `meaning_hits`, which reads jars only
+  when the cores have API source zips beside them, as the fixtures do not. Not in scope: `_declared_jars` drops a declared jar that is not on disk without a word, the same
+  class of gap; whether the game refuses such a mod is unproven, so it is left for a follow-up with evidence.
   Status: OPEN
 - 104.6 **A jar fixer that cannot run fails loudly.** On 2026-12-19 this machine's `%TEMP%\bridgeforge-helpers-exxec\bytecode`
   and `bytecode-rewrite` were access-denied (100.17), so `revive --apply --approve jar-call-signature-changed` applied no

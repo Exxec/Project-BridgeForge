@@ -1,0 +1,1 @@
+- `target-impact` reports a mod whose declared jar cannot be read whole (truncated, corrupt, locked) as UNREADABLE with the jar and error, counts it as could-not-read in coverage, and no longer calls it CLEAN (ROADMAP-3 104.5).
