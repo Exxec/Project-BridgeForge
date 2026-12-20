@@ -230,18 +230,21 @@ def _emit(args, data, text: str) -> None:
 
 
 def _run_build(args) -> int:
-    """`atlas build`. Exits 0 when folders were unreadable (104.11): the atlas is an index, every readable mod was indexed,
-    an unreadable one keeps its earlier facts, and the skips are printed to stderr even with --quiet and listed in --json."""
+    """`atlas build`. Exits 0 when mod folders were unreadable (104.11): the atlas is an index, every readable mod was
+    indexed, an unreadable one keeps its earlier facts, and the skips are printed to stderr even with --quiet and listed in
+    --json. Exits 1 when the roots were defaulted and the chosen vanilla core was not the one indexed: overrides are then
+    judged against whatever vanilla the atlas still holds (an older build's, or none)."""
+    from ..targets import state_dir as target_state_dir
+
     base = args.base or Path.cwd()
-    roots = args.roots
+    roots, vanilla = args.roots, None
     if not roots:
-        vanilla, note = default_vanilla(base)
+        vanilla, note = default_vanilla(base, None if args.base else target_state_dir())
         print(f"bridgeforge: atlas: {note}", file=sys.stderr)
         roots = default_roots(base, vanilla)
     originals = original_roots(base) if args.include_originals else []
     stats = build_atlas([Path(r) for r in roots], args.db, args.quiet, originals)
-    if not args.roots and stats["vanilla"] is None:
-        print("bridgeforge: WARN: no vanilla core was indexed; overrides of vanilla ids cannot be told apart", file=sys.stderr)
+    code = 0 if args.roots or vanilla is None else _check_vanilla(args.db, vanilla, stats)
     skipped = stats["unreadable_folders"]
     if skipped:
         print(f"bridgeforge: WARN: {len(skipped)} folder(s) could not be read and were not indexed; nothing earlier was "
@@ -251,7 +254,23 @@ def _run_build(args) -> int:
             print(f"  {entry['path']}: {entry['reason']}; {kept}", file=sys.stderr)
     summary = {k: v for k, v in stats.items() if k != "unreadable_folders"}
     _emit(args, stats, "Atlas built: " + ", ".join(f"{k}={v}" for k, v in summary.items()))
-    return 0
+    return code
+
+
+def _check_vanilla(db: Path, vanilla: Path, stats: dict) -> int:
+    """1, with a WARN naming the vanilla the atlas holds, when `vanilla` was not the core indexed or found unchanged."""
+    if stats["vanilla"] and stats["vanilla"].startswith(f"{vanilla} ("):
+        return 0
+    conn = connect(db)
+    try:
+        held = [f"{row['version']} from {row['path']}" for row in conn.execute("SELECT version, path FROM mods WHERE id = 'vanilla'")]
+    finally:
+        conn.close()
+    print(f"bridgeforge: WARN: vanilla was meant to come from {vanilla} but "
+          + (f"{stats['vanilla']} was indexed" if stats["vanilla"] else "that core was not indexed")
+          + "; the atlas holds vanilla " + (", ".join(held) or "from no core") + ", and overrides are judged against it",
+          file=sys.stderr)
+    return 1
 
 
 def run_cli(args) -> int:

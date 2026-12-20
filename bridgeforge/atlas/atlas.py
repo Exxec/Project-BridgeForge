@@ -68,13 +68,14 @@ def connect(db: Path, create: bool = False) -> sqlite3.Connection:
 
 # ---------------------------------------------------------------- discovery
 
-def default_vanilla(base: Path) -> tuple[Path | None, str]:
+def default_vanilla(base: Path, state: Path | None = None) -> tuple[Path | None, str]:
     """The core `atlas build` indexes as vanilla when no roots are given, and a note saying where it came from (104.11).
 
-    The current target (`bridgeforge-state/target.json` under `base`, the core `@target` names). The old rig's core is used
+    The current target (`target.json` in `state`, default `<base>/bridgeforge-state`; the CLI passes the folder `@target`
+    reads unless --base is given). The old rig's core is used
     only when no target is set: it reported 0.98a-RC8 on 2026-12-20 while the target was 0.98.5a-RC10. A target that is set
     but unreadable, or whose core is gone or not a game core, is an AtlasError rather than a quiet fall back to RC8."""
-    state = state_dir(base)
+    state = state or state_dir(base)
     try:
         target = load_target(state)
         core = target_core(state) if target else None
@@ -92,10 +93,11 @@ def default_vanilla(base: Path) -> tuple[Path | None, str]:
 
 
 def default_roots(base: Path, vanilla: Path | None = None) -> list[Path]:
-    """Done/, every workspace's working/, the old rig's mods and `vanilla` (see `default_vanilla`)."""
-    roots = [base / "Done"]
+    """`vanilla` (see `default_vanilla`) first, so no other full core under the roots is taken for it; then Done/, every
+    workspace's working/ and the old rig's mods."""
+    roots = ([vanilla] if vanilla else []) + [base / "Done"]
     roots += sorted(base.glob("In operation/*/working"))
-    roots += [base / "In operation" / "_rig" / "mods"] + ([vanilla] if vanilla else [])
+    roots += [base / "In operation" / "_rig" / "mods"]
     return [root for root in roots if root.is_dir()]
 
 
@@ -166,21 +168,35 @@ def _raise(exc: OSError) -> None:
     raise exc
 
 
-def mod_hash(path: Path) -> str:
-    """Raises OSError for a folder under `path` that cannot be listed (104.11): a hash that silently left it out would
-    change, re-read the mod and replace its facts with a partial set."""
-    digest = hashlib.sha1(_extractor_digest().encode())
+def _hashed_files(path: Path):
+    """The files `mod_hash` covers. Raises OSError for a folder under `path` that cannot be listed (104.11)."""
     for current, dirs, files in os.walk(path, onerror=_raise):
         dirs[:] = sorted(d for d in dirs if d.lower() not in SKIPPED_DIRS)
-        for name in sorted(files):
-            if Path(name).suffix.lower() in HASHED_SUFFIXES:
-                full = Path(current) / name
-                try:
-                    stat = full.stat()
-                except OSError:
-                    continue
-                digest.update(f"{full.relative_to(path).as_posix()}|{stat.st_size}|{stat.st_mtime_ns}\n".encode("utf-8", "replace"))
+        yield from (Path(current) / name for name in sorted(files) if Path(name).suffix.lower() in HASHED_SUFFIXES)
+
+
+def mod_hash(path: Path) -> str:
+    """Raises OSError for a folder or file under `path` that cannot be read (104.11): a hash that silently left it out would
+    change, re-read the mod and replace its facts with a partial set. A file gone since the listing is left out."""
+    digest = hashlib.sha1(_extractor_digest().encode())
+    for full in _hashed_files(path):
+        try:
+            stat = full.stat()
+        except FileNotFoundError:
+            continue
+        digest.update(f"{full.relative_to(path).as_posix()}|{stat.st_size}|{stat.st_mtime_ns}\n".encode("utf-8", "replace"))
     return digest.hexdigest()
+
+
+def check_readable(path: Path) -> None:
+    """Open every file `mod_hash` covers, so a file that can be listed but not read raises OSError before a changed mod's
+    facts are replaced: the extractors read such a file as empty (`_load_lenient_json_file` returns None on OSError)."""
+    for full in _hashed_files(path):
+        try:
+            with open(full, "rb"):
+                pass
+        except FileNotFoundError:
+            continue
 
 
 def version_key(version: str) -> tuple:
@@ -323,8 +339,12 @@ def _discover_all(roots: list[Path], original: bool) -> list[tuple[Path, bool, s
 
 def _kept_rows(conn, folder: Path) -> list[str]:
     """The atlas rows indexed from `folder` or below it by an earlier build: they stay, as nothing is pruned."""
+    def norm(path) -> str:
+        return os.path.normcase(os.path.abspath(path))
+
+    here = norm(folder)
     return sorted(f"{row['id']} {row['version']}" for row in conn.execute("SELECT id, version, path FROM mods")
-                  if Path(row["path"]) == folder or folder in Path(row["path"]).parents)
+                  if norm(row["path"]) == here or norm(row["path"]).startswith(here.rstrip(os.sep) + os.sep))
 
 
 def _unreadable(conn, folder: Path, reason: str, stats: dict, unreadable: list[dict]) -> str:
@@ -346,9 +366,20 @@ def _build_one(conn, checkpoint, item: tuple[Path, bool, str | None], number: in
         say(str(folder), _unreadable(conn, folder, reason, stats, unreadable), 0.0)
         return
     ident = mod_identity(folder)
+    if ident is None and (folder / "mod_info.json").exists():
+        try:
+            with open(folder / "mod_info.json", "rb"):
+                pass
+        except OSError as exc:  # unreadable, not "no id"
+            say(str(folder), _unreadable(conn, folder, _reason(exc), stats, unreadable), 0.0)
+            return
     if ident is None:
         stats["skipped"] += 1
         say(folder.name, "skipped: mod_info.json has no id", 0.0)
+        return
+    if original and ident[0] == VANILLA_ID:  # stored as vanilla, it would replace the real vanilla's rows
+        stats["skipped"] += 1
+        say(str(folder), "skipped: a game core under an original/ folder is not indexed", 0.0)
         return
     if original:
         ident = (ident[0], ident[1] + ORIGINAL_SUFFIX, ident[2])
@@ -382,6 +413,7 @@ def _index_one(conn, checkpoint, folder: Path, ident: tuple[str, str, str], stat
     if row and row["hash"] == digest:
         stats["unchanged"] += 1
         return digest, None
+    check_readable(folder)
     facts, literals = index_mod(folder)
     census = None if ident[0] == VANILLA_ID else (extract_census(folder), declared_dependencies(folder))
     _store(conn, ident, folder, digest, facts, literals, census)
