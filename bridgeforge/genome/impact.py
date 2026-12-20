@@ -252,6 +252,7 @@ def gene_impact(bank, entry: dict, old_core: Path, new_core: Path) -> dict:
     return {**base, "verdict": record["verdict"], "problems": [], "linkage": record["linkage"], "interfaces": record["interfaces"],
             "data": record["data"], "sources": record["sources"], "touches": record["touches"],
             "resolved_on_new": record["resolved_on_new"], "fixers": fixers, "fixers_only": fixers_only,
+            "unreadable_jars": record.get("unreadable_jars") or [],
             "checked": {"classes": built.classes, "files": built.files, "rows": sum(len(r) for r in built.rows.values())}}
 
 

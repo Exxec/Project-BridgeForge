@@ -34,8 +34,13 @@ from . import corpus_coverage as cov
 from .progress import Checkpoint, report
 from .scan.scan_json import _load_lenient_json_file
 
-SCHEMA_VERSION = 1
-VERDICTS = ("BREAKS", "RELINK", "REVIEW", "CLEAN")
+# 2 (104.5): records carry `unreadable_jars`; a checkpoint of 1 could hold a CLEAN record for a mod whose jar never read.
+SCHEMA_VERSION = 2
+# UNREADABLE (104.5, the name `gene impact` uses): a declared jar could not be read whole, so its linkage is unknown. It is
+# never CLEAN: retarget, target-bump and the revalidate plan treat any other verdict as work to do first.
+UNREADABLE = "UNREADABLE"
+VERDICTS = ("BREAKS", "RELINK", "REVIEW", "CLEAN", UNREADABLE)
+JAR_UNREADABLE = cov.Reason("a declared jar could not be read", cov.UNREAD)
 # Listed, but no REVIEW verdict on their own: Ironclads replaces ship_data.csv, wing_data.csv and weapon_data.csv lacking
 # 13 to 17 of RC8's columns each (tags, rarity, tech/manufacturer, ...) and was LIVE_VALIDATED on RC8, so the loader reads a
 # missing column as blank (2026-11-15). A fixer adding blank columns would change nothing.
@@ -250,13 +255,15 @@ def meaning_hits(folder: Path, old_core: Path, new_core: Path, jars: list[Path])
 
 def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list[Path]) -> dict:
     """What breaks on `new_core` that did not on `old_core`, for one mod folder."""
-    from .linkage import missing_interface_methods, unresolved_references
+    from .linkage import jar_read_error, missing_interface_methods, unresolved_references
     from .target_delta import id_collisions, now_provides, touches
 
     info = _mod_info(folder) or {}
     jars = _declared_jars(folder, info)
+    unreadable = [{"jar": jar.relative_to(folder).as_posix(), "error": error} for jar in jars if (error := jar_read_error(jar))]
     linkage, interfaces, resolved = [], [], []
-    if jars:
+    readable = [jar for jar in jars if jar.relative_to(folder).as_posix() not in {u["jar"] for u in unreadable}]
+    if jars and not unreadable:  # a partial class set would read as "nothing breaks" (104.5)
         before = _linkage_keys(unresolved_references(jars, old_core, provider_jars))
         after = _linkage_keys(unresolved_references(jars, new_core, provider_jars))
         linkage = [after[key] for key in sorted(after.keys() - before.keys())]
@@ -267,20 +274,28 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
             if new_only:
                 interfaces.append({"class": entry, "methods": new_only})
     sources = sorted(_source_hits(folder, new_core) - _source_hits(folder, old_core))
-    data = (data_hits(folder, old_core, new_core) + meaning_hits(folder, old_core, new_core, jars)
+    data = (data_hits(folder, old_core, new_core) + meaning_hits(folder, old_core, new_core, readable)
             + id_collisions(folder, old_core, new_core) + now_provides(folder, old_core, new_core))
     record = {"id": info.get("id"), "version": info.get("version"), "path": str(folder), "verdict": "CLEAN",
               "linkage": linkage, "interfaces": interfaces, "data": data,
               "sources": [{"file": f, "line": line, "call": rule} for f, line, rule in sources],
-              "touches": touches(folder, jars, old_core, new_core), "resolved_on_new": resolved}
+              "touches": touches(folder, readable, old_core, new_core), "resolved_on_new": resolved, "unreadable_jars": unreadable}
     record["verdict"] = verdict_of(record)
+    if record["verdict"] == UNREADABLE:
+        record["next"] = [f"jar {u['jar']} could not be read ({u['error']}): check it with `jar tf \"{folder / u['jar']}\"`, "
+                          "replace it from the mod's release if it is damaged, then run target-impact again" for u in unreadable]
+        record["fixers_only"] = False
+        return record
     record["next"], record["fixers_only"] = (worklist(folder, record, new_core, old_core) if record["verdict"] != "CLEAN"
                                              else ([], False))
     return record
 
 
 def verdict_of(record: dict) -> str:
-    """BREAKS, RELINK, REVIEW or CLEAN from an impact record's linkage, interfaces, sources and data (also `gene impact`'s)."""
+    """UNREADABLE when a declared jar could not be read (104.5); else BREAKS, RELINK, REVIEW or CLEAN from an impact record's
+    linkage, interfaces, sources and data (also `gene impact`'s)."""
+    if record.get("unreadable_jars"):
+        return UNREADABLE
     linkage = record["linkage"]
     if record["interfaces"] or record["sources"] or any(not p.get("return_type_only") for p in linkage):
         return "BREAKS"
@@ -498,12 +513,15 @@ def target_impact(roots: list[Path], old_core: Path, new_core: Path, *, checkpoi
                 progress(done, len(mods), label, record, seconds)
     records = [by_label[label] for label, _ in mods]
     verdicts = Counter(r["verdict"] for r in records)
+    unread_mods = [r["mod"] for r in records if r["verdict"] == UNREADABLE]
     return {"schema_version": SCHEMA_VERSION, "mode": "TARGET_IMPACT", "old_core": str(old_core), "new_core": str(new_core),
             "mods": len(records), "verdicts": {v: verdicts.get(v, 0) for v in VERDICTS},
             "by_member": by_member(records, "mod"),
             "records": records, "skipped": skipped,
-            "coverage": cov.tally(len(records), [reason for _, reason in passed_over] + [cov.CLOSED] * len(skipped)),
-            "not_read": [{"mod": label, "reason": reason.text} for label, reason in passed_over if reason.kind == cov.UNREAD],
+            "coverage": cov.tally(len(records) - len(unread_mods), [reason for _, reason in passed_over] + [cov.CLOSED] * len(skipped)
+                                  + [JAR_UNREADABLE] * len(unread_mods)),
+            "not_read": [{"mod": label, "reason": reason.text} for label, reason in passed_over if reason.kind == cov.UNREAD]
+                        + [{"mod": mod, "reason": JAR_UNREADABLE.text} for mod in unread_mods],
             "note": "Only what differs between the two cores. CLEAN means none of these checks changed, not that the mod "
                     "works on the new version: content, settings and behaviour changes need the scan and a live test."}
 
@@ -540,7 +558,8 @@ def render(result: dict) -> str:
     v = result["verdicts"]
     skipped = result.get("skipped") or []
     lines = [f"# Target impact: {result['mods']} mods", "", f"Old core: `{result['old_core']}`", f"New core: `{result['new_core']}`", "",
-             f"BREAKS {v['BREAKS']}, RELINK {v['RELINK']} (recompile only), REVIEW {v.get('REVIEW', 0)} (data the new core treats differently), CLEAN {v['CLEAN']}", "", result["note"], "",
+             f"BREAKS {v['BREAKS']}, RELINK {v['RELINK']} (recompile only), REVIEW {v.get('REVIEW', 0)} (data the new core treats differently), CLEAN {v['CLEAN']}"
+             + (f", UNREADABLE {v[UNREADABLE]} (a declared jar could not be read)" if v.get(UNREADABLE) else ""), "", result["note"], "",
              *([f"Not checked, closed by the owner: {', '.join(f'{s['mod']} ({s['status']})' for s in skipped)}.", ""] if skipped else []),
              *([cov.line(result["coverage"]), ""] if result.get("coverage") else []),
              *([f"Could not read: {', '.join(f'{n['mod']} ({n['reason']})' for n in result['not_read'])}.", ""] if result.get("not_read") else []),
@@ -551,6 +570,7 @@ def render(result: dict) -> str:
         if r["verdict"] == "CLEAN":
             continue
         lines.append(f"### {r['mod']} ({r['id']} {r['version']}): {r['verdict']}")
+        lines += [f"- jar `{u['jar']}` could not be read: {u['error']}" for u in r.get("unreadable_jars") or []]
         lines += [(f"- jar `{p['class']}` extends or implements `{_short(_member(p))}`, which the new core lacks" if p["kind"] == "supertype"
                    else f"- jar `{p['class']}` calls `{_short(_member(p))}`")
                   + (f" (new core: {', '.join(_short(c) for c in p['candidates'])})" if p.get("candidates") else "")
