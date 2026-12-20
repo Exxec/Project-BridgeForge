@@ -20,6 +20,7 @@ from .. import progress
 from .atlas_census import declared_dependencies, extract_census
 from .atlas_code import CALLS, extract_code
 from .atlas_data import DATA_KINDS, Fact, extract_data_facts
+from .atlas_registrations import loose_star_system_facts
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 VANILLA_ID = "vanilla"
@@ -154,8 +155,8 @@ def _store(conn: sqlite3.Connection, ident: tuple[str, str, str], path: Path, di
 
 def index_mod(path: Path) -> tuple[list[Fact], list[tuple[str, int, str, str]]]:
     facts = extract_data_facts(path)
-    if _is_vanilla(path):
-        return facts, []
+    if _is_vanilla(path):  # vanilla's code is not indexed, but the star systems its loose scripts create are (94.G5)
+        return facts + loose_star_system_facts(path), []
     code = extract_code(path)
     return facts + code.facts, code.literals
 

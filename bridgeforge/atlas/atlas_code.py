@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .atlas_data import Fact
+from .atlas_registrations import source_star_system_facts
 from bridgeforge.scan.scanner import _blank_java_comments, _loaded_mod_jars
 
 MAX_JAR_ENTRIES = 200_000
@@ -208,6 +209,7 @@ def extract_loose_java(root: Path) -> CodeResult:
         facts += [Fact("hook", _simple(m.group(2)), "registers", rel, _line_of(text, m.start()), f"{m.group(1)}(new {m.group(2)})", "REVIEW")
                   for m in _REGISTER_RE.finditer(text)]
         facts += _loose_class_facts(text, rel, path.stem, scripts, transient)
+        facts += source_star_system_facts(text, rel)
         seen = set()
         for match in LITERAL_RE.finditer(text):
             if match.group(1) not in seen:

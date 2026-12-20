@@ -18,6 +18,7 @@ from typing import NamedTuple
 from .atlas_classfile import ACC_STATIC, ACC_SYNTHETIC, ACC_TRANSIENT, REGISTER_METHODS, ClassFormatError, ClassInfo, parse_class
 from .atlas_code import _MUTATORS, _PERSISTENT_REGISTER, CALLS, CAMPAIGN_PLUGIN_ROLES, CONSTANT_CLASSES, HEAVY_DESCRIPTORS, ID_LIKE, MAX_DYNAMIC_PER_FILE, MAX_JAR_ENTRIES, PICK_PRIORITIES, SAVED_BASES, CodeResult, _digest, _dynamic_fact, _is_role_hook, _simple
 from .atlas_data import Fact
+from .atlas_registrations import class_star_system_facts
 
 WATCH = frozenset(CALLS) | REGISTER_METHODS
 _CALLED_ID = re.compile(r"^[A-Za-z0-9_$.-]{1,80}$")
@@ -124,12 +125,12 @@ def _jar_literals(info: ClassInfo, rel: str) -> list[tuple[str, int, str, str]]:
     return [(rel, 0, value, ctx) for value in sorted({s for s in info.strings if ID_LIKE.match(s)})]
 
 
-def _read_classes(archive: zipfile.ZipFile, names: list[str]) -> list[tuple[str, str, ClassInfo]]:
+def _read_classes(archive: zipfile.ZipFile, names: list[str]) -> list[tuple[str, str, ClassInfo, list[Fact]]]:
     classes = []
     for name in names:
         try:
             data = read_limited(archive, name, MAX_CLASS_BYTES)  # bounded: a jar is untrusted input
-            classes.append((name, _digest(data), parse_class(data, WATCH)))
+            classes.append((name, _digest(data), parse_class(data, WATCH), class_star_system_facts(data, "")))
         except (ClassFormatError, zipfile.BadZipFile, OSError, RuntimeError, EOFError):
             continue
     return classes
@@ -146,13 +147,14 @@ def extract_jar(root: Path, jar: Path) -> CodeResult:
             classes = _read_classes(archive, names)
     except (zipfile.BadZipFile, OSError) as exc:
         return unreadable(f"{type(exc).__name__}: {exc}")
-    registered = registered_classes([info for _, _, info in classes])
+    registered = registered_classes([info for _, _, info, _ in classes])
     facts: list[Fact] = []
     literals: list[tuple[str, int, str, str]] = []
     constants: dict = {}
-    for name, digest, info in classes:
+    for name, digest, info, systems in classes:
         rel = f"{jar_rel}!{name}"
         facts += jar_class_facts(info, rel, digest, registered)
+        facts += [system._replace(file=rel) for system in systems]  # 94.G5: the star systems the class creates
         literals += _jar_literals(info, rel)
         constants.update({(_simple(info.name), field): value for field, value in info.constants.items()})
     return CodeResult(facts, literals, constants)
