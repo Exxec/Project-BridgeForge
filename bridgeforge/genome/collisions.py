@@ -2,14 +2,18 @@
 banked genes, so an insertion sees its id collisions with a host before anything is written.
 
 For each banked gene the anchor names (`impact.bank_genes`: every current record's distinct manifest), the ids are the
-manifest's `provides` (the anchor and its closure ids, computed by describe) and the top-level keys of its
-`data/config/settings.json` json-entry members (a key a host sets too is merged over one of them). Each id is looked up with
+manifest's `provides` (the anchor and its closure ids, computed by describe) and its `data/config/settings.json` json-entry
+members. A top-level key is joined (a host that sets it too replaces one of the two values); a nested pointer, such as
+`/graphics/ships/x` or `/plugins/x`, is listed as not checked: the atlas indexes settings by top-level key only, and every
+mod with a `graphics` or `plugins` block "sets" that key, so joining on it found 148 mods for each pilot that has one (the
+first run over the bank, 2026-12-19). Each id is looked up with
 the atlas's own `atlas id` query (`atlas_report.id_data`), which returns only each mod's latest indexed version, and each
 row is labelled:
 - *defines*: another mod defines, overrides, patches or sets the same id of the same kind; one of the two wins at load;
 - *uses*: another mod reads, mutates or references it; inserting the gene changes what that mod finds;
 - *cross-kind*: the same text as an id of another kind; listed apart, not counted as a collision.
-Kinds the atlas does not index (`combat-plugin`, `star-system`, `custom-start`) are reported as not checked, never as clean.
+Kinds the atlas does not index (`combat-plugin`, `star-system`, `custom-start`, a nested settings pointer) are reported as not
+checked, never as clean.
 
 Read-only on both sides: the atlas is opened with SQLite's `mode=ro` (atlas.connect creates its folder and runs the schema
 script, which on an older atlas adds tables), and the bank is only read. Atlas rows hold mod paths and modification times;
@@ -24,9 +28,10 @@ from pathlib import Path
 
 REPORT_SCHEMA_VERSION = 1
 ATLAS_KIND = {"shipsystem": "system"}  # a gene kind the atlas names otherwise (atlas_data: ship_systems.csv -> system)
-UNCHECKED_KINDS = ("combat-plugin", "star-system", "custom-start")  # no atlas fact kind holds these ids
-DEFINING = frozenset({"defines", "overrides", "patches", "sets"})
 SETTING_KIND = "setting"
+SETTING_PATH_KIND = "setting-path"  # a nested settings.json pointer: the atlas has facts for top-level keys only
+UNCHECKED_KINDS = ("combat-plugin", "star-system", "custom-start", SETTING_PATH_KIND)  # no atlas fact kind holds these ids
+DEFINING = frozenset({"defines", "overrides", "patches", "sets"})
 
 
 class CollisionError(Exception):
@@ -51,7 +56,8 @@ def _atlas_kinds(kind: str) -> frozenset[str]:
 
 
 def gene_ids(manifest: dict) -> list[str]:
-    """`kind:id` for every id of a gene: its `provides` and its settings.json keys."""
+    """`kind:id` for every id of a gene: its `provides` and its settings.json keys (`setting:key` for a top-level key,
+    `setting-path:/a/b` for a nested pointer)."""
     from bridgeforge.genome.closure import SETTINGS_FILE
     from bridgeforge.genome.proof import pointer_tokens
 
@@ -59,7 +65,8 @@ def gene_ids(manifest: dict) -> list[str]:
     for member in manifest.get("members") or []:
         file, _, ptr = str(member.get("path") or "").partition("#")
         if member.get("what") == "json-entry" and file == SETTINGS_FILE and ptr.startswith("/"):
-            ids.add(f"{SETTING_KIND}:{pointer_tokens(ptr)[0]}")
+            tokens = pointer_tokens(ptr)
+            ids.add(f"{SETTING_KIND}:{tokens[0]}" if len(tokens) == 1 else f"{SETTING_PATH_KIND}:{ptr}")
     return sorted(ids)
 
 

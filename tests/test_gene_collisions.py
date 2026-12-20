@@ -147,12 +147,25 @@ class JoinTests(unittest.TestCase):
             created = (root / "none.sqlite").exists()
         self.assertEqual((unknown, no_atlas, created), (2, 2, False))
 
-    def test_gene_ids_read_provides_and_top_level_settings_keys_only(self) -> None:
+    def test_gene_ids_join_a_top_level_settings_key_and_leave_a_nested_pointer_unchecked(self) -> None:
         manifest = {"provides": ["hull:a", "weapon:b"],
-                    "members": [{"what": "json-entry", "path": "data/config/settings.json#/k~1x/inner"},
+                    "members": [{"what": "json-entry", "path": "data/config/settings.json#/k~1x"},
+                                {"what": "json-entry", "path": "data/config/settings.json#/graphics/ships/a"},
                                 {"what": "json-entry", "path": "data/config/sounds.json#/snd"},
                                 {"what": "file", "path": "data/config/settings.json"}]}
-        self.assertEqual(gene_ids(manifest), ["hull:a", "setting:k/x", "weapon:b"])
+        self.assertEqual(gene_ids(manifest), ["hull:a", "setting-path:/graphics/ships/a", "setting:k/x", "weapon:b"])
+
+    def test_a_nested_settings_pointer_is_not_checked_even_when_a_host_sets_its_top_level_key(self) -> None:
+        with resolved_temp_dir() as root:
+            make_vanilla(root)
+            make_mod(root / "mods", "donor", {"data/hullmods/hull_mods.csv": "name,id\nTanks,x_tanks\n"})
+            make_mod(root / "mods", "hostc", {"data/config/settings.json": '{"graphics": {"ships": {"c": "c.png"}}}'})
+            db = build_atlas(root)[0]
+            members = [{"what": "json-entry", "path": "data/config/settings.json#/graphics/ships/x", "sha256": "0" * 64}]
+            bank = _hand_bank(root, "donor", "hullmod:x_tanks", ["hullmod:x_tanks"], members)
+            report = collisions("hullmod:x_tanks", db=db, bank=bank)
+        row = _by_id(report)["setting-path:/graphics/ships/x"]
+        self.assertEqual((row["checked"], row["collisions"], report["counts"]["colliding_ids"]), (False, [], 0))
 
 
 if __name__ == "__main__":
