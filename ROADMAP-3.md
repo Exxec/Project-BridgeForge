@@ -5067,7 +5067,63 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     query can join several mods (each is listed under `hosts`); an atlas on a UNC path is refused (exit 2); a record whose
     source has no mod id excludes no donor. The shard weight of `test_gene_collisions` in `tests/module_timings.json` is a
     hand measurement (10 s), not `tools/module-timings.py` output, and the guard is at its limit again.
-  Status: PR #329 (slice 1, the id join; the carrier, integration, the class, shadowed-file and registration collision checks, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  **Built 2026-12-19 (slice 2, candidate (b), owner order of 2026-12-18, item 103): the ids slice 1 could not check.**
+  The atlas indexes what registers each one (`atlas/atlas_registrations.py`); `gene collisions` joins them.
+  - *`setting-path` facts:* every leaf under settings.json's `plugins` map (`/plugins/<key>`) and under a `graphics`
+    category (`/graphics/<category>/<key>`), under its full JSON Pointer, escaped as `genome.closure.pointer` escapes it.
+    Category objects are not facts, so the 148-mod noise of joining on `graphics` or `plugins` does not come back. A nested
+    pointer of any other shape (`/graphics/ships`, `/designTypeColors/x`) stays not checked, with that reason.
+  - *`star-system` facts:* the name passed to `SectorAPI.createStarSystem`.
+    - In a jar it is read as the gene describer reads it (`atlas_classfile.last_argument_constants`, which follows a local
+      assigned from one constant, Eridani's case). It does not use the atlas's call scan, which drops a constant at a store
+      and refuses names with spaces. A name it cannot read is a `<dynamic>` fact (UNKNOWN).
+    - In a loose script only a string-literal argument counts.
+    - Vanilla's loose `data/scripts` are read for this alone. RC10 creates its 24 systems there, `Corvus` in `SectorGen.java`
+      (checked 2026-12-19). The atlas still indexes no other vanilla code.
+  - *`custom-start` facts:* each `starts[].id` of Nexerelin's `data/config/exerelin/customStarts.json` (every id; the gene
+    describer refuses a file of several, the atlas does not). Vanilla registers none: RC10's `data/` has no customStarts
+    file (checked 2026-12-19).
+  - *The join:* `combat-plugin:<key>` is looked up as `/plugins/<key>`, `star-system:<name>` and `custom-start:<id>` by their
+    ids, `setting-path:<pointer>` by its pointer. A combat-plugin gene also carries its `plugins` entry as a member, so a
+    host registering the same key shows on two rows (the anchor and the member) and counts as two colliding ids. A
+    duplicate is labelled *defines*; what the game does when two mods register the same key, system name or start id is not
+    proven here.
+  - *An older atlas is never clean:* every indexed mod now carries one `atlas-index` marker fact. If a mod in scope lacks it
+    (all mods but the donor's, or the `--host`), the new kinds are not checked, with "N indexed mod(s) were indexed before
+    these facts (...); rebuild the atlas". The slice-1 kinds are joined as before. An unchecked row now has a `reason`, and
+    the report schema is 2. `atlas_data.DATA_KINDS` is unchanged, so `rule_dup_define` and the `overrides` rewrite do not
+    see the new kinds.
+  - *Needs an atlas rebuild:* the real atlas (2026-10-12) has none of these facts. Until `bridgeforge atlas build` runs, the
+    9 ids stay not checked, now with the rebuild reason. The extractor digest changed, so the rebuild re-reads every mod.
+  - *Tests:* `tests/test_atlas_registrations.py` (6 cases: the settings leaves, their pointer text and indexed shapes,
+    custom starts, a jar generator through a local and a computed name from hand-assembled bytecode, loose and vanilla
+    generators with a commented-out call, the marker). `tests/test_gene_collisions.py` grows to 15 cases: combat-plugin,
+    star-system (jar, loose, vanilla), custom-start and graphics collisions, the unindexed-shape reason, and
+    `test_an_atlas_built_before_the_registration_facts_leaves_them_not_checked_rather_than_clean`.
+  - *Mutants:* 17 of 17 caught (`.claude/skills/bridgeforge-pr/mutations/2026-12-19-94-g5-slice2/spec.json`). They break the
+    graphics depth, the pointer escape, the indexed shapes, multi-start files, the jar wiring, `<dynamic>`, the loose
+    wiring, vanilla's systems, vanilla's comment blanking, the marker, the stale check and its `--host` scope, the
+    combat-plugin pointer, the setting-path shape check, the star-system and custom-start joins, and the rendered reason.
+  - *Real data (read-only):* the bank (ROOT `0f1c4f9c...`, 1240 files) and the real atlas were hashed before and after
+    (SHA-256 over every bank file with sizes and mtimes; the atlas file's SHA-256 and mtime), identical, no sidecar file.
+    - Against the real atlas: 423 ids, 414 checked, the same 9 not checked, now all with the rebuild reason (341 mods
+      unmarked).
+    - Against a scratch atlas over `Done/` and the RC9 core (`C:/Games/Starsector-0.98.5a-RC9`, written only to the session
+      scratchpad): all 423 ids checked, 0 collisions, 0 cross-kind. Each of the 9 ids is found in its donor's own facts
+      (P3's `Pantheon` from `jars/ECE.jar!data/scripts/world/systems/ECE_StarSystem.class`, through the local), and in no
+      other `Done/` mod. So P2's plugins key, P3's system and four intel graphics keys, and P4's start and its
+      `/graphics/fx/...` key collide with nothing in `Done/` or vanilla.
+    - The same facts do find real duplicates among other `Done/` mods. They show the check sees collisions where they
+      exist: `/plugins/FX_plugin` in RevenantLib and Xenoargh FX Core, vanilla's `Corvus` and `Yma` re-created by Adjusted
+      Sector and Everybody loves KoC, and `/plugins/newGameSectorProcGen` set by four mods.
+    - *Found on the way (not fixed here):* `atlas build` takes any folder named `starsector-core` with `data/` and no
+      `mod_info.json` for vanilla. `Done/DDSCache/starsector-core` (missions only) was indexed as vanilla, and the real core,
+      listed after `Done/`, was dropped as a duplicate. Slice 1's scratch atlas was built in that order. The scratch build
+      here was rebuilt with the core first. The real atlas's default roots put `Done/` first too.
+  - *Next G5 collision slice:* (a), the class check: a gene's jar classes and loose scripts against the host's, by binary
+    name, from the atlas's `class defines` facts. It also covers a host registering the same plugin class under another
+    `plugins` key. Then shadowed files and duplicate registrations; the vanilla-discovery fix above is a small separate fix.
+  Status: PR #329 (slice 1, the id join; slice 2, the registration ids, in review; the carrier, integration, the class, shadowed-file and duplicate-registration checks, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
