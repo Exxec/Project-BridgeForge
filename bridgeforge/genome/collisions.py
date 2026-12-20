@@ -11,7 +11,9 @@ Slice 2 also joins the anchors slice 1 could not, by what registers them: `comba
 host registering the same key shows on the anchor's row and on its `setting-path` member's row), `star-system:<name>` as
 the name a generator passes to `createStarSystem`, `custom-start:<id>` as an id of Nexerelin's `customStarts.json`. These
 kinds count as checked only when every mod in scope was indexed with them (each carries the atlas's `atlas-index` marker);
-against an older atlas they are not checked, with a "rebuild" reason. Each id is looked up with
+against an older atlas they are not checked, with a "rebuild" reason. A `star-system` id is also not checked when a mod in
+scope may create a system under a name the scan cannot read (a star-system `<dynamic>` fact, or an unreadable jar); the
+hits among the other mods are still listed (review 2026-12-19: such a host read as clean). Each id is looked up with
 the atlas's own `atlas id` query (`atlas_report.id_data`), which returns only each mod's latest indexed version, and each
 row is labelled:
 - *defines*: another mod defines, overrides, patches or sets the same id of the same kind; one of the two wins at load;
@@ -76,6 +78,19 @@ def lookup(kind: str, name: str) -> tuple[str, frozenset[str]] | str:
     if base not in DATA_KINDS | {SETTING_KIND}:
         return NOT_INDEXED
     return name, frozenset({base, f"{base}-file", f"{base}-list"})
+
+
+def _blind(conn: sqlite3.Connection, scope: list[dict]) -> list[str]:
+    """The mods in scope that may create a star system under a name the atlas cannot read: a computed `createStarSystem`
+    argument (a star-system `<dynamic>` fact) or a jar it could not read."""
+    keys = {(m["id"], m["version"]) for m in scope}
+    rows = conn.execute("SELECT DISTINCT mod, version FROM facts WHERE (kind = 'star-system' AND id = '<dynamic>') "
+                        "OR (kind = 'jar' AND action = 'unreadable')")
+    return sorted({r["mod"] for r in rows if (r["mod"], r["version"]) in keys})
+
+
+def _named(mods: list[str], what: str) -> str:
+    return f"{len(mods)} indexed mod(s) {what} ({', '.join(mods[:5])}{' ...' if len(mods) > 5 else ''})"
 
 
 def _unmarked(conn: sqlite3.Connection, scope: list[dict]) -> list[str]:
@@ -162,9 +177,10 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
         except AtlasError as exc:
             raise CollisionError(str(exc)) from exc
         keep = {h["id"] for h in hosts}
-        unmarked = _unmarked(conn, hosts if host else [m for m in latest_mods(conn) if m["id"] not in donors])
-        stale = (f"{len(unmarked)} indexed mod(s) were indexed before these facts ({', '.join(unmarked[:5])}"
-                 f"{' ...' if len(unmarked) > 5 else ''}); rebuild the atlas") if unmarked else None
+        scope = hosts if host else [m for m in latest_mods(conn) if m["id"] not in donors]
+        unmarked, blind = _unmarked(conn, scope), _blind(conn, scope)
+        stale = _named(unmarked, "were indexed before these facts") + "; rebuild the atlas" if unmarked else None
+        unreadable = _named(blind, "may create star systems under names the scan cannot read") if blind else None
         rows = []
         for ident in ids:
             kind, _, name = ident.partition(":")
@@ -177,7 +193,8 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
             mods = id_data(conn, atlas_id)["mods"]
             mods = {m: r for m, r in mods.items() if (m in keep if host else m not in donors)}
             same, cross = _classify(family, mods)
-            rows.append({"id": ident, "checked": True, "reason": None, "collisions": same, "cross_kind": cross})
+            partial = unreadable if kind == "star-system" else None
+            rows.append({"id": ident, "checked": partial is None, "reason": partial, "collisions": same, "cross_kind": cross})
     finally:
         conn.close()
     return {"schema_version": REPORT_SCHEMA_VERSION, "report": "gene-collisions", "gene": gene, "bank_root": _root_text(target),

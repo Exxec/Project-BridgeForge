@@ -286,6 +286,25 @@ class StaleAtlasTests(unittest.TestCase):
         self.assertIn("1 indexed mod(s) were indexed before these facts (hostd); rebuild the atlas", rows["star-system:X"]["reason"])
         self.assertEqual(other_host["counts"]["not_checked"], 0)  # hostc itself carries the marker
 
+    def test_a_host_that_may_create_a_system_under_an_unreadable_name_leaves_star_system_ids_not_checked(self) -> None:
+        with resolved_temp_dir() as root:
+            make_vanilla(root)
+            make_mod(root / "mods", "computed", {"data/scripts/Gen.java": "class Gen { void g() { s.createStarSystem(NAME); } }"})
+            broken = make_mod(root / "mods", "broken", {"mod_info.json": json.dumps({"id": "broken", "name": "broken", "version": "1",
+                                                                                     "jars": ["jars/b.jar"]})})
+            _write(broken / "jars" / "b.jar", "not a zip")
+            make_mod(root / "mods", "literal", {"data/scripts/Gen.java": 'class Gen { void g() { s.createStarSystem("X"); } }',
+                                                "data/hulls/ship_data.csv": "name,id\nH,x_hull\n"})
+            db = build_atlas(root)[0]
+            bank = _hand_bank(root, "donor", "star-system:X", ["hull:x_hull", "star-system:X"])
+            everyone = collisions("star-system:X", db=db, bank=bank)
+            one = collisions("star-system:X", db=db, bank=bank, host="literal")
+        row = _by_id(everyone)["star-system:X"]
+        self.assertEqual((row["checked"], [c["mod"] for c in row["collisions"]]), (False, ["literal"]))  # hits still listed
+        self.assertIn("2 indexed mod(s) may create star systems under names the scan cannot read (broken, computed)", row["reason"])
+        self.assertTrue(_by_id(everyone)["hull:x_hull"]["checked"])
+        self.assertEqual((_by_id(one)["star-system:X"]["checked"], one["counts"]["not_checked"]), (True, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

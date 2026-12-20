@@ -152,6 +152,87 @@
    "new": "NOT CHECKED",
    "selector": "tests.test_gene_collisions.JoinTests.test_a_kind_the_atlas_does_not_index_is_not_checked_rather_than_clean",
    "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: blind star-system check disabled",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "partial = unreadable if kind == \"star-system\" else None",
+   "new": "partial = None",
+   "selector": "tests.test_gene_collisions.StaleAtlasTests.test_a_host_that_may_create_a_system_under_an_unreadable_name_leaves_star_system_ids_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: unreadable jars not counted as blind",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "\"OR (kind = 'jar' AND action = 'unreadable')\"",
+   "new": "\"OR 0\"",
+   "selector": "tests.test_gene_collisions.StaleAtlasTests.test_a_host_that_may_create_a_system_under_an_unreadable_name_leaves_star_system_ids_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: loose non-literal call not dynamic",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "_CREATE_SYSTEM_CALL = re.compile(r\"\\bcreateStarSystem\\s*\\(\")",
+   "new": "_CREATE_SYSTEM_CALL = re.compile(r'\\bcreateStarSystem\\s*\\(\\s*\"')",
+   "selector": "tests.test_gene_collisions.StaleAtlasTests.test_a_host_that_may_create_a_system_under_an_unreadable_name_leaves_star_system_ids_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: unreadable class names no system",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "        return [Fact(\"star-system\", \"<dynamic>\", \"defines\", rel, 0, \"a class naming createStarSystem that cannot be read\", \"UNKNOWN\")]",
+   "new": "        return []",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_class_naming_createstarsystem_that_cannot_be_read_is_dynamic_not_a_crash",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: malformed descriptor crashes",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "KeyError, ValueError):  # ValueError",
+   "new": "KeyError):  # ValueError",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_class_naming_createstarsystem_that_cannot_be_read_is_dynamic_not_a_crash",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: a class parse_class refuses drops its systems",
+   "module": "bridgeforge/atlas/atlas_jar.py",
+   "old": "            if systems:  # a class",
+   "new": "            if False:  # a class",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_class_naming_createstarsystem_that_cannot_be_read_is_dynamic_not_a_crash",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: vanilla api jar not read",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "(jar_star_system_facts(root, jar) if jar.is_file() else [])",
+   "new": "[]",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_vanillas_api_jar_systems_are_read_and_a_partial_core_copy_is_not_vanilla",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: partial core copy taken for vanilla",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "(path / \"data\" / \"config\" / \"settings.json\").is_file()",
+   "new": "(path / \"data\").is_dir()",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_vanillas_api_jar_systems_are_read_and_a_partial_core_copy_is_not_vanilla",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: computed system names counted as id lookups",
+   "module": "bridgeforge/atlas/atlas_rules.py",
+   "old": " AND kind != 'star-system'\",",
+   "new": "\",",
+   "selector": "tests.test_atlas_registrations.MarkerTests.test_a_computed_star_system_name_is_not_counted_as_a_dynamic_id_lookup_in_the_atlas_verdict",
+   "source": "transcript"
   }
  ]
 }

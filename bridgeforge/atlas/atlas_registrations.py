@@ -9,16 +9,21 @@ joinable, by what registers each one:
   join found 148 mods per pilot that way). Other nested keys are not indexed.
 - `star-system`: the name passed to `SectorAPI.createStarSystem`, the id a `star-system:<name>` gene carries. In a jar it is
   read as the gene describer reads it (`atlas_classfile.last_argument_constants`, which follows a local assigned from one
-  constant: Eridani's `String systemName = ...; createStarSystem(systemName)`); a name it cannot read is a `<dynamic>` fact.
-  In a loose script (vanilla's 24 systems are loose `data/scripts/world/*.java`, RC10 checked 2026-12-19) only a string
-  literal argument counts. Vanilla's loose scripts are read for this alone: the atlas indexes no other vanilla code.
+  constant: Eridani's `String systemName = ...; createStarSystem(systemName)`); a name it cannot read, or a class that
+  names createStarSystem and cannot be read, is a `<dynamic>` fact. In a loose script a string-literal argument is the name
+  and any other argument a `<dynamic>` fact. Vanilla creates systems in both: 24 in loose `data/scripts/world/*.java`
+  (`Corvus` in SectorGen.java) and more in `starfarer.api.jar` (`Limbo`, `Unknown Location`, `Deep Space` from three
+  classes, and a computed name in `procgen/StarSystemGenerator`; RC10, review 2026-12-19). Both are read for this alone: the
+  atlas indexes no other vanilla code. A `<dynamic>` fact means the mod may create any system, so the join cannot clear a
+  `star-system` id against it.
 - `custom-start`: each `starts[].id` of Nexerelin's `data/config/exerelin/customStarts.json` (`genome.gene.CUSTOM_STARTS_FILE`).
   Vanilla 0.98.5a registers no custom starts: RC10's `data/` has no customStarts file (checked 2026-12-19).
 Every indexed mod also gets one `atlas-index` marker fact, so a reader can tell a mod indexed with these kinds from one indexed
 before them: an empty answer from an older atlas means "not indexed", never "no other mod".
 
 What the game does when two mods register the same key, system name or start id is not proven here; the join reports it as a
-definition of the same id by both.
+definition of the same id by both. Vanilla itself creates "Deep Space" from three classes, so a shared system name is not
+proven to be a load-time collision.
 """
 from __future__ import annotations
 
@@ -33,7 +38,9 @@ INDEX_MARKER_ID = "registrations-1"
 NESTED_SETTINGS_DEPTH = {"plugins": 1, "graphics": 2}  # keys below the top-level key that name one registration
 CUSTOM_STARTS_PATH = "data/config/exerelin/customStarts.json"
 CREATE_SYSTEM = ("createStarSystem", "(Ljava/lang/String;)Lcom/fs/starfarer/api/campaign/StarSystemAPI;")
-_CREATE_SYSTEM_SOURCE = re.compile(r'\bcreateStarSystem\s*\(\s*"([^"\\\n]+)"\s*\)')
+_CREATE_SYSTEM_SOURCE = re.compile(r'createStarSystem\s*\(\s*"([^"\\\n]+)"\s*\)')
+_CREATE_SYSTEM_CALL = re.compile(r"\bcreateStarSystem\s*\(")
+VANILLA_API_JAR = "starfarer.api.jar"
 
 
 def marker() -> Fact:
@@ -102,13 +109,50 @@ def custom_start_facts(root: Path) -> list[Fact]:
 
 
 def source_star_system_facts(text: str, rel: str) -> list[Fact]:
-    """`createStarSystem("<literal>")` in one loose script whose comments are blanked."""
-    return [Fact("star-system", m.group(1), "defines", rel, text.count("\n", 0, m.start()) + 1,
-                 "createStarSystem string literal (loose script)", "REVIEW") for m in _CREATE_SYSTEM_SOURCE.finditer(text)]
+    """Each `createStarSystem(...)` in one loose script whose comments are blanked: the name when it is a string literal,
+    else a `<dynamic>` fact."""
+    facts = []
+    for call in _CREATE_SYSTEM_CALL.finditer(text):
+        line = text.count("\n", 0, call.start()) + 1
+        literal = _CREATE_SYSTEM_SOURCE.match(text, call.start())
+        facts.append(Fact("star-system", literal.group(1), "defines", rel, line, "createStarSystem string literal (loose script)",
+                          "REVIEW") if literal else
+                     Fact("star-system", "<dynamic>", "defines", rel, line,
+                          "createStarSystem with an argument that is not a string literal (loose script)", "UNKNOWN"))
+    return facts
+
+
+def vanilla_star_system_facts(root: Path) -> list[Fact]:
+    """The systems vanilla creates: its loose scripts and its API jar, the only vanilla code the atlas reads."""
+    jar = root / VANILLA_API_JAR
+    return loose_star_system_facts(root) + (jar_star_system_facts(root, jar) if jar.is_file() else [])
+
+
+def jar_star_system_facts(root: Path, jar: Path) -> list[Fact]:
+    """The systems one jar's classes create, read with bounded entry reads; a jar that cannot be read is a `<dynamic>`."""
+    import zipfile
+
+    from .atlas_code import MAX_JAR_ENTRIES
+    from ..zipsafe import read_class
+
+    rel = jar.relative_to(root).as_posix()
+    unreadable = [Fact("star-system", "<dynamic>", "defines", rel, 0, "the jar cannot be read for createStarSystem calls", "UNKNOWN")]
+    facts = []
+    try:
+        with zipfile.ZipFile(jar) as archive:
+            names = [n for n in archive.namelist() if n.endswith(".class")]
+            if len(names) > MAX_JAR_ENTRIES:
+                return unreadable
+            for name in names:
+                data = read_class(archive, name)
+                facts += class_star_system_facts(data, f"{rel}!{name}") if data is not None else []
+    except (zipfile.BadZipFile, OSError, RuntimeError, EOFError):
+        return unreadable
+    return facts
 
 
 def loose_star_system_facts(root: Path) -> list[Fact]:
-    """The systems a folder's loose `data/**/*.java` scripts create: vanilla's, which the atlas reads no other code of."""
+    """The systems a folder's loose `data/**/*.java` scripts create (vanilla's: the atlas reads no other vanilla script)."""
     from bridgeforge.scan.scanner import _blank_java_comments
 
     data_dir = root / "data"
@@ -123,7 +167,8 @@ def loose_star_system_facts(root: Path) -> list[Fact]:
 
 
 def class_star_system_facts(data: bytes, rel: str) -> list[Fact]:
-    """The systems one jar class creates; a name the scan cannot read is a `<dynamic>` fact. An unreadable class names none."""
+    """The systems one jar class creates; a name the scan cannot read, or a class naming createStarSystem that cannot be read,
+    is a `<dynamic>` fact."""
     import struct
 
     from .atlas_classfile import ClassFormatError, iter_method_code, last_argument_constants
@@ -139,6 +184,6 @@ def class_star_system_facts(data: bytes, rel: str) -> list[Fact]:
                 facts.append(Fact("star-system", name, "defines", rel, 0, f"createStarSystem in {where} (jar call site)", "REVIEW")
                              if name else Fact("star-system", "<dynamic>", "defines", rel, 0,
                                                f"createStarSystem in {where}: a name the scan cannot read", "UNKNOWN"))
-    except (ClassFormatError, struct.error, IndexError, KeyError):
-        return []
+    except (ClassFormatError, struct.error, IndexError, KeyError, ValueError):  # ValueError: a malformed descriptor (review)
+        return [Fact("star-system", "<dynamic>", "defines", rel, 0, "a class naming createStarSystem that cannot be read", "UNKNOWN")]
     return facts
