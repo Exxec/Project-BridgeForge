@@ -1,0 +1,1 @@
+- **Arc Light Bureau** 1.12.3+bf.2: Full-width digit in pixelsPerTexel (１.0) written as 1.0 in four projectile files (TDB_ji_yu_yun_C_shot, TDB_ji_yu_yun_C_ShotGun_shot, TDB_ji_yu_yun_C_ShotGun_sub_shot, TDB_ning_hua_shot) (owner 2026-12-19)

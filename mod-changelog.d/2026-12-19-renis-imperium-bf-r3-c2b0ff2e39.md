@@ -1,0 +1,1 @@
+- **Renis Imperium [BF r3]** 0.2+bf.3: RC10: r_cafarrstier given its declared fighter bay (owner 2026-12-19)

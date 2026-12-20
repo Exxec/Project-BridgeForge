@@ -1,0 +1,1 @@
+- **Salvage Everything** 1.1.2+bf.2: RC10: LazyLib dependency removed from mod_info.json; the slimmed jar's three classes never reference Kotlin or LazyLib (javap 2026-12-19), it was declared only for the old jar's bundled Kotlin (owner 2026-12-19)
