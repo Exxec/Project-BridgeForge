@@ -103,8 +103,11 @@ class LayoutFreeJavapTests(unittest.TestCase):
 
     def test_a_target_that_is_no_instruction_is_not_matched_to_one(self) -> None:
         # A branch into the middle of an instruction cannot be mapped; it must not compare equal to a valid branch.
-        broken = BUILT.replace("13: ifeq          20", "13: ifeq          19")
-        self.assertNotEqual(layout_free_javap(SHIPPED), layout_free_javap(broken))
+        # Offset 18 is inside the 3-byte `goto` at 17: it stays raw rather than borrowing a neighbour's label.
+        broken = BUILT.replace("13: ifeq          20", "13: ifeq          18")
+        text = layout_free_javap(broken)
+        self.assertNotEqual(layout_free_javap(SHIPPED), text)
+        self.assertIn("ifeq ?18", text)
 
     def test_another_opcode_still_differs(self) -> None:
         changed = BUILT.replace("20: aconst_null", "20: aload_2")
