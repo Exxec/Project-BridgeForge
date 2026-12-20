@@ -246,8 +246,8 @@ def _csv_fullwidth_fixed(text: str) -> str:
     over line breaks), so a quoted field that runs over several lines is still known to be quoted on its later lines.
     A mark converted inside quotes stays there (`＂` becomes `""`). An unquoted field that gains a `,` or `"` is quoted,
     RFC 4180 style, with the rest of its bytes unchanged. Refused (raises `_CsvRefusal`): such a field that already holds a
-    `"` (RC8-39 drops that quote today; quoting the field would show it), and a `＃` at the start of a line (RC8-47: a row
-    whose first raw character is `#` does not exist for the game)."""
+    `"` (RC8-39 drops that quote today; quoting the field would show it), a `＃` at the start of a line, and the first field
+    of a `#` row (RC8-47: a row whose first raw character is `#` does not exist for the game; quoting it would make one)."""
     from bridgeforge.scan.scan_text import fullwidth_ascii, fullwidth_punctuation_fixed, is_fullwidth_punctuation
 
     bounds, end = [], 0
@@ -257,6 +257,7 @@ def _csv_fullwidth_fixed(text: str) -> str:
     out: list[str] = []
     field: list[str] = []
     quoted = has_quote = needs_quotes = False
+    line_start = True  # the current field is the first of a physical line
     row = index = 0
     while index < len(text):
         while index >= bounds[row][0]:
@@ -271,9 +272,9 @@ def _csv_fullwidth_fixed(text: str) -> str:
             quoted = not quoted
             field.append(char)
         elif char in ",\r\n" and not quoted:
-            out.append(_finished_csv_field(field, has_quote, needs_quotes, row))
+            out.append(_finished_csv_field(field, has_quote, needs_quotes, line_start, row))
             out.append(char)
-            field, has_quote, needs_quotes = [], False, False
+            field, has_quote, needs_quotes, line_start = [], False, False, char != ","
         elif bounds[row][1] and is_fullwidth_punctuation(char):
             if char == "＃" and (index == 0 or text[index - 1] in "\r\n"):
                 raise _CsvRefusal(f"line {row + 1} would start with '#' (RC8-47 drops such a row)")
@@ -286,14 +287,16 @@ def _csv_fullwidth_fixed(text: str) -> str:
         else:
             field.append(char)
         index += 1
-    out.append(_finished_csv_field(field, has_quote, needs_quotes, row))
+    out.append(_finished_csv_field(field, has_quote, needs_quotes, line_start, row))
     return "".join(out)
 
 
-def _finished_csv_field(pieces: list[str], has_quote: bool, needs_quotes: bool, row: int) -> str:
+def _finished_csv_field(pieces: list[str], has_quote: bool, needs_quotes: bool, line_start: bool, row: int) -> str:
     value = "".join(pieces)
     if not needs_quotes:
         return value
+    if line_start and value.startswith("#"):
+        raise _CsvRefusal(f"line {row + 1} is a '#' row; quoting its first field would make the game read it (RC8-47)")
     if has_quote:
         raise _CsvRefusal(f"line {row + 1} has a field with a bare quote that would need quoting")
     return '"' + value.replace('"', '""') + '"'

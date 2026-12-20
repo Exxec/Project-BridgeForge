@@ -126,21 +126,25 @@ class FixerGapTests(unittest.TestCase):
         self.assertIn('enters the atmosphere, you see a scene.\r\nBuildings -no, wait, wreckage.\r\n\r\nFortunately, most survived.",,\r\n',
                       text)
         self.assertIn('KRM_p3,CUSTOM,"Says ""hi"", then leaves.",,"He said ""no"", twice.",,\r\n', text)  # RC8-39: "" is one quote
-        self.assertIn("KRM_p4,CUSTOM,Plain row.,,,,\r\n", text)
-        self.assertIn('KRM_p5,CUSTOM,"Only ""quotes"" here.",,,,\r\n', text)  # a gained quote alone also needs quoting  # untouched rows stay byte-identical
+        self.assertIn("KRM_p4,CUSTOM,Plain row.,,,,\r\n", text)  # untouched rows stay byte-identical
+        self.assertIn('KRM_p5,CUSTOM,"Only ""quotes"" here.",,,,\r\n', text)  # a gained quote alone also needs quoting
         self.assertNotIn("fullwidth-punctuation-in-text", after)
 
-    def test_csv_field_with_a_bare_quote_is_refused_not_rewrapped(self) -> None:
-        # 104.8: wrapping a field that already holds a bare `"` would make that quote appear (RC8-39 drops it today),
-        # so a record like this is left for review and the file is not changed.
-        before = 'id,type,text1\nrow,CUSTOM,the "big" one\uff0c here\n'
-        with resolved_temp_dir() as root:
-            _write(root / "mod_info.json", INFO)
-            path = root / "data" / "strings" / "descriptions.csv"
-            _write(path, before)
-            with self.assertRaisesRegex(FixerError, "descriptions.csv"):
-                compute_fix(root, "fullwidth-punctuation-in-text", {})
-            self.assertEqual(path.read_text(encoding="utf-8"), before)
+    def test_csv_records_whose_reading_would_change_are_refused(self) -> None:
+        # 104.8: wrapping a field that already holds a bare `"` would make that quote appear (RC8-39 drops it today); quoting
+        # the first field of a `#` row, or making `＃` the first character of a line, changes whether the row exists (RC8-47:
+        # only a row whose first raw character is `#` is dropped). Each is left for review and the file is not changed.
+        cases = {"bare quote": 'id,type,text1\nrow,CUSTOM,the "big" one\uff0c here\n',
+                 "commented row": "id,name\n#old_id\uff0cnote,Old name\n",
+                 "full-width hash": "id,name\n\uff03old,Old name\n"}
+        for label, before in cases.items():
+            with self.subTest(label), resolved_temp_dir() as root:
+                _write(root / "mod_info.json", INFO)
+                path = root / "data" / "strings" / "descriptions.csv"
+                _write(path, before)
+                with self.assertRaisesRegex(FixerError, "descriptions.csv"):
+                    compute_fix(root, "fullwidth-punctuation-in-text", {})
+                self.assertEqual(path.read_text(encoding="utf-8"), before)
 
     def test_fix_rescans_with_its_own_target(self) -> None:
         # 92.14: `fix --target-game-version 0.98.5a-RC7` set the value and still reported "STILL PRESENT".
