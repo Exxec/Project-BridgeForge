@@ -459,6 +459,27 @@ the library mods (a desktop app, run by the owner).
   javap shows the new descriptor followed by `pop`, and the JVM links both with `-Xverify:all`. Open: a non-void return
   changed to a subtype is refused, and method access is not checked (the core index records none).
   Status: PR #321
+- 100.24 **`src-to-jar`'s proof refused jars an older javac built** (owner 2026-12-19: "follow your recommendation"; found
+  running the RC10 queue revive's decision 5 from White_Legion, #327). Dry runs against the copied 0.7.2a/0.8.1a/0.95.1a cores
+  refused all eight mods; Tore-Up-Plenty, Gensoukyou-Daze, Neutrino Nostalgia and Polaris-Prime were refused only because
+  the proof compared `javap -c -p` text with just `#N` stripped. A Java 7 javac and JDK 25's (release 8) number the
+  constant pool differently, so constants past 255 load with `ldc_w`, later offsets shift and javap's padding moves; with
+  those normalised their 16 refused classes were identical. Arkships (4 of 7 classes differ), Tritachyon (real drift),
+  AI-War (src imports a package neither src nor jar has) and Traverser (needs Capture Crew) stay refused for real reasons.
+  Built: `src_to_jar.layout_free_javap`: offsets become instruction ordinals, branch/switch/exception-table targets the
+  ordinal they land on (an offset inside an instruction stays raw and never matches), `ldc_w`/`goto_w`/`jsr_w` read as
+  their short forms, padding collapsed before `//` only (constants kept verbatim). An independent review then found three
+  false PASSes already in main's proof, fixed here: `#\d+` was stripped from the whole line, so `"#123456"` and
+  `"#654321"` (colours) compared equal (now only the operand's indexes and an `InvokeDynamic #N:` bootstrap index go);
+  javap printed cp1252 on Windows, so two same-length CJK strings, or 'é' and 'ê', compared equal (now
+  `-J-Dstdout.encoding=UTF-8`); a javap that failed printed nothing on both sides, which compared equal (now
+  `SrcToJarError`). javap also runs with `-constants`, so `static final` values count. Still unseen by `javap -c`: a
+  lambda's or method reference's target (BootstrapMethods), annotations, generic signatures. Re-run on Test1 with this
+  code: the four PASS, the other four refuse as above. Tests: `tests/test_src_to_jar.py` `LayoutFreeJavapTests` (a moved
+  branch, switch case or handler range, a changed constant or opcode, spacing in a string or declared constant, a `#`
+  string all still differ) and `JavapTextTests` (real javac: non-ASCII and `#` strings, `static final` values, an
+  unreadable class raises); the existing proof tests pass unchanged.
+  Status: PR #333
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is

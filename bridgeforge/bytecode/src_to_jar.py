@@ -76,12 +76,97 @@ def _write_ledger(working: Path, built: dict[str, str]) -> None:
     atomic_write_json(Path(working) / LEDGER, {"schema_version": 1, "built": dict(sorted(ledger.items()))})
 
 
+_INSTRUCTION = re.compile(r"^\s*(\d+): ([a-z][a-z0-9_]*)(.*)$")
+_SWITCH_CASE = re.compile(r"^\s*(-?\d+|default): (\d+)$")
+_HANDLER_ROW = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+)$")
+_BRANCH_OPS = frozenset({"ifeq", "ifne", "iflt", "ifge", "ifgt", "ifle", "if_icmpeq", "if_icmpne", "if_icmplt", "if_icmpge",
+                         "if_icmpgt", "if_icmple", "if_acmpeq", "if_acmpne", "ifnull", "ifnonnull", "goto", "goto_w", "jsr",
+                         "jsr_w"})
+# Same instruction, wider operand: which one javac picks depends only on where the constant or target landed.
+_WIDE_FORMS = {"ldc_w": "ldc", "goto_w": "goto", "jsr_w": "jsr"}
+
+
+_INDY_INDEX = re.compile(r"^(InvokeDynamic )#\d+:")
+
+
+def _squeeze(code: str) -> str:
+    """An instruction without its pool layout. Before the first `//` (the operand): `#N` indexes dropped, whitespace
+    collapsed. The `//` comment is the constant or member itself and stays verbatim, `#` included (`"#123456"`, a colour,
+    is data); only an `InvokeDynamic #N:` bootstrap index, a table position, is dropped (review of 100.24, 2026-12-19)."""
+    head, sep, comment = code.partition("//")
+    head = " ".join(_CP_INDEX.sub("", head).split())
+    return head + (" // " + _INDY_INDEX.sub(r"\1", comment.removeprefix(" ")) if sep else "")
+
+
+def _label(offsets: dict[int, int], offset: str, end: int) -> str:
+    """An offset as its instruction's ordinal. The code's end offset (an exception range's exclusive end) is `Lend`; an
+    offset that starts no instruction stays raw (`?N`), so it can never match a real target."""
+    value = int(offset)
+    if value in offsets:
+        return f"L{offsets[value]}"
+    return "Lend" if value > end else f"?{value}"
+
+
+def _layout_free_method(lines: list[str]) -> list[str]:
+    offsets = {int(m.group(1)): i for i, m in enumerate(filter(None, map(_INSTRUCTION.match, lines)))}
+    end = max(offsets, default=-1)
+    out, in_handlers = [], False
+    for line in lines:
+        instruction = _INSTRUCTION.match(line)
+        case = _SWITCH_CASE.match(line)
+        handler = _HANDLER_ROW.match(line) if in_handlers else None
+        if instruction:
+            op = _WIDE_FORMS.get(instruction.group(2), instruction.group(2))
+            rest = instruction.group(3)
+            if op in _BRANCH_OPS:
+                rest = _label(offsets, rest.strip(), end)
+            out.append(_squeeze(f"{offsets[int(instruction.group(1))]}: {op} {rest}"))
+        elif case:
+            out.append(f"{case.group(1)}: {_label(offsets, case.group(2), end)}")
+        elif handler:
+            start, stop, target, kind = handler.groups()
+            out.append(" ".join([_label(offsets, start, end), _label(offsets, stop, end), _label(offsets, target, end),
+                                 " ".join(kind.split())]))
+        else:
+            in_handlers = in_handlers or line.strip() == "Exception table:"
+            out.append(line.strip())  # a declaration may hold a `-constants` string: inner spaces are data
+    return out
+
+
+def layout_free_javap(text: str) -> str:
+    """`javap -c -p` text with the constant-pool layout taken out, so two compilers' output of the same source compares
+    equal (ROADMAP-3 item 100.24, 2026-12-19). Removed: `#N` pool indexes, byte offsets (each becomes its instruction's
+    ordinal in the method, and every branch, switch and exception-table target the ordinal it lands on), `ldc_w`/`goto_w`
+    /`jsr_w` versus their short forms, javap's column padding before an instruction's `//` and the `Compiled from` line.
+    Kept: every opcode, operand, constant (verbatim, `#` and inner spaces included), member reference, declaration and the
+    control flow between instructions. Not seen by javap -c at all: a lambda's or method reference's target (BootstrapMethods),
+    annotations and generic signatures.
+
+    Why: a Java 7 javac and JDK 25's javac (release 8) number the pool differently; constants past index 255 then load with
+    `ldc_w`, every later offset moves and javap's padding changes. The RC10 queue revive's proofs refused four mods whose
+    16 classes were otherwise identical."""
+    methods: list[list[str]] = [[]]
+    for line in text.splitlines():
+        if line.startswith("Compiled from"):
+            continue
+        if line.strip() == "Code:":
+            methods.append([])
+        methods[-1].append(line)
+    head, *bodies = methods
+    return "\n".join([*(line.strip() for line in head), *(x for body in bodies for x in _layout_free_method(body))])
+
+
 def _javap_text(javap: Path, class_file: Path) -> str:
-    # Bytes, decoded leniently: javap prints string constants in the platform encoding (cp1252 on Windows), so Bultach
-    # Coalition's 'è' constants crashed a text-mode read (2026-11-16). Both sides are decoded alike, so the comparison holds.
-    raw = subprocess.run([str(javap), "-c", "-p", str(class_file)], capture_output=True, check=False).stdout
-    out = raw.decode("utf-8", errors="replace")
-    return "\n".join(_CP_INDEX.sub("", line) for line in out.splitlines() if not line.startswith("Compiled from"))
+    """The class's code as `layout_free_javap` text. javap prints in UTF-8 (`stdout.encoding`): in the platform encoding
+    (cp1252 on Windows) CJK turned into `?` and 'é'/'ê' into one replacement character, so two different strings compared
+    equal; Bultach Coalition's 'è' had crashed a text-mode read (2026-11-16). `-constants` prints `static final` values.
+    A javap that fails or prints nothing raises: two empty outputs would compare equal and pass any proof."""
+    run = subprocess.run([str(javap), "-J-Dstdout.encoding=UTF-8", "-c", "-p", "-constants", str(class_file)],
+                         capture_output=True, check=False)
+    if run.returncode != 0 or not run.stdout.strip():
+        detail = run.stderr.decode("utf-8", errors="replace").strip()[-300:]
+        raise SrcToJarError(f"javap could not read {Path(class_file).name} (exit {run.returncode}): {detail}")
+    return layout_free_javap(run.stdout.decode("utf-8", errors="replace"))
 
 
 def _class_entries(jar: Path, class_stem: str) -> dict[str, bytes]:
