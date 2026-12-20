@@ -199,13 +199,23 @@ def _fix_fullwidth_punctuation(root: Path, options: dict) -> list[FileChange]:
     endings and a BOM are kept (ROADMAP-3 item 92.32)."""
     from bridgeforge.scan.scan_text import fullwidth_punctuation_files, fullwidth_punctuation_fixed
 
-    changes = []
+    changes, refused = [], []
     for path in fullwidth_punctuation_files(root):
         raw = path.read_bytes()
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             continue  # data-file-not-utf8 first
+        if path.suffix.lower() == ".csv":
+            try:
+                fixed = _csv_fullwidth_fixed(text)
+            except _CsvRefusal as refusal:
+                refused.append(f"{path.relative_to(root).as_posix()}:{refusal}")
+                continue
+            if fixed != text:
+                bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
+                changes.append(FileChange(path=path, before=raw, after=bom + fixed.encode("utf-8")))
+            continue
         lines = text.splitlines(keepends=True)
         changed = False
         for index, line in enumerate(lines):
@@ -218,5 +228,72 @@ def _fix_fullwidth_punctuation(root: Path, options: dict) -> list[FileChange]:
             bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
             changes.append(FileChange(path=path, before=raw, after=bom + "".join(lines).encode("utf-8")))
     if not changes:
-        raise FixerError("No English player text with full-width punctuation found.")
+        reason = f" CSV left for review: {'; '.join(refused)}." if refused else ""
+        raise FixerError("No English player text with full-width punctuation fixed." + reason)
     return changes
+
+
+class _CsvRefusal(ValueError):
+    """A CSV record the fixer cannot convert without changing how the game reads it."""
+
+
+def _csv_fullwidth_fixed(text: str) -> str:
+    """The CSV text with full-width punctuation made ASCII on the lines the check flags, keeping every record's fields.
+
+    The line-by-line rule turned `，` in an unquoted field into a field separator: Omega-Trauma descriptions.csv row
+    KRM_planet2_description went from 7 cells to 14 (RC10 sweep 2026-12-19; ROADMAP-3 item 104.8). Fields are read as
+    the game reads them (RC8-39: an unpaired `"` toggles quoting, `""` inside quotes is one quote; quote state carries
+    over line breaks), so a quoted field that runs over several lines is still known to be quoted on its later lines.
+    A mark converted inside quotes stays there (`＂` becomes `""`). An unquoted field that gains a `,` or `"` is quoted,
+    RFC 4180 style, with the rest of its bytes unchanged. Refused (raises `_CsvRefusal`): such a field that already holds a
+    `"` (RC8-39 drops that quote today; quoting the field would show it), and a `＃` at the start of a line (RC8-47: a row
+    whose first raw character is `#` does not exist for the game)."""
+    from bridgeforge.scan.scan_text import fullwidth_ascii, fullwidth_punctuation_fixed, is_fullwidth_punctuation
+
+    bounds, end = [], 0
+    for line in text.splitlines(keepends=True):
+        end += len(line)
+        bounds.append((end, fullwidth_punctuation_fixed(line.rstrip("\r\n")) is not None))
+    out: list[str] = []
+    field: list[str] = []
+    quoted = has_quote = needs_quotes = False
+    row = index = 0
+    while index < len(text):
+        while index >= bounds[row][0]:
+            row += 1
+        char = text[index]
+        if char == '"':
+            has_quote = True
+            if quoted and text[index + 1:index + 2] == '"':
+                field.append('""')
+                index += 2
+                continue
+            quoted = not quoted
+            field.append(char)
+        elif char in ",\r\n" and not quoted:
+            out.append(_finished_csv_field(field, has_quote, needs_quotes, row))
+            out.append(char)
+            field, has_quote, needs_quotes = [], False, False
+        elif bounds[row][1] and is_fullwidth_punctuation(char):
+            if char == "＃" and (index == 0 or text[index - 1] in "\r\n"):
+                raise _CsvRefusal(f"line {row + 1} would start with '#' (RC8-47 drops such a row)")
+            new = fullwidth_ascii(char, text[index + 1:index + 2])
+            if quoted:
+                field.append(new.replace('"', '""'))
+            else:
+                needs_quotes = needs_quotes or "," in new or '"' in new
+                field.append(new)
+        else:
+            field.append(char)
+        index += 1
+    out.append(_finished_csv_field(field, has_quote, needs_quotes, row))
+    return "".join(out)
+
+
+def _finished_csv_field(pieces: list[str], has_quote: bool, needs_quotes: bool, row: int) -> str:
+    value = "".join(pieces)
+    if not needs_quotes:
+        return value
+    if has_quote:
+        raise _CsvRefusal(f"line {row + 1} has a field with a bare quote that would need quoting")
+    return '"' + value.replace('"', '""') + '"'
