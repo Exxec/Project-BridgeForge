@@ -35,38 +35,46 @@ Cloud sessions have no Starsector install, no test rig, no Windows, and no acces
 local session can pick it up. Each entry says what to run, what "done" looks like, and which
 roadmap item it closes. Delete an entry once it is done (the roadmap keeps the history).
 
-## White_Legion: reference cores for 12 `src-to-jar` proofs (2026-12-19)
+## Test1: `src-to-jar` for the RC10 queue's `jar-source-not-rebuilt` mods (2026-12-19)
 
 Owner 2026-12-19: "Yes to all i will open a second copy on white legion to run." Decision 5 of the RC10 queue revive
-(`bridgeforge-state/revive-rc10-20261219/SUMMARY.md` on Test1): 12 queue mods ship source newer than their jar
-(`jar-source-not-rebuilt`), and `src-to-jar`'s proof needs the core of the build each mod declares. Test1 has only 0.98a-RC8
-and 0.98.5a cores, and Test1 cannot reach White_Legion (no SSH, SMB or WinRM route; `memory-mirror` says the same).
+(`bridgeforge-state/revive-rc10-20261219/SUMMARY.md` on Test1): 17 queue mods ship source newer than their jar
+(`jar-source-not-rebuilt`). For the 13 below, `src-to-jar`'s proof needs the core of the build each mod declares, which Test1
+lacked. (The other four, Exigency-0.8, ICE, Vacuum and Void-Tec, are not part of this entry.)
 
-| Declared build | Mods (Test1 `In operation/`) |
-|---|---|
-| 0.7.2a | AI-War |
-| 0.8.1a | Tore-Up-Plenty |
-| 0.95a / 0.95a-RC15 | KIND-STRANGER-Artefact, KIND-STRANGER-Disassemble-Reassemble, KIND-STRANGER-Tiandong-Heavy-Industries, Orbital-Manipulation-and-Maintenance (jar `jar/FreitagCorporation.jar`), Tyrador-Safeguard-Coalition |
-| 0.95.1a | Arkships, Gensoukyou-Daze, Neutrino-Corporation-Nostalgia-Edition, Polaris-Prime, Traverser-Design-Bureau, Tritachyon |
+**White_Legion step: done 2026-12-19.** The core jars (no art or data) are on Test1 in
+`bridgeforge-state\reference-cores\<build>\starsector-core\` (gitignored; never commit Fractal Softworks files): 0.7.2a
+(reports 0.7.2a-RC3), 0.8.1a (0.8.1a-RC8), 0.95.1a (0.95.1a-RC6). SHA-256 matched on both sides. The folder's `README.md`
+has the hashes and the dry-run table. **White_Legion has no 0.95a core**: every drive and Downloads were searched. Its
+installs are 0.6.2a, 0.7.2a, 0.8.1a, 0.9a, 0.9.1a, 0.95.1a, 0.98.5a-RC9 and 1.0.0rc1. 0.95.1a is not 0.95a
+(`reference_core_for_game_version`).
 
-**On White_Legion (the simplest route):**
-1. Copy only the core jars (`starsector-core/*.jar`, no art or data) of `Starsector7.2`, `Starsector8.1` and
-   `Starsector9.5.1a` from `C:\Program Files (x86)\Fractal Softworks\` to Test1 over the existing SSH route (`test1-run`
-   skill), into `C:\Users\exxec\Documents\Project BridgeForge\bridgeforge-state\reference-cores\<build>\starsector-core\`
-   (gitignored; never commit Fractal Softworks files). The installs are read-only: copy, never write into them.
-2. A 0.95a core is needed for five mods and CLAUDE.md lists no 0.95a install: check whether one exists on White_Legion.
-   If not, say so; those five stay on `jar-source-not-rebuilt` until one is found or the owner rules.
-3. Check each copy with `bridgeforge target show`-style build reading (`game_version.core_game_version`) so the folder
-   holds the build its name says.
+**Command form.** The proof compiles against `--reference-core`; `--vanilla-core` is the target. It proves against the jar
+in `original/` by default (92.33). Set TMP/TEMP/TMPDIR away from the locked `%TEMP%\bridgeforge-helpers-exxec\` (100.17).
+`--lib` takes the declared libraries' jars (LazyLib, MagicLib, GraphicsLib, Nexerelin from `_rig-0985a\mods`):
 
-**Then on Test1:** per mod, `bridgeforge src-to-jar "In operation/<M>" --jar <jar> --vanilla-core
-bridgeforge-state/reference-cores/<build>/starsector-core --source-root <src> --lib <declared libraries>` as a dry run (the
-2026-12-19 refusals are logged per mod); `--apply` only where the proof PASSes against a real `original/` jar (a PASS without
-`original/` proves nothing; Vacuum). Then `revive ... --vanilla-core @target --apply --draft-report`, and a `+bf` bump (or a
-`mod-changelog add` for a mod already bumped since its last archive). Set TMP/TEMP/TMPDIR away from the locked
-`%TEMP%\bridgeforge-helpers-exxec\` (100.17) until that folder is cleared.
+    bridgeforge src-to-jar "In operation/<M>" --jar <jar> --vanilla-core C:\Games\Starsector-0.98.5a-RC10\starsector-core
+      --reference-core bridgeforge-state\reference-cores\<build>\starsector-core --source-root <src> --lib <jar> ...
 
-**Done when:** each of the 12 is either rebuilt with a passing proof or reported with its reason; the reference cores stay
+**Dry runs, 2026-12-19** (from White_Legion over SSH, never `--apply`; with 100.24's proof, which compares code rather than
+the compiler's constant-pool layout; before it, all 13 that ran were refused):
+
+| Declared build | Mod (jar, source root) | Dry run | What next |
+|---|---|---|---|
+| 0.8.1a | Tore-Up-Plenty (`jars/tup.jar`, `src`) | PASS, 5 sources | `--apply` |
+| 0.95.1a | Gensoukyou-Daze (`jars/Gensoukyou_Daze.jar`, `src`) | PASS, 1 source | `--apply` |
+| 0.95.1a | Neutrino-Corporation-Nostalgia-Edition (`jars/NeutrinoJAR.jar`, `src`) | PASS, 6 sources | `--apply` |
+| 0.95.1a | Polaris-Prime (`jars/Polaris_Prime.jar`, `src`) | PASS, 2 sources | `--apply` |
+| 0.95.1a | Arkships (`jars/Arkships.jar`, `jars/src`) | REFUSED: 4 of 7 classes differ in code (branch sense, StringBuilder order) | owner: another compiler or changed source |
+| 0.95.1a | Tritachyon (`jars/TT+.jar`, `src`) | REFUSED: `YunruTTP_Nuwa` really differs (545 vs 331 lines, negated coordinates) | source newer than the jar; owner |
+| 0.7.2a | AI-War (`jars/AIWarSS.jar`, `jars/src`) | REFUSED: src imports `data.scripts.hullmods`, in neither src nor jar | src is not the jar's source; owner |
+| 0.95.1a | Traverser-Design-Bureau (`jars/TraverserDesignBureau.jar`, `jars/src`) | REFUSED: needs `kentington.capturecrew` | a Capture Crew jar for `--lib`, then re-run |
+| 0.95a | KIND-STRANGER-Artefact, -Disassemble-Reassemble, -Tiandong-Heavy-Industries, Orbital-Manipulation-and-Maintenance (`jar/FreitagCorporation.jar`), Tyrador-Safeguard-Coalition | not run: no 0.95a core | a 0.95a core, or the owner rules |
+
+**Then on Test1**, once 100.24 is merged and pulled: `--apply` the four PASS mods, then `revive ... --vanilla-core @target
+--apply --draft-report`, and a `+bf` bump (or `mod-changelog add` for a mod already bumped since its last archive).
+
+**Done when:** each of the 13 is either rebuilt with a passing proof or reported with its reason; the reference cores stay
 in `bridgeforge-state/reference-cores/` for later proofs.
 
 ## Current entry point: the 0.98.5a-RC9 target (2026-11-25)
