@@ -48,7 +48,6 @@ def gene_classes(bank_root: Path, members: list[dict]) -> tuple[dict[str, list[d
     declares."""
     from bridgeforge.atlas.atlas_class_names import entry_class_name, source_class_names, top_level
     from bridgeforge.atlas.atlas_code import _digest
-    from bridgeforge.scan.scanner import _blank_java_comments
 
     found: dict[str, list[dict]] = {}
     unread: list[tuple[str, str]] = []
@@ -64,8 +63,7 @@ def gene_classes(bank_root: Path, members: list[dict]) -> tuple[dict[str, list[d
         elif what == "file" and path.endswith(".java"):
             data = _blob(bank_root, member.get("sha256"))
             stem = path.rsplit("/", 1)[-1].removesuffix(".java")
-            binaries = source_class_names(_blank_java_comments(data.decode("utf-8-sig", "replace")), stem) \
-                if data is not None else []
+            binaries = source_class_names(data.decode("utf-8-sig", "replace"), stem) if data is not None else []
             digest, why = None, NO_BLOB
         else:
             continue

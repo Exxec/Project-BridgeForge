@@ -24,7 +24,7 @@
    "module": "bridgeforge/atlas/atlas_census.py",
    "old": "EOFError, NotImplementedError, zlib.error):",
    "new": "EOFError, NotImplementedError):",
-   "selector": "tests.test_gene_class_collisions.ClassJoinTests",
+   "selector": "tests.test_gene_class_collisions.UntrustedJarBuildTests",
    "source": "transcript"
   },
   {
@@ -119,10 +119,10 @@
   },
   {
    "claim": "ROADMAP-3 94.G5 slice 3",
-   "name": "gene loose comments not blanked",
-   "module": "bridgeforge/genome/class_collisions.py",
-   "old": "source_class_names(_blank_java_comments(data.decode(\"utf-8-sig\", \"replace\")), stem)",
-   "new": "source_class_names(data.decode(\"utf-8-sig\", \"replace\"), stem)",
+   "name": "loose package read from unblanked text",
+   "module": "bridgeforge/atlas/atlas_class_names.py",
+   "old": "    package = _package(blank)\n",
+   "new": "    package = _package(text)\n",
    "selector": "tests.test_gene_class_collisions.ClassJoinTests.test_loose_against_jar_and_jar_against_loose_join_by_binary_name",
    "source": "transcript"
   },
@@ -285,7 +285,7 @@
    "module": "bridgeforge/atlas/atlas_jar.py",
    "old": "    except (zipfile.BadZipFile, OSError, ValueError) as exc:",
    "new": "    except (zipfile.BadZipFile, OSError) as exc:",
-   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "selector": "tests.test_gene_class_collisions.UntrustedJarBuildTests",
    "source": "transcript"
   },
   {
@@ -294,7 +294,7 @@
    "module": "bridgeforge/atlas/atlas_census.py",
    "old": "    except (zipfile.BadZipFile, OSError, ValueError):",
    "new": "    except (zipfile.BadZipFile, OSError):",
-   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "selector": "tests.test_gene_class_collisions.UntrustedJarBuildTests",
    "source": "transcript"
   },
   {
@@ -303,7 +303,7 @@
    "module": "bridgeforge/scan/scan_classfile.py",
    "old": "        except (OSError, zipfile.BadZipFile, ValueError) as exc:",
    "new": "        except (OSError, zipfile.BadZipFile) as exc:",
-   "selector": "tests.test_gene_class_collisions.UnanswerableAtlasTests",
+   "selector": "tests.test_gene_class_collisions.NameTests",
    "source": "transcript"
   },
   {

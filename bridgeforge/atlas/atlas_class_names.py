@@ -59,14 +59,10 @@ def _package(text: str) -> str:
     return re.sub(r"\s+", "", match.group(1)) + "." if match else ""
 
 
-def source_class_name(text: str, stem: str) -> str:
-    """A loose script's class name as the game looks it up: its `package` line (comments blanked first) plus the file stem."""
-    return _package(text) + stem
-
-
 def source_class_names(text: str, stem: str) -> list[str]:
     """Every top-level class a loose script declares, the file stem's first: Janino compiles a second top-level class under
-    its own name. `text` has its comments blanked; string literals are blanked here, then every brace-nested part."""
+    its own name. Comments and string literals are blanked here (a commented-out `package` line is not read), then every
+    brace-nested part."""
     from bridgeforge.scan.scan_javatext import _blank_java_comments  # late: scan's package pulls in much of bridgeforge
 
     blank, top, depth = _blank_java_comments(text, strings=True), [], 0
@@ -74,7 +70,7 @@ def source_class_names(text: str, stem: str) -> list[str]:
         depth += char == "{"
         top.append(char if depth == 0 else " ")
         depth -= char == "}" and depth > 0
-    package = _package(text)
+    package = _package(blank)
     others = sorted({name for name in _DECLARATION.findall("".join(top)) if name != stem})
     return [package + stem] + [package + name for name in others]
 

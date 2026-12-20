@@ -68,6 +68,15 @@ def _odd_jar(path: Path, entry: str, how: str) -> None:
     path.write_bytes(bytes(data))
 
 
+def _bad_name_jar() -> bytes:
+    """Flag bit 11 (UTF-8 names) on a name that is not UTF-8: ZipFile() itself raises UnicodeDecodeError (a ValueError)."""
+    bad = bytearray(_jar_bytes({"n/A.class": BAR}))
+    at = bad.index(b"PK\x01\x02")
+    bad[at + 8:at + 10] = b"\x00\x08"
+    bad[at + 46:at + 51] = b"n/\xff\xfe."
+    return bytes(bad)
+
+
 def _jar_mod(root: Path, mod_id: str, files: dict[str, str] | None = None) -> Path:
     info = json.dumps({"id": mod_id, "name": mod_id, "version": "1.0", "jars": ["jars/m.jar"]})
     return make_mod(root / "mods", mod_id, {"mod_info.json": info, **(files or {})})
@@ -125,11 +134,13 @@ class NameTests(unittest.TestCase):
             make_jar(core / "xstream.jar", {"com/thoughtworks/X.class": class_bytes("com/thoughtworks/X")})
             (core / "broken.jar").write_bytes(b"PK\x03\x04 not a zip")
             _bad_crc_jar(core / "crc.jar")
+            (core / "badname.jar").write_bytes(_bad_name_jar())
             facts = vanilla_class_facts(core)
         names = {f.id for f in facts if f.kind == "class"}
         self.assertEqual(names, {"com.fs.starfarer.api.Thing", "com.thoughtworks.X", "data.scripts.world.SectorGen", "p.Fine",
                                  "p.Unread"})  # an entry that cannot be read still names a class
-        self.assertEqual([(f.kind, f.id, f.action) for f in facts if f.kind == "jar"], [("jar", "broken.jar", "unreadable")])
+        self.assertEqual([(f.kind, f.id, f.action) for f in facts if f.kind == "jar"],
+                         [("jar", "badname.jar", "unreadable"), ("jar", "broken.jar", "unreadable")])
 
 
 class ClassJoinTests(unittest.TestCase):
@@ -234,8 +245,26 @@ class ClassJoinTests(unittest.TestCase):
         self.assertEqual(rows["class-member:data/scripts/Foo.java"]["reason"], NO_BLOB)
         rows = _classes(self._run([_member("jar-class", "jars/m.jar!y/Bar.class", BAR)], mod_id=None))
         self.assertEqual((rows["class:y.Bar"]["checked"], rows["class:y.Bar"]["reason"]), (False, NO_DONOR_ID))
-        rows = _classes(self._run([_member("jar-class", "jars/m.jar", BAR)]))
-        self.assertEqual(rows["class-member:jars/m.jar"]["reason"], NO_ENTRY)
+        rows = _classes(self._run([_member("jar-class", "y/Bar.class", BAR)]))  # no `jar!entry`: not taken for a class
+        self.assertEqual(rows["class-member:y/Bar.class"]["reason"], NO_ENTRY)
+        self.assertNotIn("class:y.Bar", rows)
+
+
+class UntrustedJarBuildTests(unittest.TestCase):
+    """Jars that ended the whole `atlas build` before slice 3; built inside the test, so a regression fails it here."""
+
+    def test_an_atlas_build_survives_jars_python_cannot_read_and_records_them(self) -> None:
+        with resolved_temp_dir() as root:
+            make_vanilla(root)
+            _odd_jar(_jar_mod(root, "method") / "jars" / "m.jar", "o/Odd.class", "method")
+            _odd_jar(_jar_mod(root, "flate") / "jars" / "m.jar", "f/Flate.class", "flate")
+            (_jar_mod(root, "badname") / "jars").mkdir(parents=True)
+            (root / "mods" / "badname" / "jars" / "m.jar").write_bytes(_bad_name_jar())
+            db, _ = build_atlas(root)
+            with contextlib.closing(sqlite3.connect(db)) as conn:
+                facts = set(conn.execute("SELECT mod, kind, id FROM facts WHERE kind IN ('class', 'jar')"))
+        self.assertLessEqual({("method", "class", "o.Odd"), ("flate", "class", "f.Flate"), ("badname", "jar", "jars/m.jar")},
+                             facts)
 
 
 class UnanswerableAtlasTests(unittest.TestCase):
@@ -251,12 +280,8 @@ class UnanswerableAtlasTests(unittest.TestCase):
         make_jar(host / "jars" / "m.jar", {"y/Bar.class": BAR})
         (_jar_mod(root, "broken") / "jars").mkdir(parents=True)
         (root / "mods" / "broken" / "jars" / "m.jar").write_bytes(b"PK\x03\x04 truncated")
-        bad = bytearray(_jar_bytes({"n/A.class": BAR}))  # flag bit 11 (UTF-8 names) on a name that is not UTF-8
-        at = bad.index(b"PK\x01\x02")
-        bad[at + 8:at + 10] = b"\x00\x08"
-        bad[at + 46:at + 51] = b"n/\xff\xfe."
         (_jar_mod(root, "badname") / "jars").mkdir(parents=True)
-        (root / "mods" / "badname" / "jars" / "m.jar").write_bytes(bytes(bad))  # ZipFile() raised UnicodeDecodeError
+        (root / "mods" / "badname" / "jars" / "m.jar").write_bytes(_bad_name_jar())
         cls.db = build_atlas(root)[0]
 
     def test_no_collision_with_a_row_not_checked_exits_three(self) -> None:
