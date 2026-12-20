@@ -1,0 +1,184 @@
+{
+ "mutants": [
+  {
+   "claim": "104.11",
+   "name": "discover re-raises",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "        unreadable.append((root, _reason(exc)))\n        return []",
+   "new": "        raise",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_unreadable_workspace_root_is_skipped_listed_and_build_exits_0",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "discover drops silently",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "        unreadable.append((root, _reason(exc)))\n        return []",
+   "new": "        return []",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_unreadable_folder_gets_a_progress_line",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "no onerror in mod_hash",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "os.walk(path, onerror=_raise)",
+   "new": "os.walk(path)",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_partly_unreadable_mod_is_not_reindexed_and_keeps_its_facts",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "seen before read",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    began, label = time.monotonic(), f\"{ident[2]} {ident[1]}\"\n",
+   "new": "    began, label = time.monotonic(), f\"{ident[2]} {ident[1]}\"\n    seen.add(key)\n",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_unreadable_copy_does_not_hide_a_readable_duplicate",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "kept rows not reported",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    kept = _kept_rows(conn, folder)\n",
+   "new": "    kept = []\n",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_mod_indexed_before_keeps_its_facts_when_its_root_turns_unreadable",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "WARN only without --quiet",
+   "module": "bridgeforge/atlas/atlas_report.py",
+   "old": "    if skipped:\n",
+   "new": "    if skipped and not args.quiet:\n",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_unreadable_workspace_root_is_skipped_listed_and_build_exits_0",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "exit 1 on skips",
+   "module": "bridgeforge/atlas/atlas_report.py",
+   "old": "    return code\n\n\ndef _check_vanilla",
+   "new": "    return 1 if skipped else code\n\n\ndef _check_vanilla",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_unreadable_workspace_root_is_skipped_listed_and_build_exits_0",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "default roots ignore target",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "        core = target_core(state) if target else None",
+   "new": "        core = None",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_default_roots_take_vanilla_from_the_target_core",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "broken target falls back",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "        raise AtlasError(f\"{exc} (atlas build takes vanilla from the target; name the roots to index instead)\") from exc",
+   "new": "        target, core = None, None",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_target_whose_core_is_gone_is_an_error_not_a_fallback",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "no rig fallback",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    rig = base / OLD_RIG_CORE\n",
+   "new": "    rig = base / \"nowhere\"\n",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_no_target_falls_back_to_the_old_rig_with_a_note",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "vanilla label RC8",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "core_game_version(path) or VANILLA_BUILD_UNREAD",
+   "new": "\"RC8\"",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_default_roots_take_vanilla_from_the_target_core",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "vanilla not purged across builds",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    which, key = (\"\", (mod_id,)) if mod_id == VANILLA_ID else",
+   "new": "    which, key = (\" AND version = ?\", (mod_id, version)) if mod_id == VANILLA_ID else",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_one_vanilla_row_after_the_core_changes",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11",
+   "name": "vanilla dedup by version",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    key = (VANILLA_ID, \"\") if ident[0] == VANILLA_ID else ident[:2]",
+   "new": "    key = ident[:2]",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_one_vanilla_row_after_the_core_changes",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11 review",
+   "name": "vanilla last in default roots",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    roots = ([vanilla] if vanilla else []) + [base / \"Done\"]\n    roots += sorted(base.glob(\"In operation/*/working\"))\n    roots += [base / \"In operation\" / \"_rig\" / \"mods\"]",
+   "new": "    roots = [base / \"Done\"]\n    roots += sorted(base.glob(\"In operation/*/working\"))\n    roots += [base / \"In operation\" / \"_rig\" / \"mods\"] + ([vanilla] if vanilla else [])",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_the_target_core_wins_over_another_full_core_under_the_roots",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11 review",
+   "name": "no readability check",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    check_readable(folder)\n",
+   "new": "",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_a_file_that_can_be_listed_but_not_read_keeps_the_mods_earlier_facts",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11 review",
+   "name": "stale vanilla exits 0",
+   "module": "bridgeforge/atlas/atlas_report.py",
+   "old": "    print(f\"bridgeforge: WARN: vanilla was meant",
+   "new": "    return 0\n    print(f\"bridgeforge: WARN: vanilla was meant",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_an_unreadable_target_core_is_exit_1_and_names_the_vanilla_left",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11 review",
+   "name": "mod_info open not checked",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    if ident is None and (folder / \"mod_info.json\").exists():",
+   "new": "    if False:",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_an_unreadable_mod_info_is_unreadable_not_skipped",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11 review",
+   "name": "original core indexed",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    if original and ident[0] == VANILLA_ID:",
+   "new": "    if False:",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_a_core_under_an_original_folder_does_not_replace_vanilla",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11 review",
+   "name": "kept rows literal",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    def norm(path) -> str:\n        return os.path.normcase(os.path.abspath(path))",
+   "new": "    def norm(path) -> str:\n        return str(path)",
+   "selector": "tests.test_atlas.UnreadableFolderTests.test_kept_rows_match_a_relative_or_differently_cased_path",
+   "source": "transcript"
+  },
+  {
+   "claim": "104.11 review",
+   "name": "state folder ignored",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "    state = state or state_dir(base)",
+   "new": "    state = state_dir(base)",
+   "selector": "tests.test_atlas.VanillaFromTargetTests.test_default_vanilla_reads_the_state_folder_it_is_given",
+   "source": "transcript"
+  }
+ ]
+}
