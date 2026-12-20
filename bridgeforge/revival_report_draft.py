@@ -54,7 +54,14 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
 
     # provider_roots resolve class references against declared dependencies (SEEKER 0.6.6's MagicLib weapon
     # effects were BLOCKED here, 2026-09-28, though revive's own scan resolved them).
-    result = scan_mod(root, TargetProfile(), vanilla_core, compile_check=False, provider_roots=provider_roots)
+    # Scan for the build the given core reports, as revive does (`revive._target_profile`, 92.13). The default (0.98.x, read
+    # as 0.98a) made a mod declaring 0.98.5a-RC10 "another version ... than the configured target (0.98a)" in
+    # Unofficial-New-Game-Plus's RC10 draft (2026-12-19; ROADMAP-3 104.8). No readable core: the generic default, as before.
+    from .game_version import core_game_version
+
+    build = core_game_version(vanilla_core)
+    target = TargetProfile(starsector=build) if build else TargetProfile()
+    result = scan_mod(root, target, vanilla_core, compile_check=False, provider_roots=provider_roots)
     # Findings the mod's own baseline accepts (working/reports/baseline*.json) don't block the draft,
     # as corpus-recheck and revive treat them; the report lists them in their own section instead.
     accepted_keys = mod_baseline_keys(root)
@@ -102,10 +109,7 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
     standing_note = f", {len(standing)} accepted by standing rule" if standing else ""
     safe_count = by_classification.get("SAFE", 0) - sum(1 for finding in standing if finding.classification == "SAFE")
     file_count = len(result.files)
-    # The build of the core the draft compiled against, as that core reports it (96.5 A1: drafts said RC8 for RC7 revivals).
-    from .game_version import core_game_version
-
-    build = core_game_version(vanilla_core)
+    # `build`, read above, names the core the draft compiled against (96.5 A1: drafts said RC8 for RC7 revivals).
     compile_text = (f"PASS ({compile_result['error_count']} errors, {len(compile_result['files'])} loose script(s) compiled against "
                     f"{build or 'the given core'})")
 

@@ -68,6 +68,24 @@ class DraftRevivalReportTests(unittest.TestCase):
             self.assertIn("- [x] COMPILE", draft["plan_text"])
             self.assertIn("- [ ] LIVE STARSECTOR TEST", draft["plan_text"])
 
+    def test_the_scan_targets_the_build_the_given_core_reports(self) -> None:
+        # 104.8: Unofficial-New-Game-Plus on RC10 (2026-12-19): the draft scanned with the default target (0.98.x, read as
+        # 0.98a), so a mod declaring 0.98.5a-RC10 drew "another version ... than the configured target (0.98a)".
+        from tests.bound_runs import write_core_build
+
+        with resolved_temp_dir() as root:
+            vanilla_core = root / "vanilla-core"
+            vanilla_core.mkdir()
+            write_core_build(vanilla_core, "0.98.5a-RC10")
+            mod_dir = _clean_mod(root / "Fixture")
+            info = mod_dir / "mod_info.json"
+            info.write_text(info.read_text(encoding="utf-8").replace('"0.98a"', '"0.98.5a-RC10"'), encoding="utf-8")
+            current = draft_revival_report(mod_dir, vanilla_core=vanilla_core)
+            info.write_text(info.read_text(encoding="utf-8").replace('"0.98.5a-RC10"', '"0.97a-RC11"'), encoding="utf-8")
+            older = draft_revival_report(mod_dir, vanilla_core=vanilla_core)
+        self.assertNotIn("mod-info-game-version-inexact", current["report_text"])
+        self.assertIn("than the configured target (0.98.5a-RC10)", older["report_text"])
+
     def test_a_manual_finding_blocks_the_draft(self) -> None:
         with resolved_temp_dir() as root:
             vanilla_core = root / "vanilla-core"
