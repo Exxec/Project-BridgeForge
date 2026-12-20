@@ -8,10 +8,11 @@ from __future__ import annotations
 import io
 import json
 import unittest
+import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from bridgeforge.target_impact import default_jobs, discover_mods, render, target_impact
+from bridgeforge.target_impact import SCHEMA_VERSION, default_jobs, discover_mods, render, target_impact
 from tests.support import javac_path, resolved_temp_dir
 from tests.test_jar_linkage import _compile, _jar
 
@@ -67,7 +68,7 @@ class TargetImpactTests(unittest.TestCase):
             old, new, queue = self._fixture(root)
             result = target_impact([queue], old, new)
         by_mod = {r["mod"]: r for r in result["records"]}
-        self.assertEqual(result["verdicts"], {"BREAKS": 3, "RELINK": 0, "REVIEW": 0, "CLEAN": 1})
+        self.assertEqual(result["verdicts"], {"BREAKS": 3, "RELINK": 0, "REVIEW": 0, "CLEAN": 1, "UNREADABLE": 0})
         lib = by_mod["queue/lib"]
         self.assertEqual(lib["interfaces"][0]["methods"], ["com/fs/starfarer/api/combat/ShipAPI.isBeingIgnored(Z)Z",
                                                            "com/fs/starfarer/api/combat/ShipAPI.isWasHulk()Z"])
@@ -138,7 +139,7 @@ class TargetImpactTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             old, _, queue = self._fixture(root)
             result = target_impact([queue], old, old)
-        self.assertEqual(result["verdicts"], {"BREAKS": 0, "RELINK": 0, "REVIEW": 0, "CLEAN": 4})
+        self.assertEqual(result["verdicts"], {"BREAKS": 0, "RELINK": 0, "REVIEW": 0, "CLEAN": 4, "UNREADABLE": 0})
 
     def test_cli_writes_report_resumes_and_drops_the_checkpoint(self) -> None:
         from bridgeforge.cli import main
@@ -148,7 +149,7 @@ class TargetImpactTests(unittest.TestCase):
             out = root / "out"
             out.mkdir()
             # A checkpoint from an interrupted run with the same inputs: its record is reused, not recomputed.
-            header = {"checkpoint": 1, "old_core": str(old), "new_core": str(new), "roots": [str(queue)]}
+            header = {"checkpoint": SCHEMA_VERSION, "old_core": str(old), "new_core": str(new), "roots": [str(queue)]}
             fake = {"mod": "queue/plain", "id": "plain", "version": "1", "path": "x", "verdict": "RELINK",
                     "linkage": [], "interfaces": [], "sources": []}
             (out / "TARGET_IMPACT.partial.jsonl").write_text(json.dumps(header) + "\n" + json.dumps({"key": "queue/plain", "value": fake}) + "\n",
@@ -254,6 +255,134 @@ class DiscoveryTests(unittest.TestCase):
         # The ported copy implements G, which only the new core has: CLEAN, and G is listed as newly resolved (no "missing").
         self.assertEqual(by_mod["queue/saported"]["verdict"], "CLEAN")
         self.assertEqual(by_mod["queue/saported"]["resolved_on_new"], ["com.fs.starfarer.combat.ai.G"])
+
+
+def _empty_core(folder: Path) -> Path:
+    folder.mkdir(parents=True)
+    with zipfile.ZipFile(folder / "starfarer.api.jar", "w") as archive:
+        archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n")
+    return folder
+
+
+def _jar_mod(queue: Path, name: str, jar_bytes: bytes) -> Path:
+    folder = queue / name
+    (folder / "jars").mkdir(parents=True)
+    (folder / "jars" / f"{name}.jar").write_bytes(jar_bytes)
+    (folder / "mod_info.json").write_text(json.dumps({"id": name, "version": "1", "jars": [f"jars/{name}.jar"]}), encoding="utf-8")
+    return folder
+
+
+def _good_jar() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        archive.writestr("mod/A.class", b"\xca\xfe\xba\xbe" + b"\x00" * 40)
+        archive.writestr("mod/B.class", b"\xca\xfe\xba\xbe" + b"\x01" * 40)
+    return buffer.getvalue()
+
+
+def _bad_entry_jar() -> bytes:
+    """A jar whose directory reads, but one stored class fails its CRC: the walk stops part-way through."""
+    data = bytearray(_good_jar())
+    at = data.index(b"\x01" * 40)
+    data[at] ^= 0xFF
+    return bytes(data)
+
+
+class UnreadableJarTests(unittest.TestCase):
+    """ROADMAP-3 104.5: a declared jar that cannot be read gave an empty class set, so the mod came out CLEAN and coverage
+    counted it as read. It is UNREADABLE now, leaves the read count and is listed as could-not-read."""
+
+    def _run(self, jars: dict[str, bytes]) -> dict:
+        with resolved_temp_dir() as root:
+            old, new = _empty_core(root / "old"), _empty_core(root / "new")
+            for name, data in jars.items():
+                _jar_mod(root / "queue", name, data)
+            return target_impact([root / "queue"], old, new)
+
+    def test_a_truncated_jar_is_unreadable_not_clean(self) -> None:
+        result = self._run({"good": _good_jar(), "broken": b"PK\x03\x04 not a zip at all"})
+        by_mod = {r["mod"]: r for r in result["records"]}
+        self.assertEqual(by_mod["queue/good"]["verdict"], "CLEAN")
+        broken = by_mod["queue/broken"]
+        self.assertEqual(broken["verdict"], "UNREADABLE")
+        self.assertEqual([u["jar"] for u in broken["unreadable_jars"]], ["jars/broken.jar"])
+        self.assertTrue(broken["unreadable_jars"][0]["error"])
+        self.assertEqual(result["verdicts"]["UNREADABLE"], 1)
+        self.assertEqual((result["coverage"]["read"], result["coverage"]["unread"]), (1, 1))
+        self.assertEqual(result["coverage"]["could_not_read"], {"a declared jar could not be read": 1})
+        self.assertIn({"mod": "queue/broken", "reason": "a declared jar could not be read"}, result["not_read"])
+        self.assertTrue(any("jar tf" in step for step in broken["next"]), broken["next"])
+        text = render(result)
+        self.assertIn("### queue/broken (broken 1): UNREADABLE", text)
+        self.assertIn("- jar `jars/broken.jar` could not be read:", text)
+        self.assertIn("UNREADABLE 1", text)
+
+    def test_a_jar_with_one_corrupt_entry_is_unreadable(self) -> None:
+        result = self._run({"halfread": _bad_entry_jar()})
+        self.assertEqual(result["records"][0]["verdict"], "UNREADABLE")
+        self.assertEqual(result["coverage"]["read"], 0)
+
+    def test_jars_that_used_to_crash_the_run_are_unreadable(self) -> None:
+        """Review 2026-12-20: touches() and meaning_hits() read the same jars and let these errors end the whole sweep."""
+        def patched(data: bytes, central_offset: int, value: bytes) -> bytes:
+            out = bytearray(data)
+            at = out.index(b"PK\x01\x02") + central_offset
+            out[at:at + len(value)] = value
+            return bytes(out)
+
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("mod/A.class", b"\xca\xfe\xba\xbe" + bytes(range(256)) * 8)
+        deflated = bytearray(buffer.getvalue())
+        start = 30 + len("mod/A.class")  # past the local header and its name
+        deflated[start:start + 8] = b"\xff" * 8  # the deflate stream no longer decodes
+        jars = {"badflate": bytes(deflated),
+                "badmethod": patched(_good_jar(), 10, b"\x63\x00"),  # compression method 99
+                "encrypted": patched(_good_jar(), 8, b"\x01\x00"),  # general-purpose flag bit 0
+                # flag bit 11 (UTF-8 names) with a name that is not UTF-8: the ZipFile itself fails to open
+                "badname": patched(patched(_good_jar(), 8, b"\x00\x08"), 46, b"mod/\xff.class")}
+        result = self._run(jars)
+        self.assertEqual({r["mod"]: r["verdict"] for r in result["records"]},
+                         {f"queue/{name}": "UNREADABLE" for name in jars})
+
+    def test_jar_read_error_names_the_problem_only_for_an_unreadable_jar(self) -> None:
+        from bridgeforge.linkage import jar_read_error
+        with resolved_temp_dir() as root:
+            good, bad, half = root / "good.jar", root / "bad.jar", root / "half.jar"
+            good.write_bytes(_good_jar())
+            bad.write_bytes(b"garbage")
+            half.write_bytes(_bad_entry_jar())
+            self.assertIsNone(jar_read_error(good))
+            self.assertIn("bad.jar", jar_read_error(bad))
+            self.assertIsNotNone(jar_read_error(half))
+
+    def test_a_low_read_share_fails_the_cli(self) -> None:
+        from argparse import Namespace
+
+        from bridgeforge.corpus_coverage import EXIT_LOW_COVERAGE
+        from bridgeforge.target_impact import run_cli
+        with resolved_temp_dir() as root:
+            old, new = _empty_core(root / "old"), _empty_core(root / "new")
+            _jar_mod(root / "queue", "broken", b"garbage")
+            args = Namespace(roots=[root / "queue"], old_core=old, new_core=new, write=None, restart=False, jobs=1, quiet=True,
+                             json=True, max_unread_share=0.10)
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(run_cli(args), EXIT_LOW_COVERAGE)
+
+    def test_a_checkpoint_from_before_104_5_is_not_resumed(self) -> None:
+        """Schema 1 records have no `unreadable_jars`: a CLEAN one for a mod whose jar never read must be checked again."""
+        with resolved_temp_dir() as root:
+            old, new = _empty_core(root / "old"), _empty_core(root / "new")
+            _jar_mod(root / "queue", "broken", b"garbage")
+            checkpoint = root / "TARGET_IMPACT.partial.jsonl"
+            header = {"checkpoint": 1, "old_core": str(old.resolve()), "new_core": str(new.resolve()),
+                      "roots": [str((root / "queue").resolve())]}
+            stale = {"mod": "queue/broken", "id": "broken", "version": "1", "path": "x", "verdict": "CLEAN",
+                     "linkage": [], "interfaces": [], "sources": []}
+            checkpoint.write_text(json.dumps(header) + "\n" + json.dumps({"key": "queue/broken", "value": stale}) + "\n",
+                                  encoding="utf-8")
+            result = target_impact([root / "queue"], old, new, checkpoint=checkpoint)
+        self.assertEqual(result["records"][0]["verdict"], "UNREADABLE")
 
 
 if __name__ == "__main__":
