@@ -129,25 +129,19 @@ def vanilla_star_system_facts(root: Path) -> list[Fact]:
 
 
 def jar_star_system_facts(root: Path, jar: Path) -> list[Fact]:
-    """The systems one jar's classes create, read with bounded entry reads; a jar that cannot be read is a `<dynamic>`."""
-    import zipfile
-
-    from .atlas_code import MAX_JAR_ENTRIES
-    from ..zipsafe import read_class
+    """The systems one jar's classes create, through the shared bounded jar walk; a jar it cannot open, or a class entry it
+    cannot read, is a `<dynamic>` fact."""
+    from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
 
     rel = jar.relative_to(root).as_posix()
-    unreadable = [Fact("star-system", "<dynamic>", "defines", rel, 0, "the jar cannot be read for createStarSystem calls", "UNKNOWN")]
+    unreadable: list[str] = []
+    skipped: list[str] = []
     facts = []
-    try:
-        with zipfile.ZipFile(jar) as archive:
-            names = [n for n in archive.namelist() if n.endswith(".class")]
-            if len(names) > MAX_JAR_ENTRIES:
-                return unreadable
-            for name in names:
-                data = read_class(archive, name)
-                facts += class_star_system_facts(data, f"{rel}!{name}") if data is not None else []
-    except (zipfile.BadZipFile, OSError, RuntimeError, EOFError):
-        return unreadable
+    for _jar, name, data in iter_class_files_in_jars([jar], unreadable, skipped_entries=skipped):
+        facts += class_star_system_facts(data, f"{rel}!{name}")
+    if unreadable or skipped:
+        facts.append(Fact("star-system", "<dynamic>", "defines", rel, 0,
+                          f"the jar or {len(skipped)} class entry(ies) cannot be read for createStarSystem calls", "UNKNOWN"))
     return facts
 
 
