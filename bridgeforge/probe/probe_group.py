@@ -282,11 +282,12 @@ def stage_providers(group: dict, queue: Path, rig: Path) -> list[dict]:
         for relative, source in _collect(working).items():
             (target / relative).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target / relative)
-        info = _mod_info(target)
-        if info.get("id") != provider["mod_id"] or str(info.get("version") or "") != provider["version"] or compare_copies(working, target)["drift_count"]:
+        info, drift = _mod_info(target), compare_copies(working, target)
+        if info.get("id") != provider["mod_id"] or str(info.get("version") or "") != provider["version"] or drift["drift_count"]:
             raise ProbeGroupError(f"staged {provider['workspace']} does not match its workspace (id, version or files); remove {target} and retry.")
         installed[provider["mod_id"]] = target.name
-        staged.append({**provider, "action": "copied"})
+        # Files the shipped-copy filter itself left out, which the drift check cannot see (104.9).
+        staged.append({**provider, "action": "copied", "dropped_resources": drift["dropped_resources"]})
     return staged
 
 

@@ -1,4 +1,4 @@
-"""Fixer follow-ups to 104.8 (ROADMAP-3 item 104.9): full-width punctuation in JSON, the addNebulaFromPNG age, and per-file
+"""Fixer follow-ups to 104.8 (ROADMAP-3 item 104.10): full-width punctuation in JSON, the addNebulaFromPNG age, and per-file
 refusals a fixer reports beside the changes it made."""
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ class FullwidthJsonTests(unittest.TestCase):
                 self.assertEqual(path.read_text(encoding="utf-8"), before)
 
     def test_a_quote_inside_an_unquoted_value_is_text_and_only_org_json_line_breaks_count(self) -> None:
-        # Review of 104.9: nextValue opens a string only as a value's first character, so `don't` and `it's` are bareword
+        # Review of 104.10: nextValue opens a string only as a value's first character, so `don't` and `it's` are bareword
         # text; and nextString ends a string at \n, \r or NUL only, where str.splitlines also splits at U+2028.
         after, _ = _fix_one("config/demo.json", '{it\'s: "say ＂hi＂"}\n')
         self.assertEqual(after, '{it\'s: "say \\"hi\\""}\n')  # `it's` is a bareword key; the string's quotes escaped

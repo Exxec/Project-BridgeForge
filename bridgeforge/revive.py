@@ -256,7 +256,7 @@ def _try_fixers(working: Path, findings: list[dict], *, target: str, vanilla_cor
                 pending.append(refusal(finding_id, str(exc), unavailable=isinstance(exc, BytecodeUnavailable), fails_run=permitted and apply,
                                        classifications=classifications))
                 continue
-            for reason in plan.notes:  # files the fixer left alone beside its changes (104.9)
+            for reason in plan.notes:  # files the fixer left alone beside its changes (104.10)
                 pending.append({"finding": finding_id, "state": "FIXER_REFUSED", "reason": reason, "classifications": classifications, "partial": True})
             diff = "".join(unified_diff_for_change(change) for change in plan.changes)
             # A move (shippable-work-file) writes outside working/: label it relative to working.
@@ -658,7 +658,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     findings = _scan(working, vanilla_core, target, reference_core, keep=last)
     first = [dict(f) for f in findings]
     pending: list[dict] = []
-    refused_files: list[dict] = []  # every round's per-file refusals; `pending` keeps only the last round's (104.9)
+    refused_files: list[dict] = []  # every round's per-file refusals; `pending` keeps only the last round's (104.10)
     for number in range(1, max_rounds + 1):
         applied, pending = _try_fixers(working, deferring_stamp(findings), target=target, vanilla_core=vanilla_core, approved=approved, apply=apply,
                                        named=set(approve or []), reference_core=reference_core)

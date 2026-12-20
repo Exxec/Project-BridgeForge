@@ -95,7 +95,7 @@ class FixPlan:
     mod_root: Path
     changes: list[FileChange] = field(default_factory=list)
     # Files the fixer left alone while changing others, one line each. A fixer appends them to options["partial_refusals"];
-    # compute_fix moves this run's into the plan, and `fix` and revive show them (ROADMAP-3 104.9: they were silent before).
+    # compute_fix moves this run's into the plan, and `fix` and revive show them (ROADMAP-3 104.10: they were silent before).
     notes: list[str] = field(default_factory=list)
 
 

@@ -29,7 +29,7 @@ def could_not_run(entry: dict | None) -> bool:
 
 
 def partial_refusals(entries: list[dict]) -> list[dict]:
-    """{finding, reason} of each file a fixer left alone while changing others, once each, in order (ROADMAP-3 104.9). These
+    """{finding, reason} of each file a fixer left alone while changing others, once each, in order (ROADMAP-3 104.10). These
     never fail the run, unlike a fixer that could not run: the rest of the fixer's work was done and the finding stays."""
     seen: dict[tuple[str, str], dict] = {}
     for entry in entries:

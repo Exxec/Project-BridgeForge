@@ -197,7 +197,7 @@ def _reencode_invalid(raw: bytes, offsets: list[int], encoding: str, relative: s
 def _fix_fullwidth_punctuation(root: Path, options: dict) -> list[FileChange]:
     """fullwidth-punctuation-in-text: full-width punctuation in English player text made ASCII, on the lines the check flags
     (`scan_text.fullwidth_punctuation_fixed`); lines still holding other CJK are left to translation. Line endings and a BOM
-    are kept (ROADMAP-3 item 92.32). A CSV is read as records (104.8) and JSON as strings and values (104.9); a file that
+    are kept (ROADMAP-3 item 92.32). A CSV is read as records (104.8) and JSON as strings and values (104.10); a file that
     cannot be converted without changing how the game reads it is left alone and named in the plan's notes."""
     from bridgeforge.scan.scan_text import fullwidth_punctuation_files
 
@@ -208,7 +208,7 @@ def _fix_fullwidth_punctuation(root: Path, options: dict) -> list[FileChange]:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             continue  # data-file-not-utf8 first
-        # Every other suffix the check reads (`_PLAYER_TEXT_SUFFIXES`, mod_info.json) is the game's loose JSON (104.9).
+        # Every other suffix the check reads (`_PLAYER_TEXT_SUFFIXES`, mod_info.json) is the game's loose JSON (104.10).
         convert = _csv_fullwidth_fixed if path.suffix.lower() == ".csv" else _json_fullwidth_fixed
         try:
             fixed = convert(text)
@@ -221,7 +221,7 @@ def _fix_fullwidth_punctuation(root: Path, options: dict) -> list[FileChange]:
     if not changes:
         reason = f" Left for review: {'; '.join(refused)}." if refused else ""
         raise FixerError("No English player text with full-width punctuation fixed." + reason)
-    if refused:  # converted some files, not these: reported beside the changes (FixPlan.notes; 104.9)
+    if refused:  # converted some files, not these: reported beside the changes (FixPlan.notes; 104.10)
         options.setdefault("partial_refusals", []).append("; ".join(refused) + " (left for review)")
     return changes
 
@@ -244,7 +244,7 @@ _JSON_LINES = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)?")  # org.json's line breaks o
 def _json_fullwidth_fixed(text: str) -> str:
     """JSON text with full-width punctuation made ASCII on the lines the check flags, every string and value kept.
 
-    The line rule made `＂` a bare `"`, which ends a JSON string early (104.9). Inside a string a mark that becomes its
+    The line rule made `＂` a bare `"`, which ends a JSON string early (104.10). Inside a string a mark that becomes its
     quote or `\\` is escaped; after a `#` or `//` outside a string (a comment) marks convert as written. Refused (raises
     `_TextRefusal`): a mark outside a string that becomes syntax (`，` -> `,` splits a bareword value), and one inside a
     string that becomes `#` or makes `//` (see `_JSON_SYNTAX`). Strings end at a line break, so each line is read alone."""

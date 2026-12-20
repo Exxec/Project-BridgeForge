@@ -10,7 +10,7 @@ Each rule names a call and the argument count of its pre-RC8 form; the RC8 form 
   `(..., String terrainType, StarAge age)`, so the added argument is the age (javap of RC10 Misc, 2026-12-19). A 9-argument
   call ending in a StarAge is RC8's own other overload and is left alone (Templars, 2026-10-13); only a ninth argument
   that is positively a String is rewritten (`_TEXT_GUARDS`, Tyrador, item 104.8). The age passed is null, which leaves a
-  star system as RC10 makes every system (item 104.9; `_NEBULA_AGE`).
+  star system as RC10 makes every system (item 104.10; `_NEBULA_AGE`).
 - `MarketAPI.addCondition(id, true|false, param)` -> `addCondition(id, param)`: RC8 has (String) and
   (String, Object) only; 0.7's boolean flag is gone.
 
@@ -51,7 +51,7 @@ from pathlib import Path
 
 from .procgen_args import _arguments
 
-# The StarAge the addNebulaFromPNG rewrite passes (item 104.9). RC10 Misc.addNebulaFromPNG(..., String terrainType, StarAge age)
+# The StarAge the addNebulaFromPNG rewrite passes (item 104.10). RC10 Misc.addNebulaFromPNG(..., String terrainType, StarAge age)
 # calls `system.setAge(age)` only when the location is a StarSystemAPI (starfarer.api.zip Misc.java:1836-1839), so a 0.7
 # call into a system gets a null age. Null is the state RC10 gives every system: the StarSystem(String) constructor sets
 # `age` to null, and getAge() returns the field when set, else the constellation's age, else null (javap -c of RC10

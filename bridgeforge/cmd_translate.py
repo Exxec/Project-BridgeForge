@@ -256,7 +256,7 @@ def _run_fix(args: argparse.Namespace) -> int:
 
 
 def _print_refused(notes: list[str]) -> None:
-    """Files the fixer left alone while changing others (ROADMAP-3 104.9); they used to leave only a finding on the rescan."""
+    """Files the fixer left alone while changing others (ROADMAP-3 104.10); they used to leave only a finding on the rescan."""
     for note in notes:
         print(f"Refused: {note}")
 

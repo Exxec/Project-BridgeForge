@@ -39,7 +39,7 @@ def render(result: dict) -> str:
         lines += [f"- `{item['finding']}`: {item['reason']}" + ("" if item.get("fails_run", True) else " (not applied in this run: a dry "
                   "run or an unapproved fixer)") for item in not_run] + [""]
     left = result.get("fixer_refusals") or []
-    if left:  # 104.9: files a fixer refused while it fixed others; the finding stays for them
+    if left:  # 104.10: files a fixer refused while it fixed others; the finding stays for them
         lines += ["", f"## Files fixers left alone ({len(left)})", ""] + [f"- `{item['finding']}`: {item['reason']}" for item in left] + [""]
     stamp = result.get("build_stamp")
     if stamp and stamp["state"] != "APPLIED":  # 100.11: a mod revived for the target says so, or the report says why not

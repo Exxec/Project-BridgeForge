@@ -40,7 +40,7 @@ class SignatureRewriteTests(unittest.TestCase):
         self.assertEqual(after, [])
 
     def test_a_rewritten_nebula_call_into_a_star_system_passes_a_null_age(self) -> None:
-        # 104.9: RC10's 10-argument form calls system.setAge(age) for a StarSystemAPI location. Null is the age RC10's
+        # 104.10: RC10's 10-argument form calls system.setAge(age) for a StarSystemAPI location. Null is the age RC10's
         # StarSystem constructor gives every system and getAge() falls back from (javap of RC10 StarSystem, 2026-12-19; the
         # evidence is at signature_rewrites._NEBULA_AGE). StarAge.AVERAGE would invent an age, and would need an import.
         from bridgeforge.signature_rewrites import NOTES, rewrite
