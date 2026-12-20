@@ -87,7 +87,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `test_fixer_writes_strict_json_with_no_trailing_comma`, `test_fixer_keeps_the_comma_before_existing_members`;
   `tests/test_revival_report_draft.py` `test_the_scan_targets_the_build_the_given_core_reports` (19 mutants, all caught,
   `mutate_batch.py`). Not run: Test1's `done-audit --all-findings` comparison; the corpus survey above stands in for it.
-  Status: PR #327
+  Status: PR #330
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

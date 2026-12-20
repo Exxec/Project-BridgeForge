@@ -64,7 +64,7 @@ Archived: 56 finished item(s) in `ROADMAP-3-done.md`.
 - [104.1](../ROADMAP-3.md#L7) **Coverage in every corpus command** #312
 - [104.6](../ROADMAP-3.md#L32) **A jar fixer that cannot run fails loudly** #322
 - [104.7](../ROADMAP-3.md#L49) **baseline-accept records its reason on the stamp** #325
-- [104.8](../ROADMAP-3.md#L62) **Fixers and a drafter that broke what they handled (RC10 revive sweep, 2026-12-19)** #327
+- [104.8](../ROADMAP-3.md#L62) **Fixers and a drafter that broke what they handled (RC10 revive sweep, 2026-12-19)** #330
 - [100.22](../ROADMAP-3.md#L401) **Three jar-call rules for RC10: Misc.getOfficerSalary twice, BaseSalvageSpecial.setExtraSalvage** #317
 - [100.23](../ROADMAP-3.md#L432) **Relink a return-type-only call in the bytecode, without source** #321
 - [96.11](../ROADMAP-3.md#L2407) **Revive applies the build-change fixes it is approved for** #311
