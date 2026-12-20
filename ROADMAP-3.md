@@ -142,6 +142,35 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   reader does not give (as `fixers/json_data.py::_ObjectScan.ws`). Not run: a corpus survey of JSON files the fixer
   would now refuse.
   Status: PR #334
+- 104.11 **`atlas build` stopped at one unreadable folder, and indexed RC8 as vanilla.** (a) On 2026-12-20
+  `In operation/Wide-Horizons-1.5.1b/working` and `Wide-Horizons-Content-1.5.1b/working` denied even a listing on Test1:
+  `discover_mods`' `iterdir` raised `PermissionError [WinError 5]` and the whole build ended with exit 2, nothing indexed.
+  (b) With no roots, vanilla came from `In operation/_rig/starsector-core`, the old rig, whose core reports 0.98a-RC8
+  (`core_game_version`, 2026-12-20), while the target is 0.98.5a-RC10; and every core was stored as version "RC8". Owner
+  2026-12-20: "yes to all".
+  Built 2026-12-20: (a) `discover_mods(..., unreadable=[])` collects a folder it cannot list and goes on (without the list
+  it still raises, for `atlas_migrations`); `mod_hash` walks with `onerror`, so a mod with an unreadable subfolder raises
+  before anything is stored instead of hashing, re-reading and replacing its facts with a partial set. Each such folder
+  gets its own progress line (`UNREADABLE, not indexed (PermissionError: Access is denied); ...`), the summary counts
+  `unreadable=N`, `--json` lists `unreadable_folders` (path, reason, and the atlas rows indexed from it before), and a WARN
+  naming each folder goes to stderr even with `--quiet`. A failed copy is not added to the seen set, so a readable copy of
+  the same mod later in the run is still indexed. Nothing is pruned, so a mod indexed before keeps its earlier facts until
+  a build can read it again; the WARN and the JSON say which rows were kept. **Exit code 0**: the atlas is an index, not a
+  verdict; every readable mod was indexed, and an unreadable one keeps its earlier facts. done-audit's exit 3 (104.1)
+  guards a check whose coverage is its answer; atlas build has no such answer, and a non-zero exit would make every
+  scripted rebuild fail on one locked workspace. (b) `default_vanilla(base)` takes the core `@target` names
+  (`targets.load_target`/`target_core` on `<base>/bridgeforge-state`); the old rig's core only when no `target.json`
+  exists, with a note; a target that is set but unreadable, gone or not a game core is exit 2, not a quiet fall back. The
+  build prints which core was used, and the summary's `vanilla=<core> (<build>)` names the build read from the core's own
+  `starfarer_obf.jar`, which is now vanilla's version in the atlas (`build-unread` when the jar names none). The atlas
+  keeps one vanilla: storing it deletes the other vanilla versions (readers match facts on `mod = 'vanilla'` alone, so an
+  RC8 row beside RC10 would mix both cores), and a second core in one run is a duplicate whatever build it reports.
+  Explicit roots work as before (`atlas build ... @target` already resolved). Real run 2026-12-20 on Test1 (the two WH
+  workspaces, AI Tweaks and `@target`): `[1/4]` and `[2/4]` UNREADABLE, AI Tweaks and "Starsector (vanilla)
+  0.98.5a-RC10" indexed, `unreadable=2`, exit 0. Tests: `tests/test_atlas.py` `UnreadableFolderTests` (6) and
+  `VanillaFromTargetTests` (4), unreadability simulated by patching `os.scandir` for one path; 13 mutants, all caught
+  (`mutate_batch.py`; spec in `.claude/skills/bridgeforge-pr/mutations/2026-12-20-104-11/`).
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -2906,7 +2935,30 @@ unproven).
       All-the-Domain-Drones, which done-audit found STALE); the 4 checks settled by the audit (D-MOD-Services,
       Logistics-Notifications and Blue-Friend-Balls equal to their archives, All-the-Domain-Drones STALE); 13 providers.
       Group 23 (GRP2D) runs before group 28, which smokes ORA's queue copy 0.95rc1+bf.2; its note says so.
-  Status: PR #322
+  - **Open follow-ups from the RC10 smoke runs (2026-12-19/20; owner 2026-12-20: "yes to all").** 61 of the plan's smoke groups
+    ran on Test1's `_rig-0985a` (`bridgeforge-state/revalidate-RC9-RC10-20261219/smoke/`): 55 PASS, 3 known noise (G1, G17,
+    G19), 1 new noise (G61), 2 FAIL (G30, G38).
+    - **OPEN: no command records a smoke pass in a workspace.** `probe-group record` binds only live runs. The owner approved
+      recording the passes without archiving; for now the record is a ledger,
+      `bridgeforge-state/revalidate-RC9-RC10-20261219/SMOKE_RECORD.json` and `.md` (59 groups, 153 mods; no group needs a
+      live run before archiving). A proper step is needed (for example `probe-group record --smoke`, or a revalidate
+      record) that writes the pass into each member's workspace, so `archive` can later cite it.
+    - **OPEN: provider versions are picked separately, with no check that they work together.** Group 30
+      (RC10RV-G30-0985a-20261219: Roider Armatura, SCY Nation Utility, SWP Submod Triumphant) died with
+      `IllegalAccessError`: Roider Union 2.3.2 (provider source dated 2026-12-18) reads `retroLib.RetrofitsKeeper.CONVERTORS`
+      directly, but that field is private in the RetroLib 1.1.1 staged beside it. The owner will update RetroLib; group 30
+      is to be rerun after. The planner should check that the providers it stages for one group link against each other
+      (target-impact's linkage over the staged set) before the smoke.
+    - **Smoke noise rulings.** The smoke driver passes a SMOKE_ERRORS group as known noise only when Fatal is 0, there is no
+      dialog or linkage error, and every error is one of: GraphicsLib's "generating normal map" TextureData line (seen in
+      the passing live-validated runs REV-G1, RC10-WH2 and RC10-WHC1); or a submarket plugin initialised by ScriptStore while
+      `Global.getFactory()` is null ("Cannot invoke FactoryAPI.createCargo"), which vanilla's own
+      `LocalResourcesSubmarketPlugin` logs in the same run. G1, G17 and G19 were that. **Owner 2026-12-20 ("yes to all"):**
+      RevenantLib's start-up error (G61, RC10RV-G61-0985a-20261219) is harmless noise like G19: `Error while initializing
+      plugin [data.scripts.shipsystems.example.dl_FiverDroneSystem]: Cannot read field "maxDeployedDrones"`. ScriptStore
+      builds the ship system before `dl_ModPlugin.onApplicationLoad` fills `droneSystemSpecHashMap`.
+    - Ironclads (G38) is its own entry, 95.16.
+  Status: OPEN (remainder: the smoke-record step and the provider compatibility check above; the planner and its follow-ups merged in #322)
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
@@ -2976,6 +3028,13 @@ unproven).
   - Tests: `tests/test_done_audit.py` (`test_an_archive_the_owner_closed_is_listed_not_audited`, the checkpoint and refusal
     cases) and `tests/test_target_impact.py` (`test_an_archive_the_owner_closed_is_listed_not_checked`, `ClosedProviderTests`).
   Status: DONE 2026-11-17
+- 95.16 (M) **Ironclads needs a 0.98.5a port.** Group 38's start-up check failed (RC10RV-G38-0985a-20261219, RC10 smoke
+  2026-12-19): `NullPointerException` on `ShipVariantAPI.getHullSpec()` in `SpecStore.init_vanilla`, plus 202 "Ship hull spec
+  [X] not found in ship_data.csv" lines. Ironclads replaces `ship_data.csv` and most factions. Vanilla's
+  `diktat_achilles.faction` exists on RC7, RC9 and RC10 but not on RC8, so a vanilla id the replaced files lack is a likely
+  gap; not pinned. Its last pass is ICBF2D-J25-20261030, on RC8: it has probably never booted on 0.98.5a. Owner 2026-12-20
+  ("yes to all"): add it to the queue as a separate port, not part of 95.11's re-validation.
+  Status: OPEN
 
 **94. Feature genome: extract and insert features across mods and builds (owner 2026-11-17: "design roadmap from now to endgoal of being able to extract and insert features like DNA"; "all approved. Please make sure everything is traceable and each repo gets a copy of its roadmap specific portion").**
 **Review and decisions D1-D4 (2026-11-17):** FEATURE_GENOME_ROADMAP.md section 14. G1 starts after item 96 (D1),

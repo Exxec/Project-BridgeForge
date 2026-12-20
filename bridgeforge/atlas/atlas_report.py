@@ -12,7 +12,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from .atlas import DEFAULT_DB, ORIGINAL_SUFFIX, AtlasError, build_atlas, connect, default_roots, group_mods, latest_mods, original_roots, resolve_mods
+from .atlas import DEFAULT_DB, ORIGINAL_SUFFIX, AtlasError, build_atlas, connect, default_roots, default_vanilla, group_mods, latest_mods, original_roots, resolve_mods
 from .atlas_rules import AFact, build_profile, forecast, load_facts
 
 DEFAULT_LIMIT = 25
@@ -229,6 +229,31 @@ def _emit(args, data, text: str) -> None:
     print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else text)
 
 
+def _run_build(args) -> int:
+    """`atlas build`. Exits 0 when folders were unreadable (104.11): the atlas is an index, every readable mod was indexed,
+    an unreadable one keeps its earlier facts, and the skips are printed to stderr even with --quiet and listed in --json."""
+    base = args.base or Path.cwd()
+    roots = args.roots
+    if not roots:
+        vanilla, note = default_vanilla(base)
+        print(f"bridgeforge: atlas: {note}", file=sys.stderr)
+        roots = default_roots(base, vanilla)
+    originals = original_roots(base) if args.include_originals else []
+    stats = build_atlas([Path(r) for r in roots], args.db, args.quiet, originals)
+    if not args.roots and stats["vanilla"] is None:
+        print("bridgeforge: WARN: no vanilla core was indexed; overrides of vanilla ids cannot be told apart", file=sys.stderr)
+    skipped = stats["unreadable_folders"]
+    if skipped:
+        print(f"bridgeforge: WARN: {len(skipped)} folder(s) could not be read and were not indexed; nothing earlier was "
+              "removed from the atlas:", file=sys.stderr)
+        for entry in skipped:
+            kept = f"earlier facts kept: {', '.join(entry['kept'])}" if entry["kept"] else "not in the atlas"
+            print(f"  {entry['path']}: {entry['reason']}; {kept}", file=sys.stderr)
+    summary = {k: v for k, v in stats.items() if k != "unreadable_folders"}
+    _emit(args, stats, "Atlas built: " + ", ".join(f"{k}={v}" for k, v in summary.items()))
+    return 0
+
+
 def run_cli(args) -> int:
     conn = None
     try:
@@ -250,12 +275,7 @@ def run_cli(args) -> int:
                     print("No outcomes recorded yet (atlas outcome ...).")
             return 0
         if args.atlas_command == "build":
-            base = args.base or Path.cwd()
-            roots = args.roots or default_roots(base)
-            originals = original_roots(base) if args.include_originals else []
-            stats = build_atlas([Path(r) for r in roots], args.db, args.quiet, originals)
-            _emit(args, stats, "Atlas built: " + ", ".join(f"{k}={v}" for k, v in stats.items()))
-            return 0
+            return _run_build(args)
         if args.atlas_command == "migrations":
             from .atlas_migrations import run_migrations
 
@@ -331,7 +351,7 @@ def run_cli(args) -> int:
 def add_parser(subcommands) -> None:
     atlas = subcommands.add_parser("atlas", help="Mod Atlas: index what every mod defines, reads, mutates and hooks, then forecast conflicts between mods (docs/MOD_ATLAS_PLAN.md)")
     sub = atlas.add_subparsers(dest="atlas_command", required=True)
-    build = sub.add_parser("build", help="index mod folders into a SQLite atlas (default roots: Done/, In operation/*/working, the rig's mods and its vanilla starsector-core); a mod is re-read only when its files change")
+    build = sub.add_parser("build", help="index mod folders into a SQLite atlas (default roots: Done/, In operation/*/working, the rig's mods and, as vanilla, the target core from bridgeforge-state/target.json, else the old rig's starsector-core); a mod is re-read only when its files change; a folder that cannot be read is listed and skipped")
     build.add_argument("roots", nargs="*", type=Path, help="folders holding mods (a folder with mod_info.json is a mod; a starsector-core folder is indexed as 'vanilla')")
     build.add_argument("--quiet", action="store_true", help="no per-mod progress lines on stderr")
     build.add_argument("--include-originals", action="store_true", help="also index each `In operation/*/original/` copy as version '<v>+original', so `atlas diff MOD` can compare before and after")

@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 
 from .. import progress
+from ..game_version import core_game_version
+from ..targets import TargetError, load_target, state_dir, target_core
 from .atlas_census import declared_dependencies, extract_census
 from .atlas_code import CALLS, extract_code
 from .atlas_data import DATA_KINDS, Fact, extract_data_facts
@@ -24,6 +26,8 @@ from .atlas_registrations import vanilla_star_system_facts
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 VANILLA_ID = "vanilla"
+VANILLA_BUILD_UNREAD = "build-unread"  # a core whose starfarer_obf.jar names no build (test fixtures, partial copies)
+OLD_RIG_CORE = Path("In operation") / "_rig" / "starsector-core"
 ORIGINAL_SUFFIX = "+original"
 MAX_PREFIX_MATCHES = 40
 MIN_PREFIX_LENGTH = 3
@@ -64,10 +68,34 @@ def connect(db: Path, create: bool = False) -> sqlite3.Connection:
 
 # ---------------------------------------------------------------- discovery
 
-def default_roots(base: Path) -> list[Path]:
+def default_vanilla(base: Path) -> tuple[Path | None, str]:
+    """The core `atlas build` indexes as vanilla when no roots are given, and a note saying where it came from (104.11).
+
+    The current target (`bridgeforge-state/target.json` under `base`, the core `@target` names). The old rig's core is used
+    only when no target is set: it reported 0.98a-RC8 on 2026-12-20 while the target was 0.98.5a-RC10. A target that is set
+    but unreadable, or whose core is gone or not a game core, is an AtlasError rather than a quiet fall back to RC8."""
+    state = state_dir(base)
+    try:
+        target = load_target(state)
+        core = target_core(state) if target else None
+    except TargetError as exc:
+        raise AtlasError(f"{exc} (atlas build takes vanilla from the target; name the roots to index instead)") from exc
+    if core is not None:
+        if not _is_vanilla(core):
+            raise AtlasError(f"the target core {core} is not a starsector-core folder with data/config/settings.json; "
+                             "name the roots to index instead")
+        return core, f"vanilla from the target core {core} ({state / 'target.json'})"
+    rig = base / OLD_RIG_CORE
+    if not rig.is_dir():
+        return None, f"no target set ({state / 'target.json'} missing) and no {rig}: no vanilla indexed"
+    return rig, f"no target set ({state / 'target.json'} missing): vanilla from the old rig core {rig}"
+
+
+def default_roots(base: Path, vanilla: Path | None = None) -> list[Path]:
+    """Done/, every workspace's working/, the old rig's mods and `vanilla` (see `default_vanilla`)."""
     roots = [base / "Done"]
     roots += sorted(base.glob("In operation/*/working"))
-    roots += [base / "In operation" / "_rig" / "mods", base / "In operation" / "_rig" / "starsector-core"]
+    roots += [base / "In operation" / "_rig" / "mods"] + ([vanilla] if vanilla else [])
     return [root for root in roots if root.is_dir()]
 
 
@@ -83,17 +111,31 @@ def _is_vanilla(path: Path) -> bool:
         and not (path / "mod_info.json").is_file()
 
 
-def discover_mods(root: Path, depth: int = 2) -> list[Path]:
-    """The mod folders at or under `root` (a folder holding mod_info.json), looking at most `depth` levels down."""
+def discover_mods(root: Path, depth: int = 2, unreadable: list[tuple[Path, str]] | None = None) -> list[Path]:
+    """The mod folders at or under `root` (a folder holding mod_info.json), looking at most `depth` levels down.
+
+    With `unreadable`, a folder that cannot be listed is appended to it as (folder, reason) and the walk goes on; without it
+    the OSError propagates, as before (104.11: one workspace's working/ denying a listing aborted the whole atlas build)."""
     if _is_vanilla(root) or (root / "mod_info.json").is_file():
         return [root]
     if depth <= 0 or not root.is_dir():
         return []
+    try:
+        children = sorted(root.iterdir())
+    except OSError as exc:
+        if unreadable is None:
+            raise
+        unreadable.append((root, _reason(exc)))
+        return []
     found: list[Path] = []
-    for child in sorted(root.iterdir()):
+    for child in children:
         if child.is_dir() and not child.name.startswith("."):
-            found.extend(discover_mods(child, depth - 1))
+            found.extend(discover_mods(child, depth - 1, unreadable))
     return found
+
+
+def _reason(exc: OSError) -> str:
+    return f"{type(exc).__name__}: {exc.strerror or exc}"
 
 
 def _version_text(value: object) -> str:
@@ -103,8 +145,8 @@ def _version_text(value: object) -> str:
 
 
 def mod_identity(path: Path) -> tuple[str, str, str] | None:
-    if _is_vanilla(path):
-        return VANILLA_ID, "RC8", "Starsector (vanilla)"
+    if _is_vanilla(path):  # the build the core's own jar reports; was always "RC8" before 104.11
+        return VANILLA_ID, core_game_version(path) or VANILLA_BUILD_UNREAD, "Starsector (vanilla)"
     info = _load_lenient_json_file(path / "mod_info.json")
     if not isinstance(info, dict) or not isinstance(info.get("id"), str) or not info["id"]:
         return None
@@ -120,9 +162,15 @@ def _extractor_digest() -> str:
     return digest.hexdigest()
 
 
+def _raise(exc: OSError) -> None:
+    raise exc
+
+
 def mod_hash(path: Path) -> str:
+    """Raises OSError for a folder under `path` that cannot be listed (104.11): a hash that silently left it out would
+    change, re-read the mod and replace its facts with a partial set."""
     digest = hashlib.sha1(_extractor_digest().encode())
-    for current, dirs, files in os.walk(path):
+    for current, dirs, files in os.walk(path, onerror=_raise):
         dirs[:] = sorted(d for d in dirs if d.lower() not in SKIPPED_DIRS)
         for name in sorted(files):
             if Path(name).suffix.lower() in HASHED_SUFFIXES:
@@ -144,10 +192,13 @@ def version_key(version: str) -> tuple:
 def _store(conn: sqlite3.Connection, ident: tuple[str, str, str], path: Path, digest: str, facts: list[Fact],
            literals: list[tuple[str, int, str, str]], census: tuple | None = None) -> None:
     mod_id, version, name = ident
+    # One vanilla at a time (104.11): its version is now the core's build, and readers match facts on mod = 'vanilla'
+    # alone, so an RC8 row left beside an RC10 one would mix both cores' facts.
+    which, key = ("", (mod_id,)) if mod_id == VANILLA_ID else (" AND version = ?", (mod_id, version))
     with conn:
         for table in ("facts", "literals", "census", "census_deps"):
-            conn.execute(f"DELETE FROM {table} WHERE mod = ? AND version = ?", (mod_id, version))
-        conn.execute("DELETE FROM mods WHERE id = ? AND version = ?", (mod_id, version))
+            conn.execute(f"DELETE FROM {table} WHERE mod = ?{which}", key)
+        conn.execute(f"DELETE FROM mods WHERE id = ?{which}", key)
         conn.execute("INSERT INTO mods VALUES (?, ?, ?, ?, ?, ?)", (mod_id, version, name, str(path), digest, path.name))
         conn.executemany("INSERT INTO facts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [(mod_id, version, *fact) for fact in facts])
         conn.executemany("INSERT INTO literals VALUES (?, ?, ?, ?, ?, ?)", [(mod_id, version, *item) for item in literals])
@@ -233,32 +284,67 @@ def _literal_facts(row: sqlite3.Row, kind: str, by_action: dict[str, set[str]], 
 
 
 def build_atlas(roots: list[Path], db: Path, quiet: bool = False, originals: list[Path] | None = None) -> dict:
-    """Index every mod under `roots`; each mod under `originals` (67c) is indexed too, as version `<v>+original`."""
+    """Index every mod under `roots`; each mod under `originals` (67c) is indexed too, as version `<v>+original`.
+
+    A folder that cannot be read is not indexed and does not stop the build (104.11): it gets its own progress line, is
+    counted in `unreadable` and listed in `unreadable_folders` with the atlas rows it still holds. Nothing is pruned, so a
+    mod indexed before keeps its earlier facts until a later build can read it again."""
     started = time.monotonic()
-    folders = [(folder, False) for root in roots for folder in discover_mods(root)]
-    folders += [(folder, True) for root in originals or [] for folder in discover_mods(root)]
+    folders = _discover_all(roots, False) + _discover_all(originals or [], True)
     conn = connect(db, create=True)
     header = {"atlas": SCHEMA_VERSION, "roots": [str(root) for root in roots],
-              "mods": [str(f) + (" (original)" if original else "") for f, original in folders]}
-    stats = {"mods": 0, "indexed": 0, "unchanged": 0, "duplicates": 0, "skipped": 0, "facts": 0}
+              "mods": [str(f) + (" (original)" if original else "") + (" (unreadable)" if error else "")
+                       for f, original, error in folders]}
+    stats = {"mods": 0, "indexed": 0, "unchanged": 0, "duplicates": 0, "skipped": 0, "unreadable": 0, "facts": 0,
+             "vanilla": None}
+    unreadable: list[dict] = []
     seen: set[tuple[str, str]] = set()
     with progress.Checkpoint(db.with_suffix(".partial.jsonl"), header) as checkpoint:
-        for number, (folder, original) in enumerate(folders, 1):
-            _build_one(conn, checkpoint, folder, number, len(folders), seen, stats, quiet, original)
+        for number, item in enumerate(folders, 1):
+            _build_one(conn, checkpoint, item, number, len(folders), seen, stats, quiet, unreadable)
         literal_facts = resolve_references(conn)
         stats["facts"] = conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
         stats["literal_facts"] = literal_facts
     checkpoint.finish()
     conn.close()
-    stats.update(seconds=round(time.monotonic() - started, 1), db=str(db))
+    stats.update(seconds=round(time.monotonic() - started, 1), db=str(db), unreadable_folders=unreadable)
     return stats
 
 
-def _build_one(conn, checkpoint, folder: Path, number: int, total: int, seen: set, stats: dict, quiet: bool, original: bool = False) -> None:
+def _discover_all(roots: list[Path], original: bool) -> list[tuple[Path, bool, str | None]]:
+    """(folder, original, reason) per mod folder, and per folder that could not be listed (reason set)."""
+    items: list[tuple[Path, bool, str | None]] = []
+    for root in roots:
+        unread: list[tuple[Path, str]] = []
+        items += [(folder, original, None) for folder in discover_mods(root, unreadable=unread)]
+        items += [(folder, original, reason) for folder, reason in unread]
+    return items
+
+
+def _kept_rows(conn, folder: Path) -> list[str]:
+    """The atlas rows indexed from `folder` or below it by an earlier build: they stay, as nothing is pruned."""
+    return sorted(f"{row['id']} {row['version']}" for row in conn.execute("SELECT id, version, path FROM mods")
+                  if Path(row["path"]) == folder or folder in Path(row["path"]).parents)
+
+
+def _unreadable(conn, folder: Path, reason: str, stats: dict, unreadable: list[dict]) -> str:
+    kept = _kept_rows(conn, folder)
+    stats["unreadable"] += 1
+    unreadable.append({"path": str(folder), "reason": reason, "kept": kept})
+    return f"UNREADABLE, not indexed ({reason}); " + (f"earlier facts kept: {', '.join(kept)}" if kept else "not in the atlas")
+
+
+def _build_one(conn, checkpoint, item: tuple[Path, bool, str | None], number: int, total: int, seen: set, stats: dict,
+               quiet: bool, unreadable: list[dict]) -> None:
+    folder, original, reason = item
+
     def say(name: str, detail: str, seconds: float | None) -> None:
         if not quiet:
             progress.report(number, total, name, detail, seconds)
 
+    if reason is not None:
+        say(str(folder), _unreadable(conn, folder, reason, stats, unreadable), 0.0)
+        return
     ident = mod_identity(folder)
     if ident is None:
         stats["skipped"] += 1
@@ -266,26 +352,42 @@ def _build_one(conn, checkpoint, folder: Path, number: int, total: int, seen: se
         return
     if original:
         ident = (ident[0], ident[1] + ORIGINAL_SUFFIX, ident[2])
-    if ident[:2] in seen:
+    key = (VANILLA_ID, "") if ident[0] == VANILLA_ID else ident[:2]  # one vanilla, whatever build a second core reports
+    if key in seen:
         stats["duplicates"] += 1
         say(f"{ident[0]} {ident[1]}", f"duplicate copy at {folder} ignored", 0.0)
         return
-    seen.add(ident[:2])
+    began, label = time.monotonic(), f"{ident[2]} {ident[1]}"
+    try:
+        digest, detail = _index_one(conn, checkpoint, folder, ident, stats)
+    except OSError as exc:  # not added to `seen`: a readable copy of the same mod later in the run is still indexed
+        say(str(folder), _unreadable(conn, folder, _reason(exc), stats, unreadable), 0.0)
+        return
+    seen.add(key)
     stats["mods"] += 1
-    began, digest = time.monotonic(), mod_hash(folder)
-    row = conn.execute("SELECT hash FROM mods WHERE id = ? AND version = ?", (ident[0], ident[1])).fetchone()
-    label = f"{ident[2]} {ident[1]}"
-    if row and row["hash"] == digest:
-        stats["unchanged"] += 1
+    if ident[0] == VANILLA_ID:
+        stats["vanilla"] = f"{folder} ({ident[1]})"
+    if detail is None:  # unchanged
         previous = checkpoint.get(f"{ident[0]}@{ident[1]}")
         say(label, "unchanged", None if previous and previous.get("hash") == digest else time.monotonic() - began)
         return
+    say(label, detail, time.monotonic() - began)
+
+
+def _index_one(conn, checkpoint, folder: Path, ident: tuple[str, str, str], stats: dict) -> tuple[str, str | None]:
+    """Read one mod into the atlas: its hash, and None when that is unchanged, else the progress detail. Raises OSError,
+    before anything is stored, when part of the mod cannot be read."""
+    digest = mod_hash(folder)
+    row = conn.execute("SELECT hash FROM mods WHERE id = ? AND version = ?", (ident[0], ident[1])).fetchone()
+    if row and row["hash"] == digest:
+        stats["unchanged"] += 1
+        return digest, None
     facts, literals = index_mod(folder)
     census = None if ident[0] == VANILLA_ID else (extract_census(folder), declared_dependencies(folder))
     _store(conn, ident, folder, digest, facts, literals, census)
     checkpoint.add(f"{ident[0]}@{ident[1]}", {"hash": digest, "facts": len(facts)})
     stats["indexed"] += 1
-    say(label, f"{len(facts)} fact(s), {len(literals)} literal(s)", time.monotonic() - began)
+    return digest, f"{len(facts)} fact(s), {len(literals)} literal(s)"
 
 
 # ---------------------------------------------------------------- lookup

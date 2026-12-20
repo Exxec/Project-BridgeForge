@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import struct
 import unittest
 import zipfile
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.atlas import atlas
 from bridgeforge.atlas import atlas_code
@@ -444,6 +446,156 @@ class BuildAndCliTests(unittest.TestCase):
             self.assertEqual(code, 2)
             code, _ = run("atlas", "show", "reader", "--db", str(root / "missing.sqlite"))
             self.assertEqual(code, 2)
+
+
+@contextmanager
+def denied(*folders: Path):
+    """Listing any of `folders` raises PermissionError [WinError 5], as Wide-Horizons-1.5.1b/working did on 2026-12-20 (104.11).
+    Path.iterdir and os.walk both list through os.scandir; chmod cannot deny a listing on Windows."""
+    blocked, real = {Path(f).resolve() for f in folders}, os.scandir
+
+    def scandir(path="."):
+        if Path(os.fsdecode(path)).resolve() in blocked:
+            raise PermissionError(13, "Access is denied", str(path))
+        return real(path)
+
+    with mock.patch("os.scandir", scandir):
+        yield
+
+
+def make_core(folder: Path, build: str, commodity: str = "food") -> Path:
+    """A starsector-core with its build string in starfarer_obf.jar, which `core_game_version` reads."""
+    folder = make_vanilla(folder.parent, {"data/campaign/commodities.csv": f"name,id\nX,{commodity}\n"})  # folder is .../starsector-core
+    make_jar(folder / "starfarer_obf.jar", {"com/fs/starfarer/Version.class": b"\xca\xfe" + build.encode() + b"\x00"})
+    write(folder / "starfarer.api.jar", "stub")
+    return folder
+
+
+def run_cli(*argv) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        return main(list(argv)), out.getvalue(), err.getvalue()
+
+
+class UnreadableFolderTests(unittest.TestCase):
+    """104.11 (a): a folder that cannot be listed is skipped, listed and counted; the build goes on and exits 0."""
+
+    def test_unreadable_workspace_root_is_skipped_listed_and_build_exits_0(self):
+        with temp_root() as root:
+            make_mod(root / "mods", "alpha")
+            blocked = root / "In operation" / "Wide-Horizons" / "working"
+            make_mod(blocked.parent, "wide", folder="working")
+            (blocked / "mod_info.json").unlink()  # as on Test1: not even mod_info.json can be seen
+            db = root / "out" / "atlas.sqlite"
+            with denied(blocked):
+                code, out, err = run_cli("atlas", "build", str(root / "mods"), str(blocked), "--quiet", "--json", "--db", str(db))
+            self.assertEqual(code, 0)
+            stats = json.loads(out)
+            self.assertEqual((stats["mods"], stats["indexed"], stats["unreadable"]), (1, 1, 1))
+            self.assertEqual([(e["path"], e["kept"]) for e in stats["unreadable_folders"]], [(str(blocked), [])])
+            self.assertIn("PermissionError", stats["unreadable_folders"][0]["reason"])
+            self.assertIn("WARN: 1 folder(s) could not be read", err)  # printed even with --quiet
+            self.assertIn(str(blocked), err)
+
+    def test_unreadable_folder_gets_a_progress_line(self):
+        with temp_root() as root:
+            make_mod(root / "mods", "alpha")
+            err = io.StringIO()
+            with denied(root / "mods"), redirect_stderr(err):
+                stats = atlas.build_atlas([root / "mods"], root / "out" / "atlas.sqlite")
+            self.assertEqual(stats["unreadable"], 1)
+            self.assertIn(f"[1/1] {root / 'mods'}: UNREADABLE, not indexed", err.getvalue())
+
+    def test_mod_indexed_before_keeps_its_facts_when_its_root_turns_unreadable(self):
+        with temp_root() as root:
+            make_vanilla(root)
+            make_mod(root / "mods", "alpha", {"data/campaign/commodities.csv": "name,id\nGoo,goo\n"})
+            db, _ = build(root)
+            with denied(root / "mods"):
+                _, stats = build(root)
+            self.assertEqual(stats["unreadable_folders"][0]["kept"], ["alpha 1.0"])
+            conn = atlas.connect(db)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM facts WHERE mod = 'alpha' AND kind = 'commodity'").fetchone()[0], 1)
+
+    def test_partly_unreadable_mod_is_not_reindexed_and_keeps_its_facts(self):
+        with temp_root() as root:
+            make_vanilla(root)
+            alpha = make_mod(root / "mods", "alpha", {"data/campaign/commodities.csv": "name,id\nGoo,goo\n",
+                                                       "data/hulls/ship_data.csv": "name,id\nA,alpha_ship\n"})
+            db, _ = build(root)
+            write(alpha / "data" / "campaign" / "commodities.csv", "name,id\nGoo,goo\nMore,more_goo\n")
+            with denied(alpha / "data" / "hulls"):
+                _, stats = build(root)
+            self.assertEqual((stats["indexed"], stats["unreadable"], stats["unreadable_folders"][0]["kept"]), (0, 1, ["alpha 1.0"]))
+            conn = atlas.connect(db)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM facts WHERE mod = 'alpha' AND kind = 'hull'").fetchone()[0], 1)
+
+    def test_unreadable_copy_does_not_hide_a_readable_duplicate(self):
+        with temp_root() as root:
+            bad = make_mod(root / "bad", "alpha", {"data/campaign/commodities.csv": "name,id\nGoo,goo\n"})
+            make_mod(root / "good", "alpha", {"data/campaign/commodities.csv": "name,id\nGoo,goo\n"})
+            with denied(bad / "data"):
+                stats = atlas.build_atlas([root / "bad", root / "good"], root / "out" / "atlas.sqlite", quiet=True)
+            self.assertEqual((stats["mods"], stats["indexed"], stats["duplicates"], stats["unreadable"]), (1, 1, 0, 1))
+
+    def test_discover_mods_without_a_collector_still_raises(self):
+        with temp_root() as root:
+            make_mod(root / "mods", "alpha")
+            with denied(root / "mods"), self.assertRaises(PermissionError):
+                atlas.discover_mods(root / "mods")
+
+
+class VanillaFromTargetTests(unittest.TestCase):
+    """104.11 (b): with no roots, vanilla is the target core, named by the build its own jar reports."""
+
+    def _base(self, root: Path) -> Path:
+        make_core(root / "In operation" / "_rig" / "starsector-core", "0.98a-RC8", commodity="rig_food")
+        return root
+
+    def _set_target(self, base: Path, core: Path) -> None:
+        write(base / "bridgeforge-state" / "target.json", json.dumps({"build": "0.98.5a-RC10", "core": str(core)}))
+
+    def test_default_roots_take_vanilla_from_the_target_core(self):
+        with temp_root() as root:
+            base = self._base(root / "base")
+            core = make_core(root / "games" / "RC10" / "starsector-core", "0.98.5a-RC10", commodity="target_food")
+            self._set_target(base, core)
+            code, out, err = run_cli("atlas", "build", "--base", str(base), "--db", str(root / "a.sqlite"), "--quiet", "--json")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["vanilla"], f"{core} (0.98.5a-RC10)")
+            self.assertIn(f"vanilla from the target core {core}", err)
+            conn = atlas.connect(root / "a.sqlite")
+            self.assertEqual([tuple(r) for r in conn.execute("SELECT id, version FROM mods WHERE id = 'vanilla'")], [("vanilla", "0.98.5a-RC10")])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM facts WHERE mod = 'vanilla' AND id = 'rig_food'").fetchone()[0], 0)
+
+    def test_no_target_falls_back_to_the_old_rig_with_a_note(self):
+        with temp_root() as root:
+            base = self._base(root / "base")
+            code, out, err = run_cli("atlas", "build", "--base", str(base), "--db", str(root / "a.sqlite"), "--quiet", "--json")
+            self.assertEqual(code, 0, err)
+            self.assertIn("no target set", err)
+            self.assertIn("(0.98a-RC8)", json.loads(out)["vanilla"])
+
+    def test_target_whose_core_is_gone_is_an_error_not_a_fallback(self):
+        with temp_root() as root:
+            base = self._base(root / "base")
+            self._set_target(base, root / "gone" / "starsector-core")
+            code, _, err = run_cli("atlas", "build", "--base", str(base), "--db", str(root / "a.sqlite"), "--quiet")
+            self.assertEqual(code, 2)
+            self.assertIn("is gone", err)
+
+    def test_one_vanilla_row_after_the_core_changes(self):
+        with temp_root() as root:
+            old = make_core(root / "old" / "starsector-core", "0.98a-RC8", commodity="rig_food")
+            new = make_core(root / "new" / "starsector-core", "0.98.5a-RC10", commodity="target_food")
+            db = root / "a.sqlite"
+            atlas.build_atlas([old], db, quiet=True)
+            stats = atlas.build_atlas([new, old], db, quiet=True)
+            self.assertEqual(stats["duplicates"], 1)  # the second core is a duplicate whatever build it reports
+            conn = atlas.connect(db)
+            self.assertEqual([r[0] for r in conn.execute("SELECT version FROM mods WHERE id = 'vanilla'")], ["0.98.5a-RC10"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM facts WHERE mod = 'vanilla' AND id = 'rig_food'").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM facts WHERE mod = 'vanilla' AND id = 'target_food'").fetchone()[0], 1)
 
 
 class MatchingTests(unittest.TestCase):
