@@ -83,7 +83,19 @@ class PlantedCollisionTests(unittest.TestCase):
 
 
 class JoinTests(unittest.TestCase):
+    """One atlas for the class (no test writes to it; each makes its own bank): building it per test cost ~20s a module."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        stack = contextlib.ExitStack()
+        cls.addClassCleanup(stack.close)
+        cls.db = cls._build(stack.enter_context(resolved_temp_dir()))
+
     def _atlas(self, root: Path) -> Path:
+        return self.db
+
+    @staticmethod
+    def _build(root: Path) -> Path:
         make_vanilla(root)
         make_mod(root / "mods", "donor", {"data/hullmods/hull_mods.csv": "name,id\nTanks,x_tanks\n",
                                           "data/hulls/ship_data.csv": "name,id\nHull,x_hull\n"})

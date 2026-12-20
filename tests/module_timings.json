@@ -119,6 +119,7 @@
     "test_gene_boot": 5.13,
     "test_gene_census": 1.06,
     "test_gene_closure": 0.69,
+    "test_gene_collisions": 10.0,
     "test_gene_contract": 0.35,
     "test_gene_custom_start": 1.42,
     "test_gene_dependents": 0.59,
