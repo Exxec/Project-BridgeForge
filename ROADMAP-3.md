@@ -5025,7 +5025,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
       insert without id collisions into any `Done/` host, not that the check is idle (the fixtures prove it finds them).
   - *Next G5 collision slice:* the class check (a gene's jar classes and loose scripts against the host's, by binary name,
     from the atlas's `class defines` facts). Shadowed files and duplicate registrations follow.
-  Status: OPEN
+  Status: PR #329 (slice 1, the id join; the carrier, integration, the class, shadowed-file and registration collision checks, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
