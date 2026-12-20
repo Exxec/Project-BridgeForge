@@ -1,0 +1,94 @@
+{
+ "mutants": [
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "reports excluded at every depth again",
+   "module": "bridgeforge/copy_drift.py",
+   "old": "EXCLUDE_DIR_NAME_GLOBS = (\"src*\", *LITTER_DIR_GLOBS)",
+   "new": "EXCLUDE_DIR_NAME_GLOBS = (\"reports\", \"src*\", *LITTER_DIR_GLOBS)",
+   "selector": "tests.test_copy_drift.NestedExclusionTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "stripped-path second judgement restored",
+   "module": "bridgeforge/copy_drift.py",
+   "old": "            if not _is_excluded(relative):\n                files[relative] = item",
+   "new": "            if not (_is_excluded(relative) or _is_excluded(relative.split(\"/\", 1)[-1])):\n                files[relative] = item",
+   "selector": "tests.test_copy_drift.NestedExclusionTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "top-level reports ships",
+   "module": "bridgeforge/copy_drift.py",
+   "old": "    if folders and _matches(folders[0], TOP_LEVEL_ONLY_DIR_GLOBS):\n        return True\n",
+   "new": "",
+   "selector": "tests.test_copy_drift.NestedExclusionTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "top-level reports walked as a shipped folder",
+   "module": "bridgeforge/copy_drift.py",
+   "old": "not _matches(child.name, (*TOP_LEVEL_ONLY_DIR_GLOBS, *EXCLUDE_DIR_NAME_GLOBS))",
+   "new": "not _matches(child.name, EXCLUDE_DIR_NAME_GLOBS)",
+   "selector": "tests.test_copy_drift.DroppedResourcesTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "nested src shipped",
+   "module": "bridgeforge/copy_drift.py",
+   "old": "    if any(_matches(part, EXCLUDE_DIR_NAME_GLOBS) for part in folders):",
+   "new": "    if folders and _matches(folders[0], EXCLUDE_DIR_NAME_GLOBS):",
+   "selector": "tests.test_copy_drift.NestedExclusionTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "dropped_resources always empty",
+   "module": "bridgeforge/copy_drift.py",
+   "old": "    return sorted(dropped)",
+   "new": "    return []",
+   "selector": "tests.test_copy_drift.DroppedResourcesTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "dropped_resources counts code",
+   "module": "bridgeforge/copy_drift.py",
+   "old": " or item.suffix.lower() in NON_RESOURCE_SUFFIXES:",
+   "new": ":",
+   "selector": "tests.test_copy_drift.DroppedResourcesTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "dropped_resources counts litter",
+   "module": "bridgeforge/copy_drift.py",
+   "old": "            if _matches(parts[-1], EXCLUDE_FILE_NAME_GLOBS) or any(_matches(part, LITTER_DIR_GLOBS) for part in parts[:-1]):\n                continue\n",
+   "new": "",
+   "selector": "tests.test_copy_drift.DroppedResourcesTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "compare_copies omits the drops",
+   "module": "bridgeforge/copy_drift.py",
+   "old": "\"dropped_resources\": dropped_resources(working_root, working_files),",
+   "new": "\"dropped_resources\": [],",
+   "selector": "tests.test_copy_drift.DroppedResourcesTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 104.9",
+   "name": "stage_providers drops the list",
+   "module": "bridgeforge/probe/probe_group.py",
+   "old": "\"dropped_resources\": drift[\"dropped_resources\"]}",
+   "new": "\"dropped_resources\": []}",
+   "selector": "tests.test_probe_group.ProviderStagingTests",
+   "source": "transcript"
+  }
+ ]
+}

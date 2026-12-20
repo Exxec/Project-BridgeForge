@@ -209,7 +209,11 @@ def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | i
         if saves.get("left"):
             print(f"  WARN {saves['left']}")
         for item in result["staged_providers"]:
+            dropped = item.get("dropped_resources") or []
             print(f"  provider {item['mod_id']} {item['version']} from {item['workspace']}: {item['action']} (id, version and files verified)")
+            if dropped:
+                print(f"  WARN {len(dropped)} file(s) of {item['workspace']} left out by the shipped-copy filter, not only code: "
+                      f"{', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''}")
         for item in result["copied"]:
             print(f"  {item['workspace']}: {item['action']}")
         print(f"  enabled_mods.json -> {result['enabled_mods']}")
