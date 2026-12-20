@@ -5,9 +5,11 @@ V18+bf.7 shipped without the fixes that existed for them: an accepted finding wa
 stamp (the mod version it was accepted at and the date) and optional reasons per key. Any version change makes the stamp stale and
 `baseline-audit` lists it; `record --archive` refuses a stale baseline unless the caller gives a written reason.
 
-The file format stays `{"findings": [...]}` with two optional extra keys, so every reader of baselines keeps working:
+The file format stays `{"findings": [...]}` with optional extra keys, so every reader of baselines keeps working:
     "stamp":   {"version": "V18+bf.8", "date": "2026-10-12"}
     "reasons": {"<finding key>": "why this was accepted"}
+A stamp also records the `reason` it was given and the `previous_version`, and `stamp_history` lists every stamp, oldest
+first, the current one last (ROADMAP-3 104.7).
 """
 from __future__ import annotations
 
@@ -37,14 +39,33 @@ def _load(path: Path) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
+def _history(payload: dict) -> list[dict]:
+    """The stamps so far, oldest first, ending with the current one. A baseline from before 104.7 has only `stamp`; a tool
+    that copies only `stamp` (carry_records) or a hand edit leaves a history that does not end with it, so it is added."""
+    raw = payload.get("stamp_history")  # a hand edit may leave anything here; only a list of dicts is history
+    history = [dict(entry) for entry in raw if isinstance(entry, dict)] if isinstance(raw, list) else []
+    stamp = payload.get("stamp")
+    if isinstance(stamp, dict) and (not history or history[-1] != stamp):
+        history.append(dict(stamp))
+    return history
+
+
 def stamp_baseline(path: Path, working: Path, reason: str | None = None, today: str | None = None,
                    carried: dict | None = None) -> dict:
     """Record the mod's current version and today's date on the baseline; `reason` is kept for every key that has none.
     `carried` ({"from": old version, "why": ...}) records a re-stamp no one re-justified because nothing the keys depend on
-    changed (`retarget`, ROADMAP-3 item 95.10)."""
+    changed (`retarget`, ROADMAP-3 item 95.10).
+
+    The stamp itself carries `reason` and the `previous_version`, and `stamp_history` keeps every stamp, the new one last,
+    so neither a re-stamp's reason nor an earlier `carried` note is lost when every key already had a reason (104.7)."""
     payload = _load(path)
     payload.setdefault("findings", [])
-    payload["stamp"] = {"version": mod_version(working), "date": today or date.today().isoformat(), **({"carried": carried} if carried else {})}
+    history = _history(payload)
+    previous = history[-1].get("version") if history else None
+    payload["stamp"] = {"version": mod_version(working), "date": today or date.today().isoformat(),
+                        **({"reason": reason} if reason else {}), **({"previous_version": previous} if previous is not None else {}),
+                        **({"carried": carried} if carried else {})}
+    payload["stamp_history"] = [*history, dict(payload["stamp"])]
     if reason:
         reasons = payload.setdefault("reasons", {})
         for key in payload["findings"]:
@@ -73,6 +94,7 @@ def audit_workspace(workspace: Path) -> dict:
         row["status"] = "UNSTAMPED"
         return row
     row["stamped_version"], row["stamped_on"] = stamp["version"], stamp.get("date")
+    row["stamp_reason"], row["stamps"] = stamp.get("reason"), len(_history(payload))
     row["status"] = "OK" if stamp["version"] == row["current_version"] else "STALE_VERSION"
     return row
 

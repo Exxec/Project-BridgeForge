@@ -325,7 +325,8 @@ def _apply_baseline(keys: list[str], old: Path, new: Path, note: dict) -> None:
     new_path = mod_baseline_path(new / "working")
     if new_path is None:
         new_path = new / "working" / "reports" / old_path.name
-        payload = {"findings": [], **({"stamp": source["stamp"]} if isinstance(source.get("stamp"), dict) else {})}
+        payload = {"findings": [], **({"stamp": source["stamp"]} if isinstance(source.get("stamp"), dict) else {}),
+                   **({"stamp_history": source["stamp_history"]} if isinstance(source.get("stamp_history"), list) else {})}  # 104.7
     else:
         payload = _read_json(new_path)
     payload.setdefault("findings", []).extend(keys)

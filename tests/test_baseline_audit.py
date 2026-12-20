@@ -75,6 +75,83 @@ class BaselineAuditTests(unittest.TestCase):
             self.assertEqual(audit_workspace(queue / "Fresh")["status"], "STALE_VERSION")  # not touched by --all-unstamped
 
 
+class StampHistoryTests(unittest.TestCase):
+    """ROADMAP-3 104.7: a re-stamp of a baseline whose keys all had reasons kept only the new version and date, so the
+    owner's approval was lost, and it dropped the `carried` note a retarget had left (Vayra-Merged, FSF, 2026-12-19)."""
+
+    @staticmethod
+    def _read(ws: Path) -> dict:
+        return json.loads((ws / "working" / "reports" / "baseline.json").read_text(encoding="utf-8"))
+
+    def test_a_re_stamp_records_its_reason_on_the_stamp_when_every_key_already_has_one(self) -> None:
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "Drone", "1.1.1+bf.1", {"findings": ["k"], "reasons": {"k": "regression pass"},
+                                                            "stamp": {"version": "1.1.1", "date": "2026-10-12"}})
+            row = accept_workspace(ws, "  relink only; owner 2026-12-19: 'Yes'  ")
+            payload = self._read(ws)
+            self.assertEqual(payload["stamp"]["reason"], "relink only; owner 2026-12-19: 'Yes'")
+            self.assertEqual(payload["stamp"]["previous_version"], "1.1.1")
+            self.assertEqual(payload["reasons"], {"k": "regression pass"})  # per-key reasons are left as they were
+            self.assertEqual(payload["stamp_history"], [{"version": "1.1.1", "date": "2026-10-12"}, payload["stamp"]])
+            self.assertEqual((row["status"], row["stamp_reason"], row["stamps"]), ("OK", "relink only; owner 2026-12-19: 'Yes'", 2))
+
+    def test_a_carried_note_and_every_earlier_entry_survive_later_re_stamps(self) -> None:
+        carried = {"from": "3.3.14+bf.1", "why": "retarget to 0.98.5a-RC10 changed only mod_info.json (gameVersion and version)"}
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "Vayra", "3.3.14+bf.2", {"findings": ["k"], "reasons": {"k": "r"}})
+            stamp_baseline(ws / "working" / "reports" / "baseline.json", ws / "working", today="2026-12-17", carried=carried)
+            (ws / "working" / "mod_info.json").write_text(json.dumps({"id": "v", "version": "3.3.14+bf.3"}), encoding="utf-8")
+            accept_workspace(ws, "first re-stamp")
+            accept_workspace(ws, "second re-stamp")
+            history = self._read(ws)["stamp_history"]
+            self.assertEqual([entry.get("reason") for entry in history], [None, "first re-stamp", "second re-stamp"])
+            self.assertEqual(history[0]["carried"], carried)
+            self.assertNotIn("previous_version", history[0])  # the first stamp had none before it
+            self.assertEqual([entry.get("previous_version") for entry in history[1:]], ["3.3.14+bf.2", "3.3.14+bf.3"])
+            self.assertNotIn("carried", history[1])  # a re-justified stamp is not a carried one
+
+    def test_a_stamp_the_history_does_not_end_with_is_kept_before_the_new_one(self) -> None:
+        """A tool that copies only `stamp` (carry_records) or a hand edit leaves a history that does not end with it."""
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "A", "2.0", {"findings": ["k"], "stamp": {"version": "1.5", "date": "2026-11-01"},
+                                                "stamp_history": [{"version": "1.0", "date": "2026-10-01", "reason": "first"}]})
+            accept_workspace(ws, "again")
+            history = self._read(ws)["stamp_history"]
+            self.assertEqual([entry["version"] for entry in history], ["1.0", "1.5", "2.0"])
+            self.assertEqual(history[0]["reason"], "first")
+
+    def test_a_malformed_history_neither_breaks_the_audit_nor_survives_a_re_stamp(self) -> None:
+        """Review of 104.7: `"stamp_history": 5` made the audit (and so the archive gate) raise TypeError."""
+        for bad in (5, True, "x", {"version": "0.1"}, [3, None, {"version": "0.5", "date": "2026-09-01"}]):
+            with self.subTest(bad=bad), resolved_temp_dir() as queue:
+                ws = _workspace(queue, "A", "2.0", {"findings": ["k"], "stamp": {"version": "1.0", "date": "2026-10-01"},
+                                                    "stamp_history": bad})
+                self.assertEqual(audit_workspace(ws)["status"], "STALE_VERSION")
+                accept_workspace(ws, "again")
+                versions = [entry["version"] for entry in self._read(ws)["stamp_history"]]
+                self.assertEqual(versions, (["0.5"] if isinstance(bad, list) else []) + ["1.0", "2.0"])
+
+    def test_a_blank_reason_is_refused_and_leaves_the_baseline_untouched(self) -> None:
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "A", "2.0", {"findings": ["k"], "stamp": {"version": "1.0", "date": "2026-10-01"}})
+            before = (ws / "working" / "reports" / "baseline.json").read_bytes()
+            with redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(main(["baseline-accept", str(ws), "--reason", "   "]), 2)
+            self.assertIn("a reason is required", err.getvalue())
+            self.assertEqual((ws / "working" / "reports" / "baseline.json").read_bytes(), before)
+
+    def test_the_audit_json_shows_the_latest_reason(self) -> None:
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "A", "2.0", {"findings": ["k"], "stamp": {"version": "1.0", "date": "2026-10-01"}})
+            self.assertEqual((audit_workspace(ws)["stamp_reason"], audit_workspace(ws)["stamps"]), (None, 1))
+            accept_workspace(ws, "owner: yes")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(main(["baseline-audit", "--queue", str(queue), "--json"]), 0)
+            row = json.loads(out.getvalue())["rows"][0]
+            self.assertEqual((row["status"], row["stamp_reason"], row["stamps"]), ("OK", "owner: yes", 2))
+
+
 class ArchiveGateBaselineTests(unittest.TestCase):
     def _gate(self, ws: Path) -> dict:
         from unittest import mock
