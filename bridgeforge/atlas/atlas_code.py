@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
+from .atlas_class_names import source_class_names
 from .atlas_data import Fact
 from .atlas_registrations import source_star_system_facts
 from bridgeforge.scan.scanner import _blank_java_comments, _loaded_mod_jars
@@ -48,7 +49,6 @@ _COLLECTION_RE = re.compile(
     r"|\bCollections\s*\.\s*(sort|reverse|shuffle|swap)\s*\(\s*[\w.()\s]*?\b(getConditions|getIndustries)\s*\(")
 _REGISTER_RE = re.compile(r"\b(addListener|addTransientListener|addScript|addTransientScript|addPlugin)\s*\(\s*new\s+([\w.]+)")
 _PERSISTENT_REGISTER = {"addListener", "addScript"}
-_PACKAGE_RE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
 _HEAVY = ("MarketAPI", "SectorEntityToken", "CampaignFleetAPI")
 _FIELD_RE = re.compile(
     r"^([ \t]*)((?:(?:private|protected|public|static|final|transient|volatile)\s+)*)"
@@ -162,12 +162,14 @@ def _class_header(text: str, stem: str) -> tuple[int, set[str]] | None:
 
 def _loose_class_facts(text: str, rel: str, stem: str, scripts: set[str], transient: frozenset[str] = frozenset()) -> list[Fact]:
     header = _class_header(text, stem)
-    package = _PACKAGE_RE.search(text)
-    if not header:
-        return []
+    fqcn, *others = source_class_names(text, stem)
+    # a second top-level class compiles under its own name (94.G5 slice 3 review)
+    extra = [Fact("class", name, "defines", rel, 0, f"loose sha={_digest(text)}; another top-level class in {stem}.java", "REVIEW")
+             for name in others]
+    if not header:  # the game still looks the class up by this path: its name is a class even unread (94.G5 slice 3)
+        return [Fact("class", fqcn, "defines", rel, 0, f"loose sha={_digest(text)}; no class header read", "UNKNOWN"), *extra]
     line, roles = header
-    fqcn = (package.group(1) + "." if package else "") + stem
-    facts = [Fact("class", fqcn, "defines", rel, line, f"loose sha={_digest(text)}", "SAFE")]
+    facts = [Fact("class", fqcn, "defines", rel, line, f"loose sha={_digest(text)}", "SAFE"), *extra]
     facts += [Fact("hook", fqcn, "registers", rel, line, f"declares {role}", "REVIEW") for role in sorted(roles) if _is_role_hook(role)]
     if roles & CAMPAIGN_PLUGIN_ROLES:
         priorities = set(_PRIORITY_RE.findall(text)) & PICK_PRIORITIES

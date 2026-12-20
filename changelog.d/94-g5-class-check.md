@@ -1,0 +1,1 @@
+- `gene collisions` now checks a banked gene's classes too: each jar class and loose script, by binary name (nested classes joined on their outer class), against the classes another mod or vanilla defines. The atlas now indexes vanilla's class names and the class entries it cannot read; rebuild it to use the check (94.G5 slice 3).
