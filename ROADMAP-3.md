@@ -1,3 +1,36 @@
+**105. Code-health ratchets from the 2026-12-20 overall review (owner 2026-12-20: "yes add the five quick fixes to the roadmap").**
+An overall review on 2026-12-20, by the advisor plus metrics and sampling, not a full audit. Security handling of untrusted mods
+was good: bounded zip reads, safeio, javap/javac argument checks, `-proc:none`, and the three `shell=True` calls run only the
+operator's own `--agent`/`--build` command. Tests and CI were well above the norm. Performance was unmeasured, and the design
+suits batch work. Reliability was the weak spot: 453 exception handlers whose whole body is `pass`, `continue` or an empty return
+(221 `continue`, 186 `return`, 46 `pass`; counted by AST over `bridgeforge/`), the pattern behind item 104. There is no type
+checker or security lint in CI. 234 of 4391 functions exceed 50 lines (the longest 273), several files sit at 760-800 lines, and
+1549 lines are over 150 characters. Not yet placed in item 103's order: the owner places it.
+- 105.1 (S) **A ratchet on silent exception handlers.** A test counts, per file, the handlers whose body is only `pass`, `continue`
+  or an empty return (the AST count above), against a baseline that may only shrink, like `tests/safeio_baseline.json`. A new one
+  must count what it skipped (`corpus_coverage.Reason`, a `skipped` list) or carry a comment giving the reason. Start from the
+  files with most: `live/live_trust.py` 11, `scan/scan_campaign.py` 10, `scan/scan_jarchecks.py` 10.
+  Status: OPEN
+- 105.2 (S) **ruff's security and broad-except rules behind a baseline.** Turn on `S` (flake8-bandit) and `BLE` (blind except)
+  in `pyproject.toml`. Today's hits go in a shrink-only baseline (per-file ignores, or a count test like 105.1), so new code is
+  held to the rules without a mass edit. The three operator-command `shell=True` calls get a `# noqa: S602` with the reason.
+  Status: OPEN
+- 105.3 (S) **The default agent command limits its tools.** `cmd_revive.DEFAULT_AGENT` and the translate/descriptions defaults are
+  `claude -p --permission-mode acceptEdits` with no `--allowedTools`, although `escalation/escalation.py`'s docstring recommends
+  `--allowedTools "Read,Edit,Write,Grep,Glob"`. The agent reads text taken from mods (a prompt-injection surface), so the
+  defaults should name the tools and nothing else. Escalations already edit a scratch copy, and translations are verified
+  per entry before they are used.
+  Status: OPEN
+- 105.4 (M) **A type checker on new and changed modules.** Run mypy or pyright in CI over the modules a PR changes, and over a
+  growing list of modules that pass whole, so type errors are caught without first annotating 98k lines. Pin the version
+  as ruff is pinned (`required-version`, the hooks and CI together).
+  Status: OPEN
+- 105.5 (M, ongoing) **Split the longest functions and the files at the ceiling when they are next touched.** For example
+  `behavior_discovery.build_archaeology` (273 lines), `scan_ships._scan_variant_validity` (241), `scan_sources._scan_sources`
+  (233), `vendor_plan.vendor_plan` (199) and `cmd_workspace.run_cli` (198); `live/live_run.py` (800 lines), `probe/probe_group.py`
+  (787) and `probe/probe_config.py` (778). This is done alongside other work, never as a sweeping refactor. Optionally, a test
+  could hold function length to a shrink-only baseline as 105.1 does.
+  Status: OPEN
 **104. The basics: checks that say how much they looked at (owner 2026-12-18: "yes add 104").** Found 2026-12-18, each
 quietly wrong for a while: done-audit skipped 188 of 354 archives as NO_MOD_ROOT (100.19); roadmap-lint's item pattern matched
 none of ROADMAP-3's entries; `docs/ROADMAP_STATUS.md` was three weeks stale; a duplicate PR (#298 of #287) and three PRs
