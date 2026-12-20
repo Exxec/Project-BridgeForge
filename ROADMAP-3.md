@@ -479,7 +479,7 @@ the library mods (a desktop app, run by the owner).
   branch, switch case or handler range, a changed constant or opcode, spacing in a string or declared constant, a `#`
   string all still differ) and `JavapTextTests` (real javac: non-ASCII and `#` strings, `static final` values, an
   unreadable class raises); the existing proof tests pass unchanged.
-  Status: OPEN
+  Status: PR #333
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
