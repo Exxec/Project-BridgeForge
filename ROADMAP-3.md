@@ -43,7 +43,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   CLI's exit 3, an old checkpoint); 14 mutants, 13 caught. The survivor passes all jars to `meaning_hits`, which reads jars only
   when the cores have API source zips beside them, as the fixtures do not. Not in scope: `_declared_jars` drops a declared jar that is not on disk without a word, the same
   class of gap; whether the game refuses such a mod is unproven, so it is left for a follow-up with evidence.
-  Status: OPEN
+  Status: PR #340
 - 104.6 **A jar fixer that cannot run fails loudly.** On 2026-12-19 this machine's `%TEMP%\bridgeforge-helpers-exxec\bytecode`
   and `bytecode-rewrite` were access-denied (100.17), so `revive --apply --approve jar-call-signature-changed` applied no
   jar fix, and still exited 0 with no message on six workspaces. #311 had made BytecodeUnavailable a FIXER_REFUSED
