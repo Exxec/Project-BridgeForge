@@ -155,21 +155,30 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `unreadable=N`, `--json` lists `unreadable_folders` (path, reason, and the atlas rows indexed from it before), and a WARN
   naming each folder goes to stderr even with `--quiet`. A failed copy is not added to the seen set, so a readable copy of
   the same mod later in the run is still indexed. Nothing is pruned, so a mod indexed before keeps its earlier facts until
-  a build can read it again; the WARN and the JSON say which rows were kept. **Exit code 0**: the atlas is an index, not a
-  verdict; every readable mod was indexed, and an unreadable one keeps its earlier facts. done-audit's exit 3 (104.1)
-  guards a check whose coverage is its answer; atlas build has no such answer, and a non-zero exit would make every
-  scripted rebuild fail on one locked workspace. (b) `default_vanilla(base)` takes the core `@target` names
-  (`targets.load_target`/`target_core` on `<base>/bridgeforge-state`); the old rig's core only when no `target.json`
-  exists, with a note; a target that is set but unreadable, gone or not a game core is exit 2, not a quiet fall back. The
+  a build can read it again; the WARN and the JSON say which rows were kept. **Exit code 0** for unreadable mod folders:
+  the atlas is an index, not a verdict; every readable mod was indexed, and an unreadable one keeps its earlier facts.
+  done-audit's exit 3 (104.1) guards a check whose coverage is its answer; atlas build has no such answer, and a non-zero
+  exit would make every scripted rebuild fail on one locked workspace. **Exit 1** when the roots were defaulted and the
+  chosen vanilla core is not the one indexed (unreadable, say): overrides are then judged against whatever vanilla the
+  atlas still holds, and the WARN names it. (b) `default_vanilla` takes the core `@target` names
+  (`targets.load_target`/`target_core` on the same `bridgeforge-state` the token reads, or `<base>/bridgeforge-state`
+  with `--base`); the old rig's core only when no `target.json` exists, with a note; the vanilla core is the first root,
+  so no other full core under `Done/` or a working copy is taken for it; a target that is set but unreadable, gone or not a game core is exit 2, not a quiet fall back. The
   build prints which core was used, and the summary's `vanilla=<core> (<build>)` names the build read from the core's own
   `starfarer_obf.jar`, which is now vanilla's version in the atlas (`build-unread` when the jar names none). The atlas
   keeps one vanilla: storing it deletes the other vanilla versions (readers match facts on `mod = 'vanilla'` alone, so an
   RC8 row beside RC10 would mix both cores), and a second core in one run is a duplicate whatever build it reports.
   Explicit roots work as before (`atlas build ... @target` already resolved). Real run 2026-12-20 on Test1 (the two WH
   workspaces, AI Tweaks and `@target`): `[1/4]` and `[2/4]` UNREADABLE, AI Tweaks and "Starsector (vanilla)
-  0.98.5a-RC10" indexed, `unreadable=2`, exit 0. Tests: `tests/test_atlas.py` `UnreadableFolderTests` (6) and
-  `VanillaFromTargetTests` (4), unreadability simulated by patching `os.scandir` for one path; 13 mutants, all caught
-  (`mutate_batch.py`; spec in `.claude/skills/bridgeforge-pr/mutations/2026-12-20-104-11/`).
+  0.98.5a-RC10" indexed, `unreadable=2`, exit 0. Review fixes, the same day: a changed mod's hashed files are each opened
+  before its facts are replaced (`check_readable`; a file that can be listed but not read was read as empty, so its facts
+  were lost), and a file whose `stat` fails is an error, not left out of the hash; an unreadable `mod_info.json` is
+  unreadable, not "no id"; a core under an `original/` folder is skipped (stored as vanilla it would replace the real
+  one); kept rows are matched on normalised paths; the exit 1 above and the root order. Tests: `tests/test_atlas.py`
+  `UnreadableFolderTests` (9) and `VanillaFromTargetTests` (8), unreadability simulated by patching `os.scandir` (listing)
+  or the atlas module's `open` (reading) for one path; 20 mutants, all caught (`mutate_batch.py`; spec in
+  `.claude/skills/bridgeforge-pr/mutations/2026-12-20-104-11/`). Not covered: on Linux, a child that cannot even be
+  stat'd is dropped by `Path.is_dir` without a line (Python 3.14+ returns False on any OSError).
   Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
