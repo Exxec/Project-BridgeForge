@@ -12,7 +12,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   and keeps its checkpoint past the share), retarget (line only; a failed retarget still exits 1), finding-stats, dependency-graph, corpus-index build, gene census and gene
   bank alleles end with `coverage: read N of M; skipped ...` and put it in their JSON. Flat Done/ folders a reader does not
   support are a by-rule skip until the owner rules on 100.20. Tests: `tests/test_corpus_coverage.py`.
-  Status: PR #312
+  Status: DONE 2026-12-19 (#312)
 - 104.2 **Lints tested against the real files.** A self-test runs each lint and parser over the repository's current files
   (ROADMAP-3, RC8_BEHAVIOUR, the baselines) and fails when a pattern matches nothing it should, as roadmap-lint's did.
   Status: DONE 2026-12-18 (#306, #307)
@@ -45,7 +45,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   through the real scan, fixer and helper build: revive exits 1 with the reason, `fix` exits 2; the marker case).
   Narrowed 2026-12-19 (owner: "Yes"; with 95.11 round 2): the exit 1 applies only with `--apply` and a fixer that would have
   run; a dry run or an unapproved fixer is reported and exits 0 (`test_a_dry_run_or_an_unapproved_fixer_reports_it_but_exits_0`).
-  Status: PR #322
+  Status: DONE 2026-12-19 (#322)
 - 104.7 **baseline-accept records its reason on the stamp.** `stamp_baseline` wrote a reason only on keys that had none,
   so a re-stamp of a baseline whose keys all had reasons stored only the new version and date: the owner's approval for the
   2026-12-19 re-stamps of DroneLib, Vayra-Merged, FSF and Exotica was not on disk, and the `carried` note a retarget had left
@@ -58,7 +58,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   list) made the audit and the archive gate raise; it is now ignored and replaced at the next stamp. `carry-records` copies the
   old baseline's `stamp_history` with its `stamp`. Tests: `tests/test_baseline_audit.py` `StampHistoryTests`,
   `tests/test_carry_records.py` `test_a_carried_baseline_keeps_its_stamp_history` (11 mutants, all caught, `mutate_batch.py`).
-  Status: PR #325
+  Status: DONE 2026-12-20 (#325)
 - 104.8 **Fixers and a drafter that broke what they handled (RC10 revive sweep, 2026-12-19).** (1) `fullwidth-punctuation-in-text`
   made `，` into `, ` line by line, so in an unquoted CSV field the comma split the row: Omega-Trauma descriptions.csv row
   `KRM_planet2_description` went from 7 cells to 14 (its `.pre-bf-fix-...bak` has no wide row); the owner stopped CSV edits
@@ -87,7 +87,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `test_fixer_writes_strict_json_with_no_trailing_comma`, `test_fixer_keeps_the_comma_before_existing_members`;
   `tests/test_revival_report_draft.py` `test_the_scan_targets_the_build_the_given_core_reports` (19 mutants, all caught,
   `mutate_batch.py`). Not run: Test1's `done-audit --all-findings` comparison; the corpus survey above stands in for it.
-  Status: PR #330
+  Status: DONE 2026-12-20 (#330)
 - 104.9 **The shipped copy dropped a nested `reports/` folder (RC10 smoke, 2026-12-19).** `copy_drift.EXCLUDE_DIR_NAME_GLOBS`
   dropped `reports` and `src*` at every depth. IndEvo 5.1.d keeps ten icons in `graphics/icons/reports/` and its
   `settings.json` names `graphics/icons/reports/rep.png`: `probe-group install --stage-providers` copied 938 of 948 files,
@@ -108,7 +108,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `tests/test_copy_drift.py` `NestedExclusionTests` (IndEvo's layout, depth 1 and 2) and `DroppedResourcesTests`,
   `tests/test_probe_group.py` `test_a_staged_provider_keeps_a_nested_reports_folder_and_names_what_it_drops` (10 mutants,
   all caught, `mutate_batch.py`; spec in `.claude/skills/bridgeforge-pr/mutations/2026-12-19-104-9/`).
-  Status: PR #336
+  Status: DONE 2026-12-20 (#336)
 - 104.10 **Three gaps found while building 104.8.** (1) `fullwidth-punctuation-in-text` made `＂` a bare `"` in JSON too, which
   ends a JSON string early. (2) The `addNebulaFromPNG` rewrite passes `null` as the `StarAge`, and RC10's 10-argument form
   calls `system.setAge(age)`: was null safe? (3) A fixer that refused some files while it fixed others said nothing; only
@@ -141,7 +141,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   list in `tests/duplication_baseline.json`: it rewrites text in place and needs character positions, which the lenient
   reader does not give (as `fixers/json_data.py::_ObjectScan.ws`). Not run: a corpus survey of JSON files the fixer
   would now refuse.
-  Status: PR #334
+  Status: OPEN (remainder: `/* */` block comments, see Open above; the JSON-safe fixer, StarAge evidence and refusal notes merged in #334, 2026-12-20)
 - 104.11 **`atlas build` stopped at one unreadable folder, and indexed RC8 as vanilla.** (a) On 2026-12-20
   `In operation/Wide-Horizons-1.5.1b/working` and `Wide-Horizons-Content-1.5.1b/working` denied even a listing on Test1:
   `discover_mods`' `iterdir` raised `PermissionError [WinError 5]` and the whole build ended with exit 2, nothing indexed.
@@ -179,7 +179,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   or the atlas module's `open` (reading) for one path; 20 mutants, all caught (`mutate_batch.py`; spec in
   `.claude/skills/bridgeforge-pr/mutations/2026-12-20-104-11/`). Not covered: on Linux, a child that cannot even be
   stat'd is dropped by `Path.is_dir` without a line (Python 3.14+ returns False on any OSError).
-  Status: PR #337
+  Status: DONE 2026-12-20 (#337)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -520,7 +520,7 @@ the library mods (a desktop app, run by the owner).
   The validator and the descriptor-keyed renames are tested too. Thirteen mutants, all caught. Open: `target-impact`'s
   next steps see only linkage problems, so a jar whose only hit is the meaning call does not list this fixer; the source
   twin (`signature_rewrites`) has no author-version gate.
-  Status: PR #317
+  Status: OPEN (remainder: target-impact's next steps for a meaning-only call, and an author-version gate in `signature_rewrites`, see Open above; the fixer merged in #317, 2026-12-19)
 - 100.23 **Relink a return-type-only call in the bytecode, without source** (owner 2026-12-19: "Yes"). `relink` recompiles
   from shipped or decompiled source. FSF ExtendPack's `aEP_BurstDissipate` and `aEP_SoftfluxDissipate` are Kotlin with a
   member named `const`, which Java cannot express, so the decompiled source fails (`<identifier> expected`). Both call
@@ -550,7 +550,7 @@ the library mods (a desktop app, run by the owner).
   Thirteen mutants, all caught. Applied 2026-12-19 to FSF ExtendPack's two classes: only those two jar entries changed,
   javap shows the new descriptor followed by `pop`, and the JVM links both with `-Xverify:all`. Open: a non-void return
   changed to a subtype is refused, and method access is not checked (the core index records none).
-  Status: PR #321
+  Status: OPEN (remainder: a non-void return changed to a subtype, and method access, see Open above; the relink merged in #321, 2026-12-19)
 - 100.24 **`src-to-jar`'s proof refused jars an older javac built** (owner 2026-12-19: "follow your recommendation"; found
   running the RC10 queue revive's decision 5 from White_Legion, #327). Dry runs against the copied 0.7.2a/0.8.1a/0.95.1a cores
   refused all eight mods; Tore-Up-Plenty, Gensoukyou-Daze, Neutrino Nostalgia and Polaris-Prime were refused only because
@@ -571,7 +571,7 @@ the library mods (a desktop app, run by the owner).
   branch, switch case or handler range, a changed constant or opcode, spacing in a string or declared constant, a `#`
   string all still differ) and `JavapTextTests` (real javac: non-ASCII and `#` strings, `static final` values, an
   unreadable class raises); the existing proof tests pass unchanged.
-  Status: PR #333
+  Status: DONE 2026-12-20 (#333)
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
@@ -2562,7 +2562,7 @@ unproven).
        those paths are live-tested first.
     3. A gameVersion fix to another base waits for the relink as the same-base stamp does (built above).
     4. Rescan the 9 queue mods whose breaks Salvage Everything's copy hid, Vayra-Merged first.
-  Status: PR #311
+  Status: DONE 2026-12-19 (#311)
 - 96.12 (S) **Syncing a mod into the rig leaves stale files.** `probe-group install`'s sync and `prepare-test --sync` add
   and update files and never remove one (`sync_working_copy`: "never deleting extras"). Broken Star's bf.4 fix moved two
   `data/weapons/decorative/*.wpn` into `data/weapons/`, and the rig copy kept the old ones. P962BS5 passed live, but record
@@ -2726,7 +2726,7 @@ unproven).
   after the last live validation 2026-10-05". The `jar-call-signature-changed` packet reads the same, with the check dated
   2026-11-15. Mutation-checked with `mutate_batch.py`, every mutant caught. Tests: `tests/test_previous_build.py` (classify,
   registry core, compare, validation date, check dates and their table, packets, revive, sheet, report draft).
-  Status: PR #315
+  Status: DONE 2026-12-19 (#315)
 - 95.3 (M) **One command per stage chain.** `revive-queue` (93.14): intake, revive, decision sheet, accept, input-tier fixes
   (`bridgeforge fix`, which revive does not apply), report draft; `live-queue`: install, smoke, live, report and record per group,
   unattended, resuming after the last finished step. Each of these is a separate command today, and the Test1 live runs needed
@@ -5301,7 +5301,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     name, from the atlas's `class defines` facts. It also covers a host registering the same plugin class under another
     `plugins` key. Then shadowed files and duplicate registrations. A star-system gene against a host with a computed
     generator needs that generator's names (procgen tables or a strings file) before it can be cleared.
-  Status: PR #335 (slice 1, the id join, merged as #329; slice 2, the registration ids, in review; the carrier, integration, the class, shadowed-file and duplicate-registration checks, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  Status: OPEN (slices 1 and 2 merged: the id join #329, the registration ids #335, 2026-12-20; the class, shadowed-file and duplicate-registration checks, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
@@ -5372,7 +5372,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - the launcher keeps the name `run-j<major>-frpp.bat`, which the live commands use;
   - a failure after the rig is complete leaves the rig in place and a re-run is refused; a `--replace` option may come later.
   Still by hand: Mikohime (`setup_j28_miko.py`), the licence key (the owner's), the probe (`rig-up --probe-config`).
-  Status: NEEDS-OWNER (close, or keep open for the hand steps above; code merged 2026-12-19)
+  Status: CLOSED (owner 2026-12-20: "yes mark them done and close 93.3"; code merged 2026-12-19; Mikohime, the licence key and the probe config stay by hand)
 - 93.4 **Every rig states its build and refuses the wrong one.** Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and
   `C:\Games\Starsector-0.98.5a-RC3` turned out to be RC3 (92.40). `rig-doctor`, `probe-group install|smoke|live` print the build
   the rig's core reports and refuse when it is not the target build (override with a flag and a reason).
