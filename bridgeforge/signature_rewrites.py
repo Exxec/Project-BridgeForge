@@ -9,7 +9,8 @@ Each rule names a call and the argument count of its pre-RC8 form; the RC8 form 
 - `Misc.addNebulaFromPNG(png, x, y, location, cat, key, wide, high, terrain)` -> `..., null)`: RC8 and RC10 have
   `(..., String terrainType, StarAge age)`, so the added argument is the age (javap of RC10 Misc, 2026-12-19). A 9-argument
   call ending in a StarAge is RC8's own other overload and is left alone (Templars, 2026-10-13); only a ninth argument
-  that is positively a String is rewritten (`_TEXT_GUARDS`, Tyrador, item 104.8).
+  that is positively a String is rewritten (`_TEXT_GUARDS`, Tyrador, item 104.8). The age passed is null, which leaves a
+  star system as RC10 makes every system (item 104.9; `_NEBULA_AGE`).
 - `MarketAPI.addCondition(id, true|false, param)` -> `addCondition(id, param)`: RC8 has (String) and
   (String, Object) only; 0.7's boolean flag is gone.
 
@@ -50,6 +51,22 @@ from pathlib import Path
 
 from .procgen_args import _arguments
 
+# The StarAge the addNebulaFromPNG rewrite passes (item 104.9). RC10 Misc.addNebulaFromPNG(..., String terrainType, StarAge age)
+# calls `system.setAge(age)` only when the location is a StarSystemAPI (starfarer.api.zip Misc.java:1836-1839), so a 0.7
+# call into a system gets a null age. Null is the state RC10 gives every system: the StarSystem(String) constructor sets
+# `age` to null, and getAge() returns the field when set, else the constellation's age, else null (javap -c of RC10
+# starfarer_obf.jar com.fs.starfarer.campaign.StarSystem, 2026-12-19). Most of vanilla's hand-made systems keep it: no script
+# under RC10 data/scripts/world calls setAge; only those calling StarSystemGenerator.addSystemwideNebula(system, age) or
+# addNebulaFromPNG get one (StarSystemGenerator.java:1296, Misc.java:1839), and Askonia, AlGebbar, Galatia and others keep
+# null. The one API reader that fails on null, createContext's `age.name()` (PlanetConditionGenerator.java:259, from
+# MiscellaneousThemeGenerator.setUpPKSystem's system.getAge()), is reached only for a non-nebula system of a procgen
+# constellation (addPKSystem, MiscellaneousThemeGenerator.java:802-806), whose getAge() falls back to the constellation's age.
+# The one other class in starfarer_obf.jar that calls StarSystemAPI.getAge, a coreui class (`com/fs/starfarer/coreui/.../oOoO`), tests
+# `hasSystemwideNebula() && getAge() != null` (ifnull) before createNebula, which looks up the nebula type by age: with null
+# it builds no system-wide nebula terrain for that view, and nothing fails (byte scan and javap -c, 2026-12-19).
+# Vanilla's SectorGen.java:137 passes `Terrain.HYPERSPACE, null` too, though into hyperspace, where no age is set. What null
+# changes: an age set on the system before this call is cleared. StarAge.AVERAGE would invent one the 0.7 call never gave.
+_NEBULA_AGE = " null"
 _BOOLEAN = re.compile(r"^\s*(true|false)\s*$")
 _PLAIN_REFERENCE = re.compile(r"^\s*[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*$")
 RULES = [
@@ -58,7 +75,7 @@ RULES = [
     ("TileParams", re.compile(r"\bnew\s+(?:[\w.]+\.)?TileParams\s*\("), 7, lambda a: True, lambda a: a + [" null"]),
     # RC8 still has a 9-argument addNebulaFromPNG ending in a StarAge (javap 2026-10-13); only 0.7's form, ending in a terrain String, is gone.
     # Which form a call is depends on the ninth argument's type, so `_TEXT_GUARDS` decides it from the source (item 104.8).
-    ("addNebulaFromPNG", re.compile(r"\baddNebulaFromPNG\s*\("), 9, lambda a: True, lambda a: a + [" null"]),
+    ("addNebulaFromPNG", re.compile(r"\baddNebulaFromPNG\s*\("), 9, lambda a: True, lambda a: a + [_NEBULA_AGE]),
     ("addCondition", re.compile(r"\.\s*addCondition\s*\("), 3, lambda a: bool(_BOOLEAN.match(a[1])), lambda a: [a[0], a[2]]),
 ]
 
@@ -111,7 +128,8 @@ TARGET_RULES = [
 NOTES = {
     "addMarket": "RC8 has only addMarket(MarketAPI, boolean withJunkAndChatter)",
     "TileParams": "RC8 added a trailing String name",
-    "addNebulaFromPNG": "RC8 dropped 0.7's (..., String terrain) form; its own form adds a trailing StarAge",
+    "addNebulaFromPNG": "RC8 dropped 0.7's (..., String terrain) form; its own form adds a trailing StarAge, passed as null "
+                        "(the age every RC10 star system has until one is set)",
     "addCondition": "RC8 dropped 0.7's boolean flag",
     "ShipAIConfig": "the target has only ShipAIConfig(ShipAPI shipIfAny); null keeps RC8's defaults",
     "isBeingIgnored": "the target has only isBeingIgnored(boolean byAlly); false is RC8's meaning",

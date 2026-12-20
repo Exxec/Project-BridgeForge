@@ -220,11 +220,12 @@ def _run_fix(args: argparse.Namespace) -> int:
     if not args.apply:
         diffs = {str(change.path): unified_diff_for_change(change) for change in plan.changes}
         if args.json:
-            print(json.dumps({"finding_id": plan.finding_id, "dry_run": True, "diffs": diffs}, indent=2, sort_keys=True))
+            print(json.dumps({"finding_id": plan.finding_id, "dry_run": True, "diffs": diffs, "refused": plan.notes}, indent=2, sort_keys=True))
         else:
             for path, diff_text in diffs.items():
                 print(f"--- dry-run diff for {path} ---")
                 print(diff_text or "(no textual diff; binary or empty change)")
+            _print_refused(plan.notes)
         return 0
     applied = apply_fix(plan)
     if plan.finding_id == "data-file-not-utf8" and options["encodings"]:
@@ -243,14 +244,21 @@ def _run_fix(args: argparse.Namespace) -> int:
         print(f"bridgeforge: fix applied but rescan failed: {exc}", file=sys.stderr)
         return 2
     finding_resolved = not any(finding.id == plan.finding_id for finding in rescan.findings)
-    result = {"finding_id": plan.finding_id, "applied": applied, "finding_resolved": finding_resolved}
+    result = {"finding_id": plan.finding_id, "applied": applied, "finding_resolved": finding_resolved, "refused": plan.notes}
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True))
     else:
         for item in applied:
             print(f"Fixed: {item['path']} (backup: {item['backup']})")
+        _print_refused(plan.notes)
         print(f"Finding '{plan.finding_id}' {'resolved' if finding_resolved else 'STILL PRESENT'} after rescan.")
     return 0 if finding_resolved else 1
+
+
+def _print_refused(notes: list[str]) -> None:
+    """Files the fixer left alone while changing others (ROADMAP-3 104.9); they used to leave only a finding on the rescan."""
+    for note in notes:
+        print(f"Refused: {note}")
 
 
 def _run_strip_plan(args: argparse.Namespace) -> int:
