@@ -27,7 +27,7 @@ BAR = class_bytes("y/Bar")
 THING = class_bytes("com/fs/starfarer/api/Thing")
 OUTER_INNER = class_bytes("z/Outer$Inner")
 DROPPED = class_bytes("q/Dropped")
-FOO_SOURCE = "// package wrong.place;\npackage data.scripts;\npublic class Foo {}\n"
+FOO_SOURCE = "/*\npackage wrong.place;\n*/\npackage data.scripts;\npublic class Foo {}\n"
 
 
 def _sha(data: bytes) -> str:

@@ -5349,7 +5349,62 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     name, from the atlas's `class defines` facts. It also covers a host registering the same plugin class under another
     `plugins` key. Then shadowed files and duplicate registrations. A star-system gene against a host with a computed
     generator needs that generator's names (procgen tables or a strings file) before it can be cleared.
-  Status: OPEN (slices 1 and 2 merged: the id join #329, the registration ids #335, 2026-12-20; the class, shadowed-file and duplicate-registration checks, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  **Built 2026-12-20 (slice 3, candidate (a), item 103's order): the class check.** `gene collisions` adds one
+  `class:<top-level binary name>` row per class a gene carries (`genome/class_collisions.py`), against the other mods in
+  scope and vanilla; the atlas indexes what it needs (`atlas/atlas_class_names.py`).
+  - *The gene's names:* a `jar-class` member's binary name is its entry path (a multi-release `META-INF/versions/N/` prefix
+    dropped), the name the JVM looks it up by. A loose `.java` member gives its `package` line (spaces allowed) and file stem,
+    and every other top-level class it declares (Janino compiles each under its own name), read from the banked blob with
+    comments and strings blanked.
+  - *The join:* names are grouped under their top-level class, one row per top-level name listing its members, so a gene
+    carrying only `A$B` collides with a host defining `A` (571 of the bank's 1729 jar-class members are nested). Each `$`
+    name is looked up in full too: the atlas holds a `$` class whose outer class is not in its jar as a top-level class
+    (generated or obfuscated code).
+  - *Scope:* the mods `collisions` already checks (every mod but the donor's, or `--host`), and vanilla always, with or
+    without `--host`. A hit is *defines* whether or not the bytes match; `same_bytes` says which, for jar against jar. What
+    the game does with two copies of one class is not proven here.
+  - *Atlas facts added (marker `registrations-2`; an atlas built before is "rebuild the atlas" for every class row):*
+    vanilla's class names, from the entry names of every jar in the core folder and the declarations of its loose
+    `data/**/*.java` (names only; nothing else of vanilla's code is read); a jar class entry the extractor cannot read or
+    parse, named from its entry (UNKNOWN); a loose script whose class header the regex misses (UNKNOWN); a second top-level
+    class in a loose script (REVIEW); an orphan `$` class.
+  - *Never clean when the atlas cannot answer:* every class row is not checked when a mod in scope or vanilla lacks the
+    marker, when the atlas holds no vanilla core, or when a donor has no mod id (its own classes would read as collisions).
+    A row is listed but not counted as checked when a mod in scope has a jar the atlas could not open. A loose member whose
+    blob is missing, or a jar-class member whose path names no class entry, is not checked, with its reason.
+  - *Exit codes:* 1 a collision; 3 (new) none found but some id was not checked; 0 every id checked and none collides. Exit 0
+    with unchecked rows had been the normal answer against every existing atlas (review). The report schema is 3.
+  - *Crashes fixed on the way (untrusted jars):* a corrupt deflate stream or an unsupported compression method in a mod's jar
+    ended the whole `atlas build` in the census reader (`atlas_census.read_jar_classes`; found by this slice's own fixture),
+    and a name flagged UTF-8 that is not made `ZipFile()` raise `UnicodeDecodeError` past `extract_jar`, the census reader and
+    `scan_classfile.iter_class_files_in_jars` (review). All three now record the jar or entry as unread.
+  - *Independent review:* no way found for a current atlas to miss an ordinary class collision; four MEDIUM gaps, all fixed
+    with tests: the exit code above, top-level `$` classes, second top-level classes in a loose script, and the
+    `UnicodeDecodeError` crash. Of the LOW items, the vanilla skipped-entry name parsing, `package a. b;`, the misleading
+    reason for a bad jar-class path and multi-release entries were fixed; left open: a mod `atlas build` marks UNREADABLE is
+    absent from the scope (predates this slice, id rows too), and the vanilla walk reads class bytes only for their names.
+  - *Tests:* `tests/test_gene_class_collisions.py`, 15 cases: names (entry, top-level, nested or orphan, multi-release, loose
+    declarations and spaced package), vanilla's names from every core jar and loose script with an unopenable jar and an
+    unreadable entry, jar against jar with identical and different bytes and the donor left out, loose against jar both
+    ways, a nested-only gene, vanilla against a named host, host classes refused by the parser or unread (bad CRC, method
+    99, bad deflate) and a header-less loose script, an orphan `$` class and second loose classes on both sides, exit 0/1/3,
+    the bank and atlas unchanged, a missing blob, a bad jar-class path, a donor without a mod id, an unopenable host jar
+    (truncated, and a bad UTF-8 name), an atlas built before slice 3 (no marker, or the `registrations-1` marker) and one
+    without vanilla.
+  - *Mutants:* 36 of 36 caught: the unread-entry, refused-class, header-less, second-class, orphan `$` and vanilla facts, the marker, the nested join and lookup, package spacing and blanking, multi-release names, the digest, vanilla's scope, the donor exclusion, the unopenable-jar, stale, no-vanilla and no-mod-id reasons, the missing blob and bad path, exit 3, and the three build crashes; two first-round survivors were test gaps and one an equivalent mutant, all closed (`.claude/skills/bridgeforge-pr/mutations/2026-12-20-94-g5-slice3/spec.json`).
+  - *Real data (read-only, Test1):* a scratch atlas freshly built over `Done/` then the RC10 core (353 mods, 406 s, written
+    only to the session scratchpad): 29,281 class facts over 254 mods, 5,102 of them vanilla's, 6 UNKNOWN, 3 second loose
+    classes, no unreadable jar. All 83 current anchors of the bank (ROOT `0f1c4f9c...`): 387 class rows, all checked, 0
+    collisions. The bank ROOT, a SHA-256 over every bank file with sizes and mtimes, and the real atlas's SHA-256 and mtime
+    were identical before and after. The same atlas finds real duplicates elsewhere, so the check sees a class collision
+    where one exists: 214 class names defined by more than one `Done/` mod, and 49 classes in 14 mods that carry vanilla's
+    names (Ironclads' `data.hullmods.AdvancedOptics`, NSP's `com.fs.starfarer.api.impl.combat.MoteAIScript`). Those are
+    findings about the archived mods, not about any gene; whether they matter at load is not proven here.
+  - *Needs an atlas rebuild:* the real atlas (2026-10-12) carries no marker, so every class row against it is not checked
+    (exit 3) until `bridgeforge atlas build` runs.
+  - *Next G5 collision slice:* shadowed files and duplicate registrations; a star-system gene against a host with a computed
+    generator still needs that generator's names.
+  Status: PR #342 (slice 3, the class check; slices 1 and 2 merged: the id join #329, the registration ids #335, 2026-12-20; the shadowed-file and duplicate-registration checks, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
