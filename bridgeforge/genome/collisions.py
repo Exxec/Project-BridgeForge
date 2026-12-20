@@ -12,8 +12,10 @@ row is labelled:
 - *defines*: another mod defines, overrides, patches or sets the same id of the same kind; one of the two wins at load;
 - *uses*: another mod reads, mutates or references it; inserting the gene changes what that mod finds;
 - *cross-kind*: the same text as an id of another kind; listed apart, not counted as a collision.
-Kinds the atlas does not index (`combat-plugin`, `star-system`, `custom-start`, a nested settings pointer) are reported as not
-checked, never as clean.
+Only kinds the atlas indexes are joined (`atlas_data.DATA_KINDS` and top-level settings keys, under the atlas's names);
+every other kind (`combat-plugin`, `star-system`, `custom-start`, `entity-type`, `terrain-type`, a nested settings pointer)
+is reported as not checked, never as clean. An allowlist, not a list of exclusions: review 2026-12-19 found `special-item`
+(atlas `special_item`) joined under the wrong name, so a planted collision read as cross-kind and the command exited 0.
 
 Read-only on both sides: the atlas is opened with SQLite's `mode=ro` (atlas.connect creates its folder and runs the schema
 script, which on an older atlas adds tables), and the bank is only read. Atlas rows hold mod paths and modification times;
@@ -27,10 +29,10 @@ import sqlite3
 from pathlib import Path
 
 REPORT_SCHEMA_VERSION = 1
-ATLAS_KIND = {"shipsystem": "system"}  # a gene kind the atlas names otherwise (atlas_data: ship_systems.csv -> system)
+# Gene kinds the atlas names otherwise (atlas_data.CSV_KINDS: ship_systems.csv -> system, special_items.csv -> special_item).
+ATLAS_KIND = {"shipsystem": "system", "special-item": "special_item"}
 SETTING_KIND = "setting"
 SETTING_PATH_KIND = "setting-path"  # a nested settings.json pointer: the atlas has facts for top-level keys only
-UNCHECKED_KINDS = ("combat-plugin", "star-system", "custom-start", SETTING_PATH_KIND)  # no atlas fact kind holds these ids
 DEFINING = frozenset({"defines", "overrides", "patches", "sets"})
 
 
@@ -48,6 +50,13 @@ def open_atlas(db: Path) -> sqlite3.Connection:
     return conn
 
 
+def is_checked(kind: str) -> bool:
+    """Whether the atlas indexes ids of the gene kind `kind`, so an empty answer means no other mod touches the id."""
+    from bridgeforge.atlas.atlas_data import DATA_KINDS
+
+    return ATLAS_KIND.get(kind, kind) in DATA_KINDS | {SETTING_KIND}
+
+
 def _atlas_kinds(kind: str) -> frozenset[str]:
     """The atlas fact kinds that name the same thing as a gene id of `kind` (a hull's `.ship` file is `hull-file`, a settings
     list `setting-list`)."""
@@ -61,10 +70,13 @@ def gene_ids(manifest: dict) -> list[str]:
     from bridgeforge.genome.closure import SETTINGS_FILE
     from bridgeforge.genome.proof import pointer_tokens
 
-    ids = {str(item) for item in manifest.get("provides") or [] if ":" in str(item)}
-    for member in manifest.get("members") or []:
+    provides, members = manifest.get("provides"), manifest.get("members")
+    ids = {item for item in provides if isinstance(item, str) and ":" in item} if isinstance(provides, list) else set()
+    for member in members if isinstance(members, list) else []:
+        if not isinstance(member, dict):
+            continue
         file, _, ptr = str(member.get("path") or "").partition("#")
-        if member.get("what") == "json-entry" and file == SETTINGS_FILE and ptr.startswith("/"):
+        if member.get("what") == "json-entry" and file == SETTINGS_FILE and len(ptr) > 1 and ptr.startswith("/"):
             tokens = pointer_tokens(ptr)
             ids.add(f"{SETTING_KIND}:{tokens[0]}" if len(tokens) == 1 else f"{SETTING_PATH_KIND}:{ptr}")
     return sorted(ids)
@@ -75,18 +87,22 @@ def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str]]:
     from bridgeforge.genome.bank_reports import _manifest
     from bridgeforge.genome.impact import bank_genes
 
-    chosen = bank_genes(bank, only=gene)
-    if not chosen:
-        raise CollisionError(f"no current record in {bank.root} has the anchor or manifest {gene!r} (`gene bank list`)")
-    ids: set[str] = set()
     try:
+        chosen = bank_genes(bank, only=gene)
+        ids: set[str] = set()
         for entry in chosen:
             ids.update(gene_ids(_manifest(bank, entry)))
+        sources = [[s if isinstance(s, dict) else {} for s in e["sources"]] for e in chosen]
     except BankError as exc:
         raise CollisionError(str(exc)) from exc
-    donors = {s["mod_id"] for entry in chosen for s in entry["sources"] if isinstance(s.get("mod_id"), str)}
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:  # a hand-edited or damaged record or entries.json
+        raise CollisionError(f"the bank at {bank.root} is malformed ({type(exc).__name__}: {exc}); run `gene bank verify`") from exc
+    if not chosen:
+        raise CollisionError(f"no current record in {bank.root} has the anchor or manifest {gene!r} (`gene bank list`)")
+    donors = {s["mod_id"] for found in sources for s in found if isinstance(s.get("mod_id"), str)}
     genes = [{"manifest": e["manifest"], "anchor": e["anchor"], "records": len(e["records"]),
-              "sources": [{k: s.get(k) for k in ("mod_id", "mod_version", "folder")} for s in e["sources"]]} for e in chosen]
+              "sources": [{k: s.get(k) for k in ("mod_id", "mod_version", "folder")} for s in found]}
+             for e, found in zip(chosen, sources, strict=True)]
     return genes, sorted(ids), donors
 
 
@@ -126,7 +142,7 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
         rows = []
         for ident in ids:
             kind, _, name = ident.partition(":")
-            if kind in UNCHECKED_KINDS:
+            if not is_checked(kind):
                 rows.append({"id": ident, "checked": False, "collisions": [], "cross_kind": []})
                 continue
             mods = id_data(conn, name)["mods"]
@@ -156,8 +172,7 @@ def render(report: dict) -> str:
     lines = [f"gene {report['gene']}: {len(report['genes'])} banked manifest(s) ({identities}); bank ROOT "
              f"{(report['bank_root'] or 'missing')[:16]}",
              f"host: {hosts}",
-             f"{counts['ids']} id(s), {counts['not_checked']} not checked (the atlas has no kind for "
-             f"{', '.join(UNCHECKED_KINDS)})"]
+             f"{counts['ids']} id(s), {counts['not_checked']} not checked (kinds the atlas does not index)"]
     for row in report["ids"]:
         if not row["checked"]:
             lines.append(f"  {row['id']}  NOT CHECKED")

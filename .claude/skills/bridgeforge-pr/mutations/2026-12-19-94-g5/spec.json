@@ -40,8 +40,8 @@
    "claim": "ROADMAP-3 94.G5 slice 1",
    "name": "shipsystem mapping removed",
    "module": "bridgeforge/genome/collisions.py",
-   "old": "ATLAS_KIND = {\"shipsystem\": \"system\"}",
-   "new": "ATLAS_KIND = {}",
+   "old": "ATLAS_KIND = {\"shipsystem\": \"system\", \"special-item\": \"special_item\"}",
+   "new": "ATLAS_KIND = {\"special-item\": \"special_item\"}",
    "selector": "tests.test_gene_collisions.JoinTests.test_a_ship_system_is_the_atlas_kind_system_and_a_settings_key_is_joined_too",
    "source": "transcript"
   },
@@ -58,7 +58,7 @@
    "claim": "ROADMAP-3 94.G5 slice 1",
    "name": "unindexed kinds reported as clean",
    "module": "bridgeforge/genome/collisions.py",
-   "old": "if kind in UNCHECKED_KINDS:",
+   "old": "if not is_checked(kind):",
    "new": "if False:",
    "selector": "tests.test_gene_collisions.JoinTests.test_a_kind_the_atlas_does_not_index_is_not_checked_rather_than_clean",
    "source": "transcript"
@@ -107,6 +107,33 @@
    "new": "if True else",
    "selector": "tests.test_gene_collisions.JoinTests.test_a_nested_settings_pointer_is_not_checked_even_when_a_host_sets_its_top_level_key",
    "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "module": "bridgeforge/genome/collisions.py",
+   "source": "transcript",
+   "name": "special-item mapping removed",
+   "old": "ATLAS_KIND = {\"shipsystem\": \"system\", \"special-item\": \"special_item\"}",
+   "new": "ATLAS_KIND = {\"shipsystem\": \"system\"}",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_special_item_is_the_atlas_kind_special_item_so_a_planted_collision_is_found"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "module": "bridgeforge/genome/collisions.py",
+   "source": "transcript",
+   "name": "allowlist replaced by the old exclusion list",
+   "old": "return ATLAS_KIND.get(kind, kind) in DATA_KINDS | {SETTING_KIND}",
+   "new": "return DATA_KINDS and kind not in (\"combat-plugin\", \"star-system\", \"custom-start\", SETTING_PATH_KIND)",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_kind_the_atlas_does_not_index_is_not_checked_rather_than_clean"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "module": "bridgeforge/genome/collisions.py",
+   "source": "transcript",
+   "name": "malformed bank data not caught",
+   "old": "    except (KeyError, TypeError, AttributeError, ValueError) as exc:",
+   "new": "    except ZeroDivisionError as exc:",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_malformed_record_or_manifest_is_refused_not_a_traceback"
   }
  ]
 }
