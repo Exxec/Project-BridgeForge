@@ -1,6 +1,7 @@
 from __future__ import annotations
 import codecs
 import json
+import re
 import threading
 from pathlib import Path
 from .common import FileChange, FixerError
@@ -194,10 +195,11 @@ def _reencode_invalid(raw: bytes, offsets: list[int], encoding: str, relative: s
 
 
 def _fix_fullwidth_punctuation(root: Path, options: dict) -> list[FileChange]:
-    """fullwidth-punctuation-in-text: full-width punctuation in English player text made ASCII, line by line, with the same rule
-    the check uses (`scan_text.fullwidth_punctuation_fixed`); lines still holding other CJK are left to translation. Line
-    endings and a BOM are kept (ROADMAP-3 item 92.32)."""
-    from bridgeforge.scan.scan_text import fullwidth_punctuation_files, fullwidth_punctuation_fixed
+    """fullwidth-punctuation-in-text: full-width punctuation in English player text made ASCII, on the lines the check flags
+    (`scan_text.fullwidth_punctuation_fixed`); lines still holding other CJK are left to translation. Line endings and a BOM
+    are kept (ROADMAP-3 item 92.32). A CSV is read as records (104.8) and JSON as strings and values (104.10); a file that
+    cannot be converted without changing how the game reads it is left alone and named in the plan's notes."""
+    from bridgeforge.scan.scan_text import fullwidth_punctuation_files
 
     changes, refused = [], []
     for path in fullwidth_punctuation_files(root):
@@ -206,35 +208,97 @@ def _fix_fullwidth_punctuation(root: Path, options: dict) -> list[FileChange]:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             continue  # data-file-not-utf8 first
-        if path.suffix.lower() == ".csv":
-            try:
-                fixed = _csv_fullwidth_fixed(text)
-            except _CsvRefusal as refusal:
-                refused.append(f"{path.relative_to(root).as_posix()}:{refusal}")
-                continue
-            if fixed != text:
-                bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
-                changes.append(FileChange(path=path, before=raw, after=bom + fixed.encode("utf-8")))
+        # Every other suffix the check reads (`_PLAYER_TEXT_SUFFIXES`, mod_info.json) is the game's loose JSON (104.10).
+        convert = _csv_fullwidth_fixed if path.suffix.lower() == ".csv" else _json_fullwidth_fixed
+        try:
+            fixed = convert(text)
+        except _TextRefusal as refusal:
+            refused.append(f"{path.relative_to(root).as_posix()}:{refusal}")
             continue
-        lines = text.splitlines(keepends=True)
-        changed = False
-        for index, line in enumerate(lines):
-            body = line.rstrip("\r\n")
-            fixed = fullwidth_punctuation_fixed(body)
-            if fixed is not None:
-                lines[index] = fixed + line[len(body):]
-                changed = True
-        if changed:
+        if fixed != text:
             bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
-            changes.append(FileChange(path=path, before=raw, after=bom + "".join(lines).encode("utf-8")))
+            changes.append(FileChange(path=path, before=raw, after=bom + fixed.encode("utf-8")))
     if not changes:
-        reason = f" CSV left for review: {'; '.join(refused)}." if refused else ""
+        reason = f" Left for review: {'; '.join(refused)}." if refused else ""
         raise FixerError("No English player text with full-width punctuation fixed." + reason)
+    if refused:  # converted some files, not these: reported beside the changes (FixPlan.notes; 104.10)
+        options.setdefault("partial_refusals", []).append("; ".join(refused) + " (left for review)")
     return changes
 
 
-class _CsvRefusal(ValueError):
-    """A CSV record the fixer cannot convert without changing how the game reads it."""
+class _TextRefusal(ValueError):
+    """A CSV record or JSON line the fixer cannot convert without changing how the game reads it."""
+
+
+# RC10 starsector-core/json.jar, org.json.JSONTokener (javap 2026-12-19): nextValue opens a string on `"` or `'` only as a
+# value's first character (in `don't` the `'` is text); nextString ends it on that same quote and throws "Unterminated
+# string" at `\n`, `\r` or NUL, accepting the escapes `\"`, `\'`, `\/`, `\\`, b, t, n, f, r, u ("Illegal escape." otherwise);
+# an unquoted value runs, spaces included (trimmed after), until a control character or any of `,:]}/\"[{;=#` (its
+# terminator string), and `(` opens an array as `[` does. nextClean skips only whitespace, so `#` and `//` comments are the
+# game's own pass before org.json; whether that pass skips a `#` or `//` inside a string is not proven, so neither is written.
+_JSON_SYNTAX = frozenset(",:]}/\\\"'[{;=#()")
+_JSON_VALUE_START = frozenset("{[,:;=(")  # after one of these (or at a line start) the next non-space character opens a value
+_JSON_LINES = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)?")  # org.json's line breaks only; str.splitlines also splits at U+2028
+
+
+def _json_fullwidth_fixed(text: str) -> str:
+    """JSON text with full-width punctuation made ASCII on the lines the check flags, every string and value kept.
+
+    The line rule made `＂` a bare `"`, which ends a JSON string early (104.10). Inside a string a mark that becomes its
+    quote or `\\` is escaped; after a `#` or `//` outside a string (a comment) marks convert as written. Refused (raises
+    `_TextRefusal`): a mark outside a string that becomes syntax (`，` -> `,` splits a bareword value), and one inside a
+    string that becomes `#` or makes `//` (see `_JSON_SYNTAX`). Strings end at a line break, so each line is read alone."""
+    from bridgeforge.scan.scan_text import fullwidth_punctuation_fixed
+
+    out = []
+    for number, line in enumerate((line for line in _JSON_LINES.findall(text) if line), 1):
+        body = line.rstrip("\r\n")
+        out.append(line if fullwidth_punctuation_fixed(body) is None else _json_line_fixed(body, number) + line[len(body):])
+    return "".join(out)
+
+
+def _json_line_fixed(body: str, number: int) -> str:
+    from bridgeforge.scan.scan_text import fullwidth_ascii, is_fullwidth_punctuation
+
+    pieces: list[str] = []
+    quote: str | None = None
+    escaped = False
+    value_start = True  # a `"` or `'` here opens a string; inside an unquoted value it is text (`don't`)
+    for index, char in enumerate(body):
+        following = body[index + 1:index + 2]
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            elif is_fullwidth_punctuation(char):
+                char = _json_string_mark(fullwidth_ascii(char, following), body, index, quote, number)
+        elif char in "\"'" and value_start:
+            quote, value_start = char, False
+        elif char == "#" or body.startswith("//", index):
+            rest = body[index:]
+            return "".join(pieces) + "".join(fullwidth_ascii(c, rest[i + 1:i + 2]) if is_fullwidth_punctuation(c) else c
+                                             for i, c in enumerate(rest))
+        elif is_fullwidth_punctuation(char):
+            new = fullwidth_ascii(char, following)
+            if _JSON_SYNTAX & set(new):
+                raise _TextRefusal(f"line {number}: {char} outside a string would become JSON syntax {new.strip()!r}")
+            char, value_start = new, False
+        elif not char.isspace():
+            value_start = char in _JSON_VALUE_START
+        pieces.append(char)
+    return "".join(pieces)
+
+
+def _json_string_mark(new: str, body: str, index: int, quote: str, number: int) -> str:
+    """The ASCII form of one mark inside a `quote`-quoted JSON string, escaped where org.json would read it as syntax."""
+    if "#" in new:
+        raise _TextRefusal(f"line {number}: '#' inside a string may start a comment for the game (not proven either way)")
+    if new == "/" and (body[index - 1:index] in ("/", "／") or body[index + 1:index + 2] in ("/", "／")):
+        raise _TextRefusal(f"line {number}: '//' inside a string may start a comment for the game (not proven either way)")
+    return new.replace("\\", "\\\\").replace(quote, "\\" + quote)
 
 
 def _csv_fullwidth_fixed(text: str) -> str:
@@ -245,7 +309,7 @@ def _csv_fullwidth_fixed(text: str) -> str:
     the game reads them (RC8-39: an unpaired `"` toggles quoting, `""` inside quotes is one quote; quote state carries
     over line breaks), so a quoted field that runs over several lines is still known to be quoted on its later lines.
     A mark converted inside quotes stays there (`＂` becomes `""`). An unquoted field that gains a `,` or `"` is quoted,
-    RFC 4180 style, with the rest of its bytes unchanged. Refused (raises `_CsvRefusal`): such a field that already holds a
+    RFC 4180 style, with the rest of its bytes unchanged. Refused (raises `_TextRefusal`): such a field that already holds a
     `"` (RC8-39 drops that quote today; quoting the field would show it), a `＃` at the start of a line, and the first field
     of a `#` row (RC8-47: a row whose first raw character is `#` does not exist for the game; quoting it would make one)."""
     from bridgeforge.scan.scan_text import fullwidth_ascii, fullwidth_punctuation_fixed, is_fullwidth_punctuation
@@ -277,7 +341,7 @@ def _csv_fullwidth_fixed(text: str) -> str:
             field, has_quote, needs_quotes, line_start = [], False, False, char != ","
         elif bounds[row][1] and is_fullwidth_punctuation(char):
             if char == "＃" and (index == 0 or text[index - 1] in "\r\n"):
-                raise _CsvRefusal(f"line {row + 1} would start with '#' (RC8-47 drops such a row)")
+                raise _TextRefusal(f"line {row + 1} would start with '#' (RC8-47 drops such a row)")
             new = fullwidth_ascii(char, text[index + 1:index + 2])
             if quoted:
                 field.append(new.replace('"', '""'))
@@ -296,7 +360,7 @@ def _finished_csv_field(pieces: list[str], has_quote: bool, needs_quotes: bool, 
     if not needs_quotes:
         return value
     if line_start and value.startswith("#"):
-        raise _CsvRefusal(f"line {row + 1} is a '#' row; quoting its first field would make the game read it (RC8-47)")
+        raise _TextRefusal(f"line {row + 1} is a '#' row; quoting its first field would make the game read it (RC8-47)")
     if has_quote:
-        raise _CsvRefusal(f"line {row + 1} has a field with a bare quote that would need quoting")
+        raise _TextRefusal(f"line {row + 1} has a field with a bare quote that would need quoting")
     return '"' + value.replace('"', '""') + '"'

@@ -88,6 +88,60 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `tests/test_revival_report_draft.py` `test_the_scan_targets_the_build_the_given_core_reports` (19 mutants, all caught,
   `mutate_batch.py`). Not run: Test1's `done-audit --all-findings` comparison; the corpus survey above stands in for it.
   Status: PR #330
+- 104.9 **The shipped copy dropped a nested `reports/` folder (RC10 smoke, 2026-12-19).** `copy_drift.EXCLUDE_DIR_NAME_GLOBS`
+  dropped `reports` and `src*` at every depth. IndEvo 5.1.d keeps ten icons in `graphics/icons/reports/` and its
+  `settings.json` names `graphics/icons/reports/rep.png`: `probe-group install --stage-providers` copied 938 of 948 files,
+  printed "copied (id, version and files verified)" because the check compares two copies made by the same filter, and the
+  game stopped at start-up with a Fatal, "Image with filename [graphics/icons/reports/rep.png] not found"
+  (RC10RV-G23-0985a-20261219). The filter defines the shipped copy, so archive and release were affected too. Owner
+  2026-12-19: "Yes to all".
+  Built 2026-12-19: `reports` is excluded only as a top-level folder of the mod root (`TOP_LEVEL_ONLY_DIR_GLOBS`;
+  BridgeForge's own `reports/` still never ships), and `_collect` no longer judges each path a second time without its top
+  folder, which read `graphics/reports/` as a top-level `reports/`. `src*` stays excluded at every depth: the queue survey of
+  2026-12-19 found nested `src*` only as source or build folders (`jars/src`, `production/.../src`, `src/src`,
+  `data/shipsystems/scripts/ai/src` with stray `.java`); limiting it to the top level and `jars/` would start shipping that
+  stray `.java`. Instead the gap is made visible: `copy_drift.dropped_resources` walks the shipped top-level folders
+  unfiltered and lists every file the copy leaves out other than source code and build files (`NON_RESOURCE_SUFFIXES`),
+  backups and OS/VCS litter; `compare_copies` carries it as `dropped_resources` (not drift, status unchanged), and
+  `stage_providers` records it per provider, which `probe-group install` prints as a WARN under the "verified" line. A mod
+  with a nested `reports/` now ships more files, so its shipped hash (`live_trust.shipped_hash`) changes. Tests:
+  `tests/test_copy_drift.py` `NestedExclusionTests` (IndEvo's layout, depth 1 and 2) and `DroppedResourcesTests`,
+  `tests/test_probe_group.py` `test_a_staged_provider_keeps_a_nested_reports_folder_and_names_what_it_drops` (10 mutants,
+  all caught, `mutate_batch.py`; spec in `.claude/skills/bridgeforge-pr/mutations/2026-12-19-104-9/`).
+  Status: PR #336
+- 104.10 **Three gaps found while building 104.8.** (1) `fullwidth-punctuation-in-text` made `＂` a bare `"` in JSON too, which
+  ends a JSON string early. (2) The `addNebulaFromPNG` rewrite passes `null` as the `StarAge`, and RC10's 10-argument form
+  calls `system.setAge(age)`: was null safe? (3) A fixer that refused some files while it fixed others said nothing; only
+  the finding stayed on the rescan (104.8's CSV refusals were named only when nothing else changed). Owner 2026-12-19: "Yes
+  to all".
+  Built 2026-12-19: (1) every suffix the check reads other than `.csv` is read as the game's JSON: per line (RC10 json.jar
+  `JSONTokener.nextString` ends a string at `\n`, `\r` or NUL; lines are split there only, not at U+2028 as
+  `str.splitlines` does), `"` and `'` strings tracked, opened only as a value's first character (`don't` is bareword text), a mark that becomes the string's
+  quote or `\` is written escaped (`\"`, `\'`, `\\`, escapes nextString accepts), `#`/`//` outside a string start a comment
+  converted as written. Refused: a mark outside a string that becomes one of `,:]}/\"'[{;=#()` (nextValue's terminator
+  string, plus quotes and `(`), and one inside a string that becomes `#` or makes `//` (the game strips comments before
+  org.json, whose nextClean skips only whitespace; whether that pass is string-aware is not proven). javap of RC10
+  `org.json.JSONTokener`, 2026-12-19. (2) null kept, the evidence at `signature_rewrites._NEBULA_AGE`: RC10's
+  `StarSystem(String)` sets `age` to null and `getAge()` returns the field, else the constellation's age, else null (javap
+  -c of RC10 starfarer_obf.jar); no RC10 `data/scripts/world` script calls `setAge`, so Askonia, AlGebbar, Galatia and
+  others keep null; the one API reader that fails on null (`PlanetConditionGenerator.createContext`'s `age.name()`, from
+  `MiscellaneousThemeGenerator.setUpPKSystem`) is reached only for a system of a procgen constellation, whose `getAge()`
+  falls back to the constellation's; the one obfuscated reader (a coreui class) tests `getAge() != null` before building
+  a system-wide nebula. Null clears an age set before the call; `StarAge.AVERAGE` would invent one and need an import. (3)
+  `FixPlan.notes`: `compute_fix` moves this run's `options["partial_refusals"]` into the plan (a reused options dict's
+  earlier notes are not carried); `fix` prints `Refused: ...` (dry run and `--apply`) and adds `refused` to `--json`;
+  revive keeps every round's notes, once each, as `fixer_refusals` in REVIVE.json and "Files fixers left alone" in
+  REVIVE.md (104.6's list layout). They never fail the run and are not `fixers_not_run`. The full-width fixer reports its
+  CSV and JSON refusals there; the encoding and variant fixers already wrote the key. Tests: `tests/test_fixer_refusal_notes.py`
+  (JSON escapes and refusals, notes on the plan, `fix` and revive output, de-duplication), `tests/test_signature_rewrites.py`
+  `test_a_rewritten_nebula_call_into_a_star_system_passes_a_null_age` (22 mutants, all caught, `mutate_batch.py`). The
+  independent review found the quote-in-a-bareword and U+2028 cases (fixed above, with tests). Open: `/* */` block comments
+  are not modelled (nextClean skips none; the game's comment pass was not found in starfarer_obf.jar); `fixer_refusals`
+  keeps a round's note even if a later round's fixer cleared that file. `_json_line_fixed` joins the `json-comment-strip`
+  list in `tests/duplication_baseline.json`: it rewrites text in place and needs character positions, which the lenient
+  reader does not give (as `fixers/json_data.py::_ObjectScan.ws`). Not run: a corpus survey of JSON files the fixer
+  would now refuse.
+  Status: PR #334
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

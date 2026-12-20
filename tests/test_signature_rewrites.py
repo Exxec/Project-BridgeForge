@@ -39,6 +39,17 @@ class SignatureRewriteTests(unittest.TestCase):
         self.assertIn('m.addCondition("y", data); econ.addMarket(m, true); // addMarket(m)', text)  # RC8 forms kept
         self.assertEqual(after, [])
 
+    def test_a_rewritten_nebula_call_into_a_star_system_passes_a_null_age(self) -> None:
+        # 104.10: RC10's 10-argument form calls system.setAge(age) for a StarSystemAPI location. Null is the age RC10's
+        # StarSystem constructor gives every system and getAge() falls back from (javap of RC10 StarSystem, 2026-12-19; the
+        # evidence is at signature_rewrites._NEBULA_AGE). StarAge.AVERAGE would invent an age, and would need an import.
+        from bridgeforge.signature_rewrites import NOTES, rewrite
+
+        source = 'void g(StarSystemAPI system) { Misc.addNebulaFromPNG("a.png", 0, 0, system, "terrain", "neb", 4, 4, Terrain.NEBULA); }'
+        text, count = rewrite(source, source)
+        self.assertEqual((text, count), (source.replace("Terrain.NEBULA)", "Terrain.NEBULA, null)"), 1))
+        self.assertIn("passed as null", NOTES["addNebulaFromPNG"])
+
     def test_rc8s_own_nine_argument_nebula_overload_is_not_flagged(self) -> None:
         # Templars 0.9.9e (2026-10-13): addNebulaFromPNG(..., 4, 4, StarAge.YOUNG); RC8 has this overload (javap of Misc).
         with tempfile.TemporaryDirectory() as directory:

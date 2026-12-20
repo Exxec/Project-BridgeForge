@@ -189,6 +189,7 @@
       "save/save_snapshot.py::_validate_tag"
     ],
     "json-comment-strip": [
+      "fixers/encoding.py::_json_line_fixed",
       "fixers/json_data.py::_ObjectScan.ws",
       "scan/scan_text.py::_json_player_part",
       "scan/scan_text.py::_scan_non_english_text"
