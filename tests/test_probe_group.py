@@ -288,6 +288,30 @@ class ProviderStagingTests(unittest.TestCase):
         self.assertTrue(staged_info)
         self.assertEqual(enabled, ["base", "addon", "bridgeforge_probe"])
 
+    def test_a_staged_provider_keeps_a_nested_reports_folder_and_names_what_it_drops(self) -> None:
+        # 104.9 (2026-12-19): IndEvo's graphics/icons/reports/rep.png was left out and the copy still read "verified";
+        # the game stopped with a Fatal at start-up (RC10RV-G23-0985a-20261219).
+        with resolved_temp_dir() as root:
+            queue = root / "q"
+            _workspace(queue, "Addon", "addon", "hull_addon", deps=["base"])
+            base = _workspace(queue, "Base", "base", "hull_base").parent
+            _done(base)
+            for relative in ("graphics/icons/reports/rep.png", "data/scripts/src/icon.png"):
+                (base / "working" / relative).parent.mkdir(parents=True, exist_ok=True)
+                (base / "working" / relative).write_bytes(b"png")
+            rig = _rig(root)
+            core = root / "core_real"
+            core.mkdir()
+            link_dir(core, rig / "starsector-core")
+            plan = plan_groups(queue, rig)
+            addon_group = next(g for g in plan["groups"] if g["members"][0]["workspace"] == "Addon")
+            result = install_group(plan, addon_group["group"], queue, rig, install_probe=False, stage=True)
+            icon_copied = (rig / "mods" / "Base" / "graphics" / "icons" / "reports" / "rep.png").is_file()
+            report_copied = (rig / "mods" / "Base" / "reports").exists()
+        self.assertTrue(icon_copied)
+        self.assertFalse(report_copied)
+        self.assertEqual(result["staged_providers"][0]["dropped_resources"], ["data/scripts/src/icon.png"])
+
     def test_an_escalated_provider_is_not_staged(self) -> None:
         with resolved_temp_dir() as root:
             queue = root / "q"

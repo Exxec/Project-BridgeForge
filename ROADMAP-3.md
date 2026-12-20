@@ -88,6 +88,27 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `tests/test_revival_report_draft.py` `test_the_scan_targets_the_build_the_given_core_reports` (19 mutants, all caught,
   `mutate_batch.py`). Not run: Test1's `done-audit --all-findings` comparison; the corpus survey above stands in for it.
   Status: PR #330
+- 104.9 **The shipped copy dropped a nested `reports/` folder (RC10 smoke, 2026-12-19).** `copy_drift.EXCLUDE_DIR_NAME_GLOBS`
+  dropped `reports` and `src*` at every depth. IndEvo 5.1.d keeps ten icons in `graphics/icons/reports/` and its
+  `settings.json` names `graphics/icons/reports/rep.png`: `probe-group install --stage-providers` copied 938 of 948 files,
+  printed "copied (id, version and files verified)" because the check compares two copies made by the same filter, and the
+  game stopped at start-up with a Fatal, "Image with filename [graphics/icons/reports/rep.png] not found"
+  (RC10RV-G23-0985a-20261219). The filter defines the shipped copy, so archive and release were affected too. Owner
+  2026-12-19: "Yes to all".
+  Built 2026-12-19: `reports` is excluded only as a top-level folder of the mod root (`TOP_LEVEL_ONLY_DIR_GLOBS`;
+  BridgeForge's own `reports/` still never ships), and `_collect` no longer judges each path a second time without its top
+  folder, which read `graphics/reports/` as a top-level `reports/`. `src*` stays excluded at every depth: the queue survey of
+  2026-12-19 found nested `src*` only as source or build folders (`jars/src`, `production/.../src`, `src/src`,
+  `data/shipsystems/scripts/ai/src` with stray `.java`); limiting it to the top level and `jars/` would start shipping that
+  stray `.java`. Instead the gap is made visible: `copy_drift.dropped_resources` walks the shipped top-level folders
+  unfiltered and lists every file the copy leaves out other than source code and build files (`NON_RESOURCE_SUFFIXES`),
+  backups and OS/VCS litter; `compare_copies` carries it as `dropped_resources` (not drift, status unchanged), and
+  `stage_providers` records it per provider, which `probe-group install` prints as a WARN under the "verified" line. A mod
+  with a nested `reports/` now ships more files, so its shipped hash (`live_trust.shipped_hash`) changes. Tests:
+  `tests/test_copy_drift.py` `NestedExclusionTests` (IndEvo's layout, depth 1 and 2) and `DroppedResourcesTests`,
+  `tests/test_probe_group.py` `test_a_staged_provider_keeps_a_nested_reports_folder_and_names_what_it_drops` (10 mutants,
+  all caught, `mutate_batch.py`; spec in `.claude/skills/bridgeforge-pr/mutations/2026-12-19-104-9/`).
+  Status: PR #336
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

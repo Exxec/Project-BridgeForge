@@ -133,3 +133,69 @@ class CapitalisedDataFolderTests(unittest.TestCase):
             (root / "mod_info.json").write_text('{"id": "fx"}', encoding="utf-8")
             files = sorted(_collect(root))
         self.assertEqual(files, ["Data/campaign/rules.csv", "mod_info.json"])
+
+
+def _tree(root: Path, *relatives: str) -> Path:
+    for relative in relatives:
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        (root / relative).write_text("x", encoding="utf-8")
+    return root
+
+
+class NestedExclusionTests(unittest.TestCase):
+    # ROADMAP-3 104.9 (2026-12-19): IndEvo 5.1.d keeps ten icons in graphics/icons/reports/ and settings.json names
+    # graphics/icons/reports/rep.png. "reports" was dropped at every depth, so probe-group --stage-providers copied 938 of
+    # 948 files, said "files verified", and the game stopped with a Fatal: "Image with filename
+    # [graphics/icons/reports/rep.png] not found" (RC10RV-G23-0985a-20261219).
+    def test_a_nested_reports_folder_ships_and_the_top_level_one_does_not(self) -> None:
+        from bridgeforge.copy_drift import _collect
+
+        with tempfile.TemporaryDirectory() as directory:
+            mod = _tree(Path(directory), "mod_info.json", "graphics/icons/reports/rep.png", "graphics/reports/a.png",
+                        "reports/REVIVAL_REPORT.md", "reports/revive/REVIVE.json")
+            files = sorted(_collect(mod))
+        self.assertEqual(files, ["graphics/icons/reports/rep.png", "graphics/reports/a.png", "mod_info.json"])
+
+    def test_source_folders_stay_out_at_every_depth(self) -> None:
+        # The 2026-12-19 queue survey found nested src* only as source or build folders.
+        from bridgeforge.copy_drift import _collect
+
+        with tempfile.TemporaryDirectory() as directory:
+            mod = _tree(Path(directory), "mod_info.json", "src/Main.java", "jars/src/a/B.java", "jars/mod.jar",
+                        "data/shipsystems/scripts/ai/src/Ai.java", "data/config/settings.json")
+            files = sorted(_collect(mod))
+        self.assertEqual(files, ["data/config/settings.json", "jars/mod.jar", "mod_info.json"])
+
+    def test_is_excluded_reads_reports_as_top_level_only(self) -> None:
+        from bridgeforge.copy_drift import _is_excluded
+
+        self.assertTrue(_is_excluded("reports/REVIVAL_REPORT.md"))
+        self.assertFalse(_is_excluded("graphics/icons/reports/rep.png"))
+        self.assertTrue(_is_excluded("data/scripts/src/A.java"))
+        self.assertTrue(_is_excluded(".idea/libraries/data.xml"))
+
+
+class DroppedResourcesTests(unittest.TestCase):
+    # 104.9: the copy check compared two copies made by the same filter, so a file the filter wrongly dropped was never
+    # seen. dropped_resources walks the shipped top-level folders unfiltered and lists what the filter left out beyond
+    # source code, build files and OS/VCS litter. BridgeForge's own reports/ and a top-level src/ are not walked at all.
+    def test_a_resource_inside_a_nested_source_folder_is_reported(self) -> None:
+        from bridgeforge.copy_drift import dropped_resources
+
+        with tempfile.TemporaryDirectory() as directory:
+            mod = _tree(Path(directory), "mod_info.json", "data/scripts/src/icon.png", "jars/src/a/B.java",
+                        "jars/src/build.xml", "graphics/.git/HEAD", "graphics/ship.png.bak", "graphics/ship.png",
+                        "graphics/icons/reports/rep.png", "reports/revive/REVIVE.json", "src/res/logo.png")
+            dropped = dropped_resources(mod)
+        self.assertEqual(dropped, ["data/scripts/src/icon.png"])
+
+    def test_compare_copies_carries_the_working_side_drops(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            working = _make_mod(root / "working" / "MyMod")
+            deployed = _make_mod(root / "deployed" / "MyMod")
+            _tree(working, "graphics/src_art/hull.png")
+            _tree(deployed, "graphics/src_art/hull.png")
+            result = compare_copies(working.parent, deployed.parent)
+        self.assertEqual(result["dropped_resources"], ["graphics/src_art/hull.png"])
+        self.assertEqual(result["status"], "PASS")

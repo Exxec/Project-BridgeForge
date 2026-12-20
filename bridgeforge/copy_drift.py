@@ -15,25 +15,42 @@ EXCLUDED_TOP_DIRS = ("scratch", "out", "build", "disabled_files", "bin", "gradle
 # Every root file ships: mods load arbitrary names from the root (Transfer All Items reads
 # "transfer_all_items_settings.json.default"; the old *.json-style allowlist dropped it, GRP-7 Fatal 2026-09-27).
 INCLUDED_ROOT_FILE_GLOBS = ("*",)
+# BridgeForge's own reports/ sits at the top of working/ and never ships. Only there: IndEvo 5.1.d keeps ten icons in
+# graphics/icons/reports/ (settings.json names graphics/icons/reports/rep.png); dropping "reports" at every depth left them
+# out and the rig copy stopped with a Fatal at start-up (RC10RV-G23-0985a-20261219; ROADMAP-3 104.9).
+TOP_LEVEL_ONLY_DIR_GLOBS = ("reports",)
 # OS and VCS litter never ships: the game ignores it and it only bloats or confuses a release.
-EXCLUDE_DIR_NAME_GLOBS = ("reports", "src*", "__MACOSX", ".git", ".svn", ".idea", ".vscode")
+LITTER_DIR_GLOBS = ("__MACOSX", ".git", ".svn", ".idea", ".vscode")
+# Source folders stay out at every depth: the 2026-12-19 queue survey found nested src* only as source or build folders
+# (jars/src, production/.../src, src/src, data/shipsystems/scripts/ai/src holding stray .java). Shipping a nested one would
+# put loose .java where the game's script loader may meet it; a resource inside one is named by dropped_resources instead.
+EXCLUDE_DIR_NAME_GLOBS = ("src*", *LITTER_DIR_GLOBS)
 EXCLUDE_FILE_NAME_GLOBS = ("*.bak", "*.iml", "*.pre-*", "*orig-backup*", "src.zip", "Thumbs.db", "desktop.ini", ".DS_Store")
+# Source code and build files: what a source folder is expected to hold, so leaving them out is not a lost resource.
+NON_RESOURCE_SUFFIXES = frozenset({".java", ".kt", ".kts", ".class", ".groovy", ".scala", ".gradle", ".xml", ".properties",
+                                   ".mf", ".md"})
+
+
+def _matches(name: str, patterns: tuple[str, ...]) -> bool:
+    return any(fnmatch.fnmatch(name, pattern) for pattern in patterns)
 
 
 def _is_excluded(relative_posix_path: str) -> bool:
+    """True for a path (relative to the mod root) the shipped copy leaves out."""
     parts = relative_posix_path.split("/")
-    for part in parts[:-1]:
-        if any(fnmatch.fnmatch(part, pattern) for pattern in EXCLUDE_DIR_NAME_GLOBS):
-            return True
-    name = parts[-1]
-    return any(fnmatch.fnmatch(name, pattern) for pattern in EXCLUDE_FILE_NAME_GLOBS)
+    folders = parts[:-1]
+    if folders and _matches(folders[0], TOP_LEVEL_ONLY_DIR_GLOBS):
+        return True
+    if any(_matches(part, EXCLUDE_DIR_NAME_GLOBS) for part in folders):
+        return True
+    return _matches(parts[-1], EXCLUDE_FILE_NAME_GLOBS)
 
 
 from .mod_files import find_mod_root as _find_mod_root  # noqa: E402  the old name; ModRootError is a ValueError (96.5 A4)
 
 
-def _collect(root: Path) -> dict[str, Path]:
-    files: dict[str, Path] = {}
+def _shipped_top_dirs(root: Path) -> list[str]:
+    """The top-level folders the shipped copy walks, under their on-disk names."""
     # Folder names are matched case-insensitively and walked under their on-disk spelling: on Windows root/"data"
     # also opens a "Data" folder, which the extra list then walked a second time, so Faction Relationships
     # Uniquified's rules.csv was listed (and zipped) as both Data/ and data/ (2026-10-04).
@@ -42,18 +59,21 @@ def _collect(root: Path) -> dict[str, Path]:
     included = [on_disk.get(name.lower(), name) for name in INCLUDED_DIRS]
     extra = sorted(child.name for child in root.iterdir() if child.is_dir() and child.name.lower() not in included_lower
                    and not child.name.startswith(".") and child.name.lower() not in EXCLUDED_TOP_DIRS
-                   and not any(fnmatch.fnmatch(child.name, pattern) for pattern in EXCLUDE_DIR_NAME_GLOBS))
-    for name in (*included, *extra):
-        base = root / name
-        if not base.is_dir():
-            continue
-        for item in base.rglob("*"):
+                   and not _matches(child.name, (*TOP_LEVEL_ONLY_DIR_GLOBS, *EXCLUDE_DIR_NAME_GLOBS)))
+    return [name for name in (*included, *extra) if (root / name).is_dir()]
+
+
+def _collect(root: Path) -> dict[str, Path]:
+    files: dict[str, Path] = {}
+    for name in _shipped_top_dirs(root):
+        for item in (root / name).rglob("*"):
             if not item.is_file():
                 continue
+            # Judged only by its path from the mod root: judging it again without its top folder too (as before 104.9)
+            # read graphics/reports/ as a top-level reports/ folder.
             relative = item.relative_to(root).as_posix()
-            if _is_excluded(relative) or _is_excluded(relative.split("/", 1)[-1]):
-                continue
-            files[relative] = item
+            if not _is_excluded(relative):
+                files[relative] = item
     for item in root.iterdir():
         if not item.is_file() or not any(fnmatch.fnmatch(item.name.lower(), pattern) for pattern in INCLUDED_ROOT_FILE_GLOBS):
             continue
@@ -71,6 +91,26 @@ def _collect(root: Path) -> dict[str, Path]:
             if item.is_file() and not _is_excluded(relative):
                 files[relative] = item
     return files
+
+
+def dropped_resources(root: Path, collected: dict[str, Path] | None = None) -> list[str]:
+    """Files under the shipped top-level folders that the shipped copy leaves out, other than source code, build files,
+    backups and OS/VCS litter (ROADMAP-3 104.9).
+
+    The copy checks compare two copies made by the same filter, so they never see a file the filter wrongly drops. This
+    walks the folders unfiltered instead; anything listed is a resource the game may load by path and the copy lacks."""
+    shipped = _collect(root) if collected is None else collected
+    dropped = []
+    for name in _shipped_top_dirs(root):
+        for item in (root / name).rglob("*"):
+            relative = item.relative_to(root).as_posix()
+            if not item.is_file() or relative in shipped or item.suffix.lower() in NON_RESOURCE_SUFFIXES:
+                continue
+            parts = relative.split("/")
+            if _matches(parts[-1], EXCLUDE_FILE_NAME_GLOBS) or any(_matches(part, LITTER_DIR_GLOBS) for part in parts[:-1]):
+                continue
+            dropped.append(relative)
+    return sorted(dropped)
 
 
 _JARS_ARRAY = re.compile(r'"jars"\s*:\s*\[([^\]]*)\]', re.DOTALL)
@@ -126,6 +166,8 @@ def compare_copies(working_copy: Path, deployed_copy: Path) -> dict[str, object]
         "extra_in_deployed": extra_in_deployed,
         "drift_count": drift_count,
         "status": "PASS" if drift_count == 0 else "DRIFT",
+        # Not drift (both copies lack them alike) but a gap in the shipped copy itself; 104.9.
+        "dropped_resources": dropped_resources(working_root, working_files),
     }
 
 
