@@ -108,7 +108,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `tests/test_copy_drift.py` `NestedExclusionTests` (IndEvo's layout, depth 1 and 2) and `DroppedResourcesTests`,
   `tests/test_probe_group.py` `test_a_staged_provider_keeps_a_nested_reports_folder_and_names_what_it_drops` (10 mutants,
   all caught, `mutate_batch.py`; spec in `.claude/skills/bridgeforge-pr/mutations/2026-12-19-104-9/`).
-  Status: OPEN
+  Status: PR #336
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
