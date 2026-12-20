@@ -468,9 +468,17 @@ the library mods (a desktop app, run by the owner).
   AI-War (src imports a package neither src nor jar has) and Traverser (needs Capture Crew) stay refused for real reasons.
   Built: `src_to_jar.layout_free_javap`: offsets become instruction ordinals, branch/switch/exception-table targets the
   ordinal they land on (an offset inside an instruction stays raw and never matches), `ldc_w`/`goto_w`/`jsr_w` read as
-  their short forms, padding collapsed before `//` only (constants kept verbatim). Tests: `tests/test_src_to_jar_layout.py`
-  (a moved branch, switch case or handler range, a changed constant or opcode, spacing inside a string constant all
-  still differ); `tests/test_src_to_jar.py` unchanged and passing.
+  their short forms, padding collapsed before `//` only (constants kept verbatim). An independent review then found three
+  false PASSes already in main's proof, fixed here: `#\d+` was stripped from the whole line, so `"#123456"` and
+  `"#654321"` (colours) compared equal (now only the operand's indexes and an `InvokeDynamic #N:` bootstrap index go);
+  javap printed cp1252 on Windows, so two same-length CJK strings, or 'é' and 'ê', compared equal (now
+  `-J-Dstdout.encoding=UTF-8`); a javap that failed printed nothing on both sides, which compared equal (now
+  `SrcToJarError`). javap also runs with `-constants`, so `static final` values count. Still unseen by `javap -c`: a
+  lambda's or method reference's target (BootstrapMethods), annotations, generic signatures. Re-run on Test1 with this
+  code: the four PASS, the other four refuse as above. Tests: `tests/test_src_to_jar.py` `LayoutFreeJavapTests` (a moved
+  branch, switch case or handler range, a changed constant or opcode, spacing in a string or declared constant, a `#`
+  string all still differ) and `JavapTextTests` (real javac: non-ASCII and `#` strings, `static final` values, an
+  unreadable class raises); the existing proof tests pass unchanged.
   Status: OPEN
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit

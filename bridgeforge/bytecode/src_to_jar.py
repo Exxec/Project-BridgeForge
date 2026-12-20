@@ -86,10 +86,16 @@ _BRANCH_OPS = frozenset({"ifeq", "ifne", "iflt", "ifge", "ifgt", "ifle", "if_icm
 _WIDE_FORMS = {"ldc_w": "ldc", "goto_w": "goto", "jsr_w": "jsr"}
 
 
+_INDY_INDEX = re.compile(r"^(InvokeDynamic )#\d+:")
+
+
 def _squeeze(code: str) -> str:
-    """Collapse runs of whitespace in an instruction's code part; the `//` comment (the constant itself) is kept verbatim."""
+    """An instruction without its pool layout. Before the first `//` (the operand): `#N` indexes dropped, whitespace
+    collapsed. The `//` comment is the constant or member itself and stays verbatim, `#` included (`"#123456"`, a colour,
+    is data); only an `InvokeDynamic #N:` bootstrap index, a table position, is dropped (review of 100.24, 2026-12-19)."""
     head, sep, comment = code.partition("//")
-    return " ".join(head.split()) + (f" // {comment.removeprefix(' ')}" if sep else "")
+    head = " ".join(_CP_INDEX.sub("", head).split())
+    return head + (" // " + _INDY_INDEX.sub(r"\1", comment.removeprefix(" ")) if sep else "")
 
 
 def _label(offsets: dict[int, int], offset: str, end: int) -> str:
@@ -123,7 +129,7 @@ def _layout_free_method(lines: list[str]) -> list[str]:
                                  " ".join(kind.split())]))
         else:
             in_handlers = in_handlers or line.strip() == "Exception table:"
-            out.append(" ".join(line.split()))
+            out.append(line.strip())  # a declaration may hold a `-constants` string: inner spaces are data
     return out
 
 
@@ -131,8 +137,10 @@ def layout_free_javap(text: str) -> str:
     """`javap -c -p` text with the constant-pool layout taken out, so two compilers' output of the same source compares
     equal (ROADMAP-3 item 100.24, 2026-12-19). Removed: `#N` pool indexes, byte offsets (each becomes its instruction's
     ordinal in the method, and every branch, switch and exception-table target the ordinal it lands on), `ldc_w`/`goto_w`
-    /`jsr_w` versus their short forms, javap's column padding and the `Compiled from` line. Kept: every opcode, operand,
-    constant (verbatim, inner spaces included), member reference and the control flow between instructions.
+    /`jsr_w` versus their short forms, javap's column padding before an instruction's `//` and the `Compiled from` line.
+    Kept: every opcode, operand, constant (verbatim, `#` and inner spaces included), member reference, declaration and the
+    control flow between instructions. Not seen by javap -c at all: a lambda's or method reference's target (BootstrapMethods),
+    annotations and generic signatures.
 
     Why: a Java 7 javac and JDK 25's javac (release 8) number the pool differently; constants past index 255 then load with
     `ldc_w`, every later offset moves and javap's padding changes. The RC10 queue revive's proofs refused four mods whose
@@ -141,19 +149,24 @@ def layout_free_javap(text: str) -> str:
     for line in text.splitlines():
         if line.startswith("Compiled from"):
             continue
-        line = _CP_INDEX.sub("", line)
         if line.strip() == "Code:":
             methods.append([])
         methods[-1].append(line)
     head, *bodies = methods
-    return "\n".join([*(" ".join(line.split()) for line in head), *(x for body in bodies for x in _layout_free_method(body))])
+    return "\n".join([*(line.strip() for line in head), *(x for body in bodies for x in _layout_free_method(body))])
 
 
 def _javap_text(javap: Path, class_file: Path) -> str:
-    # Bytes, decoded leniently: javap prints string constants in the platform encoding (cp1252 on Windows), so Bultach
-    # Coalition's 'è' constants crashed a text-mode read (2026-11-16). Both sides are decoded alike, so the comparison holds.
-    raw = subprocess.run([str(javap), "-c", "-p", str(class_file)], capture_output=True, check=False).stdout
-    return layout_free_javap(raw.decode("utf-8", errors="replace"))
+    """The class's code as `layout_free_javap` text. javap prints in UTF-8 (`stdout.encoding`): in the platform encoding
+    (cp1252 on Windows) CJK turned into `?` and 'é'/'ê' into one replacement character, so two different strings compared
+    equal; Bultach Coalition's 'è' had crashed a text-mode read (2026-11-16). `-constants` prints `static final` values.
+    A javap that fails or prints nothing raises: two empty outputs would compare equal and pass any proof."""
+    run = subprocess.run([str(javap), "-J-Dstdout.encoding=UTF-8", "-c", "-p", "-constants", str(class_file)],
+                         capture_output=True, check=False)
+    if run.returncode != 0 or not run.stdout.strip():
+        detail = run.stderr.decode("utf-8", errors="replace").strip()[-300:]
+        raise SrcToJarError(f"javap could not read {Path(class_file).name} (exit {run.returncode}): {detail}")
+    return layout_free_javap(run.stdout.decode("utf-8", errors="replace"))
 
 
 def _class_entries(jar: Path, class_stem: str) -> dict[str, bytes]:
