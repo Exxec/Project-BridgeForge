@@ -67,7 +67,7 @@
    "claim": "ROADMAP-3 94.G5 slice 2",
    "name": "vanilla systems not read",
    "module": "bridgeforge/atlas/atlas.py",
-   "old": "        return facts + loose_star_system_facts(path), []",
+   "old": "        return facts + vanilla_star_system_facts(path), []",
    "new": "        return facts, []",
    "selector": "tests.test_gene_collisions.JoinTests.test_a_star_system_anchor_collides_with_a_jar_or_loose_generator_and_with_vanilla",
    "source": "transcript"
@@ -103,8 +103,8 @@
    "claim": "ROADMAP-3 94.G5 slice 2",
    "name": "stale scope ignores --host",
    "module": "bridgeforge/genome/collisions.py",
-   "old": "_unmarked(conn, hosts if host else [",
-   "new": "_unmarked(conn, [] if False else [",
+   "old": "scope = hosts if host else [m for m in latest_mods(conn) if m[\"id\"] not in donors]",
+   "new": "scope = [m for m in latest_mods(conn) if m[\"id\"] not in donors]",
    "selector": "tests.test_gene_collisions.StaleAtlasTests",
    "source": "transcript"
   },
