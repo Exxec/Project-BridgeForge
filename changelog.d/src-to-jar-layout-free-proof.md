@@ -1,0 +1,1 @@
+- Item 100.24: `src-to-jar`'s proof no longer refuses a jar because an older javac laid out the constant pool differently (`ldc_w`, shifted offsets); it still compares every opcode, constant, reference and branch.
