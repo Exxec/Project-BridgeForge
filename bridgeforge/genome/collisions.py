@@ -3,18 +3,25 @@ banked genes, so an insertion sees its id collisions with a host before anything
 
 For each banked gene the anchor names (`impact.bank_genes`: every current record's distinct manifest), the ids are the
 manifest's `provides` (the anchor and its closure ids, computed by describe) and its `data/config/settings.json` json-entry
-members. A top-level key is joined (a host that sets it too replaces one of the two values); a nested pointer, such as
-`/graphics/ships/x` or `/plugins/x`, is listed as not checked: the atlas indexes settings by top-level key only, and every
-mod with a `graphics` or `plugins` block "sets" that key, so joining on it found 148 mods for each pilot that has one (the
-first run over the bank, 2026-12-19). Each id is looked up with
+members. A top-level key is joined (a host that sets it too replaces one of the two values). Joining a nested pointer on
+its top-level key found 148 mods for each pilot that has one (every mod with a `graphics` or `plugins` block "sets" it; the
+first run over the bank, 2026-12-19), so slice 2 (2026-12-19) joins it on its full pointer, the atlas's `setting-path`
+facts (`atlas/atlas_registrations.py`), where the atlas indexes that shape (`/plugins/<key>`, `/graphics/<category>/<key>`).
+Slice 2 also joins the anchors slice 1 could not, by what registers them: `combat-plugin:<key>` as `/plugins/<key>` (so a
+host registering the same key shows on the anchor's row and on its `setting-path` member's row), `star-system:<name>` as
+the name a generator passes to `createStarSystem`, `custom-start:<id>` as an id of Nexerelin's `customStarts.json`. These
+kinds count as checked only when every mod in scope was indexed with them (each carries the atlas's `atlas-index` marker);
+against an older atlas they are not checked, with a "rebuild" reason. A `star-system` id is also not checked when a mod in
+scope may create a system under a name the scan cannot read (a star-system `<dynamic>` fact, or an unreadable jar); the
+hits among the other mods are still listed (review 2026-12-19: such a host read as clean). Each id is looked up with
 the atlas's own `atlas id` query (`atlas_report.id_data`), which returns only each mod's latest indexed version, and each
 row is labelled:
 - *defines*: another mod defines, overrides, patches or sets the same id of the same kind; one of the two wins at load;
 - *uses*: another mod reads, mutates or references it; inserting the gene changes what that mod finds;
 - *cross-kind*: the same text as an id of another kind; listed apart, not counted as a collision.
-Only kinds the atlas indexes are joined (`atlas_data.DATA_KINDS` and top-level settings keys, under the atlas's names);
-every other kind (`combat-plugin`, `star-system`, `custom-start`, `entity-type`, `terrain-type`, a nested settings pointer)
-is reported as not checked, never as clean. An allowlist, not a list of exclusions: review 2026-12-19 found `special-item`
+Only kinds the atlas indexes are joined (`atlas_data.DATA_KINDS`, top-level settings keys and the registration kinds above,
+under the atlas's names); every other kind (`entity-type`, `terrain-type`, a nested settings pointer of another shape) is
+reported as not checked, with its reason, never as clean. An allowlist, not a list of exclusions: review 2026-12-19 found `special-item`
 (atlas `special_item`) joined under the wrong name, so a planted collision read as cross-kind and the command exited 0.
 
 Read-only on both sides: the atlas is opened with SQLite's `mode=ro` (atlas.connect creates its folder and runs the schema
@@ -28,12 +35,17 @@ import json
 import sqlite3
 from pathlib import Path
 
-REPORT_SCHEMA_VERSION = 1
+REPORT_SCHEMA_VERSION = 2  # 2: registration kinds joined (slice 2); an unchecked row has a `reason`
 # Gene kinds the atlas names otherwise (atlas_data.CSV_KINDS: ship_systems.csv -> system, special_items.csv -> special_item).
 ATLAS_KIND = {"shipsystem": "system", "special-item": "special_item"}
 SETTING_KIND = "setting"
 SETTING_PATH_KIND = "setting-path"  # a nested settings.json pointer: the atlas has facts for top-level keys only
 DEFINING = frozenset({"defines", "overrides", "patches", "sets"})
+# Gene kinds joined through the atlas's registration facts: {gene kind: atlas kind}. combat-plugin's id becomes a pointer.
+REGISTERED_KIND = {"combat-plugin": "setting-path", SETTING_PATH_KIND: "setting-path", "star-system": "star-system",
+                   "custom-start": "custom-start"}
+NOT_INDEXED = "the atlas does not index this kind"
+NOT_INDEXED_SHAPE = "the atlas indexes nested settings keys only under /plugins/<key> and /graphics/<category>/<key>"
 
 
 class CollisionError(Exception):
@@ -50,18 +62,45 @@ def open_atlas(db: Path) -> sqlite3.Connection:
     return conn
 
 
-def is_checked(kind: str) -> bool:
-    """Whether the atlas indexes ids of the gene kind `kind`, so an empty answer means no other mod touches the id."""
+def lookup(kind: str, name: str) -> tuple[str, frozenset[str]] | str:
+    """(the atlas id, the atlas fact kinds naming the same thing) for a gene id, or why the atlas cannot answer for it. The
+    kinds: a hull's `.ship` file is `hull-file`, a settings list `setting-list`."""
     from bridgeforge.atlas.atlas_data import DATA_KINDS
+    from bridgeforge.atlas.atlas_registrations import indexed_setting_path, pointer_token
+    from bridgeforge.genome.proof import pointer_tokens
 
-    return ATLAS_KIND.get(kind, kind) in DATA_KINDS | {SETTING_KIND}
-
-
-def _atlas_kinds(kind: str) -> frozenset[str]:
-    """The atlas fact kinds that name the same thing as a gene id of `kind` (a hull's `.ship` file is `hull-file`, a settings
-    list `setting-list`)."""
+    if kind in REGISTERED_KIND:
+        if kind == SETTING_PATH_KIND and not (name.startswith("/") and indexed_setting_path(pointer_tokens(name))):
+            return NOT_INDEXED_SHAPE
+        ident = "/plugins/" + pointer_token(name) if kind == "combat-plugin" else name
+        return ident, frozenset({REGISTERED_KIND[kind]})
     base = ATLAS_KIND.get(kind, kind)
-    return frozenset({base, f"{base}-file", f"{base}-list"})
+    if base not in DATA_KINDS | {SETTING_KIND}:
+        return NOT_INDEXED
+    return name, frozenset({base, f"{base}-file", f"{base}-list"})
+
+
+def _blind(conn: sqlite3.Connection, scope: list[dict]) -> list[str]:
+    """The mods in scope that may create a star system under a name the atlas cannot read: a computed `createStarSystem`
+    argument (a star-system `<dynamic>` fact) or a jar it could not read."""
+    keys = {(m["id"], m["version"]) for m in scope}
+    rows = conn.execute("SELECT DISTINCT mod, version FROM facts WHERE (kind = 'star-system' AND id = '<dynamic>') "
+                        "OR (kind = 'jar' AND action = 'unreadable')")
+    return sorted({r["mod"] for r in rows if (r["mod"], r["version"]) in keys})
+
+
+def _named(mods: list[str], what: str) -> str:
+    return f"{len(mods)} indexed mod(s) {what} ({', '.join(mods[:5])}{' ...' if len(mods) > 5 else ''})"
+
+
+def _unmarked(conn: sqlite3.Connection, scope: list[dict]) -> list[str]:
+    """The mods in scope indexed before the registration facts existed (no `atlas-index` marker): for them an empty
+    answer means "not indexed", not "no such id"."""
+    from bridgeforge.atlas.atlas_registrations import INDEX_MARKER_ID, INDEX_MARKER_KIND
+
+    marked = {(r["mod"], r["version"]) for r in conn.execute("SELECT mod, version FROM facts WHERE kind = ? AND id = ?",
+                                                              (INDEX_MARKER_KIND, INDEX_MARKER_ID))}
+    return sorted(m["id"] for m in scope if (m["id"], m["version"]) not in marked)
 
 
 def gene_ids(manifest: dict) -> list[str]:
@@ -106,9 +145,8 @@ def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str]]:
     return genes, sorted(ids), donors
 
 
-def _classify(kind: str, mods: dict[str, list[dict]]) -> tuple[list[dict], list[dict]]:
+def _classify(family: frozenset[str], mods: dict[str, list[dict]]) -> tuple[list[dict], list[dict]]:
     same, cross = [], []
-    family = _atlas_kinds(kind)
     for mod, rows in sorted(mods.items()):
         mine = [r for r in rows if r["kind"] in family]
         other = [r for r in rows if r["kind"] not in family]
@@ -123,7 +161,7 @@ def _classify(kind: str, mods: dict[str, list[dict]]) -> tuple[list[dict], list[
 def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | None = None) -> dict:
     """The id collisions of the banked gene `gene` (an anchor, or 8 or more characters of a manifest hash) with `host`, or
     with every indexed mod but the gene's own when no host is named."""
-    from bridgeforge.atlas.atlas import AtlasError, resolve_mods
+    from bridgeforge.atlas.atlas import AtlasError, latest_mods, resolve_mods
     from bridgeforge.atlas.atlas_report import id_data
     from bridgeforge.genome.bank import Bank
     from bridgeforge.genome.bank_reports import _root_text
@@ -139,16 +177,24 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
         except AtlasError as exc:
             raise CollisionError(str(exc)) from exc
         keep = {h["id"] for h in hosts}
+        scope = hosts if host else [m for m in latest_mods(conn) if m["id"] not in donors]
+        unmarked, blind = _unmarked(conn, scope), _blind(conn, scope)
+        stale = _named(unmarked, "were indexed before these facts") + "; rebuild the atlas" if unmarked else None
+        unreadable = _named(blind, "may create star systems under names the scan cannot read") if blind else None
         rows = []
         for ident in ids:
             kind, _, name = ident.partition(":")
-            if not is_checked(kind):
-                rows.append({"id": ident, "checked": False, "collisions": [], "cross_kind": []})
+            found = lookup(kind, name)
+            reason = found if isinstance(found, str) else stale if kind in REGISTERED_KIND else None
+            if reason:
+                rows.append({"id": ident, "checked": False, "reason": reason, "collisions": [], "cross_kind": []})
                 continue
-            mods = id_data(conn, name)["mods"]
+            atlas_id, family = found
+            mods = id_data(conn, atlas_id)["mods"]
             mods = {m: r for m, r in mods.items() if (m in keep if host else m not in donors)}
-            same, cross = _classify(kind, mods)
-            rows.append({"id": ident, "checked": True, "collisions": same, "cross_kind": cross})
+            same, cross = _classify(family, mods)
+            partial = unreadable if kind == "star-system" else None
+            rows.append({"id": ident, "checked": partial is None, "reason": partial, "collisions": same, "cross_kind": cross})
     finally:
         conn.close()
     return {"schema_version": REPORT_SCHEMA_VERSION, "report": "gene-collisions", "gene": gene, "bank_root": _root_text(target),
@@ -172,10 +218,10 @@ def render(report: dict) -> str:
     lines = [f"gene {report['gene']}: {len(report['genes'])} banked manifest(s) ({identities}); bank ROOT "
              f"{(report['bank_root'] or 'missing')[:16]}",
              f"host: {hosts}",
-             f"{counts['ids']} id(s), {counts['not_checked']} not checked (kinds the atlas does not index)"]
+             f"{counts['ids']} id(s), {counts['not_checked']} not checked (the atlas cannot answer for them)"]
     for row in report["ids"]:
         if not row["checked"]:
-            lines.append(f"  {row['id']}  NOT CHECKED")
+            lines.append(f"  {row['id']}  NOT CHECKED ({row['reason']})")
         for hit in row["collisions"]:
             first = hit["rows"][0]
             where = f"{first['file']}{':' + str(first['line']) if first['line'] else ''}"

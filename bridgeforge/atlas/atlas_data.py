@@ -138,7 +138,9 @@ def _settings_facts(root: Path) -> list[Fact]:
     terrain = graphics.get("terrain") if isinstance(graphics, dict) else None
     if isinstance(terrain, dict):  # settings.json graphics.terrain: the terrain sprite ids a terrain plugin draws with
         facts += [Fact("terrain", str(key), "defines", SETTINGS_PATH, 0, f"graphics.terrain sprite {_summary(value)}", "SAFE") for key, value in terrain.items()]
-    return facts
+    from .atlas_registrations import setting_path_facts  # late: that module builds on this one
+
+    return facts + setting_path_facts(data, text)
 
 
 def _file_id_facts(root: Path, folder: str, pattern: str, kind: str, id_key: str) -> list[Fact]:
@@ -203,4 +205,6 @@ def extract_data_facts(root: Path) -> list[Fact]:
     facts.extend(_file_id_facts(root, "data/hulls", "*.ship", "hull-file", "hullId"))
     facts.extend(_file_id_facts(root, "data/weapons", "*.wpn", "weapon-file", "id"))
     facts.extend(_planet_facts(root))
-    return facts
+    from .atlas_registrations import custom_start_facts, marker
+
+    return facts + custom_start_facts(root) + [marker()]

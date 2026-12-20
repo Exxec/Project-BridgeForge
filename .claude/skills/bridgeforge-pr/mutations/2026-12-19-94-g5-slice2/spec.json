@@ -1,0 +1,238 @@
+{
+ "mutants": [
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "graphics indexed one level down only",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "NESTED_SETTINGS_DEPTH = {\"plugins\": 1, \"graphics\": 2}",
+   "new": "NESTED_SETTINGS_DEPTH = {\"plugins\": 1, \"graphics\": 1}",
+   "selector": "tests.test_atlas_registrations.SettingsPathTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "pointer token leaves a slash unescaped",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "return str(key).replace(\"~\", \"~0\").replace(\"/\", \"~1\")",
+   "new": "return str(key).replace(\"~\", \"~0\")",
+   "selector": "tests.test_atlas_registrations.SettingsPathTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "any depth under plugins or graphics counted as indexed",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "return bool(tokens) and len(tokens) == 1 + NESTED_SETTINGS_DEPTH.get(tokens[0], -1)",
+   "new": "return bool(tokens) and tokens[0] in NESTED_SETTINGS_DEPTH",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_graphics_key_is_joined_by_its_full_pointer_and_an_unindexed_nested_pointer_is_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "only the first custom start indexed",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "    for start in starts:\n",
+   "new": "    for start in starts[:1]:\n",
+   "selector": "tests.test_atlas_registrations.CustomStartTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "jar star systems not stored",
+   "module": "bridgeforge/atlas/atlas_jar.py",
+   "old": "        facts += [system._replace(file=rel) for system in systems]",
+   "new": "        facts += []",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_jar_generator_through_a_local_is_a_fact_and_a_computed_name_is_dynamic",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "a computed jar system name dropped instead of dynamic",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "                facts.append(Fact(\"star-system\", name,",
+   "new": "                None if not name else facts.append(Fact(\"star-system\", name,",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_jar_generator_through_a_local_is_a_fact_and_a_computed_name_is_dynamic",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "loose mod generators not read",
+   "module": "bridgeforge/atlas/atlas_code.py",
+   "old": "        facts += source_star_system_facts(text, rel)\n",
+   "new": "",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_loose_generator_is_a_fact_a_commented_call_is_not_and_vanilla_is_read_too",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "vanilla systems not read",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "        return facts + vanilla_star_system_facts(path), []",
+   "new": "        return facts, []",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_star_system_anchor_collides_with_a_jar_or_loose_generator_and_with_vanilla",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "vanilla comments not blanked",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "            text = _blank_java_comments(path.read_text(encoding=\"utf-8-sig\", errors=\"replace\"))",
+   "new": "            text = (path.read_text(encoding=\"utf-8-sig\", errors=\"replace\"))",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_loose_generator_is_a_fact_a_commented_call_is_not_and_vanilla_is_read_too",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "no marker fact",
+   "module": "bridgeforge/atlas/atlas_data.py",
+   "old": "    return facts + custom_start_facts(root) + [marker()]",
+   "new": "    return facts + custom_start_facts(root)",
+   "selector": "tests.test_gene_collisions.StaleAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "stale atlas reads as checked",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "else stale if kind in REGISTERED_KIND else None",
+   "new": "else None",
+   "selector": "tests.test_gene_collisions.StaleAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "stale scope ignores --host",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "scope = hosts if host else [m for m in latest_mods(conn) if m[\"id\"] not in donors]",
+   "new": "scope = [m for m in latest_mods(conn) if m[\"id\"] not in donors]",
+   "selector": "tests.test_gene_collisions.StaleAtlasTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "combat-plugin looked up by its bare key",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "ident = \"/plugins/\" + pointer_token(name) if kind == \"combat-plugin\" else name",
+   "new": "ident = name",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_combat_plugin_anchor_and_its_registration_collide_with_a_host_registering_the_same_plugins_key",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "setting-path shape check removed",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "if kind == SETTING_PATH_KIND and not (",
+   "new": "if False and not (",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_graphics_key_is_joined_by_its_full_pointer_and_an_unindexed_nested_pointer_is_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "star-system not joined",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "SETTING_PATH_KIND: \"setting-path\", \"star-system\": \"star-system\",",
+   "new": "SETTING_PATH_KIND: \"setting-path\",",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_star_system_anchor_collides_with_a_jar_or_loose_generator_and_with_vanilla",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "custom-start not joined",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "                   \"custom-start\": \"custom-start\"}",
+   "new": "                   }",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_custom_start_anchor_collides_with_a_host_listing_the_same_start_id",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "unchecked reason not rendered",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "NOT CHECKED ({row['reason']})",
+   "new": "NOT CHECKED",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_kind_the_atlas_does_not_index_is_not_checked_rather_than_clean",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: blind star-system check disabled",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "partial = unreadable if kind == \"star-system\" else None",
+   "new": "partial = None",
+   "selector": "tests.test_gene_collisions.StaleAtlasTests.test_a_host_that_may_create_a_system_under_an_unreadable_name_leaves_star_system_ids_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: unreadable jars not counted as blind",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "\"OR (kind = 'jar' AND action = 'unreadable')\"",
+   "new": "\"OR 0\"",
+   "selector": "tests.test_gene_collisions.StaleAtlasTests.test_a_host_that_may_create_a_system_under_an_unreadable_name_leaves_star_system_ids_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: loose non-literal call not dynamic",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "_CREATE_SYSTEM_CALL = re.compile(r\"\\bcreateStarSystem\\s*\\(\")",
+   "new": "_CREATE_SYSTEM_CALL = re.compile(r'\\bcreateStarSystem\\s*\\(\\s*\"')",
+   "selector": "tests.test_gene_collisions.StaleAtlasTests.test_a_host_that_may_create_a_system_under_an_unreadable_name_leaves_star_system_ids_not_checked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: unreadable class names no system",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "        return [Fact(\"star-system\", \"<dynamic>\", \"defines\", rel, 0, \"a class naming createStarSystem that cannot be read\", \"UNKNOWN\")]",
+   "new": "        return []",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_class_naming_createstarsystem_that_cannot_be_read_is_dynamic_not_a_crash",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: malformed descriptor crashes",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "KeyError, ValueError):  # ValueError",
+   "new": "KeyError):  # ValueError",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_class_naming_createstarsystem_that_cannot_be_read_is_dynamic_not_a_crash",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: a class parse_class refuses drops its systems",
+   "module": "bridgeforge/atlas/atlas_jar.py",
+   "old": "            if systems:  # a class",
+   "new": "            if False:  # a class",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_a_class_naming_createstarsystem_that_cannot_be_read_is_dynamic_not_a_crash",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: vanilla api jar not read",
+   "module": "bridgeforge/atlas/atlas_registrations.py",
+   "old": "(jar_star_system_facts(root, jar) if jar.is_file() else [])",
+   "new": "[]",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_vanillas_api_jar_systems_are_read_and_a_partial_core_copy_is_not_vanilla",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: partial core copy taken for vanilla",
+   "module": "bridgeforge/atlas/atlas.py",
+   "old": "(path / \"data\" / \"config\" / \"settings.json\").is_file()",
+   "new": "(path / \"data\").is_dir()",
+   "selector": "tests.test_atlas_registrations.StarSystemTests.test_vanillas_api_jar_systems_are_read_and_a_partial_core_copy_is_not_vanilla",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 2",
+   "name": "review: computed system names counted as id lookups",
+   "module": "bridgeforge/atlas/atlas_rules.py",
+   "old": " AND kind != 'star-system'\",",
+   "new": "\",",
+   "selector": "tests.test_atlas_registrations.MarkerTests.test_a_computed_star_system_name_is_not_counted_as_a_dynamic_id_lookup_in_the_atlas_verdict",
+   "source": "transcript"
+  }
+ ]
+}

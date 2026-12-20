@@ -347,7 +347,8 @@ def forecast(conn: sqlite3.Connection, subjects: list[dict], against: list[dict]
 
 def _verdict(conn: sqlite3.Connection, mod: dict, findings: list[Finding]) -> dict:
     mine = [f for f in findings if mod["id"] in f.mods]
-    dynamic = conn.execute("SELECT COUNT(*) FROM facts WHERE mod = ? AND version = ? AND id = '<dynamic>'",
+    # a computed createStarSystem name (94.G5) is a definition, not an id lookup
+    dynamic = conn.execute("SELECT COUNT(*) FROM facts WHERE mod = ? AND version = ? AND id = '<dynamic>' AND kind != 'star-system'",
                            (mod["id"], mod["version"])).fetchone()[0]
     if any(f.level == "MANUAL" for f in mine):
         status = "NEEDS PATCH (MANUAL findings)"

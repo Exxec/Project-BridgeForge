@@ -1,4 +1,6 @@
-"""94.G5 first collision slice: a read-only join of Mod Atlas facts to banked genes (genome/collisions.py)."""
+"""94.G5 collision slices 1 and 2: a read-only join of Mod Atlas facts to banked genes (genome/collisions.py), with the
+registration facts of slice 2 (atlas/atlas_registrations.py) for combat-plugin, star-system and custom-start anchors and
+nested settings keys."""
 from __future__ import annotations
 
 import contextlib
@@ -13,7 +15,8 @@ from types import SimpleNamespace
 from bridgeforge.genome.bank import Bank, put
 from bridgeforge.genome.collisions import collisions, gene_ids, render, run_cli
 from tests.support import resolved_temp_dir, write_text as _write
-from tests.test_atlas import build as build_atlas, make_mod, make_vanilla
+from tests.test_atlas import build as build_atlas, make_jar, make_mod, make_vanilla
+from tests.test_atlas_registrations import generator_class
 from tests.test_gene_bank import _base
 
 
@@ -96,15 +99,21 @@ class JoinTests(unittest.TestCase):
 
     @staticmethod
     def _build(root: Path) -> Path:
-        make_vanilla(root)
+        make_vanilla(root, {"data/scripts/world/SectorGen.java": 'public class SectorGen { void g() { s.createStarSystem("Corvus"); } }'})
         make_mod(root / "mods", "donor", {"data/hullmods/hull_mods.csv": "name,id\nTanks,x_tanks\n",
                                           "data/hulls/ship_data.csv": "name,id\nHull,x_hull\n"})
         make_mod(root / "mods", "hosta", {"data/hulls/ship_data.csv": "name,id\nSame,x_hull\n",
                                           "data/shipsystems/ship_systems.csv": "name,id\nSys,x_sys\n",
                                           "data/weapons/weapon_data.csv": "name,id\nGun,x_tanks\n",
-                                          "data/config/settings.json": '{"x_rate": 2}',
+                                          "data/config/settings.json": '{"x_rate": 2, "plugins": {"x_plug": "a.P", "a_other": "a.Q"}, '
+                                                                       '"graphics": {"intel": {"x_ill": "a.png"}, "ships": {"a": "a.png"}}}',
+                                          "data/config/exerelin/customStarts.json": '{"starts": [{"id": "x_start", "className": "a.S"},]}',
+                                          "data/scripts/Gen.java": 'class Gen { void g() { s.createStarSystem("X Loose"); } }',
                                           "data/campaign/special_items.csv": "name,id\nItem,x_item\n"})
-        make_mod(root / "mods", "hostb", {"data/hullmods/hull_mods.csv": "name,id\nAlso,x_tanks\n"})
+        hostb = make_mod(root / "mods", "hostb", {"data/hullmods/hull_mods.csv": "name,id\nAlso,x_tanks\n",
+                                                  "mod_info.json": json.dumps({"id": "hostb", "name": "hostb", "version": "1.0",
+                                                                               "jars": ["jars/g.jar"]})})
+        make_jar(hostb / "jars" / "g.jar", {"g/Gen.class": generator_class("g/Gen", "X Jar")})
         make_mod(root / "mods", "reader", {"data/scripts/Reader.java": 'package data.scripts;\n'
                                            'public class Reader { static final String ID = "x_hull"; }\n'})
         return build_atlas(root)[0]
@@ -159,9 +168,58 @@ class JoinTests(unittest.TestCase):
             bank = _hand_bank(root, "donor", "star-system:Foo", provides)
             report = collisions("star-system:Foo", db=db, bank=bank)
         rows = _by_id(report)
-        self.assertEqual((report["counts"]["not_checked"], [rows[i]["checked"] for i in provides]), (3, [False, False, False]))
+        self.assertEqual((report["counts"]["not_checked"], [rows[i]["checked"] for i in provides]), (2, [False, True, False]))
         self.assertEqual(report["counts"]["cross_kind"], 0)  # a hull and a hull mod of these names are not looked up at all
-        self.assertIn("star-system:Foo  NOT CHECKED", render(report))
+        self.assertIn("entity-type:x_hull  NOT CHECKED (the atlas does not index this kind)", render(report))
+
+    def test_a_combat_plugin_anchor_and_its_registration_collide_with_a_host_registering_the_same_plugins_key(self) -> None:
+        with resolved_temp_dir() as root:
+            db = self._atlas(root)
+            members = [{"what": "json-entry", "path": "data/config/settings.json#/plugins/x_plug", "sha256": "0" * 64}]
+            bank = _hand_bank(root, "donor", "combat-plugin:x_plug", ["combat-plugin:x_plug"], members)
+            report = collisions("combat-plugin:x_plug", db=db, bank=bank)
+            other = _hand_bank(root / "o", "donor", "combat-plugin:y_plug", ["combat-plugin:y_plug"])
+            clean = collisions("combat-plugin:y_plug", db=db, bank=other)
+        rows = _by_id(report)
+        for ident in ("combat-plugin:x_plug", "setting-path:/plugins/x_plug"):
+            self.assertEqual([(c["mod"], c["relation"], c["rows"][0]["kind"]) for c in rows[ident]["collisions"]],
+                             [("hosta", "defines", "setting-path")], ident)
+        self.assertEqual(report["counts"]["not_checked"], 0)
+        # hosta and vanilla both have a plugins block, and still neither touches y_plug: no top-level-key noise
+        self.assertEqual((clean["counts"]["colliding_ids"], clean["counts"]["not_checked"]), (0, 0))
+
+    def test_a_star_system_anchor_collides_with_a_jar_or_loose_generator_and_with_vanilla(self) -> None:
+        with resolved_temp_dir() as root:
+            db = self._atlas(root)
+            provides = ["star-system:X Jar", "star-system:X Loose", "star-system:Corvus", "star-system:Nowhere"]
+            bank = _hand_bank(root, "donor", "star-system:X Jar", provides)
+            rows = _by_id(collisions("star-system:X Jar", db=db, bank=bank))
+        self.assertEqual({i: [(c["mod"], c["relation"]) for c in rows[i]["collisions"]] for i in provides},
+                         {"star-system:X Jar": [("hostb", "defines")], "star-system:X Loose": [("hosta", "defines")],
+                          "star-system:Corvus": [("vanilla", "defines")], "star-system:Nowhere": []})
+        self.assertTrue(all(rows[i]["checked"] for i in provides))
+
+    def test_a_custom_start_anchor_collides_with_a_host_listing_the_same_start_id(self) -> None:
+        with resolved_temp_dir() as root:
+            db = self._atlas(root)
+            bank = _hand_bank(root, "donor", "custom-start:x_start", ["custom-start:x_start"])
+            code, text = _cli("custom-start:x_start", bank, db)
+        (hit,) = _by_id(json.loads(text))["custom-start:x_start"]["collisions"]
+        self.assertEqual((code, hit["mod"], hit["relation"], hit["rows"][0]["file"]),
+                         (1, "hosta", "defines", "data/config/exerelin/customStarts.json"))
+
+    def test_a_graphics_key_is_joined_by_its_full_pointer_and_an_unindexed_nested_pointer_is_not_checked(self) -> None:
+        pointers = ["/graphics/intel/x_ill", "/graphics/ships/x", "/graphics/ships", "/designTypeColors/x"]
+        with resolved_temp_dir() as root:
+            db = self._atlas(root)
+            members = [{"what": "json-entry", "path": f"data/config/settings.json#{p}", "sha256": "0" * 64} for p in pointers]
+            bank = _hand_bank(root, "donor", "hullmod:x_alone", ["hullmod:x_alone"], members)
+            report = collisions("hullmod:x_alone", db=db, bank=bank)
+        rows = _by_id(report)
+        self.assertEqual([(rows[f"setting-path:{p}"]["checked"], [c["mod"] for c in rows[f"setting-path:{p}"]["collisions"]])
+                          for p in pointers], [(True, ["hosta"]), (True, []), (False, []), (False, [])])
+        self.assertIn("setting-path:/designTypeColors/x  NOT CHECKED (the atlas indexes nested settings keys only under "
+                      "/plugins/<key> and /graphics/<category>/<key>)", render(report))
 
     def test_a_gene_no_other_mod_touches_exits_0(self) -> None:
         with resolved_temp_dir() as root:
@@ -202,17 +260,50 @@ class JoinTests(unittest.TestCase):
                                 {"what": "file", "path": "data/config/settings.json"}]}
         self.assertEqual(gene_ids(manifest), ["hull:a", "setting-path:/graphics/ships/a", "setting:k/x", "weapon:b"])
 
-    def test_a_nested_settings_pointer_is_not_checked_even_when_a_host_sets_its_top_level_key(self) -> None:
+
+
+class StaleAtlasTests(unittest.TestCase):
+    def test_an_atlas_built_before_the_registration_facts_leaves_them_not_checked_rather_than_clean(self) -> None:
         with resolved_temp_dir() as root:
             make_vanilla(root)
-            make_mod(root / "mods", "donor", {"data/hullmods/hull_mods.csv": "name,id\nTanks,x_tanks\n"})
-            make_mod(root / "mods", "hostc", {"data/config/settings.json": '{"graphics": {"ships": {"c": "c.png"}}}'})
+            make_mod(root / "mods", "hostc", {"data/config/settings.json": '{"plugins": {"x_plug": "c.P"}}',
+                                              "data/hulls/ship_data.csv": "name,id\nH,x_hull\n"})
+            make_mod(root / "mods", "hostd", {"data/config/settings.json": '{"plugins": {"d_plug": "d.P"}}'})
             db = build_atlas(root)[0]
-            members = [{"what": "json-entry", "path": "data/config/settings.json#/graphics/ships/x", "sha256": "0" * 64}]
-            bank = _hand_bank(root, "donor", "hullmod:x_tanks", ["hullmod:x_tanks"], members)
-            report = collisions("hullmod:x_tanks", db=db, bank=bank)
-        row = _by_id(report)["setting-path:/graphics/ships/x"]
-        self.assertEqual((row["checked"], row["collisions"], report["counts"]["colliding_ids"]), (False, [], 0))
+            members = [{"what": "json-entry", "path": "data/config/settings.json#/plugins/x_plug", "sha256": "0" * 64}]
+            provides = ["combat-plugin:x_plug", "custom-start:x_start", "hull:x_hull", "star-system:X"]
+            bank = _hand_bank(root, "donor", "combat-plugin:x_plug", provides, members)
+            fresh = collisions("combat-plugin:x_plug", db=db, bank=bank)
+            with contextlib.closing(sqlite3.connect(db)) as conn:  # hostd as an older build indexed it: no marker, no new facts
+                conn.execute("DELETE FROM facts WHERE mod = 'hostd' AND kind IN ('atlas-index', 'setting-path')")
+                conn.commit()
+            stale = collisions("combat-plugin:x_plug", db=db, bank=bank)
+            other_host = collisions("combat-plugin:x_plug", db=db, bank=bank, host="hostc")
+        self.assertEqual(fresh["counts"]["not_checked"], 0)
+        rows = _by_id(stale)
+        self.assertEqual([rows[i]["checked"] for i in sorted(rows)], [False, False, True, False, False])
+        self.assertEqual(rows["hull:x_hull"]["collisions"][0]["mod"], "hostc")  # the slice-1 kinds are still joined
+        self.assertIn("1 indexed mod(s) were indexed before these facts (hostd); rebuild the atlas", rows["star-system:X"]["reason"])
+        self.assertEqual(other_host["counts"]["not_checked"], 0)  # hostc itself carries the marker
+
+    def test_a_host_that_may_create_a_system_under_an_unreadable_name_leaves_star_system_ids_not_checked(self) -> None:
+        with resolved_temp_dir() as root:
+            make_vanilla(root)
+            make_mod(root / "mods", "computed", {"data/scripts/Gen.java": "class Gen { void g() { s.createStarSystem(NAME); } }"})
+            broken = make_mod(root / "mods", "broken", {"mod_info.json": json.dumps({"id": "broken", "name": "broken", "version": "1",
+                                                                                     "jars": ["jars/b.jar"]})})
+            _write(broken / "jars" / "b.jar", "not a zip")
+            make_mod(root / "mods", "literal", {"data/scripts/Gen.java": 'class Gen { void g() { s.createStarSystem("X"); } }',
+                                                "data/hulls/ship_data.csv": "name,id\nH,x_hull\n"})
+            db = build_atlas(root)[0]
+            bank = _hand_bank(root, "donor", "star-system:X", ["hull:x_hull", "star-system:X"])
+            everyone = collisions("star-system:X", db=db, bank=bank)
+            one = collisions("star-system:X", db=db, bank=bank, host="literal")
+        row = _by_id(everyone)["star-system:X"]
+        self.assertEqual((row["checked"], [c["mod"] for c in row["collisions"]]), (False, ["literal"]))  # hits still listed
+        self.assertIn("2 indexed mod(s) may create star systems under names the scan cannot read (broken, computed)", row["reason"])
+        self.assertTrue(_by_id(everyone)["hull:x_hull"]["checked"])
+        self.assertEqual((_by_id(one)["star-system:X"]["checked"], one["counts"]["not_checked"]), (True, 0))
 
 
 if __name__ == "__main__":
