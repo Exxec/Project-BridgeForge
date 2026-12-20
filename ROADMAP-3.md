@@ -5021,10 +5021,23 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
       collisions.
     - Before and after, the bank ROOT, a SHA-256 over every bank file (1240 files, with sizes and mtimes) and the atlas
       file's SHA-256 and mtime were identical. No sidecar file appeared.
-    - So the join is not too thin for the pilots: no other revived mod touches their ids. That is evidence the pilots
-      insert without id collisions into any `Done/` host, not that the check is idle (the fixtures prove it finds them).
-  - *Next G5 collision slice:* the class check (a gene's jar classes and loose scripts against the host's, by binary name,
-    from the atlas's `class defines` facts). Shadowed files and duplicate registrations follow.
+    - *What that does and does not show:* 0 collisions among the 414 checked ids, so no other `Done/` mod defines or reads
+      a checked pilot id. But only P1's anchor was itself joined. The 9 unchecked ids are the anchors of P2
+      (combat-plugin), P3 (star-system) and P4 (custom-start) and 6 nested `/plugins/...` and `/graphics/...` settings
+      keys of those three pilots. A host registering the same `plugins` key is the collision a combat-plugin gene cares
+      about most, and this join cannot see it. Whether that makes the join too thin (3c's reading B) is the owner's
+      call; this is the evidence for it, not a conclusion. The fixtures prove the check finds a collision it can see.
+    - *Scope of the hash proof:* the bank and the real atlas were hashed. The scratch atlas build read `Done/` and the
+      RC9 core at `Starsector985a` and wrote only to the scratchpad; `Done/` itself was not hashed.
+  - *Next G5 collision slice, two candidates for the owner:* (a) the class check (a gene's jar classes and loose scripts
+    against the host's, by binary name, from the atlas's `class defines` facts); (b) making the unjoinable ids checkable:
+    nested settings keys (the atlas would index `plugins`/`graphics` sub-keys) and the anchors of combat-plugin,
+    star-system and custom-start genes (by their registration: a `plugins` key, a generator class, a `customStarts.json`
+    id). The real data points at (b) first. Shadowed files and duplicate registrations follow.
+  - *Left from the review (LOW, open):* `--host` uses `atlas show`'s matching, whose last tier is a substring, so a short
+    query can join several mods (each is listed under `hosts`); an atlas on a UNC path is refused (exit 2); a record whose
+    source has no mod id excludes no donor. The shard weight of `test_gene_collisions` in `tests/module_timings.json` is a
+    hand measurement (10 s), not `tools/module-timings.py` output, and the guard is at its limit again.
   Status: PR #329 (slice 1, the id join; the carrier, integration, the class, shadowed-file and registration collision checks, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
