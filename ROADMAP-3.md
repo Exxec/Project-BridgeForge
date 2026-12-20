@@ -179,7 +179,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   or the atlas module's `open` (reading) for one path; 20 mutants, all caught (`mutate_batch.py`; spec in
   `.claude/skills/bridgeforge-pr/mutations/2026-12-20-104-11/`). Not covered: on Linux, a child that cannot even be
   stat'd is dropped by `Path.is_dir` without a line (Python 3.14+ returns False on any OSError).
-  Status: OPEN
+  Status: PR #337
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
