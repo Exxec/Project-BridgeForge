@@ -166,6 +166,17 @@ class CarryRecordsTests(unittest.TestCase):
         self.assertEqual(row["status"], "STALE_VERSION")
         self.assertIn("baseline-accept", result["baseline_note"])
 
+    def test_a_carried_baseline_keeps_its_stamp_history(self) -> None:
+        """Review of 104.7: only `stamp` was copied, so the stamps before it were lost from the new baseline."""
+        with resolved_temp_dir() as root:
+            old, new = _pair(root, new_version="2.0")
+            path = old / "working" / "reports" / "baseline.json"
+            history = [{"version": "0.9", "date": "2026-10-01", "reason": "first"}, {"version": "1.0", "date": "2026-11-01"}]
+            _write(path, json.dumps({**_json(path), "stamp_history": history}))
+            carry_records(old, new, apply=True, day=DAY)
+            baseline = _json(new / "working" / "reports" / "baseline.json")
+        self.assertEqual(baseline["stamp_history"], history)
+
     def test_a_baseline_is_not_merged_into_another_version_s_own_baseline(self) -> None:
         with resolved_temp_dir() as root:
             old, new = _pair(root, new_version="2.0")

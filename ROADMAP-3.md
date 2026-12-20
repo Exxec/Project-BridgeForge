@@ -46,6 +46,19 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Narrowed 2026-12-19 (owner: "Yes"; with 95.11 round 2): the exit 1 applies only with `--apply` and a fixer that would have
   run; a dry run or an unapproved fixer is reported and exits 0 (`test_a_dry_run_or_an_unapproved_fixer_reports_it_but_exits_0`).
   Status: PR #322
+- 104.7 **baseline-accept records its reason on the stamp.** `stamp_baseline` wrote a reason only on keys that had none,
+  so a re-stamp of a baseline whose keys all had reasons stored only the new version and date: the owner's approval for the
+  2026-12-19 re-stamps of DroneLib, Vayra-Merged, FSF and Exotica was not on disk, and the `carried` note a retarget had left
+  on Vayra-Merged and FSF was dropped. Owner 2026-12-19: "Yes to all".
+  Built 2026-12-19: the stamp records `reason` and `previous_version`; `stamp_history` lists every stamp, oldest first, the
+  current one last, seeded from a pre-104.7 `stamp` and appending a stamp the history does not end with, so earlier entries
+  and `carried` notes are kept. Per-key reasons are unchanged; a blank reason is still refused. `baseline-audit` rows add
+  `stamp_reason` and `stamps`; the archive gate's stale check is unchanged. The four re-stamps were redone with this code and
+  the dropped `carried` notes restored from the pre-re-stamp backups. The review found a malformed `stamp_history` (not a
+  list) made the audit and the archive gate raise; it is now ignored and replaced at the next stamp. `carry-records` copies the
+  old baseline's `stamp_history` with its `stamp`. Tests: `tests/test_baseline_audit.py` `StampHistoryTests`,
+  `tests/test_carry_records.py` `test_a_carried_baseline_keeps_its_stamp_history` (11 mutants, all caught, `mutate_batch.py`).
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
