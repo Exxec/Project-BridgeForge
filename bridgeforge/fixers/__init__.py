@@ -108,6 +108,7 @@ def compute_fix(mod_dir: Path, finding_id: str, options: dict | None = None) -> 
         raise FixerError(f"{root} is not an existing directory.")
     options = options or {}
     handler = _FIXER_FUNCS[finding_id]
+    earlier = len(options.get("partial_refusals") or [])  # a reused options dict keeps an earlier run's notes; not this plan's
     try:
         changes = [change for change in handler(root, options) if change.changed]
     except UnicodeDecodeError as exc:
@@ -117,7 +118,7 @@ def compute_fix(mod_dir: Path, finding_id: str, options: dict | None = None) -> 
         raise FixerError(f"No change was computed for finding '{finding_id}'.")
     if not options.get("allow_shadowed_edit"):
         _refuse_shadowed_edits(root, changes, options.get("provider_roots"))
-    return FixPlan(finding_id=finding_id, mod_root=root, changes=changes)
+    return FixPlan(finding_id=finding_id, mod_root=root, changes=changes, notes=list(options.get("partial_refusals") or [])[earlier:])
 
 
 def _refuse_shadowed_edits(root: Path, changes: list[FileChange], provider_roots: list[Path] | None = None) -> None:

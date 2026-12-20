@@ -28,6 +28,16 @@ def could_not_run(entry: dict | None) -> bool:
     return bool(entry) and entry.get("state") == "FIXER_REFUSED" and entry.get("cause") == TOOL_UNAVAILABLE
 
 
+def partial_refusals(entries: list[dict]) -> list[dict]:
+    """{finding, reason} of each file a fixer left alone while changing others, once each, in order (ROADMAP-3 104.10). These
+    never fail the run, unlike a fixer that could not run: the rest of the fixer's work was done and the finding stays."""
+    seen: dict[tuple[str, str], dict] = {}
+    for entry in entries:
+        if entry.get("partial"):
+            seen.setdefault((entry["finding"], entry["reason"]), {"finding": entry["finding"], "reason": entry["reason"]})
+    return list(seen.values())
+
+
 def approved_rebuilds(workspace: Path, findings: list[dict], *, approved: set[str], apply: bool, vanilla_core: Path | None,
                       reference_core: Path | None, libs: list[Path] | None,
                       rescan: Callable[[], list[dict]]) -> tuple[list[tuple[dict, int]], list[dict], list[dict]]:

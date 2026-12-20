@@ -103,6 +103,7 @@
     "test_file_removals": 0.39,
     "test_finding_stats": 2.48,
     "test_fixer_backups": 0.19,
+    "test_fixer_refusal_notes": 6.5,
     "test_fixers": 19.55,
     "test_fixers_92": 0.85,
     "test_fixers_data": 1.85,

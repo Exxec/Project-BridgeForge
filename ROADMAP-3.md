@@ -109,6 +109,39 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `tests/test_probe_group.py` `test_a_staged_provider_keeps_a_nested_reports_folder_and_names_what_it_drops` (10 mutants,
   all caught, `mutate_batch.py`; spec in `.claude/skills/bridgeforge-pr/mutations/2026-12-19-104-9/`).
   Status: PR #336
+- 104.10 **Three gaps found while building 104.8.** (1) `fullwidth-punctuation-in-text` made `＂` a bare `"` in JSON too, which
+  ends a JSON string early. (2) The `addNebulaFromPNG` rewrite passes `null` as the `StarAge`, and RC10's 10-argument form
+  calls `system.setAge(age)`: was null safe? (3) A fixer that refused some files while it fixed others said nothing; only
+  the finding stayed on the rescan (104.8's CSV refusals were named only when nothing else changed). Owner 2026-12-19: "Yes
+  to all".
+  Built 2026-12-19: (1) every suffix the check reads other than `.csv` is read as the game's JSON: per line (RC10 json.jar
+  `JSONTokener.nextString` ends a string at `\n`, `\r` or NUL; lines are split there only, not at U+2028 as
+  `str.splitlines` does), `"` and `'` strings tracked, opened only as a value's first character (`don't` is bareword text), a mark that becomes the string's
+  quote or `\` is written escaped (`\"`, `\'`, `\\`, escapes nextString accepts), `#`/`//` outside a string start a comment
+  converted as written. Refused: a mark outside a string that becomes one of `,:]}/\"'[{;=#()` (nextValue's terminator
+  string, plus quotes and `(`), and one inside a string that becomes `#` or makes `//` (the game strips comments before
+  org.json, whose nextClean skips only whitespace; whether that pass is string-aware is not proven). javap of RC10
+  `org.json.JSONTokener`, 2026-12-19. (2) null kept, the evidence at `signature_rewrites._NEBULA_AGE`: RC10's
+  `StarSystem(String)` sets `age` to null and `getAge()` returns the field, else the constellation's age, else null (javap
+  -c of RC10 starfarer_obf.jar); no RC10 `data/scripts/world` script calls `setAge`, so Askonia, AlGebbar, Galatia and
+  others keep null; the one API reader that fails on null (`PlanetConditionGenerator.createContext`'s `age.name()`, from
+  `MiscellaneousThemeGenerator.setUpPKSystem`) is reached only for a system of a procgen constellation, whose `getAge()`
+  falls back to the constellation's; the one obfuscated reader (a coreui class) tests `getAge() != null` before building
+  a system-wide nebula. Null clears an age set before the call; `StarAge.AVERAGE` would invent one and need an import. (3)
+  `FixPlan.notes`: `compute_fix` moves this run's `options["partial_refusals"]` into the plan (a reused options dict's
+  earlier notes are not carried); `fix` prints `Refused: ...` (dry run and `--apply`) and adds `refused` to `--json`;
+  revive keeps every round's notes, once each, as `fixer_refusals` in REVIVE.json and "Files fixers left alone" in
+  REVIVE.md (104.6's list layout). They never fail the run and are not `fixers_not_run`. The full-width fixer reports its
+  CSV and JSON refusals there; the encoding and variant fixers already wrote the key. Tests: `tests/test_fixer_refusal_notes.py`
+  (JSON escapes and refusals, notes on the plan, `fix` and revive output, de-duplication), `tests/test_signature_rewrites.py`
+  `test_a_rewritten_nebula_call_into_a_star_system_passes_a_null_age` (22 mutants, all caught, `mutate_batch.py`). The
+  independent review found the quote-in-a-bareword and U+2028 cases (fixed above, with tests). Open: `/* */` block comments
+  are not modelled (nextClean skips none; the game's comment pass was not found in starfarer_obf.jar); `fixer_refusals`
+  keeps a round's note even if a later round's fixer cleared that file. `_json_line_fixed` joins the `json-comment-strip`
+  list in `tests/duplication_baseline.json`: it rewrites text in place and needs character positions, which the lenient
+  reader does not give (as `fixers/json_data.py::_ObjectScan.ws`). Not run: a corpus survey of JSON files the fixer
+  would now refuse.
+  Status: PR #334
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

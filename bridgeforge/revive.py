@@ -31,7 +31,7 @@ from .automation import ACTIONABLE, bucket, tier_for
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
 from .revive_build import BytecodeUnavailable, declared_build, deferring_stamp, relink_then_stamp
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
-from .revive_jars import approved_rebuilds, could_not_run, refusal
+from .revive_jars import approved_rebuilds, could_not_run, partial_refusals, refusal
 from .previous_build import annotate_packets, compare as compare_previous, packet_lines, packet_summary
 from .revive_version import _declared_game_version, _reference_comparison, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
@@ -256,8 +256,8 @@ def _try_fixers(working: Path, findings: list[dict], *, target: str, vanilla_cor
                 pending.append(refusal(finding_id, str(exc), unavailable=isinstance(exc, BytecodeUnavailable), fails_run=permitted and apply,
                                        classifications=classifications))
                 continue
-            for reason in options.get("partial_refusals") or []:
-                pending.append({"finding": finding_id, "state": "FIXER_REFUSED", "reason": reason, "classifications": classifications})
+            for reason in plan.notes:  # files the fixer left alone beside its changes (104.10)
+                pending.append({"finding": finding_id, "state": "FIXER_REFUSED", "reason": reason, "classifications": classifications, "partial": True})
             diff = "".join(unified_diff_for_change(change) for change in plan.changes)
             # A move (shippable-work-file) writes outside working/: label it relative to working.
             files = sorted(Path(os.path.relpath(Path(change.path).resolve(), Path(working).resolve())).as_posix() + (" (removed)" if change.removed else "")
@@ -658,11 +658,12 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     findings = _scan(working, vanilla_core, target, reference_core, keep=last)
     first = [dict(f) for f in findings]
     pending: list[dict] = []
+    refused_files: list[dict] = []  # every round's per-file refusals; `pending` keeps only the last round's (104.10)
     for number in range(1, max_rounds + 1):
         applied, pending = _try_fixers(working, deferring_stamp(findings), target=target, vanilla_core=vanilla_core, approved=approved, apply=apply,
                                        named=set(approve or []), reference_core=reference_core)
         rounds.append({"round": number, "applied": applied, "findings": len(findings)})
-        applied_all += applied
+        applied_all, refused_files = applied_all + applied, refused_files + pending
         if not applied:
             break
         findings = _scan(working, vanilla_core, target, reference_core, keep=last)
@@ -709,7 +710,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     result = {
         "schema_version": SCHEMA_VERSION, "mode": "REVIVE", "workspace": str(workspace), "apply": apply, "target": target,
         "compile_checked": vanilla_core is not None, "reference_core": str(reference_core) if reference_core else None, "policy": str(policy_path), "approved": sorted(approved), "named_approvals": sorted(approve or []),
-        "status": status, "hardest_tier": hardest, "rounds": rounds, "applied": applied_all, "fixers_not_run": [p for p in pending if could_not_run(p)], "build_stamp": build_stamp, "obf_relink": obf_relink,
+        "status": status, "hardest_tier": hardest, "rounds": rounds, "applied": applied_all, "fixers_not_run": [p for p in pending if could_not_run(p)], "fixer_refusals": partial_refusals(refused_files), "build_stamp": build_stamp, "obf_relink": obf_relink,
         "findings_before": len(first), "findings_after": len(findings), "standing_acceptances": accepted_records(findings),
         "reference_comparison": _reference_comparison(working, vanilla_core, reference_core), "previous_build": previous,
         "packets": [{"id": p["id"], "kind": p["kind"], "tier": p["tier"], "finding": p["finding"], "merged": p.get("merged"), "file": p["file"],
