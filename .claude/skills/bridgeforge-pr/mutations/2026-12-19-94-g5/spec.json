@@ -1,0 +1,139 @@
+{
+ "mutants": [
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "donor exclusion removed",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "(m in keep if host else m not in donors)",
+   "new": "(m in keep if host else True)",
+   "selector": "tests.test_gene_collisions.JoinTests.test_without_a_host_every_closure_id_is_joined_and_the_donor_is_left_out",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "anchor only, closure ids dropped",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "provides, members = manifest.get(\"provides\"), manifest.get(\"members\")",
+   "new": "provides, members = manifest.get(\"anchors\"), manifest.get(\"members\")",
+   "selector": "tests.test_gene_collisions.JoinTests.test_without_a_host_every_closure_id_is_joined_and_the_donor_is_left_out",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "host filter removed",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "(m in keep if host else m not in donors)",
+   "new": "(m not in donors)",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_named_host_limits_the_join_to_that_mod",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "read-write atlas.connect instead of the read-only open",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "    conn = open_atlas(db)\n",
+   "new": "    conn = __import__(\"bridgeforge.atlas.atlas\", fromlist=[\"connect\"]).connect(db)\n",
+   "selector": "tests.test_gene_collisions.PlantedCollisionTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "shipsystem mapping removed",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "ATLAS_KIND = {\"shipsystem\": \"system\", \"special-item\": \"special_item\"}",
+   "new": "ATLAS_KIND = {\"special-item\": \"special_item\"}",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_ship_system_is_the_atlas_kind_system_and_a_settings_key_is_joined_too",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "settings keys dropped",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "ids.add(f\"{SETTING_KIND}:{tokens[0]}\" if len(tokens) == 1 else f\"{SETTING_PATH_KIND}:{ptr}\")",
+   "new": "pass",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_ship_system_is_the_atlas_kind_system_and_a_settings_key_is_joined_too",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "unindexed kinds reported as clean",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "if not is_checked(kind):",
+   "new": "if False:",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_kind_the_atlas_does_not_index_is_not_checked_rather_than_clean",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "every row called defines",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "relation = \"defines\" if any(r[\"action\"] in DEFINING for r in mine) else \"uses\"",
+   "new": "relation = \"defines\"",
+   "selector": "tests.test_gene_collisions.JoinTests.test_without_a_host_every_closure_id_is_joined_and_the_donor_is_left_out",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "cross-kind rows counted as collisions",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "mine = [r for r in rows if r[\"kind\"] in family]",
+   "new": "mine = rows",
+   "selector": "tests.test_gene_collisions.JoinTests.test_without_a_host_every_closure_id_is_joined_and_the_donor_is_left_out",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "exit code ignores collisions",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "return 1 if report[\"counts\"][\"colliding_ids\"] else 0",
+   "new": "return 0",
+   "selector": "tests.test_gene_collisions.PlantedCollisionTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "atlas mods.path leaks into the report",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "\"hosts\": [{k: h[k] for k in (\"id\", \"version\", \"name\")} for h in hosts]",
+   "new": "\"hosts\": hosts",
+   "selector": "tests.test_gene_collisions.PlantedCollisionTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "name": "nested settings pointer joined on its top-level key",
+   "module": "bridgeforge/genome/collisions.py",
+   "old": "if len(tokens) == 1 else",
+   "new": "if True else",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_nested_settings_pointer_is_not_checked_even_when_a_host_sets_its_top_level_key",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "module": "bridgeforge/genome/collisions.py",
+   "source": "transcript",
+   "name": "special-item mapping removed",
+   "old": "ATLAS_KIND = {\"shipsystem\": \"system\", \"special-item\": \"special_item\"}",
+   "new": "ATLAS_KIND = {\"shipsystem\": \"system\"}",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_special_item_is_the_atlas_kind_special_item_so_a_planted_collision_is_found"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "module": "bridgeforge/genome/collisions.py",
+   "source": "transcript",
+   "name": "allowlist replaced by the old exclusion list",
+   "old": "return ATLAS_KIND.get(kind, kind) in DATA_KINDS | {SETTING_KIND}",
+   "new": "return DATA_KINDS and kind not in (\"combat-plugin\", \"star-system\", \"custom-start\", SETTING_PATH_KIND)",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_kind_the_atlas_does_not_index_is_not_checked_rather_than_clean"
+  },
+  {
+   "claim": "ROADMAP-3 94.G5 slice 1",
+   "module": "bridgeforge/genome/collisions.py",
+   "source": "transcript",
+   "name": "malformed bank data not caught",
+   "old": "    except (KeyError, TypeError, AttributeError, ValueError) as exc:",
+   "new": "    except ZeroDivisionError as exc:",
+   "selector": "tests.test_gene_collisions.JoinTests.test_a_malformed_record_or_manifest_is_refused_not_a_traceback"
+  }
+ ]
+}

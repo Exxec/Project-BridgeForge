@@ -5009,7 +5009,65 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *Invariant:* atlas rows hold paths and modification times, which never enter the bank.
   - *Limit:* ids only. Classes, shadowed files and duplicate registrations, G5's other collisions, are separate G5 checks.
     Indexing genes as atlas entries (3c's reading B) is reconsidered only if the join proves too thin.
-  Status: OPEN
+  **Built 2026-12-19 (slice 1): `bridgeforge gene collisions GENE [--host MOD] [--bank] [--db] [--json]`**
+  (`genome/collisions.py`).
+  - *What it joins:* the banked gene's current records are chosen as `gene impact` chooses them (`impact.bank_genes`: an
+    anchor, or 8 or more characters of a manifest hash; an anchor held by several copies unions their manifests). Its ids
+    are each manifest's `provides` (the anchor and its closure, computed at describe) plus its `settings.json` json-entry
+    keys. Each id goes through the atlas's own `atlas id` query (`atlas_report.id_data`, latest version per mod).
+  - *How a row is labelled:* *defines* (another mod defines, overrides, patches or sets the same id of the same kind),
+    *uses* (it reads, mutates or references it), or *cross-kind* (the same text as another kind's id; listed apart, not
+    counted). Gene kind `shipsystem` is atlas kind `system` and `special-item` is `special_item`; a hull's `hull-file` row
+    counts as a hull.
+  - *Hosts:* without `--host`, every indexed mod but the gene's own (its records' mod ids); `--host` takes a mod as
+    `atlas show` does. Exit 1 when any id collides.
+  - *Not checked, never "clean":* every kind the atlas does not index (an allowlist of `atlas_data.DATA_KINDS` plus top-level
+    settings keys; so `combat-plugin`, `star-system`, `custom-start`, `entity-type`, `terrain-type`) and a nested settings
+    pointer. The independent review found the first version's exclusion list joined `special-item` under a name the atlas
+    does not use, so a planted collision read as cross-kind and exited 0 (HIGH, fixed with a test). The first real run joined `/graphics/...` and `/plugins/...` pointers on their top-level key,
+    and every mod with such a block "set" it: 148 mods for each of three pilots. Those pointers are now `setting-path:` ids,
+    not checked.
+  - *Read-only:* the atlas is opened with SQLite `mode=ro`. `atlas.connect` would create its folder and run the schema
+    script, which adds tables to an older atlas. The bank is only read. The report carries no atlas `mods.path`, and nothing
+    from the atlas (paths, modification times) is written anywhere.
+  - *Tests:* `tests/test_gene_collisions.py`, 11 cases.
+    - `test_a_planted_id_collision_with_a_host_is_found_and_neither_the_bank_nor_the_atlas_changes` is the Accept. It uses a
+      real `put` bank and a real atlas build with one index dropped, so a write-mode open would change the file. It hashes
+      the bank folder, its `root_hash()` and the atlas file, and lists the atlas folder, before and after.
+    - The other ten cover the closure id and donor exclusion, the host filter, `shipsystem`, `special-item` and settings
+      keys, the unindexed kinds, nested pointers, a clean gene's exit 0, refusals (unknown gene, missing atlas, a malformed
+      record or manifest) and `gene_ids`.
+  - *Mutants:* 15 of 15 caught (`.claude/skills/bridgeforge-pr/mutations/2026-12-19-94-g5/spec.json`). They break the
+    donor exclusion, the closure ids, the host filter, the read-only open, the `system` mapping, the settings keys, the
+    not-checked kinds, uses/defines, cross-kind, the exit code, the `mods.path` scrub, nested pointers, the `special_item`
+    mapping, the allowlist and the malformed-bank refusal.
+  - *Real data (White_Legion, read-only):* all 83 current anchors of the bank (ROOT `0f1c4f9c...`, 415 records) were run.
+    - Against the 2026-10-12 atlas (352 mods; no pilot indexed): 423 ids, 414 checked, 9 not checked (6 nested settings
+      pointers, one combat plugin, one custom start, one star system), 0 collisions.
+    - Against a scratch atlas freshly built over `Done/` (353 mods, the four pilots among them; written only to the session
+      scratchpad): the same 423 ids, 0 collisions, 0 cross-kind. Every pilot id the atlas holds belongs to its own pilot
+      alone. `gene collisions hullmod:sa_lobster_tanks --host IndEvo` gives 8 ids (the hull mod and 7 settings keys) and 0
+      collisions.
+    - Before and after, the bank ROOT, a SHA-256 over every bank file (1240 files, with sizes and mtimes) and the atlas
+      file's SHA-256 and mtime were identical. No sidecar file appeared.
+    - *What that does and does not show:* 0 collisions among the 414 checked ids, so no other `Done/` mod defines or reads
+      a checked pilot id. But only P1's anchor was itself joined. The 9 unchecked ids are the anchors of P2
+      (combat-plugin), P3 (star-system) and P4 (custom-start) and 6 nested `/plugins/...` and `/graphics/...` settings
+      keys of those three pilots. A host registering the same `plugins` key is the collision a combat-plugin gene cares
+      about most, and this join cannot see it. Whether that makes the join too thin (3c's reading B) is the owner's
+      call; this is the evidence for it, not a conclusion. The fixtures prove the check finds a collision it can see.
+    - *Scope of the hash proof:* the bank and the real atlas were hashed. The scratch atlas build read `Done/` and the
+      RC9 core at `Starsector985a` and wrote only to the scratchpad; `Done/` itself was not hashed.
+  - *Next G5 collision slice, two candidates for the owner:* (a) the class check (a gene's jar classes and loose scripts
+    against the host's, by binary name, from the atlas's `class defines` facts); (b) making the unjoinable ids checkable:
+    nested settings keys (the atlas would index `plugins`/`graphics` sub-keys) and the anchors of combat-plugin,
+    star-system and custom-start genes (by their registration: a `plugins` key, a generator class, a `customStarts.json`
+    id). The real data points at (b) first. Shadowed files and duplicate registrations follow.
+  - *Left from the review (LOW, open):* `--host` uses `atlas show`'s matching, whose last tier is a substring, so a short
+    query can join several mods (each is listed under `hosts`); an atlas on a UNC path is refused (exit 2); a record whose
+    source has no mod id excludes no donor. The shard weight of `test_gene_collisions` in `tests/module_timings.json` is a
+    hand measurement (10 s), not `tools/module-timings.py` output, and the guard is at its limit again.
+  Status: PR #329 (slice 1, the id join; the carrier, integration, the class, shadowed-file and registration collision checks, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
