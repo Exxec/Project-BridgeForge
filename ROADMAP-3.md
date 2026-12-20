@@ -2946,18 +2946,26 @@ unproven).
       Group 23 (GRP2D) runs before group 28, which smokes ORA's queue copy 0.95rc1+bf.2; its note says so.
   - **Open follow-ups from the RC10 smoke runs (2026-12-19/20; owner 2026-12-20: "yes to all").** 61 of the plan's smoke groups
     ran on Test1's `_rig-0985a` (`bridgeforge-state/revalidate-RC9-RC10-20261219/smoke/`): 55 PASS, 3 known noise (G1, G17,
-    G19), 1 new noise (G61), 2 FAIL (G30, G38).
+    G19), 1 new noise (G61), 2 FAIL (G30, G38). G30 passed with known noise when rerun on RetroLib 1.1.2 (below).
     - **OPEN: no command records a smoke pass in a workspace.** `probe-group record` binds only live runs. The owner approved
       recording the passes without archiving; for now the record is a ledger,
-      `bridgeforge-state/revalidate-RC9-RC10-20261219/SMOKE_RECORD.json` and `.md` (59 groups, 153 mods; no group needs a
-      live run before archiving). A proper step is needed (for example `probe-group record --smoke`, or a revalidate
+      `bridgeforge-state/revalidate-RC9-RC10-20261219/SMOKE_RECORD.json` and `.md` (60 groups, 156 mods with G30's rerun;
+      no group needs a live run before archiving). A proper step is needed (for example `probe-group record --smoke`, or a revalidate
       record) that writes the pass into each member's workspace, so `archive` can later cite it.
     - **OPEN: provider versions are picked separately, with no check that they work together.** Group 30
       (RC10RV-G30-0985a-20261219: Roider Armatura, SCY Nation Utility, SWP Submod Triumphant) died with
       `IllegalAccessError`: Roider Union 2.3.2 (provider source dated 2026-12-18) reads `retroLib.RetrofitsKeeper.CONVERTORS`
-      directly, but that field is private in the RetroLib 1.1.1 staged beside it. The owner will update RetroLib; group 30
-      is to be rerun after. The planner should check that the providers it stages for one group link against each other
+      directly, but that field is private in the RetroLib 1.1.1 staged beside it. The owner updated RetroLib to 1.1.2
+      (owner 2026-12-20: "RetroLib is updated, rerun group 30"; 1.1.1 moved to
+      `bridgeforge-state/replaced-providers-20261220/`). The rerun RC10RV-G30R2-0985a-20261220 ended SMOKE_ERRORS with
+      FATAL=0, no `IllegalAccessError`, and only the owner-ruled armaa_counterShieldScript line, so it is known noise
+      (ledger entry added). The planner should check that the providers it stages for one group link against each other
       (target-impact's linkage over the staged set) before the smoke.
+    - **OPEN: the plan names no provider the rig already holds.** `revalidate_steps.ProviderResolver` resolves no providers
+      at all without `--rig`, and with `--rig` drops any provider already in the rig's `mods/`. The G30 rerun plan
+      (`REVALIDATE_PLAN.g30r2.json`) therefore did not list RetroLib, although that group needs it; the smoke used the rig's
+      copy, which is byte-identical to the provider source's 1.1.2 (44 files, SHA-256). The plan should list every provider
+      a group needs and mark which ones the rig already holds, so the plan alone shows what a smoke ran against.
     - **Smoke noise rulings.** The smoke driver passes a SMOKE_ERRORS group as known noise only when Fatal is 0, there is no
       dialog or linkage error, and every error is one of: GraphicsLib's "generating normal map" TextureData line (seen in
       the passing live-validated runs REV-G1, RC10-WH2 and RC10-WHC1); or a submarket plugin initialised by ScriptStore while
@@ -2965,9 +2973,12 @@ unproven).
       `LocalResourcesSubmarketPlugin` logs in the same run. G1, G17 and G19 were that. **Owner 2026-12-20 ("yes to all"):**
       RevenantLib's start-up error (G61, RC10RV-G61-0985a-20261219) is harmless noise like G19: `Error while initializing
       plugin [data.scripts.shipsystems.example.dl_FiverDroneSystem]: Cannot read field "maxDeployedDrones"`. ScriptStore
-      builds the ship system before `dl_ModPlugin.onApplicationLoad` fills `droneSystemSpecHashMap`.
+      builds the ship system before `dl_ModPlugin.onApplicationLoad` fills `droneSystemSpecHashMap`. Two more kinds are
+      already covered by the same ruling: Arma Armatura's `armaa_counterShieldScript` init line when Armatura is a staged
+      provider (G19, G30R2), and vanilla's own abstract `data.scripts.world.BaseSpawnPoint`, which fails init in every
+      run, passing ones included (game log only). The driver (`smoke/smoke_driver.py`) knows all five kinds since 2026-12-20.
     - Ironclads (G38) is its own entry, 95.16.
-  Status: OPEN (remainder: the smoke-record step and the provider compatibility check above; the planner and its follow-ups merged in #322)
+  Status: OPEN (remainder: the smoke-record step, the provider compatibility check and the plan listing held providers above; the planner and its follow-ups merged in #322)
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
