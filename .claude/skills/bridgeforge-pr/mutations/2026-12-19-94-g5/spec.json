@@ -13,8 +13,8 @@
    "claim": "ROADMAP-3 94.G5 slice 1",
    "name": "anchor only, closure ids dropped",
    "module": "bridgeforge/genome/collisions.py",
-   "old": "ids = {str(item) for item in manifest.get(\"provides\") or [] if \":\" in str(item)}",
-   "new": "ids = {str(item) for item in manifest.get(\"anchors\") or [] if \":\" in str(item)}",
+   "old": "provides, members = manifest.get(\"provides\"), manifest.get(\"members\")",
+   "new": "provides, members = manifest.get(\"anchors\"), manifest.get(\"members\")",
    "selector": "tests.test_gene_collisions.JoinTests.test_without_a_host_every_closure_id_is_joined_and_the_donor_is_left_out",
    "source": "transcript"
   },

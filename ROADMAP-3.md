@@ -4988,27 +4988,33 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     keys. Each id goes through the atlas's own `atlas id` query (`atlas_report.id_data`, latest version per mod).
   - *How a row is labelled:* *defines* (another mod defines, overrides, patches or sets the same id of the same kind),
     *uses* (it reads, mutates or references it), or *cross-kind* (the same text as another kind's id; listed apart, not
-    counted). Gene kind `shipsystem` is atlas kind `system`; a hull's `hull-file` row counts as a hull.
+    counted). Gene kind `shipsystem` is atlas kind `system` and `special-item` is `special_item`; a hull's `hull-file` row
+    counts as a hull.
   - *Hosts:* without `--host`, every indexed mod but the gene's own (its records' mod ids); `--host` takes a mod as
     `atlas show` does. Exit 1 when any id collides.
-  - *Not checked, never "clean":* the kinds the atlas does not index (`combat-plugin`, `star-system`, `custom-start`) and a
-    nested settings pointer. The first real run joined `/graphics/...` and `/plugins/...` pointers on their top-level key,
+  - *Not checked, never "clean":* every kind the atlas does not index (an allowlist of `atlas_data.DATA_KINDS` plus top-level
+    settings keys; so `combat-plugin`, `star-system`, `custom-start`, `entity-type`, `terrain-type`) and a nested settings
+    pointer. The independent review found the first version's exclusion list joined `special-item` under a name the atlas
+    does not use, so a planted collision read as cross-kind and exited 0 (HIGH, fixed with a test). The first real run joined `/graphics/...` and `/plugins/...` pointers on their top-level key,
     and every mod with such a block "set" it: 148 mods for each of three pilots. Those pointers are now `setting-path:` ids,
     not checked.
   - *Read-only:* the atlas is opened with SQLite `mode=ro`. `atlas.connect` would create its folder and run the schema
     script, which adds tables to an older atlas. The bank is only read. The report carries no atlas `mods.path`, and nothing
     from the atlas (paths, modification times) is written anywhere.
-  - *Tests:* `tests/test_gene_collisions.py`, 8 cases.
+  - *Tests:* `tests/test_gene_collisions.py`, 11 cases.
     - `test_a_planted_id_collision_with_a_host_is_found_and_neither_the_bank_nor_the_atlas_changes` is the Accept. It uses a
       real `put` bank and a real atlas build with one index dropped, so a write-mode open would change the file. It hashes
       the bank folder, its `root_hash()` and the atlas file, and lists the atlas folder, before and after.
-    - The other seven cover the closure id and donor exclusion, the host filter, `shipsystem` and settings keys, the
-      unindexed kinds, nested pointers, refusals and `gene_ids`.
-  - *Mutants:* 12 of 12 caught (`.claude/skills/bridgeforge-pr/mutations/2026-12-19-94-g5/spec.json`). They break the
+    - The other ten cover the closure id and donor exclusion, the host filter, `shipsystem`, `special-item` and settings
+      keys, the unindexed kinds, nested pointers, a clean gene's exit 0, refusals (unknown gene, missing atlas, a malformed
+      record or manifest) and `gene_ids`.
+  - *Mutants:* 15 of 15 caught (`.claude/skills/bridgeforge-pr/mutations/2026-12-19-94-g5/spec.json`). They break the
     donor exclusion, the closure ids, the host filter, the read-only open, the `system` mapping, the settings keys, the
-    not-checked kinds, uses/defines, cross-kind, the exit code, the `mods.path` scrub and nested pointers.
+    not-checked kinds, uses/defines, cross-kind, the exit code, the `mods.path` scrub, nested pointers, the `special_item`
+    mapping, the allowlist and the malformed-bank refusal.
   - *Real data (White_Legion, read-only):* all 83 current anchors of the bank (ROOT `0f1c4f9c...`, 415 records) were run.
-    - Against the 2026-10-12 atlas (352 mods; no pilot indexed): 423 ids, 414 checked, 9 not checked, 0 collisions.
+    - Against the 2026-10-12 atlas (352 mods; no pilot indexed): 423 ids, 414 checked, 9 not checked (6 nested settings
+      pointers, one combat plugin, one custom start, one star system), 0 collisions.
     - Against a scratch atlas freshly built over `Done/` (353 mods, the four pilots among them; written only to the session
       scratchpad): the same 423 ids, 0 collisions, 0 cross-kind. Every pilot id the atlas holds belongs to its own pilot
       alone. `gene collisions hullmod:sa_lobster_tanks --host IndEvo` gives 8 ids (the hull mod and 7 settings keys) and 0
