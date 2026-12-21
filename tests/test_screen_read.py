@@ -11,8 +11,10 @@ DARK = (5, 8, 12)
 
 
 def _bmp(width: int, height: int, rows_y: list[tuple[int, int]],
-         holes: tuple[tuple[int, int, int, int], ...] = ()) -> bytes:
-    """A dark screen with teal button rows; `holes` are dark (x0, x1, y0, y1) boxes, like button text over the fill."""
+         holes: tuple[tuple[int, int, int, int], ...] = (), fill: tuple[int, int, int] = TEAL,
+         edge: tuple[int, int, int] | None = None) -> bytes:
+    """A dark screen with teal button rows; `holes` are dark (x0, x1, y0, y1) boxes, like button text over the fill; `edge`
+    colours the row just above and just below each button, as the game's anti-aliased button edge."""
     row_bytes = (width * 3 + 3) & ~3
     pixels = bytearray()
     for y in reversed(range(height)):  # bottom-up
@@ -20,7 +22,8 @@ def _bmp(width: int, height: int, rows_y: list[tuple[int, int]],
         for x in range(width):
             inside = any(a <= y <= b for a, b in rows_y) and int(width * 0.62) <= x <= int(width * 0.76)
             inside = inside and not any(x0 <= x <= x1 and y0 <= y <= y1 for x0, x1, y0, y1 in holes)
-            r, g, b = TEAL if inside else DARK
+            rim = edge is not None and any(y in (a - 1, b + 1) for a, b in rows_y) and int(width * 0.62) <= x <= int(width * 0.76)
+            r, g, b = fill if inside else (edge if rim else DARK)
             line += bytes((b, g, r))
         line += b"\x00" * (row_bytes - width * 3)
         pixels += line
@@ -85,6 +88,40 @@ class ScreenReadTests(unittest.TestCase):
         self.assertEqual(main_menu_target(rows[:9], "Continue"), rows[0])
         self.assertEqual(main_menu_target(rows[:8], "Missions"), rows[1])
         self.assertIsNone(main_menu_target(rows[:8], "Continue"))
+
+
+class ThemedFillTests(unittest.TestCase):
+    """104.12, RC10LV-G14-0985a-20261221: RemnantPad and S-TechPad set buttonBgDark [65,65,60,190]; the menu's buttons read
+    (49,49,45) on screen, the teal test found no band, and the harness's retry quit the game from the main menu."""
+
+    NINE = [(110 + i * 25, 128 + i * 25) for i in range(9)]
+
+    def test_a_fill_is_the_settings_colour_times_its_alpha(self) -> None:
+        from bridgeforge.screen_read import blended_fill, is_button_fill
+
+        self.assertEqual(blended_fill([65, 65, 60, 190]), (48, 48, 45))
+        self.assertTrue(is_button_fill(*blended_fill([31, 94, 112, 175])))  # vanilla RC10's buttonBgDark passes the teal test
+
+    def test_a_themed_menu_is_read_only_with_its_fill(self) -> None:
+        from bridgeforge.screen_read import blended_fill
+
+        grey = Bitmap(_bmp(300, 400, self.NINE, fill=(49, 49, 45)))
+        self.assertEqual(main_menu_buttons(grey), [])
+        buttons = main_menu_buttons(grey, (blended_fill([65, 65, 60, 190]),))
+        self.assertEqual(len(buttons), 9)
+        self.assertAlmostEqual(main_menu_target(buttons, "Missions")[1], (self.NINE[2][0] + self.NINE[2][1]) / 2 / 400, places=2)
+        self.assertEqual(len(main_menu_buttons(Bitmap(_bmp(300, 400, self.NINE)), ((48, 48, 45),))), 9)  # teal still reads
+
+    def test_a_buttons_anti_aliased_edge_does_not_join_it_to_the_next(self) -> None:
+        # G14's screenshot: (37,36,36) at a button's edge, 3-5 dark rows between buttons. Counted as fill, the edges left gaps the
+        # band reader bridges, two buttons read as one tall band, and the shorter bands were dropped as cut by text.
+        rows = [(110 + i * 25, 129 + i * 25) for i in range(9)]  # five rows between buttons: edge, three dark, edge
+        edged = Bitmap(_bmp(300, 400, rows, fill=(49, 49, 45), edge=(37, 36, 36)))
+        self.assertEqual(len(main_menu_buttons(edged, ((48, 48, 45),))), 9)
+
+    def test_another_grey_is_not_taken_for_the_theme(self) -> None:
+        light = Bitmap(_bmp(300, 400, self.NINE, fill=(90, 90, 85)))
+        self.assertEqual(main_menu_buttons(light, ((48, 48, 45),)), [])
 
 
 if __name__ == "__main__":

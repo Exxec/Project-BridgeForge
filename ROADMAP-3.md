@@ -228,6 +228,37 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `.claude/skills/bridgeforge-pr/mutations/2026-12-20-104-11/`). Not covered: on Linux, a child that cannot even be
   stat'd is dropped by `Path.is_dir` without a line (Python 3.14+ returns False on any OSError).
   Status: DONE 2026-12-20 (#337)
+- 104.12 **The live harness could not see a main menu a UI theme recolours, and its retry quit the game.** Found
+  2026-12-21 in RC10LV-G14-0985a-20261221 (95.11 batch, group 14: RemnantPad and S-TechPad among seven mods): LIVE_STUCK at
+  leave-campaign, "the game window is gone". The log shows the probe's campaign END at 125 s, the harness's Escape, Exit and
+  OK at 127-131 s, and the main menu back at 131-132 s (save descriptors read, main-menu music). `_main_menu_shown` read no
+  band in six reads, so 96.9's retry sent Escape, Exit and OK onto the main menu (154-158 s), which quit the game (music
+  cleanup at 158.3 s; no hs_err file). The screenshot `<log>.leave-campaign.png` shows the nine-button menu. Its buttons read
+  (48-51, 48-51, 45-48): both mods set `buttonBgDark` [65,65,60,190] in `data/config/settings.json`, which over the menu's
+  black backing is (48,48,45); vanilla RC10's [31,94,112,175] gives (21,64,77), the teal `screen_read.is_button_fill` was
+  tuned on. The reader was blind for the whole run: its first New Game click was the measured fallback (0.7195), where group
+  13's was read (0.6599). Neither mod had run live before. Of the 95.11 plan's mods only these two and Vacuum (in no group
+  of this batch) set the colour.
+  Built 2026-12-21: `screen_read.blended_fill` (a settings colour times its alpha) and `is_button_fill(..., fills)`, which
+  keeps the teal test and also takes a pixel within `FILL_TOLERANCE` (6) of a given fill; `main_menu_buttons(bitmap, fills)`.
+  `main_menu.themed_button_fills(rig)` reads each enabled mod's `buttonBgDark` (a `#` line skipped) and `real_hands` passes
+  them as `Hands.button_fills`, kept by `recording`. Every enabled override counts, not only the one load order keeps: both
+  mods carry the same value, so the run cannot show which wins. The tolerance is not 12: the buttons' anti-aliased edges
+  read (37,36,36), joined neighbouring buttons into one tall band, and `_full_rows` then dropped the rest as cut; on the
+  screenshot scaled back to the 1920x1440 the reader captures, tolerances 4-8 read nine buttons with Missions at y 0.439
+  (the screenshot's 421/960), 12 read one. Tests: `ThemedFillTests` in `tests/test_screen_read.py` (4: the blend, a grey
+  menu read only with its fill, an edge row that must not join buttons, another grey not taken) and `ThemedFillsTests` in
+  `tests/test_main_menu.py` (7: enabled and disabled themes, the key where Starsector accepts it, a near-black theme,
+  malformed lists and ids, `real_hands`, no mod list, the menu check and the recording hands). An independent review found
+  that both mods' `mod_info.json` end an object with a comma, so the first build's strict `json.loads` skipped them and
+  would have read nothing on G14's own rig; the id is now read by `mod_files.read_mod_info` (lenient), and on a scratch rig
+  made from the two mods' own files the fills read (48,48,45). It also found that a malformed mod list or id could raise
+  out of `real_hands` once the game was running: `themed_button_fills` now never raises (the teal test still stands).
+  The key is matched first in an object, after another key, unquoted and with float values; a `#` line is dropped first;
+  a fill darker than `MIN_FILL_SUM` (30) is ignored, as it would match the menu's black backing. 13 mutants, all caught.
+  Not done: `confirm_button` (the generic New Game fallback) still reads teal only; a menu whose
+  reading finds no band at all still takes the 96.9 retry. Remainder: group 14 runs again once this is on Test1.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
