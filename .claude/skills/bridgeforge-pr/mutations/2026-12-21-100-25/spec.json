@@ -22,8 +22,8 @@
    "claim": "ROADMAP-3 100.25",
    "name": "explained: prefix kept",
    "module": "bridgeforge/archive.py",
-   "old": "reason.removeprefix(\"explained: \")",
-   "new": "reason",
+   "old": "str(reason or \"\").removeprefix(\"explained: \")",
+   "new": "str(reason or \"\")",
    "selector": "tests.test_archive_reasons.ArchiveNoteReasonTests.test_a_reason_is_one_line_cut_to_its_limit_and_a_missing_one_is_said",
    "source": "transcript"
   },
@@ -49,7 +49,7 @@
    "claim": "ROADMAP-3 100.25",
    "name": "jar without reason not named",
    "module": "bridgeforge/archive.py",
-   "old": "bare = [jar for jar in differing if not reasons.get(jar)]",
+   "old": "bare = [jar for jar in differing if not reasons.get(jar) or jar not in shown]",
    "new": "bare = []",
    "selector": "tests.test_archive_reasons.ArchiveNoteReasonTests.test_a_jar_with_no_recorded_reason_is_named",
    "source": "transcript"
@@ -85,8 +85,8 @@
    "claim": "ROADMAP-3 100.25",
    "name": "restored into working/reports",
    "module": "bridgeforge/workspace_tools.py",
-   "old": "_restore_shipped_changes(item, ws / \"reports\" / SHIPPED_CHANGES, done_mod, day)",
-   "new": "_restore_shipped_changes(item, reports / SHIPPED_CHANGES, done_mod, day)",
+   "old": "_restore_shipped_changes(item, ws / \"reports\" / SHIPPED_CHANGES,",
+   "new": "_restore_shipped_changes(item, reports / SHIPPED_CHANGES,",
    "selector": "tests.test_archive_reasons.RestoreShippedChangesTests",
    "source": "transcript"
   },
@@ -106,6 +106,69 @@
    "old": "\"restored_from\": {\"archive\": done_mod.name,",
    "new": "\"restored_from_x\": {\"archive\": done_mod.name,",
    "selector": "tests.test_archive_reasons.RestoreShippedChangesTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 100.25 (review fixes)",
+   "name": "restored reason not bound to its bytes",
+   "module": "bridgeforge/workspace_tools.py",
+   "old": "{**entry, \"sha256\": sha256_file(shipped)}",
+   "new": "dict(entry)",
+   "selector": "tests.test_archive_reasons.RestoreShippedChangesTests.test_a_restored_reason_stops_explaining_its_file_once_the_file_changes",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 100.25 (review fixes)",
+   "name": "bound hash never checked",
+   "module": "bridgeforge/live/live_trust.py",
+   "old": "return path.is_file() and _sha256(path) == bound",
+   "new": "return True",
+   "selector": "tests.test_archive_reasons.RestoreShippedChangesTests.test_a_restored_reason_stops_explaining_its_file_once_the_file_changes",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 100.25 (review fixes)",
+   "name": "unbound entries refused",
+   "module": "bridgeforge/live/live_trust.py",
+   "old": "    if not bound:\n        return True",
+   "new": "    if not bound:\n        return False",
+   "selector": "tests.test_archive_reasons.RestoreShippedChangesTests.test_an_audit_explain_entry_without_a_hash_still_stands",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 100.25 (review fixes)",
+   "name": "non-object entry read",
+   "module": "bridgeforge/live/live_trust.py",
+   "old": "if isinstance(entry, dict) and _still_bound(working, relative, entry):",
+   "new": "if _still_bound(working, relative, entry):",
+   "selector": "tests.test_archive_reasons.RestoreShippedChangesTests.test_an_audit_explain_entry_without_a_hash_still_stands",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 100.25 (review fixes)",
+   "name": "None reason shown",
+   "module": "bridgeforge/archive.py",
+   "old": "if not text or text == \"None\":",
+   "new": "if not text:",
+   "selector": "tests.test_archive_reasons.ArchiveNoteReasonTests.test_a_reason_is_one_line_cut_to_its_limit_and_a_missing_one_is_said",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 100.25 (review fixes)",
+   "name": "live-validated kept in a reason",
+   "module": "bridgeforge/archive.py",
+   "old": "text = re.sub(r\"(?i)live-validated\", \"live validated\", text)",
+   "new": "pass",
+   "selector": "tests.test_archive_reasons.ArchiveNoteReasonTests.test_a_reason_is_never_read_as_the_note_s_live_date",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 100.25 (review fixes)",
+   "name": "jar past the listed lines claimed",
+   "module": "bridgeforge/archive.py",
+   "old": "if not reasons.get(jar) or jar not in shown]",
+   "new": "if not reasons.get(jar)]",
+   "selector": "tests.test_archive_reasons.ArchiveNoteReasonTests.test_a_jar_past_the_listed_lines_is_named_as_without_a_reason",
    "source": "transcript"
   }
  ]

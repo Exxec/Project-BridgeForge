@@ -632,8 +632,13 @@ the library mods (a desktop app, run by the owner).
   count sentence `master_log` reads is unchanged. `SHIPPED_CHANGES.json` is copied to the archive's `workspace/`;
   `restore-from-done` puts its per-file entries back in `<ws>/reports/` (where the audit reads it, not `working/reports/`),
   without the `live`/`baseline` waivers, which spoke about the archived workspace. Archives written before this (including
-  the 2026-12-21 RC10 batch's, which ran on the code before it was pulled) keep the old note. Tests: `tests/test_archive_reasons.py`
-  (6, including archive -> restore -> audit).
+  the 2026-12-21 RC10 batch's, which ran on the code before it was pulled) keep the old note.
+  Review fixes, the same day (no CRITICAL or HIGH): each restored entry is bound to the restored file's SHA-256, and the audit drops
+  a bound entry once its file changes (a retarget's relink would otherwise inherit the archived reason); a malformed record no
+  longer raises from the audit or the note; a jar past the listed lines is named as one without a reason; an entry without a
+  reason reads "no recorded reason", not "None"; a reason's own "live-validated" text cannot be read as the note's live date.
+  Tests: `tests/test_archive_reasons.py` (10, including archive -> restore -> audit and a rebuild after restore); 19 mutants, all
+  caught.
   Status: OPEN
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
