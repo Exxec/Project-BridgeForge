@@ -3000,7 +3000,7 @@ unproven).
       `bridgeforge-state/revalidate-RC9-RC10-20261219/SMOKE_RECORD.json` and `.md` (60 groups, 156 mods with G30's rerun;
       no group needs a live run before archiving). A proper step is needed (for example `probe-group record --smoke`, or a revalidate
       record) that writes the pass into each member's workspace, so `archive` can later cite it.
-    - **OPEN: provider versions are picked separately, with no check that they work together.** Group 30
+    - **Provider versions were picked separately, with no check that they work together (built 2026-12-20, below).** Group 30
       (RC10RV-G30-0985a-20261219: Roider Armatura, SCY Nation Utility, SWP Submod Triumphant) died with
       `IllegalAccessError`: Roider Union 2.3.2 (provider source dated 2026-12-18) reads `retroLib.RetrofitsKeeper.CONVERTORS`
       directly, but that field is private in the RetroLib 1.1.1 staged beside it. The owner updated RetroLib to 1.1.2
@@ -3009,6 +3009,28 @@ unproven).
       FATAL=0, no `IllegalAccessError`, and only the owner-ruled armaa_counterShieldScript line, so it is known noise
       (ledger entry added). The planner should check that the providers it stages for one group link against each other
       (target-impact's linkage over the staged set) before the smoke.
+    - **Built 2026-12-20: `probe-group links`, whether the mods a run enables link against each other**
+      (`bridgeforge/probe/provider_links.py`). Read only. It reads every declared jar of the rig's enabled mods (or `--mod`
+      folders) and judges each reference a class of one mod makes to a class exactly one other mod of the set defines: `missing`
+      (no class of the hierarchy declares the member: NoSuchFieldError/NoSuchMethodError when it runs) and `private` (the member
+      that resolves is private to another mod's class: IllegalAccessError). It resolves the JVM's way (fields: class, interfaces,
+      superclass; methods: superclass chain, then interfaces; a constructor on the owner alone), with the rig's core for game
+      classes. Not judged, and counted, never reported: an owner no mod of the set defines (optional integrations, the game, the
+      JDK), an owner two mods define, a hierarchy that leaves the set and the core; package-private and protected access are not
+      judged. An unreadable jar is listed. Exit 1 on a problem. `linkage.parse_class` now keeps `private_members` (additive).
+      - **Evidence:** Roider Union 2.3.2 with RetroLib 1.1.1 (`bridgeforge-state/replaced-providers-20261220/`) reports
+        `roiderUnion.ModPlugin uses retroLib.RetrofitsKeeper.CONVERTORS, private to retroLib.RetrofitsKeeper`; with the rig's
+        1.1.2 it is clean (188 references judged in both; javap -p: `private static final` in 1.1.1, `public static final` in
+        1.1.2).
+      - **All 62 smoked RC10 groups** (members' queue copies, staged providers' sources, the rig's held providers; RC10 core;
+        42 s, 3.2 s the slowest group): 2 problems, both in groups whose smoke passed, both real by javap. Group 11: Simulator
+        Overhaul's `org.lazywizard.newsim.ASIRB` calls `Console.showMessage(String)`, which Console Commands 4.0.9 lacks (it
+        has `showMessage(Object)` and `showMessage(Object, Level)`). Group 28: Neutrino Corporation's `big.nutrition.plugins.NTC_Debug`
+        calls the one-parameter `CMUtils.initBuiltinParticleRenderer`, which Combat-Misc-Utils 0.4.1+bf.1 declares with two.
+        Both fail only when that code runs (a console command; a debug path), so the plan carries the check per group as
+        `link_check`, "after install, does not gate the smoke", not among the commands the smoke waits on. Whether to port
+        those two calls is the owner's decision.
+      - Tests: `tests/test_provider_links.py` (16).
     - **Built 2026-12-20: the plan names every provider a group runs against.** It used to name none the rig already held:
       `revalidate_steps.ProviderResolver` resolved nothing without `--rig` and with it dropped any provider in the rig's `mods/`,
       so the G30 rerun plan (`REVALIDATE_PLAN.g30r2.json`) did not list RetroLib, which the smoke used from the rig (byte-identical
@@ -3034,7 +3056,7 @@ unproven).
       provider (G19, G30R2), and vanilla's own abstract `data.scripts.world.BaseSpawnPoint`, which fails init in every
       run, passing ones included (game log only). The driver (`smoke/smoke_driver.py`) knows all five kinds since 2026-12-20.
     - Ironclads (G38) is its own entry, 95.16.
-  Status: PR #343 (the plan listing held providers; remainder OPEN: the smoke-record step and the provider compatibility check above; the planner and its follow-ups merged in #322)
+  Status: PR #344 (the provider link check; the plan listing held providers is #343; remainder OPEN: the smoke-record step above; the planner and its follow-ups merged in #322)
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own

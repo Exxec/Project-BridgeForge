@@ -96,6 +96,12 @@ def add_parser(subcommands) -> None:
     group_smoke.add_argument("--rig", type=Path)
     group_smoke.add_argument("--queue", type=Path)
     group_smoke.add_argument("--json", action="store_true")
+    group_links = group_sub.add_parser("links", help="after `install`: check that the mods the rig enables link against each other: a field or method another mod of the set references but does not declare, or declares private (ROADMAP-3 95.11); read only, exit 1 when a reference would fail when its code runs")
+    group_links.add_argument("--mod", action="append", type=Path, metavar="MOD_FOLDER", help="check these mod folders instead of the rig's enabled mods; repeatable")
+    group_links.add_argument("--core", type=Path, help="the starsector-core to resolve game classes against (default: the rig's)")
+    group_links.add_argument("--rig", type=Path)
+    group_links.add_argument("--queue", type=Path)
+    group_links.add_argument("--json", action="store_true")
     group_live = group_sub.add_parser("live", help="after `install`: play the group's live run unattended with real mouse clicks (launcher, New Game, the campaign probe's day, the probe combat mission) and confirm each stage from the log; leave the mouse and keyboard alone")
     group_live.add_argument("test_id", help="log name: writes <rig>/logs/<TESTID>.stdout.log, readable by `probe-group report` and `record`")
     group_live.add_argument("--bat", default="run-j25-direct.bat")
@@ -422,6 +428,26 @@ def _probe_smoke(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int
     return result
 
 
+def _probe_links(args: argparse.Namespace, queue: Path, rig: Path) -> int:
+    """`probe-group links`: the cross-mod link check over the rig's enabled mods, or the folders given; exit 1 on a problem."""
+    from bridgeforge.probe.probe_group import _mod_info, enabled_rig_mods
+    from bridgeforge.probe.provider_links import check_links, render_lines
+    if args.mod:
+        mods = {}
+        for folder in args.mod:
+            mod_id = _mod_info(folder).get("id")
+            if not isinstance(mod_id, str) or not mod_id:
+                print(f"bridgeforge: {folder} has no mod_info.json id", file=sys.stderr)
+                return 2
+            mods[mod_id] = folder
+    else:
+        mods = enabled_rig_mods(rig)
+    core = args.core or (rig / "starsector-core" if (rig / "starsector-core").is_dir() else None)
+    result = check_links(mods, core)
+    print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(render_lines(result)))
+    return 1 if result["problems"] else 0
+
+
 def _probe_bisect(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group bisect`: its result, or an exit code when it stops early."""
     from bridgeforge.probe.probe_group import bisect_group
@@ -542,6 +568,7 @@ _SUB_COMMANDS = {
     "regress": _probe_regress,
     "duel": _probe_duel,
     "smoke": _probe_smoke,
+    "links": _probe_links,
     "bisect": _probe_bisect,
     "record": _probe_record,
 }

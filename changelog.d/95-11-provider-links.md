@@ -1,0 +1,1 @@
+- `probe-group links` checks that the mods a run enables link against each other: a field or method another mod of the set references but does not declare, or declares private (the RetroLib 1.1.1 `IllegalAccessError` of RC10 group 30). `revalidate-plan` lists it per group, after install, without gating the smoke (95.11 follow-up).
