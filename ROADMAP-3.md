@@ -3049,7 +3049,11 @@ unproven).
       member of the group is not a provider. The regenerated real plan (same impact report, Done/ and queue, rig `_rig-0985a`
       read only, on Test1, 2.6-3.0 s, as main) is equal to main's apart from the new keys and an empty `stage_providers` list on
       members with nothing to stage; group 30 lists RetroLib 1.1.2 held, and 50 of the groups list held providers (23 distinct).
-      Tests: `tests/test_revalidate_held_providers.py` (8). 11 mutants, all caught (`mutate_batch.py`; two survivors of the
+      Review fixes, the same day: the queue and sources are read only when a lookup needs them, and a queue not made yet is empty
+      (without `--rig` the planner read it unconditionally and crashed where it used to plan restores); a rig copy's own
+      dependency the rig lacks, reached through a held provider, is looked up like any missing dependency (staged, or blocking);
+      a rig without mods/ reads as no rig.
+      Tests: `tests/test_revalidate_held_providers.py` (12). 13 mutants, all caught (`mutate_batch.py`; two survivors of the
       first batch, a group member reached through a held provider and a held provider a source also has, got their own tests).
     - **Smoke noise rulings.** The smoke driver passes a SMOKE_ERRORS group as known noise only when Fatal is 0, there is no
       dialog or linkage error, and every error is one of: GraphicsLib's "generating normal map" TextureData line (seen in
@@ -3063,7 +3067,7 @@ unproven).
       provider (G19, G30R2), and vanilla's own abstract `data.scripts.world.BaseSpawnPoint`, which fails init in every
       run, passing ones included (game log only). The driver (`smoke/smoke_driver.py`) knows all five kinds since 2026-12-20.
     - Ironclads (G38) is its own entry, 95.16.
-  Status: PR #344 (the provider link check; the plan listing held providers is #343; remainder OPEN: the smoke-record step above; the planner and its follow-ups merged in #322)
+  Status: PR #344 (the provider link check; remainder OPEN: the smoke-record step above; the planner and its follow-ups merged in #322, the plan listing held providers in #343)
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
