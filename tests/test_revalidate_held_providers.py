@@ -70,6 +70,33 @@ class HeldProviderTests(FixtureMixin, unittest.TestCase):
         self.assertEqual(_member(plan, "Theta")["rig_providers"], [])
         self.assertEqual(_group_of(plan, "Theta")["providers_held"], [])
 
+    def test_a_group_member_reached_through_a_held_provider_is_not_a_provider(self) -> None:
+        with resolved_temp_dir() as root:
+            done, queue, impact = self.corpus(root)
+            _archive(done, "Theta", "theta", runs=("G7-0985a-20261127",), dependencies=("magiclib",))
+            _archive(done, "Kappa", "kappa", runs=("G7-0985a-20261127",))
+            impact["records"] += [_record("Theta", "theta"), _record("Kappa", "kappa")]
+            rig = _rig(root)
+            _write(rig / "mods" / "Magic" / "mod_info.json", json.dumps({"id": "magiclib", "version": "1.5.6", "dependencies": [{"id": "kappa"}]}))
+            _write(rig / "mods" / "Kappa" / "mod_info.json", json.dumps({"id": "kappa", "version": "1.0"}))
+            plan = plan_revalidation(impact, done, queue, rig=rig, provider_sources=[])
+        self.assertEqual([p["mod_id"] for p in _member(plan, "Theta")["rig_providers"]], ["magiclib"])
+
+    def test_a_held_provider_a_source_also_has_is_listed_as_held_and_not_staged(self) -> None:
+        # stage_providers would refuse the rig's copy if the source's differs (LazyLib from the real install, 2026-12-19).
+        with resolved_temp_dir() as root:
+            done, queue, impact = self.corpus(root)
+            _archive(done, "Theta", "theta", runs=("G7-0985a-20261127",), dependencies=("roider",))
+            impact["records"].append(_record("Theta", "theta"))
+            source = root / "install" / "mods"
+            _write(source / "Roider" / "mod_info.json", json.dumps({"id": "roider", "version": "2.3.2", "gameVersion": "0.98a",
+                                                                   "dependencies": [{"id": "lw_lazylib"}]}))
+            _write(source / "LazyLib" / "mod_info.json", json.dumps({"id": "lw_lazylib", "version": "3.0.1", "gameVersion": "0.98a"}))
+            plan = plan_revalidation(impact, done, queue, rig=_rig(root), provider_sources=[source])
+        theta = _member(plan, "Theta")
+        self.assertEqual([p["mod_id"] for p in theta["stage_providers"]], ["roider"])
+        self.assertEqual([(p["mod_id"], p["version"]) for p in theta["rig_providers"]], [("lw_lazylib", "3.0.0")])
+
     def test_an_exempt_group_lists_no_provider(self) -> None:
         with resolved_temp_dir() as root:
             done, queue, impact = self.corpus(root)

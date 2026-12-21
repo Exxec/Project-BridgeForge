@@ -33,7 +33,7 @@
    "module": "bridgeforge/probe/revalidate_steps.py",
    "old": " if d not in in_group]\n            uncovered",
    "new": "]\n            uncovered",
-   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_a_dependency_on_another_member_of_the_group_is_not_a_provider",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_a_group_member_reached_through_a_held_provider_is_not_a_provider",
    "source": "transcript"
   },
   {
@@ -69,7 +69,7 @@
    "module": "bridgeforge/probe/revalidate_steps.py",
    "old": "[self._labelled(p) for p in found if p[\"mod_id\"] not in self.installed]",
    "new": "[self._labelled(p) for p in found]",
-   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_a_staged_provider_s_own_dependency_the_rig_holds_is_listed_as_held",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_a_held_provider_a_source_also_has_is_listed_as_held_and_not_staged",
    "source": "transcript"
   },
   {
