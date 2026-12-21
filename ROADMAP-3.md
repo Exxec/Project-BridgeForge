@@ -3208,7 +3208,7 @@ unproven).
   other 11 finding kinds are accepted as authored (owner 2026-12-21: "ok continue, I'll follow your recommendations on
   Ironclads"). One of them is HeavyArmor's `modifyPercent(1f - 0.2f)`, about +0.8% where -20% was likely meant: it stays
   as the mod has always played.
-  Status: OPEN (remainder: this PR; a live run of group 38 on RC10, then the archive)
+  Status: PR #348 (remainder: a live run of group 38 on RC10, then the archive)
 
 **94. Feature genome: extract and insert features across mods and builds (owner 2026-11-17: "design roadmap from now to endgoal of being able to extract and insert features like DNA"; "all approved. Please make sure everything is traceable and each repo gets a copy of its roadmap specific portion").**
 **Review and decisions D1-D4 (2026-11-17):** FEATURE_GENOME_ROADMAP.md section 14. G1 starts after item 96 (D1),
