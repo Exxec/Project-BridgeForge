@@ -48,6 +48,9 @@ class ClassInfo:
     access: int = 0
     abstract_methods: set[tuple[str, str]] = field(default_factory=set)
     static_methods: set[tuple[str, str]] = field(default_factory=set)  # the bytecode relink's opcode gate (100.23)
+    # (kind, name, descriptor) of ACC_PRIVATE fields and methods: another mod's class reading one is an IllegalAccessError
+    # (RetroLib 1.1.1's private RetrofitsKeeper.CONVERTORS read by Roider Union 2.3.2, G30 2026-12-19; 95.11).
+    private_members: set[tuple[str, str, str]] = field(default_factory=set)
 
 
 def parse_class(data: bytes) -> ClassInfo | None:
@@ -113,6 +116,9 @@ def parse_class(data: bytes) -> ClassInfo | None:
                     info.abstract_methods.add((utf8.get(name_index, ""), utf8.get(descriptor_index, "")))
                 if members is info.methods and flags & 0x0008:  # ACC_STATIC
                     info.static_methods.add((utf8.get(name_index, ""), utf8.get(descriptor_index, "")))
+                if flags & 0x0002:  # ACC_PRIVATE
+                    info.private_members.add(("field" if members is info.fields else "method", utf8.get(name_index, ""),
+                                              utf8.get(descriptor_index, "")))
         for tag, owner, name_type in refs:
             name_index, descriptor_index = nat.get(name_type, (-1, -1))
             owner_name = class_name(owner)

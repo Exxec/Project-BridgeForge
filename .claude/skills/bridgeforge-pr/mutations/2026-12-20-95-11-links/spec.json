@@ -1,0 +1,220 @@
+{
+ "mutants": [
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "private flag not kept",
+   "module": "bridgeforge/linkage.py",
+   "old": "                if flags & 0x0002:  # ACC_PRIVATE\n",
+   "new": "                if False:  # ACC_PRIVATE\n",
+   "selector": "tests.test_provider_links.ParseTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "private not reported",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "                elif hit[0] and hit[0] != mod_id and (kind, name, descriptor) in hit[1].private_members:",
+   "new": "                elif False:",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_private_field_another_mod_reads_is_a_problem_and_a_public_one_is_not",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "missing not reported",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "                if state == \"missing\":\n                    problems.append({**base, \"problem\": \"missing\"})\n",
+   "new": "                if state == \"missing\":\n                    pass\n",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_method_the_provider_does_not_declare_is_missing_and_one_its_superclass_declares_is_not",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "superclass not walked",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "            interfaces += hit[1].interfaces\n            current = hit[1].super_name\n",
+   "new": "            interfaces += hit[1].interfaces\n            current = None\n",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_method_the_provider_does_not_declare_is_missing_and_one_its_superclass_declares_is_not",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "interfaces not walked for fields",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "stack += [p for p in (hit[1].super_name, *reversed(hit[1].interfaces)) if p]",
+   "new": "stack += [p for p in (hit[1].super_name,) if p]",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_field_declared_by_a_provider_interface_resolves",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "constructor inherited",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "if kind == \"method\" and name == \"<init>\":\n            hit",
+   "new": "if False:\n            hit",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_constructor_is_not_inherited",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "core ignored",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "core_index(str(Path(core).resolve())) if core else {}",
+   "new": "{}",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_member_the_game_core_declares_resolves_when_the_core_is_given",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "unknown read as missing",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "                return \"unknown\", None  # the unjudged class itself might declare it, and would win",
+   "new": "                break",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_hierarchy_that_leaves_the_set_is_not_judged",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "two-mod owner judged",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "                if len(owners) > 1:\n                    not_judged[OWNER_IN_TWO_MODS] += 1\n                    continue\n",
+   "new": "",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_an_owner_two_mods_define_or_none_defines_is_not_judged",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "own mod judged",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "                if mod_id in owners:\n                    continue  # its own class, compiled with it\n",
+   "new": "",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_references_inside_one_mod_are_not_judged",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "unreadable jar not listed",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "                unread.append({\"mod\": mod_id, \"jar\": str(jar), \"why\": why})",
+   "new": "                pass",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_an_unreadable_jar_is_listed_as_not_read",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "Object unknown",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "        self.core.setdefault(\"java/lang/Object\", ClassInfo(\"java/lang/Object\", None, [], methods=set(OBJECT_METHODS)))\n",
+   "new": "",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_method_the_provider_does_not_declare_is_missing_and_one_its_superclass_declares_is_not",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "exit 0 on a problem",
+   "module": "bridgeforge/probe/cmd_probe_group.py",
+   "old": "    return 1 if result[\"problems\"] or result[\"unread\"] else 0\n\n\ndef _probe_bisect",
+   "new": "    return 1 if result[\"unread\"] else 0\n\n\ndef _probe_bisect",
+   "selector": "tests.test_provider_links.CommandTests.test_given_folders_exit_1_on_a_problem_and_0_without",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "exempt group gets a check",
+   "module": "bridgeforge/probe/revalidate_plan.py",
+   "old": "group[\"link_check\"] = None if group[\"exempt\"] else f",
+   "new": "group[\"link_check\"] = f",
+   "selector": "tests.test_provider_links.PlanTests",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "disabled mods checked",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "    return {mod_id: mods_dir / folders[mod_id] for mod_id in enabled if mod_id in folders}",
+   "new": "    return {mod_id: mods_dir / folder for mod_id, folder in folders.items()}",
+   "selector": "tests.test_provider_links.CommandTests.test_the_rig_s_enabled_mods_are_checked_and_a_disabled_one_is_not",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "interface phase skipped",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "        while interfaces:\n            current = interfaces.pop(0)",
+   "new": "        while False:\n            current = interfaces.pop(0)",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_method_only_a_provider_interface_declares_resolves",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "private interface method counted",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": " and (\"method\", *member) not in hit[1].private_members and member not in hit[1].static_methods:",
+   "new": ":",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_private_or_static_interface_method_is_passed_over_for_a_default_one",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "field order superclass first",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "stack += [p for p in (hit[1].super_name, *reversed(hit[1].interfaces)) if p]",
+   "new": "stack += [p for p in (*hit[1].interfaces, hit[1].super_name) if p]",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_field_an_interface_and_the_superclass_both_declare_resolves_to_the_interface",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "core-defined owner judged",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "                if owner in hierarchy.core:\n                    not_judged[OWNER_IN_CORE] += 1\n                    continue\n",
+   "new": "",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_mod_copy_of_a_core_class_is_not_judged",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "shaded referrer judged",
+   "module": "bridgeforge/probe/provider_links.py",
+   "old": "        if len(defs) > 1:\n            # Only one copy loads",
+   "new": "        if False:\n            # Only one copy loads",
+   "selector": "tests.test_provider_links.CheckLinksTests.test_a_referring_class_two_mods_ship_is_not_judged",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "unread jar exits 0",
+   "module": "bridgeforge/probe/cmd_probe_group.py",
+   "old": "    return 1 if result[\"problems\"] or result[\"unread\"] else 0\n",
+   "new": "    return 1 if result[\"problems\"] else 0\n",
+   "selector": "tests.test_provider_links.CommandTests.test_an_unreadable_jar_exits_1",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "duplicate mod ids accepted",
+   "module": "bridgeforge/probe/cmd_probe_group.py",
+   "old": "            if mod_id in mods:  # two versions",
+   "new": "            if False:  # two versions",
+   "selector": "tests.test_provider_links.CommandTests.test_two_folders_of_one_mod_or_a_core_without_the_api_jar_refuse",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "bad core accepted",
+   "module": "bridgeforge/probe/cmd_probe_group.py",
+   "old": "    if args.core is not None and not (args.core / \"starfarer.api.jar\").is_file():",
+   "new": "    if False:",
+   "selector": "tests.test_provider_links.CommandTests.test_two_folders_of_one_mod_or_a_core_without_the_api_jar_refuse",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
+   "name": "check rendered after every command",
+   "module": "bridgeforge/probe/revalidate_plan.py",
+   "old": " and command.startswith(\"bridgeforge probe-group install \"):",
+   "new": " and command.startswith(\"bridgeforge probe-group smoke \"):",
+   "selector": "tests.test_provider_links.PlanTests",
+   "source": "transcript"
+  }
+ ]
+}

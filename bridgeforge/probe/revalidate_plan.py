@@ -269,6 +269,10 @@ def plan_revalidation(impact: dict, done: Path, queue: Path, *, plan_path: Path 
     for number, (group, members) in enumerate(groups, 1):
         group["group"] = number
         group["commands"] = _commands(group, shown_plan, queue, rig, impact, members, target_build)
+        # After install, before the smoke: whether the enabled mods link against each other (95.11 follow-up, 2026-12-20). Over
+        # the 62 RC10 groups it found two references that fail only when their code runs, both in groups whose smoke passed,
+        # so it reports and does not gate the smoke.
+        group["link_check"] = None if group["exempt"] else f'bridgeforge probe-group links --queue "{queue}"' + (f' --rig "{rig}"' if rig else "")
     _note_archived_providers(groups)
     groups = [group for group, _ in groups]
     ready = [g["group"] for g in groups if g["live"] and not g["blocked"]]
@@ -320,7 +324,12 @@ def render(plan: dict) -> str:
         for p in g["prerequisites"]:
             lines.append(f"- {p['workspace']} first:")
             lines += [f"  - `{step}`" if step.startswith("bridgeforge ") else f"  - {step}" for step in p["steps"]]
-        lines += [f"- `{c}`" for c in g["commands"]] + [""]
+        for command in g["commands"]:
+            lines.append(f"- `{command}`")
+            if g.get("link_check") and command.startswith("bridgeforge probe-group install "):
+                # Straight after install: a later live-queue changes the rig's enabled mods (review 2026-12-20).
+                lines.append(f"- then check links (reports references that fail when their code runs; does not gate the smoke): `{g['link_check']}`")
+        lines.append("")
     if plan["skipped"]:
         lines += ["## Skipped", ""]
         lines += [f"- {s['archive']}: {s['reason']}" + (f" ({s['status']})" if s.get("status") else "")
