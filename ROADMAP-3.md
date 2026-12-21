@@ -620,6 +620,13 @@ the library mods (a desktop app, run by the owner).
   string all still differ) and `JavapTextTests` (real javac: non-ASCII and `#` strings, `static final` values, an
   unreadable class raises); the existing proof tests pass unchanged.
   Status: DONE 2026-12-20 (#333)
+- 100.25 **An archive's note points at the revival report for a changed jar, but the reason is elsewhere.** Found 2026-12-21
+  archiving Outer Rim Alliance: `ARCHIVE_NOTE.md` says "At least one jar differs from the original: see the revival report for
+  how it was rebuilt and tested", but its revival report never names `jars/ORA.jar`. The change is explained in
+  `working/reports/ESCALATION_REVIEW_SHEET.md` (three VERIFIED null-guard escalations) and in the workspace's
+  `reports/SHIPPED_CHANGES.json`, and `Done/` keeps neither. Proposed: carry `SHIPPED_CHANGES.json` into the archive and
+  name each changed jar's recorded reason in the note.
+  Status: OPEN
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
@@ -3039,7 +3046,31 @@ unproven).
           src`; only `NTC_Debug.class` changed (49 entries).
         - Both: javap shows only the new descriptors. `probe-group links` now reports 0 problems for groups 11 and 28.
           `revive --apply --draft-report` ends UNATTENDED_DONE and READY_FOR_LIVE_TEST. Neutrino's one-entry baseline is
-          re-stamped at +bf.2 (rules.csv unchanged). Neither is archived: both need a run on RC10 and the owner's word.
+          re-stamped at +bf.2 (rules.csv unchanged). Both archived 2026-12-21 after live runs on RC10 (next bullet).
+      - **Live runs on RC10, 2026-12-21** (owner: "While you wait you can live test"; then "yes like usual anything that passes
+        record and archive. Goal is everything archived already is updated to RC10."). On Test1's `_rig-0985a`, each behind
+        the idle gate, each LIVE_DONE with probe FATAL=0 MOD-ERROR=0 and Prepatcher 0.23.0 CLEAN:
+        - RC10LV-G11-0985a-20261221 (group 11): all 8 recorded and archived, Simulator Overhaul 1.4+bf.2 among them.
+          Ship-Browser first needed its Gradle cache files explained (`jars/ShipBrowserProject/.gradle/`; the 2026-09-27
+          archive shipped the same kind). `record` warned HOLLOW for Power-Fantasy-Portrait and Punishing-Gray-Raven-Portrait-Pack
+          (passed, but the probe exercised none of their content: portrait packs).
+        - RC10LV-G28-0985a-20261221 (group 28): 6 archived, Neutrino 2.0.0+bf.2 among them. Outer Rim Alliance's `jars/ORA.jar`
+          differs from the author's in three classes (`ORA_godunov`, `ORA_groom`, `ORA_valis`): null guards in
+          `getSectorAccess()`, the three VERIFIED escalations in its `ESCALATION_REVIEW_SHEET.md`; the jar is byte-identical to
+          the one the RC8-era archive shipped. A first reason recorded that day called it a container-only repack, from a
+          mis-parsed `unzip -v` listing. It was corrected the same day (javap, zipfile CRCs) and ORA re-archived; the
+          wrong reason was only ever in the workspace's `SHIPPED_CHANGES.json` (see 100.25).
+        - RC10LV-RS-CON-0985a-20261221: RogueSynth (group 28) with Console Commands 4.0.9. Without it, three console-command
+          classes failed the class sweep (it integrates through its own `data/console/commands.csv`); with it, all 25 load. Archived
+          under the owner's class-sweep rule of 2026-11-27.
+        - `Neutrino-Corporation-tomatopaste-unstable`'s `NTC_jackhammer.ship` has no `ship_data.csv` row in the author's original
+          either: the game logs it and skips the hull.
+        - Changelog fragments: #345.
+      - **A smoke pass does not archive (decided 2026-12-21).** `archive` reads the report's final status and the live record's
+        build, and the 2026-12-20 ruling recorded the smokes "without archiving". So the route to every archive on RC10 is a
+        gated live run per group, recorded under the owner's standing word, with `probe-group links` after each install. Groups
+        11 and 28 passed their smoke with a real link break each. Group 38 waits on 95.16. The smoke-record step stays open as
+        bookkeeping only.
       - Review fixes, the same day (no CRITICAL or HIGH): a mod's copy of a class the core defines is not judged (which copy
         loads is not settled here), nor a referring class two mods ship; interface methods count only when neither private nor
         static (JVMS 5.4.3.3), and an unjudged class in the superclass chain makes the method unknown; the field walk is
@@ -3077,7 +3108,7 @@ unproven).
       provider (G19, G30R2), and vanilla's own abstract `data.scripts.world.BaseSpawnPoint`, which fails init in every
       run, passing ones included (game log only). The driver (`smoke/smoke_driver.py`) knows all five kinds since 2026-12-20.
     - Ironclads (G38) is its own entry, 95.16.
-  Status: PR #344 (the provider link check; remainder OPEN: the smoke-record step above; the planner and its follow-ups merged in #322, the plan listing held providers in #343)
+  Status: OPEN (remainder: live runs of the other 59 groups on RC10, then the smoke-record step as bookkeeping; the planner and its follow-ups merged in #322, held providers in #343, the provider link check in #344, the two ports archived 2026-12-21)
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
