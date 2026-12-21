@@ -12,6 +12,8 @@ reads like eight; band spacing, or whether a save exists, could tell them apart.
 """
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -42,9 +44,58 @@ def _menu_buttons(hands: Hands) -> list[tuple[float, float]] | None:
             shot = Path(directory) / "menu.bmp"
             if not game_click.capture_client(hands.geometry(), shot):
                 return None
-            return main_menu_buttons(Bitmap.load(shot))
+            return main_menu_buttons(Bitmap.load(shot), hands.button_fills)
     except Exception:
         return None
+
+
+# The key on its own line, first in the object, or after another key; quoted or not (Starsector's parser takes both); float values.
+_BUTTON_BG_DARK = re.compile(r'(?:^|[{,])\s*"?buttonBgDark"?\s*:\s*\[\s*([\d.\s,]+?)\s*\]', re.MULTILINE)
+# A fill this dark is the menu's own black backing: a near-black or transparent theme would make every dark pixel a button.
+MIN_FILL_SUM = 30
+
+
+def themed_button_fills(rig: Path) -> tuple[tuple[int, int, int], ...]:
+    """The main menu's button fills the rig's enabled mods set (104.12): each enabled mod's `buttonBgDark` in its
+    data/config/settings.json, blended as screen_read.blended_fill shows it. Every enabled override counts, not only the one the
+    game's load order keeps: RemnantPad and S-TechPad carry the same value, so RC10LV-G14-0985a-20261221 could not show which wins.
+    Empty without a mod list; a `#` line (Starsector's comment) is skipped. Never raises: real_hands calls it once the game is
+    running, and a theme that cannot be read must not cost the run (review of 104.12); the teal test still stands."""
+    try:
+        return _themed_button_fills(Path(rig))
+    except Exception:
+        return ()
+
+
+def _themed_button_fills(rig: Path) -> tuple[tuple[int, int, int], ...]:
+    from bridgeforge.mod_files import read_mod_info  # lenient: RemnantPad's and S-TechPad's mod_info end objects with a comma
+    from bridgeforge.screen_read import blended_fill
+
+    mods = rig / "mods"
+    try:
+        listed = json.loads((mods / "enabled_mods.json").read_text(encoding="utf-8-sig")).get("enabledMods") or []
+    except (OSError, ValueError, AttributeError):
+        return ()
+    enabled = {entry for entry in listed if isinstance(entry, str)}
+    fills: list[tuple[int, int, int]] = []
+    for folder in sorted(p for p in mods.iterdir() if p.is_dir()) if enabled else []:
+        info = read_mod_info(folder) or {}
+        if not isinstance(info.get("id"), str) or info["id"] not in enabled:
+            continue
+        try:
+            text = (folder / "data" / "config" / "settings.json").read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            continue  # no settings: no theme
+        text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        for match in _BUTTON_BG_DARK.finditer(text):
+            try:
+                values = [round(float(v)) for v in match.group(1).replace(",", " ").split()]
+            except ValueError:
+                continue
+            fill = blended_fill(values) if len(values) in (3, 4) else None
+            if fill is not None and sum(fill) >= MIN_FILL_SUM and fill not in fills:
+                fills.append(fill)
+    return tuple(fills)
 
 
 def menu_point(hands: Hands, name: str, fallback: tuple[float, float]) -> tuple[float, float]:

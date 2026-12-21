@@ -40,9 +40,25 @@ class Bitmap:
         return r, g, b
 
 
-def is_button_fill(r: int, g: int, b: int) -> bool:
-    """RC8's teal button fill (main menu, mission list buttons): blue and green well above red, mid brightness."""
-    return b >= 70 and g >= 55 and b - r >= 35 and g - r >= 20 and r <= 110 and (r + g + b) <= 520
+# 104.12: how far a pixel may sit from a theme's blended fill. RC10LV-G14-0985a-20261221 read 48-51 for (48,48,45); its button
+# edges read (37,36,36) and, counted at 12, joined neighbouring buttons into one band (four to eight read the menu's nine rows).
+FILL_TOLERANCE = 6
+
+
+def blended_fill(rgba: list[int] | tuple[int, ...]) -> tuple[int, int, int]:
+    """A settings.json `buttonBgDark` [r, g, b, alpha] as the main menu shows it over its black backing: each channel times
+    alpha/255. Vanilla's [31,94,112,175] gives the teal is_button_fill was tuned on; a UI theme's own colour gives its own fill."""
+    r, g, b, alpha = (list(rgba) + [255])[:4]
+    return tuple(round(c * alpha / 255) for c in (r, g, b))
+
+
+def is_button_fill(r: int, g: int, b: int, fills: tuple[tuple[int, int, int], ...] = ()) -> bool:
+    """RC8's teal button fill (main menu, mission list buttons): blue and green well above red, mid brightness; or, within
+    FILL_TOLERANCE, one of `fills`, the blended fills of the UI themes the run enables (104.12)."""
+    if b >= 70 and g >= 55 and b - r >= 35 and g - r >= 20 and r <= 110 and (r + g + b) <= 520:
+        return True
+    return any(abs(r - fr) <= FILL_TOLERANCE and abs(g - fg) <= FILL_TOLERANCE and abs(b - fb) <= FILL_TOLERANCE
+               for fr, fg, fb in fills)
 
 
 def bands(flags: list[bool], min_len: int, max_gap: int = 1) -> list[tuple[int, int]]:
@@ -78,16 +94,16 @@ def _full_rows(found: list[tuple[int, int]], first: int, last: int) -> list[tupl
     return [(s, e) for s, e in found if e - s >= tallest * FULL_ROW_SHARE or s <= first or e >= last]
 
 
-def main_menu_buttons(bitmap: Bitmap) -> list[tuple[float, float]]:
+def main_menu_buttons(bitmap: Bitmap, fills: tuple[tuple[int, int, int], ...] = ()) -> list[tuple[float, float]]:
     """Centres of the main menu's buttons as client fractions, top to bottom. The menu sits right of centre; a few columns are sampled
     and the column with the most whole button rows wins (a column through button text counts cut rows twice, so short bands are
-    not counted)."""
+    not counted). `fills`: the enabled UI themes' button fills (is_button_fill, 104.12)."""
     best: list[tuple[int, int]] = []
     best_x = 0
     top = int(bitmap.height * 0.25)
     for fx in (0.66, 0.68, 0.70, 0.72):
         x = int(bitmap.width * fx)
-        flags = [is_button_fill(*bitmap.pixel(x, y)) for y in range(top, int(bitmap.height * 0.80))]
+        flags = [is_button_fill(*bitmap.pixel(x, y), fills) for y in range(top, int(bitmap.height * 0.80))]
         found = _full_rows([(s + top, e + top) for s, e in bands(flags, max(4, bitmap.height // 120), 3)], top, top + len(flags) - 1)
         if len(found) > len(best):
             best, best_x = found, x

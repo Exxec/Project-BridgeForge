@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import tests.support  # noqa: F401  (installs the registry guard when this module runs alone)
@@ -76,6 +77,100 @@ class MenuShownTests(unittest.TestCase):
             screen = _Screen([count])
             with self.subTest(count=count), _with(screen):
                 self.assertIs(main_menu._main_menu_shown(screen.hands()), shown)
+
+
+THEME = ('{\n\t#"buttonBgDark":[200,0,0,255], # an old value, commented out\n\t# was: "buttonText":[1,1,1], "buttonBgDark":[90,10,10,255],\n'
+         '\t"buttonBgDark":[65,65,60,190],\n}\n')
+
+
+def _rig(root, mods: dict[str, str | None], enabled: list[str]):
+    """A rig whose mods/ holds one folder per id, with a data/config/settings.json when its text is given."""
+    import json
+
+    from tests.support import write_text as _write
+
+    for mod_id, settings in mods.items():  # mod_info with a trailing comma, as RemnantPad's and S-TechPad's (strict JSON fails)
+        _write(root / "mods" / mod_id / "mod_info.json", '{\n\t"id":"%s",\n\t"name":"x",\n}\n' % mod_id)
+        if settings is not None:
+            _write(root / "mods" / mod_id / "data" / "config" / "settings.json", settings)
+    _write(root / "mods" / "enabled_mods.json", json.dumps({"enabledMods": enabled}))
+    return root
+
+
+class ThemedFillsTests(unittest.TestCase):
+    """104.12: the main menu's fill follows buttonBgDark, which a UI theme mod overrides (RC10LV-G14-0985a-20261221)."""
+
+    def test_an_enabled_theme_gives_its_fill_and_a_disabled_one_does_not(self) -> None:
+        from tests.support import resolved_temp_dir
+
+        with resolved_temp_dir() as root:
+            rig = _rig(root, {"pad": THEME, "plain": None, "off": THEME.replace("65,65,60", "90,10,10")}, ["pad", "plain"])
+            self.assertEqual(main_menu.themed_button_fills(rig), ((48, 48, 45),))
+            _rig(root, {}, ["plain"])
+            self.assertEqual(main_menu.themed_button_fills(rig), ())
+
+    def test_the_key_is_found_where_starsector_accepts_it(self) -> None:
+        from tests.support import resolved_temp_dir
+
+        for settings in ('{"buttonBgDark":[65,65,60,190]}', '{\n\t"a":1, "buttonBgDark":[65,65,60,190],\n}',
+                         '{\n\tbuttonBgDark:[65.0, 65.0, 60.0, 190.0],\n}'):
+            with self.subTest(settings=settings), resolved_temp_dir() as root:
+                self.assertEqual(main_menu.themed_button_fills(_rig(root, {"pad": settings}, ["pad"])), ((48, 48, 45),))
+
+    def test_a_near_black_theme_is_not_taken_for_a_fill(self) -> None:
+        from tests.support import resolved_temp_dir
+
+        with resolved_temp_dir() as root:
+            rig = _rig(root, {"dark": '{"buttonBgDark":[65,65,60,10]}', "black": '{"buttonBgDark":[5,5,5,255]}'}, ["dark", "black"])
+            self.assertEqual(main_menu.themed_button_fills(rig), ())
+
+    def test_malformed_lists_and_ids_give_no_fill_and_never_raise(self) -> None:
+        import json
+
+        from tests.support import resolved_temp_dir
+        from tests.support import write_text as _write
+
+        with resolved_temp_dir() as root:
+            rig = _rig(root, {"pad": THEME}, ["pad"])
+            _write(rig / "mods" / "enabled_mods.json", json.dumps({"enabledMods": [["pad"], {"a": 1}, "pad"]}))
+            self.assertEqual(main_menu.themed_button_fills(rig), ((48, 48, 45),))
+            _write(rig / "mods" / "odd" / "mod_info.json", '{"id": ["pad"]}')
+            _write(rig / "mods" / "odd" / "data" / "config" / "settings.json", THEME.replace("65,65,60", "90,10,10"))
+            self.assertEqual(main_menu.themed_button_fills(rig), ((48, 48, 45),))
+            with mock.patch.object(main_menu, "_themed_button_fills", side_effect=PermissionError("denied")):
+                self.assertEqual(main_menu.themed_button_fills(rig), ())
+            with mock.patch.object(main_menu, "_themed_button_fills", side_effect=TypeError("unhashable type: 'list'")):
+                self.assertEqual(main_menu.themed_button_fills(rig), ())
+
+    def test_real_hands_carry_the_rigs_fills(self) -> None:
+        from tests.support import resolved_temp_dir
+
+        with resolved_temp_dir() as root:
+            self.assertEqual(live_run.real_hands(_rig(root, {"pad": THEME}, ["pad"])).button_fills, ((48, 48, 45),))
+
+    def test_a_rig_without_a_mod_list_gives_no_fill(self) -> None:
+        from tests.support import resolved_temp_dir
+
+        with resolved_temp_dir() as root:
+            self.assertEqual(main_menu.themed_button_fills(root), ())
+
+    def test_the_menu_check_reads_a_themed_menu_with_the_hands_fill(self) -> None:
+        from bridgeforge.screen_read import blended_fill
+        from tests.test_screen_read import _bmp
+
+        def capture(_geometry, path) -> bool:
+            path.write_bytes(_bmp(300, 400, [(110 + i * 25, 128 + i * 25) for i in range(9)], fill=(49, 49, 45)))
+            return True
+
+        screen = _Screen([None])
+        plain = screen.hands()
+        themed = live_run.Hands(**{**plain.__dict__, "button_fills": (blended_fill([65, 65, 60, 190]),)})
+        with mock.patch("bridgeforge.game_click.capture_client", capture):
+            self.assertIs(main_menu._main_menu_shown(themed), True)
+            self.assertIs(main_menu._main_menu_shown(plain), False)
+        # A live run reads the menu through the recording hands (96.9), which must carry the fills on.
+        recorded = live_run.recording(themed, Path("no-such.log"), [])
+        self.assertEqual(recorded.button_fills, themed.button_fills)
 
 
 if __name__ == "__main__":

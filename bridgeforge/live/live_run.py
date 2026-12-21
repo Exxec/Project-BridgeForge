@@ -25,7 +25,7 @@ from bridgeforge.live.window_gone import (GameNotInFront, GameWindowGone, checke
                                           detail as window_gone_detail)
 from bridgeforge.live.run_evidence import NOTHING_STARTED, with_evidence  # noqa: F401  (re-exported: save_reload_run and tests, 100.10)
 from bridgeforge.live.main_menu import (MENU_CHECK_READS, MenuMisread, _main_menu_shown, _menu_buttons,  # noqa: F401
-                                      click_menu, menu_point)  # (re-exported: save_reload_run, duel_run and tests import them from here)
+                                      click_menu, menu_point, themed_button_fills)  # (re-exported: save_reload_run, duel_run and tests import them from here)
 
 # Client-area fractions of the game window (1280x960 view), measured 2026-10-11.
 MAIN_MENU_NEW_GAME = (0.7195, 0.4625)
@@ -88,6 +88,7 @@ class Hands:
     geometry: Callable[[], tuple] | None = None
     capture: Callable[[Path], bool] | None = None  # a screenshot of the game window to this path; True once written
     flush: Callable[[], None] | None = None  # recording's: front() taps no action followed, as one last entry (100.10)
+    button_fills: tuple = ()  # the enabled UI themes' main-menu button fills (main_menu.themed_button_fills, 104.12)
 
 
 @dataclass
@@ -156,7 +157,7 @@ def recording(hands: Hands, log: Path, actions: list[dict]) -> Hands:
         hands.scroll(*args)
 
     return Hands(click=click, key=key, scroll=scroll, sleep=hands.sleep, alive=hands.alive, front=checked_front(front, note),
-                 geometry=hands.geometry, capture=hands.capture, flush=flush)
+                 geometry=hands.geometry, capture=hands.capture, flush=flush, button_fills=hands.button_fills)
 
 
 def _log_text(log: Path) -> str:
@@ -643,11 +644,10 @@ def real_hands(rig: Path, launcher_pid: int | None = None) -> Hands:
     def front() -> bool:
         return game_click.bring_to_front(geometry()[0])  # whether it came to the front; checked_front acts on it (98.12)
 
-    return Hands(click=lambda fx, fy: game_click.click_fraction(geometry(), fx, fy),
-                 key=game_click.press_key,
+    return Hands(click=lambda fx, fy: game_click.click_fraction(geometry(), fx, fy), key=game_click.press_key,
                  scroll=lambda fx, fy, n: game_click.scroll(geometry(), fx, fy, n),
                  alive=lambda: bool(pids()), front=front, geometry=geometry,
-                 capture=lambda path: game_click.capture_client(geometry(), path))
+                 capture=lambda path: game_click.capture_client(geometry(), path), button_fills=themed_button_fills(rig))
 
 
 # What a unattended live run must show in its log to count (ROADMAP item 75 R1); `drive` ends LIVE_DONE after a combat round.
