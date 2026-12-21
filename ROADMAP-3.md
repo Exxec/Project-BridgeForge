@@ -3197,7 +3197,18 @@ unproven).
   `diktat_achilles.faction` exists on RC7, RC9 and RC10 but not on RC8, so a vanilla id the replaced files lack is a likely
   gap; not pinned. Its last pass is ICBF2D-J25-20261030, on RC8: it has probably never booted on 0.98.5a. Owner 2026-12-20
   ("yes to all"): add it to the queue as a separate port, not part of 95.11's re-validation.
-  Status: OPEN
+  **Cause and port, 2026-12-21.** RC10's `diktat_achilles.faction` names `executor_Standard` in `variantOverrides`, a variant
+  of a hull Ironclads removes, and `SpecStore` calls `getHullSpec()` on it with no null check. The same file lists 24 hulls,
+  1 fighter and 44 weapons Ironclads' replaced tables lack. Both standing faction fixers apply, but the second refused the
+  first one's copy as an owner's file. `stub_value` now accepts a copy one of them wrote, which must be listed in `replace`
+  and open with their `# BridgeForge:` header. Their headers name the core's build instead of "RC8's own"
+  (`tests/test_conversion_checks.py` `FactionFixersChainTests`, both orders; 4 mutants caught). Ironclads v.11+bf.4 carries
+  the copy. Five `.proj` files had a stray `}` closing the root before `bulletSprite`, which the game never loaded
+  (`json-content-after-root`); the brace is removed. The duplicate `IroncladsEcon - копия.jar` has a REMOVALS record. The
+  other 11 finding kinds are accepted as authored (owner 2026-12-21: "ok continue, I'll follow your recommendations on
+  Ironclads"). One of them is HeavyArmor's `modifyPercent(1f - 0.2f)`, about +0.8% where -20% was likely meant: it stays
+  as the mod has always played.
+  Status: OPEN (remainder: this PR; a live run of group 38 on RC10, then the archive)
 
 **94. Feature genome: extract and insert features across mods and builds (owner 2026-11-17: "design roadmap from now to endgoal of being able to extract and insert features like DNA"; "all approved. Please make sure everything is traceable and each repo gets a copy of its roadmap specific portion").**
 **Review and decisions D1-D4 (2026-11-17):** FEATURE_GENOME_ROADMAP.md section 14. G1 starts after item 96 (D1),

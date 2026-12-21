@@ -415,11 +415,30 @@ def faction_copy_without(source: bytes, variants: list[str], header: list[str], 
     return newline.join(kept)
 
 
+_OWN_COPY_HEADER = re.compile(r"\A\s*\{\s*#\s*BridgeForge: ")
+
+
+def _is_own_fixer_copy(root: Path, mine: Path) -> bool:
+    """True for the copy one of the two faction fixers wrote: listed in mod_info.json `replace` and opening with their
+    `# BridgeForge:` header. It is vanilla's text, so the other fixer may build on it. Ironclads' diktat_achilles.faction on
+    RC10 (2026-12-21) needed both: the removed-hull fixer's copy was refused by the missing-content fixer as an owner's file."""
+    relative = mine.relative_to(Path(root)).as_posix().lower()
+    if relative not in replace_list(root):
+        return False
+    try:
+        head = mine.read_bytes()[:512].decode("utf-8-sig", errors="replace")
+    except OSError:
+        return False
+    return bool(_OWN_COPY_HEADER.match(head))
+
+
 def stub_value(root: Path, name: str) -> tuple[bool, bool | None]:
     """(usable, showInIntelTab value) for the mod's own overlay of a vanilla faction file: absent -> (True, None);
     a stub holding only showInIntelTab -> (True, value); anything else -> (False, None) for the owner."""
     mine = Path(root) / FACTION_DIR / name
     if not mine.is_file():
+        return True, None
+    if _is_own_fixer_copy(root, mine):
         return True, None
     data = _load_lenient_json_file(mine)
     if isinstance(data, dict) and set(data) <= _STUB_KEYS:

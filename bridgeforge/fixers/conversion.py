@@ -62,6 +62,15 @@ def _fix_dependency_version_major_mismatch(root: Path, options: dict) -> list[Fi
     return [FileChange(path=path, before=raw, after=_encode(text, had_bom))]
 
 
+def _vanilla_label(vanilla_core: Path) -> str:
+    """"0.98.5a-RC10's own" for the core the copy came from; "vanilla's own" when its build cannot be read. The headers
+    said "RC8's own" whatever the core was until 2026-12-21 (Ironclads on RC10, ROADMAP-3 95.16)."""
+    from ..game_version import core_game_version
+
+    build = core_game_version(vanilla_core)
+    return f"{build}'s own" if build else "vanilla's own"
+
+
 def _fix_conversion_faction_names_removed_hull(root: Path, options: dict) -> list[FileChange]:
     """Replace each vanilla faction file that names variants of removed hulls with a copy lacking those lines, and list
     the copies in mod_info.json `replace` (Ironclads, GRP10B-GRP10F 2026-10-05; see bridgeforge.conversion_checks).
@@ -88,8 +97,8 @@ def _fix_conversion_faction_names_removed_hull(root: Path, options: dict) -> lis
         source = mine if relative.lower() in replaced and mine.is_file() else vanilla_core / "data" / "world" / "factions" / name
         import textwrap
 
-        header = textwrap.wrap(f"BridgeForge: RC8's own {name}, REPLACED (mod_info replace) without the lines naming "
-                               + ", ".join(variants) + ": their hulls are not in this mod's ship_data.csv, and RC8 prices every "
+        header = textwrap.wrap(f"BridgeForge: {_vanilla_label(vanilla_core)} {name}, REPLACED (mod_info replace) without the lines naming "
+                               + ", ".join(variants) + ": their hulls are not in this mod's ship_data.csv, and the game prices every "
                                "variant a faction names at startup (conversion-faction-names-removed-hull).", 110)
         try:
             after = cc.faction_copy_without(source.read_bytes(), variants, header, hidden)
@@ -142,9 +151,9 @@ def _fix_conversion_faction_names_missing_content(root: Path, options: dict) -> 
         relative = (cc.FACTION_DIR / name).as_posix()
         mine = root / cc.FACTION_DIR / name
         source = mine if relative.lower() in replaced and mine.is_file() else vanilla_core / "data" / "world" / "factions" / name
-        header = textwrap.wrap(f"BridgeForge: RC8's own {name}, REPLACED (mod_info replace) without the "
+        header = textwrap.wrap(f"BridgeForge: {_vanilla_label(vanilla_core)} {name}, REPLACED (mod_info replace) without the "
                                + ", ".join(f"{sum(len(ids) for k, ids in kinds.items() if k == kind)} {kind}" for kind in sorted(kinds))
-                               + " this mod's replaced tables removed: RC8 checks every id a faction knows when a game loads "
+                               + " this mod's replaced tables removed: the game checks every id a faction knows when a game loads "
                                "(conversion-faction-names-missing-content).", 110)
         after, _dropped = cc.faction_copy_without_content(source.read_bytes(), tables, header, hidden)
         before = mine.read_bytes() if mine.is_file() else b""
