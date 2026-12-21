@@ -126,8 +126,8 @@ class RestoreShippedChangesTests(unittest.TestCase):
             (ws / "working" / "jars" / "radar.jar").write_bytes(b"PK\x05\x06" + b"\x03" * 18)
             (ws / "reports").mkdir()
             (ws / "reports" / "SHIPPED_CHANGES.json").write_text(json.dumps(
-                {"files": {"jars/radar.jar": {"reason": "hand-written"}, "broken": "not an object"}}), encoding="utf-8")
-            audit = audit_shipped(ws)  # a malformed entry is skipped, never an AttributeError
+                {"files": {"broken": "not an object", "jars/radar.jar": {"reason": "hand-written"}}}), encoding="utf-8")
+            audit = audit_shipped(ws)  # a malformed entry is skipped and the entries after it still read
         row = next(r for r in audit["differences"] if r["file"] == "jars/radar.jar")
         self.assertEqual(row["explained_by"], "explained: hand-written")
 
