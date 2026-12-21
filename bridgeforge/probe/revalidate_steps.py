@@ -19,6 +19,7 @@
   source after the queue and before the outside sources (owner 2026-12-19, "Yes"): only nested archives (`archive`'s layout)
   whose revival report ends LIVE_VALIDATED, never a flat folder (parked, 100.20) or a closed archive, and only one built for
   0.98, as for the other sources. Each staged provider says where it came from (`provided_by`: queue, Done, provider source).
+  One the rig already holds is listed, never staged (`rig_providers`: folder and version from the rig's own mod_info.json).
 - **Retarget:** `target-impact` over the CLEAN members' queue copies, then `retarget --build <the plan's target build> --apply`
   on that report, before the smoke. With no target build read from the new core there is no retarget step: target.json may
   name another build.
@@ -192,31 +193,56 @@ class ProviderResolver:
         if self.mods is not None and not self.mods.is_dir():
             self.mods = None
         self.installed = rig_mod_ids(self.mods) if self.mods is not None else {}
-        self._index = provider_index(queue, self.sources) if self.mods is not None else None
+        self._index = provider_index(queue, self.sources)
+
+    def _held(self, mod_id: str) -> dict:
+        """A provider the rig's mods/ already holds, as the plan lists it: read from the rig's copy, never staged."""
+        from bridgeforge.archive import _version_text
+        from bridgeforge.probe.probe_group import _mod_info
+
+        folder = self.installed[mod_id]
+        # Text, as Done/ and the queue write it: MagicLib and LazyLib give {"major", "minor", "patch"} (RC10 rig, 2026-12-20).
+        return {"mod_id": mod_id, "folder": folder, "version": _version_text(_mod_info(self.mods / folder).get("version"))}
 
     def resolve(self, members: list[dict]) -> None:
         """Stage what `probe-group plan` would (member["stage_providers"]); a dependency no provider covers is a blocking step.
         A provider the rig already holds is not staged again: the resolver follows a provider's own dependencies without
-        looking in the rig, and `stage_providers` refuses a rig copy that differs (LazyLib from the real install, 2026-12-19)."""
+        looking in the rig, and `stage_providers` refuses a rig copy that differs (LazyLib from the real install, 2026-12-19).
+        Those are listed in member["rig_providers"] instead (95.11 follow-up, 2026-12-20: the G30 rerun plan did not name the
+        rig's RetroLib its group ran against). Without a rig the sources' providers go in member["providers_no_rig"]: nothing
+        is staged and nothing blocks, because what the rig holds is not known."""
         from bridgeforge.probe.probe_group import _providers_for, dependency_closure
 
-        if self.mods is None:
-            return
         in_group = {m["mod_id"] for m in members}
         for member in members:
-            _, missing = dependency_closure(self.mods, [d for d in member["dependencies"] if d not in in_group], self.installed)
-            missing = [d for d in missing if d not in in_group]
-            if not missing:
+            wanted = [d for d in member["dependencies"] if d not in in_group]
+            if self.mods is None:
+                found, _ = _providers_for(self.queue, wanted, self.sources, index=self._index, archives=self.archives)
+                member["providers_no_rig"] = [self._labelled(p) for p in found if p["mod_id"] not in in_group]
                 continue
-            found, problems = _providers_for(self.queue, missing, self.sources, index=self._index, archives=self.archives)
+            held, missing = dependency_closure(self.mods, wanted, self.installed)
+            missing = [d for d in missing if d not in in_group]
+            found, problems = _providers_for(self.queue, missing, self.sources, index=self._index, archives=self.archives) if missing else ([], [])
             # Each entry as the resolver gives it: `stage_providers` checks the staged copy's version against it as written.
-            member["stage_providers"] = [{**p, "provided_by": p.get("provided_by") or ("provider source" if p.get("source") else "queue")}
-                                         for p in found if p["mod_id"] not in self.installed]
+            member["stage_providers"] = [self._labelled(p) for p in found if p["mod_id"] not in self.installed]
             # The resolver reports a provider's own dependency it cannot find, even one the rig or the group already has
             # (review 2026-12-19): only a dependency neither covers blocks. Each problem starts "<mod id>: ".
-            uncovered = [p for p in problems if p.split(":", 1)[0] not in self.installed and p.split(":", 1)[0] not in in_group]
+            problem_ids = [p.split(":", 1)[0] for p in problems]
+            # A staged provider's dependency the rig holds is found, or reported as a problem when no source has it.
+            via_providers = [p["mod_id"] for p in found if p["mod_id"] in self.installed] + [i for i in problem_ids if i in self.installed]
+            more, _ = dependency_closure(self.mods, via_providers, self.installed)
+            member["rig_providers"] = [self._held(d) for d in dict.fromkeys(held + more) if d not in in_group]
+            uncovered = [p for p, i in zip(problems, problem_ids) if i not in self.installed and i not in in_group]
             member["steps"] += [f"dependency {problem}: neither the rig ({self.rig}) nor a provider source has it; install it there first"
                                 for problem in uncovered]
+
+    @staticmethod
+    def _labelled(provider: dict) -> dict:
+        return {**provider, "provided_by": provider.get("provided_by") or ("provider source" if provider.get("source") else "queue")}
+
+
+def held_label(provider: dict) -> str:
+    return f"{provider['mod_id']} {provider['version']} (the rig's mods/{provider['folder']})"
 
 
 def retarget_commands(members: list[dict], impact: dict, queue: Path, out_dir: str, build: str | None) -> list[str]:

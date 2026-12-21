@@ -1,0 +1,1 @@
+- `revalidate-plan` now lists every provider a group runs against: one the rig already holds is named with its folder and version (never staged), and without `--rig` the sources' providers are listed instead of none (95.11 follow-up).

@@ -291,6 +291,7 @@
     "test_research_diff": 10.46,
     "test_research_inputs": 21.39,
     "test_research_report": 28.41,
+    "test_revalidate_held_providers": 0.8,
     "test_revalidate_plan": 2.33,
     "test_revalidate_plan_followups": 1.69,
     "test_revalidate_plan_round2": 1.95,

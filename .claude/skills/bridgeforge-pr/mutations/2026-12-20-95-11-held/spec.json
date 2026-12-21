@@ -1,0 +1,103 @@
+{
+ "mutants": [
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "closure's held ids dropped",
+   "module": "bridgeforge/probe/revalidate_steps.py",
+   "old": "dict.fromkeys(held + more)",
+   "new": "dict.fromkeys(more)",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_providers_the_rig_holds_are_listed_with_folder_and_version_and_never_staged",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "provider deps not followed",
+   "module": "bridgeforge/probe/revalidate_steps.py",
+   "old": "dict.fromkeys(held + more)",
+   "new": "dict.fromkeys(held)",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_a_staged_provider_s_own_dependency_the_rig_holds_is_listed_as_held",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "problem ids not read as held",
+   "module": "bridgeforge/probe/revalidate_steps.py",
+   "old": " + [i for i in problem_ids if i in self.installed]",
+   "new": "",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_a_staged_provider_s_own_dependency_the_rig_holds_is_listed_as_held",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "group members listed as held",
+   "module": "bridgeforge/probe/revalidate_steps.py",
+   "old": " if d not in in_group]\n            uncovered",
+   "new": "]\n            uncovered",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_a_dependency_on_another_member_of_the_group_is_not_a_provider",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "version as raw value",
+   "module": "bridgeforge/probe/revalidate_steps.py",
+   "old": "\"version\": _version_text(_mod_info(self.mods / folder).get(\"version\"))}",
+   "new": "\"version\": str(_mod_info(self.mods / folder).get(\"version\"))}",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_providers_the_rig_holds_are_listed_with_folder_and_version_and_never_staged",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "no rig resolves nothing",
+   "module": "bridgeforge/probe/revalidate_steps.py",
+   "old": "                member[\"providers_no_rig\"] = [self._labelled(p) for p in found if p[\"mod_id\"] not in in_group]\n",
+   "new": "                member[\"providers_no_rig\"] = []\n",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_without_a_rig_the_sources_providers_are_listed_and_nothing_is_staged_or_blocked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "no rig stages",
+   "module": "bridgeforge/probe/revalidate_steps.py",
+   "old": "                member[\"providers_no_rig\"] = [self._labelled(p) for p in found if p[\"mod_id\"] not in in_group]\n                continue\n",
+   "new": "                member[\"providers_no_rig\"] = [self._labelled(p) for p in found if p[\"mod_id\"] not in in_group]\n                member[\"stage_providers\"] = member[\"providers_no_rig\"]\n                continue\n",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_without_a_rig_the_sources_providers_are_listed_and_nothing_is_staged_or_blocked",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "held also staged",
+   "module": "bridgeforge/probe/revalidate_steps.py",
+   "old": "[self._labelled(p) for p in found if p[\"mod_id\"] not in self.installed]",
+   "new": "[self._labelled(p) for p in found]",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_a_staged_provider_s_own_dependency_the_rig_holds_is_listed_as_held",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "exempt group lists held",
+   "module": "bridgeforge/probe/revalidate_plan.py",
+   "old": "held = sorted({steps.held_label(p) for m in members for p in m.get(\"rig_providers\") or []}) if not exempt else []",
+   "new": "held = sorted({steps.held_label(p) for m in members for p in m.get(\"rig_providers\") or []})",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_an_exempt_group_lists_no_provider",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "summary count zero",
+   "module": "bridgeforge/probe/revalidate_plan.py",
+   "old": "\"providers_held\": len({p[\"mod_id\"] for m in members for p in m.get(\"rig_providers\") or []})}",
+   "new": "\"providers_held\": 0}",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_providers_the_rig_holds_are_listed_with_folder_and_version_and_never_staged",
+   "source": "transcript"
+  },
+  {
+   "claim": "ROADMAP-3 95.11 follow-up (held providers)",
+   "name": "held not rendered",
+   "module": "bridgeforge/probe/revalidate_plan.py",
+   "old": " + [f\"- provider the rig holds: {p}\" for p in g[\"providers_held\"]]",
+   "new": "",
+   "selector": "tests.test_revalidate_held_providers.HeldProviderTests.test_providers_the_rig_holds_are_listed_with_folder_and_version_and_never_staged",
+   "source": "transcript"
+  }
+ ]
+}
