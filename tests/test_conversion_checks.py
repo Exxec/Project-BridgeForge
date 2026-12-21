@@ -188,3 +188,79 @@ class FactionNamesMissingContentTests(unittest.TestCase):
             with self.assertRaises(FixerError) as caught:
                 compute_fix(mod, "conversion-faction-names-missing-content", {"vanilla_core": core})
         self.assertIn("more than a showInIntelTab stub", str(caught.exception))
+
+
+ACHILLES = ('{\n\t"id":"diktat_achilles",\n\t"variantOverrides":{\n\t\t"gone_Std":1,\n\t},\n'
+            '\t"knownShips":{\n\t\t"hulls":[\n\t\t\t"kept",\n\t\t\t"gone",\n\t\t],\n\t},\n'
+            '\t"knownWeapons":{\n\t\t"weapons":[\n\t\t\t"gone_gun",\n\t\t\t"kept_gun",\n\t\t],\n\t},\n}\n')
+REMOVED_HULL, MISSING_CONTENT = "conversion-faction-names-removed-hull", "conversion-faction-names-missing-content"
+
+
+def _achilles_fixture(directory: str, *, build: str | None = None) -> tuple[Path, Path]:
+    # Ironclads on RC10 (2026-12-21): vanilla's diktat_achilles.faction names a removed hull's variant AND lists removed ids
+    import zipfile
+
+    base = Path(directory)
+    mod, core = base / "mod", base / "core"
+    _write(core / "data" / "world" / "factions" / "diktat_achilles.faction", ACHILLES)
+    _write(core / "data" / "variants" / "gone_Std.variant", '{"variantId":"gone_Std","hullId":"gone"}')
+    if build:
+        with zipfile.ZipFile(core / "starfarer_obf.jar", "w") as jar:
+            jar.writestr("a/Version.class", b"\xca\xfe" + build.encode() + b"\x00")
+    _write(mod / "mod_info.json", '{"id":"conv",\n"replace":[\n"data/hulls/ship_data.csv",\n"data/weapons/weapon_data.csv",\n]}')
+    _write(mod / "data" / "hulls" / "ship_data.csv", "id,name\nkept,Kept\n")
+    _write(mod / "data" / "weapons" / "weapon_data.csv", "id,name\nkept_gun,Kept\n")
+    return mod, core
+
+
+class FactionFixersChainTests(unittest.TestCase):
+    def test_either_fixer_builds_on_the_copy_the_other_wrote(self) -> None:
+        for first, second in ((REMOVED_HULL, MISSING_CONTENT), (MISSING_CONTENT, REMOVED_HULL)):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as directory:
+                mod, core = _achilles_fixture(directory)
+                apply_fix(compute_fix(mod, first, {"vanilla_core": core}))
+                apply_fix(compute_fix(mod, second, {"vanilla_core": core}))
+                path = mod / "data" / "world" / "factions" / "diktat_achilles.faction"
+                data = _load_lenient_json_file(path)
+                text = path.read_text(encoding="utf-8")
+                info = _load_lenient_json_file(mod / "mod_info.json")
+                left = [f.id for f in scan_mod(mod, vanilla_core=core).findings if f.id in (REMOVED_HULL, MISSING_CONTENT)]
+                self.assertEqual(data["variantOverrides"], {})
+                self.assertEqual(data["knownShips"]["hulls"], ["kept"])
+                self.assertEqual(data["knownWeapons"]["weapons"], ["kept_gun"])
+                self.assertEqual(info["replace"].count("data/world/factions/diktat_achilles.faction"), 1)
+                self.assertIn(f"({first})", text.replace("\n# ", ""))
+                self.assertIn(f"({second})", text.replace("\n# ", ""))
+                self.assertEqual(left, [])
+
+    def test_a_bridgeforge_header_outside_the_replace_list_is_still_the_owners_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            mod, core = _achilles_fixture(directory)
+            _write(mod / "data" / "world" / "factions" / "diktat_achilles.faction",
+                   '{\n# BridgeForge: written by hand\n\t"id":"diktat_achilles","displayName":"Mine",\n}\n')
+            for check in (REMOVED_HULL, MISSING_CONTENT):
+                with self.subTest(check=check), self.assertRaises(FixerError) as caught:
+                    compute_fix(mod, check, {"vanilla_core": core})
+                self.assertIn("more than a showInIntelTab stub", str(caught.exception))
+
+    def test_a_replaced_file_without_the_header_is_still_the_owners_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            mod, core = _achilles_fixture(directory)
+            _write(mod / "mod_info.json", '{"id":"conv",\n"replace":[\n"data/hulls/ship_data.csv",\n"data/weapons/weapon_data.csv",\n'
+                   '"data/world/factions/diktat_achilles.faction",\n]}')
+            _write(mod / "data" / "world" / "factions" / "diktat_achilles.faction",
+                   ACHILLES.replace('\t"id"', '\t"displayName":"Mine",\n# BridgeForge: not at the top\n\t"id"', 1))
+            for check in (REMOVED_HULL, MISSING_CONTENT):
+                with self.subTest(check=check), self.assertRaises(FixerError) as caught:
+                    compute_fix(mod, check, {"vanilla_core": core})
+                self.assertIn("more than a showInIntelTab stub", str(caught.exception))
+
+    def test_the_header_names_the_core_build_not_rc8(self) -> None:
+        for build, expected in (("0.98.5a-RC10", "0.98.5a-RC10's own diktat_achilles.faction"), (None, "vanilla's own diktat_achilles.faction")):
+            with self.subTest(build=build), tempfile.TemporaryDirectory() as directory:
+                mod, core = _achilles_fixture(directory, build=build)
+                for check in (REMOVED_HULL, MISSING_CONTENT):
+                    change = next(c for c in compute_fix(mod, check, {"vanilla_core": core}).changes if c.path.suffix == ".faction")
+                    header = change.after.decode("utf-8").split('"id"')[0].replace("\n# ", " ")
+                    self.assertIn(expected, header)
+                    self.assertNotIn("RC8", header)

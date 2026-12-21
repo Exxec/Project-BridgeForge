@@ -1,0 +1,1 @@
+- `conversion-faction-names-missing-content` and `conversion-faction-names-removed-hull` now build on the copy the other wrote, so a vanilla faction both apply to (Ironclads' `diktat_achilles.faction` on 0.98.5a-RC10) is fixed by running them in turn; their headers name the core's build instead of "RC8" (ROADMAP-3 95.16).
