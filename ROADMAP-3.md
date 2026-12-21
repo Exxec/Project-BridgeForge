@@ -639,7 +639,7 @@ the library mods (a desktop app, run by the owner).
   reason reads "no recorded reason", not "None"; a reason's own "live-validated" text cannot be read as the note's live date.
   Tests: `tests/test_archive_reasons.py` (10, including archive -> restore -> audit and a rebuild after restore); 19 mutants, all
   caught.
-  Status: OPEN
+  Status: PR #347
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
