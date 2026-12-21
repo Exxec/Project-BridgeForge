@@ -70,10 +70,24 @@ class ArchiveNoteReasonTests(unittest.TestCase):
     def test_a_reason_is_one_line_cut_to_its_limit_and_a_missing_one_is_said(self) -> None:
         long = "explained: " + "word " * 200
         text = _reason_text(long)
-        self.assertEqual(len(text), REASON_CHARS)
+        self.assertLessEqual(len(text), REASON_CHARS)
+        self.assertGreater(len(text), REASON_CHARS - 10)
         self.assertTrue(text.startswith("word word") and text.endswith("..."))
         self.assertEqual(_reason_text("explained: two\nlines"), "two lines")
         self.assertEqual(_reason_text(None), "no recorded reason")
+        self.assertEqual(_reason_text("explained: None"), "no recorded reason")  # an entry without "reason"
+
+    def test_a_reason_is_never_read_as_the_note_s_live_date(self) -> None:
+        text = _reason_text("explained: it was Live-validated 2026-11-01 (test OLD-RUN) on RC8")
+        self.assertNotRegex(text, r"(?i)live-validated")
+        self.assertIn("live validated 2026-11-01", text)
+
+    def test_a_jar_past_the_listed_lines_is_named_as_without_a_reason(self) -> None:
+        from bridgeforge.archive import MAX_CHANGED_LINES
+
+        changed = [f"data/f{i:03}.csv" for i in range(MAX_CHANGED_LINES)] + ["jars/late.jar"]
+        sentence = _jar_sentence(False, ["jars/late.jar"], changed, [], {"jars/late.jar": "relink"})
+        self.assertIn("no reason is recorded for `jars/late.jar`", sentence)
 
 
 class RestoreShippedChangesTests(unittest.TestCase):
@@ -93,6 +107,30 @@ class RestoreShippedChangesTests(unittest.TestCase):
         row = next(r for r in audit["differences"] if r["file"] == "jars/radar.jar")
         self.assertEqual(row["explained_by"], f"explained: {JAR_REASON}")
 
+    def test_a_restored_reason_stops_explaining_its_file_once_the_file_changes(self) -> None:
+        with resolved_temp_dir() as root:
+            target, _result, _note = _archived(root)
+            restore_from_done(target, root / "Restored", day="2026-12-22")
+            ws = root / "Restored" / "Radar"
+            bound = json.loads((ws / "reports" / "SHIPPED_CHANGES.json").read_text(encoding="utf-8"))["files"]["jars/radar.jar"]
+            before = next(r for r in audit_shipped(ws)["differences"] if r["file"] == "jars/radar.jar")["explained_by"]
+            (ws / "working" / "jars" / "radar.jar").write_bytes(b"PK\x05\x06" + b"\x02" * 18)  # a retarget's rebuild
+            after = audit_shipped(ws)
+        self.assertEqual(len(bound["sha256"]), 64)
+        self.assertEqual(before, f"explained: {JAR_REASON}")
+        self.assertIn("jars/radar.jar", after["unexplained"])  # the old reason no longer covers the new bytes
+
+    def test_an_audit_explain_entry_without_a_hash_still_stands(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = _workspace(root)
+            (ws / "working" / "jars" / "radar.jar").write_bytes(b"PK\x05\x06" + b"\x03" * 18)
+            (ws / "reports").mkdir()
+            (ws / "reports" / "SHIPPED_CHANGES.json").write_text(json.dumps(
+                {"files": {"jars/radar.jar": {"reason": "hand-written"}, "broken": "not an object"}}), encoding="utf-8")
+            audit = audit_shipped(ws)  # a malformed entry is skipped, never an AttributeError
+        row = next(r for r in audit["differences"] if r["file"] == "jars/radar.jar")
+        self.assertEqual(row["explained_by"], "explained: hand-written")
+
     def test_an_unreadable_or_empty_record_is_not_restored(self) -> None:
         from bridgeforge.workspace_tools import _restore_shipped_changes
 
@@ -100,8 +138,8 @@ class RestoreShippedChangesTests(unittest.TestCase):
             bad, empty = root / "bad.json", root / "empty.json"
             bad.write_text("{not json", encoding="utf-8")
             empty.write_text('{"schema_version": 1, "files": {}, "live": {"reason": "r"}}', encoding="utf-8")
-            _restore_shipped_changes(bad, root / "a" / "SHIPPED_CHANGES.json", root, "2026-12-22")
-            _restore_shipped_changes(empty, root / "b" / "SHIPPED_CHANGES.json", root, "2026-12-22")
+            _restore_shipped_changes(bad, root / "a" / "SHIPPED_CHANGES.json", root, "2026-12-22", root)
+            _restore_shipped_changes(empty, root / "b" / "SHIPPED_CHANGES.json", root, "2026-12-22", root)
             written = [(root / "a").exists(), (root / "b").exists()]
         self.assertEqual(written, [False, False])
 

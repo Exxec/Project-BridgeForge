@@ -32,6 +32,7 @@ from bridgeforge.file_hash import sha256_file as _digest  # 96.5 A10
 SCHEMA_VERSION = 1
 SHIPPED_CHANGES = "SHIPPED_CHANGES.json"  # audit-explain's record (live_trust), kept in the archive's workspace/ (100.25)
 REASON_CHARS = 300  # a reason longer than this is cut in the note; the whole text stays in workspace/SHIPPED_CHANGES.json
+MAX_CHANGED_LINES, MAX_ADDED_LINES = 40, 20  # the note lists at most this many changed and added files
 
 
 class ArchiveError(ValueError):
@@ -419,16 +420,19 @@ def _change_reasons(workspace: Path) -> dict[str, str]:
 
     try:
         rows = audit_shipped(workspace).get("differences") or []
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError, TypeError):  # a malformed record: the note then says "no recorded reason"
         return {}
     return {row["file"]: str(row["explained_by"]) for row in rows if row.get("explained_by")}
 
 
 def _reason_text(reason: str | None) -> str:
     """The note's text for one file's recorded reason: one line, cut at REASON_CHARS, or a plain 'no recorded reason'."""
-    if not reason:
+    text = " ".join(str(reason or "").removeprefix("explained: ").split())
+    if not text or text == "None":  # an audit-explain entry without a reason reads back as "explained: None"
         return "no recorded reason"
-    text = " ".join(reason.removeprefix("explained: ").split())
+    # The note's readers find the live date and test id by the first "live-validated <date> (test X)" in the note
+    # (master_log._LIVE, revalidate_plan._NOTE_TEST): a reason must not be read as one.
+    text = re.sub(r"(?i)live-validated", "live validated", text)
     return text if len(text) <= REASON_CHARS else text[:REASON_CHARS - 3].rstrip() + "..."
 
 
@@ -438,7 +442,9 @@ def _jar_sentence(jars_identical: bool | None, jar_names: list[str], changed: li
         return ("Every jar is byte-identical to the author's: no compiled code changed, so behaviour evidence beyond the "
                 "revival report's scans was not required.")
     differing = [jar for jar in jar_names if jar in changed or jar in added]
-    bare = [jar for jar in differing if not reasons.get(jar)]
+    shown = set(changed[:MAX_CHANGED_LINES]) | set(added[:MAX_ADDED_LINES])
+    # A jar past the listed lines has no reason beside it: name it as one without (review 2026-12-21).
+    bare = [jar for jar in differing if not reasons.get(jar) or jar not in shown]
     if differing and not bare:
         return f"{len(differing)} jar(s) differ from the original; the reason recorded for each is beside it above."
     return ("At least one jar differs from the original" + (f"; no reason is recorded for {', '.join(f'`{j}`' for j in bare)}" if bare else "")
@@ -471,8 +477,8 @@ def _render_note(info: dict, name: str, version: str, licence: dict, status: str
         lines.append(f"{len(changed)} shipped file(s) changed and {len(added)} added, compared byte for byte with `original/`:")
         # Each line names its recorded reason (100.25: Outer Rim Alliance's note sent the reader to a revival report that never
         # named its jar; the reason was in SHIPPED_CHANGES.json and the escalation sheet).
-        lines += [f"- changed: `{item}`: {_reason_text(reasons.get(item))}" for item in changed[:40]]
-        lines += [f"- added: `{item}`: {_reason_text(reasons.get(item))}" for item in added[:20]]
+        lines += [f"- changed: `{item}`: {_reason_text(reasons.get(item))}" for item in changed[:MAX_CHANGED_LINES]]
+        lines += [f"- added: `{item}`: {_reason_text(reasons.get(item))}" for item in added[:MAX_ADDED_LINES]]
         if jar_names:
             lines += ["", _jar_sentence(jars_identical, jar_names, changed, added, reasons)]
     lines += ["", "See `workspace/REVIVAL_REPORT.md` for every change with its evidence"
