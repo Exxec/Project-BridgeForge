@@ -3028,8 +3028,18 @@ unproven).
         has `showMessage(Object)` and `showMessage(Object, Level)`). Group 28: Neutrino Corporation's `big.nutrition.plugins.NTC_Debug`
         calls the one-parameter `CMUtils.initBuiltinParticleRenderer`, which Combat-Misc-Utils 0.4.1+bf.1 declares with two.
         Both fail only when that code runs (a console command; a debug path), so the plan carries the check per group as
-        `link_check`, "after install, does not gate the smoke", not among the commands the smoke waits on. Whether to port
-        those two calls is the owner's decision.
+        `link_check`, "after install, does not gate the smoke", not among the commands the smoke waits on.
+      - **Both ported 2026-12-20 (owner: "go ahead and port them"):**
+        - Simulator Overhaul 1.4+bf.2. `ASIRB` is recompiled, unchanged, from the `.java` the jar ships, against Console
+          Commands 4.0.9 (`patch-jar-class`). Its three calls now link to `showMessage(Object)`; only `ASIRB.class` changed
+          (29 entries).
+        - Neutrino Corporation tomatopaste unstable 2.0.0+bf.2. `NTC_Debug.java`'s four calls pass
+          `CombatEngineLayers.BELOW_SHIPS_LAYER`, the layer CMUtils' own `RenderDebug` and Neutrino's `NTC_Renderers`
+          pass; no copy of CMUtils with the one-parameter form was found. Recompiled with `patch-jar-class --source-root
+          src`; only `NTC_Debug.class` changed (49 entries).
+        - Both: javap shows only the new descriptors. `probe-group links` now reports 0 problems for groups 11 and 28.
+          `revive --apply --draft-report` ends UNATTENDED_DONE and READY_FOR_LIVE_TEST. Neutrino's one-entry baseline is
+          re-stamped at +bf.2 (rules.csv unchanged). Neither is archived: both need a run on RC10 and the owner's word.
       - Review fixes, the same day (no CRITICAL or HIGH): a mod's copy of a class the core defines is not judged (which copy
         loads is not settled here), nor a referring class two mods ship; interface methods count only when neither private nor
         static (JVMS 5.4.3.3), and an unjudged class in the superclass chain makes the method unknown; the field walk is

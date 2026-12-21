@@ -1,0 +1,1 @@
+- **Simulator Overhaul** 1.4+bf.2: Recompiled ASIRB from the jar's own source against Console Commands 4.0.9: its three Console.showMessage(String) calls now link to showMessage(Object), the only form 4.0.9 declares (a NoSuchMethodError when the unlock console command ran; found by probe-group links, ROADMAP-3 95.11; owner 2026-12-20: 'go ahead and port them').
