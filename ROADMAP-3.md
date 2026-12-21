@@ -3030,7 +3030,14 @@ unproven).
         Both fail only when that code runs (a console command; a debug path), so the plan carries the check per group as
         `link_check`, "after install, does not gate the smoke", not among the commands the smoke waits on. Whether to port
         those two calls is the owner's decision.
-      - Tests: `tests/test_provider_links.py` (16).
+      - Review fixes, the same day (no CRITICAL or HIGH): a mod's copy of a class the core defines is not judged (which copy
+        loads is not settled here), nor a referring class two mods ship; interface methods count only when neither private nor
+        static (JVMS 5.4.3.3), and an unjudged class in the superclass chain makes the method unknown; the field walk is
+        iterative (a crafted 3000-deep chain); an unreadable jar exits 1; two `--mod` folders of one id and a `--core` without
+        starfarer.api.jar refuse; the plan's line sits straight after the install command. Rerun over the 62 groups: the same
+        two problems (29 s). Still open: a class a provider dropped (NoClassDefFoundError) is counted as "defined by no mod",
+        not named.
+      - Tests: `tests/test_provider_links.py` (26). 24 mutants, all caught (`mutate_batch.py`).
     - **Built 2026-12-20: the plan names every provider a group runs against.** It used to name none the rig already held:
       `revalidate_steps.ProviderResolver` resolved nothing without `--rig` and with it dropped any provider in the rig's `mods/`,
       so the G30 rerun plan (`REVALIDATE_PLAN.g30r2.json`) did not list RetroLib, which the smoke used from the rig (byte-identical
