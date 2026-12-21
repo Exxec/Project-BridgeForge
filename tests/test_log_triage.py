@@ -240,3 +240,47 @@ class FastRenderingBaseSpawnPointTests(unittest.TestCase):
                            "[data.scripts.world.BaseSpawnPoint]: data.scripts.world.BaseSpawnPoint\n", encoding="utf-8")
             counts = triage_log(log)["counts"]
         self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (0, 1))
+
+
+_STORE = "10329 [Thread-4-FR-Main-Loader] ERROR com.fs.starfarer.loading.scripts.ScriptStore  - Error while initializing plugin "
+_FACTORY_NULL = ('Cannot invoke "com.fs.starfarer.api.FactoryAPI.createCargo(boolean)" because the return value of '
+                 '"com.fs.starfarer.api.Global.getFactory()" is null')
+
+
+def _counts(*lines: str) -> dict:
+    with tempfile.TemporaryDirectory() as directory:
+        log = Path(directory) / "x.stdout.log"
+        log.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+        return triage_log(log)["counts"]
+
+
+class OwnerRuledStartupNoiseTests(unittest.TestCase):
+    """ROADMAP-3 104.13: the start-up lines the owner ruled harmless on 2026-12-20 (95.11) are noise to record too."""
+
+    def test_a_mod_submarket_built_while_the_factory_is_null_is_noise(self) -> None:
+        counts = _counts(_STORE + "[data.scripts.submarkets.AS_FuelSiphonSubmarket]: " + _FACTORY_NULL)  # RC10LV-G17
+        self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (0, 1))
+
+    def test_revenantlib_drone_system_and_armatura_counter_shield_init_are_noise(self) -> None:
+        counts = _counts(_STORE + '[data.scripts.shipsystems.example.dl_FiverDroneSystem]: Cannot read field "maxDeployedDrones" '
+                         'because "<local1>" is null',  # RC10RV-G61
+                         _STORE + "[data.scripts.weapons.armaa_counterShieldScript]: data.scripts.weapons.armaa_counterShieldScript")
+        self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (0, 2))
+
+    def test_other_plugin_init_errors_stay_mod_errors(self) -> None:
+        counts = _counts(_STORE + "[data.scripts.submarkets.AS_FuelSiphonSubmarket]: Cannot invoke "
+                         '"com.fs.starfarer.api.campaign.CargoAPI.addSpecial()" because "cargo" is null',
+                         _STORE + '[data.scripts.shipsystems.example.dl_OtherSystem]: Cannot read field "maxDeployedDrones" '
+                         'because "<local1>" is null',
+                         _STORE + "[data.scripts.weapons.armaa_otherScript]: data.scripts.weapons.armaa_otherScript")
+        self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (3, 0))
+
+    def test_a_factory_null_outside_plugin_init_stays_a_mod_error(self) -> None:
+        counts = _counts("50000 [main] ERROR data.scripts.campaign.AS_Thing  - java.lang.NullPointerException: " + _FACTORY_NULL
+                         + " at data.scripts.campaign.AS_Thing.advance")
+        self.assertEqual(counts["KNOWN-NOISE"], 0)
+
+    def test_a_fatal_printed_after_a_ruled_line_is_still_fatal(self) -> None:
+        counts = _counts(_STORE + "[com.fs.starfarer.api.impl.campaign.submarkets.LocalResourcesSubmarketPlugin]: " + _FACTORY_NULL,
+                         "java.lang.NoClassDefFoundError: data/scripts/Foo", "\tat data.scripts.Foo.bar(Foo.java:1)")
+        self.assertEqual((counts["FATAL"], counts["KNOWN-NOISE"]), (1, 0))

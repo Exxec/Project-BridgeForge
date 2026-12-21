@@ -259,6 +259,22 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Not done: `confirm_button` (the generic New Game fallback) still reads teal only; a menu whose
   reading finds no band at all still takes the 96.9 retry. Remainder: group 14 runs again once this is on Test1.
   Status: PR #349 (remainder: group 14's live run on Test1)
+- 104.13 **`probe-group record` did not know the start-up noise the owner ruled harmless.** Found 2026-12-21 on
+  RC10LV-G17-0985a-20261221: a LIVE_DONE run, FATAL 0, failed its report on MOD-ERROR=2. Both lines were Adjusted Sector's
+  `AS_SupplyAssemblySubmarket` and `AS_FuelSiphonSubmarket`: `Error while initializing plugin [...]: Cannot invoke
+  "com.fs.starfarer.api.FactoryAPI.createCargo(boolean)" because the return value of "com.fs.starfarer.api.Global.getFactory()"
+  is null`. Vanilla's own `LocalResourcesSubmarketPlugin` logs the same line in the same run, and in every RC10 run. The
+  owner ruled this kind, RevenantLib's `dl_FiverDroneSystem` init and Arma Armatura's `armaa_counterShieldScript` init harmless
+  on 2026-12-20 ("yes to all", 95.11 "Smoke noise rulings"). Only the session's smoke driver knew them: `log_triage`, which
+  `report` and `record` use, counted each line as a MOD-ERROR. The three are now `KNOWN_NOISE` rules, each matched on its
+  plugin name and the start of its message. The factory-null rule needs the plugin-init prefix and the factory-null text, for
+  any plugin (the ruling is about the kind); the other two name their plugin and message. Any other plugin-init error, or the
+  factory-null text outside plugin init, is still a MOD-ERROR. The review found that a noise rule matched before the Fatal
+  patterns, over the head line and the unprefixed lines after it, so a Fatal printed right after a ruled line was hidden:
+  `_classify_event` now checks the Fatal patterns first. Over the rig's 181 logs the Fatal counts are the same before and
+  after. With it, G17's report reads MOD-ERROR=0 and PASS for all seven members. Tests: `tests/test_log_triage.py`
+  `OwnerRuledStartupNoiseTests` (5). 7 mutants, all caught.
+  Status: PR #350
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

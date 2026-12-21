@@ -51,6 +51,18 @@ KNOWN_NOISE = (
     ("Nexerelin first-run setup", re.compile(r"ExerelinSetupData"), "Nexerelin first-run setup-data initialization notice; non-fatal."),
     ("MagicLib subsystemInfoKey", re.compile(r"subsystemInfoKey"), "MagicLib subsystem settings key type warning; falls back to a default, non-fatal."),
     ("Fast Rendering BaseSpawnPoint plugin", re.compile(re.escape("Error while initializing plugin [data.scripts.world.BaseSpawnPoint]")), "Logged by the script store at every Fast Rendering start, for any mod set and on Java 25 and 28 (found in 187 mass-test logs of unrelated mods, 2026-10-11; never at java 25 without FR); vanilla's abstract BaseSpawnPoint is not a plugin, the main menu and campaign are unaffected."),
+    # Owner 2026-12-20 ("yes to all"; ROADMAP-3 95.11 "Smoke noise rulings", 104.13): plugins the script store builds at load,
+    # before what they read exists. Vanilla's own LocalResourcesSubmarketPlugin logs the factory-null line in every RC10 run.
+    ("Plugin built before the factory (submarkets)", re.compile(r"Error while initializing plugin \[[\w.$]+\]: " + re.escape(
+        'Cannot invoke "com.fs.starfarer.api.FactoryAPI.createCargo(boolean)" because the return value of '
+        '"com.fs.starfarer.api.Global.getFactory()" is null')),
+     "The script store builds submarket plugins at load, while Global.getFactory() is still null; vanilla's LocalResourcesSubmarketPlugin logs the same line in every run (RC10LV-G17, RC10RV-G61). Owner 2026-12-20: harmless."),
+    ("RevenantLib drone system init", re.compile(re.escape(
+        'Error while initializing plugin [data.scripts.shipsystems.example.dl_FiverDroneSystem]: Cannot read field "maxDeployedDrones"')),
+     "Built before dl_ModPlugin.onApplicationLoad fills droneSystemSpecHashMap (RC10RV-G61-0985a-20261219). Owner 2026-12-20: harmless."),
+    ("Arma Armatura counter-shield init", re.compile(re.escape(
+        "Error while initializing plugin [data.scripts.weapons.armaa_counterShieldScript]: data.scripts.weapons.armaa_counterShieldScript")),
+     "Logged when Arma Armatura is a staged provider (RC10RV-G19-0985a-20261219, G30R2). Owner 2026-12-20: harmless."),
     ("Vanilla lightmortar_fighter row", re.compile(r"Weapon \[lightmortar_fighter\] from weapon_data\.csv not found in store"), "RC8's own weapon_data.csv keeps a '#'-named Light Mortar (Fighter) row with no .wpn file; logged every run, no effect."),
 )
 
@@ -113,12 +125,15 @@ def _first_mod_frame(event: _Event, mod_prefixes: tuple[str, ...]) -> str | None
 
 
 def _classify_event(event: _Event, mod_prefixes: tuple[str, ...]) -> dict[str, object]:
-    for label, pattern, reason in KNOWN_NOISE:
-        if pattern.search(event.haystack):
-            return {"category": "KNOWN-NOISE", "known_noise_rule": label, "reason": reason}
+    # Fatal patterns first: the haystack also holds the unprefixed lines after the head line, so a noise rule matched
+    # first would hide a Fatal printed right after a line it knows (104.13 review; vanilla's factory-null submarket
+    # line is in every RC10 run).
     for label, pattern in FATAL_PATTERNS:
         if pattern.search(event.haystack):
             return {"category": "FATAL", "matched_rule": label}
+    for label, pattern, reason in KNOWN_NOISE:
+        if pattern.search(event.haystack):
+            return {"category": "KNOWN-NOISE", "known_noise_rule": label, "reason": reason}
     # An exception escaping the combat loop is a Fatal dialog (live run SK13-1: SEEKER's
     # ART_thrusterRotation NPE). The logger/level live outside `haystack`, so check them directly.
     if event.level == "ERROR" and event.logger.endswith("combat.CombatMain") and re.match(r"java\.lang\.\w+(?:Exception|Error)\b", event.head_message.strip()):
