@@ -324,9 +324,11 @@ def render(plan: dict) -> str:
         for p in g["prerequisites"]:
             lines.append(f"- {p['workspace']} first:")
             lines += [f"  - `{step}`" if step.startswith("bridgeforge ") else f"  - {step}" for step in p["steps"]]
-        lines += [f"- `{c}`" for c in g["commands"]]
-        if g.get("link_check"):
-            lines.append(f"- after install, check links (reports references that fail when their code runs; does not gate the smoke): `{g['link_check']}`")
+        for command in g["commands"]:
+            lines.append(f"- `{command}`")
+            if g.get("link_check") and command.startswith("bridgeforge probe-group install "):
+                # Straight after install: a later live-queue changes the rig's enabled mods (review 2026-12-20).
+                lines.append(f"- then check links (reports references that fail when their code runs; does not gate the smoke): `{g['link_check']}`")
         lines.append("")
     if plan["skipped"]:
         lines += ["## Skipped", ""]

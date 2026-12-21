@@ -14,7 +14,15 @@ from pathlib import Path
 from bridgeforge.cli import main
 from bridgeforge.linkage import parse_class
 from bridgeforge.probe.probe_group import ProbeGroupError, enabled_rig_mods
-from bridgeforge.probe.provider_links import LEAVES_SET, OWNER_IN_NO_MOD, OWNER_IN_TWO_MODS, check_links, render_lines
+from bridgeforge.probe.provider_links import (
+    LEAVES_SET,
+    OWNER_IN_CORE,
+    OWNER_IN_NO_MOD,
+    OWNER_IN_TWO_MODS,
+    REFERRER_IN_TWO_MODS,
+    check_links,
+    render_lines,
+)
 from bridgeforge.probe.revalidate_plan import plan_revalidation, render
 from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
@@ -175,6 +183,74 @@ class CheckLinksTests(unittest.TestCase):
             result = check_links({"a": only})
         self.assertEqual((result["problems"], result["judged"]), ([], 0))
 
+    def test_a_method_only_a_provider_interface_declares_resolves(self) -> None:
+        with resolved_temp_dir() as root:
+            caller = mod(root, "A", "a", {"a/Use": class_file("a/Use", refs=(("method", "lib/AbstractThing", "doIt", "()V"),))})
+            lib = mod(root, "L", "lib", {"lib/AbstractThing": class_file("lib/AbstractThing", interfaces=("lib/Api",)),
+                                         "lib/Api": class_file("lib/Api", methods=(("doIt", "()V", PUBLIC | 0x0400),))})
+            result = check_links({"a": caller, "lib": lib})
+        self.assertEqual((result["problems"], result["judged"]), ([], 1))
+
+    def test_a_private_or_static_interface_method_is_passed_over_for_a_default_one(self) -> None:
+        # JVMS 5.4.3.3: only non-private, non-static superinterface methods count (review 2026-12-20).
+        with resolved_temp_dir() as root:
+            caller = mod(root, "A", "a", {"a/Use": class_file("a/Use", refs=(("method", "lib/Impl", "helper", "()V"),))})
+            lib = mod(root, "L", "lib", {"lib/Impl": class_file("lib/Impl", interfaces=("lib/I1", "lib/I0", "lib/I2")),
+                                         "lib/I1": class_file("lib/I1", methods=(("helper", "()V", PRIVATE),)),
+                                         "lib/I0": class_file("lib/I0", methods=(("helper", "()V", PUBLIC | STATIC),)),
+                                         "lib/I2": class_file("lib/I2", methods=(("helper", "()V", PUBLIC),))})
+            only_private = mod(root, "M", "lib2", {"lib2/Impl": class_file("lib2/Impl", interfaces=("lib2/I1",)),
+                                                   "lib2/I1": class_file("lib2/I1", methods=(("helper", "()V", PRIVATE),))})
+            caller2 = mod(root, "B", "b", {"b/Use": class_file("b/Use", refs=(("method", "lib2/Impl", "helper", "()V"),))})
+            result = check_links({"a": caller, "lib": lib})
+            hidden = check_links({"b": caller2, "lib2": only_private})
+        self.assertEqual(result["problems"], [])
+        self.assertEqual([p["problem"] for p in hidden["problems"]], ["missing"])
+
+    def test_an_object_method_on_a_provider_class_resolves(self) -> None:
+        with resolved_temp_dir() as root:
+            caller = mod(root, "A", "a", {"a/Use": class_file("a/Use", refs=(("method", "lib/Thing", "toString", "()Ljava/lang/String;"),))})
+            lib = mod(root, "L", "lib", {"lib/Thing": class_file("lib/Thing")})
+            result = check_links({"a": caller, "lib": lib})
+        self.assertEqual((result["problems"], result["judged"]), ([], 1))
+
+    def test_a_field_an_interface_and_the_superclass_both_declare_resolves_to_the_interface(self) -> None:
+        with resolved_temp_dir() as root:
+            caller = mod(root, "A", "a", {"a/Use": class_file("a/Use", refs=(("field", "lib/Impl", "KEY", "I"),))})
+            lib = mod(root, "L", "lib", {"lib/Impl": class_file("lib/Impl", super_name="lib/Base", interfaces=("lib/Keys",)),
+                                         "lib/Keys": class_file("lib/Keys", fields=(("KEY", "I", PUBLIC | STATIC),)),
+                                         "lib/Base": class_file("lib/Base", fields=(("KEY", "I", PRIVATE | STATIC),))})
+            result = check_links({"a": caller, "lib": lib})
+        self.assertEqual((result["problems"], result["judged"]), ([], 1))
+
+    def test_a_cycle_or_a_deep_chain_ends(self) -> None:
+        with resolved_temp_dir() as root:
+            caller = mod(root, "A", "a", {"a/Use": class_file("a/Use", refs=(("field", "lib/C0", "f", "I"), ("method", "lib/X", "m", "()V")))})
+            deep = {f"lib/C{i}": class_file(f"lib/C{i}", interfaces=(f"lib/C{i + 1}",)) for i in range(3000)}
+            deep["lib/C3000"] = class_file("lib/C3000", fields=(("f", "I", PUBLIC),))
+            deep["lib/X"] = class_file("lib/X", super_name="lib/Y")
+            deep["lib/Y"] = class_file("lib/Y", super_name="lib/X")
+            result = check_links({"a": caller, "lib": mod(root, "L", "lib", deep)})
+        self.assertEqual([(p["reference"], p["problem"]) for p in result["problems"]], [("lib.X.m()V", "missing")])
+
+    def test_a_mod_copy_of_a_core_class_is_not_judged(self) -> None:
+        with resolved_temp_dir() as root:
+            core = root / "core"
+            api = "com/fs/starfarer/api/Global"
+            mod(root, "core", "unused", {api: class_file(api, methods=(("getSector", "()V", PUBLIC | STATIC),))}, jar="starfarer.api.jar")
+            caller = mod(root, "A", "a", {"a/Use": class_file("a/Use", refs=(("method", api, "getSector", "()V"),))})
+            bundler = mod(root, "B", "bundler", {api: class_file(api, methods=(("getSector", "()V", PRIVATE | STATIC),))})
+            result = check_links({"a": caller, "bundler": bundler}, core)
+        self.assertEqual((result["problems"], result["not_judged"]), ([], {OWNER_IN_CORE: 1}))
+
+    def test_a_referring_class_two_mods_ship_is_not_judged(self) -> None:
+        with resolved_temp_dir() as root:
+            shaded = class_file("shade/Use", refs=READ_CONVERTORS)
+            one = mod(root, "S1", "s1", {"shade/Use": shaded})
+            two = mod(root, "S2", "s2", {"shade/Use": shaded})
+            result = check_links({"s1": one, "s2": two, "RetroLib": retrolib(root, PRIVATE)})
+        self.assertEqual((result["problems"], result["not_judged"]), ([], {REFERRER_IN_TWO_MODS: 2}))
+
     def test_an_unreadable_jar_is_listed_as_not_read(self) -> None:
         with resolved_temp_dir() as root:
             broken = root / "B"
@@ -212,6 +288,22 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("links: 2 mod(s)", text)
 
+    def test_an_unreadable_jar_exits_1(self) -> None:
+        with resolved_temp_dir() as root:
+            broken = root / "B"
+            _write(broken / "mod_info.json", json.dumps({"id": "b", "jars": ["jars/b.jar"]}))
+            _write(broken / "jars" / "b.jar", "not a zip")
+            code, text = self._run("--mod", str(broken), "--mod", str(retrolib(root, PUBLIC)))
+        self.assertEqual(code, 1)
+        self.assertIn("not read: b", text)
+
+    def test_two_folders_of_one_mod_or_a_core_without_the_api_jar_refuse(self) -> None:
+        with resolved_temp_dir() as root:
+            both = self._run("--mod", str(retrolib(root, PRIVATE, "R1")), "--mod", str(retrolib(root, PUBLIC, "R2")))
+            (root / "notcore").mkdir()
+            core = self._run("--mod", str(roider(root)), "--core", str(root / "notcore"))
+        self.assertEqual((both[0], core[0]), (2, 2))
+
     def test_a_rig_with_nothing_enabled_refuses(self) -> None:
         with resolved_temp_dir() as root:
             (root / "rig" / "mods").mkdir(parents=True)
@@ -232,7 +324,10 @@ class PlanTests(FixtureMixin, unittest.TestCase):
         self.assertEqual(smoked["link_check"], f'bridgeforge probe-group links --queue "{queue}" --rig "{root / "rig"}"')
         self.assertFalse(any("links" in c for c in smoked["commands"]))  # never a step the smoke waits on
         self.assertIsNone(_group_of(plan, "Theta")["link_check"])
-        self.assertIn(f"does not gate the smoke): `{smoked['link_check']}`", render(plan))
+        lines = render(plan).splitlines()
+        check = next(i for i, line in enumerate(lines) if smoked["link_check"] in line)
+        self.assertIn("does not gate the smoke", lines[check])
+        self.assertTrue(lines[check - 1].startswith("- `bridgeforge probe-group install "))  # straight after install
 
 if __name__ == "__main__":
     unittest.main()

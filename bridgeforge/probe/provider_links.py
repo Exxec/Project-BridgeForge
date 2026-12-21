@@ -8,9 +8,10 @@ set and judges each reference a class of one mod makes to a class another mod of
 - `missing`: no class of that hierarchy declares the field or method (a NoSuchFieldError or NoSuchMethodError when it runs);
 - `private`: the member that resolves is private to another class (an IllegalAccessError when it runs).
 
-Package-private and protected access are not judged. A reference whose owner no mod of the set defines (an optional
-integration, a mod not enabled, the game or the JDK), whose owner two mods define, or whose hierarchy leaves the set and the
-core is counted as not judged, never reported. A class resolves lazily, so a reported reference fails only when its code runs.
+Package-private and protected access, and a static or instance mismatch, are not judged. A reference whose owner no mod of
+the set defines (an optional integration, a mod not enabled, the game or the JDK; a class a provider dropped is not named
+either), whose owner two mods define or the core also defines, from a class two mods define, or whose hierarchy leaves the
+set and the core is counted as not judged, never reported. An unreadable jar is listed, and the command exits 1 on it too. A class resolves lazily, so a reported reference fails only when its code runs.
 Read only: the jars are read with bounded reads (`linkage.jar_classes`) and nothing is written.
 """
 from __future__ import annotations
@@ -23,6 +24,8 @@ from bridgeforge.linkage import OBJECT_METHODS, ClassInfo, core_index, jar_class
 OWNER_IN_NO_MOD = "owner defined by no mod of the set"
 OWNER_IN_TWO_MODS = "owner defined by two or more mods of the set"
 LEAVES_SET = "hierarchy leaves the set and the core"
+REFERRER_IN_TWO_MODS = "referring class defined by two or more mods of the set"
+OWNER_IN_CORE = "owner also defined by the game core"
 
 
 def declared_jars(folder: Path) -> list[Path]:
@@ -42,74 +45,67 @@ class _Hierarchy:
         self.core.setdefault("java/lang/Object", ClassInfo("java/lang/Object", None, [], methods=set(OBJECT_METHODS)))
 
     def lookup(self, name: str) -> tuple[str | None, ClassInfo] | None:
+        """(mod, class), (None, the core's class), None when nothing defines it, or ("", class) for one not judged: a class
+        two mods define, or a mod's copy of a class the core defines (which copy loads is not settled here; review 2026-12-20)."""
         defs = self.classes.get(name) or []
-        if len(defs) == 1:
+        if defs and (len(defs) > 1 or name in self.core):
+            return "", defs[0][1]
+        if defs:
             return defs[0]
-        if not defs and name in self.core:
-            return None, self.core[name]
-        return None if not defs else ("", defs[0][1])  # "" marks a class two mods define: not judged
+        return (None, self.core[name]) if name in self.core else None
 
     def resolve(self, owner: str, kind: str, name: str, descriptor: str) -> tuple[str, tuple[str | None, ClassInfo] | None]:
         """("found", (mod or None for the core, declaring class)), ("missing", None) or ("unknown", None). Fields: the class,
-        its interfaces, then its superclass (JVMS 5.4.3.2); methods: the superclass chain, then the interfaces (5.4.3.3). A
-        constructor resolves on the owner alone."""
+        its interfaces, then its superclass (JVMS 5.4.3.2); methods: the superclass chain, then the interfaces' non-private,
+        non-static methods (5.4.3.3). A constructor resolves on the owner alone. A hierarchy with a class nothing here judges
+        is unknown unless the member was found before reaching it."""
         if kind == "method" and name == "<init>":
             hit = self.lookup(owner)
             if hit is None or hit[0] == "":
                 return "unknown", None
             return ("found", hit) if (name, descriptor) in hit[1].methods else ("missing", None)
-        seen: set[str] = set()
-        unknown = False
-
-        def declares(info: ClassInfo) -> bool:
-            return (name, descriptor) in (info.fields if kind == "field" else info.methods)
-
-        def visit_field(current: str):
-            nonlocal unknown
+        member = (name, descriptor)
+        if kind == "field":
+            # Depth first, the class before its interfaces before its superclass; iterative, so a crafted deep chain cannot
+            # exhaust the stack (review 2026-12-20).
+            seen, stack = set(), [owner]
+            while stack:
+                current = stack.pop()
+                if current in seen:
+                    continue
+                seen.add(current)
+                hit = self.lookup(current)
+                if hit is None or hit[0] == "":
+                    return "unknown", None
+                if member in hit[1].fields:
+                    return "found", hit
+                stack += [p for p in (hit[1].super_name, *reversed(hit[1].interfaces)) if p]
+            return "missing", None
+        seen, interfaces, current = set(), [], owner
+        while current:
             if current in seen:
-                return None
+                break
+            seen.add(current)
+            hit = self.lookup(current)
+            if hit is None or hit[0] == "":
+                return "unknown", None  # the unjudged class itself might declare it, and would win
+            if member in hit[1].methods:
+                return "found", hit
+            interfaces += hit[1].interfaces
+            current = hit[1].super_name
+        unknown = False
+        while interfaces:
+            current = interfaces.pop(0)
+            if current in seen:
+                continue
             seen.add(current)
             hit = self.lookup(current)
             if hit is None or hit[0] == "":
                 unknown = True
-                return None
-            if declares(hit[1]):
-                return hit
-            for parent in (*hit[1].interfaces, hit[1].super_name):
-                if parent and (found := visit_field(parent)):
-                    return found
-            return None
-
-        if kind == "field":
-            found = visit_field(owner)
-        else:
-            found, interfaces, current = None, [], owner
-            while current and found is None:
-                if current in seen:
-                    break
-                seen.add(current)
-                hit = self.lookup(current)
-                if hit is None or hit[0] == "":
-                    unknown = True
-                    break
-                if declares(hit[1]):
-                    found = hit
-                interfaces += hit[1].interfaces
-                current = hit[1].super_name
-            while found is None and interfaces:
-                current = interfaces.pop(0)
-                if current in seen:
-                    continue
-                seen.add(current)
-                hit = self.lookup(current)
-                if hit is None or hit[0] == "":
-                    unknown = True
-                    continue
-                if declares(hit[1]):
-                    found = hit
-                interfaces += hit[1].interfaces
-        if found:
-            return "found", found
+                continue
+            if member in hit[1].methods and ("method", *member) not in hit[1].private_members and member not in hit[1].static_methods:
+                return "found", hit
+            interfaces += hit[1].interfaces
         return ("unknown", None) if unknown else ("missing", None)
 
 
@@ -130,6 +126,11 @@ def check_links(mods: dict[str, Path], core: Path | None = None) -> dict:
     hierarchy = _Hierarchy(classes, core_index(str(Path(core).resolve())) if core else {})
     problems, not_judged, judged = [], Counter(), 0
     for class_name, defs in sorted(classes.items()):
+        if len(defs) > 1:
+            # Only one copy loads, so a report from the other would be false and a real one twice (review 2026-12-20).
+            if refs := sum(len(info.refs) for _, info in defs):
+                not_judged[REFERRER_IN_TWO_MODS] += refs
+            continue
         for mod_id, info in defs:
             for kind, owner, name, descriptor in sorted(info.refs):
                 owners = {m for m, _ in classes.get(owner) or []}
@@ -141,6 +142,9 @@ def check_links(mods: dict[str, Path], core: Path | None = None) -> dict:
                     continue
                 if len(owners) > 1:
                     not_judged[OWNER_IN_TWO_MODS] += 1
+                    continue
+                if owner in hierarchy.core:
+                    not_judged[OWNER_IN_CORE] += 1
                     continue
                 state, hit = hierarchy.resolve(owner, kind, name, descriptor)
                 if state == "unknown":
