@@ -293,10 +293,22 @@ def _recorded_changes(workspace: Path) -> dict[str, str]:
     if manual.is_file():
         try:
             for relative, entry in (json.loads(manual.read_text(encoding="utf-8")).get("files") or {}).items():
-                found[relative] = f"explained: {entry.get('reason')}"
-        except (OSError, ValueError):
+                if isinstance(entry, dict) and _still_bound(working, relative, entry):
+                    found[relative] = f"explained: {entry.get('reason')}"
+        except (OSError, ValueError, AttributeError):
             pass
     return found
+
+
+def _still_bound(working: Path, relative: str, entry: dict) -> bool:
+    """An entry `restore-from-done` bound to the restored bytes (`sha256`, ROADMAP-3 100.25) explains its file only while the
+    file still has those bytes: after a rebuild it says why the file differed then, not now (as carried records do). An entry
+    `audit-explain` wrote has no `sha256` and stands as before."""
+    bound = entry.get("sha256")
+    if not bound:
+        return True
+    path = working / str(relative).split("!", 1)[0]
+    return path.is_file() and _sha256(path) == bound
 
 
 def audit_shipped(workspace: Path) -> dict:

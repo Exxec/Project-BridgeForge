@@ -18,9 +18,10 @@ from datetime import date
 from pathlib import Path
 
 from bridgeforge.build_tag import DEFAULT_LABEL, build_tag
+from bridgeforge.file_hash import sha256_file
 from bridgeforge.mod_files import read_mod_info
 from bridgeforge.mod_info_version import VersionFormError, version_of, with_version
-from bridgeforge.safeio import atomic_write_bytes, atomic_write_text
+from bridgeforge.safeio import atomic_write_bytes, atomic_write_json, atomic_write_text
 
 
 def next_version(version: str) -> str:
@@ -102,6 +103,32 @@ def _move_aside(ws: Path, day: str) -> Path:
     return target
 
 
+SHIPPED_CHANGES = "SHIPPED_CHANGES.json"  # archive keeps it in Done/<Mod>/workspace/ (100.25); the audit reads <ws>/reports/
+
+
+def _restore_shipped_changes(source: Path, target: Path, done_mod: Path, day: str | None, working: Path) -> None:
+    """Put an archive's shipped-change reasons back where the audit reads them. Only the per-file `files` entries come back,
+    each bound to the restored file's SHA-256 (`sha256`): the audit drops an entry once its file changes (a retarget's relink
+    or rebuild), so an old reason never explains new bytes (review 2026-12-21). The `live` and `baseline` waivers spoke about
+    the archived workspace's run and baseline, not this one, and are left behind."""
+    try:
+        data = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict) or not files:
+        return
+    restored = {}
+    for path, entry in files.items():
+        if not isinstance(entry, dict):
+            continue
+        shipped = working / str(path).split("!", 1)[0]
+        restored[path] = {**entry, "sha256": sha256_file(shipped)} if shipped.is_file() else dict(entry)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(target, {"schema_version": data.get("schema_version", 1), "files": restored,
+                               "restored_from": {"archive": done_mod.name, "date": day or date.today().isoformat()}})
+
+
 def restore_from_done(done_mod: Path, queue: Path, *, for_retarget: bool = False, day: str | None = None) -> dict:
     """Rebuild `<queue>/<archive name>` from a Done/ archive. With `for_retarget` (ROADMAP-3 96.10), a workspace of that name is
     moved to `<queue>/_stale-<day>/` first, and the archived report and plan are kept as `*.previous-build.md`: they describe
@@ -123,7 +150,9 @@ def restore_from_done(done_mod: Path, queue: Path, *, for_retarget: bool = False
     reports.mkdir(parents=True, exist_ok=True)
     kept = sorted((done_mod / "workspace").glob("*")) if (done_mod / "workspace").is_dir() else []
     for item in kept:
-        if item.is_file():
+        if item.is_file() and item.name == SHIPPED_CHANGES:
+            _restore_shipped_changes(item, ws / "reports" / SHIPPED_CHANGES, done_mod, day, ws / "working")
+        elif item.is_file():
             shutil.copy2(item, reports / item.name)
     baseline = any(i.name.startswith("baseline") for i in kept)
     kept_as_previous = []
