@@ -1,0 +1,1 @@
+- `archive`: the note names each changed or added file's recorded reason (fixer, jar patch, escalation, `audit-explain`) and which differing jar has none, instead of always pointing at the revival report; `SHIPPED_CHANGES.json` is kept in the archive's `workspace/`, and `restore-from-done` puts its per-file reasons back where the shipped-copy audit reads them (ROADMAP-3 100.25).

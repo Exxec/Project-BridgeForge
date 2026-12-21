@@ -626,6 +626,14 @@ the library mods (a desktop app, run by the owner).
   `working/reports/ESCALATION_REVIEW_SHEET.md` (three VERIFIED null-guard escalations) and in the workspace's
   `reports/SHIPPED_CHANGES.json`, and `Done/` keeps neither. Proposed: carry `SHIPPED_CHANGES.json` into the archive and
   name each changed jar's recorded reason in the note.
+  Built 2026-12-21: the note's changed and added lines each name their reason, read through `audit_shipped` (fixer backups,
+  jar patches, REVIVE.json, the escalation ledger, carried records, SHIPPED_CHANGES.json), one line and cut at 300 characters,
+  or "no recorded reason". The jar sentence says the reasons are beside each jar, or names any differing jar without one. The
+  count sentence `master_log` reads is unchanged. `SHIPPED_CHANGES.json` is copied to the archive's `workspace/`;
+  `restore-from-done` puts its per-file entries back in `<ws>/reports/` (where the audit reads it, not `working/reports/`),
+  without the `live`/`baseline` waivers, which spoke about the archived workspace. Archives written before this (including
+  the 2026-12-21 RC10 batch's, which ran on the code before it was pulled) keep the old note. Tests: `tests/test_archive_reasons.py`
+  (6, including archive -> restore -> audit).
   Status: OPEN
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit

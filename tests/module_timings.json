@@ -12,6 +12,7 @@
     "test_archive_gate": 1.99,
     "test_archive_prepare": 2.31,
     "test_archive_preserves": 2.28,
+    "test_archive_reasons": 1.8,
     "test_atlas": 36.57,
     "test_atlas_calls": 26.99,
     "test_atlas_census": 10.03,

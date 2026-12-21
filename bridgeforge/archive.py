@@ -30,6 +30,8 @@ from bridgeforge.scan.scanner import _load_lenient_json_file
 from bridgeforge.file_hash import sha256_file as _digest  # 96.5 A10
 
 SCHEMA_VERSION = 1
+SHIPPED_CHANGES = "SHIPPED_CHANGES.json"  # audit-explain's record (live_trust), kept in the archive's workspace/ (100.25)
+REASON_CHARS = 300  # a reason longer than this is cut in the note; the whole text stays in workspace/SHIPPED_CHANGES.json
 
 
 class ArchiveError(ValueError):
@@ -310,6 +312,9 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
         for item in sorted(source_dir.iterdir()):
             if item.is_file() and (item.suffix.lower() == ".md" or item.name.startswith("baseline")) and not (kept / item.name).exists():
                 shutil.copy2(item, kept / item.name)
+    # Why each shipped file differs (audit-explain), which the note below cites; `restore-from-done` puts it back (100.25).
+    if (workspace / "reports" / SHIPPED_CHANGES).is_file():
+        shutil.copy2(workspace / "reports" / SHIPPED_CHANGES, kept / SHIPPED_CHANGES)
 
     from bridgeforge.live.live_trust import original_root
 
@@ -331,7 +336,8 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     from .game_version import revival_build
     build = revival_build(working)
     note = _render_note(info, name, version, licence, status, changed, added, jars_identical, jar_names, original is not None,
-                        zip_path.name, workspace.name, today or date.today().isoformat(), _live_line(workspace), build=build)
+                        zip_path.name, workspace.name, today or date.today().isoformat(), _live_line(workspace), build=build,
+                        reasons=_change_reasons(workspace))
     diff = None
     if previous_digests:
         diff = since_previous(previous_jars, previous_digests, files)  # read before the previous archive was moved aside or removed
@@ -406,9 +412,43 @@ def write_readme_copies(target: Path) -> list[str]:
     return written
 
 
+def _change_reasons(workspace: Path) -> dict[str, str]:
+    """{shipped path: why it differs from original/} from every record the shipped-copy audit reads (fixer backups, jar
+    patches, REVIVE.json, the escalation ledger, carried records, SHIPPED_CHANGES.json); {} when it cannot be read."""
+    from bridgeforge.live.live_trust import audit_shipped
+
+    try:
+        rows = audit_shipped(workspace).get("differences") or []
+    except (OSError, ValueError):
+        return {}
+    return {row["file"]: str(row["explained_by"]) for row in rows if row.get("explained_by")}
+
+
+def _reason_text(reason: str | None) -> str:
+    """The note's text for one file's recorded reason: one line, cut at REASON_CHARS, or a plain 'no recorded reason'."""
+    if not reason:
+        return "no recorded reason"
+    text = " ".join(reason.removeprefix("explained: ").split())
+    return text if len(text) <= REASON_CHARS else text[:REASON_CHARS - 3].rstrip() + "..."
+
+
+def _jar_sentence(jars_identical: bool | None, jar_names: list[str], changed: list[str], added: list[str],
+                  reasons: dict[str, str]) -> str:
+    if jars_identical:
+        return ("Every jar is byte-identical to the author's: no compiled code changed, so behaviour evidence beyond the "
+                "revival report's scans was not required.")
+    differing = [jar for jar in jar_names if jar in changed or jar in added]
+    bare = [jar for jar in differing if not reasons.get(jar)]
+    if differing and not bare:
+        return f"{len(differing)} jar(s) differ from the original; the reason recorded for each is beside it above."
+    return ("At least one jar differs from the original" + (f"; no reason is recorded for {', '.join(f'`{j}`' for j in bare)}" if bare else "")
+            + ": see the revival report for how it was rebuilt and tested.")
+
+
 def _render_note(info: dict, name: str, version: str, licence: dict, status: str | None, changed: list[str], added: list[str],
                  jars_identical: bool | None, jar_names: list[str], has_original: bool, zip_name: str, folder: str, today: str, live_line: str = "",
-                 build: str | None = None) -> str:
+                 build: str | None = None, reasons: dict[str, str] | None = None) -> str:
+    reasons = reasons or {}
     author = str(info.get("author") or "").strip() or "not named in the mod"
     local = licence.get("decision") == "LOCAL_ONLY"
     # The build the mod was revived for (96.5 A1: every note said 0.98a-RC8); mod_changelog.NOTE_BUILD reads it back.
@@ -429,12 +469,14 @@ def _render_note(info: dict, name: str, version: str, licence: dict, status: str
                      "listed file by file here; see `workspace/REVIVAL_REPORT.md`.")
     else:
         lines.append(f"{len(changed)} shipped file(s) changed and {len(added)} added, compared byte for byte with `original/`:")
-        lines += [f"- changed: `{item}`" for item in changed[:40]] + [f"- added: `{item}`" for item in added[:20]]
+        # Each line names its recorded reason (100.25: Outer Rim Alliance's note sent the reader to a revival report that never
+        # named its jar; the reason was in SHIPPED_CHANGES.json and the escalation sheet).
+        lines += [f"- changed: `{item}`: {_reason_text(reasons.get(item))}" for item in changed[:40]]
+        lines += [f"- added: `{item}`: {_reason_text(reasons.get(item))}" for item in added[:20]]
         if jar_names:
-            lines.append("")
-            lines.append("Every jar is byte-identical to the author's: no compiled code changed, so behaviour evidence beyond the "
-                         "revival report's scans was not required." if jars_identical else "At least one jar differs from the original: see the revival report for how it was rebuilt and tested.")
-    lines += ["", "See `workspace/REVIVAL_REPORT.md` for every change with its evidence.", "", "## Contents", "",
+            lines += ["", _jar_sentence(jars_identical, jar_names, changed, added, reasons)]
+    lines += ["", "See `workspace/REVIVAL_REPORT.md` for every change with its evidence"
+              + (", and `workspace/SHIPPED_CHANGES.json` for each recorded reason in full." if reasons else "."), "", "## Contents", "",
               f"- `{folder}/` - the mod folder, ready to drop into `mods/`.", f"- `{zip_name}` - the same folder, zipped.",
               "- `original/` - the download as received, unmodified.",
               "- `workspace/` - revival report, plan, baselines and the workspace's own reports.", ""]
