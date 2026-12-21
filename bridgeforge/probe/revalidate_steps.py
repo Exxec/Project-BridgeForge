@@ -19,6 +19,7 @@
   source after the queue and before the outside sources (owner 2026-12-19, "Yes"): only nested archives (`archive`'s layout)
   whose revival report ends LIVE_VALIDATED, never a flat folder (parked, 100.20) or a closed archive, and only one built for
   0.98, as for the other sources. Each staged provider says where it came from (`provided_by`: queue, Done, provider source).
+  One the rig already holds is listed, never staged (`rig_providers`: folder and version from the rig's own mod_info.json).
 - **Retarget:** `target-impact` over the CLEAN members' queue copies, then `retarget --build <the plan's target build> --apply`
   on that report, before the smoke. With no target build read from the new core there is no retarget step: target.json may
   name another build.
@@ -185,38 +186,81 @@ class ProviderResolver:
     """`probe-group plan`'s resolver over one rig, queue and set of sources, each read once for the whole plan."""
 
     def __init__(self, rig: Path | None, queue: Path, sources: list[Path], archives: dict[str, list[Path]] | None = None) -> None:
-        from bridgeforge.probe.probe_group import provider_index, rig_mod_ids
+        from bridgeforge.probe.probe_group import rig_mod_ids
 
         self.rig, self.queue, self.sources, self.archives = rig, queue, list(sources), archives or {}
         self.mods = Path(rig) / "mods" if rig else None
         if self.mods is not None and not self.mods.is_dir():
             self.mods = None
         self.installed = rig_mod_ids(self.mods) if self.mods is not None else {}
-        self._index = provider_index(queue, self.sources) if self.mods is not None else None
+        self._index_cache = None
+
+    @property
+    def _index(self):
+        """The queue and sources, read once and only when a lookup needs them. A queue not made yet holds nothing: the planner
+        restores every member into it (review 2026-12-20: reading it unconditionally crashed a plan without --rig)."""
+        from bridgeforge.probe.probe_group import _source_index, provider_index
+
+        if self._index_cache is None:
+            self._index_cache = provider_index(self.queue, self.sources) if Path(self.queue).is_dir() else ({}, _source_index(self.sources))
+        return self._index_cache
+
+    def _held(self, mod_id: str) -> dict:
+        """A provider the rig's mods/ already holds, as the plan lists it: read from the rig's copy, never staged."""
+        from bridgeforge.archive import _version_text
+        from bridgeforge.probe.probe_group import _mod_info
+
+        folder = self.installed[mod_id]
+        # Text, as Done/ and the queue write it: MagicLib and LazyLib give {"major", "minor", "patch"} (RC10 rig, 2026-12-20).
+        return {"mod_id": mod_id, "folder": folder, "version": _version_text(_mod_info(self.mods / folder).get("version"))}
 
     def resolve(self, members: list[dict]) -> None:
         """Stage what `probe-group plan` would (member["stage_providers"]); a dependency no provider covers is a blocking step.
         A provider the rig already holds is not staged again: the resolver follows a provider's own dependencies without
-        looking in the rig, and `stage_providers` refuses a rig copy that differs (LazyLib from the real install, 2026-12-19)."""
-        from bridgeforge.probe.probe_group import _providers_for, dependency_closure
+        looking in the rig, and `stage_providers` refuses a rig copy that differs (LazyLib from the real install, 2026-12-19).
+        Those are listed in member["rig_providers"] instead (95.11 follow-up, 2026-12-20: the G30 rerun plan did not name the
+        rig's RetroLib its group ran against). Without a rig (or a rig with no mods/) the sources' providers go in member["providers_no_rig"]:
+        nothing is staged and nothing blocks, because what the rig holds is not known."""
+        from bridgeforge.probe.probe_group import dependency_closure
 
-        if self.mods is None:
-            return
         in_group = {m["mod_id"] for m in members}
         for member in members:
-            _, missing = dependency_closure(self.mods, [d for d in member["dependencies"] if d not in in_group], self.installed)
-            missing = [d for d in missing if d not in in_group]
-            if not missing:
+            wanted = [d for d in member["dependencies"] if d not in in_group]
+            if self.mods is None:
+                found, _ = self._lookup(wanted)
+                member["providers_no_rig"] = [self._labelled(p) for p in found if p["mod_id"] not in in_group]
                 continue
-            found, problems = _providers_for(self.queue, missing, self.sources, index=self._index, archives=self.archives)
+            held, missing = dependency_closure(self.mods, wanted, self.installed)
+            missing = [d for d in missing if d not in in_group]
+            found, problems = self._lookup(missing)
+            # A staged provider's dependency the rig holds is found, or reported as a problem when no source has it. The
+            # resolver does not follow the rig's copy, so its own dependencies the rig lacks are looked up too (review 2026-12-20).
+            via_providers = [p["mod_id"] for p in found if p["mod_id"] in self.installed] + \
+                [p.split(":", 1)[0] for p in problems if p.split(":", 1)[0] in self.installed]
+            more, more_missing = dependency_closure(self.mods, via_providers, self.installed)
+            extra_found, extra_problems = self._lookup([d for d in more_missing if d not in in_group and d not in {p["mod_id"] for p in found}])
+            found, problems = found + extra_found, problems + extra_problems
             # Each entry as the resolver gives it: `stage_providers` checks the staged copy's version against it as written.
-            member["stage_providers"] = [{**p, "provided_by": p.get("provided_by") or ("provider source" if p.get("source") else "queue")}
-                                         for p in found if p["mod_id"] not in self.installed]
+            member["stage_providers"] = [self._labelled(p) for p in found if p["mod_id"] not in self.installed]
+            member["rig_providers"] = [self._held(d) for d in dict.fromkeys(held + more) if d not in in_group]
             # The resolver reports a provider's own dependency it cannot find, even one the rig or the group already has
             # (review 2026-12-19): only a dependency neither covers blocks. Each problem starts "<mod id>: ".
             uncovered = [p for p in problems if p.split(":", 1)[0] not in self.installed and p.split(":", 1)[0] not in in_group]
             member["steps"] += [f"dependency {problem}: neither the rig ({self.rig}) nor a provider source has it; install it there first"
                                 for problem in uncovered]
+
+    def _lookup(self, ids: list[str]) -> tuple[list[dict], list[str]]:
+        from bridgeforge.probe.probe_group import _providers_for
+
+        return _providers_for(self.queue, ids, self.sources, index=self._index, archives=self.archives) if ids else ([], [])
+
+    @staticmethod
+    def _labelled(provider: dict) -> dict:
+        return {**provider, "provided_by": provider.get("provided_by") or ("provider source" if provider.get("source") else "queue")}
+
+
+def held_label(provider: dict) -> str:
+    return f"{provider['mod_id']} {provider['version']} (the rig's mods/{provider['folder']})"
 
 
 def retarget_commands(members: list[dict], impact: dict, queue: Path, out_dir: str, build: str | None) -> list[str]:

@@ -3009,11 +3009,23 @@ unproven).
       FATAL=0, no `IllegalAccessError`, and only the owner-ruled armaa_counterShieldScript line, so it is known noise
       (ledger entry added). The planner should check that the providers it stages for one group link against each other
       (target-impact's linkage over the staged set) before the smoke.
-    - **OPEN: the plan names no provider the rig already holds.** `revalidate_steps.ProviderResolver` resolves no providers
-      at all without `--rig`, and with `--rig` drops any provider already in the rig's `mods/`. The G30 rerun plan
-      (`REVALIDATE_PLAN.g30r2.json`) therefore did not list RetroLib, although that group needs it; the smoke used the rig's
-      copy, which is byte-identical to the provider source's 1.1.2 (44 files, SHA-256). The plan should list every provider
-      a group needs and mark which ones the rig already holds, so the plan alone shows what a smoke ran against.
+    - **Built 2026-12-20: the plan names every provider a group runs against.** It used to name none the rig already held:
+      `revalidate_steps.ProviderResolver` resolved nothing without `--rig` and with it dropped any provider in the rig's `mods/`,
+      so the G30 rerun plan (`REVALIDATE_PLAN.g30r2.json`) did not list RetroLib, which the smoke used from the rig (byte-identical
+      to the provider source's 1.1.2, 44 files, SHA-256). Now each member's `rig_providers` lists what the rig holds (id, folder,
+      and version read from the rig's own mod_info.json as text): the dependency closure's rig-held ids, and a staged provider's
+      own dependencies the rig holds, found or reported as unfindable. They are never put on `stage_providers` (which refuses a
+      differing rig copy). Each group gets `providers_held`, the summary `providers_held`, and the .md one line per held provider.
+      Without `--rig` the sources' providers go in `providers_no_rig`: listed, not staged, not blocking. A dependency on another
+      member of the group is not a provider. The regenerated real plan (same impact report, Done/ and queue, rig `_rig-0985a`
+      read only, on Test1, 2.6-3.0 s, as main) is equal to main's apart from the new keys and an empty `stage_providers` list on
+      members with nothing to stage; group 30 lists RetroLib 1.1.2 held, and 50 of the groups list held providers (23 distinct).
+      Review fixes, the same day: the queue and sources are read only when a lookup needs them, and a queue not made yet is empty
+      (without `--rig` the planner read it unconditionally and crashed where it used to plan restores); a rig copy's own
+      dependency the rig lacks, reached through a held provider, is looked up like any missing dependency (staged, or blocking);
+      a rig without mods/ reads as no rig.
+      Tests: `tests/test_revalidate_held_providers.py` (12). 13 mutants, all caught (`mutate_batch.py`; two survivors of the
+      first batch, a group member reached through a held provider and a held provider a source also has, got their own tests).
     - **Smoke noise rulings.** The smoke driver passes a SMOKE_ERRORS group as known noise only when Fatal is 0, there is no
       dialog or linkage error, and every error is one of: GraphicsLib's "generating normal map" TextureData line (seen in
       the passing live-validated runs REV-G1, RC10-WH2 and RC10-WHC1); or a submarket plugin initialised by ScriptStore while
@@ -3026,7 +3038,7 @@ unproven).
       provider (G19, G30R2), and vanilla's own abstract `data.scripts.world.BaseSpawnPoint`, which fails init in every
       run, passing ones included (game log only). The driver (`smoke/smoke_driver.py`) knows all five kinds since 2026-12-20.
     - Ironclads (G38) is its own entry, 95.16.
-  Status: OPEN (remainder: the smoke-record step, the provider compatibility check and the plan listing held providers above; the planner and its follow-ups merged in #322)
+  Status: PR #343 (the plan listing held providers; remainder OPEN: the smoke-record step and the provider compatibility check above; the planner and its follow-ups merged in #322)
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
@@ -5404,7 +5416,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     (exit 3) until `bridgeforge atlas build` runs.
   - *Next G5 collision slice:* shadowed files and duplicate registrations; a star-system gene against a host with a computed
     generator still needs that generator's names.
-  Status: PR #342 (slice 3, the class check; slices 1 and 2 merged: the id join #329, the registration ids #335, 2026-12-20; the shadowed-file and duplicate-registration checks, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; the shadowed-file and duplicate-registration checks, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
