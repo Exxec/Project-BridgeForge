@@ -186,14 +186,24 @@ class ProviderResolver:
     """`probe-group plan`'s resolver over one rig, queue and set of sources, each read once for the whole plan."""
 
     def __init__(self, rig: Path | None, queue: Path, sources: list[Path], archives: dict[str, list[Path]] | None = None) -> None:
-        from bridgeforge.probe.probe_group import provider_index, rig_mod_ids
+        from bridgeforge.probe.probe_group import rig_mod_ids
 
         self.rig, self.queue, self.sources, self.archives = rig, queue, list(sources), archives or {}
         self.mods = Path(rig) / "mods" if rig else None
         if self.mods is not None and not self.mods.is_dir():
             self.mods = None
         self.installed = rig_mod_ids(self.mods) if self.mods is not None else {}
-        self._index = provider_index(queue, self.sources)
+        self._index_cache = None
+
+    @property
+    def _index(self):
+        """The queue and sources, read once and only when a lookup needs them. A queue not made yet holds nothing: the planner
+        restores every member into it (review 2026-12-20: reading it unconditionally crashed a plan without --rig)."""
+        from bridgeforge.probe.probe_group import _source_index, provider_index
+
+        if self._index_cache is None:
+            self._index_cache = provider_index(self.queue, self.sources) if Path(self.queue).is_dir() else ({}, _source_index(self.sources))
+        return self._index_cache
 
     def _held(self, mod_id: str) -> dict:
         """A provider the rig's mods/ already holds, as the plan lists it: read from the rig's copy, never staged."""
@@ -209,32 +219,40 @@ class ProviderResolver:
         A provider the rig already holds is not staged again: the resolver follows a provider's own dependencies without
         looking in the rig, and `stage_providers` refuses a rig copy that differs (LazyLib from the real install, 2026-12-19).
         Those are listed in member["rig_providers"] instead (95.11 follow-up, 2026-12-20: the G30 rerun plan did not name the
-        rig's RetroLib its group ran against). Without a rig the sources' providers go in member["providers_no_rig"]: nothing
-        is staged and nothing blocks, because what the rig holds is not known."""
-        from bridgeforge.probe.probe_group import _providers_for, dependency_closure
+        rig's RetroLib its group ran against). Without a rig (or a rig with no mods/) the sources' providers go in member["providers_no_rig"]:
+        nothing is staged and nothing blocks, because what the rig holds is not known."""
+        from bridgeforge.probe.probe_group import dependency_closure
 
         in_group = {m["mod_id"] for m in members}
         for member in members:
             wanted = [d for d in member["dependencies"] if d not in in_group]
             if self.mods is None:
-                found, _ = _providers_for(self.queue, wanted, self.sources, index=self._index, archives=self.archives)
+                found, _ = self._lookup(wanted)
                 member["providers_no_rig"] = [self._labelled(p) for p in found if p["mod_id"] not in in_group]
                 continue
             held, missing = dependency_closure(self.mods, wanted, self.installed)
             missing = [d for d in missing if d not in in_group]
-            found, problems = _providers_for(self.queue, missing, self.sources, index=self._index, archives=self.archives) if missing else ([], [])
+            found, problems = self._lookup(missing)
+            # A staged provider's dependency the rig holds is found, or reported as a problem when no source has it. The
+            # resolver does not follow the rig's copy, so its own dependencies the rig lacks are looked up too (review 2026-12-20).
+            via_providers = [p["mod_id"] for p in found if p["mod_id"] in self.installed] + \
+                [p.split(":", 1)[0] for p in problems if p.split(":", 1)[0] in self.installed]
+            more, more_missing = dependency_closure(self.mods, via_providers, self.installed)
+            extra_found, extra_problems = self._lookup([d for d in more_missing if d not in in_group and d not in {p["mod_id"] for p in found}])
+            found, problems = found + extra_found, problems + extra_problems
             # Each entry as the resolver gives it: `stage_providers` checks the staged copy's version against it as written.
             member["stage_providers"] = [self._labelled(p) for p in found if p["mod_id"] not in self.installed]
+            member["rig_providers"] = [self._held(d) for d in dict.fromkeys(held + more) if d not in in_group]
             # The resolver reports a provider's own dependency it cannot find, even one the rig or the group already has
             # (review 2026-12-19): only a dependency neither covers blocks. Each problem starts "<mod id>: ".
-            problem_ids = [p.split(":", 1)[0] for p in problems]
-            # A staged provider's dependency the rig holds is found, or reported as a problem when no source has it.
-            via_providers = [p["mod_id"] for p in found if p["mod_id"] in self.installed] + [i for i in problem_ids if i in self.installed]
-            more, _ = dependency_closure(self.mods, via_providers, self.installed)
-            member["rig_providers"] = [self._held(d) for d in dict.fromkeys(held + more) if d not in in_group]
-            uncovered = [p for p, i in zip(problems, problem_ids) if i not in self.installed and i not in in_group]
+            uncovered = [p for p in problems if p.split(":", 1)[0] not in self.installed and p.split(":", 1)[0] not in in_group]
             member["steps"] += [f"dependency {problem}: neither the rig ({self.rig}) nor a provider source has it; install it there first"
                                 for problem in uncovered]
+
+    def _lookup(self, ids: list[str]) -> tuple[list[dict], list[str]]:
+        from bridgeforge.probe.probe_group import _providers_for
+
+        return _providers_for(self.queue, ids, self.sources, index=self._index, archives=self.archives) if ids else ([], [])
 
     @staticmethod
     def _labelled(provider: dict) -> dict:

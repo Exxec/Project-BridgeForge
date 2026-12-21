@@ -315,7 +315,7 @@ def render(plan: dict) -> str:
         lines.append("Members: " + ", ".join(f"{m['workspace']} ({m['verdict']}; queue copy {m['queue_copy']['state']})"
                                              for m in g["members"]))
         lines += [f"- stage provider {p}" for p in g["providers"]] + [f"- provider the rig holds: {p}" for p in g["providers_held"]]
-        lines += [f"- provider (no rig given, so whether to stage it is not known): {p}" for p in g["providers_no_rig"]]
+        lines += [f"- provider (no rig's mods/ was read, so whether to stage it is not known): {p}" for p in g["providers_no_rig"]]
         lines += [f"- note: {n}" for n in g["notes"]]
         for p in g["prerequisites"]:
             lines.append(f"- {p['workspace']} first:")

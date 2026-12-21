@@ -122,20 +122,70 @@ class HeldProviderTests(FixtureMixin, unittest.TestCase):
         group = _group_of(plan, "Theta")
         self.assertFalse(group["blocked"])
         self.assertEqual(group["providers"], [])
-        self.assertIn("- provider (no rig given, so whether to stage it is not known): roider 2.3.2 from " + str(source / "Roider"),
+        self.assertIn("- provider (no rig's mods/ was read, so whether to stage it is not known): roider 2.3.2 from " + str(source / "Roider"),
                       render(plan))
 
-    def test_install_stages_nothing_for_a_provider_listed_only_as_held(self) -> None:
+    def test_without_a_rig_a_queue_not_made_yet_plans_restores_and_does_not_crash(self) -> None:
         with resolved_temp_dir() as root:
+            done, _, impact = self.corpus(root)
+            _archive(done, "Theta", "theta", runs=("G7-0985a-20261127",), dependencies=("roider",))
+            impact["records"].append(_record("Theta", "theta"))
+            plan = plan_revalidation(impact, done, root / "new-queue")
+        self.assertEqual(_member(plan, "Theta")["queue_copy"]["state"], "absent")
+        self.assertEqual(_member(plan, "Theta")["providers_no_rig"], [])
+
+    def test_a_rig_without_mods_is_read_as_no_rig(self) -> None:
+        with resolved_temp_dir() as root:
+            done, queue, impact = self.corpus(root)
+            _archive(done, "Theta", "theta", runs=("G7-0985a-20261127",), dependencies=("roider",))
+            impact["records"].append(_record("Theta", "theta"))
+            source = root / "install" / "mods"
+            _write(source / "Roider" / "mod_info.json", json.dumps({"id": "roider", "version": "2.3.2", "gameVersion": "0.98a"}))
+            (root / "rig").mkdir()
+            plan = plan_revalidation(impact, done, queue, rig=root / "rig", provider_sources=[source])
+        self.assertEqual([p["mod_id"] for p in _member(plan, "Theta")["providers_no_rig"]], ["roider"])
+        self.assertFalse(_group_of(plan, "Theta")["blocked"])
+
+    def test_a_dependency_a_held_provider_needs_and_the_rig_lacks_is_looked_up(self) -> None:
+        # Theta needs roider (staged); roider needs lw_lazylib, which the rig holds; the rig's LazyLib needs xlib, which the rig
+        # lacks. The resolver follows only the source copies, so xlib is looked up from the rig's copy (review 2026-12-20).
+        with resolved_temp_dir() as root:
+            done, queue, impact = self.corpus(root)
+            _archive(done, "Theta", "theta", runs=("G7-0985a-20261127",), dependencies=("roider",))
+            _archive(done, "Iota", "iota", runs=("G8-0985a-20261127",), dependencies=("roider",))
+            impact["records"] += [_record("Theta", "theta"), _record("Iota", "iota")]
+            source = root / "install" / "mods"
+            _write(source / "Roider" / "mod_info.json", json.dumps({"id": "roider", "version": "2.3.2", "gameVersion": "0.98a",
+                                                                   "dependencies": [{"id": "lw_lazylib"}]}))
+            rig = _rig(root)
+            _write(rig / "mods" / "LazyLib-3.0.0" / "mod_info.json", json.dumps({"id": "lw_lazylib", "version": "3.0.0", "dependencies": [{"id": "xlib"}]}))
+            with_x = root / "xsource" / "mods"
+            _write(with_x / "XLib" / "mod_info.json", json.dumps({"id": "xlib", "version": "1.0", "gameVersion": "0.98a"}))
+            staged = plan_revalidation(impact, done, queue, rig=rig, provider_sources=[source, with_x])
+            blocked = plan_revalidation(impact, done, queue, rig=rig, provider_sources=[source])
+        self.assertEqual([p["mod_id"] for p in _member(staged, "Theta")["stage_providers"]], ["roider", "xlib"])
+        self.assertFalse(_group_of(staged, "Theta")["blocked"])
+        self.assertTrue(any("xlib" in step for step in _steps(blocked, "Theta")))
+        self.assertTrue(_group_of(blocked, "Theta")["blocked"])
+
+    def test_install_stages_only_what_a_real_plan_stages_never_a_held_provider(self) -> None:
+        with resolved_temp_dir() as root:
+            done, queue, impact = self.corpus(root)
+            _archive(done, "Theta", "theta", runs=("G7-0985a-20261127",), dependencies=("roider", "magiclib"))
+            impact["records"].append(_record("Theta", "theta"))
+            source = root / "install" / "mods"
+            _write(source / "Roider" / "mod_info.json", json.dumps({"id": "roider", "version": "2.3.2", "gameVersion": "0.98a"}))
+            _write(source / "Magic" / "mod_info.json", json.dumps({"id": "magiclib", "version": "9.9", "gameVersion": "0.98a"}))
+            rig = _rig(root)
             core = root / "core"
             core.mkdir()
-            rig = root / "rig"
-            _write(rig / "mods" / "Magic" / "mod_info.json", json.dumps({"id": "magiclib", "version": "1.5.6"}))
             link_dir(core, rig / "starsector-core")
-            group = {"members": [{"mod_id": "theta", "rig_providers": [{"mod_id": "magiclib", "folder": "Magic", "version": "1.5.6"}]}]}
-            before = sorted(p.relative_to(rig).as_posix() for p in (rig / "mods").rglob("*"))
-            self.assertEqual(stage_providers(group, root / "queue", rig), [])
-            self.assertEqual(before, sorted(p.relative_to(rig).as_posix() for p in (rig / "mods").rglob("*")))
+            plan = plan_revalidation(impact, done, queue, rig=rig, provider_sources=[source])
+            group = next(g for g in plan["groups"] if any(m["workspace"] == "Theta" for m in g["members"]))
+            staged = stage_providers(group, queue, rig)
+            magic = json.loads((rig / "mods" / "Magic" / "mod_info.json").read_text(encoding="utf-8"))
+        self.assertEqual([(s["mod_id"], s["action"]) for s in staged], [("roider", "copied")])
+        self.assertEqual(magic["version"], "1.5.6")  # the rig's copy, untouched
 
 
 if __name__ == "__main__":
