@@ -430,8 +430,8 @@ def _probe_smoke(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int
 
 def _probe_links(args: argparse.Namespace, queue: Path, rig: Path) -> int:
     """`probe-group links`: the cross-mod link check over the rig's enabled mods, or the folders given; exit 1 on a problem."""
-    from bridgeforge.probe.probe_group import _mod_info, enabled_rig_mods
-    from bridgeforge.probe.provider_links import check_links, render_lines
+    from bridgeforge.probe.probe_group import _mod_info
+    from bridgeforge.probe.provider_links import check_links, enabled_rig_mods, render_lines
     if args.mod:
         mods = {}
         for folder in args.mod:

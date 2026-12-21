@@ -13,7 +13,7 @@ from pathlib import Path
 
 from bridgeforge.cli import main
 from bridgeforge.linkage import parse_class
-from bridgeforge.probe.probe_group import ProbeGroupError, enabled_rig_mods
+from bridgeforge.probe.probe_group import ProbeGroupError
 from bridgeforge.probe.provider_links import (
     LEAVES_SET,
     OWNER_IN_CORE,
@@ -21,6 +21,7 @@ from bridgeforge.probe.provider_links import (
     OWNER_IN_TWO_MODS,
     REFERRER_IN_TWO_MODS,
     check_links,
+    enabled_rig_mods,
     render_lines,
 )
 from bridgeforge.probe.revalidate_plan import plan_revalidation, render

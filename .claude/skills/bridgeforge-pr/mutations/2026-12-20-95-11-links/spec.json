@@ -129,7 +129,7 @@
   {
    "claim": "ROADMAP-3 95.11 follow-up (provider link check)",
    "name": "disabled mods checked",
-   "module": "bridgeforge/probe/probe_group.py",
+   "module": "bridgeforge/probe/provider_links.py",
    "old": "    return {mod_id: mods_dir / folders[mod_id] for mod_id in enabled if mod_id in folders}",
    "new": "    return {mod_id: mods_dir / folder for mod_id, folder in folders.items()}",
    "selector": "tests.test_provider_links.CommandTests.test_the_rig_s_enabled_mods_are_checked_and_a_disabled_one_is_not",

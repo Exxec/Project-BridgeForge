@@ -36,6 +36,21 @@ def declared_jars(folder: Path) -> list[Path]:
     return [Path(folder) / j for j in info.get("jars") or [] if isinstance(j, str) and (Path(folder) / j).is_file()]
 
 
+def enabled_rig_mods(rig: Path) -> dict[str, Path]:
+    """{mod id: folder} for each mod the rig's enabled_mods.json enables that its mods/ holds (what the next boot loads)."""
+    from bridgeforge.probe.probe_group import ProbeGroupError, rig_mod_ids
+    from bridgeforge.scan.scanner import _load_lenient_json_file
+
+    mods_dir = Path(rig) / "mods"
+    enabled_path = mods_dir / "enabled_mods.json"
+    data = _load_lenient_json_file(enabled_path) if enabled_path.is_file() else None
+    enabled = [item for item in (data.get("enabledMods") or []) if isinstance(item, str)] if isinstance(data, dict) else []
+    if not enabled:
+        raise ProbeGroupError(f"{enabled_path} lists no enabled mods: run `probe-group install N` first.")
+    folders = rig_mod_ids(mods_dir)
+    return {mod_id: mods_dir / folders[mod_id] for mod_id in enabled if mod_id in folders}
+
+
 class _Hierarchy:
     """The set's classes (each defined by exactly one mod) and the core's, for resolving a member the way the JVM does."""
 
