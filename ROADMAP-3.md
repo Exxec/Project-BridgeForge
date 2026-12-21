@@ -258,7 +258,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   a fill darker than `MIN_FILL_SUM` (30) is ignored, as it would match the menu's black backing. 13 mutants, all caught.
   Not done: `confirm_button` (the generic New Game fallback) still reads teal only; a menu whose
   reading finds no band at all still takes the 96.9 retry. Remainder: group 14 runs again once this is on Test1.
-  Status: OPEN
+  Status: PR #349 (remainder: group 14's live run on Test1)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
