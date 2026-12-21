@@ -3020,7 +3020,11 @@ unproven).
       member of the group is not a provider. The regenerated real plan (same impact report, Done/ and queue, rig `_rig-0985a`
       read only, on Test1, 2.6-3.0 s, as main) is equal to main's apart from the new keys and an empty `stage_providers` list on
       members with nothing to stage; group 30 lists RetroLib 1.1.2 held, and 50 of the groups list held providers (23 distinct).
-      Tests: `tests/test_revalidate_held_providers.py` (8). 11 mutants, all caught (`mutate_batch.py`; two survivors of the
+      Review fixes, the same day: the queue and sources are read only when a lookup needs them, and a queue not made yet is empty
+      (without `--rig` the planner read it unconditionally and crashed where it used to plan restores); a rig copy's own
+      dependency the rig lacks, reached through a held provider, is looked up like any missing dependency (staged, or blocking);
+      a rig without mods/ reads as no rig.
+      Tests: `tests/test_revalidate_held_providers.py` (12). 13 mutants, all caught (`mutate_batch.py`; two survivors of the
       first batch, a group member reached through a held provider and a held provider a source also has, got their own tests).
     - **Smoke noise rulings.** The smoke driver passes a SMOKE_ERRORS group as known noise only when Fatal is 0, there is no
       dialog or linkage error, and every error is one of: GraphicsLib's "generating normal map" TextureData line (seen in
