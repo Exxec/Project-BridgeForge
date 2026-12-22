@@ -42,13 +42,14 @@ class FullwidthJsonTests(unittest.TestCase):
         self.assertEqual(notes, [])
 
     def test_json_marks_that_would_become_syntax_or_a_comment_are_refused(self) -> None:
-        # Outside a string every one of `,:]}/\\"[{;=#` ends an unquoted value (nextValue's terminator string, javap 2026-12-19),
-        # and whether the game's comment stripping skips a `#` or `//` inside a string is not proven, so neither is written.
+        # Outside a string every one of `,:]}/\\"[{;=#` ends an unquoted value (nextValue's terminator string, javap 2026-12-19).
+        # The game's `#` pass (RC10 LoadingUtils, javap 2026-12-21) counts every `"`, escaped or not, and no `'`: a line it
+        # would cut elsewhere than org.json's comment is refused; `//` outside a string is never stripped (104.10 remainder).
         cases = {"bareword comma": '{"id":foo，bar}\n',
                  "bareword colon": '{"id":foo：bar}\n',
-                 "hash in a string": '{"desc":"costs ＃5"}\n',
-                 "double slash in a string": '{"url":"http:／／example"}\n',
-                 "slash beside a slash": '{"url":"http:/／example"}\n'}
+                 "hash in a single-quoted string": "{'desc':'costs ＃5'}\n",
+                 "escaped quote before a hash": '{"desc":"a ＂ #1"}\n',
+                 "double slash outside a string": '{"a":"x，y"} // note\n'}
         for label, before in cases.items():
             with self.subTest(label), resolved_temp_dir() as root:
                 _write(root / "mod_info.json", INFO)
@@ -75,6 +76,18 @@ class FullwidthJsonTests(unittest.TestCase):
     def test_a_single_slash_or_a_hash_free_line_still_converts(self) -> None:
         after, _ = _fix_one("config/demo.json", '{"desc":"and／or！"}\n')
         self.assertEqual(_parse_json(after)[0], {"desc": "and/or!"})
+
+    def test_a_hash_or_double_slash_inside_a_double_quoted_string_converts(self) -> None:
+        # RC10 LoadingUtils keeps a `#` while an odd number of `"` precede it, and strips no `//` (javap 2026-12-21)
+        after, _ = _fix_one("config/demo.json", '{"desc":"costs ＃5", "url":"http:／／example"} # note＃\n')
+        self.assertEqual(after, '{"desc":"costs #5", "url":"http://example"} # note#\n')
+
+    def test_the_game_comment_pass_model(self) -> None:
+        from bridgeforge.fixers.encoding import _game_comment_start
+        self.assertEqual(_game_comment_start('"a#b" # c'), 6)
+        self.assertEqual(_game_comment_start('"a\\" #b"'), 5)  # the escape does not hide the quote from the game
+        self.assertEqual(_game_comment_start("'a#b'"), 2)  # a single quote is not tracked
+        self.assertIsNone(_game_comment_start('"#"'))
 
 
 class RefusalNoteTests(unittest.TestCase):
