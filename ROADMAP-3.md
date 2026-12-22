@@ -385,7 +385,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   files it gives the hand-made fixes of Hiigaran, New Galactic Order, Neutrino (tomatopaste) and Sylphon RnD byte for byte.
   The sweep of `Done/` (40,103 files): those four can crash; Kadur Remnant, Free Stars Union and the other listings are out of
   reach. Tests: `tests/test_commander_skills.py`.
-  Status: OPEN
+  Status: PR #356
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
