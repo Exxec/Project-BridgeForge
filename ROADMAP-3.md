@@ -360,7 +360,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   JSON-like files. `_parse_json` still reads such files as the author meant, so other checks do not go blind. (3) the
   full-width fixer converts `//` inside a string. No fixer for `//`: nothing shipped has it. Tests:
   `tests/test_scan_json_load.py`.
-  Status: PR #PRNUM
+  Status: PR #358
 - 104.19 **`record --accept` asked a reason for a summary line whose every line was accepted.** Found 2026-12-22 on
   RC10LV-G45-0985a-20261221 (Vayra's Ship Pack): the report read PASS, with eight accepted `content-ids|mission-variant:` lines
   and one accepted content-parity id, yet `record` left the mod out for `mission-fleets|all-missions`. That line only counts the
