@@ -353,7 +353,14 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   means another load path, which must be found before anything changes; (2) if none contradicts, make `json-slash-comment`
   a load failure (with the evidence) and model the game's pass in the scanner; (3) then lift 104.10's remaining refusal of
   `//` inside a string.
-  Status: OPEN
+  Built 2026-12-22: (1) no `//` outside a string in 40,103 shipped JSON files of `Done/`. (2) RC10's own `LoadingUtils`, run
+  over 20 small texts, confirms the javap reading (RC8-74). `scan/scan_json_load.py` models that pass and org.json's strings,
+  and stops where the root closes: `json-slash-comment` is now REVIEW, high in mod_info.json and `data/`, low elsewhere, and
+  new `json-hash-in-string` names a `#` the game cuts or keeps wrongly. Both also cover `.ship`, `.faction` and the other
+  JSON-like files. `_parse_json` still reads such files as the author meant, so other checks do not go blind. (3) the
+  full-width fixer converts `//` inside a string. No fixer for `//`: nothing shipped has it. Tests:
+  `tests/test_scan_json_load.py`.
+  Status: PR #PRNUM
 - 104.19 **`record --accept` asked a reason for a summary line whose every line was accepted.** Found 2026-12-22 on
   RC10LV-G45-0985a-20261221 (Vayra's Ship Pack): the report read PASS, with eight accepted `content-ids|mission-variant:` lines
   and one accepted content-parity id, yet `record` left the mod out for `mission-fleets|all-missions`. That line only counts the
@@ -402,7 +409,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `Done/` (350 mods; no hit in RC10's own files): Hiigaran is the only one that can crash. Ironclads (`drone_mining`,
   `drone_UIN_mining`), Shadowyards (`ms_fdsingle`) and Caymon's Ship Pack (`csp_ravelin_drone_guards`) name variants that do not
   exist, on systems no ship of theirs carries. Tests: `tests/test_drone_variants.py`.
-  Status: PR #357
+  Status: DONE 2026-12-22 (#357)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

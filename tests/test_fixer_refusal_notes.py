@@ -53,8 +53,7 @@ class FullwidthJsonTests(unittest.TestCase):
                  # review: the author's `\"` already makes the game keep this `#`, so the file does not load; the converted
                  # `\"` would even the count and make it load: refused, as the original line is not consistent
                  "author's line already not loadable": ('{"a":"x\\"y＂z", # c\n', game_pass),
-                 "double slash outside a string": ('{"a":"x，y"} // note\n', "'//' outside a string"),
-                 "double slash in a string (104.18)": ('{"url":"http:／／example"}\n', r"'//' inside a string")}
+                 "double slash outside a string": ('{"a":"x，y"} // note\n', "'//' outside a string")}
         for label, (before, rule) in cases.items():
             with self.subTest(label), resolved_temp_dir() as root:
                 _write(root / "mod_info.json", INFO)
@@ -82,17 +81,21 @@ class FullwidthJsonTests(unittest.TestCase):
         after, _ = _fix_one("config/demo.json", '{"desc":"and／or！"}\n')
         self.assertEqual(_parse_json(after)[0], {"desc": "and/or!"})
 
+    def test_a_double_slash_inside_a_string_converts(self) -> None:
+        after, _ = _fix_one("config/demo.json", '{"url":"http:／／example"}\n')  # RC10 loads it as text (RC8-74)
+        self.assertEqual(after, '{"url":"http://example"}\n')
+
     def test_a_hash_inside_a_double_quoted_string_converts(self) -> None:
         # RC10 LoadingUtils keeps a `#` while an odd number of `"` precede it (javap 2026-12-21)
         after, _ = _fix_one("config/demo.json", '{"desc":"costs ＃5"} # note＃\n')
         self.assertEqual(after, '{"desc":"costs #5"} # note#\n')
 
     def test_the_game_comment_pass_model(self) -> None:
-        from bridgeforge.fixers.encoding import _game_comment_start
-        self.assertEqual(_game_comment_start('"a#b" # c'), 6)
-        self.assertEqual(_game_comment_start('"a\\" #b"'), 5)  # the escape does not hide the quote from the game
-        self.assertEqual(_game_comment_start("'a#b'"), 2)  # a single quote is not tracked
-        self.assertIsNone(_game_comment_start('"#"'))
+        from bridgeforge.scan.scan_json_load import game_comment_start
+        self.assertEqual(game_comment_start('"a#b" # c'), 6)
+        self.assertEqual(game_comment_start('"a\\" #b"'), 5)  # the escape does not hide the quote from the game
+        self.assertEqual(game_comment_start("'a#b'"), 2)  # a single quote is not tracked
+        self.assertIsNone(game_comment_start('"#"'))
 
 
 class RefusalNoteTests(unittest.TestCase):

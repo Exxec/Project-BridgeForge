@@ -11,6 +11,7 @@ from .scan_campaign import _declared_spec_ids
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
 from .scan_json import _csv_first_column_ids, _emit_json_tolerance_findings, _json_encoding_finding, _json_trailing_data_finding, _load_lenient_json_file, _parse_json, _repair_missing_commas, _unverified_json_syntax_finding
+from .scan_json_load import emit_comment_load_findings
 from .scan_missions import _is_mission_source
 
 
@@ -38,16 +39,19 @@ def _scan_assets(root: Path, result: ScanResult) -> None:
                 _unverified_json_syntax_finding(result, "assets", _relative(root, path), exc)
         else:
             _emit_json_tolerance_findings(result, "assets", _relative(root, path), tolerances)
-    # Starsector's other JSON-like files: only the trailing-data result is reported here (content
-    # after the root never loads); their other tolerances are routine and checked elsewhere.
+            emit_comment_load_findings(result, "assets", _relative(root, path), text)
+    # Starsector's other JSON-like files: only the trailing-data result (content after the root
+    # never loads) and comments the game cannot read are reported here; their other tolerances are routine and checked elsewhere.
     for suffix in ("*.faction", "*.ship", "*.skin", "*.variant", "*.wpn", "*.proj", "*.system"):
         for path in root.rglob(suffix):
             try:
-                _, tolerances = _parse_json(path.read_text(encoding="utf-8-sig"))
+                text = path.read_text(encoding="utf-8-sig")
+                _, tolerances = _parse_json(text)
             except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 continue
             if "trailing-data" in tolerances:
                 _json_trailing_data_finding(result, "assets", _relative(root, path), tolerances)
+            emit_comment_load_findings(result, "assets", _relative(root, path), text)
     for path in root.rglob("*.csv"):
         try:
             with path.open("r", encoding="utf-8-sig", newline="") as handle:

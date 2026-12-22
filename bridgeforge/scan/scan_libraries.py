@@ -12,6 +12,7 @@ from .scan_content import _source_class_index
 from .scan_jarchecks import _console_command_classes
 from .scan_javatext import _blank_java_comments
 from .scan_json import _emit_json_tolerance_findings, _json_encoding_finding, _load_lenient_json_file, _parse_json
+from .scan_json_load import emit_comment_load_findings
 
 
 def _scan_metadata(root: Path, result: ScanResult) -> None:
@@ -41,6 +42,7 @@ def _scan_metadata(root: Path, result: ScanResult) -> None:
     result.metadata = metadata
     result.metadata_parse_mode = "STRICT" if not tolerances else "+".join(sorted(tolerances)).upper()
     _emit_json_tolerance_findings(result, "metadata", "mod_info.json", tolerances)
+    emit_comment_load_findings(result, "metadata", "mod_info.json", metadata_text)
     game_version = metadata.get("gameVersion") or metadata.get("game_version")
     if game_version:
         result.declared_starsector = str(game_version)

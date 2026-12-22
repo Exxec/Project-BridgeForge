@@ -191,6 +191,7 @@
     "json-comment-strip": [
       "fixers/encoding.py::_json_line_converted",
       "fixers/json_data.py::_ObjectScan.ws",
+      "scan/scan_json_load.py::_Reader.line_problem",
       "scan/scan_text.py::_json_player_part",
       "scan/scan_text.py::_scan_non_english_text"
     ]
@@ -201,6 +202,6 @@
     "mod-info-read": "mod_files.py::read_mod_info",
     "version-text": "corpus/corpus_releases.py::version_text",
     "save-xml-read": "save/save_reader.py::parse_descriptor, save/save_reader.py::iter_elements",
-    "json-comment-strip": "scan/scan_json.py::_parse_json_uncached"
+    "json-comment-strip": "scan/scan_json.py::_parse_json_uncached, scan/scan_json_load.py::_Reader.line_problem"
   }
 }

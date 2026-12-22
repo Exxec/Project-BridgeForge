@@ -366,6 +366,10 @@
    "date": "2026-09-09",
    "commit": "5de24ac5"
   },
+  "json-hash-in-string": {
+   "date": "2026-12-22",
+   "commit": null
+  },
   "json-java-number-suffix": {
    "date": "2026-09-11",
    "commit": "d6372d32"

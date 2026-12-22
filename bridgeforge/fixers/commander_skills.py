@@ -6,16 +6,17 @@ import re
 from pathlib import Path
 
 from bridgeforge.scan.scan_commander_skills import FINDING, unregistered_faction_skills
+from bridgeforge.scan.scan_json_load import game_comment_start
 from bridgeforge.scan.scanner import _parse_json
 
 from .common import FileChange, FixerError, _decode, _encode
-from .encoding import _game_comment_start
+
 
 def _without_comments(text: str) -> str:
     """`text` with every `#` comment blanked by spaces, so offsets stay the same."""
     lines = []
     for line in text.splitlines(keepends=True):
-        start = _game_comment_start(line)
+        start = game_comment_start(line)
         body = line.rstrip("\r\n")
         lines.append(line if start is None else body[:start] + " " * (len(body) - start) + line[len(body):])
     return "".join(lines)

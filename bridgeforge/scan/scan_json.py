@@ -49,6 +49,9 @@ def _strip_line_comments(text: str) -> tuple[str, set[str]]:
     value like `'costs #500 credits'`) is still single-quoted, so a `#`/`//`
     inside it must not be mistaken for the start of a comment. Tracking only
     double quotes would let exactly that happen.
+
+    This reads the file as its author meant it. The game does not: it strips no `//` and miscounts
+    some quotes. `scan_json_load` reports those files (ROADMAP-3 item 104.18).
     """
     result: list[str] = []
     tolerances: set[str] = set()
@@ -463,10 +466,6 @@ def _hash_comment_json_finding(result: ScanResult, category: str, file: str) -> 
     result.add(id="json-hash-comment", category=category, severity="info", classification="SAFE", confidence="DETERMINISTIC", explanation="The file uses # comments outside JSON strings, matching Starsector 0.98a core data conventions. BridgeForge parsed them structurally and does not recommend removing or rewriting them.", file=file)
 
 
-def _slash_comment_json_finding(result: ScanResult, category: str, file: str) -> None:
-    result.add(id="json-slash-comment", category=category, severity="info", classification="SAFE", confidence="DETERMINISTIC", explanation="The file uses // comments outside JSON strings. Starsector's lenient (org.json-based) loader accepts them; BridgeForge parsed them structurally and does not recommend removing or rewriting them.", file=file)
-
-
 def _single_quote_json_finding(result: ScanResult, category: str, file: str) -> None:
     result.add(id="json-single-quoted-string", category=category, severity="info", classification="SAFE", confidence="DETERMINISTIC", explanation="The file uses single-quoted strings in place of double quotes. Starsector's lenient loader accepts them; BridgeForge parsed them structurally and does not recommend rewriting them to double quotes.", file=file)
 
@@ -506,8 +505,6 @@ def _emit_json_tolerance_findings(result: ScanResult, category: str, file: str, 
         _non_strict_json_finding(result, category, file)
     if "hash-comments" in tolerances:
         _hash_comment_json_finding(result, category, file)
-    if "slash-comments" in tolerances:
-        _slash_comment_json_finding(result, category, file)
     if "single-quotes" in tolerances:
         _single_quote_json_finding(result, category, file)
     if "unquoted-keys" in tolerances:
