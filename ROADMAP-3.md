@@ -201,7 +201,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   stays refused until 104.18 settles the scanner's contrary claim. Tests: `tests/test_fixer_refusal_notes.py` (single-quoted
   `#`, escaped quote before `#`, `//` outside and inside a string, `#` inside a `"` string converts, the pass model); 5
   mutants, all caught.
-  Status: OPEN
+  Status: PR #354
 - 104.11 **`atlas build` stopped at one unreadable folder, and indexed RC8 as vanilla.** (a) On 2026-12-20
   `In operation/Wide-Horizons-1.5.1b/working` and `Wide-Horizons-Content-1.5.1b/working` denied even a listing on Test1:
   `discover_mods`' `iterdir` raised `PermissionError [WinError 5]` and the whole build ended with exit 2, nothing indexed.
