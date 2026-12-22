@@ -422,7 +422,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   byte for byte what the installer writes from the working copy; it names the addition in `staged_additions`. The refusal now
   lists each member's own problems. Tests: `tests/test_probe_mission_row.py` (another changed, extra or missing file, any
   other mission-list change, and a mod that does not replace the list are all still refused).
-  Status: PR #PRNUM
+  Status: PR #359
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
