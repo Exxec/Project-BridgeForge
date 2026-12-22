@@ -440,7 +440,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   or move where the game cuts a comment. RC8's New Game panel read `getAllPortraits`, so the packs' portraits were offered
   there. Review ran the portrait fixer on copies of the queue's 55 files with the gap: RC10's own loader read each the same,
   plus the new lists. Tests: `tests/test_player_faction_gaps.py`.
-  Status: PR #360 (remainder: the ten portrait packs fixed, run live and archived)
+  Packs, 2026-12-22: the fixer ran on the ten revived mods that are only portraits (Animal, Battletech, Degenerate, Furry,
+  Interesting, Marine, Meme, Portrait Faction Expanded: Hegemony, Power Fantasy, Punishing Gray Raven), each at +bf.2. All
+  passed RC10LV-G70P-0985a-20261222 and are archived. The run shows they load; nobody has looked at the New Game picker yet.
+  Status: DONE 2026-12-22 (#360)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
