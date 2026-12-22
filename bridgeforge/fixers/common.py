@@ -70,6 +70,7 @@ SUPPORTED_FINDINGS = (
     "jar-call-signature-changed",
     "forwarding-class-method-missing",
     "faction-commander-skill-unregistered",
+    "drone-system-variant-missing",
 )
 
 

@@ -204,6 +204,7 @@
     "jar-call-signature-changed": "auto",
     "forwarding-class-method-missing": "auto",
     "faction-commander-skill-unregistered": "auto",
+    "drone-system-variant-missing": "input",
     "replace-drops-rc8-entries": "decision",
     "retired-vanilla-class-copy": "code",
     "bundled-source-stale": "none",

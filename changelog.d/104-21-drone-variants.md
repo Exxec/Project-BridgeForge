@@ -1,0 +1,1 @@
+- New finding and fixer `drone-system-variant-missing`: a drone system whose `droneVariant` is no variant, which stops the game in combat when a ship launches the drones; the fixer handles a wing id written in its place (ROADMAP-3 104.21).
