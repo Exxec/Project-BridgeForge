@@ -26,10 +26,6 @@
    "date": "2026-09-11",
    "commit": "d6372d32"
   },
-  "bounty-minimum-above-maximum": {
-   "date": "2026-12-22",
-   "commit": null
-  },
   "builtin-wing-is-hullmod": {
    "date": "2026-10-11",
    "commit": "f97b824a"
@@ -181,6 +177,10 @@
   "duplicate-source-layout": {
    "date": "2026-08-31",
    "commit": "7157aaa1"
+  },
+  "event-minimum-above-maximum": {
+   "date": "2026-12-22",
+   "commit": null
   },
   "external-campaign-memory-key": {
    "date": "2026-09-01",

@@ -12,7 +12,7 @@ from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
 
 CRASH, NOT_OFFERED = "player-new-game-portraits-missing", "player-portraits-not-at-new-game"
-RESPAWN, BOUNTIES = "player-respawn-fleet-missing", "bounty-minimum-above-maximum"
+RESPAWN, BOUNTIES = "player-respawn-fleet-missing", "event-minimum-above-maximum"
 PLAYER, SETTINGS = "data/world/factions/player.faction", "data/config/settings.json"
 FLEET = '{"displayName":"Fleet {x}", "ships":{"a_Std":[0, 1],},}'
 CORE = {"portraits": {"player_male": ["m.png"], "player_female": ["f.png"], "standard_male": ["m.png"], "standard_female": ["f.png"]},
@@ -26,7 +26,7 @@ class PlayerFactionGapTests(unittest.TestCase):
         core_dir, mod = root / "core", root / "mod"
         _write(core_dir / PLAYER, json.dumps(core or CORE))
         _write(core_dir / SETTINGS, json.dumps({"ext_respawnFleetId": "ext_respawn", "minPersonBounties": 9, "maxPersonBounties": 12,
-                                                "minSystemBounties": 0, "maxSystemBounties": 4}))
+                                                "minSystemBounties": 0, "maxSystemBounties": 4, "minPirateBases": 2, "maxPirateBases": 5}))
         info = {"id": "m", "name": "M", "version": "1", "gameVersion": "0.98.5a-RC10", **({"replace": [PLAYER]} if replaces else {})}
         _write(mod / "mod_info.json", json.dumps(info))
         if player is not None:
@@ -91,10 +91,43 @@ class PlayerFactionGapTests(unittest.TestCase):
                 with self.assertRaises(FixerError):
                     compute_fix(mod, finding, {})
 
+    def test_a_file_that_cannot_be_read_gives_no_finding_here(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core = self._mod(root, replaces=True, settings={"maxPersonBounties": 6})
+            (mod / PLAYER).write_bytes(b'{"displayName":"\x92s"}')
+            (mod / SETTINGS).write_bytes(b'{"x":"\x92", "maxPersonBounties":6}')
+            self.assertEqual(self._found(mod, core), {})
+
+    def test_portraits_the_game_already_offers_are_not_reported(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core = self._mod(root, replaces=False, player='{"portraits":{"standard_male":["m.png"],"standard_female":["f.png","new.png"]}}')
+            self.assertEqual(self._found(mod, core), {NOT_OFFERED: ("low", ["not-offered:standard_female"])})
+
+    def test_an_extended_respawn_fleet_named_in_settings(self) -> None:
+        shuttle = '{"portraits":{"player_male":["a"],"player_female":["b"]},"fleetCompositions":{"shuttle":{}}}'
+        cases = ((True, shuttle, "shuttle_easy", ["fleet:shuttle_easy"]), (True, shuttle, ["x"], ["fleet:shuttle_easy"]),
+                 (False, None, "nope", ["fleet:nope"]), (False, None, "shuttle", None), (False, '{"fleetCompositions":{"mine":{}}}', "mine", None))
+        for replaces, player, named, evidence in cases:
+            with self.subTest(named=named), resolved_temp_dir() as root:
+                mod, core = self._mod(root, replaces=replaces, player=player, settings={"ext_respawnFleetId": named})
+                self.assertEqual(self._found(mod, core), {RESPAWN: ("high", evidence)} if evidence else {})
+                if evidence and not replaces:
+                    with self.assertRaisesRegex(FixerError, "correct it by hand"):
+                        compute_fix(mod, RESPAWN, {"vanilla_core": str(core)})
+
+    def test_an_edit_the_game_would_not_load_is_refused(self) -> None:
+        cases = {"#": '{"portraits":{"standard_male":[ # c\n\'it"s.png\']}}', "twice": '{"id":"a","id":"b","portraits":{"standard_male":["a.png"]}}'}
+        for reason, player in cases.items():
+            with self.subTest(reason), resolved_temp_dir() as root:
+                mod, core = self._mod(root, replaces=False, player=player)
+                with self.assertRaisesRegex(FixerError, reason):
+                    compute_fix(mod, NOT_OFFERED, {"vanilla_core": str(core)})
+
     def test_a_bounty_minimum_above_the_mods_maximum_is_high(self) -> None:
         for settings, evidence in (({"maxPersonBounties": 6}, ["minPersonBounties:9", "maxPersonBounties:6"]),
                                    ({"minSystemBounties": 5}, ["minSystemBounties:5", "maxSystemBounties:4"]),
-                                   ({"minPersonBounties": 3, "maxPersonBounties": 6}, None), ({"maxPersonBounties": 9}, None), ({}, None)):
+                                   ({"maxPirateBases": 1}, ["minPirateBases:2", "maxPirateBases:1"]),
+                                   ({"minPersonBounties": 9.9, "maxPersonBounties": 9.5}, None), ({"minPersonBounties": 3, "maxPersonBounties": 6}, None), ({"maxPersonBounties": 9}, None), ({}, None)):
             with self.subTest(settings), resolved_temp_dir() as root:
                 mod, core = self._mod(root, replaces=False, player=None, settings=settings)
                 self.assertEqual(self._found(mod, core), {BOUNTIES: ("high", evidence)} if evidence else {})

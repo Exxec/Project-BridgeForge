@@ -7,8 +7,8 @@ import json
 import re
 from pathlib import Path
 
-from bridgeforge.scan.scan_json_load import blank_comments
-from bridgeforge.scan.scan_player_faction import PLAYER_FACTION, missing_respawn_fleets, new_game_portrait_gaps
+from bridgeforge.scan.scan_json_load import blank_comments, comment_load_problems
+from bridgeforge.scan.scan_player_faction import PLAYER_FACTION, _replaces_player_faction, missing_respawn_fleets, new_game_portrait_gaps
 from bridgeforge.scan.scanner import _parse_json
 
 from .common import FileChange, FixerError, _decode, _encode
@@ -40,6 +40,13 @@ def _with_copies(text: str, key: str, names: list[str]) -> str:
     return text[:start] + "".join(f'"{name}"{body},{separator}' for name in names) + text[start:]
 
 
+def _without_duplicates(pairs: list[tuple[str, object]]) -> dict:
+    """The game's loader refuses a file with the same key twice in one object; Python's keeps the last."""
+    if len({key for key, _ in pairs}) != len(pairs):
+        raise FixerError(f"{PLAYER_FACTION} would hold, or holds, the same key twice in one object; edit by hand.")
+    return dict(pairs)
+
+
 def _fixed(root: Path, section: str, copies: dict[str, list[str]]) -> list[FileChange]:
     """`copies` is {existing key of `section`: new names}. Refuses an edit that would change anything else."""
     path = root / PLAYER_FACTION
@@ -53,13 +60,15 @@ def _fixed(root: Path, section: str, copies: dict[str, list[str]]) -> list[FileC
         after_text = text
         for key, names in copies.items():
             after_text = _with_copies(after_text, key, names)
-        after = _parse_json(after_text)[0]
+        after = _parse_json(after_text, object_pairs_hook=_without_duplicates)[0]
     except json.JSONDecodeError as exc:
         raise FixerError(f"{path} does not parse, before or after the edit: {exc}") from exc
     expected = copy.deepcopy(before)
     for key, names in copies.items():
         for name in names:
             expected[section][name] = copy.deepcopy(before[section][key])
+    if comment_load_problems(after_text) != comment_load_problems(text):
+        raise FixerError(f"{path}: the edit would change where the game cuts a # comment; edit by hand.")
     if after != expected:
         raise FixerError(f"{path}: the edit would change more than the added entries; edit by hand.")
     return [FileChange(path=path, before=raw, after=_encode(after_text, had_bom))]
@@ -94,6 +103,8 @@ def _fix_player_respawn_fleet_missing(root: Path, options: dict) -> list[FileCha
     fleets = missing_respawn_fleets(root, _core(options, "player-respawn-fleet-missing"))
     if not fleets:
         raise FixerError("No respawn fleet is missing.")
+    if not _replaces_player_faction(root):
+        raise FixerError("settings.json's ext_respawnFleetId names no fleet of the player faction; correct it by hand.")
     if "shuttle" in fleets:
         raise FixerError("The mod has no shuttle fleet to copy; name its respawn ship by hand.")
     return _fixed(root, "fleetCompositions", {"shuttle": fleets})

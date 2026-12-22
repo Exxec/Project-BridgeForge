@@ -430,12 +430,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   merging mod adds only to the standard lists, which New Game no longer offers; (2) gated fixers; (3) the owner's other yes: fix
   the archived portrait packs, bumped and run live.
   Built 2026-12-22: `scan/scan_player_faction.py` and `fixers/player_faction.py`. Three findings are high and a crash:
-  `player-new-game-portraits-missing`, `player-respawn-fleet-missing` (both only for a mod that replaces `player.faction`) and
-  `bounty-minimum-above-maximum` (the two pairs `BaseEventManager` reads; no fixer, the value is a choice).
-  `player-portraits-not-at-new-game` is low. The fixers copy the mod's own standard lists or `shuttle` and refuse an edit that
-  would change anything else. RC8's New Game panel read `getAllPortraits`, so the packs' portraits were offered there.
-  Sweep of `Done/` and the queue (687 mods): the three high findings hit only the archived Ironclads, fixed in v.11+bf.4; 109 get
-  the low one. Tests: `tests/test_player_faction_gaps.py`.
+  `player-new-game-portraits-missing` (a mod that replaces `player.faction`), `player-respawn-fleet-missing` (that, or an
+  `ext_respawnFleetId` that names no fleet) and `event-minimum-above-maximum` (the five whole-number pairs `BaseEventManager`'s
+  subclasses read; no fixer, the value is a choice). `player-portraits-not-at-new-game` is low and tier none: nothing crashes.
+  The fixers copy the mod's own standard lists or `shuttle`, and refuse an edit that would change anything else, repeat a key
+  or move where the game cuts a comment. RC8's New Game panel read `getAllPortraits`, so the packs' portraits were offered
+  there. Review ran the portrait fixer on copies of the queue's 55 files with the gap: RC10's own loader read each the same,
+  plus the new lists. Tests: `tests/test_player_faction_gaps.py`.
   Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
