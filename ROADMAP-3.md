@@ -303,6 +303,17 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `probe_accepted.json` accepts the line. FER's 31 `org.joml` lines are accepted in its workspace, with that evidence. Tests:
   `tests/test_probe_group.py` (`module-info` set aside; a sandbox refusal fails the member, and its acceptance clears it).
   Status: OPEN
+- 104.16 **The archive's junk gate offered "record why they stay" and had no way to.** Found 2026-12-21 on
+  RC10LV-G26-0985a-20261221: Arkgneisis passed and was recorded, but `archive` refused it over three "- Copy" files in
+  `working/`, all shipped by the author (both zips in `original/` carry them, as does the earlier archive). One is real
+  content: `data/hulls/loa_arsstation_core - Copy.ship` defines hull `loa_arsstation_core2`, which `ship_data.csv`, a variant,
+  `descriptions.csv` and a light table use, so deleting it would break that ship. `al_rod - Copy.wpn` repeats `al_rod.wpn`
+  (same id) and `al_solidtrail - Copy.png` is named by nothing. The gate now leaves out a junk-named file that has a
+  non-empty reason written by `audit-explain WORKSPACE FILE --reason` in `reports/SHIPPED_CHANGES.json`, and its message
+  names that command. `archive-preflight` (staging a release zip) still flags such a member; that is a separate check for
+  publishing. Tests: `tests/test_content_parity.py` (a recorded file stays, an unrecorded one or a blank reason still refuses).
+  4 mutants, all caught.
+  Status: DONE 2026-12-21 (#352)
 - 104.17 **A bounty whose required mods the run did not enable is conditional (owner standing rule 2026-12-21).** RC10LV-
   G24-0985a-20261221: Locked and Loaded failed on `bounty|lockedAndLoaded/avan_devilish_astronauts` (`required_mods_id`
   `diableavionics`) and `nuke_directors_cut_vic` (`vic`), neither in the run, so MagicLib correctly loaded neither; YunruCore's

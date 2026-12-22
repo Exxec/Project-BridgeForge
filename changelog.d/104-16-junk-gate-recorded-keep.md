@@ -1,0 +1,1 @@
+- Item 104.16: `archive` keeps a junk-named file (for example an author's "- Copy" file that is real content) when `audit-explain WORKSPACE FILE --reason` has recorded why it stays; its refusal message now names that command. Arkgneisis ships `loa_arsstation_core - Copy.ship`, a hull its own ship list uses.
