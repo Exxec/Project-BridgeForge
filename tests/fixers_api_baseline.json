@@ -64,7 +64,8 @@
     "preset-entry-drops-vanilla-fields",
     "jar-call-signature-changed",
     "forwarding-class-method-missing",
-    "faction-commander-skill-unregistered"
+    "faction-commander-skill-unregistered",
+    "drone-system-variant-missing"
   ],
   "dispatch": [
     "system-generation-unguarded",
@@ -132,7 +133,8 @@
     "missing-custom-ui-button-pressed-callback",
     "jar-call-signature-changed",
     "forwarding-class-method-missing",
-    "faction-commander-skill-unregistered"
+    "faction-commander-skill-unregistered",
+    "drone-system-variant-missing"
   ],
   "exports": [
     "SUPPORTED_FINDINGS",

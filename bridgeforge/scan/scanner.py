@@ -409,6 +409,7 @@ from .scan_references import (  # noqa: F401
     _scan_asset_reference_missing,
 )
 from .scan_commander_skills import _scan_faction_skills
+from .scan_drone_variants import _scan_drone_variants
 from .scan_ships import (  # noqa: F401
     _unregistered_skill_ids,
     _scan_unregistered_skill_set,
@@ -595,6 +596,7 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
     _scan_legacy_market_conditions(root, result)
     _scan_unregistered_skill_set(root, result, vanilla_root)
     _scan_faction_skills(root, result, vanilla_root, provider_roots)
+    _scan_drone_variants(root, result, vanilla_root, provider_roots)
     _scan_csv_slash_quote(root, result)
     _scan_mod_info_game_version(result)
     _scan_vanilla_path_shadowing(root, result, vanilla_root)
