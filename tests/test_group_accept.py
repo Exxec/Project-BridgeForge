@@ -296,6 +296,49 @@ class SweepArtefactTests(unittest.TestCase):
         self.assertEqual((aside["uncovered_keys"], aside["reason"]), ([], None))
 
 
+class SummaryCoverTests(unittest.TestCase):
+    """A summary line (`mission-fleets|all-missions`, `class-sweep|all-classes`) repeats the per-item FAIL lines above it, and
+    `group_report` skips it; `record --accept` still asked a reason for it when every line it counts was accepted
+    (RC10LV-G45-0985a-20261221: Vayra's Ship Pack, eight accepted mission variants, left out for `mission-fleets|all-missions`)."""
+
+    MISSIONS = [PREFIX + f"BF-PROBE|0.3.6|content-ids|FAIL|mission-variant:{v}|doesVariantExist=false" for v in ("ii_x", "swp_y")]
+    MISSION_SUMMARY = PREFIX + "BF-PROBE|0.3.6|mission-fleets|FAIL|all-missions|2 of 9 mission ship(s) missing"
+
+    def test_a_mission_summary_whose_every_line_is_accepted_is_covered_and_the_member_recorded(self) -> None:
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK, *self.MISSIONS, self.MISSION_SUMMARY])
+            _accept_all(fx, "A", [("content-ids", "mission-variant:ii_x"), ("content-ids", "mission-variant:swp_y")])
+            carry = assess_group(fx.log, [fx.queue / "A", fx.queue / "B"])
+            result = fx.record(accept=True, note="played")
+        self.assertEqual(carry["uncovered_keys"], [])
+        self.assertEqual(sorted(result["recorded"]), ["A", "B"])
+        self.assertEqual(result["left_out"], [])
+
+    def test_a_mission_summary_with_one_line_not_accepted_stays_uncovered(self) -> None:
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK, *self.MISSIONS, self.MISSION_SUMMARY])
+            _accept_all(fx, "A", [("content-ids", "mission-variant:ii_x")])
+            carry = assess_group(fx.log, [fx.queue / "A", fx.queue / "B"])
+        self.assertEqual(sorted(carry["uncovered_keys"]), ["content-ids|mission-variant:swp_y", "mission-fleets|all-missions"])
+
+    def test_a_summary_with_no_line_of_its_own_to_count_stays_uncovered(self) -> None:
+        # The dangerous direction: a summary that counts failures the log names nowhere is never covered by default.
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK, self.MISSION_SUMMARY, PREFIX + "BF-PROBE|0.3.6|class-sweep|FAIL|all-classes|loaded=5 failed=1"])
+            carry = assess_group(fx.log, [fx.queue / "A", fx.queue / "B"])
+        self.assertEqual(sorted(carry["uncovered_keys"]), ["class-sweep|all-classes", "mission-fleets|all-missions"])
+
+    def test_a_class_summary_is_covered_by_accepted_classes_and_a_set_aside_one(self) -> None:
+        sweep = [PREFIX + "BF-PROBE|0.3.6|class-sweep|FAIL|org.mod.Console|java.lang.NoClassDefFoundError: org/lazywizard/console/BaseCommand",
+                 PREFIX + f"BF-PROBE|0.3.6|class-sweep|FAIL|module-info|{MODULE_INFO}",
+                 PREFIX + "BF-PROBE|0.3.6|class-sweep|FAIL|all-classes|loaded=57 failed=2"]
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK, *sweep])
+            _accept_all(fx, "A", [("class-sweep", "org.mod.Console")])
+            carry = assess_group(fx.log, [fx.queue / "A", fx.queue / "B"], set_aside={"class-sweep|module-info"})
+        self.assertEqual(carry["uncovered_keys"], [])
+
+
 class ConditionalBountyRecordTests(unittest.TestCase):
     """104.17 (owner 2026-12-21): a bounty whose required mods the run did not enable needs no acceptance in record."""
 
