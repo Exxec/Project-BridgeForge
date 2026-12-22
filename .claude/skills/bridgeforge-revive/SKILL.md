@@ -151,6 +151,11 @@ Never edit Done/ in place.
   - the class loads in a run where that mod is enabled.
 
   Record each class and `all-classes` in `working/reports/probe_accepted.json` with `check: class-sweep`, quoting the rule.
+- A MagicLib bounty whose `required_mods_id` the run did not enable is conditional, not a failure (owner 2026-12-21, "Yes"
+  to making it a standing rule; ROADMAP-3 104.17). The report sets it aside from a config built since; for an older run,
+  record it per bounty in `probe_accepted.json` with `check: bounty`, quoting the rule.
+- A class-sweep sandbox refusal ("File access and reflection are not allowed to scripts") is a real failure (RC8-40): accept
+  it per line only with evidence that the mod's own code never loads that class (104.15; FER's bundled `org.joml`, 2026-12-21).
 - Record and archive may run on White_Legion as long as the result is synced to Test1, which holds the main `Done/` ("You can
   keep archives on white legion as long as they get synced to test1", 2026-11-27). Sync the recorded workspace, hash-checked,
   then `archive --refresh` there. Commit any changelog or licence fragment either machine writes (98.20).
