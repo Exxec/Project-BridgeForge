@@ -309,7 +309,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   names that command. `archive-preflight` (staging a release zip) still flags such a member; that is a separate check for
   publishing. Tests: `tests/test_content_parity.py` (a recorded file stays, an unrecorded one or a blank reason still refuses).
   4 mutants, all caught.
-  Status: OPEN
+  Status: PR #352
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
