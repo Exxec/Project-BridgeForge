@@ -186,6 +186,10 @@
    "date": "2026-09-21",
    "commit": "8f431a0c"
   },
+  "faction-commander-skill-unregistered": {
+   "date": "2026-12-22",
+   "commit": null
+  },
   "faction-file-unparsed": {
    "date": "2026-09-11",
    "commit": "d6372d32"
