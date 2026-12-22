@@ -59,8 +59,9 @@ OPTIONAL_LIBRARY_PACKAGES = {"org/lazywizard/console/": "lw_console", "lunalib/"
 _NO_CLASS_DEF = re.compile(r"NoClassDefFoundError: (\S+)")
 
 
-# Probe-loader artefacts: the class sweep loads jar classes through the script loader, whose sandbox refuses reflection and file access
-# (fast_engine_rendering's org.joml classes, REG-20261012 group 4), and module-info.class is not a class at all.
+# Set aside in the report: module-info.class is not a class at all; and a sandbox refusal (fast_engine_rendering's org.joml classes,
+# REG-20261012 group 4). The second is not a probe artefact: the sweep loads through the game's own script loader, so it is the
+# failure a player meets when that class loads (RC8-40); `record --accept` still asks a reason for it (104.14; 104.15 measures it).
 _SWEEP_ARTEFACT = re.compile(r"not allowed to scripts|module-info is not a class")
 
 
@@ -483,11 +484,12 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                 "known_noise": run_record["known_noise"], "snapshot": None}
     if accept:
         # G5: record through live_accept.accept_run, carrying probe FAIL lines an earlier acceptance of the same mod version covers.
-        from bridgeforge.group_accept import assess_group, context_of, split_uncovered
+        from bridgeforge.group_accept import assess_group, context_of, split_uncovered, sweep_artefact_keys
 
         if not (note or "").strip():
             raise ProbeGroupError("--accept needs --note: say what was run and seen (it is written into each report).")
-        carry = assess_group(log, tested, Path(rig) / "mods", context=context_of(manifest))
+        set_aside = sweep_artefact_keys(log)  # 104.14: module-info only
+        carry = assess_group(log, tested, Path(rig) / "mods", context=context_of(manifest), set_aside=set_aside)
         if carry["uncovered_keys"] or carry["uncovered_caught"]:
             # 98.23 (m): leave out only the members the uncovered lines belong to; a line no one member owns still stops the group.
             split = split_uncovered(carry, {m: v.get("failures") or [] for m, v in report["members"].items()},
@@ -524,7 +526,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                 if f"## Live run {test_id}" not in body:
                     accept_run(workspace, log, test_id=test_id, note=note or "", mods_dir=Path(rig) / "mods",
                                accept_findings=carry["reason"] if carry else None, today=today, write_record=False,
-                               rig=rig, evidence=evidence, manifest=manifest, others=others)
+                               rig=rig, evidence=evidence, manifest=manifest, others=others, set_aside=set_aside)
             except AcceptError as exc:  # any other refusal stops the group here; members already recorded stay recorded
                 stopped = {"why": str(exc), "workspace": workspace.name}
                 skipped.append({"mod_id": mod_id, "verdict": "PASS", "workspace": workspace.name, "archive": f"accept refused: {exc}"})

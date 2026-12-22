@@ -15,11 +15,14 @@ group_report's own attribution, probe_record.LineOwners, 100.21) stops the group
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from bridgeforge.corpus.corpus_releases import version_text  # an object version joined (100.6)
 from bridgeforge.live.live_accept import ACCEPTED_LOG, probe_fail_keys
+
+_NOT_A_CLASS = re.compile(r"\bmodule-info is not a class\b")
 
 if TYPE_CHECKING:
     from bridgeforge.probe.probe_record import LineOwners
@@ -126,14 +129,39 @@ def _parity_entries(log: Path, workspaces: list[Path]) -> list[dict]:
     return entries
 
 
-def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None, context: dict | None = None) -> dict:
+def sweep_artefact_keys(log: Path) -> set[str]:
+    """The class-sweep FAIL keys of `log` that are not a defect: an entry the game cannot load because it is not a class at all
+    (`module-info`, a Java module descriptor), plus the `class-sweep|all-classes` summary when every class-sweep line it counts is
+    one (ROADMAP-3 104.14). Not a sandbox refusal ("not allowed to scripts"): the sweep loads through the game's own script
+    loader, so that is the failure a player meets (RC8-40). Not a class of a library the run did not enable: the owner's 11-27
+    rule still needs it accepted."""
+    from bridgeforge.probe.probe_record import _PROBE_LINE
+
+    try:
+        text = Path(log).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return set()
+    lines = [m for m in map(_PROBE_LINE.search, text.splitlines()) if m and m["check"] == "class-sweep" and m["status"] == "FAIL"]
+    keys = {f"class-sweep|{m['subject']}" for m in lines}
+    aside = {f"class-sweep|{m['subject']}" for m in lines if _NOT_A_CLASS.search(m["detail"])}
+    # A key with a second FAIL line that is not "not a class" stays a finding.
+    aside -= {f"class-sweep|{m['subject']}" for m in lines if not _NOT_A_CLASS.search(m["detail"])}
+    items = [key for key in keys if key != "class-sweep|all-classes"]
+    if aside and all(key in aside for key in items) and "class-sweep|all-classes" in keys:
+        aside.add("class-sweep|all-classes")
+    return aside
+
+
+def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None, context: dict | None = None,
+                 set_aside: set[str] | frozenset[str] = frozenset()) -> dict:
     """What `accept_run` will ask a reason for in this log, and whether earlier acceptances of the members cover it.
+    `set_aside`: probe FAIL keys that need no reason (sweep_artefact_keys).
 
     Returns {"keys", "caught", "uncovered_keys", "uncovered_caught", "reason", "covered_by"}; `reason` is the text to pass as
     accept_findings (None when the log has no findings), and the group may be accepted only when nothing is uncovered."""
     from .log_triage import triage_log
 
-    keys = probe_fail_keys(log)
+    keys = [key for key in probe_fail_keys(log) if key not in set_aside]
     caught_info = triage_log(log, mods_dir=mods_dir)["caught_exceptions"]
     caught = int(caught_info.get("distinct") or 0)
     entries = [entry for workspace in workspaces for entry in _earlier_entries(workspace, context)]

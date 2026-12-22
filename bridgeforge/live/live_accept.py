@@ -57,7 +57,7 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
                not_exercised: str | None = None, mods_dir: Path | None = None, accept_findings: str | None = None,
                record_only: bool = False, today: str | None = None, write_record: bool = True,
                rig: Path | None = None, evidence: dict | None = None, manifest: dict | None = None,
-               others: dict | None = None) -> dict[str, object]:
+               others: dict | None = None, set_aside: set[str] | frozenset[str] = frozenset()) -> dict[str, object]:
     """Accept one workspace's run. Fails closed (ROADMAP item 75 R1): the run needs its pre-launch manifest, found in
     `<rig>/logs/<test id>.manifest.json`, and `run_manifest.evaluate_run` must show this workspace's mod bound to the run.
     A group caller passes the `evidence` and `manifest` it already evaluated for the whole group.
@@ -101,9 +101,10 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
     findings: list[str] = []
     probe_fail = triage["probe"]["counts_by_status"].get("FAIL", 0)
     caught = triage["caught_exceptions"]
-    keys, own_caught = probe_fail_keys(log), caught
+    # `set_aside` (104.14): probe-loader artefact keys the group report set aside need no reason.
+    keys, own_caught = [key for key in probe_fail_keys(log) if key not in set_aside], caught
     if others is None:
-        if probe_fail:
+        if probe_fail and (keys or not set_aside):
             findings.append(f"{probe_fail} probe FAIL line(s)")
         if caught["distinct"]:
             findings.append(f"{caught['total_events']} caught exception(s), {caught['distinct']} distinct")
