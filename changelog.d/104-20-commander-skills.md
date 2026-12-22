@@ -1,0 +1,1 @@
+- New finding and fixer `faction-commander-skill-unregistered`: a faction's `commanderSkills` or `officerSkills` naming a skill the game does not register, which stops the game at load or, for `fighter_doctrine`, when a new fleet's commander takes it (ROADMAP-3 104.20).

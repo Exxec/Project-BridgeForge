@@ -366,7 +366,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   unrelated uncovered line stopped the whole group again; it now applies the rule to the recorded members' acceptances only
   (two more tests). Left as it was: an id two members both list is covered by either member's acceptance, because
   `assess_group` pools them; the uncovered summary used to stop such a group by accident.
-  Status: PR #355
+  Status: DONE 2026-12-22 (#355)
 - 104.20 **A faction's `commanderSkills` may name a skill the game does not register (owner approved 2026-12-22: "yes to
   all").** RC10LV-G34-0985a-20261221 (Hiigaran Descendants) died at New Game with a NullPointerException in
   `SkillSpec.isAptitudeEffect` through `FleetFactoryV3.addCommanderSkills`: `hiigaran_descendants.faction` lists
@@ -376,6 +376,26 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   every `.faction` file against the skill ids registered by the core, the mod and its declared dependencies; (2) a fixer that
   drops only the unregistered entry, gated on approval; (3) a sweep of `Done/` under the live-run lock. Hiigaran itself is
   fixed by hand at 2.1+bf.2.
+  Built 2026-12-22: `scan/scan_commander_skills.py` and `fixers/commander_skills.py`. RC10's
+  `CoreLifecyclePluginImpl.verifyFactionData` (javap) walks the whole `commanderSkills` and `officerSkills` of every faction at
+  each load: an unregistered id is a Fatal there, except `fighter_doctrine` in `commanderSkills`, which it takes out quietly.
+  A New Game builds fleets before that check, and `FleetFactoryV3.addCommanderSkills` gives a commander the first one or two
+  skills (levels 4 and 6; `player_only` ones dropped; in file order unless shuffled, absent shuffle = 0). So the finding is
+  REVIEW and high, or low when `fighter_doctrine` is out of a commander's reach. Only `factionDoctrine` is read: a list in an
+  old `doctrine` block is inert (javap of `SpecStore`; The Nomads). An id the core does not know at all counts only when every
+  declared dependency was looked at. The fixer drops only the entries, re-parses the file and refuses any other difference;
+  it works from the scan's own findings, so a skill a dependency registers stays. On the authors' files it gives the hand-made
+  fixes of Hiigaran, New Galactic Order, Neutrino (tomatopaste) and Sylphon RnD byte for byte. An independent review found the
+  load-time check, the ignored dependencies and the absent-shuffle default; the first version rated some certain crashes low.
+  The sweep of `Done/`: 350 mods; only those four can crash, 14 other archives list `fighter_doctrine` out of reach, and none lists another unregistered id. Tests: `tests/test_commander_skills.py` (13).
+  Status: PR #356
+- 104.21 **A drone system's `droneVariant` may name something that is no variant (owner approved 2026-12-22: "yes and yes").**
+  RC10LV-G34-0985a-20261222 (Hiigaran Descendants) stopped in combat with "Ship hull variant [hii_tarii_wing] not found!":
+  `hii_drone_interceptor_wing.system` names the wing id where the game needs the variant `hii_tarii_interceptor`; the system is
+  the Hiigaran Space Station's, so only a battle with that station shows it. Nothing in the scanner reads `droneVariant`. To
+  do: (1) a check over the `droneVariant` of every `.system` file a ship system row uses, against the variant ids of the core,
+  the mod and its dependencies, naming the wing's own variant when the value is a wing id; (2) a gated fixer for exactly that
+  wing-id case; (3) a sweep of `Done/`. Hiigaran itself is fixed by hand at 2.1+bf.3.
   Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
