@@ -45,15 +45,16 @@ def shipped_files(working: Path) -> dict[str, Path]:
     return dict(sorted(_collect(Path(working)).items()))
 
 
-def shipped_hash(working: Path) -> str:
-    """SHA-256 over `relative path NUL file sha256 LF` for every shipped file, in path order."""
+def shipped_hash(working: Path, replaced: dict[str, str] | None = None) -> str:
+    """SHA-256 over `relative path NUL file sha256 LF` for every shipped file, in path order. `replaced` gives the sha256 to use
+    for a file instead of its own: the hash the folder would have with that file changed (104.22)."""
     from bridgeforge.file_hash import sha256_many
 
     files = shipped_files(working)
     digests = sha256_many(list(files.values()))  # through a run's hash cache when one is open (95.5)
     digest = hashlib.sha256()
     for relative, path in files.items():
-        digest.update(f"{relative}\0{digests[path]}\n".encode("utf-8"))
+        digest.update(f"{relative}\0{(replaced or {}).get(relative, digests[path])}\n".encode("utf-8"))
     return digest.hexdigest()
 
 
@@ -114,7 +115,8 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
         bound = bool(judged and judged.get("ok") and judged.get("candidate_sha256") == digest)
         members.append({"workspace": workspace.name, "mod_id": info.get("id"), "version": version_text(info.get("version")),
                         "shipped_sha256": digest, "verdict": verdicts.get(str(info.get("id")), "UNKNOWN"),
-                        "provenance": "BOUND" if bound else "UNKNOWN"})
+                        "provenance": "BOUND" if bound else "UNKNOWN",
+                        **({"staged_additions": judged["staged_additions"]} if bound and judged.get("staged_additions") else {})})
     counts = dict(triage.get("counts") or {})
     noise = counts.get("KNOWN-NOISE", 0)
     previous = _previous_noise(live_dir, [m["workspace"] for m in members], test_id)
@@ -154,7 +156,8 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
         with log.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps({"test_id": test_id, "date": record["date"], "verdict": member["verdict"],
                                      "shipped_sha256": member["shipped_sha256"], "version": member["version"],
-                                     "provenance": member["provenance"], "manifest_id": record["manifest_id"]}) + "\n")
+                                     "provenance": member["provenance"], "manifest_id": record["manifest_id"],
+                                     **({"staged_additions": member["staged_additions"]} if "staged_additions" in member else {})}) + "\n")
     return record
 
 

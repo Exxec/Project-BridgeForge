@@ -1,15 +1,15 @@
-"""The one edit `probe-group install` makes to a member's rig copy: the probe mission's row (ROADMAP-3 item 104.22).
+"""The probe mission's row, which `probe-group install` adds to some members' rig copies (ROADMAP-3 item 104.22).
 
 A total conversion that lists data/missions/mission_list.csv in mod_info `replace` wipes every earlier mod's missions, and the
 probe loads before it, so nobody could reach the probe mission (Ironclads GRP10N-20261005). The installer appends the probe's row
 to that member's rig copy. The run evidence then saw staged files that differ from the working copy and refused every such run
-(RC10LV-G38K-0985a-20261222). The installer and that check share this module, so the check accepts exactly what the installer
-writes and nothing else."""
+(RC10LV-G38K-0985a-20261222). The installer and that check share this module: the check works out the hash the rig copy must have
+had at launch and compares it with the one the manifest recorded then. A scenario's settings (`probe_scenario`) are another
+installer edit; those runs are still refused."""
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
-
-from bridgeforge.file_hash import sha256_many
 
 MISSION_LIST = "data/missions/mission_list.csv"
 
@@ -40,23 +40,20 @@ def replaces_mission_list(mod: Path) -> bool:
     return MISSION_LIST in replace_list(mod)
 
 
-def staged_adds_only_probe_row(rig: Path, staged: Path, working: Path) -> bool:
-    """Whether `staged` is `working` plus the installer's probe row: the same shipped files, every other file equal, and the
-    mission list byte for byte what `with_probe_rows` makes of the working copy's."""
-    from bridgeforge.live.live_trust import shipped_files
+def hash_with_probe_row(rig: Path, working: Path) -> str | None:
+    """The shipped-files hash of `working` once the installer has added the probe's row; None when it adds none (the mod does not
+    replace the list, ships none, or has the row). The list's folder may be spelled in any case, as Windows and the game read it."""
+    from bridgeforge.live.live_trust import shipped_files, shipped_hash
 
     try:
         if not replaces_mission_list(working):
-            return False
-        ours, theirs = shipped_files(working), shipped_files(staged)
-        if set(ours) != set(theirs) or MISSION_LIST not in ours:
-            return False
-        others = [name for name in ours if name != MISSION_LIST]
-        digests = sha256_many([files[name] for files in (ours, theirs) for name in others])
-        if any(digests[ours[name]] != digests[theirs[name]] for name in others):
-            return False
-        before = Path(ours[MISSION_LIST]).read_bytes()
-        expected = with_probe_rows(before, probe_mission_rows(rig))
-        return expected != before and Path(theirs[MISSION_LIST]).read_bytes() == expected
+            return None
+        lists = [(name, path) for name, path in shipped_files(working).items() if name.lower() == MISSION_LIST]
+        if len(lists) != 1:
+            return None
+        name, path = lists[0]
+        before = Path(path).read_bytes()
+        after = with_probe_rows(before, probe_mission_rows(rig))
+        return None if after == before else shipped_hash(working, {name: hashlib.sha256(after).hexdigest()})
     except OSError:
-        return False
+        return None

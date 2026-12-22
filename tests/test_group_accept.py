@@ -235,6 +235,15 @@ class AcceptRecordTests(unittest.TestCase):
         self.assertEqual(result["recorded"], [])
         self.assertIn("main_menu", " ".join(result["stopped"]["problems"]))
 
+    def test_a_refused_run_names_the_members_own_problem(self) -> None:  # 104.22: the list was empty
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK])
+            for name in ("A", "B"):
+                (fx.queue / name / "working" / "data" / "late.csv").write_text("id\n", encoding="utf-8")
+            result = fx.record(accept=True, note="played")
+        self.assertEqual(result["recorded"], [])
+        self.assertIn("mod_a: the working copy changed after the run was prepared", result["stopped"]["problems"])
+
 
 SANDBOX = "java.lang.SecurityException: File access and reflection are not allowed to scripts."
 MODULE_INFO = "java.lang.NoClassDefFoundError: module-info is not a class because access_flag ACC_MODULE is set"

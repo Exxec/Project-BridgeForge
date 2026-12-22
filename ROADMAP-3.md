@@ -418,10 +418,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (Ironclads, PASS): "the run is not bound to its staged inputs", with an empty problem list. `probe-group install` adds the
   probe mission's row to such a mod's rig copy, else nobody can reach the probe's battle; the run evidence (75 R1) then saw a
   staged copy that differs from the working copy. Now `probe/probe_mission_row.py` holds that edit for both sides:
-  `evaluate_run` accepts a staged copy only when the mod replaces the list, every other shipped file is equal, and the list is
-  byte for byte what the installer writes from the working copy; it names the addition in `staged_additions`. The refusal now
-  lists each member's own problems. Tests: `tests/test_probe_mission_row.py` (another changed, extra or missing file, any
-  other mission-list change, and a mod that does not replace the list are all still refused).
+  `evaluate_run` accepts a staged copy only when the mod replaces the list, the probe is enabled, and the hash the manifest
+  recorded at launch is the one the working copy has once that row is added; so any other changed, extra or missing file is
+  still refused. The run record and `live_runs.jsonl` keep it as `staged_additions`. The refusal now lists each member's own
+  problems. Review moved the decision from the rig's files now to the launch hash. Not covered, both still refuse:
+  `case_qualification` and `genome/boot.py` compare raw hashes, and a scenario's settings edit. Tests:
+  `tests/test_probe_mission_row.py`, `tests/test_group_accept.py`.
   Status: PR #359
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
