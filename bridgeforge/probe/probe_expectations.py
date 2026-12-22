@@ -27,6 +27,21 @@ def bounty_ids(mod_root: Path) -> list[str]:
     return sorted(key for key, value in data.items() if isinstance(value, dict))[:MAX_BOUNTIES]
 
 
+def bounty_required_mods(mod_root: Path) -> dict[str, list[str]]:
+    """{bounty id: its `required_mods_id`} for the bounties `bounty_ids` checks that name any (MagicLib loads such a bounty only
+    with those mods enabled; owner 2026-12-21, ROADMAP-3 104.17)."""
+    data = _load_lenient_json_file(Path(mod_root) / BOUNTY_FILE) if (Path(mod_root) / BOUNTY_FILE).is_file() else None
+    if not isinstance(data, dict):
+        return {}
+    found = {}
+    for key in bounty_ids(mod_root):
+        required = data[key].get("required_mods_id")
+        mods = [mod for mod in required if isinstance(mod, str) and mod.strip()] if isinstance(required, list) else []
+        if mods:
+            found[key] = mods
+    return found
+
+
 def expectations_path(mod_root: Path) -> Path:
     """The workspace's file (beside working/), never inside the shipped mod."""
     mod_root = Path(mod_root)

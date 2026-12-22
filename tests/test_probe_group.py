@@ -10,6 +10,7 @@ from bridgeforge.probe.probe_group import ProbeGroupError, bisect_group, depende
 from bridgeforge.probe.probe_record import combat_rounds, combat_undeployed, group_report
 from bridgeforge.probe.probe_config import build_probe_config
 from tests.support import link_dir, resolved_temp_dir
+from tests.support import write_text as _write
 
 
 def _workspace(queue: Path, name: str, mod_id: str, hull: str, *, deps: list[str] | None = None,
@@ -183,6 +184,46 @@ class MergeAndReportTests(unittest.TestCase):
         self.assertEqual((plain["members"]["mod_a"]["verdict"], plain["members"]["mod_b"]["verdict"]), ("PASS", "FAIL"))
         self.assertEqual(accepted["members"]["mod_b"]["verdict"], "PASS")
         self.assertEqual(len(accepted["members"]["mod_b"]["accepted"]), 1)
+
+    def _bounty_report(self, root: Path, required: list[str], enabled: list[str],
+                       details: tuple[str, ...] = ("MagicLib has no bounty data for this id (not loaded)",)) -> dict:
+        queue = root / "q"
+        working_b = _workspace(queue, "B", "mod_b", "hull_b")
+        bounty = {"b_hunt": {"required_mods_id": required} if required else {}, "b_plain": {}}
+        _write(working_b / "data" / "config" / "modFiles" / "magicBounty_data.json", json.dumps(bounty))
+        merged = merge_configs([build_probe_config(_workspace(queue, "A", "mod_a", "hull_a")), build_probe_config(working_b)])
+        mods = root / "rig" / "mods"
+        mods.mkdir(parents=True)
+        (mods / "enabled_mods.json").write_text(json.dumps({"enabledMods": enabled}), encoding="utf-8")
+        log = root / "run.stdout.log"
+        prefix = "9 [Thread-2] INFO  com.bridgeforge.probe.ProbeLog  - BF-PROBE|0.3.3|"
+        log.write_text(prefix + "content-ids|OK|all-content|checked=2 failed=0\n"
+                       + "".join(f"{prefix}bounty|FAIL|mod_b/b_hunt|{detail}\n" for detail in details), encoding="utf-8")
+        return group_report(log, merged, mods_dir=mods)
+
+    def test_only_the_not_loaded_line_of_a_gated_bounty_is_conditional(self) -> None:
+        # 104.17 review: a spawn FAIL of a gated bounty is a real failure, and it keeps a not-loaded line beside it a failure too
+        spawned = "createActiveBounty returned no fleet"
+        with resolved_temp_dir() as root:
+            other = self._bounty_report(root / "other", ["diableavionics"], ["mod_a", "mod_b"], details=(spawned,))
+            both = self._bounty_report(root / "both", ["diableavionics"], ["mod_a", "mod_b"],
+                                       details=("MagicLib has no bounty data for this id (not loaded)", spawned))
+        self.assertEqual((other["members"]["mod_b"]["verdict"], both["members"]["mod_b"]["verdict"]), ("FAIL", "FAIL"))
+        self.assertEqual((other["conditional_bounties"], both["conditional_bounties"]), ([], []))
+
+    def test_a_bounty_whose_required_mods_are_not_enabled_is_conditional(self) -> None:
+        # 104.17, owner 2026-12-21: Locked and Loaded's diableavionics and vic bounties (RC10LV-G24-0985a-20261221).
+        with resolved_temp_dir() as root:
+            report = self._bounty_report(root, ["diableavionics", "mod_a"], ["mod_a", "mod_b"])
+        self.assertEqual(report["members"]["mod_b"]["verdict"], "PASS")
+        self.assertEqual(report["conditional_bounties"], [{"bounty": "mod_b/b_hunt", "requires": ["diableavionics"]}])
+
+    def test_a_bounty_whose_required_mods_are_all_enabled_or_that_names_none_still_fails(self) -> None:
+        with resolved_temp_dir() as root:
+            enabled = self._bounty_report(root / "on", ["mod_a"], ["mod_a", "mod_b"])
+            ungated = self._bounty_report(root / "none", [], ["mod_a", "mod_b"])
+        self.assertEqual((enabled["members"]["mod_b"]["verdict"], ungated["members"]["mod_b"]["verdict"]), ("FAIL", "FAIL"))
+        self.assertEqual((enabled["conditional_bounties"], ungated["conditional_bounties"]), ([], []))
 
     def test_an_accepted_probe_finding_is_listed_and_no_longer_fails_the_mod(self) -> None:
         # Magellan's hidden magellan_startigers builds no patrol and nothing spawns its fleets (GRP5C-20261006); the owner-side
@@ -1328,12 +1369,25 @@ class RegressionNoiseTests(unittest.TestCase):
             log.write_text(self.CONTENT + text, encoding="utf-8")
             return group_report(log, merge_configs([config]), mods_dir=mods)
 
-    def test_sandbox_refusals_and_module_info_are_sweep_artefacts_not_failures(self) -> None:
-        report = self._report(
-            "BF-PROBE|0.2.27|class-sweep|FAIL|org.joml.Matrix2d|java.lang.SecurityException: File access and reflection are not allowed to scripts.\n"
-            "BF-PROBE|0.2.27|class-sweep|FAIL|module-info|java.lang.NoClassDefFoundError: module-info is not a class because access_flag ACC_MODULE is set\n", ["mod_a"])
-        self.assertEqual(report["members"]["mod_a"]["failures"], [])
-        self.assertEqual(report["sweep_artefact_classes"], ["org.joml.Matrix2d", "module-info"])
+    def test_module_info_is_a_sweep_artefact_and_a_sandbox_refusal_is_the_members_failure(self) -> None:
+        # 104.15 (owner 2026-12-21): the sweep loads through the game's own script loader, so a sandbox refusal is what a player meets (RC8-40).
+        sandbox = "BF-PROBE|0.2.27|class-sweep|FAIL|org.joml.Matrix2d|java.lang.SecurityException: File access and reflection are not allowed to scripts.\n"
+        text = sandbox + "BF-PROBE|0.2.27|class-sweep|FAIL|module-info|java.lang.NoClassDefFoundError: module-info is not a class because access_flag ACC_MODULE is set\n"
+        with resolved_temp_dir() as root:
+            config = merge_configs([build_probe_config(_workspace(root / "q", "A", "mod_a", "hull_a"))])
+            config["group_members"]["mod_a"]["classes"] = ["org.joml.Matrix2d", "module-info"]
+            mods = root / "rig" / "mods"
+            mods.mkdir(parents=True)
+            (mods / "enabled_mods.json").write_text(json.dumps({"enabledMods": ["mod_a"]}), encoding="utf-8")
+            log = root / "run.stdout.log"
+            log.write_text(self.CONTENT + text, encoding="utf-8")
+            plain = group_report(log, config, mods_dir=mods)
+            accepted = group_report(log, config, mods_dir=mods,
+                                    accepted={"mod_a": [{"check": "class-sweep", "subject": "org.joml.Matrix2d", "reason": "never loaded"}]})
+        self.assertEqual(plain["sweep_artefact_classes"], ["module-info"])
+        self.assertEqual(plain["members"]["mod_a"]["verdict"], "FAIL")
+        self.assertIn("org.joml.Matrix2d", plain["members"]["mod_a"]["failures"][0])
+        self.assertEqual(accepted["members"]["mod_a"]["verdict"], "PASS")
 
     def test_nexerelin_and_second_in_command_classes_are_optional_when_those_mods_are_off(self) -> None:
         text = ("BF-PROBE|0.2.27|class-sweep|FAIL|a.Start|java.lang.NoClassDefFoundError: exerelin/campaign/customstart/CustomStart\n"
