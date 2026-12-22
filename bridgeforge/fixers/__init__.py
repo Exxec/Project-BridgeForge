@@ -11,6 +11,9 @@ from .conversion import SUPPLY_RATIOS as SUPPLY_RATIOS, _SHADOW_ID_KEYS as _SHAD
 from .csv_data import _add_design_type_color as _add_design_type_color, _fix_csv_fullwidth_number as _fix_csv_fullwidth_number, _fix_csv_missing_design_type_column as _fix_csv_missing_design_type_column, _fix_csv_row_extra_columns as _fix_csv_row_extra_columns, _fix_csv_slash_quote_escape as _fix_csv_slash_quote_escape, _fix_csv_vanilla_row_override as _fix_csv_vanilla_row_override, _fix_person_names_duplicate_row as _fix_person_names_duplicate_row, _fix_rules_csv_curly_quote_unreadable as _fix_rules_csv_curly_quote_unreadable, _fix_rules_csv_duplicate_id as _fix_rules_csv_duplicate_id, _fix_rules_csv_whitespace_only_line as _fix_rules_csv_whitespace_only_line, _fullwidth_cells as _fullwidth_cells
 from .dependencies import _DEPENDENCY_ENTRY_ID_PATTERN as _DEPENDENCY_ENTRY_ID_PATTERN, _DEPENDENCY_ENTRY_PATTERN as _DEPENDENCY_ENTRY_PATTERN, _add_dependency_entry as _add_dependency_entry, _fix_revenantlib_fold_conflict as _fix_revenantlib_fold_conflict, _fix_undeclared_library_dependency as _fix_undeclared_library_dependency, _remove_dependency_entries as _remove_dependency_entries
 from .drone_variants import _fix_drone_system_variant_missing as _fix_drone_system_variant_missing
+from .player_faction import _fix_player_new_game_portraits_missing as _fix_player_new_game_portraits_missing
+from .player_faction import _fix_player_portraits_not_at_new_game as _fix_player_portraits_not_at_new_game
+from .player_faction import _fix_player_respawn_fleet_missing as _fix_player_respawn_fleet_missing
 from .encoding import NAMED_ENCODINGS_FILE as NAMED_ENCODINGS_FILE, _CP1252_TYPOGRAPHY as _CP1252_TYPOGRAPHY, _NAMEABLE_ENCODINGS as _NAMEABLE_ENCODINGS, _REFERENCE_SUFFIXES as _REFERENCE_SUFFIXES, _fix_data_file_not_utf8 as _fix_data_file_not_utf8, _fix_fullwidth_punctuation as _fix_fullwidth_punctuation, _invalid_utf8_offsets as _invalid_utf8_offsets, _named_encodings_path as _named_encodings_path, _reencode_invalid as _reencode_invalid, _referencing_bytes as _referencing_bytes, pending_named_encodings as pending_named_encodings, record_named_encodings as record_named_encodings
 from .faction_weights import _ID_WEIGHT_KEY_VALUE_PATTERN as _ID_WEIGHT_KEY_VALUE_PATTERN, _SHIP_ROLES_KEY_PATTERN as _SHIP_ROLES_KEY_PATTERN, _TRAITS_KEY_PATTERN as _TRAITS_KEY_PATTERN, _fix_faction_trait_weight_legacy_personality_id as _fix_faction_trait_weight_legacy_personality_id, _fix_shippable_work_file as _fix_shippable_work_file, _fix_shiproles_wing_id as _fix_shiproles_wing_id, _format_weight_sum as _format_weight_sum, _matching_close_brace as _matching_close_brace, _rewrite_id_weight_object as _rewrite_id_weight_object
 from .factions import _fix_faction_known_lists_missing as _fix_faction_known_lists_missing, _hull_ids as _hull_ids, _load_variant as _load_variant, _weapon_ids as _weapon_ids
@@ -100,6 +103,9 @@ _FIXER_FUNCS = {
     "forwarding-class-method-missing": _fix_forwarding_class_method_missing,
     "faction-commander-skill-unregistered": _fix_faction_commander_skill_unregistered,
     "drone-system-variant-missing": _fix_drone_system_variant_missing,
+    "player-new-game-portraits-missing": _fix_player_new_game_portraits_missing,
+    "player-portraits-not-at-new-game": _fix_player_portraits_not_at_new_game,
+    "player-respawn-fleet-missing": _fix_player_respawn_fleet_missing,
 }
 
 

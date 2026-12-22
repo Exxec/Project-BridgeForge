@@ -424,7 +424,23 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   problems. Review moved the decision from the rig's files now to the launch hash. Not covered, both still refuse:
   `case_qualification` and `genome/boot.py` compare raw hashes, and a scenario's settings edit. Tests:
   `tests/test_probe_mission_row.py`, `tests/test_group_accept.py`.
-  Status: PR #359
+  Status: DONE 2026-12-22 (#359)
+- 104.23 **0.98.5a asks more of a mod's player faction and bounty settings (owner approved 2026-12-22: "Yes and yes").** Ironclads
+  stopped New Game twice on RC10 (RC10LV-G38I and G38J-0985a-20261222): its replaced `player.faction` had no
+  `portraits.player_male`/`player_female` (RC8-75), and its `maxPersonBounties` 6 fell below vanilla's raised minimum 9
+  (RC8-77). Reading on showed a third: two missing respawn fleets (RC8-76). To do: (1) checks for these and for portraits a
+  merging mod adds only to the standard lists, which New Game no longer offers; (2) gated fixers; (3) the owner's other yes: fix
+  the archived portrait packs, bumped and run live.
+  Built 2026-12-22: `scan/scan_player_faction.py` and `fixers/player_faction.py`. Three findings are high and a crash:
+  `player-new-game-portraits-missing` (a mod that replaces `player.faction`), `player-respawn-fleet-missing` (that, or an
+  `ext_respawnFleetId` that names no fleet) and `event-minimum-above-maximum` (the five whole-number pairs `BaseEventManager`'s
+  subclasses read; no fixer, the value is a choice). `player-portraits-not-at-new-game` is low (nothing crashes) and
+  tier input: the owner chooses the mods.
+  The fixers copy the mod's own standard lists or `shuttle`, and refuse an edit that would change anything else, repeat a key
+  or move where the game cuts a comment. RC8's New Game panel read `getAllPortraits`, so the packs' portraits were offered
+  there. Review ran the portrait fixer on copies of the queue's 55 files with the gap: RC10's own loader read each the same,
+  plus the new lists. Tests: `tests/test_player_faction_gaps.py`.
+  Status: PR #360 (remainder: the ten portrait packs fixed, run live and archived)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -3405,7 +3421,10 @@ unproven).
   other 11 finding kinds are accepted as authored (owner 2026-12-21: "ok continue, I'll follow your recommendations on
   Ironclads"). One of them is HeavyArmor's `modifyPercent(1f - 0.2f)`, about +0.8% where -20% was likely meant: it stays
   as the mod has always played.
-  Status: PR #348 (remainder: a live run of group 38 on RC10, then the archive)
+  **Live, 2026-12-22.** Two more stops at New Game, each fixed at v.11+bf.4: no New Game portrait lists in its `player.faction`
+  (RC10LV-G38I, RC8-75) and a bounty maximum of 6 under 0.98.5a's minimum of 9 (RC10LV-G38J, RC8-77); two respawn fleets were
+  missing too (RC8-76, not run live). RC10LV-G38K-0985a-20261222 passed with three battles; recorded after 104.22, archived.
+  Status: DONE 2026-12-22 (#348, #359)
 
 **94. Feature genome: extract and insert features across mods and builds (owner 2026-11-17: "design roadmap from now to endgoal of being able to extract and insert features like DNA"; "all approved. Please make sure everything is traceable and each repo gets a copy of its roadmap specific portion").**
 **Review and decisions D1-D4 (2026-11-17):** FEATURE_GENOME_ROADMAP.md section 14. G1 starts after item 96 (D1),

@@ -31,6 +31,16 @@ def game_comment_start(line: str) -> int | None:
     return None
 
 
+def blank_comments(text: str) -> str:
+    """`text` with every `#` comment blanked by spaces, so offsets stay the same."""
+    lines = []
+    for line in text.splitlines(keepends=True):
+        start = game_comment_start(line)
+        body = line.rstrip("\r\n")
+        lines.append(line if start is None else body[:start] + " " * (len(body) - start) + line[len(body):])
+    return "".join(lines)
+
+
 class _Reader:
     """org.json's view of the text the comment pass leaves: strings, unquoted values, and the depth that says when the root
     has closed. A quote or `(` opens something only as a value's first character; inside an unquoted value both are text."""

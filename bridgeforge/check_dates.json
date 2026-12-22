@@ -178,6 +178,10 @@
    "date": "2026-08-31",
    "commit": "7157aaa1"
   },
+  "event-minimum-above-maximum": {
+   "date": "2026-12-22",
+   "commit": null
+  },
   "external-campaign-memory-key": {
    "date": "2026-09-01",
    "commit": "e3cb5bf3"
@@ -601,6 +605,18 @@
   "personality-id-unknown": {
    "date": "2026-09-13",
    "commit": "dab9e168"
+  },
+  "player-new-game-portraits-missing": {
+   "date": "2026-12-22",
+   "commit": null
+  },
+  "player-portraits-not-at-new-game": {
+   "date": "2026-12-22",
+   "commit": null
+  },
+  "player-respawn-fleet-missing": {
+   "date": "2026-12-22",
+   "commit": null
   },
   "player-text-non-english": {
    "date": "2026-09-14",
