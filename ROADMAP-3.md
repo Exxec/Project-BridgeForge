@@ -396,8 +396,8 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   do: (1) a check over the `droneVariant` of every `.system` file a ship system row uses, against the variant ids of the core,
   the mod and its dependencies, naming the wing's own variant when the value is a wing id; (2) a gated fixer for exactly that
   wing-id case; (3) a sweep of `Done/`. Hiigaran itself is fixed by hand at 2.1+bf.3.
-  Built 2026-12-22: finding `drone-system-variant-missing` (`scan/scan_drone_variants.py`), high when a hull or skin of the mod
-  carries the system and low when none does, and a fixer (`fixers/drone_variants.py`) for the wing-id case only, since nothing
+  Built 2026-12-22: finding `drone-system-variant-missing` (`scan/scan_drone_variants.py`), high when a hull or skin of the
+  game, the mod or its dependencies carries the system (also as a phase ship's `defense id`) and low when none does, and a fixer (`fixers/drone_variants.py`) for the wing-id case only, since nothing
   says which ship another wrong name meant. On the author's Hiigaran file it gives the hand-made fix byte for byte. The sweep of
   `Done/` (350 mods; no hit in RC10's own files): Hiigaran is the only one that can crash. Ironclads (`drone_mining`,
   `drone_UIN_mining`), Shadowyards (`ms_fdsingle`) and Caymon's Ship Pack (`csp_ravelin_drone_guards`) name variants that do not

@@ -56,6 +56,43 @@ class DroneVariantTests(unittest.TestCase):
             _write(root / "mods" / "Lib" / "data" / "variants" / "l.variant", '{"variantId":"lib_drone","hullId":"h"}')
             self.assertEqual((len(self._found(mod, core)), self._found(mod, core, [root / "mods"])), (1, []))
 
+    def _severity(self, mod: Path, core: Path, providers: list[Path] | None = None) -> list[str]:
+        return [f.severity for f in self._found(mod, core, providers)]
+
+    def test_a_vanilla_or_dependency_hull_and_a_phase_ships_defense_carry_the_system_too(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core, _ = self._case(root, "tarii_wing", hull_system="")
+            _write(root / "mods" / "Lib" / "mod_info.json", '{"id":"lib","name":"L","version":"1"}')
+            _write(root / "mods" / "Lib" / "data" / "hulls" / "ship_data.csv", "name,id,system id\nL,l,launch\n")
+            by_dependency = self._severity(mod, core, [root / "mods"])
+            _write(core / "data" / "hulls" / "ship_data.csv", "name,id,system id\nSmall Station,station_small,launch\n")
+            by_core = self._severity(mod, core)
+            _write(core / "data" / "hulls" / "ship_data.csv", "name,id,system id,shield type,defense id\nP,p,,PHASE,launch\n")
+            by_phase = self._severity(mod, core)
+            _write(core / "data" / "hulls" / "ship_data.csv", "name,id,system id,shield type,defense id\nP,p,,FRONT,launch\n#Q,q,launch,,\n")
+            not_phase_or_commented_out = self._severity(mod, core)
+        self.assertEqual((by_dependency, by_core, by_phase, not_phase_or_commented_out), (["high"], ["high"], ["high"], ["low"]))
+
+    def test_a_generated_hull_variant_and_another_system_type_are_not_flagged(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core, system = self._case(root, "station_Hull")
+            generated = self._found(mod, core)
+            system.write_text(system.read_text(encoding="utf-8").replace("station_Hull", "gone").replace("DRONE_LAUNCHER", "STAT_MOD"), encoding="utf-8")
+            other_type = self._found(mod, core)
+        self.assertEqual((generated, other_type), ([], []))
+
+    def test_no_variant_a_trailing_space_and_a_stray_byte_are_flagged_and_a_vanilla_files_own_value_counts(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core, system = self._case(root, "drone_pd ")
+            trailing = [f.evidence for f in self._found(mod, core)]
+            system.write_bytes(system.read_bytes().replace(b"# the wing", b"# the wing\x92s"))
+            stray = len(self._found(mod, core))
+            _write(system, '{"id":"launch","type":"DRONE_LAUNCHER"}')
+            none = [f.evidence for f in self._found(mod, core)]
+            _write(core / "data" / "shipsystems" / "launch.system", '{"id":"launch","type":"DRONE_LAUNCHER","droneVariant":"drone_pd"}')
+            merged = self._found(mod, core)
+        self.assertEqual((trailing, stray, none, merged), ([["droneVariant:drone_pd "]], 1, [["droneVariant:(none)"]], []))
+
     def test_the_fixer_changes_only_the_value_and_leaves_comments(self) -> None:
         with resolved_temp_dir() as root:
             mod, core, system = self._case(root, "tarii_wing")
