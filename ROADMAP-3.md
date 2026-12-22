@@ -423,6 +423,20 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   lists each member's own problems. Tests: `tests/test_probe_mission_row.py` (another changed, extra or missing file, any
   other mission-list change, and a mod that does not replace the list are all still refused).
   Status: PR #359
+- 104.23 **0.98.5a asks more of a mod's player faction and bounty settings (owner approved 2026-12-22: "Yes and yes").** Ironclads
+  stopped New Game twice on RC10 (RC10LV-G38I and G38J-0985a-20261222): its replaced `player.faction` had no
+  `portraits.player_male`/`player_female` (RC8-75), and its `maxPersonBounties` 6 fell below vanilla's raised minimum 9
+  (RC8-77). Reading on showed a third: two missing respawn fleets (RC8-76). To do: (1) checks for these and for portraits a
+  merging mod adds only to the standard lists, which New Game no longer offers; (2) gated fixers; (3) the owner's other yes: fix
+  the archived portrait packs, bumped and run live.
+  Built 2026-12-22: `scan/scan_player_faction.py` and `fixers/player_faction.py`. Three findings are high and a crash:
+  `player-new-game-portraits-missing`, `player-respawn-fleet-missing` (both only for a mod that replaces `player.faction`) and
+  `bounty-minimum-above-maximum` (the two pairs `BaseEventManager` reads; no fixer, the value is a choice).
+  `player-portraits-not-at-new-game` is low. The fixers copy the mod's own standard lists or `shuttle` and refuse an edit that
+  would change anything else. RC8's New Game panel read `getAllPortraits`, so the packs' portraits were offered there.
+  Sweep of `Done/` and the queue (687 mods): the three high findings hit only the archived Ironclads, fixed in v.11+bf.4; 109 get
+  the low one. Tests: `tests/test_player_faction_gaps.py`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

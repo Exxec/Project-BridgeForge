@@ -26,6 +26,10 @@
    "date": "2026-09-11",
    "commit": "d6372d32"
   },
+  "bounty-minimum-above-maximum": {
+   "date": "2026-12-22",
+   "commit": null
+  },
   "builtin-wing-is-hullmod": {
    "date": "2026-10-11",
    "commit": "f97b824a"
@@ -601,6 +605,18 @@
   "personality-id-unknown": {
    "date": "2026-09-13",
    "commit": "dab9e168"
+  },
+  "player-new-game-portraits-missing": {
+   "date": "2026-12-22",
+   "commit": null
+  },
+  "player-portraits-not-at-new-game": {
+   "date": "2026-12-22",
+   "commit": null
+  },
+  "player-respawn-fleet-missing": {
+   "date": "2026-12-22",
+   "commit": null
   },
   "player-text-non-english": {
    "date": "2026-09-14",

@@ -71,6 +71,9 @@ SUPPORTED_FINDINGS = (
     "forwarding-class-method-missing",
     "faction-commander-skill-unregistered",
     "drone-system-variant-missing",
+    "player-new-game-portraits-missing",
+    "player-portraits-not-at-new-game",
+    "player-respawn-fleet-missing",
 )
 
 

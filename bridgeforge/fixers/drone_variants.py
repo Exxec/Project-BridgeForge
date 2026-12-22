@@ -8,7 +8,7 @@ from pathlib import Path
 from bridgeforge.scan.scan_drone_variants import FINDING, missing_drone_variants
 from bridgeforge.scan.scanner import _parse_json
 
-from .commander_skills import _without_comments
+from bridgeforge.scan.scan_json_load import blank_comments
 from .common import FileChange, FixerError, _decode, _encode
 
 
@@ -24,7 +24,7 @@ def _fix_drone_system_variant_missing(root: Path, options: dict) -> list[FileCha
             continue
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
-        values = list(re.finditer(rf"""(["'])droneVariant\1\s*:\s*(["'])(?P<id>{re.escape(hit['variant'])})\2""", _without_comments(text)))
+        values = list(re.finditer(rf"""(["'])droneVariant\1\s*:\s*(["'])(?P<id>{re.escape(hit['variant'])})\2""", blank_comments(text)))
         if len(values) != 1:
             raise FixerError(f"{path}: {len(values)} droneVariant values; edit by hand.")
         start, end = values[0].span("id")

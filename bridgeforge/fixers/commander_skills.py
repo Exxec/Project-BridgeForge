@@ -6,25 +6,15 @@ import re
 from pathlib import Path
 
 from bridgeforge.scan.scan_commander_skills import FINDING, unregistered_faction_skills
-from bridgeforge.scan.scan_json_load import game_comment_start
+from bridgeforge.scan.scan_json_load import blank_comments
 from bridgeforge.scan.scanner import _parse_json
 
 from .common import FileChange, FixerError, _decode, _encode
 
 
-def _without_comments(text: str) -> str:
-    """`text` with every `#` comment blanked by spaces, so offsets stay the same."""
-    lines = []
-    for line in text.splitlines(keepends=True):
-        start = game_comment_start(line)
-        body = line.rstrip("\r\n")
-        lines.append(line if start is None else body[:start] + " " * (len(body) - start) + line[len(body):])
-    return "".join(lines)
-
-
 def _drop_entries(text: str, key: str, skills: list[str]) -> str:
     """`text` without `skills` in its one `key` list; an entry alone on its line takes the line with it."""
-    plain = _without_comments(text)
+    plain = blank_comments(text)
     lists = list(re.finditer(rf"""["']{key}["']\s*:\s*\[""", plain))
     if len(lists) != 1:
         raise FixerError(f"{len(lists)} {key} lists; edit by hand.")

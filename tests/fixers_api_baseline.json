@@ -65,7 +65,10 @@
     "jar-call-signature-changed",
     "forwarding-class-method-missing",
     "faction-commander-skill-unregistered",
-    "drone-system-variant-missing"
+    "drone-system-variant-missing",
+    "player-new-game-portraits-missing",
+    "player-portraits-not-at-new-game",
+    "player-respawn-fleet-missing"
   ],
   "dispatch": [
     "system-generation-unguarded",
@@ -134,7 +137,10 @@
     "jar-call-signature-changed",
     "forwarding-class-method-missing",
     "faction-commander-skill-unregistered",
-    "drone-system-variant-missing"
+    "drone-system-variant-missing",
+    "player-new-game-portraits-missing",
+    "player-portraits-not-at-new-game",
+    "player-respawn-fleet-missing"
   ],
   "exports": [
     "SUPPORTED_FINDINGS",
