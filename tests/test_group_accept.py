@@ -296,6 +296,21 @@ class SweepArtefactTests(unittest.TestCase):
         self.assertEqual((aside["uncovered_keys"], aside["reason"]), ([], None))
 
 
+class ConditionalBountyRecordTests(unittest.TestCase):
+    """104.17 (owner 2026-12-21): a bounty whose required mods the run did not enable needs no acceptance in record."""
+
+    def test_a_conditional_bounty_is_recorded_without_a_reason_and_an_ungated_one_is_not(self) -> None:
+        line = PREFIX + "BF-PROBE|0.3.6|bounty|FAIL|mod_b/b_hunt|MagicLib has no bounty data for this id (not loaded)"
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root / "gated", [OK, line])
+            fx.config["bounty_required_mods"] = {"mod_b": {"b_hunt": ["diableavionics"]}}
+            gated = fx.record(accept=True, note="played")
+            other = _Fixture(root / "ungated", [OK, line])
+            ungated = other.record(accept=True, note="played")
+        self.assertEqual(sorted(gated["recorded"]), ["A", "B"])
+        self.assertEqual(ungated["recorded"], ["A"])
+
+
 class SplitUncoveredTests(unittest.TestCase):
     """98.23 (m): uncovered caught exceptions go to the member whose frame threw; the rest stop the group as before."""
 

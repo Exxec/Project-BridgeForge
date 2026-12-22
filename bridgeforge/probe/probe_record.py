@@ -59,10 +59,13 @@ OPTIONAL_LIBRARY_PACKAGES = {"org/lazywizard/console/": "lw_console", "lunalib/"
 _NO_CLASS_DEF = re.compile(r"NoClassDefFoundError: (\S+)")
 
 
-# Set aside in the report: module-info.class is not a class at all; and a sandbox refusal (fast_engine_rendering's org.joml classes,
-# REG-20261012 group 4). The second is not a probe artefact: the sweep loads through the game's own script loader, so it is the
-# failure a player meets when that class loads (RC8-40); `record --accept` still asks a reason for it (104.14; 104.15 measures it).
-_SWEEP_ARTEFACT = re.compile(r"not allowed to scripts|module-info is not a class")
+# Set aside in the report: module-info.class is not a class at all. A sandbox refusal ("File access and reflection are not allowed
+# to scripts") was set aside too until 104.15 (owner 2026-12-21): the sweep loads through the game's own script loader, so it is the
+# failure a player meets when that class loads (RC8-40). It is now the member's FAIL, unless probe_accepted.json accepts the line.
+_SWEEP_ARTEFACT = re.compile(r"module-info is not a class")
+# The one bounty FAIL a gated bounty's absent mods explain: MagicLib holds no spec for the id
+# (probe-mod/data/scripts/bfprobe/MagicBountyCheck.java). A spawn, faction or flagship FAIL stays a failure (104.17 review).
+_BOUNTY_NOT_LOADED = "MagicLib has no bounty data for this id (not loaded)"
 
 
 # A ship AI's own debug prints, logged at ERROR level by the mod; every one of 7 group-13 members read UNCLEAR because of them.
@@ -87,6 +90,13 @@ def _missing_optional_library(detail: str, enabled: set[str]) -> str | None:
         if found.group(1).startswith(prefix) and library not in enabled:
             return library
     return None
+
+
+def _missing_bounty_mods(config: dict, subject: str, enabled: set[str]) -> list[str]:
+    """The `required_mods_id` of bounty `<mod id>/<bounty id>` that the run did not enable ([] when it names none, or all are on)."""
+    mod_id, _, bounty = subject.partition("/")
+    required = ((config.get("bounty_required_mods") or {}).get(mod_id) or {}).get(bounty) or []
+    return [mod for mod in required if isinstance(mod, str) and mod not in enabled]
 
 
 _ROUND_OR_COMBAT_START = re.compile(r"BF-PROBE\|[^|]*\|(?:combat-round\|INFO\|round (?P<round>\d+) of (?P<total>\d+)\|hulls (?P<hulls>\d+-\d+)"
@@ -269,7 +279,8 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
     members = config.get("group_members") or {}
     owners = LineOwners(config, accepted)
     verdicts = {mod_id: {"failures": [], "crashes": []} for mod_id in members}
-    unattributed, seen_content, filler_sides, optional_integrations, sweep_artefacts = [], False, [], [], []
+    unattributed, seen_content, filler_sides, optional_integrations, sweep_artefacts, conditional_bounties = [], False, [], [], [], []
+    other_bounty_fails: set[str] = set()
     # `enabled`: the run's own enabled ids (its manifest's, 93.29 review); without them, the rig's enabled_mods.json now
     enabled = set(enabled) if enabled is not None else _enabled_mod_ids(mods_dir)
     log_text = Path(log).read_text(encoding="utf-8", errors="replace")
@@ -287,6 +298,15 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
                 # enabled: the game never loads it, so this is not a defect (REG-20261012-G2, Bionic Alteration).
                 optional_integrations.append({"class": match["subject"], "library": library})
                 continue
+        if match["status"] == "FAIL" and match["check"] == "bounty" and enabled is not None and _BOUNTY_NOT_LOADED in match["detail"]:
+            missing = _missing_bounty_mods(config, match["subject"], enabled)
+            if missing:
+                # Owner 2026-12-21 (104.17): a bounty whose required_mods_id the run did not enable is conditional, not a failure;
+                # MagicLib loads it only with those mods (Locked and Loaded, RC10LV-G24-0985a-20261221; YunruCore 2026-11-19).
+                conditional_bounties.append({"bounty": match["subject"], "requires": missing})
+                continue
+        if match["status"] == "FAIL" and match["check"] == "bounty":
+            other_bounty_fails.add(match["subject"])  # its key stays: record must not set it aside with a conditional line
         if match["check"] == "content-ids" and match["subject"] == "all-content":
             seen_content = True
         if match["check"] == "combat-filler" and match["status"] == "INFO":
@@ -342,6 +362,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
             "members": verdicts, "content_parity": parity, "campaign_perf": perf, "unattributed": unattributed, "combat_filler_sides": filler_sides,
             "combat_rounds": combat_rounds(log_text), "combat_undeployed": combat_undeployed(log_text, config),
             "optional_integration_classes": optional_integrations, "sweep_artefact_classes": sweep_artefacts,
+            "conditional_bounties": [item for item in conditional_bounties if item["bounty"] not in other_bounty_fails],
             "interruption": _interruption(log),
             "note": "INCOMPLETE means the probe's content-ids check never ran (start a New Game and wait one in-game day)."}
 
@@ -489,6 +510,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
         if not (note or "").strip():
             raise ProbeGroupError("--accept needs --note: say what was run and seen (it is written into each report).")
         set_aside = sweep_artefact_keys(log)  # 104.14: module-info only
+        set_aside |= {f"bounty|{item['bounty']}" for item in report.get("conditional_bounties") or []}  # 104.17
         carry = assess_group(log, tested, Path(rig) / "mods", context=context_of(manifest), set_aside=set_aside)
         if carry["uncovered_keys"] or carry["uncovered_caught"]:
             # 98.23 (m): leave out only the members the uncovered lines belong to; a line no one member owns still stops the group.
