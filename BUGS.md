@@ -62,9 +62,10 @@
 - Restore (2026-10-20, local): `working/data/campaign/rules.csv` re-created from the backup through the guarded fix;
   valid UTF-8, differs from the original only at 52 re-encoded CP-1252 bytes; rescan `scratch/bf-scan-fix001/` (16
   findings, none `fixer-backup-orphaned`; the new `rules-csv-curly-quote-unreadable` REVIEW needs a look).
-- Status: GUARDED; the mod itself stays OPEN until a live run exercises a drone rule (LOCAL_HANDOFF 0b item 14) and
-  `archive --refresh` replaces the 0.6 archive (old one moved aside). Until then its archive status LIVE_VALIDATED is
-  wrong for the shipped bytes.
+- Status: CLOSED 2026-12-22. The file stays out, on the owner's word ("yes to both"): it is an outdated copy of the game's
+  whole `rules.csv`, not the mod's rules. Of its 3,462 rows 2,527 equal RC10's and none names the mod's drones; shipping it
+  would put old text over about 880 current game rules. The "every rule the mod defines" above was wrong. The reason is in the
+  workspace's `REMOVALS.json`; the mod passed live without it (RC10LV-G17-0985a-20261221) and is archived. The guards stay.
 
 ## Implementation issues identified during the 2026-10-18 documentation audit
 

@@ -488,7 +488,8 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
                  mods_dir: Path | None = None, launcher: Path | None = None) -> dict:
     """The shared evidence evaluator. Status ACCEPTABLE only when, for the run as a whole, the manifest is intact, the log is this
     run's own and newer than the manifest, nothing staged or configured drifted (at completion and now), and the expected milestones
-    show; and per target when its staged bytes equal its candidate, its candidate is unchanged now, and its verdict is PASS.
+    show; and per target when its staged bytes equal its candidate (or add only the
+    installer's probe mission row, 104.22), its candidate is unchanged now, and its verdict is PASS.
     A target failing alone is `ok: false` while the run's other targets keep theirs: an unrelated member's success is not enough."""
     rig = Path(rig).expanduser().resolve()
     if manifest is None:
@@ -533,10 +534,7 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
     members: dict[str, dict] = {}
     for mod_id, target in sorted(manifest["targets"].items()):
         issues: list[str] = []
-        if mod_id not in staged:
-            issues.append("target absent from the enabled mods")
-        elif staged[mod_id]["staged_sha256"] != target["candidate_sha256"]:
-            issues.append("staged files differ from the candidate working copy")
+        additions: list[str] = []
         try:
             now = _tree_hash(Path(target["working"]))
         except ManifestError as exc:
@@ -544,11 +542,21 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
             issues.append(str(exc))
         if now is not None and now != target["candidate_sha256"]:
             issues.append("the working copy changed after the run was prepared")
+        if mod_id not in staged:
+            issues.append("target absent from the enabled mods")
+        elif staged[mod_id]["staged_sha256"] != target["candidate_sha256"]:
+            from bridgeforge.probe.probe_mission_row import MISSION_LIST, hash_with_probe_row
+
+            # The probe must be enabled: only then does staged_drift prove its mission list is still the launch's (104.22).
+            if "bridgeforge_probe" in staged and staged[mod_id]["staged_sha256"] == hash_with_probe_row(rig, Path(target["working"])):
+                additions = [f"{MISSION_LIST}: the probe mission's row, added by the installer"]
+            elif now == target["candidate_sha256"]:
+                issues.append("staged files differ from the candidate working copy")
         verdict = (member_verdicts or {}).get(mod_id, "PASS")
         if verdict != "PASS":
             issues.append(f"verdict {verdict}")
         members[mod_id] = {"verdict": verdict, "candidate_sha256": target["candidate_sha256"], "workspace_sha256_now": now,
-                           "ok": not issues, "problems": issues}
+                           "ok": not issues, "problems": issues, **({"staged_additions": additions} if additions else {})}
     if not members:
         problems.append("the manifest names no target")
     status = "ACCEPTABLE" if not problems and any(m["ok"] for m in members.values()) else "REFUSED"

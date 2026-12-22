@@ -520,32 +520,21 @@ def _reset_combat_round(common: Path) -> None:
 
 
 def _add_probe_mission_to_replacing_members(rig: Path, members: dict[str, Path]) -> list[str]:
-    """A total conversion that lists data/missions/mission_list.csv in mod_info `replace` wipes every earlier mod's missions,
-    and the probe loads before it (Ironclads GRP10N-20261005: the owner could not reach the probe mission). Append the probe's row
-    to that member's rig copy, which `install` rewrites on every sync. Returns the folders changed."""
-    from bridgeforge.conversion_checks import replace_list
+    """Append the probe mission's row to the rig copy of each member that replaces the mission list (`probe_mission_row`);
+    `install` rewrites that copy on every sync. Returns the folders changed."""
+    from bridgeforge.probe.probe_mission_row import MISSION_LIST, probe_mission_rows, replaces_mission_list, with_probe_rows
 
-    probe_list = Path(rig) / "mods" / "bridgeforge-probe" / "data" / "missions" / "mission_list.csv"
-    if not probe_list.is_file():
-        return []
-    rows = [line.strip() for line in probe_list.read_text(encoding="utf-8-sig").splitlines()[1:] if line.strip().strip(",")]
+    rows = probe_mission_rows(rig)
     changed = []
     for folder in members.values():
-        if "data/missions/mission_list.csv" not in replace_list(folder):
-            continue
-        target = folder / "data" / "missions" / "mission_list.csv"
-        if not target.is_file():
+        target = folder / MISSION_LIST
+        if not rows or not replaces_mission_list(folder) or not target.is_file():
             continue
         raw = target.read_bytes()
-        text = raw.decode("utf-8-sig", errors="replace")
-        have = {line.split(",")[0].strip() for line in text.splitlines()}
-        missing = [row for row in rows if row.split(",")[0].strip() not in have]
-        if not missing:
-            continue
-        newline = "\r\n" if "\r\n" in text else "\n"
-        target.write_bytes((raw if raw.endswith((b"\n", b"\r")) else raw + newline.encode("utf-8"))
-                           + (newline.join(missing) + newline).encode("utf-8"))
-        changed.append(folder.name)
+        edited = with_probe_rows(raw, rows)
+        if edited != raw:
+            target.write_bytes(edited)
+            changed.append(folder.name)
     return changed
 
 

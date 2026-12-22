@@ -1,0 +1,1 @@
+- **(KIND STRANGER) Free Stars Union** 1.2.0+bf.2: revived for 0.98.5a-RC10 and archived (live validated)

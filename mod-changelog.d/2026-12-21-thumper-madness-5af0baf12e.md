@@ -1,0 +1,1 @@
+- **Thumper Madness** 0.8a+bf.1: revived for 0.98.5a-RC10 and archived (live validated)

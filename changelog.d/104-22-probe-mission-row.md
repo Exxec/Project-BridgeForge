@@ -1,0 +1,1 @@
+- `probe-group record` no longer refuses every run of a mod that replaces the mission list: the probe mission's row, which `probe-group install` itself adds to the rig copy, is recognised byte for byte and named in the evidence. A refused run now says which files or members caused it (104.22).

@@ -271,8 +271,9 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   The key is matched first in an object, after another key, unquoted and with float values; a `#` line is dropped first;
   a fill darker than `MIN_FILL_SUM` (30) is ignored, as it would match the menu's black backing. 13 mutants, all caught.
   Not done: `confirm_button` (the generic New Game fallback) still reads teal only; a menu whose
-  reading finds no band at all still takes the 96.9 retry. Remainder: group 14 runs again once this is on Test1.
-  Status: PR #349 (remainder: group 14's live run on Test1)
+  reading finds no band at all still takes the 96.9 retry. Group 14 passed on Test1 with it (RC10LV-G14-0985a-20261222), and RemnantPad and
+  S-TechPad are archived.
+  Status: DONE 2026-12-22 (#349; the two "Not done" limits above stand)
 - 104.13 **`probe-group record` did not know the start-up noise the owner ruled harmless.** Found 2026-12-21 on
   RC10LV-G17-0985a-20261221: a LIVE_DONE run, FATAL 0, failed its report on MOD-ERROR=2. Both lines were Adjusted Sector's
   `AS_SupplyAssemblySubmarket` and `AS_FuelSiphonSubmarket`: `Error while initializing plugin [...]: Cannot invoke
@@ -363,7 +364,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   has it. Review found `=>`, brackets and apostrophes in unquoted values flagged falsely, and `/*` and unparsable files
   missed; RC10's loader settled each case and all are tests. The final model finds nothing in RC10's own files and, over the
   350 archives (41,080 files), only two IDE schemas under `.idea/`. Tests: `tests/test_scan_json_load.py`.
-  Status: PR #358
+  Status: DONE 2026-12-22 (#358)
 - 104.19 **`record --accept` asked a reason for a summary line whose every line was accepted.** Found 2026-12-22 on
   RC10LV-G45-0985a-20261221 (Vayra's Ship Pack): the report read PASS, with eight accepted `content-ids|mission-variant:` lines
   and one accepted content-parity id, yet `record` left the mod out for `mission-fleets|all-missions`. That line only counts the
@@ -413,6 +414,17 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `drone_UIN_mining`), Shadowyards (`ms_fdsingle`) and Caymon's Ship Pack (`csp_ravelin_drone_guards`) name variants that do not
   exist, on systems no ship of theirs carries. Tests: `tests/test_drone_variants.py`.
   Status: DONE 2026-12-22 (#357)
+- 104.22 **`record` refused every run of a mod that replaces the mission list.** Found 2026-12-22 on RC10LV-G38K-0985a-20261222
+  (Ironclads, PASS): "the run is not bound to its staged inputs", with an empty problem list. `probe-group install` adds the
+  probe mission's row to such a mod's rig copy, else nobody can reach the probe's battle; the run evidence (75 R1) then saw a
+  staged copy that differs from the working copy. Now `probe/probe_mission_row.py` holds that edit for both sides:
+  `evaluate_run` accepts a staged copy only when the mod replaces the list, the probe is enabled, and the hash the manifest
+  recorded at launch is the one the working copy has once that row is added; so any other changed, extra or missing file is
+  still refused. The run record and `live_runs.jsonl` keep it as `staged_additions`. The refusal now lists each member's own
+  problems. Review moved the decision from the rig's files now to the launch hash. Not covered, both still refuse:
+  `case_qualification` and `genome/boot.py` compare raw hashes, and a scenario's settings edit. Tests:
+  `tests/test_probe_mission_row.py`, `tests/test_group_accept.py`.
+  Status: PR #359
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

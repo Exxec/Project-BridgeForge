@@ -352,8 +352,10 @@
     {
       "id": "bf-0b-14",
       "title": "All the Domain Drones rules.csv (BUGS.md FIX-001): drone interaction dialogue seen live, then archive --refresh",
-      "state": "LIVE_PENDING",
-      "evidence": [],
+      "state": "SUPERSEDED",
+      "evidence": [
+        "Owner 2026-12-22 ('yes to both'): rules.csv is an outdated copy of vanilla's rules and stays out; BUGS.md FIX-001"
+      ],
       "needs": {
         "rig": true,
         "mods": [
@@ -374,7 +376,7 @@
         "path": "docs/LOCAL_HANDOFF.md",
         "anchor": "**All the Domain Drones rules.csv"
       },
-      "updated": "2026-10-21"
+      "updated": "2026-12-22"
     },
     {
       "id": "bf-0b-15",

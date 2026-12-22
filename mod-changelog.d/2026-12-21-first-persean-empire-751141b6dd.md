@@ -1,0 +1,1 @@
+- **First Persean Empire** 1.1.1+bf.2: Restored as authored: gryphon_fpe_std keeps its Strohm Torpedo Array (LARGE) in gryphon's SMALL missile slot WS 010, which the 2026-09-29 rule had removed and the 2026-11-27 reversal missed (a skin over a vanilla hull; owner 2026-11-27: 'Keep as authored')

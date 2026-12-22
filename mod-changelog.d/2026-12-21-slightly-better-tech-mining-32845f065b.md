@@ -1,0 +1,1 @@
+- ** Slightly Better Tech-Mining** 0.95.1-2.6.0+bf.2: revived for 0.98.5a-RC10 and archived (live validated)

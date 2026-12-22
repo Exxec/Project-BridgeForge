@@ -1,0 +1,1 @@
+- **Holy Covenant of Kemet** 0.2.2h+bf.1: revived for 0.98.5a-RC10 and archived (live validated)
