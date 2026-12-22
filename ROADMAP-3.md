@@ -324,7 +324,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   A bounty that names no required mod, or whose mods were all enabled, still fails. A config built before this has no such
   map, so its bounties still need an acceptance (Locked and Loaded's two are accepted in its workspace). Tests:
   `tests/test_probe_group.py` (conditional; gated but enabled, and ungated, still fail), `tests/test_group_accept.py`
-  `ConditionalBountyRecordTests`. 7 mutants over 104.15 and 104.17, all caught.
+  `ConditionalBountyRecordTests`. 7 mutants over 104.15 and 104.17, all caught. The independent review narrowed it: only
+  the probe's "MagicLib has no bounty data for this id (not loaded)" line is conditional (`MagicBountyCheck.java`); a spawn,
+  faction or flagship FAIL of a gated bounty stays a failure, and keeps a not-loaded line of the same bounty a failure too
+  (`test_only_the_not_loaded_line_of_a_gated_bounty_is_conditional`; both mutants caught).
   Status: PR #353
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).

@@ -63,6 +63,9 @@ _NO_CLASS_DEF = re.compile(r"NoClassDefFoundError: (\S+)")
 # to scripts") was set aside too until 104.15 (owner 2026-12-21): the sweep loads through the game's own script loader, so it is the
 # failure a player meets when that class loads (RC8-40). It is now the member's FAIL, unless probe_accepted.json accepts the line.
 _SWEEP_ARTEFACT = re.compile(r"module-info is not a class")
+# The one bounty FAIL a gated bounty's absent mods explain: MagicLib holds no spec for the id
+# (probe-mod/data/scripts/bfprobe/MagicBountyCheck.java). A spawn, faction or flagship FAIL stays a failure (104.17 review).
+_BOUNTY_NOT_LOADED = "MagicLib has no bounty data for this id (not loaded)"
 
 
 # A ship AI's own debug prints, logged at ERROR level by the mod; every one of 7 group-13 members read UNCLEAR because of them.
@@ -277,6 +280,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
     owners = LineOwners(config, accepted)
     verdicts = {mod_id: {"failures": [], "crashes": []} for mod_id in members}
     unattributed, seen_content, filler_sides, optional_integrations, sweep_artefacts, conditional_bounties = [], False, [], [], [], []
+    other_bounty_fails: set[str] = set()
     # `enabled`: the run's own enabled ids (its manifest's, 93.29 review); without them, the rig's enabled_mods.json now
     enabled = set(enabled) if enabled is not None else _enabled_mod_ids(mods_dir)
     log_text = Path(log).read_text(encoding="utf-8", errors="replace")
@@ -294,13 +298,15 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
                 # enabled: the game never loads it, so this is not a defect (REG-20261012-G2, Bionic Alteration).
                 optional_integrations.append({"class": match["subject"], "library": library})
                 continue
-        if match["status"] == "FAIL" and match["check"] == "bounty" and enabled is not None:
+        if match["status"] == "FAIL" and match["check"] == "bounty" and enabled is not None and _BOUNTY_NOT_LOADED in match["detail"]:
             missing = _missing_bounty_mods(config, match["subject"], enabled)
             if missing:
                 # Owner 2026-12-21 (104.17): a bounty whose required_mods_id the run did not enable is conditional, not a failure;
                 # MagicLib loads it only with those mods (Locked and Loaded, RC10LV-G24-0985a-20261221; YunruCore 2026-11-19).
                 conditional_bounties.append({"bounty": match["subject"], "requires": missing})
                 continue
+        if match["status"] == "FAIL" and match["check"] == "bounty":
+            other_bounty_fails.add(match["subject"])  # its key stays: record must not set it aside with a conditional line
         if match["check"] == "content-ids" and match["subject"] == "all-content":
             seen_content = True
         if match["check"] == "combat-filler" and match["status"] == "INFO":
@@ -356,7 +362,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
             "members": verdicts, "content_parity": parity, "campaign_perf": perf, "unattributed": unattributed, "combat_filler_sides": filler_sides,
             "combat_rounds": combat_rounds(log_text), "combat_undeployed": combat_undeployed(log_text, config),
             "optional_integration_classes": optional_integrations, "sweep_artefact_classes": sweep_artefacts,
-            "conditional_bounties": conditional_bounties,
+            "conditional_bounties": [item for item in conditional_bounties if item["bounty"] not in other_bounty_fails],
             "interruption": _interruption(log),
             "note": "INCOMPLETE means the probe's content-ids check never ran (start a New Game and wait one in-game day)."}
 

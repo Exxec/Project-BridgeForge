@@ -185,7 +185,8 @@ class MergeAndReportTests(unittest.TestCase):
         self.assertEqual(accepted["members"]["mod_b"]["verdict"], "PASS")
         self.assertEqual(len(accepted["members"]["mod_b"]["accepted"]), 1)
 
-    def _bounty_report(self, root: Path, required: list[str], enabled: list[str]) -> dict:
+    def _bounty_report(self, root: Path, required: list[str], enabled: list[str],
+                       details: tuple[str, ...] = ("MagicLib has no bounty data for this id (not loaded)",)) -> dict:
         queue = root / "q"
         working_b = _workspace(queue, "B", "mod_b", "hull_b")
         bounty = {"b_hunt": {"required_mods_id": required} if required else {}, "b_plain": {}}
@@ -195,10 +196,20 @@ class MergeAndReportTests(unittest.TestCase):
         mods.mkdir(parents=True)
         (mods / "enabled_mods.json").write_text(json.dumps({"enabledMods": enabled}), encoding="utf-8")
         log = root / "run.stdout.log"
-        log.write_text("9 [Thread-2] INFO  com.bridgeforge.probe.ProbeLog  - BF-PROBE|0.3.3|content-ids|OK|all-content|checked=2 failed=0\n"
-                       "9 [Thread-2] INFO  com.bridgeforge.probe.ProbeLog  - BF-PROBE|0.3.3|bounty|FAIL|mod_b/b_hunt|MagicLib has no bounty "
-                       "data for this id (not loaded)\n", encoding="utf-8")
+        prefix = "9 [Thread-2] INFO  com.bridgeforge.probe.ProbeLog  - BF-PROBE|0.3.3|"
+        log.write_text(prefix + "content-ids|OK|all-content|checked=2 failed=0\n"
+                       + "".join(f"{prefix}bounty|FAIL|mod_b/b_hunt|{detail}\n" for detail in details), encoding="utf-8")
         return group_report(log, merged, mods_dir=mods)
+
+    def test_only_the_not_loaded_line_of_a_gated_bounty_is_conditional(self) -> None:
+        # 104.17 review: a spawn FAIL of a gated bounty is a real failure, and it keeps a not-loaded line beside it a failure too
+        spawned = "createActiveBounty returned no fleet"
+        with resolved_temp_dir() as root:
+            other = self._bounty_report(root / "other", ["diableavionics"], ["mod_a", "mod_b"], details=(spawned,))
+            both = self._bounty_report(root / "both", ["diableavionics"], ["mod_a", "mod_b"],
+                                       details=("MagicLib has no bounty data for this id (not loaded)", spawned))
+        self.assertEqual((other["members"]["mod_b"]["verdict"], both["members"]["mod_b"]["verdict"]), ("FAIL", "FAIL"))
+        self.assertEqual((other["conditional_bounties"], both["conditional_bounties"]), ([], []))
 
     def test_a_bounty_whose_required_mods_are_not_enabled_is_conditional(self) -> None:
         # 104.17, owner 2026-12-21: Locked and Loaded's diableavionics and vic bounties (RC10LV-G24-0985a-20261221).
