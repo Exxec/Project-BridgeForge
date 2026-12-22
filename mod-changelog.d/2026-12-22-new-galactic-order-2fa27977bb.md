@@ -1,0 +1,1 @@
+- **New Galactic Order** 1.07a+bf.2: Removed fighter_doctrine from the faction's commanderSkills: RC10 comments that skill out of skill_data.csv, so building a fleet commander who takes it crashes the game (seen in Hiigaran Descendants, RC10LV-G34-0985a-20261221; FleetFactoryV3.addCommanderSkills takes the first one or two skills listed). Owner 2026-12-22: 'yes to both'.

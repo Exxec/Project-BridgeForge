@@ -1,0 +1,1 @@
+- **Legacy of Arkgneisis [BF r2]** v2.0a DEV+bf.4: revived for 0.98.5a-RC10 and archived (live validated)

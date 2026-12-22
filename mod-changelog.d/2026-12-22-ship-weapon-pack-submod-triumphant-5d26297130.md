@@ -1,0 +1,1 @@
+- **Ship/Weapon Pack Submod - Triumphant** 1.0+bf.1: revived for 0.98.5a-RC10 and archived (live validated)

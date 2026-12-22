@@ -1,0 +1,1 @@
+- **Blue Friend Balls** 1.0.0: revived for RC8 and archived (live validated)

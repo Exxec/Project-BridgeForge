@@ -501,7 +501,8 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
     if accept and evidence["status"] != "ACCEPTABLE":
         return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
                 "recorded": [], "archived": [], "skipped": [], "run_record": str(Path(queue) / "_live" / f"{test_id}.json"),
-                "stopped": {"why": "the run is not bound to its staged inputs", "evidence_status": evidence["status"], "problems": evidence["problems"]}, "left_out": [],
+                "stopped": {"why": "the run is not bound to its staged inputs", "evidence_status": evidence["status"],
+                            "problems": evidence["problems"] + [f"{m}: {p}" for m, v in sorted(evidence["members"].items()) for p in v["problems"]]}, "left_out": [],
                 "known_noise": run_record["known_noise"], "snapshot": None}
     if accept:
         # G5: record through live_accept.accept_run, carrying probe FAIL lines an earlier acceptance of the same mod version covers.

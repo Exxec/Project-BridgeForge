@@ -1,0 +1,1 @@
+- **Hiigaran Descendants** 2.1+bf.2: Removed fighter_doctrine from the faction's commanderSkills: the game comments that skill out of skill_data.csv, so New Game crashed when a trade fleet's commander was built (RC10LV-G34-0985a-20261221: NullPointerException SkillSpec.isAptitudeEffect via FleetFactoryV3.addCommanderSkills). Owner 2026-12-22: 'yes to all'.

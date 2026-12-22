@@ -1,0 +1,1 @@
+- **Logistics Notifications** 1.4.4: revived for RC8 and archived (live validated)

@@ -1,0 +1,1 @@
+- **Hiigaran Descendants** 2.1+bf.3: Hiigaran Space Station's interceptor drone system named the wing id hii_tarii_wing as its droneVariant; it now names the variant hii_tarii_interceptor. The game stopped in combat with 'Ship hull variant [hii_tarii_wing] not found!' (RC10LV-G34-0985a-20261222). Owner 2026-12-22: 'yes and yes'.
