@@ -161,12 +161,14 @@ def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None
     accept_findings (None when the log has no findings), and the group may be accepted only when nothing is uncovered."""
     from .log_triage import triage_log
 
-    keys = [key for key in probe_fail_keys(log) if key not in set_aside]
+    logged = probe_fail_keys(log)
+    keys = [key for key in logged if key not in set_aside]
     caught_info = triage_log(log, mods_dir=mods_dir)["caught_exceptions"]
     caught = int(caught_info.get("distinct") or 0)
     entries = [entry for workspace in workspaces for entry in _earlier_entries(workspace, context)]
     entries += _parity_entries(log, workspaces)
     covered = {key for entry in entries for key in entry["keys"]}
+    covered |= _covered_summaries(logged, covered | set(set_aside))
     uncovered_keys = [key for key in keys if key not in covered]
     caught_cover = max((entry["caught"] for entry in entries), default=0)
     uncovered_caught = caught > caught_cover
@@ -174,6 +176,22 @@ def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None
     return {"keys": keys, "caught": caught, "uncovered_keys": uncovered_keys, "uncovered_caught": uncovered_caught,
             "reason": _carried_reason(used) if keys or caught else None, "covered_by": sorted({entry["source"] for entry in used}),
             "caught_groups": list(caught_info.get("groups") or []), "entries": entries}
+
+
+def _covered_summaries(keys: list[str], covered: set[str]) -> set[str]:
+    """The summary keys among the log's FAIL keys `keys` (probe_record.SUMMARY_ITEMS) whose every per-item FAIL line is in
+    `covered` (accepted or set aside). A summary only repeats the lines above it, and `group_report` skips it (ROADMAP-3 104.19,
+    RC10LV-G45-0985a-20261221). A summary with no per-item line in the log counts failures named nowhere: never covered here."""
+    from bridgeforge.probe.probe_record import SUMMARY_ITEMS
+
+    found = set()
+    for (check, subject), (item_check, prefixes) in SUMMARY_ITEMS.items():
+        summary = f"{check}|{subject}"
+        items = [key for key in keys if key != summary and key.partition("|")[0] == item_check
+                 and tuple(key.split("|", 1)) not in SUMMARY_ITEMS and (not prefixes or key.partition("|")[2].startswith(prefixes))]
+        if summary in keys and items and all(key in covered for key in items):
+            found.add(summary)
+    return found
 
 
 def _carried_reason(used: list[dict]) -> str | None:
@@ -232,6 +250,7 @@ def _uncover_left_out_cover(carry: dict, left: dict, leave, member_failures: dic
         taken = {key for item in left.values() for key in item["uncovered_probe_fail"]}
         recorded = {tested[mod_id].name for mod_id in tested if mod_id not in left}
         covered = {key for entry in carry.get("entries") or [] if entry.get("workspace") in recorded for key in entry["keys"]}
+        covered |= _covered_summaries(carry["keys"], covered)
         loose = [key for key in carry["keys"] if key not in taken and key not in covered and key not in unattributed
                  and key not in carry["uncovered_keys"]]  # the uncovered keys were placed already
         if not loose:

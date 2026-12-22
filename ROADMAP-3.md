@@ -203,7 +203,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   not load is never converted into one that does. Tests: `tests/test_fixer_refusal_notes.py` (single-quoted
   `#`, escaped quote before `#`, `//` outside and inside a string, `#` inside a `"` string converts, the pass model); 5
   mutants, all caught.
-  Status: PR #354
+  Status: DONE 2026-12-21 (#354)
 - 104.11 **`atlas build` stopped at one unreadable folder, and indexed RC8 as vanilla.** (a) On 2026-12-20
   `In operation/Wide-Horizons-1.5.1b/working` and `Wide-Horizons-Content-1.5.1b/working` denied even a listing on Test1:
   `discover_mods`' `iterdir` raised `PermissionError [WinError 5]` and the whole build ended with exit 2, nothing indexed.
@@ -353,6 +353,29 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   means another load path, which must be found before anything changes; (2) if none contradicts, make `json-slash-comment`
   a load failure (with the evidence) and model the game's pass in the scanner; (3) then lift 104.10's remaining refusal of
   `//` inside a string.
+  Status: OPEN
+- 104.19 **`record --accept` asked a reason for a summary line whose every line was accepted.** Found 2026-12-22 on
+  RC10LV-G45-0985a-20261221 (Vayra's Ship Pack): the report read PASS, with eight accepted `content-ids|mission-variant:` lines
+  and one accepted content-parity id, yet `record` left the mod out for `mission-fleets|all-missions`. That line only counts the
+  mission-variant and mission-wing lines above it, and `group_report` skips every summary line (`probe_record.SUMMARY_ITEMS`);
+  `group_accept.assess_group` had no matching rule, so a summary was covered only by its own acceptance entry. Now
+  `_covered_summaries` covers a summary key when every per-item FAIL line it counts in the log is accepted or set aside, and
+  never when the log names none of them. Tests: `tests/test_group_accept.py` `SummaryCoverTests` (mission summary covered and
+  the member recorded; one line not accepted; a summary with no line to count; a class summary over an accepted class and a
+  set-aside `module-info`). Review, the same day: `split_uncovered` rebuilt the cover without this rule, so one member's
+  unrelated uncovered line stopped the whole group again; it now applies the rule to the recorded members' acceptances only
+  (two more tests). Left as it was: an id two members both list is covered by either member's acceptance, because
+  `assess_group` pools them; the uncovered summary used to stop such a group by accident.
+  Status: PR #355
+- 104.20 **A faction's `commanderSkills` may name a skill the game does not register (owner approved 2026-12-22: "yes to
+  all").** RC10LV-G34-0985a-20261221 (Hiigaran Descendants) died at New Game with a NullPointerException in
+  `SkillSpec.isAptitudeEffect` through `FleetFactoryV3.addCommanderSkills`: `hiigaran_descendants.faction` lists
+  `fighter_doctrine`, which `skill_data.csv` carries only as a `#` row (RC10 line 115; also commented out in RC7, RC8 and RC9),
+  so it is never registered (RC8-47, RC8-18). It is chance-dependent: the mod was LIVE_VALIDATED on 2026-10-05 because no
+  trade fleet spawned that day. To do: (1) a scan check, `faction-commander-skill-unregistered`, over the `commanderSkills` of
+  every `.faction` file against the skill ids registered by the core, the mod and its declared dependencies; (2) a fixer that
+  drops only the unregistered entry, gated on approval; (3) a sweep of `Done/` under the live-run lock. Hiigaran itself is
+  fixed by hand at 2.1+bf.2.
   Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
@@ -765,7 +788,7 @@ the library mods (a desktop app, run by the owner).
   reason reads "no recorded reason", not "None"; a reason's own "live-validated" text cannot be read as the note's live date.
   Tests: `tests/test_archive_reasons.py` (10, including archive -> restore -> audit and a rebuild after restore); 19 mutants, all
   caught.
-  Status: PR #347
+  Status: DONE 2026-12-21 (#347)
 
 **99. Standing rules reassessed against live evidence (owner 2026-11-27).** A standing fixer dropped weapons that did not fit
 their slot, on the belief that the game could not use them; a live test showed it keeps and fires them. Owner: "Ok this is
