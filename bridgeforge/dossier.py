@@ -36,7 +36,6 @@ _LINE_EVIDENCE_RE = re.compile(r"^line:(\d+)$")
 _OPEN_QUESTION_NOISE_IDS = {
     "non-strict-json-trailing-comma",
     "json-hash-comment",
-    "json-slash-comment",
     "json-single-quoted-string",
     "json-unquoted-key",
     "json-bareword-value",

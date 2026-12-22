@@ -73,7 +73,6 @@ from .scan_json import (  # noqa: F401
     _parse_json,
     _non_strict_json_finding,
     _hash_comment_json_finding,
-    _slash_comment_json_finding,
     _single_quote_json_finding,
     _unquoted_key_json_finding,
     _bareword_value_json_finding,

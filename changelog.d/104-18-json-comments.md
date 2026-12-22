@@ -1,0 +1,1 @@
+- `json-slash-comment` is now a load failure, not a tolerance: RC10 strips only `#` comments, so a JSON file with `//` outside a string does not load. New finding `json-hash-in-string`: a `#` the game cuts or keeps in the wrong place, for example `'costs #500'`. The full-width punctuation fixer no longer refuses `//` inside a string (104.18).

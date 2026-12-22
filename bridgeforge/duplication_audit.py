@@ -20,7 +20,8 @@ of each re-implementation, and the canonical function itself is listed so a read
   regex over a save's lines (a tokenizer of its own). Canonical: `save/save_reader.py::parse_descriptor` and
   `save/save_reader.py::iter_elements`.
 - `json-comment-strip`: handles both `#` and `//` comments itself, outside the lenient JSON reader. Canonical:
-  `scan/scan_json.py::_parse_json_uncached`.
+  `scan/scan_json.py::_parse_json_uncached` (what the author meant) and `scan/scan_json_load.py::_Reader.line_problem` (what the
+  game loads; 104.18).
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ RULES = {
     "mod-info-read": "mod_files.py::read_mod_info",
     "version-text": "corpus/corpus_releases.py::version_text",
     "save-xml-read": "save/save_reader.py::parse_descriptor, save/save_reader.py::iter_elements",
-    "json-comment-strip": "scan/scan_json.py::_parse_json_uncached",
+    "json-comment-strip": "scan/scan_json.py::_parse_json_uncached, scan/scan_json_load.py::_Reader.line_problem",
 }
 _PARSERS = {"_load_lenient_json_file", "_parse_json", "loads"}
 _OPENERS = {"open", "read_text", "read_bytes", "parse", "iterparse", "fromstring"}

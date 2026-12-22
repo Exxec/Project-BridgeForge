@@ -12,6 +12,7 @@ from .scan_content import _source_class_index
 from .scan_jarchecks import _console_command_classes
 from .scan_javatext import _blank_java_comments
 from .scan_json import _emit_json_tolerance_findings, _json_encoding_finding, _load_lenient_json_file, _parse_json
+from .scan_json_load import emit_comment_load_findings
 
 
 def _scan_metadata(root: Path, result: ScanResult) -> None:
@@ -30,6 +31,7 @@ def _scan_metadata(root: Path, result: ScanResult) -> None:
     except OSError as exc:
         result.add(id="unreadable-mod-info", category="metadata", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation=f"mod_info.json could not be read: {exc}", file="mod_info.json")
         return
+    emit_comment_load_findings(result, "metadata", "mod_info.json", metadata_text)
     try:
         metadata, tolerances = _parse_json(metadata_text)
     except json.JSONDecodeError as exc:

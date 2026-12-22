@@ -7,7 +7,6 @@
     "invalid-mod-info",
     "json-content-after-root",
     "json-lenient-number",
-    "json-slash-comment",
     "json-trailing-brackets",
     "lazylib-3-internal-runtime-layout",
     "lazylib-version-evidence",
