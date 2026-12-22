@@ -302,7 +302,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `_SWEEP_ARTEFACT` now matches only `module-info`, so a sandbox refusal is the member's FAIL unless its
   `probe_accepted.json` accepts the line. FER's 31 `org.joml` lines are accepted in its workspace, with that evidence. Tests:
   `tests/test_probe_group.py` (`module-info` set aside; a sandbox refusal fails the member, and its acceptance clears it).
-  Status: OPEN
+  Status: PR #353
 - 104.16 **The archive's junk gate offered "record why they stay" and had no way to.** Found 2026-12-21 on
   RC10LV-G26-0985a-20261221: Arkgneisis passed and was recorded, but `archive` refused it over three "- Copy" files in
   `working/`, all shipped by the author (both zips in `original/` carry them, as does the earlier archive). One is real
@@ -325,7 +325,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   map, so its bounties still need an acceptance (Locked and Loaded's two are accepted in its workspace). Tests:
   `tests/test_probe_group.py` (conditional; gated but enabled, and ungated, still fail), `tests/test_group_accept.py`
   `ConditionalBountyRecordTests`. 7 mutants over 104.15 and 104.17, all caught.
-  Status: OPEN
+  Status: PR #353
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
