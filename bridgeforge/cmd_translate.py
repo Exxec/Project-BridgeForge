@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from .agent_command import TEXT_AGENT
 from .fixers import apply_fix, compute_fix, FixerError, SUPPORTED_FINDINGS, unified_diff_for_change
 from bridgeforge.scan.scanner import scan_mod
 from .translation import apply_translation, check_translation, export_project_go_tm, export_translation, prefill_from_record, prefill_from_reference, TranslationError
@@ -38,7 +39,7 @@ def add_parser(subcommands) -> None:
     tbatch_target = tbatch_cmd.add_mutually_exclusive_group(required=True)
     tbatch_target.add_argument("--out", type=Path, help="new folder for the complete translated copy")
     tbatch_target.add_argument("--in-place", action="store_true", help="edit mod_dir itself (a working copy only)")
-    tbatch_cmd.add_argument("--agent", default="claude -p --permission-mode acceptEdits --model claude-sonnet-5", help="the agent command; it gets the prompt on stdin and edits one chunk file")
+    tbatch_cmd.add_argument("--agent", default=TEXT_AGENT, help="the agent command; it gets the prompt on stdin and edits one chunk file")
     tbatch_cmd.add_argument("--work", type=Path, help="folder for chunks and the checkpoint (default: <out or mod>.translate-work beside it)")
     tbatch_cmd.add_argument("--chunk", type=int, default=120, help="entries per agent call (default 120)")
     tbatch_cmd.add_argument("--reference", type=Path, help="an English copy of the same mod to prefill from")
@@ -57,7 +58,7 @@ def add_parser(subcommands) -> None:
     desc_draft.add_argument("--vanilla-core", type=Path)
     desc_draft.add_argument("--version-source", type=Path, action="append", default=[], help="a folder of other versions of mods (e.g. Done/ or a reference rig's mods/); repeatable")
     desc_draft.add_argument("--no-crafted", action="store_true", help="skip step 3: only copy descriptions that already exist elsewhere")
-    desc_draft.add_argument("--agent", default="claude -p --permission-mode acceptEdits --model claude-sonnet-5", help="the agent command for crafted drafts; it gets the prompt on stdin and edits one chunk file")
+    desc_draft.add_argument("--agent", default=TEXT_AGENT, help="the agent command for crafted drafts; it gets the prompt on stdin and edits one chunk file")
     desc_draft.add_argument("--quiet", action="store_true", help="no per-workspace progress lines")
     desc_draft.add_argument("--json", action="store_true")
     desc_apply = desc_sub.add_parser("apply", help="add a draft table's rows to working/data/strings/descriptions.csv; write BRIDGEFORGE_CREDITS.txt and alt-original-descriptions/")

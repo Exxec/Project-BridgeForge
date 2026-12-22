@@ -410,7 +410,7 @@ needs `claude` on PATH; otherwise pass the VS Code extension's `claude.exe` path
 python -m bridgeforge revive "In operation\<Mod>" --vanilla-core $core                                   # dry run
 python -m bridgeforge revive "In operation\<Mod>" --vanilla-core $core --apply --draft-report
 python -m bridgeforge escalation list "In operation\<Mod>"
-python -m bridgeforge escalation run "In operation\<Mod>" <packet> --agent "claude -p --permission-mode acceptEdits --allowedTools Read,Edit,Write,Grep,Glob"
+python -m bridgeforge escalation run "In operation\<Mod>" <packet>
 ```
 Done when one agent packet ends VERIFIED (then rerun with `--apply`) and the mod passes the usual
 probe run. Record in ROADMAP P15 how long the agent took, whether the packet had enough context,

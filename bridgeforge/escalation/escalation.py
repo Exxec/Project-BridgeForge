@@ -5,8 +5,8 @@ ROADMAP P15 item 3 (2026-09-26). `revive` writes the packets; this runs one:
 1. Copy `<ws>/working` to `<ws>/scratch/escalations/<packet>/attempt-N/working` (the real copy is never
    touched while the agent works).
 2. Run the agent command there with the packet as its prompt on stdin, and `BF_PACKET`, `BF_PROMPT`,
-   `BF_NOTE` and `BF_WORKING` in its environment. Any agent works; for Claude Code, for example:
-   `claude -p --permission-mode acceptEdits --allowedTools "Read,Edit,Write,Grep,Glob"`.
+   `BF_NOTE` and `BF_WORKING` in its environment. Any agent works; the default is
+   Claude Code held to file tools inside the copy, ignoring any settings the mod ships (`agent_command.py`, 105.3).
 3. Judge the result without asking the agent:
    - every changed, added or deleted file must be in the packet's `allowed_files` (else REJECTED);
    - the agent must have written its note (what, why, evidence, behaviour change);

@@ -2132,7 +2132,7 @@ a mod's whole translation in one command: export, AI agent per chunk, strict che
 | `mod_dir` | - | - |
 | `--out` OUT | - | new folder for the complete translated copy |
 | `--in-place` | - | edit mod_dir itself (a working copy only) |
-| `--agent` AGENT | default claude -p --permission-mode acceptEdits --model claude-sonnet-5 | the agent command; it gets the prompt on stdin and edits one chunk file |
+| `--agent` AGENT | default claude -p --restricted --safe-mode --strict-mcp-config --tools Read,Edit,Write,Grep,Glob --permission-mode acceptEdits --model claude-sonnet-5 | the agent command; it gets the prompt on stdin and edits one chunk file |
 | `--work` WORK | - | folder for chunks and the checkpoint (default: <out or mod>.translate-work beside it) |
 | `--chunk` CHUNK | default 120 | entries per agent call (default 120) |
 | `--reference` REFERENCE | - | an English copy of the same mod to prefill from |
@@ -2167,7 +2167,7 @@ draft the missing descriptions into <workspace>/reports/description-drafts.md: a
 | `--vanilla-core` VANILLA_CORE | - | - |
 | `--version-source` VERSION_SOURCE | repeatable | a folder of other versions of mods (e.g. Done/ or a reference rig's mods/); repeatable |
 | `--no-crafted` | - | skip step 3: only copy descriptions that already exist elsewhere |
-| `--agent` AGENT | default claude -p --permission-mode acceptEdits --model claude-sonnet-5 | the agent command for crafted drafts; it gets the prompt on stdin and edits one chunk file |
+| `--agent` AGENT | default claude -p --restricted --safe-mode --strict-mcp-config --tools Read,Edit,Write,Grep,Glob --permission-mode acceptEdits --model claude-sonnet-5 | the agent command for crafted drafts; it gets the prompt on stdin and edits one chunk file |
 | `--quiet` | - | no per-workspace progress lines |
 | `--json` | - | - |
 
@@ -4197,7 +4197,7 @@ run an AI agent on a packet in a throwaway copy; only a verified result is kept
 
 | Argument | Notes | Help |
 |---|---|---|
-| `--agent` AGENT | default claude -p --permission-mode acceptEdits | the agent command; it gets the packet on stdin and BF_PACKET/BF_PROMPT/BF_NOTE/BF_WORKING in its environment (default: "claude -p --permission-mode acceptEdits"; a `claude` missing from PATH resolves to the binary bundled with the VS Code extension) |
+| `--agent` AGENT | default claude -p --restricted --safe-mode --strict-mcp-config --tools Read,Edit,Write,Grep,Glob --permission-mode acceptEdits | the agent command; it gets the packet on stdin and BF_PACKET/BF_PROMPT/BF_NOTE/BF_WORKING in its environment (default: "claude -p --restricted --safe-mode --strict-mcp-config --tools Read,Edit,Write,Grep,Glob --permission-mode acceptEdits"; a `claude` missing from PATH resolves to the binary bundled with the VS Code extension) |
 | `--apply` | - | copy a verified result into working/ (backups kept) |
 | `--auto-accept` | - | NOT ENABLED yet: refuses, naming the prerequisites (item 75 R1, R2, R4). The report-only ELIGIBLE / NOT ELIGIBLE verdict is in `escalation review` |
 | `--retries` RETRIES | default 1 | re-runs after a failed attempt, with the failure appended (default 1) |

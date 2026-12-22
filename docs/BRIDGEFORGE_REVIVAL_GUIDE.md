@@ -331,9 +331,13 @@ PROVENANCE.md.
 ```
 python -m bridgeforge escalation list "In operation/MyMod"
 python -m bridgeforge escalation show "In operation/MyMod" <packet>
-python -m bridgeforge escalation run  "In operation/MyMod" <packet> --agent "claude -p --permission-mode acceptEdits"
-python -m bridgeforge escalation run  "In operation/MyMod" --all --agent "..." --apply
+python -m bridgeforge escalation run  "In operation/MyMod" <packet>
+python -m bridgeforge escalation run  "In operation/MyMod" --all --apply
 ```
+
+The default agent is Claude Code with file tools only, confined to the copy, and with the mod's own `.claude` settings and
+`CLAUDE.md` ignored. A command you pass with `--agent` replaces all of that: keep `--restricted --safe-mode`, because `claude -p`
+without them runs hooks a mod ships (tested 2026-12-22, ROADMAP-3 105.3).
 
 The agent works in a copy under `scratch/escalations/`. BridgeForge rejects edits outside the
 packet's files, rescans the copy, and keeps the change only if the finding is gone and nothing new

@@ -5,6 +5,7 @@ weekly.yml kept its own copy of the setup steps, drifted from ci.yml's and faile
 from __future__ import annotations
 
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -62,6 +63,24 @@ class WorkflowShapeTests(unittest.TestCase):
         self.assertEqual(sorted(jobs(text)), ["a", "b-c"])
         self.assertIn("run: one", jobs(text)["a"])
         self.assertNotIn("run: one", jobs(text)["b-c"])
+
+
+class RuffRuleTests(unittest.TestCase):
+    """105.2: security and blind-except rules hold new code; the exceptions for older code only shrink."""
+    PER_FILE_CODES = 39  # lower it when an entry goes; never raise it
+
+    def setUp(self) -> None:
+        self.lint = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
+
+    def test_the_security_and_blind_except_rules_are_on(self) -> None:
+        self.assertLessEqual({"S", "BLE"}, set(self.lint["select"]))
+        self.assertEqual({code for code in self.lint["ignore"] if code.startswith(("S", "BLE"))}, {"S101", "S110", "S112", "S603", "S607"})
+
+    def test_the_per_file_exceptions_only_shrink(self) -> None:
+        entries = self.lint["per-file-ignores"]
+        self.assertEqual(sum(len(codes) for codes in entries.values()), self.PER_FILE_CODES, "fix the code, or give a `# noqa: CODE - reason` on its line")
+        self.assertEqual([path for path in entries if "*" not in path and not (ROOT / path).is_file()], [])
+        self.assertEqual([path for path in entries if "*" in path], ["tests/**"])
 
 
 class RuffPinTests(unittest.TestCase):

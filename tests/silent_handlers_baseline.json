@@ -1,0 +1,606 @@
+{
+  "modules": {
+    "api_sources.py": {
+      "silent": 1
+    },
+    "archive.py": {
+      "broad": 1,
+      "silent": 2
+    },
+    "atlas/atlas.py": {
+      "silent": 2
+    },
+    "atlas/atlas_census.py": {
+      "silent": 2
+    },
+    "atlas/atlas_class_names.py": {
+      "silent": 1
+    },
+    "atlas/atlas_code.py": {
+      "silent": 1
+    },
+    "atlas/atlas_data.py": {
+      "silent": 2
+    },
+    "atlas/atlas_migrations.py": {
+      "silent": 1
+    },
+    "atlas/atlas_predictions.py": {
+      "silent": 1
+    },
+    "atlas/atlas_registrations.py": {
+      "silent": 1
+    },
+    "auto_open.py": {
+      "silent": 1
+    },
+    "baseline.py": {
+      "silent": 1
+    },
+    "baseline_stats.py": {
+      "silent": 1
+    },
+    "behavior_discovery.py": {
+      "silent": 3
+    },
+    "boot_test.py": {
+      "broad": 3,
+      "silent": 8
+    },
+    "build_tag.py": {
+      "silent": 2
+    },
+    "bytecode/helper_cache.py": {
+      "silent": 1
+    },
+    "bytecode/jar_patch.py": {
+      "silent": 1
+    },
+    "bytecode/java_matrix.py": {
+      "silent": 3
+    },
+    "bytecode/java_toolchain.py": {
+      "silent": 2
+    },
+    "bytecode/src_to_jar.py": {
+      "silent": 2
+    },
+    "campaign_layout.py": {
+      "silent": 5
+    },
+    "carry_records.py": {
+      "silent": 3
+    },
+    "check_impact.py": {
+      "silent": 1
+    },
+    "cli.py": {
+      "silent": 2
+    },
+    "cmd_analysis.py": {
+      "silent": 6
+    },
+    "compile_check.py": {
+      "silent": 1
+    },
+    "content_parity.py": {
+      "silent": 1
+    },
+    "conversion_checks.py": {
+      "silent": 4
+    },
+    "copy_drift.py": {
+      "silent": 1
+    },
+    "corpus/corpus_audit.py": {
+      "silent": 1
+    },
+    "corpus/corpus_releases.py": {
+      "broad": 1,
+      "silent": 2
+    },
+    "crash_log.py": {
+      "silent": 1
+    },
+    "cross_mod.py": {
+      "silent": 1
+    },
+    "data_diff.py": {
+      "silent": 1
+    },
+    "descriptions.py": {
+      "silent": 1
+    },
+    "done_audit.py": {
+      "silent": 1
+    },
+    "dossier.py": {
+      "silent": 2
+    },
+    "dossier_sections.py": {
+      "silent": 1
+    },
+    "dropped_sweep.py": {
+      "silent": 1
+    },
+    "duel_run.py": {
+      "broad": 2,
+      "silent": 1
+    },
+    "env_check.py": {
+      "silent": 2
+    },
+    "escalation/escalation.py": {
+      "silent": 5
+    },
+    "escalation/escalation_policy.py": {
+      "broad": 1
+    },
+    "escalation/escalation_precedent.py": {
+      "silent": 1
+    },
+    "escalation/escalation_review.py": {
+      "silent": 2
+    },
+    "escalation/escalation_sheet.py": {
+      "silent": 2
+    },
+    "escalation/escalation_triage.py": {
+      "silent": 1
+    },
+    "escalation/prune.py": {
+      "silent": 2
+    },
+    "explain_proofs.py": {
+      "silent": 6
+    },
+    "file_drops.py": {
+      "silent": 2
+    },
+    "finding_stats.py": {
+      "silent": 2
+    },
+    "fixers/__init__.py": {
+      "silent": 1
+    },
+    "fixers/csv_data.py": {
+      "silent": 4
+    },
+    "fixers/data.py": {
+      "silent": 2
+    },
+    "fixers/encoding.py": {
+      "silent": 3
+    },
+    "fixers/guards.py": {
+      "silent": 1
+    },
+    "fixers/mod_info.py": {
+      "silent": 1
+    },
+    "fixers/removed_api.py": {
+      "silent": 1
+    },
+    "fixers/wing_costs.py": {
+      "silent": 1
+    },
+    "forwarding_methods.py": {
+      "silent": 1
+    },
+    "game_click.py": {
+      "broad": 1,
+      "silent": 2
+    },
+    "game_csv.py": {
+      "silent": 1
+    },
+    "game_version.py": {
+      "silent": 1
+    },
+    "genome/bank_reports.py": {
+      "silent": 2
+    },
+    "genome/campaign.py": {
+      "silent": 2
+    },
+    "genome/census.py": {
+      "silent": 1
+    },
+    "genome/class_collisions.py": {
+      "silent": 1
+    },
+    "genome/closure.py": {
+      "silent": 5
+    },
+    "genome/dependents.py": {
+      "silent": 1
+    },
+    "genome/faction.py": {
+      "silent": 2
+    },
+    "genome/impact.py": {
+      "silent": 2
+    },
+    "genome/lineage_scan.py": {
+      "silent": 1
+    },
+    "genome/literal_sinks.py": {
+      "silent": 1
+    },
+    "genome/trace.py": {
+      "silent": 1
+    },
+    "graceful_exit.py": {
+      "silent": 2
+    },
+    "group_accept.py": {
+      "silent": 4
+    },
+    "hand_remove.py": {
+      "silent": 1
+    },
+    "hygiene.py": {
+      "silent": 2
+    },
+    "intake.py": {
+      "broad": 1
+    },
+    "jar_call_rewrites.py": {
+      "silent": 1
+    },
+    "launch.py": {
+      "broad": 1,
+      "silent": 2
+    },
+    "launcher_click.py": {
+      "broad": 4,
+      "silent": 3
+    },
+    "library_api.py": {
+      "silent": 2
+    },
+    "linkage.py": {
+      "silent": 5
+    },
+    "live/input_recorder.py": {
+      "silent": 3
+    },
+    "live/interruption.py": {
+      "silent": 3
+    },
+    "live/jvm_crash.py": {
+      "silent": 2
+    },
+    "live/live_accept.py": {
+      "silent": 1
+    },
+    "live/live_ledger.py": {
+      "silent": 1
+    },
+    "live/live_run.py": {
+      "broad": 2,
+      "silent": 4
+    },
+    "live/live_trust.py": {
+      "silent": 11
+    },
+    "live/main_menu.py": {
+      "broad": 2,
+      "silent": 4
+    },
+    "live/pause.py": {
+      "silent": 1
+    },
+    "live/prepatcher_log.py": {
+      "silent": 3
+    },
+    "local_kit.py": {
+      "silent": 1
+    },
+    "locks.py": {
+      "silent": 2
+    },
+    "log_triage.py": {
+      "silent": 6
+    },
+    "lookup.py": {
+      "silent": 1
+    },
+    "mass_test.py": {
+      "silent": 1
+    },
+    "master_log.py": {
+      "silent": 2
+    },
+    "merge_train.py": {
+      "silent": 1
+    },
+    "migrate.py": {
+      "silent": 1
+    },
+    "mods_compat.py": {
+      "silent": 2
+    },
+    "move_machine.py": {
+      "silent": 4
+    },
+    "novelty.py": {
+      "silent": 1
+    },
+    "obf_relink.py": {
+      "silent": 1
+    },
+    "portfolio.py": {
+      "silent": 1
+    },
+    "portfolio_process.py": {
+      "broad": 1,
+      "silent": 4
+    },
+    "preset_check.py": {
+      "silent": 2
+    },
+    "previous_build.py": {
+      "silent": 2
+    },
+    "probe/probe_config.py": {
+      "silent": 4
+    },
+    "probe/probe_group.py": {
+      "silent": 2
+    },
+    "probe/probe_mission_row.py": {
+      "silent": 1
+    },
+    "probe/probe_record.py": {
+      "silent": 3
+    },
+    "probe/revalidate_steps.py": {
+      "silent": 2
+    },
+    "procgen_args.py": {
+      "silent": 1
+    },
+    "progress.py": {
+      "silent": 1
+    },
+    "project_board.py": {
+      "silent": 1
+    },
+    "promote.py": {
+      "broad": 1
+    },
+    "provider_renamed_ids.py": {
+      "silent": 4
+    },
+    "rebuild_jar.py": {
+      "silent": 1
+    },
+    "recipe_trial.py": {
+      "broad": 1,
+      "silent": 1
+    },
+    "reference_rigs.py": {
+      "silent": 1
+    },
+    "regress_changed.py": {
+      "silent": 3
+    },
+    "release.py": {
+      "silent": 1
+    },
+    "report.py": {
+      "silent": 1
+    },
+    "research/research_case.py": {
+      "silent": 1
+    },
+    "research/research_changelog.py": {
+      "silent": 1
+    },
+    "research/research_decompile.py": {
+      "silent": 1
+    },
+    "research/research_dseries.py": {
+      "silent": 2
+    },
+    "research/research_methods.py": {
+      "silent": 2
+    },
+    "research/research_search.py": {
+      "silent": 2
+    },
+    "revise.py": {
+      "silent": 1
+    },
+    "revive.py": {
+      "silent": 2
+    },
+    "revive_queue.py": {
+      "silent": 1
+    },
+    "rig/rig_create.py": {
+      "broad": 1
+    },
+    "rig/rig_doctor.py": {
+      "silent": 3
+    },
+    "rig/rig_prefs.py": {
+      "silent": 3
+    },
+    "rig/rig_up.py": {
+      "silent": 1
+    },
+    "roadmap_lint.py": {
+      "silent": 1
+    },
+    "roadmap_status.py": {
+      "silent": 1
+    },
+    "run_manifest.py": {
+      "silent": 3
+    },
+    "safeio.py": {
+      "broad": 1,
+      "silent": 3
+    },
+    "save/save_compat.py": {
+      "silent": 6
+    },
+    "save/save_content_compat.py": {
+      "silent": 3
+    },
+    "save/save_cycles.py": {
+      "broad": 1
+    },
+    "save/save_doctor.py": {
+      "silent": 2
+    },
+    "save/save_fingerprint_offline.py": {
+      "silent": 1
+    },
+    "save/save_inspect.py": {
+      "silent": 1
+    },
+    "save/save_reader.py": {
+      "silent": 2
+    },
+    "save/save_reload_run.py": {
+      "silent": 2
+    },
+    "save/save_risk.py": {
+      "silent": 1
+    },
+    "scan/scan_campaign.py": {
+      "silent": 10
+    },
+    "scan/scan_classfile.py": {
+      "silent": 5
+    },
+    "scan/scan_combat.py": {
+      "silent": 6
+    },
+    "scan/scan_commander_skills.py": {
+      "silent": 1
+    },
+    "scan/scan_compile.py": {
+      "silent": 1
+    },
+    "scan/scan_content.py": {
+      "silent": 10
+    },
+    "scan/scan_data_rules.py": {
+      "silent": 6
+    },
+    "scan/scan_drone_variants.py": {
+      "silent": 1
+    },
+    "scan/scan_factions.py": {
+      "silent": 5
+    },
+    "scan/scan_fleets.py": {
+      "silent": 8
+    },
+    "scan/scan_hyperspace_market.py": {
+      "silent": 1
+    },
+    "scan/scan_jarchecks.py": {
+      "silent": 10
+    },
+    "scan/scan_json.py": {
+      "silent": 7
+    },
+    "scan/scan_libraries.py": {
+      "silent": 6
+    },
+    "scan/scan_mission_map.py": {
+      "silent": 1
+    },
+    "scan/scan_mission_variants.py": {
+      "silent": 1
+    },
+    "scan/scan_missions.py": {
+      "silent": 6
+    },
+    "scan/scan_port.py": {
+      "silent": 3
+    },
+    "scan/scan_registry.py": {
+      "silent": 1
+    },
+    "scan/scan_settings.py": {
+      "silent": 3
+    },
+    "scan/scan_shadowing.py": {
+      "silent": 3
+    },
+    "scan/scan_ships.py": {
+      "silent": 1
+    },
+    "scan/scan_sources.py": {
+      "silent": 2
+    },
+    "scan/scan_text.py": {
+      "silent": 6
+    },
+    "shadow_triage.py": {
+      "silent": 3
+    },
+    "sibling_assets.py": {
+      "silent": 1
+    },
+    "state_snapshot.py": {
+      "silent": 1
+    },
+    "strip_plan.py": {
+      "silent": 1
+    },
+    "substitutes.py": {
+      "silent": 5
+    },
+    "supersession.py": {
+      "silent": 2
+    },
+    "system_reachability.py": {
+      "silent": 3
+    },
+    "target_bump.py": {
+      "silent": 2
+    },
+    "target_delta.py": {
+      "silent": 3
+    },
+    "target_impact.py": {
+      "silent": 4
+    },
+    "test_guard.py": {
+      "silent": 1
+    },
+    "translation.py": {
+      "silent": 3
+    },
+    "translation_formats.py": {
+      "silent": 1
+    },
+    "validate.py": {
+      "silent": 1
+    },
+    "value_proposals.py": {
+      "silent": 3
+    },
+    "window_watch.py": {
+      "broad": 1,
+      "silent": 2
+    },
+    "workspace.py": {
+      "silent": 1
+    },
+    "workspace_tools.py": {
+      "silent": 2
+    },
+    "zipsafe.py": {
+      "silent": 1
+    }
+  },
+  "schema_version": 1
+}

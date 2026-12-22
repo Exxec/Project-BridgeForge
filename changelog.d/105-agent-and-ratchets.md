@@ -1,0 +1,1 @@
+- The default AI agent for `escalation run`, `translate-batch` and description drafts is held to file tools inside its folder and ignores settings, hooks and `CLAUDE.md` a mod ships; the old default ran such hooks (105.3). Tests now stop new silent or broad exception handlers (105.1), and ruff checks security and blind-except rules (105.2).

@@ -33,11 +33,64 @@ extend-exclude = ["probe-mod", "everything-claude-code"]
 [tool.ruff.lint]
 # Pyflakes (unused/undefined names) plus syntax errors.
 # One-line compound statements are house style, so the E7xx family stays off.
-select = ["E9", "F", "B"]
+select = ["E9", "F", "B", "S", "BLE"]
 # Bugbear for real bug classes (mutable defaults, raise without `from`, blind assertRaises). Its style rules are off: B905 (zip strict),
 # B007 (unused loop variable) and B009 (getattr with a constant) are house style, and B023 flags helper closures that are called inside
 # the same loop iteration (all 10 hits on 2026-10-12 were such false positives). ROADMAP 70 H2.3.
-ignore = ["B905", "B007", "B009", "B023"]
+#
+# flake8-bandit (S) and blind except (BLE), 105.2. Off: S603 and S607 flag every subprocess call, and starting git, javac and the
+# game by name is this tool's work (the arguments are guarded by zipsafe.javap_class_name, javac_argument_line and
+# launch.command_line); S101, because an assert here states an invariant; S110 and S112, because
+# tests/test_silent_handlers.py holds every silent handler, not only the broad ones they see.
+ignore = ["B905", "B007", "B009", "B023", "S101", "S110", "S112", "S603", "S607"]
+
+# Hits from before S and BLE were turned on (105.2, 2026-12-22). A baseline: entries are removed, never added
+# (tests/test_ci_setup.py). New code that needs an exception takes a `# noqa: CODE - reason` on its line.
+[tool.ruff.lint.per-file-ignores]
+# Broad handlers from before the rule; tests/test_silent_handlers.py counts them per file.
+"bridgeforge/boot_test.py" = ["BLE001"]
+"bridgeforge/corpus/corpus_index.py" = ["BLE001"]
+"bridgeforge/corpus/corpus_releases.py" = ["BLE001"]
+"bridgeforge/dossier_sections.py" = ["BLE001"]
+"bridgeforge/duel_run.py" = ["BLE001"]
+"bridgeforge/game_click.py" = ["BLE001"]
+"bridgeforge/genome/alleles.py" = ["BLE001"]
+"bridgeforge/genome/bank_plan.py" = ["BLE001"]
+"bridgeforge/genome/lineage_scan.py" = ["BLE001"]
+"bridgeforge/launch.py" = ["BLE001"]
+"bridgeforge/launcher_click.py" = ["BLE001"]
+"bridgeforge/live/input_recorder.py" = ["BLE001"]
+"bridgeforge/live/live_run.py" = ["BLE001"]
+"bridgeforge/live/main_menu.py" = ["BLE001"]
+"bridgeforge/live/prepatcher_log.py" = ["BLE001"]
+"bridgeforge/live/run_evidence.py" = ["BLE001"]
+"bridgeforge/live_queue.py" = ["BLE001"]
+"bridgeforge/probe/probe_group.py" = ["BLE001"]
+"bridgeforge/recipe_trial.py" = ["BLE001"]
+"bridgeforge/regress.py" = ["BLE001"]
+"bridgeforge/release.py" = ["BLE001"]
+"bridgeforge/scenarios.py" = ["BLE001"]
+"bridgeforge/window_watch.py" = ["BLE001"]
+# SHA-1 as a short stable id, never as a safeguard.
+"bridgeforge/atlas/atlas_code.py" = ["S324"]
+"bridgeforge/atlas/atlas_data.py" = ["S324"]
+"bridgeforge/bytecode/obf_model.py" = ["S324"]
+"bridgeforge/content_parity.py" = ["S324"]
+"bridgeforge/revive.py" = ["S324"]
+# SHA-1 ids, and SQL built from the module's own table and column names, never from a mod's text.
+"bridgeforge/atlas/atlas.py" = ["S324", "S608"]
+"bridgeforge/behavior_evaluation.py" = ["S608"]
+# Pickles this process made and kept in memory, never read from disk.
+"bridgeforge/analysis_reuse.py" = ["S301"]
+# The game's own save descriptor, from a save on this machine.
+"bridgeforge/live/live_trust.py" = ["S314"]
+"bridgeforge/save/save_reader.py" = ["S314"]
+# "Token" as in parser token or @target, not a password.
+"bridgeforge/scan/scan_json.py" = ["S105"]
+"bridgeforge/targets.py" = ["S105"]
+"bridgeforge/translation.py" = ["S105"]
+# Tests assert, and use weak hashes and random numbers as plain data.
+"tests/**" = ["S311", "S324"]
 
 [tool.coverage.run]
 branch = true
