@@ -366,7 +366,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   unrelated uncovered line stopped the whole group again; it now applies the rule to the recorded members' acceptances only
   (two more tests). Left as it was: an id two members both list is covered by either member's acceptance, because
   `assess_group` pools them; the uncovered summary used to stop such a group by accident.
-  Status: PR #TBD
+  Status: PR #355
 - 104.20 **A faction's `commanderSkills` may name a skill the game does not register (owner approved 2026-12-22: "yes to
   all").** RC10LV-G34-0985a-20261221 (Hiigaran Descendants) died at New Game with a NullPointerException in
   `SkillSpec.isAptitudeEffect` through `FleetFactoryV3.addCommanderSkills`: `hiigaran_descendants.faction` lists
