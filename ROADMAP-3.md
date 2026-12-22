@@ -289,7 +289,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   library (the WHC1 test of 100.21). FER therefore stays left out for its 31 `org.joml` classes, `fer_StressTest` (Console
   Commands) and the summary. Tests: `tests/test_group_accept.py` `SweepArtefactTests` (5, including the review's case of an
   ordinary class refused by the sandbox). 10 mutants, all caught (one widens the pattern back to the sandbox line).
-  Status: OPEN
+  Status: PR #351
 - 104.15 **The group report reads PASS over a sandbox refusal in the class sweep.** `group_report` sets aside every class-sweep
   line saying "not allowed to scripts" as a probe-loader artefact (REG-20261012 group 4), so a member whose own code touches
   `java.lang.reflect` or file I/O reads PASS, and a plain `record` (without `--accept`) marks it LIVE_VALIDATED; RC8-40 shows
