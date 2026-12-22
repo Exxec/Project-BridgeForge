@@ -3337,7 +3337,12 @@ unproven).
       provider (G19, G30R2), and vanilla's own abstract `data.scripts.world.BaseSpawnPoint`, which fails init in every
       run, passing ones included (game log only). The driver (`smoke/smoke_driver.py`) knows all five kinds since 2026-12-20.
     - Ironclads (G38) is its own entry, 95.16.
-  Status: OPEN (remainder: live runs of the other 59 groups on RC10, then the smoke-record step as bookkeeping; the planner and its follow-ups merged in #322, held providers in #343, the provider link check in #344, the two ports archived 2026-12-21)
+  **Live batch done, 2026-12-22.** 161 of the 162 revived archives in `Done/` have a PASS on RC10 for the exact shipped files
+  (hash of the archive against `live_runs.jsonl`; every one also equals its working copy). The other is Nightcross, closed as
+  superseded. The last, group 46 (eight mods, RC10LV-G46-0985a-20261221), had passed but stayed unrecorded a day: Vayra's
+  Sector's known `rare_flagships.csv` warning was accepted for its earlier version only, and the batch script's result line
+  read "RECORDED: none". Accepted under "Accept when unchanged" (owner 2026-11-27): only `mod_info.json` differs.
+  Status: OPEN (remainder: the smoke-record step as bookkeeping; the live runs are done)
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
