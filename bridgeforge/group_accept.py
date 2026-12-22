@@ -250,6 +250,7 @@ def _uncover_left_out_cover(carry: dict, left: dict, leave, member_failures: dic
         taken = {key for item in left.values() for key in item["uncovered_probe_fail"]}
         recorded = {tested[mod_id].name for mod_id in tested if mod_id not in left}
         covered = {key for entry in carry.get("entries") or [] if entry.get("workspace") in recorded for key in entry["keys"]}
+        covered |= _covered_summaries(carry["keys"], covered)
         loose = [key for key in carry["keys"] if key not in taken and key not in covered and key not in unattributed
                  and key not in carry["uncovered_keys"]]  # the uncovered keys were placed already
         if not loose:

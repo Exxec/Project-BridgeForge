@@ -338,6 +338,25 @@ class SummaryCoverTests(unittest.TestCase):
             carry = assess_group(fx.log, [fx.queue / "A", fx.queue / "B"], set_aside={"class-sweep|module-info"})
         self.assertEqual(carry["uncovered_keys"], [])
 
+    def test_a_covered_summary_stays_covered_when_another_member_is_left_out(self) -> None:
+        # Review of 104.19: split_uncovered rebuilt the cover without the summary rule, so B's unrelated line stopped the group.
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK, *self.MISSIONS, self.MISSION_SUMMARY, FAIL_B])
+            _accept_all(fx, "A", [("content-ids", "mission-variant:ii_x"), ("content-ids", "mission-variant:swp_y")])
+            result = fx.record(accept=True, note="played")
+        self.assertIsNone(result["stopped"])
+        self.assertEqual(result["recorded"], ["A"])
+        self.assertEqual([(i["workspace"], i["uncovered_probe_fail"]) for i in result["left_out"]], [("B", ["content-ids|variant:hull_b_Std"])])
+
+    def test_a_summary_covered_only_by_a_left_out_members_acceptance_is_not_covered_for_the_rest(self) -> None:
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK, *self.MISSIONS, self.MISSION_SUMMARY, FAIL_A])
+            _accept_all(fx, "A", [("content-ids", "mission-variant:ii_x"), ("content-ids", "mission-variant:swp_y")])
+            result = fx.record(accept=True, note="played")
+        self.assertNotIn("A", result["recorded"])
+        named = [key for item in result["left_out"] for key in item["uncovered_probe_fail"]] + ((result["stopped"] or {}).get("uncovered_probe_fail") or [])
+        self.assertIn("mission-fleets|all-missions", named)
+
 
 class ConditionalBountyRecordTests(unittest.TestCase):
     """104.17 (owner 2026-12-21): a bounty whose required mods the run did not enable needs no acceptance in record."""

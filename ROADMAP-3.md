@@ -362,8 +362,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `_covered_summaries` covers a summary key when every per-item FAIL line it counts in the log is accepted or set aside, and
   never when the log names none of them. Tests: `tests/test_group_accept.py` `SummaryCoverTests` (mission summary covered and
   the member recorded; one line not accepted; a summary with no line to count; a class summary over an accepted class and a
-  set-aside `module-info`).
-  Status: OPEN
+  set-aside `module-info`). Review, the same day: `split_uncovered` rebuilt the cover without this rule, so one member's
+  unrelated uncovered line stopped the whole group again; it now applies the rule to the recorded members' acceptances only
+  (two more tests). Left as it was: an id two members both list is covered by either member's acceptance, because
+  `assess_group` pools them; the uncovered summary used to stop such a group by accident.
+  Status: PR #TBD
 - 104.20 **A faction's `commanderSkills` may name a skill the game does not register (owner approved 2026-12-22: "yes to
   all").** RC10LV-G34-0985a-20261221 (Hiigaran Descendants) died at New Game with a NullPointerException in
   `SkillSpec.isAptitudeEffect` through `FleetFactoryV3.addCommanderSkills`: `hiigaran_descendants.faction` lists
