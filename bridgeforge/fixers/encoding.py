@@ -263,8 +263,10 @@ def _json_fullwidth_fixed(text: str) -> str:
 
 
 def _json_line_fixed(body: str, number: int) -> str:
-    fixed, comment_at = _json_line_converted(body, number)
-    if _game_comment_start(fixed) != comment_at:
+    fixed, comment_at, original_comment_at = _json_line_converted(body, number)
+    # Both lines: the converted one must be cut where org.json puts its comment, and so must the author's (else the file did
+    # not load as written, and a conversion that made it load would change how the game reads it; 104.10 review).
+    if _game_comment_start(fixed) != comment_at or _game_comment_start(body) != original_comment_at:
         raise _TextRefusal(f"line {number}: the game's '#' pass (it counts every '\"', escaped or in a '-quoted string) would "
                            "cut the converted line somewhere other than at its comment")
     return fixed
@@ -281,8 +283,8 @@ def _game_comment_start(line: str) -> int | None:
     return None
 
 
-def _json_line_converted(body: str, number: int) -> tuple[str, int | None]:
-    """The converted line and where org.json's view of it puts a `#` comment (None without one)."""
+def _json_line_converted(body: str, number: int) -> tuple[str, int | None, int | None]:
+    """The converted line, and where org.json's view puts a `#` comment in it and in `body` (None without one)."""
     from bridgeforge.scan.scan_text import fullwidth_ascii, is_fullwidth_punctuation
 
     pieces: list[str] = []
@@ -305,7 +307,7 @@ def _json_line_converted(body: str, number: int) -> tuple[str, int | None]:
         elif char == "#":
             rest, kept = body[index:], "".join(pieces)
             return kept + "".join(fullwidth_ascii(c, rest[i + 1:i + 2]) if is_fullwidth_punctuation(c) else c
-                                  for i, c in enumerate(rest)), len(kept)
+                                  for i, c in enumerate(rest)), len(kept), index
         elif body.startswith("//", index):
             raise _TextRefusal(f"line {number}: '//' outside a string is no comment for RC10 (only '#' is stripped)")
         elif is_fullwidth_punctuation(char):
@@ -316,7 +318,7 @@ def _json_line_converted(body: str, number: int) -> tuple[str, int | None]:
         elif not char.isspace():
             value_start = char in _JSON_VALUE_START
         pieces.append(char)
-    return "".join(pieces), None
+    return "".join(pieces), None, None
 
 
 def _json_string_mark(new: str, body: str, index: int, quote: str, number: int) -> str:

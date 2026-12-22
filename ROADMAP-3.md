@@ -198,7 +198,9 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   org.json reads as string text. `_json_line_fixed` now refuses a converted line unless `_game_comment_start` (the game's
   pass) cuts it where org.json's view puts its comment, and it refuses `//` outside a string. The "not proven" refusal of a
   `#` inside a string is replaced by that check: `{"desc":"costs ＃5"}` now converts. A mark that makes `//` inside a string
-  stays refused until 104.18 settles the scanner's contrary claim. Tests: `tests/test_fixer_refusal_notes.py` (single-quoted
+  stays refused until 104.18 settles the scanner's contrary claim. The independent review confirmed the javap (every mod
+  file load reaches that one method) and added one condition: the author's line must be consistent too, so a line that did
+  not load is never converted into one that does. Tests: `tests/test_fixer_refusal_notes.py` (single-quoted
   `#`, escaped quote before `#`, `//` outside and inside a string, `#` inside a `"` string converts, the pass model); 5
   mutants, all caught.
   Status: PR #354

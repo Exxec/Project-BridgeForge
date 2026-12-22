@@ -45,18 +45,22 @@ class FullwidthJsonTests(unittest.TestCase):
         # Outside a string every one of `,:]}/\\"[{;=#` ends an unquoted value (nextValue's terminator string, javap 2026-12-19).
         # The game's `#` pass (RC10 LoadingUtils, javap 2026-12-21) counts every `"`, escaped or not, and no `'`: a line it
         # would cut elsewhere than org.json's comment is refused; `//` outside a string is never stripped (104.10 remainder).
-        cases = {"bareword comma": '{"id":foo，bar}\n',
-                 "bareword colon": '{"id":foo：bar}\n',
-                 "hash in a single-quoted string": "{'desc':'costs ＃5'}\n",
-                 "escaped quote before a hash": '{"desc":"a ＂ #1"}\n',
-                 "double slash outside a string": '{"a":"x，y"} // note\n',
-                 "double slash in a string (104.18)": '{"url":"http:／／example"}\n'}
-        for label, before in cases.items():
+        game_pass, outside = "the game's '#' pass", "outside a string would become JSON syntax"
+        cases = {"bareword comma": ('{"id":foo，bar}\n', outside),
+                 "bareword colon": ('{"id":foo：bar}\n', outside),
+                 "hash in a single-quoted string": ("{'desc':'costs ＃5'}\n", game_pass),
+                 "converted quote escaped before a hash": ('{"desc":"a ＂ #1"}\n', game_pass),
+                 # review: the author's `\"` already makes the game keep this `#`, so the file does not load; the converted
+                 # `\"` would even the count and make it load: refused, as the original line is not consistent
+                 "author's line already not loadable": ('{"a":"x\\"y＂z", # c\n', game_pass),
+                 "double slash outside a string": ('{"a":"x，y"} // note\n', "'//' outside a string"),
+                 "double slash in a string (104.18)": ('{"url":"http:／／example"}\n', r"'//' inside a string")}
+        for label, (before, rule) in cases.items():
             with self.subTest(label), resolved_temp_dir() as root:
                 _write(root / "mod_info.json", INFO)
                 path = root / "data" / "config" / "demo.json"
                 _write(path, before)
-                with self.assertRaisesRegex(FixerError, r"demo\.json:line 1"):
+                with self.assertRaisesRegex(FixerError, rf"demo\.json:line 1: .*{rule}"):
                     compute_fix(root, FIX, {})
                 self.assertEqual(path.read_text(encoding="utf-8"), before)
 
