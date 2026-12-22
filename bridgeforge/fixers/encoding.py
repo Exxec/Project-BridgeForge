@@ -299,7 +299,7 @@ def _json_line_converted(body: str, number: int) -> tuple[str, int | None]:
             elif char == quote:
                 quote = None
             elif is_fullwidth_punctuation(char):
-                char = _json_string_mark(fullwidth_ascii(char, following), quote)
+                char = _json_string_mark(fullwidth_ascii(char, following), body, index, quote, number)
         elif char in "\"'" and value_start:
             quote, value_start = char, False
         elif char == "#":
@@ -319,10 +319,14 @@ def _json_line_converted(body: str, number: int) -> tuple[str, int | None]:
     return "".join(pieces), None
 
 
-def _json_string_mark(new: str, quote: str) -> str:
+def _json_string_mark(new: str, body: str, index: int, quote: str, number: int) -> str:
     """The ASCII form of one mark inside a `quote`-quoted JSON string, escaped where org.json would read it as syntax.
 
-    A `#` or `//` is text to nextString; whether the game's `#` pass cuts the line is `_json_line_fixed`'s check."""
+    A `#` is text to nextString; whether the game's `#` pass cuts the line is `_json_line_fixed`'s check. A `//` is text to
+    nextString and to LoadingUtils too, but BridgeForge's own reader (`json-slash-comment`) says the game strips `//`
+    comments: until a corpus check settles which loader is right (104.18), a mark that makes `//` is still refused."""
+    if new == "/" and (body[index - 1:index] in ("/", "／") or body[index + 1:index + 2] in ("/", "／")):
+        raise _TextRefusal(f"line {number}: '//' inside a string: whether any loader strips it is not settled (104.18)")
     return new.replace("\\", "\\\\").replace(quote, "\\" + quote)
 
 

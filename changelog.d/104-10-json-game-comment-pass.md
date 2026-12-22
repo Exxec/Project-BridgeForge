@@ -1,0 +1,1 @@
+- `fullwidth-punctuation-in-text` follows RC10's own JSON comment pass (javap of `LoadingUtils`): it refuses a converted line the game would cut at a `#` other than its comment, and a `//` outside a string, and now converts a `#` or `//` inside a double-quoted string (ROADMAP-3 104.10).
