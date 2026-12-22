@@ -388,7 +388,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   fixes of Hiigaran, New Galactic Order, Neutrino (tomatopaste) and Sylphon RnD byte for byte. An independent review found the
   load-time check, the ignored dependencies and the absent-shuffle default; the first version rated some certain crashes low.
   The sweep of `Done/`: 350 mods; only those four can crash, 14 other archives list `fighter_doctrine` out of reach, and none lists another unregistered id. Tests: `tests/test_commander_skills.py` (13).
-  Status: PR #356
+  Status: DONE 2026-12-22 (#356)
 - 104.21 **A drone system's `droneVariant` may name something that is no variant (owner approved 2026-12-22: "yes and yes").**
   RC10LV-G34-0985a-20261222 (Hiigaran Descendants) stopped in combat with "Ship hull variant [hii_tarii_wing] not found!":
   `hii_drone_interceptor_wing.system` names the wing id where the game needs the variant `hii_tarii_interceptor`; the system is
@@ -402,7 +402,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `Done/` (350 mods; no hit in RC10's own files): Hiigaran is the only one that can crash. Ironclads (`drone_mining`,
   `drone_UIN_mining`), Shadowyards (`ms_fdsingle`) and Caymon's Ship Pack (`csp_ravelin_drone_guards`) name variants that do not
   exist, on systems no ship of theirs carries. Tests: `tests/test_drone_variants.py`.
-  Status: OPEN
+  Status: PR #357
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
