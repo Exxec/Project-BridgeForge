@@ -11,7 +11,7 @@ from tests.support import resolved_temp_dir
 
 FINDING = "faction-commander-skill-unregistered"
 SKILLS = ("id,name,tags\nofficer_management,Officer,\nelectronic_warfare,Warfare,\ncoordinated_maneuvers,Manoeuvres,\n"
-          "best_of_the_best,Best,player_only\n#fighter_doctrine,Fighter,\"npc_only, deprecated\"\n")
+          "best_of_the_best,Best,player_only\n#fleet_logistics,Logistics,\n#fighter_doctrine,Fighter,\"npc_only, deprecated\"\n")
 
 
 class CommanderSkillTests(unittest.TestCase):
@@ -21,25 +21,36 @@ class CommanderSkillTests(unittest.TestCase):
             folder.mkdir(parents=True)
         (core / "data" / "characters" / "skills" / "skill_data.csv").write_text(SKILLS, encoding="utf-8")
         (mod / "mod_info.json").write_text(json.dumps({"id": "m", "name": "M", "version": "1", "gameVersion": "0.98.5a-RC10"}), encoding="utf-8")
+        (mod / "data" / "world" / "factions" / "factions.csv").write_text("faction\ndata/world/factions/f.faction\n", encoding="utf-8")
         faction = mod / "data" / "world" / "factions" / "f.faction"
         faction.write_bytes(('{\r\n\t"id":"f", # the "faction"\r\n\t"factionDoctrine":{\r\n\t\t' + shuffle + '\r\n\t\t"commanderSkills":[' + skills
                              + '],\r\n\t},\r\n' + extra + '}\r\n').encode("utf-8"))
         return mod, core, faction
 
-    def _found(self, mod: Path, core: Path | None) -> list:
-        return [f for f in scan_mod(mod, vanilla_core=core).findings if f.id == FINDING]
+    def _found(self, mod: Path, core: Path | None, providers: list[Path] | None = None) -> list:
+        return [f for f in scan_mod(mod, vanilla_core=core, provider_roots=providers).findings if f.id == FINDING]
+
+    def _provider(self, root: Path, mod: Path, skills: str) -> Path:
+        """A mods folder holding `lib`, which `mod` declares and which registers `skills` in its own skill_data.csv."""
+        lib = root / "mods" / "Lib"
+        (lib / "data" / "characters" / "skills").mkdir(parents=True)
+        (lib / "mod_info.json").write_text(json.dumps({"id": "lib", "name": "L", "version": "1", "gameVersion": "0.98.5a-RC10"}), encoding="utf-8")
+        (lib / "data" / "characters" / "skills" / "skill_data.csv").write_text("id,name,tags\n" + skills, encoding="utf-8")
+        info = json.loads((mod / "mod_info.json").read_text(encoding="utf-8"))
+        (mod / "mod_info.json").write_text(json.dumps({**info, "dependencies": [{"id": "lib"}]}), encoding="utf-8")
+        return root / "mods"
 
     def test_a_commented_out_skill_listed_first_is_high_and_names_the_skill(self) -> None:
         with resolved_temp_dir() as root:
             mod, core, _ = self._case(root, '"fighter_doctrine","officer_management"')
             found = self._found(mod, core)
             without_core = self._found(mod, None)
-        self.assertEqual([(f.severity, f.classification, f.evidence) for f in found], [("high", "REVIEW", ["skill:fighter_doctrine"])])
+        self.assertEqual([(f.severity, f.classification, f.evidence) for f in found], [("high", "REVIEW", ["commanderSkills:fighter_doctrine"])])
         self.assertEqual(without_core, [])
 
     def test_a_third_entry_of_an_unshuffled_list_is_low_and_of_a_shuffled_one_high(self) -> None:
         third = '"officer_management","electronic_warfare","fighter_doctrine"'
-        for shuffle, severity in (('"commanderSkillsShuffleProbability":0,', "low"), ('"commanderSkillsShuffleProbability":1,', "high"), ("", "high")):
+        for shuffle, severity in (('"commanderSkillsShuffleProbability":0,', "low"), ('"commanderSkillsShuffleProbability":1,', "high"), ("", "low")):
             with self.subTest(shuffle=shuffle), resolved_temp_dir() as root:
                 mod, core, _ = self._case(root, third, shuffle)
                 self.assertEqual([f.severity for f in self._found(mod, core)], [severity])
@@ -49,9 +60,66 @@ class CommanderSkillTests(unittest.TestCase):
             mod, core, _ = self._case(root, '"best_of_the_best","officer_management","fighter_doctrine"')
             self.assertEqual([f.severity for f in self._found(mod, core)], ["high"])
 
-    def test_registered_skills_an_unknown_id_and_a_skill_the_mod_registers_are_not_flagged(self) -> None:
+    def test_any_other_unregistered_skill_stops_the_game_wherever_it_stands(self) -> None:
+        # CoreLifecyclePluginImpl.verifyFactionData walks the whole list at every load and forgives fighter_doctrine only.
         with resolved_temp_dir() as root:
-            mod, core, _ = self._case(root, '"officer_management","bbplus_sephira_ops"')
+            mod, core, faction = self._case(root, '"officer_management","electronic_warfare","fleet_logistics"')
+            found = self._found(mod, core)
+            faction.write_bytes(faction.read_bytes().replace(b'"commanderSkills"', b'"officerSkills"').replace(b"fleet_logistics", b"fighter_doctrine"))
+            officers = self._found(mod, core)
+            apply_fix(compute_fix(mod, FINDING, {"vanilla_core": core}))
+            left = self._found(mod, core)
+        self.assertEqual([(f.severity, f.evidence) for f in found], [("high", ["commanderSkills:fleet_logistics"])])
+        self.assertEqual([(f.severity, f.evidence) for f in officers], [("high", ["officerSkills:fighter_doctrine"])])
+        self.assertEqual(left, [])
+
+    def test_an_id_nobody_knows_counts_only_once_every_dependency_was_looked_at(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core, _ = self._case(root, '"officer_management","lib_skill","nonsense"')
+            mods = self._provider(root, mod, "lib_skill,Lib,\n")
+            unresolved, resolved = self._found(mod, core), self._found(mod, core, [mods])
+        self.assertEqual(unresolved, [])
+        self.assertEqual([f.evidence for f in resolved], [["commanderSkills:nonsense"]])
+
+    def test_a_skill_a_dependency_registers_is_neither_flagged_nor_removed(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core, faction = self._case(root, '"fighter_doctrine","nonsense"')
+            mods = self._provider(root, mod, "fighter_doctrine,Fighter,\n")
+            found = self._found(mod, core, [mods])
+            before = faction.read_bytes()
+            rows = [{"id": f.id, "file": f.file, "evidence": f.evidence} for f in found]
+            apply_fix(compute_fix(mod, FINDING, {"vanilla_core": core, "scan_findings": rows}))
+            by_scan = faction.read_bytes()
+            faction.write_bytes(before)
+            apply_fix(compute_fix(mod, FINDING, {"vanilla_core": core, "provider_roots": [mods]}))
+            by_providers = faction.read_bytes()
+        self.assertEqual([f.evidence for f in found], [["commanderSkills:nonsense"]])
+        self.assertIn(b'"commanderSkills":["fighter_doctrine",]', by_scan)
+        self.assertEqual(by_scan, by_providers)
+
+    def test_a_faction_the_game_does_not_load_a_stray_byte_and_a_nested_entry(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core, faction = self._case(root, '"fighter_doctrine",{"a":1}')
+            faction.write_bytes(faction.read_bytes().replace(b'the "faction"', b"the faction\x92s"))
+            stray = self._found(mod, core)
+            with self.assertRaises(FixerError):
+                compute_fix(mod, FINDING, {"vanilla_core": core})
+            (mod / "data" / "world" / "factions" / "factions.csv").write_text("faction\n", encoding="utf-8")
+            unloaded = self._found(mod, core)
+        self.assertEqual([f.severity for f in stray], ["high"])
+        self.assertEqual(unloaded, [])
+
+    def test_a_file_over_a_vanilla_faction_is_high_because_its_order_is_vanillas_too(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core, _ = self._case(root, '"officer_management","electronic_warfare","fighter_doctrine"')
+            vanilla = core / "data" / "world" / "factions"
+            vanilla.mkdir(parents=True)
+            (vanilla / "f.faction").write_text('{"id":"f"}', encoding="utf-8")
+            self.assertEqual([f.severity for f in self._found(mod, core)], ["high"])
+
+    def test_registered_skills_and_a_skill_the_mod_registers_are_not_flagged(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core, _ = self._case(root, '"officer_management","electronic_warfare"')
             clean = self._found(mod, core)
         with resolved_temp_dir() as root:
             mod, core, _ = self._case(root, '"fighter_doctrine"')

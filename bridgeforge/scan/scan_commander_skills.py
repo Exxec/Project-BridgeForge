@@ -1,15 +1,21 @@
-"""A faction's `factionDoctrine.commanderSkills` naming a skill the game does not register (ROADMAP-3 104.20)."""
+"""A faction's commanderSkills or officerSkills naming a skill the game does not register (ROADMAP-3 104.20, RC8-72)."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from ..models import ScanResult
 from .scan_common import _relative
-from .scan_json import _load_lenient_json_file, _read_csv_rows_lenient
+from .scan_data_rules import _loaded_faction_paths
+from .scan_json import _parse_json, _read_csv_rows_lenient
+from .scan_references import _dependency_roots
 from .scan_ships import _unregistered_skill_ids
 
 FINDING = "faction-commander-skill-unregistered"
+SKILL_LISTS = ("commanderSkills", "officerSkills")
 _SKILL_DATA = Path("data") / "characters" / "skills" / "skill_data.csv"
+# The one id CoreLifecyclePluginImpl.verifyFactionData takes out of commanderSkills instead of stopping the game.
+FORGIVEN_SKILL = "fighter_doctrine"
 # FleetFactoryV3.addCommanderSkills gives a commander one skill from level commanderLevelForOneSkill (4) and two from
 # commanderLevelForTwoSkills (6), RC10 settings.json: never a third.
 MOST_COMMANDER_SKILLS = 2
@@ -19,46 +25,81 @@ def _rows(root: Path) -> list[dict]:
     return [r for r in _read_csv_rows_lenient(root / _SKILL_DATA) or [] if (r.get("id") or "").strip() and not r["id"].strip().startswith("#")]
 
 
-def unregistered_commander_skills(root: Path, vanilla_core: Path | None, provider_roots: list[Path] | tuple = ()) -> dict[Path, dict]:
-    """{faction file: {"skills": [the unregistered ids it lists], "reachable": bool}}.
-
-    Only a skill the core knows and leaves out of play is reported (`_unregistered_skill_ids`): an id nobody knows may come
-    from a mod this one needs (Sephira Conclave's `bbplus_sephira_ops`). `reachable`: a commander can take the skill, because
-    it is among the first MOST_COMMANDER_SKILLS once `player_only` skills are dropped, or because the list is shuffled.
-    Only `factionDoctrine` counts: RC10's SpecStore builds the FactionDoctrine from that block, while an old `doctrine` block
-    goes to the ship roles alone, so a commanderSkills list there is never read (javap 2026-12-22; The Nomads)."""
-    bad = _unregistered_skill_ids(vanilla_core)
-    for source in (root, *provider_roots):
-        bad -= {r["id"].strip() for r in _rows(Path(source))}
-    if not bad or vanilla_core is None:
+def _doctrine(path: Path) -> dict:
+    """The file's factionDoctrine block, or {}. A stray non-UTF-8 byte (`data-file-not-utf8`) does not hide the list."""
+    try:
+        data = _parse_json(path.read_bytes().decode("utf-8-sig", errors="replace"))[0]
+    except (OSError, json.JSONDecodeError):
         return {}
-    player_only = {r["id"].strip() for source in (Path(vanilla_core), root) for r in _rows(source)
-                   if "player_only" in {t.strip() for t in (r.get("tags") or "").split(",")}}
-    found: dict[Path, dict] = {}
-    for path in sorted((root / "data" / "world" / "factions").glob("*.faction")):
-        data = _load_lenient_json_file(path)
-        doctrine = data.get("factionDoctrine") if isinstance(data, dict) else None
-        listed = doctrine.get("commanderSkills") if isinstance(doctrine, dict) else None
-        if not isinstance(listed, list):
+    doctrine = data.get("factionDoctrine") if isinstance(data, dict) else None
+    return doctrine if isinstance(doctrine, dict) else {}
+
+
+def _dependencies_resolved(root: Path, dependencies: list[Path]) -> bool:
+    """Every dependency the mod declares is among the given folders, so an id nobody registers is registered nowhere."""
+    from bridgeforge.bytecode.java_toolchain import declared_dependencies
+    from ..substitutes import provider_index
+
+    declared = set(declared_dependencies(root) or [])
+    return not declared or declared <= {p.mod_id for p in provider_index(dependencies, contents=False)}
+
+
+def _commander_can_take(skill: str, listed: list[str], doctrine: dict, vanilla_file: Path, player_only: set[str]) -> bool:
+    """A new fleet's commander can be given `skill` before the load check has taken it out of the list. An absent shuffle
+    probability is 0 (FactionDoctrine reads it with optDouble); a file over a vanilla faction is merged with vanilla's, so
+    its order is not known here."""
+    if vanilla_file.is_file():
+        return True
+    try:
+        shuffled = float(doctrine.get("commanderSkillsShuffleProbability") or 0) > 0
+    except (TypeError, ValueError):
+        shuffled = True
+    return shuffled or skill in [s for s in listed if s not in player_only][:MOST_COMMANDER_SKILLS]
+
+
+def unregistered_faction_skills(root: Path, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> dict[Path, dict[str, dict[str, bool]]]:
+    """{faction file: {"commanderSkills" or "officerSkills": {unregistered id: does it stop the game}}} for the factions the
+    game loads. An id the core does not know at all counts only when every declared dependency was looked at, since a mod
+    this one needs may register it (Sephira Conclave's `bbplus_sephira_ops`).
+
+    Only `factionDoctrine` counts: RC10's SpecStore builds the FactionDoctrine from that block, while an old `doctrine` block
+    goes to the ship roles alone, so a list there is never read (javap 2026-12-22; The Nomads)."""
+    if vanilla_core is None or not (Path(vanilla_core) / _SKILL_DATA).is_file():
+        return {}
+    core, dependencies = Path(vanilla_core), _dependency_roots(root, provider_roots)
+    rows = [r for source in (core, root, *dependencies) for r in _rows(source)]
+    registered = {r["id"].strip() for r in rows}
+    player_only = {r["id"].strip() for r in rows if "player_only" in {t.strip() for t in (r.get("tags") or "").split(",")}}
+    known, all_seen = _unregistered_skill_ids(core), _dependencies_resolved(root, dependencies)
+    loaded = _loaded_faction_paths(root, core)
+    found: dict[Path, dict[str, dict[str, bool]]] = {}
+    for path in sorted((root / "data" / "world" / "factions").rglob("*.faction")):
+        relative = path.relative_to(root)
+        if loaded is not None and relative.as_posix().lower() not in loaded:
             continue
-        skills = [s for s in listed if isinstance(s, str) and s in bad]
-        if not skills:
-            continue
-        taken = [s for s in listed if s not in player_only][:MOST_COMMANDER_SKILLS]
-        shuffle = doctrine.get("commanderSkillsShuffleProbability")
-        found[path] = {"skills": skills, "reachable": any(s in taken for s in skills) or not isinstance(shuffle, (int, float)) or shuffle > 0}
+        doctrine = _doctrine(path)
+        for key in SKILL_LISTS:
+            listed = [s for s in doctrine.get(key) or [] if isinstance(s, str)] if isinstance(doctrine.get(key), list) else []
+            bad = {s: True for s in listed if s not in registered and (s in known or all_seen)}
+            if key == "commanderSkills" and FORGIVEN_SKILL in bad:
+                bad[FORGIVEN_SKILL] = _commander_can_take(FORGIVEN_SKILL, listed, doctrine, core / relative, player_only)
+            if bad:
+                found.setdefault(path, {})[key] = bad
     return found
 
 
-def _scan_commander_skills(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | tuple = ()) -> None:
-    for path, hit in unregistered_commander_skills(root, vanilla_core, provider_roots).items():
-        reach = ("A commander takes the first one or two skills of the list (levels 4 and 6), and this one can be among them."
-                 if hit["reachable"] else
-                 "Commanders take only the first one or two skills of the list and it is not shuffled, so this one is never reached today.")
+def _scan_faction_skills(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
+    for path, lists in unregistered_faction_skills(root, vanilla_core, provider_roots).items():
+        stops = any(fatal for skills in lists.values() for fatal in skills.values())
         result.add(
-            id="faction-commander-skill-unregistered", category="factions", severity="high" if hit["reachable"] else "low", classification="REVIEW", confidence="DETERMINISTIC",
-            explanation="This faction's commanderSkills lists a skill the game does not register (its skill_data.csv row is commented out "
-                        "or gone). FleetFactoryV3.addCommanderSkills gives it to a fleet commander without checking, and the game stops "
-                        "with a NullPointerException in SkillSpec.isAptitudeEffect (Hiigaran Descendants, RC10LV-G34-0985a-20261221). "
-                        + reach + " Remove the entry.",
-            file=_relative(root, path), evidence=[f"skill:{s}" for s in hit["skills"]])
+            id="faction-commander-skill-unregistered", category="factions", severity="high" if stops else "low", classification="REVIEW",
+            confidence="DETERMINISTIC",
+            explanation="This faction's commanderSkills or officerSkills lists a skill the game does not register (its skill_data.csv row is "
+                        "commented out or gone). When a game loads, CoreLifecyclePluginImpl.verifyFactionData stops with 'Commander skill with "
+                        "id [..] not found for faction [..]' (or 'Officer skill ..'). It only takes fighter_doctrine out of commanderSkills "
+                        "quietly, but a New Game builds fleets first, and a commander given it is a NullPointerException in "
+                        "SkillSpec.isAptitudeEffect (Hiigaran Descendants, RC10LV-G34-0985a-20261221). "
+                        + ("Remove the entry." if stops else "Here fighter_doctrine comes after the two skills a commander can take and the list "
+                           "is not shuffled, so the game drops it unused; removing the entry is only tidier."),
+            file=_relative(root, path),
+            evidence=[f"{key}:{skill}" for key, skills in lists.items() for skill in skills])
