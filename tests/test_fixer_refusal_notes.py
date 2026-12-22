@@ -42,19 +42,25 @@ class FullwidthJsonTests(unittest.TestCase):
         self.assertEqual(notes, [])
 
     def test_json_marks_that_would_become_syntax_or_a_comment_are_refused(self) -> None:
-        # Outside a string every one of `,:]}/\\"[{;=#` ends an unquoted value (nextValue's terminator string, javap 2026-12-19),
-        # and whether the game's comment stripping skips a `#` or `//` inside a string is not proven, so neither is written.
-        cases = {"bareword comma": '{"id":foo，bar}\n',
-                 "bareword colon": '{"id":foo：bar}\n',
-                 "hash in a string": '{"desc":"costs ＃5"}\n',
-                 "double slash in a string": '{"url":"http:／／example"}\n',
-                 "slash beside a slash": '{"url":"http:/／example"}\n'}
-        for label, before in cases.items():
+        # Outside a string every one of `,:]}/\\"[{;=#` ends an unquoted value (nextValue's terminator string, javap 2026-12-19).
+        # The game's `#` pass (RC10 LoadingUtils, javap 2026-12-21) counts every `"`, escaped or not, and no `'`: a line it
+        # would cut elsewhere than org.json's comment is refused; `//` outside a string is never stripped (104.10 remainder).
+        game_pass, outside = "the game's '#' pass", "outside a string would become JSON syntax"
+        cases = {"bareword comma": ('{"id":foo，bar}\n', outside),
+                 "bareword colon": ('{"id":foo：bar}\n', outside),
+                 "hash in a single-quoted string": ("{'desc':'costs ＃5'}\n", game_pass),
+                 "converted quote escaped before a hash": ('{"desc":"a ＂ #1"}\n', game_pass),
+                 # review: the author's `\"` already makes the game keep this `#`, so the file does not load; the converted
+                 # `\"` would even the count and make it load: refused, as the original line is not consistent
+                 "author's line already not loadable": ('{"a":"x\\"y＂z", # c\n', game_pass),
+                 "double slash outside a string": ('{"a":"x，y"} // note\n', "'//' outside a string"),
+                 "double slash in a string (104.18)": ('{"url":"http:／／example"}\n', r"'//' inside a string")}
+        for label, (before, rule) in cases.items():
             with self.subTest(label), resolved_temp_dir() as root:
                 _write(root / "mod_info.json", INFO)
                 path = root / "data" / "config" / "demo.json"
                 _write(path, before)
-                with self.assertRaisesRegex(FixerError, r"demo\.json:line 1"):
+                with self.assertRaisesRegex(FixerError, rf"demo\.json:line 1: .*{rule}"):
                     compute_fix(root, FIX, {})
                 self.assertEqual(path.read_text(encoding="utf-8"), before)
 
@@ -75,6 +81,18 @@ class FullwidthJsonTests(unittest.TestCase):
     def test_a_single_slash_or_a_hash_free_line_still_converts(self) -> None:
         after, _ = _fix_one("config/demo.json", '{"desc":"and／or！"}\n')
         self.assertEqual(_parse_json(after)[0], {"desc": "and/or!"})
+
+    def test_a_hash_inside_a_double_quoted_string_converts(self) -> None:
+        # RC10 LoadingUtils keeps a `#` while an odd number of `"` precede it (javap 2026-12-21)
+        after, _ = _fix_one("config/demo.json", '{"desc":"costs ＃5"} # note＃\n')
+        self.assertEqual(after, '{"desc":"costs #5"} # note#\n')
+
+    def test_the_game_comment_pass_model(self) -> None:
+        from bridgeforge.fixers.encoding import _game_comment_start
+        self.assertEqual(_game_comment_start('"a#b" # c'), 6)
+        self.assertEqual(_game_comment_start('"a\\" #b"'), 5)  # the escape does not hide the quote from the game
+        self.assertEqual(_game_comment_start("'a#b'"), 2)  # a single quote is not tracked
+        self.assertIsNone(_game_comment_start('"#"'))
 
 
 class RefusalNoteTests(unittest.TestCase):

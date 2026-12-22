@@ -234,8 +234,12 @@ class _TextRefusal(ValueError):
 # value's first character (in `don't` the `'` is text); nextString ends it on that same quote and throws "Unterminated
 # string" at `\n`, `\r` or NUL, accepting the escapes `\"`, `\'`, `\/`, `\\`, b, t, n, f, r, u ("Illegal escape." otherwise);
 # an unquoted value runs, spaces included (trimmed after), until a control character or any of `,:]}/\"[{;=#` (its
-# terminator string), and `(` opens an array as `[` does. nextClean skips only whitespace, so `#` and `//` comments are the
-# game's own pass before org.json; whether that pass skips a `#` or `//` inside a string is not proven, so neither is written.
+# terminator string), and `(` opens an array as `[` does. nextClean skips only whitespace: org.json skips no comment.
+# The game's own pass runs first (RC10 starfarer_obf.jar com.fs.starfarer.loading.LoadingUtils, the (String, String) method
+# that builds the JSONObject; javap -c 2026-12-21): per character, `"` flips an in-string flag (no escapes, `'` not
+# tracked), `\n`/`\r` clear both flags, `#` with the flag off drops the rest of the line. So `#` is the only comment, a
+# `//` or `/*` is never stripped (outside a string `/` is a terminator: the file does not load), and a `"` written into a
+# line moves where the game cuts every later `#` on it (`_game_comment_start`).
 _JSON_SYNTAX = frozenset(",:]}/\\\"'[{;=#()")
 _JSON_VALUE_START = frozenset("{[,:;=(")  # after one of these (or at a line start) the next non-space character opens a value
 _JSON_LINES = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)?")  # org.json's line breaks only; str.splitlines also splits at U+2028
@@ -245,9 +249,10 @@ def _json_fullwidth_fixed(text: str) -> str:
     """JSON text with full-width punctuation made ASCII on the lines the check flags, every string and value kept.
 
     The line rule made `＂` a bare `"`, which ends a JSON string early (104.10). Inside a string a mark that becomes its
-    quote or `\\` is escaped; after a `#` or `//` outside a string (a comment) marks convert as written. Refused (raises
-    `_TextRefusal`): a mark outside a string that becomes syntax (`，` -> `,` splits a bareword value), and one inside a
-    string that becomes `#` or makes `//` (see `_JSON_SYNTAX`). Strings end at a line break, so each line is read alone."""
+    quote or `\\` is escaped; after a `#` outside a string (a comment) marks convert as written. Refused (raises
+    `_TextRefusal`): a mark outside a string that becomes syntax (`，` -> `,` splits a bareword value), a line with `//`
+    outside a string (no comment for RC10), and a converted line on which the game's `#` pass would cut somewhere other
+    than at its comment (see `_JSON_SYNTAX`). Strings end at a line break, so each line is read alone."""
     from bridgeforge.scan.scan_text import fullwidth_punctuation_fixed
 
     out = []
@@ -258,6 +263,28 @@ def _json_fullwidth_fixed(text: str) -> str:
 
 
 def _json_line_fixed(body: str, number: int) -> str:
+    fixed, comment_at, original_comment_at = _json_line_converted(body, number)
+    # Both lines: the converted one must be cut where org.json puts its comment, and so must the author's (else the file did
+    # not load as written, and a conversion that made it load would change how the game reads it; 104.10 review).
+    if _game_comment_start(fixed) != comment_at or _game_comment_start(body) != original_comment_at:
+        raise _TextRefusal(f"line {number}: the game's '#' pass (it counts every '\"', escaped or in a '-quoted string) would "
+                           "cut the converted line somewhere other than at its comment")
+    return fixed
+
+
+def _game_comment_start(line: str) -> int | None:
+    """Where the game's comment pass (LoadingUtils; see the note above `_JSON_SYNTAX`) starts dropping `line`, or None."""
+    inside = False
+    for index, char in enumerate(line):
+        if char == '"':
+            inside = not inside
+        elif char == "#" and not inside:
+            return index
+    return None
+
+
+def _json_line_converted(body: str, number: int) -> tuple[str, int | None, int | None]:
+    """The converted line, and where org.json's view puts a `#` comment in it and in `body` (None without one)."""
     from bridgeforge.scan.scan_text import fullwidth_ascii, is_fullwidth_punctuation
 
     pieces: list[str] = []
@@ -277,10 +304,12 @@ def _json_line_fixed(body: str, number: int) -> str:
                 char = _json_string_mark(fullwidth_ascii(char, following), body, index, quote, number)
         elif char in "\"'" and value_start:
             quote, value_start = char, False
-        elif char == "#" or body.startswith("//", index):
-            rest = body[index:]
-            return "".join(pieces) + "".join(fullwidth_ascii(c, rest[i + 1:i + 2]) if is_fullwidth_punctuation(c) else c
-                                             for i, c in enumerate(rest))
+        elif char == "#":
+            rest, kept = body[index:], "".join(pieces)
+            return kept + "".join(fullwidth_ascii(c, rest[i + 1:i + 2]) if is_fullwidth_punctuation(c) else c
+                                  for i, c in enumerate(rest)), len(kept), index
+        elif body.startswith("//", index):
+            raise _TextRefusal(f"line {number}: '//' outside a string is no comment for RC10 (only '#' is stripped)")
         elif is_fullwidth_punctuation(char):
             new = fullwidth_ascii(char, following)
             if _JSON_SYNTAX & set(new):
@@ -289,15 +318,17 @@ def _json_line_fixed(body: str, number: int) -> str:
         elif not char.isspace():
             value_start = char in _JSON_VALUE_START
         pieces.append(char)
-    return "".join(pieces)
+    return "".join(pieces), None, None
 
 
 def _json_string_mark(new: str, body: str, index: int, quote: str, number: int) -> str:
-    """The ASCII form of one mark inside a `quote`-quoted JSON string, escaped where org.json would read it as syntax."""
-    if "#" in new:
-        raise _TextRefusal(f"line {number}: '#' inside a string may start a comment for the game (not proven either way)")
+    """The ASCII form of one mark inside a `quote`-quoted JSON string, escaped where org.json would read it as syntax.
+
+    A `#` is text to nextString; whether the game's `#` pass cuts the line is `_json_line_fixed`'s check. A `//` is text to
+    nextString and to LoadingUtils too, but BridgeForge's own reader (`json-slash-comment`) says the game strips `//`
+    comments: until a corpus check settles which loader is right (104.18), a mark that makes `//` is still refused."""
     if new == "/" and (body[index - 1:index] in ("/", "／") or body[index + 1:index + 2] in ("/", "／")):
-        raise _TextRefusal(f"line {number}: '//' inside a string may start a comment for the game (not proven either way)")
+        raise _TextRefusal(f"line {number}: '//' inside a string: whether any loader strips it is not settled (104.18)")
     return new.replace("\\", "\\\\").replace(quote, "\\" + quote)
 
 

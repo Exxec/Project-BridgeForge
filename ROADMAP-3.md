@@ -189,7 +189,21 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   list in `tests/duplication_baseline.json`: it rewrites text in place and needs character positions, which the lenient
   reader does not give (as `fixers/json_data.py::_ObjectScan.ws`). Not run: a corpus survey of JSON files the fixer
   would now refuse.
-  Status: OPEN (remainder: `/* */` block comments, see Open above; the JSON-safe fixer, StarAge evidence and refusal notes merged in #334, 2026-12-20)
+  Remainder settled 2026-12-21 by javap -c of RC10: the game's comment pass is `com.fs.starfarer.loading.LoadingUtils`'s
+  (String, String) method that builds the JSONObject. Per character, `"` flips an in-string flag, ignoring escapes and not
+  tracking `'`; `\n`/`\r` clear both flags; a `#` with the flag off drops the rest of the line. json.jar's nextClean skips only
+  whitespace. So `#` is the only JSON comment in RC10: `/* */` and `//` are stripped by neither, and outside a string their `/`
+  ends a value, so such a file does not load. Nothing is left to model. The evidence also showed a gap in 104.10's fixer: a
+  `\"` it wrote, or a `"` it wrote inside a `'`-string, flips the game's flag, and the game then cuts at a later `#` that
+  org.json reads as string text. `_json_line_fixed` now refuses a converted line unless `_game_comment_start` (the game's
+  pass) cuts it where org.json's view puts its comment, and it refuses `//` outside a string. The "not proven" refusal of a
+  `#` inside a string is replaced by that check: `{"desc":"costs ＃5"}` now converts. A mark that makes `//` inside a string
+  stays refused until 104.18 settles the scanner's contrary claim. The independent review confirmed the javap (every mod
+  file load reaches that one method) and added one condition: the author's line must be consistent too, so a line that did
+  not load is never converted into one that does. Tests: `tests/test_fixer_refusal_notes.py` (single-quoted
+  `#`, escaped quote before `#`, `//` outside and inside a string, `#` inside a `"` string converts, the pass model); 5
+  mutants, all caught.
+  Status: PR #354
 - 104.11 **`atlas build` stopped at one unreadable folder, and indexed RC8 as vanilla.** (a) On 2026-12-20
   `In operation/Wide-Horizons-1.5.1b/working` and `Wide-Horizons-Content-1.5.1b/working` denied even a listing on Test1:
   `discover_mods`' `iterdir` raised `PermissionError [WinError 5]` and the whole build ended with exit 2, nothing indexed.
@@ -302,7 +316,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `_SWEEP_ARTEFACT` now matches only `module-info`, so a sandbox refusal is the member's FAIL unless its
   `probe_accepted.json` accepts the line. FER's 31 `org.joml` lines are accepted in its workspace, with that evidence. Tests:
   `tests/test_probe_group.py` (`module-info` set aside; a sandbox refusal fails the member, and its acceptance clears it).
-  Status: PR #353
+  Status: DONE 2026-12-21 (#353)
 - 104.16 **The archive's junk gate offered "record why they stay" and had no way to.** Found 2026-12-21 on
   RC10LV-G26-0985a-20261221: Arkgneisis passed and was recorded, but `archive` refused it over three "- Copy" files in
   `working/`, all shipped by the author (both zips in `original/` carry them, as does the earlier archive). One is real
@@ -328,7 +342,18 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   the probe's "MagicLib has no bounty data for this id (not loaded)" line is conditional (`MagicBountyCheck.java`); a spawn,
   faction or flagship FAIL of a gated bounty stays a failure, and keeps a not-loaded line of the same bounty a failure too
   (`test_only_the_not_loaded_line_of_a_gated_bounty_is_conditional`; both mutants caught).
-  Status: PR #353
+  Status: DONE 2026-12-21 (#353)
+- 104.18 **The scanner's JSON comment model disagrees with RC10's loader.** Found 2026-12-21 while settling 104.10: javap of
+  RC10 `LoadingUtils` and json.jar shows `#` is the only JSON comment, cut by a `"` count that ignores escapes and `'` strings
+  (104.10). `scan_json._strip_line_comments` strips `#` and `//`, tracks `'` strings and honours escapes, and the
+  `json-slash-comment` finding (SAFE, info) tells the user "Starsector's lenient (org.json-based) loader accepts them". If
+  javap is right, a loaded JSON file with `//` outside a string fails to load, and a `'costs #500'` value is cut by the game,
+  yet the scan calls both fine. To do: (1) under the live-run lock, sweep Done/'s shipped loaded JSON (`.ship`, `.wpn`,
+  `.proj`, `.variant`, `.system`, `.skin`, `data/config/*.json`) for `//` outside a string; a hit in a LIVE_VALIDATED archive
+  means another load path, which must be found before anything changes; (2) if none contradicts, make `json-slash-comment`
+  a load failure (with the evidence) and model the game's pass in the scanner; (3) then lift 104.10's remaining refusal of
+  `//` inside a string.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
