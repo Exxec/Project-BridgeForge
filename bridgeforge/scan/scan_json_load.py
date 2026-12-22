@@ -3,12 +3,12 @@
 The game runs its own comment pass before org.json sees a file: `LoadingUtils`, the (name, text) method that builds the
 JSONObject. Per character a `"` flips an in-string flag (escapes and `'` strings are not tracked), a line break clears it, and
 a `#` with the flag off drops the rest of the line. Nothing strips `//` or `/*`, and org.json itself skips only whitespace.
-Every case below was run through RC10's own class on 2026-12-22 (RC8-74); mod_info.json is read by the same method
-(`launcher.ModManager`, javap the same day). `scan_json._parse_json` still reads such a file as its author meant it, so the
-other checks keep seeing its content; this module says the game does not."""
+The cases in `tests/test_scan_json_load.py` were run through RC10's own class on 2026-12-22 (RC8-74); mod_info.json is read by
+the same method (`launcher.ModManager`, javap the same day). `scan_json._parse_json` still reads such a file as its author
+meant it, so the other checks keep seeing its content; this module says the game does not. A caller that reads with
+universal newlines hides a lone CR, which the game deletes."""
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from ..models import ScanResult
@@ -16,7 +16,8 @@ from ..models import ScanResult
 SLASH_COMMENT = "slash-comment"
 HASH_IN_STRING = "hash-in-string"
 _VALUE_START = frozenset("{[,:;=(")  # after one of these, or at a line start, the next non-space character opens a value
-_LINE_BREAK = re.compile(r"\r\n|\r|\n")  # str.splitlines also splits at U+2028, which org.json keeps
+_VALUE_END = frozenset(",:]}/\\\"[{;=#")  # what ends an unquoted value (JSONTokener.nextValue)
+_STRUCTURE = frozenset("{}[](),:;=")
 
 
 def game_comment_start(line: str) -> int | None:
@@ -31,7 +32,8 @@ def game_comment_start(line: str) -> int | None:
 
 
 class _Reader:
-    """org.json's view of the text the comment pass leaves: strings, and the depth that says when the root has closed."""
+    """org.json's view of the text the comment pass leaves: strings, unquoted values, and the depth that says when the root
+    has closed. A quote or `(` opens something only as a value's first character; inside an unquoted value both are text."""
 
     def __init__(self) -> None:
         self.depth = 0
@@ -42,8 +44,8 @@ class _Reader:
         cut = game_comment_start(line)
         seen = line if cut is None else line[:cut]
         quote: str | None = None
-        escaped = False
-        value_start = True
+        escaped = unquoted = False
+        value_start = True  # a line break ends an unquoted value
         for index, char in enumerate(seen):
             if quote is not None:
                 if escaped:
@@ -53,18 +55,20 @@ class _Reader:
                 elif char == quote:
                     quote = None
                 continue
-            if char in "\"'" and value_start:
-                quote, value_start = char, False
-                continue
             if char == "#":  # an odd number of `"` before it hid the author's comment from the game
                 return HASH_IN_STRING
-            if seen.startswith("//", index):
+            if seen.startswith(("//", "/*"), index):
                 return SLASH_COMMENT
-            if self._closes_root(char):
+            if char.isspace() or (unquoted and char not in _VALUE_END) or (char == ">" and seen[index - 1:index] == "="):
+                continue
+            if value_start and char in "\"'":
+                quote, value_start = char, False
+                continue
+            unquoted = value_start and char not in _STRUCTURE
+            value_start = char in _VALUE_START
+            if not unquoted and self._closes_root(char):
                 self.root_closed = True
                 return None
-            if not char.isspace():
-                value_start = char in _VALUE_START
         return HASH_IN_STRING if quote is not None and cut is not None else None
 
     def _closes_root(self, char: str) -> bool:
@@ -82,7 +86,7 @@ def comment_load_problems(text: str) -> dict[str, list[int]]:
     if "#" not in text and "/" not in text:
         return problems
     reader = _Reader()
-    for number, line in enumerate(_LINE_BREAK.split(text), 1):
+    for number, line in enumerate(text.replace("\r", "").split("\n"), 1):  # the game deletes every CR when it reads a file
         kind = reader.line_problem(line)
         if kind:
             problems.setdefault(kind, []).append(number)
@@ -98,8 +102,8 @@ def emit_comment_load_findings(result: ScanResult, category: str, file: str, tex
     severity = "high" if loaded else "low"
     if SLASH_COMMENT in problems:
         result.add(id="json-slash-comment", category=category, severity=severity, classification="REVIEW", confidence="DETERMINISTIC",
-                   explanation="The file has // outside a string. The game strips only # comments, so org.json rejects the file "
-                               "and it does not load (run through RC10's own loader, RC8-74). Write the comment with # instead.",
+                   explanation="The file has // or /* outside a string. The game strips only # comments, so org.json rejects "
+                               "the file when the game loads it (run through RC10's own loader, RC8-74). Write the comment with # instead.",
                    file=file, evidence=[f"line:{number}" for number in problems[SLASH_COMMENT]])
     if HASH_IN_STRING in problems:
         result.add(id="json-hash-in-string", category=category, severity=severity, classification="REVIEW", confidence="DETERMINISTIC",

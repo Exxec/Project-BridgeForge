@@ -39,19 +39,22 @@ def _scan_assets(root: Path, result: ScanResult) -> None:
                 _unverified_json_syntax_finding(result, "assets", _relative(root, path), exc)
         else:
             _emit_json_tolerance_findings(result, "assets", _relative(root, path), tolerances)
-            emit_comment_load_findings(result, "assets", _relative(root, path), text)
+        emit_comment_load_findings(result, "assets", _relative(root, path), text)
     # Starsector's other JSON-like files: only the trailing-data result (content after the root
     # never loads) and comments the game cannot read are reported here; their other tolerances are routine and checked elsewhere.
     for suffix in ("*.faction", "*.ship", "*.skin", "*.variant", "*.wpn", "*.proj", "*.system"):
         for path in root.rglob(suffix):
             try:
                 text = path.read_text(encoding="utf-8-sig")
+            except (OSError, UnicodeDecodeError):
+                continue
+            emit_comment_load_findings(result, "assets", _relative(root, path), text)
+            try:
                 _, tolerances = _parse_json(text)
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            except json.JSONDecodeError:
                 continue
             if "trailing-data" in tolerances:
                 _json_trailing_data_finding(result, "assets", _relative(root, path), tolerances)
-            emit_comment_load_findings(result, "assets", _relative(root, path), text)
     for path in root.rglob("*.csv"):
         try:
             with path.open("r", encoding="utf-8-sig", newline="") as handle:

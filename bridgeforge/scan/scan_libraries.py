@@ -31,6 +31,7 @@ def _scan_metadata(root: Path, result: ScanResult) -> None:
     except OSError as exc:
         result.add(id="unreadable-mod-info", category="metadata", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation=f"mod_info.json could not be read: {exc}", file="mod_info.json")
         return
+    emit_comment_load_findings(result, "metadata", "mod_info.json", metadata_text)
     try:
         metadata, tolerances = _parse_json(metadata_text)
     except json.JSONDecodeError as exc:
@@ -42,7 +43,6 @@ def _scan_metadata(root: Path, result: ScanResult) -> None:
     result.metadata = metadata
     result.metadata_parse_mode = "STRICT" if not tolerances else "+".join(sorted(tolerances)).upper()
     _emit_json_tolerance_findings(result, "metadata", "mod_info.json", tolerances)
-    emit_comment_load_findings(result, "metadata", "mod_info.json", metadata_text)
     game_version = metadata.get("gameVersion") or metadata.get("game_version")
     if game_version:
         result.declared_starsector = str(game_version)

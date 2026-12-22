@@ -92,7 +92,7 @@
     "json-raw-control-char": "none",
     "json-single-quoted-string": "none",
     "json-slash-comment": "mechanical",
-    "json-hash-in-string": "input",
+    "json-hash-in-string": "mechanical",
     "json-trailing-brackets": "none",
     "json-unquoted-key": "none",
     "large-bundled-archive": "decision",

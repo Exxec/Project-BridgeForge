@@ -354,12 +354,15 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   a load failure (with the evidence) and model the game's pass in the scanner; (3) then lift 104.10's remaining refusal of
   `//` inside a string.
   Built 2026-12-22: (1) no `//` outside a string in 40,103 shipped JSON files of `Done/`. (2) RC10's own `LoadingUtils`, run
-  over 20 small texts, confirms the javap reading (RC8-74). `scan/scan_json_load.py` models that pass and org.json's strings,
-  and stops where the root closes: `json-slash-comment` is now REVIEW, high in mod_info.json and `data/`, low elsewhere, and
-  new `json-hash-in-string` names a `#` the game cuts or keeps wrongly. Both also cover `.ship`, `.faction` and the other
-  JSON-like files. `_parse_json` still reads such files as the author meant, so other checks do not go blind. (3) the
-  full-width fixer converts `//` inside a string. No fixer for `//`: nothing shipped has it. Tests:
-  `tests/test_scan_json_load.py`.
+  over 42 small texts, confirms the javap reading (RC8-74). `scan/scan_json_load.py` models that pass and org.json's strings,
+  unquoted values and brackets, and stops where the root closes: `json-slash-comment` (`//` and `/*`) is now REVIEW, high in
+  mod_info.json and `data/`, low elsewhere, and new `json-hash-in-string` names a `#` the game cuts or keeps wrongly. Both
+  also cover `.faction`, `.ship`, `.skin`, `.variant`, `.wpn`, `.proj` and `.system` (not `.skill`: its loader was not
+  checked), and are reported when `_parse_json` cannot read the file. `_parse_json` still reads a file as the author meant,
+  so other checks do not go blind. (3) the full-width fixer converts `//` inside a string. No fixer for `//`: nothing shipped
+  has it. Review found `=>`, brackets and apostrophes in unquoted values flagged falsely, and `/*` and unparsable files
+  missed; RC10's loader settled each case and all are tests. The final model finds nothing in RC10's own files and, over the
+  350 archives (41,080 files), only two IDE schemas under `.idea/`. Tests: `tests/test_scan_json_load.py`.
   Status: PR #358
 - 104.19 **`record --accept` asked a reason for a summary line whose every line was accepted.** Found 2026-12-22 on
   RC10LV-G45-0985a-20261221 (Vayra's Ship Pack): the report read PASS, with eight accepted `content-ids|mission-variant:` lines
