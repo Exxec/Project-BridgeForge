@@ -175,6 +175,41 @@ class JunkRefusalTests(unittest.TestCase):
                 archive_mod(workspace, root / "Done")
         self.assertIn("Foo - Copy.csv", str(caught.exception))
 
+    def test_a_junk_named_file_with_a_recorded_reason_stays_and_the_others_still_refuse(self) -> None:
+        # 104.16: Arkgneisis ships "loa_arsstation_core - Copy.ship", a real hull (loa_arsstation_core2) its ship_data.csv uses.
+        from bridgeforge.live.live_trust import explain_shipped
+
+        with resolved_temp_dir() as root:
+            workspace = root / "Mod"
+            _write(workspace / "working" / "mod_info.json", INFO)
+            _write(workspace / "working" / "data" / "hulls" / "core - Copy.ship")
+            _write(workspace / "working" / "data" / "Foo - Copy.csv")
+            explain_shipped(workspace, ["data/hulls/core - Copy.ship"], "author's file: defines hull core2, used by ship_data.csv")
+            with self.assertRaises(ArchiveError) as caught:
+                archive_mod(workspace, root / "Done")
+            message = str(caught.exception)
+            explain_shipped(workspace, ["data/Foo - Copy.csv"], "author's file, kept as shipped")
+            try:
+                archive_mod(workspace, root / "Done")
+                after = ""
+            except ArchiveError as exc:
+                after = str(exc)
+        self.assertIn("Foo - Copy.csv", message)
+        self.assertNotIn("core - Copy.ship", message)
+        self.assertIn("audit-explain", message)
+        self.assertNotIn("junk files", after)
+
+    def test_an_entry_without_a_reason_excuses_nothing(self) -> None:
+        with resolved_temp_dir() as root:
+            workspace = root / "Mod"
+            _write(workspace / "working" / "mod_info.json", INFO)
+            _write(workspace / "working" / "data" / "Foo - Copy.csv")
+            _write(workspace / "reports" / "SHIPPED_CHANGES.json",
+                   json.dumps({"schema_version": 1, "files": {"data/Foo - Copy.csv": {"reason": "  ", "date": "2026-12-21"}}}))
+            with self.assertRaises(ArchiveError) as caught:
+                archive_mod(workspace, root / "Done")
+        self.assertIn("Foo - Copy.csv", str(caught.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

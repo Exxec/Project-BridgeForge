@@ -18,6 +18,7 @@ from .zipsafe import read_limited
 from .safeio import atomic_write_text
 
 import hashlib
+import json
 import re
 import shutil
 import zipfile
@@ -243,11 +244,15 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
                            "The fixed file was lost after the fix; restore it and rerun the fix (BUGS.md FIX-001).")
     from .content_parity import junk_members
 
-    junk = junk_members(list(_collect(working)))
+    # 104.16: a junk-named file with a written reason in reports/SHIPPED_CHANGES.json stays (an author's "- Copy" file that is
+    # real content, as Arkgneisis' loa_arsstation_core - Copy.ship defines a hull its ship_data.csv uses).
+    kept = set(_recorded_reasons(workspace))
+    junk = [name for name in junk_members(list(_collect(working))) if name not in kept]
     if junk:
         shown = ", ".join(junk[:8]) + (f" (+{len(junk) - 8} more)" if len(junk) > 8 else "")
         raise ArchiveError(f"refusing to archive {workspace.name}: junk files in working/ ({shown}). Copies, .old/~ files and desktop.ini "
-                           "do not belong in a mod archive; delete them (or record why they stay) and rerun.")
+                           "do not belong in a mod archive; delete them, or record why one stays with "
+                           "`audit-explain WORKSPACE FILE --reason`, and rerun.")
     info = _load_lenient_json_file(working / "mod_info.json") or {}
     mod_id, name, version = info.get("id"), str(info.get("name") or workspace.name), _version_text(info.get("version"))
     licence = revival_licence(mod_id, name, policy_path)
@@ -423,6 +428,20 @@ def _change_reasons(workspace: Path) -> dict[str, str]:
     except (OSError, ValueError, AttributeError, TypeError):  # a malformed record: the note then says "no recorded reason"
         return {}
     return {row["file"]: str(row["explained_by"]) for row in rows if row.get("explained_by")}
+
+
+def _recorded_reasons(workspace: Path) -> dict[str, str]:
+    """{shipped path: reason} written by `audit-explain` in reports/SHIPPED_CHANGES.json, only entries with a non-empty reason;
+    {} when the file is absent or unreadable (then nothing is excused)."""
+    try:
+        data = json.loads((workspace / "reports" / SHIPPED_CHANGES).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict):
+        return {}
+    return {str(name).replace("\\", "/"): entry["reason"] for name, entry in files.items()
+            if isinstance(entry, dict) and isinstance(entry.get("reason"), str) and entry["reason"].strip()}
 
 
 def _reason_text(reason: str | None) -> str:

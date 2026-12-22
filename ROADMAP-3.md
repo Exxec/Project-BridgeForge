@@ -299,6 +299,17 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   FAIL unless `probe_accepted.json` accepts it, with the owner's ruling on FER's `org.joml` as the first acceptance. It
   reverses the 2026-10-12 decision, so it waits for the owner.
   Status: NEEDS-OWNER (whether a sandbox refusal fails the report; FER's org.joml lines)
+- 104.16 **The archive's junk gate offered "record why they stay" and had no way to.** Found 2026-12-21 on
+  RC10LV-G26-0985a-20261221: Arkgneisis passed and was recorded, but `archive` refused it over three "- Copy" files in
+  `working/`, all shipped by the author (both zips in `original/` carry them, as does the earlier archive). One is real
+  content: `data/hulls/loa_arsstation_core - Copy.ship` defines hull `loa_arsstation_core2`, which `ship_data.csv`, a variant,
+  `descriptions.csv` and a light table use, so deleting it would break that ship. `al_rod - Copy.wpn` repeats `al_rod.wpn`
+  (same id) and `al_solidtrail - Copy.png` is named by nothing. The gate now leaves out a junk-named file that has a
+  non-empty reason written by `audit-explain WORKSPACE FILE --reason` in `reports/SHIPPED_CHANGES.json`, and its message
+  names that command. `archive-preflight` (staging a release zip) still flags such a member; that is a separate check for
+  publishing. Tests: `tests/test_content_parity.py` (a recorded file stays, an unrecorded one or a blank reason still refuses).
+  4 mutants, all caught.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
