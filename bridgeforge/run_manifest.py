@@ -535,15 +535,6 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
     for mod_id, target in sorted(manifest["targets"].items()):
         issues: list[str] = []
         additions: list[str] = []
-        if mod_id not in staged:
-            issues.append("target absent from the enabled mods")
-        elif staged[mod_id]["staged_sha256"] != target["candidate_sha256"]:
-            from bridgeforge.probe.probe_mission_row import MISSION_LIST, staged_adds_only_probe_row
-
-            if staged_adds_only_probe_row(rig, rig / "mods" / staged[mod_id]["folder"], Path(target["working"])):
-                additions = [f"{MISSION_LIST}: the probe mission's row, added by the installer"]  # 104.22
-            else:
-                issues.append("staged files differ from the candidate working copy")
         try:
             now = _tree_hash(Path(target["working"]))
         except ManifestError as exc:
@@ -551,6 +542,16 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
             issues.append(str(exc))
         if now is not None and now != target["candidate_sha256"]:
             issues.append("the working copy changed after the run was prepared")
+        if mod_id not in staged:
+            issues.append("target absent from the enabled mods")
+        elif staged[mod_id]["staged_sha256"] != target["candidate_sha256"]:
+            from bridgeforge.probe.probe_mission_row import MISSION_LIST, hash_with_probe_row
+
+            # The probe must be enabled: only then does staged_drift prove its mission list is still the launch's (104.22).
+            if "bridgeforge_probe" in staged and staged[mod_id]["staged_sha256"] == hash_with_probe_row(rig, Path(target["working"])):
+                additions = [f"{MISSION_LIST}: the probe mission's row, added by the installer"]
+            elif now == target["candidate_sha256"]:
+                issues.append("staged files differ from the candidate working copy")
         verdict = (member_verdicts or {}).get(mod_id, "PASS")
         if verdict != "PASS":
             issues.append(f"verdict {verdict}")
