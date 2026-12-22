@@ -366,7 +366,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   unrelated uncovered line stopped the whole group again; it now applies the rule to the recorded members' acceptances only
   (two more tests). Left as it was: an id two members both list is covered by either member's acceptance, because
   `assess_group` pools them; the uncovered summary used to stop such a group by accident.
-  Status: PR #355
+  Status: DONE 2026-12-22 (#355)
 - 104.20 **A faction's `commanderSkills` may name a skill the game does not register (owner approved 2026-12-22: "yes to
   all").** RC10LV-G34-0985a-20261221 (Hiigaran Descendants) died at New Game with a NullPointerException in
   `SkillSpec.isAptitudeEffect` through `FleetFactoryV3.addCommanderSkills`: `hiigaran_descendants.faction` lists
@@ -376,6 +376,15 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   every `.faction` file against the skill ids registered by the core, the mod and its declared dependencies; (2) a fixer that
   drops only the unregistered entry, gated on approval; (3) a sweep of `Done/` under the live-run lock. Hiigaran itself is
   fixed by hand at 2.1+bf.2.
+  Built 2026-12-22: `scan/scan_commander_skills.py` and `fixers/commander_skills.py`. A commander takes at most the first two
+  skills (`commanderLevelForOneSkill` 4, `commanderLevelForTwoSkills` 6), in file order unless the list is shuffled, after
+  `player_only` skills are dropped (javap of RC10's `FleetFactoryV3.addCommanderSkills`), so the finding is REVIEW, high when a
+  commander can take the skill and low when none can. Only `factionDoctrine` is read: a list in an old `doctrine` block is inert
+  (javap of `SpecStore`; The Nomads). An id the core does not know at all is not reported, since another mod may register it
+  (Sephira Conclave). The fixer drops only the entry, re-parses the file and refuses any other difference. On the authors'
+  files it gives the hand-made fixes of Hiigaran, New Galactic Order, Neutrino (tomatopaste) and Sylphon RnD byte for byte.
+  The sweep of `Done/` (40,103 files): those four can crash; Kadur Remnant, Free Stars Union and the other listings are out of
+  reach. Tests: `tests/test_commander_skills.py`.
   Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).

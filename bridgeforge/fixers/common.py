@@ -69,6 +69,7 @@ SUPPORTED_FINDINGS = (
     "preset-entry-drops-vanilla-fields",
     "jar-call-signature-changed",
     "forwarding-class-method-missing",
+    "faction-commander-skill-unregistered",
 )
 
 

@@ -63,7 +63,8 @@
     "content-reference-substitute",
     "preset-entry-drops-vanilla-fields",
     "jar-call-signature-changed",
-    "forwarding-class-method-missing"
+    "forwarding-class-method-missing",
+    "faction-commander-skill-unregistered"
   ],
   "dispatch": [
     "system-generation-unguarded",
@@ -130,7 +131,8 @@
     "ship-data-missing-fighter-bays-column",
     "missing-custom-ui-button-pressed-callback",
     "jar-call-signature-changed",
-    "forwarding-class-method-missing"
+    "forwarding-class-method-missing",
+    "faction-commander-skill-unregistered"
   ],
   "exports": [
     "SUPPORTED_FINDINGS",

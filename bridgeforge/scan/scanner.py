@@ -408,6 +408,7 @@ from .scan_references import (  # noqa: F401
     _walk_sounds_json_files,
     _scan_asset_reference_missing,
 )
+from .scan_commander_skills import _scan_commander_skills
 from .scan_ships import (  # noqa: F401
     _unregistered_skill_ids,
     _scan_unregistered_skill_set,
@@ -593,6 +594,7 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
     _scan_black_hole_flag(root, result)
     _scan_legacy_market_conditions(root, result)
     _scan_unregistered_skill_set(root, result, vanilla_root)
+    _scan_commander_skills(root, result, vanilla_root, provider_roots or ())
     _scan_csv_slash_quote(root, result)
     _scan_mod_info_game_version(result)
     _scan_vanilla_path_shadowing(root, result, vanilla_root)
