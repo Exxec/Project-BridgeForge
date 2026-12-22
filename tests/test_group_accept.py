@@ -5,7 +5,7 @@ import json
 import unittest
 from pathlib import Path
 
-from bridgeforge.group_accept import assess_group, context_of, split_uncovered
+from bridgeforge.group_accept import assess_group, context_of, split_uncovered, sweep_artefact_keys
 from bridgeforge.live.live_accept import accept_run
 from bridgeforge.probe.probe_config import build_probe_config
 from bridgeforge.run_manifest import read_manifest
@@ -234,6 +234,66 @@ class AcceptRecordTests(unittest.TestCase):
             result = fx.record(accept=True, note="played")
         self.assertEqual(result["recorded"], [])
         self.assertIn("main_menu", " ".join(result["stopped"]["problems"]))
+
+
+SANDBOX = "java.lang.SecurityException: File access and reflection are not allowed to scripts."
+MODULE_INFO = "java.lang.NoClassDefFoundError: module-info is not a class because access_flag ACC_MODULE is set"
+
+
+class SweepArtefactTests(unittest.TestCase):
+    """104.14: a `module-info` class-sweep line (not a class at all) needs no acceptance in record; a sandbox refusal still does,
+    since the sweep loads through the game's own script loader (RC8-40). RC10LV-G25-0985a-20261221: Fast Engine Rendering."""
+
+    def _fixture(self, root: Path, sweep: list[tuple[str, str]], summary: str) -> _Fixture:
+        lines = [PREFIX + f"BF-PROBE|0.3.6|class-sweep|FAIL|{name}|{detail}" for name, detail in sweep]
+        fx = _Fixture(root, [OK, *lines, PREFIX + f"BF-PROBE|0.3.6|class-sweep|FAIL|all-classes|{summary}"])
+        fx.config["group_members"]["mod_a"]["classes"] = [name for name, _ in sweep] + ["org.mod.Plugin"]
+        return fx
+
+    def test_a_member_whose_only_sweep_failure_is_module_info_is_recorded(self) -> None:
+        with resolved_temp_dir() as root:
+            fx = self._fixture(root, [("module-info", MODULE_INFO)], "loaded=57 failed=1")
+            result = fx.record(accept=True, note="played")
+        self.assertIsNone(result["stopped"])
+        self.assertEqual(result["left_out"], [])
+        self.assertEqual(sorted(result["recorded"]), ["A", "B"])
+
+    def test_a_sandbox_refusal_still_needs_an_acceptance(self) -> None:
+        # The reviewer's case: an ordinary mod class touching java.lang.reflect fails the same way in the game (RC8-40).
+        with resolved_temp_dir() as root:
+            fx = self._fixture(root, [("com.x.Util", SANDBOX), ("module-info", MODULE_INFO)], "loaded=9 failed=2")
+            result = fx.record(accept=True, note="played")
+        self.assertEqual(result["recorded"], ["B"])
+        self.assertEqual(sorted(result["left_out"][0]["uncovered_probe_fail"]), ["class-sweep|all-classes", "class-sweep|com.x.Util"])
+
+    def test_a_class_of_a_library_not_enabled_beside_module_info_still_leaves_its_member_out_with_the_summary(self) -> None:
+        with resolved_temp_dir() as root:
+            fx = self._fixture(root, [("module-info", MODULE_INFO), ("data.scripts.console.commands.fer_StressTest",
+                                       "java.lang.NoClassDefFoundError: org/lazywizard/console/BaseCommand")], "loaded=57 failed=2")
+            result = fx.record(accept=True, note="played")
+        self.assertEqual(result["recorded"], ["B"])
+        self.assertEqual(sorted(result["left_out"][0]["uncovered_probe_fail"]),
+                         ["class-sweep|all-classes", "class-sweep|data.scripts.console.commands.fer_StressTest"])
+
+    def test_a_subject_with_a_second_failure_that_is_not_module_info_is_not_set_aside(self) -> None:
+        with resolved_temp_dir() as root:
+            log = root / "x.log"
+            log.write_text("\n".join(PREFIX + f"BF-PROBE|0.3.6|class-sweep|FAIL|{line}" for line in
+                                     (f"module-info|{MODULE_INFO}", f"module-info|{SANDBOX}", "all-classes|loaded=1 failed=2")) + "\n",
+                           encoding="utf-8")
+            self.assertEqual(sweep_artefact_keys(log), set())
+            log.write_text(PREFIX + f"BF-PROBE|0.3.6|class-sweep|FAIL|module-info|{MODULE_INFO}\n"
+                           + PREFIX + "BF-PROBE|0.3.6|class-sweep|FAIL|all-classes|loaded=1 failed=1\n", encoding="utf-8")
+            self.assertEqual(sweep_artefact_keys(log), {"class-sweep|module-info", "class-sweep|all-classes"})
+
+    def test_assess_group_without_set_aside_keys_counts_every_line_as_before(self) -> None:
+        with resolved_temp_dir() as root:
+            fx = self._fixture(root, [("org.joml.Matrix2d", SANDBOX)], "loaded=57 failed=1")
+            plain = assess_group(fx.log, [fx.queue / "A", fx.queue / "B"])
+            aside = assess_group(fx.log, [fx.queue / "A", fx.queue / "B"],
+                                 set_aside={"class-sweep|org.joml.Matrix2d", "class-sweep|all-classes"})
+        self.assertEqual(plain["uncovered_keys"], ["class-sweep|all-classes", "class-sweep|org.joml.Matrix2d"])
+        self.assertEqual((aside["uncovered_keys"], aside["reason"]), ([], None))
 
 
 class SplitUncoveredTests(unittest.TestCase):

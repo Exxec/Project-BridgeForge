@@ -274,7 +274,31 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `_classify_event` now checks the Fatal patterns first. Over the rig's 181 logs the Fatal counts are the same before and
   after. With it, G17's report reads MOD-ERROR=0 and PASS for all seven members. Tests: `tests/test_log_triage.py`
   `OwnerRuledStartupNoiseTests` (5). 7 mutants, all caught.
-  Status: PR #350
+  Status: DONE 2026-12-21 (#350)
+- 104.14 **`record --accept` asked a reason for a `module-info` class-sweep line.** Found 2026-12-21 on
+  RC10LV-G25-0985a-20261221: Fast Engine Rendering 1.1.2+bf.2 read PASS in the report but was left out of the record over
+  34 class-sweep keys. One was `module-info` ("not a class because access_flag ACC_MODULE is set"), a Java module descriptor
+  the sweep lists like a class. `sweep_artefact_keys` now names that key, plus `class-sweep|all-classes` when every class it
+  counts is one, and `record_group` passes them to `assess_group` and `accept_run`, which ask no reason for them; a subject
+  with a second FAIL line of another kind stays a finding. The first version also set aside the sandbox refusals ("File
+  access and reflection are not allowed to scripts") that `group_report` sets aside. The review found that wrong: the sweep
+  loads through `Global.getSettings().getScriptClassLoader()` (`CampaignProbeScript.checkClassSweep`), the game's own
+  loader, so that line is the failure a player meets when the class loads (RC8-40; `scan_jarchecks`' sandbox check). Those
+  still need an acceptance, and the comment on `_SWEEP_ARTEFACT` now says so (the report's own leniency is 104.15). A class of
+  a library the run did not enable is not set aside either: the owner's 2026-11-27 rule needs it to load in a run with that
+  library (the WHC1 test of 100.21). FER therefore stays left out for its 31 `org.joml` classes, `fer_StressTest` (Console
+  Commands) and the summary. Tests: `tests/test_group_accept.py` `SweepArtefactTests` (5, including the review's case of an
+  ordinary class refused by the sandbox). 10 mutants, all caught (one widens the pattern back to the sandbox line).
+  Status: OPEN
+- 104.15 **The group report reads PASS over a sandbox refusal in the class sweep.** `group_report` sets aside every class-sweep
+  line saying "not allowed to scripts" as a probe-loader artefact (REG-20261012 group 4), so a member whose own code touches
+  `java.lang.reflect` or file I/O reads PASS, and a plain `record` (without `--accept`) marks it LIVE_VALIDATED; RC8-40 shows
+  that line is the real in-game failure (104.14). Measured 2026-12-21 over the 181 logs of `_rig-0985a`: one run has such
+  lines, RC10LV-G25-0985a-20261221, all 31 of them FER's bundled `org.joml` classes. No FER class outside `org.joml`
+  references `org/joml` (only `module-info.class` does), so FER's code never loads them. Proposed: make the line a member
+  FAIL unless `probe_accepted.json` accepts it, with the owner's ruling on FER's `org.joml` as the first acceptance. It
+  reverses the 2026-10-12 decision, so it waits for the owner.
+  Status: NEEDS-OWNER (whether a sandbox refusal fails the report; FER's org.joml lines)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

@@ -1,0 +1,1 @@
+- Item 104.14: `probe-group record --accept` no longer asks a reason for a class-sweep line on `module-info`, a Java module descriptor the sweep lists like a class. A sandbox refusal ("not allowed to scripts") still needs one: the sweep loads through the game's own script loader, so that is the failure a player would meet.
