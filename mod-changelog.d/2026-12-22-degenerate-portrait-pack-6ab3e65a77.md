@@ -1,0 +1,1 @@
+- **Degenerate Portrait Pack** 1.1+bf.2: The pack's portraits are offered at New Game again: 0.98.5a's picker reads only the player faction's player_male and player_female lists, so the pack's standard lists are copied to them (RC8-75, ROADMAP-3 104.23; owner 2026-12-22: 'Yes and yes').
