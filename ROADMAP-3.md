@@ -5912,22 +5912,26 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   (`genome/rename.py`): a class renamed in a new copy of a mod, its saves still loadable. Guardrail 5 asks for this when a
   collision forces a rename.
   - *What it does:* the class and its nested classes are renamed in every loaded jar (constant pools only; code is untouched) and
-    wherever a file under `data/` gives the full class name. A generated plugin, which extends the mod's own, registers each old
-    name with the game's XStream. The alias also decides what is written, so the copy's saves load in the original too.
-  - *Refused, never guessed:* another package; a name the mod or the game has; the mod's own plugin; loose scripts or rule
-    commands that name the class; a string literal with the name inside longer text; a signed jar; a plugin outside the jars.
-  - *Proof:* nothing the game loads names an old class but the generated plugin, no other file differs, and every class of the
-    mod that a `--save` names is still found. Private and anonymous nested classes cannot be registered: they are reported, and
-    a save holding one is refused.
-  - *Limits:* classes only; content ids have no alias in the game. The copy must not be enabled beside a mod that still has the
-    old class, since the alias would claim that mod's saved objects.
+    wherever a file under `data/` gives the full class name. A generated plugin, which extends the mod's own and has a name of
+    its own (all mods share one class loader, RC8-68), registers each old name with the game's XStream, for reading and writing.
+  - *Refused, never guessed:* a declared jar outside the mod; another package; a name the mod, the game, its loose scripts or a
+    mod in a provider root has; the mod's own plugin; loose scripts or rule commands that name the class; the name inside a longer
+    text or in a file inside a jar; a signed or multi-release jar; a plugin outside the jars.
+  - *Proof:* nothing the game loads names an old class but the generated plugin, and no other file differs. With `--save` the
+    whole save is read, and a renamed class may appear only where XStream resolves it through a registered alias.
+  - *Limits:* classes only; content ids have no alias in the game. No alias helps a nested class that is not public, or a class
+    name saved as text. Changed string literals are listed, since one may be a key in saved data. The copy must not be enabled
+    beside a mod that still has the old class.
+  - *Independent review:* one CRITICAL (a jar named outside the mod was rewritten in place), two HIGH (every renamed mod got the
+    same plugin name; the save check read only tags and `cl`) and seven MEDIUM; all fixed with tests.
   - *Real data (Test1, scratch copy):* three classes of Navarchy of Tania 1.0.1+bf.2 that a rig save of 2026-11-23 holds (a
     submarket, an intel entry, a campaign script) were renamed. All nine of the mod's classes in the save are still found. The
     game's own XStream 1.4.10 resolves the three old names to the renamed classes and writes the old names; without the
     generated plugin it throws CannotResolveClassException.
-  - *Tests:* `tests/test_gene_rename.py`, 13 cases, with jars compiled there. Eight mutants: seven caught, and the eighth (a string
-    literal naming a nested class) led to a new check that covers it.
-  - *P2 and P3 on RC10:* both re-proved 2026-12-23 against RC10, static halves PASS (P3's set: 79 genes carried, none refused).
+  - *Tests:* `tests/test_gene_rename.py`, 21 cases, with jars compiled there; one runs the generated plugin.
+  - *P2 and P3 on RC10:* both re-proved 2026-12-23, static halves PASS (P3's set: 79 genes carried, none refused). Boots
+    P2B-RC10-20261223 and P3B-RC10-20261223 PASSED (BOOTED: LIVE_DONE through menu, campaign and one battle, no Fatal, no mod
+    error; Prepatcher clean, 84 patches on 52 classes). The combat plugin and the star system themselves were NOT_OBSERVED (94.G6).
   - *Still open for G5's Accept:* P2's and P3's boots on RC10, and the renamed copy loading a donor save in the game.
   Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, built 2026-12-23; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
@@ -6047,8 +6051,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     LOW, all handled but one: a rig folder that is itself a junction is read by its real path, where cmd uses the link's.
     BridgeForge's own launches resolve the rig first, so only a hand start by the link is affected.
   - *Tests:* `tests/test_portable_launchers.py`; one case runs a moved rig's launcher through cmd.exe.
-  - *Left:* rewriting this machine's own rig launchers, which are local files, and one live run on them.
-  Status: OPEN (built 2026-12-23; the local rig's launchers and a live run on them are left)
+  - *This machine's rigs:* rewritten the same way 2026-12-23, the old files kept beside them (`*.pre-939`). P2B-RC10-20261223 and
+    P3B-RC10-20261223 ran on them: LIVE_DONE.
+  Status: DONE 2026-12-23 (#372)
 - 93.10 **Probe targets from the applied fixes.** Generate probe checks from the revive ledger: Tania's junk-fleet spawn in combat
   with an AI-replacement mod (the captain fix), Lobster tanks on two ships, Bultach's per-ship hull mods, KoC's `dual_apmg` load
   line, Eridani's translated rules lines, crafted descriptions present in the codex.
