@@ -5989,7 +5989,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   **Sister repositories, open pull requests:** SPW #10 (`spw gene-cost`, a gene's execution samples as evidence) and Project-Salvor
   #31 (repairs saves Prepatcher compressed, needed before a gene can be taken out of one).
   **Open:** the cost of P1 to P3 from a recorded session; save add and remove results for P1 to P3, with a live load.
-  Status: PR #0 (slice 1; cost and save add and remove stay open)
+  Status: PR #376 (slice 1; cost and save add and remove stay open)
 - 94.G7 **Engineering**: composed carriers (VoidSmith checks fleet roles), agent-edited genes with independent verification,
   recipes; owner designs labelled as departures.
   Status: OPEN
