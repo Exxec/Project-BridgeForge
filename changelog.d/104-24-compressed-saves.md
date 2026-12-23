@@ -1,0 +1,1 @@
+- The save tools (`save-doctor`, `save-compat`, `save-inspect` and the rest) read compressed saves: Zstandard, which StarsectorPrepatcher 0.23.0 writes by default, and `campaign.zip`, which the game writes with `compressSaveGameData`. Before, the first read as an empty or truncated save and the second was not found (104.24).

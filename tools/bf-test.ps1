@@ -50,7 +50,7 @@ function Invoke-Bf([string[]]$BfArgs) {
 }
 
 function Get-NewestSave {
-    $save = Get-ChildItem $Saves -Directory | Where-Object { $_.Name -ne "common" -and (Test-Path (Join-Path $_.FullName "campaign.xml")) } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $save = Get-ChildItem $Saves -Directory | Where-Object { $_.Name -ne "common" -and ((Test-Path (Join-Path $_.FullName "campaign.xml")) -or (Test-Path (Join-Path $_.FullName "campaign.zip"))) } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $save) { throw "No saves in $Saves yet." }
     return $save
 }
@@ -291,8 +291,9 @@ switch ($Command) {
             "--- save-content (data ids)";     & $Py -m bridgeforge save-content $save.FullName $modDir --vanilla-core $Core
             "--- save-scripts (duplicates)";   & $Py -m bridgeforge save-scripts $save.FullName $modDir --vanilla-core $Core
             "--- save-provenance (build)";     & $Py -m bridgeforge save-provenance $save.FullName --mod-dir $modDir
-            $bak = Join-Path $save.FullName "campaign.xml.bak"
-            if (Test-Path $bak) { "--- save-diff vs previous save (tracked counts)"; & $Py -m bridgeforge save-diff (Join-Path $save.FullName "campaign.xml") $bak --mod-dir $modDir }
+            $form = if (Test-Path (Join-Path $save.FullName "campaign.xml")) { "campaign.xml" } else { "campaign.zip" }  # compressSaveGameData
+            $bak = Join-Path $save.FullName "$form.bak"
+            if (Test-Path $bak) { "--- save-diff vs previous save (tracked counts)"; & $Py -m bridgeforge save-diff (Join-Path $save.FullName $form) $bak --mod-dir $modDir }
         } 2>&1 | Tee-Object -FilePath $outFile
         Write-Host "Saved: $outFile"
     }

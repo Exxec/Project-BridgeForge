@@ -13,13 +13,13 @@ original is never opened for writing.
 """
 from __future__ import annotations
 
-from ..safeio import safe_rmtree
+from ..safeio import safe_rmtree, safe_unlink
 
 import re
 import shutil
 from pathlib import Path
 
-from .save_reader import campaign_xml_path
+from .save_reader import campaign_xml_path, mark_uncompressed, open_campaign_text
 
 _TAG = re.compile(r"<(/?)([A-Za-z_][\w.\-]*)([^<>]*?)(/?)>")
 _ATTR = re.compile(r'([\w:.\-]+)="([^"]*)"')
@@ -49,7 +49,7 @@ def scan_cycles(save: Path) -> tuple[list[dict], dict]:
     stack: list[dict] = []
     cycles: list[dict] = []
     rate = {"pcmarkets": 0, "pcmarkets_sharing_a_memory": 0}
-    with open(path, "r", encoding="utf-8", errors="replace", newline="") as handle:
+    with open_campaign_text(path, newline="") as handle:
         for number, line in enumerate(handle, 1):
             for match in _TAG.finditer(line):
                 closing, tag, rest, selfclose = match.groups()
@@ -100,11 +100,13 @@ def break_cycle(save: Path, out: Path) -> dict:
         raise SaveCycleError("no cycle found; nothing to repair.")
     wanted = {c["line"]: c for c in cycles}
     shutil.copytree(save, out)
-    target = campaign_xml_path(out)
+    packed = campaign_xml_path(out)
+    # A compressed save's copy is written as plain XML, which the game and Prepatcher both read.
+    target = packed.with_suffix(".xml")
     temporary = target.with_name(target.name + ".part")
     changed = []
     try:
-        with open(target, "r", encoding="utf-8", errors="surrogateescape", newline="") as source, \
+        with open_campaign_text(packed, errors="surrogateescape", newline="") as source, \
                 open(temporary, "w", encoding="utf-8", errors="surrogateescape", newline="") as sink:
             for number, line in enumerate(source, 1):
                 if number in wanted:
@@ -115,6 +117,9 @@ def break_cycle(save: Path, out: Path) -> dict:
                     changed.append({"line": number, "memory": found.group(2), "pcmarket": wanted[number]["pcmarket"]})
                 sink.write(line)
         temporary.replace(target)
+        if packed != target:
+            mark_uncompressed(out)
+            safe_unlink(packed, [out])
     except BaseException:
         temporary.unlink(missing_ok=True)
         safe_rmtree(out, [out.parent])

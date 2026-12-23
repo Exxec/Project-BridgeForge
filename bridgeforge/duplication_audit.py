@@ -36,7 +36,8 @@ RULES = {
     "jar-class-walk": "scan/scan_classfile.py::iter_class_files_in_jars",
     "mod-info-read": "mod_files.py::read_mod_info",
     "version-text": "corpus/corpus_releases.py::version_text",
-    "save-xml-read": "save/save_reader.py::parse_descriptor, save/save_reader.py::iter_elements",
+    "save-xml-read": "save/save_reader.py::parse_descriptor, save/save_reader.py::iter_elements, save/save_reader.py::_unpacked, "
+                     "save/save_reader.py::campaign_xml_path, save/save_reader.py::mark_uncompressed",
     "json-comment-strip": "scan/scan_json.py::_parse_json_uncached, scan/scan_json_load.py::_Reader.line_problem",
 }
 _PARSERS = {"_load_lenient_json_file", "_parse_json", "loads"}

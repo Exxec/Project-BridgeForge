@@ -258,7 +258,10 @@ def scenario_check(name: str, log_path: Path, save_path: Path | None = None, *,
             if save_path is None:
                 save_note = "save assertions skipped: no save_path given"
             else:
-                inspection = inspect_save(Path(save_path))
+                try:
+                    inspection = inspect_save(Path(save_path))
+                except (ValueError, OSError) as exc:
+                    raise ScenarioError(f"save cannot be read: {exc}") from exc
                 save_results = [_evaluate_save_assertion(assertion, inspection) for assertion in save_assertions]
 
     all_results = probe_results + save_results
