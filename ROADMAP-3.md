@@ -1900,7 +1900,8 @@ order then continue live testing followed by more roadmap work based on your rec
     `weapon_data.csv`. Zorg's rows in those files are not read, its variants are skipped, and its faction file then names one.
     The author's own v.11 has the same three `replace` entries, so this is the author's design, not a revival fault (RC8-78).
   - *Ring keys:* no longer in question between these two, which cannot run together. The ring textures were not reached.
-  Status: NEEDS-OWNER (close it? Zorg and Ironclads cannot load together, by the Ironclads author's design; the rest is settled)
+  - *Closed by the owner, 2026-12-23:* "yes close 98.22". Zorg and Ironclads are recorded as not usable together.
+  Status: DONE 2026-12-23 (Zorg and Ironclads cannot be used together, by the Ironclads author's design)
 - 98.23 **Findings of the White_Legion day, and the owner's ruling.** Owner: "Move 93.3 to standard rather than park it. ...
   The rest can be added but unless you deem it beneficial we can defer for when G5 starts." Advisor-recommended now (a-g),
   the rest deferred to G5:
