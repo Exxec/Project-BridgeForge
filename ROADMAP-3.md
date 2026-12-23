@@ -5952,8 +5952,15 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *P2 and P3 on RC10:* both re-proved 2026-12-23, static halves PASS (P3's set: 79 genes carried, none refused). Boots
     P2B-RC10-20261223 and P3B-RC10-20261223 PASSED (BOOTED: LIVE_DONE through menu, campaign and one battle, no Fatal, no mod
     error; Prepatcher clean, 84 patches on 52 classes). The combat plugin and the star system themselves were NOT_OBSERVED (94.G6).
-  - *Still open for G5's Accept:* P2's and P3's boots on RC10, and the renamed copy loading a donor save in the game.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, built 2026-12-23; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  - *The renamed copy loads a donor save in the game:* RENAME3-TANIA-RC10-20261223 (Test1, diagnostic, never recorded or
+    archived). The first launch ran Navarchy of Tania 1.0.1+bf.2 as it is and saved; the save holds the three classes. The
+    second launch had the renamed copy in its place and loaded that save with Continue: LIVE_DONE, no dialog, no unresolved class,
+    Prepatcher clean. Seven of the eight fingerprint sections match, the mod's own content among them. `systems` differs in one
+    system's entity count (carina 384 to 302, 21% fewer), which RC8-41 records for every reload, with or without mods. An
+    earlier try, RENAME-TANIA-RC10-20261223, was stopped at the second launch because a person used the machine.
+  **G5's Accept is met (2026-12-23):** P1 to P3 boot as carriers on RC10, P1 is integrated into a second mod, and a donor save
+  loads after a forced rename.
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, #374, 2026-12-23; the Accept is met; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
