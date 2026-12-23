@@ -46,12 +46,18 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   `checks.sh` runs it. About ten of the likeliest-looking errors were read and none was a real bug (loose annotations, or a
   case the code already rules out), so the old ones go down with 105.5. Limit: a file's count can hide one error fixed and
   another added. Tests: `tests/test_type_check.py`.
-  Status: PR #364
+  Status: DONE 2026-12-22 (#364)
 - 105.5 (M, ongoing) **Split the longest functions and the files at the ceiling when they are next touched.** For example
   `behavior_discovery.build_archaeology` (273 lines), `scan_ships._scan_variant_validity` (241), `scan_sources._scan_sources`
   (233), `vendor_plan.vendor_plan` (199) and `cmd_workspace.run_cli` (198); `live/live_run.py` (800 lines), `probe/probe_group.py`
   (787) and `probe/probe_config.py` (778). This is done alongside other work, never as a sweeping refactor. Optionally, a test
   could hold function length to a shrink-only baseline as 105.1 does.
+  Status: OPEN
+- 105.6 (S) **A broken `claude` on PATH is passed over** (owner 2026-12-22: "Yes to all 3"). Test1's PATH holds an npm
+  `claude.CMD` whose program is gone, so every agent command failed although the VS Code extension's copy works.
+  `resolve_agent_command` now runs `--version` first; when that fails it uses the extension's binary and says so. With no
+  extension binary, the broken one is still used, so its own error shows. Tests: `tests/test_agent_command.py`
+  `BrokenClaudeTests`. The type check is also listed in CLAUDE.md's "Checks before committing" (same approval).
   Status: OPEN
 **104. The basics: checks that say how much they looked at (owner 2026-12-18: "yes add 104").** Found 2026-12-18, each
 quietly wrong for a while: done-audit skipped 188 of 354 archives as NO_MOD_ROOT (100.19); roadmap-lint's item pattern matched
@@ -2020,7 +2026,11 @@ Check S series implementation plan and if applicable add remaining items to road
   (All the Domain Drones or Metelson). Present that case with evidence and a recommendation, then record the ruling.
   - Two recipes are ready for owner review and 24 need more evidence (the 2026-11-01 trial).
   - A reserved holdout with providers and affected-case invalidation remain to build, as reuse earns them.
-  Status: NEEDS-OWNER (close: overtaken by 99.3 and RC8-63)
+  **Closed 2026-12-22 (owner: "Yes to all 3").** The question was whether re-encoding is right when it exposes curly quotes. 99.3
+  settled it by a live test, not by looking at one case: the game decodes every data file as UTF-8 (RC8-60, RC8-63), so the
+  encoding fix is needed and stays standing, and `rules-csv-curly-quote-unreadable` keeps asking a person. The larger holdout and
+  the affected-case invalidation are not built; they were to come only as reuse earned them.
+  Status: CLOSED (settled by 99.3 and RC8-63)
 - 97.3 (M) **Scenario families and maintained qualification** (S3.2, S3.4). New-game, campaign, combat and integration
   families, each with a healthy and a known-bug control. When a provider, rule or candidate changes, the obligations it
   affects reopen. Carried by 93.30 (the scenario testbed) and 95.11 (targeted re-validation), not as a separate track.
@@ -2938,7 +2948,11 @@ unproven).
   classes, using the bundled ASM, and re-check linkage and interfaces. Priority: after the G series (the next game build).
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
-  Status: NEEDS-OWNER (close: delivered by 100.2, merged 2026-12-18)
+  **Closed 2026-12-22 (owner: "Yes to all 3").** 100.2 built it: `bytecode/obf_match.py` matches classes and members by
+  structure across two cores, `obf-relink` rewrites a jar's references and overriding method names and re-checks each on the new
+  core, and `revive` offers it (96.11). `target-impact` checks that a full map exists and names `obf-relink` as the step; the
+  map with its evidence is in that command's report, not in the catalogue. Proven live on Station Augments (RC10-SA1).
+  Status: CLOSED (delivered by 100.2 and 96.11)
 - 96.15 (S) **A snapshot error that never clears.** Test1's `state-snapshot` reported one error on every run, "Permission
   denied" on `Done/_previous/Fuel-Siphoning-1.2.2/Readme.txt`. That file no longer exists. The error came from a
   `snapshot.partial.jsonl` line written before H4 (2026-10-12), which checkpointed the Done source together with its error.
@@ -7129,7 +7143,11 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   Status: DONE 2026-11-19 (closed as already built)
 - 88.2 The live harness treats "the game window is gone" after the probe's `done` marker and a graceful close as LIVE_DONE
   (87.9, EXO-RC3-LIVE-20261026).
-  Status: NEEDS-OWNER (close: graceful_exit closes the game after the done marker, live_run.py:638)
+  **Closed 2026-12-22 (owner: "Yes to all 3").** The harness closes the game only after `drive` has returned, and `drive` touches no
+  window once the last battle has ended, so a window that closes then is LIVE_DONE. Test: `test_live_run`
+  `test_a_window_that_closes_as_the_last_battle_ends_is_a_finished_run`. Not explained: why the October run was still
+  navigating after its done marker; its harness result was not kept. A window lost earlier gives LIVE_STUCK with its stage (93.50).
+  Status: CLOSED (already so; pinned by a test)
 - 88.3 `rig-check`: scaffold, build, install and collect rig-only check mods. Today two were hand-made (`bf_exotica_check`,
   `bf_csv_quote_probe`): mod_info, plugin, javac against the jar and RC8, jar, copy into the rig, edit
   enabled_mods.json, grep `BF-*` lines. They produced the strongest evidence of the day (RC3 vs RC4; RC8-38/39).

@@ -1,14 +1,17 @@
 """ROADMAP-3 105.3: the default agent reads a mod's text, so it gets file tools only and no settings from the mod's folder."""
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import shlex
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import tests.support  # noqa: F401  installs the registry guard when this module runs alone (96.5 C4)
-from bridgeforge.agent_command import agent_environment, DEFAULT_AGENT, TEXT_AGENT
+from bridgeforge.agent_command import agent_environment, DEFAULT_AGENT, starts, TEXT_AGENT
 from bridgeforge.cli import build_parser
 from bridgeforge.descriptions_draft import agent_crafter
 from bridgeforge.escalation.escalation import resolve_agent_command
@@ -45,6 +48,47 @@ class AgentCommandTests(unittest.TestCase):
         self.assertEqual(parser.parse_args(["descriptions", "draft", "ws"]).agent, TEXT_AGENT)
 
 
+def _claude(folder: Path, exit_code: int) -> Path:
+    """An npm-style `claude` launcher that exits with `exit_code`."""
+    program = folder / ("claude.cmd" if os.name == "nt" else "claude")
+    program.write_text(f"@exit /b {exit_code}\n" if os.name == "nt" else f"#!/bin/sh\nexit {exit_code}\n", encoding="utf-8")
+    program.chmod(0o755)
+    return program
+
+
+class BrokenClaudeTests(unittest.TestCase):
+    """105.6: Test1's PATH held an npm `claude.CMD` whose program was gone, ahead of a working VS Code copy."""
+
+    def _resolve(self, exit_code: int, extension: bool) -> tuple[str, Path, Path, str]:
+        with resolved_temp_dir() as root:
+            program = _claude(root, exit_code)
+            bundled = root / ".vscode/extensions/anthropic.claude-code-2.1.353-x/resources/native-binary" / ("claude.exe" if os.name == "nt" else "claude")
+            if extension:
+                bundled.parent.mkdir(parents=True)
+                bundled.write_bytes(b"")
+            noted = io.StringIO()
+            with mock.patch("bridgeforge.escalation.escalation.shutil.which", return_value=str(program)), contextlib.redirect_stderr(noted):
+                return resolve_agent_command("claude -p", home=root), program, bundled, noted.getvalue()
+
+    def test_a_claude_that_does_not_start_gives_way_to_the_extensions(self) -> None:
+        command, program, bundled, noted = self._resolve(exit_code=1, extension=True)
+        self.assertEqual(command, f'"{bundled}" -p')
+        self.assertIn(f"{program} does not start", noted)
+
+    def test_a_working_claude_on_the_path_is_kept_without_a_note(self) -> None:
+        command, program, _, noted = self._resolve(exit_code=0, extension=True)
+        self.assertEqual((command, noted), (f'"{program}" -p', ""))
+
+    def test_a_broken_claude_is_kept_when_there_is_nothing_else(self) -> None:
+        command, program, _, _ = self._resolve(exit_code=1, extension=False)
+        self.assertEqual(command, f'"{program}" -p')
+
+    def test_a_program_that_cannot_be_run_or_hangs_does_not_start(self) -> None:
+        self.assertFalse(starts(str(Path("no-such-folder") / "claude.exe")))
+        with mock.patch("bridgeforge.agent_command.subprocess.run", side_effect=subprocess.TimeoutExpired("claude", 30)):
+            self.assertFalse(starts("claude"))
+
+
 class PlantedProgramTests(unittest.TestCase):
     """An agent may write in its folder; the next agent's start must not run a program it left there."""
 
@@ -75,7 +119,7 @@ class PlantedProgramTests(unittest.TestCase):
     def test_claude_on_the_path_is_started_by_its_full_path(self) -> None:
         # `escalation run` starts it without a shell, where Windows finds no `claude.cmd` by name.
         with resolved_temp_dir() as root:
-            program = root / "claude.cmd"
+            program = _claude(root, exit_code=0)
             with mock.patch("bridgeforge.escalation.escalation.shutil.which", return_value=str(program)):
                 self.assertEqual(resolve_agent_command("claude -p"), f'"{program}" -p')
                 self.assertTrue(Path(shlex.split(resolve_agent_command("claude"), posix=False)[0].strip('"')).is_absolute())

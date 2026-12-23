@@ -1,0 +1,1 @@
+- Agent commands pass over a `claude` on PATH that does not start and use the VS Code extension's copy, with a note (105.6).

@@ -18,6 +18,7 @@ agent is started with `agent_environment()`.
 from __future__ import annotations
 
 import os
+import subprocess
 
 AGENT_TOOLS = ("Read", "Edit", "Write", "Grep", "Glob")
 # --restricted: no command-running tools, file tools confined to the folder, no user/project/local settings files.
@@ -31,3 +32,16 @@ def agent_environment(extra: dict[str, str] | None = None) -> dict[str, str]:
     """This process's environment plus `extra`, with Windows' search of the current folder for programs turned off. It is
     inherited, so it also holds for what an npm `claude.cmd` or an operator's own command starts."""
     return {**os.environ, "NoDefaultCurrentDirectoryInExePath": "1", **(extra or {})}
+
+
+START_CHECK_SECONDS = 30
+
+
+def starts(program: str) -> bool:
+    """Whether `program --version` runs and exits 0. A launcher left on PATH can name a program that is gone (105.6)."""
+    try:
+        done = subprocess.run([program, "--version"], stdin=subprocess.DEVNULL, capture_output=True, timeout=START_CHECK_SECONDS,
+                              env=agent_environment())
+    except (OSError, subprocess.TimeoutExpired):  # "does not start" is the answer; the caller reports it
+        return False
+    return done.returncode == 0

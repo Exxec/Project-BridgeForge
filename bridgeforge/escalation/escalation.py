@@ -33,7 +33,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from bridgeforge.agent_command import agent_environment
+from bridgeforge.agent_command import agent_environment, starts
 from bridgeforge.revive import _scan, append_ledger, finding_key, render_packet
 from bridgeforge.standing_acceptance import blocks_when_new
 
@@ -119,14 +119,18 @@ def resolve_agent_command(agent: str, home: Path | None = None) -> str:
     The first escalation run (2026-09-27) found `claude` missing from PATH on a machine where the extension
     ships `~/.vscode/extensions/anthropic.claude-code-<version>/resources/native-binary/claude(.exe)`. The newest
     extension folder wins. Any other command is returned unchanged.
+
+    A `claude` on PATH that does not start is passed over for the extension's, with a note (105.6: Test1's PATH held an npm
+    `claude.CMD` whose program was gone). With no extension binary it is still returned, so its own error is what shows.
     """
     parts = agent.strip().split(None, 1)
     if not parts or parts[0].lower() not in ("claude", "claude.exe"):
         return agent
     rest = f" {parts[1]}" if len(parts) > 1 else ""
     on_path = shutil.which(parts[0])
-    if on_path:
-        return f'"{Path(on_path).absolute()}"{rest}'
+    on_path_command = f'"{Path(on_path).absolute()}"{rest}' if on_path else None
+    if on_path and on_path_command and starts(str(Path(on_path).absolute())):
+        return on_path_command
     extensions = (home or Path.home()) / ".vscode" / "extensions"
     binary = "claude.exe" if os.name == "nt" else "claude"
     def version(path: Path) -> tuple[int, ...]:
@@ -135,7 +139,9 @@ def resolve_agent_command(agent: str, home: Path | None = None) -> str:
 
     found = sorted(extensions.glob(f"anthropic.claude-code-*/resources/native-binary/{binary}"), key=version) if extensions.is_dir() else []
     if not found:
-        return agent
+        return on_path_command or agent
+    if on_path:
+        print(f"note: {on_path} does not start; using {found[-1]}", file=sys.stderr)
     return f'"{found[-1]}"{rest}'
 
 
