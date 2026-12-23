@@ -92,6 +92,14 @@ ignore = ["B905", "B007", "B009", "B023", "S101", "S110", "S112", "S603", "S607"
 # Tests assert, and use weak hashes and random numbers as plain data.
 "tests/**" = ["S311", "S324"]
 
+# Run through tools/type-check.py, which pins mypy's version and compares with tests/type_check_baseline.json (105.4). One
+# platform everywhere, so that Windows and the Linux CI runner count the same errors; Windows, because the rigs run there.
+[tool.mypy]
+files = ["bridgeforge"]
+python_version = "3.15"
+platform = "win32"
+ignore_missing_imports = true
+
 [tool.coverage.run]
 branch = true
 source = ["bridgeforge"]

@@ -14,14 +14,14 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   Built 2026-12-22: `tests/test_silent_handlers.py` counts, per module, `silent` handlers (499) and `broad` ones (16) that carry
   no reason in a comment, against `tests/silent_handlers_baseline.json`, which only shrinks. A bare `# noqa` is no reason.
   Not done: converting existing handlers, which goes with 105.5 as files are touched.
-  Status: PR #363
+  Status: DONE 2026-12-22 (#363)
 - 105.2 (S) **ruff's security and broad-except rules behind a baseline.** Turn on `S` (flake8-bandit) and `BLE` (blind except)
   in `pyproject.toml`. Today's hits go in a shrink-only baseline (per-file ignores, or a count test like 105.1), so new code is
   held to the rules without a mass edit. The three operator-command `shell=True` calls get a `# noqa: S602` with the reason.
   Built 2026-12-22: `S` and `BLE` are on. S603/S607 (every subprocess call), S101, S110 and S112 (105.1 covers them) are off
   with the reason in `pyproject.toml`; the other older hits are per-file ignores pinned by `tests/ruff_exceptions_baseline.json` (new code in those files is exempt from that code too).
   The three `shell=True` calls carry `# noqa: S602` with the reason.
-  Status: PR #363
+  Status: DONE 2026-12-22 (#363)
 - 105.3 (S) **The default agent command limits its tools.** `cmd_revive.DEFAULT_AGENT` and the translate/descriptions defaults are
   `claude -p --permission-mode acceptEdits` with no `--allowedTools`, although `escalation/escalation.py`'s docstring recommends
   `--allowedTools "Read,Edit,Write,Grep,Glob"`. The agent reads text taken from mods (a prompt-injection surface), so the
@@ -36,11 +36,17 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   chunk in a folder the agent writes to, and cmd.exe looks there first, so a `claude.bat` written by one agent was run by the
   next start. The program is now started by its full path, with the search of the current folder off. A Claude Code too old to know these options stops with an error. A command given with `--agent` is the
   operator's own and is not changed. Tests: `tests/test_agent_command.py`.
-  Status: PR #363
+  Status: DONE 2026-12-22 (#363)
 - 105.4 (M) **A type checker on new and changed modules.** Run mypy or pyright in CI over the modules a PR changes, and over a
   growing list of modules that pass whole, so type errors are caught without first annotating 98k lines. Pin the version
   as ruff is pinned (`required-version`, the hooks and CI together).
-  Status: OPEN
+  Built 2026-12-22, over the whole package instead of the changed modules, because mypy 2.5.0 reads all 465 files in 16 s:
+  `tools/type-check.py` compares each file's error count with `tests/type_check_baseline.json`, which only shrinks. On the first
+  run 220 files had 1078 errors and 245 had none; those, and every new file, must stay at none. CI has a "Type check" job and
+  `checks.sh` runs it. About ten of the likeliest-looking errors were read and none was a real bug (loose annotations, or a
+  case the code already rules out), so the old ones go down with 105.5. Limit: a file's count can hide one error fixed and
+  another added. Tests: `tests/test_type_check.py`.
+  Status: PR #364
 - 105.5 (M, ongoing) **Split the longest functions and the files at the ceiling when they are next touched.** For example
   `behavior_discovery.build_archaeology` (273 lines), `scan_ships._scan_variant_validity` (241), `scan_sources._scan_sources`
   (233), `vendor_plan.vendor_plan` (199) and `cmd_workspace.run_cli` (198); `live/live_run.py` (800 lines), `probe/probe_group.py`

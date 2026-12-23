@@ -12,6 +12,9 @@ step "ruff"
 RUFF_PIN="$(sed -n 's/^required-version = "==\(.*\)"$/\1/p' pyproject.toml)"
 uvx "ruff@${RUFF_PIN:-latest}" check . || failed=1
 
+step "type check (no file may gain type errors; 105.4)"
+"$PY" tools/type-check.py || failed=1
+
 step "roadmap-lint"
 "$PY" -m bridgeforge roadmap-lint || failed=1
 
