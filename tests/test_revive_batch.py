@@ -5,52 +5,59 @@ import contextlib
 import csv
 import io
 import json
+import os
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
 
 from bridgeforge import revive_batch
-from bridgeforge.escalation.escalation_precedent import RULINGS_FILE
 from bridgeforge.revive_batch import batch_path, BatchError, finish, next_sheet, render, start
 from bridgeforge.revive_batch_sheet import read_answers, SheetError
 from tests.support import resolved_temp_dir, write_text as _write
 
 DECISION, INPUT, AUTO = "settings-json-override-breadth", "csv-vanilla-row-override", "faction-known-lists-missing"
-STAMP = "mod-info-game-version-inexact"
-TIERS = {DECISION: "decision", INPUT: "input", AUTO: "auto", STAMP: "auto"}
-SECOND, MANUAL = "#2", "!"  # suffixes: another question about the same finding; a MANUAL finding
+WORK_FILE = "shippable-work-file"
+TIERS = {DECISION: "decision", INPUT: "input", AUTO: "auto", WORK_FILE: "auto"}
+SECOND, SAME_KEY, HELD = "#2", "#k", "~"  # suffixes: another question about the finding; one with the same baseline key; a fix revive holds
 READY = "READY_FOR_LIVE_TEST"
 
 
 class FakeRevive:
     """Writes the REVIVE.json, packets and report `revive` would for each mod's open findings. A finding closes when its key is in the
-    mod's baseline or when `fixed` holds it (its fixer ran). A mod left with automatic fixes only ends FIXES_PENDING, as in revive."""
+    mod's baseline, when `fixed` holds it (its fixer ran) or when its automatic fixer is approved for the run. A mod left with
+    automatic fixes only ends FIXES_PENDING, as in revive."""
 
     def __init__(self, open_findings: dict[str, list[str]], agent: dict[str, int] | None = None, blocked: tuple[str, ...] = ()) -> None:
         self.open, self.agent, self.blocked, self.fixed = open_findings, agent or {}, blocked, set()
         self.calls: list[str] = []
+        self.approved: list[tuple[str, str]] = []
+        self.stuck: set[str] = set()  # approved fixers revive could not apply
         self.interrupt_at: str | None = None
 
     def _finding(self, name: str, item: str) -> dict:
-        finding = item.removesuffix(MANUAL).removesuffix(SECOND)
-        second = SECOND in item
-        return {"id": finding, "file": f"data/{'b' if second else 'a'}.csv", "evidence": [f"of:{name}"],
-                "classification": "MANUAL" if item.endswith(MANUAL) else "REVIEW",
+        finding = item.split("#")[0].removesuffix(HELD)
+        second = "#" in item
+        return {"id": finding, "file": f"data/{'b' if SECOND in item else 'a'}.csv", "evidence": [f"of:{name}"], "classification": "REVIEW",
                 "explanation": f"Another matter about {finding}." if second else f"About {finding}."}
 
     def __call__(self, workspace: Path, **options) -> dict:
-        assert not options.get("approve"), "revive-batch names no fixer for the whole mod"
         name = workspace.name
         self.calls.append(name)
         if self.interrupt_at == name:
             self.interrupt_at = None
             raise KeyboardInterrupt
+        for finding in options.get("approve") or []:
+            self.approved.append((name, finding))
+            self.fixed.add((name, finding))
         baseline = workspace / "working" / "reports" / "baseline.json"
         accepted = set(json.loads(baseline.read_text(encoding="utf-8"))["findings"]) if baseline.is_file() else set()
         left = [f for f in (self._finding(name, item) for item in self.open.get(name, []))
                 if f"{f['id']}|{f['file']}|{f['evidence'][0]}" not in accepted and (name, f["id"]) not in self.fixed]
-        packets = [{"id": f"{f['id']}--{n}", "finding": f["id"], "tier": TIERS[f["id"]], "kind": "owner", "findings": [f]} for n, f in enumerate(left)]
+        packets = [{"id": f"{f['id']}--{n}", "finding": f["id"], "tier": TIERS[f["id"]], "kind": "owner", "findings": [f],
+                    "fixer": {"state": "AWAITING_APPROVAL", "files": ["data/auto.json"]}
+                    if TIERS[f["id"]] == "auto" and f"{f['id']}{HELD}" not in self.open[name]
+                    else {"state": "FIXER_REFUSED", "files": ["data/auto.json"]}} for n, f in enumerate(left)]
         packets += [{"id": f"code--{n}", "finding": "code", "tier": "code", "kind": "agent", "findings": []} for n in range(self.agent.get(name, 0))]
         folder = workspace / "reports" / "escalations"
         folder.mkdir(parents=True, exist_ok=True)
@@ -62,7 +69,8 @@ class FakeRevive:
         draft = {"status": "NOT_DRAFTED"} if packets else {"status": "BLOCKED", "blocking": ["javac errors"]} if name in self.blocked else {"status": "WRITTEN"}
         if draft["status"] == "WRITTEN":
             _write(workspace / "working" / "reports" / "REVIVAL_REPORT.md", READY + "\n")
-        result = {"status": status, "packets": packets, "target": "0.98.5a-RC10", "reference_core": None, "report_draft": draft}
+        result = {"status": status, "packets": packets, "target": "0.98.5a-RC10", "reference_core": None, "report_draft": draft,
+                  "applied": [{"finding": f, "files": ["data/auto.json"]} for f in options.get("approve") or [] if f not in self.stuck]}
         _write(workspace / "reports" / "revive" / "REVIVE.json", json.dumps(result))
         return result
 
@@ -101,7 +109,7 @@ class BatchCase(unittest.TestCase):
         self._write_rows(rows, sheet)
 
     def _fixer(self, revive: FakeRevive, cannot: str | None = None) -> list[tuple[str, str]]:
-        """Stands in for the fixers: applying one closes every finding of its id in the mod, as the real ones do."""
+        """Stands in for the input-tier fixers: applying one closes every finding of its id in the mod, as the real ones do."""
         applied: list[tuple[str, str]] = []
 
         def run(workspace, finding, _findings, _core, *, apply):
@@ -110,6 +118,7 @@ class BatchCase(unittest.TestCase):
             if apply:
                 applied.append((workspace.name, finding))
                 revive.fixed.add((workspace.name, finding))
+                _write(workspace / "working" / "data" / "fixed.csv", f"{finding}\n")  # so a resume finds the files changed
             return ["data/a.csv"], []
 
         patch = mock.patch.object(revive_batch, "_run_fixer", side_effect=run)
@@ -128,13 +137,14 @@ class BatchCase(unittest.TestCase):
 class SheetTests(BatchCase):
     def test_the_sheet_holds_every_owner_question_of_this_batch_and_no_other_mods(self) -> None:
         self._workspace("A", "B", "Other")
-        revive = FakeRevive({"A": [DECISION, INPUT, AUTO], "B": [INPUT, AUTO + MANUAL], "Other": [DECISION]}, agent={"B": 2})
+        revive = FakeRevive({"A": [DECISION, INPUT, AUTO], "B": [INPUT, AUTO + HELD], "Other": [DECISION]}, agent={"B": 2})
         revive(self.queue / "Other")
         self._fixer(revive, cannot="B")
         result = self._start(revive, "A", "B")
         rows = {(row["finding"], row["mods"]): row for row in read_answers(self.sheet)}
         self.assertEqual({key: row["can_answer"] for key, row in rows.items()}, {
-            (DECISION, "A"): "accept;skip", (INPUT, "A;B"): "fix;accept;skip", (AUTO, "A;B"): "fix;accept;skip"})  # MANUAL: no standing approval
+            (DECISION, "A"): "accept;skip", (INPUT, "A;B"): "fix;accept;skip", (AUTO, "A;B"): "fix;accept;skip"})
+        self.assertEqual(rows[(AUTO, "A;B")]["fix_changes"], "A: changes 1 file(s), data/auto.json")  # B's is held by revive: not offered
         self.assertEqual(rows[(INPUT, "A;B")]["fix_changes"], "A: changes 1 file(s), data/a.csv;B: cannot run: no exact row")
         self.assertEqual(rows[(INPUT, "A;B")]["files"], "A: data/a.csv;B: data/a.csv")
         self.assertEqual([(m["workspace"], m["state"], m["questions"], m["agent_packets"]) for m in result["mods"]],
@@ -146,7 +156,7 @@ class SheetTests(BatchCase):
         revive = FakeRevive({"A": [AUTO]})
         self._fixer(revive)
         self.assertEqual(self._start(revive, "A")["rows"], 1)
-        self.assertEqual(read_answers(self.sheet)[0]["can_answer"], "fix;approve-fixer;accept;skip")
+        self.assertEqual(read_answers(self.sheet)[0]["can_answer"], "fix;accept;skip")
         self._answer({AUTO: "accept"})
         self.assertEqual(self._states(self._finish(revive)), {"A": READY})
         self.assertEqual(self._baseline("A"), {AUTO})
@@ -163,19 +173,19 @@ class SheetTests(BatchCase):
         writer.writerows(rows)
         self.sheet.write_bytes(b"\xef\xbb\xbf" + buffer.getvalue().encode("utf-8"))
         self.assertEqual(read_answers(self.sheet), rows)
-        self.sheet.write_bytes("group;mods;answer;reason\r\nG001;A;accept;déjà".encode("cp1252"))
+        self.sheet.write_bytes("group;finding;mods;answer;reason\r\nG001;x;A;accept;déjà".encode("cp1252"))
         with self.assertRaisesRegex(SheetError, "CSV UTF-8"):
             self._finish(revive)
-        self.sheet.write_text("group,mods,reason\nG001,A,x\n", encoding="utf-8")
+        self.sheet.write_text("group,finding,mods,reason\nG001,x,A,x\n", encoding="utf-8")
         with self.assertRaisesRegex(SheetError, "no answer column"):
             self._finish(revive)
 
-    def test_columns_a_person_deletes_or_edits_cannot_widen_an_answer(self) -> None:
+    def test_columns_a_person_deletes_cannot_widen_an_answer(self) -> None:
         self._workspace("A")
         revive = FakeRevive({"A": [DECISION, DECISION + SECOND]})
         self._start(revive, "A")
         self._answer({DECISION: "accept", DECISION + SECOND: "skip"})
-        kept = [{k: row[k] for k in ("group", "mods", "answer", "reason")} | {"finding": "something-else"} for row in read_answers(self.sheet)]
+        kept = [{k: row[k] for k in ("group", "finding", "mods", "answer", "reason")} for row in read_answers(self.sheet)]
         self._write_rows(kept)
         self._finish(revive)
         self.assertEqual(self._baseline("A"), {DECISION})
@@ -189,8 +199,11 @@ class FinishTests(BatchCase):
         self._start(revive, "A", "B")
         self._answer({DECISION: "accept", INPUT: "fix", AUTO: "fix"})
         result = self._finish(revive)
-        self.assertEqual(sorted(applied), [("A", INPUT), ("A", AUTO), ("B", INPUT)])
-        self.assertFalse((self.queue / "AUTOMATION_POLICY.json").exists())  # `fix` is no standing approval
+        self.assertEqual((sorted(applied), revive.approved), ([("A", INPUT), ("B", INPUT)], [("A", AUTO)]))
+        self.assertIn(f"FIX  {AUTO}: A (data/auto.json)", render(result))
+        for name in ("AUTOMATION_POLICY.json", "ESCALATION_RULINGS.jsonl"):  # nothing for the whole queue
+            self.assertFalse((self.queue / name).exists())
+        self.assertIn("looked at it", (self.queue / "A" / "reports" / "ESCALATION_REVIEW.md").read_text(encoding="utf-8"))
         self.assertEqual((self._baseline("A"), self._baseline("B")), ({DECISION}, set()))
         self.assertEqual((self._states(result), result["sheet"]), ({"A": READY, "B": READY}, None))
         with self.assertRaisesRegex(BatchError, "already finished"):
@@ -209,7 +222,39 @@ class FinishTests(BatchCase):
         _write(self.queue / "A" / "working" / "reports" / "baseline.json", json.dumps({"findings": [f"{INPUT}|data/old.csv|x"]}))
         self._answer({INPUT: "fix", INPUT + SECOND: "fix"})
         self.assertIn("an accepted", render(self._finish(revive)))
-        self.assertEqual((applied, (self.queue / RULINGS_FILE).exists()), ([], False))
+        self.assertEqual(applied, [])
+
+    def test_questions_with_one_baseline_key_are_accepted_together_or_not_at_all(self) -> None:
+        # Dassault-Mikoyan-Engineering-dev has six questions on one key: accepting one would have closed the other five.
+        self._workspace("A")
+        revive = FakeRevive({"A": [DECISION, DECISION + SAME_KEY]})
+        self._start(revive, "A")
+        self._answer({DECISION: "accept", DECISION + SECOND: "skip"})
+        self.assertIn("accepting this also accepts", render(self._finish(revive)))
+        self.assertEqual(self._baseline("A"), set())
+        self._answer({DECISION: "accept", DECISION + SECOND: "accept"})
+        self.assertEqual(self._states(self._finish(revive)), {"A": READY})
+
+    def test_a_row_of_an_older_sheet_answers_nothing(self) -> None:
+        self._workspace("A")
+        revive = FakeRevive({"A": [DECISION]})
+        self._start(revive, "A")
+        old = read_answers(self.sheet)
+        self._answer({DECISION: "skip"})
+        self._finish(revive)
+        follow_up = self.root / "sheet-2.csv"
+        self._write_rows([{**old[0], "answer": "accept", "reason": "x"}], follow_up)
+        self.assertIn("no such question on this sheet", render(self._finish(revive, follow_up)))
+
+    def test_an_approved_fix_revive_did_not_apply_is_said(self) -> None:
+        self._workspace("A")
+        revive = FakeRevive({"A": [AUTO]})
+        revive.stuck.add(AUTO)
+        self._start(revive, "A")
+        self._answer({AUTO: "fix"})
+        text = render(self._finish(revive))
+        self.assertIn("A: revive did not apply this fix", text)
+        self.assertNotIn(f"FIX  {AUTO}", text)
 
     def test_a_wrong_answer_applies_nothing_at_all(self) -> None:
         self._workspace("A", "Other")
@@ -226,6 +271,8 @@ class FinishTests(BatchCase):
         cases.append(("needs a reason", [{**r, "reason": ""} for r in rows]))
         cases.append(("Other was not asked this question", [{**r, "mods": "A;Other"} for r in rows]))
         cases.append(("no such question", [*rows, {**rows[0], "group": "G099"}]))
+        cases.append((f"about {rows[0]['finding']}, not other-finding", [{**rows[0], "finding": "other-finding"}, *rows[1:]]))
+        cases.append(("names no mod", [{**rows[0], "mods": ""}, *rows[1:]]))
         cases.append(("A has two different answers", [*rows, {**rows[0], "answer": "skip"}]))
         revive.calls.clear()
         for text, changed in cases:
@@ -235,6 +282,9 @@ class FinishTests(BatchCase):
                 self.assertEqual(result["status"], "ANSWERS_NEED_CORRECTION")
                 self.assertIn(text, render(result))
         self.assertEqual((applied, revive.calls, self._baseline("A"), self._baseline("Other")), ([], [], set(), set()))
+        self._write_rows(rows)
+        self.sheet.write_text(self.sheet.read_text(encoding="utf-8").rstrip("\n") + "," * 12 + "keep it\n", encoding="utf-8")
+        self.assertIn("more cells than columns", render(self._finish(revive)))
         self._write_rows(rows)
         self.assertEqual(self._states(self._finish(revive)), {"A": READY})
 
@@ -249,7 +299,7 @@ class FinishTests(BatchCase):
         self.assertEqual((self._baseline("A"), self._baseline("B")), ({DECISION}, set()))
 
     def test_a_mod_that_changed_since_the_sheet_is_not_touched(self) -> None:
-        for change, text in (("closed", "closed or live-validated"), ("revived", "revived again")):
+        for change, text in (("closed", "closed or live-validated"), ("revived", "revived again"), ("edited", "working copy was changed")):
             with self.subTest(change=change):
                 name = f"M-{change}"
                 sheet = self.root / f"{change}.csv"
@@ -260,6 +310,8 @@ class FinishTests(BatchCase):
                 self._answer({INPUT: "fix"}, sheet)
                 if change == "closed":
                     _write(self.queue / name / "working" / "reports" / "REVIVAL_REPORT.md", "LIVE_VALIDATED\n")
+                elif change == "edited":
+                    _write(self.queue / name / "working" / "data" / "hand.csv", "id\n")
                 else:
                     revive.open[name].append(DECISION)
                     revive(self.queue / name)
@@ -274,35 +326,10 @@ class FinishTests(BatchCase):
         self._start(revive, "A")
         self._answer({DECISION: "skip"})
         result = self._finish(revive)
-        self.assertEqual((applied, (self.queue / RULINGS_FILE).exists()), ([], False))
+        self.assertEqual((applied, self._baseline("A")), ([], set()))
         follow_up = self.root / "sheet-2.csv"
         self.assertEqual((result["sheet"], result["rows"]), (str(follow_up), 2))
         self._answer({DECISION: "accept", INPUT: "fix"}, follow_up)
-        self.assertEqual(self._states(self._finish(revive, follow_up)), {"A": READY})
-
-    def test_a_skipped_mod_is_never_offered_to_a_standing_ruling(self) -> None:
-        self._workspace("A", "B")
-        revive = FakeRevive({"A": [DECISION], "B": [DECISION]})
-        self._start(revive, "A", "B")
-        self._answer({DECISION: "skip"})
-        row, = read_answers(self.sheet)
-        self._write_rows([{**row, "mods": "A"}, {**row, "mods": "B", "answer": "", "reason": ""}])
-        with mock.patch("bridgeforge.escalation.escalation_sheet._apply_standing", return_value=([], [])) as standing:
-            self._finish(revive)
-        self.assertEqual([call.args[1]["mods"] for call in standing.call_args_list], ["B"])
-
-    def test_an_untouched_suggestion_is_no_answer(self) -> None:
-        self._workspace("A")
-        lines = [json.dumps({"date": f"2026-10-0{n}", "finding": DECISION, "ruling": "accept", "reason": "as before", "mods": [f"Old{n}"]}) for n in (1, 2, 3)]
-        _write(self.queue / RULINGS_FILE, "\n".join(lines) + "\n")
-        revive = FakeRevive({"A": [DECISION]})
-        self._start(revive, "A")
-        rows = read_answers(self.sheet)
-        self.assertEqual((rows[0]["answer"], rows[0]["prefilled"]), ("accept", "yes"))
-        self._write_rows([{k: v for k, v in rows[0].items() if k not in ("prefilled", "precedent_answer", "confirm")}])
-        self.assertEqual((self._states(self._finish(revive)), self._baseline("A")), ({"A": "QUESTIONS"}, set()))
-        follow_up = self.root / "sheet-2.csv"
-        self._write_rows([{**read_answers(follow_up)[0], "confirm": "yes"}], follow_up)
         self.assertEqual(self._states(self._finish(revive, follow_up)), {"A": READY})
 
     def test_an_old_ready_report_does_not_make_a_blocked_draft_ready(self) -> None:
@@ -321,19 +348,16 @@ class InterruptionTests(BatchCase):
 
     def _asked(self) -> tuple[FakeRevive, list[tuple[str, str]]]:
         self._workspace("A", "B")
-        revive = FakeRevive({"A": [DECISION, INPUT], "B": [DECISION]})
+        revive = FakeRevive({"A": [DECISION, INPUT, AUTO], "B": [DECISION]})
         applied = self._fixer(revive)
         self._start(revive, "A", "B")
-        self._answer({DECISION: "accept", INPUT: "fix"})
+        self._answer({DECISION: "accept", INPUT: "fix", AUTO: "fix"})
         revive.calls.clear()
         return revive, applied
 
-    def _rulings(self) -> int:
-        return len((self.queue / RULINGS_FILE).read_text(encoding="utf-8").splitlines())
-
     def test_stopped_at_any_save_of_the_batch_record(self) -> None:
         real = revive_batch.atomic_write_json
-        for stop_at in range(1, 6):
+        for stop_at in range(1, 7):
             with self.subTest(stop_at=stop_at), resolved_temp_dir() as root:
                 self.root, self.queue, self.sheet, self.core = root, root / "In operation", root / "sheet.csv", root / "core"
                 self.core.mkdir()
@@ -349,11 +373,13 @@ class InterruptionTests(BatchCase):
 
                 with mock.patch.object(revive_batch, "atomic_write_json", side_effect=stopping), contextlib.suppress(KeyboardInterrupt):
                     self._finish(revive)
-                self.assertGreaterEqual(count, min(stop_at, 4))
+                self.assertEqual(count, stop_at)  # the answers, A begun and applied, B begun and applied, finished
                 if batch_path(self.sheet).is_file() and json.loads(batch_path(self.sheet).read_text(encoding="utf-8"))["phase"] != "finished":
                     self._finish(revive)
-                self.assertEqual((self._baseline("A"), self._baseline("B"), self._rulings()), ({DECISION}, {DECISION}, 1))
-                self.assertEqual(set(applied), {("A", INPUT)})
+                self.assertEqual((self._baseline("A"), self._baseline("B")), ({DECISION}, {DECISION}))
+                self.assertEqual((set(applied), set(revive.approved)), ({("A", INPUT)}, {("A", AUTO)}))
+                review = (self.queue / "A" / "reports" / "ESCALATION_REVIEW.md").read_text(encoding="utf-8")
+                self.assertEqual(review.count("accepted as authored"), 1)
                 self.assertFalse(list(root.glob("sheet-*.csv")))
 
     def test_stopped_during_the_second_revive(self) -> None:
@@ -363,7 +389,7 @@ class InterruptionTests(BatchCase):
             self._finish(revive)
         self._answer({DECISION: "skip"})  # the answers were taken: this edit has no effect
         result = self._finish(revive)
-        self.assertEqual((revive.calls, applied, self._rulings()), (["A", "B", "B"], [("A", INPUT)], 1))
+        self.assertEqual((revive.calls, applied), (["A", "B", "A", "B"], [("A", INPUT)]))  # revived anew, not from a checkpoint
         self.assertEqual(self._states(result), {"A": READY, "B": READY})
 
     def test_stopped_after_the_follow_up_sheet_there_is_still_one_live_sheet(self) -> None:
@@ -383,20 +409,90 @@ class InterruptionTests(BatchCase):
         with mock.patch.object(revive_batch, "_run_fixer", return_value=([], ["No change was computed"])):
             result = self._finish(revive)
         self.assertEqual((result["status"], self._states(result), applied), ("DONE", {"A": READY, "B": READY}, []))
-        self.assertIn("NOTE  G002: A: No change was computed", render(result))
+        self.assertIn("A: No change was computed", render(result))
+
+    def test_a_mod_that_changed_while_finish_was_stopped_is_left_alone(self) -> None:
+        for change in ("closed", "revived", "edited"):
+            with self.subTest(change=change), resolved_temp_dir() as root:
+                self.root, self.queue, self.sheet, self.core = root, root / "In operation", root / "sheet.csv", root / "core"
+                self.core.mkdir()
+                revive, applied = self._asked()
+                with mock.patch.object(revive_batch, "_apply_answers", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                    self._finish(revive)
+                if change == "closed":
+                    _write(self.queue / "A" / "working" / "reports" / "REVIVAL_REPORT.md", "LIVE_VALIDATED\n")
+                elif change == "edited":
+                    _write(self.queue / "A" / "working" / "data" / "hand.csv", "id\n")
+                else:
+                    revive.open["A"].append(DECISION + SECOND)
+                    revive(self.queue / "A")
+                revive.calls.clear()
+                result = self._finish(revive)
+                self.assertEqual((applied, revive.approved, revive.calls), ([], [], ["B"]))
+                self.assertEqual((self._states(result), self._baseline("A")), ({"A": "ERROR", "B": READY}, set()))
+                self.assertIn("left alone", render(result))
+
+    def test_an_approval_does_not_outlive_the_packets_it_was_given_for(self) -> None:
+        revive, _ = self._asked()
+        revive.interrupt_at = "B"
+        with self.assertRaises(KeyboardInterrupt):
+            self._finish(revive)  # A was revived with its approval, B not yet
+        revive.approved.clear()
+        self._finish(revive)
+        self.assertEqual(revive.approved, [])
+
+    def test_a_deleted_sheet_is_written_again_from_its_record(self) -> None:
+        revive, _ = self._asked()
+        self._answer({})
+        before = self.sheet.read_bytes()
+        for again in (lambda: self._finish(revive), lambda: self._start(revive, "A", "B")):
+            self.sheet.unlink()
+            with self.assertRaisesRegex(BatchError, "written again"):
+                again()
+            self.assertEqual(self.sheet.read_bytes().replace(b"\r\n", b"\n"), before.replace(b"\r\n", b"\n"))
+
+    def test_two_commands_on_one_sheet_do_not_run_together(self) -> None:
+        revive, applied = self._asked()
+        _write(Path(f"{self.sheet}.lock"), f"{os.getppid()}\n")
+        with self.assertRaisesRegex(ValueError, "PID"):
+            self._finish(revive)
+        self.assertEqual(applied, [])
 
 
 class RealFixerTests(BatchCase):
-    def test_a_fixer_gets_the_options_revive_gives_it(self) -> None:
-        # The first version passed the core alone, so this one said "cannot run" on the sheet.
-        self._workspace("A", version="0.97a-RC11")
-        revive = FakeRevive({"A": [STAMP]})
+    def test_an_input_fixer_runs_with_the_options_revive_gives_it(self) -> None:
+        self._workspace("A")
+        header = "name,id,designation,tech/manufacturer,hitpoints\n"
+        _write(self.core / "data" / "hulls" / "ship_data.csv", header + "Wolf,wolf,Frigate,High Tech,1000\n")
+        ships = self.queue / "A" / "working" / "data" / "hulls" / "ship_data.csv"
+        _write(ships, header + "Mine,mine,Frigate,Mine,500\nWolf,wolf,Frigate,Mine,1\n")
+        revive = FakeRevive({"A": [INPUT]})
         self._start(revive, "A")
-        self.assertEqual(read_answers(self.sheet)[0]["fix_changes"], "A: changes 1 file(s), mod_info.json")
-        self._answer({STAMP: "fix"})
+        self.assertEqual(read_answers(self.sheet)[0]["fix_changes"], "A: changes 1 file(s), data/hulls/ship_data.csv")
+        self.assertIn("wolf", ships.read_text(encoding="utf-8"))  # the preview wrote nothing
+        self._answer({INPUT: "fix"})
         result = self._finish(revive)
-        self.assertEqual([item["files"] for item in result["applied"]], [["mod_info.json"]])
-        self.assertIn("0.98.5a-RC10", (self.queue / "A" / "working" / "mod_info.json").read_text(encoding="utf-8"))
+        self.assertEqual([item["files"] for item in result["applied"]], [["data/hulls/ship_data.csv"]])
+        self.assertNotIn("wolf", ships.read_text(encoding="utf-8"))
+
+    def test_a_fixer_is_told_the_build_and_the_core_of_the_last_revive(self) -> None:
+        self._workspace("A")
+        _write(self.queue / "A" / "reports" / "revive" / "REVIVE.json", json.dumps({"target": "0.98.5a-RC10", "reference_core": str(self.core)}))
+        plan = mock.Mock(changes=[], notes=[])
+        with mock.patch("bridgeforge.fixers.compute_fix", return_value=plan) as compute:
+            revive_batch._run_fixer(self.queue / "A", INPUT, [], self.core, apply=False)
+        options = compute.call_args.args[2]
+        self.assertEqual((options["target_game_version"], options["vanilla_core"], options["reference_core"]), ("0.98.5a-RC10", self.core, self.core))
+
+    def test_a_fixer_that_moves_a_file_out_of_the_mod_is_reported_not_a_crash(self) -> None:
+        self._workspace("A")
+        workspace = self.queue / "A"
+        _write(workspace / "working" / "graphics" / "x.psd", "work file")
+        _write(workspace / "reports" / "revive" / "REVIVE.json", json.dumps({"target": "0.98.5a-RC10"}))
+        finding = {"id": WORK_FILE, "file": "graphics/x.psd", "evidence": ["graphics/x.psd"], "classification": "REVIEW"}
+        files, reasons = revive_batch._run_fixer(workspace, WORK_FILE, [finding], self.core, apply=False)
+        self.assertEqual(reasons, [])
+        self.assertIn("graphics/x.psd", files)
 
 
 class StartTests(BatchCase):

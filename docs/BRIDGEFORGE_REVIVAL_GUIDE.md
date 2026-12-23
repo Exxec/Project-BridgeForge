@@ -321,17 +321,20 @@ bridgeforge revive-batch finish batch.csv
 ```
 
 `start` takes each mod in (a ZIP, a folder, or the name of a workspace already in the queue), revives them with every permitted fix
-and writes one sheet with every question a person must answer about them. Each row's `can_answer` lists its answers: `fix` runs the
-fixer once, on this batch's mods only (`fix_changes` says what it would change), `approve-fixer` is the standing approval for the
-whole queue, `accept` keeps the finding as authored, `skip` leaves it open. `accept` and `approve-fixer` need a reason. To answer a
-row's mods differently, copy the row and share out its `mods`. A fixer works on a whole mod, so `fix` is taken only when every row
-about that finding says `fix` for the mod. Only `group`, `mods`, `answer`, `reason`, `intent` and `confirm` are read back; Excel's
+and writes one sheet with every question a person must answer about them. Each row's `can_answer` lists its answers:
+
+- `fix`: run the finding's fixer on that mod, this once; `fix_changes` says what it would change. A fixer works on a whole mod, so
+  every row about that finding must say `fix` for the mod.
+- `accept`: keep the finding as authored, with your reason.
+- `skip`, or no answer: nothing happens, and the question comes back.
+
+To answer a row's mods differently, copy the row and share out its `mods`. Leave the `group` and `finding` cells as they are. Excel's
 "CSV UTF-8" is fine.
 
-`finish` checks every answer first and applies nothing while one is wrong, or when a mod was revived again, closed or live-validated
-since the sheet was written. Then it applies them, revives again, drafts the reports, says what each mod waits on, and writes a
-follow-up sheet while questions remain. An unanswered row runs no fixer. Agent packets are only counted; run `escalation run` for
-them. Both commands resume after an interruption.
+`finish` checks every answer first and applies nothing while one is wrong, or when a mod was revived again, edited, closed or
+live-validated since the sheet was written. Then it applies them, revives again, drafts the reports, says what each mod waits on, and
+writes a follow-up sheet while questions remain. Agent packets are only counted; run `escalation run` for them. A standing approval
+for the whole queue is given with `escalation rule`, not here. Both commands resume after an interruption.
 
 A whole queue: `revive-queue "In operation" --vanilla-core @target [--never-revived | --only-status ESCALATED] [--apply]
 [--draft-report] [--jobs N]` revives each workspace with progress lines, resumes after an interruption (`--restart` starts

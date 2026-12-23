@@ -186,6 +186,30 @@ class SrcToJarTests(unittest.TestCase):
             result = src_to_jar(ws, "jars/mod.jar", vanilla_core=root / "core", reference_core=root / "core", apply=True)
         self.assertEqual(result["status"], "PASS", result)
 
+    def test_a_proof_whose_javac_names_no_source_line_is_not_a_proof(self) -> None:
+        # JDK 17 could not open a source under a Cyrillic folder: "error: file not found" is no `file:line: error:`, the list of
+        # problems stayed empty, and a jar built from other source was patched (review of 92.25, 2026-12-23).
+        from bridgeforge.bytecode.java_toolchain import JavacRun
+
+        failed = JavacRun(command=[], returncode=2, stdout="", stderr="error: file not found: X.java\nUsage: javac <options>", errors=[])
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root, shipped_from=OTHER)
+            self._agent_edit(ws)
+            before = self._jar_class(ws)
+            with mock.patch("bridgeforge.bytecode.src_to_jar.run_javac", return_value=failed):
+                result = src_to_jar(ws, "jars/mod.jar", vanilla_core=root / "core", reference_core=root / "core", apply=True)
+            self.assertEqual((result["status"], self._jar_class(ws)), ("REFUSED", before))
+            self.assertIn("javac exited 2: error: file not found: X.java", result["refusals"][0])
+
+    def test_a_non_ascii_folder_changes_nothing(self) -> None:
+        for shipped_from, status in ((None, "PASS"), (OTHER, "REFUSED")):
+            with self.subTest(status=status), resolved_temp_dir() as root:
+                ws = self._workspace(root / "José", shipped_from=shipped_from)
+                self._agent_edit(ws)
+                core = root / "José" / "core"
+                result = src_to_jar(ws, "jars/mod.jar", vanilla_core=core, reference_core=core, apply=True)
+                self.assertEqual(result["status"], status, result)
+
     def test_nothing_changed_is_nothing_to_build(self) -> None:
         with resolved_temp_dir() as root:
             ws = self._workspace(root)

@@ -346,6 +346,12 @@ class JavacRun:
     def success(self) -> bool:
         return self.returncode == 0
 
+    @property
+    def why(self) -> str:
+        """What javac said last, for a failure that names no source line (`error: file not found`, a bad option)."""
+        said = " ".join((self.stderr or self.stdout).split())
+        return f"javac exited {self.returncode}: {said[-300:] or 'no output'}"
+
 
 def javac_argument_line(argument: str) -> str:
     """One argument as a line of a javac @argument file: quoted, with backslashes and quotes escaped.
@@ -356,6 +362,12 @@ def javac_argument_line(argument: str) -> str:
     if "\n" in argument or "\r" in argument:
         raise ValueError(f"refusing a javac argument with a line break in it: {argument!r}")
     return '"' + argument.replace("\\", "\\\\").replace('"', '\\"') + '"\n'
+
+
+# javac speaks UTF-8 whatever the system's code page: it writes the paths and source lines of its errors in that, and JDK 17 reads
+# its @argument file in `file.encoding`. Without these a non-ASCII folder name came back unreadable, so an error matched no script,
+# or JDK 17 did not find the source at all (reviews of 92.25, 2026-12-23).
+JAVAC_UTF8 = ("-J-Dfile.encoding=UTF-8", "-J-Dstdout.encoding=UTF-8", "-J-Dstderr.encoding=UTF-8")
 
 
 def run_javac(javac: Path, classpath: str, sources: list[Path], out_dir: Path, extra_args: list[str] | None = None,
@@ -382,7 +394,7 @@ def run_javac(javac: Path, classpath: str, sources: list[Path], out_dir: Path, e
         handle.writelines(lines)
         argfile = Path(handle.name)
     try:
-        completed = subprocess.run([str(javac), "@" + str(argfile)], capture_output=True, text=True, check=False)
+        completed = subprocess.run([str(javac), *JAVAC_UTF8, "@" + str(argfile)], capture_output=True, encoding="utf-8", errors="replace", check=False)
     finally:
         argfile.unlink(missing_ok=True)
     return JavacRun(

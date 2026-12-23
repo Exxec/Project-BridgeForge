@@ -1,15 +1,17 @@
 """The decision sheet of `revive-batch` (ROADMAP-3 95.3): the questions, the CSV a person fills in, and the check of the answers.
 
-The batch record (`<sheet>.batch.json`) holds the questions as they were asked: finding, question shape, mods and each mod's finding
-keys. The CSV carries only answers back: `group`, `mods`, `answer`, `reason`, `intent` and `confirm` are read, every other column is
-for the reader, so deleting or editing one cannot widen an answer. A row may be split to answer its mods differently: each copy keeps
-the group and names its share of the mods. `check_answers` finds every problem before anything is applied.
+The batch record (`<sheet>.batch.json`) holds the questions as they were asked: the finding, the mods, and each mod's exact finding
+keys. The CSV carries only answers back: `group`, `mods`, `answer` and `reason` are read. A row may be split to answer its mods
+differently: each copy keeps the group and names its share of the mods. Whatever does not fit exactly is a problem, never a guess, and
+with any problem nothing is applied (`check_answers`).
 """
 from __future__ import annotations
 
 import csv
 import hashlib
 import io
+import json
+import secrets
 from pathlib import Path
 
 from .baseline import finding_dict_baseline_key, mod_baseline_keys
@@ -17,14 +19,10 @@ from .escalation.escalation_sheet import _open_decisions, build_sheet, MODS_SEPA
 from .report_status import is_closed
 from .safeio import atomic_write_text
 
-FIX, ACCEPT, APPROVE, SKIP = "fix", "accept", "approve-fixer", "skip"
-COLUMNS = ("group", "finding", "mods", "question", "files", "can_answer", "fix_changes", "answer", "reason", "intent", "confirm",
-           "previous_build", "check_newer", "precedent_count", "precedent_answer", "precedent_reason", "prefilled", "standing_mods")
-READ_COLUMNS = ("group", "mods", "answer", "reason")
-KEPT_FROM_ROW = ("group", "finding", "shape", "previous_build", "check_newer", "precedent_count", "precedent_answer", "precedent_reason",
-                 "prefilled", "standing_mods")
-PERSON_ONLY = {"MANUAL", "UNKNOWN"}
-FIXABLE_TIERS = ("auto", "input")
+FIX, ACCEPT, SKIP = "fix", "accept", "skip"
+COLUMNS = ("group", "finding", "mods", "question", "files", "can_answer", "fix_changes", "answer", "reason", "previous_build",
+           "check_newer", "earlier_answer", "earlier_reason")
+READ_COLUMNS = ("group", "finding", "mods", "answer", "reason")
 SHOWN_FILES = 4
 
 
@@ -32,46 +30,66 @@ class SheetError(ValueError):
     pass
 
 
-def packets_digest(workspace: Path) -> str:
-    """What the questions came from: the workspace's last revive and its packets. Another revive changes it."""
-    digest = hashlib.sha256()
+def mod_state(workspace: Path) -> dict[str, str]:
+    """What a mod's questions rest on: `packets` (its last revive and the packets from it) and `working` (its files, reports aside)."""
+    from .scan.scan_registry import _excluded, _hash_tree
+
+    packets = hashlib.sha256()
     for path in [workspace / "reports" / "revive" / "REVIVE.json", *sorted((workspace / "reports" / "escalations").glob("*--*.json"))]:
-        digest.update(path.name.encode("utf-8") + b"\0" + hashlib.sha256(path.read_bytes()).digest())
-    return digest.hexdigest()
+        packets.update(path.name.encode("utf-8") + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    unread: list[str] = []
+    working = _hash_tree(workspace / "working", unread, skip=_excluded)
+    if unread:
+        raise OSError(f"{workspace.name}: {len(unread)} file(s) of the working copy cannot be read ({unread[0]})")
+    return {"packets": packets.hexdigest(), "working": working}
 
 
 def _shown(names: list[str]) -> str:
     return ", ".join(names[:SHOWN_FILES]) + (f" and {len(names) - SHOWN_FILES} more" if len(names) > SHOWN_FILES else "")
 
 
-def _question(row: dict, opened: dict[str, dict], preview) -> dict:
-    """One row of `build_sheet` as the question the batch record keeps."""
+def _waiting_fixers(workspace: Path) -> dict[str, list[str]]:
+    """{finding: files} of the automatic fixers whose plan waits for a yes, as revive worked them out. A fix revive holds back (a
+    version stamp before a relink) or refused has no such plan, so it is not offered."""
+    waiting: dict[str, list[str]] = {}
+    for path in sorted((workspace / "reports" / "escalations").glob("*--*.json")):
+        packet = json.loads(path.read_text(encoding="utf-8"))
+        fixer = packet.get("fixer") or {}
+        if packet.get("kind") == "owner" and packet.get("tier") == "auto" and fixer.get("state") == "AWAITING_APPROVAL" and fixer.get("files"):
+            waiting[packet["finding"]] = [str(name) for name in fixer["files"]]
+    return waiting
+
+
+def _fix_text(finding: str, tier: str | None, waiting: dict[str, list[str]], preview) -> tuple[bool, str]:
+    """(whether `fix` can be answered for this mod, what it changes or why it cannot run)."""
     from .fixers import SUPPORTED_FINDINGS
 
-    finding, names = row["finding"], [m for m in row["mods"].split(MODS_SEPARATOR) if m]
-    details = {m: opened[m][(finding, row["shape"])] for m in names}
-    tier = details[names[0]].get("tier")
-    fixable = finding in SUPPORTED_FINDINGS and tier in FIXABLE_TIERS
-    per_mod = {}
-    for mod in names:
-        findings = details[mod]["findings"]
-        whole_mod = [f for (other, _), d in opened[mod].items() if other == finding for f in d["findings"]]
-        can_fix, text = preview(mod, finding, whole_mod) if fixable else (False, "")
-        per_mod[mod] = {"keys": sorted({finding_dict_baseline_key(f) for f in findings}), "can_fix": can_fix, "fix": text,
-                        "files": sorted({f["file"] for f in findings if f.get("file")})}
-    classes = {f.get("classification") for d in details.values() for f in d["findings"]}
-    can_answer = [FIX] if any(m["can_fix"] for m in per_mod.values()) else []
-    if fixable and tier == "auto" and not classes & PERSON_ONLY:  # a standing approval never covers a MANUAL or UNKNOWN finding
-        can_answer.append(APPROVE)
-    return {**{key: row[key] for key in KEPT_FROM_ROW}, "suggested": [row["answer"], row["reason"]], "mods": per_mod,
-            "can_answer": [*can_answer, ACCEPT, SKIP]}
+    files, why = waiting.get(finding, []), ""
+    if tier == "input" and finding in SUPPORTED_FINDINGS:
+        files, reasons = preview()
+        why = f"cannot run: {reasons[0]}" if reasons else ""
+    said = [f"changes {len(files)} file(s), {_shown(files)}"] if files else []
+    return bool(files), ", but ".join([*said, *([why] if why else [])])
 
 
 def build_questions(queue: Path, mods: set[str], preview) -> list[dict]:
-    """The open questions of `mods`. `preview(mod, finding, findings)` gives (whether the fixer can run, what it would change or why
-    it cannot)."""
+    """The open questions of `mods`. `preview(mod, finding, findings)` gives an input-tier fixer's (files, reasons it cannot run)."""
     opened = {mod: {(d["finding"], d["shape"]): d for d in _open_decisions(queue / mod, every_question=True)} for mod in mods}
-    return [_question(row, opened, preview) for row in build_sheet(queue, quiet=True, only_mods=mods)]
+    waiting = {mod: _waiting_fixers(queue / mod) for mod in mods}
+    batch, questions = secrets.token_hex(2), []  # groups are unique across sheets: an old row cannot answer a new question
+    for number, row in enumerate(build_sheet(queue, quiet=True, only_mods=mods), 1):
+        finding, per_mod = row["finding"], {}
+        for mod in [m for m in row["mods"].split(MODS_SEPARATOR) if m]:
+            asked = opened[mod][(finding, row["shape"])]
+            every = [f for (other, _), d in opened[mod].items() if other == finding for f in d["findings"]]
+            can_fix, text = _fix_text(finding, asked.get("tier"), waiting[mod], lambda mod=mod, every=every: preview(mod, finding, every))
+            per_mod[mod] = {"keys": sorted({finding_dict_baseline_key(f) for f in asked["findings"]}), "tier": asked.get("tier"),
+                            "can_fix": can_fix, "fix": text, "files": sorted({f["file"] for f in asked["findings"] if f.get("file")})}
+        questions.append({"group": f"{batch}-{number}", "finding": finding, "question": row["shape"], "mods": per_mod,
+                          "can_answer": [*([FIX] if any(m["can_fix"] for m in per_mod.values()) else []), ACCEPT, SKIP],
+                          "previous_build": row["previous_build"], "check_newer": row["check_newer"],
+                          "earlier_answer": row["precedent_answer"], "earlier_reason": row["precedent_reason"]})
+    return questions
 
 
 def write_questions(questions: list[dict], sheet: Path) -> None:
@@ -80,11 +98,10 @@ def write_questions(questions: list[dict], sheet: Path) -> None:
     writer.writeheader()
     for question in questions:
         mods = question["mods"]
-        writer.writerow({**question, "mods": MODS_SEPARATOR.join(mods), "question": question["shape"],
-                         "can_answer": MODS_SEPARATOR.join(question["can_answer"]),
+        writer.writerow({**question, "mods": MODS_SEPARATOR.join(mods), "can_answer": MODS_SEPARATOR.join(question["can_answer"]),
                          "files": MODS_SEPARATOR.join(f"{m}: {_shown(d['files'])}" for m, d in mods.items() if d["files"]),
                          "fix_changes": MODS_SEPARATOR.join(f"{m}: {d['fix']}" for m, d in mods.items() if d["fix"]),
-                         "answer": question["suggested"][0], "reason": question["suggested"][1], "intent": "", "confirm": ""})
+                         "answer": "", "reason": ""})
     atomic_write_text(sheet, buffer.getvalue(), newline="")
 
 
@@ -102,13 +119,16 @@ def read_answers(sheet: Path) -> list[dict]:
     return list(reader)
 
 
-def _given(row: dict, question: dict) -> dict | None:
-    """The answer a person gave in this row, or None for a blank row or an untouched suggestion."""
-    answer, reason, intent, confirm = ((row.get(key) or "").strip() for key in ("answer", "reason", "intent", "confirm"))
-    untouched = question["prefilled"] == "yes" and [answer, reason] == [s.strip() for s in question["suggested"]]
-    if not answer or (untouched and confirm.lower() != "yes"):
-        return None
-    return {"answer": answer, "reason": reason, "intent": intent}
+def _row_problem(row: dict, question: dict | None) -> str | None:
+    if question is None:
+        return "no such question on this sheet"
+    if row.get(None):
+        return "more cells than columns: put a text that holds the separator in quotes"
+    if (row.get("finding") or "").strip() != question["finding"]:
+        return f"this question is about {question['finding']}, not {(row.get('finding') or '').strip() or 'nothing'}"
+    if not (row.get("mods") or "").strip():
+        return "the row names no mod"
+    return None
 
 
 def _collect(rows: list[dict], by_group: dict[str, dict]) -> tuple[dict[str, dict[str, dict]], list[dict]]:
@@ -119,11 +139,13 @@ def _collect(rows: list[dict], by_group: dict[str, dict]) -> tuple[dict[str, dic
     for row in rows:
         group = (row.get("group") or "").strip()
         question = by_group.get(group)
-        if question is None:
-            problems.append({"group": group or "?", "error": "no such question in this batch"})
+        problem = _row_problem(row, question)
+        if question is None or problem:
+            problems.append({"group": group or "?", "error": problem or "?"})
             continue
-        given = _given(row, question)
-        for mod in [m.strip() for m in (row.get("mods") or "").split(MODS_SEPARATOR) if m.strip()]:
+        answer = (row.get("answer") or "").strip()
+        given = {"answer": answer, "reason": (row.get("reason") or "").strip()} if answer else None
+        for mod in [m.strip() for m in row["mods"].split(MODS_SEPARATOR) if m.strip()]:
             if mod not in question["mods"]:
                 problems.append({"group": group, "error": f"{mod} was not asked this question"})
             elif seen.get((group, mod), given) != given:
@@ -134,56 +156,58 @@ def _collect(rows: list[dict], by_group: dict[str, dict]) -> tuple[dict[str, dic
     return answers, problems
 
 
-def _fix_problems(question: dict, mod: str, questions: list[dict], answers: dict, queue: Path) -> list[str]:
-    """Why the fixer may not run on this mod: it works on the whole mod, so every finding of its id there must be answered `fix`."""
-    asked, finding = question["mods"][mod], question["finding"]
-    if not asked["can_fix"]:
-        return [f"{mod}: the fixer {asked['fix']}"]
-    others = [q["group"] for q in questions if q["finding"] == finding and mod in q["mods"]
-              and (answers.get(q["group"], {}).get(mod) or {}).get("answer") != FIX]
-    if others:
-        return [f"{mod}: the fixer changes every `{finding}` finding of a mod, and {', '.join(others)} is not answered `fix` for it"]
-    if any(key.startswith(f"{finding}|") for key in mod_baseline_keys(queue / mod / "working")):
-        return [f"{mod}: an accepted `{finding}` finding would be changed too; run `bridgeforge fix` by hand"]
-    return []
+def _answered_otherwise(question: dict, mod: str, answer: str, questions: list[dict], answers: dict, same) -> list[str]:
+    """The groups of this mod's other questions for which `same(question)` holds and the answer is not `answer`."""
+    return [q["group"] for q in questions if q is not question and mod in q["mods"] and same(q)
+            and (answers.get(q["group"], {}).get(mod) or {}).get("answer") != answer]
 
 
-def _answer_problems(question: dict, mod: str, given: dict, questions: list[dict], answers: dict, queue: Path) -> list[str]:
-    if given["answer"] not in question["can_answer"]:
-        return [f"answer '{given['answer']}' is not one of {', '.join(question['can_answer'])}"]
-    if given["answer"] in (ACCEPT, APPROVE) and not given["reason"]:
-        return [f"{mod}: `{given['answer']}` needs a reason"]
-    return _fix_problems(question, mod, questions, answers, queue) if given["answer"] == FIX else []
-
-
-def _mod_problem(workspace: Path, digest: str | None) -> str | None:
-    """Why no answer may be applied to this mod any more, or None."""
-    if is_closed(workspace):
-        return f"{workspace.name} was closed or live-validated since the sheet was written; changing it is a versioned step"
-    try:
-        current = packets_digest(workspace)
-    except OSError as exc:
-        return f"{workspace.name}: its last revive cannot be read ({exc})"
-    if current != digest:
-        return f"{workspace.name} was revived again since the sheet was written, so its questions may differ; start a new batch for it"
+def _answer_problem(question: dict, mod: str, given: dict, questions: list[dict], answers: dict, queue: Path) -> str | None:
+    finding, asked, answer = question["finding"], question["mods"][mod], given["answer"]
+    if answer not in question["can_answer"]:
+        return f"answer '{answer}' is not one of {', '.join(question['can_answer'])}"
+    if answer == ACCEPT:
+        if not given["reason"]:
+            return f"{mod}: `accept` needs a reason"
+        # The baseline knows a finding by its key alone, so two questions that share one are accepted together or not at all.
+        shared = _answered_otherwise(question, mod, ACCEPT, questions, answers, lambda q: set(q["mods"][mod]["keys"]) & set(asked["keys"]))
+        if shared:
+            return f"{mod}: accepting this also accepts {', '.join(shared)}, which is not answered `accept` for it"
+    if answer == FIX:
+        if not asked["can_fix"]:
+            return f"{mod}: the fixer {asked['fix'] or 'has nothing it can change'}"
+        others = _answered_otherwise(question, mod, FIX, questions, answers, lambda q: q["finding"] == finding)
+        if others:
+            return f"{mod}: the fixer changes every `{finding}` finding of a mod, and {', '.join(others)} is not answered `fix` for it"
+        if any(key.startswith(f"{finding}|") for key in mod_baseline_keys(queue / mod / "working")):
+            return f"{mod}: an accepted `{finding}` finding would be changed too; run `bridgeforge fix` by hand"
     return None
 
 
-def check_answers(rows: list[dict], questions: list[dict], queue: Path, digests: dict[str, str]) -> tuple[dict[str, dict[str, dict]], list[dict]]:
+def mod_problem(workspace: Path, asked: dict | None, *, begun: bool = False) -> str | None:
+    """Why nothing may be applied to this mod any more, or None. `begun`: this batch had started on it, so its files may differ."""
+    if is_closed(workspace):
+        return f"{workspace.name} was closed or live-validated since the sheet was written; changing it is a versioned step"
+    try:
+        now = mod_state(workspace)
+    except OSError as exc:
+        return f"{workspace.name} cannot be read: {exc}"
+    if asked is None or now["packets"] != asked["packets"]:
+        return f"{workspace.name} was revived again since the sheet was written, so its questions may differ; start a new batch for it"
+    if now["working"] != asked["working"] and not begun:
+        return f"{workspace.name}'s working copy was changed since the sheet was written; start a new batch for it"
+    return None
+
+
+def check_answers(rows: list[dict], questions: list[dict], queue: Path, states: dict[str, dict]) -> tuple[dict[str, dict[str, dict]], list[dict]]:
     """({group: {mod: answer}}, the problems). With any problem nothing may be applied."""
     by_group = {question["group"]: question for question in questions}
     answers, problems = _collect(rows, by_group)
     for group, by_mod in answers.items():
         for mod, given in by_mod.items():
-            problems += [{"group": group, "error": text} for text in _answer_problems(by_group[group], mod, given, questions, answers, queue)]
+            if text := _answer_problem(by_group[group], mod, given, questions, answers, queue):
+                problems.append({"group": group, "error": text})
     for mod in sorted({m for by_mod in answers.values() for m in by_mod}):
-        if why := _mod_problem(queue / mod, digests.get(mod)):
-            problems.append({"group": "-", "error": why})
+        if text := mod_problem(queue / mod, states.get(mod)):
+            problems.append({"group": "-", "error": text})
     return answers, problems
-
-
-def question_row(question: dict, mods: list[str], intent: str = "") -> dict:
-    """The question as the row `escalation_sheet`'s own appliers take, from the record and never from the CSV."""
-    standing = [m for m in question["standing_mods"].split(MODS_SEPARATOR) if m in mods]
-    return {"group": question["group"], "finding": question["finding"], "shape": question["shape"], "intent": intent,
-            "mods": MODS_SEPARATOR.join(mods), "standing_mods": MODS_SEPARATOR.join(standing)}

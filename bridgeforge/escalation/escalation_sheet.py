@@ -173,7 +173,7 @@ def _explicit_answer(row: dict) -> tuple[str, str]:
 
 
 def _mod_findings(queue: Path, mod: str, finding: str, shape: str) -> list[dict]:
-    for item in _open_decisions(queue / mod, every_question=True):
+    for item in _open_decisions(queue / mod):
         if item["finding"] == finding and item["shape"] == shape:
             return item["findings"]
     return []

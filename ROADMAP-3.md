@@ -3084,24 +3084,24 @@ unproven).
   (`bridgeforge/revive_batch.py`).
   - *`start MOD... --sheet S.csv`:* intake of each ZIP or folder (or a workspace already in the queue), revive with every permitted
     fix, then one sheet with every question a person must answer about these mods. `escalation sheet` holds decision-tier rows only;
-    a batch sheet also holds the input-tier and unapproved-fixer ones (77 input-tier packets in the queue had no sheet). New columns:
-    `can_answer`, and `fix_changes`, what the row's fixer would change per mod or why it cannot run.
+    a batch sheet also holds the input-tier ones (77 packets in the queue had no sheet) and the automatic fixes that wait for a yes.
+    `fix_changes` says what the row's fixer would change per mod or why it cannot run.
   - *`finish S.csv`:* checks every answer, applies them, revives again, drafts the reports, and gives each mod's state
     (READY_FOR_LIVE_TEST, QUESTIONS, AGENT_WORK, REPORT_BLOCKED, ERROR). While questions remain it writes a follow-up sheet.
-  - *Nothing beyond the answers:* the questions are kept in `<sheet>.batch.json` and only the answers are read from the CSV
-    (`revive_batch_sheet.py`). One wrong answer, or a mod revived again, closed or live-validated since, stops `finish` before anything
-    is applied. A fixer works on a whole mod, so `fix` needs every finding of its id there answered `fix`, and none accepted before.
-    `fix` is no standing approval. READY needs this revive's own report draft.
-  - *Independent review* found the first version doing more than it was told: `fix` on one row also changed findings answered `accept`
-    on another, a mod live-validated since could be edited, a stale report read as READY, and mods waiting only for fixer approvals
-    were never asked about. `finish` was rebuilt around the question record; each case is a test. `escalation_queue.rule` now reaches a
-    named mod that is FIXES_PENDING, and an interrupted `intake --strip-junk` resumes.
-  - *Real trial (2026-12-23, scratch copy, RC10):* United Aurora Federation 0.8.4c1 from its ZIP.
-    `start` wrote five questions, two with a fix that can run and one saying why its fixer cannot. The sheet came back in Excel's form
-    (`;`, byte order mark) with two `fix` and three `skip`: `finish` applied both fixes with backups, closed those questions and put
-    the other three on a follow-up sheet.
+  - *An answer does what it says and no more.* `accept` adds exactly the finding keys asked about; two questions that share a key are
+    accepted together or not at all. `fix` runs an input-tier fixer on that mod, or names an automatic one for that mod's revive, so
+    revive's own gates hold; every question about the finding must say `fix`. No answer changes nothing. Queue-wide approvals and
+    standing rulings are left to `escalation rule` and `escalation sheet`.
+  - *Checked before anything is applied,* and each mod again just before it is touched, after an interruption too: one that was
+    revived again, edited, closed or live-validated since is left alone. READY needs this revive's own report draft.
+  - *Two independent reviews* found the first two versions doing more than they were told (25 defects: a fix reaching accepted
+    findings, a live-validated mod edited, an old row answering a new question, a held version stamp written). The third version does
+    less instead of guarding more; each case that still applies is a test.
+  - *Real trial (2026-12-23, scratch copy, RC10):* United Aurora Federation 0.8.4c1 from its ZIP. Five questions; the sheet came back
+    in Excel's form with one `accept`, two `fix` and two `skip`. Exactly those three were applied, both fixes with backups, and the two
+    skipped questions came back on the follow-up sheet.
   - *Not in it:* agent packets are counted, not run; live tests stay with `live-queue`.
-  - *Tests:* `tests/test_revive_batch.py`, 24 cases, one of them stopping `finish` at each save of its record. 24 mutants, all caught.
+  - *Tests:* `tests/test_revive_batch.py`, 31 cases, one of them stopping `finish` at each save of its record. 26 mutants, all caught.
   Status: PR #369
 - 95.4 (M) **A live harness without wrappers.** Direct start (93.21), first-run preferences pre-flight and pins (93.28), the
   report's own run config (93.29), mission-list reading (93.37) and the run's own save (93.38) in `probe-group smoke|live|record`,
@@ -7055,7 +7055,19 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   Open: sources are compiled as UTF-8; an author who built with a platform default (cp1252 on Windows with JDK 8-17) would be
   refused by the proof (safe, but a manual step). Try the platform encodings after UTF-8 and compile the patch with the one that
   matched. Found by CI 2026-11-17: the non-ASCII test's own javac read its source as cp1252 on the Windows runner.
-  Status: OPEN (remainder: sources built in a platform encoding)
+  **The remainder tried and not built, 2026-12-23 (#367).** Support for sources compiled in a platform encoding was written twice and
+  reviewed twice. Both versions could install wrong text with status PASS, because javap shows neither concatenation recipes nor
+  annotation values, a char is only a number in the class, and code javac drops is in no class at all. The refusal stays the safe
+  answer: of 328 workspaces checked, none has a jar source saved in anything but UTF-8, so no current mod is blocked. Recommended:
+  close it unbuilt.
+  **Fixed on the way (older than that work):**
+  - `src-to-jar` took a javac failure that names no source line (`error: file not found`) for a passed proof, and patched a jar built
+    from other source (reproduced with the RC10 core's JDK 17 and a Cyrillic folder). It is a refusal now.
+  - `run_javac` tells javac to speak UTF-8 and reads it so. A folder such as `José` crashed the error parser, and JDK 17 did not find
+    sources in it.
+  - `compile-check` says UNAVAILABLE, not PASS, when javac fails and no script can be blamed; the report draft is then BLOCKED.
+  - The proof's javap prints UTF-8 on JDK 17 too, where different strings could compare equal.
+  Status: NEEDS-OWNER (close the platform-encoding remainder unbuilt; safety fixes PR #367)
 - 92.26 **Done 2026-11-16.** **`patch-jar-class` cannot compile against library mods or old class versions.** Tania's spawner imports LazyLib; there is
   no option for dependency jars ("package org.lazywizard.lazylib does not exist"). Resolve dependency jars from `mod_info.json`
   dependencies via the provider index / mods folder (Tania: LazyLib, MagicLib, Nexerelin `ExerelinCore.jar`; Eridani: LazyLib,
