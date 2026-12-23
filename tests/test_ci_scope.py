@@ -159,7 +159,7 @@ class WorkflowTests(unittest.TestCase):
         job would let a pull request through untested. With it, docs_only is empty, so `!= 'true'` holds and all run."""
         needing = [name for name, block in self.jobs.items()
                    if any(re.match(r"^    needs: (scope|\[scope(, [\w-]+)*\])$", line) for line in block)]
-        self.assertEqual(sorted(needing), ["audit", "coverage", "docs", "lockfile", "shared-fixtures", "test"])
+        self.assertEqual(sorted(needing), ["audit", "coverage", "docs", "lockfile", "shared-fixtures", "test", "types"])
         for name in needing:
             with self.subTest(job=name):
                 conditions = [line for line in self.jobs[name] if re.match(r"^    if:", line)]

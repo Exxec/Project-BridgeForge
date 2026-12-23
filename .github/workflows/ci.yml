@@ -66,6 +66,18 @@ jobs:
       - name: Run the tests that read documents
         run: python -m bridgeforge.test_guard -- python -m unittest $(python tools/ci-scope.py --doc-tests)
 
+  types:
+    name: Type check
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: No file gains type errors
+        run: python3 tools/type-check.py
+
   lockfile:
     name: uv.lock in sync
     needs: scope
