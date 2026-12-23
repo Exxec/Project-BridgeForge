@@ -200,6 +200,20 @@ def campaign_xml_path(save: Path | str) -> Path:
     return found[said.group(1) == b"true"]
 
 
+def mark_uncompressed(copy: Path) -> None:
+    """Makes a save copy's descriptor name campaign.xml, not campaign.zip, as the file the game loads."""
+    from bridgeforge.safeio import atomic_write_bytes
+
+    descriptor = copy / "descriptor.xml"
+    if not descriptor.is_file():
+        return
+    data = descriptor.read_bytes()
+    made = _COMPRESSED.sub(b"<compressed>false</compressed>", data)
+    if made == data:
+        raise SaveReadError("descriptor.xml does not say the save is compressed, so the game would not load the uncompressed file")
+    atomic_write_bytes(descriptor, made)
+
+
 def descriptor_xml_path(save: Path | str) -> Path:
     save_dir = resolve_save_dir(save)
     descriptor = save_dir / "descriptor.xml"

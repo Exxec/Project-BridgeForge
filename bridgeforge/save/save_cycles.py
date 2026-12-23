@@ -13,13 +13,13 @@ original is never opened for writing.
 """
 from __future__ import annotations
 
-from ..safeio import atomic_write_bytes, safe_rmtree, safe_unlink
+from ..safeio import safe_rmtree, safe_unlink
 
 import re
 import shutil
 from pathlib import Path
 
-from .save_reader import _COMPRESSED, campaign_xml_path, open_campaign_text
+from .save_reader import campaign_xml_path, mark_uncompressed, open_campaign_text
 
 _TAG = re.compile(r"<(/?)([A-Za-z_][\w.\-]*)([^<>]*?)(/?)>")
 _ATTR = re.compile(r'([\w:.\-]+)="([^"]*)"')
@@ -88,18 +88,6 @@ def _cycle_for(stack: list[dict], ref: str, number: int, line: str) -> dict | No
             "keys": [f["key"] for f in above if f["tag"] == "e" and f["key"]], "text": line.strip()}
 
 
-def _unzip_descriptor(copy: Path) -> None:
-    """The copy's descriptor names campaign.xml as the file to load; it said campaign.zip."""
-    descriptor = copy / "descriptor.xml"
-    if not descriptor.is_file():
-        return
-    data = descriptor.read_bytes()
-    made = _COMPRESSED.sub(b"<compressed>false</compressed>", data)
-    if made == data:
-        raise SaveCycleError("descriptor.xml does not say the save is compressed, so the game would not load the repaired file; nothing was repaired.")
-    atomic_write_bytes(descriptor, made)
-
-
 def break_cycle(save: Path, out: Path) -> dict:
     """Copy the save folder to `out` (must not exist) and fix every cycle line in the copy's campaign.xml. Never writes the original."""
     save, out = Path(save).resolve(), Path(out).resolve()
@@ -114,7 +102,7 @@ def break_cycle(save: Path, out: Path) -> dict:
     shutil.copytree(save, out)
     packed = campaign_xml_path(out)
     # A compressed save's copy is written as plain XML, which the game and Prepatcher both read.
-    target = out / "campaign.xml"
+    target = packed.with_suffix(".xml")
     temporary = target.with_name(target.name + ".part")
     changed = []
     try:
@@ -130,7 +118,7 @@ def break_cycle(save: Path, out: Path) -> dict:
                 sink.write(line)
         temporary.replace(target)
         if packed != target:
-            _unzip_descriptor(out)
+            mark_uncompressed(out)
             safe_unlink(packed, [out])
     except BaseException:
         temporary.unlink(missing_ok=True)
