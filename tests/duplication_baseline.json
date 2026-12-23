@@ -180,8 +180,6 @@
       "live/live_trust.py::save_made_with",
       "save/save_compat.py::_scan_save_tokens",
       "save/save_cycles.py::scan_cycles",
-      "save/save_doctor.py::diagnose",
-      "save/save_fingerprint_offline.py::_validate",
       "save/save_inspect.py::_single_pass",
       "save/save_reader.py::iter_elements",
       "save/save_removal_plan.py::plan_removal",

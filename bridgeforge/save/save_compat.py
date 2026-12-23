@@ -328,7 +328,9 @@ def _scan_save_tokens(campaign_xml: Path):
     tag (or one open+text+close leaf) per line.
     """
     state = _StreamState()
-    with campaign_xml.open("r", encoding="utf-8", errors="replace") as handle:
+    from .save_reader import open_campaign_text
+
+    with open_campaign_text(campaign_xml) as handle:
         for line in handle:
             state.line_no += 1
             for match in _TAG_PATTERN.finditer(line):

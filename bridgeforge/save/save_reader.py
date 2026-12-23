@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import re
+import zipfile
+import zlib
+from compression import zstd
 from pathlib import Path
-from typing import Iterator, NamedTuple
+from typing import IO, BinaryIO, Iterator, NamedTuple, TextIO
 from xml.etree import ElementTree as ET
 
 """Shared streaming helpers for save-format tooling (roadmap P3b, modules A/E/I/L).
@@ -56,6 +61,85 @@ close-tag events.
 
 class SaveReadError(ValueError):
     """Raised when a save directory/file or descriptor.xml cannot be resolved or parsed."""
+
+
+class SaveTruncatedError(SaveReadError):
+    """A compressed campaign.xml that ends before its data does (a crash or full disk mid-save)."""
+
+
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+ZIP_MAGIC = b"PK\x03\x04"
+MAX_CAMPAIGN_BYTES = 1 << 33  # uncompressed; a 577-mod save is a few hundred MB
+
+
+class _Limited(io.RawIOBase):
+    """A decompressing stream that stops at MAX_CAMPAIGN_BYTES, and reports damaged data as a SaveReadError."""
+
+    def __init__(self, source: IO[bytes] | zstd.ZstdFile, name: str) -> None:
+        self._source, self._name, self._left = source, name, MAX_CAMPAIGN_BYTES
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        try:
+            data = self._source.read(len(buffer))
+        except EOFError as exc:
+            raise SaveTruncatedError(f"{self._name} ends in the middle of its compressed data") from exc
+        except (zstd.ZstdError, zlib.error, zipfile.BadZipFile) as exc:
+            raise SaveReadError(f"{self._name}: its compressed data is damaged ({exc})") from exc
+        self._left -= len(data)
+        if self._left < 0:
+            raise SaveReadError(f"{self._name} holds over {MAX_CAMPAIGN_BYTES} bytes uncompressed: refusing to read it")
+        buffer[:len(data)] = data
+        return len(data)
+
+
+@contextlib.contextmanager
+def open_campaign(campaign_xml: Path | str) -> Iterator[BinaryIO]:
+    """campaign.xml's XML as a binary stream, whichever way the save was written (104.24):
+
+    - plain text, the game's default;
+    - Zstandard, which StarsectorPrepatcher 0.23.0 writes by default (`patch.zstdSaveCompression`);
+    - the first entry of a zip, which the game writes with `compressSaveGameData` (javap of RC10 `CampaignGameManager`).
+
+    Anything else that is not XML raises SaveReadError: read as text it would look like a save that names nothing."""
+    path = Path(campaign_xml)
+    with path.open("rb") as handle:
+        head = handle.read(64)
+        handle.seek(0)
+        if head.startswith(ZSTD_MAGIC):
+            with zstd.ZstdFile(handle) as source, io.BufferedReader(_Limited(source, path.name)) as stream:
+                yield stream
+        elif head.startswith(ZIP_MAGIC):
+            try:
+                archive = zipfile.ZipFile(handle)
+            except zipfile.BadZipFile as exc:
+                raise SaveTruncatedError(f"{path.name} is a zip without its end") from exc
+            with archive, archive.open(archive.infolist()[0]) as entry, io.BufferedReader(_Limited(entry, path.name)) as stream:
+                yield stream
+        elif head.strip() and not head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<"):
+            raise SaveReadError(f"{path.name} is neither XML nor a compressed form this tool knows (it starts {head[:4].hex(' ')})")
+        else:
+            yield handle
+
+
+@contextlib.contextmanager
+def open_campaign_text(campaign_xml: Path | str, *, errors: str = "replace", newline: str | None = None) -> Iterator[TextIO]:
+    """`open_campaign` as UTF-8 text."""
+    with open_campaign(campaign_xml) as stream, io.TextIOWrapper(stream, encoding="utf-8", errors=errors, newline=newline) as text:
+        yield text
+
+
+def campaign_size(campaign_xml: Path | str) -> int:
+    """The XML's size in bytes, uncompressed, so sizes compare whichever way each save was written."""
+    path = Path(campaign_xml)
+    with path.open("rb") as handle:
+        packed = handle.read(4) in (ZSTD_MAGIC, ZIP_MAGIC)
+    if not packed:
+        return path.stat().st_size
+    with open_campaign(path) as stream:
+        return sum(len(chunk) for chunk in iter(lambda: stream.read(1 << 20), b""))
 
 
 def resolve_save_dir(save: Path | str) -> Path:
@@ -225,7 +309,7 @@ def iter_elements(campaign_xml: Path | str) -> Iterator[Element]:
     """
     campaign_xml = Path(campaign_xml)
     stack: list[str] = []
-    with campaign_xml.open("r", encoding="utf-8", errors="replace") as handle:
+    with open_campaign_text(campaign_xml) as handle:
         for line in handle:
             matches = list(_TAG_PATTERN.finditer(line))
             skip_next = False

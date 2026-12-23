@@ -1,0 +1,1 @@
+- The save tools (`save-doctor`, `save-compat`, `save-inspect` and the rest) read compressed saves: Zstandard, which StarsectorPrepatcher 0.23.0 writes by default, and the game's own `compressSaveGameData` zip. Before, such a save read as an empty or truncated one (104.24).

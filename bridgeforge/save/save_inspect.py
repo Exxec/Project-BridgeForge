@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .save_compat import ModClassIndex, _package_of, _resolve_save_path
 from .save_reader import (
+    campaign_size,
     campaign_xml_path,
     coerce_scalar,
     iter_elements,
@@ -330,7 +331,7 @@ def growth_trend(saves: list[Path | str], *, mod_dir: Path | str | None = None, 
     points: list[dict[str, object]] = []
     for save in saves:
         campaign_xml = campaign_xml_path(save)
-        size = campaign_xml.stat().st_size
+        size = campaign_size(campaign_xml)
         by_namespace: dict[str, int] = {}
         total = 0
         if mod_dir is not None:

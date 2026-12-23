@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
-from .save_reader import campaign_xml_path, iter_elements, parse_descriptor, resolve_save_dir
+from .save_reader import campaign_size, campaign_xml_path, iter_elements, parse_descriptor, resolve_save_dir
 
 _CARGO_RESOURCE_TAG = "CIStack"
 
@@ -62,7 +62,7 @@ def survey_save(save: Path | str) -> dict[str, object]:
     descriptor = parse_descriptor(folder)
     result: dict[str, object] = {
         "game_version": descriptor.get("game_version") or descriptor.get("gameVersion"),
-        "campaign_xml_bytes": campaign.stat().st_size,
+        "campaign_xml_bytes": campaign_size(campaign),
         "player_fleet": None,
         "cargo": None,
         "notes": [],
