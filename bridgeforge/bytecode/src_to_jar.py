@@ -10,6 +10,9 @@ applied agent fixes and Eridani Combine's one were inert in `tania.jar` and its 
    built from other source is refused; replacing its class would silently revert whatever the jar has that src/ lacks;
 3. compiles the edited sources against the target core and patches the jar with `patch_jar_classes` (its member-removal
    and class-header refusals, backup under scratch/jar-patch-<date>/ and atomic write all apply);
+   Sources with non-ASCII text are proved as UTF-8 first, then in the platform encodings an author's javac would have used by
+   default before Java 18 (`AUTHOR_ENCODINGS`). The one that reproduces the jar also compiles the patch; an edit that adds
+   non-ASCII text is then refused, because the editor wrote it in an encoding nothing here can prove;
 4. records each built source's sha256 in `working/reports/src-to-jar.json`, which the `jar-source-not-rebuilt` check reads.
 """
 from __future__ import annotations
@@ -27,6 +30,9 @@ from bridgeforge.bytecode.java_toolchain import find_jdk, run_javac
 from bridgeforge.file_hash import sha256_file as _sha  # 96.5 A10
 
 LEDGER = Path("reports") / "src-to-jar.json"
+UTF8 = "UTF-8"
+# javac's names for the Windows and Mac defaults: Western, Cyrillic, Chinese, Japanese, Korean, Mac Western.
+AUTHOR_ENCODINGS = ("windows-1252", "windows-1251", "GBK", "windows-31j", "x-windows-949", "x-MacRoman")
 _CP_INDEX = re.compile(r"#\d+")
 
 
@@ -185,7 +191,7 @@ def _class_entries(jar: Path, class_stem: str) -> dict[str, bytes]:
 
 def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, reference_core: Path, source_root: str = "src",
                         extra_classpath: list[Path] | None = None, reference_jar: Path | None = None,
-                        jdk: Path | None = None) -> list[str]:
+                        jdk: Path | None = None, encoding: str = UTF8) -> list[str]:
     """Problems (empty = authoritative): each original source must reproduce the shipped jar's class(es) exactly when
     compiled against the reference core at the shipped release. `reference_jar`: the pre-patch jar, when the working jar
     already holds an earlier patch of the same class."""
@@ -202,7 +208,7 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
     problems = []
     with tempfile.TemporaryDirectory(prefix="bf-src2jar-") as tmp:
         out = Path(tmp) / "ref"
-        run = run_javac(jdk_info.javac, classpath, sources, out, release=shipped_release(jar, sources))
+        run = run_javac(jdk_info.javac, classpath, sources, out, release=shipped_release(jar, sources), encoding=encoding)
         if not run.success:
             return [f"original source does not compile against the reference core: {e.get('file', '')}:{e.get('line', '')} "
                     f"{e.get('message', '')}" for e in run.errors[:5]]
@@ -227,6 +233,35 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
                 if _javap_text(jdk_info.javap, built) != _javap_text(jdk_info.javap, shipped_file):
                     problems.append(f"{name}: the original source does not reproduce the jar class")
     return problems
+
+
+def _original_sources(workspace: Path, rels: list[str], source_root: str) -> dict[str, bytes]:
+    orig = original_root(workspace)
+    return {rel: path.read_bytes() for rel in rels if orig and (path := orig / source_root / rel).is_file()}
+
+
+def _proven_encoding(originals: dict[str, bytes], prove) -> tuple[str, list[str]]:
+    """(the encoding whose compile reproduces the jar, the problems left). `prove(encoding)` gives an encoding's problems. All
+    ASCII sources read the same in every encoding tried, so only non-ASCII ones are tried beyond UTF-8."""
+    problems = prove(UTF8)
+    if not problems or all(data.isascii() for data in originals.values()):
+        return UTF8, problems
+    for encoding in AUTHOR_ENCODINGS:
+        if not prove(encoding):
+            return encoding, []
+    return UTF8, [*problems, f"also tried as {', '.join(AUTHOR_ENCODINGS)}: none reproduces the jar"]
+
+
+def _new_non_ascii(originals: dict[str, bytes], sources: dict[str, bytes], encoding: str) -> list[str]:
+    """Refusals for edited sources with a non-ASCII line the author's file does not have."""
+    refusals = []
+    for rel, data in sources.items():
+        known = {line.strip() for line in originals.get(rel, b"").splitlines()}
+        added = [n for n, line in enumerate(data.splitlines(), 1) if not line.isascii() and line.strip() not in known]
+        if added:
+            refusals.append(f"{rel}:{added[0]}: new or changed non-ASCII text, and the jar was built from {encoding} source; write it "
+                            "as \\uXXXX escapes, which read the same in every encoding")
+    return refusals
 
 
 def moved_state_fields(workspace: Path) -> list[str]:
@@ -277,13 +312,21 @@ def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_c
     if reference_core is None:
         return {**result, "status": "REFUSED", "refusals": [
             "needs the core the jar was built against (--reference-core) to prove src/ reproduces the shipped classes"]}
-    problems = prove_authoritative(workspace, jar_rel, rels, reference_core=reference_core, source_root=source_root,
-                                   extra_classpath=extra_classpath, reference_jar=reference_jar, jdk=jdk)
+
+    def prove(name: str) -> list[str]:
+        return prove_authoritative(workspace, jar_rel, rels, reference_core=reference_core, source_root=source_root,
+                                   extra_classpath=extra_classpath, reference_jar=reference_jar, jdk=jdk, encoding=name)
+
+    originals = _original_sources(workspace, rels, source_root)
+    encoding, problems = _proven_encoding(originals, prove)
+    if not problems and encoding != UTF8:
+        problems = _new_non_ascii(originals, {rel: (working / source_root / rel).read_bytes() for rel in rels}, encoding)
+    result["source_encoding"] = encoding
     if problems:
         return {**result, "status": "REFUSED", "refusals": problems}
     try:
         patch = patch_jar_classes(workspace, jar_rel, [working / source_root / rel for rel in rels], vanilla_core=vanilla_core,
-                                  install=apply, jdk=jdk, extra_classpath=extra_classpath,
+                                  install=apply, jdk=jdk, extra_classpath=extra_classpath, encoding=encoding,
                                   allow_removed=sorted(set(allow_removed or []) | set(moved_state_fields(workspace))))
     except JarPatchError as exc:
         return {**result, "status": "REFUSED", "refusals": [str(exc)]}

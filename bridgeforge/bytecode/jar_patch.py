@@ -103,7 +103,7 @@ def _read_named(jar_path: Path, names) -> dict[str, bytes]:
 def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla_core: Path | None = None,
                       provider_roots: list[Path] | None = None, source_root: str | None = None,
                       allow_removed: list[str] | None = None, install: bool = False, jdk: Path | None = None,
-                      extra_classpath: list[Path] | None = None, release: str | None = None) -> dict:
+                      extra_classpath: list[Path] | None = None, release: str | None = None, encoding: str | None = None) -> dict:
     workspace = Path(workspace).expanduser().resolve()
     working = workspace / "working"
     jar_path = (working / jar).resolve()
@@ -143,7 +143,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
         release = shipped_release(jar_path, sources)
 
     out_dir = Path(tempfile.mkdtemp(prefix="bf-jar-patch-"))
-    run = run_javac(jdk_info.javac, classpath, sources, out_dir / "classes", release=release)
+    run = run_javac(jdk_info.javac, classpath, sources, out_dir / "classes", release=release, encoding=encoding)
     result = {"schema_version": SCHEMA_VERSION, "mode": "PATCH_JAR_CLASS", "workspace": str(workspace), "jar": jar,
               "sources": [str(s) for s in sources], "compile": {"success": run.success, "errors": run.errors[:20]},
               "classes": [], "installed": False}

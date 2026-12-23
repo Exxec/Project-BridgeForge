@@ -359,18 +359,20 @@ def javac_argument_line(argument: str) -> str:
 
 
 def run_javac(javac: Path, classpath: str, sources: list[Path], out_dir: Path, extra_args: list[str] | None = None,
-              release: str | None = None) -> JavacRun:
+              release: str | None = None, encoding: str | None = None) -> JavacRun:
     """Compile `sources` with javac, using an @argument file so Windows path spaces/length never bite.
 
     Applies DEFAULT_JAVAC_ARGS (`--release 17 -proc:none -nowarn -encoding UTF-8 -Xmaxerrs 10000 -sourcepath "" -Xdiags:verbose`);
     `extra_args`, if given, are appended after them. `release` replaces 17: a class patched into a jar built for Java 8
-    (Eridani Combine's jar, class version 52, 2026-11-16) is compiled for 8 so the rest of the jar stays consistent.
+    (Eridani Combine's jar, class version 52, 2026-11-16) is compiled for 8 so the rest of the jar stays consistent. `encoding` replaces UTF-8 (`src_to_jar`, 92.25).
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     args = list(DEFAULT_JAVAC_ARGS)
     if release:
         args[args.index("--release") + 1] = str(release)
+    if encoding:
+        args[args.index("-encoding") + 1] = encoding
     if extra_args:
         args += list(extra_args)
     if classpath:

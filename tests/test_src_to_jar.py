@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from bridgeforge.bytecode.src_to_jar import (SrcToJarError, _javap_text, changed_sources, layout_free_javap, read_ledger,
+from bridgeforge.bytecode.src_to_jar import (SrcToJarError, _javap_text, _proven_encoding, changed_sources, layout_free_javap, read_ledger,
                                              src_to_jar, unbuilt_sources)
 from bridgeforge.scan.scanner import scan_mod
 from tests.support import javac_path, resolved_temp_dir
@@ -185,6 +185,58 @@ class SrcToJarTests(unittest.TestCase):
             self._agent_edit(ws, original, fixed)
             result = src_to_jar(ws, "jars/mod.jar", vanilla_core=root / "core", reference_core=root / "core", apply=True)
         self.assertEqual(result["status"], "PASS", result)
+
+    def _platform_workspace(self, root: Path, text: str, saved_as: str, built_as: str, jar_text: str | None = None) -> Path:
+        """A mod whose source is saved in `saved_as` and whose jar an author's javac built reading it as `built_as`."""
+        ws = self._workspace(root)
+        for base in (ws / "original" / "extracted" / "Mod", ws / "working"):
+            (base / "src" / "data" / "scripts" / "Spawner.java").write_bytes(text.encode(saved_as))
+        with zipfile.ZipFile(ws / "working" / "jars" / "mod.jar", "w") as archive:
+            archive.writestr(CLASS, self._compile(root, jar_text or text.encode(saved_as).decode(built_as), "17"))
+        return ws
+
+    def _edit_bytes(self, ws: Path, before: str, after: str, saved_as: str) -> dict:
+        source = ws / "working" / "src" / "data" / "scripts" / "Spawner.java"
+        source.write_bytes(source.read_bytes().replace(before.encode(saved_as), after.encode(saved_as)))
+        core = ws.parents[1] / "core"
+        return src_to_jar(ws, "jars/mod.jar", vanilla_core=core, reference_core=core, apply=True)
+
+    def test_a_source_in_the_authors_platform_encoding_is_proved_and_built_in_it(self) -> None:
+        for text, saved_as, built_as, name in (("café – déjà", "cp1252", "cp1252", "windows-1252"),
+                                               ("钒钛合金装甲", "gbk", "gbk", "GBK"),
+                                               ("naïve café", "utf-8", "cp1252", "windows-1252")):  # UTF-8 text a cp1252 javac misread
+            with self.subTest(text=text, built_as=built_as), resolved_temp_dir() as root:
+                source = ORIGINAL.replace("public int", f'public String n() {{ return "{text}"; }}\n    public int')
+                ws = self._platform_workspace(root, source, saved_as, built_as)
+                result = self._edit_bytes(ws, "return 1;", "return 2;", saved_as)
+                self.assertEqual((result["status"], result["source_encoding"], result["installed"]), ("PASS", name, True), result)
+                (root / "Spawner.class").write_bytes(self._jar_class(ws))
+                code = _javap_text(Path(self.javac).with_name("javap.exe" if Path(self.javac).suffix else "javap"), root / "Spawner.class")
+                self.assertIn(source.split('"')[1].encode(saved_as).decode(built_as), code)  # the string as the author's jar has it
+                self.assertIn("iconst_2", code)
+
+    def test_new_non_ascii_text_is_refused_when_the_jar_was_not_built_from_utf_8(self) -> None:
+        with resolved_temp_dir() as root:
+            source = ORIGINAL.replace("public int", 'public String n() { return "café"; }\n    public int')
+            ws = self._platform_workspace(root, source, "cp1252", "cp1252")
+            before = self._jar_class(ws)
+            result = self._edit_bytes(ws, "return 1;", 'return "ñ".length();', "utf-8")
+            self.assertEqual((result["status"], self._jar_class(ws)), ("REFUSED", before))
+            self.assertIn("Spawner.java:4: new or changed non-ASCII text", result["refusals"][0])
+
+    def test_non_ascii_source_that_no_encoding_reproduces_is_still_refused(self) -> None:
+        with resolved_temp_dir() as root:
+            source = ORIGINAL.replace("public int", 'public String n() { return "café"; }\n    public int')
+            ws = self._platform_workspace(root, source, "cp1252", "cp1252", jar_text=OTHER)
+            before = self._jar_class(ws)
+            result = self._edit_bytes(ws, "return 1;", "return 2;", "cp1252")
+            self.assertEqual((result["status"], self._jar_class(ws)), ("REFUSED", before))
+            self.assertIn("none reproduces the jar", result["refusals"][-1])
+
+    def test_ascii_sources_are_proved_once(self) -> None:
+        tried = []
+        encoding, problems = _proven_encoding({"A.java": b"class A {}"}, lambda name: tried.append(name) or ["differs"])
+        self.assertEqual((tried, encoding, problems), (["UTF-8"], "UTF-8", ["differs"]))
 
     def test_nothing_changed_is_nothing_to_build(self) -> None:
         with resolved_temp_dir() as root:
