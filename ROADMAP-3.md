@@ -58,7 +58,7 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   `resolve_agent_command` now runs `--version` first; when that fails it uses the extension's binary and says so. With no
   extension binary, the broken one is still used, so its own error shows. Tests: `tests/test_agent_command.py`
   `BrokenClaudeTests`. The type check is also listed in CLAUDE.md's "Checks before committing" (same approval).
-  Status: OPEN
+  Status: PR #365
 **104. The basics: checks that say how much they looked at (owner 2026-12-18: "yes add 104").** Found 2026-12-18, each
 quietly wrong for a while: done-audit skipped 188 of 354 archives as NO_MOD_ROOT (100.19); roadmap-lint's item pattern matched
 none of ROADMAP-3's entries; `docs/ROADMAP_STATUS.md` was three weeks stale; a duplicate PR (#298 of #287) and three PRs
