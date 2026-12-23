@@ -20,9 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tests" / "type_check_baseline.json"
 MYPY = "mypy==2.5.0"
-ERROR = re.compile(r"^(?P<file>[^:\n]+\.py):\d+: error: ")
+ERROR = re.compile(r"^(?P<file>[^:\n]+\.pyi?):\d+: error: ")
 # The last line of a run that finished; anything else (a crash, a bad option, no uvx) must not read as "no errors".
-FINISHED = re.compile(r"^(Success: no issues found in \d+ source files?|Found \d+ errors? in \d+ files? \(checked \d+ source files?\))$")
+FINISHED = re.compile(r"^(Success: no issues found in \d+ source files?|Found (?P<errors>\d+) errors? in \d+ files? \(checked \d+ source files?\))$")
 
 
 class TypeCheckError(RuntimeError):
@@ -31,13 +31,17 @@ class TypeCheckError(RuntimeError):
 
 def errors_by_file(output: str) -> dict[str, list[str]]:
     lines = output.strip().splitlines()
-    if not lines or not FINISHED.match(lines[-1].strip()):
+    finished = FINISHED.match(lines[-1].strip()) if lines else None
+    if finished is None:
         raise TypeCheckError("mypy did not finish:\n" + "\n".join(lines[-15:]))
     found: dict[str, list[str]] = {}
     for line in lines:
         match = ERROR.match(line)
         if match:
             found.setdefault(match["file"].replace("\\", "/"), []).append(line)
+    read, reported = sum(map(len, found.values())), int(finished["errors"] or 0)
+    if read != reported:
+        raise TypeCheckError(f"mypy reported {reported} error(s) and {read} could be read from its output")
     return found
 
 

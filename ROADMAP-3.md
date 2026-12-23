@@ -42,7 +42,7 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   as ruff is pinned (`required-version`, the hooks and CI together).
   Built 2026-12-22, over the whole package instead of the changed modules, because mypy 2.5.0 reads all 465 files in 16 s:
   `tools/type-check.py` compares each file's error count with `tests/type_check_baseline.json`, which only shrinks. On the first
-  run 220 files had 1078 errors and 245 had none; those, and every new file, must stay at none. CI has a "Type check" job and
+  run 222 files had 1087 errors and 243 had none; those, and every new file, must stay at none. CI has a "Type check" job and
   `checks.sh` runs it. About ten of the likeliest-looking errors were read and none was a real bug (loose annotations, or a
   case the code already rules out), so the old ones go down with 105.5. Limit: a file's count can hide one error fixed and
   another added. Tests: `tests/test_type_check.py`.

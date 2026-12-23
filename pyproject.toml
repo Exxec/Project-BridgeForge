@@ -98,6 +98,11 @@ ignore = ["B905", "B007", "B009", "B023", "S101", "S110", "S112", "S603", "S607"
 files = ["bridgeforge"]
 python_version = "3.15"
 platform = "win32"
+check_untyped_defs = true  # else mypy skips the body of a function with no annotations
+
+# Only these two: for everything, it would also hide a broken import of one of our own modules.
+[[tool.mypy.overrides]]
+module = ["psutil", "py7zr.*"]
 ignore_missing_imports = true
 
 [tool.coverage.run]
