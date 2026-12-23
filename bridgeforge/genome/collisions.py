@@ -223,7 +223,8 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
                            allowed=lambda mod: mod in keep if host else mod not in donors)
         core = next((m for m in latest_mods(conn) if m["id"] == VANILLA), None)
         folders = Hosts(scope, core, donor_without_id=donor_without_id)
-        rows += file_rows(gene_files(members, needs), folders) + entry_rows(gene_entries(members, needs, ids), folders)
+        rows += file_rows(gene_files(members, needs), folders) + entry_rows(
+            gene_entries(members, needs, ids), folders, [Path(m["path"]) for m in latest_mods(conn) if m["id"] in donors])
     finally:
         conn.close()
     return {"schema_version": REPORT_SCHEMA_VERSION, "report": "gene-collisions", "gene": gene, "bank_root": _root_text(target),
