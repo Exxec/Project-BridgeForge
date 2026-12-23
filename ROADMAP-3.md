@@ -5815,7 +5815,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     its ship-role fallbacks against the nine mods that set another value. Bank and atlas unchanged.
   - *What the collision checks still cannot answer* (not checked, exit 3): a star-system gene against a host with a computed
     generator, and planet, entity and terrain types, whose ids the atlas does not index (no banked gene has one). Next in G5: the carrier and the integration on a workspace copy.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, PR #368; the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
@@ -7036,8 +7036,8 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   **The remainder tried and not built, 2026-12-23 (#367).** Support for sources compiled in a platform encoding was written twice and
   reviewed twice. Both versions could install wrong text with status PASS, because javap shows neither concatenation recipes nor
   annotation values, a char is only a number in the class, and code javac drops is in no class at all. The refusal stays the safe
-  answer: of 328 workspaces checked, none has a jar source saved in anything but UTF-8, so no current mod is blocked. Recommended:
-  close it unbuilt.
+  answer: of 328 workspaces checked, none has a jar source saved in anything but UTF-8, so no current mod is blocked. Such a jar is
+  patched by hand. **Closed unbuilt 2026-12-23 (owner: "Yes close 92.25.").**
   **Fixed on the way (older than that work):**
   - `src-to-jar` took a javac failure that names no source line (`error: file not found`) for a passed proof, and patched a jar built
     from other source (reproduced with the RC10 core's JDK 17 and a Cyrillic folder). It is a refusal now.
@@ -7045,7 +7045,7 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
     sources in it.
   - `compile-check` says UNAVAILABLE, not PASS, when javac fails and no script can be blamed; the report draft is then BLOCKED.
   - The proof's javap prints UTF-8 on JDK 17 too, where different strings could compare equal.
-  Status: NEEDS-OWNER (close the platform-encoding remainder unbuilt; safety fixes PR #367)
+  Status: DONE 2026-12-23 (#367; the platform-encoding remainder closed unbuilt)
 - 92.26 **Done 2026-11-16.** **`patch-jar-class` cannot compile against library mods or old class versions.** Tania's spawner imports LazyLib; there is
   no option for dependency jars ("package org.lazywizard.lazylib does not exist"). Resolve dependency jars from `mod_info.json`
   dependencies via the provider index / mods folder (Tania: LazyLib, MagicLib, Nexerelin `ExerelinCore.jar`; Eridani: LazyLib,
