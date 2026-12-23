@@ -10,11 +10,6 @@ applied agent fixes and Eridani Combine's one were inert in `tania.jar` and its 
    built from other source is refused; replacing its class would silently revert whatever the jar has that src/ lacks;
 3. compiles the edited sources against the target core and patches the jar with `patch_jar_classes` (its member-removal
    and class-header refusals, backup under scratch/jar-patch-<date>/ and atomic write all apply);
-   Sources with non-ASCII text are proved as UTF-8 first, then in the platform encodings an author's javac would have used by
-   default before Java 18 (`AUTHOR_ENCODINGS`). The one that reproduces the jar also compiles the patch. `javap -c` does not
-   print all text (concatenation recipes, annotations), so every non-ASCII constant must match as well. An edit that adds
-   non-ASCII text, or takes some out of a comment, is then refused, because nothing here can prove its encoding; and the
-   patched classes may hold no non-ASCII text the shipped ones lack (`jar_patch.non_ascii_constants`);
 4. records each built source's sha256 in `working/reports/src-to-jar.json`, which the `jar-source-not-rebuilt` check reads.
 """
 from __future__ import annotations
@@ -27,16 +22,11 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from bridgeforge.bytecode.jar_patch import JarPatchError, _package_path, non_ascii_constants, patch_jar_classes, shipped_release
+from bridgeforge.bytecode.jar_patch import JarPatchError, _package_path, patch_jar_classes, shipped_release
 from bridgeforge.bytecode.java_toolchain import find_jdk, run_javac
 from bridgeforge.file_hash import sha256_file as _sha  # 96.5 A10
 
 LEDGER = Path("reports") / "src-to-jar.json"
-UTF8 = "UTF-8"
-# javac's names for the Windows and Mac defaults: Western, Cyrillic, Chinese, Japanese, Korean, Mac Western.
-PYTHON_CODEC = {"windows-1252": "cp1252", "windows-1251": "cp1251", "GBK": "gbk", "windows-31j": "cp932", "x-windows-949": "cp949",
-                "x-MacRoman": "mac_roman"}
-AUTHOR_ENCODINGS = tuple(PYTHON_CODEC)
 _CP_INDEX = re.compile(r"#\d+")
 
 
@@ -170,7 +160,7 @@ def _javap_text(javap: Path, class_file: Path) -> str:
     """The class's code as `layout_free_javap` text. javap prints in UTF-8 (`stdout.encoding`): in the platform encoding
     (cp1252 on Windows) CJK turned into `?` and 'é'/'ê' into one replacement character, so two different strings compared
     equal; Bultach Coalition's 'è' had crashed a text-mode read (2026-11-16). `-constants` prints `static final` values.
-    JDK 17's javap knows only `file.encoding` (review of 92.25). A javap that fails or prints nothing raises: two empty outputs would compare equal and pass any proof."""
+    JDK 17's javap knows only `file.encoding`. A javap that fails or prints nothing raises: two empty outputs would compare equal and pass any proof."""
     run = subprocess.run([str(javap), "-J-Dstdout.encoding=UTF-8", "-J-Dfile.encoding=UTF-8", "-c", "-p", "-constants", str(class_file)],
                          capture_output=True, check=False)
     if run.returncode != 0 or not run.stdout.strip():
@@ -195,11 +185,10 @@ def _class_entries(jar: Path, class_stem: str) -> dict[str, bytes]:
 
 def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, reference_core: Path, source_root: str = "src",
                         extra_classpath: list[Path] | None = None, reference_jar: Path | None = None,
-                        jdk: Path | None = None, encoding: str = UTF8, all_text: bool = False) -> list[str]:
+                        jdk: Path | None = None) -> list[str]:
     """Problems (empty = authoritative): each original source must reproduce the shipped jar's class(es) exactly when
     compiled against the reference core at the shipped release. `reference_jar`: the pre-patch jar, when the working jar
-    already holds an earlier patch of the same class. `all_text`: the classes' non-ASCII constants must match too, which
-    tells encodings apart where `javap -c` prints nothing."""
+    already holds an earlier patch of the same class."""
     workspace = Path(workspace).resolve()
     jar = Path(reference_jar) if reference_jar else workspace / "working" / jar_rel
     orig = original_root(workspace)
@@ -213,10 +202,12 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
     problems = []
     with tempfile.TemporaryDirectory(prefix="bf-src2jar-") as tmp:
         out = Path(tmp) / "ref"
-        run = run_javac(jdk_info.javac, classpath, sources, out, release=shipped_release(jar, sources), encoding=encoding)
+        run = run_javac(jdk_info.javac, classpath, sources, out, release=shipped_release(jar, sources))
         if not run.success:
             return [f"original source does not compile against the reference core: {e.get('file', '')}:{e.get('line', '')} "
-                    f"{e.get('message', '')}" for e in run.errors[:5]]
+                    f"{e.get('message', '')}" for e in run.errors[:5]] or [
+                        # An empty list would mean "proved": a jar built from other source was patched this way (2026-12-23).
+                        f"original source does not compile against the reference core: {run.why}"]
         for source in sources:
             package = _package_path(source)
             stem = f"{package}/{source.stem}" if package else source.stem
@@ -224,7 +215,6 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
             if f"{stem}.class" not in shipped:
                 problems.append(f"{stem}.class: not in {jar.name}")
                 continue
-            before = len(problems)
             for name, data in shipped.items():
                 built = out / name
                 if not built.is_file():
@@ -238,48 +228,7 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
                 shipped_file.write_bytes(data)
                 if _javap_text(jdk_info.javap, built) != _javap_text(jdk_info.javap, shipped_file):
                     problems.append(f"{name}: the original source does not reproduce the jar class")
-            if all_text and len(problems) == before and non_ascii_constants(
-                    (out / name).read_bytes() for name in shipped) != non_ascii_constants(shipped.values()):
-                problems.append(f"{stem}.class: read as {encoding}, the original source gives other non-ASCII text than the jar")
     return problems
-
-
-def _original_sources(workspace: Path, rels: list[str], source_root: str) -> dict[str, bytes]:
-    orig = original_root(workspace)
-    return {rel: path.read_bytes() for rel in rels if orig and (path := orig / source_root / rel).is_file()}
-
-
-def _proven_encoding(originals: dict[str, bytes], prove) -> tuple[str, list[str]]:
-    """(the encoding whose compile reproduces the jar, the problems left). `prove(encoding, all_text)` gives an encoding's
-    problems. All-ASCII sources read the same in every encoding tried, so only non-ASCII ones are tried beyond UTF-8. When UTF-8
-    reproduces the code but not all text, an encoding that reproduces both wins; with none, UTF-8 stands, as it always did."""
-    problems = prove(UTF8, False)
-    if all(data.isascii() for data in originals.values()) or (not problems and not prove(UTF8, True)):
-        return UTF8, problems
-    for encoding in AUTHOR_ENCODINGS:
-        if not prove(encoding, True):
-            return encoding, []
-    return UTF8, [*problems, f"also tried as {', '.join(AUTHOR_ENCODINGS)}: none reproduces the jar"] if problems else []
-
-
-def _live_non_ascii(data: bytes, encoding: str) -> list[tuple[int, str]]:
-    """(line number, line) of the non-ASCII lines, comments blanked: text in a comment is in no class, so the proof never saw it."""
-    from bridgeforge.scan.scan_javatext import _blank_java_comments
-
-    text = _blank_java_comments(data.decode(PYTHON_CODEC[encoding], errors="replace"))
-    return [(number, line.strip()) for number, line in enumerate(text.split("\n"), 1) if not line.isascii()]
-
-
-def _new_non_ascii(originals: dict[str, bytes], sources: dict[str, bytes], encoding: str) -> list[str]:
-    """Refusals for edited sources with a non-ASCII line of code the author's file does not have."""
-    refusals = []
-    for rel, data in sources.items():
-        known = {line for _, line in _live_non_ascii(originals.get(rel, b""), encoding)}
-        added = [number for number, line in _live_non_ascii(data, encoding) if line not in known]
-        if added:
-            refusals.append(f"{rel}:{added[0]}: new or changed non-ASCII text, and the jar was built from {encoding} source: its "
-                            "encoding cannot be proved, so patch this class by hand")
-    return refusals
 
 
 def moved_state_fields(workspace: Path) -> list[str]:
@@ -330,21 +279,13 @@ def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_c
     if reference_core is None:
         return {**result, "status": "REFUSED", "refusals": [
             "needs the core the jar was built against (--reference-core) to prove src/ reproduces the shipped classes"]}
-
-    def prove(name: str, all_text: bool) -> list[str]:
-        return prove_authoritative(workspace, jar_rel, rels, reference_core=reference_core, source_root=source_root,
-                                   extra_classpath=extra_classpath, reference_jar=reference_jar, jdk=jdk, encoding=name, all_text=all_text)
-
-    originals = _original_sources(workspace, rels, source_root)
-    encoding, problems = _proven_encoding(originals, prove)
-    if not problems and encoding != UTF8:
-        problems = _new_non_ascii(originals, {rel: (working / source_root / rel).read_bytes() for rel in rels}, encoding)
-    result["source_encoding"] = encoding
+    problems = prove_authoritative(workspace, jar_rel, rels, reference_core=reference_core, source_root=source_root,
+                                   extra_classpath=extra_classpath, reference_jar=reference_jar, jdk=jdk)
     if problems:
         return {**result, "status": "REFUSED", "refusals": problems}
     try:
         patch = patch_jar_classes(workspace, jar_rel, [working / source_root / rel for rel in rels], vanilla_core=vanilla_core,
-                                  install=apply, jdk=jdk, extra_classpath=extra_classpath, encoding=encoding,
+                                  install=apply, jdk=jdk, extra_classpath=extra_classpath,
                                   allow_removed=sorted(set(allow_removed or []) | set(moved_state_fields(workspace))))
     except JarPatchError as exc:
         return {**result, "status": "REFUSED", "refusals": [str(exc)]}

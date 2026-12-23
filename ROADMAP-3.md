@@ -7033,23 +7033,19 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   Open: sources are compiled as UTF-8; an author who built with a platform default (cp1252 on Windows with JDK 8-17) would be
   refused by the proof (safe, but a manual step). Try the platform encodings after UTF-8 and compile the patch with the one that
   matched. Found by CI 2026-11-17: the non-ASCII test's own javac read its source as cp1252 on the Windows runner.
-  **Remainder built 2026-12-22.** When a changed source holds non-ASCII text and UTF-8 does not reproduce the jar, `src-to-jar`
-  repeats the proof in the encodings an author's javac used by default before Java 18 (windows-1252, windows-1251, GBK, windows-31j,
-  x-windows-949, x-MacRoman), and compiles the patch in the one that reproduces it (`source_encoding` in the result). UTF-8 text a
-  cp1252 javac misread is covered too: the jar's strings stay as the author shipped them.
-  - *What the proof compares:* the code as before (`javap -c`), and every non-ASCII constant of the classes, because javap prints
-    neither concatenation recipes nor annotation values. When UTF-8 reproduces the code but not all text and nothing else
-    reproduces both, UTF-8 stands, as it always did.
-  - *Refused when the encoding is not UTF-8:* an edit that adds or changes non-ASCII text or takes some out of a comment, and, as a
-    last guard in `patch_jar_classes`, any patched class holding non-ASCII text the shipped classes lack.
-  - *Independent review* found the first version installing garbled text with status PASS: it took the first encoding javap could not
-    tell apart (`"text " + i` at release 9 and up, annotations), and JDK 17's javap printed in the platform encoding (it needs
-    `file.encoding`). A failed attempt also crashed on javac's undecodable output. All fixed; each case is a test.
-  - *Limit:* all changed sources of one jar are proved in one encoding.
-  - *Real mods (2026-12-22, `original/` of 328 workspaces):* no source of a jar class is saved in anything but UTF-8; 32 mods have
-    non-ASCII UTF-8 ones, which a platform javac could have misread. So no current mod was blocked by this.
-  - *Tests:* nine new cases in `tests/test_src_to_jar.py`. 13 mutants over two rounds, all caught.
-  Status: PR #367
+  **The remainder tried and not built, 2026-12-23 (#367).** Support for sources compiled in a platform encoding was written twice and
+  reviewed twice. Both versions could install wrong text with status PASS, because javap shows neither concatenation recipes nor
+  annotation values, a char is only a number in the class, and code javac drops is in no class at all. The refusal stays the safe
+  answer: of 328 workspaces checked, none has a jar source saved in anything but UTF-8, so no current mod is blocked. Recommended:
+  close it unbuilt.
+  **Fixed on the way (older than that work):**
+  - `src-to-jar` took a javac failure that names no source line (`error: file not found`) for a passed proof, and patched a jar built
+    from other source (reproduced with the RC10 core's JDK 17 and a Cyrillic folder). It is a refusal now.
+  - `run_javac` tells javac to speak UTF-8 and reads it so. A folder such as `José` crashed the error parser, and JDK 17 did not find
+    sources in it.
+  - `compile-check` says UNAVAILABLE, not PASS, when javac fails and no script can be blamed; the report draft is then BLOCKED.
+  - The proof's javap prints UTF-8 on JDK 17 too, where different strings could compare equal.
+  Status: NEEDS-OWNER (close the platform-encoding remainder unbuilt; safety fixes PR #367)
 - 92.26 **Done 2026-11-16.** **`patch-jar-class` cannot compile against library mods or old class versions.** Tania's spawner imports LazyLib; there is
   no option for dependency jars ("package org.lazywizard.lazylib does not exist"). Resolve dependency jars from `mod_info.json`
   dependencies via the provider index / mods folder (Tania: LazyLib, MagicLib, Nexerelin `ExerelinCore.jar`; Eridani: LazyLib,

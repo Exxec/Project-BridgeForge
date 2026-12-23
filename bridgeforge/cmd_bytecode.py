@@ -389,8 +389,7 @@ def _run_src_to_jar(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
     else:
-        print(f"{result['status']}: {args.jar}, {len(result['sources'])} source(s)" + (" (installed)" if result.get("installed") else "")
-              + (f", read as {result['source_encoding']}" if result.get("source_encoding", "UTF-8") != "UTF-8" else ""))
+        print(f"{result['status']}: {args.jar}, {len(result['sources'])} source(s)" + (" (installed)" if result.get("installed") else ""))
         for error in (result.get("compile") or {}).get("errors", [])[:5]:
             print(f"  compile: {error}")
         for refusal in result.get("refusals") or []:

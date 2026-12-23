@@ -1,1 +1,0 @@
-- `src-to-jar` proves and rebuilds jar sources an author compiled in a platform encoding (cp1252, GBK and others), and refuses new non-ASCII text in them (92.25).

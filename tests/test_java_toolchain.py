@@ -4,8 +4,10 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
+import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 from unittest.mock import patch
 
 from bridgeforge.bytecode.java_toolchain import (
@@ -317,6 +319,16 @@ class JarEmbeddedSourceDiagnosticTests(unittest.TestCase):
         errors = parse_javac_errors(fixture)
         self.assertEqual(len(errors), 1)
         self.assertEqual(errors[0]["detail"], ["symbol: variable Foo"])
+
+    def test_javac_is_told_to_speak_utf_8_and_undecodable_output_is_no_crash(self) -> None:
+        with resolved_temp_dir() as root:
+            done = subprocess.CompletedProcess([], 1, stdout="", stderr="X.java:1: error: cannot find symbol\n")
+            with mock.patch("bridgeforge.bytecode.java_toolchain.subprocess.run", return_value=done) as called:
+                run = run_javac(Path("javac"), "", [root / "X.java"], root / "out")
+        command, options = called.call_args.args[0], called.call_args.kwargs
+        self.assertEqual(command[1:4], ["-J-Dfile.encoding=UTF-8", "-J-Dstdout.encoding=UTF-8", "-J-Dstderr.encoding=UTF-8"])
+        self.assertEqual((options["encoding"], options["errors"]), ("utf-8", "replace"))
+        self.assertEqual((run.success, len(run.errors)), (False, 1))
 
     def test_empty_sourcepath_is_passed_to_javac(self) -> None:
         args = list(DEFAULT_JAVAC_ARGS)
