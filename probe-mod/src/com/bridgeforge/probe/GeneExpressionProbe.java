@@ -20,12 +20,13 @@ import java.util.Map;
 /**
  * The campaign half of a gene's expression checks (94.G6; see {@link GeneChecks}).
  * <ul>
- *   <li>{@code star-system}: exactly one system of that name is in the sector;</li>
+ *   <li>{@code star-system}: exactly one system of that name is in the sector, and it has planets;</li>
  *   <li>{@code industry}: a market has it, working, and taking its effect off and putting it back
  *   ({@code Industry.unapply()/apply()}) changes and then restores the market's numbers;</li>
- *   <li>{@code hullmod} with {@code cargo}: a ship carrying it joins the player's fleet at the first tick with
- *   {@link #CARGO_AMOUNT} of each commodity its gene names; a day later one of those amounts has changed. Nothing else in the
- *   game uses up such cargo, but fuel, supplies and crew are used by any fleet, so those three are never counted.</li>
+ *   <li>{@code hullmod} with {@code cargo}: the player's fleet gets {@link #CARGO_AMOUNT} of each commodity the gene names and
+ *   carries it for a control day without the hull mod, then a day with one ship that has it. OK when an amount held still on the
+ *   control day and changed on the second, and no other hull mod under test watches that commodity. Because of this the
+ *   campaign checks of such a run start a day later ({@link #extraDays()}).</li>
  * </ul>
  * API: javap of RC10's starfarer.api.jar, 2026-12-23.
  */
@@ -39,6 +40,7 @@ final class GeneExpressionProbe {
         final JSONObject check;
         final FleetMemberAPI member;
         final Map<String, Float> before = new LinkedHashMap<String, Float>();
+        final Map<String, Float> controlled = new LinkedHashMap<String, Float>();
 
         Fitted(JSONObject check, FleetMemberAPI member) {
             this.check = check;
@@ -46,24 +48,48 @@ final class GeneExpressionProbe {
         }
     }
 
+    private final List<JSONObject> waiting = new ArrayList<JSONObject>();
     private final List<Fitted> fitted = new ArrayList<Fitted>();
+    private final Map<String, Float> gifts = new LinkedHashMap<String, Float>();
+    private final Map<String, Integer> watchers = new LinkedHashMap<String, Integer>();
 
-    /** At the first campaign tick, so a day passes before {@link #run()} looks. */
+    /** At the first campaign tick: load the cargo, for a control day without any hull mod under test. */
     void arm() throws Exception {
-        for (JSONObject check : GeneChecks.ofKind("hullmod")) {
+        waiting.addAll(GeneChecks.ofKind("hullmod"));
+        for (JSONObject check : waiting) {
+            for (String id : GeneChecks.strings(check, "cargo")) {
+                Integer count = watchers.get(id);
+                watchers.put(id, count == null ? 1 : count + 1);
+            }
+        }
+        if (watchers.isEmpty()) {
+            return;
+        }
+        CargoAPI cargo = Global.getSector().getPlayerFleet().getCargo();
+        for (String id : watchers.keySet()) {
+            cargo.addCommodity(id, CARGO_AMOUNT);
+            gifts.put(id, cargo.getCommodityQuantity(id));
+        }
+    }
+
+    /** How much later than usual the campaign checks start: a day for the hull mods, after their control day. */
+    float extraDays() {
+        return waiting.isEmpty() && fitted.isEmpty() ? 0f : 1f;
+    }
+
+    /** Each tick before the checks: when the control day is over, fit the hull mods. */
+    void advance(float days) {
+        if (waiting.isEmpty() || days < 1f) {
+            return;
+        }
+        for (JSONObject check : waiting) {
             try {
                 fit(check);
             } catch (Throwable t) {
                 GeneChecks.problem(check, "fitting it", t);
             }
         }
-        // Read the starting amounts after every gift, so two genes that use one commodity do not count each other's gift.
-        CargoAPI cargo = Global.getSector().getPlayerFleet().getCargo();
-        for (Fitted one : fitted) {
-            for (String id : GeneChecks.strings(one.check, "cargo")) {
-                one.before.put(id, cargo.getCommodityQuantity(id));
-            }
-        }
+        waiting.clear();
     }
 
     private void fit(JSONObject check) {
@@ -77,15 +103,21 @@ final class GeneExpressionProbe {
         variant.addMod(id);
         FleetMemberAPI member = Global.getFactory().createFleetMember(FleetMemberType.SHIP, variant);
         fleet.getFleetData().addFleetMember(member);
+        Fitted one = new Fitted(check, member);
         for (String commodity : GeneChecks.strings(check, "cargo")) {
-            fleet.getCargo().addCommodity(commodity, CARGO_AMOUNT);
+            one.controlled.put(commodity, gifts.get(commodity));
+            one.before.put(commodity, fleet.getCargo().getCommodityQuantity(commodity));
         }
-        fitted.add(new Fitted(check, member));
+        fitted.add(one);
     }
 
     void run() throws Exception {
         for (JSONObject check : GeneChecks.ofKind("star-system")) {
-            starSystem(check);
+            try {
+                starSystem(check);
+            } catch (Throwable t) {
+                GeneChecks.problem(check, "in the sector", t);
+            }
         }
         for (JSONObject check : GeneChecks.ofKind("industry")) {
             try {
@@ -104,16 +136,19 @@ final class GeneExpressionProbe {
         String id = GeneChecks.id(check);
         StringBuilder seen = new StringBuilder();
         int count = 0;
+        int planets = 0;
         for (StarSystemAPI system : Global.getSector().getStarSystems()) {
             if (!id.equals(system.getBaseName()) && !id.equals(system.getId())) {
                 continue;
             }
             count++;
             int markets = Global.getSector().getEconomy().getMarkets(system).size();
+            planets += system.getPlanets().size();
             seen.append("; planets=").append(system.getPlanets().size()).append(" markets=").append(markets)
                     .append(" entities=").append(system.getAllEntities().size());
         }
-        GeneChecks.emit(count == 1 ? ProbeLog.STATUS_OK : ProbeLog.STATUS_FAIL, check, "systems of that name=" + count + seen);
+        String status = count != 1 ? ProbeLog.STATUS_FAIL : planets == 0 ? ProbeLog.STATUS_INFO : ProbeLog.STATUS_OK;
+        GeneChecks.emit(status, check, "systems of that name=" + count + seen);
     }
 
     private static void industry(JSONObject check) {
@@ -141,7 +176,10 @@ final class GeneExpressionProbe {
             String effect = changes(off, on);
             String left = changes(on, numbers(market));
             if (effect.length() > 0) {
-                GeneChecks.emit(ProbeLog.STATUS_OK, check, "at " + market.getId() + ", without it -> with it:" + effect
+                // An installed item is taken off with the industry, so its effect cannot be told from the industry's own.
+                boolean item = industry.getSpecialItem() != null;
+                GeneChecks.emit(left.length() == 0 && !item ? ProbeLog.STATUS_OK : ProbeLog.STATUS_INFO, check,
+                        "at " + market.getId() + (item ? " (with an item installed)" : "") + ", without it -> with it:" + effect
                         + (left.length() == 0 ? "" : "; NOT the same after putting it back:" + left));
                 return;
             }
@@ -177,7 +215,7 @@ final class GeneExpressionProbe {
         return text.toString();
     }
 
-    private static void hullMod(Fitted one) {
+    private void hullMod(Fitted one) {
         try {
             String id = GeneChecks.id(one.check);
             CampaignFleetAPI fleet = Global.getSector().getPlayerFleet();
@@ -190,11 +228,16 @@ final class GeneExpressionProbe {
             boolean changed = false;
             for (Map.Entry<String, Float> entry : one.before.entrySet()) {
                 float now = fleet.getCargo().getCommodityQuantity(entry.getKey());
-                changed |= Math.abs(now - entry.getValue()) > CHANGED;
-                amounts.append(' ').append(entry.getKey()).append('=').append(entry.getValue()).append("->").append(now);
+                float gift = one.controlled.get(entry.getKey());
+                boolean still = Math.abs(entry.getValue() - gift) <= CHANGED;
+                boolean alone = watchers.get(entry.getKey()) == 1;
+                changed |= still && alone && Math.abs(now - entry.getValue()) > CHANGED;
+                amounts.append(' ').append(entry.getKey()).append('=').append(gift).append("->").append(entry.getValue())
+                        .append("->").append(now).append(alone ? "" : " (another hull mod under test watches it too)");
             }
-            GeneChecks.emit(changed ? ProbeLog.STATUS_OK : ProbeLog.STATUS_INFO, one.check, "carried a day by a " + CARRIER_VARIANT
-                    + (one.before.isEmpty() ? "; its gene names no cargo to watch" : "; cargo:" + amounts));
+            GeneChecks.emit(changed ? ProbeLog.STATUS_OK : ProbeLog.STATUS_INFO, one.check, "on a " + CARRIER_VARIANT
+                    + (one.before.isEmpty() ? "; its gene names no cargo to watch"
+                    : "; cargo at the start, after a day without it, after a day with it:" + amounts));
         } catch (Throwable t) {
             GeneChecks.problem(one.check, "a day later", t);
         }

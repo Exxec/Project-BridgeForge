@@ -55,11 +55,12 @@ class CheckTests(unittest.TestCase):
 
 
 class JudgeTests(unittest.TestCase):
-    def _judge(self, refs: list[str], *lines: str) -> dict:
+    def _judge(self, refs: list[str], *lines: str, unchecked: tuple[str, ...] = (), staged: list[dict] | None = None) -> dict:
         with resolved_temp_dir() as root:
             log = root / "x.log"
             _write(log, "\n".join(lines))
-            return judge(log, [{"ref": ref} for ref in refs])
+            rows = [{"ref": ref} for ref in refs]
+            return judge(log, rows, list(unchecked), rows if staged is None else staged)
 
     def test_ok_is_observed_and_info_is_not(self) -> None:
         self.assertEqual(self._judge([TANKS], line("OK", TANKS))["verdict"], OBSERVED)
@@ -73,6 +74,21 @@ class JudgeTests(unittest.TestCase):
         both = self._judge([TANKS, "star-system:Fx"], line("OK", TANKS))
         self.assertEqual((both["verdict"], both["checks"]["star-system:Fx"]["status"]), (NOT_OBSERVED, NOT_OBSERVED))
         self.assertEqual(self._judge([])["verdict"], NOT_OBSERVED)  # nothing checked is not a pass
+
+    def test_an_unchecked_anchor_keeps_the_gene_from_being_observed(self) -> None:
+        result = self._judge([TANKS], line("OK", TANKS), unchecked=("weapon:fx_gun",))
+        self.assertEqual((result["verdict"], result["checks"][TANKS]["status"]), (NOT_OBSERVED, OBSERVED))
+
+    def test_a_check_the_run_was_not_staged_with_was_not_made(self) -> None:
+        for staged in ([], [{"ref": TANKS, "cargo": ["food"]}]):  # an older run, or an older and looser check
+            with self.subTest(staged=staged):
+                result = self._judge([TANKS], line("OK", TANKS), staged=staged)
+                self.assertEqual((result["verdict"], result["checks"][TANKS]["status"]), (NOT_OBSERVED, NOT_OBSERVED))
+                self.assertIn("stage and boot", result["problems"][0])
+
+    def test_the_probes_own_trouble_is_reported(self) -> None:
+        result = self._judge([TANKS], line("FAIL", CHECK, "java.lang.IllegalStateException: x"))
+        self.assertEqual((result["verdict"], result["problems"]), (NOT_OBSERVED, [f"{CHECK}: java.lang.IllegalStateException: x"]))
 
     def test_another_check_or_another_ref_shows_nothing(self) -> None:
         other = PROBE + f"BF-PROBE|0.3.7|entity-state|OK|{TANKS}|x"
@@ -118,7 +134,7 @@ class FlowTests(unittest.TestCase):
 
     def _evaluate(self, root: Path, *lines: str) -> dict:
         proof = self._proof(root)
-        rig, _ = boot_run(root, proof, "carrier", "EXP-1", [MENU, CONTENT_IDS, *lines], config=_config(CARRIER, ["fx_ship"]))
+        rig, _ = boot_run(root, proof, "carrier", "EXP-1", [MENU, CONTENT_IDS, *lines], config={**_config(CARRIER, ["fx_ship"]), "gene_checks": [{"ref": TANKS, "cargo": ["food"]}]})
         return evaluate(proof, "carrier", rig, "EXP-1")
 
     def test_evaluate_records_what_was_seen_in_play(self) -> None:

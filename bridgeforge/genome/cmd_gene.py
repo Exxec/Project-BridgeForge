@@ -131,7 +131,9 @@ def _run_boot(args: argparse.Namespace) -> int:
                 for line in seen["lines"]:
                     print(f"    {line}")
             for ref in expression["unchecked"]:
-                print(f"  {ref}: the probe has no check for this kind of gene")
+                print(f"  {ref}: the probe has no check for this gene")
+            for problem in expression["problems"]:
+                print(f"  {problem}")
         print(f"Written: {result['written']}")
     return 0 if result["verdict"] == "PASS" else 1
 

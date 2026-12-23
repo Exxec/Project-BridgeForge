@@ -131,7 +131,9 @@ public class CampaignProbeScript implements EveryFrameScript {
         }
 
         if (!firstRunDone) {
-            if (clock.getElapsedDaysSince(startTimestamp) < 1f) {
+            float days = clock.getElapsedDaysSince(startTimestamp);
+            geneExpression.advance(days);
+            if (days < 1f + geneExpression.extraDays()) {
                 return;
             }
             firstRunDone = true;

@@ -9,12 +9,12 @@ What the probe can look at so far (the pilots' kinds; `PHENOTYPE` in gene.py nam
 
 | Kind | What the game must show |
 |---|---|
-| star-system | exactly one system of that name in a new sector |
+| star-system | exactly one system of that name in a new sector, with planets |
 | industry | on a market and working, and the market's numbers change when its effect is taken off and put back |
-| hullmod | the cargo its gene names changes in a day aboard a fleet with one ship carrying it |
-| combat-plugin | the gene's own hulls appear after a ship with a hull mod its code looks for joins the enemy's reserves |
+| hullmod | cargo its gene names holds still for a day without it, and changes in a day aboard a fleet with one ship carrying it |
+| combat-plugin | the plugin runs, and the gene's own hulls appear only after a ship with a hull mod its code looks for joins the enemy's reserves |
 
-An obligation the probe has no check for is listed under `unchecked`, never counted as seen.
+An obligation the probe has no check for is listed under `unchecked`, and the gene is then not OBSERVED as a whole.
 """
 from __future__ import annotations
 
@@ -68,22 +68,29 @@ def checks(gene: dict) -> tuple[list[dict], list[str]]:
     return made, unchecked
 
 
-def judge(log: Path, gene_checks: list[dict]) -> dict:
-    """{verdict, checks: {ref: {status, lines}}}: a ref is FAILED on any FAIL line, OBSERVED on an OK line, else NOT_OBSERVED.
-    The verdict is FAILED when any is, OBSERVED when all are."""
+def judge(log: Path, gene_checks: list[dict], unchecked: list[str], staged: list[dict]) -> dict:
+    """{verdict, checks: {ref: {status, lines}}, unchecked, problems}: a ref is FAILED on any FAIL line, OBSERVED on an OK line,
+    else NOT_OBSERVED. The verdict is FAILED when any is, OBSERVED when all are and nothing is unchecked. `staged`: the checks
+    the run's probe config had; a check it did not have, or had otherwise, was not made, whatever the log says."""
     from bridgeforge.probe.probe_record import _PROBE_LINE
 
-    lines: dict[str, list[tuple[str, str]]] = {str(check["ref"]): [] for check in gene_checks}
+    lines: dict[str, list[tuple[str, str]]] = {str(check["ref"]): [] for check in gene_checks if check in staged}
+    problems = [f"{check['ref']}: the run was not staged with this check; stage and boot the carrier again"
+                for check in gene_checks if check not in staged]
     if lines:
         for line in Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
             match = _PROBE_LINE.search(line)
-            if match and match["check"] == CHECK and match["subject"] in lines:
+            if not match or match["check"] != CHECK:
+                continue
+            if match["subject"] in lines:
                 lines[match["subject"]].append((match["status"], match["detail"].strip()))
-    result = {}
+            elif ":" not in match["subject"]:  # the probe's own trouble, about no one gene
+                problems.append(f"{match['subject']}: {match['detail'].strip()}"[:400])
+    result: dict[str, dict] = {str(check["ref"]): {"status": NOT_OBSERVED, "lines": []} for check in gene_checks}
     for ref, seen in lines.items():
         statuses = {status for status, _detail in seen}
         status = FAILED if "FAIL" in statuses else OBSERVED if "OK" in statuses else NOT_OBSERVED
         result[ref] = {"status": status, "lines": [f"{s}: {detail}"[:400] for s, detail in seen]}
     found = {entry["status"] for entry in result.values()}
-    verdict = FAILED if FAILED in found else OBSERVED if found == {OBSERVED} else NOT_OBSERVED
-    return {"verdict": verdict, "checks": result}
+    verdict = FAILED if FAILED in found else OBSERVED if found == {OBSERVED} and not unchecked else NOT_OBSERVED
+    return {"verdict": verdict, "checks": result, "unchecked": unchecked, "problems": problems}

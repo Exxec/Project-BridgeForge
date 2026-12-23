@@ -328,8 +328,7 @@ def _judge(half: str, gene: dict, static: dict, facts: dict, rig: Path, log: Pat
     member = report["members"].get(mod_id)
     lists = (config.get("group_members") or {}).get(mod_id) or {}
     provided = _observed(gene, member, lists, bool(report.get("content_ids_ran")))
-    gene_checks, unchecked = checks(gene)
-    expression = {**judge(log, gene_checks), "unchecked": unchecked}
+    expression = judge(log, *checks(gene), config.get("gene_checks") or [])
     provided.update({ref: OBSERVED for ref, seen in expression["checks"].items() if seen["status"] == OBSERVED and ref in provided})
     return {**_judge_carrier(facts, member), "provided": provided, "expression": expression}
 

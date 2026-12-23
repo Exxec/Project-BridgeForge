@@ -20,19 +20,23 @@ import java.util.TreeMap;
  * The combat half of a gene's expression checks (94.G6; see {@link GeneChecks}): a {@code combat-plugin} gene whose code acts
  * when a ship carries a hull mod ({@code triggers}) and brings in ships of its own ({@code hulls}).
  *
- * Once the probe's own ships are all in, it watches {@link #BASELINE_SECONDS} with no trigger, then gives the enemy's reserves
- * a ship with one trigger at a time and counts the gene's hulls that appear in the {@link #WATCH_SECONDS} after it.
+ * Once the probe's own ships are all in, it watches {@link #WATCH_SECONDS} with no trigger, then gives the enemy's reserves
+ * a ship with one trigger at a time and counts the gene's hulls that appear in the {@link #WATCH_SECONDS} after it. Wreck pieces
+ * keep their ship's hull id and carriers relaunch fighters, so neither counts, but a fighter-sized hull no ship launched does (review of 0.3.7). OK needs the plugin itself seen
+ * running, one of its triggers answered with its own hulls, and none of them untriggered. A trigger answered with other ships is
+ * listed, not counted.
  *
  * The trigger is a hull mod of the donor's, not the gene's, so the carrier may not define it, and the game throws
  * "Hullmod [..] not found" when it works out the stats of a ship with an unknown one (RC10 HullVariantSpec.getAllMods, javap
  * 2026-12-23). So the stats are worked out first, the id is added after, and it is taken off again on the next frame, by when
- * every combat plugin has run once.
+ * every combat plugin has run once. Two limits: a plugin that looks for its trigger on a timer may miss that frame (it then reads
+ * as not shown), and an enemy admiral that deployed the ship within that frame would end in that Fatal, the probe's doing and
+ * not the gene's.
  */
 final class GeneCombatCheck {
 
     private static final String TRIGGER_VARIANT = "wolf_CS";
     private static final int ENEMY = 1;
-    private static final float BASELINE_SECONDS = 3f;
     private static final float WATCH_SECONDS = 5f;
 
     private final JSONObject check;
@@ -41,11 +45,13 @@ final class GeneCombatCheck {
     private final Set<ShipAPI> known = new HashSet<ShipAPI>();
     private final StringBuilder results = new StringBuilder();
     private int baseline = 0;
-    private int appeared = 0;
+    private int answered = 0;
+    private boolean running = false;
     private int next = -1;             // -1: the baseline; else the trigger being watched
     private float since = -1f;
     private FleetMemberAPI bait;
     private TreeMap<String, Integer> fresh = new TreeMap<String, Integer>();
+    private TreeMap<String, Integer> others = new TreeMap<String, Integer>();
     private boolean done = false;
 
     private GeneCombatCheck(JSONObject check) {
@@ -90,10 +96,11 @@ final class GeneCombatCheck {
         if (since < 0f) {
             since = now;
             known.addAll(engine.getShips());
+            lookForPlugin(engine);
             return;
         }
         countNew(engine);
-        if (now - since < (next < 0 ? BASELINE_SECONDS : WATCH_SECONDS)) {
+        if (now - since < WATCH_SECONDS) {
             return;
         }
         closeWindow();
@@ -108,12 +115,20 @@ final class GeneCombatCheck {
 
     private void countNew(CombatEngineAPI engine) {
         for (ShipAPI ship : engine.getShips()) {
-            if (ship == null || !known.add(ship) || ship.getHullSpec() == null || !hulls.contains(ship.getHullSpec().getHullId())) {
+            if (ship == null || !known.add(ship) || ship.getHullSpec() == null || ship.isHulk() || ship.isPiece()
+                    || launched(ship)) {
                 continue;
             }
-            Integer count = fresh.get(ship.getHullSpec().getHullId());
-            fresh.put(ship.getHullSpec().getHullId(), count == null ? 1 : count + 1);
+            String hull = ship.getHullSpec().getHullId();
+            TreeMap<String, Integer> counts = hulls.contains(hull) ? fresh : others;
+            Integer count = counts.get(hull);
+            counts.put(hull, count == null ? 1 : count + 1);
         }
+    }
+
+    /** Launched by a carrier or a drone system. Not every fighter is: Navarchy of Tania's giant asteroids are fighter-sized hulls. */
+    private static boolean launched(ShipAPI ship) {
+        return ship.getDroneSource() != null || ship.getWing() != null && ship.getWing().getSourceShip() != null;
     }
 
     private void closeWindow() {
@@ -124,10 +139,12 @@ final class GeneCombatCheck {
         if (next < 0) {
             baseline = total;
         } else {
-            appeared += total;
-            results.append("; ").append(triggers.get(next)).append(" -> ").append(total == 0 ? "none" : fresh.toString());
+            answered += total > 0 ? 1 : 0;
+            results.append("; ").append(triggers.get(next)).append(" -> ").append(total == 0 ? "none" : fresh.toString())
+                    .append(others.isEmpty() ? "" : " and other ships " + others);
         }
         fresh = new TreeMap<String, Integer>();
+        others = new TreeMap<String, Integer>();
     }
 
     private void addBait(CombatEngineAPI engine, String trigger) {
@@ -170,17 +187,22 @@ final class GeneCombatCheck {
         }
     }
 
-    private void report(CombatEngineAPI engine, String note) {
-        done = true;
-        boolean running = false;
+    /** Asked at the start and at the end: a plugin may remove itself once it has done its work. */
+    private void lookForPlugin(CombatEngineAPI engine) {
         for (EveryFrameCombatPlugin plugin : engine.getPlugins()) {
             running |= plugin != null && plugin.getClass().getName().equals(check.optString("class"));
         }
-        String detail = "plugin running=" + running + "; its hulls appearing untriggered=" + baseline + results + note;
-        if (appeared > 0 && baseline == 0) {
+    }
+
+    private void report(CombatEngineAPI engine, String note) {
+        done = true;
+        lookForPlugin(engine);
+        String detail = "triggers answered with its own hulls=" + answered + " of " + triggers.size() + "; plugin running=" + running
+                + "; its hulls appearing untriggered=" + baseline + results + note;
+        if (running && answered > 0 && baseline == 0) {
             GeneChecks.emit(ProbeLog.STATUS_OK, check, detail);
         } else {
-            GeneChecks.emit(!running && note.length() == 0 ? ProbeLog.STATUS_FAIL : ProbeLog.STATUS_INFO, check, detail);
+            GeneChecks.emit(!running && answered == 0 && note.length() == 0 ? ProbeLog.STATUS_FAIL : ProbeLog.STATUS_INFO, check, detail);
         }
     }
 }
