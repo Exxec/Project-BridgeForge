@@ -3080,7 +3080,23 @@ unproven).
 
     Mutation-checked: recording a stuck run, recording without `--archive`, and dropping the unarchived-PASS rule each fail
     a test.
-  Status: OPEN (remainder: intake, one decision sheet, accept and fix in one chain; revive-queue exists)
+  **The `revive-queue` half built 2026-12-22 (owner: "yes, proceed with that order"): `bridgeforge revive-batch`**
+  (`bridgeforge/revive_batch.py`).
+  - *`start MOD... --sheet S.csv`:* intake of each ZIP or folder (or a workspace already in the queue), revive with every permitted
+    fix, then one sheet with every question a person must answer about these mods. `escalation sheet` holds decision-tier rows only;
+    a batch sheet also holds the input-tier and unapproved-fixer ones (77 input-tier packets in the queue had no sheet). New columns:
+    `can_answer`, and `fix_changes`, what the row's fixer would change per mod or why it cannot run.
+  - *`finish S.csv`:* applies the answers, revives again, drafts the reports, and gives each mod's state (READY_FOR_LIVE_TEST,
+    QUESTIONS, AGENT_WORK, REPORT_BLOCKED, ERROR). While questions remain it writes a follow-up sheet.
+  - *Safe by design:* an unanswered row runs no fixer; `fix` covers this batch's mods once and is no standing approval; a row naming a
+    mod outside the batch is refused; a bad answer stops before the revive, and what was applied is not applied again; a sheet that
+    exists is never overwritten; both commands resume (`<sheet>.batch.json`, and revive-queue's checkpoint).
+  - *Real trial (2026-12-22, scratch copies, RC10):* United Aurora Federation 0.8.4c1 from its ZIP. `start` wrote five
+    questions; `finish` with two `fix` answers and three `skip` applied both fixes with backups, closed those two questions and
+    put the other three on a follow-up sheet. A ZIP holding several mods was refused with its reason, and the rest went on.
+  - *Not in it:* agent packets are counted, not run; live tests stay with `live-queue`.
+  - *Tests:* `tests/test_revive_batch.py`, 12 cases. 13 mutants: all caught but one that changes nothing.
+  Status: PR #NNN
 - 95.4 (M) **A live harness without wrappers.** Direct start (93.21), first-run preferences pre-flight and pins (93.28), the
   report's own run config (93.29), mission-list reading (93.37) and the run's own save (93.38) in `probe-group smoke|live|record`,
   so `bridgeforge-state/live-wrappers/` can retire.

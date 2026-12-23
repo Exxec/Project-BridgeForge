@@ -312,6 +312,21 @@ the mod's REVIVAL_REPORT.md and REVIVAL_PLAN.md so it goes straight to the live 
 libraries where the scan does (ROADMAP-3 93.36). On its own: `revival-report-draft "In operation/MyMod/working"
 --vanilla-core @target --providers "<mods folder>" --apply`.
 
+**A batch of new mods, with one decision sheet** (ROADMAP-3 95.3):
+
+```
+bridgeforge revive-batch start "C:/Downloads/ModA.zip" "C:/Downloads/ModB" --sheet batch.csv --vanilla-core @target
+#   answer batch.csv, then:
+bridgeforge revive-batch finish batch.csv
+```
+
+`start` takes each mod in (a ZIP, a folder, or the name of a workspace already in the queue), revives them with every permitted fix
+and writes one sheet with every question a person must answer about them. Each row's `can_answer` lists its answers: `fix` runs the
+fixer on this batch's mods only (`fix_changes` says what it would change), `approve-fixer` is the standing approval for the whole
+queue, `accept` keeps the finding as authored, `skip` leaves it open. Give a reason with each answer. An unanswered row runs no fixer.
+`finish` applies the answers, revives again, drafts the reports, says what each mod waits on, and writes a follow-up sheet while
+questions remain. Agent packets are only counted; run `escalation run` for them. Both commands resume after an interruption.
+
 A whole queue: `revive-queue "In operation" --vanilla-core @target [--never-revived | --only-status ESCALATED] [--apply]
 [--draft-report] [--jobs N]` revives each workspace with progress lines, resumes after an interruption (`--restart` starts
 over) and writes `REVIVE_QUEUE.json`.

@@ -45,14 +45,16 @@ def select_workspaces(queue: Path, only_status: set[str] | None = None, never_re
 
 def revive_queue(queue: Path, *, only_status: set[str] | None = None, never_revived: bool = False, apply: bool = False,
                  draft_report: bool = False, vanilla_core: Path | None = None, quiet: bool = False, restart: bool = False,
-                 revive_one=None, jobs: int = 1) -> dict:
+                 revive_one=None, jobs: int = 1, only_names: set[str] | None = None, label: str = "") -> dict:
+    """`only_names` and `label` are `revive-batch`'s: its own workspaces, and a name that keeps one of its passes from resuming
+    another's checkpoint."""
     from .revive import ReviveError, revive
 
     revive_one = revive_one or revive
     queue = Path(queue).expanduser().resolve()
-    workspaces = select_workspaces(queue, only_status, never_revived)
+    workspaces = [w for w in select_workspaces(queue, only_status, never_revived) if only_names is None or w.name in only_names]
     header = {"schema_version": SCHEMA_VERSION, "queue": str(queue), "only_status": sorted(only_status or ()),
-              "never_revived": never_revived, "apply": apply, "workspaces": [w.name for w in workspaces]}
+              "never_revived": never_revived, "apply": apply, "label": label, "workspaces": [w.name for w in workspaces]}
     if restart and (queue / CHECKPOINT_FILE).is_file():
         (queue / CHECKPOINT_FILE).unlink()
     records = []
