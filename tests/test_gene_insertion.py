@@ -8,6 +8,7 @@ import contextlib
 import hashlib
 import io
 import json
+import stat
 import unittest
 import zipfile
 from pathlib import Path
@@ -18,10 +19,12 @@ from bridgeforge.genome import insertion
 from bridgeforge.genome.bank import Bank, put
 from bridgeforge.genome.evidence import header
 from bridgeforge.genome.insertion import InsertionError, add_keys, add_row, differences, insert, unsupported
+from bridgeforge.scan.scan_json_load import comment_load_problems
 from tests.bound_runs import write_core_build
 from tests.support import resolved_temp_dir, write_text as _write
 
 BUILD = "0.98.5a-RC10"
+LOG = "boot/R1/R1.stdout.log"
 TABLE = "data/hullmods/hull_mods.csv"
 SCRIPT = "data/hullmods/don_tanks.java"
 SETTINGS = "data/config/settings.json"
@@ -40,7 +43,7 @@ class InsertionCase(unittest.TestCase):
     def setUp(self) -> None:
         temp = self.enterContext(resolved_temp_dir())
         self.root = Path(temp).resolve()
-        self.core = self.root / "core"
+        self.core = self.root / "game" / "starsector-core"
         _write(self.core / TABLE, "name,id,tier,cost_frigate,script,desc,sprite\nVanilla,vanilla_mod,1,2,,text,\n")
         _write(self.core / SETTINGS, '{"vanilla_key": 1}\n')
         write_core_build(self.core, BUILD)
@@ -68,10 +71,10 @@ class InsertionCase(unittest.TestCase):
         put(self.donor, ANCHOR, self.core, bank=self.bank, quiet=True, base=self.root)
         return insertion.choose(Bank(self.bank), ANCHOR)
 
-    def boot(self, gene: dict, *, core: Path | None = None, verdict: str = "PASS", half: str = "carrier") -> Path:
+    def boot(self, gene: dict, *, build: str = BUILD, verdict: str = "PASS", half: str = "carrier") -> Path:
         proof = self.root / "proof"
-        _write(proof / "boot/R1/R1.manifest.json", json.dumps({"rig_core": str(core or self.core)}))
-        made = header("gene-boot", gene, root=proof, inputs=[("boot-manifest", "boot/R1/R1.manifest.json")], verdict=verdict)
+        _write(proof / LOG, f"545  [main] INFO  com.fs.starfarer.StarfarerLauncher  - Starting Starsector {build} launcher\n")
+        made = header("gene-boot", gene, root=proof, inputs=[("boot-log", LOG)], verdict=verdict)
         _write(proof / "boot-carrier-R1.json", json.dumps({**made, "boot_half": half, "test_id": "R1"}))
         return proof / "boot-carrier-R1.json"
 
@@ -118,6 +121,17 @@ class InsertTests(InsertionCase):
             self.run_insert()
             self.assertEqual([p.name for p in (self.out / "data/hullmods").glob("*.csv")], ["Hull_Mods.csv"])
 
+    def test_read_only_host_files_can_be_written_in_the_copy(self) -> None:
+        for path in (self.host / TABLE, self.host / "data/other.txt"):
+            path.chmod(stat.S_IREAD)
+            self.addCleanup(path.chmod, stat.S_IREAD | stat.S_IWRITE)
+        self.run_insert()
+        self.assertIn(b"don_tanks", (self.out / TABLE).read_bytes())
+
+    def test_new_files_go_into_the_folders_the_host_has(self) -> None:
+        _write(self.host / "Graphics/HullMods/own.png", "x")
+        self.assertEqual(insertion._spelled(self.host, "graphics/hullmods/new/a.png"), "Graphics/HullMods/new/a.png")
+
     def test_a_hosts_own_unknown_dependency_is_not_the_genes_need(self) -> None:
         info = json.loads((self.host / "mod_info.json").read_text(encoding="utf-8"))
         _write(self.host / "mod_info.json", json.dumps({**info, "dependencies": [{"id": "some_other_mod"}]}))
@@ -157,6 +171,44 @@ class RefusalTests(InsertionCase):
         _write(self.host / TABLE, "id,name,tier,cost_frigate,script,desc,sprite\nhst,x,,,,,\n#,y,,,,,\n")
         self.assertEqual(insertion._table_ids(self.host / TABLE, "name"), {"x", "y"})
 
+    def test_a_spec_id_declared_in_a_file_of_another_name_is_refused(self) -> None:
+        # Two files declaring one id are two definitions of it; describe reads the first by name, so the proof cannot tell.
+        cases = {"data/variants/don_wolf.variant": ("variantId", "data/variants/sub/other.variant", "variantId"),
+                 "data/hulls/don.skin": ("skinHullId", "data/hulls/other.ship", "hullId"),
+                 "data/weapons/proj/don.proj": ("id", "data/weapons/other.proj", "id")}
+        bank = Bank(self.bank)
+        self.bank_it()
+        for path, (key, taken, taken_key) in cases.items():
+            data = json.dumps({key: "don_spec"}).encode()
+            digest = hashlib.sha256(data).hexdigest()
+            bank._put_bytes("blobs", digest, data)
+            members = [{"what": "file", "path": path, "sha256": digest}]
+            specs = insertion.spec_ids(bank, members)
+            with self.subTest(path):
+                self.assertEqual(insertion.occupied(self.host, members, specs, jars=False), [])
+                _write(self.host / taken, json.dumps({taken_key: "don_spec"}))
+                self.assertIn("the id don_spec", insertion.occupied(self.host, members, specs, jars=False)[0])
+
+    def test_an_edited_manifest_is_refused(self) -> None:
+        gene = self.bank_it()
+        evidence = self.boot(gene)
+        manifest = next((self.bank / "manifests").rglob("*.json"))
+        _write(manifest, manifest.read_text(encoding="utf-8").replace('"don"', '"oth"'))
+        with self.assertRaisesRegex(InsertionError, "does not hash to its name"):
+            insert(ANCHOR, self.host, self.out, self.core, evidence, bank_folder=self.bank, policy_path=self.policy)
+
+    def test_a_folder_that_appears_meanwhile_is_never_removed(self) -> None:
+        real = insertion._check_host
+
+        def appear(*args):
+            _write(self.out / "precious.txt", "x")
+            return real(*args)
+
+        evidence = self.boot(self.bank_it())
+        with mock.patch.object(insertion, "_check_host", appear), self.assertRaises(FileExistsError):
+            insert(ANCHOR, self.host, self.out, self.core, evidence, bank_folder=self.bank, policy_path=self.policy)
+        self.assertTrue((self.out / "precious.txt").is_file())
+
     def test_a_member_vanilla_has_is_refused(self) -> None:
         gene = self.bank_it()
         evidence = self.boot(gene)
@@ -188,7 +240,7 @@ class RefusalTests(InsertionCase):
     def test_an_out_folder_that_exists_or_lies_in_the_host_is_refused(self) -> None:
         evidence = self.boot(self.bank_it())
         self.out.mkdir(parents=True)
-        for out in (self.out, self.host / "copy", self.core / "copy", self.bank / "copy"):
+        for out in (self.out, self.host / "copy", self.core.parent / "mods/copy", self.bank / "copy", self.donor / "data/copy"):
             with self.subTest(out), self.assertRaisesRegex(InsertionError, "name a new folder"):
                 insert(ANCHOR, self.host, out, self.core, evidence, bank_folder=self.bank, policy_path=self.policy)
         self.assertTrue(self.out.is_dir())
@@ -234,13 +286,10 @@ class CarrierBootTests(InsertionCase):
         self.refused("not a passing carrier boot", evidence=self.boot(gene, verdict="FAIL"))
         self.refused("not a passing carrier boot", evidence=self.boot(gene, half="subtraction"))
         self.refused("another gene", evidence=self.boot({**gene, "identity": "0" * 64}))
-        older = self.root / "older"
-        older.mkdir()
-        write_core_build(older, "0.98.5a-RC7")
-        self.refused("booted on 0.98.5a-RC7", evidence=self.boot(gene, core=older))
-        self.refused("no longer reports its build", evidence=self.boot(gene, core=self.root / "gone"))
+        self.refused("its log names 0.98.5a-RC7", evidence=self.boot(gene, build="0.98.5a-RC7"))
+        self.refused("its log names no game build", evidence=self.boot(gene, build=""))
         evidence = self.boot(gene)
-        _write(self.root / "proof/boot/R1/R1.manifest.json", json.dumps({"rig_core": str(self.core), "edited": 1}))
+        _write(self.root / "proof" / LOG, "edited")
         self.refused("changed since the evidence was made", evidence=evidence)
 
 
@@ -258,12 +307,25 @@ class PartTests(unittest.TestCase):
 
     def test_keys_go_after_the_real_opening_brace(self) -> None:
         self.assertEqual(json.loads(add_keys("{}", {"a": "é"}, "s")), {"a": "é"})
-        made = add_keys("// {\r\n# {\r\n{\"b\":[1,],}", {"a": 1}, "s")
-        self.assertEqual(made, '// {\r\n# {\r\n{\r\n\t"a": 1,\r\n"b":[1,],}')
+        made = add_keys("\r\n# {\r\n{\"b\":[1,],}", {"a": 1}, "s")
+        self.assertEqual(made, '\r\n# {\r\n{\r\n\t"a": 1,\r\n"b":[1,],}')
         with self.assertRaisesRegex(InsertionError, "no opening brace"):
             add_keys("[1]", {"a": 1}, "s")
         with self.assertRaisesRegex(InsertionError, "would change"):
             add_keys('{"a": 2}', {"a": 1}, "s")
+
+    def test_quotes_and_hashes_are_written_so_the_game_keeps_them(self) -> None:
+        value = {"x": 'it"s #5 \\', "y": ['5" gun', "#ff0000"]}
+        made = add_keys("{}", {"a": value}, "s")
+        self.assertEqual(json.loads(made), {"a": value})
+        self.assertEqual(comment_load_problems(made), {})
+        self.assertNotIn("#", made)
+        with self.assertRaisesRegex(InsertionError, "the game would reject it"):
+            add_keys('{\n"b": 1 // no\n}', {"a": 1}, "s")
+
+    def test_a_lone_carriage_return_is_refused(self) -> None:
+        with self.assertRaisesRegex(InsertionError, "carriage return"):
+            add_row("a,b\r\n1,2\r", {"a": "x"}, "t")
 
     def test_a_row_lands_under_the_hosts_header(self) -> None:
         self.assertEqual(add_row("b, a ,c\n1,2,3", {"a": "x", "b": 'q"'}, "t"), 'b, a ,c\n1,2,3\n"q""",x,\n')
