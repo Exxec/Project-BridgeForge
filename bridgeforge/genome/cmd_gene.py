@@ -87,10 +87,12 @@ def add_parser(subcommands) -> None:
     from .bank import add_bank_parser
     from .collisions import add_parser as add_collisions_parser
     from .impact import add_parser as add_impact_parser
+    from .insertion import add_parser as add_insert_parser
 
     add_bank_parser(gene_sub)
     add_impact_parser(gene_sub)
     add_collisions_parser(gene_sub)
+    add_insert_parser(gene_sub)
 
 
 def _run_boot(args: argparse.Namespace) -> int:
@@ -212,6 +214,10 @@ def run_cli(args: argparse.Namespace) -> int:
         from .collisions import run_cli as run_collisions_cli
 
         return run_collisions_cli(args)
+    if args.gene_command == "insert":
+        from .insertion import run_cli as run_insert_cli
+
+        return run_insert_cli(args)
     if args.gene_command == "contract":
         return _run_contract(args)
     if args.gene_command == "trace":

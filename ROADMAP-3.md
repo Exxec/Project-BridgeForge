@@ -5860,7 +5860,36 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     its ship-role fallbacks against the nine mods that set another value. Bank and atlas unchanged.
   - *What the collision checks still cannot answer* (not checked, exit 3): a star-system gene against a host with a computed
     generator, and planet, entity and terrain types, whose ids the atlas does not index (no banked gene has one). Next in G5: the carrier and the integration on a workspace copy.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  **Built 2026-12-23 (slice 6): `gene insert GENE --host MOD --out DIR`, integration into a copy of a host**
+  (`genome/insertion.py`).
+  - *What it does:* copies the host to a new folder and writes the gene there from the bank's blobs: files, rows under the
+    host's own table header, and top-level JSON keys after the host's opening brace. The host is only read. The author's credit
+    goes into `BRIDGEFORGE_CREDITS.txt` (GD-2).
+  - *Gate (GD-5):* `--carrier-boot` must be a passing `gene boot evaluate` record of this gene's carrier, its inputs unchanged,
+    whose own log names the bank's build.
+  - *Refused, never guessed:* genes with registrations, conditions, saved state, needed genes, shared donor parts, compiled
+    classes or nested keys; a mod the host does not declare; a licence that does not allow it; a file, row, key, loose class or
+    declared hull, weapon, projectile, variant or system id the host or vanilla has; a table without a column the row fills.
+    20 of the bank's 225 gene manifests can be placed so far: 18 weapons and P1's two versions.
+  - *Proof:* the gene is described again from the copy; its members must hash as banked, and the files that differ from the host
+    must be exactly the ones written. A copy that fails is removed.
+  - *Independent review:* two HIGH (an id declared in a file of another name was accepted; a `#` in a value could make the game
+    reject the host's settings.json, RC8-74) and five MEDIUM (it could delete a folder it had not made; read-only files; the
+    build read from a core folder that may have been upgraded; an edited manifest passed the licence gate; a lone carriage
+    return). All fixed with tests.
+  - *Tests:* `tests/test_gene_insertion.py`, 33 cases. 34 mutants, all caught.
+  - *Real data (Test1, scratch copies, boot gate bypassed for the trial):* P1 went into Unusually Gullible Hullmods, RogueSynth,
+    Tritachyon and Eridani Combine; Scrapyard Armories refused, as it already has it.
+  - *P1's carrier on RC10:* re-proved (identity `bb64ad41...`, both static halves PASS). Its boot P1B-RC10-20261223 PASSED
+    (BOOTED: LIVE_DONE through the campaign and one battle, no Fatal, no mod error; Prepatcher 0.23.0 clean, 84 patches on 52
+    classes). The hull mod itself is NOT_OBSERVED: no ship carries it.
+  - *First real insertion:* behind that boot record, P1 went into a copy of RogueSynth (five files written, proved, LOCAL_ONLY).
+    P1INS-RS-RC10-20261223, the copy with the carrier not enabled: LIVE_DONE, menu, campaign and one battle, no Fatal; the game
+    compiled the gene's script. The probe's three class-sweep FAILs are RogueSynth's own Console Commands classes (that mod was
+    not enabled), and the unmodified RogueSynth has the same three in RC10LV-G28-0985a-20261221. A diagnostic run: never
+    recorded or archived. It shows the gene loads beside a host, not that it works in play (94.G6).
+  - *Still open for G5's Accept:* P2's and P3's carriers on RC10, and a donor save loading after a forced rename.
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, PR #371; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
