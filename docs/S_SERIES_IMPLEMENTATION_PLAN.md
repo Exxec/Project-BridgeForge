@@ -98,7 +98,7 @@ What remains, by gate:
 
 | Slice | Remaining | Waits on |
 |---|---|---|
-| S2.3 | Reserved holdout with providers, affected-case invalidation, sampled review (`S2_RECIPE_GOVERNANCE.md`) | Implementation; owner review of one `data-file-not-utf8` case |
+| S2.3 | Reserved holdout with providers, affected-case invalidation, sampled review (`S2_RECIPE_GOVERNANCE.md`) | Implementation (the owner's `data-file-not-utf8` case closed 2026-12-22, item 97.2) |
 | S2 overall | Portfolio resources/defaults accepted 2026-11-01 (S2_PROGRESS.md); measured owner review minutes before any review-time claim; sampled independent review | Owner |
 | S3.2 / S3.4 | Broader scenario families; full maintained qualification | Implementation and live rig runs |
 | S3.3 | Copied-save upgrade pilot (`S3_COPIED_SAVE_PILOT_PLAN.md`), approved 2026-11-01 | Implementation: separate-slot observer and review, then the rig run |

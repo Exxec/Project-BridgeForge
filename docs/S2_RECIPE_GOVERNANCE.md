@@ -48,7 +48,8 @@ digest `756c2404...` and the same gate, with every input unchanged. The private 
 Owner decisions, 2026-11-01 ("For the approvals I'll follow your recommendations"):
 
 - `data-file-not-utf8` stays `BLOCKED` until the owner has looked at one exposing case (All the Domain Drones or Metelson). It remains
-  an approved fixer in `revive`; the gate is a report and does not change that.
+  an approved fixer in `revive`; the gate is a report and does not change that. **Closed 2026-12-22** (item 97.2): the fix is
+  needed (RC8-63), and the exposed quotes stay a person's decision.
 - `target-interface-method-missing`: its ruling reads "standing approval (KIND-STRANGER Metelson Industries)" and does not mention
   MANUAL, and its findings on these 3 mods are all `MANUAL`. So a standing approval no longer covers a MANUAL or UNKNOWN finding in
   `revive` (`_try_fixers`), for any fixer. `revive --approve FIXER` still applies it, because a person named it for that run.
@@ -69,5 +70,5 @@ case short.
 ## Next
 
 1. Run a larger, freshly reserved holdout, with explicit provider roots, for the recipes one case short.
-2. Owner review of one `data-file-not-utf8` exposing case.
+2. ~~Owner review of one `data-file-not-utf8` exposing case.~~ Closed 2026-12-22 (item 97.2).
 3. Add affected-case invalidation when a recipe's approval is revoked, then the owner's sampled independent review (S2 objective 5).

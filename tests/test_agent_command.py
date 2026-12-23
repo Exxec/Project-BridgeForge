@@ -1,14 +1,18 @@
 """ROADMAP-3 105.3: the default agent reads a mod's text, so it gets file tools only and no settings from the mod's folder."""
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import shlex
+import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import tests.support  # noqa: F401  installs the registry guard when this module runs alone (96.5 C4)
-from bridgeforge.agent_command import agent_environment, DEFAULT_AGENT, TEXT_AGENT
+from bridgeforge.agent_command import agent_environment, DEFAULT_AGENT, find_program, starts, TEXT_AGENT
 from bridgeforge.cli import build_parser
 from bridgeforge.descriptions_draft import agent_crafter
 from bridgeforge.escalation.escalation import resolve_agent_command
@@ -45,6 +49,87 @@ class AgentCommandTests(unittest.TestCase):
         self.assertEqual(parser.parse_args(["descriptions", "draft", "ws"]).agent, TEXT_AGENT)
 
 
+def _claude(folder: Path, exit_code: int) -> Path:
+    """An npm-style `claude` launcher that exits with `exit_code`."""
+    program = folder / ("claude.cmd" if os.name == "nt" else "claude")
+    program.write_text(f"@exit /b {exit_code}\n" if os.name == "nt" else f"#!/bin/sh\nexit {exit_code}\n", encoding="utf-8")
+    program.chmod(0o755)
+    return program
+
+
+class BrokenClaudeTests(unittest.TestCase):
+    """105.6: Test1's PATH held an npm `claude.CMD` whose program was gone, ahead of a working VS Code copy."""
+
+    def _resolve(self, exit_code: int, extension: bool) -> tuple[str, Path, Path, str]:
+        with resolved_temp_dir() as root:
+            program = _claude(root, exit_code)
+            bundled = root / ".vscode/extensions/anthropic.claude-code-2.1.353-x/resources/native-binary" / ("claude.exe" if os.name == "nt" else "claude")
+            if extension:
+                bundled.parent.mkdir(parents=True)
+                bundled.write_bytes(b"")
+            noted = io.StringIO()
+            with mock.patch("bridgeforge.escalation.escalation.find_program", return_value=str(program)), contextlib.redirect_stderr(noted):
+                return resolve_agent_command("claude -p", home=root), program, bundled, noted.getvalue()
+
+    def test_a_claude_that_does_not_start_gives_way_to_the_extensions(self) -> None:
+        command, program, bundled, noted = self._resolve(exit_code=1, extension=True)
+        self.assertEqual(command, f'"{bundled}" -p')
+        self.assertIn(f"{program} does not start", noted)
+
+    def test_a_working_claude_on_the_path_is_kept_without_a_note(self) -> None:
+        command, program, _, noted = self._resolve(exit_code=0, extension=True)
+        self.assertEqual((command, noted), (f'"{program}" -p', ""))
+
+    def test_a_broken_claude_is_kept_when_there_is_nothing_else(self) -> None:
+        command, program, _, _ = self._resolve(exit_code=1, extension=False)
+        self.assertEqual(command, f'"{program}" -p')
+
+    def test_a_program_that_cannot_be_run_does_not_start(self) -> None:
+        self.assertFalse(starts(str(Path("no-such-folder") / "claude.exe")))
+
+    def test_a_launcher_whose_child_hangs_is_given_up_on_and_killed(self) -> None:
+        # npm's claude.cmd starts node: the child, not the launcher, is what hangs, and it must not keep the check waiting.
+        with resolved_temp_dir() as root:
+            late, child = root / "late.txt", root / "child.py"
+            child.write_text(f"import time, pathlib\ntime.sleep(8)\npathlib.Path({str(late)!r}).write_text('x')\n", encoding="utf-8")
+            program = _claude(root, 0)
+            run = f'"{sys.executable}" "{child}"'
+            program.write_text(f"@{run}\n" if os.name == "nt" else f"#!/bin/sh\n{run}\n", encoding="utf-8")
+            began = time.monotonic()
+            with mock.patch("bridgeforge.agent_command.START_CHECK_SECONDS", 2):
+                self.assertFalse(starts(str(program)))
+            self.assertLess(time.monotonic() - began, 7)
+            time.sleep(max(0.0, began + 10 - time.monotonic()))
+            self.assertFalse(late.exists(), "the child outlived the check")
+
+    def test_a_path_cmd_would_split_is_run_whole(self) -> None:
+        with resolved_temp_dir() as root:
+            for name in ("a&b", "p(x)", "with space"):
+                with self.subTest(folder=name):
+                    (root / name).mkdir()
+                    self.assertTrue(starts(str(_claude(root / name, 0))))
+
+
+class FindProgramTests(unittest.TestCase):
+    """The current folder may be one an agent wrote in: a `claude` there is never chosen, however PATH names it."""
+
+    def test_a_claude_in_the_current_folder_is_never_found(self) -> None:
+        env = {k: v for k, v in os.environ.items() if k.lower() != "nodefaultcurrentdirectoryinexepath"}  # a Claude session sets it
+        with resolved_temp_dir() as root:
+            planted, installed = root / "planted", root / "installed"
+            planted.mkdir()
+            installed.mkdir()
+            _claude(planted, 0)
+            with contextlib.chdir(planted):
+                for path in ("", ".", os.pathsep, f".{os.pathsep}{installed}", f"{installed}{os.pathsep}"):
+                    with self.subTest(path=path), mock.patch.dict(os.environ, {**env, "PATH": path}, clear=True):
+                        self.assertIsNone(find_program("claude"))
+                        self.assertNotIn(".", agent_environment()["PATH"].split(os.pathsep))
+                program = _claude(installed, 0)
+                with mock.patch.dict(os.environ, {**env, "PATH": f".{os.pathsep}{installed}"}, clear=True):
+                    self.assertEqual(os.path.normcase(find_program("claude") or ""), os.path.normcase(program))
+
+
 class PlantedProgramTests(unittest.TestCase):
     """An agent may write in its folder; the next agent's start must not run a program it left there."""
 
@@ -75,14 +160,15 @@ class PlantedProgramTests(unittest.TestCase):
     def test_claude_on_the_path_is_started_by_its_full_path(self) -> None:
         # `escalation run` starts it without a shell, where Windows finds no `claude.cmd` by name.
         with resolved_temp_dir() as root:
-            program = root / "claude.cmd"
-            with mock.patch("bridgeforge.escalation.escalation.shutil.which", return_value=str(program)):
+            program = _claude(root, exit_code=0)
+            with mock.patch("bridgeforge.escalation.escalation.find_program", return_value=str(program)):
                 self.assertEqual(resolve_agent_command("claude -p"), f'"{program}" -p')
                 self.assertTrue(Path(shlex.split(resolve_agent_command("claude"), posix=False)[0].strip('"')).is_absolute())
 
     def test_the_agent_environment_adds_to_this_one(self) -> None:
         env = agent_environment({"BF_NOTE": "n"})
-        self.assertEqual((env["NoDefaultCurrentDirectoryInExePath"], env["BF_NOTE"], env["PATH"]), ("1", "n", os.environ["PATH"]))
+        self.assertEqual((env["NoDefaultCurrentDirectoryInExePath"], env["BF_NOTE"]), ("1", "n"))
+        self.assertIn(str(Path(sys.executable).anchor), env["PATH"])
 
 
 if __name__ == "__main__":

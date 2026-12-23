@@ -196,6 +196,7 @@ on the second PC) and `memory-mirror`.
 ```bash
 uvx ruff@0.17.5 check .                   # pyflakes + bugbear + syntax; one-line statements are house style
 python -m bridgeforge.test_guard          # full suite; also fails if the checkout changed
+python tools/type-check.py                # pinned mypy; no file may gain type errors
 python -m bridgeforge docs-index          # after adding a check or CLI option; commit docs/*.md
 uv lock --check                           # after touching pyproject dependencies
 ```

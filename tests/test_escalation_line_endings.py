@@ -29,7 +29,7 @@ class ResolveAgentCommandTests(unittest.TestCase):
         from tests.support import resolved_temp_dir
 
         binary = "claude.exe" if os.name == "nt" else "claude"
-        with resolved_temp_dir() as home, mock.patch("bridgeforge.escalation.escalation.shutil.which", return_value=None):
+        with resolved_temp_dir() as home, mock.patch("bridgeforge.escalation.escalation.find_program", return_value=None):
             for version in ("2.1.9", "2.1.283"):
                 target = home / ".vscode" / "extensions" / f"anthropic.claude-code-{version}-win32-x64" / "resources" / "native-binary" / binary
                 target.parent.mkdir(parents=True)

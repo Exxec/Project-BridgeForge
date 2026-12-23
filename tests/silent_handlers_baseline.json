@@ -141,7 +141,7 @@
       "silent": 2
     },
     "escalation/escalation.py": {
-      "silent": 6
+      "silent": 4
     },
     "escalation/escalation_policy.py": {
       "silent": 1

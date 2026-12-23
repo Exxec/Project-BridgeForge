@@ -22,7 +22,9 @@ class FakeGame:
                  late_redefinition: bool = False, dies_at_deploy: int | None = None, dies_in_battle: bool = False,
                  saves_after_end: bool = False, menu_after_exits: int | None = None, lost_spaces: int = 0,
                  round_seconds: float = 0.0, window_gone_on: tuple[float, float] | None = None,
-                 window_gone_at_deploy: int | None = None, extra_bands: int = 0, front_fails: tuple[int, ...] = ()) -> None:
+                 window_gone_at_deploy: int | None = None, extra_bands: int = 0, front_fails: tuple[int, ...] = (),
+                 closes_after_last: bool = False) -> None:
+        self.closes_after_last = closes_after_last  # the game window closes as the last round's battle ends (88.2)
         self.log, self.rounds, self.stall_at = log, rounds, stall_at
         self.extra_bands = extra_bands  # bands the menu reader sees below the nine buttons (98.11)
         # front_fails: these front() calls (1-based) report that the game did not come to the front (98.12)
@@ -129,6 +131,8 @@ class FakeGame:
             self.pending_redefinition = self._round_line(1)
         else:
             self._append(self._round_line(1))
+        if self.closes_after_last and self.combat_started == self.rounds:
+            self.alive = False
 
     def sleep(self, _seconds: float) -> None:
         if self.saving and self.saves_after_end != "never":
@@ -490,6 +494,14 @@ class DriveTests(unittest.TestCase):
         self.assertIn("the game window is gone", result.detail)
         result, _ = self._drive(rounds=2, window_gone_at_deploy=2)  # review of #213: the round's number, not a fixed one
         self.assertEqual((result.verdict, result.stage), ("LIVE_STUCK", "combat-round-2"))
+
+    def test_a_window_that_closes_as_the_last_battle_ends_is_a_finished_run(self) -> None:
+        # 88.2 (EXO-RC3-LIVE-20261026): the probe is done once the last battle ends; the run needs no window after that.
+        for rounds in (1, 2):
+            with self.subTest(rounds=rounds):
+                result, game = self._drive(rounds=rounds, closes_after_last=True)
+                self.assertFalse(game.alive)
+                self.assertEqual((result.verdict, result.rounds), ("LIVE_DONE", rounds))
 
     def test_the_window_gone_detail_quotes_the_last_three_lines(self) -> None:
         from bridgeforge.live.window_gone import detail
