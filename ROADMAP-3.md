@@ -5963,7 +5963,33 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, #374, 2026-12-23; the Accept is met; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
-  Status: OPEN
+  **Built 2026-12-23 (slice 1): does a carried gene work in play?** (`genome/expression.py`, probe 0.3.7 `GeneChecks`,
+  `GeneExpressionProbe`, `GeneCombatCheck`.) `gene boot stage` derives the probe's checks from the gene manifest and writes them
+  beside the carrier's copy; `gene boot evaluate` records what the probe saw as `expression`, apart from the boot's own verdict.
+  - *What must be seen:* a star system exactly once and with planets; an industry whose effect changes its market's numbers when it
+    is taken off and put back; for a hull mod, cargo its gene names that holds still on a control day and changes on a day aboard a
+    fleet with it; for a combat plugin, the plugin running and the gene's own hulls appearing only after a ship with a hull mod its
+    code looks for joins the enemy's reserves.
+  - *Never claimed:* an anchor the probe has no check for is listed as `unchecked` and keeps the gene from OBSERVED. A check the run
+    was not staged with was not made.
+  - *Live, Test1, RC10, Prepatcher clean, never recorded or archived:*
+    - P3G6-RC10-20261223: Pantheon once, 5 planets, 4 markets; `ECE_PlanetaryCommandCenter` takes `ground_defenses_mod` from 4691.7
+      to 14075.1.
+    - P1G6-RC10-20261223: food 100, 100, 75 and lobster 100, 100, 105 at the start, after the day without the hull mod and after the
+      day with it: 25 and 5, as its code works out for a frigate.
+    - P2G6B-RC10-20261223: all three triggers acted, nothing before them. Asteroids 163 and junkyard amalgams 29 are the gene's own
+      hulls; the church revenge brings vanilla ships, 36, so it reads 2 of 3.
+    - P2G6-RC10-20261223 had ended early: the asteroid field took one frame of 3154 ms and the probe's runaway guard stopped the
+      battle. The two frames in which a trigger acts are no longer metered, and the slowest frame after each is reported.
+  - *Independent review:* no CRITICAL, four HIGH, each a way to a false OBSERVED (wreck pieces and launched fighters counted, an
+    unchecked anchor ignored, two hull mods vouching for each other, a plugin not seen running). All fixed.
+  - *Limits:* a plugin that looks for its trigger on a timer may miss the one frame. The probe checks four kinds of anchor; hulls,
+    weapons, wings, factions, abilities, rules and custom starts wait for a gene that needs them.
+  - *Tests:* `tests/test_gene_expression.py`, 16 cases.
+  **Sister repositories, open pull requests:** SPW #10 (`spw gene-cost`, a gene's execution samples as evidence) and Project-Salvor
+  #31 (repairs saves Prepatcher compressed, needed before a gene can be taken out of one).
+  **Open:** the cost of P1 to P3 from a recorded session; save add and remove results for P1 to P3, with a live load.
+  Status: PR #0 (slice 1; cost and save add and remove stay open)
 - 94.G7 **Engineering**: composed carriers (VoidSmith checks fleet roles), agent-edited genes with independent verification,
   recipes; owner designs labelled as departures.
   Status: OPEN
