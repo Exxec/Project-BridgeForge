@@ -9,7 +9,7 @@ rows under the host's own header, and top-level JSON keys. Every other byte of t
 - *Refused, not guessed:* a gene that needs code edited (a registration), another gene, a shared donor part, a condition or saved
   state, or that has compiled classes; a mod the host does not declare; a member the host or vanilla already has; a table whose
   header lacks a column the row fills; a file that cannot be read exactly. Nothing is renamed or overwritten.
-- *Proof:* the gene is described again from the copy. Its members must hash as banked and its needs must be the same, and the
+- *Proof:* the gene is described again from the copy. Its members must hash as banked and it must need the same ids, and the
   files that differ from the host must be exactly the ones written. Otherwise the copy is removed.
 - *Not checked:* other mods enabled beside the host (`gene collisions` does that), and behaviour in the game.
 """
@@ -188,7 +188,9 @@ def add_keys(text: str, values: dict[str, object], label: str) -> str:
     opening = _OPENING.match(text)
     if opening is None:
         raise InsertionError(f"{label}: no opening brace found after its comments")
-    before, _ = _parse_json(text)
+    before = _parse_json(text)[0]
+    if not isinstance(before, dict):
+        raise InsertionError(f"{label} is not a JSON object")
     newline = "\r\n" if "\r\n" in text else "\n"
     lines = [f"\t{json.dumps(key, ensure_ascii=False)}: {json.dumps(value, ensure_ascii=False)}" for key, value in values.items()]
     added = newline + f",{newline}".join(lines) + ("," if before else "") + newline
@@ -287,8 +289,11 @@ def _prove(gene: dict, host: Path, copy: Path, core: Path, written: set[str]) ->
     changed = sorted(path for what, path in {*want, *got} if want.get((what, path)) != got.get((what, path)))
     if changed:
         raise InsertionError(f"in the copy the gene is not the banked one: {', '.join(changed[:5])}")
-    if made["needs"] != gene["needs"]:
-        raise InsertionError(f"in the copy the gene needs {made['needs']}, banked {gene['needs']}")
+    # `needs.mods` is left out: describe keeps every declared dependency it does not know as a library, so in the copy it names
+    # the host's own (Tritachyon, 2026-12-23). `_check_host` has already compared the gene's with what the host declares.
+    want_needs, got_needs = ({k: v for k, v in g["needs"].items() if k != "mods"} for g in (gene, made))
+    if got_needs != want_needs:
+        raise InsertionError(f"in the copy the gene needs {got_needs}, banked {want_needs}")
 
 
 def _check_host(host: Path, gene: dict, core: Path, policy_path: Path | None) -> dict:

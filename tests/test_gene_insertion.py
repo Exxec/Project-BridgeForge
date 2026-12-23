@@ -118,6 +118,19 @@ class InsertTests(InsertionCase):
             self.run_insert()
             self.assertEqual([p.name for p in (self.out / "data/hullmods").glob("*.csv")], ["Hull_Mods.csv"])
 
+    def test_a_hosts_own_unknown_dependency_is_not_the_genes_need(self) -> None:
+        info = json.loads((self.host / "mod_info.json").read_text(encoding="utf-8"))
+        _write(self.host / "mod_info.json", json.dumps({**info, "dependencies": [{"id": "some_other_mod"}]}))
+        self.run_insert()
+        self.assertTrue(self.out.is_dir())
+
+    def test_a_vanilla_id_the_gene_did_not_need_before_fails_the_proof(self) -> None:
+        gene = self.bank_it()
+        with mock.patch.object(insertion, "choose", lambda *a: {**gene, "needs": {**gene["needs"], "vanilla": ["commodity:x"]}}), \
+                self.assertRaisesRegex(InsertionError, "in the copy the gene needs"):
+            insert(ANCHOR, self.host, self.out, self.core, self.boot(gene), bank_folder=self.bank, policy_path=self.policy)
+        self.assertFalse(self.out.exists())
+
     def test_the_credits_file_the_host_has_is_kept(self) -> None:
         _write(self.host / insertion.CREDITS, "Host credits")
         self.run_insert()
