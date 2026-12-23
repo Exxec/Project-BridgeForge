@@ -5770,9 +5770,26 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     findings about the archived mods, not about any gene; whether they matter at load is not proven here.
   - *Needs an atlas rebuild:* the real atlas (2026-10-12) carries no marker, so every class row against it is not checked
     (exit 3) until `bridgeforge atlas build` runs.
-  - *Next G5 collision slice:* shadowed files and duplicate registrations; a star-system gene against a host with a computed
-    generator still needs that generator's names.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; the shadowed-file and duplicate-registration checks, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  **Built 2026-12-22 (slice 4): the shadowed-file check.** `gene collisions` adds one `file:<path>` row per file a gene carries
+  (`genome/file_collisions.py`): sprites, `.ship`, `.wpn`, `.proj`, `.variant`, `.system`, `.faction`. Each path is looked for
+  in the folder the atlas recorded for every mod in scope, and in vanilla always, with or without `--host`.
+  - *No atlas facts, so no rebuild:* the atlas holds no list of files. The hosts' folders are read as they are today.
+  - *A hit is defines* whether or not the contents match; `same_content` says which, by the bank's own digest. Which of the two
+    files the game reads, or whether it merges them, is not claimed.
+  - *Left to the checks that own them:* loose `.java` (the class check), Nexerelin's customStarts.json (each start's id), and rows
+    or keys inside a shared file.
+  - *Never clean when a folder cannot answer:* a recorded folder that is gone leaves every row listed but not checked; no vanilla,
+    or a donor without a mod id, leaves every row not checked; a path that would leave the mod folder is never looked up. The
+    exit codes are slice 3's. The report schema is 4.
+  - *Limit:* a folder whose mod was swapped for another version since the atlas build is read as it is now, under the old version.
+  - *Tests:* `tests/test_gene_file_collisions.py`, 7 cases. 13 mutants, all caught.
+  - *Real data (read-only, Test1):* all 83 anchors of the bank (ROOT `0f1c4f9c...`) against the real atlas (802 indexed versions,
+    every folder present): 950 file rows, all checked, 88 s. One collision: `variant:ork_murtach_CDL-01` carries
+    `graphics/hullmods/low_maintenance.png`, and RC10 ships a different image at that path, so inserting it may change vanilla's
+    icon. The bank's files and the atlas were unchanged (sizes, times, the atlas's SHA-256).
+  - *Next G5 collision slice:* duplicate registrations: rows a gene carries whose id is not one of its own ids (descriptions,
+    `factions.csv`). A star-system gene against a host with a computed generator still needs that generator's names.
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, PR #NNN; the duplicate-registration check, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
