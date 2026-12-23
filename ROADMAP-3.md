@@ -7026,7 +7026,7 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
     non-ASCII UTF-8 ones, which a platform javac could have misread. So no current mod was blocked by this.
   - *Tests:* four new cases in `tests/test_src_to_jar.py` (cp1252, GBK and misread UTF-8 built; new non-ASCII text refused; no
     encoding matches; ASCII sources proved once). 6 mutants, all caught.
-  Status: PR #NNN
+  Status: PR #367
 - 92.26 **Done 2026-11-16.** **`patch-jar-class` cannot compile against library mods or old class versions.** Tania's spawner imports LazyLib; there is
   no option for dependency jars ("package org.lazywizard.lazylib does not exist"). Resolve dependency jars from `mod_info.json`
   dependencies via the provider index / mods folder (Tania: LazyLib, MagicLib, Nexerelin `ExerelinCore.jar`; Eridani: LazyLib,
