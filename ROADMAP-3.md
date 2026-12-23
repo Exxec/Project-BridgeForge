@@ -5908,8 +5908,27 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     compiled the gene's script. The probe's three class-sweep FAILs are RogueSynth's own Console Commands classes (that mod was
     not enabled), and the unmodified RogueSynth has the same three in RC10LV-G28-0985a-20261221. A diagnostic run: never
     recorded or archived. It shows the gene loads beside a host, not that it works in play (94.G6).
-  - *Still open for G5's Accept:* P2's and P3's carriers on RC10, and a donor save loading after a forced rename.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, PR #371; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  **Built 2026-12-23 (slice 7): `bridgeforge gene rename-class MOD --class OLD=NEW --out DIR --vanilla-core CORE [--save SAVE]`**
+  (`genome/rename.py`): a class renamed in a new copy of a mod, its saves still loadable. Guardrail 5 asks for this when a
+  collision forces a rename.
+  - *What it does:* the class and its nested classes are renamed in every loaded jar (constant pools only; code is untouched) and
+    wherever a file under `data/` gives the full class name. A generated plugin, which extends the mod's own, registers each old
+    name with the game's XStream. The alias also decides what is written, so the copy's saves load in the original too.
+  - *Refused, never guessed:* another package; a name the mod or the game has; the mod's own plugin; loose scripts or rule
+    commands that name the class; a string literal with the name inside longer text; a signed jar; a plugin outside the jars.
+  - *Proof:* nothing the game loads names an old class but the generated plugin, no other file differs, and every class of the
+    mod that a `--save` names is still found. Private and anonymous nested classes cannot be registered: they are reported, and
+    a save holding one is refused.
+  - *Limits:* classes only; content ids have no alias in the game. The copy must not be enabled beside a mod that still has the
+    old class, since the alias would claim that mod's saved objects.
+  - *Real data (Test1, scratch copy):* three classes of Navarchy of Tania 1.0.1+bf.2 that a rig save of 2026-11-23 holds (a
+    submarket, an intel entry, a campaign script) were renamed. All nine of the mod's classes in the save are still found. The
+    game's own XStream 1.4.10 resolves the three old names to the renamed classes and writes the old names; without the
+    generated plugin it throws CannotResolveClassException.
+  - *Tests:* `tests/test_gene_rename.py`, 13 cases, with jars compiled there.
+  - *P2 and P3 on RC10:* both re-proved 2026-12-23 against RC10, static halves PASS (P3's set: 79 genes carried, none refused).
+  - *Still open for G5's Accept:* P2's and P3's boots on RC10, and the renamed copy loading a donor save in the game.
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, built 2026-12-23; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
