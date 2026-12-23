@@ -60,7 +60,7 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   waited for a hung child past its limit; a path holding `&` was split by cmd.exe; and `shutil.which` could pick a `claude` from
   the current folder, or from a relative PATH entry (before 105.6 too), so only PATH's absolute folders are searched. Tests: `tests/test_agent_command.py`
   `BrokenClaudeTests` and `FindProgramTests`. The type check is also listed in CLAUDE.md's "Checks before committing" (same approval).
-  Status: PR #365
+  Status: DONE 2026-12-22 (#365)
 **104. The basics: checks that say how much they looked at (owner 2026-12-18: "yes add 104").** Found 2026-12-18, each
 quietly wrong for a while: done-audit skipped 188 of 354 archives as NO_MOD_ROOT (100.19); roadmap-lint's item pattern matched
 none of ROADMAP-3's entries; `docs/ROADMAP_STATUS.md` was three weeks stale; a duplicate PR (#298 of #287) and three PRs
@@ -3269,7 +3269,7 @@ unproven).
   - **Open follow-ups from the RC10 smoke runs (2026-12-19/20; owner 2026-12-20: "yes to all").** 61 of the plan's smoke groups
     ran on Test1's `_rig-0985a` (`bridgeforge-state/revalidate-RC9-RC10-20261219/smoke/`): 55 PASS, 3 known noise (G1, G17,
     G19), 1 new noise (G61), 2 FAIL (G30, G38). G30 passed with known noise when rerun on RetroLib 1.1.2 (below).
-    - **OPEN: no command records a smoke pass in a workspace.** `probe-group record` binds only live runs. The owner approved
+    - **Closed unbuilt 2026-12-22: no command records a smoke pass in a workspace.** `probe-group record` binds only live runs. The owner approved
       recording the passes without archiving; for now the record is a ledger,
       `bridgeforge-state/revalidate-RC9-RC10-20261219/SMOKE_RECORD.json` and `.md` (60 groups, 156 mods with G30's rerun;
       no group needs a live run before archiving). A proper step is needed (for example `probe-group record --smoke`, or a revalidate
@@ -3380,7 +3380,10 @@ unproven).
   superseded. The last, group 46 (eight mods, RC10LV-G46-0985a-20261221), had passed but stayed unrecorded a day: Vayra's
   Sector's known `rare_flagships.csv` warning was accepted for its earlier version only, and the batch script's result line
   read "RECORDED: none". Accepted under "Accept when unchanged" (owner 2026-11-27): only `mod_info.json` differs.
-  Status: OPEN (remainder: the smoke-record step as bookkeeping; the live runs are done)
+  **Closed 2026-12-22 (owner: "If you recommend closing 95.11 then do so.").** The smoke-record command is not built: a smoke pass
+  does not archive (decided 2026-12-21), 161 of 162 archives have a live PASS on RC10 (the other is closed), and nothing reads it. The
+  smokes of 2026-12-19/20 stay in `SMOKE_RECORD.json`.
+  Status: DONE 2026-12-22 (the live batch; the smoke-record step closed unbuilt)
 - 95.12 **Further suggestions** (owner asked "Anything else for bridgeforge, this process, or any sub modules like the probe etc?"):
   (a, S) a combat-round watchdog: no `combat|START` within a bound after the click means a screenshot and one retry (UAF's round 2
   waited out the timeout, 93.37; **Done 2026-11-17**, see 93.37); (b, S) the probe's log header carries its config hash, so `report` and `record` find the run's own
@@ -5771,24 +5774,29 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *Needs an atlas rebuild:* the real atlas (2026-10-12) carries no marker, so every class row against it is not checked
     (exit 3) until `bridgeforge atlas build` runs.
   **Built 2026-12-22 (slice 4): the shadowed-file check.** `gene collisions` adds one `file:<path>` row per file a gene carries
-  (`genome/file_collisions.py`): sprites, `.ship`, `.wpn`, `.proj`, `.variant`, `.system`, `.faction`. Each path is looked for
+  (`genome/file_collisions.py`): sprites, `.ship`, `.wpn`, `.proj`, `.variant`, `.system`, `.faction`, and the donor's files a
+  carrier copies with it (engine sprites, weapon covers, sounds; `needs.donor`, with no digest to compare). Each path is looked for
   in the folder the atlas recorded for every mod in scope, and in vanilla always, with or without `--host`.
   - *No atlas facts, so no rebuild:* the atlas holds no list of files. The hosts' folders are read as they are today.
   - *A hit is defines* whether or not the contents match; `same_content` says which, by the bank's own digest. Which of the two
     files the game reads, or whether it merges them, is not claimed.
   - *Left to the checks that own them:* loose `.java` (the class check), Nexerelin's customStarts.json (each start's id), and rows
     or keys inside a shared file.
-  - *Never clean when a folder cannot answer:* a recorded folder that is gone leaves every row listed but not checked; no vanilla,
-    or a donor without a mod id, leaves every row not checked; a path that would leave the mod folder is never looked up. The
-    exit codes are slice 3's. The report schema is 4.
-  - *Limit:* a folder whose mod was swapped for another version since the atlas build is read as it is now, under the old version.
-  - *Tests:* `tests/test_gene_file_collisions.py`, 7 cases. 13 mutants, all caught.
+  - *Never clean when a folder cannot answer:* a recorded folder that no longer holds that mod leaves every row listed but not
+    checked; a folder that denies access leaves the rows it refuses not checked; no vanilla, or a donor without a mod id, leaves
+    every row not checked; a path that is no plain one inside a mod folder is never looked up. The exit codes are slice 3's. The report schema is 4.
+  - *Limits:* a folder whose mod was swapped for another version since the atlas build is read as it is now, under the old version.
+    On a case-sensitive file system a path that differs only in letter case is not found. Keys a carrier copies from the donor (a
+    hull style, a sound, a ship role) get no row yet: they are the next slice's.
+  - *Independent review:* four ways to read clean without looking, all fixed with tests: a folder that denied access, one emptied or
+    moved since the atlas build, the donor's files, and a `.JAVA` member neither check took.
+  - *Tests:* `tests/test_gene_file_collisions.py`, 11 cases. 25 mutants, all caught.
   - *Real data (read-only, Test1):* all 83 anchors of the bank (ROOT `0f1c4f9c...`) against the real atlas (802 indexed versions,
-    every folder present): 950 file rows, all checked, 88 s. One collision: `variant:ork_murtach_CDL-01` carries
+    every folder present): 1,393 file rows, all checked, 178 s with other work running. One collision: `variant:ork_murtach_CDL-01` carries
     `graphics/hullmods/low_maintenance.png`, and RC10 ships a different image at that path, so inserting it may change vanilla's
     icon. The bank's files and the atlas were unchanged (sizes, times, the atlas's SHA-256).
   - *Next G5 collision slice:* duplicate registrations: rows a gene carries whose id is not one of its own ids (descriptions,
-    `factions.csv`). A star-system gene against a host with a computed generator still needs that generator's names.
+    `factions.csv`), and the donor keys a carrier copies. A star-system gene against a host with a computed generator still needs that generator's names.
   Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, PR #366; the duplicate-registration check, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.

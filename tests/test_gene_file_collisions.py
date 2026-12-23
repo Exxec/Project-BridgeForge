@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import shutil
 import sqlite3
 import unittest
@@ -79,6 +80,68 @@ class ShadowedFileTests(unittest.TestCase):
         self.assertFalse(row["checked"])
         self.assertIn("1 indexed mod(s) are no longer in the folder the atlas recorded (hostb)", row["reason"])
 
+    def test_a_folder_that_no_longer_holds_the_mod_leaves_rows_listed_but_not_checked(self) -> None:
+        def emptied(folder: Path) -> None:
+            shutil.rmtree(folder)
+            folder.mkdir()
+
+        def nested(folder: Path) -> None:
+            folder.rename(folder.with_name("aside"))
+            folder.mkdir()
+            folder.with_name("aside").rename(folder / "new")
+
+        def another_mod(folder: Path) -> None:
+            _write(folder / "mod_info.json", '{"id": "someone_else", "version": "1.0"}')
+
+        for change in (emptied, nested, another_mod):
+            with self.subTest(change=change.__name__), resolved_temp_dir() as root:
+                self._report(root, {"hosta": {SHIP: "{}"}, "hostb": {SHIP: "{}"}}, {SHIP: SHIP_TEXT})
+                change(root / "mods" / "hostb")
+                row = _files(collisions("hullmod:x_tanks", db=next(root.rglob("*.sqlite")), bank=root / "Genes"))[f"file:{SHIP}"]
+                self.assertFalse(row["checked"])
+                self.assertIn("(hostb)", row["reason"])
+                self.assertIn(("hosta", False), _hits(row))  # what the other folders say is still listed
+
+    def test_a_core_folder_that_no_longer_holds_the_game_is_not_checked(self) -> None:
+        with resolved_temp_dir() as root:
+            self._report(root, {"hosta": {}}, {SHIP: SHIP_TEXT})
+            shutil.rmtree(root / "starsector-core")
+            code, text = _cli("hullmod:x_tanks", root / "Genes", next(root.rglob("*.sqlite")), host="hosta")
+        self.assertEqual(code, EXIT_NOT_ALL_CHECKED)
+        self.assertIn("(vanilla)", _files(json.loads(text))[f"file:{SHIP}"]["reason"])
+
+    def test_a_folder_that_denies_access_is_not_read_as_shipping_nothing(self) -> None:
+        with resolved_temp_dir() as root:
+            self._report(root, {"hosta": {SPRITE: "a"}, "hostb": {SPRITE: "b"}}, {SPRITE: "pixels", SHIP: SHIP_TEXT})
+            real, locked = os.stat, root / "mods" / "hostb" / "graphics"
+
+            def refusing(path, *args, **kwargs):
+                if locked in Path(path).parents:
+                    raise PermissionError(5, "Access is denied")
+                return real(path, *args, **kwargs)
+
+            with mock.patch("bridgeforge.genome.file_collisions.os.stat", side_effect=refusing):
+                rows = _files(collisions("hullmod:x_tanks", db=next(root.rglob("*.sqlite")), bank=root / "Genes"))
+        self.assertFalse(rows[f"file:{SPRITE}"]["checked"])
+        self.assertIn("would not say whether they ship it (access denied or a read error) (hostb)", rows[f"file:{SPRITE}"]["reason"])
+        self.assertEqual(_hits(rows[f"file:{SPRITE}"]), [("hosta", False)])
+        self.assertTrue(rows[f"file:{SHIP}"]["checked"])  # only the path it refused
+
+    def test_a_donor_file_the_carrier_copies_is_checked_too(self) -> None:
+        with resolved_temp_dir() as root:
+            make_vanilla(root)
+            make_mod(root / "mods", "hosta", {SPRITE: "a"})
+            db, _ = build_atlas(root)
+            bank = _class_bank(root, _gene(root, {SHIP: SHIP_TEXT}), store=False)
+            path = next((bank / "manifests").rglob("*.json"))
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest["needs"] = {"donor": [SPRITE, "data/config/hull_styles.json#/X", 7]}
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            with mock.patch("bridgeforge.genome.bank_reports._manifest", return_value=manifest):
+                report = collisions("hullmod:x_tanks", db=db, bank=bank)
+        self.assertEqual(sorted(_files(report)), [f"file:{SHIP}", f"file:{SPRITE}"])
+        self.assertEqual(_hits(_files(report)[f"file:{SPRITE}"]), [("hosta", None)])
+
     def test_without_vanilla_or_a_donor_id_no_file_is_checked(self) -> None:
         with resolved_temp_dir() as root:
             report = self._report(root, {"hosta": {SHIP: "{}"}}, {SHIP: SHIP_TEXT}, mod_id=None)
@@ -93,28 +156,31 @@ class ShadowedFileTests(unittest.TestCase):
 
     def test_files_other_checks_own_are_left_to_them(self) -> None:
         members = [{"what": "file", "path": p, "sha256": "a"} for p in
-                   ("data/hullmods/X.java", "data/config/exerelin/customStarts.json", SHIP)]
+                   ("data/hullmods/X.java", "data/hullmods/X.JAVA", "data/config/exerelin/customStarts.json", SHIP)]
         members += [{"what": "csv-row", "path": "data/hulls/ship_data.csv [x]", "sha256": "a"},
                     {"what": "file", "path": SHIP, "sha256": "b"}]  # two records of one gene with different contents
-        self.assertEqual(gene_files(members), {SHIP: {"a", "b"}})
+        self.assertEqual(gene_files(members), {"data/hullmods/X.JAVA": {"a"}, SHIP: {"a", "b"}})  # the class check takes .java only
 
     def test_a_path_that_leaves_the_mod_folder_is_never_looked_up(self) -> None:
-        for bad in ("", "../x.png", "a/../../x.png", "a\\..\\..\\x.png", "/etc/x", "\\x", "C:/x.png", "C:x.png", "//server/share/x"):
+        for bad in ("", "../x.png", "a/../../x.png", "a\\..\\..\\x.png", "/etc/x", "\\x", "C:/x.png", "C:x.png", "//server/share/x",
+                    "graphics/x.png\0", "graphics/x.png:s", "graphics/*.png"):
             self.assertFalse(_is_plain(bad), bad)
         self.assertTrue(_is_plain("graphics/ships/x..y.png"))
         with resolved_temp_dir() as root:
-            (root / "core").mkdir()
+            make_vanilla(root)
             _write(root / "outside.png", "x")
-            row, = file_rows({"../outside.png": {"a"}}, scope=[], vanilla={"id": "vanilla", "path": str(root / "core")}, donor_without_id=False)
+            row, = file_rows({"../outside.png": {"a"}}, scope=[], vanilla={"id": "vanilla", "path": str(root / "starsector-core")}, donor_without_id=False)
         self.assertEqual((row["checked"], row["reason"], row["collisions"]), (False, BAD_PATH, []))
 
     def test_a_host_file_that_cannot_be_read_is_still_a_collision(self) -> None:
         with resolved_temp_dir() as root:
-            _write(root / "core" / SPRITE, "x")
-            with mock.patch("bridgeforge.genome.gene.sha256_file", side_effect=PermissionError("locked")):
-                row, = file_rows({SPRITE: {"a"}}, scope=[], vanilla={"id": "vanilla", "path": str(root / "core")}, donor_without_id=False)
-        self.assertEqual(_hits(row), [("vanilla", None)])
-        self.assertEqual(row["collisions"][0]["rows"][0]["confidence"], "UNKNOWN")
+            core = {"id": "vanilla", "path": str(make_vanilla(root, {SPRITE: "x", SHIP: SHIP_TEXT}))}
+            with (mock.patch("bridgeforge.genome.gene.sha256_file", side_effect=PermissionError("locked")),
+                  mock.patch("bridgeforge.genome.gene.MAX_TEXT_BYTES", 1)):
+                rows = file_rows({SPRITE: {"a"}, SHIP: {"a"}}, scope=[], vanilla=core, donor_without_id=False)
+        for row in rows:  # a locked sprite, a text file over the size limit
+            self.assertEqual((_hits(row), row["checked"]), ([("vanilla", None)], True))
+            self.assertEqual(row["collisions"][0]["rows"][0]["confidence"], "UNKNOWN")
 
 
 if __name__ == "__main__":

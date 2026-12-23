@@ -125,8 +125,14 @@ def gene_ids(manifest: dict) -> list[str]:
     return sorted(ids)
 
 
-def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str], list[dict]]:
-    """(the genes, their ids, the donors' mod ids, every manifest's members)."""
+def _donor_needs(manifest: dict) -> list[str]:
+    needs = manifest.get("needs")
+    donor = needs.get("donor") if isinstance(needs, dict) else None
+    return [path for path in donor if isinstance(path, str)] if isinstance(donor, list) else []
+
+
+def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str], list[dict], list[str]]:
+    """(the genes, their ids, the donors' mod ids, every manifest's members, the donor paths a carrier copies with them)."""
     from bridgeforge.genome.bank import BankError
     from bridgeforge.genome.bank_reports import _manifest
     from bridgeforge.genome.impact import bank_genes
@@ -135,10 +141,12 @@ def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str], list[d
         chosen = bank_genes(bank, only=gene)
         ids: set[str] = set()
         members: list[dict] = []
+        needs: list[str] = []
         for entry in chosen:
             manifest = _manifest(bank, entry)
             ids.update(gene_ids(manifest))
             members += [m for m in manifest.get("members") or [] if isinstance(m, dict)]
+            needs += _donor_needs(manifest)
         sources = [[s if isinstance(s, dict) else {} for s in e["sources"]] for e in chosen]
     except BankError as exc:
         raise CollisionError(str(exc)) from exc
@@ -150,7 +158,7 @@ def _bank_side(bank, gene: str) -> tuple[list[dict], list[str], set[str], list[d
     genes = [{"manifest": e["manifest"], "anchor": e["anchor"], "records": len(e["records"]),
               "sources": [{k: s.get(k) for k in ("mod_id", "mod_version", "folder")} for s in found]}
              for e, found in zip(chosen, sources, strict=True)]
-    return genes, sorted(ids), donors, members
+    return genes, sorted(ids), donors, members, needs
 
 
 def _classify(family: frozenset[str], mods: dict[str, list[dict]]) -> tuple[list[dict], list[dict]]:
@@ -179,7 +187,7 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
     target = Bank(bank)
     if not (target.root / "ROOT").is_file():
         raise CollisionError(f"no gene bank at {target.root} (no ROOT); pass --bank")
-    genes, ids, donors, members = _bank_side(target, gene)
+    genes, ids, donors, members, needs = _bank_side(target, gene)
     classes, unread = gene_classes(target.root, members)
     donor_without_id = any(not isinstance(s.get("mod_id"), str) for g in genes for s in g["sources"])
     conn = open_atlas(db)
@@ -209,7 +217,7 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
             rows.append({"id": ident, "checked": partial is None, "reason": partial, "collisions": same, "cross_kind": cross})
         rows += class_rows(conn, classes, unread, scope=scope, donor_without_id=donor_without_id,
                            allowed=lambda mod: mod in keep if host else mod not in donors)
-        rows += file_rows(gene_files(members), scope=scope, donor_without_id=donor_without_id,
+        rows += file_rows(gene_files(members, needs), scope=scope, donor_without_id=donor_without_id,
                           vanilla=next((m for m in latest_mods(conn) if m["id"] == VANILLA), None))
     finally:
         conn.close()
