@@ -6,30 +6,31 @@ plugin that registers each old name with the game's XStream (`ModPlugin.configur
 the mod's own plugin does. An alias is used for writing too, so the copy's saves keep the old name.
 
 - *Renamed:* the class and its nested classes, in every loaded jar (names, descriptors, signatures, and string literals that are
-  exactly the class name, which are listed) and wherever a file under `data/` gives the full class name.
-- *Refused, not guessed:* a declared jar outside the mod; a class that is nested, missing or in two jars; a new name in another
-  package (package-private access), or one the mod, the game, its loose scripts or a mod in a provider root has; the mod's plugin
-  itself; a class loose scripts name; a rule command, which `rules.csv` calls by its simple name; the class name inside a longer
-  string literal or in a file inside a jar; a signed jar, or a multi-release one holding the class; a plugin not in a jar.
+  exactly a class name, which are listed) and wherever a file under `data/` gives the full class name.
+- *Refused, not guessed:* a declared jar that is missing or outside the mod; a class that is nested, missing or in two jars; a new
+  name in another package (package-private access), or one the mod, the game, its loose scripts or a mod in a provider root has;
+  the mod's plugin itself; a class loose scripts name; a rule command, which `rules.csv` calls by its simple name; the class name
+  as a word of a longer string literal or in a file inside a jar; a mod that registers package aliases, which work below class
+  aliases; a signed jar, or a multi-release one holding the class; a plugin not in a jar.
 - *Proof:* no loaded class or data file names an old class any more but the generated plugin, and no other file changed. For each
-  `--save`, every place the whole save names a renamed class is one XStream resolves through a registered alias: a tag, or a
-  `cl`, `enum-type`, `defined-in` or `resolves-to` attribute, arrays included.
-- *No alias helps:* a nested class that is not public (reported); a class name saved as text, which XStream writes for a field of
-  type `Class` and a mod may write as a string. A `--save` holding either is refused; without one, neither is known.
-- *Not checked:* names a mod builds from parts, or uses as a key in saved data (what can be seen of both is listed); other mods
-  that use the old class. The copy must not be enabled beside a mod that still has the old class: the alias would claim that
-  mod's saved objects. Behaviour in the game needs a live load.
+  `--save`, the whole save names a renamed class only where XStream resolves it through a registered alias: a tag, or a `cl`,
+  `enum-type`, `defined-in` or `resolves-to` attribute, arrays included.
+- *No alias helps* a class name saved as text, which XStream writes for a field of type `Class` and a mod may write as a string or
+  use in a memory key. A `--save` holding one is refused, whatever stands beside the name; without `--save` this is not known.
+- *Not checked:* names a mod builds from parts, or uses as a key in saved data (what can be seen of both is listed); files outside
+  `data/`, which are listed when they name the class; other mods that use the old class. The copy must not be enabled beside a mod
+  that still has the old class: the alias would claim that mod's saved objects. Behaviour in the game needs a live load.
 """
 from __future__ import annotations
 
 import hashlib
 import json
-import mmap
 import re
 import shutil
 import tempfile
 import zipfile
 import zlib
+from collections.abc import Collection
 from pathlib import Path
 
 SCHEMA_VERSION = 1
@@ -38,7 +39,8 @@ _PLUGIN_ENTRY = re.compile(rf"bfgene/renamed_\w+/{PLUGIN_NAME}\.class", re.ASCII
 _JAVA_NAME = re.compile(r"[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)*", re.ASCII)
 _VERSIONED = re.compile(r"META-INF/versions/\d+/(.+)", re.IGNORECASE)
 # The attributes whose value XStream resolves through its mapper, so through an alias ("cl" is the game's name for "class").
-_MAPPED_ATTRIBUTE = re.compile(rb"""\s(?:cl|class|enum-type|defined-in|resolves-to)=["']\Z""")
+_MAPPED = frozenset({b"cl", b"class", b"enum-type", b"defined-in", b"resolves-to"})
+_ATTRIBUTE = re.compile(rb"""\s([\w:.-]+)=(["'])([^"']*)\Z""")
 _NAME = re.compile(r"[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+", re.ASCII)
 _SIGNATURE = re.compile(r"META-INF/[^/]+\.(?:SF|RSA|DSA|EC)", re.IGNORECASE)
 _KEYWORDS = frozenset("abstract assert boolean break byte case catch char class const continue default do double else enum extends final "
@@ -84,9 +86,22 @@ def _path(old: str) -> re.Pattern:
     return re.compile(rf"(?<!\w){re.escape(old.replace('.', '/'))}(?!\w)", re.ASCII)
 
 
-def rewrite_class(data: bytes, pairs: dict[str, str], label: str, notes: dict[str, list[str]] | None = None) -> bytes:
-    """The class file with every old name replaced in its constant pool; code and every other constant are untouched. `notes`
-    collects the string literals changed, and the ones that may be parts of a class name."""
+def _mentions(text: str, old: str, classes: Collection[str]) -> bool:
+    """Whether `text` holds the old name anywhere, with a dot or a slash between its parts, whatever stands beside it. Another
+    class's longer name (one of `classes`) and the same name inside another package do not count."""
+    for separator in "./":
+        for match in re.finditer(re.escape(old.replace(".", separator)), text):
+            if re.search(rf"\w{re.escape(separator)}\Z", text[max(0, match.start() - 2):match.start()], re.ASCII):
+                continue
+            more = re.match(r"\w[\w$]*", text[match.end():], re.ASCII)
+            if not (more and old + more.group() in classes):
+                return True
+    return False
+
+
+def rewrite_class(data: bytes, pairs: dict[str, str], label: str, classes: Collection[str], notes: dict[str, list[str]] | None = None) -> bytes:
+    """The class file with every old name replaced in its constant pool; code and every other constant are untouched. `classes` are
+    the mod's own, by full name. `notes` collects the string literals changed, and the ones to look at by hand."""
     from bridgeforge.translation_formats import _class_string_constants, _class_utf8_table, _rewrite_class_strings
 
     literals = _class_string_constants(data)
@@ -99,11 +114,12 @@ def rewrite_class(data: bytes, pairs: dict[str, str], label: str, notes: dict[st
             made = _internal(old).sub(new.replace(".", "/"), made)
             if index not in literals:
                 continue
-            if made == old or made.startswith(old + "$"):
+            if made == old or (made.startswith(old + "$") and made in classes):
                 made = new + made[len(old):]
-            elif _dotted(old).search(made) or _path(old).search(made):
+            elif _dotted(old).search(made) or _path(old).search(made) or (made.startswith("[") and _mentions(made, old, classes)):
                 raise RenameError(f"{label} has {old} inside a longer text, which may name the class: {made[:80]!r}")
-            elif text == simple or text == package + "." or text.startswith(package + ".\x01"):  # \x01: a concatenation's gap
+            elif text == simple or text == package + "." or text.startswith(package + ".\x01") \
+                    or _mentions(made, old, classes):  # \x01: a concatenation's gap
                 notes.setdefault("may_build_a_name", []).append(f"{label}: {text!r}")
         if made != text:
             changed[index] = made
@@ -136,11 +152,14 @@ def _own_jars(copy: Path) -> list[Path]:
     jars = {jar.resolve(): None for jar in _loaded_mod_jars(copy)}
     named = (read_mod_info(copy) or {}).get("jars")
     declared = [(copy / entry).resolve() for entry in named if isinstance(entry, str)] if isinstance(named, list) else []
+    if not declared:
+        raise RenameError("mod_info.json declares no jar")
     outside = next((jar for jar in [*declared, *jars] if not jar.is_relative_to(copy)), None)
     if outside is not None:
         raise RenameError(f"the mod names a jar outside its own folder: {outside.name}")
-    if not jars:
-        raise RenameError("the mod loads no jar")
+    missing = next((jar for jar in declared if not jar.is_file()), None)
+    if missing is not None:
+        raise RenameError(f"mod_info.json names a jar that is not there: {missing.name}")
     return list(jars)
 
 
@@ -245,51 +264,34 @@ def _rename_in_files(copy: Path, pairs: dict[str, str]) -> tuple[set[str], list[
     return changed, sorted(set(mentions))
 
 
-def _alias_line(name: str, target: str) -> str:
-    return f'        xstream.alias("{name}", {target.replace("$", ".")}.class);'
-
-
 def plugin_source(aliases: dict[str, str], base: str | None, plugin: str) -> str:
-    """The generated plugin. Its aliases come first, so one the mod's own plugin registers for the same class still decides."""
-    lines = "".join(_alias_line(name, target) + "\n" for name, target in aliases.items())
+    """The generated plugin. Its aliases come first, so one the mod's own plugin registers for the same class still decides. A class
+    is looked up by name: that reaches private and anonymous ones, and does not run its static code."""
+    lines = "".join(f'            xstream.alias("{name}", Class.forName("{target}", false, loader));\n' for name, target in aliases.items())
     return (f"package {plugin.rpartition('.')[0]};\n\n/** Generated by BridgeForge (94.G5): saves made before the classes were renamed still load. */\n"
             f"public class {PLUGIN_NAME} extends {(base or 'com.fs.starfarer.api.BaseModPlugin').replace('$', '.')} {{\n    @Override\n"
-            f"    public void configureXStream(com.thoughtworks.xstream.XStream xstream) {{\n{lines}"
+            f"    public void configureXStream(com.thoughtworks.xstream.XStream xstream) {{\n"
+            f"        ClassLoader loader = {PLUGIN_NAME}.class.getClassLoader();\n        try {{\n{lines}"
+            f"        }} catch (ClassNotFoundException missing) {{\n            throw new RuntimeException(missing);\n        }}\n"
             f"        super.configureXStream(xstream);\n    }}\n}}\n")
 
 
-def _compile(copy: Path, core: Path, providers: list[Path], aliases: dict[str, str], base: str | None,
-             plugin: str) -> tuple[bytes, list[str]]:
-    """The plugin's class file, and the nested classes it could not name."""
-    import os
-
+def _compile(copy: Path, core: Path, providers: list[Path], aliases: dict[str, str], base: str | None, plugin: str) -> bytes:
+    """The plugin's class file."""
     from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
 
     jdk = find_jdk()
     if jdk is None:
         raise RenameError("no JDK found to compile the alias plugin")
-    classpath = os.pathsep.join(str(p) for p in assemble_classpath(copy, core, providers).entries())
-
-    def attempt(chosen: dict[str, str]):
-        with tempfile.TemporaryDirectory(prefix="bf-gene-rename-") as folder:
-            source = Path(folder) / "src" / f"{PLUGIN_NAME}.java"
-            source.parent.mkdir(parents=True)
-            source.write_bytes(plugin_source(chosen, base, plugin).encode("utf-8"))
-            run = run_javac(jdk.javac, classpath, [source], Path(folder) / "out")
-            made = Path(folder) / "out" / (plugin.replace(".", "/") + ".class")
-            return (made.read_bytes() if run.success and made.is_file() else None), run
-
-    kept = dict(aliases)
-    while True:  # javac may report a name it cannot reach only once the others are gone; each round drops at least one
-        data, run = attempt(kept)
-        if data is not None:
-            return data, sorted(set(aliases) - set(kept))
-        lines = plugin_source(kept, base, plugin).splitlines()
-        failed = {lines[line - 1] for error in run.errors if isinstance(line := error.get("line"), int) and 0 < line <= len(lines)}
-        left = {name: target for name, target in kept.items() if "$" not in target or _alias_line(name, target) not in failed}
-        if len(left) == len(kept):
+    with tempfile.TemporaryDirectory(prefix="bf-gene-rename-") as folder:
+        source = Path(folder) / "src" / f"{PLUGIN_NAME}.java"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(plugin_source(aliases, base, plugin).encode("utf-8"))
+        run = run_javac(jdk.javac, assemble_classpath(copy, core, providers).classpath(), [source], Path(folder) / "out")
+        made = Path(folder) / "out" / (plugin.replace(".", "/") + ".class")
+        if not run.success or not made.is_file():
             raise RenameError(f"javac refused the alias plugin: {run.errors[0].get('message') if run.errors else run.why}")
-        kept = left
+        return made.read_bytes()
 
 
 def _set_plugin(copy: Path, base: str | None, plugin: str) -> None:
@@ -310,28 +312,58 @@ def _set_plugin(copy: Path, base: str | None, plugin: str) -> None:
     raise RenameError("mod_info.json's modPlugin line could not be changed exactly")
 
 
-def check_save(save: Path, pairs: dict[str, str], registered: set[str]) -> dict:
-    """Every place `save` names a renamed class must be one XStream resolves through an alias in `registered`; the save is read whole."""
-    from bridgeforge.save.save_reader import campaign_xml_path
+def _mapped_name(data: bytes, at: int) -> tuple[str, bool] | None:
+    """(name, whether it opens an element) when the text at `at` is in a tag's name or in the value of an attribute XStream maps to a
+    class; None when it is any other text."""
+    start = max(data.rfind(b"<", max(0, at - 4096), at), data.rfind(b">", max(0, at - 4096), at))
+    if start < 0 or data[start:start + 1] != b"<":
+        return None
+    before = data[start + 1:at]
+    if not re.search(rb"\s", before):
+        whole = re.match(rb"/?([^\s/>]*)", data[start + 1:start + 4096])
+        name = whole.group(1).decode("utf-8", "replace") if whole else ""
+        return re.sub(r"_[_-]", lambda m: "_" if m.group() == "__" else "$", name), not before.startswith(b"/")
+    attribute = _ATTRIBUTE.search(before)
+    if attribute is None or attribute.group(1) not in _MAPPED:
+        return None
+    end = data.find(attribute.group(2), at)
+    return (attribute.group(3) + data[at:end]).decode("utf-8", "replace"), True
+
+
+def check_save(save: Path, pairs: dict[str, str], registered: Collection[str], classes: Collection[str] = (), literals: Collection[str] = ()) -> dict:
+    """Every place `save` names a renamed class must be one XStream resolves through an alias in `registered`; the save is read whole.
+    `classes` are the mod's classes and `literals` its code's string literals, by which a short name of its own is known."""
+    from bridgeforge.save.save_reader import campaign_xml_path, open_campaign
 
     path = campaign_xml_path(save)
+    with open_campaign(path) as stream:
+        data = stream.read()
+    where = path.parent.name
     counts: dict[str, int] = {}
-    with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        for old in pairs:
-            escaped = old.replace("_", "__")  # in a tag XStream writes `_` as `__` and `$` as `_-`
-            for form in sorted({old, escaped, old.replace(".", "/")}):
-                for match in re.finditer(rb"(?<![\w.$/])" + re.escape(form.encode()) + rb"[\w.$/-]*", data):
-                    before, text = data[max(0, match.start() - 24):match.start()], match.group().decode()
-                    tag = before.endswith((b"<", b"</"))
-                    name = re.sub(r"_[_-]", lambda m: "_" if m.group() == "__" else "$", text.rstrip("/")) if tag else text
-                    held = re.sub(r"(?:-array)+\Z", "", name)
-                    if re.match(r"\w", name.replace("/", ".")[len(old):]) or not name.replace("/", ".").startswith(old):
-                        continue  # another class whose name starts the same
-                    if not tag and not _MAPPED_ATTRIBUTE.search(before):
-                        raise RenameError(f"{path.parent.name} holds {name} as text, which no alias changes")
+    for old in pairs:
+        simple = old.rpartition(".")[2]
+        # In a tag XStream writes `_` as `__` and `$` as `_-`.
+        forms = {form.encode() for name in (old, old.replace(".", "/")) for form in (name, name.replace("_", "__"))}
+        for form in forms:
+            for match in re.finditer(re.escape(form), data):
+                mapped = _mapped_name(data, match.start())
+                if mapped is None:
+                    around = data[max(0, match.start() - 2):match.end() + 200].decode("utf-8", "replace")
+                    if form in (old.encode(), old.replace(".", "/").encode()) and _mentions(around, old, classes):
+                        raise RenameError(f"{where} holds {old} as text, which no alias changes: {around[:80]!r}")
+                    continue
+                name, opens = mapped
+                held = re.sub(r"(?:-array)+\Z", "", name)
+                if held == old or held.startswith(old + "$"):
                     if held not in registered:
-                        raise RenameError(f"{path.parent.name} holds {held}, whose old name cannot be registered")
-                    counts[held] = counts.get(held, 0) + (0 if before.endswith(b"</") else 1)
+                        raise RenameError(f"{where} holds {held}, which the mod's jars do not have, so its old name is not registered")
+                    counts[held] = counts.get(held, 0) + (1 if opens else 0)
+                elif not _JAVA_NAME.fullmatch(held):  # a plain name that is not ours is another class's
+                    raise RenameError(f"{where} names {held}, which holds {old} in a form no alias covers")
+        short = re.escape(simple.replace("_", "__").encode())
+        bare = re.search(rb"<" + short + rb"[\s/>]|\s(?:" + rb"|".join(sorted(_MAPPED)) + rb")=[\"']" + re.escape(simple.encode()) + rb"[\"']", data)
+        if bare and simple not in literals:
+            raise RenameError(f"{where} names {simple} without its package, and no text in the mod's code registers that name")
     return {"save": str(save), "renamed_classes_in_it": dict(sorted(counts.items()))}
 
 
@@ -357,6 +389,22 @@ def _base_plugin(info: dict) -> str | None:
     return named.strip()
 
 
+def _literals(jars: dict[Path, dict[str, bytes]]) -> set[str]:
+    """Every string literal in the mod's code. A mod that registers package aliases is refused: they apply below class aliases."""
+    from bridgeforge.scan.scan_classfile import _parse_class_file
+
+    found: set[str] = set()
+    for held in jars.values():
+        for name, data in held.items():
+            parsed = _parse_class_file(data) if name.endswith(".class") else None
+            if parsed is None:
+                continue
+            if "aliasPackage" in parsed.utf8_values:
+                raise RenameError(f"{name} registers a package alias, which would hide the old name from the generated one")
+            found.update(parsed.string_constants)
+    return found
+
+
 def _rename(copy: Path, core: Path, pairs: dict[str, str], providers: list[Path]) -> dict:
     from bridgeforge.mod_files import read_mod_info
 
@@ -374,6 +422,8 @@ def _rename(copy: Path, core: Path, pairs: dict[str, str], providers: list[Path]
     _check_names(copy, jars, core, pairs, base)
     beside = _check_providers(copy, pairs, providers, mod_id)
 
+    classes = {entry[:-len(".class")].replace("/", ".") for held in jars.values() for entry in held if entry.endswith(".class")}
+    literals = _literals(jars)
     aliases, written, mentions = {}, set(), []
     notes: dict[str, list[str]] = {}
     for jar, held in jars.items():
@@ -385,23 +435,23 @@ def _rename(copy: Path, core: Path, pairs: dict[str, str], providers: list[Path]
                 if _belongs(name, old):
                     target = new.replace(".", "/") + name[len(old):]
                     aliases[name[:-len(".class")].replace("/", ".")] = target[:-len(".class")].replace("/", ".")
-            made[target] = rewrite_class(data, pairs, name, notes) if name.endswith(".class") else data
+            made[target] = rewrite_class(data, pairs, name, classes, notes) if name.endswith(".class") else data
         if made != held:
             _write_jar(jar, made)
             jars[jar] = made
             written.add(jar.relative_to(copy).as_posix())
     files, left = _rename_in_files(copy, pairs)
-    # An anonymous class (`$1`) and a name with an empty part have no form in source.
-    nameable = {name: target for name, target in sorted(aliases.items())
-                if _JAVA_NAME.fullmatch(name) and all(part and not part[0].isdigit() for part in target.split("$"))}
-    data, refused = _compile(copy, core, providers, nameable, base, plugin)
+    odd = next((name for name in aliases if not _JAVA_NAME.fullmatch(name)), None)
+    if odd is not None:
+        raise RenameError(f"{odd!r} is not a plain class name")
+    aliases = dict(sorted(aliases.items()))
+    data = _compile(copy, core, providers, aliases, base, plugin)
     plugin_jar = plugin_jar or next(jar for jar, held in jars.items() if next(iter(pairs.values())).replace(".", "/") + ".class" in held)
     _write_jar(plugin_jar, {**jars[plugin_jar], plugin.replace(".", "/") + ".class": data})
     _set_plugin(copy, base, plugin)
     _check_clean(copy, list(jars), pairs)
     return {"written": written | files | {plugin_jar.relative_to(copy).as_posix(), "mod_info.json"}, "mentions": sorted([*mentions, *left]),
-            "aliases": {n: t for n, t in nameable.items() if n not in refused}, "not_aliased": sorted({*refused, *(set(aliases) - set(nameable))}),
-            "plugin": plugin, "beside": beside, "notes": {key: sorted(set(rows)) for key, rows in notes.items()}}
+            "aliases": aliases, "classes": classes, "literals": literals, "plugin": plugin, "beside": beside, "notes": {key: sorted(set(rows)) for key, rows in notes.items()}}
 
 
 def rename_classes(mod: Path, out: Path, vanilla_core: Path, pairs: dict[str, str], *, saves: list[Path] | None = None,
@@ -430,32 +480,34 @@ def rename_classes(mod: Path, out: Path, vanilla_core: Path, pairs: dict[str, st
         stray = differences(mod, out) ^ made["written"]
         if stray:
             raise RenameError(f"the copy does not differ from the mod exactly where it was written: {', '.join(sorted(stray)[:5])}")
-        checked = [check_save(Path(save), pairs, set(made["aliases"])) for save in saves or []]
+        checked = [check_save(Path(save), pairs, made["aliases"], made["classes"], made["literals"]) for save in saves or []]
         done = True
     finally:
         if not done and out.exists():
             safe_rmtree(out, [out.parent])
     return {"schema_version": SCHEMA_VERSION, "mode": "GENE_RENAME_CLASS", "mod": str(mod), "out": str(out), "renamed": pairs,
-            "aliases": made["aliases"], "not_aliased": made["not_aliased"], "written": sorted(made["written"]),
+            "aliases": made["aliases"], "written": sorted(made["written"]),
             "plugin": made["plugin"], "mentions_left": made["mentions"], "saves": checked, "old_class_also_in": made["beside"],
             "literals_changed": made["notes"].get("literals_changed", []), "may_build_a_name": made["notes"].get("may_build_a_name", []),
             "not_checked": ["mods outside the provider roots that have or use an old class (do not enable the copy beside one that has it)",
                             *([] if checked else ["whether saves hold a class name as text, which no alias changes (--save)"]), "a load in the game"]}
 
 
+def _some(rows: list[str], most: int = 5) -> str:
+    return "; ".join(rows[:most]) + (f"; and {len(rows) - most} more (--json)" if len(rows) > most else "")
+
+
 def render(result: dict) -> str:
     lines = [f"Renamed in a copy: {result['out']}", *(f"- {old} -> {new}" for old, new in result["renamed"].items()),
              f"- old names registered for saves: {len(result['aliases'])}", "- written: " + ", ".join(result["written"])]
-    if result["not_aliased"]:
-        lines.append(f"- NOT registered (not public, or anonymous; a save holding one will not load): {', '.join(result['not_aliased'])}")
     if result["old_class_also_in"]:
         lines.append(f"- DO NOT ENABLE BESIDE (they still have the old class): {', '.join(result['old_class_also_in'])}")
     if result["literals_changed"]:
-        lines.append(f"- texts changed in code; one used as a key in saved data would no longer find it: {'; '.join(result['literals_changed'][:5])}")
+        lines.append(f"- texts changed in code; one used as a key in saved data would no longer find it: {_some(result['literals_changed'])}")
     if result["may_build_a_name"]:
-        lines.append(f"- texts in code that may build the old name (not changed): {'; '.join(result['may_build_a_name'][:5])}")
+        lines.append(f"- texts in code to look at, which hold or may build the old name (not changed): {_some(result['may_build_a_name'])}")
     if result["mentions_left"]:
-        lines.append(f"- old names left in files the game does not load: {', '.join(result['mentions_left'][:5])}")
+        lines.append(f"- files that still name the old class (not changed; fix any the mod's code reads): {_some(result['mentions_left'])}")
     for save in result["saves"]:
         held = save["renamed_classes_in_it"]
         lines.append(f"- save {Path(save['save']).name}: " + (f"every mention goes through a registered name: {', '.join(f'{n} ({c})' for n, c in held.items())}"

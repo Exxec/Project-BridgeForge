@@ -5931,21 +5931,24 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *What it does:* the class and its nested classes are renamed in every loaded jar (constant pools only; code is untouched) and
     wherever a file under `data/` gives the full class name. A generated plugin, which extends the mod's own and has a name of
     its own (all mods share one class loader, RC8-68), registers each old name with the game's XStream, for reading and writing.
-  - *Refused, never guessed:* a declared jar outside the mod; another package; a name the mod, the game, its loose scripts or a
-    mod in a provider root has; the mod's own plugin; loose scripts or rule commands that name the class; the name inside a longer
-    text or in a file inside a jar; a signed or multi-release jar; a plugin outside the jars.
+  - *Refused, never guessed:* a declared jar that is missing or outside the mod; another package; a name the mod, the game, its
+    loose scripts or a mod in a provider root has; the mod's own plugin; loose scripts or rule commands that name the class; the
+    name as a word of a longer text or in a file inside a jar; package aliases; a signed or multi-release jar; a plugin outside
+    the jars.
   - *Proof:* nothing the game loads names an old class but the generated plugin, and no other file differs. With `--save` the
-    whole save is read, and a renamed class may appear only where XStream resolves it through a registered alias.
-  - *Limits:* classes only; content ids have no alias in the game. No alias helps a nested class that is not public, or a class
-    name saved as text. Changed string literals are listed, since one may be a key in saved data. The copy must not be enabled
-    beside a mod that still has the old class.
-  - *Independent review:* one CRITICAL (a jar named outside the mod was rewritten in place), two HIGH (every renamed mod got the
-    same plugin name; the save check read only tags and `cl`) and seven MEDIUM; all fixed with tests.
+    whole save is read, compressed or not (104.24). A renamed class may appear only where XStream resolves it through a
+    registered alias; any other mention is refused, whatever stands beside it.
+  - *Limits:* classes only; content ids have no alias in the game. No alias helps a class name saved as text or used in a memory
+    key. Changed literals, literals that may build the name and files outside `data/` that hold it are listed. The copy must not
+    be enabled beside a mod that still has the old class.
+  - *Independent reviews, two:* the first found one CRITICAL (a jar named outside the mod was rewritten in place), two HIGH (every
+    renamed mod got the same plugin name; the save check read only tags and `cl`) and seven MEDIUM. The second found one HIGH (a
+    name beside `$` or `_`, as in a memory key, passed the save check) and four MEDIUM. All fixed with tests.
   - *Real data (Test1, scratch copy):* three classes of Navarchy of Tania 1.0.1+bf.2 that a rig save of 2026-11-23 holds (a
     submarket, an intel entry, a campaign script) were renamed. All nine of the mod's classes in the save are still found. The
-    game's own XStream 1.4.10 resolves the three old names to the renamed classes and writes the old names; without the
+    game's own XStream 1.4.10 resolves the three old names to the renamed classes, a nested anonymous one included, and writes the old names; without the
     generated plugin it throws CannotResolveClassException.
-  - *Tests:* `tests/test_gene_rename.py`, 21 cases, with jars compiled there; one runs the generated plugin.
+  - *Tests:* `tests/test_gene_rename.py`, 32 cases, with jars compiled there; one runs the generated plugin.
   - *P2 and P3 on RC10:* both re-proved 2026-12-23, static halves PASS (P3's set: 79 genes carried, none refused). Boots
     P2B-RC10-20261223 and P3B-RC10-20261223 PASSED (BOOTED: LIVE_DONE through menu, campaign and one battle, no Fatal, no mod
     error; Prepatcher clean, 84 patches on 52 classes). The combat plugin and the star system themselves were NOT_OBSERVED (94.G6).

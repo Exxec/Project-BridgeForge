@@ -13,16 +13,21 @@ import json
 import os
 import subprocess
 import unittest
+import warnings
 import zipfile
+from compression import zstd
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.bytecode.java_toolchain import find_jdk, run_javac
 from bridgeforge.cli import main
+from bridgeforge.genome import rename
 from bridgeforge.genome.rename import RenameError, parse_pair, plugin_class, plugin_source, rename_classes
 from bridgeforge.scan.scan_classfile import _parse_class_file
-from tests.support import resolved_temp_dir, write_text as _write
+from tests.support import link_dir, resolved_temp_dir, write_text as _write
 
 OLD, NEW = "data.scripts.Old", "data.scripts.New"
+TAILS = ("", "$1", "$Hidden", "$Part")
 PLUGIN_CLASS = plugin_class("m")
 PLUGIN_ENTRY = PLUGIN_CLASS.replace(".", "/") + ".class"
 API = {"com/thoughtworks/xstream/XStream.java": "package com.thoughtworks.xstream;\npublic class XStream {\n  public void alias(String n, Class c) { System.out.println(n + \"=\" + c.getName()); }\n}\n",
@@ -80,7 +85,7 @@ class PairTests(unittest.TestCase):
 
     def test_the_mods_own_aliases_are_registered_after_the_generated_ones(self) -> None:
         text = plugin_source({"a.Old$Part": "a.New$Part"}, "a.Plug", "bfgene.renamed_x.P")
-        self.assertIn('xstream.alias("a.Old$Part", a.New.Part.class);', text)
+        self.assertIn('xstream.alias("a.Old$Part", Class.forName("a.New$Part", false, loader));', text)
         self.assertLess(text.index("xstream.alias"), text.index("super.configureXStream"))
 
 
@@ -136,10 +141,9 @@ class RenameTests(unittest.TestCase):
         info = (self.out / "mod_info.json").read_text(encoding="utf-8")
         self.assertEqual(info, INFO.replace('\t"modPlugin": "data.scripts.Plug"', f'\t"modPlugin": "{PLUGIN_CLASS}"'))
         plugin = _parse_class_file(entries[PLUGIN_ENTRY])
-        self.assertEqual({OLD, OLD + "$Part"}, set(plugin.string_constants))
+        self.assertEqual({name + tail for name in (OLD, NEW) for tail in TAILS}, set(plugin.string_constants))
         self.assertIn("data/scripts/Plug", plugin.utf8_values)
-        self.assertEqual(result["aliases"], {OLD: NEW, OLD + "$Part": NEW + "$Part"})
-        self.assertEqual(result["not_aliased"], [OLD + "$1", OLD + "$Hidden"])
+        self.assertEqual(result["aliases"], {OLD + tail: NEW + tail for tail in TAILS})
         self.assertEqual(result["mentions_left"], ["notes.txt"])
 
     def test_a_mod_without_a_plugin_gets_one(self) -> None:
@@ -154,29 +158,36 @@ class RenameTests(unittest.TestCase):
         _jar(self.root / "run.jar", RUN, self.core / "starfarer.api.jar")
         classpath = os.pathsep.join(map(str, (self.out / "jars/m.jar", self.core / "starfarer.api.jar", self.root / "run.jar")))
         done = subprocess.run([str(find_jdk().java), "-cp", classpath, "Run", PLUGIN_CLASS], capture_output=True, text=True, timeout=120, check=False)
-        self.assertEqual(done.stdout.split(), [f"{OLD}={NEW}", f"{OLD}$Part={NEW}$Part", f"Short={NEW}"], done.stderr)
+        self.assertEqual(done.stdout.split(), [*(f"{OLD}{tail}={NEW}{tail}" for tail in TAILS), f"Short={NEW}"], done.stderr)
 
     def test_a_save_is_accepted_only_where_every_mention_goes_through_a_registered_name(self) -> None:
         good = ('<data.scripts.Old z="1"></data.scripts.Old><x cl="data.scripts.Old$Part"/><data.scripts.Old_-Part/><data.scripts.Older z="2"/>'
-                '<a cl="data.scripts.Old-array"/><s enum-type="data.scripts.Old$Part"/><o defined-in="data.scripts.Old"/><Short/>'
-                "<data.scripts.Old__x/><t>data.scripts.Older and my.data.scripts.Old</t>")
+                '<a cl="data.scripts.Old-array-array"/><s enum-type="data.scripts.Old$Part"/><o defined-in=\'data.scripts.Old\'/><Short/>'
+                '<r z="3" resolves-to="data.scripts.Old$1"/><y cl="data.scripts.Old$Hidden"/>'
+                "<data.scripts.Old__x/><t>data.scripts.Older, my.data.scripts.Old and Old</t>")
         result = self.rename(saves=[self.save(good)])
-        self.assertEqual(result["saves"][0]["renamed_classes_in_it"], {OLD: 3, OLD + "$Part": 3})
+        self.assertEqual(result["saves"][0]["renamed_classes_in_it"], {OLD: 3, OLD + "$1": 1, OLD + "$Hidden": 1, OLD + "$Part": 3})
         self.out = self.root / "made" / "second"
-        for body, pattern in (('<x cl="data.scripts.Old$Hidden"/>', "cannot be registered"), ('<x cl="data.scripts.Old$Hidden-array"/>', "cannot be registered"),
-                              ('<s enum-type="data.scripts.Old$Hidden"/>', "cannot be registered"), ("<data.scripts.Old_-Hidden/>", "cannot be registered"),
-                              ('<o defined-in="data.scripts.Old$1"/>', "cannot be registered"), ("<java-class>data.scripts.Old</java-class>", "as text"),
-                              ("<st>key:data.scripts.Old$Part</st>", "as text"), ('<x name="data.scripts.Old"/>', "as text"), ("<st>data/scripts/Old.class</st>", "as text")):
+        texts = ("data.scripts.Old", "key:data.scripts.Old$Part", "$data.scripts.Old", "$data.scripts.Old_storage_key", "data.scripts.Old_state",
+                 "mymod_data.scripts.Old", "a/data.scripts.Old", "[Ldata.scripts.Old;", "data/scripts/Old.class", "x data.scripts.Old.")
+        for body, pattern in (*((f"<st>{text}</st>", "as text") for text in texts), ('<x name="data.scripts.Old"/>', "as text"),
+                              ('<x cl="data.scripts.Old$Gone"/>', "do not have"), ("<data.scripts.Old_-Gone/>", "do not have"),
+                              ('<x cl="[Ldata.scripts.Old;"/>', "no alias covers"), ("<Old/>", "without its package"), ('<x cl="Old"/>', "without its package")):
             with self.subTest(body):
-                self.refused(pattern, saves=[self.save(body)])
+                self.refused(pattern, saves=[self.save("<data.scripts.Old/>" + body)])
+
+    def test_a_compressed_save_is_read(self) -> None:
+        folder = self.save("<data.scripts.Old/><st>data.scripts.Old</st>")
+        (folder / "campaign.xml").write_bytes(zstd.compress((folder / "campaign.xml").read_bytes()))
+        self.refused("as text", saves=[folder])
 
     def test_a_class_name_with_underscores_is_read_in_a_tag(self) -> None:
         self.make({**MOD, "data/scripts/a_b.java": "package data.scripts;\npublic class a_b { static class c_d {} }\n"})
         pairs = {"data.scripts.a_b": "data.scripts.z"}
         saved = rename_classes(self.mod, self.out, self.core, pairs, saves=[self.save('<data.scripts.a__b/><x cl="data.scripts.a_b"/>')])
         self.assertEqual(saved["saves"][0]["renamed_classes_in_it"], {"data.scripts.a_b": 2})
-        with self.assertRaisesRegex(RenameError, r"a_b\$c_d, whose old name"):
-            rename_classes(self.mod, self.root / "b", self.core, pairs, saves=[self.save("<data.scripts.a__b_-c__d/>")])
+        again = rename_classes(self.mod, self.root / "b", self.core, pairs, saves=[self.save("<data.scripts.a__b_-c__d/>")])
+        self.assertEqual(again["saves"][0]["renamed_classes_in_it"], {"data.scripts.a_b$c_d": 1})
 
     def test_a_jar_outside_the_mod_is_never_touched(self) -> None:
         other = self.root / "other" / "lib.jar"
@@ -187,6 +198,75 @@ class RenameTests(unittest.TestCase):
             with self.subTest(named):
                 self.refused("a jar outside its own folder")
                 self.assertEqual(other.read_bytes(), before)
+
+    def test_a_missing_or_undeclared_jar_is_refused_and_a_stray_one_never_used(self) -> None:
+        (self.mod / "jars/m.jar").rename(self.mod / "backup.jar")
+        self.refused("a jar that is not there")
+        _write(self.mod / "mod_info.json", '{"id": "m"}')
+        self.refused("declares no jar")
+
+    def test_a_class_in_two_jars_or_a_jar_holding_an_entry_twice_is_refused(self) -> None:
+        _write(self.mod / "mod_info.json", INFO.replace('["jars/m.jar"]', '["jars/m.jar", "jars/n.jar"]'))
+        (self.mod / "jars/n.jar").write_bytes((self.mod / "jars/m.jar").read_bytes())
+        self.refused("in 2 of")
+        _write(self.mod / "mod_info.json", INFO)
+        with warnings.catch_warnings(), zipfile.ZipFile(self.mod / "jars/m.jar", "a") as jar:
+            warnings.simplefilter("ignore")
+            jar.writestr("data/scripts/Old.class", b"x")
+        self.refused("an entry twice")
+
+    def test_a_backslash_in_an_entry_name_is_refused(self) -> None:
+        path = self.mod / "jars/m.jar"
+        with zipfile.ZipFile(path, "a") as jar:
+            jar.writestr("data/scripts/Zed.class", b"x")
+        path.write_bytes(path.read_bytes().replace(b"data/scripts/Zed.class", b"data\\scripts\\Zed.class"))
+        self.refused("a backslash")
+
+    def test_a_link_inside_the_mod_is_refused(self) -> None:
+        (self.root / "elsewhere").mkdir()
+        link_dir(self.root / "elsewhere", self.mod / "linked")
+        with self.assertRaisesRegex(RenameError, "is a link"):
+            self.rename()
+
+    def test_the_mods_own_loose_script_counts_as_taking_the_new_name(self) -> None:
+        _write(self.mod / "data/scripts/New.java", "package data.scripts;\npublic class New {}\n")
+        self.refused("already exists in the mod")
+
+    def test_loose_scripts_of_a_provider_count(self) -> None:
+        mods = self.root / "mods"
+        _write(mods / "dep/mod_info.json", '{"id": "dep"}')
+        _write(mods / "dep/data/scripts/Old.java", "package data.scripts;\npublic class Old {}\n")
+        self.assertEqual(self.rename(providers=[mods])["old_class_also_in"], ["dep"])
+        _write(mods / "dep/data/scripts/New.java", "package data.scripts;\npublic class New {}\n")
+        self.out = self.root / "made" / "second"
+        self.refused("dep already has", providers=[mods])
+
+    def test_a_data_file_naming_the_class_as_a_path_is_refused(self) -> None:
+        _write(self.mod / "data/config/x.json", '{"a": "data/scripts/Old"}')
+        self.refused("as a path")
+
+    def test_a_package_alias_is_refused(self) -> None:
+        api = {**API, "com/thoughtworks/xstream/XStream.java": "package com.thoughtworks.xstream;\npublic class XStream { public void aliasPackage(String a, String b) {} }\n"}
+        _jar(self.root / "api2.jar", api)
+        _jar(self.mod / "jars/m.jar", {**MOD, "data/scripts/Plug.java": "package data.scripts;\npublic class Plug extends com.fs.starfarer.api.BaseModPlugin {\n"
+                                       '  public void configureXStream(com.thoughtworks.xstream.XStream x) { x.aliasPackage("d", "data.scripts"); }\n}\n'}, self.root / "api2.jar")
+        self.refused("package alias")
+
+    def test_an_unreadable_core_is_refused(self) -> None:
+        (self.core / "starfarer.api.jar").write_bytes(b"not a jar")
+        self.refused("cannot be read")
+
+    def test_the_proof_fails_when_a_class_still_names_the_old_one_or_another_file_changed(self) -> None:
+        with mock.patch.object(rename, "rewrite_class", lambda data, *_: data):
+            self.refused("still names data.scripts.Old")
+        real = rename._set_plugin
+
+        def meddle(copy: Path, *rest) -> None:
+            real(copy, *rest)
+            _write(copy / "stray.txt", "x")
+
+        with mock.patch.object(rename, "_set_plugin", meddle):
+            self.refused("exactly where it was written: stray.txt")
 
     def test_two_renamed_mods_do_not_share_a_plugin_name(self) -> None:
         self.assertNotEqual(plugin_class("a mod"), plugin_class("a-mod"))
@@ -223,9 +303,10 @@ class RenameTests(unittest.TestCase):
                 rename_classes(self.mod, self.out, core, {OLD: NEW})
 
     def test_changed_texts_and_parts_of_the_name_are_listed(self) -> None:
-        self.make({**MOD, "data/scripts/Parts.java": 'package data.scripts;\npublic class Parts { String a = "data.scripts.", b = "Old"; }\n'})
+        self.make({**MOD, "data/scripts/Parts.java": 'package data.scripts;\npublic class Parts { String a = "data.scripts.", b = "Old", c = "$data.scripts.Old_key"; }\n'})
         result = self.rename()
-        self.assertEqual(result["may_build_a_name"], ["data/scripts/Parts.class: 'Old'", "data/scripts/Parts.class: 'data.scripts.'"])
+        self.assertEqual(result["may_build_a_name"], ["data/scripts/Parts.class: '$data.scripts.Old_key'", "data/scripts/Parts.class: 'Old'",
+                                                      "data/scripts/Parts.class: 'data.scripts.'"])
         self.assertEqual(result["literals_changed"], [f"data/scripts/User.class: '{OLD}$Part'", f"data/scripts/User.class: '{OLD}'"])
 
     def test_a_plugin_that_is_not_a_class_name_is_refused(self) -> None:
@@ -247,7 +328,7 @@ class RenameTests(unittest.TestCase):
         self.refused("the game itself has")
 
     def test_a_name_built_or_called_as_text_is_refused(self) -> None:
-        for text in ("data/scripts/Old.class", "x data.scripts.Old$Part y"):
+        for text in ("data/scripts/Old.class", "x data.scripts.Old$Part y", "data.scripts.Old$Part is broken", "[Ldata.scripts.Old;"):
             self.make({**MOD, "data/scripts/Text.java": f'package data.scripts;\npublic class Text {{ String s = "{text}"; }}\n'})
             self.refused("inside a longer text")
         self.make({**MOD, "data/scripts/Text.java": 'package data.scripts;\npublic class Text { String s = "load data.scripts.Old now"; }\n'})
@@ -286,7 +367,7 @@ class RenameTests(unittest.TestCase):
             first = main([*argv, "--save", str(self.save("<data.scripts.Older/>"))])
             second = main(argv)
         self.assertEqual((first, second), (0, 2))
-        self.assertIn("NOT registered", out.getvalue())
+        self.assertIn("still name the old class (not changed; fix any the mod's code reads): notes.txt", out.getvalue())
         self.assertIn("holds NONE of the renamed classes", out.getvalue())
         self.assertIn("name a new folder", err.getvalue())
 
