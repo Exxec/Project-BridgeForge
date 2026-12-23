@@ -22,9 +22,13 @@ import java.util.TreeMap;
  *
  * Once the probe's own ships are all in, it watches {@link #WATCH_SECONDS} with no trigger, then gives the enemy's reserves
  * a ship with one trigger at a time and counts the gene's hulls that appear in the {@link #WATCH_SECONDS} after it. Wreck pieces
- * keep their ship's hull id and carriers relaunch fighters, so neither counts, but a fighter-sized hull no ship launched does (review of 0.3.7). OK needs the plugin itself seen
- * running, one of its triggers answered with its own hulls, and none of them untriggered. A trigger answered with other ships is
+ * keep their ship's hull id and carriers relaunch fighters, so neither counts, but a fighter-sized hull no ship launched does
+ * (review of 0.3.7). OK needs the plugin itself seen running, one of its triggers answered with its own hulls, and none of them untriggered. A trigger answered with other ships is
  * listed, not counted.
+ *
+ * The two frames in which a trigger acts are not metered for the runaway guard: Navarchy of Tania's asteroid field, 210 ships
+ * at once, took one frame of 3154 ms, and the guard ended the battle before the other triggers (P2G6-RC10-20261223). The slowest
+ * frame after each trigger is in the detail instead.
  *
  * The trigger is a hull mod of the donor's, not the gene's, so the carrier may not define it, and the game throws
  * "Hullmod [..] not found" when it works out the stats of a ship with an unknown one (RC10 HullVariantSpec.getAllMods, javap
@@ -50,6 +54,9 @@ final class GeneCombatCheck {
     private int next = -1;             // -1: the baseline; else the trigger being watched
     private float since = -1f;
     private FleetMemberAPI bait;
+    private boolean triggering = false;
+    private long lastNanos = 0L;
+    private double slowestMs = 0;
     private TreeMap<String, Integer> fresh = new TreeMap<String, Integer>();
     private TreeMap<String, Integer> others = new TreeMap<String, Integer>();
     private boolean done = false;
@@ -72,12 +79,18 @@ final class GeneCombatCheck {
         return found;
     }
 
+    /** Did this frame put a trigger in or take it out? */
+    boolean triggering() {
+        return triggering;
+    }
+
     boolean isDone() {
         return done;
     }
 
     /** Each unpaused frame once the probe's own ships are in. True while it still watches. */
     boolean advance(CombatEngineAPI engine) {
+        triggering = false;
         if (done) {
             return false;
         }
@@ -92,6 +105,10 @@ final class GeneCombatCheck {
     }
 
     private void step(CombatEngineAPI engine, float now) {
+        long nanos = System.nanoTime();
+        slowestMs = lastNanos == 0L ? 0 : Math.max(slowestMs, (nanos - lastNanos) / 1000000.0);
+        lastNanos = nanos;
+        triggering = bait != null;
         removeBait(engine);
         if (since < 0f) {
             since = now;
@@ -141,10 +158,12 @@ final class GeneCombatCheck {
         } else {
             answered += total > 0 ? 1 : 0;
             results.append("; ").append(triggers.get(next)).append(" -> ").append(total == 0 ? "none" : fresh.toString())
-                    .append(others.isEmpty() ? "" : " and other ships " + others);
+                    .append(others.isEmpty() ? "" : " and other ships " + others)
+                    .append(" (slowest frame ").append(Math.round(slowestMs)).append(" ms)");
         }
         fresh = new TreeMap<String, Integer>();
         others = new TreeMap<String, Integer>();
+        slowestMs = 0;
     }
 
     private void addBait(CombatEngineAPI engine, String trigger) {
@@ -154,6 +173,7 @@ final class GeneCombatCheck {
         engine.getFleetManager(ENEMY).addToReserves(member);
         member.getVariant().addMod(trigger);
         bait = member;
+        triggering = true;
     }
 
     private void removeBait(CombatEngineAPI engine) {

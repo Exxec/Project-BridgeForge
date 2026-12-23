@@ -366,7 +366,11 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
     /** One gene at a time, so one gene's ships are never counted for another. */
     private void advanceGeneChecks(CombatEngineAPI engine) {
         for (GeneCombatCheck check : geneChecks) {
-            if (check.advance(engine)) {
+            boolean waiting = check.advance(engine);
+            if (check.triggering()) {
+                lastNanos = 0L;  // what a trigger brings in may take one long frame, as the probe's own spawns do; not a runaway
+            }
+            if (waiting) {
                 return;
             }
         }
