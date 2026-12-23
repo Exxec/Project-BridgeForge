@@ -7033,7 +7033,19 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   Open: sources are compiled as UTF-8; an author who built with a platform default (cp1252 on Windows with JDK 8-17) would be
   refused by the proof (safe, but a manual step). Try the platform encodings after UTF-8 and compile the patch with the one that
   matched. Found by CI 2026-11-17: the non-ASCII test's own javac read its source as cp1252 on the Windows runner.
-  Status: OPEN (remainder: sources built in a platform encoding)
+  **The remainder tried and not built, 2026-12-23 (#367).** Support for sources compiled in a platform encoding was written twice and
+  reviewed twice. Both versions could install wrong text with status PASS, because javap shows neither concatenation recipes nor
+  annotation values, a char is only a number in the class, and code javac drops is in no class at all. The refusal stays the safe
+  answer: of 328 workspaces checked, none has a jar source saved in anything but UTF-8, so no current mod is blocked. Recommended:
+  close it unbuilt.
+  **Fixed on the way (older than that work):**
+  - `src-to-jar` took a javac failure that names no source line (`error: file not found`) for a passed proof, and patched a jar built
+    from other source (reproduced with the RC10 core's JDK 17 and a Cyrillic folder). It is a refusal now.
+  - `run_javac` tells javac to speak UTF-8 and reads it so. A folder such as `José` crashed the error parser, and JDK 17 did not find
+    sources in it.
+  - `compile-check` says UNAVAILABLE, not PASS, when javac fails and no script can be blamed; the report draft is then BLOCKED.
+  - The proof's javap prints UTF-8 on JDK 17 too, where different strings could compare equal.
+  Status: NEEDS-OWNER (close the platform-encoding remainder unbuilt; safety fixes PR #367)
 - 92.26 **Done 2026-11-16.** **`patch-jar-class` cannot compile against library mods or old class versions.** Tania's spawner imports LazyLib; there is
   no option for dependency jars ("package org.lazywizard.lazylib does not exist"). Resolve dependency jars from `mod_info.json`
   dependencies via the provider index / mods folder (Tania: LazyLib, MagicLib, Nexerelin `ExerelinCore.jar`; Eridani: LazyLib,

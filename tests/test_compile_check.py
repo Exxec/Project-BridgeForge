@@ -219,6 +219,43 @@ class CompileLooseScriptsEndToEndTests(unittest.TestCase):
             self.assertIn("not_installed_anywhere", result["classpath"]["dependencies_missing"])
 
 
+class UnplacedJavacFailureTests(unittest.TestCase):
+    """2026-12-23: javac failed, the error matched no script, and compile-check said PASS."""
+
+    def _mod(self, root: Path) -> Path:
+        (root / "data" / "scripts").mkdir(parents=True)
+        (root / "mod_info.json").write_text('{"id": "m", "name": "m", "version": "1", "gameVersion": "0.98"}', encoding="utf-8")
+        (root / "data" / "scripts" / "A.java").write_text("package data.scripts; class A { int x = nope; }", encoding="utf-8")
+        return root
+
+    def test_a_failure_no_script_can_be_blamed_for_is_not_a_pass(self) -> None:
+        from bridgeforge.bytecode.java_toolchain import JavacRun, JdkInfo
+        from bridgeforge.revival_report_draft import draft_revival_report
+
+        lost = [{"file": "C:/Jos\ufffd/A.java", "line": 1, "kind": "missing-symbol", "message": "cannot find symbol", "detail": []}]
+        for errors in ([], lost):
+            failed = JavacRun(command=[], returncode=2, stdout="", stderr="error: file not found: A.java", errors=errors)
+            with (self.subTest(errors=len(errors)), resolved_temp_dir() as root,
+                  mock.patch("bridgeforge.compile_check.run_javac", return_value=failed),
+                  mock.patch("bridgeforge.compile_check.find_jdk", return_value=mock.Mock(spec=JdkInfo, home=root, source="test", javac=root / "javac")),
+                  mock.patch("bridgeforge.compile_check.janino_compile", return_value={"status": "PASS", "failures": {}, "checked": 0})):
+                mod = self._mod(root / "mod")
+                result = compile_loose_scripts(mod)
+                (root / "core").mkdir()
+                draft = draft_revival_report(mod, root / "core", [])
+            self.assertEqual((result["status"], result["javac_returncode"]), ("UNAVAILABLE", 2))
+            self.assertIn("file not found: A.java", result["reason"])
+            self.assertEqual(draft["status"], "BLOCKED")
+            self.assertTrue(any("javac failed without naming a script" in text for text in draft["blocking"]), draft["blocking"])
+
+    def test_an_error_under_a_non_ascii_folder_is_the_scripts_own(self) -> None:
+        if shutil.which("javac") is None:
+            self.skipTest("no javac on PATH")
+        with resolved_temp_dir() as root:
+            result = compile_loose_scripts(self._mod(root / "José"))
+        self.assertEqual((result["status"], result["error_count"]), ("FAIL", 1), result.get("reason"))
+
+
 class ScanCompileCheckProviderRootsTests(unittest.TestCase):
     """ROADMAP P14 item 29: `scan --compile-check` must actually resolve a declared dependency
     against a supplied provider set, not silently default and misreport a missing symbol as a mod

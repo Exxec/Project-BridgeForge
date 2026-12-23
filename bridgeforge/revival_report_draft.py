@@ -82,6 +82,8 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
         compile_result = compile_loose_scripts(root, vanilla_core=vanilla_core, provider_roots=provider_roots)
         if compile_result["status"] == "FAIL":
             blocking.append(f"compile: {compile_result['error_count']} javac error(s) (run `compile-check` for detail)")
+        elif compile_result["status"] == "UNAVAILABLE" and compile_result.get("javac_returncode"):
+            blocking.append(f"compile: {compile_result['reason']}")  # javac ran and failed; without a JDK it never ran
     else:
         blocking.append("no --vanilla-core given: compile status cannot be established")
 

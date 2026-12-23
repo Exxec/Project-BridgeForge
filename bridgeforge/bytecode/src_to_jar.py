@@ -160,8 +160,8 @@ def _javap_text(javap: Path, class_file: Path) -> str:
     """The class's code as `layout_free_javap` text. javap prints in UTF-8 (`stdout.encoding`): in the platform encoding
     (cp1252 on Windows) CJK turned into `?` and 'é'/'ê' into one replacement character, so two different strings compared
     equal; Bultach Coalition's 'è' had crashed a text-mode read (2026-11-16). `-constants` prints `static final` values.
-    A javap that fails or prints nothing raises: two empty outputs would compare equal and pass any proof."""
-    run = subprocess.run([str(javap), "-J-Dstdout.encoding=UTF-8", "-c", "-p", "-constants", str(class_file)],
+    JDK 17's javap knows only `file.encoding`. A javap that fails or prints nothing raises: two empty outputs would compare equal and pass any proof."""
+    run = subprocess.run([str(javap), "-J-Dstdout.encoding=UTF-8", "-J-Dfile.encoding=UTF-8", "-c", "-p", "-constants", str(class_file)],
                          capture_output=True, check=False)
     if run.returncode != 0 or not run.stdout.strip():
         detail = run.stderr.decode("utf-8", errors="replace").strip()[-300:]
@@ -205,7 +205,9 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
         run = run_javac(jdk_info.javac, classpath, sources, out, release=shipped_release(jar, sources))
         if not run.success:
             return [f"original source does not compile against the reference core: {e.get('file', '')}:{e.get('line', '')} "
-                    f"{e.get('message', '')}" for e in run.errors[:5]]
+                    f"{e.get('message', '')}" for e in run.errors[:5]] or [
+                        # An empty list would mean "proved": a jar built from other source was patched this way (2026-12-23).
+                        f"original source does not compile against the reference core: {run.why}"]
         for source in sources:
             package = _package_path(source)
             stem = f"{package}/{source.stem}" if package else source.stem

@@ -1,0 +1,1 @@
+- A javac failure that names no source line is no longer taken for a passed proof (`src-to-jar`) or a PASS (`compile-check`), and mods in folders with non-ASCII names compile (92.25).

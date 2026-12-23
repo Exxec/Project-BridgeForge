@@ -329,6 +329,12 @@ def compile_loose_scripts(root: Path, vanilla_core: Path | None = None, jdk: Pat
         if ".".join(source.relative_to(root).with_suffix("").parts) in jar_classes
     }
     all_mod_errors = [error for error in run.errors if error["file"] in mod_source_paths]
+    if not run.success and not all_mod_errors:
+        # javac failed and no script can be blamed: nothing was compiled, so neither PASS nor a mod's error (2026-12-23).
+        return {**base, "status": "UNAVAILABLE", "reason": f"javac failed without naming a script of this mod: {run.why}",
+                "files": [source.relative_to(root).as_posix() for source in sources], "errors": [], "error_count": 0,
+                "error_counts_by_kind": {}, "javac_returncode": run.returncode, "vanilla_companion_errors": run.errors,
+                "janino_gap_warnings": []}
     mod_errors = [error for error in all_mod_errors if error["file"] not in shadowed_source_paths]
     shadowed_errors = [error for error in all_mod_errors if error["file"] in shadowed_source_paths]
     shadowed = dependency_shadowed_scripts(root, sources, classpath_result.dependency_jars)
