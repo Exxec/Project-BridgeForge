@@ -116,7 +116,9 @@ def rule(queue: Path, finding_id: str, *, accept: bool = False, approve_fixer: b
     else:
         for workspace in sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_") and not is_closed(p)):
             record = _workspace_packets(workspace)
-            if not record or record["status"] != "ESCALATED" or (only_mods is not None and workspace.name not in only_mods):
+            # A mod left with fixer approvals only (FIXES_PENDING) has owner packets too; a ruling that names its mods reaches it (95.3).
+            open_statuses = ("ESCALATED",) if only_mods is None else ("ESCALATED", "FIXES_PENDING")
+            if not record or record["status"] not in open_statuses or (only_mods is not None and workspace.name not in only_mods):
                 continue
             keys = []
             for path in (workspace / "reports" / "escalations").glob("*--*.json"):

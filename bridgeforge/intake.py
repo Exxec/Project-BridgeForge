@@ -111,13 +111,19 @@ def strip_junk_members(archive: Path, entries: list[str]) -> Path:
     from .zipsafe import read_limited
 
     clean = archive.with_name(f"{archive.stem}-clean{archive.suffix}")
-    if clean.exists():
-        raise ValueError(f"{clean.name} already exists; intake never overwrites it (remove it or intake it directly)")
     drop = set(entries)
-    with zipfile.ZipFile(archive) as source, zipfile.ZipFile(clean, "w", zipfile.ZIP_DEFLATED) as target:
+    partial = clean.with_name(f"{clean.name}.part")
+    with zipfile.ZipFile(archive) as source, zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as target:
         for info in source.infolist():
             if info.filename not in drop:
                 target.writestr(info, read_limited(source, info))
+    if clean.exists():
+        same = _sha256(clean) == _sha256(partial)  # what an interrupted intake of this archive left behind (95.3)
+        partial.unlink()
+        if not same:
+            raise ValueError(f"{clean.name} already exists; intake never overwrites it (remove it or intake it directly)")
+        return clean
+    partial.replace(clean)
     return clean
 
 

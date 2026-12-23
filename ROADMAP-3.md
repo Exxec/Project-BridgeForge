@@ -3086,16 +3086,22 @@ unproven).
     fix, then one sheet with every question a person must answer about these mods. `escalation sheet` holds decision-tier rows only;
     a batch sheet also holds the input-tier and unapproved-fixer ones (77 input-tier packets in the queue had no sheet). New columns:
     `can_answer`, and `fix_changes`, what the row's fixer would change per mod or why it cannot run.
-  - *`finish S.csv`:* applies the answers, revives again, drafts the reports, and gives each mod's state (READY_FOR_LIVE_TEST,
-    QUESTIONS, AGENT_WORK, REPORT_BLOCKED, ERROR). While questions remain it writes a follow-up sheet.
-  - *Safe by design:* an unanswered row runs no fixer; `fix` covers this batch's mods once and is no standing approval; a row naming a
-    mod outside the batch is refused; a bad answer stops before the revive, and what was applied is not applied again; a sheet that
-    exists is never overwritten; both commands resume (`<sheet>.batch.json`, and revive-queue's checkpoint).
-  - *Real trial (2026-12-22, scratch copies, RC10):* United Aurora Federation 0.8.4c1 from its ZIP. `start` wrote five
-    questions; `finish` with two `fix` answers and three `skip` applied both fixes with backups, closed those two questions and
-    put the other three on a follow-up sheet. A ZIP holding several mods was refused with its reason, and the rest went on.
+  - *`finish S.csv`:* checks every answer, applies them, revives again, drafts the reports, and gives each mod's state
+    (READY_FOR_LIVE_TEST, QUESTIONS, AGENT_WORK, REPORT_BLOCKED, ERROR). While questions remain it writes a follow-up sheet.
+  - *Nothing beyond the answers:* the questions are kept in `<sheet>.batch.json` and only the answers are read from the CSV
+    (`revive_batch_sheet.py`). One wrong answer, or a mod revived again, closed or live-validated since, stops `finish` before anything
+    is applied. A fixer works on a whole mod, so `fix` needs every finding of its id there answered `fix`, and none accepted before.
+    `fix` is no standing approval. READY needs this revive's own report draft.
+  - *Independent review* found the first version doing more than it was told: `fix` on one row also changed findings answered `accept`
+    on another, a mod live-validated since could be edited, a stale report read as READY, and mods waiting only for fixer approvals
+    were never asked about. `finish` was rebuilt around the question record; each case is a test. `escalation_queue.rule` now reaches a
+    named mod that is FIXES_PENDING, and an interrupted `intake --strip-junk` resumes.
+  - *Real trial (2026-12-23, scratch copy, RC10):* United Aurora Federation 0.8.4c1 from its ZIP.
+    `start` wrote five questions, two with a fix that can run and one saying why its fixer cannot. The sheet came back in Excel's form
+    (`;`, byte order mark) with two `fix` and three `skip`: `finish` applied both fixes with backups, closed those questions and put
+    the other three on a follow-up sheet.
   - *Not in it:* agent packets are counted, not run; live tests stay with `live-queue`.
-  - *Tests:* `tests/test_revive_batch.py`, 12 cases. 13 mutants: all caught but one that changes nothing.
+  - *Tests:* `tests/test_revive_batch.py`, 24 cases, one of them stopping `finish` at each save of its record. 24 mutants, all caught.
   Status: PR #369
 - 95.4 (M) **A live harness without wrappers.** Direct start (93.21), first-run preferences pre-flight and pins (93.28), the
   report's own run config (93.29), mission-list reading (93.37) and the run's own save (93.38) in `probe-group smoke|live|record`,

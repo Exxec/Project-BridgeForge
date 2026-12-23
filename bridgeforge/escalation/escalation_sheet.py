@@ -16,10 +16,6 @@ What `--apply` does (owner decision 2, 2026-10-14, with the R4 limits):
 Rows of findings the target build introduces or changes come first; `previous_build` says per mod whether the previous build
 already had the finding and `check_newer` names a check newer than the mod's last live validation (ROADMAP-3 95.2).
 Applying calls `escalation_queue.rule`, the one mechanism for rulings. Writes only the sheet, and on apply what `rule` writes.
-
-A `revive-batch` sheet (95.3) covers its own mods only and every question a person must answer, not the decision tier alone.
-Its `can_answer` column names the answers a row takes. `fix` there runs the row's fixer on the row's mods, once; `fix_changes` says
-what it would change. `apply_row` hands a `fix` back to the caller: `escalation sheet --apply` runs no fixer and says so.
 """
 from __future__ import annotations
 
@@ -36,13 +32,11 @@ from bridgeforge.progress import Checkpoint, report
 from bridgeforge.report_status import is_closed
 from bridgeforge.safeio import atomic_write_text
 
-SCHEMA_VERSION = 4  # 3: the previous-build columns (95.2). 4: can_answer and fix_changes (95.3)
+SCHEMA_VERSION = 3  # 3: the previous-build columns (95.2)
 CHECKPOINT_FILE = "ESCALATION_SHEET.partial.jsonl"
 COLUMNS = ("group", "finding", "shape", "mods", "precedent_count", "precedent_answer", "precedent_reason", "prefilled",
-           "standing_mods", "previous_build", "check_newer", "can_answer", "fix_changes", "answer", "reason", "intent", "confirm", "queue")
+           "standing_mods", "previous_build", "check_newer", "answer", "reason", "intent", "confirm", "queue")
 ANSWERS = ("accept", "approve-fixer", "skip")
-FIX = "fix"  # a revive-batch answer: run the fixer on this row's mods, this once
-FIXABLE_TIERS = ("auto", "input")
 MODS_SEPARATOR = ";"
 _KEPT_FIELDS = ("id", "classification", "category", "evidence")
 
@@ -53,13 +47,14 @@ class SheetError(ValueError):
 
 def _open_decisions(workspace: Path, every_question: bool = False) -> list[dict]:
     """The workspace's open decision findings as `{finding, shape, tier, findings}`; accepted ones are left out. With
-    `every_question`, the findings of every packet a person must answer (kind `owner`), whatever their tier."""
+    `every_question` (`revive-batch`, 95.3): the findings of every packet a person must answer (kind `owner`), whatever their
+    tier, also when only fixer approvals are left (FIXES_PENDING)."""
     revive = workspace / "reports" / "revive" / "REVIVE.json"
     try:
         status = json.loads(revive.read_text(encoding="utf-8")).get("status")
     except (OSError, ValueError):
         return []
-    if status != "ESCALATED":
+    if status != "ESCALATED" and not (every_question and status == "FIXES_PENDING"):
         return []
     accepted = mod_baseline_keys(workspace / "working")
     found: dict[tuple[str, str], dict] = {}
@@ -75,7 +70,7 @@ def _open_decisions(workspace: Path, every_question: bool = False) -> list[dict]
                 continue
             shape = question_shape(finding.get("explanation") or "")
             entry = found.setdefault((finding["id"], shape), {"finding": finding["id"], "shape": shape, "tier": packet.get("tier"), "findings": [], "previous": [], "check_newer": []})
-            entry["findings"].append({k: finding.get(k) for k in _KEPT_FIELDS})
+            entry["findings"].append({k: finding.get(k) for k in ((*_KEPT_FIELDS, "file") if every_question else _KEPT_FIELDS)})
             info, key = packet.get("previous_build") or {}, finding_dict_baseline_key(finding)  # 95.2; kept apart from the findings
             entry["previous"].append([(info.get("statuses") or {}).get(key, UNKNOWN), info.get("build"), info.get("target_build")])
             if key in (info.get("check_newer") or {}):
@@ -83,17 +78,8 @@ def _open_decisions(workspace: Path, every_question: bool = False) -> list[dict]
     return list(found.values())
 
 
-def _can_answer(finding: str, tier: str | None) -> tuple[str, ...]:
-    from bridgeforge.fixers import SUPPORTED_FINDINGS
-
-    if finding not in SUPPORTED_FINDINGS or tier not in FIXABLE_TIERS:
-        return ("accept", "skip")
-    return (FIX, "accept", "skip") if tier == "input" else (FIX, "approve-fixer", "accept", "skip")
-
-
-def build_sheet(queue: Path, quiet: bool = False, only_mods: set[str] | None = None, preview=None) -> list[dict]:
-    """`only_mods` and `preview` are `revive-batch`'s: its own mods, every question a person must answer, and
-    `preview(mod, finding)` for the `fix_changes` text of a row that takes `fix`."""
+def build_sheet(queue: Path, quiet: bool = False, only_mods: set[str] | None = None) -> list[dict]:
+    """`only_mods` (`revive-batch`): these mods' rows only, with every question a person must answer."""
     queue = Path(queue).expanduser().resolve()
     workspaces = sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_")
                         and (p / "reports" / "revive" / "REVIVE.json").is_file() and not is_closed(p)
@@ -124,8 +110,6 @@ def build_sheet(queue: Path, quiet: bool = False, only_mods: set[str] | None = N
         suggestion = standing_answer(earlier)
         reasons = [p["reason"] for p in earlier if p["reason"]]
         standing = [m for m in mods if standing_eligibility(queue, by_mod[m], m)["eligible"]]
-        can = _can_answer(finding, previous[(finding, shape)][mods[0]].get("tier")) if only_mods is not None else ANSWERS
-        changes = [f"{m}: {preview(m, finding)}" for m in mods] if preview is not None and FIX in can else []
         rows.append({"group": f"G{number:03d}", "finding": finding, "shape": shape, "mods": MODS_SEPARATOR.join(mods),
                      "precedent_count": len(earlier),
                      "precedent_answer": suggestion["answer"] if suggestion else (earlier[0]["answer"] if earlier else ""),
@@ -133,7 +117,6 @@ def build_sheet(queue: Path, quiet: bool = False, only_mods: set[str] | None = N
                      "prefilled": "yes" if suggestion else "no", "standing_mods": MODS_SEPARATOR.join(standing),
                      "previous_build": MODS_SEPARATOR.join(f"{m}: {_mod_phrase(previous[(finding, shape)][m])}" for m in mods),
                      "check_newer": MODS_SEPARATOR.join(f"{m}: {newer_text(e)}" for m in mods for e in previous[(finding, shape)][m].get("check_newer") or []),
-                     "can_answer": MODS_SEPARATOR.join(can), "fix_changes": MODS_SEPARATOR.join(changes),
                      "answer": suggestion["answer"] if suggestion else "", "reason": suggestion["reason"] if suggestion else "",
                      "intent": "", "confirm": "", "queue": str(queue)})
     return rows
@@ -156,8 +139,8 @@ def _row_group(by_mod: dict[str, dict]) -> str:
     return group_of([s for item in by_mod.values() for s in _statuses(item)])
 
 
-def write_sheet(queue: Path, destination: Path, quiet: bool = False, only_mods: set[str] | None = None, preview=None) -> dict:
-    rows = build_sheet(queue, quiet=quiet, only_mods=only_mods, preview=preview)
+def write_sheet(queue: Path, destination: Path, quiet: bool = False) -> dict:
+    rows = build_sheet(queue, quiet=quiet)
     buffer = io.StringIO(newline="")
     writer = csv.DictWriter(buffer, fieldnames=COLUMNS, lineterminator="\n")
     writer.writeheader()
@@ -229,46 +212,34 @@ def _apply_standing(queue: Path, row: dict, today: str | None, rule) -> tuple[li
     return applied, refused
 
 
-def apply_row(row: dict, queue: Path | None = None, today: str | None = None) -> dict:
-    """One row's outcome: `applied` rulings, `skipped`, `errors`, `standing_refused`, and `fixes` (the row, handed back)."""
-    from bridgeforge.escalation.escalation_queue import rule
-
-    outcome: dict[str, list] = {"applied": [], "skipped": [], "errors": [], "standing_refused": [], "fixes": []}
-    target = Path(queue or row.get("queue") or "")
-    if not target.is_dir():
-        outcome["errors"].append({"group": row["group"], "error": f"queue folder '{target}' not found; pass it explicitly"})
-        return outcome
-    answer, reason = _explicit_answer(row)
-    if answer == "skip":
-        outcome["skipped"].append(row["group"])
-        return outcome
-    allowed = [a for a in (row.get("can_answer") or "").split(MODS_SEPARATOR) if a] or list(ANSWERS)
-    try:
-        if answer and answer not in allowed:
-            raise ValueError(f"answer '{answer}' is not one of {', '.join(allowed)}")
-        if answer == FIX:
-            outcome["fixes"].append(row)
-        elif answer:
-            entries = _apply_explicit(target, row, answer, reason, today, rule)
-            outcome["applied"] = [{"group": row["group"], "finding": row["finding"], "ruling": e["ruling"], "mods": e["mods"], "standing": None} for e in entries]
-        else:
-            entries, outcome["standing_refused"] = _apply_standing(target, row, today, rule)
-            outcome["applied"] = [{"group": row["group"], "finding": row["finding"], "ruling": e["ruling"], "mods": e["mods"],
-                                   "standing": e.get("derived_from")} for e in entries]
-            if not entries:
-                outcome["skipped"].append(row["group"])
-    except ValueError as exc:
-        outcome["errors"].append({"group": row["group"], "error": str(exc)})
-    return outcome
-
-
 def apply_sheet(sheet: Path, queue: Path | None = None, today: str | None = None) -> dict:
     """Apply the explicitly answered rows, then standing rulings for mods the owner left open (see the module docstring)."""
-    result: dict = {"sheet": str(sheet), "applied": [], "skipped": [], "errors": [], "standing_refused": []}
-    for row in read_sheet(sheet):
-        outcome = apply_row(row, queue, today)
-        for fix in outcome.pop("fixes"):
-            outcome["errors"].append({"group": fix["group"], "error": "`fix` is carried out by `revive-batch finish`, not here"})
-        for key, values in outcome.items():
-            result[key] += values
-    return result
+    from bridgeforge.escalation.escalation_queue import rule
+
+    rows = read_sheet(sheet)
+    applied, skipped, errors, refused = [], [], [], []
+    for row in rows:
+        target = Path(queue or row.get("queue") or "")
+        if not target.is_dir():
+            errors.append({"group": row["group"], "error": f"queue folder '{target}' not found; pass it explicitly"})
+            continue
+        answer, reason = _explicit_answer(row)
+        if answer == "skip":
+            skipped.append(row["group"])
+            continue
+        try:
+            if answer:
+                if answer not in ANSWERS:
+                    raise ValueError(f"answer '{answer}' is not one of {', '.join(ANSWERS)}")
+                entries = _apply_explicit(target, row, answer, reason, today, rule)
+                applied += [{"group": row["group"], "finding": row["finding"], "ruling": e["ruling"], "mods": e["mods"], "standing": None} for e in entries]
+            else:
+                entries, no = _apply_standing(target, row, today, rule)
+                refused += no
+                applied += [{"group": row["group"], "finding": row["finding"], "ruling": e["ruling"], "mods": e["mods"],
+                             "standing": e.get("derived_from")} for e in entries]
+                if not entries:
+                    skipped.append(row["group"])
+        except ValueError as exc:
+            errors.append({"group": row["group"], "error": str(exc)})
+    return {"sheet": str(sheet), "applied": applied, "skipped": skipped, "errors": errors, "standing_refused": refused}
