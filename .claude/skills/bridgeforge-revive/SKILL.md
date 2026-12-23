@@ -17,13 +17,18 @@ bridgeforge intake "<mod folder or zip>" --repo-root "<repo>" --name <Workspace-
 
 ## 2. Revive
 
+**Several mods at once:** `bridgeforge revive-batch start MOD... --sheet S.csv --vanilla-core <core> --strip-junk` does intake, revive
+and one decision sheet; put the sheet to the owner, record their answers in it, then `bridgeforge revive-batch finish S.csv`
+(ROADMAP-3 95.3). For one mod, or by hand:
+
 ```
 bridgeforge revive "In operation/<Name>" --vanilla-core "<target starsector-core>" --apply --draft-report [--approve <fixer-id> ...]
 ```
 
 - **Name the core path.** `@target` needs `bridgeforge-state/target.json`, which White_Legion does not have. There is no
   AUTOMATION_POLICY.json, so approvals are passed per run with `--approve`.
-- **Input-tier fixers do not run in revive** (for example `rules-csv-curly-quote-unreadable`). Apply them with
+- **Input-tier fixers do not run in revive** (for example `rules-csv-curly-quote-unreadable`). `revive-batch finish` runs those
+  answered `fix`; by hand, apply them with
   `bridgeforge fix "In operation/<Name>/working" --finding <id> --apply`.
 - **A jar that ships its source** (`jars/src`, `src/`): edit the source and rebuild with
   `bridgeforge src-to-jar "<ws>" --jar jars/X.jar --vanilla-core <core> --source-root jars/src --lib <library jars>`. A proof

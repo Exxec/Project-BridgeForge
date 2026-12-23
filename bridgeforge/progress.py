@@ -127,6 +127,8 @@ LONG_RUNNING_COMMANDS = (
     ("auto-open",),
     ("atlas", "migrations"),
     ("revive-queue",),
+    ("revive-batch", "start"),
+    ("revive-batch", "finish"),
     ("check-impact",),
     ("relink",),
     ("port-interfaces",),
