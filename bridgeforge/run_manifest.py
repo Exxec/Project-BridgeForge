@@ -209,8 +209,12 @@ def _launcher_files(rig: Path, launcher: Path | None) -> tuple[dict[str, str], s
         if path.is_file():
             files[path.name] = _sha256_file(path)
     if launcher and Path(launcher).is_file():
-        found = _JAVA_EXE.search(Path(launcher).read_text(encoding="utf-8", errors="replace"))
+        from bridgeforge.env_check import expand_java, without_comments  # lazy: env_check brings in java_matrix
+
+        text = Path(launcher).read_text(encoding="utf-8", errors="replace")
+        found = _JAVA_EXE.search(without_comments(text))
         java = next((part for part in found.groups() if part), None) if found else None
+        java = expand_java(java, Path(launcher), text) if java else None  # a launcher that travels with its rig (93.9)
     return files, java
 
 

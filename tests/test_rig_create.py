@@ -224,7 +224,8 @@ class CreateTestRigTests(unittest.TestCase):
             copied = (copy / "lib" / "modules").read_text(encoding="utf-8")
         self.assertEqual(copied, "modules")
         self.assertEqual(sorted(manifest["files"]), ["bin/java.exe", "lib/modules", "release"])
-        self.assertIn(str(copy) + "\\bin\\java.exe", bat)
+        self.assertIn(f'"%RT%jdk\\{jdk.name}\\bin\\java.exe"', bat)
+        self.assertNotIn(str(root), bat)
         self.assertEqual(result["jdk"]["home"], str(copy))
 
     def test_fast_rendering_with_prepatcher_gets_its_own_launcher_with_the_agent_last(self) -> None:
@@ -238,7 +239,7 @@ class CreateTestRigTests(unittest.TestCase):
             fr_files = sorted(p.name for p in (rig / "fast_rendering").iterdir())
             problems = verify_rig_launchers(rig)
             prep_copied = (rig / "mods" / "StarsectorPrepatcher" / "agent" / "StarsectorPrepatcherAgent.jar").is_file()
-        fr_jar = (rig / "fast_rendering" / "fr.jar").as_posix()
+        fr_jar = "../fast_rendering/fr.jar"  # from starsector-core, so a moved rig still starts (93.9)
         self.assertTrue(prep_copied)
         self.assertEqual(fr_files, ["fr.jar", "fr.rig.vmparams", "fr.version.txt", "fr.vmparams"])
         self.assertNotIn("-XX:+ShowMessageBoxOnError", argfile)
@@ -292,6 +293,15 @@ class CreateTestRigTests(unittest.TestCase):
         self.assertTrue(doctor.calls[0]["write_core_baseline"])
         self.assertTrue(doctor.calls[0]["write_saves_baseline"])
 
+
+    def test_the_fast_rendering_launcher_names_a_copied_jdk_relative_to_itself(self) -> None:
+        with resolved_temp_dir() as root:
+            core, libs, jdk, fr = _core(root), _libs(root), _jdk(root), _fast_rendering(root)
+            create_test_rig("_rig-p", core, into=root / "ops", libs_from=libs, libs=["MagicLib"], jdk=jdk, copy_jdk=True, fast_rendering=fr,
+                            doctor=_fake_doctor())
+            bat = (root / "ops" / "_rig-p" / "run-j25-frpp.bat").read_text(encoding="utf-8")
+        self.assertIn(f'"%RT%jdk\\{jdk.name}\\bin\\java.exe"', bat)
+        self.assertNotIn(str(root), bat)
 
     def test_a_version_from_a_mod_never_reaches_the_launcher_or_the_argument_file_as_a_command(self) -> None:
         with resolved_temp_dir() as root:
