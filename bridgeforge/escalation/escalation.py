@@ -33,6 +33,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from bridgeforge.agent_command import agent_environment
 from bridgeforge.revive import _scan, append_ledger, finding_key, render_packet
 from bridgeforge.standing_acceptance import blocks_when_new
 
@@ -111,15 +112,21 @@ SANDBOX_PROMPT = "BF_PROMPT.md"
 
 
 def resolve_agent_command(agent: str, home: Path | None = None) -> str:
-    """`claude ...` with no `claude` on PATH: use the VS Code extension's bundled binary (ROADMAP P15 item 20.13).
+    """`claude ...` with the program's full path: the one on PATH, else the VS Code extension's bundled binary (ROADMAP P15 item
+    20.13). A full path, because a bare name is looked up in the agent's own folder first on Windows (105.3), and because
+    a program started without a shell finds only `.exe` by name, not npm's `claude.cmd`.
 
     The first escalation run (2026-09-27) found `claude` missing from PATH on a machine where the extension
     ships `~/.vscode/extensions/anthropic.claude-code-<version>/resources/native-binary/claude(.exe)`. The newest
-    extension folder wins. Any other command, or a `claude` already on PATH, is returned unchanged.
+    extension folder wins. Any other command is returned unchanged.
     """
     parts = agent.strip().split(None, 1)
-    if not parts or parts[0].lower() not in ("claude", "claude.exe") or shutil.which(parts[0]):
+    if not parts or parts[0].lower() not in ("claude", "claude.exe"):
         return agent
+    rest = f" {parts[1]}" if len(parts) > 1 else ""
+    on_path = shutil.which(parts[0])
+    if on_path:
+        return f'"{Path(on_path).absolute()}"{rest}'
     extensions = (home or Path.home()) / ".vscode" / "extensions"
     binary = "claude.exe" if os.name == "nt" else "claude"
     def version(path: Path) -> tuple[int, ...]:
@@ -129,7 +136,7 @@ def resolve_agent_command(agent: str, home: Path | None = None) -> str:
     found = sorted(extensions.glob(f"anthropic.claude-code-*/resources/native-binary/{binary}"), key=version) if extensions.is_dir() else []
     if not found:
         return agent
-    return f'"{found[-1]}"' + (f" {parts[1]}" if len(parts) > 1 else "")
+    return f'"{found[-1]}"{rest}'
 
 
 def _keep_line_endings(before: bytes, after: bytes) -> bytes:
@@ -299,8 +306,8 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
         # Also inside the sandbox, removed before the diff: stdin alone raced. Fast Engine Rendering's agents
         # (2026-09-29) got "no stdin data received in 3s" and exited, so a Claude CLI is also told to read this file.
         (sandbox / SANDBOX_PROMPT).write_text(prompt, encoding="utf-8")
-        env = {**os.environ, "BF_PACKET": str(packets_dir(workspace) / f"{packet['id']}.json"), "BF_PROMPT": str(sandbox / SANDBOX_PROMPT),
-               "BF_NOTE": str(sandbox_note), "BF_WORKING": str(sandbox)}
+        env = agent_environment({"BF_PACKET": str(packets_dir(workspace) / f"{packet['id']}.json"), "BF_PROMPT": str(sandbox / SANDBOX_PROMPT),
+               "BF_NOTE": str(sandbox_note), "BF_WORKING": str(sandbox)})
         run_command = command[0] if os.name == "nt" and isinstance(agent, str) else command
         if isinstance(agent, str) and re.search(r"\bclaude(\.exe)?\b", agent, re.I) and re.search(r"(^|\s)(-p|--print)(\s|$)", agent):
             pointer = f"Your whole task is in {SANDBOX_PROMPT} in the current directory. Read it and follow it exactly."

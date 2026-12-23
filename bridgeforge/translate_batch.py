@@ -73,13 +73,14 @@ def review_table(document: dict) -> str:
 def agent_translator(agent: str, timeout: int = 1500) -> Callable[[Path], str]:
     """A translator that runs `agent` (agent_command.TEXT_AGENT by default) in the chunk's folder with the
     prompt on stdin; returns its output for the usage-limit check."""
+    from bridgeforge.agent_command import agent_environment
     from bridgeforge.escalation.escalation import resolve_agent_command
 
     command = resolve_agent_command(agent)
 
     def run(chunk_file: Path) -> str:
         done = subprocess.run(command, shell=True, input=PROMPT.format(file=chunk_file.name), cwd=chunk_file.parent,  # noqa: S602 - the operator's own --agent
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=agent_environment())
         return (done.stdout or "") + (done.stderr or "")
     return run
 

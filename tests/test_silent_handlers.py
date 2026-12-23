@@ -1,9 +1,9 @@
 """ROADMAP-3 105.1 ratchet: exception handlers that say nothing may only shrink, per module.
 
-`silent` is a handler whose whole body is `pass`, `continue` or an empty return: whatever it skipped, nobody hears of it (the
-pattern behind item 104). `broad` is a bare `except:`, `except Exception` or `except BaseException`. A new one either counts what
-it skipped (`corpus_coverage.Reason`, a `skipped` list) or says in a comment on the handler why nothing needs saying; a bare
-`# noqa` is not a reason. `tests/silent_handlers_baseline.json` holds what was there on 2026-12-22; regenerate it with
+`silent` is a handler whose whole body is `pass`, `...`, `continue`, an empty return or one empty assignment (`rows = []`): whatever it skipped, nobody hears of it (the
+pattern behind item 104). `broad` is a bare `except:`, `except Exception` or `except BaseException` that raises nothing on. A new one either counts what
+it skipped (`corpus_coverage.Reason`, a `skipped` list) or says in a comment on the handler why nothing needs saying; a tool
+directive (`# noqa`, `# type: ignore`, `# pragma: no cover`) is not a reason. `tests/silent_handlers_baseline.json` holds what was there on 2026-12-22; regenerate it with
 `python -m tests.test_silent_handlers --write` only after converting handlers, never to admit new ones.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from bridgeforge.source_paths import python_sources
 
 PACKAGE = Path(__file__).resolve().parent.parent / "bridgeforge"
 BASELINE = Path(__file__).resolve().parent / "silent_handlers_baseline.json"
-NOQA = re.compile(r"noqa(:\s*[A-Z]+\d+(\s*,\s*[A-Z]+\d+)*)?", re.I)
+DIRECTIVE = re.compile(r"noqa(:\s*[A-Z]+\d+([\s,]+[A-Z]+\d+)*)?|type:\s*ignore(\[[^\]]*\])?|pragma:\s*no (cover|branch)", re.I)
 EMPTY_CALLS = {"dict", "frozenset", "list", "set", "tuple"}
 BROAD = {"BaseException", "Exception"}
 
@@ -43,18 +43,22 @@ def _is_silent(handler: ast.ExceptHandler) -> bool:
     if len(handler.body) != 1:
         return False
     statement = handler.body[0]
-    return isinstance(statement, (ast.Pass, ast.Continue)) or (isinstance(statement, ast.Return) and _is_empty(statement.value))
+    if isinstance(statement, ast.Expr):
+        return isinstance(statement.value, ast.Constant) and statement.value.value is ...
+    return isinstance(statement, (ast.Pass, ast.Continue)) or (isinstance(statement, (ast.Return, ast.Assign)) and _is_empty(statement.value))
 
 
 def _is_broad(handler: ast.ExceptHandler) -> bool:
+    if any(isinstance(node, ast.Raise) for statement in handler.body for node in ast.walk(statement)):
+        return False
     caught = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
     return any(kind is None or (isinstance(kind, ast.Name) and kind.id in BROAD) for kind in caught)
 
 
 def _reason_lines(text: str) -> set[int]:
-    """Lines with a comment that says something beyond `noqa`."""
+    """Lines with a comment that says something beyond a tool directive."""
     comments = (token for token in tokenize.generate_tokens(io.StringIO(text).readline) if token.type == tokenize.COMMENT)
-    return {token.start[0] for token in comments if re.search(r"\w", NOQA.sub("", token.string))}
+    return {token.start[0] for token in comments if re.search(r"\w", DIRECTIVE.sub("", token.string))}
 
 
 def unexplained_handlers(text: str) -> dict[str, list[int]]:
@@ -120,6 +124,13 @@ class SilentHandlerRatchetTests(unittest.TestCase):
             "    except OSError:\n      # already gone\n      pass\n": {},
             "    except Exception as e:\n      h(e)  # about h, not about the breadth\n": {"broad": [5]},
             "    except OSError:\n      return ['unread']\n": {},
+            "    except OSError:\n      ...\n": {"silent": [5]},
+            "    except OSError:\n      rows = []\n": {"silent": [5]},
+            "    except OSError:\n      rows = ['unread']\n": {},
+            "    except Exception:  # noqa: BLE001 S110\n      pass\n": {"silent": [5], "broad": [5]},
+            "    except Exception:  # pragma: no cover\n      pass\n": {"silent": [5], "broad": [5]},
+            "    except OSError:  # type: ignore[misc]\n      pass\n": {"silent": [5]},
+            "    except BaseException:\n      clean()\n      raise\n": {},
             "    except OSError:\n      skipped.append(x)\n      continue\n": {},
         }
         for handler, expected in cases.items():

@@ -10,8 +10,14 @@ An agent reads text and folders that came from a mod, so a mod must not be able 
 - the options below ran no hook, offered only the five file tools, refused a read outside the folder, and still made the edit.
 
 `--tools` takes a list too: keep an option after it, so that appended task text is never read as a tool name.
+
+The agent may write in the folder it runs in, and Windows looks for a program there before PATH: a `claude.bat` written by one
+chunk's agent was run by the next chunk's launch (review 2026-12-22). So `resolve_agent_command` returns a full path, and every
+agent is started with `agent_environment()`.
 """
 from __future__ import annotations
+
+import os
 
 AGENT_TOOLS = ("Read", "Edit", "Write", "Grep", "Glob")
 # --restricted: no command-running tools, file tools confined to the folder, no user/project/local settings files.
@@ -19,3 +25,9 @@ AGENT_TOOLS = ("Read", "Edit", "Write", "Grep", "Glob")
 DEFAULT_AGENT = f"claude -p --restricted --safe-mode --strict-mcp-config --tools {','.join(AGENT_TOOLS)} --permission-mode acceptEdits"
 # Translation and description drafts: many small text chunks.
 TEXT_AGENT = f"{DEFAULT_AGENT} --model claude-sonnet-5"
+
+
+def agent_environment(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """This process's environment plus `extra`, with Windows' search of the current folder for programs turned off. It is
+    inherited, so it also holds for what an npm `claude.cmd` or an operator's own command starts."""
+    return {**os.environ, "NoDefaultCurrentDirectoryInExePath": "1", **(extra or {})}

@@ -11,7 +11,7 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   or an empty return (the AST count above), against a baseline that may only shrink, like `tests/safeio_baseline.json`. A new one
   must count what it skipped (`corpus_coverage.Reason`, a `skipped` list) or carry a comment giving the reason. Start from the
   files with most: `live/live_trust.py` 11, `scan/scan_campaign.py` 10, `scan/scan_jarchecks.py` 10.
-  Built 2026-12-22: `tests/test_silent_handlers.py` counts, per module, `silent` handlers (443) and `broad` ones (26) that carry
+  Built 2026-12-22: `tests/test_silent_handlers.py` counts, per module, `silent` handlers (499) and `broad` ones (16) that carry
   no reason in a comment, against `tests/silent_handlers_baseline.json`, which only shrinks. A bare `# noqa` is no reason.
   Not done: converting existing handlers, which goes with 105.5 as files are touched.
   Status: PR #363
@@ -19,7 +19,7 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   in `pyproject.toml`. Today's hits go in a shrink-only baseline (per-file ignores, or a count test like 105.1), so new code is
   held to the rules without a mass edit. The three operator-command `shell=True` calls get a `# noqa: S602` with the reason.
   Built 2026-12-22: `S` and `BLE` are on. S603/S607 (every subprocess call), S101, S110 and S112 (105.1 covers them) are off
-  with the reason in `pyproject.toml`; the other older hits are per-file ignores whose number `tests/test_ci_setup.py` pins.
+  with the reason in `pyproject.toml`; the other older hits are per-file ignores pinned by `tests/ruff_exceptions_baseline.json` (new code in those files is exempt from that code too).
   The three `shell=True` calls carry `# noqa: S602` with the reason.
   Status: PR #363
 - 105.3 (S) **The default agent command limits its tools.** `cmd_revive.DEFAULT_AGENT` and the translate/descriptions defaults are
@@ -32,7 +32,9 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   hostile mod could have run commands when an agent worked on it. `--allowedTools` only pre-approves tools, and it read the task
   sentence `escalation run` appends as a tool name, so the agent did not start. The new default is `--restricted --safe-mode
   --strict-mcp-config --tools Read,Edit,Write,Grep,Glob`: no hook ran, no shell, a read outside the folder was refused, and the
-  edit was made. A Claude Code too old to know these options stops with an error. A command given with `--agent` is the
+  edit was made. The review found a second hole on Windows: `translate-batch` and the description drafts start one agent per
+  chunk in a folder the agent writes to, and cmd.exe looks there first, so a `claude.bat` written by one agent was run by the
+  next start. The program is now started by its full path, with the search of the current folder off. A Claude Code too old to know these options stops with an error. A command given with `--agent` is the
   operator's own and is not changed. Tests: `tests/test_agent_command.py`.
   Status: PR #363
 - 105.4 (M) **A type checker on new and changed modules.** Run mypy or pyright in CI over the modules a PR changes, and over a

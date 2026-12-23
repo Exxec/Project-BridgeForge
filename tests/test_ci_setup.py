@@ -4,10 +4,13 @@ weekly.yml kept its own copy of the setup steps, drifted from ci.yml's and faile
 2026-11-16). ruff was unpinned in CI and in the hooks, so a ruff release could fail one and not the other."""
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 import unittest
 from pathlib import Path
+
+from bridgeforge.source_paths import python_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -67,7 +70,7 @@ class WorkflowShapeTests(unittest.TestCase):
 
 class RuffRuleTests(unittest.TestCase):
     """105.2: security and blind-except rules hold new code; the exceptions for older code only shrink."""
-    PER_FILE_CODES = 39  # lower it when an entry goes; never raise it
+    BASELINE = ROOT / "tests" / "ruff_exceptions_baseline.json"  # take an entry out when its hit goes; never add one
 
     def setUp(self) -> None:
         self.lint = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
@@ -78,9 +81,13 @@ class RuffRuleTests(unittest.TestCase):
 
     def test_the_per_file_exceptions_only_shrink(self) -> None:
         entries = self.lint["per-file-ignores"]
-        self.assertEqual(sum(len(codes) for codes in entries.values()), self.PER_FILE_CODES, "fix the code, or give a `# noqa: CODE - reason` on its line")
+        self.assertEqual(entries, json.loads(self.BASELINE.read_text(encoding="utf-8")), "fix the code, or give a `# noqa: CODE - reason` on its line")
         self.assertEqual([path for path in entries if "*" not in path and not (ROOT / path).is_file()], [])
-        self.assertEqual([path for path in entries if "*" in path], ["tests/**"])
+
+    def test_no_other_way_around_the_rules(self) -> None:
+        self.assertEqual({key for key in self.lint if key.startswith("extend-")}, set())
+        whole_file = re.compile(r"^\s*#\s*(ruff|flake8)\s*:\s*noqa", re.MULTILINE | re.IGNORECASE)
+        self.assertEqual([path.name for path in python_sources(ROOT / "bridgeforge") if whole_file.search(path.read_text(encoding="utf-8"))], [])
 
 
 class RuffPinTests(unittest.TestCase):

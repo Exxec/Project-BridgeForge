@@ -45,7 +45,7 @@ select = ["E9", "F", "B", "S", "BLE"]
 ignore = ["B905", "B007", "B009", "B023", "S101", "S110", "S112", "S603", "S607"]
 
 # Hits from before S and BLE were turned on (105.2, 2026-12-22). A baseline: entries are removed, never added
-# (tests/test_ci_setup.py). New code that needs an exception takes a `# noqa: CODE - reason` on its line.
+# (tests/ruff_exceptions_baseline.json). New code that needs an exception takes a `# noqa: CODE - reason` on its line.
 [tool.ruff.lint.per-file-ignores]
 # Broad handlers from before the rule; tests/test_silent_handlers.py counts them per file.
 "bridgeforge/boot_test.py" = ["BLE001"]
@@ -71,7 +71,7 @@ ignore = ["B905", "B007", "B009", "B023", "S101", "S110", "S112", "S603", "S607"
 "bridgeforge/release.py" = ["BLE001"]
 "bridgeforge/scenarios.py" = ["BLE001"]
 "bridgeforge/window_watch.py" = ["BLE001"]
-# SHA-1 as a short stable id, never as a safeguard.
+# SHA-1 as an id or to tell two files' contents apart, never as a safeguard.
 "bridgeforge/atlas/atlas_code.py" = ["S324"]
 "bridgeforge/atlas/atlas_data.py" = ["S324"]
 "bridgeforge/bytecode/obf_model.py" = ["S324"]
@@ -79,7 +79,7 @@ ignore = ["B905", "B007", "B009", "B023", "S101", "S110", "S112", "S603", "S607"
 "bridgeforge/revive.py" = ["S324"]
 # SHA-1 ids, and SQL built from the module's own table and column names, never from a mod's text.
 "bridgeforge/atlas/atlas.py" = ["S324", "S608"]
-"bridgeforge/behavior_evaluation.py" = ["S608"]
+"bridgeforge/behavior_evaluation.py" = ["S608"]  # an error message that says "select"; the file has no SQL
 # Pickles this process made and kept in memory, never read from disk.
 "bridgeforge/analysis_reuse.py" = ["S301"]
 # The game's own save descriptor, from a save on this machine.
