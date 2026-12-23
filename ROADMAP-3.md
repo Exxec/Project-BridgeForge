@@ -5810,7 +5810,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *Real data (read-only, Test1):* all 83 anchors: 375 entry rows, all checked, 0 collisions. Bank and atlas unchanged.
   - *The collision checks are complete* but for one case: a star-system gene against a host with a computed generator still needs
     that generator's names (not checked, exit 3). Next in G5: the carrier and the integration on a workspace copy.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, PR #NNN; the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, PR #368; the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
