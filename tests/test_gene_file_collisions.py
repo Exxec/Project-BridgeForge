@@ -13,7 +13,7 @@ from unittest import mock
 
 from bridgeforge.genome.class_collisions import NO_DONOR_ID
 from bridgeforge.genome.collisions import collisions, EXIT_NOT_ALL_CHECKED, render
-from bridgeforge.genome.file_collisions import _is_plain, BAD_PATH, file_rows, gene_files, NO_VANILLA
+from bridgeforge.genome.file_collisions import BAD_PATH, file_rows, gene_files, Hosts, is_plain, NO_VANILLA
 from bridgeforge.genome.gene import _file_member
 from tests.support import resolved_temp_dir, write_text as _write
 from tests.test_atlas import build as build_atlas, make_mod, make_vanilla
@@ -164,12 +164,12 @@ class ShadowedFileTests(unittest.TestCase):
     def test_a_path_that_leaves_the_mod_folder_is_never_looked_up(self) -> None:
         for bad in ("", "../x.png", "a/../../x.png", "a\\..\\..\\x.png", "/etc/x", "\\x", "C:/x.png", "C:x.png", "//server/share/x",
                     "graphics/x.png\0", "graphics/x.png:s", "graphics/*.png"):
-            self.assertFalse(_is_plain(bad), bad)
-        self.assertTrue(_is_plain("graphics/ships/x..y.png"))
+            self.assertFalse(is_plain(bad), bad)
+        self.assertTrue(is_plain("graphics/ships/x..y.png"))
         with resolved_temp_dir() as root:
             make_vanilla(root)
             _write(root / "outside.png", "x")
-            row, = file_rows({"../outside.png": {"a"}}, scope=[], vanilla={"id": "vanilla", "path": str(root / "starsector-core")}, donor_without_id=False)
+            row, = file_rows({"../outside.png": {"a"}}, Hosts([], {"id": "vanilla", "path": str(root / "starsector-core")}, donor_without_id=False))
         self.assertEqual((row["checked"], row["reason"], row["collisions"]), (False, BAD_PATH, []))
 
     def test_a_host_file_that_cannot_be_read_is_still_a_collision(self) -> None:
@@ -177,7 +177,7 @@ class ShadowedFileTests(unittest.TestCase):
             core = {"id": "vanilla", "path": str(make_vanilla(root, {SPRITE: "x", SHIP: SHIP_TEXT}))}
             with (mock.patch("bridgeforge.genome.gene.sha256_file", side_effect=PermissionError("locked")),
                   mock.patch("bridgeforge.genome.gene.MAX_TEXT_BYTES", 1)):
-                rows = file_rows({SPRITE: {"a"}, SHIP: {"a"}}, scope=[], vanilla=core, donor_without_id=False)
+                rows = file_rows({SPRITE: {"a"}, SHIP: {"a"}}, Hosts([], core, donor_without_id=False))
         for row in rows:  # a locked sprite, a text file over the size limit
             self.assertEqual((_hits(row), row["checked"]), ([("vanilla", None)], True))
             self.assertEqual(row["collisions"][0]["rows"][0]["confidence"], "UNKNOWN")
