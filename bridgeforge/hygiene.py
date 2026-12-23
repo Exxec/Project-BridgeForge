@@ -193,7 +193,7 @@ def _check_build(top: Path, command: str | None) -> dict:
     if not command:
         return {"status": NOT_RUN}
     try:
-        done = subprocess.run(command, shell=True, cwd=top, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        done = subprocess.run(command, shell=True, cwd=top, capture_output=True, text=True, encoding="utf-8", errors="replace",  # noqa: S602 - the operator's own --build
                               timeout=BUILD_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return {"status": FINDING, "command": command, "exit_code": None, "tail": [f"timed out after {BUILD_TIMEOUT_SECONDS} seconds"]}

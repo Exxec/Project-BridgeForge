@@ -58,14 +58,15 @@ Crafter = Callable[[Path], str]
 
 
 def agent_crafter(agent: str, timeout: int = 1500) -> Crafter:
-    """A crafter that runs `agent` (e.g. "claude -p --permission-mode acceptEdits") in the chunk's folder with PROMPT on stdin."""
+    """A crafter that runs `agent` (agent_command.TEXT_AGENT by default) in the chunk's folder with PROMPT on stdin."""
+    from bridgeforge.agent_command import agent_environment
     from bridgeforge.escalation.escalation import resolve_agent_command
 
     command = resolve_agent_command(agent)
 
     def run(chunk_file: Path) -> str:
-        done = subprocess.run(command, shell=True, input=PROMPT.format(file=chunk_file.name), cwd=chunk_file.parent,
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        done = subprocess.run(command, shell=True, input=PROMPT.format(file=chunk_file.name), cwd=chunk_file.parent,  # noqa: S602 - the operator's own --agent
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=agent_environment())
         return (done.stdout or "") + (done.stderr or "")
     return run
 

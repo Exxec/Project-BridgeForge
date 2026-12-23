@@ -5,11 +5,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from .agent_command import DEFAULT_AGENT
 from .paths import data_root
-
-# The command every escalation run of the 2026-11-16 batch used; `claude` resolves to the VS Code extension's bundled binary when
-# it is not on PATH (escalation.resolve_agent_command). ROADMAP-3 item 92.8.
-DEFAULT_AGENT = "claude -p --permission-mode acceptEdits"
 
 
 def add_parser(subcommands) -> None:

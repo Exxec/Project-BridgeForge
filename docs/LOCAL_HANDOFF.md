@@ -405,12 +405,12 @@ Known limit: the stale-process check only sees java.exe under the rig, and these
 ClearCommands reached UNATTENDED_DONE, passed its probe run and is archived in `Done/ClearCommands`
 (local-only, 2026-09-27). For the agent half: done 2026-09-27 on Yunru's Unpack Blueprints (P15 item 21, VERIFIED in 61 s). Give it the probe run;
 for more agent runs, pick a mod with a `code` packet from `In operation/FINDING_STATS.md`. The command below
-needs `claude` on PATH; otherwise pass the VS Code extension's `claude.exe` path:
+finds `claude` on PATH or in the VS Code extension:
 ```powershell
 python -m bridgeforge revive "In operation\<Mod>" --vanilla-core $core                                   # dry run
 python -m bridgeforge revive "In operation\<Mod>" --vanilla-core $core --apply --draft-report
 python -m bridgeforge escalation list "In operation\<Mod>"
-python -m bridgeforge escalation run "In operation\<Mod>" <packet> --agent "claude -p --permission-mode acceptEdits --allowedTools Read,Edit,Write,Grep,Glob"
+python -m bridgeforge escalation run "In operation\<Mod>" <packet>
 ```
 Done when one agent packet ends VERIFIED (then rerun with `--apply`) and the mod passes the usual
 probe run. Record in ROADMAP P15 how long the agent took, whether the packet had enough context,

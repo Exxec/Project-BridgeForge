@@ -1,0 +1,115 @@
+{
+  "bridgeforge/analysis_reuse.py": [
+    "S301"
+  ],
+  "bridgeforge/atlas/atlas.py": [
+    "S324",
+    "S608"
+  ],
+  "bridgeforge/atlas/atlas_code.py": [
+    "S324"
+  ],
+  "bridgeforge/atlas/atlas_data.py": [
+    "S324"
+  ],
+  "bridgeforge/behavior_evaluation.py": [
+    "S608"
+  ],
+  "bridgeforge/boot_test.py": [
+    "BLE001"
+  ],
+  "bridgeforge/bytecode/obf_model.py": [
+    "S324"
+  ],
+  "bridgeforge/content_parity.py": [
+    "S324"
+  ],
+  "bridgeforge/corpus/corpus_index.py": [
+    "BLE001"
+  ],
+  "bridgeforge/corpus/corpus_releases.py": [
+    "BLE001"
+  ],
+  "bridgeforge/dossier_sections.py": [
+    "BLE001"
+  ],
+  "bridgeforge/duel_run.py": [
+    "BLE001"
+  ],
+  "bridgeforge/game_click.py": [
+    "BLE001"
+  ],
+  "bridgeforge/genome/alleles.py": [
+    "BLE001"
+  ],
+  "bridgeforge/genome/bank_plan.py": [
+    "BLE001"
+  ],
+  "bridgeforge/genome/lineage_scan.py": [
+    "BLE001"
+  ],
+  "bridgeforge/launch.py": [
+    "BLE001"
+  ],
+  "bridgeforge/launcher_click.py": [
+    "BLE001"
+  ],
+  "bridgeforge/live/input_recorder.py": [
+    "BLE001"
+  ],
+  "bridgeforge/live/live_run.py": [
+    "BLE001"
+  ],
+  "bridgeforge/live/live_trust.py": [
+    "S314"
+  ],
+  "bridgeforge/live/main_menu.py": [
+    "BLE001"
+  ],
+  "bridgeforge/live/prepatcher_log.py": [
+    "BLE001"
+  ],
+  "bridgeforge/live/run_evidence.py": [
+    "BLE001"
+  ],
+  "bridgeforge/live_queue.py": [
+    "BLE001"
+  ],
+  "bridgeforge/probe/probe_group.py": [
+    "BLE001"
+  ],
+  "bridgeforge/recipe_trial.py": [
+    "BLE001"
+  ],
+  "bridgeforge/regress.py": [
+    "BLE001"
+  ],
+  "bridgeforge/release.py": [
+    "BLE001"
+  ],
+  "bridgeforge/revive.py": [
+    "S324"
+  ],
+  "bridgeforge/save/save_reader.py": [
+    "S314"
+  ],
+  "bridgeforge/scan/scan_json.py": [
+    "S105"
+  ],
+  "bridgeforge/scenarios.py": [
+    "BLE001"
+  ],
+  "bridgeforge/targets.py": [
+    "S105"
+  ],
+  "bridgeforge/translation.py": [
+    "S105"
+  ],
+  "bridgeforge/window_watch.py": [
+    "BLE001"
+  ],
+  "tests/**": [
+    "S311",
+    "S324"
+  ]
+}

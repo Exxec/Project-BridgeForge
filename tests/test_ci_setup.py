@@ -4,9 +4,13 @@ weekly.yml kept its own copy of the setup steps, drifted from ci.yml's and faile
 2026-11-16). ruff was unpinned in CI and in the hooks, so a ruff release could fail one and not the other."""
 from __future__ import annotations
 
+import json
 import re
+import tomllib
 import unittest
 from pathlib import Path
+
+from bridgeforge.source_paths import python_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -62,6 +66,28 @@ class WorkflowShapeTests(unittest.TestCase):
         self.assertEqual(sorted(jobs(text)), ["a", "b-c"])
         self.assertIn("run: one", jobs(text)["a"])
         self.assertNotIn("run: one", jobs(text)["b-c"])
+
+
+class RuffRuleTests(unittest.TestCase):
+    """105.2: security and blind-except rules hold new code; the exceptions for older code only shrink."""
+    BASELINE = ROOT / "tests" / "ruff_exceptions_baseline.json"  # take an entry out when its hit goes; never add one
+
+    def setUp(self) -> None:
+        self.lint = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
+
+    def test_the_security_and_blind_except_rules_are_on(self) -> None:
+        self.assertLessEqual({"S", "BLE"}, set(self.lint["select"]))
+        self.assertEqual({code for code in self.lint["ignore"] if code.startswith(("S", "BLE"))}, {"S101", "S110", "S112", "S603", "S607"})
+
+    def test_the_per_file_exceptions_only_shrink(self) -> None:
+        entries = self.lint["per-file-ignores"]
+        self.assertEqual(entries, json.loads(self.BASELINE.read_text(encoding="utf-8")), "fix the code, or give a `# noqa: CODE - reason` on its line")
+        self.assertEqual([path for path in entries if "*" not in path and not (ROOT / path).is_file()], [])
+
+    def test_no_other_way_around_the_rules(self) -> None:
+        self.assertEqual({key for key in self.lint if key.startswith("extend-")}, set())
+        whole_file = re.compile(r"^\s*#\s*(ruff|flake8)\s*:\s*noqa", re.MULTILINE | re.IGNORECASE)
+        self.assertEqual([path.name for path in python_sources(ROOT / "bridgeforge") if whole_file.search(path.read_text(encoding="utf-8"))], [])
 
 
 class RuffPinTests(unittest.TestCase):

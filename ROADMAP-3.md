@@ -5,22 +5,38 @@ operator's own `--agent`/`--build` command. Tests and CI were well above the nor
 suits batch work. Reliability was the weak spot: 453 exception handlers whose whole body is `pass`, `continue` or an empty return
 (221 `continue`, 186 `return`, 46 `pass`; counted by AST over `bridgeforge/`), the pattern behind item 104. There is no type
 checker or security lint in CI. 234 of 4391 functions exceed 50 lines (the longest 273), several files sit at 760-800 lines, and
-1549 lines are over 150 characters. Not yet placed in item 103's order: the owner places it.
+1549 lines are over 150 characters. Placed 2026-12-22, owner: "Yes" to
+starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
 - 105.1 (S) **A ratchet on silent exception handlers.** A test counts, per file, the handlers whose body is only `pass`, `continue`
   or an empty return (the AST count above), against a baseline that may only shrink, like `tests/safeio_baseline.json`. A new one
   must count what it skipped (`corpus_coverage.Reason`, a `skipped` list) or carry a comment giving the reason. Start from the
   files with most: `live/live_trust.py` 11, `scan/scan_campaign.py` 10, `scan/scan_jarchecks.py` 10.
-  Status: OPEN
+  Built 2026-12-22: `tests/test_silent_handlers.py` counts, per module, `silent` handlers (499) and `broad` ones (16) that carry
+  no reason in a comment, against `tests/silent_handlers_baseline.json`, which only shrinks. A bare `# noqa` is no reason.
+  Not done: converting existing handlers, which goes with 105.5 as files are touched.
+  Status: PR #363
 - 105.2 (S) **ruff's security and broad-except rules behind a baseline.** Turn on `S` (flake8-bandit) and `BLE` (blind except)
   in `pyproject.toml`. Today's hits go in a shrink-only baseline (per-file ignores, or a count test like 105.1), so new code is
   held to the rules without a mass edit. The three operator-command `shell=True` calls get a `# noqa: S602` with the reason.
-  Status: OPEN
+  Built 2026-12-22: `S` and `BLE` are on. S603/S607 (every subprocess call), S101, S110 and S112 (105.1 covers them) are off
+  with the reason in `pyproject.toml`; the other older hits are per-file ignores pinned by `tests/ruff_exceptions_baseline.json` (new code in those files is exempt from that code too).
+  The three `shell=True` calls carry `# noqa: S602` with the reason.
+  Status: PR #363
 - 105.3 (S) **The default agent command limits its tools.** `cmd_revive.DEFAULT_AGENT` and the translate/descriptions defaults are
   `claude -p --permission-mode acceptEdits` with no `--allowedTools`, although `escalation/escalation.py`'s docstring recommends
   `--allowedTools "Read,Edit,Write,Grep,Glob"`. The agent reads text taken from mods (a prompt-injection surface), so the
   defaults should name the tools and nothing else. Escalations already edit a scratch copy, and translations are verified
   per entry before they are used.
-  Status: OPEN
+  Built 2026-12-22 in `bridgeforge/agent_command.py`, and not with `--allowedTools`. Tested with Claude Code 2.1.353 on a scratch
+  folder holding its own `.claude/settings.json`: the old default ran that folder's hook command and gave the agent a shell, so a
+  hostile mod could have run commands when an agent worked on it. `--allowedTools` only pre-approves tools, and it read the task
+  sentence `escalation run` appends as a tool name, so the agent did not start. The new default is `--restricted --safe-mode
+  --strict-mcp-config --tools Read,Edit,Write,Grep,Glob`: no hook ran, no shell, a read outside the folder was refused, and the
+  edit was made. The review found a second hole on Windows: `translate-batch` and the description drafts start one agent per
+  chunk in a folder the agent writes to, and cmd.exe looks there first, so a `claude.bat` written by one agent was run by the
+  next start. The program is now started by its full path, with the search of the current folder off. A Claude Code too old to know these options stops with an error. A command given with `--agent` is the
+  operator's own and is not changed. Tests: `tests/test_agent_command.py`.
+  Status: PR #363
 - 105.4 (M) **A type checker on new and changed modules.** Run mypy or pyright in CI over the modules a PR changes, and over a
   growing list of modules that pass whole, so type errors are caught without first annotating 98k lines. Pin the version
   as ruff is pinned (`required-version`, the hooks and CI together).
