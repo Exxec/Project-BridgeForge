@@ -3096,7 +3096,7 @@ unproven).
     put the other three on a follow-up sheet. A ZIP holding several mods was refused with its reason, and the rest went on.
   - *Not in it:* agent packets are counted, not run; live tests stay with `live-queue`.
   - *Tests:* `tests/test_revive_batch.py`, 12 cases. 13 mutants: all caught but one that changes nothing.
-  Status: PR #NNN
+  Status: PR #369
 - 95.4 (M) **A live harness without wrappers.** Direct start (93.21), first-run preferences pre-flight and pins (93.28), the
   report's own run config (93.29), mission-list reading (93.37) and the run's own save (93.38) in `probe-group smoke|live|record`,
   so `bridgeforge-state/live-wrappers/` can retire.
