@@ -1284,7 +1284,20 @@ four", "Finish on RC7, re-bank later" (the gene bank), and "Live testing is ok f
   Recommendation 2026-12-18 (94.G4, #304): restate for RC10 with one bank folder per build. 94.G4's gene impact RC7 -> RC10
   found all 228 genes CLEAN, pilots P1-P4 included, so the re-bank needs no fixer; a per-build folder keeps RC7's bank (the
   build 94.G3 described) intact beside the RC10 one, where a multi-build rebuild would change every gene record at once.
-  Status: NEEDS-OWNER (restate for RC10 with a per-build bank folder (recommended), or park)
+  **Done 2026-12-23, for RC10, one folder per build** (owner 2026-12-22: "yes, proceed with that order", whose fifth step was
+  the RC10 bank in its own folder). `Genes-0.98.5a-RC10/` on Test1, built with `gene bank rebuild --bank` from the RC7 bank's
+  own `sources.json` (20 sources; only `build` changed) in 83 minutes, with other tests running beside it.
+  - *Result:* 415 records, 0 refused, 0 problems; `gene bank verify` exit 0; ROOT `e3d6a005...`. The RC7 bank is untouched
+    (ROOT `0f1c4f9c...`; the SHA-256 of `ROOT`, `entries.json` and `index.json` equal before and after).
+  - *Compared, record by record:* the same 20 sources and anchors, the same licence and needs, and the same 593 payload
+    hashes. Every record differs in `build`. 166 also differ in their manifest, by the donor's `+bf.N` version since the RC7
+    build, and three of those in more: Bultach's custom start and one variant, and Tania's combat plugin, described from
+    `In operation/<mod>/working`, which no longer holds `src/`. Their classes are the same bytes, now with the reason
+    "compiled only"; the source is still in each mod's `original/`. They now equal the archive's genes, so there are 225
+    manifests instead of 228.
+  - *What it shows:* describing against RC10 changes no gene, as 94.G4's impact check predicted. It is not a boot.
+  - `/Genes-*/` is gitignored like `Genes/`: a bank holds other people's files.
+  Status: DONE 2026-12-23
 
 Found during 98.4 (2026-11-25), added under the owner's standing instruction to keep adding findings (2026-11-16):
 - 98.7 **Done 2026-11-25.** **target-impact and the linkage check miss a removed supertype.** Station Augments' anonymous AI class implements
