@@ -121,6 +121,11 @@ class InsertTests(InsertionCase):
             self.run_insert()
             self.assertEqual([p.name for p in (self.out / "data/hullmods").glob("*.csv")], ["Hull_Mods.csv"])
 
+    def test_a_byte_order_mark_the_host_has_is_kept(self) -> None:
+        (self.host / TABLE).write_bytes(b"\xef\xbb\xbf" + self.host_table)
+        self.run_insert()
+        self.assertTrue((self.out / TABLE).read_bytes().startswith(b"\xef\xbb\xbfid,name"))
+
     def test_read_only_host_files_can_be_written_in_the_copy(self) -> None:
         for path in (self.host / TABLE, self.host / "data/other.txt"):
             path.chmod(stat.S_IREAD)
@@ -161,6 +166,15 @@ class RefusalTests(InsertionCase):
                 _write(target, text)
                 self.refused("the host already has")
                 target.unlink() if kept is None else target.write_bytes(kept)
+
+    def test_the_genes_own_spelling_of_a_path_does_not_hide_the_hosts_file(self) -> None:
+        members = [{"what": "file", "path": "Data/HullMods/Don_Tanks.java"}]
+        _write(self.host / SCRIPT, "x")
+        self.assertEqual(len(insertion.occupied(self.host, members, {}, jars=False)), 1)
+
+    def test_a_gene_that_needs_more_than_copying_is_refused(self) -> None:
+        with mock.patch.object(insertion, "unsupported", lambda gene: ["it has registrations (1)"]):
+            self.refused("cannot be inserted by copying its members: it has registrations")
 
     def test_a_class_in_a_host_jar_is_refused(self) -> None:
         with zipfile.ZipFile(self.host / "h.jar", "w") as jar:

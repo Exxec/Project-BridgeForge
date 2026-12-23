@@ -233,9 +233,8 @@ def add_row(text: str, cells: dict[str, str], label: str) -> str:
 
 def _game_json(value: object) -> str:
     """JSON text the game reads as meant. Its comment pass counts every double quote on a line, escaped ones too, and cuts at a `#`
-    it takes for a comment (RC8-74), so neither stands as itself inside a string."""
-    text = re.sub(r"\\(.)", lambda m: "\\u0022" if m[1] == '"' else m[0], json.dumps(value, ensure_ascii=False))
-    return text.replace("#", "\\u0023")
+    it takes for a comment (RC8-74), so no `#` stands as itself; it can only be inside a string."""
+    return json.dumps(value, ensure_ascii=False).replace("#", "\\u0023")
 
 
 def add_keys(text: str, values: dict[str, object], label: str) -> str:
