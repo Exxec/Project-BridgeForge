@@ -9,13 +9,15 @@ says of each mod whether it is ready for a live test or what it waits on. While 
   the reason (as `escalation accept` does). `fix` runs the finding's fixer on that mod, once: an input-tier fixer here, an automatic one
   through `revive --approve`, with revive's own gates. No answer, or `skip`, changes nothing. Standing approvals and rulings for the
   whole queue are not made here (`escalation rule`, `escalation sheet`).
-- *Checked before anything is applied,* and each mod again just before it is touched, also after an interruption: a mod that was
-  revived again, edited, closed or live-validated since the sheet was written is left alone.
+- *Checked before anything is applied,* and each answered mod again just before its answers are applied, also after an interruption:
+  one that was revived again, edited, closed or live-validated since the sheet was written is left alone.
+- *Every open mod of the batch is revived again,* answered or not, so the fixes that need no word can run on it as in `revive`. While
+  an automatic fixer is approved for a mod, it also takes findings of its id that first show up in that same revive.
 - *Agent packets are counted, never run:* `escalation run` stays a separate step.
 - *Input mods are only read;* working copies change, with the fixers' own backups. `--strip-junk` writes `<name>-clean.zip` beside
   the ZIP, as `intake` does.
 - *Resuming:* `<sheet>.batch.json` records the mods taken in, the questions, the answers taken and the mods they were applied to. It
-  is written before the sheet, so a missing sheet is written again from it. An interrupted `finish` revives its mods anew.
+  is written before the sheet, so a missing sheet is written again from it. After an interruption the mods are revived anew.
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ from .safeio import atomic_write_json, atomic_write_text
 
 SCHEMA_VERSION = 1
 READY, QUESTIONS, AGENT, REPORT, FAILED = "READY_FOR_LIVE_TEST", "QUESTIONS", "AGENT_WORK", "REPORT_BLOCKED", "ERROR"
+LEFT = "LEFT_ALONE"
 STARTING, ASKED, APPLYING, FINISHED = "starting", "asked", "applying", "finished"
 
 
@@ -128,9 +131,11 @@ def _run_fixer(workspace: Path, finding: str, findings: list[dict], core: Path, 
 def _mod_line(queue: Path, name: str, record: dict | None, questions: int, ready: set[str]) -> dict:
     """One mod's line in the summary. READY needs this revive's own draft: a report from an earlier pass can still say
     READY_FOR_LIVE_TEST after a draft that was blocked."""
+    from .revive_version import STAMP_FINDING, stamp_pending
+
     state = {"workspace": name, "revive": (record or {}).get("status"), "questions": questions, "agent_packets": 0}
     if record is None:
-        return {**state, "state": FAILED, "why": "not revived: closed or live-validated, or its working copy is gone"}
+        return {**state, "state": LEFT, "why": "not revived: closed or live-validated, or its working copy is gone"}
     if record.get("status") == "ERROR":
         return {**state, "state": FAILED, "why": record.get("error")}
     try:
@@ -145,19 +150,22 @@ def _mod_line(queue: Path, name: str, record: dict | None, questions: int, ready
         return {**state, "state": QUESTIONS, "why": f"{questions} question(s) on the sheet"}
     if state["agent_packets"]:
         return {**state, "state": AGENT, "why": "packets for `escalation run`"}
+    if stamp_pending(last.get("build_stamp")):  # no packet asks about it
+        return {**state, "state": REPORT, "why": f"only the gameVersion stamp waits: `revive \"{queue / name}\" --apply --approve {STAMP_FINDING}`"}
     blocking = "; ".join(str(b) for b in (draft.get("blocking") or [])[:2]) or str(draft.get("reason") or "see REVIVE.md")
     return {**state, "state": REPORT, "why": f"revive ended {last.get('status')}, report draft {draft.get('status')}: {blocking}"}
 
 
-def _revive_and_ask(batch: dict, sheet: Path, *, label: str, quiet: bool, jobs: int = 1, restart: bool = False, revive_one=None) -> dict:
-    """Revive the batch, then write its open questions: the record first, the sheet from it."""
+def _revive_and_ask(batch: dict, sheet: Path, *, label: str, quiet: bool, jobs: int = 1, revive_one=None) -> dict:
+    """Revive the batch, then write its open questions: the record first, the sheet from it. Always anew: a mod taken from an
+    interrupted run's checkpoint could have been edited since."""
     from .probe.probe_group import ready_workspaces
     from .revive_queue import revive_queue
 
     queue, core = Path(batch["queue"]), Path(batch["vanilla_core"])
     everyone = set(batch["workspaces"].values())
     names = everyone - set(batch["refused"])
-    revived = revive_queue(queue, apply=True, draft_report=True, vanilla_core=core, quiet=quiet, jobs=jobs, restart=restart,
+    revived = revive_queue(queue, apply=True, draft_report=True, vanilla_core=core, quiet=quiet, jobs=jobs, restart=True,
                            only_names=names, label=label, revive_one=revive_one)
     records = {record["workspace"]: record for record in revived["mods"]}
     questions = build_questions(queue, {n for n, r in records.items() if r.get("status") != "ERROR"},
@@ -169,7 +177,7 @@ def _revive_and_ask(batch: dict, sheet: Path, *, label: str, quiet: bool, jobs: 
         write_questions(questions, sheet)
     ready = {workspace.name for workspace in ready_workspaces(queue)} & names
     lines = [_mod_line(queue, name, records.get(name), sum(name in q["mods"] for q in questions), ready) for name in sorted(names)]
-    lines += [{"workspace": name, "revive": None, "questions": 0, "agent_packets": 0, "state": FAILED, "why": f"left alone: {why}"}
+    lines += [{"workspace": name, "revive": None, "questions": 0, "agent_packets": 0, "state": LEFT, "why": why}
               for name, why in sorted(batch["refused"].items())]
     return {"sheet": str(sheet) if questions else None, "rows": len(questions), "mods": lines}
 
@@ -278,17 +286,18 @@ def _apply_answers(batch: dict, save) -> tuple[list[dict], list[dict]]:
             done, said = _apply_to_mod(batch, mod)
             applied, notes = applied + done, notes + said
             batch["applied"].append(mod)
+            batch["states"][mod] = mod_state(Path(batch["queue"]) / mod)  # as this batch left it (`_approvals`)
         save()
     return applied, notes
 
 
 def _approvals(batch: dict, mod: str) -> list[str]:
-    """The automatic fixers answered `fix` for this mod, while the packets they were asked about are still its last ones."""
+    """The automatic fixers answered `fix` for this mod, while it still is as the answers left it: same packets, same files."""
     asked = sorted({q["finding"] for q in batch["questions"] if q["mods"].get(mod, {}).get("tier") == "auto"
                     and batch["answers"].get(q["group"], {}).get(mod, {}).get("answer") == FIX})
     if not asked:
         return []
-    return asked if mod_state(Path(batch["queue"]) / mod)["packets"] == batch["states"][mod]["packets"] else []
+    return asked if mod_state(Path(batch["queue"]) / mod) == batch["states"][mod] else []
 
 
 def _approved_outcome(queue: Path, approved: dict[str, list[str]]) -> tuple[list[dict], list[dict]]:
@@ -296,24 +305,26 @@ def _approved_outcome(queue: Path, approved: dict[str, list[str]]) -> tuple[list
     applied, notes = [], []
     for mod, findings in sorted(approved.items()):
         try:
-            done = {item["finding"]: item.get("files") or [] for item in _revive_result(queue / mod).get("applied") or []}
+            done: dict[str, set[str]] = {}
+            for item in _revive_result(queue / mod).get("applied") or []:  # one entry per file or round
+                done.setdefault(item["finding"], set()).update(item.get("files") or [])
         except (OSError, ValueError):  # the mod's own line says that its result cannot be read
             continue
         for finding in findings:
             if finding in done:
-                applied.append({"answer": FIX, "finding": finding, "mod": mod, "files": done[finding]})
+                applied.append({"answer": FIX, "finding": finding, "mod": mod, "files": sorted(done[finding])})
             else:
                 notes.append({"group": finding, "note": f"{mod}: revive did not apply this fix (see REVIVE.md)"})
     return applied, notes
 
 
 def next_sheet(sheet: Path) -> Path:
-    """`x.csv` -> `x-2.csv` -> `x-3.csv`: the first name no sheet has."""
+    """`x.csv` -> `x.2.csv` -> `x.3.csv`: the first name no sheet has. A dot, since a name may end in a date."""
     stem, number = sheet.stem, 2
-    head, _, tail = stem.rpartition("-")
+    head, _, tail = stem.rpartition(".")
     if head and tail.isdigit():
         stem, number = head, int(tail) + 1
-    while (candidate := sheet.with_name(f"{stem}-{number}{sheet.suffix}")).exists() or batch_path(candidate).exists():
+    while (candidate := sheet.with_name(f"{stem}.{number}{sheet.suffix}")).exists() or batch_path(candidate).exists():
         number += 1
     return candidate
 
@@ -359,11 +370,12 @@ def _finish(sheet: Path, *, quiet: bool, revive_one) -> dict:
         approved[workspace.name] = _approvals(batch, workspace.name)
         return (revive_one or revive)(workspace, approve=approved[workspace.name], **options)
 
-    revived = _revive_and_ask(batch, Path(batch["follow_up"]), label=f"finish {sheet}", quiet=quiet, restart=True, revive_one=with_approvals)
+    revived = _revive_and_ask(batch, Path(batch["follow_up"]), label=f"finish {sheet}", quiet=quiet, revive_one=with_approvals)
     batch["phase"] = FINISHED
     save()
     by_revive, not_done = _approved_outcome(Path(batch["queue"]), approved)
-    return {"mode": "REVIVE_BATCH_FINISH", "status": "DONE", "errors": [], "applied": applied + by_revive, "notes": notes + not_done, **revived}
+    return {"mode": "REVIVE_BATCH_FINISH", "status": "DONE", "errors": [], "applied": applied + by_revive, "notes": notes + not_done,
+            "refused": batch["refused"], **revived}
 
 
 def render(result: dict) -> str:
@@ -425,5 +437,5 @@ def run_cli(args) -> int:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else render(result))
-    failed = result.get("not_taken_in") or result.get("errors") or any(mod["state"] == FAILED for mod in result["mods"])
+    failed = result.get("not_taken_in") or result.get("errors") or result.get("refused") or any(mod["state"] == FAILED for mod in result["mods"])
     return 1 if failed else 0

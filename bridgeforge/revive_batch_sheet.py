@@ -24,6 +24,7 @@ COLUMNS = ("group", "finding", "mods", "question", "files", "can_answer", "fix_c
            "check_newer", "earlier_answer", "earlier_reason")
 READ_COLUMNS = ("group", "finding", "mods", "answer", "reason")
 SHOWN_FILES = 4
+STALE = "clear its answers to finish the others: `finish` then asks about it again"
 
 
 class SheetError(ValueError):
@@ -60,11 +61,12 @@ def _waiting_fixers(workspace: Path) -> dict[str, list[str]]:
     return waiting
 
 
-def _fix_text(finding: str, tier: str | None, waiting: dict[str, list[str]], preview) -> tuple[bool, str]:
-    """(whether `fix` can be answered for this mod, what it changes or why it cannot run)."""
+def _fix_text(finding: str, tier: str | None, waiting: dict[str, list[str]], found_in: set[str], preview) -> tuple[bool, str]:
+    """(whether `fix` can be answered for this mod, what it changes or why it cannot run). `found_in`: the files the finding names. A
+    packet keeps one plan of a fixer that runs once per file, so both are listed (review 2026-12-23)."""
     from .fixers import SUPPORTED_FINDINGS
 
-    files, why = waiting.get(finding, []), ""
+    files, why = sorted({*waiting[finding], *found_in}) if finding in waiting else [], ""
     if tier == "input" and finding in SUPPORTED_FINDINGS:
         files, reasons = preview()
         why = f"cannot run: {reasons[0]}" if reasons else ""
@@ -76,13 +78,15 @@ def build_questions(queue: Path, mods: set[str], preview) -> list[dict]:
     """The open questions of `mods`. `preview(mod, finding, findings)` gives an input-tier fixer's (files, reasons it cannot run)."""
     opened = {mod: {(d["finding"], d["shape"]): d for d in _open_decisions(queue / mod, every_question=True)} for mod in mods}
     waiting = {mod: _waiting_fixers(queue / mod) for mod in mods}
-    batch, questions = secrets.token_hex(2), []  # groups are unique across sheets: an old row cannot answer a new question
+    # Groups are unique across sheets: an old row cannot answer a new question. The letter keeps Excel from reading one as a date.
+    batch, questions = f"Q{secrets.token_hex(2)}", []
     for number, row in enumerate(build_sheet(queue, quiet=True, only_mods=mods), 1):
         finding, per_mod = row["finding"], {}
         for mod in [m for m in row["mods"].split(MODS_SEPARATOR) if m]:
             asked = opened[mod][(finding, row["shape"])]
             every = [f for (other, _), d in opened[mod].items() if other == finding for f in d["findings"]]
-            can_fix, text = _fix_text(finding, asked.get("tier"), waiting[mod], lambda mod=mod, every=every: preview(mod, finding, every))
+            can_fix, text = _fix_text(finding, asked.get("tier"), waiting[mod], {f["file"] for f in every if f.get("file")},
+                                      lambda mod=mod, every=every: preview(mod, finding, every))
             per_mod[mod] = {"keys": sorted({finding_dict_baseline_key(f) for f in asked["findings"]}), "tier": asked.get("tier"),
                             "can_fix": can_fix, "fix": text, "files": sorted({f["file"] for f in asked["findings"] if f.get("file")})}
         questions.append({"group": f"{batch}-{number}", "finding": finding, "question": row["shape"], "mods": per_mod,
@@ -193,9 +197,9 @@ def mod_problem(workspace: Path, asked: dict | None, *, begun: bool = False) -> 
     except OSError as exc:
         return f"{workspace.name} cannot be read: {exc}"
     if asked is None or now["packets"] != asked["packets"]:
-        return f"{workspace.name} was revived again since the sheet was written, so its questions may differ; start a new batch for it"
+        return f"{workspace.name} was revived again since the sheet was written, so its questions may differ; {STALE}"
     if now["working"] != asked["working"] and not begun:
-        return f"{workspace.name}'s working copy was changed since the sheet was written; start a new batch for it"
+        return f"{workspace.name}'s working copy was changed since the sheet was written; {STALE}"
     return None
 
 

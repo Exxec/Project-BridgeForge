@@ -1,1 +1,1 @@
-- `revive-batch start` and `finish` take a batch of mods from intake to report draft with one decision sheet, which also covers fixes that need a person's word (95.3).
+- `revive-batch start` and `finish` take a batch of mods from intake to report draft with one decision sheet, which also covers fixes that need a person's word (95.3). `intake --strip-junk` reuses the identical `-clean.zip` an interrupted intake left.

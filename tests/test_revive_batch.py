@@ -66,11 +66,12 @@ class FakeRevive:
         for packet in packets:
             _write(folder / f"{packet['id']}.json", json.dumps(packet))
         status = "UNATTENDED_DONE" if not packets else "FIXES_PENDING" if {p["tier"] for p in packets} == {"auto"} else "ESCALATED"
-        draft = {"status": "NOT_DRAFTED"} if packets else {"status": "BLOCKED", "blocking": ["javac errors"]} if name in self.blocked else {"status": "WRITTEN"}
+        draft = {"status": "NOT_DRAFTED"} if packets else {"status": "BLOCKED", "blocking": ["2 compile problems"]} if name in self.blocked else {"status": "WRITTEN"}
         if draft["status"] == "WRITTEN":
             _write(workspace / "working" / "reports" / "REVIVAL_REPORT.md", READY + "\n")
         result = {"status": status, "packets": packets, "target": "0.98.5a-RC10", "reference_core": None, "report_draft": draft,
-                  "applied": [{"finding": f, "files": ["data/auto.json"]} for f in options.get("approve") or [] if f not in self.stuck]}
+                  "applied": [{"finding": f, "files": [name]} for f in options.get("approve") or [] if f not in self.stuck
+                              for name in ("data/auto.json", "data/a.csv")]}  # one entry per file, as revive records them
         _write(workspace / "reports" / "revive" / "REVIVE.json", json.dumps(result))
         return result
 
@@ -144,7 +145,8 @@ class SheetTests(BatchCase):
         rows = {(row["finding"], row["mods"]): row for row in read_answers(self.sheet)}
         self.assertEqual({key: row["can_answer"] for key, row in rows.items()}, {
             (DECISION, "A"): "accept;skip", (INPUT, "A;B"): "fix;accept;skip", (AUTO, "A;B"): "fix;accept;skip"})
-        self.assertEqual(rows[(AUTO, "A;B")]["fix_changes"], "A: changes 1 file(s), data/auto.json")  # B's is held by revive: not offered
+        self.assertEqual(rows[(AUTO, "A;B")]["fix_changes"], "A: changes 2 file(s), data/a.csv, data/auto.json")  # B's is held by revive: not offered
+        self.assertTrue(all(row["group"].startswith("Q") for row in rows.values()))  # `2024-3` is a date to Excel
         self.assertEqual(rows[(INPUT, "A;B")]["fix_changes"], "A: changes 1 file(s), data/a.csv;B: cannot run: no exact row")
         self.assertEqual(rows[(INPUT, "A;B")]["files"], "A: data/a.csv;B: data/a.csv")
         self.assertEqual([(m["workspace"], m["state"], m["questions"], m["agent_packets"]) for m in result["mods"]],
@@ -200,7 +202,7 @@ class FinishTests(BatchCase):
         self._answer({DECISION: "accept", INPUT: "fix", AUTO: "fix"})
         result = self._finish(revive)
         self.assertEqual((sorted(applied), revive.approved), ([("A", INPUT), ("B", INPUT)], [("A", AUTO)]))
-        self.assertIn(f"FIX  {AUTO}: A (data/auto.json)", render(result))
+        self.assertIn(f"FIX  {AUTO}: A (data/a.csv, data/auto.json)", render(result))
         for name in ("AUTOMATION_POLICY.json", "ESCALATION_RULINGS.jsonl"):  # nothing for the whole queue
             self.assertFalse((self.queue / name).exists())
         self.assertIn("looked at it", (self.queue / "A" / "reports" / "ESCALATION_REVIEW.md").read_text(encoding="utf-8"))
@@ -242,7 +244,7 @@ class FinishTests(BatchCase):
         old = read_answers(self.sheet)
         self._answer({DECISION: "skip"})
         self._finish(revive)
-        follow_up = self.root / "sheet-2.csv"
+        follow_up = self.root / "sheet.2.csv"
         self._write_rows([{**old[0], "answer": "accept", "reason": "x"}], follow_up)
         self.assertIn("no such question on this sheet", render(self._finish(revive, follow_up)))
 
@@ -327,10 +329,17 @@ class FinishTests(BatchCase):
         self._answer({DECISION: "skip"})
         result = self._finish(revive)
         self.assertEqual((applied, self._baseline("A")), ([], set()))
-        follow_up = self.root / "sheet-2.csv"
+        follow_up = self.root / "sheet.2.csv"
         self.assertEqual((result["sheet"], result["rows"]), (str(follow_up), 2))
         self._answer({DECISION: "accept", INPUT: "fix"}, follow_up)
         self.assertEqual(self._states(self._finish(revive, follow_up)), {"A": READY})
+
+    def test_a_mod_that_waits_only_for_its_build_stamp_says_so(self) -> None:
+        self._workspace("A")
+        revive = FakeRevive({}, blocked=("A",))
+        with mock.patch("bridgeforge.revive_version.stamp_pending", return_value=True):
+            result = self._start(revive, "A")
+        self.assertIn("--approve mod-info-game-version-inexact", render(result))
 
     def test_an_old_ready_report_does_not_make_a_blocked_draft_ready(self) -> None:
         self._workspace("A")
@@ -340,7 +349,7 @@ class FinishTests(BatchCase):
         self._answer({DECISION: "accept"})
         result = self._finish(revive)
         self.assertEqual(self._states(result), {"A": "REPORT_BLOCKED"})
-        self.assertIn("javac errors", render(result))
+        self.assertIn("2 compile problems", render(result))
 
 
 class InterruptionTests(BatchCase):
@@ -380,7 +389,7 @@ class InterruptionTests(BatchCase):
                 self.assertEqual((set(applied), set(revive.approved)), ({("A", INPUT)}, {("A", AUTO)}))
                 review = (self.queue / "A" / "reports" / "ESCALATION_REVIEW.md").read_text(encoding="utf-8")
                 self.assertEqual(review.count("accepted as authored"), 1)
-                self.assertFalse(list(root.glob("sheet-*.csv")))
+                self.assertFalse(list(root.glob("sheet.*.csv")))
 
     def test_stopped_during_the_second_revive(self) -> None:
         revive, applied = self._asked()
@@ -397,9 +406,9 @@ class InterruptionTests(BatchCase):
         self._answer({DECISION: "accept"})
         with mock.patch("bridgeforge.probe.probe_group.ready_workspaces", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             self._finish(revive)
-        with self.assertRaisesRegex(BatchError, "answer .*sheet-2.csv"):
+        with self.assertRaisesRegex(BatchError, "answer .*sheet.2.csv"):
             self._finish(revive)
-        self.assertEqual(sorted(p.name for p in self.root.glob("sheet*.csv")), ["sheet-2.csv", "sheet.csv"])
+        self.assertEqual(sorted(p.name for p in self.root.glob("sheet*.csv")), ["sheet.2.csv", "sheet.csv"])
 
     def test_a_fix_applied_but_not_recorded_does_not_block_finish(self) -> None:
         revive, applied = self._asked()
@@ -429,8 +438,26 @@ class InterruptionTests(BatchCase):
                 revive.calls.clear()
                 result = self._finish(revive)
                 self.assertEqual((applied, revive.approved, revive.calls), ([], [], ["B"]))
-                self.assertEqual((self._states(result), self._baseline("A")), ({"A": "ERROR", "B": READY}, set()))
-                self.assertIn("left alone", render(result))
+                self.assertEqual((self._states(result), self._baseline("A")), ({"A": "LEFT_ALONE", "B": READY}, set()))
+                self.assertEqual(list(result["refused"]), ["A"])
+
+    def test_a_file_edited_between_the_answers_and_the_revive_ends_the_approval(self) -> None:
+        revive, _ = self._asked()
+        with mock.patch.object(revive_batch, "_revive_and_ask", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self._finish(revive)
+        _write(self.queue / "A" / "working" / "data" / "hand.csv", "id\n")
+        result = self._finish(revive)
+        self.assertEqual((revive.approved, self._states(result)), ([], {"A": "QUESTIONS", "B": READY}))  # asked again
+
+    def test_an_interrupted_start_does_not_take_an_edited_mod_from_its_checkpoint(self) -> None:
+        self._workspace("A", "B")
+        revive = FakeRevive({"A": [DECISION], "B": [DECISION]})
+        revive.interrupt_at = "B"
+        with self.assertRaises(KeyboardInterrupt):
+            self._start(revive, "A", "B")
+        revive.calls.clear()
+        self._start(revive, "A", "B")
+        self.assertEqual(revive.calls, ["A", "B"])
 
     def test_an_approval_does_not_outlive_the_packets_it_was_given_for(self) -> None:
         revive, _ = self._asked()
@@ -563,10 +590,10 @@ class StartTests(BatchCase):
     def test_finish_needs_a_sheet_of_its_own_and_follow_up_names_never_reuse_one(self) -> None:
         with self.assertRaisesRegex(BatchError, "revive-batch start"):
             finish(self.sheet, quiet=True)
-        _write(self.root / "sheet-2.csv", "")
-        self.assertEqual(next_sheet(self.sheet).name, "sheet-3.csv")
-        self.assertEqual(next_sheet(self.root / "sheet-2.csv").name, "sheet-3.csv")
-        self.assertEqual(next_sheet(self.root / "batch-a.csv").name, "batch-a-2.csv")
+        _write(self.root / "sheet.2.csv", "")
+        self.assertEqual(next_sheet(self.sheet).name, "sheet.3.csv")
+        self.assertEqual(next_sheet(self.root / "sheet.2.csv").name, "sheet.3.csv")
+        self.assertEqual(next_sheet(self.root / "revive-2026-12-23.csv").name, "revive-2026-12-23.2.csv")
 
 
 if __name__ == "__main__":
