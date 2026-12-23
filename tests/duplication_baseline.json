@@ -180,10 +180,11 @@
       "live/live_trust.py::save_made_with",
       "save/save_compat.py::_scan_save_tokens",
       "save/save_cycles.py::scan_cycles",
-      "save/save_doctor.py::diagnose",
-      "save/save_fingerprint_offline.py::_validate",
       "save/save_inspect.py::_single_pass",
+      "save/save_reader.py::_unpacked",
+      "save/save_reader.py::campaign_xml_path",
       "save/save_reader.py::iter_elements",
+      "save/save_reader.py::mark_uncompressed",
       "save/save_removal_plan.py::plan_removal",
       "save/save_snapshot.py::_extract_bf_build_tags",
       "save/save_snapshot.py::_validate_tag"
@@ -201,7 +202,7 @@
     "jar-class-walk": "scan/scan_classfile.py::iter_class_files_in_jars",
     "mod-info-read": "mod_files.py::read_mod_info",
     "version-text": "corpus/corpus_releases.py::version_text",
-    "save-xml-read": "save/save_reader.py::parse_descriptor, save/save_reader.py::iter_elements",
+    "save-xml-read": "save/save_reader.py::parse_descriptor, save/save_reader.py::iter_elements, save/save_reader.py::_unpacked, save/save_reader.py::campaign_xml_path, save/save_reader.py::mark_uncompressed",
     "json-comment-strip": "scan/scan_json.py::_parse_json_uncached, scan/scan_json_load.py::_Reader.line_problem"
   }
 }

@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 
 from .save_doctor import diagnose
-from .save_reader import campaign_xml_path
+from .save_reader import campaign_xml_path, open_campaign_text
 
 SCHEMA_VERSION = 1
 _TAG = re.compile(r"<(/?)([A-Za-z_][\w.\-]*)((?:\s+[\w:.\-]+=\"[^\"]*\")*)\s*(/?)>")
@@ -40,7 +40,7 @@ def plan_removal(save: Path, mods_dir: Path, vanilla_core: Path | None = None, *
     refs: list[tuple[str, int | None, str]] = []  # (ref id, index of the subtree it sits in or None, path)
     stack: list[tuple[str, int | None]] = []  # (tag, subtree index this element belongs to)
     if classes:
-        with campaign_xml.open("r", encoding="utf-8", errors="replace") as handle:
+        with open_campaign_text(campaign_xml) as handle:
             for line_no, line in enumerate(handle, 1):
                 for match in _TAG.finditer(line):
                     closing, tag, attr_text, self_closing = match.groups()

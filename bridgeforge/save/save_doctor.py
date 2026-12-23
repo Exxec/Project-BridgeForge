@@ -26,7 +26,7 @@ import re
 from pathlib import Path
 
 from .save_compat import ModClassIndex, SaveCompatError, _package_of, _scan_save_tokens
-from .save_reader import campaign_xml_path, parse_descriptor
+from .save_reader import SaveTruncatedError, campaign_xml_path, open_campaign, open_campaign_text, parse_descriptor
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 SCHEMA_VERSION = 1
@@ -155,12 +155,14 @@ _installed = installed_mods
 
 
 def _truncated(campaign_xml: Path) -> bool:
-    with campaign_xml.open("rb") as handle:
-        head = handle.read(4096).decode("utf-8", errors="replace")
-        handle.seek(0, 2)
-        size = handle.tell()
-        handle.seek(max(0, size - 4096))
-        tail = handle.read().decode("utf-8", errors="replace").rstrip()
+    try:
+        with open_campaign(campaign_xml) as handle:
+            first = last = handle.read(4096)
+            while chunk := handle.read(1 << 20):  # a compressed save cannot be read from its end
+                last = (last + chunk)[-4096:]
+    except SaveTruncatedError:
+        return True
+    head, tail = first.decode("utf-8", errors="replace"), last.decode("utf-8", errors="replace").rstrip()
     root = re.search(r"<([A-Za-z_][\w.\-]*)[\s>]", re.sub(r"<\?xml[^>]*\?>", "", head, count=1))
     return not root or not tail.endswith(f"</{root.group(1)}>")
 
@@ -228,7 +230,7 @@ def diagnose(save: Path, mods_dir: Path, vanilla_core: Path | None = None, cycle
             if len(item["examples"]) < 3:
                 item["examples"].add(token)
         factions = _FactionIds()
-        with campaign_xml.open("r", encoding="utf-8", errors="replace") as handle:
+        with open_campaign_text(campaign_xml) as handle:
             for line in handle:
                 if _NON_FINITE.search(line):
                     non_finite += 1

@@ -171,8 +171,13 @@ def _run_save_compat(args: argparse.Namespace) -> int:
 
 
 def _run_save_removal_plan(args: argparse.Namespace) -> int:
+    from .save_reader import SaveReadError
     from .save_removal_plan import plan_removal
-    result = plan_removal(args.save, args.mods, args.vanilla_core)
+    try:
+        result = plan_removal(args.save, args.mods, args.vanilla_core)
+    except (SaveReadError, OSError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
         return 0
@@ -217,7 +222,12 @@ def _run_save_doctor(args: argparse.Namespace) -> int:
     if args.mods is None:
         print("bridgeforge: save-doctor needs --mods (or --break-cycle).", file=sys.stderr)
         return 2
-    result = diagnose(args.save, args.mods, args.vanilla_core, cycles=args.cycles)
+    from .save_reader import SaveReadError
+    try:
+        result = diagnose(args.save, args.mods, args.vanilla_core, cycles=args.cycles)
+    except (SaveReadError, OSError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
         return 0
