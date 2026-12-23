@@ -244,8 +244,7 @@ class ModClassIndex:
                 self.alias_to_classes.setdefault(alias, set()).add(canonical)
         if self.source.is_dir():
             for alias, plugin in _xstream_aliases(self.source, self.entries).items():
-                for form in {alias, alias.replace("$", "_-")}:  # a tag escapes the `$` of a nested class's name
-                    self.alias_to_classes.setdefault(form, set()).add(plugin)
+                self.alias_to_classes.setdefault(alias, set()).add(plugin)
                 if _package_of(alias):
                     self.packages.add(_package_of(alias))
 
