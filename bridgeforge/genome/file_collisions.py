@@ -4,7 +4,7 @@ vanilla ships at the same path; read-only, as `genome/collisions.py` is.
 - *The gene's files:* its `file` members (sprites, `.ship`, `.wpn`, `.proj`, `.variant`, `.system`, `.faction`) and the donor's
   files a carrier copies with it (`needs.donor`: engine sprites, weapon covers, sounds; the manifest has no digest for those, so
   `same_content` is None). Left to the checks that own them: a loose `.java` (the class check, by binary name), Nexerelin's customStarts.json (each start's id),
-  Rows and keys inside a shared file are not files; a donor's key (a hull style, a sound) is not checked by anything yet.
+  Rows and keys inside a shared file, the donor's too, are the registration check's (`genome/entry_collisions.py`).
 - *The lookup:* the path is looked for in each mod's folder as the atlas recorded it, not in the atlas: the atlas holds no
   list of files, and the folder is what an insertion would meet. So it needs no rebuild, and it reads today's folder even
   when the atlas is older.
@@ -45,7 +45,7 @@ def gene_files(members: list[dict], donor_needs: list[str] | None = None) -> dic
     return found
 
 
-def _is_plain(path: str) -> bool:
+def is_plain(path: str) -> bool:
     """A relative path that stays in its folder. Read as Windows reads it, which also splits on `\\` and knows drives."""
     pure = PureWindowsPath(path)
     return bool(pure.parts) and not pure.drive and not pure.root and ".." not in pure.parts and not NOT_IN_A_NAME & set(path)
@@ -99,25 +99,35 @@ def _look(roots: dict[str, Path], path: str, digests: set[str]) -> tuple[list[di
     return hits, silent
 
 
-def file_rows(files: dict[str, set[str]], *, scope: list[dict], vanilla: dict | None, donor_without_id: bool) -> list[dict]:
-    """One row per file. `scope` is the mods `collisions` checks (id and recorded path); `vanilla` is added to it."""
-    from bridgeforge.genome.class_collisions import NO_DONOR_ID
-    from bridgeforge.genome.collisions import _named
+class Hosts:
+    """The folders the file and registration checks look in: every mod in scope and vanilla. `reason` says why no row can be
+    checked, or is None; `partial` why one is listed but not checked."""
 
-    reason = NO_DONOR_ID if donor_without_id else NO_VANILLA if vanilla is None else None
-    hosts = [m for m in scope if vanilla is None or m["id"] != vanilla["id"]] + ([vanilla] if vanilla else [])
-    roots = {m["id"]: Path(m["path"]) for m in hosts}
-    gone = sorted(mod for mod, root in roots.items() if not _holds(mod, root)) if files else []
-    moved = _named(gone, "are no longer in the folder the atlas recorded") + "; rebuild the atlas" if gone else None
+    def __init__(self, scope: list[dict], vanilla: dict | None, *, donor_without_id: bool) -> None:
+        from bridgeforge.genome.class_collisions import NO_DONOR_ID
+
+        self.reason = NO_DONOR_ID if donor_without_id else NO_VANILLA if vanilla is None else None
+        hosts = [m for m in scope if vanilla is None or m["id"] != vanilla["id"]] + ([vanilla] if vanilla else [])
+        self.roots = {m["id"]: Path(m["path"]) for m in hosts}
+        self._gone = sorted(mod for mod, root in self.roots.items() if not _holds(mod, root))
+
+    def partial(self, silent: list[str], what: str) -> str | None:
+        from bridgeforge.genome.collisions import _named
+
+        moved = _named(self._gone, "are no longer in the folder the atlas recorded") + "; rebuild the atlas" if self._gone else None
+        return "; ".join(why for why in (moved, _named(silent, what) if silent else None) if why) or None
+
+
+def file_rows(files: dict[str, set[str]], hosts: Hosts) -> list[dict]:
+    """One row per file."""
     rows = []
     for path, digests in sorted(files.items()):
         row: dict = {"id": f"{FILE_KIND}:{path}", "collisions": [], "cross_kind": []}
-        why = reason or (None if _is_plain(path) else BAD_PATH)
+        why = hosts.reason or (None if is_plain(path) else BAD_PATH)
         if why:
             rows.append({**row, "checked": False, "reason": why})
             continue
-        row["collisions"], silent = _look(roots, path.replace("\\", "/"), digests)
-        refused = _named(silent, "would not say whether they ship it (access denied or a read error)") if silent else None
-        partial = "; ".join(why for why in (moved, refused) if why) or None
+        row["collisions"], silent = _look(hosts.roots, path.replace("\\", "/"), digests)
+        partial = hosts.partial(silent, "would not say whether they ship it (access denied or a read error)")
         rows.append({**row, "checked": partial is None, "reason": partial})
     return rows

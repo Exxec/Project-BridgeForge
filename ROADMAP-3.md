@@ -5795,9 +5795,27 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     every folder present): 1,393 file rows, all checked, 178 s with other work running. One collision: `variant:ork_murtach_CDL-01` carries
     `graphics/hullmods/low_maintenance.png`, and RC10 ships a different image at that path, so inserting it may change vanilla's
     icon. The bank's files and the atlas were unchanged (sizes, times, the atlas's SHA-256).
-  - *Next G5 collision slice:* duplicate registrations: rows a gene carries whose id is not one of its own ids (descriptions,
-    `factions.csv`), and the donor keys a carrier copies. A star-system gene against a host with a computed generator still needs that generator's names.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, PR #366; the duplicate-registration check, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  **Built 2026-12-22 (slice 5): the duplicate-registration check.** `gene collisions` adds one `entry:<file> [key]` or
+  `entry:<file>#/<pointer>` row per row or key a gene puts into a shared file and the id join does not cover
+  (`genome/entry_collisions.py`): `descriptions.csv` and `factions.csv` rows, a row of a joined table whose key is none of the
+  gene's ids, and the donor keys a carrier copies (hull styles, engine styles, sounds, ship roles).
+  - *How:* as slice 4, in the hosts' own folders and vanilla's (`file_collisions.Hosts`, now shared), so no atlas rebuild.
+    `same_content` compares a row's cells with the banked digest; a donor key has none.
+  - *Not checked, never clean:* a host's copy that denies access, does not parse, is over the size limit or has no key column.
+  - *A ship role's own settings* (`fallback`, `fallback2`, `includeDefault`) are a hit only where the value differs from the
+    donor's, read from the donor's folder; without it the row is not checked. Most faction mods repeat vanilla's (441 of 564
+    `fallback` blocks in the indexed mods).
+  - *Independent review:* the first version left those settings out and read clean against mods that set another fallback (Exigency
+    and others). Fixed with tests, as were a row key holding `#/`, a row that Python's csv and the game split differently (now not
+    checked), a row skipped because an id of another kind had its name, and a bad file parsed once per key.
+  - *Limits:* a description is matched by id alone, so another type's row of the same id is a hit. What the game does with two
+    rows or keys is not claimed. The report schema is 5.
+  - *Tests:* `tests/test_gene_entry_collisions.py`, 13 cases. 22 mutants over two rounds, all caught.
+  - *Real data (read-only, Test1):* all 83 anchors: 380 entry rows, all checked. Five collide, all of `faction:EridaniCombine`:
+    its ship-role fallbacks against the nine mods that set another value. Bank and atlas unchanged.
+  - *What the collision checks still cannot answer* (not checked, exit 3): a star-system gene against a host with a computed
+    generator, and planet, entity and terrain types, whose ids the atlas does not index (no banked gene has one). Next in G5: the carrier and the integration on a workspace copy.
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, PR #368; the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
