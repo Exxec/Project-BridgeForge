@@ -45,14 +45,16 @@ class SheetError(ValueError):
     pass
 
 
-def _open_decisions(workspace: Path) -> list[dict]:
-    """The workspace's open decision findings as `{finding, shape, findings}`; accepted ones are left out."""
+def _open_decisions(workspace: Path, every_question: bool = False) -> list[dict]:
+    """The workspace's open decision findings as `{finding, shape, tier, findings}`; accepted ones are left out. With
+    `every_question` (`revive-batch`, 95.3): the findings of every packet a person must answer (kind `owner`), whatever their
+    tier, also when only fixer approvals are left (FIXES_PENDING)."""
     revive = workspace / "reports" / "revive" / "REVIVE.json"
     try:
         status = json.loads(revive.read_text(encoding="utf-8")).get("status")
     except (OSError, ValueError):
         return []
-    if status != "ESCALATED":
+    if status != "ESCALATED" and not (every_question and status == "FIXES_PENDING"):
         return []
     accepted = mod_baseline_keys(workspace / "working")
     found: dict[tuple[str, str], dict] = {}
@@ -61,14 +63,14 @@ def _open_decisions(workspace: Path) -> list[dict]:
             packet = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if packet.get("tier") != "decision":
+        if packet.get("tier") != "decision" and not (every_question and packet.get("kind") == "owner"):
             continue
         for finding in packet.get("findings") or []:
             if finding_dict_baseline_key(finding) in accepted:
                 continue
             shape = question_shape(finding.get("explanation") or "")
-            entry = found.setdefault((finding["id"], shape), {"finding": finding["id"], "shape": shape, "findings": [], "previous": [], "check_newer": []})
-            entry["findings"].append({k: finding.get(k) for k in _KEPT_FIELDS})
+            entry = found.setdefault((finding["id"], shape), {"finding": finding["id"], "shape": shape, "tier": packet.get("tier"), "findings": [], "previous": [], "check_newer": []})
+            entry["findings"].append({k: finding.get(k) for k in ((*_KEPT_FIELDS, "file") if every_question else _KEPT_FIELDS)})
             info, key = packet.get("previous_build") or {}, finding_dict_baseline_key(finding)  # 95.2; kept apart from the findings
             entry["previous"].append([(info.get("statuses") or {}).get(key, UNKNOWN), info.get("build"), info.get("target_build")])
             if key in (info.get("check_newer") or {}):
@@ -76,11 +78,13 @@ def _open_decisions(workspace: Path) -> list[dict]:
     return list(found.values())
 
 
-def build_sheet(queue: Path, quiet: bool = False) -> list[dict]:
+def build_sheet(queue: Path, quiet: bool = False, only_mods: set[str] | None = None) -> list[dict]:
+    """`only_mods` (`revive-batch`): these mods' rows only, with every question a person must answer."""
     queue = Path(queue).expanduser().resolve()
     workspaces = sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_")
-                        and (p / "reports" / "revive" / "REVIVE.json").is_file() and not is_closed(p))
-    header = {"schema_version": SCHEMA_VERSION, "queue": str(queue), "workspaces": [w.name for w in workspaces],
+                        and (p / "reports" / "revive" / "REVIVE.json").is_file() and not is_closed(p)
+                        and (only_mods is None or p.name in only_mods))
+    header = {"every_question": only_mods is not None, "schema_version": SCHEMA_VERSION, "queue": str(queue), "workspaces": [w.name for w in workspaces],
               "revive_mtimes": {w.name: (w / "reports" / "revive" / "REVIVE.json").stat().st_mtime for w in workspaces}}
     groups: dict[tuple[str, str], dict[str, list[dict]]] = {}
     previous: dict[tuple[str, str], dict[str, dict]] = {}
@@ -88,7 +92,7 @@ def build_sheet(queue: Path, quiet: bool = False) -> list[dict]:
         for number, workspace in enumerate(workspaces, 1):
             started = time.perf_counter()
             cached = checkpoint.get(workspace.name)
-            record = cached if cached is not None else {"decisions": _open_decisions(workspace)}
+            record = cached if cached is not None else {"decisions": _open_decisions(workspace, only_mods is not None)}
             if cached is None:
                 checkpoint.add(workspace.name, record)
             if not quiet:

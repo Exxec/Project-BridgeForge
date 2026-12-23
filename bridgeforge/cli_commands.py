@@ -71,6 +71,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "cmd_gates": ("gates",),
     'research.cmd_research': ("research",),
     "genome.cmd_gene": ("gene",),
+    "revive_batch": ("revive-batch",),
     "cmd_revive": ("revive-review", "mod-changelog", "ready-list", "revive-queue", "revive", "escalation"),
 }
 

@@ -3080,7 +3080,33 @@ unproven).
 
     Mutation-checked: recording a stuck run, recording without `--archive`, and dropping the unarchived-PASS rule each fail
     a test.
-  Status: OPEN (remainder: intake, one decision sheet, accept and fix in one chain; revive-queue exists)
+  **The `revive-queue` half built 2026-12-22 (owner: "yes, proceed with that order"): `bridgeforge revive-batch`**
+  (`bridgeforge/revive_batch.py`).
+  - *`start MOD... --sheet S.csv`:* intake of each ZIP or folder (or a workspace already in the queue), revive with every permitted
+    fix, then one sheet with every question a person must answer about these mods. `escalation sheet` holds decision-tier rows only;
+    a batch sheet also holds the input-tier ones (77 packets in the queue had no sheet) and the automatic fixes that wait for a yes.
+    `fix_changes` says what the row's fixer would change per mod or why it cannot run.
+  - *`finish S.csv`:* checks every answer, applies them, revives again, drafts the reports, and gives each mod's state
+    (READY_FOR_LIVE_TEST, QUESTIONS, AGENT_WORK, REPORT_BLOCKED, ERROR). While questions remain it writes a follow-up sheet.
+  - *An answer does what it says and no more.* `accept` adds exactly the finding keys asked about; two questions that share a key are
+    accepted together or not at all. `fix` runs an input-tier fixer on that mod, or names an automatic one for that mod's revive, so
+    revive's own gates hold; every question about the finding must say `fix`. No answer changes nothing. Queue-wide approvals and
+    standing rulings are left to `escalation rule` and `escalation sheet`.
+  - *Checked before anything is applied,* and each answered mod again just before its answers are applied, after an interruption too:
+    one that was revived again, edited, closed or live-validated since is left alone. READY needs this revive's own report draft.
+  - *Limits:* every open mod of the batch is revived again, answered or not, so unasked permitted fixes can run on it. An approved
+    automatic fixer also takes findings of its id that first show up in that revive. Two batch commands at once on one queue share
+    revive-queue's checkpoint.
+  - *Independent reviews* found the first two versions doing more than they were told (25 defects: a fix reaching accepted
+    findings, a live-validated mod edited, an old row answering a new question, a held version stamp written). The third version does
+    less instead of guarding more; each case that still applies is a test. A third review found it sound apart from six small points,
+    fixed too: question numbers Excel reads as dates, a sheet that named one of a fixer's files, and an approval that outlived an edit.
+  - *Real trial (2026-12-23, scratch copy, RC10):* United Aurora Federation 0.8.4c1 from its ZIP. Five questions; the sheet came back
+    in Excel's form with one `accept`, two `fix` and two `skip`. Exactly those three were applied, both fixes with backups, and the two
+    skipped questions came back on the follow-up sheet.
+  - *Not in it:* agent packets are counted, not run; live tests stay with `live-queue`.
+  - *Tests:* `tests/test_revive_batch.py`, 34 cases, one of them stopping `finish` at each save of its record. 30 mutants, all caught.
+  Status: DONE 2026-12-23 (`live-queue` 2026-11-19; `revive-batch` #369)
 - 95.4 (M) **A live harness without wrappers.** Direct start (93.21), first-run preferences pre-flight and pins (93.28), the
   report's own run config (93.29), mission-list reading (93.37) and the run's own save (93.38) in `probe-group smoke|live|record`,
   so `bridgeforge-state/live-wrappers/` can retire.
@@ -3474,6 +3500,12 @@ unproven).
   (RC10LV-G38I, RC8-75) and a bounty maximum of 6 under 0.98.5a's minimum of 9 (RC10LV-G38J, RC8-77); two respawn fleets were
   missing too (RC8-76, not run live). RC10LV-G38K-0985a-20261222 passed with three battles; recorded after 104.22, archived.
   Status: DONE 2026-12-22 (#348, #359)
+- 95.17 (S) **Accepting a finding re-stamps the mod's whole baseline.** Found 2026-12-23 in the third review of 95.3.
+  `baseline.accept_findings` (used by `escalation accept`, `escalation rule` and `revive-batch`) stamps the baseline with the mod's
+  current version and gives the new reason to older keys that have none. A key accepted for version 0.5 then reads as accepted for
+  today's, with a reason that is not its own, and a stale baseline should pass `archive`'s check (not run). Keep a version per key, or
+  refuse to add to a stale baseline until `baseline-audit` has settled it.
+  Status: OPEN
 
 **94. Feature genome: extract and insert features across mods and builds (owner 2026-11-17: "design roadmap from now to endgoal of being able to extract and insert features like DNA"; "all approved. Please make sure everything is traceable and each repo gets a copy of its roadmap specific portion").**
 **Review and decisions D1-D4 (2026-11-17):** FEATURE_GENOME_ROADMAP.md section 14. G1 starts after item 96 (D1),
