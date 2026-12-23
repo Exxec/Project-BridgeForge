@@ -288,10 +288,12 @@ def _build_tag_display(mod_dir: Path) -> str | None:
 def _resolve_save_path(save_path: Path) -> Path:
     save_path = Path(save_path).expanduser().resolve()
     if save_path.is_dir():
-        campaign = save_path / "campaign.xml"
-        if not campaign.is_file():
-            raise SaveCompatError(f"{save_path} has no campaign.xml.")
-        return campaign
+        from .save_reader import SaveReadError, campaign_xml_path
+
+        try:
+            return campaign_xml_path(save_path)
+        except SaveReadError as exc:
+            raise SaveCompatError(str(exc)) from exc
     if not save_path.is_file():
         raise SaveCompatError(f"{save_path} is not an existing save directory or campaign.xml file.")
     return save_path

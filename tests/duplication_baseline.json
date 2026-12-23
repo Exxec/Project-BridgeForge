@@ -179,8 +179,12 @@
     "save-xml-read": [
       "live/live_trust.py::save_made_with",
       "save/save_compat.py::_scan_save_tokens",
+      "save/save_cycles.py::_unzip_descriptor",
+      "save/save_cycles.py::break_cycle",
       "save/save_cycles.py::scan_cycles",
       "save/save_inspect.py::_single_pass",
+      "save/save_reader.py::_unpacked",
+      "save/save_reader.py::campaign_xml_path",
       "save/save_reader.py::iter_elements",
       "save/save_removal_plan.py::plan_removal",
       "save/save_snapshot.py::_extract_bf_build_tags",

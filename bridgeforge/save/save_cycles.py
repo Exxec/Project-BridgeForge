@@ -13,13 +13,13 @@ original is never opened for writing.
 """
 from __future__ import annotations
 
-from ..safeio import safe_rmtree
+from ..safeio import atomic_write_bytes, safe_rmtree, safe_unlink
 
 import re
 import shutil
 from pathlib import Path
 
-from .save_reader import campaign_xml_path, open_campaign_text
+from .save_reader import _COMPRESSED, campaign_xml_path, open_campaign_text
 
 _TAG = re.compile(r"<(/?)([A-Za-z_][\w.\-]*)([^<>]*?)(/?)>")
 _ATTR = re.compile(r'([\w:.\-]+)="([^"]*)"')
@@ -88,6 +88,18 @@ def _cycle_for(stack: list[dict], ref: str, number: int, line: str) -> dict | No
             "keys": [f["key"] for f in above if f["tag"] == "e" and f["key"]], "text": line.strip()}
 
 
+def _unzip_descriptor(copy: Path) -> None:
+    """The copy's descriptor names campaign.xml as the file to load; it said campaign.zip."""
+    descriptor = copy / "descriptor.xml"
+    if not descriptor.is_file():
+        return
+    data = descriptor.read_bytes()
+    made = _COMPRESSED.sub(b"<compressed>false</compressed>", data)
+    if made == data:
+        raise SaveCycleError("descriptor.xml does not say the save is compressed, so the game would not load the repaired file; nothing was repaired.")
+    atomic_write_bytes(descriptor, made)
+
+
 def break_cycle(save: Path, out: Path) -> dict:
     """Copy the save folder to `out` (must not exist) and fix every cycle line in the copy's campaign.xml. Never writes the original."""
     save, out = Path(save).resolve(), Path(out).resolve()
@@ -100,12 +112,13 @@ def break_cycle(save: Path, out: Path) -> dict:
         raise SaveCycleError("no cycle found; nothing to repair.")
     wanted = {c["line"]: c for c in cycles}
     shutil.copytree(save, out)
-    target = campaign_xml_path(out)
+    packed = campaign_xml_path(out)
+    # A compressed save's copy is written as plain XML, which the game and Prepatcher both read.
+    target = out / "campaign.xml"
     temporary = target.with_name(target.name + ".part")
     changed = []
     try:
-        # A compressed save's copy is written as plain XML, which the game and Prepatcher both read.
-        with open_campaign_text(target, errors="surrogateescape", newline="") as source, \
+        with open_campaign_text(packed, errors="surrogateescape", newline="") as source, \
                 open(temporary, "w", encoding="utf-8", errors="surrogateescape", newline="") as sink:
             for number, line in enumerate(source, 1):
                 if number in wanted:
@@ -116,6 +129,9 @@ def break_cycle(save: Path, out: Path) -> dict:
                     changed.append({"line": number, "memory": found.group(2), "pcmarket": wanted[number]["pcmarket"]})
                 sink.write(line)
         temporary.replace(target)
+        if packed != target:
+            _unzip_descriptor(out)
+            safe_unlink(packed, [out])
     except BaseException:
         temporary.unlink(missing_ok=True)
         safe_rmtree(out, [out.parent])

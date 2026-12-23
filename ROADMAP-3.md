@@ -478,13 +478,16 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
 - 104.24 **Save tools read a compressed save as an empty one.** Found 2026-12-23 while proving 94.G5's rename in the game: a new
   rig save held none of Navarchy of Tania's classes by our reading, and nine once decompressed.
   - *Cause:* StarsectorPrepatcher 0.23.0 writes `campaign.xml` as Zstandard by default (`patch.zstdSaveCompression`, its README);
-    every rig save since 2026-12-20 is one (89 of 132 set aside). The game's own `compressSaveGameData` writes a zip (javap of
-    RC10 `CampaignGameManager`). Nearly every save tool opened the file as text and dropped what it could not decode, silently:
+    every rig save since 2026-12-20 is one (89 of 132 set aside). The game's own `compressSaveGameData` writes
+    `campaign.zip` instead (javap of RC10 `CampaignGameManager`; one rig save), which no tool looked for. Nearly every save tool opened the file as text and dropped what it could not decode, silently:
     `save-compat` said UNKNOWN, and `save-doctor` would call a sound save TRUNCATED.
   - *Fix:* `save_reader.open_campaign` reads all three forms as one stream, and every save tool uses it. A form it does not know
-    is an error, and so is damaged data; a compressed file cut short is TRUNCATED. Sizes are compared uncompressed.
+    is an error, and so is damaged data; an empty, zero-filled or cut-short file is TRUNCATED. With both files there, the
+    descriptor's `<compressed>` decides, as in the game. Sizes are compared uncompressed.
     `save-doctor --break-cycle` writes its repaired copy as plain XML.
-  - *Tests:* `tests/test_save_compressed.py`, 6 cases: the three forms read alike through each reader.
+  - *Independent review:* two HIGH (the game's zip is `campaign.zip`, and a stale other form was read) and four MEDIUM; fixed.
+  - *Not changed:* a plain save cut short still reads as far as it goes outside `save-doctor`, which says TRUNCATED.
+  - *Tests:* `tests/test_save_compressed.py`, 9 cases: the three forms give the same answer through each save tool.
   - *Earlier results:* `save-*` output from saves made with Prepatcher 0.23.0 before this fix says nothing about the save. Live
     runs are not affected: the probe reads the running game, not the file.
   Status: OPEN (built 2026-12-23)

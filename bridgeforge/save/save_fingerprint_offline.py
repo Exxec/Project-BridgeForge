@@ -25,7 +25,7 @@ import struct
 from pathlib import Path
 
 from .save_fingerprint import SECTIONS, parse_fingerprint
-from .save_reader import SaveReadError, campaign_size, iter_elements, open_campaign, parse_descriptor, resolve_save_dir
+from .save_reader import SaveReadError, campaign_size, campaign_xml_path, iter_elements, open_campaign, parse_descriptor, resolve_save_dir
 
 SCHEMA_VERSION = 1
 MAX_BYTES = 1 << 30
@@ -157,10 +157,10 @@ def _scan(campaign_xml: Path) -> tuple[list[dict], list[str], dict[str, dict], s
 
 
 def _validate(save_dir: Path) -> Path:
-    campaign = save_dir / "campaign.xml"
-    if not (save_dir / "descriptor.xml").is_file() or not campaign.is_file():
+    if not (save_dir / "descriptor.xml").is_file():
         raise FingerprintError(f"{save_dir} is not a save folder (needs descriptor.xml and campaign.xml)")
     try:
+        campaign = campaign_xml_path(save_dir)
         if campaign_size(campaign) > MAX_BYTES:
             raise FingerprintError(f"{campaign} is over {MAX_BYTES} bytes: refusing to read it")
         with open_campaign(campaign) as handle:

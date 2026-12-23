@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import lzma
 import re
 import zipfile
 import zlib
@@ -86,7 +87,7 @@ class _Limited(io.RawIOBase):
             data = self._source.read(len(buffer))
         except EOFError as exc:
             raise SaveTruncatedError(f"{self._name} ends in the middle of its compressed data") from exc
-        except (zstd.ZstdError, zlib.error, zipfile.BadZipFile) as exc:
+        except (zstd.ZstdError, *_BAD_ZIP) as exc:
             raise SaveReadError(f"{self._name}: its compressed data is damaged ({exc})") from exc
         self._left -= len(data)
         if self._left < 0:
@@ -95,33 +96,53 @@ class _Limited(io.RawIOBase):
         return len(data)
 
 
+# What zipfile raises for a damaged, encrypted or unsupported entry.
+_BAD_ZIP = (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, lzma.LZMAError)
+
+
+@contextlib.contextmanager
+def _unpacked(path: Path, handle: BinaryIO, head: bytes) -> Iterator[BinaryIO]:
+    if head.startswith(ZSTD_MAGIC):
+        with zstd.ZstdFile(handle) as source, io.BufferedReader(_Limited(source, path.name)) as stream:
+            yield stream
+        return
+    if not head.startswith(ZIP_MAGIC):
+        yield handle
+        return
+    try:
+        archive = zipfile.ZipFile(handle)
+    except zipfile.BadZipFile as exc:
+        raise SaveTruncatedError(f"{path.name} is a zip without its end") from exc
+    with archive:
+        names = archive.namelist()
+        if names[:1] != ["campaign.xml"]:
+            raise SaveReadError(f"{path.name} is a zip, but not one the game writes: its first entry is not campaign.xml")
+        try:
+            entry = archive.open(names[0])
+        except _BAD_ZIP as exc:
+            raise SaveReadError(f"{path.name}: its entry cannot be read ({exc})") from exc
+        with entry, io.BufferedReader(_Limited(entry, path.name)) as stream:
+            yield stream
+
+
 @contextlib.contextmanager
 def open_campaign(campaign_xml: Path | str) -> Iterator[BinaryIO]:
-    """campaign.xml's XML as a binary stream, whichever way the save was written (104.24):
+    """The campaign's XML as a binary stream, whichever way the save was written (104.24):
 
     - plain text, the game's default;
-    - Zstandard, which StarsectorPrepatcher 0.23.0 writes by default (`patch.zstdSaveCompression`);
-    - the first entry of a zip, which the game writes with `compressSaveGameData` (javap of RC10 `CampaignGameManager`).
+    - Zstandard under the same name, which StarsectorPrepatcher 0.23.0 writes by default (`patch.zstdSaveCompression`);
+    - `campaign.zip`, which the game writes with `compressSaveGameData` (javap of RC10 `CampaignGameManager`, and a rig save).
 
-    Anything else that is not XML raises SaveReadError: read as text it would look like a save that names nothing."""
+    Anything that does not hold XML raises SaveReadError: read as text it would look like a save that names nothing. An empty or
+    zero-filled file, what a power loss leaves, raises SaveTruncatedError."""
     path = Path(campaign_xml)
-    with path.open("rb") as handle:
-        head = handle.read(64)
-        handle.seek(0)
-        if head.startswith(ZSTD_MAGIC):
-            with zstd.ZstdFile(handle) as source, io.BufferedReader(_Limited(source, path.name)) as stream:
-                yield stream
-        elif head.startswith(ZIP_MAGIC):
-            try:
-                archive = zipfile.ZipFile(handle)
-            except zipfile.BadZipFile as exc:
-                raise SaveTruncatedError(f"{path.name} is a zip without its end") from exc
-            with archive, archive.open(archive.infolist()[0]) as entry, io.BufferedReader(_Limited(entry, path.name)) as stream:
-                yield stream
-        elif head.strip() and not head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<"):
-            raise SaveReadError(f"{path.name} is neither XML nor a compressed form this tool knows (it starts {head[:4].hex(' ')})")
-        else:
-            yield handle
+    with path.open("rb") as handle, _unpacked(path, handle, handle.peek(64)) as stream:
+        head = stream.peek(64)[:4096].removeprefix(b"\xef\xbb\xbf")  # type: ignore[attr-defined]  # both kinds are BufferedReaders
+        if not head.strip(b"\x00 \t\r\n"):
+            raise SaveTruncatedError(f"{path.name} is empty")
+        if not head.lstrip().startswith(b"<"):
+            raise SaveReadError(f"{path.name} holds neither XML nor a compressed form this tool knows (it starts {head[:4].hex(' ')})")
+        yield stream
 
 
 @contextlib.contextmanager
@@ -152,18 +173,31 @@ def resolve_save_dir(save: Path | str) -> Path:
     raise SaveReadError(f"{path} does not exist.")
 
 
+_COMPRESSED = re.compile(rb"<compressed>\s*(true|false)\s*</compressed>")
+
+
 def campaign_xml_path(save: Path | str) -> Path:
+    """The save's campaign file: `campaign.xml`, or `campaign.zip` for one the game compressed.
+
+    The game leaves the other form behind when `compressSaveGameData` is switched (javap: it rotates only the files of the form it
+    writes), so with both there the descriptor's `<compressed>`, which the game itself goes by, decides."""
     # An explicit campaign.xml* file (notably campaign.xml.bak, the previous save) is used as given;
     # mapping it back to its folder made `save-diff campaign.xml campaign.xml.bak` compare a file
     # with itself (PRB-2, 2026-09-13).
     explicit = Path(save).expanduser().resolve()
-    if explicit.is_file() and explicit.name.startswith("campaign.xml"):
+    if explicit.is_file() and explicit.name.startswith(("campaign.xml", "campaign.zip")):
         return explicit
     save_dir = resolve_save_dir(save)
-    campaign = save_dir / "campaign.xml"
-    if not campaign.is_file():
-        raise SaveReadError(f"{save_dir} has no campaign.xml.")
-    return campaign
+    found = [path for path in (save_dir / "campaign.xml", save_dir / "campaign.zip") if path.is_file()]
+    if not found:
+        raise SaveReadError(f"{save_dir} has no campaign.xml or campaign.zip.")
+    if len(found) == 1:
+        return found[0]
+    descriptor = save_dir / "descriptor.xml"
+    said = _COMPRESSED.search(descriptor.read_bytes()) if descriptor.is_file() else None
+    if said is None:
+        raise SaveReadError(f"{save_dir} has both campaign.xml and campaign.zip, and no descriptor.xml that says which is current.")
+    return found[said.group(1) == b"true"]
 
 
 def descriptor_xml_path(save: Path | str) -> Path:
