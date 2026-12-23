@@ -123,6 +123,15 @@ def _run_boot(args: argparse.Namespace) -> int:
             print(f"  unexplained: {row}")
         for ref, seen in sorted((result.get("provided") or {}).items()):
             print(f"  {ref}: {seen}")
+        expression = result.get("expression")
+        if expression:
+            print(f"In play: {expression['verdict']}")
+            for ref, seen in expression["checks"].items():
+                print(f"  {ref}: {seen['status']}")
+                for line in seen["lines"]:
+                    print(f"    {line}")
+            for ref in expression["unchecked"]:
+                print(f"  {ref}: the probe has no check for this kind of gene")
         print(f"Written: {result['written']}")
     return 0 if result["verdict"] == "PASS" else 1
 

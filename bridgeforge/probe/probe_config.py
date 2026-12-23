@@ -10,7 +10,7 @@ from pathlib import Path
 from bridgeforge.boot_test import _is_link
 from bridgeforge.build_tag import _find_mod_info
 from bridgeforge.campaign_layout import mod_body_types, mod_systems_by_reach
-from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks
+from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks, gene_checks
 from bridgeforge.probe.probe_mod_build import RELEASE_RELATIVE
 from bridgeforge.probe.probe_sections import ship_sections, variant_index
 from bridgeforge.scan.scanner import _load_lenient_json_file, _read_csv_rows, _wing_ids_set
@@ -635,6 +635,7 @@ def build_probe_config(
         # 104.17: which of them MagicLib loads only with other mods enabled (their required_mods_id)
         "bounty_required_mods": {target_mod_id: gated} if (gated := bounty_required_mods(mod_root)) else {},
         "entity_checks": entity_checks(mod_root),
+        "gene_checks": gene_checks(mod_root),  # probe 0.3.7 (94.G6): a gene boot's workspace only
         "mod_body_types": {t: f["procgen_weight"] for t, f in body_types.items()},
         "content_wings": sorted(_wing_ids_set(mod_root / "data" / "hulls" / "wing_data.csv")),
         "mission_fleets": _mission_fleet_refs(mod_root),

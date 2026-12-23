@@ -312,8 +312,8 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
         if match["check"] == "combat-filler" and match["status"] == "INFO":
             if match["subject"] not in filler_sides:
                 filler_sides.append(match["subject"])  # ROADMAP P15 31.13: vanilla ships stood in for a side
-        if match["check"] in ("content-parity", "campaign-perf"):
-            continue  # judged by live_content_parity / campaign_perf below, per mod
+        if match["check"] in ("content-parity", "campaign-perf", "gene-expression"):
+            continue  # judged by live_content_parity / campaign_perf below, per mod; a gene's checks by genome/expression.py
         if match["status"] != "FAIL":
             continue
         if (match["check"], match["subject"]) in SUMMARY_LINES:

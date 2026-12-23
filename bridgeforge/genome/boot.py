@@ -26,6 +26,9 @@ the gene alone in a carrier mod (`carrier`). Each copy's boot half is a live run
   with the common evidence header (kind `gene-boot`); a failure part-way removes the copies again. The static proofs are not
   changed.
 
+- A carrier's boot also asks whether the gene works in play (94.G6, `expression.py`): `stage` writes the gene's probe checks
+  into the workspace, and `evaluate` records what the probe saw as `expression`. It never changes the boot's verdict.
+
 A gene boot run is never recorded or archived: `probe-group record` and `archive` refuse a workspace that carries the marker.
 """
 from __future__ import annotations
@@ -108,8 +111,11 @@ def _rig_mod_ids(rig: Path) -> set[str]:
 def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None = None) -> dict:
     """Copy the proof's `half` work copy into `queue` as a boot workspace with its marker. Raises BootError."""
     from bridgeforge.archive import ArchiveError, _move_aside
+    from bridgeforge.probe.probe_expectations import EXPECTATIONS_FILE
     from bridgeforge.run_manifest import ManifestError, _tree_hash
     from bridgeforge.safeio import atomic_write_json
+
+    from .expression import checks
 
     proof = Path(proof).resolve()
     gene, _static, work = _proof_parts(proof, half)
@@ -135,8 +141,12 @@ def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None =
               "staged_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     workspace.mkdir()
     atomic_write_json(workspace / STAGED_MARKER, marker, indent=2)  # first: a copy that fails part-way is still marked
+    gene_checks, unchecked = checks(gene) if half == "carrier" else ([], [])
+    if gene_checks:
+        atomic_write_json(workspace / EXPECTATIONS_FILE, {"gene_checks": gene_checks}, indent=2)
     shutil.copytree(work, workspace / "working")
-    return {**marker, "workspace": str(workspace), "replaced": str(replaced) if replaced else None}
+    return {**marker, "workspace": str(workspace), "replaced": str(replaced) if replaced else None,
+            "gene_checks": [check["ref"] for check in gene_checks], "unchecked": unchecked}
 
 
 def staged_boot_workspaces(workspaces: list[Path]) -> list[Path]:
@@ -308,6 +318,8 @@ def _judge(half: str, gene: dict, static: dict, facts: dict, rig: Path, log: Pat
     from bridgeforge.probe.probe_record import group_report
     from bridgeforge.run_manifest import CONFIG_RELATIVE
 
+    from .expression import OBSERVED, checks, judge
+
     if half == "subtraction":
         return _judge_subtraction(facts, static, list(gene.get("provides") or []))
     config_path = rig / CONFIG_RELATIVE
@@ -315,7 +327,11 @@ def _judge(half: str, gene: dict, static: dict, facts: dict, rig: Path, log: Pat
     report = group_report(log, config, mods_dir=rig / "mods")
     member = report["members"].get(mod_id)
     lists = (config.get("group_members") or {}).get(mod_id) or {}
-    return {**_judge_carrier(facts, member), "provided": _observed(gene, member, lists, bool(report.get("content_ids_ran")))}
+    provided = _observed(gene, member, lists, bool(report.get("content_ids_ran")))
+    gene_checks, unchecked = checks(gene)
+    expression = {**judge(log, gene_checks), "unchecked": unchecked}
+    provided.update({ref: OBSERVED for ref, seen in expression["checks"].items() if seen["status"] == OBSERVED and ref in provided})
+    return {**_judge_carrier(facts, member), "provided": provided, "expression": expression}
 
 
 def evaluate(proof: Path, half: str, rig: Path, test_id: str) -> dict:
