@@ -10,6 +10,7 @@ Prepatcher while the launch lacks it.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -19,6 +20,7 @@ PREPATCHER_VALIDATED_MAJORS = (17, 27)  # StarsectorPrepatcher 0.18.4 docs/COMPA
 PREPATCHER_NEEDERS = frozenset({"starsector_prepatcher", "aotd_theory_of_toolbox"})
 _TOKEN = re.compile(r'"[^"]*"|\S+')
 _DIR_VARS = ("%~dp0", "%RT%")
+_RT_IS_BAT_DIR = re.compile(r'^\s*@?SET\s+"?RT=%~dp0"?\s*$', re.IGNORECASE | re.MULTILINE)
 _HEAP = re.compile(r"-Xmx(\d+)([kKmMgG]?)")
 
 
@@ -38,6 +40,17 @@ def _join_continuations(text: str) -> list[str]:
     if pending:
         out.append(pending)
     return out
+
+
+def expand_java(java: str, bat: Path, text: str) -> str:
+    """The launcher's java with a leading `%~dp0`, or `%RT%` where the launcher sets RT to it, as the absolute path it means
+    (93.9). Any other variable stays: this process does not know what a batch file would put there."""
+    variables = ["%~dp0"] + (["%RT%"] if _RT_IS_BAT_DIR.search(text) else [])
+    for variable in variables:
+        if java.upper().startswith(variable.upper()):
+            rest = java[len(variable):].replace("\\", "/").lstrip("/")
+            return os.path.normpath(Path(bat).resolve().parent / rest)
+    return java
 
 
 def _resolve(name: str, bat_dir: Path) -> Path | None:
@@ -91,7 +104,8 @@ def read_launch(bat: Path, vmparams: list[Path] | None = None) -> dict:
     files: list[str] = []
     java_token = ""
     tokens: list[str] = []
-    for line in _join_continuations(bat.read_text(encoding="utf-8", errors="replace")):
+    text = bat.read_text(encoding="utf-8", errors="replace")
+    for line in _join_continuations(text):
         words = _tokens(line)
         if not words or words[0].upper().startswith(("REM", "@ECHO", "::", "SET", "CD")):
             continue
@@ -107,7 +121,7 @@ def read_launch(bat: Path, vmparams: list[Path] | None = None) -> dict:
             tokens.extend(_expand(word, bat_dir, seen, files))
     for extra in vmparams or []:
         tokens.extend(_argfile_tokens(Path(extra), bat_dir, seen, files))
-    return {"java": java_token, "tokens": tokens, "files": files}
+    return {"java": expand_java(java_token, bat, text), "tokens": tokens, "files": files}
 
 
 def enabled_mods_needing_prepatcher(mods_dir: Path) -> list[dict]:

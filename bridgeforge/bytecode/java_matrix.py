@@ -247,7 +247,7 @@ def write_launcher_files(target: Path, variant: dict, core: Path) -> list[str]:
     variant["dropped_flags"] = dropped
     if variant.get("prepatcher"):
         _link_prepatcher(Path(target), Path(core))
-    (Path(target) / variant["bat"]).write_text(build_launcher(variant["jdk_home"], variant["launcher"], variant["major"], dropped, variant.get("heap_gb", DEFAULT_HEAP_GB), variant.get("id", ""), bool(variant.get("prepatcher"))), encoding="utf-8", newline="")
+    (Path(target) / variant["bat"]).write_text(build_launcher(launcher_jdk(variant["jdk_home"], Path(target)), variant["launcher"], variant["major"], dropped, variant.get("heap_gb", DEFAULT_HEAP_GB), variant.get("id", ""), bool(variant.get("prepatcher"))), encoding="utf-8", newline="")
     return dropped
 
 
@@ -296,6 +296,15 @@ def _write_miko_args(target: Path, variant: dict, core: Path, java_exe: Path) ->
     if variant["launcher"] == "miko" and prepatcher.is_dir() and (target / "mods").is_dir() and not (target / "mods" / prepatcher.name).exists():
         _link(prepatcher, target / "mods" / prepatcher.name)
     return dropped
+
+
+def launcher_jdk(jdk_home: str | Path, rig: Path) -> str:
+    """The JDK as a launcher in `rig` names it: relative to the launcher (`%RT%`) when the JDK is in the rig or in another folder
+    beside it, such as `_rig/jdk-*`, so the rigs' folder can move or be copied as a whole (93.9). Any other JDK stays absolute."""
+    home, rig = Path(os.path.abspath(jdk_home)), Path(os.path.abspath(rig))
+    if not home.is_relative_to(rig.parent) or home == rig.parent:
+        return str(jdk_home)
+    return "%RT%" + os.path.relpath(home, rig).replace("/", "\\")
 
 
 def build_launcher(jdk_home: str, launcher: str, java_major: int, dropped: list[str] | None = None, heap_gb: int = DEFAULT_HEAP_GB, vid: str = "", prepatcher: bool = False) -> str:

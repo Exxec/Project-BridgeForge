@@ -191,8 +191,8 @@ def _copy_jdk(jdk: Path, rig: Path) -> Path:
 
 
 def fr_rig_vmparams(fr_vmparams: str, fr_jar: str, prepatcher_folder: str, version: str) -> str:
-    """Fast Rendering's fr.vmparams for a rig whose starsector-core is a junction (setup_frpp.py's rules, 93.42): fr.jar by absolute
-    path, logs in the rig, the Prepatcher agent last, and no modal crash dialog to hold an unattended run."""
+    """Fast Rendering's fr.vmparams for a rig whose starsector-core is a junction (setup_frpp.py's rules, 93.42): fr.jar in the
+    rig by a path from starsector-core, logs in the rig, the Prepatcher agent last, and no modal crash dialog to hold an unattended run."""
     out = [f"# Fast Rendering {_plain(version)}'s fr.vmparams for the BridgeForge rig (written by rig-create-test). See run-j*-frpp.bat."]
     lines = fr_vmparams.splitlines()
     classpath_next = False
@@ -217,6 +217,8 @@ def fr_rig_vmparams(fr_vmparams: str, fr_jar: str, prepatcher_folder: str, versi
 
 
 def _write_fast_rendering(rig: Path, fr_dir: Path, jdk_home: Path, major: int, prepatcher: dict) -> dict:
+    from bridgeforge.bytecode.java_matrix import launcher_jdk
+
     target = rig / "fast_rendering"
     target.mkdir()
     for path in sorted(p for p in fr_dir.iterdir() if p.is_file() and not FR_FILES_SKIPPED.match(p.name)):
@@ -224,7 +226,7 @@ def _write_fast_rendering(rig: Path, fr_dir: Path, jdk_home: Path, major: int, p
     version_file = target / "fr.version.txt"
     version = version_file.read_text(encoding="utf-8", errors="replace").strip() if version_file.is_file() else "unknown"
     vmparams = (target / "fr.vmparams").read_text(encoding="utf-8", errors="replace")
-    atomic_write_text(target / "fr.rig.vmparams", fr_rig_vmparams(vmparams, (target / "fr.jar").as_posix(), prepatcher["folder"], version))
+    atomic_write_text(target / "fr.rig.vmparams", fr_rig_vmparams(vmparams, "../fast_rendering/fr.jar", prepatcher["folder"], version))
     bat = f"run-j{major}-frpp.bat"
     atomic_write_bytes(rig / bat, "\r\n".join([
         "@ECHO OFF",
@@ -232,7 +234,7 @@ def _write_fast_rendering(rig: Path, fr_dir: Path, jdk_home: Path, major: int, p
         f"{_plain(prepatcher['version'])} agent. Written by rig-create-test (ROADMAP-3 93.3, 93.42); the install is only read.",
         "SET RT=%~dp0",
         'CD /D "%RT%starsector-core"',
-        f'"{jdk_home}\\bin\\java.exe" "@%RT%fast_rendering\\fr.rig.vmparams"',
+        f'"{launcher_jdk(jdk_home, rig)}\\bin\\java.exe" "@%RT%fast_rendering\\fr.rig.vmparams"',
         "",
     ]).encode("ascii"))
     return {"version": version, "source": str(fr_dir), "launcher": bat}

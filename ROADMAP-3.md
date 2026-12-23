@@ -960,7 +960,11 @@ its change.
       record and only for byte-identical files. Restore should carry them itself.
     - Queued as 98.23 (m): `probe-group record --accept` stops the whole group when one member has an uncovered line. On
       2026-11-27 the way through was `accept` per workspace with `--accept-findings`.
-  Status: NEEDS-OWNER (7 staged archives blocked; some blockers are agent packets: undeclared-library-dependency, faction-known-lists-missing)
+  - **Closed 2026-12-23** (owner: "Approve all but 4"). The RC10 pass archived the 7 as well. Read-only check of all 22 in `Done/`:
+    each reads LIVE_VALIDATED for 0.98.5a-RC10; every shipped variant equals the author's, compared also with the `original/` of
+    each earlier archive in `Done/_replaced-*`, where the cuts still show; and a scan of each shipped copy against the RC10 core
+    reports no `variant-weapon-slot-missing`, so none of the restored weapons is the RC8-17 Fatal.
+  Status: DONE 2026-12-23
 - 99.3 **Every other standing rule, by evidence** (an audit of the code, docs and tests, spot-checked).
   - *Proven needed:* `faction-known-lists-missing`, `procgen-planet-row-missing`, `procgen-mod-body-leak` (if the author
     meant it), `jar-linkage-unresolved`, `rules-csv-curly-quote-unreadable`, `variant-weapon-slot-missing`.
@@ -1224,7 +1228,10 @@ four", "Finish on RC7, re-bank later" (the gene bank), and "Live testing is ok f
     cell (`rules-csv-curly-quote-unreadable`). The other is `UAFGen.java` importing Nexerelin's `SectorManager`
     (`nexerelin-corvus-mode-import`; every loose script compiles at startup, so it fails without Nexerelin). Next: stage
     0.8.4c1 as a workspace with the same fixes, then a live run when live testing resumes, then `--archive --refresh`.
-  Status: NEEDS-OWNER (restate for RC10: Neutrino bf.3 fresh run then archive; UAF 0.8.4c1 swap into Done/)
+  - **Closed 2026-12-23** (owner: "Approve all but 4"). The last two pieces came with the RC10 pass: Neutrino Corporation
+    1.8.9+bf.4 and United Aurora Federation 0.8.4c1+bf.2 were archived live-validated on 0.98.5a-RC10 (changelog fragments of
+    2026-12-22).
+  Status: DONE 2026-12-23
 - 98.21 (S) **Mikohime Java 28 on White_Legion's rig: built, not proven.** Owner 2026-11-27: "J28 setup on white legion for
   now then later we can mirror to test1 as usually white legion is updated sooner". The owner's RC8 install runs Mikohime
   Unofficial Configurator v0.8.1 with jdk-28+24 (`28-beta+24-ea`). Neither of its documents names a game version, and its
@@ -1273,7 +1280,12 @@ four", "Finish on RC7, re-bank later" (the gene bank), and "Live testing is ok f
     J28A-SR's passing round 2. It is not a J28 crash: no exception, no Fatal.
   - The J28 runs are never recorded: Mikohime's Janino and XStream are not the game's, so they are another class of
     evidence.
-  Status: NEEDS-OWNER (restate for RC10 or park: J28 rig mirror overtaken by 100.3; J28BATCH-SR stall cause open)
+  **Owner 2026-12-23:** "I personally always play with FR, prepatcher, java28 and mikoheimes launcher. I understand this will need
+  separate live testing but we can park that until we are complete in everything else." So this is work to do last, not optional:
+  the owner's own play set-up. When it starts: set the launcher up again for RC10 with the owner's current Mikohime, JDK 28, Fast
+  Rendering and Prepatcher, find the cause of J28BATCH-SR's stall, then run the archived mods in groups with a save and reload.
+  Its runs stay a separate class of evidence from the JDK 25 rig's.
+  Status: PARKED (owner 2026-12-23: after everything else, then live-test the owner's own Java 28 + Mikohime set-up on RC10)
 - 98.5 **Done 2026-11-25.** **Repoint the 0.98.5a rigs.** `_rig-0985a`'s `starsector-core` links to RC9 (RC9's launcher,
   `vmparams` and `jre` equal RC7's); `rig-doctor` isolation and launcher_prefs PASS. `_rig-genes` stays on RC7: the gene
   bank is on RC7 until 98.6.
@@ -1881,7 +1893,14 @@ order then continue live testing followed by more roadmap work based on your rec
       -10000 and radius 0, live-validated in bf.10.
     - Not tested: with Ironclads enabled, and saves made before bf.11. Their ring bands keep the old keys, because
       `RingBandAPI` has no setter for a band's key.
-  Status: NEEDS-OWNER (UAF 0.8.4c1's four setup-dependent class-sweep FAILs; Zorg bf.11 with Ironclads untested)
+  **Update 2026-12-23.** UAF is settled: 0.8.4c1+bf.2 is archived live-validated on RC10. Zorg V18+bf.12 and Ironclads
+  v.11+bf.4 are each archived on RC10 alone. Together they do not load (ZORGIRON-RC10-20261223, diagnostic, Test1, both mods
+  enabled): Fatal at start-up, `Ship hull variant or fighter wing with id: [zorg_probe_Configurated] not found!`.
+  - *Cause:* Ironclads is a total conversion whose `mod_info.json` replaces `ship_data.csv`, `wing_data.csv` and
+    `weapon_data.csv`. Zorg's rows in those files are not read, its variants are skipped, and its faction file then names one.
+    The author's own v.11 has the same three `replace` entries, so this is the author's design, not a revival fault (RC8-78).
+  - *Ring keys:* no longer in question between these two, which cannot run together. The ring textures were not reached.
+  Status: NEEDS-OWNER (close it? Zorg and Ironclads cannot load together, by the Ironclads author's design; the rest is settled)
 - 98.23 **Findings of the White_Legion day, and the owner's ruling.** Owner: "Move 93.3 to standard rather than park it. ...
   The rest can be added but unless you deem it beneficial we can defer for when G5 starts." Advisor-recommended now (a-g),
   the rest deferred to G5:
@@ -5995,7 +6014,15 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   it. Resolve the JDK relative to the rig or from one shared JDK location.
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): one working rig; parked until a
   new machine or game build.
-  Status: NEEDS-OWNER (unpark: parked until a new machine or build, which has come)
+  **Unparked and built 2026-12-23** (owner: "Approve all but 4", which included fixing the launchers now).
+  - `java_matrix.launcher_jdk` names a JDK in the rig, or in a folder beside it such as `_rig/jdk-*`, relative to the launcher
+    (`%RT%..\_rig\jdk-...`). Any other JDK stays absolute. `java-matrix` and `rig-create-test` both use it, and the Fast
+    Rendering argument file names `../fast_rendering/fr.jar`.
+  - `env_check.expand_java` turns such a path back into the absolute one, for `env-check` and for the run manifest, which
+    would otherwise have stopped recording the Java version. It expands `%RT%` only where the launcher sets RT to its folder.
+  - *Tests:* `tests/test_portable_launchers.py`; one case runs a moved rig's launcher through cmd.exe.
+  - *Left:* rewriting this machine's own rig launchers, which are local files, and one live run on them.
+  Status: OPEN (built 2026-12-23; the local rig's launchers and a live run on them are left)
 - 93.10 **Probe targets from the applied fixes.** Generate probe checks from the revive ledger: Tania's junk-fleet spawn in combat
   with an AI-replacement mod (the captain fix), Lobster tanks on two ships, Bultach's per-ship hull mods, KoC's `dual_apmg` load
   line, Eridani's translated rules lines, crafted descriptions present in the codex.

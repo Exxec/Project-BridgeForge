@@ -1,0 +1,1 @@
+- Rig launchers name a JDK in the rig or beside it relative to themselves (`%RT%..\_rig\jdk-25...`), and `rig-create-test`'s Fast Rendering arguments name `fr.jar` from `starsector-core`, so the rigs' folder can be moved or copied. `env-check` and the run manifest follow `%RT%` and `%~dp0`, so the run's Java version is still recorded (93.9).

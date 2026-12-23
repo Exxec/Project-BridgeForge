@@ -224,7 +224,8 @@ class CreateTestRigTests(unittest.TestCase):
             copied = (copy / "lib" / "modules").read_text(encoding="utf-8")
         self.assertEqual(copied, "modules")
         self.assertEqual(sorted(manifest["files"]), ["bin/java.exe", "lib/modules", "release"])
-        self.assertIn(str(copy) + "\\bin\\java.exe", bat)
+        self.assertIn(f'"%RT%jdk\\{jdk.name}\\bin\\java.exe"', bat)
+        self.assertNotIn(str(root), bat)
         self.assertEqual(result["jdk"]["home"], str(copy))
 
     def test_fast_rendering_with_prepatcher_gets_its_own_launcher_with_the_agent_last(self) -> None:
@@ -238,7 +239,7 @@ class CreateTestRigTests(unittest.TestCase):
             fr_files = sorted(p.name for p in (rig / "fast_rendering").iterdir())
             problems = verify_rig_launchers(rig)
             prep_copied = (rig / "mods" / "StarsectorPrepatcher" / "agent" / "StarsectorPrepatcherAgent.jar").is_file()
-        fr_jar = (rig / "fast_rendering" / "fr.jar").as_posix()
+        fr_jar = "../fast_rendering/fr.jar"  # from starsector-core, so a moved rig still starts (93.9)
         self.assertTrue(prep_copied)
         self.assertEqual(fr_files, ["fr.jar", "fr.rig.vmparams", "fr.version.txt", "fr.vmparams"])
         self.assertNotIn("-XX:+ShowMessageBoxOnError", argfile)
