@@ -1284,7 +1284,20 @@ four", "Finish on RC7, re-bank later" (the gene bank), and "Live testing is ok f
   Recommendation 2026-12-18 (94.G4, #304): restate for RC10 with one bank folder per build. 94.G4's gene impact RC7 -> RC10
   found all 228 genes CLEAN, pilots P1-P4 included, so the re-bank needs no fixer; a per-build folder keeps RC7's bank (the
   build 94.G3 described) intact beside the RC10 one, where a multi-build rebuild would change every gene record at once.
-  Status: NEEDS-OWNER (restate for RC10 with a per-build bank folder (recommended), or park)
+  **Done 2026-12-23, for RC10, one folder per build** (owner 2026-12-22: "yes, proceed with that order", whose fifth step was
+  the RC10 bank in its own folder). `Genes-0.98.5a-RC10/` on Test1, built with `gene bank rebuild --bank` from the RC7 bank's
+  own `sources.json` (20 sources; only `build` changed) in 83 minutes, with other tests running beside it.
+  - *Result:* 415 records, 0 refused, 0 problems; `gene bank verify` exit 0; ROOT `e3d6a005...`. The RC7 bank is untouched
+    (ROOT `0f1c4f9c...`; the SHA-256 of `ROOT`, `entries.json` and `index.json` equal before and after).
+  - *Compared, record by record:* the same 20 sources and anchors, the same licence and needs, and the same 593 payload
+    hashes. Every record differs in `build`. 166 also differ in their manifest, by the donor's `+bf.N` version since the RC7
+    build, and three of those in more: Bultach's custom start and one variant, and Tania's combat plugin, described from
+    `In operation/<mod>/working`, which no longer holds `src/`. Their classes are the same bytes, now with the reason
+    "compiled only"; the source is still in each mod's `original/`. They now equal the archive's genes, so there are 225
+    manifests instead of 228.
+  - *What it shows:* describing against RC10 changes no gene, as 94.G4's impact check predicted. It is not a boot.
+  - `/Genes-*/` is gitignored like `Genes/`: a bank holds other people's files.
+  Status: DONE 2026-12-23
 
 Found during 98.4 (2026-11-25), added under the owner's standing instruction to keep adding findings (2026-11-16):
 - 98.7 **Done 2026-11-25.** **target-impact and the linkage check miss a removed supertype.** Station Augments' anonymous AI class implements
@@ -3106,7 +3119,7 @@ unproven).
     skipped questions came back on the follow-up sheet.
   - *Not in it:* agent packets are counted, not run; live tests stay with `live-queue`.
   - *Tests:* `tests/test_revive_batch.py`, 34 cases, one of them stopping `finish` at each save of its record. 30 mutants, all caught.
-  Status: PR #369
+  Status: DONE 2026-12-23 (`live-queue` 2026-11-19; `revive-batch` #369)
 - 95.4 (M) **A live harness without wrappers.** Direct start (93.21), first-run preferences pre-flight and pins (93.28), the
   report's own run config (93.29), mission-list reading (93.37) and the run's own save (93.38) in `probe-group smoke|live|record`,
   so `bridgeforge-state/live-wrappers/` can retire.
@@ -5847,7 +5860,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     its ship-role fallbacks against the nine mods that set another value. Bank and atlas unchanged.
   - *What the collision checks still cannot answer* (not checked, exit 3): a star-system gene against a host with a computed
     generator, and planet, entity and terrain types, whose ids the atlas does not index (no banked gene has one). Next in G5: the carrier and the integration on a workspace copy.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, PR #368; the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
@@ -7068,8 +7081,8 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   **The remainder tried and not built, 2026-12-23 (#367).** Support for sources compiled in a platform encoding was written twice and
   reviewed twice. Both versions could install wrong text with status PASS, because javap shows neither concatenation recipes nor
   annotation values, a char is only a number in the class, and code javac drops is in no class at all. The refusal stays the safe
-  answer: of 328 workspaces checked, none has a jar source saved in anything but UTF-8, so no current mod is blocked. Recommended:
-  close it unbuilt.
+  answer: of 328 workspaces checked, none has a jar source saved in anything but UTF-8, so no current mod is blocked. Such a jar is
+  patched by hand. **Closed unbuilt 2026-12-23 (owner: "Yes close 92.25.").**
   **Fixed on the way (older than that work):**
   - `src-to-jar` took a javac failure that names no source line (`error: file not found`) for a passed proof, and patched a jar built
     from other source (reproduced with the RC10 core's JDK 17 and a Cyrillic folder). It is a refusal now.
@@ -7077,7 +7090,7 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
     sources in it.
   - `compile-check` says UNAVAILABLE, not PASS, when javac fails and no script can be blamed; the report draft is then BLOCKED.
   - The proof's javap prints UTF-8 on JDK 17 too, where different strings could compare equal.
-  Status: NEEDS-OWNER (close the platform-encoding remainder unbuilt; safety fixes PR #367)
+  Status: DONE 2026-12-23 (#367; the platform-encoding remainder closed unbuilt)
 - 92.26 **Done 2026-11-16.** **`patch-jar-class` cannot compile against library mods or old class versions.** Tania's spawner imports LazyLib; there is
   no option for dependency jars ("package org.lazywizard.lazylib does not exist"). Resolve dependency jars from `mod_info.json`
   dependencies via the provider index / mods folder (Tania: LazyLib, MagicLib, Nexerelin `ExerelinCore.jar`; Eridani: LazyLib,
