@@ -294,6 +294,15 @@ class CreateTestRigTests(unittest.TestCase):
         self.assertTrue(doctor.calls[0]["write_saves_baseline"])
 
 
+    def test_the_fast_rendering_launcher_names_a_copied_jdk_relative_to_itself(self) -> None:
+        with resolved_temp_dir() as root:
+            core, libs, jdk, fr = _core(root), _libs(root), _jdk(root), _fast_rendering(root)
+            create_test_rig("_rig-p", core, into=root / "ops", libs_from=libs, libs=["MagicLib"], jdk=jdk, copy_jdk=True, fast_rendering=fr,
+                            doctor=_fake_doctor())
+            bat = (root / "ops" / "_rig-p" / "run-j25-frpp.bat").read_text(encoding="utf-8")
+        self.assertIn(f'"%RT%jdk\\{jdk.name}\\bin\\java.exe"', bat)
+        self.assertNotIn(str(root), bat)
+
     def test_a_version_from_a_mod_never_reaches_the_launcher_or_the_argument_file_as_a_command(self) -> None:
         with resolved_temp_dir() as root:
             core, libs, jdk, fr = _core(root), _libs(root), _jdk(root), _fast_rendering(root)

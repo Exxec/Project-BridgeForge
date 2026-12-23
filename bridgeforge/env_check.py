@@ -20,7 +20,9 @@ PREPATCHER_VALIDATED_MAJORS = (17, 27)  # StarsectorPrepatcher 0.18.4 docs/COMPA
 PREPATCHER_NEEDERS = frozenset({"starsector_prepatcher", "aotd_theory_of_toolbox"})
 _TOKEN = re.compile(r'"[^"]*"|\S+')
 _DIR_VARS = ("%~dp0", "%RT%")
-_RT_IS_BAT_DIR = re.compile(r'^\s*@?SET\s+"?RT=%~dp0"?\s*$', re.IGNORECASE | re.MULTILINE)
+_RT_IS_BAT_DIR = re.compile(r'\s*@?SET\s+"?RT=%~dp0"?\s*', re.IGNORECASE)
+_SETS_RT = re.compile(r'\bSET\s+(?:/[AP]\s+)?"?RT\s*=', re.IGNORECASE)
+_COMMENT = re.compile(r"\s*@?(?:REM\b|::)", re.IGNORECASE)
 _HEAP = re.compile(r"-Xmx(\d+)([kKmMgG]?)")
 
 
@@ -42,10 +44,23 @@ def _join_continuations(text: str) -> list[str]:
     return out
 
 
+def without_comments(text: str) -> str:
+    """A batch file's text without its REM and :: lines."""
+    return "\n".join(line for line in text.splitlines() if not _COMMENT.match(line))
+
+
+def _rt_is_bat_dir(java: str, text: str) -> bool:
+    """RT is the launcher's folder when java starts: set before the java line, and by nothing but whole `SET RT=%~dp0` lines."""
+    lines = without_comments(text).splitlines()
+    sets = [index for index, line in enumerate(lines) if _SETS_RT.search(line)]
+    uses = [index for index, line in enumerate(lines) if java in line]
+    return bool(sets and uses) and sets[0] < uses[0] and all(_RT_IS_BAT_DIR.fullmatch(lines[index]) for index in sets)
+
+
 def expand_java(java: str, bat: Path, text: str) -> str:
     """The launcher's java with a leading `%~dp0`, or `%RT%` where the launcher sets RT to it, as the absolute path it means
     (93.9). Any other variable stays: this process does not know what a batch file would put there."""
-    variables = ["%~dp0"] + (["%RT%"] if _RT_IS_BAT_DIR.search(text) else [])
+    variables = ["%~dp0"] + (["%RT%"] if _rt_is_bat_dir(java, text) else [])
     for variable in variables:
         if java.upper().startswith(variable.upper()):
             rest = java[len(variable):].replace("\\", "/").lstrip("/")
@@ -202,6 +217,8 @@ def env_check(bat: Path, vmparams: list[Path] | None = None, mods_dir: Path | No
         findings.append(_finding("prepatcher-java-unvalidated", "REVIEW", "MEDIUM", f"Java {major} is outside Prepatcher's documented validated set {PREPATCHER_VALIDATED_MAJORS}; support is not claimed without separate validation."))
     if not launch["java"]:
         findings.append(_finding("java-command-not-found", "UNKNOWN", "LOW", "No java command line was found in the launcher; the version, agents and heap are unknown."))
+    elif Path(launch["java"]).is_absolute() and not Path(launch["java"]).is_file():
+        findings.append(_finding("launcher-java-missing", "REVIEW", "HIGH", f"The launcher starts {launch['java']}, which does not exist: the game will not start. A rig moved without the JDK folder beside it does this."))
     return {"schema_version": 1, "launcher": str(bat), "files_read": launch["files"], "java": launch["java"] or None, "java_major": major, "java_version": version or None,
             "javaagents": agents, "prepatcher_present": bool(prepatcher_at), "prepatcher_last": prepatcher_last, "heap": heap,
             "mods_needing_prepatcher": needers, "findings": findings}

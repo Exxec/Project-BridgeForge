@@ -300,9 +300,11 @@ def _write_miko_args(target: Path, variant: dict, core: Path, java_exe: Path) ->
 
 def launcher_jdk(jdk_home: str | Path, rig: Path) -> str:
     """The JDK as a launcher in `rig` names it: relative to the launcher (`%RT%`) when the JDK is in the rig or in another folder
-    beside it, such as `_rig/jdk-*`, so the rigs' folder can move or be copied as a whole (93.9). Any other JDK stays absolute."""
+    beside it, such as `_rig/jdk-*`, so the rigs' folder can move or be copied as a whole (93.9). Any other JDK stays absolute;
+    so does one beside a rig that sits directly on a drive, where "beside it" would be the whole drive."""
     home, rig = Path(os.path.abspath(jdk_home)), Path(os.path.abspath(rig))
-    if not home.is_relative_to(rig.parent) or home == rig.parent:
+    travels = rig if rig.parent == rig.parent.parent else rig.parent
+    if not home.is_relative_to(travels) or home == travels:
         return str(jdk_home)
     return "%RT%" + os.path.relpath(home, rig).replace("/", "\\")
 

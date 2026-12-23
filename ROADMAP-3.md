@@ -6020,7 +6020,12 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     (`%RT%..\_rig\jdk-...`). Any other JDK stays absolute. `java-matrix` and `rig-create-test` both use it, and the Fast
     Rendering argument file names `../fast_rendering/fr.jar`.
   - `env_check.expand_java` turns such a path back into the absolute one, for `env-check` and for the run manifest, which
-    would otherwise have stopped recording the Java version. It expands `%RT%` only where the launcher sets RT to its folder.
+    would otherwise have stopped recording the Java version. It expands `%RT%` only where every line that sets RT sets it to the
+    launcher's folder, the first of them before Java starts.
+  - `env-check` reports a launcher whose Java does not exist (`launcher-java-missing`), as a rig moved without its JDK has.
+  - *Independent review:* two MEDIUM (a second `SET RT` gave a confident wrong Java version; the missing-Java case) and five
+    LOW, all handled but one: a rig folder that is itself a junction is read by its real path, where cmd uses the link's.
+    BridgeForge's own launches resolve the rig first, so only a hand start by the link is affected.
   - *Tests:* `tests/test_portable_launchers.py`; one case runs a moved rig's launcher through cmd.exe.
   - *Left:* rewriting this machine's own rig launchers, which are local files, and one live run on them.
   Status: OPEN (built 2026-12-23; the local rig's launchers and a live run on them are left)
