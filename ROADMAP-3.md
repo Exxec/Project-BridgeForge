@@ -5985,7 +5985,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     unchecked anchor ignored, two hull mods vouching for each other, a plugin not seen running). All fixed.
   - *Limits:* a plugin that looks for its trigger on a timer may miss the one frame. The probe checks four kinds of anchor; hulls,
     weapons, wings, factions, abilities, rules and custom starts wait for a gene that needs them.
-  - *Tests:* `tests/test_gene_expression.py`, 16 cases.
+  - *Tests:* `tests/test_gene_expression.py`, 17 cases.
   **Sister repositories, open pull requests:** SPW #10 (`spw gene-cost`, a gene's execution samples as evidence) and Project-Salvor
   #31 (repairs saves Prepatcher compressed, needed before a gene can be taken out of one).
   **Open:** the cost of P1 to P3 from a recorded session; save add and remove results for P1 to P3, with a live load.
