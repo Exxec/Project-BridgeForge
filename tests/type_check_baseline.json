@@ -66,7 +66,7 @@
     "bridgeforge/dossier_sections.py": 14,
     "bridgeforge/dropped_sweep.py": 1,
     "bridgeforge/env_check.py": 1,
-    "bridgeforge/escalation/escalation.py": 6,
+    "bridgeforge/escalation/escalation.py": 3,
     "bridgeforge/escalation/escalation_policy.py": 1,
     "bridgeforge/escalation/escalation_precedent.py": 2,
     "bridgeforge/escalation/escalation_queue.py": 7,

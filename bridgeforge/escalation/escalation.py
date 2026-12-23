@@ -33,7 +33,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from bridgeforge.agent_command import agent_environment, starts
+from bridgeforge.agent_command import agent_environment, find_program, kill_tree, starts
 from bridgeforge.revive import _scan, append_ledger, finding_key, render_packet
 from bridgeforge.standing_acceptance import blocks_when_new
 
@@ -127,7 +127,7 @@ def resolve_agent_command(agent: str, home: Path | None = None) -> str:
     if not parts or parts[0].lower() not in ("claude", "claude.exe"):
         return agent
     rest = f" {parts[1]}" if len(parts) > 1 else ""
-    on_path = shutil.which(parts[0])
+    on_path = find_program(parts[0])
     on_path_command = f'"{Path(on_path).absolute()}"{rest}' if on_path else None
     if on_path and on_path_command and starts(str(Path(on_path).absolute())):
         return on_path_command
@@ -141,7 +141,7 @@ def resolve_agent_command(agent: str, home: Path | None = None) -> str:
     if not found:
         return on_path_command or agent
     if on_path:
-        print(f"note: {on_path} does not start; using {found[-1]}", file=sys.stderr)
+        print(f"note: {on_path} does not start; trying {found[-1]}", file=sys.stderr)
     return f'"{found[-1]}"{rest}'
 
 
@@ -188,23 +188,6 @@ def _remove_tree(path: Path) -> None:
         shutil.rmtree(path, onexc=clear_and_retry)
     else:
         shutil.rmtree(path, onerror=clear_and_retry)
-
-
-def _kill_tree(process: subprocess.Popen) -> None:
-    """Stop an agent and everything it started (Windows: taskkill /T; elsewhere its process group)."""
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False, timeout=60)
-        else:
-            import signal
-            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    try:
-        process.kill()
-        process.wait(timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        pass
 
 
 RUN_LOCK = "RUN.lock"
@@ -332,7 +315,7 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
                     agent_rc = process.wait(timeout=timeout)
                     timed_out = False
                 except subprocess.TimeoutExpired:
-                    _kill_tree(process)
+                    kill_tree(process)
                     agent_rc, timed_out = None, True
         except OSError as exc:
             raise EscalationError(f"Could not start the agent command {command[0]!r}: {exc}") from exc

@@ -56,8 +56,10 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
 - 105.6 (S) **A broken `claude` on PATH is passed over** (owner 2026-12-22: "Yes to all 3"). Test1's PATH holds an npm
   `claude.CMD` whose program is gone, so every agent command failed although the VS Code extension's copy works.
   `resolve_agent_command` now runs `--version` first; when that fails it uses the extension's binary and says so. With no
-  extension binary, the broken one is still used, so its own error shows. Tests: `tests/test_agent_command.py`
-  `BrokenClaudeTests`. The type check is also listed in CLAUDE.md's "Checks before committing" (same approval).
+  extension binary, the broken one is still used, so its own error shows. The independent review found, and this fixes: the check
+  waited for a hung child past its limit; a path holding `&` was split by cmd.exe; and `shutil.which` could pick a `claude` from
+  the current folder, or from a relative PATH entry (before 105.6 too), so only PATH's absolute folders are searched. Tests: `tests/test_agent_command.py`
+  `BrokenClaudeTests` and `FindProgramTests`. The type check is also listed in CLAUDE.md's "Checks before committing" (same approval).
   Status: PR #365
 **104. The basics: checks that say how much they looked at (owner 2026-12-18: "yes add 104").** Found 2026-12-18, each
 quietly wrong for a while: done-audit skipped 188 of 354 archives as NO_MOD_ROOT (100.19); roadmap-lint's item pattern matched
@@ -2026,11 +2028,11 @@ Check S series implementation plan and if applicable add remaining items to road
   (All the Domain Drones or Metelson). Present that case with evidence and a recommendation, then record the ruling.
   - Two recipes are ready for owner review and 24 need more evidence (the 2026-11-01 trial).
   - A reserved holdout with providers and affected-case invalidation remain to build, as reuse earns them.
-  **Closed 2026-12-22 (owner: "Yes to all 3").** The question was whether re-encoding is right when it exposes curly quotes. 99.3
-  settled it by a live test, not by looking at one case: the game decodes every data file as UTF-8 (RC8-60, RC8-63), so the
-  encoding fix is needed and stays standing, and `rules-csv-curly-quote-unreadable` keeps asking a person. The larger holdout and
-  the affected-case invalidation are not built; they were to come only as reuse earned them.
-  Status: CLOSED (settled by 99.3 and RC8-63)
+  **Closed 2026-12-22 (owner: "Yes to all 3").** 99.3 shows the encoding fix is needed (the game decodes every data file as UTF-8,
+  RC8-63), so it stays standing. The curly quotes it can expose remain a person's decision: `rules-csv-curly-quote-unreadable`
+  still asks. No exposing file was tested live. The larger holdout and the affected-case invalidation are not built; they were to
+  come only as reuse earned them.
+  Status: CLOSED (the fix is needed: 99.3, RC8-63; exposed quotes stay a person's decision)
 - 97.3 (M) **Scenario families and maintained qualification** (S3.2, S3.4). New-game, campaign, combat and integration
   families, each with a healthy and a known-bug control. When a provider, rule or candidate changes, the obligations it
   affects reopen. Carried by 93.30 (the scenario testbed) and 95.11 (targeted re-validation), not as a separate track.
