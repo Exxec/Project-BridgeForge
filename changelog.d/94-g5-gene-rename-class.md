@@ -1,0 +1,1 @@
+- `bridgeforge gene rename-class MOD --class OLD=NEW --out DIR` renames a class in a new copy of a mod and registers the old name with the game, so saves made before still load; `--save` checks one against the copy (94.G5).
