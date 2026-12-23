@@ -1,0 +1,1 @@
+- `gene boot stage` and `evaluate` now ask whether a carried gene works in play, not only whether it loads (94.G6, probe 0.3.7): a star system, an industry, a hull mod and a combat plugin each have a check, and the result is recorded apart from the boot's verdict.

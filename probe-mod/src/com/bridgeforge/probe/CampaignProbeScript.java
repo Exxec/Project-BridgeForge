@@ -71,6 +71,7 @@ public class CampaignProbeScript implements EveryFrameScript {
     private boolean contentIdsChecked = false;
     // content-parity (77.17) compares the loaded game with the config once; it does not change between intervals.
     private boolean contentParityChecked = false;
+    private final GeneExpressionProbe geneExpression = new GeneExpressionProbe();  // 0.3.7 (94.G6)
     private boolean stateAndBountiesChecked = false;  // 0.3.2: entity-state and bounty run once (bounty spawns fleets)
 
     @Override
@@ -117,11 +118,22 @@ public class CampaignProbeScript implements EveryFrameScript {
                     applyConfiguredSetups();
                 }
             });
+            runCheck(GeneChecks.CHECK, new Runnable() {
+                public void run() {
+                    try {
+                        geneExpression.arm();
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            });
             return;
         }
 
         if (!firstRunDone) {
-            if (clock.getElapsedDaysSince(startTimestamp) < 1f) {
+            float days = clock.getElapsedDaysSince(startTimestamp);
+            geneExpression.advance(days);
+            if (days < 1f + geneExpression.extraDays()) {
                 return;
             }
             firstRunDone = true;
@@ -254,6 +266,15 @@ public class CampaignProbeScript implements EveryFrameScript {
                 public void run() {
                     try {
                         EntityStateProbe.run();
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            });
+            runCheck(GeneChecks.CHECK, new Runnable() {
+                public void run() {
+                    try {
+                        geneExpression.run();
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     }

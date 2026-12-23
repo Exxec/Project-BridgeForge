@@ -29,6 +29,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
     // ship is logged the first time advance() sees it, which also catches reinforcements.
     private final Set<ShipAPI> loggedShips = new HashSet<ShipAPI>();
     private boolean ended = false;
+    private List<GeneCombatCheck> geneChecks = new ArrayList<GeneCombatCheck>();  // 0.3.7 (94.G6)
 
     public BfProbeCombatPlugin(float combatSeconds) {
         this.combatSeconds = combatSeconds;
@@ -37,6 +38,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
     @Override
     public void init(CombatEngineAPI engine) {
         ProbeLog.start("combat");
+        geneChecks = GeneCombatCheck.all();
         raiseDeploymentLimits(engine, "init");
     }
 
@@ -344,13 +346,41 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         if (!bothSidesSeen(counts)) {
             return null;
         }
+        if (geneChecksWaiting()) {
+            return null;  // 0.3.7: a side with no ships left does not cut a gene's check short; the time limit still does
+        }
         boolean playerWiped = counts[0] == 0 && noReserves(engine, 0);
         boolean enemyWiped = counts[1] == 0 && noReserves(engine, 1);
         return playerWiped || enemyWiped ? "side-wiped" : null;
     }
 
+    private boolean geneChecksWaiting() {
+        for (GeneCombatCheck check : geneChecks) {
+            if (!check.isDone()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** One gene at a time, so one gene's ships are never counted for another. */
+    private void advanceGeneChecks(CombatEngineAPI engine) {
+        for (GeneCombatCheck check : geneChecks) {
+            boolean waiting = check.advance(engine);
+            if (check.triggering()) {
+                lastNanos = 0L;  // what a trigger brings in may take one long frame, as the probe's own spawns do; not a runaway
+            }
+            if (waiting) {
+                return;
+            }
+        }
+    }
+
     private void finish(CombatEngineAPI engine, String reason) {
         ended = true;
+        for (GeneCombatCheck check : geneChecks) {
+            check.finish(engine);
+        }
         logNewShips(engine);  // review of 0.3.5: a ship first seen on the last frame still gets its deployment line
         ProbeLog.emit("combat-perf", runaway ? ProbeLog.STATUS_WARN : ProbeLog.STATUS_INFO, "combat",
                 "frames=" + frames + " avgFrameMs=" + (frames == 0 ? 0 : Math.round(sumFrameMs / frames * 10) / 10.0)
@@ -404,6 +434,8 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         }
         if (!pendingSpawns.isEmpty()) {
             spawnSome(engine);
+        } else if (spawnPlanned) {
+            advanceGeneChecks(engine);
         }
     }
 }

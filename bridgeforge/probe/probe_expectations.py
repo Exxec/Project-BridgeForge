@@ -6,6 +6,8 @@
 - `entity_checks`: owner-approved expectations from the candidate workspace's `PROBE_EXPECTATIONS.json`
   (`{"entity_checks": [{"entity": id, "expect": {...}} | {"custom_entity_spec": id, "expect": {...}}]}`), for the probe's
   `entity-state` stage: what a person would otherwise check by eye (Zorg's planets not hidden, EPTA's station sprite).
+- `gene_checks` (probe 0.3.7, ROADMAP-3 94.G6): in the same file, what a carried gene must show in play. Only `gene boot stage`
+  writes them (genome/expression.py).
 """
 from __future__ import annotations
 
@@ -48,12 +50,24 @@ def expectations_path(mod_root: Path) -> Path:
     return (mod_root.parent if mod_root.name == "working" else mod_root) / EXPECTATIONS_FILE
 
 
+def gene_checks(mod_root: Path) -> list[dict]:
+    """The gene checks of a gene boot workspace; raises ValueError when one names no `<kind>:<id>`."""
+    path = expectations_path(mod_root)
+    data = _load_lenient_json_file(path) if path.is_file() else {}
+    checks = data.get("gene_checks", []) if isinstance(data, dict) else []
+    if not isinstance(checks, list) or not all(isinstance(c, dict) and ":" in str(c.get("ref", "")) for c in checks):
+        raise ValueError(f"{path}: gene_checks must be a list of objects, each with a 'ref' of the form kind:id")
+    return checks
+
+
 def entity_checks(mod_root: Path) -> list[dict]:
     """Validated checks; raises ValueError naming the first malformed one (a typo must not pass silently)."""
     path = expectations_path(mod_root)
     if not path.is_file():
         return []
     data = _load_lenient_json_file(path)
+    if isinstance(data, dict) and "gene_checks" in data and "entity_checks" not in data:
+        return []
     checks = data.get("entity_checks") if isinstance(data, dict) else None
     if not isinstance(checks, list):
         raise ValueError(f"{path}: expected {{\"entity_checks\": [...]}}")
