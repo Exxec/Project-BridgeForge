@@ -5925,7 +5925,8 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     submarket, an intel entry, a campaign script) were renamed. All nine of the mod's classes in the save are still found. The
     game's own XStream 1.4.10 resolves the three old names to the renamed classes and writes the old names; without the
     generated plugin it throws CannotResolveClassException.
-  - *Tests:* `tests/test_gene_rename.py`, 13 cases, with jars compiled there.
+  - *Tests:* `tests/test_gene_rename.py`, 13 cases, with jars compiled there. Eight mutants: seven caught, and the eighth (a string
+    literal naming a nested class) led to a new check that covers it.
   - *P2 and P3 on RC10:* both re-proved 2026-12-23 against RC10, static halves PASS (P3's set: 79 genes carried, none refused).
   - *Still open for G5's Accept:* P2's and P3's boots on RC10, and the renamed copy loading a donor save in the game.
   Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, built 2026-12-23; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open)

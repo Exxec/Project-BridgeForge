@@ -30,7 +30,7 @@ MOD = {"data/scripts/Old.java": "package data.scripts;\npublic class Old {\n  pu
        "data/scripts/Older.java": "package data.scripts;\npublic class Older { }\n",
        "data/scripts/User.java": "package data.scripts;\nimport java.util.List;\npublic class User {\n  List<Old> many; Older other; Old[] row;\n"
                                  "  int f(int n, Old o, Old.Part p) { return n; }\n  String named() { return \"data.scripts.Old\"; }\n"
-                                 "  String longer() { return \"data.scripts.Older\"; }\n}\n",
+                                 "  String longer() { return \"data.scripts.Older\"; }\n  String part() { return \"data.scripts.Old$Part\"; }\n}\n",
        "data/scripts/Plug.java": "package data.scripts;\npublic class Plug extends com.fs.starfarer.api.BaseModPlugin { Old o = new Old(); }\n"}
 INFO = '{\n\t# "modPlugin": "data.scripts.Plug",\n\t"id": "m", "name": "M", "version": "1",\n\t"jars": ["jars/m.jar"],\n\t"modPlugin": "data.scripts.Plug",\n}\n'
 
@@ -123,7 +123,7 @@ class RenameTests(unittest.TestCase):
         self.assertIn("Ljava/util/List<Ldata/scripts/New;>;", user.utf8_values)
         self.assertIn("[Ldata/scripts/New;", user.utf8_values)
         self.assertIn("Ldata/scripts/Older;", user.utf8_values)
-        self.assertEqual({NEW, "data.scripts.Older"}, {t for t in user.string_constants if t.startswith("data.")})
+        self.assertEqual({NEW, NEW + "$Part", "data.scripts.Older"}, {t for t in user.string_constants if t.startswith("data.")})
         self.assertEqual(entries["data/scripts/Older.class"], _read(self.mod / "jars/m.jar")["data/scripts/Older.class"])
         self.assertEqual((self.out / "data/campaign/submarkets.csv").read_bytes(),
                          b"id,script\r\na,data.scripts.New\r\nb,data.scripts.Older\r\nc\xe9,data.scripts.New$Part\r\n")

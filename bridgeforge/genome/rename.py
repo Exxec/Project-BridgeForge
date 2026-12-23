@@ -105,11 +105,12 @@ def _belongs(entry: str, old: str) -> bool:
 
 
 def _check_names(mod: Path, jars: dict[Path, dict[str, bytes]], core: Path, pairs: dict[str, str], plugin: str | None) -> None:
+    from bridgeforge.linkage import _class_names
+
     held = [entry for entries in jars.values() for entry in entries]
-    core_entries = set()
-    for jar in sorted(core.glob("*.jar")):
-        with zipfile.ZipFile(jar) as archive:
-            core_entries.update(archive.namelist())
+    if not _class_names(core / "starfarer.api.jar"):
+        raise RenameError("the core's starfarer.api.jar cannot be read")
+    core_entries = {name + ".class" for jar in sorted(core.glob("*.jar")) for name in _class_names(jar)}
     if len(set(pairs.values())) != len(pairs) or set(pairs) & set(pairs.values()):
         raise RenameError("two classes would share a name, or one takes another's old name")
     for old, new in pairs.items():
@@ -201,19 +202,18 @@ def _compile(copy: Path, core: Path, providers: list[Path], aliases: dict[str, s
 
 def _set_plugin(copy: Path, base: str | None) -> None:
     from bridgeforge.genome.insertion import _text_of, _write, add_keys
-    from bridgeforge.scan.scan_json import _parse_json
+    from bridgeforge.mod_files import read_mod_info
 
     path = copy / "mod_info.json"
     text, bom = _text_of(path)
     if base is None:
         _write(path, add_keys(text, {"modPlugin": PLUGIN_CLASS}, "mod_info.json"), bom=bom)
         return
-    before: dict = _parse_json(text)[0]  # type: ignore[assignment]  # read_mod_info has read it as an object
+    wanted = {**(read_mod_info(copy) or {}), "modPlugin": PLUGIN_CLASS}
     found = list(re.finditer(rf"([\"']modPlugin[\"']\s*:\s*[\"']){re.escape(base)}(?=[\"'])", text))
     for match in found:
-        made = text[:match.start()] + match.group(1) + PLUGIN_CLASS + text[match.end():]
-        if _parse_json(made)[0] == {**before, "modPlugin": PLUGIN_CLASS}:  # not one in a comment
-            _write(path, made, bom=bom)
+        _write(path, text[:match.start()] + match.group(1) + PLUGIN_CLASS + text[match.end():], bom=bom)
+        if read_mod_info(copy) == wanted:  # not one in a comment
             return
     raise RenameError("mod_info.json's modPlugin line could not be changed exactly")
 
