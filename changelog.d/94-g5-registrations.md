@@ -1,0 +1,1 @@
+- `gene collisions` also reports the rows and keys a gene adds to shared files (descriptions, factions, hull and engine styles, sounds, ship roles) that another mod or vanilla already has (94.G5 slice 5).

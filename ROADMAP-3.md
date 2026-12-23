@@ -5795,9 +5795,27 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     every folder present): 1,393 file rows, all checked, 178 s with other work running. One collision: `variant:ork_murtach_CDL-01` carries
     `graphics/hullmods/low_maintenance.png`, and RC10 ships a different image at that path, so inserting it may change vanilla's
     icon. The bank's files and the atlas were unchanged (sizes, times, the atlas's SHA-256).
-  - *Next G5 collision slice:* duplicate registrations: rows a gene carries whose id is not one of its own ids (descriptions,
-    `factions.csv`), and the donor keys a carrier copies. A star-system gene against a host with a computed generator still needs that generator's names.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, PR #366; the duplicate-registration check, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  **Built 2026-12-22 (slice 5): the duplicate-registration check.** `gene collisions` adds one `entry:<file> [key]` or
+  `entry:<file>#/<pointer>` row per row or key a gene puts into a shared file and the id join does not cover
+  (`genome/entry_collisions.py`): `descriptions.csv` and `factions.csv` rows, a row of a joined table whose key is none of the
+  gene's ids, and the donor keys a carrier copies (hull styles, engine styles, sounds, ship roles).
+  - *How:* as slice 4, in the hosts' own folders and vanilla's (`file_collisions.Hosts`, now shared), so no atlas rebuild.
+    `same_content` compares a row's cells with the banked digest; a donor key has none.
+  - *Not checked, never clean:* a host's copy that denies access, does not parse, is over the size limit or has no key column.
+  - *A ship role's own settings* (`fallback`, `fallback2`, `includeDefault`) are a hit only where the value differs from the
+    donor's, read from the donor's folder; without it the row is not checked. Most faction mods repeat vanilla's (441 of 564
+    `fallback` blocks in the indexed mods).
+  - *Independent review:* the first version left those settings out and read clean against mods that set another fallback (Exigency
+    and others). Fixed with tests, as were a row key holding `#/`, a row that Python's csv and the game split differently (now not
+    checked), a row skipped because an id of another kind had its name, and a bad file parsed once per key.
+  - *Limits:* a description is matched by id alone, so another type's row of the same id is a hit. What the game does with two
+    rows or keys is not claimed. The report schema is 5.
+  - *Tests:* `tests/test_gene_entry_collisions.py`, 13 cases. 22 mutants over two rounds, all caught.
+  - *Real data (read-only, Test1):* all 83 anchors: 380 entry rows, all checked. Five collide, all of `faction:EridaniCombine`:
+    its ship-role fallbacks against the nine mods that set another value. Bank and atlas unchanged.
+  - *What the collision checks still cannot answer* (not checked, exit 3): a star-system gene against a host with a computed
+    generator, and planet, entity and terrain types, whose ids the atlas does not index (no banked gene has one). Next in G5: the carrier and the integration on a workspace copy.
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, PR #368; the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN
@@ -7015,17 +7033,22 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   Open: sources are compiled as UTF-8; an author who built with a platform default (cp1252 on Windows with JDK 8-17) would be
   refused by the proof (safe, but a manual step). Try the platform encodings after UTF-8 and compile the patch with the one that
   matched. Found by CI 2026-11-17: the non-ASCII test's own javac read its source as cp1252 on the Windows runner.
-  **Remainder built 2026-12-22.** When a changed source holds non-ASCII text and the UTF-8 proof fails, `src-to-jar` repeats the
-  same strict proof in the encodings an author's javac used by default before Java 18 (windows-1252, windows-1251, GBK, windows-31j,
-  x-windows-949, x-MacRoman), and compiles the patch in the one that reproduces the jar (`source_encoding` in the result). That also
-  covers UTF-8 text a cp1252 javac misread: the jar's strings stay as the author shipped them.
-  - *Refused:* an edit that adds or changes a non-ASCII line when that encoding is not UTF-8, because the editor's own encoding
-    cannot be proved; the refusal asks for `\uXXXX` escapes. When no encoding reproduces the jar, the refusal says which were tried.
+  **Remainder built 2026-12-22.** When a changed source holds non-ASCII text and UTF-8 does not reproduce the jar, `src-to-jar`
+  repeats the proof in the encodings an author's javac used by default before Java 18 (windows-1252, windows-1251, GBK, windows-31j,
+  x-windows-949, x-MacRoman), and compiles the patch in the one that reproduces it (`source_encoding` in the result). UTF-8 text a
+  cp1252 javac misread is covered too: the jar's strings stay as the author shipped them.
+  - *What the proof compares:* the code as before (`javap -c`), and every non-ASCII constant of the classes, because javap prints
+    neither concatenation recipes nor annotation values. When UTF-8 reproduces the code but not all text and nothing else
+    reproduces both, UTF-8 stands, as it always did.
+  - *Refused when the encoding is not UTF-8:* an edit that adds or changes non-ASCII text or takes some out of a comment, and, as a
+    last guard in `patch_jar_classes`, any patched class holding non-ASCII text the shipped classes lack.
+  - *Independent review* found the first version installing garbled text with status PASS: it took the first encoding javap could not
+    tell apart (`"text " + i` at release 9 and up, annotations), and JDK 17's javap printed in the platform encoding (it needs
+    `file.encoding`). A failed attempt also crashed on javac's undecodable output. All fixed; each case is a test.
   - *Limit:* all changed sources of one jar are proved in one encoding.
   - *Real mods (2026-12-22, `original/` of 328 workspaces):* no source of a jar class is saved in anything but UTF-8; 32 mods have
     non-ASCII UTF-8 ones, which a platform javac could have misread. So no current mod was blocked by this.
-  - *Tests:* four new cases in `tests/test_src_to_jar.py` (cp1252, GBK and misread UTF-8 built; new non-ASCII text refused; no
-    encoding matches; ASCII sources proved once). 6 mutants, all caught.
+  - *Tests:* nine new cases in `tests/test_src_to_jar.py`. 13 mutants over two rounds, all caught.
   Status: PR #367
 - 92.26 **Done 2026-11-16.** **`patch-jar-class` cannot compile against library mods or old class versions.** Tania's spawner imports LazyLib; there is
   no option for dependency jars ("package org.lazywizard.lazylib does not exist"). Resolve dependency jars from `mod_info.json`

@@ -384,13 +384,16 @@ def run_javac(javac: Path, classpath: str, sources: list[Path], out_dir: Path, e
         handle.writelines(lines)
         argfile = Path(handle.name)
     try:
-        completed = subprocess.run([str(javac), "@" + str(argfile)], capture_output=True, text=True, check=False)
+        completed = subprocess.run([str(javac), "@" + str(argfile)], capture_output=True, check=False)
     finally:
         argfile.unlink(missing_ok=True)
+    # javac echoes source lines in the platform encoding. Read as text, one undecodable byte left stderr None and crashed the
+    # error parser instead of reporting the compile error (review of 92.25, 2026-12-22).
+    stdout, stderr = (raw.decode("utf-8", errors="replace").replace("\r\n", "\n") for raw in (completed.stdout, completed.stderr))
     return JavacRun(
         command=[str(javac), *args],
         returncode=completed.returncode,
-        stdout=completed.stdout,
-        stderr=completed.stderr,
-        errors=parse_javac_errors(completed.stderr),
+        stdout=stdout,
+        stderr=stderr,
+        errors=parse_javac_errors(stderr),
     )

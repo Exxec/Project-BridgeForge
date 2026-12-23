@@ -26,6 +26,7 @@ import tempfile
 import zipfile
 from collections import Counter
 from datetime import date
+from collections.abc import Iterable
 from pathlib import Path
 
 from bridgeforge.safeio import verify_written
@@ -100,6 +101,18 @@ def _read_named(jar_path: Path, names) -> dict[str, bytes]:
             found[name] = read_limited(archive, info, MAX_CLASS_BYTES)
     return found
 
+def non_ascii_constants(classes: Iterable[bytes]) -> set[bytes]:
+    """Every non-ASCII text in the classes' constant pools, as stored: string literals, concatenation recipes, annotation
+    values and names, which `javap -c` does not all print (review of 92.25, 2026-12-22)."""
+    from bridgeforge.atlas.atlas_classfile import _read_pool
+
+    found: set[bytes] = set()
+    for data in classes:
+        pool, _ = _read_pool(data)
+        found |= {pool.raw[index] for index in pool.utf8 if not pool.raw[index].isascii()}
+    return found
+
+
 def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla_core: Path | None = None,
                       provider_roots: list[Path] | None = None, source_root: str | None = None,
                       allow_removed: list[str] | None = None, install: bool = False, jdk: Path | None = None,
@@ -154,6 +167,12 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
     shipped = _read_named(jar_path, new_classes)
     allowed = set(allow_removed or [])
     refusals = []
+    if encoding is not None and encoding.upper() != "UTF-8":
+        # The encoding was inferred, so the patch may only repeat text the shipped classes already hold.
+        added = non_ascii_constants(new_classes.values()) - non_ascii_constants(shipped.values())
+        if added:
+            shown = ", ".join(sorted(repr(raw.decode("utf-8", errors="replace")) for raw in added)[:3])
+            refusals.append(f"text the shipped classes do not hold, read as {encoding}: {shown}")
     for name, data in sorted(new_classes.items()):
         entry: dict = {"class": name}
         old = shipped.get(name)
