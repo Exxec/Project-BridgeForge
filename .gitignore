@@ -16,6 +16,7 @@ docs/PERFORMANCE_WORKBENCH_DESIGN.md
 /Done/
 # The gene bank (94.G3, docs/GENE_BANK_DESIGN.md): payloads of other authors' mods, never in this repository.
 /Genes/
+/Genes-*/
 /artifacts/
 /.bridgeforge-push-worktree/
 /config/
