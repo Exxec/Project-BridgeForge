@@ -5789,7 +5789,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     icon. The bank's files and the atlas were unchanged (sizes, times, the atlas's SHA-256).
   - *Next G5 collision slice:* duplicate registrations: rows a gene carries whose id is not one of its own ids (descriptions,
     `factions.csv`). A star-system gene against a host with a computed generator still needs that generator's names.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, PR #NNN; the duplicate-registration check, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, PR #366; the duplicate-registration check, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   Status: OPEN

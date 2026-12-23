@@ -31,7 +31,7 @@ Archived: 56 finished item(s) in `ROADMAP-3-done.md`.
 - [95.3](../ROADMAP-3.md#L3052) **One command per stage chain** remainder: intake, one decision sheet, accept and fix in one chain; revive-queue exists
 - [95.11](../ROADMAP-3.md#L3164) **Targeted re-validation** remainder: the smoke-record step as bookkeeping; the live runs are done
 - [95.12](../ROADMAP-3.md#L3384) **Further suggestions** remainder: (c) acceptance analytics, (f) minimised console; (e) parked until a new machine or build, which has come
-- [94.G5](../ROADMAP-3.md#L5571) **Insertion** slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, PR #NNN; the duplicate-registration check, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open
+- [94.G5](../ROADMAP-3.md#L5571) **Insertion** slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, PR #366; the duplicate-registration check, the carrier, integration, XStream aliases, VoidSmith and SpriteForge parts stay open
 - [94.G6](../ROADMAP-3.md#L5793) **Expression qualification**
 - [94.G7](../ROADMAP-3.md#L5796) **Engineering**
 - [93.4](../ROADMAP-3.md#L5864) **Every rig states its build and refuses the wrong one**
