@@ -6066,7 +6066,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     jars; an edit is verified only through a hull mod's cargo.
   - *Tests:* `tests/test_gene_compose.py` and `tests/test_gene_edit.py`, 27 cases. *Evidence:* `In operation/_compositions/` (Test1, local).
   **G7's Accept is met (2026-12-24):** a composed mod qualified live, an agent-edited gene verified, a recipe reused for a second ship.
-  Status: PR #380
+  Status: DONE 2026-12-24 (#380)
 - Pilots (GD-4): P1 Scrapyard Armories `sa_lobster_tanks`, P2 Navarchy of Tania junkyard spawner, P3 Eridani Combine star
   system, P4 Bultach Coalition custom start. Local-only under GD-2.
 - Multi-agent mode (owner asked 2026-11-17 "should we turn on ultracode for the genome phase?"; recommendation, not a decision): an
