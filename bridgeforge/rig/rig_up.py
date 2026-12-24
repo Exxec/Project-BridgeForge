@@ -64,7 +64,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
            with_lunalib: bool = False, no_lunalib: bool = False, libs_from: Path | None = None, doctor=None, today: str | None = None) -> dict:
     from bridgeforge.live.live_trust import shipped_hash
     from bridgeforge.probe.probe_config import CONFIG_FILE, RIG_MARKER_FILE, _install_probe_mod, build_probe_config
-    from bridgeforge.probe.probe_group import (LUNALIB_ID, PROBE_MOD_ID, SPEEDUP_MOD_ID, _mod_info, also_enable_ids, _move_aside_duplicate_ids, _refuse_running_game,
+    from bridgeforge.probe.probe_group import (LUNALIB_ID, PROBE_FOLDER, PROBE_MOD_ID, SPEEDUP_MOD_ID, _mod_info, also_enable_ids, _move_aside_duplicate_ids, _refuse_running_game,
                               _reset_combat_round, dependency_closure, dependency_version_conflicts, expand_also_enable, lunalib_rule,
                               merge_configs, rig_mod_ids, sync_working_copy)
     from bridgeforge.rig.rig_create import RigCreateError
@@ -89,10 +89,13 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     if probe_config and not members:
         raise RigUpError("--probe-config needs at least one mod that comes from a workspace")
     folders = {mod_id: workspace.name for mod_id, workspace in members.items()}
+    if probe_config:
+        folders[PROBE_MOD_ID] = PROBE_FOLDER
     if libs_from is None:
         expand_also_enable(also_enable or [], {**rig_mod_ids(mods_dir), **folders})  # names every absent id, before the rig changes
     try:
-        libraries = missing_libraries(mods_dir, [*_declared_dependencies(members), *providers, *also_enable_ids(also_enable or [])], folders, libs_from)
+        libraries = missing_libraries(mods_dir, [*_declared_dependencies(members), *providers, *also_enable_ids(also_enable or [])], folders, libs_from,
+                                      lunalib=False if no_lunalib else True if with_lunalib else None)
         copy_libraries(libraries, mods_dir)
     except RigCreateError as exc:
         raise RigUpError(str(exc)) from exc
@@ -123,7 +126,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     add_lunalib, lunalib_why, advice = lunalib_rule(enabled, installed, mods_dir, with_lunalib=with_lunalib, no_lunalib=no_lunalib)
     if add_lunalib:
         enabled.append(LUNALIB_ID)
-    if probe_config:
+    if probe_config and PROBE_MOD_ID not in enabled:
         enabled.append(PROBE_MOD_ID)
     if SPEEDUP_MOD_ID in installed and SPEEDUP_MOD_ID not in enabled:
         enabled.append(SPEEDUP_MOD_ID)
@@ -195,6 +198,8 @@ def run_cli(args: argparse.Namespace) -> int:
         for mod_id, action in result["synced"].items():
             print(f"  {mod_id}: {action}")
         print(f"Rig up: enabled {', '.join(result['enabled_mods'])}")
+        if result["lunalib_advice"]:
+            print(f"  WARN {result['lunalib_advice']}")
         for item in result["dependency_version_conflicts"]:
             print(f"  WARN {item['mod_id']} wants {item['dependency']} {item['wanted']}, rig has {item['installed']} (RC8-23)")
         print(f"Rig doctor: {result['doctor']['status']}; state recorded in {result['state']}")

@@ -27,6 +27,7 @@ from bridgeforge.probe.probe_config import CONFIG_FILE, RIG_MARKER_FILE, _instal
 
 SCHEMA_VERSION = 1
 PROBE_MOD_ID = "bridgeforge_probe"
+PROBE_FOLDER = "bridgeforge-probe"
 # Utility mod for live tests (owner request 2026-10-06): hold caps lock or the middle mouse button to speed the game up.
 # Enabled in every rig that has it installed; it changes nothing unless the key is held.
 SPEEDUP_MOD_ID = "speedUp"
@@ -123,8 +124,8 @@ def dependency_closure(rig_mods: Path, dependencies: list[str], installed: dict[
         if folder is None:
             missing.append(mod_id)
             return
-        info = _mod_info(Path(rig_mods) / folder)
-        for dep in info.get("dependencies") or []:
+        declared = _mod_info(Path(rig_mods) / folder).get("dependencies")
+        for dep in declared if isinstance(declared, list) else []:
             if isinstance(dep, dict) and isinstance(dep.get("id"), str) and dep["id"]:
                 visit(dep["id"])
         ordered.append(mod_id)
@@ -191,16 +192,14 @@ def provider_index(queue: Path, extra_sources: list[Path] | tuple = ()) -> tuple
     return by_id, _source_index(list(extra_sources))
 
 
-def _newest_copy(folders: list[Path]) -> list[Path]:
-    """The copy built for 0.98 with the highest version, alone in a list; empty when none is, or when two share that version."""
-    from bridgeforge.archive import _version_text
-    from bridgeforge.supersession import version_key
+def _newest_copies(folders: list[Path]) -> list[Path]:
+    """The copy built for 0.98 with the highest version (MagicLib 1.5.6 and 1.6.1 side by side, 93.5); more than one is a tie."""
+    from bridgeforge.rig.rig_create import version_rank
 
-    usable = [(version_key(_version_text(info.get("version"))), folder) for folder in folders
+    usable = [(version_rank(info.get("version")), folder) for folder in folders
               if str((info := _mod_info(folder)).get("gameVersion") or "").startswith("0.98")]
     newest = max((version for version, _ in usable), default=None)
-    best = [folder for version, folder in usable if version == newest]
-    return best if len(best) == 1 else []
+    return [folder for version, folder in usable if version == newest]
 
 
 def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | tuple = (),
@@ -237,14 +236,12 @@ def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | 
         if not ready and not candidates:
             # Every source holding exactly one copy offers it; the newest version wins (Roider Union: 2.3.1 installed,
             # 2.6 in the archive, and Roider Armatura needs 2.6's items, 2026-10-04).
-            from bridgeforge.archive import _version_text
-            from bridgeforge.supersession import version_key
+            from bridgeforge.rig.rig_create import version_rank
 
             # Only a copy built for 0.98 can run in the RC8 rig (the archive's Roider Union is 1.4.5 for 0.95.1a).
-            # Several copies in one source: the one highest version (MagicLib 1.5.6 and 1.6.1 side by side, 93.5); a tie is a problem.
-            offers = [(source, folders) for source, index in zip(extra_sources, extra) if (folders := _newest_copy(index.get(mod_id) or []))]
+            offers = [(source, folders) for source, index in zip(extra_sources, extra) if (folders := _newest_copies(index.get(mod_id) or []))]
             duplicated = [(source, folders) for source, index in zip(extra_sources, extra) if len(index.get(mod_id) or []) > 1]
-            outside = max(offers, key=lambda o: version_key(_version_text(_mod_info(o[1][0]).get("version"))), default=None) or \
+            outside = max(offers, key=lambda o: (version_rank(_mod_info(o[1][0]).get("version")), len(o[1]) == 1), default=None) or \
                 (duplicated[0] if duplicated else None)
             if outside and len(outside[1]) == 1:
                 info = _mod_info(outside[1][0])
@@ -590,6 +587,10 @@ def lunalib_rule(enabled: list[str], installed: dict[str, str], mods_dir: Path, 
         raise ProbeGroupError("--with-lunalib and --no-lunalib contradict each other.")
     advice = lunalib_advice(enabled, installed)
     if advice is None:
+        if GRAPHICSLIB_ID in enabled and LUNALIB_ID not in installed and not no_lunalib and (
+                with_lunalib or graphicslib_needs_lunalib(Path(mods_dir) / installed[GRAPHICSLIB_ID])):
+            return False, None, ("GraphicsLib is enabled and needs LunaLib under Fast Rendering (RC8-25), and the rig has no LunaLib: "
+                                 "expect a crash at start-up. --libs-from MODS_FOLDER copies it from a folder that has it.")
         return False, None, None
     if no_lunalib:
         return False, "skipped (--no-lunalib)", advice
@@ -685,19 +686,22 @@ def _stage_member_scenario(working: Path, rig_copy: Path, workspace: str) -> dic
             "expectations": len(scenario["expect"]), "scenario": scenario}
 
 
-def _group_libraries(group: dict, providers: list[dict], queue: Path, mods_dir: Path, also_enable: list[str], libs_from: Path | None) -> list[dict]:
+def _group_libraries(group: dict, providers: list[dict], queue: Path, mods_dir: Path, also_enable: list[str], libs_from: Path | None,
+                     lunalib: bool | None, install_probe: bool) -> list[dict]:
     """The libraries the group's members, their staged providers and `--also-enable` need that the rig lacks (93.5)."""
+    from bridgeforge.rig.rig_create import _declared
     from bridgeforge.rig.rig_libraries import missing_libraries
 
     folders = [queue / m["workspace"] / "working" for m in group["members"]]
     folders += [Path(p["source"]) if p.get("source") else queue / p["workspace"] / "working" for p in providers]
-    wanted = [dep for member in group["members"] for dep in member["dependencies"]]
-    wanted += [d["id"] for folder in folders for d in _mod_info(folder).get("dependencies") or [] if isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"]]
+    wanted = [dep for folder in folders for dep in _declared(_mod_info(folder))]  # as they are now, not as the plan saw them
     provided = {m["mod_id"]: m["workspace"] for m in [*group["members"], *providers]}
+    if install_probe:
+        provided[PROBE_MOD_ID] = PROBE_FOLDER
     if libs_from is None:
         expand_also_enable(also_enable, {**rig_mod_ids(mods_dir), **provided})  # names every absent id, before the rig changes
     try:
-        return missing_libraries(mods_dir, [*wanted, *also_enable_ids(also_enable)], provided, libs_from)
+        return missing_libraries(mods_dir, [*wanted, *also_enable_ids(also_enable)], provided, libs_from, lunalib=lunalib)
     except ValueError as exc:
         raise ProbeGroupError(str(exc)) from exc
 
@@ -734,11 +738,15 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     if needed and not stage:
         names = ", ".join(sorted({f"{p['mod_id']} ({p['workspace']})" for p in needed}))
         raise ProbeGroupError(f"group {group_number} needs providers staged into the rig: {names}. Rerun with --stage-providers.")
-    libraries = _group_libraries(group, needed, queue, rig / "mods", also_enable or [], libs_from)
+    libraries = _group_libraries(group, needed, queue, rig / "mods", also_enable or [], libs_from,
+                                 False if no_lunalib else True if with_lunalib else None, install_probe)
+    try:
+        copy_libraries(libraries, rig / "mods")
+    except ValueError as exc:
+        raise ProbeGroupError(str(exc)) from exc
     saves_aside = {"moved": [], "to": None, "kept": True} if keep_saves else move_aside_saves(rig)
     staged = stage_providers(group, queue, rig) if needed else []
     mods_dir = rig / "mods"
-    copy_libraries(libraries, mods_dir)
     installed = rig_mod_ids(mods_dir)
     configs, copied, scenarios = [], [], []
     for member in group["members"]:
@@ -792,7 +800,8 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     add_lunalib, lunalib_why, advice = lunalib_rule(enabled, rig_mod_ids(mods_dir), mods_dir, with_lunalib=with_lunalib, no_lunalib=no_lunalib)
     if add_lunalib:
         enabled.append(LUNALIB_ID)
-    enabled.append(PROBE_MOD_ID)
+    if PROBE_MOD_ID not in enabled:
+        enabled.append(PROBE_MOD_ID)
     if SPEEDUP_MOD_ID in rig_mod_ids(mods_dir) and SPEEDUP_MOD_ID not in enabled:
         enabled.append(SPEEDUP_MOD_ID)
     enabled_path = mods_dir / "enabled_mods.json"

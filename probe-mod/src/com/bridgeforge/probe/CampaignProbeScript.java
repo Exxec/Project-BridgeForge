@@ -711,8 +711,9 @@ public class CampaignProbeScript implements EveryFrameScript {
             int n = count == null ? 0 : count;
             Integer waiting = routes.get(factionId);
             if (n == 0 && waiting != null) {
-                ProbeLog.emit("fleet-presence", ProbeLog.STATUS_OK, factionId,
-                        "0 fleets in the sector, " + waiting + " route(s) that spawn one near the player");
+                // INFO, not OK: a route may be a trade convoy, or have a spawner that returns no fleet.
+                ProbeLog.emit("fleet-presence", ProbeLog.STATUS_INFO, factionId,
+                        "0 fleets in the sector, " + waiting + " route(s) that may spawn one near the player");
             } else if (n == 0) {
                 ProbeLog.emit("fleet-presence", ProbeLog.STATUS_WARN, factionId, "0 fleets in the sector and no route for one");
             } else {

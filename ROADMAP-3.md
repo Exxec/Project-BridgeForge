@@ -6216,6 +6216,11 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   checked by hash and moved in whole. `probe-group plan` takes the higher of two copies in one source; two copies of that version are
   still a problem to settle by hand. An undeclared dependency (93.1) is covered once its fixer has declared it: the install reads the
   working copy's `mod_info.json`. One still undeclared is not looked for. Test: `tests/test_rig_libraries.py`.
+  *Independent review, same day, all fixed and tested (12 mutants, all caught):* the rig's older copy of a member, or the plan's older
+  dependency list, decided what was needed; a failed copy with read-only files blocked every later install; a library the build's
+  launcher will not enable was taken over a usable one, and a release candidate over its release; GraphicsLib came without LunaLib
+  (RC8-25), and nothing said so when the rig had none; the copy ran after the saves were moved. *Not covered:* `live-queue` and
+  `regress` have no `--libs-from`, so a missing library there ends that group with an error naming it.
   Status: OPEN (built on `fix/small-items-4`)
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.
@@ -7702,7 +7707,8 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   faction from the save or the API instead. `faction-known-lists` should be read with hull bays: 0 known fighters matters on a carrier.
   Window screenshots (`*-window1.png`) can catch the desktop when the game is not in front; keep them out of shared evidence.
   **Built 2026-12-24, probe 0.3.11:**
-  - `fleet-presence` counts `RouteManager` routes per faction. 0 fleets with routes waiting is OK and says how many; 0 fleets and no
+  - `fleet-presence` counts `RouteManager` routes per faction. 0 fleets with routes waiting is INFO and says how many (not
+    OK: a route may be a trade convoy, or its spawner may return no fleet); 0 fleets and no
     route is still a WARN.
   - `faction-known-lists`: 0 known fighters is a WARN only when the faction knows a hull with fighter bays, and names one.
   - The screenshots were done by 93.24 (the game's own window only).

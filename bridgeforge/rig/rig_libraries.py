@@ -6,67 +6,111 @@ and said nothing about the rest. `missing_libraries` only reads, so a refusal le
 from __future__ import annotations
 
 import os
+import stat
 from pathlib import Path
 
-from bridgeforge.rig.rig_create import RigCreateError, _copy_library, _declared, _refuse_links, resolve_libraries
+from bridgeforge.rig.rig_create import RigCreateError, _copy_library, _declared, _library_index, _refuse_links, other_major, resolve_libraries
 from bridgeforge.safeio import safe_rmtree
 
+LUNALIB_ID = "lunalib"
 COPYING_DIR = "_libraries-copying"  # beside mods/: a half-copied library must never look like an installed one
 
 
-def missing_libraries(mods_dir: Path, wanted: list[str], provided: dict[str, str], libs_from: Path | None) -> list[dict]:
+def missing_libraries(mods_dir: Path, wanted: list[str], provided: dict[str, str], libs_from: Path | None,
+                      lunalib: bool | None = None) -> list[dict]:
     """One entry per library to copy, dependencies of dependencies included. `provided` ({mod id: rig folder}) is what this
-    install puts into the rig itself. Raises RigCreateError when a library is missing and `libs_from` cannot give it."""
-    from bridgeforge.mod_files import read_mod_info
-    from bridgeforge.probe.probe_group import dependency_closure, rig_mod_ids
+    install puts into the rig itself: the caller names those mods' dependencies in `wanted`, because the rig may hold an older copy
+    with others. `lunalib` True adds LunaLib when GraphicsLib is needed, None only when its jar uses it (RC8-25), False never.
+    Raises RigCreateError when a library is missing and `libs_from` cannot give one this build's launcher enables."""
+    from bridgeforge.probe.probe_group import SPEEDUP_MOD_ID, dependency_closure, rig_mod_ids
     from bridgeforge.rig.rig_doctor import core_build
 
-    installed = rig_mod_ids(mods_dir)
+    in_rig = rig_mod_ids(mods_dir)
+    installed = {mod_id: folder for mod_id, folder in in_rig.items() if mod_id not in provided}
     have = {*installed, *provided}
-
-    def lacking(ids: list[str]) -> list[str]:
-        return [mod_id for mod_id in dict.fromkeys(dependency_closure(mods_dir, ids, installed)[1]) if mod_id not in have]
-
-    missing = lacking(wanted)
-    if not missing:
-        return []
-    if libs_from is None:
+    # The install enables SpeedUp whenever the rig has it.
+    wanted = [*wanted, *([SPEEDUP_MOD_ID] if SPEEDUP_MOD_ID in installed else [])]
+    present, gone = dependency_closure(mods_dir, wanted, installed)
+    missing = [mod_id for mod_id in gone if mod_id not in have]
+    if missing and libs_from is None:
         raise RigCreateError(f"the rig lacks {', '.join(missing)}, which these mods need; give --libs-from MODS_FOLDER to copy from")
+    if libs_from is None:
+        return []
     libs_from = Path(libs_from).expanduser().resolve()
     if not libs_from.is_dir():
         raise RigCreateError(f"--libs-from {libs_from} is not a folder")
     build = core_build(mods_dir.parent / "starsector-core") or ""
+    found = _resolve(libs_from, missing, build, mods_dir, installed, have)
+    if _wants_lunalib(lunalib, {**{i: mods_dir / installed[i] for i in present}, **{e["id"]: Path(e["source"]) for e in found}}, have, found, libs_from):
+        found += _resolve(libs_from, [LUNALIB_ID], build, mods_dir, installed, {*have, *(e["id"] for e in found)})
+    _check_found(found, build, mods_dir, provided)
+    return found
+
+
+def _resolve(libs_from: Path, missing: list[str], build: str, mods_dir: Path, installed: dict[str, str], have: set[str]) -> list[dict]:
+    from bridgeforge.mod_files import read_mod_info
+    from bridgeforge.probe.probe_group import dependency_closure
+
     found: list[dict] = []
     while missing:
         batch = resolve_libraries(libs_from, missing, build, have=have)
         found += batch
-        have |= {entry["id"] for entry in batch}
+        have = {*have, *(entry["id"] for entry in batch)}
         # A copied library may need one the rig already has, whose own dependency the rig lacks.
-        missing = lacking([dep for entry in batch for dep in _declared(read_mod_info(Path(entry["source"])) or {})])
+        declared = [dep for entry in batch for dep in _declared(read_mod_info(Path(entry["source"])) or {})]
+        missing = [mod_id for mod_id in dependency_closure(mods_dir, declared, installed)[1] if mod_id not in have]
+    return found
+
+
+def _wants_lunalib(asked: bool | None, folders: dict[str, Path], have: set[str], found: list[dict], libs_from: Path) -> bool:
+    """Whether to bring LunaLib along with GraphicsLib. Only when the folder has it: without it the install's advice says so."""
+    from bridgeforge.probe.probe_group import GRAPHICSLIB_ID, graphicslib_needs_lunalib
+
+    if asked is False or GRAPHICSLIB_ID not in folders or LUNALIB_ID in {*have, *(entry["id"] for entry in found)}:
+        return False
+    return LUNALIB_ID in _library_index(libs_from) and (asked is True or graphicslib_needs_lunalib(folders[GRAPHICSLIB_ID]))
+
+
+def _check_found(found: list[dict], build: str, mods_dir: Path, provided: dict[str, str]) -> None:
     folders = {name.casefold() for name in provided.values()}
     for entry in found:
+        if other_major(entry["game_version"], build):
+            raise RigCreateError(f"{entry['id']}: {entry['game_version_note']}")
         _refuse_links(Path(entry["source"]), "library")
         if (mods_dir / entry["folder"]).exists() or entry["folder"].casefold() in folders:
             raise RigCreateError(f"{entry['id']} would be copied to {entry['folder']}, a folder that holds another mod in the rig")
-    return found
 
 
 def copy_libraries(libraries: list[dict], mods_dir: Path) -> None:
     """Copy each planned library, checked by hash, and move it into mods/ only when it is whole."""
-    rig = mods_dir.parent
-    copying = rig / COPYING_DIR
-    if copying.exists():
-        safe_rmtree(copying, [rig])
     if not libraries:
         return
+    rig = mods_dir.parent
+    copying = rig / COPYING_DIR
+    _remove_copying(copying, rig)  # left by an interrupted run
     copying.mkdir(parents=True)
     try:
         for entry in libraries:
             _copy_library(Path(entry["source"]), copying / entry["folder"])
         for entry in libraries:
             os.replace(copying / entry["folder"], mods_dir / entry["folder"])
-    finally:
-        safe_rmtree(copying, [rig])
+    except BaseException as exc:
+        try:
+            _remove_copying(copying, rig)
+        except OSError as left:
+            exc.add_note(f"{copying} could not be removed: {left}")  # the copy's own failure is the one to report
+        raise
+    _remove_copying(copying, rig)
+
+
+def _remove_copying(copying: Path, rig: Path) -> None:
+    """Delete the folder, read-only files (a library's `.git` objects) included: Windows refuses to delete those."""
+    for current, _dirs, files in os.walk(copying):
+        for name in files:
+            path = Path(current) / name
+            if not path.is_symlink():
+                path.chmod(path.stat().st_mode | stat.S_IWUSR)
+    safe_rmtree(copying, [rig])
 
 
 def library_lines(libraries: list[dict]) -> list[str]:
