@@ -836,7 +836,7 @@ the library mods (a desktop app, run by the owner).
   the two-argument call only in a mod whose author declared a build before 0.98.5a (`MEANING_SINCE`, `mod_made_before`): it
   used to rewrite a mod made for 0.98.5a too, whose call means the new thing. Tests: the last two in
   `tests/test_jar_call_salary_salvage.py`.
-  Status: PR #0 (the last remainder; the fixer merged in #317, 2026-12-19)
+  Status: PR #378 (the last remainder; the fixer merged in #317, 2026-12-19)
 - 100.23 **Relink a return-type-only call in the bytecode, without source** (owner 2026-12-19: "Yes"). `relink` recompiles
   from shipped or decompiled source. FSF ExtendPack's `aEP_BurstDissipate` and `aEP_SoftfluxDissipate` are Kotlin with a
   member named `const`, which Java cannot express, so the decompiled source fails (`<identifier> expected`). Both call
