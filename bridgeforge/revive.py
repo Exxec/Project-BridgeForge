@@ -38,6 +38,7 @@ from .revive_version import _declared_game_version, _reference_comparison, _reso
 from .source_coverage import drop_covered_jar_findings
 from .standing_acceptance import accepted_records, accepts
 from bridgeforge.file_hash import sha256_file_or_none as _sha256  # 96.5 A10
+from bridgeforge.rig.queue_rig import queue_rig_mods
 
 SCHEMA_VERSION = 1
 DEFAULT_TARGET = "0.98a-RC8"
@@ -112,10 +113,11 @@ def outside_provider_sources(queue: Path) -> list[Path]:
         return []
 
 
-def _provider_roots(working: Path, reference_core: Path | None = None, extra: list[Path] | None = None) -> list[Path] | None:
+def _provider_roots(working: Path, reference_core: Path | None = None, extra: list[Path] | None = None,
+                    vanilla_core: Path | None = None) -> list[Path] | None:
     """Where a declared dependency's classes and content resolve for a scan or a report draft of `working`.
 
-    - The rig's mods/ holds the libraries mods depend on.
+    - The rig's mods/ holds the libraries mods depend on (`queue_rig_mods`: `_rig`, or the rig on `vanilla_core`; 98.23 i).
     - The queue itself: a dependency revived alongside (Communist Clouds -> Vayra Merged) is not in the rig, and its content read
       as unresolved in mods that already declared it (2026-10-01).
     - The queue's PROVIDER_SOURCES.json folders (ROADMAP 34.25).
@@ -125,8 +127,9 @@ def _provider_roots(working: Path, reference_core: Path | None = None, extra: li
     The report draft resolves where the scan does: Sunrider's draft said BLOCKED on "5 javac error(s)" that were only LazyLib and
     MagicLib, which revive's own scan had found in the reference install's mods/ (ROADMAP-3 item 93.36, 2026-11-17)."""
     queue = Path(working).resolve().parent.parent
+    rig_mods = queue_rig_mods(queue, vanilla_core)
     reference_mods = [Path(reference_core).resolve().parent / "mods"] if reference_core else []
-    roots = [queue / "_rig" / "mods", queue, *outside_provider_sources(queue), *reference_mods, *(extra or [])]
+    roots = [*([rig_mods] if rig_mods else []), queue, *outside_provider_sources(queue), *reference_mods, *(extra or [])]
     return [p for p in roots if p.is_dir()] or None
 
 
@@ -140,7 +143,7 @@ def _target_profile(target: str | None):
 
 
 def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, reference_core: Path | None = None,
-          keep: dict | None = None) -> list[dict]:
+          keep: dict | None = None, extra_providers: list[Path] | None = None) -> list[dict]:
     """Scan findings minus the ones the mod's own baseline accepts (working/reports/baseline*.json):
     an accepted finding is never fixed, packeted or counted against the mod. `keep` receives the whole scan result
     (`keep["result"]`) and its provider roots, so revive can register the very scan it decided on (ROADMAP-3 96.5 P3)."""
@@ -148,7 +151,7 @@ def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, r
     from bridgeforge.scan.scanner import scan_mod
 
     accepted = mod_baseline_keys(working)
-    providers = _provider_roots(working, reference_core)
+    providers = _provider_roots(working, reference_core, extra_providers, vanilla_core)
     result = scan_mod(working, target=_target_profile(target), vanilla_core=vanilla_core, compile_check=vanilla_core is not None,
                       provider_roots=providers)
     if keep is not None:
@@ -659,7 +662,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
         reference_core = _resolve_reference_core(workspace, Path(vanilla_core))
     rounds, applied_all, linked_build = [], [], declared_build(working)  # the build the jars link against, before any stamp (96.11)
     last: dict = {}  # the newest scan of working/, registered as revive's scan (96.5 P3)
-    findings = _scan(working, vanilla_core, target, reference_core, keep=last)
+    findings = _scan(working, vanilla_core, target, reference_core, keep=last, extra_providers=providers)
     first = [dict(f) for f in findings]
     pending: list[dict] = []
     refused_files: list[dict] = []  # every round's per-file refusals; `pending` keeps only the last round's (104.10)
@@ -670,21 +673,21 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
         applied_all, refused_files = applied_all + applied, refused_files + pending
         if not applied:
             break
-        findings = _scan(working, vanilla_core, target, reference_core, keep=last)
+        findings = _scan(working, vanilla_core, target, reference_core, keep=last, extra_providers=providers)
     # Renamed game internals (obf-relink, named per run; 96.11), then the same-base build stamp (100.11), held while unrelinked.
-    steps, findings, obf_relink, build_stamp = relink_then_stamp(workspace, findings, rescan=lambda: _scan(working, vanilla_core, target, reference_core, keep=last), declared=linked_build, vanilla_core=vanilla_core, relink_from=relink_from, named=set(approve or []), apply=apply, provider_roots=last.get("provider_roots"), target=target, approved=approved, reference_core=reference_core)
+    steps, findings, obf_relink, build_stamp = relink_then_stamp(workspace, findings, rescan=lambda: _scan(working, vanilla_core, target, reference_core, keep=last, extra_providers=providers), declared=linked_build, vanilla_core=vanilla_core, relink_from=relink_from, named=set(approve or []), apply=apply, provider_roots=last.get("provider_roots"), target=target, approved=approved, reference_core=reference_core)
     applied_all += [entry for entry, _ in steps]
     rounds += [{"round": len(rounds) + 1 + n, "applied": [entry], "findings": count} for n, (entry, count) in enumerate(steps)]
     # Jar rebuilds a policy approved (src-to-jar 92.25, relink, interface ports); a tool that cannot run is refused (104.6).
     rebuilt, findings, refused = approved_rebuilds(workspace, findings, approved=approved, apply=apply, vanilla_core=vanilla_core,
                                                    reference_core=reference_core, libs=libs,
-                                                   rescan=lambda: _scan(working, vanilla_core, target, reference_core, keep=last))
+                                                   rescan=lambda: _scan(working, vanilla_core, target, reference_core, keep=last, extra_providers=providers))
     pending += refused
     for entry, count in rebuilt:
         applied_all.append(entry)
         rounds.append({"round": len(rounds) + 1, "applied": [entry], "findings": count})
     remaining_tiers = [tier_for(f["id"]) for f in findings if not _informational(f) and not accepts(f)]
-    roots = providers if providers else [workspace.parent, workspace.parent / "_rig" / "mods"]
+    roots = providers if providers else [workspace.parent, *([rig_mods] if (rig_mods := queue_rig_mods(workspace.parent, vanilla_core)) else [])]
     cache: dict = {}
 
     def options_for() -> dict:  # once per run, and only if a missing-content packet needs it
@@ -764,7 +767,7 @@ def _draft_report(working: Path, vanilla_core: Path | None, status: str, *, writ
 
     if status != "UNATTENDED_DONE":
         return {"status": "NOT_DRAFTED", "reason": f"revive ended {status}; a report is drafted only when nothing is left to do"}
-    providers = _provider_roots(working, reference_core, providers)
+    providers = _provider_roots(working, reference_core, providers, vanilla_core)
     draft = (write_revival_report_draft(working, vanilla_core, providers, previous_build=previous_build) if write
              else draft_revival_report(working, vanilla_core, providers, previous_build=previous_build))
     return {key: value for key, value in draft.items() if key not in ("report_text", "plan_text")}

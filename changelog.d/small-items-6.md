@@ -1,0 +1,1 @@
+- `rig-up --vanilla` stages the probe alone for a clean run of the game itself, and forgets the last staging's targets. `revive`, `done-audit` and `patch-jar-class` find the libraries of a queue whose rig is not named `_rig`, and `revive --providers` reaches the scan. `escalation run --watch-dir` no longer blames the agent for what another program wrote.

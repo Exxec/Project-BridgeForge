@@ -222,9 +222,10 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
                jobs: int = 1) -> dict:
     from .parallel import side_by_side
     from .revive import outside_provider_sources
+    from .rig.queue_rig import queue_rig_mods
 
     done, queue = Path(done).resolve(), Path(queue).resolve()
-    providers = [p for p in (queue / "_rig" / "mods", queue, *outside_provider_sources(queue)) if p.is_dir()]
+    providers = [p for p in (queue_rig_mods(queue, vanilla_core), queue, *outside_provider_sources(queue)) if p and p.is_dir()]
     every = [p for p in done.iterdir() if p.is_dir()]
     folders = sorted(p for p in every if not p.name.startswith("_"))
     code = code_identity()

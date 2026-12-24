@@ -47,7 +47,7 @@ def add_parser(subcommands) -> None:
     revive_cmd.add_argument("--vanilla-core", type=Path, help="the target build's starsector-core (@target): enables the loose-script compile check and the fixers that compare against vanilla")
     revive_cmd.add_argument("--target", help="target game version for mod_info.json (default: the --vanilla-core's own version, read from its starfarer_obf.jar; else 0.98a-RC8)")
     revive_cmd.add_argument("--max-rounds", type=int, default=5)
-    revive_cmd.add_argument("--providers", type=Path, action="append", default=[], help="where to look for mods that provide missing content, for the options in missing-content packets (default: the workspace's queue folder and its _rig/mods); --draft-report's compile check also resolves libraries there; repeatable")
+    revive_cmd.add_argument("--providers", type=Path, action="append", default=[], help="where to look for mods that provide missing content, for the options in missing-content packets (default: the workspace's queue folder and its rig's mods); the scan and --draft-report's compile check also resolve libraries there; repeatable")
     revive_cmd.add_argument("--reference-core", type=Path, help="the older starsector-core the mod was made for (default: the installed core matching the original mod_info gameVersion): variant-op-over-budget trims only what the target pushed over, src-to-jar proves src/ against it, missing-content packets propose renamed replacements")
     revive_cmd.add_argument("--relink-from", type=Path, metavar="CORE", help="the starsector-core the working copy's jars link against, for obf-relink of renamed game internals (default: the installed core whose version is exactly working/mod_info gameVersion); obf-relink applies only with --approve obf-relink")
     revive_cmd.add_argument("--lib", type=Path, action="append", default=[], help="a library jar the mod compiles against without declaring it (LazyLib, Nexerelin, ...), for src-to-jar; repeatable")
@@ -117,7 +117,7 @@ def add_parser(subcommands) -> None:
         command.add_argument("packet", nargs="?" if command is esc_run else None, help="packet id (see `escalation list`)")
     esc_run.add_argument("--all", action="store_true", help="run every agent packet in turn; an interrupted run resumes after the last packet that finished, whatever its outcome (name a packet to run it again)")
     esc_run.add_argument("--quiet", action="store_true", help="with --all: no per-packet progress lines on stderr")
-    esc_run.add_argument("--watch-dir", type=Path, action="append", default=[], help="a directory the agent must not touch (e.g. the session's memory folder); what changed in it is reported after the run; repeatable")
+    esc_run.add_argument("--watch-dir", type=Path, action="append", default=[], help="a directory the agent must not touch (e.g. the session's memory folder); what changed in it during the run is reported, whoever wrote it; repeatable")
     esc_review = esc_sub.add_parser("review", help="write reports/ESCALATION_REVIEW_SHEET.md: each packet's newest attempt with its diff and flags for changes that need a human (removed hints, Random/save logic, loop rewrites, swallowed exceptions)")
     esc_review.add_argument("workspace", type=Path)
     esc_review.add_argument("--json", action="store_true")
@@ -398,7 +398,9 @@ def _run_escalation(args: argparse.Namespace) -> int:
         for directory, before in watched.items():
             touched = diff_snapshots(before, snapshot_dir(directory))
             if any(touched.values()):
-                print(f"WARNING: the agent run changed {directory}: {json.dumps(touched)}", file=sys.stderr)
+                # Comparing before and after cannot name the writer: the parent session's own memory notes were blamed on the agent (92.8).
+                print(f"WARNING: {directory} changed during the agent run (by the agent, or by anything else writing there meanwhile, "
+                      f"such as the session that started it): {json.dumps(touched)}", file=sys.stderr)
         review = review_sheet(args.workspace)
         if review["flagged"] and not args.json:
             print(f"Review first (flagged): {', '.join(review['flagged'])} -> {review['sheet']}", file=sys.stderr)

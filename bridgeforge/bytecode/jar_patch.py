@@ -117,9 +117,11 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
     jdk_info = find_jdk(jdk)
     if jdk_info is None:
         raise JarPatchError("No JDK found (checked --jdk, In operation/_rig/jdk-*, JAVA_HOME, PATH).")
-    rig_mods = workspace.parent / "_rig" / "mods"
     if provider_roots is None:
-        provider_roots = [rig_mods] if rig_mods.is_dir() else []
+        from bridgeforge.rig.queue_rig import queue_rig_mods
+
+        rig_mods = queue_rig_mods(workspace.parent, vanilla_core)
+        provider_roots = [rig_mods] if rig_mods else []
     # Declared dependencies are also looked up in the queue: Magellan Shenanigans needs Magellan Protectorate's
     # classes, a queued mod not in the rig (2026-10-01). Only the rig's jars are added wholesale (below).
     dependency_roots = [*provider_roots, workspace.parent] if workspace.parent not in provider_roots else list(provider_roots)
