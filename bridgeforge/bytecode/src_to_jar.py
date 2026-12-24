@@ -235,14 +235,16 @@ def moved_state_fields(workspace: Path) -> list[str]:
     """Field names the workspace's `hullmod-instance-state` packets list (`field:NAME`): the fix moves exactly these to
     per-ship custom data, so their removal from the rebuilt class is intended (Bultach Coalition, 13 hull mods, 2026-11-16).
     Any other removed member still has to be named by a person (`--allow-removed`)."""
+    from bridgeforge.jar_backed import movable_fields
+
     names: set[str] = set()
-    for packet in sorted((Path(workspace) / "reports" / "escalations").glob("hullmod-instance-state--*.json")):
+    for packet in sorted((Path(workspace) / "reports" / "escalations").glob("*.json")):  # a merged packet has its first finding's name
         try:
             data = json.loads(packet.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        for finding in data.get("findings") or []:
-            names |= {e.split(":", 1)[1] for e in finding.get("evidence") or [] if isinstance(e, str) and e.startswith("field:")}
+        if isinstance(data, dict) and isinstance(data.get("findings"), list):
+            names |= set(movable_fields(data))
     return sorted(names)
 
 

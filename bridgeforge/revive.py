@@ -32,6 +32,7 @@ from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unif
 from .revive_build import BytecodeUnavailable, declared_build, deferring_stamp, relink_then_stamp
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
 from .revive_jars import approved_rebuilds, could_not_run, partial_refusals, refusal
+from .jar_backed import jars_of_sources, packet_lines as jar_backed_lines
 from .previous_build import annotate_packets, compare as compare_previous, packet_lines, packet_summary
 from .revive_version import _declared_game_version, _reference_comparison, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
@@ -495,6 +496,8 @@ def build_packets(workspace: Path, findings: list[dict], pending_fixes: list[dic
             "excerpts": {name: _excerpt(working / name, [e for f in group for e in f.get("evidence") or []]) for name in files} if kind == "agent" else {},
             "options": options_for() if options_for is not None and finding_id in CONTENT_FINDINGS else None,
         }
+        if kind == "agent" and (backed := jars_of_sources(working, files)):
+            packet["jar_sources"] = backed  # 93.16
         if imports_for is not None and finding_id == "source-import-unresolved":
             packet["import_resolution"] = imports_for(group)
         packets.append(packet)
@@ -594,6 +597,7 @@ def render_packet(packet: dict) -> str:
     lines += packet_lines(packet)  # 95.2
     if packet["kind"] == "agent":
         lines += ["", "## Files you may change", ""] + [f"- `{name}`" for name in packet["allowed_files"]]
+        lines += jar_backed_lines(packet)
         for name, excerpt in packet["excerpts"].items():
             if excerpt:
                 lines += ["", f"## `{name}` (numbered excerpt)", "", "```java" if name.endswith(".java") else "```", excerpt, "```"]

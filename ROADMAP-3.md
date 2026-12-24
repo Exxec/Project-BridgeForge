@@ -6270,11 +6270,18 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   Status: CLOSED (superseded by 95.3, 2026-11-19)
 - 93.15 **Rebuild the jar right after an agent fix.** `src-to-jar` runs only in an approved revive. `escalation run --apply` runs it
   when a jar mod's source fix verifies, taking library jars from the reference install's `mods/` so `--lib` is not needed.
-  Status: OPEN
+  **Built 2026-12-24** (`revive_jars.rebuild_after_fix`): when `escalation run --apply` applies a verified fix to a jar-backed source, it runs
+  `src-to-jar` at once, with the library jars beside the core the mod was made for. `src-to-jar`'s own proof decides. When it refuses, the
+  run says the game still runs the old class and why, and exits 1; the source keeps the fix. Test: `tests/test_src_to_jar.py`
+  `test_an_applied_agent_fix_reaches_the_jar_or_says_why_not`.
+  Status: DONE 2026-12-24 (#387)
 - 93.16 **Packets say the source is jar-backed.** Bultach's agents also removed `readResolve` and moved unlisted fields
   (`rightArm`, `nearbyShips`); a packet for a jar-backed source says "compiled into jars/X.jar and rebuilt by src-to-jar" and
   lists every field the fix may move.
-  Status: OPEN
+  **Built 2026-12-24** (`bridgeforge/jar_backed.py`): a packet on a source whose class is in one of the mod's jars says which jar, that the
+  game runs the jar, which fields the fix may move, and to keep every other member, serialization methods by name. `src-to-jar` now
+  reads the allowed fields from merged packets too. Test: `tests/test_jar_backed.py`.
+  Status: DONE 2026-12-24 (#387)
 - 93.17 **Parallel agent packets.** Bultach's 33 packets ran one after another (about 40 minutes); packets on different files are
   independent and can run a few at a time (bounded, item 76's E3).
   Status: OPEN

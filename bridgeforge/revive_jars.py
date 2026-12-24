@@ -107,3 +107,41 @@ def _src_to_jar(workspace: Path, working: Path, vanilla_core: Path, reference_co
             reasons = run.get("refusals") or [str(e) for e in (run.get("compile") or {}).get("errors", [])[:3]]
             refused.append(refusal("jar-source-not-rebuilt", f"{jar_rel}: " + "; ".join(reasons)))
     return built
+
+
+def rebuild_after_fix(workspace: Path, packet: dict, changed: list[str]) -> dict | None:
+    """After a verified agent fix was copied into `working/`: rebuild the jar its sources are compiled into (ROADMAP-3 93.15), or None
+    when no jar holds them. {"built": [jars], "refused": [why]}. The fix used to wait in the source, and the game ran the old class,
+    until a later revive was approved to rebuild it.
+
+    `src_to_jar` decides as it does there: the author's source must reproduce the shipped class with the core the mod was made for, and
+    the new class may lose only the fields the packets list. Library jars come from the `mods/` beside that core."""
+    from .bytecode.src_to_jar import SrcToJarError, src_to_jar
+    from .escalation.escalation import JAR_SOURCE_ROOTS
+    from .revive_version import _resolve_reference_core
+    from .scan.scan_jarchecks import other_mod_jars
+
+    backed = {source: jar for source, jar in (packet.get("jar_sources") or {}).items() if source in changed}
+    if not backed:
+        return None
+    if not packet.get("vanilla_core"):
+        return {"built": [], "refused": ["no target core in the packet: run revive with --vanilla-core, then src-to-jar"]}
+    core, working = Path(packet["vanilla_core"]), Path(workspace) / "working"
+    reference = _resolve_reference_core(Path(workspace), core)
+    libs = other_mod_jars(working, None, reference, None) if reference else []
+    built, refused = [], []
+    for jar, root in sorted({(jar, next((r for r in JAR_SOURCE_ROOTS if source.startswith(r)), "")) for source, jar in backed.items()}):
+        if not root:
+            refused.append(f"{jar}: its source is under none of {', '.join(JAR_SOURCE_ROOTS)}; rebuild it with src-to-jar --source-root")
+            continue
+        try:
+            run = src_to_jar(workspace, jar, vanilla_core=core, reference_core=reference, source_root=root.rstrip("/"), extra_classpath=libs, apply=True)
+        except (SrcToJarError, OSError, ValueError, BytecodeUnavailable) as exc:
+            refused.append(f"{jar}: {exc}")
+            continue
+        if run.get("installed"):
+            built.append(jar)
+        else:
+            why = run.get("refusals") or [str(e) for e in (run.get("compile") or {}).get("errors", [])[:3]] or [run["status"]]
+            refused.append(f"{jar}: " + "; ".join(map(str, why)))
+    return {"built": built, "refused": refused}

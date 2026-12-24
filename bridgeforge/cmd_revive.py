@@ -410,10 +410,15 @@ def _run_escalation(args: argparse.Namespace) -> int:
         print(f"{result['outcome']}: {result['packet']} after {len(result['attempts'])} attempt(s)" + (" [AUTO-ACCEPTED]" if result.get("auto_accepted") else "") + "".join(f"\n  {r}" for r in last["reasons"]))
         if result.get("auto_accept_blocked"):
             print(f"  not auto-accepted: {result['auto_accept_blocked']}")
+        rebuild = result.get("jar_rebuild") or {}
+        for jar in rebuild.get("built") or []:
+            print(f"  rebuilt {jar} with the fix")
+        for why in rebuild.get("refused") or []:
+            print(f"  NOT IN THE JAR: the game still runs the old class. {why}")
     accepted = [r["packet"] for r in results if r.get("auto_accepted")]
     if args.auto_accept and not args.json:
         print(f"Auto-accepted {len(accepted)} of {len(results)} packet(s)" + (": " + ", ".join(accepted) if accepted else "") + "; the rest wait in the review sheet.")
-    return 0 if all(r["outcome"] in ("VERIFIED", "APPLIED") for r in results) else 1
+    return 0 if all(r["outcome"] in ("VERIFIED", "APPLIED") and not (r.get("jar_rebuild") or {}).get("refused") for r in results) else 1
 
 
 _HANDLERS = {

@@ -1,0 +1,1 @@
+- A repair agent is told when the source it edits is compiled into a jar and which fields it may move (93.16), and `escalation run --apply` rebuilds that jar as soon as the fix verifies, or says why the game still runs the old class (93.15).

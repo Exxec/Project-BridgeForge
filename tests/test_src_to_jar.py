@@ -148,6 +148,36 @@ class SrcToJarTests(unittest.TestCase):
         self.assertNotIn("jar-source-not-rebuilt", after)
         self.assertEqual(unbuilt_sources(ws / "working"), [])
 
+    def test_an_applied_agent_fix_reaches_the_jar_or_says_why_not(self) -> None:
+        """ROADMAP-3 93.15: `escalation run --apply` rebuilds the jar when the fix verifies."""
+        import json
+        import sys
+
+        from bridgeforge.escalation import escalation
+
+        name = "src/data/scripts/Spawner.java"
+        packet = {"id": "x--1", "finding": "x", "kind": "agent", "tier": "code", "file": name, "allowed_files": [name], "workspace": "w", "verify": "v", "excerpts": {},
+                  "findings": [{"id": "x", "file": name, "classification": "REVIEW", "severity": "low", "confidence": "HIGH", "explanation": "e", "evidence": []}],
+                  "jar_sources": {name: "jars/mod.jar"}}
+        for shipped, reference, built, refused in ((ORIGINAL, True, ["jars/mod.jar"], 0), (OTHER, True, [], 1), (ORIGINAL, False, [], 1)):
+            with self.subTest(shipped=shipped == ORIGINAL, reference=reference), resolved_temp_dir() as root:
+                ws = self._workspace(root, shipped_from=shipped)
+                before = self._jar_class(ws)
+                (root / "agent.py").write_text(f"import os, pathlib\npathlib.Path({name!r}).write_text({FIXED!r})\npathlib.Path(os.environ['BF_NOTE']).write_text('why')\n",
+                                               encoding="utf-8")
+                folder = ws / "reports" / "escalations"
+                folder.mkdir(parents=True)
+                (folder / "x--1.json").write_text(json.dumps({**packet, "vanilla_core": str(root / "core")}), encoding="utf-8")
+                with mock.patch.object(escalation, "verify", return_value={"status": "PASS", "reasons": []}), \
+                        mock.patch("bridgeforge.revive_version._resolve_reference_core", return_value=root / "core" if reference else None):
+                    result = escalation.run_packet(ws, "x--1", [sys.executable, str(root / "agent.py")], apply=True)
+                self.assertEqual(result["outcome"], "APPLIED")
+                self.assertEqual((result["jar_rebuild"]["built"], len(result["jar_rebuild"]["refused"])), (built, refused), result["jar_rebuild"])
+                self.assertEqual(self._jar_class(ws), self._compile(root, FIXED, "17") if built else before)
+                ledger = json.loads((folder / "ledger.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+                self.assertEqual(ledger["jar_rebuild"], result["jar_rebuild"])
+                self.assertEqual(bool(unbuilt_sources(ws / "working")), not built)  # the next scan still says so
+
     def test_a_jar_not_built_from_src_is_refused_and_left_alone(self) -> None:
         with resolved_temp_dir() as root:
             ws = self._workspace(root, shipped_from=OTHER)
