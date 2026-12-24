@@ -9,6 +9,7 @@ from .scan_classfile import _iter_jar_class_files, _parse_class_file
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
 from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
+from .scan_once import once_per_scan
 
 
 def _unregistered_skill_ids(vanilla_core: Path | None) -> set[str]:
@@ -107,6 +108,7 @@ def _float_or(value: object, default: float = 0.0) -> float:
         return default
 
 
+@once_per_scan
 def _ship_file_index(root: Path, vanilla_core: Path | None) -> dict[str, dict]:
     """hullId -> parsed .ship data, vanilla first so a mod's own hull of the same id wins."""
     index: dict[str, dict] = {}
@@ -133,6 +135,7 @@ def _ship_file_index(root: Path, vanilla_core: Path | None) -> dict[str, dict]:
     return index
 
 
+@once_per_scan
 def _skin_index(root: Path, vanilla_core: Path | None) -> dict[str, str]:
     """skinHullId -> baseHullId, from .skin files in the mod and vanilla."""
     index: dict[str, str] = {}
@@ -192,6 +195,7 @@ def _resolve_hull_id(hull_id: str, skins: dict[str, str]) -> str:
     return current
 
 
+@once_per_scan
 def _wpn_type_size_index(root: Path, vanilla_core: Path | None) -> dict[str, dict[str, str]]:
     """weapon id -> {'type':..., 'size':...} parsed from the actual .wpn spec files."""
     index: dict[str, dict[str, str]] = {}

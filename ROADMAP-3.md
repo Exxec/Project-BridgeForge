@@ -3229,7 +3229,17 @@ unproven).
   (linkage, API, compile, vanilla data), so a re-scan for a new build re-runs only the build-dependent ones.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
-  Status: PARKED (owner 2026-11-22: after the G series)
+  **Measured first (2026-12-24, Test1).** 35 archives scanned one after another: 432 s with the core and the queue as providers, 171 s
+  without. So at least 60% of a scan depends on the build or on other mods, and a cache of the rest saves at most 40% of a re-scan for
+  a new build. It would also start afresh whenever a check changes.
+  **Built instead: no question asked twice in one scan** (`bridgeforge/scan/scan_once.py`). Each scan listed the same 890 or so provider
+  folders 5 to 10 times, and the hull, skin and weapon files once per check. Those answers are now kept for the length of one scan and
+  never longer, so nothing can go stale.
+  - *Every scan gains:* all 355 archives of `Done/`, 16 at once, took 302 s instead of 400 s, with the same 11,686 findings, each
+    compared whole.
+  - *Tests:* `tests/test_scan_once.py`, 3 cases: a provider changed between two scans is seen by the second.
+  - *Open:* whether the cache is still wanted. A full re-scan of `Done/` is now 5 minutes on this machine, and `target-impact` under one.
+  Status: PR #384
 - 95.8 (M) **Member-use index.** Index once which game classes and members each mod's jars and scripts use (corpus-index), so
   "which mods use what the new build changed" is a lookup over the api-diff.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
@@ -3242,17 +3252,18 @@ unproven).
     leave it a new abstract method to write, or the mod names a class or member that is gone under any signature. No mod is read.
   - *NOT JUDGED* names each mod with a jar that could not be read whole, or indexed before this.
   - *Compared with the full check* on the same 476 mods (Test1): 0.98.5a-RC10 back to the older core in `Fractal Softworks\Starsector`, that
-    core to RC10, and RC10 to RC9. The same mods break (24, 8 and 3) through the same references (96, 11 and 8), none missed or extra.
-    Every mod whose interfaces the full check flags is among the CHECKs. A lookup took 3 to 7 s.
-  - *With 95.9 the full check of those mods took 38 to 56 s*, so it stays the answer that counts. The lookup is for a first look, and
+    core to RC10 and to RC7, and RC10 to RC9. The same mods break (24, 8, 9 and 3) through the same references (96, 11, 12 and 8), none
+    missed or extra.
+    Every mod whose interfaces the full check flags is among the CHECKs. A lookup took 4 to 9 s.
+  - *With 95.9 the full check of those mods took 40 to 59 s*, so it stays the answer that counts. The lookup is for a first look, and
     for mods that are indexed but no longer on this machine.
   - *Not seen:* in a loose script, a call on an object (one mod of the 476, `timid_cum`), a wildcard import and a fully qualified name;
     data files, changed meanings, behaviour. A mod not listed is not shown to be fine, and the output says so.
   - *Independent review (2026-12-24)*, all fixed: one damaged jar would have ended the whole atlas build; unread and not re-indexed
     mods passed in silence; the wrong copy of a class in two jars, a break of another kind and a lost inherited method were missed.
-  - *An atlas built before this is refused* until `atlas build` has run again: 36 minutes for 691 mods, 294 MB.
+  - *An atlas built before this is refused* until `atlas build` has run again: 30 to 36 minutes for 691 mods, 294 MB.
   - *Tests:* `tests/test_atlas_links.py`: the lookup names what `target-impact` names after the mods themselves are deleted.
-  Status: PR #383
+  Status: DONE 2026-12-24 (#383)
 - 95.9 (M) **Parallel scanning** across mods, with the existing checkpoint and resume.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").

@@ -1,0 +1,1 @@
+- Scans are about a quarter faster: what several checks ask (the provider mods, the hull, skin and weapon files) is worked out once per scan (95.7). 355 archives give the same 11,686 findings in 302 seconds instead of 400.

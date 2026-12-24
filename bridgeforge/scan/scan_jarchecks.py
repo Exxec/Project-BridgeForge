@@ -15,6 +15,7 @@ from .scan_classfile import _ClassFileInfo, _iter_jar_class_files, _loaded_mod_j
 from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, FORBIDDEN_IO_CLASSES, FORBIDDEN_NIO_FILE_PREFIX, FORBIDDEN_REFLECT_PREFIX, FORBIDDEN_SANDBOX_SOURCE_PATTERN, MAX_JAR_ENTRIES, _relative
 from .scan_javatext import _blank_java_comments
 from .scan_json import _load_lenient_json_file, _read_csv_rows_lenient
+from .scan_once import once_per_scan
 
 
 def other_mod_jars(root: Path, mod_id: object, vanilla_core: Path, provider_roots: list[Path] | None = None) -> list[Path]:
@@ -24,21 +25,26 @@ def other_mod_jars(root: Path, mod_id: object, vanilla_core: Path, provider_root
     which hid every break, 2026-09-30). Plus the scan's provider roots (a queue's workspaces, a reference install's mods/): a
     library the mod uses without declaring it, such as Nexerelin's NGCAddStartingShipsByFleetType for Bultach's custom start,
     resolved only with a rig (ROADMAP-3 item 92.35, 2026-11-16)."""
-    rig_mods = Path(vanilla_core).resolve().parent / "mods"
+    here = Path(root).resolve()
+    return [jar for folder, other_id, jars in _declared_jars_of_mods(Path(vanilla_core), tuple(Path(p) for p in provider_roots or []))
+            if folder != here and other_id != mod_id for jar in jars]
+
+
+@once_per_scan
+def _declared_jars_of_mods(vanilla_core: Path, provider_roots: tuple[Path, ...]) -> list[tuple[Path, object, list[Path]]]:
+    """(resolved folder, id, declared jars that exist) of every mod beside the core and under the provider roots."""
+    rig_mods = vanilla_core.resolve().parent / "mods"
     info_paths = sorted(rig_mods.glob("*/mod_info.json")) if rig_mods.is_dir() else []
-    for provider in provider_roots or []:
-        provider = Path(provider)
+    for provider in provider_roots:
         if provider.is_dir() and provider.resolve() != rig_mods:
             info_paths += sorted(provider.glob("*/mod_info.json")) + sorted(provider.glob("*/working/mod_info.json"))
-    others = []
+    found = []
     for info_path in info_paths:
-        if info_path.parent.resolve() == Path(root).resolve():
-            continue
         info = _load_lenient_json_file(info_path) or {}
-        if not isinstance(info, dict) or info.get("id") == mod_id:
-            continue
-        others += [info_path.parent / j for j in info.get("jars") or [] if isinstance(j, str) and (info_path.parent / j).is_file()]
-    return others
+        if isinstance(info, dict):
+            jars = [info_path.parent / j for j in info.get("jars") or [] if isinstance(j, str) and (info_path.parent / j).is_file()]
+            found.append((info_path.parent.resolve(), info.get("id"), jars))
+    return found
 
 
 def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
@@ -120,22 +126,7 @@ def _scan_jar_interface_methods(root: Path, result: ScanResult, vanilla_core: Pa
     jars = [root / entry for entry in declared if isinstance(entry, str) and (root / entry).is_file()]
     if not jars:
         return
-    # Plus the scan's provider roots (a queue's workspaces, a reference install's mods/): a library the mod uses without
-    # declaring it, such as Nexerelin's NGCAddStartingShipsByFleetType for Bultach's custom start, resolved only with a rig
-    # (ROADMAP-3 item 92.35, 2026-11-16).
-    rig_mods = Path(vanilla_core).resolve().parent / "mods"
-    info_paths = sorted(rig_mods.glob("*/mod_info.json")) if rig_mods.is_dir() else []
-    for provider in provider_roots or []:
-        provider = Path(provider)
-        if provider.is_dir() and provider.resolve() != rig_mods:
-            info_paths += sorted(provider.glob("*/mod_info.json")) + sorted(provider.glob("*/working/mod_info.json"))
-    others = []
-    for info_path in info_paths:
-        if info_path.parent.resolve() == Path(root).resolve():
-            continue
-        info = _load_lenient_json_file(info_path) or {}
-        if isinstance(info, dict) and info.get("id") != result.metadata.get("id"):
-            others += [info_path.parent / j for j in info.get("jars") or [] if isinstance(j, str) and (info_path.parent / j).is_file()]
+    others = other_mod_jars(root, result.metadata.get("id"), vanilla_core, provider_roots)
     for entry, methods in missing_interface_methods(jars, vanilla_core, others).items():
         jar_name, _, member = entry.partition("!")
         jar_rel = next(_relative(root, j) for j in jars if j.name == jar_name)

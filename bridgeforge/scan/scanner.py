@@ -8,6 +8,7 @@ from pathlib import Path
 from pathlib import PurePosixPath
 
 from ..analysis_reuse import reuse_within
+from .scan_once import one_scan
 from ..models import ScanResult, TargetProfile
 from .scan_common import (  # noqa: F401
     CLASS_MAJOR_TO_JAVA,
@@ -546,7 +547,7 @@ SCAN_REUSE_BYTES = 128 * 1024 * 1024
 
 def scan_mod(input_path: Path, target: TargetProfile | None = None, vanilla_core: Path | None = None, compile_check: bool = False, provider_roots: list[Path] | None = None) -> ScanResult:
     """Scan one mod folder. Each JSON file and jar class is parsed once per scan; an enclosing reuse scope is kept."""
-    with reuse_within(max_entries=SCAN_REUSE_ENTRIES, max_payload_bytes=SCAN_REUSE_BYTES):
+    with one_scan(), reuse_within(max_entries=SCAN_REUSE_ENTRIES, max_payload_bytes=SCAN_REUSE_BYTES):
         return _scan_mod(input_path, target, vanilla_core, compile_check, provider_roots)
 
 

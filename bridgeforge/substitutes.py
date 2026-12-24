@@ -21,9 +21,11 @@ import csv
 import json
 import re
 import zipfile
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bridgeforge.scan.scan_once import once_per_scan
 from bridgeforge.scan.scanner import _base_game_version, _load_lenient_json_file
 from . import corpus_coverage as cov
 from .revival_audit import _completion_statuses
@@ -110,23 +112,37 @@ def provider_for(folder: Path, *, contents: bool = True) -> Provider | None:
 def provider_index(roots: list[Path], exclude: Path | None = None, *, contents: bool = True) -> list[Provider]:
     """Providers from mod folders: each root is a mods folder, a mod folder, or an In operation tree. `contents=False`: ids,
     paths and versions only (`provider_for`)."""
-    seen: set[str] = set()
-    providers: list[Provider] = []
+    excluded = Path(exclude).resolve() if exclude is not None else None
+    if not contents:
+        return [provider for folder, provider in _listed_providers(tuple(Path(root) for root in roots)) if folder != excluded]
+    found = ((folder, provider_for(folder)) for folder, resolved in _mod_folders(roots) if resolved != excluded)
+    return [provider for _, provider in found if provider is not None]
+
+
+def _mod_folders(roots: Iterable[Path]) -> Iterator[tuple[Path, Path]]:
+    """(folder, resolved) of each mod folder the roots stand for, once."""
+    seen: set[Path] = set()
     for root in roots:
         root = Path(root)
         if not root.is_dir():
             continue
-        candidates = [root] if (root / "mod_info.json").is_file() else [p for p in root.iterdir() if p.is_dir()]
-        candidates += [p / "working" for p in root.iterdir() if (p / "working" / "mod_info.json").is_file()] if not (root / "mod_info.json").is_file() else []
+        if (root / "mod_info.json").is_file():
+            candidates = [root]
+        else:
+            children = [p for p in root.iterdir() if p.is_dir()]
+            candidates = children + [p / "working" for p in children if (p / "working" / "mod_info.json").is_file()]
         for folder in candidates:
             resolved = folder.resolve()
-            if str(resolved) in seen or (exclude is not None and resolved == Path(exclude).resolve()):
-                continue
-            seen.add(str(resolved))
-            provider = provider_for(folder, contents=contents)
-            if provider is not None:
-                providers.append(provider)
-    return providers
+            if resolved not in seen:
+                seen.add(resolved)
+                yield folder, resolved
+
+
+@once_per_scan
+def _listed_providers(roots: tuple[Path, ...]) -> list[tuple[Path, Provider]]:
+    """(resolved folder, its id, path and version) of every mod folder under the roots. The checks of one scan ask for it several times."""
+    found = ((resolved, provider_for(folder, contents=False)) for folder, resolved in _mod_folders(roots))
+    return [(resolved, provider) for resolved, provider in found if provider is not None]
 
 
 # ROADMAP P14 item 6/2: a persistent corpus artefact, so a provider lookup is instant and still
