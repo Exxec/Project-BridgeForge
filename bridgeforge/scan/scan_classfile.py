@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import zipfile
 import zlib
+from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 from ..analysis_reuse import parsed_facts
 from ..zipsafe import MAX_CLASS_BYTES, read_limited
-from .scan_common import MAX_JAR_ENTRIES
+from .scan_common import FORBIDDEN_IO_CLASSES, FORBIDDEN_NIO_FILE_PREFIX, FORBIDDEN_REFLECT_PREFIX, MAX_JAR_ENTRIES
 from .scan_json import _load_lenient_json_file
 
 
@@ -441,3 +442,10 @@ def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entr
             if unreadable is not None:
                 unreadable.append(f"{jar}: {exc}")
             continue
+
+
+def sandbox_forbidden(referenced_classes: Iterable[str]) -> list[str]:
+    """The classes among these that the game's script sandbox refuses: a class naming one throws SecurityException when it loads
+    (docs/RC8_BEHAVIOUR.md RC8-40). The safe form is a MethodHandle, with the reflect objects typed as Object."""
+    return sorted(name for name in referenced_classes
+                  if name.startswith((FORBIDDEN_REFLECT_PREFIX, FORBIDDEN_NIO_FILE_PREFIX)) or name in FORBIDDEN_IO_CLASSES)

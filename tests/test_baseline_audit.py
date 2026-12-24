@@ -7,7 +7,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from bridgeforge.baseline import accept_findings, load_baseline_keys
+from bridgeforge.baseline import accept_findings, load_baseline_keys, remove_findings
 from bridgeforge.baseline_audit import accept_workspace, audit_queue, audit_workspace, stamp_baseline, summary
 from bridgeforge.cli import main
 from tests.support import resolved_temp_dir
@@ -50,14 +50,41 @@ class BaselineAuditTests(unittest.TestCase):
             self.assertEqual(audit_workspace(bare)["status"], "NO_BASELINE")
             self.assertEqual(summary(audit_queue(queue)), {"OK": 1, "STALE_VERSION": 0, "UNSTAMPED": 0, "NO_BASELINE": 1})
 
-    def test_accepting_findings_stamps_them_with_a_reason_and_keeps_earlier_keys(self) -> None:
+    def test_accepting_a_finding_renews_no_other(self) -> None:
+        """ROADMAP-3 95.17: one new acceptance used to re-stamp the whole baseline and lend its reason to the older keys."""
         with resolved_temp_dir() as queue:
-            ws = _workspace(queue, "A", "2.0", {"findings": ["old"]})
+            ws = _workspace(queue, "A", "2.0", {"findings": ["old"], "stamp": {"version": "1.0", "date": "2026-10-01"}})
             path = accept_findings(ws / "working", ["new"], "owner ruling 2026-10-12")
             payload = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual(payload["findings"], ["new", "old"])
-            self.assertEqual(payload["stamp"]["version"], "2.0")
-            self.assertEqual(payload["reasons"], {"new": "owner ruling 2026-10-12", "old": "owner ruling 2026-10-12"})
+            self.assertEqual((payload["findings"], payload["stamp"]["version"]), (["new", "old"], "1.0"))
+            self.assertEqual((payload["accepted_at"], payload["reasons"]), ({"new": "2.0"}, {"new": "owner ruling 2026-10-12"}))
+            row = audit_workspace(ws)
+            self.assertEqual((row["status"], row["stale_entries"], row["without_reason"]), ("STALE_VERSION", 1, 1))
+            accept_findings(ws / "working", ["old"], "read again")  # each on its own: the whole is current now
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual((payload["stamp"]["version"], payload["reasons"]["old"], "accepted_at" in payload), ("2.0", "read again", False))
+            self.assertEqual(audit_workspace(ws)["status"], "OK")
+
+    def test_the_first_and_a_current_baseline_are_stamped_and_an_unstamped_one_stays_so(self) -> None:
+        with resolved_temp_dir() as queue:
+            fresh = _workspace(queue, "Fresh", "1.0")
+            for key, reason in (("a", "first"), ("b", None)):
+                path = accept_findings(fresh / "working", [key], reason)
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual((audit_workspace(fresh)["status"], payload["reasons"]), ("OK", {"a": "first"}))
+            legacy = _workspace(queue, "Legacy", "1.0", {"findings": ["old"]})
+            accept_findings(legacy / "working", ["new"], "why")
+            self.assertEqual(audit_workspace(legacy)["status"], "UNSTAMPED")
+            self.assertEqual(accept_workspace(legacy, "read again")["status"], "OK")
+
+    def test_a_key_accepted_at_its_own_version_goes_stale_with_the_next(self) -> None:
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "A", "2.0", {"findings": ["old"], "stamp": {"version": "1.0"}})
+            accept_findings(ws / "working", ["new"], "r")
+            remove_findings(ws / "working", ["old"])
+            self.assertEqual(audit_workspace(ws)["status"], "OK")
+            (ws / "working/mod_info.json").write_text(json.dumps({"id": "a", "version": "3.0"}), encoding="utf-8")
+            self.assertEqual(audit_workspace(ws)["status"], "STALE_VERSION")
 
     def test_the_commands_list_and_stamp_legacy_baselines(self) -> None:
         with resolved_temp_dir() as queue:

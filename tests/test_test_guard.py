@@ -1,9 +1,11 @@
+import contextlib
+import io
 from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import patch
 
-from bridgeforge.test_guard import changed_paths, main, parse_unittest_output, save_result, snapshot, suite_line
+from bridgeforge.test_guard import changed_paths, main, missing_dependencies, parse_unittest_output, save_result, snapshot, suite_line
 from tests.support import resolved_temp_dir
 
 
@@ -40,6 +42,20 @@ class TestGuardTests(unittest.TestCase):
             "bridgeforge.test_guard.subprocess.call", return_value=7
         ):
             self.assertEqual(main(["fake-test-command"]), 7)
+
+
+class EnvironmentTests(unittest.TestCase):
+    def test_a_missing_dependency_stops_the_suite_and_keeps_the_last_result(self):
+        with resolved_temp_dir() as root:
+            (root / "pyproject.toml").write_text('[project]\ndependencies = ["psutil>=5.9", "bf-no-such-package>=1"]\n', encoding="utf-8")
+            self.assertEqual([name for name in missing_dependencies(root) if "psutil" not in name], ["bf-no-such-package>=1"])
+            with patch("bridgeforge.test_guard.missing_dependencies", return_value=["psutil>=5.9"]), \
+                    patch("bridgeforge.test_guard.run_recorded_suite") as suite, patch("bridgeforge.test_guard.save_result") as saved, \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(main([]), 2)
+            self.assertFalse(suite.called or saved.called)
+            self.assertIn("psutil>=5.9", err.getvalue())
+        self.assertEqual(missing_dependencies(Path(__file__).resolve().parent.parent), [])
 
 
 class SuiteLineTests(unittest.TestCase):

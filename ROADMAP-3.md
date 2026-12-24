@@ -778,7 +778,10 @@ the library mods (a desktop app, run by the owner).
 - 100.18 **RC8_BEHAVIOUR row ids collide across open PRs.** #275, #279 and #295 each append rows to the end of the same
   table (RC8-63 to RC8-71), so the second to merge conflicts there. Reserve ids when an item starts, or keep rows as
   fragments the way the changelog does.
-  Status: OPEN
+  **Built 2026-12-24:** `roadmap-lint`, which CI runs through its test, fails when two rows have one id: settling the merge conflict by
+  keeping both rows was the way it could go unseen. The conflict itself stays: rows are added about once a week, too few for fragments.
+  Test: `tests/test_roadmap_lint.py`.
+  Status: DONE 2026-12-24 (#385)
 - 100.19 **done-audit skips flat archives.** `done_audit.archived_root` accepts only a `Done/<Mod>/` holding one mod folder (beside
   `original/` and `workspace/`). 188 of 354 archives keep the mod's files at the top (CTB 0.5.7c, Wide Horizons 1.5.1e), so
   done-audit reported them NO_MOD_ROOT and checked nothing in them (2026-12-18: NO_MOD_ROOT 193, CLEAN 11, STALE 149). Found
@@ -1870,7 +1873,9 @@ order then continue live testing followed by more roadmap work based on your rec
   Test1. They are committed by this item's PR, copied byte for byte (`release-notes --check` lists all 18 as pending).
   - *Open:* make the gap visible. For example, `hygiene` could report untracked record fragments, and `archive` could end
     by naming the files to commit. Queued; not built.
-  Status: OPEN (remainder: make unrecorded fragments visible; recurred in 100.7; same as 98.23 (f))
+  **Built 2026-12-24** (also 98.23 (f)): `hygiene` lists every file in `mod-changelog.d/` and `bridgeforge/release_policy.d/` that no
+  commit holds, as a FINDING. Test: `tests/test_hygiene.py`.
+  Status: DONE 2026-12-24 (#385)
 - 98.22 **Live testing on White_Legion, 2026-11-27.** The owner, in order:
   - "yes accept then run live testing on white legion. When complete re-run the last few revived mods under combination of
     J28, FR, Prepatcher";
@@ -2072,7 +2077,7 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
-  Status: OPEN (remainder: (b), (c), (f), (g), (i), (k); (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
+  Status: OPEN (remainder: (b), (c), (g), (i), (k); (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
@@ -2197,7 +2202,10 @@ Check S series implementation plan and if applicable add remaining items to road
   - `dependency-substitutes`, which never counts a 0.98.5a provider as current.
 
   With 96.5 A1.
-  Status: OPEN (remainder: rig_doctor TARGET_BASE_GAME_VERSION still "0.98a")
+  **The code left for later is done (checked 2026-12-24):** `rig-doctor` compares mods with the build the rig's core reports, and
+  `dependency-substitutes` with the target's series; "0.98a" is only the fallback when neither is known. The help texts name the
+  target. Those that still say RC8 cite a behaviour row or an example.
+  Status: DONE 2026-12-24 (#385)
 - 96.4 **Release.** Once item 95's PRs are merged: `release-notes assemble --version <next>`, the pyproject version, a PR; a
   tag only on the owner's word. Revived mods that change get their own `+bf.N` bump through `bump-version`.
   **Notes assembled 2026-11-17; the tag waits on the owner.** `release-notes assemble --version 0.4.0` moved the 88 pending
@@ -3240,8 +3248,9 @@ unproven).
   - An older cache of a mod's dependency folders lasted as long as the program and missed a dependency installed between two scans; it
     now lasts one scan too. Another mod's malformed `"jars"` no longer ends a scan (independent review, 2026-12-24).
   - *Tests:* `tests/test_scan_once.py`, 6 cases: a provider changed or installed between two scans is seen by the second.
-  - *Open:* whether the cache is still wanted. A full re-scan of `Done/` is now 5 minutes on this machine, and `target-impact` under one.
-  Status: PR #384
+  - **Owner 2026-12-24** ("yes close 95.7, then continue roadmap work"): the persistent cache is not built. A full re-scan of `Done/` is
+    5 minutes on this machine, and `target-impact` under one.
+  Status: CLOSED (owner 2026-12-24: the scan cache is not built; the faster scan is #384)
 - 95.8 (M) **Member-use index.** Index once which game classes and members each mod's jars and scripts use (corpus-index), so
   "which mods use what the new build changed" is a lookup over the api-diff.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
@@ -3614,7 +3623,10 @@ unproven).
   current version and gives the new reason to older keys that have none. A key accepted for version 0.5 then reads as accepted for
   today's, with a reason that is not its own, and a stale baseline should pass `archive`'s check (not run). Keep a version per key, or
   refuse to add to a stale baseline until `baseline-audit` has settled it.
-  Status: OPEN
+  **Built 2026-12-24:** a key accepted into a stale or unstamped baseline gets its own version (`accepted_at`) and its own reason; the
+  stamp and the older keys stay as they were. `baseline-audit` counts the stale keys, and the baseline reads OK only when every key is
+  current. So `archive` now stops until `baseline-accept` has settled the older ones. Tests: `tests/test_baseline_audit.py`.
+  Status: DONE 2026-12-24 (#385)
 
 **94. Feature genome: extract and insert features across mods and builds (owner 2026-11-17: "design roadmap from now to endgoal of being able to extract and insert features like DNA"; "all approved. Please make sure everything is traceable and each repo gets a copy of its roadmap specific portion").**
 **Review and decisions D1-D4 (2026-11-17):** FEATURE_GENOME_ROADMAP.md section 14. G1 starts after item 96 (D1),
@@ -7527,7 +7539,9 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   Status: PARKED (owner 2026-11-23)
 - 88.7 `test_guard` fails fast with "environment incomplete" when a declared dependency (psutil) is missing, instead of
   running into 141 import errors and replacing `bridgeforge-state/last-suite.json` with that result.
-  Status: OPEN
+  **Built 2026-12-24:** it stops with exit 2 before anything runs, names what is missing and keeps the last result. Test:
+  `tests/test_test_guard.py`.
+  Status: DONE 2026-12-24 (#385)
 - 88.8 **Done 2026-10-26.** The project `.venv` has `setuptools` 84.2.1 (`uv pip install --python .venv/Scripts/python.exe
   setuptools`); `tests.test_package_discovery` now passes locally (S branch).
   Status: DONE 2026-10-26
@@ -7565,7 +7579,10 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   `patch-jar-class` refuse a helper class whose constant pool names `java/lang/reflect/*` or `java/io/File`; the safe form is
   MethodHandles with the reflect objects typed as Object (how Exotica's RefitButtonAdder does it).
   **Partly built (verified 2026-11-23):** the RC8-40 row is in `docs/RC8_BEHAVIOUR.md`, `bridgeforge/scan/scan_jarchecks.py` flags a jar class naming `java/lang/reflect/*`, `java/io/File` or `java/nio/file/*`, and `bridgeforge/rebuild_jar.py` refuses one; left: the same refusal in `delegate-method` and `patch-jar-class` (`bridgeforge/delegate_method.py`, `bridgeforge/bytecode/jar_patch.py`), which have none.
-  Status: OPEN (remainder: the same refusal in delegate-method and patch-jar-class)
+  **Finished 2026-12-24:** `delegate-method` refuses such a helper class, its nested classes included. `patch-jar-class` already refused it
+  in a class it replaces and now does in a new nested one. One function, `sandbox_forbidden`, holds the rule. Tests:
+  `tests/test_delegate_method.py`, `tests/test_jar_patch.py`.
+  Status: DONE 2026-12-24 (#385)
 - 88.15 `save-slots SAVE [SAVE2]`: per fleet member and per module slot, the mod tags (a prefix such as `$$EXOTICA$$`) and
   hull mods from a campaign.xml, and the difference between two saves. The saves were the decisive evidence in every #76 run;
   each was read with a hand script (`save_slots.py`).

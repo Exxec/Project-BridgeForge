@@ -23,6 +23,7 @@ DONE = re.compile(r"\*\*(?:[A-Za-z0-9 ,()'/\-]*\s)?Done\b|\bDone 20\d\d-\d\d-\d\
 EVIDENCE = (re.compile(r"tests/[\w/]*test_\w+|\bTests?:|`tests\.test_"), re.compile(r"\b[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-20\d{6}\b"),
             re.compile(r"docs/[\w\-/]+\.md"))
 DEFAULT_ROADMAP = Path("ROADMAP.md")
+BEHAVIOUR = Path("docs") / "RC8_BEHAVIOUR.md"
 DEFAULT_BASELINE = Path("tests") / "roadmap_lint_baseline.json"
 # The roadmap is paged to stay under 64k tokens per file (owner 2026-10-18): ROADMAP.md, ROADMAP-2.md, ... Navigation
 # notes sit between these markers, and a page that starts inside a section repeats its heading with "(continued)".
@@ -91,6 +92,13 @@ def violations(text: str) -> list[dict]:
     return out
 
 
+def repeated_rows(path: Path) -> list[str]:
+    """The `RC8-NN` ids two rows of docs/RC8_BEHAVIOUR.md have. Branches add rows at the end of one table; when two take the same
+    next number the merge conflicts, and settling it by keeping both rows leaves the id twice (ROADMAP-3 100.18)."""
+    ids = re.findall(r"^\| (RC8-\d+) \|", path.read_text(encoding="utf-8"), re.M) if path.is_file() else []
+    return sorted({ident for ident in ids if ids.count(ident) > 1})
+
+
 def load_baseline(path: Path) -> set[str]:
     try:
         return set(json.loads(Path(path).read_text(encoding="utf-8")).get("items", []))
@@ -114,14 +122,17 @@ def run_cli(args: argparse.Namespace) -> int:
     active = roadmap_pages(Path(args.roadmap))[-1]  # Status lines live on the active (last) page only (item 101)
     status = status_lint(read_raw(active), load_status_baseline(args.status_baseline)) if active.is_file() else \
         {"errors": [], "new": [], "stale": [], "statused": [], "tolerated": 0}
+    repeated = repeated_rows(Path(args.roadmap).parent / BEHAVIOUR)
     if args.json:
-        print(json.dumps({"new": new, "tolerated": [v for v in found if v["key"] in tolerated], "status": status}, indent=2))
+        print(json.dumps({"new": new, "tolerated": [v for v in found if v["key"] in tolerated], "status": status, "repeated_behaviour_ids": repeated}, indent=2))
     else:
         print(f"{len(new)} new and {len(found) - len(new)} tolerated Done item(s) without evidence")
         for v in (found if args.all else new):
             print(f"  line {v['line']} item {v['key']}: {v['title']}")
         print(f"{active.name}: {len(status['errors'])} Status line error(s), {len(status['new'])} new item(s) without a Status "
               f"line, {status['tolerated']} tolerated, {len(status['stale'])} baseline id(s) to prune")
+        for ident in repeated:
+            print(f"  {BEHAVIOUR}: two rows have the id {ident}; give the later one the next free number")
         for error in status["errors"]:
             print(f"  line {error['line']}: {error['error']}")
         for item_id in status["new"]:
@@ -129,7 +140,7 @@ def run_cli(args: argparse.Namespace) -> int:
         if status["stale"]:
             print("  baseline ids no longer without a Status line; run `bridgeforge roadmap-status prune-baseline`: "
                   + ", ".join(status["stale"]))
-    return 1 if new or status["errors"] or status["new"] or status["statused"] else 0
+    return 1 if new or repeated or status["errors"] or status["new"] or status["statused"] else 0
 
 
 if __name__ == "__main__":

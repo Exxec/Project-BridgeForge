@@ -86,7 +86,11 @@ def finding_dict_baseline_key(finding: dict) -> str:
 def accept_findings(working: Path, keys: list[str], reason: str | None = None) -> Path:
     """Add finding keys to the mod's accepted-findings baseline (the one `mod_baseline_path` reads, else
     working/reports/baseline.json), keeping every key already there. Used for owner rulings that accept a
-    finding as authored (variant-op-over-budget, option 2, 2026-09-27)."""
+    finding as authored (variant-op-over-budget, option 2, 2026-09-27).
+
+    Only these keys are accepted at the mod's version of today, with `reason`. In a baseline that is stale or was never stamped, the
+    stamp stays as it is and the older keys stay stale for `baseline-accept` to settle: accepting one finding used to renew them all,
+    with a reason that was not theirs (ROADMAP-3 95.17)."""
     path = mod_baseline_path(working) or Path(working) / "reports" / "baseline.json"
     existing = load_baseline_keys(path) if path.is_file() else set()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -94,9 +98,9 @@ def accept_findings(working: Path, keys: list[str], reason: str | None = None) -
     payload = payload if isinstance(payload, dict) else {}  # keeps a stamp and reasons already there
     payload["findings"] = sorted(existing | set(keys))
     atomic_write_text(path, json.dumps(payload, indent=2) + "\n")
-    from .baseline_audit import stamp_baseline  # lazy: baseline_audit imports this module
+    from .baseline_audit import stamp_keys  # lazy: baseline_audit imports this module
 
-    stamp_baseline(path, working, reason)
+    stamp_keys(path, working, set(keys), reason)
     return path
 
 
@@ -112,5 +116,7 @@ def remove_findings(working: Path, keys: list[str]) -> Path | None:
     payload["findings"] = sorted(set(payload.get("findings", [])) - drop)
     if isinstance(payload.get("reasons"), dict):
         payload["reasons"] = {k: v for k, v in payload["reasons"].items() if k not in drop}
+    if isinstance(payload.get("accepted_at"), dict):
+        payload["accepted_at"] = {k: v for k, v in payload["accepted_at"].items() if k not in drop}
     atomic_write_text(path, json.dumps(payload, indent=2) + "\n")
     return path

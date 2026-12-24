@@ -30,19 +30,10 @@ from pathlib import Path
 
 from bridgeforge.bytecode.java_toolchain import ClasspathResult, assemble_classpath, find_jdk, run_javac
 from .workspace import resolve_inside
+from bridgeforge.scan.scan_classfile import sandbox_forbidden
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
 SCHEMA_VERSION = 1
-
-# RC8's script sandbox throws SecurityException at class-load time for these (see scanner.py's
-# identical FORBIDDEN_* constants / docs/BUG_CLASSES.md); redefined locally rather than imported
-# so this module has no dependency on scanner.py beyond what java_toolchain.py already needs.
-_FORBIDDEN_REFLECT_PREFIX = "java/lang/reflect/"
-_FORBIDDEN_NIO_FILE_PREFIX = "java/nio/file/"
-_FORBIDDEN_IO_CLASSES = {
-    "java/io/File", "java/io/FileInputStream", "java/io/FileOutputStream",
-    "java/io/FileReader", "java/io/FileWriter", "java/io/RandomAccessFile",
-}
 
 _ACC_SYNCHRONIZED = 0x0020
 _ACC_SYNTHETIC = 0x1000
@@ -231,13 +222,6 @@ def _parse_class(data: bytes) -> _ParsedClass | None:
         return None
 
 
-def _forbidden_refs(referenced: set[str]) -> list[str]:
-    return sorted(
-        name for name in referenced
-        if name.startswith(_FORBIDDEN_REFLECT_PREFIX) or name.startswith(_FORBIDDEN_NIO_FILE_PREFIX) or name in _FORBIDDEN_IO_CLASSES
-    )
-
-
 def _is_synthetic_name(name: str) -> bool:
     return name.startswith("access$") or name.startswith("lambda$")
 
@@ -279,7 +263,7 @@ def _diff_class(class_name: str, old: _ParsedClass, new: _ParsedClass) -> dict |
     methods_removed, methods_added, methods_modified, method_expected = _diff_members("method", old.methods, new.methods)
     fields_removed, fields_added, fields_modified, field_expected = _diff_members("field", old.fields, new.fields)
     expected += method_expected + field_expected
-    forbidden = [name.replace("/", ".") for name in _forbidden_refs(new.referenced_classes)]
+    forbidden = [name.replace("/", ".") for name in sandbox_forbidden(new.referenced_classes)]
     if not (methods_removed or methods_added or methods_modified or fields_removed or fields_added or fields_modified or expected or forbidden):
         return None
     return {
@@ -323,7 +307,7 @@ def compare_jars(original_bytes: bytes, new_bytes: bytes) -> dict:
         if info is None:
             unparseable.append(name)
             continue
-        forbidden = [symbol.replace("/", ".") for symbol in _forbidden_refs(info.referenced_classes)]
+        forbidden = [symbol.replace("/", ".") for symbol in sandbox_forbidden(info.referenced_classes)]
         if forbidden:
             forbidden_overall.append({"class": name, "symbols": sorted(forbidden)})
 

@@ -334,6 +334,8 @@ def _apply_baseline(keys: list[str], old: Path, new: Path, note: dict) -> None:
     for key in keys:
         if reasons.get(key):
             payload.setdefault("reasons", {}).setdefault(key, reasons[key])
+        if isinstance(source.get("accepted_at"), dict) and key in source["accepted_at"]:
+            payload.setdefault("accepted_at", {}).setdefault(key, source["accepted_at"][key])
     payload["carried_from"] = {**note, "from_version": mod_version(old / "working"), "keys": len(keys)}
     atomic_write_text(new_path, json.dumps(payload, indent=2, sort_keys=True) + "\n", newline="")
 

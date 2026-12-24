@@ -145,6 +145,24 @@ def suite_line(repo: Path) -> str:
     return f"Full suite: {text}; run {saved['finished']}{note}."
 
 
+def missing_dependencies(repo: Path) -> list[str]:
+    """What pyproject.toml's `dependencies` name and this interpreter has not. Without psutil a suite run made 141 import errors and
+    replaced the last recorded result with them (ROADMAP-3 88.7)."""
+    import tomllib
+    from importlib.metadata import PackageNotFoundError, version
+
+    project = repo / "pyproject.toml"
+    declared = tomllib.loads(project.read_text(encoding="utf-8")).get("project", {}).get("dependencies", []) if project.is_file() else []
+    missing = []
+    for requirement in declared:
+        name = re.match(r"[A-Za-z0-9._-]+", requirement)
+        try:
+            version(name.group()) if name else None
+        except PackageNotFoundError:
+            missing.append(requirement)
+    return missing
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "--":
@@ -154,6 +172,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     command = args or [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"]
     repo = Path.cwd().resolve()
+    missing = [] if args else missing_dependencies(repo)
+    if missing:
+        print(f"Environment incomplete: {sys.executable} has no {', '.join(missing)}. The suite was not run and the last recorded result is "
+              "kept; install it (`uv sync`) or use the project's .venv.", file=sys.stderr)
+        return 2
     before = snapshot(repo)
     counts: dict | None = None
     try:

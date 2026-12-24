@@ -103,6 +103,17 @@ class DelegateMethodTests(unittest.TestCase):
                 delegate_methods(jar, _spec(root / "f.json", name="absent"), helper, root / "o2.jar")
             self.assertFalse((root / "o2.jar").exists())
 
+    def test_a_helper_the_script_sandbox_refuses_is_refused_nested_classes_too(self) -> None:
+        nested = FIX.replace("s; }\n}\n", "s; }\n    static class In { java.lang.reflect.Method m; Object o = java.lang.reflect.Modifier.toString(1); }\n}\n")
+        with resolved_temp_dir() as root:
+            jar, helper = self._build(root)
+            (root / "src/p/Fix.java").write_text(nested, encoding="utf-8")
+            subprocess.run([str(self.jdk.javac), "-encoding", "UTF-8", "--release", "17", "-cp", str(root / "classes"), "-d", str(helper),
+                            str(root / "src/p/Fix.java")], check=True)
+            with self.assertRaisesRegex(ValueError, r"Fix\$In\.class names java/lang/reflect/Modifier.*sandbox"):
+                delegate_methods(jar, _spec(root / "spec.json"), helper, root / "out.jar")
+            self.assertFalse((root / "out.jar").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

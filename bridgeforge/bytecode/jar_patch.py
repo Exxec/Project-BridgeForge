@@ -31,6 +31,7 @@ from pathlib import Path
 from bridgeforge.safeio import verify_written
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
 from bridgeforge.rebuild_jar import _diff_class, _parse_class
+from bridgeforge.scan.scan_classfile import _parse_class_file, sandbox_forbidden
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
 SCHEMA_VERSION = 1
@@ -161,6 +162,10 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
             if "$" not in name.rsplit("/", 1)[-1]:
                 refusals.append(f"{name} is not in {jar}: a new top-level class")
             entry["new"] = True
+            info = _parse_class_file(data)  # a class the jar had is compared below (88.14)
+            forbidden = sandbox_forbidden(info.referenced_classes) if info else []
+            if forbidden:
+                refusals.append(f"{name}: forbidden sandbox references {forbidden}")
             result["classes"].append(entry)
             continue
         old_parsed, new_parsed = _parse_class(old), _parse_class(data)
@@ -177,7 +182,6 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
         # The class header must not change. Epta's seven_defensefunnels says `extends BaseHullMod` with `import ...combat.*`; another
         # rig mod's jar on the classpath held a data/hullmods/BaseHullMod, javac preferred that same-package class, and the patched
         # class extended a class the game did not have: NoClassDefFoundError at startup (EPTA-20261013).
-        from bridgeforge.scan.scan_classfile import _parse_class_file
         old_header, new_header = _parse_class_file(old), _parse_class_file(data)
         if old_header is not None and new_header is not None and (
                 old_header.super_class != new_header.super_class or sorted(old_header.interfaces) != sorted(new_header.interfaces)):

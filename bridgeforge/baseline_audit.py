@@ -8,6 +8,7 @@ stamp (the mod version it was accepted at and the date) and optional reasons per
 The file format stays `{"findings": [...]}` with optional extra keys, so every reader of baselines keeps working:
     "stamp":   {"version": "V18+bf.8", "date": "2026-10-12"}
     "reasons": {"<finding key>": "why this was accepted"}
+    "accepted_at": {"<finding key>": "V18+bf.8"}   a key accepted at another version than the stamp's (95.17)
 A stamp also records the `reason` it was given and the `previous_version`, and `stamp_history` lists every stamp, oldest
 first, the current one last (ROADMAP-3 104.7).
 """
@@ -66,10 +67,38 @@ def stamp_baseline(path: Path, working: Path, reason: str | None = None, today: 
                         **({"reason": reason} if reason else {}), **({"previous_version": previous} if previous is not None else {}),
                         **({"carried": carried} if carried else {})}
     payload["stamp_history"] = [*history, dict(payload["stamp"])]
+    payload.pop("accepted_at", None)  # every key is accepted at the stamp's version now
     if reason:
         reasons = payload.setdefault("reasons", {})
         for key in payload["findings"]:
             reasons.setdefault(key, reason)
+    atomic_write_text(path, json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    return payload
+
+
+def _stale_keys(payload: dict, version: str) -> list[str] | None:
+    """The keys accepted at another version than `version`; None when one has no version at all (never stamped)."""
+    stamp, own = payload.get("stamp"), payload.get("accepted_at")
+    stamped = stamp.get("version") if isinstance(stamp, dict) else None
+    own = own if isinstance(own, dict) else {}
+    versions = {key: own.get(key, stamped) for key in payload.get("findings", [])}
+    return None if None in versions.values() else sorted(key for key, at in versions.items() if at != version)
+
+
+def stamp_keys(path: Path, working: Path, keys: set[str], reason: str | None = None) -> dict:
+    """Accept `keys`, which the baseline holds already, at the mod's current version. The baseline is stamped as a whole only when
+    every other key is current too; else the stamp stays and `keys` get their own version."""
+    payload, version = _load(path), mod_version(working)
+    others = {**payload, "findings": [key for key in payload.get("findings", []) if key not in keys]}
+    if reason:
+        reasons = payload.setdefault("reasons", {})
+        for key in keys:
+            reasons[key] = reason
+        atomic_write_text(path, json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    if _stale_keys(others, version) == []:
+        return stamp_baseline(path, working)
+    own = payload.get("accepted_at")
+    payload["accepted_at"] = {**(own if isinstance(own, dict) else {}), **{key: version for key in keys}}
     atomic_write_text(path, json.dumps(payload, indent=2, sort_keys=True) + "\n")
     return payload
 
@@ -89,13 +118,13 @@ def audit_workspace(workspace: Path) -> dict:
     findings = payload.get("findings", [])
     row["entries"] = len(findings)
     row["without_reason"] = sum(1 for key in findings if not (payload.get("reasons") or {}).get(key))
-    stamp = payload.get("stamp")
-    if not isinstance(stamp, dict) or "version" not in stamp:
+    stamp, stale = payload.get("stamp"), _stale_keys(payload, mod_version(working))
+    if not isinstance(stamp, dict) or "version" not in stamp or stale is None:
         row["status"] = "UNSTAMPED"
         return row
-    row["stamped_version"], row["stamped_on"] = stamp["version"], stamp.get("date")
+    row["stamped_version"], row["stamped_on"], row["stale_entries"] = stamp["version"], stamp.get("date"), len(stale)
     row["stamp_reason"], row["stamps"] = stamp.get("reason"), len(_history(payload))
-    row["status"] = "OK" if stamp["version"] == row["current_version"] else "STALE_VERSION"
+    row["status"] = "OK" if not stale and (findings or stamp["version"] == row["current_version"]) else "STALE_VERSION"
     return row
 
 
@@ -152,7 +181,7 @@ def run_cli(args: argparse.Namespace) -> int:
                 for row in shown:
                     if row["status"] in ("STALE_VERSION", "UNSTAMPED") or args.only:
                         print(f"  {row['status']:<13} {row['workspace']}: {row['entries']} entr(ies), {row['without_reason']} without a reason"
-                              + (f"; accepted at {row['stamped_version']}, now {row['current_version']}" if row["status"] == "STALE_VERSION" else ""))
+                              + (f"; {row['stale_entries']} accepted at another version (stamp {row['stamped_version']}), now {row['current_version']}" if row["status"] == "STALE_VERSION" else ""))
             return 0
         if args.all_unstamped:
             done = []
