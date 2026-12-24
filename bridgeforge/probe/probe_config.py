@@ -766,8 +766,12 @@ def _apply_scenario(mod_dir: Path, runtime_dir: Path, config: dict[str, object],
 
 
 def _install_probe_mod(runtime_dir: Path) -> dict[str, object]:
-    """Copy the built runtime-only release copy of bridgeforge-probe into <runtime_dir>/mods/."""
+    """Copy the built runtime-only release copy of bridgeforge-probe into <runtime_dir>/mods/.
+
+    The probe mission's icon is the game's own art, which the repository never carries, and a mission without its icon is a Fatal
+    at startup: a checkout that never built the probe takes it from the rig's core (ROADMAP-3 98.23 b, WLVAN-A)."""
     from bridgeforge.paths import checkout_root
+    from bridgeforge.probe.probe_mod_build import PROBE_MISSION_ICON, VANILLA_MISSION_ICON
 
     release_dir = checkout_root() / RELEASE_RELATIVE
     if not release_dir.is_dir():
@@ -778,4 +782,7 @@ def _install_probe_mod(runtime_dir: Path) -> dict[str, object]:
     if dest.exists():
         safe_rmtree(dest, [runtime_dir / "mods"])
     shutil.copytree(release_dir, dest)
-    return {"source": str(release_dir), "destination": str(dest)}
+    icon, core_icon = dest / PROBE_MISSION_ICON, runtime_dir / "starsector-core" / VANILLA_MISSION_ICON
+    if not icon.is_file() and icon.parent.is_dir() and core_icon.is_file():
+        shutil.copy2(core_icon, icon)
+    return {"source": str(release_dir), "destination": str(dest), "mission_icon": icon.is_file()}

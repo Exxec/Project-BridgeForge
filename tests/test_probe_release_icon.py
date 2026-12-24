@@ -3,8 +3,10 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from bridgeforge.probe.probe_mod_build import PROBE_MISSION_ICON, VANILLA_MISSION_ICON, ProbeModBuildError, install_release
+from bridgeforge.probe.probe_config import _install_probe_mod
+from bridgeforge.probe.probe_mod_build import PROBE_MISSION_ICON, RELEASE_RELATIVE, VANILLA_MISSION_ICON, ProbeModBuildError, install_release
 
 
 def _repo(root: Path) -> Path:
@@ -34,6 +36,25 @@ class ProbeReleaseIconTests(unittest.TestCase):
             with self.assertRaises(ProbeModBuildError):
                 install_release(root)
             self.assertFalse((root / "probe-mod" / "releases" / "bridgeforge-probe").exists())
+
+    def test_a_checkout_without_the_icon_takes_it_from_the_rigs_core(self) -> None:
+        # ROADMAP-3 98.23 b: a fresh clone's release copy has no icon, and the game stopped at startup (WLVAN-A).
+        with tempfile.TemporaryDirectory() as directory:
+            root, rig = Path(directory) / "repo", Path(directory) / "rig"
+            mission = (root / RELEASE_RELATIVE / PROBE_MISSION_ICON).parent
+            mission.mkdir(parents=True)
+            (mission / "descriptor.json").write_text('{"icon":"icon.jpg"}', encoding="utf-8")
+            (rig / "mods").mkdir(parents=True)
+            with mock.patch("bridgeforge.paths.checkout_root", return_value=root):
+                without = _install_probe_mod(rig)
+                core_icon = rig / "starsector-core" / VANILLA_MISSION_ICON
+                core_icon.parent.mkdir(parents=True)
+                core_icon.write_bytes(b"vanilla-icon")
+                result = _install_probe_mod(rig)
+            installed = rig / "mods" / "bridgeforge-probe" / PROBE_MISSION_ICON
+            self.assertEqual(installed.read_bytes(), b"vanilla-icon")
+            self.assertFalse((root / RELEASE_RELATIVE / PROBE_MISSION_ICON).exists())  # never into the checkout
+        self.assertEqual((without["mission_icon"], result["mission_icon"]), (False, True))
 
 
 if __name__ == "__main__":

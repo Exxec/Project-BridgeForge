@@ -15,7 +15,7 @@ None.
 - [100.23](../ROADMAP-3.md#L851) **Relink a return-type-only call in the bytecode, without source** remainder: a non-void return changed to a subtype, and method access, see Open above; the relink merged in #321, 2026-12-19
 - [99.3](../ROADMAP-3.md#L1001) **Every other standing rule, by evidence** remainder: question 4's combat run needs live; space-before-quote CSV reading; code fixers merged 2026-12-18
 - [98.11](../ROADMAP-3.md#L1537) **The main-menu reader can click the wrong button, and nothing checks that the mission list opened** remainder: confirm the mission list is up, tell 8+1 bands from 9, no blind clicks; strict menu reading done
-- [98.23](../ROADMAP-3.md#L1940) **Findings of the White_Legion day, and the owner's ruling** remainder: (b), (c), (g), (i); (k) built on `fix/small-items-5`, to be seen live; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5
+- [98.23](../ROADMAP-3.md#L1940) **Findings of the White_Legion day, and the owner's ruling** remainder: (c), (g), (i); (b) and (k) built on `fix/small-items-5`, (k) to be seen live; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5
 - [97.1](../ROADMAP-3.md#L2091) **Copied-save upgrade pilot**
 - [96.5](../ROADMAP-3.md#L2231) **Repo-wide suggestions** remainder: P10 corpus-index pool; A4's inline mod_info reads
 - [95.1](../ROADMAP-3.md#L3085) **Owner rulings as standing policy** partly delivered by standing acceptances: 98.23 (l), 100.5, 100.8

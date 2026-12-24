@@ -1965,7 +1965,7 @@ order then continue live testing followed by more roadmap work based on your rec
         missed. Only `ERROR_NO_MORE_ITEMS` ends the list now; any other code raises OSError.
     - The fix of item 98.20 had cut item 97's heading into the end of item 98; restored.
   - (b) A probe installed on a fresh machine lacks the mission icon (WLVAN-A's Fatal). Installing the probe should copy it
-    from the rig's core.
+    from the rig's core. **Built 2026-12-24:** `_install_probe_mod` does, when its own copy has none (`tests/test_probe_release_icon.py`).
   - (c) No clean vanilla proof run: `rig-up` needs a workspace mod, and an earlier `rig-up`'s recorded target refused the
     next run (WLJ28VAN-A). Add `rig-up --vanilla`.
   - (d) A re-intaked upstream version loses its probe acceptances. A carry command would bring the baseline and the probe
@@ -2082,7 +2082,7 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
-  Status: OPEN (remainder: (b), (c), (g), (i); (k) built on `fix/small-items-5`, to be seen live; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
+  Status: OPEN (remainder: (c), (g), (i); (b) and (k) built on `fix/small-items-5`, (k) to be seen live; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
