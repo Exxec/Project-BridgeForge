@@ -148,11 +148,12 @@ class CompressedSaveTests(unittest.TestCase):
 
     def test_a_repaired_copy_is_plain_and_is_the_file_the_game_loads(self) -> None:
         odd = XML.replace(b"<speed>", b"<odd>\xff</odd>\r\n<speed>")
-        for form, (name, pack) in FORMS.items():
+        for form, (name, _pack) in FORMS.items():
             folder, out = self.save(form, odd), self.root / f"fixed-{form}"
             with self.subTest(form):
+                before = (folder / name).read_bytes()  # not packed again: a zip holds the time, and 2 seconds later it differs
                 self.assertEqual(break_cycle(folder, out)["cycles_after"], 0)
-                self.assertEqual((folder / name).read_bytes(), pack(odd))
+                self.assertEqual((folder / name).read_bytes(), before)
                 fixed = (out / "campaign.xml").read_bytes()
                 self.assertTrue(fixed.startswith(b"<?xml"))
                 self.assertIn(b"<odd>\xff</odd>\r\n", fixed)
