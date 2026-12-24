@@ -245,7 +245,8 @@ class run_lock:
 
 
 def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, apply: bool = False, retries: int = 1,
-               timeout: int = 1800, auto_accept: bool = False, now=None) -> dict:
+               timeout: int = 1800, auto_accept: bool = False, now=None, reference_core: Path | None = None,
+               libs: list[Path] | None = None) -> dict:
     workspace = Path(workspace).expanduser().resolve()
     if auto_accept:
         from bridgeforge.escalation.escalation_policy import AutoAcceptError, require_enabled
@@ -350,13 +351,18 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
             if not note.is_file() or not note.read_text(encoding="utf-8", errors="replace").strip():
                 reasons.append("no note written to $BF_NOTE (what changed, why, evidence, behaviour change)")
             outcome = "VERIFIED" if not reasons else "FAILED"
+        jar_rebuild = None
         written = _copy_back(packet, sandbox, working, changed) if outcome == "VERIFIED" and apply else []
         if written:
             outcome = "APPLIED"
             shutil.copyfile(note, packets_dir(workspace) / f"{packet['id']}.NOTE.txt")
+            from bridgeforge.revive_jars import rebuild_after_fix
+
+            jar_rebuild = rebuild_after_fix(workspace, packet, changed, reference_core=reference_core, libs=libs)
         entry = {"packet": packet["id"], "finding": packet["finding"], "file": packet.get("file"), "tier": packet["tier"], "runner": "agent",
                  "attempt": number, "outcome": outcome, "reasons": reasons, "changed": changed, "agent_exit": agent_rc,
-                 "classification": "REVIEW" if outcome in ("VERIFIED", "APPLIED") else None}
+                 "classification": "REVIEW" if outcome in ("VERIFIED", "APPLIED") else None,
+                 **({"jar_rebuild": jar_rebuild} if jar_rebuild else {})}
         append_ledger(workspace, entry, now)
         if outcome == "VERIFIED" and auto_accept and not apply:
             # ROADMAP 73 E2 / item 75 R3: reachable only once escalation_policy.ENABLED is on (it is refused above until then).
@@ -378,7 +384,7 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
     final = attempts[-1]
     return {"schema_version": SCHEMA_VERSION, "mode": "ESCALATION_RUN", "packet": packet["id"], "outcome": final["outcome"],
             "applied": final["outcome"] == "APPLIED", "auto_accepted": bool(final.get("auto_accepted")),
-            "auto_accept_blocked": final.get("auto_accept_blocked"), "attempts": attempts,
+            "auto_accept_blocked": final.get("auto_accept_blocked"), "jar_rebuild": final.get("jar_rebuild"), "attempts": attempts,
             "note": "Verified agent changes are REVIEW: they cleared the finding and the scan (and compile check, if any), not a live test."}
 
 

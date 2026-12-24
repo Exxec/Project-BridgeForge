@@ -63,6 +63,8 @@ def add_parser(subcommands) -> None:
     esc_run = esc_sub.add_parser("run", help="run an AI agent on a packet in a throwaway copy; only a verified result is kept")
     esc_run.add_argument("--agent", default=DEFAULT_AGENT, help=f'the agent command; it gets the packet on stdin and BF_PACKET/BF_PROMPT/BF_NOTE/BF_WORKING in its environment (default: "{DEFAULT_AGENT}"; a `claude` missing from PATH resolves to the binary bundled with the VS Code extension)')
     esc_run.add_argument("--apply", action="store_true", help="copy a verified result into working/ (backups kept)")
+    esc_run.add_argument("--reference-core", type=Path, help="with --apply, for a source compiled into a jar: the starsector-core the mod was made for, to prove the rebuild (default: what revive used)")
+    esc_run.add_argument("--lib", type=Path, action="append", default=[], help="with --apply, for a source compiled into a jar: a library jar it needs (repeatable; default: what revive used)")
     esc_run.add_argument("--auto-accept", action="store_true", help="NOT ENABLED yet: refuses, naming the prerequisites (item 75 R1, R2, R4). The report-only ELIGIBLE / NOT ELIGIBLE verdict is in `escalation review`")
     esc_run.add_argument("--retries", type=int, default=1, help="re-runs after a failed attempt, with the failure appended (default 1)")
     esc_run.add_argument("--timeout", type=int, default=1800, help="seconds per attempt")
@@ -142,7 +144,7 @@ def run_packets(args: argparse.Namespace, names: list[str]) -> list[dict]:
     path = escalation.packets_dir(args.workspace) / "run-all.partial.jsonl" if args.all else None
     header = {"command": "escalation run --all", "workspace": str(Path(args.workspace).resolve()), "packets": names,
               "agent": args.agent, "apply": bool(args.apply), "retries": args.retries, "timeout": args.timeout,
-              "auto_accept": bool(args.auto_accept),
+              "auto_accept": bool(args.auto_accept), "reference_core": str(args.reference_core or ""), "libs": [str(lib) for lib in args.lib],
               "packet_sha256": {name: packet_digest(name) for name in names} if path else {}}
     results = []
     with Checkpoint(path, header) as checkpoint:
@@ -152,7 +154,7 @@ def run_packets(args: argparse.Namespace, names: list[str]) -> list[dict]:
             seconds = None
             if result is None:
                 result = escalation.run_packet(args.workspace, name, args.agent, apply=args.apply, retries=args.retries,
-                                               timeout=args.timeout, auto_accept=args.auto_accept)
+                                               timeout=args.timeout, auto_accept=args.auto_accept, reference_core=args.reference_core, libs=args.lib or None)
                 checkpoint.add(name, result)
                 seconds = time.perf_counter() - started
             if args.all and not args.quiet:
@@ -410,10 +412,15 @@ def _run_escalation(args: argparse.Namespace) -> int:
         print(f"{result['outcome']}: {result['packet']} after {len(result['attempts'])} attempt(s)" + (" [AUTO-ACCEPTED]" if result.get("auto_accepted") else "") + "".join(f"\n  {r}" for r in last["reasons"]))
         if result.get("auto_accept_blocked"):
             print(f"  not auto-accepted: {result['auto_accept_blocked']}")
+        rebuild = result.get("jar_rebuild") or {}
+        for jar in rebuild.get("built") or []:
+            print(f"  rebuilt {jar} with the fix: {', '.join(rebuild.get('classes') or [])}")
+        for why in rebuild.get("refused") or []:
+            print(f"  NOT IN THE JAR: the game still runs the old class. {why}")
     accepted = [r["packet"] for r in results if r.get("auto_accepted")]
     if args.auto_accept and not args.json:
         print(f"Auto-accepted {len(accepted)} of {len(results)} packet(s)" + (": " + ", ".join(accepted) if accepted else "") + "; the rest wait in the review sheet.")
-    return 0 if all(r["outcome"] in ("VERIFIED", "APPLIED") for r in results) else 1
+    return 0 if all(r["outcome"] in ("VERIFIED", "APPLIED") and not (r.get("jar_rebuild") or {}).get("refused") for r in results) else 1
 
 
 _HANDLERS = {

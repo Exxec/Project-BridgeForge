@@ -148,6 +148,82 @@ class SrcToJarTests(unittest.TestCase):
         self.assertNotIn("jar-source-not-rebuilt", after)
         self.assertEqual(unbuilt_sources(ws / "working"), [])
 
+    def test_an_applied_agent_fix_reaches_the_jar_or_says_why_not(self) -> None:
+        """ROADMAP-3 93.15: `escalation run --apply` rebuilds the jar when the fix verifies."""
+        import json
+        import sys
+
+        from bridgeforge.escalation import escalation
+
+        name = "src/data/scripts/Spawner.java"
+        packet = {"id": "x--1", "finding": "x", "kind": "agent", "tier": "code", "file": name, "allowed_files": [name], "workspace": "w", "verify": "v", "excerpts": {},
+                  "findings": [{"id": "x", "file": name, "classification": "REVIEW", "severity": "low", "confidence": "HIGH", "explanation": "e", "evidence": []}],
+                  "jar_sources": {name: ["jars/mod.jar"]}}
+        for shipped, reference, built, refused in ((ORIGINAL, True, ["jars/mod.jar"], 0), (OTHER, True, [], 1), (ORIGINAL, False, [], 1)):
+            with self.subTest(shipped=shipped == ORIGINAL, reference=reference), resolved_temp_dir() as root:
+                ws = self._workspace(root, shipped_from=shipped)
+                before = self._jar_class(ws)
+                (root / "agent.py").write_text(f"import os, pathlib\npathlib.Path({name!r}).write_text({FIXED!r})\npathlib.Path(os.environ['BF_NOTE']).write_text('why')\n",
+                                               encoding="utf-8")
+                folder = ws / "reports" / "escalations"
+                folder.mkdir(parents=True)
+                (folder / "x--1.json").write_text(json.dumps({**packet, "vanilla_core": str(root / "core")}), encoding="utf-8")
+                with mock.patch.object(escalation, "verify", return_value={"status": "PASS", "reasons": []}), \
+                        mock.patch("bridgeforge.revive_version._resolve_reference_core", return_value=root / "core" if reference else None):
+                    result = escalation.run_packet(ws, "x--1", [sys.executable, str(root / "agent.py")], apply=True)
+                self.assertEqual(result["outcome"], "APPLIED")
+                self.assertEqual((result["jar_rebuild"]["built"], len(result["jar_rebuild"]["refused"])), (built, refused), result["jar_rebuild"])
+                self.assertEqual(self._jar_class(ws), self._compile(root, FIXED, "17") if built else before)
+                ledger = json.loads((folder / "ledger.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+                self.assertEqual(ledger["jar_rebuild"], result["jar_rebuild"])
+                self.assertEqual(bool(unbuilt_sources(ws / "working")), not built)  # the next scan still says so
+
+    def _after_fix(self, ws: Path, root: Path, **packet: object) -> dict:
+        from bridgeforge.revive_jars import rebuild_after_fix
+
+        name = "src/data/scripts/Spawner.java"
+        result = rebuild_after_fix(ws, {"findings": [], "vanilla_core": str(root / "core"), "reference_core": str(root / "core"), "jar_sources": {name: ["jars/mod.jar"]},
+                                        **packet}, [name])
+        assert result is not None
+        return result
+
+    def test_a_fix_brings_no_other_change_into_the_jar(self) -> None:
+        """Review 2026-12-24: the rebuild also shipped every other edited source, and let a class lose a field another packet lists."""
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            other = ws / "working/src/data/scripts/Other.java"
+            other.write_text("package data.scripts;\npublic class Other { this does not compile }\n", encoding="utf-8")
+            self._agent_edit(ws)
+            result = self._after_fix(ws, root)
+            self.assertEqual((result["built"], result["classes"], result["refused"]), (["jars/mod.jar"], [CLASS], []))
+            self.assertEqual(self._jar_class(ws), self._compile(root, FIXED, "17"))
+        with resolved_temp_dir() as root:
+            field = ORIGINAL.replace("public int count", "public float turn;\n    public int count")
+            ws = self._workspace(root, original=field)
+            self._agent_edit(ws, original=field, fixed=FIXED)
+            folder = ws / "reports/escalations"
+            folder.mkdir(parents=True)
+            state = '[{"id": "hullmod-instance-state", "evidence": ["field:turn"]}]'
+            (folder / "q--1.json").write_text('{"findings": ' + state + "}", encoding="utf-8")  # about another file
+            self.assertIn("turn", self._after_fix(ws, root)["refused"][0])
+            import json
+            self.assertEqual(self._after_fix(ws, root, findings=json.loads(state))["built"], ["jars/mod.jar"])
+
+    def test_a_rebuild_that_cannot_be_right_is_a_refusal_with_its_reason(self) -> None:
+        with resolved_temp_dir() as root:  # the class was changed in the jar apart from its source
+            ws = self._workspace(root)
+            original = ws / "original/extracted/Mod/jars/mod.jar"
+            original.write_bytes((ws / "working/jars/mod.jar").read_bytes())
+            with zipfile.ZipFile(ws / "working/jars/mod.jar", "w") as jar:
+                jar.writestr(CLASS, self._compile(root, OTHER, "17"))
+            self._agent_edit(ws)
+            self.assertIn("a rebuild would undo that", self._after_fix(ws, root)["refused"][0])
+            original.write_bytes(b"not a zip")
+            self.assertIn("BadZipFile", self._after_fix(ws, root)["refused"][0])
+            original.unlink()
+            with mock.patch("bridgeforge.revive_version._resolve_reference_core", return_value=None):
+                self.assertIn("--reference-core", self._after_fix(ws, root, reference_core=None)["refused"][0])
+
     def test_a_jar_not_built_from_src_is_refused_and_left_alone(self) -> None:
         with resolved_temp_dir() as root:
             ws = self._workspace(root, shipped_from=OTHER)

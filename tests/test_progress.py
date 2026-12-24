@@ -117,7 +117,7 @@ class LongRunningListTests(unittest.TestCase):
 
         with resolved_temp_dir() as root:
             args = argparse.Namespace(workspace=root, all=True, quiet=False, agent="x", apply=False, retries=1, timeout=1,
-                                      auto_accept=False)
+                                      auto_accept=False, reference_core=None, lib=[])
             err = io.StringIO()
             with mock.patch.object(escalation, "run_packet", side_effect=run_packet), redirect_stderr(err):
                 with self.assertRaises(_Interrupted):
@@ -205,7 +205,7 @@ class LongRunningListTests(unittest.TestCase):
             for name in ("p1", "p2"):
                 (packets / f"{name}.json").write_text(json.dumps({"id": name}), encoding="utf-8")
             args = argparse.Namespace(workspace=root, all=True, quiet=True, agent="x", apply=False, retries=1, timeout=1,
-                                      auto_accept=False)
+                                      auto_accept=False, reference_core=None, lib=[])
             with mock.patch.object(escalation, "run_packet", side_effect=run_packet):
                 with self.assertRaises(_Interrupted):
                     cmd_revive.run_packets(args, ["p1", "p2"])

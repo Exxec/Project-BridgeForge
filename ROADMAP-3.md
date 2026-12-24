@@ -6270,11 +6270,20 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   Status: CLOSED (superseded by 95.3, 2026-11-19)
 - 93.15 **Rebuild the jar right after an agent fix.** `src-to-jar` runs only in an approved revive. `escalation run --apply` runs it
   when a jar mod's source fix verifies, taking library jars from the reference install's `mods/` so `--lib` is not needed.
-  Status: OPEN
+  **Built 2026-12-24** (`revive_jars.rebuild_after_fix`): when `escalation run --apply` applies a verified fix to a jar-backed source, it runs
+  `src-to-jar` at once, for this packet's sources and fields only. The core the mod was made for and the library jars are those `revive`
+  used, or `--reference-core` and `--lib`. On Test1 `revive` finds that core by itself for the 0.98.5a builds only, so an older mod
+  needs `--reference-core`. `src-to-jar`'s own proof decides. When it refuses, or the jar's class was changed apart from its source, the
+  run says the game still runs the old class and why, and exits 1; the source keeps the fix. Test: `tests/test_src_to_jar.py`
+  `test_an_applied_agent_fix_reaches_the_jar_or_says_why_not`.
+  Status: DONE 2026-12-24 (#387)
 - 93.16 **Packets say the source is jar-backed.** Bultach's agents also removed `readResolve` and moved unlisted fields
   (`rightArm`, `nearbyShips`); a packet for a jar-backed source says "compiled into jars/X.jar and rebuilt by src-to-jar" and
   lists every field the fix may move.
-  Status: OPEN
+  **Built 2026-12-24** (`bridgeforge/jar_backed.py`): a packet on a source whose class is in one of the mod's jars says which jar, that the
+  game runs the jar, which fields the fix may move, and to keep every other member, serialization methods by name. `src-to-jar` now
+  reads the allowed fields from merged packets too. Test: `tests/test_jar_backed.py`.
+  Status: DONE 2026-12-24 (#387)
 - 93.17 **Parallel agent packets.** Bultach's 33 packets ran one after another (about 40 minutes); packets on different files are
   independent and can run a few at a time (bounded, item 76's E3).
   Status: OPEN
@@ -7319,7 +7328,19 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   restore those variant files from `original/`, `revise prepare`/`finalize` as `+bf.N`, `mod-changelog add`, and
   `archive --refresh` (old archive to `Done/_replaced-<date>/`). Batch the live checks into one probe session per group.
   Done when the sweep lists every archive as CLEAN/RESTORED with its counts.
-  Status: OPEN (read-only Test1 sweep of archived OP trims; do with 99.3's variant sweep)
+  **Swept 2026-12-24 (Test1, read-only).** Every shipped variant was compared with the author's `original/`, and every backup the trimming
+  fixer left (`*.pre-bf-fix-variant-op-over-budget`) with what is archived.
+  - *83 archives with an unpacked original and variants:* no shipped variant has fewer vents or capacitors than the author's. Of 13 that
+    keep the original as a ZIP, only Nightcross and Omega Trauma do. The other archives without one are mostly installed copies.
+  - *Seven mods had backups.* Eridani Combine, Navarchy of Tania and Scrapyard Armories ship the author's loadouts again. Nightcross is
+    superseded. ICE (`sun_ice_eidolon_Support`) and Xenoargh Rebal (`omen_PD`) are trimmed in their workspaces and not archived.
+  - *Omega Trauma 0.1.1+bf.4 is the one archive still trimmed:* `IIRT_Lab_Coveye_Assault` has 2 capacitors for the author's 6,
+    `IIRT_Lab_Obscurity_Support` 5 for 13, `IIRT_Lab_Pessimism_Assault` 9 for 13. As authored they cost 79 of 75, 58 of 50 and 64 of 60
+    points, on 0.98a-RC8 and on RC10 alike, and every game part in them costs the same in both. The mod was made for 0.97a-RC11, which is
+    not installed on either machine, so whether they fitted there is not shown. The same archive already ships four other
+    variants over budget as the author made them, accepted in its baseline.
+  **Owner 2026-12-24** ("yes restore them, then continue roadmap work"): restored in 0.1.1+bf.5, in both editions.
+  Status: NEEDS-LIVE (Omega Trauma 0.1.1+bf.5, then record and archive)
 - 92.21 **Done 2026-11-16.** **92.13 also inverts once the version is right.** After `fix --target-game-version 0.98.5a-RC7` set the correct value,
   the next `revive` scan (generic `0.98.x`, normalised to `0.98a`) raised `mod-info-game-version-inexact` on all six mods
   ("declared 0.98.5a-RC7 ... target 0.98a"), while the fixer, given revive's real target, refused ("already '0.98.5a-RC7'").
