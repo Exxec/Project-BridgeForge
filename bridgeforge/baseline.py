@@ -31,6 +31,19 @@ def stable_key(key: str) -> str:
     return key if len(parts) < 3 else f"{parts[0]}|{parts[1]}|{stable_evidence(parts[2])}"
 
 
+def normalised(payload: object) -> dict:
+    """A baseline file's content with every key in its line-number-free form, in `findings`, `reasons` and `accepted_at` alike, and
+    anything malformed there left out. Written back, one finding never stands under two spellings."""
+    data = dict(payload) if isinstance(payload, dict) else {}
+    found = data.get("findings")
+    data["findings"] = sorted({stable_key(key) for key in found if isinstance(key, str)}) if isinstance(found, list) else []
+    for name in ("reasons", "accepted_at"):
+        if name in data:
+            held = data[name]
+            data[name] = {stable_key(str(key)): value for key, value in held.items()} if isinstance(held, dict) else {}
+    return data
+
+
 def finding_baseline_key(finding: Finding) -> str:
     """A finding's identity for baseline comparison: id + file + first evidence item (line numbers removed)."""
     first_evidence = finding.evidence[0] if finding.evidence else ""
@@ -92,15 +105,9 @@ def accept_findings(working: Path, keys: list[str], reason: str | None = None) -
     stamp stays as it is and the older keys stay stale for `baseline-accept` to settle: accepting one finding used to renew them all,
     with a reason that was not theirs (ROADMAP-3 95.17)."""
     path = mod_baseline_path(working) or Path(working) / "reports" / "baseline.json"
-    existing = load_baseline_keys(path) if path.is_file() else set()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    payload = payload if isinstance(payload, dict) else {}  # keeps a stamp and reasons already there
-    payload["findings"] = sorted(existing | set(keys))
-    atomic_write_text(path, json.dumps(payload, indent=2) + "\n")
     from .baseline_audit import stamp_keys  # lazy: baseline_audit imports this module
 
-    stamp_keys(path, working, set(keys), reason)
+    stamp_keys(path, working, {stable_key(key) for key in keys}, reason)
     return path
 
 
@@ -110,13 +117,11 @@ def remove_findings(working: Path, keys: list[str]) -> Path | None:
     path = mod_baseline_path(working)
     if path is None:
         return None
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    payload = payload if isinstance(payload, dict) else {}
-    drop = set(keys)
-    payload["findings"] = sorted(set(payload.get("findings", [])) - drop)
-    if isinstance(payload.get("reasons"), dict):
-        payload["reasons"] = {k: v for k, v in payload["reasons"].items() if k not in drop}
-    if isinstance(payload.get("accepted_at"), dict):
-        payload["accepted_at"] = {k: v for k, v in payload["accepted_at"].items() if k not in drop}
+    payload = normalised(json.loads(path.read_text(encoding="utf-8")))
+    drop = {stable_key(key) for key in keys}  # a ruling keeps the keys as it wrote them, line numbers and all (review 2026-12-24)
+    payload["findings"] = [key for key in payload["findings"] if key not in drop]
+    for name in ("reasons", "accepted_at"):
+        if name in payload:
+            payload[name] = {key: value for key, value in payload[name].items() if key not in drop}
     atomic_write_text(path, json.dumps(payload, indent=2) + "\n")
     return path

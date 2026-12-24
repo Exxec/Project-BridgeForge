@@ -3625,7 +3625,10 @@ unproven).
   refuse to add to a stale baseline until `baseline-audit` has settled it.
   **Built 2026-12-24:** a key accepted into a stale or unstamped baseline gets its own version (`accepted_at`) and its own reason; the
   stamp and the older keys stay as they were. `baseline-audit` counts the stale keys, and the baseline reads OK only when every key is
-  current. So `archive` now stops until `baseline-accept` has settled the older ones. Tests: `tests/test_baseline_audit.py`.
+  current. So `archive` now stops until `baseline-accept` has settled the older ones. An independent review found the same fault
+  in `carry-records` (a stale key merged into a current baseline read as current) and that revoking a ruling left a key with a line
+  number in place; both are fixed, and `baseline-accept-finding` follows the same rule. Tests: `tests/test_baseline_audit.py`,
+  `tests/test_carry_records.py`, `tests/test_baseline_accept_finding.py`.
   Status: DONE 2026-12-24 (#385)
 
 **94. Feature genome: extract and insert features across mods and builds (owner 2026-11-17: "design roadmap from now to endgoal of being able to extract and insert features like DNA"; "all approved. Please make sure everything is traceable and each repo gets a copy of its roadmap specific portion").**

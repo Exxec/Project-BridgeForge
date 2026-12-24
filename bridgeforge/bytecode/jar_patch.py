@@ -163,7 +163,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
                 refusals.append(f"{name} is not in {jar}: a new top-level class")
             entry["new"] = True
             info = _parse_class_file(data)  # a class the jar had is compared below (88.14)
-            forbidden = sandbox_forbidden(info.referenced_classes) if info else []
+            forbidden = sandbox_forbidden(info.referenced_classes) if info else ["the class cannot be read"]
             if forbidden:
                 refusals.append(f"{name}: forbidden sandbox references {forbidden}")
             result["classes"].append(entry)

@@ -138,6 +138,7 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(result["checks"]["uncommitted_records"], {"status": hygiene.FINDING, "files": ["bridgeforge/release_policy.d/b.json", "mod-changelog.d/a.md"]})
             self.assertIn("  records no commit holds: 2; commit them in a pull request [FINDING]", hygiene._summary_lines(result))
             _git(repo, "add", "-A")
+            self.assertEqual(len(self._check(repo)["checks"]["uncommitted_records"]["files"]), 2)  # staged is not committed
             _git(repo, "commit", "-q", "-m", "records")
             self.assertEqual(self._check(repo)["checks"]["uncommitted_records"]["files"], [])
 

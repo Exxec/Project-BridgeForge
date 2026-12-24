@@ -20,7 +20,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .baseline import mod_baseline_path
+from .baseline import mod_baseline_path, normalised
 from .safeio import atomic_write_text
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -36,8 +36,7 @@ def mod_version(working: Path) -> str:
 
 
 def _load(path: Path) -> dict:
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    return payload if isinstance(payload, dict) else {}
+    return normalised(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
 def _history(payload: dict) -> list[dict]:
@@ -52,9 +51,9 @@ def _history(payload: dict) -> list[dict]:
 
 
 def stamp_baseline(path: Path, working: Path, reason: str | None = None, today: str | None = None,
-                   carried: dict | None = None) -> dict:
+                   carried: dict | None = None, note: str | None = None) -> dict:
     """Record the mod's current version and today's date on the baseline; `reason` is kept for every key that has none.
-    `carried` ({"from": old version, "why": ...}) records a re-stamp no one re-justified because nothing the keys depend on
+    `note` goes on the stamp alone, for a reason that is not the other keys'. `carried` ({"from": old version, "why": ...}) records a re-stamp no one re-justified because nothing the keys depend on
     changed (`retarget`, ROADMAP-3 item 95.10).
 
     The stamp itself carries `reason` and the `previous_version`, and `stamp_history` keeps every stamp, the new one last,
@@ -64,7 +63,7 @@ def stamp_baseline(path: Path, working: Path, reason: str | None = None, today: 
     history = _history(payload)
     previous = history[-1].get("version") if history else None
     payload["stamp"] = {"version": mod_version(working), "date": today or date.today().isoformat(),
-                        **({"reason": reason} if reason else {}), **({"previous_version": previous} if previous is not None else {}),
+                        **({"reason": reason or note} if reason or note else {}), **({"previous_version": previous} if previous is not None else {}),
                         **({"carried": carried} if carried else {})}
     payload["stamp_history"] = [*history, dict(payload["stamp"])]
     payload.pop("accepted_at", None)  # every key is accepted at the stamp's version now
@@ -76,38 +75,52 @@ def stamp_baseline(path: Path, working: Path, reason: str | None = None, today: 
     return payload
 
 
-def _stale_keys(payload: dict, version: str) -> list[str] | None:
-    """The keys accepted at another version than `version`; None when one has no version at all (never stamped)."""
-    stamp, own = payload.get("stamp"), payload.get("accepted_at")
+def key_versions(payload: dict) -> dict[str, str | None]:
+    """{accepted key: the mod version it was accepted at}, None when that was never recorded. `payload` is `normalised`."""
+    stamp, own = payload.get("stamp"), payload.get("accepted_at") or {}
     stamped = stamp.get("version") if isinstance(stamp, dict) else None
-    own = own if isinstance(own, dict) else {}
-    versions = {key: own.get(key, stamped) for key in payload.get("findings", [])}
+    return {key: own.get(key, stamped) for key in payload["findings"]}
+
+
+def _stale_keys(payload: dict, version: str) -> list[str] | None:
+    """The keys accepted at another version than `version`; None when one was never stamped."""
+    versions = key_versions(payload)
     return None if None in versions.values() else sorted(key for key, at in versions.items() if at != version)
 
 
 def stamp_keys(path: Path, working: Path, keys: set[str], reason: str | None = None) -> dict:
-    """Accept `keys`, which the baseline holds already, at the mod's current version. The baseline is stamped as a whole only when
-    every other key is current too; else the stamp stays and `keys` get their own version."""
-    payload, version = _load(path), mod_version(working)
-    others = {**payload, "findings": [key for key in payload.get("findings", []) if key not in keys]}
+    """Accept `keys` (in their `stable_key` form) at the mod's current version, adding those the baseline lacks. The baseline is
+    stamped as a whole only when every other key is current too; else the stamp stays and `keys` get their own version."""
+    payload, version = _load(path) if path.is_file() else normalised({}), mod_version(working)
+    before = key_versions(payload)
+    others = {**payload, "findings": [key for key in payload["findings"] if key not in keys]}
+    payload["findings"] = sorted({*payload["findings"], *keys})
     if reason:
         reasons = payload.setdefault("reasons", {})
         for key in keys:
-            reasons[key] = reason
-        atomic_write_text(path, json.dumps(payload, indent=2, sort_keys=True) + "\n")
-    if _stale_keys(others, version) == []:
-        return stamp_baseline(path, working)
-    own = payload.get("accepted_at")
-    payload["accepted_at"] = {**(own if isinstance(own, dict) else {}), **{key: version for key in keys}}
+            if before.get(key) != version or not reasons.get(key):  # a key that is current keeps the reason it was accepted for
+                reasons[key] = reason
+    whole = _stale_keys(others, version) == []
+    if not whole:
+        payload["accepted_at"] = {**(payload.get("accepted_at") or {}), **{key: version for key in keys}}
+    path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps(payload, indent=2, sort_keys=True) + "\n")
-    return payload
+    return stamp_baseline(path, working, note=reason) if whole else payload
+
+
+def staleness(row: dict) -> str:
+    """What an `audit_workspace` row that is not OK says, in words."""
+    if row["status"] == "UNSTAMPED":
+        return f"UNSTAMPED (no version recorded for at least one of its {row['entries']} entr(ies)), mod now {row['current_version']}"
+    return (f"{row['status']} ({row['stale_entries']} of {row['entries']} entr(ies) accepted at another version; last stamp "
+            f"{row['stamped_version']}), mod now {row['current_version']}")
 
 
 def audit_workspace(workspace: Path) -> dict:
     working = Path(workspace) / "working"
     path = mod_baseline_path(working) if working.is_dir() else None
     row = {"workspace": Path(workspace).name, "baseline": str(path) if path else None, "status": "NO_BASELINE", "entries": 0,
-           "without_reason": 0, "stamped_version": None, "current_version": mod_version(working) if working.is_dir() else ""}
+           "without_reason": 0, "stale_entries": 0, "stamped_version": None, "current_version": mod_version(working) if working.is_dir() else ""}
     if path is None:
         return row
     try:
@@ -115,7 +128,7 @@ def audit_workspace(workspace: Path) -> dict:
     except (OSError, ValueError):
         row["status"] = "UNSTAMPED"
         return row
-    findings = payload.get("findings", [])
+    findings = payload["findings"]
     row["entries"] = len(findings)
     row["without_reason"] = sum(1 for key in findings if not (payload.get("reasons") or {}).get(key))
     stamp, stale = payload.get("stamp"), _stale_keys(payload, mod_version(working))

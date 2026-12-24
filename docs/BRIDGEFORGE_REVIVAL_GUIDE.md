@@ -821,9 +821,9 @@ python -m bridgeforge audit-explain "In operation\<Mod>" <file> ... --reason "<e
 python -m bridgeforge archive "In operation\<Mod>" [--refresh]                              # Done/<Mod>/: mod folder, zip, original, reports, ARCHIVE_NOTE.md
 ```
 
-`archive` refuses unless the shipped-copy audit passes, the live result is CURRENT and the accepted-findings baseline was
-stamped at the mod's current version (`baseline-accept WORKSPACE --reason "..."` re-stamps it once the owner confirms the
-findings still stand). Written exceptions live in `reports/SHIPPED_CHANGES.json`: `audit-explain` records why files differ,
+`archive` refuses unless the shipped-copy audit passes, the live result is CURRENT and every finding in the
+accepted-findings baseline was accepted at the mod's current version. Accepting one more finding after a version bump does not renew
+the others: `baseline-accept WORKSPACE --reason "..."` does, once the owner confirms they still stand. Written exceptions live in `reports/SHIPPED_CHANGES.json`: `audit-explain` records why files differ,
 `audit-explain WORKSPACE --live --reason "..."` why the mod may go without a current live result, and a `baseline` reason,
 written by hand, why a stale baseline stands. It also runs the dropped-feature and content-parity gate (section 12b).
 `--refresh` replaces an existing archive: the old one moves to `Done/_replaced-<date>/<Mod>[-N]` and comes back if the new

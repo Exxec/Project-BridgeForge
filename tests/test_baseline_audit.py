@@ -86,6 +86,34 @@ class BaselineAuditTests(unittest.TestCase):
             (ws / "working/mod_info.json").write_text(json.dumps({"id": "a", "version": "3.0"}), encoding="utf-8")
             self.assertEqual(audit_workspace(ws)["status"], "STALE_VERSION")
 
+    def test_a_key_with_a_line_number_is_one_key_however_it_is_given(self) -> None:
+        """Rulings hand over raw evidence (`F.java:31`), baselines hold `F.java:#` (review 2026-12-24)."""
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "A", "2.0", {"findings": ["old", "y|G.java|G.java:9: b"], "stamp": {"version": "1.0"}, "reasons": {"y|G.java|G.java:9: b": "then"}})
+            for key in ("x|F.java|F.java:31: a", "y|G.java|G.java:12: b", "old"):
+                path = accept_findings(ws / "working", [key], f"why {key[0]}")
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(payload["findings"], ["old", "x|F.java|F.java:#: a", "y|G.java|G.java:#: b"])
+            self.assertEqual((audit_workspace(ws)["status"], payload["reasons"]["y|G.java|G.java:#: b"]), ("OK", "why y"))
+            remove_findings(ws / "working", ["x|F.java|F.java:31: a"])  # a revoked ruling names it as it did then
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual((len(payload["findings"]), sorted(payload["reasons"])), (2, ["old", "y|G.java|G.java:#: b"]))
+
+    def test_a_current_key_keeps_its_reason_and_the_stamp_records_the_new_one(self) -> None:
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "A", "1.0")
+            accept_findings(ws / "working", ["a"], "first")
+            path = accept_findings(ws / "working", ["a", "b"], "second")
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual((payload["reasons"], payload["stamp"]["reason"]), ({"a": "first", "b": "second"}, "second"))
+
+    def test_malformed_parts_of_a_baseline_do_not_end_the_audit(self) -> None:
+        with resolved_temp_dir() as queue:
+            for number, baseline in enumerate(({"findings": None}, {"findings": ["a", {"b": 1}], "reasons": ["x"], "stamp": {"version": "1.0"}, "accepted_at": 3},
+                                               {"findings": ["a"], "stamp": "1.0"})):
+                _workspace(queue, f"W{number}", "1.0", baseline)
+            self.assertEqual([row["status"] for row in audit_queue(queue)], ["UNSTAMPED", "OK", "UNSTAMPED"])
+
     def test_the_commands_list_and_stamp_legacy_baselines(self) -> None:
         with resolved_temp_dir() as queue:
             _workspace(queue, "Legacy", "1.0", {"findings": ["x"]})

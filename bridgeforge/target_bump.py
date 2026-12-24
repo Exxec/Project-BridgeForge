@@ -262,7 +262,7 @@ def _carry_baseline(working: Path, before: dict, build: str, changed: list[str] 
     from .baseline_audit import stamp_baseline
 
     stamp_baseline(Path(before["baseline"]), working, carried={
-        "from": before["stamped_version"], "why": f"retarget to {build} changed only mod_info.json (gameVersion and version)"})
+        "from": before["current_version"], "why": f"retarget to {build} changed only mod_info.json (gameVersion and version)"})
     return True
 
 

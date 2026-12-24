@@ -115,7 +115,8 @@ def _check_untracked(top: Path, paths: list[str]) -> dict:
 def _check_records(top: Path, untracked: list[str]) -> dict:
     """Record fragments `archive` wrote here that no commit holds. Test1 held 18 for a week (2026-11-27) and more later (100.7), and
     main never heard of them (ROADMAP-3 98.20)."""
-    files = sorted(path for path in untracked if path.startswith(RECORD_FOLDERS))
+    changed = [path for code, path, _ in _modified_entries(top) if "D" not in code]  # staged or edited, still in no commit
+    files = sorted({path for path in [*untracked, *changed] if path.startswith(RECORD_FOLDERS)})
     return {"status": FINDING if files else PASS, "files": files}
 
 

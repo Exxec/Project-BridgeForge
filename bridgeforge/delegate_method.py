@@ -124,7 +124,9 @@ def delegate_methods(jar: Path, spec: Path, helper_classes: Path, output: Path, 
     for owner in helpers:  # as they go into the jar, nested classes too (88.14)
         for compiled in _helper_files(helper_classes, owner):
             info = _parse_class_file(compiled.read_bytes())
-            forbidden = sandbox_forbidden(info.referenced_classes) if info else []
+            if info is None:
+                raise ValueError(f"helper class {compiled.name} cannot be read as a class file")
+            forbidden = sandbox_forbidden(info.referenced_classes)
             if forbidden:
                 raise ValueError(f"helper class {compiled.name} names {', '.join(forbidden)}, which the game's script sandbox refuses (RC8-40); "
                                  "use a MethodHandle with the reflect objects typed as Object")
