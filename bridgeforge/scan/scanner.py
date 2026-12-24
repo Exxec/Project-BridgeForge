@@ -9,6 +9,7 @@ from pathlib import PurePosixPath
 
 from ..analysis_reuse import reuse_within
 from .scan_once import one_scan
+from .scan_sounds import _scan_sound_files
 from ..models import ScanResult, TargetProfile
 from .scan_common import (  # noqa: F401
     CLASS_MAJOR_TO_JAVA,
@@ -577,6 +578,7 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
     _scan_jars(root, result)
     _scan_sources(root, result, vanilla_core, provider_roots)
     _scan_assets(root, result)
+    _scan_sound_files(root, result)
     _scan_configured_class_integrity(root, result)
     _annotate_source_reachability(root, result)
     _scan_campaign_identifier_context(root, result)

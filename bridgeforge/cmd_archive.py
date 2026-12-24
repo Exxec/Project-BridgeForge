@@ -35,7 +35,7 @@ def add_parser(subcommands) -> None:
     archive_stage.add_argument("--select-root", help="one preflight candidate mod root when the archive contains multiple")
     archive_stage.add_argument("--manifest-output", type=Path, help="optional manifest path outside the staged directory")
     intake_cmd = subcommands.add_parser("intake", help="preserve a ZIP and create a fresh convention-layout assessment copy")
-    intake_cmd.add_argument("archive", type=Path, nargs="+", help="mod ZIPs or raw mod folders (a folder is zipped into In operation/_raw-zips/ first and left alone); with --from-mods, loose mod names")
+    intake_cmd.add_argument("archive", type=Path, nargs="+", help="mod ZIPs, .7z or .rar archives (read with 7-Zip) or raw mod folders (an archive or folder is zipped into In operation/_raw-zips/ first and left alone); with --from-mods, loose mod names")
     intake_cmd.add_argument("--from-mods", type=Path, help="a mods folder: each source that is not a path is matched to one of its folders by name words (\"koch\" -> Everybody loves KoC-1.05.49a); a tie or no match is refused")
     intake_cmd.add_argument("--repo-root", type=Path, default=Path.cwd())
     intake_cmd.add_argument("--name", help="portable mod folder name (default: sanitized metadata id)")

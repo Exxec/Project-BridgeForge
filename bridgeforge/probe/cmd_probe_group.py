@@ -154,6 +154,8 @@ def add_parser(subcommands) -> None:
     group_duel.add_argument("--rig", type=Path)
     group_duel.add_argument("--queue", type=Path)
     group_duel.add_argument("--json", action="store_true")
+    for command in (group_install, group_smoke, group_live, group_queue, group_regress, group_duel):
+        command.add_argument("--other-build", metavar="REASON", help="the rig's core is not the target build, on purpose; say why (else the command refuses)")
     group_report_cmd = group_sub.add_parser("report", help="per-mod verdicts for a group's run log")
     group_report_cmd.add_argument("log", type=Path, help="the run's stdout log (bf-test launch) or the rig's starsector.log")
     group_report_cmd.add_argument("--rig", type=Path)
@@ -581,12 +583,33 @@ _SUB_COMMANDS = {
 }
 
 
+RUNS_THE_RIG = ("install", "smoke", "live", "live-queue", "regress", "duel")
+
+
+def _refuse_other_build(rig: Path, reason: str | None) -> None:
+    """Say which build the rig's core is, and stop when it is not the target's: a run there says nothing about the target (93.4)."""
+    from bridgeforge.probe.probe_group import ProbeGroupError
+    from bridgeforge.rig.rig_doctor import build_against_target
+    from bridgeforge.targets import TargetError
+
+    try:
+        build, target = build_against_target(rig)
+    except TargetError as exc:
+        raise ProbeGroupError(str(exc)) from exc
+    print(f"Rig {rig.name}: core {build or 'of an unknown build'}, target {target or 'not set'}"
+          + (f"; other build allowed: {reason}" if reason and build != target else ""), file=sys.stderr)
+    if build and target and build != target and not (reason or "").strip():
+        raise ProbeGroupError(f"the rig's core is {build} and the target is {target}; use a rig on the target, or give --other-build REASON")
+
+
 def _run_probe_group(args: argparse.Namespace) -> int:
     from bridgeforge.probe.probe_group import ProbeGroupError
     from bridgeforge.substitutes import REPO_ROOT
     queue = (args.queue or REPO_ROOT / "In operation").expanduser().resolve()
     rig = (args.rig or queue / "_rig").expanduser().resolve()
     try:
+        if args.probe_group_command in RUNS_THE_RIG and not getattr(args, "rejudge", None):  # --rejudge reads old logs only
+            _refuse_other_build(rig, args.other_build)
         outcome = _SUB_COMMANDS.get(args.probe_group_command, _probe_report)(args, queue, rig)
     except (ProbeGroupError, ProbeConfigError, OSError, ValueError, StopIteration) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)

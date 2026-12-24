@@ -6196,7 +6196,12 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
 - 93.4 **Every rig states its build and refuses the wrong one.** Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and
   `C:\Games\Starsector-0.98.5a-RC3` turned out to be RC3 (92.40). `rig-doctor`, `probe-group install|smoke|live` print the build
   the rig's core reports and refuse when it is not the target build (override with a flag and a reason).
-  Status: OPEN
+  **Built 2026-12-24:** `probe-group install`, `smoke`, `live`, `live-queue`, `regress` and `duel` print the rig's build and the target's and
+  refuse when they differ, unless `--other-build REASON`. `rig-doctor` has a `rig_build` check. On Test1 `_rig-0985a` is on the target;
+  `_rig` and `_rig-vacuum` (RC8) and `_rig-genes` (RC7) are not. A build that cannot be read is only said. `rig-doctor` warns rather than
+  fails, as an older rig may be kept on purpose. *Not covered:* `boot-test`, `prepare-test`, `java-matrix` and `rig-up`. The reason is
+  printed, not stored; a run's record names the build. Test: `tests/test_rig_build_gate.py`.
+  Status: DONE 2026-12-24 (#386)
 - 93.5 **Rig libraries from the mods' dependencies.** BoxUtil was missing from the rig and noticed only by reading Eridani's
   mod_info. `probe-group install` resolves each declared (and 93.1-detected undeclared) dependency by id from a libraries folder,
   copies it, picks one version when several exist (MagicLib 1.5.6 and 1.6.1 side by side), and flags a library whose own
@@ -6438,7 +6443,10 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   Vorbis ("This Ogg bitstream does not contain Vorbis audio data"); re-encoded with ffmpeg libvorbis on the owner's word ("Fix it"),
   explained in SHIPPED_CHANGES.json (no file of the mod plays it). Add a scanner check for non-Vorbis and empty `.ogg` files and a
   fixer that re-encodes when ffmpeg is present.
-  Status: OPEN
+  **Built 2026-12-24:** the scan's `sound-file-not-vorbis` names an empty `.ogg` and one that is not Vorbis (`scan/scan_sounds.py`). No
+  fixer: of the 2,951 `.ogg` files in `Done/` one is bad, Bultach's empty `bt_holy_aura_charge.ogg`; the finding gives the ffmpeg
+  command. All 834 of RC10's own are Vorbis. Test: `tests/test_sound_files.py`.
+  Status: DONE 2026-12-24 (#386)
 - 93.32 **Fewer acceptances: content the game cannot load is information.** CSV rows with no .ship/.wpn/.system file (Musashi 4,
   Bultach 2) and systems a mod creates only under a condition (Tania's `Zufalliger Krieg`, Nexerelin random mode only) are not
   shortfalls: report them as INFO with the reason, so the owner rules only on what can matter.
@@ -7535,7 +7543,12 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   Status: OPEN
 - 88.5 `intake` reads .rar/.7z itself (7-Zip CLI, py7zr) and takes `--drop-junk` to remove desktop.ini/Thumbs.db with a
   record; both of today's archives were extracted by hand and NGO was blocked by a desktop.ini.
-  Status: OPEN (remainder: .rar/.7z intake; junk half done by 92.4)
+  **Finished 2026-12-24:** `intake` takes a `.7z` or `.rar` (`archive_unpack.py`). 7-Zip lists it first; refused are a name that leaves the
+  folder, two names that differ only in case, a link, a volume of a set, an entry without a size and more than 800 MB. What it then
+  writes must be what it listed. The ZIP made of it goes to `In operation/_raw-zips/`, and the intake record names the download and its
+  SHA-256. An independent review attacked it with hostile archives. Not tried with a compressed `.rar` of a real mod: none was at hand.
+  Test: `tests/test_archive_unpack.py`.
+  Status: DONE 2026-12-24 (#386)
 - 88.6 87.11's CSV layout check plus a `fix` that re-maps rows written in a reference core's layout by column name,
   refusing when a dropped column holds a value (hand script for NGO's ship_systems.csv, 2026-10-26).
   **Parked 2026-11-23 (owner, roadmap reassessment: "Park Exotica + minor items").** It waits for a second mod with the same CSV layout problem (item 88's header).
