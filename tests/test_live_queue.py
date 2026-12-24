@@ -55,6 +55,14 @@ class LiveQueueTests(unittest.TestCase):
         result = live_queue(plan, root, rig, out, play=play, install=install, judge=judge, record=record, test_prefix="LQ", **options)
         return result, calls, out
 
+    def test_the_library_folder_reaches_every_install(self) -> None:
+        # 93.5: a queue started away from the desk must not stop on a library the folder has.
+        with resolved_temp_dir() as root, mock.patch("bridgeforge.probe.probe_group.install_group", side_effect=ValueError("stop")) as ran:
+            (root / "plan.json").write_text(json.dumps(self.PLAN), encoding="utf-8")
+            live_queue(root / "plan.json", root, root / "rig", root / "lq.json", groups=[1], quiet=True, libs_from=root / "mods",
+                       play=mock.Mock(), judge=mock.Mock(), record=mock.Mock())
+        self.assertEqual(ran.call_args.kwargs["libs_from"], root / "mods")
+
     def test_passing_groups_are_archived_and_a_stuck_one_is_not(self) -> None:
         with resolved_temp_dir() as root:
             result, calls, out = self._run(root, {2: "LIVE_STUCK"}, archive=True)
@@ -188,12 +196,13 @@ class LiveQueueTests(unittest.TestCase):
         from bridgeforge.probe.cmd_probe_group import _probe_live_queue
         stopped = f"group 2 {INTERRUPTED_LINE}"
         args = SimpleNamespace(out=Path("lq.json"), refresh=False, archive=True, plan=Path("plan.json"), group=None, note=None,
-                               test_prefix="LQ", bat=None, also_enable=[], quiet=True, json=False)
+                               test_prefix="LQ", bat=None, also_enable=[], quiet=True, json=False, libs_from=Path("mods"))
         out = io.StringIO()
-        with mock.patch("bridgeforge.live_queue.live_queue", return_value={"groups": [], "attention": [], "stopped": stopped}), \
+        with mock.patch("bridgeforge.live_queue.live_queue", return_value={"groups": [], "attention": [], "stopped": stopped}) as ran, \
                 redirect_stdout(out), redirect_stderr(io.StringIO()):
             _probe_live_queue(args, Path("queue"), Path("rig"))
         self.assertIn(f"STOPPED: {stopped}", out.getvalue())
+        self.assertEqual(ran.call_args.kwargs["libs_from"], Path("mods"))
 
 
 if __name__ == "__main__":

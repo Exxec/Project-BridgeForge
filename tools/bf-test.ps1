@@ -166,18 +166,6 @@ public static class BfWin2 {
 "@
 }
 
-function Save-Screenshot([string]$Path) {
-    $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
-    $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    try {
-        $graphics.CopyFromScreen($bounds.Left, $bounds.Top, 0, 0, $bitmap.Size)
-        $bitmap.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
-    } finally {
-        $graphics.Dispose(); $bitmap.Dispose()
-    }
-}
-
 function Get-RigJava {
     $rigFull = (Resolve-Path $Rig).Path
     Get-Process -Name java, javaw -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($rigFull, [System.StringComparison]::OrdinalIgnoreCase) }

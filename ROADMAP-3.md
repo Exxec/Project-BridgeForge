@@ -2031,6 +2031,11 @@ order then continue live testing followed by more roadmap work based on your rec
       (`CopyFromScreen`). It serves the menu reader, live runs' stall screenshots and the duel runner. With the game in
       front that is only the game, but with a window over it the picture shows the owner's window. Draw it with
       `PrintWindow`, as `window_watch.save_screenshot` does.
+      **Built 2026-12-24.** `capture_client` has the window draw its own client area (`PrintWindow`, flags 3). Tried on two real
+      windows, one covering the other: the picture held the covered one only, at the right size and origin, in 1 s. A window that
+      does not answer cannot draw itself, so a stall screenshot of a hung game may be missing. `tools/bf-test.ps1`'s unused
+      whole-screen capture is removed, and `test_no_tool_copies_the_screen` keeps both out. Not yet run against the game: the menu
+      reader's next live run shows it. Tests: `tests/test_command_line_names.py`.
     - (l) Revive still asks the owner to approve the fixer for every `variant-weapon-slot-mismatch`, though the standing
       rule now accepts them as authored. A standing acceptance that revive applies by itself, quoting the rule, would end
       the question.
@@ -2077,7 +2082,7 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
-  Status: OPEN (remainder: (b), (c), (g), (i), (k); (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
+  Status: OPEN (remainder: (b), (c), (g), (i); (k) built on `fix/small-items-5`, to be seen live; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
@@ -6219,8 +6224,8 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   *Independent review, same day, all fixed and tested (12 mutants, all caught):* the rig's older copy of a member, or the plan's older
   dependency list, decided what was needed; a failed copy with read-only files blocked every later install; a library the build's
   launcher will not enable was taken over a usable one, and a release candidate over its release; GraphicsLib came without LunaLib
-  (RC8-25), and nothing said so when the rig had none; the copy ran after the saves were moved. *Not covered:* `live-queue` and
-  `regress` have no `--libs-from`, so a missing library there ends that group with an error naming it.
+  (RC8-25), and nothing said so when the rig had none; the copy ran after the saves were moved. `live-queue` takes
+  `--libs-from` too. *Not covered:* `regress` does not, so a missing library there ends that group with an error naming it.
   Status: OPEN (built on `fix/small-items-4`)
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.

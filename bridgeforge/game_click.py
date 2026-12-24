@@ -94,22 +94,28 @@ def scroll(geometry: tuple[int, int, int, int, int], fx: float, fy: float, notch
 
 
 def capture_client(geometry: tuple[int, int, int, int, int], path: Path) -> bool:
-    """Save the game window's client area (PowerShell + System.Drawing, DPI-aware, only that rectangle): a .bmp at full size for
-    screen_read, anything else as a 1280x960 PNG to look at."""
+    """Save the game window's client area: a .bmp at full size for screen_read, anything else as a 1280x960 PNG to look at. The
+    window draws itself (`PrintWindow`, client area and full content), so a window of the owner's over the game is not in the
+    picture (ROADMAP-3 98.23 k); copying the game's rectangle from the screen showed it."""
     import os
     import subprocess
 
-    _hwnd, left, top, width, height = geometry
-    # The path goes in an environment variable, never inside the script (ROADMAP-3 93.47, as window_watch.save_screenshot).
+    hwnd, _left, _top, width, height = geometry
+    if not hwnd or width <= 0 or height <= 0:
+        return False
+    # The path and the window go in environment variables, never inside the script (ROADMAP-3 93.47, as window_watch.save_screenshot).
     save = ("$b.Save($env:BF_IMAGE_PATH, [System.Drawing.Imaging.ImageFormat]::Bmp)" if str(path).lower().endswith(".bmp")
             else "$s=New-Object System.Drawing.Bitmap $b,1280,960; $s.Save($env:BF_IMAGE_PATH)")
-    script = ("Add-Type -AssemblyName System.Drawing; Add-Type 'using System.Runtime.InteropServices; public class D { [DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); }'; "
-              "[D]::SetProcessDPIAware() | Out-Null; $b=New-Object System.Drawing.Bitmap " + str(width) + "," + str(height) + "; "
-              "$g=[System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(" + str(left) + "," + str(top) + ",0,0,(New-Object System.Drawing.Size " + str(width) + "," + str(height) + ")); "
+    script = ("Add-Type -AssemblyName System.Drawing; Add-Type 'using System; using System.Runtime.InteropServices; public class D { "
+              "[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); "
+              "[DllImport(\"user32.dll\")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags); }'; "
+              "[D]::SetProcessDPIAware() | Out-Null; $b=New-Object System.Drawing.Bitmap " + str(int(width)) + "," + str(int(height)) + "; "
+              "$g=[System.Drawing.Graphics]::FromImage($b); $dc=$g.GetHdc(); "
+              "$ok=[D]::PrintWindow([IntPtr][long]$env:BF_WINDOW, $dc, 3); $g.ReleaseHdc($dc); if (-not $ok) { exit 4 }; "
               + save)
     try:
         subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, timeout=60, check=True,
-                       env={**os.environ, "BF_IMAGE_PATH": str(path)})
+                       env={**os.environ, "BF_IMAGE_PATH": str(path), "BF_WINDOW": str(int(hwnd))})
     except Exception:
         return False
     return Path(path).is_file()

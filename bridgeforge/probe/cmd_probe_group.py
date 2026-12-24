@@ -126,6 +126,7 @@ def add_parser(subcommands) -> None:
     group_queue.add_argument("--refresh", action="store_true", help="with --archive: replace an earlier archive (moved to Done/_replaced-<date>/)")
     group_queue.add_argument("--note", default="", help="with --archive: the record note (the owner's words; what ran)")
     group_queue.add_argument("--also-enable", action="append", default=[], metavar="MOD_OR_SET", help="as for install; repeatable")
+    group_queue.add_argument("--libs-from", type=Path, metavar="MODS_FOLDER", help="as for install: copy libraries the rig lacks from this mods folder")
     group_queue.add_argument("--bat", help="launcher bat (default: live's)")
     _add_direct_args(group_queue)
     group_queue.add_argument("--out", type=Path, help="summary JSON (default: <queue>/_live-queue/live-queue-<date>.json)")
@@ -345,7 +346,8 @@ def _probe_live_queue(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
         return 2
     print("Starting the live queue: leave the mouse and keyboard alone until it finishes.", file=sys.stderr)
     result = live_queue(args.plan, queue, rig, out, groups=args.group, archive=args.archive, refresh=args.refresh, note=args.note,
-                        test_prefix=args.test_prefix, bat=args.bat, also_enable=args.also_enable, quiet=args.quiet, direct=direct)
+                        test_prefix=args.test_prefix, bat=args.bat, also_enable=args.also_enable, quiet=args.quiet, direct=direct,
+                        libs_from=args.libs_from)
     if not args.json:
         print(f"{len(result['groups'])} group(s) run; summary {out}")
         for row in result["attention"]:

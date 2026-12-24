@@ -99,7 +99,29 @@ class PowerShellPathTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             for suffix in (".png", ".bmp"):
                 path = root / f"it’s-{re.sub(r'[^A-Za-z]', '', suffix)}{suffix}"
-                self._check(lambda path=path: game_click.capture_client((0, 0, 0, 10, 10), path), path)
+                self._check(lambda path=path: game_click.capture_client((4242, 0, 0, 10, 10), path), path)
+
+    def test_the_game_window_capture_is_drawn_by_the_window_never_copied_from_the_screen(self) -> None:
+        # ROADMAP-3 98.23 k: a window over the game was in the menu reader's picture.
+        recorded: dict = {}
+
+        def run(args, **kwargs):
+            recorded["script"], recorded["env"] = args[-1], kwargs.get("env") or {}
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+
+        with resolved_temp_dir() as root, mock.patch.object(subprocess, "run", side_effect=run) as ran:
+            self.assertFalse(game_click.capture_client((0, 5, 5, 10, 10), root / "x.bmp"))  # no window: nothing runs
+            ran.assert_not_called()
+            game_click.capture_client((4242, 5, 5, 10, 10), root / "y.bmp")
+        self.assertIn("PrintWindow([IntPtr][long]$env:BF_WINDOW, $dc, 3)", recorded["script"])  # 3: client area, full content
+        self.assertNotIn("CopyFromScreen", recorded["script"])
+        self.assertEqual(recorded["env"]["BF_WINDOW"], "4242")
+
+    def test_no_tool_copies_the_screen(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        found = [path.name for folder in ("bridgeforge", "tools") for path in (root / folder).rglob("*")
+                 if path.suffix in (".py", ".ps1") and re.search(r"\.CopyFromScreen\(", path.read_text(encoding="utf-8", errors="replace"))]
+        self.assertEqual(found, [])
 
 
 if __name__ == "__main__":
