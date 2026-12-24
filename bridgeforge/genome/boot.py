@@ -114,8 +114,21 @@ def _checks_of(proof: Path, gene: dict) -> tuple[list[dict], list[str]]:
     from .expression import checks
 
     if (Path(proof) / RECORD).is_file():
-        return list(_read_json(Path(proof) / RECORD, "the composition record").get("expression_checks") or []), []
+        record = _read_json(Path(proof) / RECORD, "the composition record")
+        return list(record.get("expression_checks") or []), list(record.get("expression_unchecked") or [])
     return checks(gene)
+
+
+def _composition(proof: Path, work: Path) -> dict | None:
+    """The record when the proof is a composition's; BootError when its mod is not the one composed and checked."""
+    from .compose import RECORD, tree_identity
+
+    if not (Path(proof) / RECORD).is_file():
+        return None
+    record = _read_json(Path(proof) / RECORD, "the composition record")
+    if tree_identity(work) != record.get("tree"):
+        raise BootError(f"{work} changed since it was composed; compose it again")
+    return record
 
 
 def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None = None) -> dict:
@@ -128,7 +141,9 @@ def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None =
     proof = Path(proof).resolve()
     gene, _static, work = _proof_parts(proof, half)
     mod_id = _mod_id(work)
-    missing = sorted(set((gene.get("needs") or {}).get("mods") or []) - _rig_mod_ids(rig))
+    composition = _composition(proof, work) if half == "carrier" else None
+    needed = (composition or {}).get("needs_mods") or (gene.get("needs") or {}).get("mods") or []
+    missing = sorted(set(needed) - _rig_mod_ids(rig))
     if missing:
         raise BootError(f"the rig {rig} lacks mod(s) the gene needs: {', '.join(missing)}")
     try:
@@ -364,9 +379,11 @@ def evaluate(proof: Path, half: str, rig: Path, test_id: str) -> dict:
     log = rig / "logs" / f"{test_id}.stdout.log"
     facts = _log_facts(rig, log, entry["folder"], mod_id)
     judged = _judge(proof, half, gene, static, facts, rig, log, mod_id)
+    composition = _composition(proof, work) if half == "carrier" else None
     try:
         made = header(BOOT_KIND, gene, root=proof, inputs=_copy_run_files(rig, test_id, copies), verdict=judged["verdict"])
         record = {**made, "half": "boot", "boot_half": half, "test_id": test_id, "mod_id": mod_id,
+                  **({"composition": composition["design"]["id"]} if composition else {}),
                   "manifest_id": manifest["manifest_id"], "staged_sha256": entry["staged_sha256"],
                   **{k: v for k, v in judged.items() if k != "verdict"},
                   **{k: facts[k] for k in ("main_menu", "found", "dialogs_watched", "load_failures", "other_load_failures", "other_errors")},

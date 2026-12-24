@@ -112,7 +112,7 @@ final class GeneExpressionProbe {
         CampaignFleetAPI fleet = Global.getSector().getPlayerFleet();
         String own = check.optString("variant");
         ShipVariantAPI variant = Global.getSettings().getVariant(own.length() == 0 ? CARRIER_VARIANT : own).clone();
-        if (own.length() > 0 && !variant.hasHullMod(id)) {
+        if (own.length() > 0 && !variant.getHullSpec().isBuiltInMod(id)) {
             GeneChecks.emit(ProbeLog.STATUS_FAIL, check, own + " does not have it built in");
             return;
         }
@@ -293,6 +293,13 @@ final class GeneExpressionProbe {
         return text.toString();
     }
 
+    /** The ship's other hull mods: the day with the ship is a day with them too, so the reader must see them. */
+    private static String others(FleetMemberAPI member, String id) {
+        List<String> names = new ArrayList<String>(member.getVariant().getHullMods());
+        names.remove(id);
+        return names.isEmpty() ? "" : " (with it on the ship: " + names + ")";
+    }
+
     private void hullMod(Fitted one) {
         try {
             String id = GeneChecks.id(one.check);
@@ -313,7 +320,7 @@ final class GeneExpressionProbe {
                 amounts.append(' ').append(entry.getKey()).append('=').append(gift).append("->").append(entry.getValue())
                         .append("->").append(now).append(alone ? "" : " (another hull mod under test watches it too)");
             }
-            GeneChecks.emit(changed ? ProbeLog.STATUS_OK : ProbeLog.STATUS_INFO, one.check, "on a " + one.member.getVariant().getHullVariantId()
+            GeneChecks.emit(changed ? ProbeLog.STATUS_OK : ProbeLog.STATUS_INFO, one.check, "on a " + one.member.getVariant().getHullVariantId() + others(one.member, id)
                     + (one.before.isEmpty() ? "; its gene names no cargo to watch"
                     : "; cargo at the start, after a day without it, after a day with it:" + amounts));
         } catch (Throwable t) {

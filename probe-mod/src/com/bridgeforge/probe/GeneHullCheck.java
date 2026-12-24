@@ -12,8 +12,8 @@ import java.util.TreeSet;
 
 /**
  * Probe 0.3.9 (94.G7), check {@code hull:<id>} with {@code weapons}: a ship of that hull is alive in the battle, and which of the
- * named weapons it was seen firing. It only watches; the mission fields the mod's hulls anyway. OK needs the ship and, when it
- * carries any of the named weapons, at least one of them firing.
+ * named weapons it was seen firing. It only watches; the mission fields the mod's hulls anyway. OK needs the ship and, when weapons
+ * are named, at least one of them firing on it. A d-modded copy or a skin of the hull counts as the hull.
  */
 final class GeneHullCheck {
 
@@ -76,7 +76,7 @@ final class GeneHullCheck {
             return;
         }
         reported = true;
-        boolean ok = seen > 0 && (carried.isEmpty() || !fired.isEmpty());
+        boolean ok = seen > 0 && (weapons.isEmpty() || !fired.isEmpty());
         GeneChecks.emit(ok ? ProbeLog.STATUS_OK : ProbeLog.STATUS_INFO, check,
                 "in the battle at once=" + seen + "; of its own weapons it carried " + carried + " and fired " + fired);
     }

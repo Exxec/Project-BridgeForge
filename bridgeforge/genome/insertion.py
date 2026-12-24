@@ -98,6 +98,8 @@ def check_carrier_boot(evidence_file: Path, gene: dict, build: str) -> dict:
     problems = check(made, gene, evidence_file.parent)
     if not problems and (made.get("kind"), made.get("boot_half"), made.get("verdict")) != ("gene-boot", "carrier", "PASS"):
         problems = [f"it is {made.get('kind')} {made.get('boot_half')} {made.get('verdict')}, not a passing carrier boot"]
+    if not problems and (made.get("composition") or (evidence_file.parent / "composition.json").is_file()):
+        problems = ["it booted a composition, other genes and changes with it, not this gene alone (94.G7)"]
     if problems:
         raise InsertionError(f"{evidence_file.name} does not qualify this gene's carrier: " + "; ".join(problems))
     log = next((row["path"] for row in made["inputs"] if row["role"] == "boot-log"), None)

@@ -202,7 +202,13 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
     """An empty mod holding only the gene's members. Its mod_info lists the jars it holds: the game loads only listed jars, and
     P2's carrier (2026-11-19) listed none, so a boot would have loaded no class. A star-system gene's carrier also gets a
     generated plugin making the recorded call (`genome/carrier_plugin.py`); its record is returned, else None."""
+    from bridgeforge.genome.evidence import path_problem
+
     info = read_mod_info(root) or {}
+    for path in [*(m["path"] for m in gene["members"]), *((gene.get("needs") or {}).get("donor") or [])]:
+        problem = path_problem(member_file(path))
+        if problem:  # a donor's `../../x.png` was copied outside the carrier (review 2026-12-23)
+            raise ProofError(problem)
     dest.mkdir(parents=True)
     # RC7's ModManager.loadModSpec reads `id`, `name` and `description` with JSONObject.getString (javap 2026-11-20): without
     # `description` the carrier never loaded (P1B-CAR-20261120: "JSONObject["description"] not found"). RC8_BEHAVIOUR RC8-45.
@@ -226,7 +232,8 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
             target = dest / table
             target.parent.mkdir(parents=True, exist_ok=True)
             if not target.exists():
-                atomic_write_text(target, text.splitlines(keepends=True)[0], newline="")
+                head = text.splitlines(keepends=True)[0]
+                atomic_write_text(target, head[:-1] + "\n" if head.endswith("\r") else head, newline="")
             with target.open("a", encoding="utf-8", newline="") as out:
                 out.write(row if row.endswith("\n") else row + "\n")
         elif member["what"] == "json-entry":
@@ -242,7 +249,9 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
                 data = read_limited(source, entry)
             (dest / jar).parent.mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(dest / jar, "a" if (dest / jar).exists() else "w", zipfile.ZIP_DEFLATED) as out:
-                out.writestr(entry, data)
+                item = zipfile.ZipInfo(entry)  # its fixed date: the same gene gives the same jar
+                item.compress_type, item.external_attr = zipfile.ZIP_DEFLATED, 0o600 << 16
+                out.writestr(item, data)
     for file, values in settings.items():
         (dest / file).parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text((dest / file), json.dumps(values, indent=2, ensure_ascii=False) + "\n", newline="")

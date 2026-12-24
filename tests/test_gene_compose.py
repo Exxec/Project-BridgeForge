@@ -3,11 +3,18 @@ from __future__ import annotations
 
 import json
 import unittest
+import zipfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
-from bridgeforge.genome.boot import stage
+from bridgeforge.genome.boot import BootError, stage
 from bridgeforge.genome.compose import RECORD, ROLES, CompositionError, compose
-from bridgeforge.genome.evidence import check
+from bridgeforge.genome.compose_checks import bad_paths, inside_problems, prove
+from bridgeforge.genome.evidence import check, header
+from bridgeforge.genome.insertion import InsertionError, check_carrier_boot
+from bridgeforge.genome.proof import ProofError, build_carrier
+from bridgeforge.licence_ledger import licence_allows
 from bridgeforge.probe.probe_expectations import gene_checks
 from bridgeforge.scan.scan_json import _parse_json
 from tests.bound_runs import make_rig
@@ -18,7 +25,7 @@ SHIP = '{\n  "hullId": "fx_ship", # the donor\'s comment\n  "style": "MIDLINE",\
 
 
 def _core(root: Path) -> Path:
-    core = root / "core"
+    core = root / "game" / "starsector-core"
     _write(core / "data/hullmods/hull_mods.csv", "name,id\nArmor,heavyarmor\n")
     _write(core / "data/hulls/ship_data.csv", "name,id\nLasher,lasher\n")
     _write(core / "data/hulls/lasher.ship", {"hullId": "lasher"})
@@ -49,7 +56,7 @@ def _tanks(root: Path, *, ident: str = "fx_tanks") -> None:
 
 
 def _design(root: Path, **changes: object) -> Path:
-    design = {"schema": "bridgeforge-composition", "schema_version": 1, "id": "fx_mod", "name": "Fx", "version": "0.1.0",
+    design = {"schema": "bridgeforge-composition", "schema_version": 1, "id": "bf_comp_fx", "name": "Fx", "version": "0.1.0",
               "requested_by": "owner 2026-12-23: \"yes\"",
               "genes": [{"mod": "ships", "anchor": "variant:fx_ship_Std"}, {"mod": "tanks", "anchor": "hullmod:fx_tanks"}],
               "departures": [{"kind": "built-in-hull-mod", "hull": "fx_ship", "hullmod": "fx_tanks", "variant": "fx_ship_Std", "why": "asked"},
@@ -113,6 +120,121 @@ class ComposeTests(unittest.TestCase):
             _tanks(root, ident="heavyarmor")
             self._refused(root, "heavyarmor", genes=[{"mod": "tanks", "anchor": "hullmod:heavyarmor"}], departures=[])
 
+    def _tanks_with(self, root: Path, files: dict[str, object], info: dict | None = None) -> None:
+        _tanks(root)
+        for path, content in files.items():
+            _write(root / "tanks" / "working" / path, content)
+        if info:
+            _write(root / "tanks/working/mod_info.json", {"id": "tanks", "name": "Tanks", "version": "2", "gameVersion": "0.98.5a-RC10", **info})
+
+    def test_rows_and_declared_ids_the_game_has_are_refused(self) -> None:
+        with resolved_temp_dir() as root:  # a row that would replace the game's food for the whole campaign
+            self._tanks_with(root, {"data/campaign/commodities.csv": "name,id\nMine,food\n"})
+            _write(_core(root) / "data/campaign/commodities.csv", "name,id\nFood,food\n")
+            self._refused(root, "vanilla already has commodity:food")
+        for where in ("core", "tanks"):  # a projectile has no anchor, so only its file names it
+            with resolved_temp_dir() as root:
+                _ships(root)
+                shot = {"id": "fx_shot", "x": 1}
+                _write(root / "ships/working/data/weapons/fx_gun.wpn", {"id": "fx_gun", "projectileSpecId": "fx_shot"})
+                _write(root / "ships/working/data/weapons/proj/a.proj", shot)
+                if where == "core":
+                    _tanks(root)
+                    _write(_core(root) / "data/weapons/proj/b.proj", shot)
+                else:
+                    self._tanks_with(root, {"data/weapons/weapon_data.csv": "name,id\nTwo,fx_two\n", "data/weapons/proj/b.proj": {**shot, "x": 2},
+                                            "data/weapons/fx_two.wpn": {"id": "fx_two", "projectileSpecId": "fx_shot"}})
+                genes = [{"mod": "ships", "anchor": "variant:fx_ship_Std"}, {"mod": "tanks", "anchor": "weapon:fx_two" if where == "tanks" else "hullmod:fx_tanks"}]
+                with self.assertRaisesRegex(CompositionError, "fx_shot"):
+                    compose(_design(root, genes=genes, departures=[]), root / "out", _core(root), quiet=True)
+
+    def test_a_class_twice_is_refused_loose_or_in_a_jar(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "m/data/hullmods/Tanks.java", "package data.hullmods;\npublic class Tanks {}\n")
+            with zipfile.ZipFile(root / "m/x.jar", "w") as jar:
+                jar.writestr("data/hullmods/Tanks.class", b"x")
+            self.assertEqual(len(inside_problems(root / "m")), 1)
+
+    def test_a_donors_finding_excuses_only_its_own_lines(self) -> None:
+        def scan(root: Path, *_: object) -> SimpleNamespace:
+            evidence = {"mod": ["count:2", "Extra.java", "Tanks.java"], "donor": ["count:1", "Extra.java"]}[root.name]
+            return SimpleNamespace(findings=[SimpleNamespace(id="loose-script-shadowed-by-jar", file=None, evidence=evidence, explanation="")])
+
+        with resolved_temp_dir() as root, mock.patch("bridgeforge.scan.scanner.scan_mod", scan):
+            _write(root / "mod/mod_info.json", {"id": "m"})
+            proof, inherited = prove(root / "mod", [], _core(root), [], [root / "donor"])
+            self.assertEqual(([r["reference"] for r in proof["failures"]], [r["reference"] for r in inherited]), (["Tanks.java"], ["Extra.java"]))
+
+    def test_a_path_out_of_the_mod_is_refused(self) -> None:
+        gene = {"members": [{"what": "file", "path": "../../up.png"}, {"what": "csv-row", "path": "a/../../t.csv [x]"}], "needs": {"donor": ["C:/x.png"]}}
+        self.assertEqual(len(bad_paths([gene])), 3)
+        with resolved_temp_dir() as root:
+            _ships(root)
+            _write(root / "ships/up.png", "x")
+            carrier = {**gene, "identity": "0" * 64, "anchors": ["hull:x"], "kind": "set", "needs": {"mods": [], "donor": []}}
+            with self.assertRaises(ProofError):
+                build_carrier(root / "ships/working", carrier, root / "dest")
+            self.assertFalse((root / "dest").exists())
+
+    def test_the_output_is_never_inside_a_mod_or_the_game(self) -> None:
+        with resolved_temp_dir() as root:
+            _ships(root)
+            _tanks(root)
+            core = _core(root)
+            for out in ("ships/working/new", "game/starsector-core/data/new", "game/new"):
+                with self.assertRaisesRegex(CompositionError, "inside a mod or the game"):
+                    compose(_design(root), root / out, core, quiet=True)
+                self.assertFalse((root / out).exists())
+
+    def test_a_gene_the_probe_cannot_check_is_said(self) -> None:
+        with resolved_temp_dir() as root:
+            result = self._compose(root, genes=[{"mod": "ships", "anchor": "variant:fx_ship_Std"}, {"mod": "tanks", "anchor": "hullmod:fx_tanks"},
+                                                {"mod": "ships", "anchor": "hullmod:fx_extra"}, {"mod": "ships", "anchor": "weapon:fx_gun"}])
+            self.assertIn("hullmod:fx_extra", [c["ref"] for c in result["expression_checks"]])
+            self.assertEqual(result["expression_unchecked"], ["weapon:fx_gun"])
+            self.assertEqual(len(result["genes"]), len(list((root / "out/closure").glob("*.json"))))
+
+    def test_departures_of_the_wrong_shape_or_ship_are_refused(self) -> None:
+        fields = {"kind": "faction-fields", "faction": "independent", "hulls": ["fx_ship"], "why": "asked"}
+        for weight in ("abc", 0, -5, None, [1], True):
+            with resolved_temp_dir() as root:
+                self._refused(root, "roles is", departures=[{**fields, "roles": {"combatMedium": {"fx_ship_Std": weight}}}])
+        with resolved_temp_dir() as root:
+            self._refused(root, "no faction with the id INDEPENDENT", departures=[{**fields, "faction": "INDEPENDENT", "roles": {"combatMedium": {"fx_ship_Std": 5}}}])
+        with resolved_temp_dir() as root:
+            _ships(root)
+            _write(root / "ships/working/data/hulls/fx_other.ship", {"hullId": "fx_other", "style": "MIDLINE"})
+            _write(root / "ships/working/data/variants/fx_other_Std.variant", {"variantId": "fx_other_Std", "hullId": "fx_other", "weaponGroups": []})
+            self._refused(root, "fx_other_Std is not a variant of fx_ship",
+                          genes=[{"mod": "ships", "anchor": a} for a in ("variant:fx_ship_Std", "variant:fx_other_Std")] + [{"mod": "tanks", "anchor": "hullmod:fx_tanks"}],
+                          departures=[{"kind": "built-in-hull-mod", "hull": "fx_ship", "hullmod": "fx_tanks", "variant": "fx_other_Std", "why": "asked"}])
+
+    def test_a_missing_library_fails_and_the_rig_must_have_it(self) -> None:
+        with resolved_temp_dir() as root:
+            self._tanks_with(root, {}, {"dependencies": [{"id": "nolib"}]})
+            result = self._compose(root)
+            self.assertEqual((result["verdict"], result["dependencies_not_found"], result["needs_mods"]), ("FAIL", ["nolib"], ["nolib"]))
+            _write(root / "libs/nolib/mod_info.json", {"id": "nolib", "name": "Lib", "version": "1", "gameVersion": "0.98.5a-RC10"})
+            compose(root / "design.json", root / "again", root / "game" / "starsector-core", provider_roots=[root / "libs"], quiet=True)
+            with self.assertRaisesRegex(BootError, "nolib"):
+                stage(root / "again", "carrier", root / "queue", make_rig(root))
+
+    def test_a_composition_is_one_build_local_only_and_no_proof_of_its_gene(self) -> None:
+        with resolved_temp_dir() as root:
+            first = self._compose(root)
+            again = compose(root / "design.json", root / "again", root / "game" / "starsector-core", quiet=True)
+            self.assertEqual(first["tree"], again["tree"])
+            self.assertFalse(licence_allows("bf_comp_fx", "Fx", "distribute")["allowed"])
+            gene = json.loads((root / "out/gene.json").read_text(encoding="utf-8"))
+            _write(root / "out/run.log", "x")
+            made = {**header("gene-boot", gene, root=root / "out", inputs=[("boot-log", "run.log")], verdict="PASS"), "boot_half": "carrier"}
+            _write(root / "out/boot.json", made)
+            with self.assertRaisesRegex(InsertionError, "it booted a composition"):
+                check_carrier_boot(root / "out/boot.json", gene, "0.98.5a-RC10")
+            _write(root / "out/work/carrier/data/hulls/fx_ship.ship", SHIP)
+            with self.assertRaisesRegex(BootError, "changed since it was composed"):
+                stage(root / "out", "carrier", root / "queue", make_rig(root))
+
     @staticmethod
     def _other(root: Path) -> None:
         mod = root / "other" / "working"
@@ -124,7 +246,7 @@ class ComposeTests(unittest.TestCase):
         build_in = {"kind": "built-in-hull-mod", "hull": "fx_ship", "hullmod": "fx_tanks", "variant": "fx_ship_Std", "why": "x"}
         field = {"kind": "faction-fields", "faction": "independent", "hulls": ["fx_ship"], "roles": {"combatMedium": {"fx_ship_Std": 5}}, "why": "x"}
         for departure, reason in (({**build_in, "hull": "fx_other"}, "hull:fx_other, which no gene"), ({**field, "weapons": ["nope"]}, "weapon:nope"),
-                                  ({**field, "faction": "nobody"}, "no data/world/factions/nobody.faction"),
+                                  ({**field, "faction": "nobody"}, "no faction with the id nobody"),
                                   ({**field, "roles": {"nope": {"fx_ship_Std": 1}}}, "no ship role nope"), ({**build_in, "why": ""}, "needs .*why"),
                                   ({"kind": "buff"}, "kind is one of")):
             with self.subTest(reason=reason), resolved_temp_dir() as root:

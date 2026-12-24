@@ -142,6 +142,9 @@ def assemble_policy(policy_path: Path | None = None, *, dry_run: bool = False) -
     return [fragment.name for fragment in fragments]
 
 
+COMPOSITION_PREFIX = "bf_comp_"  # the ids `gene compose` gives; without this the default would release them (review 2026-12-23)
+
+
 def policy_entry(policy: dict[str, object], mod_id: str | None, mod_name: str | None) -> dict[str, object] | None:
     """The mod's own release_policy.json entry (matched by id or name, case-insensitively), or None."""
     mods = policy.get("mods") or {}
@@ -149,6 +152,8 @@ def policy_entry(policy: dict[str, object], mod_id: str | None, mod_name: str | 
     for key, entry in mods.items():
         if str(key).lower() in needles:
             return entry
+    if str(mod_id or "").lower().startswith(COMPOSITION_PREFIX):
+        return {"local_only": True, "reason": "a composition of other authors' content (94.G7): local only until a decision is recorded"}
     return None
 
 
