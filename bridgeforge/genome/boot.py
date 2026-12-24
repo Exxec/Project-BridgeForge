@@ -108,14 +108,22 @@ def _rig_mod_ids(rig: Path) -> set[str]:
     return ids
 
 
+def _checks_of(proof: Path, gene: dict) -> tuple[list[dict], list[str]]:
+    """What the game must show: of a gene, from its manifest; of a composition (94.G7), what its record says the design promises."""
+    from .compose import RECORD
+    from .expression import checks
+
+    if (Path(proof) / RECORD).is_file():
+        return list(_read_json(Path(proof) / RECORD, "the composition record").get("expression_checks") or []), []
+    return checks(gene)
+
+
 def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None = None) -> dict:
     """Copy the proof's `half` work copy into `queue` as a boot workspace with its marker. Raises BootError."""
     from bridgeforge.archive import ArchiveError, _move_aside
     from bridgeforge.probe.probe_expectations import EXPECTATIONS_FILE
     from bridgeforge.run_manifest import ManifestError, _tree_hash
     from bridgeforge.safeio import atomic_write_json
-
-    from .expression import checks
 
     proof = Path(proof).resolve()
     gene, _static, work = _proof_parts(proof, half)
@@ -141,7 +149,7 @@ def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None =
               "staged_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     workspace.mkdir()
     atomic_write_json(workspace / STAGED_MARKER, marker, indent=2)  # first: a copy that fails part-way is still marked
-    gene_checks, unchecked = checks(gene) if half == "carrier" else ([], [])
+    gene_checks, unchecked = _checks_of(proof, gene) if half == "carrier" else ([], [])
     if gene_checks:
         atomic_write_json(workspace / EXPECTATIONS_FILE, {"gene_checks": gene_checks}, indent=2)
     shutil.copytree(work, workspace / "working")
@@ -314,11 +322,11 @@ def _copy_run_files(rig: Path, test_id: str, target: Path) -> list[tuple[str, st
     return inputs
 
 
-def _judge(half: str, gene: dict, static: dict, facts: dict, rig: Path, log: Path, mod_id: str) -> dict:
+def _judge(proof: Path, half: str, gene: dict, static: dict, facts: dict, rig: Path, log: Path, mod_id: str) -> dict:
     from bridgeforge.probe.probe_record import group_report
     from bridgeforge.run_manifest import CONFIG_RELATIVE
 
-    from .expression import OBSERVED, checks, judge
+    from .expression import OBSERVED, judge
 
     if half == "subtraction":
         return _judge_subtraction(facts, static, list(gene.get("provides") or []))
@@ -328,7 +336,7 @@ def _judge(half: str, gene: dict, static: dict, facts: dict, rig: Path, log: Pat
     member = report["members"].get(mod_id)
     lists = (config.get("group_members") or {}).get(mod_id) or {}
     provided = _observed(gene, member, lists, bool(report.get("content_ids_ran")))
-    expression = judge(log, *checks(gene), config.get("gene_checks") or [])
+    expression = judge(log, *_checks_of(proof, gene), config.get("gene_checks") or [])
     provided.update({ref: OBSERVED for ref, seen in expression["checks"].items() if seen["status"] == OBSERVED and ref in provided})
     return {**_judge_carrier(facts, member), "provided": provided, "expression": expression}
 
@@ -355,7 +363,7 @@ def evaluate(proof: Path, half: str, rig: Path, test_id: str) -> dict:
     # rig's are this run's own. P1B-CAR3-20261122 could not be judged after RevenantLib's test replaced _rig-genes' config.
     log = rig / "logs" / f"{test_id}.stdout.log"
     facts = _log_facts(rig, log, entry["folder"], mod_id)
-    judged = _judge(half, gene, static, facts, rig, log, mod_id)
+    judged = _judge(proof, half, gene, static, facts, rig, log, mod_id)
     try:
         made = header(BOOT_KIND, gene, root=proof, inputs=_copy_run_files(rig, test_id, copies), verdict=judged["verdict"])
         record = {**made, "half": "boot", "boot_half": half, "test_id": test_id, "mod_id": mod_id,

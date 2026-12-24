@@ -6031,7 +6031,22 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   Status: DONE 2026-12-23 (#376, #377; SPW #10 and #11, Project-Salvor #31 and #32)
 - 94.G7 **Engineering**: composed carriers (VoidSmith checks fleet roles), agent-edited genes with independent verification,
   recipes; owner designs labelled as departures.
-  Status: OPEN
+  **Owner 2026-12-23** ("For now yeah that mod sounds good."): the first composition is Eridani Combine's Neraid with its weapons and
+  fighters, flown by the Independents, with Scrapyard Armories' lobster tanks built in. Local use only.
+  **Built 2026-12-23 (slice 1): `bridgeforge gene compose DESIGN.json --out DIR --vanilla-core CORE`** (`genome/compose.py`).
+  - *The design* names who asked, the genes with their mods, and each departure with its reason: `built-in-hull-mod` and
+    `faction-fields` (a vanilla faction knows hulls, weapons and wings; ship roles offer the variants).
+  - *Joined, never renamed:* each donor's genes become one part (`gene_set.walk`, `proof.build_carrier`), and the parts one mod. Two
+    donors' file, row, key, class or id of one name is refused, and so is anything vanilla has.
+  - *Checked before the departures:* every member is hashed again in the joined mod and must be the donor's. This found that
+    `build_carrier` turned CRLF inside a quoted cell into LF; it now copies the row as it is.
+  - *After them:* only the files the departures name may differ. Then the static checks of `gene prove-set`, credits for each author,
+    and LOCAL_ONLY when any donor is.
+  - *Probe 0.3.9:* the faction knows them and flies the hull in 40 generated patrols; the ship is in a battle and fires its own
+    weapons; the built-in hull mod works on that ship. `gene boot stage` takes these from `composition.json`.
+  - *Refused for now:* star systems, factions, custom starts and plugins, which need code to register them.
+  - *Tests:* `tests/test_gene_compose.py`, 6 cases.
+  Status: OPEN (slice 1 built; its live run, an agent-edited gene and a reused recipe stay open)
 - Pilots (GD-4): P1 Scrapyard Armories `sa_lobster_tanks`, P2 Navarchy of Tania junkyard spawner, P3 Eridani Combine star
   system, P4 Bultach Coalition custom start. Local-only under GD-2.
 - Multi-agent mode (owner asked 2026-11-17 "should we turn on ultracode for the genome phase?"; recommendation, not a decision): an

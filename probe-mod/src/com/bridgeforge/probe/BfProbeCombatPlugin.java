@@ -29,6 +29,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
     // ship is logged the first time advance() sees it, which also catches reinforcements.
     private final Set<ShipAPI> loggedShips = new HashSet<ShipAPI>();
     private boolean ended = false;
+    private List<GeneHullCheck> hullChecks = new ArrayList<GeneHullCheck>();  // 0.3.9 (94.G7)
     private List<GeneCombatCheck> geneChecks = new ArrayList<GeneCombatCheck>();  // 0.3.7 (94.G6)
 
     public BfProbeCombatPlugin(float combatSeconds) {
@@ -39,6 +40,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
     public void init(CombatEngineAPI engine) {
         ProbeLog.start("combat");
         geneChecks = GeneCombatCheck.all();
+        hullChecks = GeneHullCheck.all();
         raiseDeploymentLimits(engine, "init");
     }
 
@@ -381,6 +383,9 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         for (GeneCombatCheck check : geneChecks) {
             check.finish(engine);
         }
+        for (GeneHullCheck check : hullChecks) {
+            check.finish();
+        }
         logNewShips(engine);  // review of 0.3.5: a ship first seen on the last frame still gets its deployment line
         ProbeLog.emit("combat-perf", runaway ? ProbeLog.STATUS_WARN : ProbeLog.STATUS_INFO, "combat",
                 "frames=" + frames + " avgFrameMs=" + (frames == 0 ? 0 : Math.round(sumFrameMs / frames * 10) / 10.0)
@@ -418,6 +423,9 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         meter(engine);
         logNewShips(engine);
         trackLaunches();
+        for (GeneHullCheck check : hullChecks) {
+            check.watch(engine);
+        }
         String reason = endReason(engine);
         if (reason != null) {
             finish(engine, reason);

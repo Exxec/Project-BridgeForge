@@ -220,7 +220,8 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
             shutil.copy2(root / path, dest / path)
         elif member["what"] == "csv-row":
             table, _, ident = path.partition(" [")
-            text = (root / table).read_text(encoding="utf-8-sig")
+            # Line ends as they are: a quoted cell keeps its own, and they are part of the row's hash (94.G7).
+            text = (root / table).read_text(encoding="utf-8-sig", newline="")
             _rest, row = cut_csv_row(text, ident.rstrip("]"), TABLE_KEYS.get(table, "id"))
             target = dest / table
             target.parent.mkdir(parents=True, exist_ok=True)

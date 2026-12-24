@@ -155,9 +155,9 @@ class FlowTests(unittest.TestCase):
 class ProbeSourceTests(unittest.TestCase):
     def test_the_probe_reads_every_kind_and_key_python_writes(self) -> None:
         text = "".join((PROBE_SOURCE / f"{name}.java").read_text(encoding="utf-8")
-                       for name in ("GeneChecks", "GeneExpressionProbe", "GeneCombatCheck"))
-        self.assertEqual(set(re.findall(r'ofKind\("([\w-]+)"\)', text)), {"star-system", "industry", "hullmod", "combat-plugin"})
-        for key in ("ref", "cargo", "class", "triggers", "hulls"):
+                       for name in ("GeneChecks", "GeneExpressionProbe", "GeneCombatCheck", "GeneHullCheck"))
+        self.assertEqual(set(re.findall(r'ofKind\("([\w-]+)"\)', text)), {"star-system", "industry", "hullmod", "combat-plugin", "fields", "hull"})
+        for key in ("ref", "cargo", "class", "triggers", "hulls", "variant", "weapons", "wings"):
             self.assertIn(f'"{key}"', text)
         self.assertIn(f'CHECK = "{CHECK}"', text)
 

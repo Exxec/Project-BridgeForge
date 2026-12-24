@@ -1,0 +1,1 @@
+- `gene compose` builds one new mod from genes of several mods and the changes a design asks for (94.G7). Every change beyond the authors' work is recorded, each author is credited, and the result stays local when any donor is.

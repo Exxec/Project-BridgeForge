@@ -3,12 +3,16 @@ package com.bridgeforge.probe;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.CargoAPI;
+import com.fs.starfarer.api.campaign.FactionAPI;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
 import com.fs.starfarer.api.campaign.econ.Industry;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.combat.ShipVariantAPI;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
 import com.fs.starfarer.api.fleet.FleetMemberType;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
+import com.fs.starfarer.api.impl.campaign.ids.FleetTypes;
 import com.fs.starfarer.api.impl.campaign.ids.Stats;
 import com.fs.starfarer.api.loading.VariantSource;
 import org.json.JSONObject;
@@ -28,6 +32,10 @@ import java.util.Map;
  *   carries it for a control day without the hull mod, then a day with one ship that has it. OK when an amount held still on the
  *   control day and changed on the second, and no other hull mod under test watches that commodity. Because of this the
  *   campaign checks of such a run start a day later ({@link #extraDays()}).</li>
+ *   <li>{@code hullmod} with {@code variant} as well (0.3.9, 94.G7): that variant's hull has the hull mod built in, so the ship is
+ *   added as it is and nothing is fitted;</li>
+ *   <li>{@code fields:<faction>} with {@code hulls}, {@code weapons} and {@code wings} (0.3.9): the faction knows them all, and
+ *   each hull is in at least one of {@link #FLEETS} patrols the game builds for it.</li>
  * </ul>
  * API: javap of RC10's starfarer.api.jar, 2026-12-23.
  */
@@ -36,6 +44,8 @@ final class GeneExpressionProbe {
     private static final String CARRIER_VARIANT = "wolf_CS";  // in the filler fleet too (MissionDefinition)
     private static final float CARGO_AMOUNT = 100f;
     private static final float CHANGED = 0.01f;
+    private static final int FLEETS = 40;
+    private static final float FLEET_POINTS = 120f;
 
     private static final class Fitted {
         final JSONObject check;
@@ -100,11 +110,18 @@ final class GeneExpressionProbe {
             return;
         }
         CampaignFleetAPI fleet = Global.getSector().getPlayerFleet();
-        ShipVariantAPI variant = Global.getSettings().getVariant(CARRIER_VARIANT).clone();
+        String own = check.optString("variant");
+        ShipVariantAPI variant = Global.getSettings().getVariant(own.length() == 0 ? CARRIER_VARIANT : own).clone();
+        if (own.length() > 0 && !variant.hasHullMod(id)) {
+            GeneChecks.emit(ProbeLog.STATUS_FAIL, check, own + " does not have it built in");
+            return;
+        }
         // As a player's refit does. The game saves a STOCK variant by its id alone, so the hull mod was lost with the save
         // (P1CYCC-RC10-20261223: the saved game named it nowhere).
         variant.setSource(VariantSource.REFIT);
-        variant.addMod(id);
+        if (own.length() == 0) {
+            variant.addMod(id);
+        }
         FleetMemberAPI member = Global.getFactory().createFleetMember(FleetMemberType.SHIP, variant);
         fleet.getFleetData().addFleetMember(member);
         Fitted one = new Fitted(check, member);
@@ -130,6 +147,13 @@ final class GeneExpressionProbe {
                 GeneChecks.problem(check, "at its market", t);
             }
         }
+        for (JSONObject check : GeneChecks.ofKind("fields")) {
+            try {
+                fields(check);
+            } catch (Throwable t) {
+                GeneChecks.problem(check, "building its fleets", t);
+            }
+        }
         for (Fitted one : fitted) {
             hullMod(one);
         }
@@ -153,6 +177,56 @@ final class GeneExpressionProbe {
         }
         String status = count != 1 ? ProbeLog.STATUS_FAIL : planets == 0 ? ProbeLog.STATUS_INFO : ProbeLog.STATUS_OK;
         GeneChecks.emit(status, check, "systems of that name=" + count + seen);
+    }
+
+    private static void fields(JSONObject check) {
+        String id = GeneChecks.id(check);
+        FactionAPI faction = Global.getSector().getFaction(id);
+        List<String> unknown = new ArrayList<String>();
+        List<String> hulls = GeneChecks.strings(check, "hulls");
+        for (String hull : hulls) {
+            if (!faction.getKnownShips().contains(hull)) {
+                unknown.add(hull);
+            }
+        }
+        for (String weapon : GeneChecks.strings(check, "weapons")) {
+            if (!faction.getKnownWeapons().contains(weapon)) {
+                unknown.add(weapon);
+            }
+        }
+        for (String wing : GeneChecks.strings(check, "wings")) {
+            if (!faction.getKnownFighters().contains(wing)) {
+                unknown.add(wing);
+            }
+        }
+        Map<String, Integer> found = new LinkedHashMap<String, Integer>();
+        for (String hull : hulls) {
+            found.put(hull, 0);
+        }
+        int ships = 0;
+        for (int i = 0; i < FLEETS; i++) {
+            FleetParamsV3 params = new FleetParamsV3();
+            params.factionId = id;
+            params.fleetType = FleetTypes.PATROL_MEDIUM;
+            params.combatPts = FLEET_POINTS;
+            params.ignoreMarketFleetSizeMult = Boolean.TRUE;
+            params.random = new java.util.Random(1000L + i);
+            CampaignFleetAPI fleet = FleetFactoryV3.createFleet(params);
+            if (fleet == null) {
+                continue;
+            }
+            for (FleetMemberAPI member : fleet.getFleetData().getMembersListCopy()) {
+                ships++;
+                String hull = member.getHullSpec().getBaseHullId();
+                if (found.containsKey(hull)) {
+                    found.put(hull, found.get(hull) + 1);
+                }
+            }
+        }
+        boolean all = !found.containsValue(0);
+        String status = !unknown.isEmpty() ? ProbeLog.STATUS_FAIL : all ? ProbeLog.STATUS_OK : ProbeLog.STATUS_INFO;
+        GeneChecks.emit(status, check, "in " + FLEETS + " patrols of " + ships + " ships: " + found
+                + (unknown.isEmpty() ? "" : "; the faction does not know " + unknown));
     }
 
     private static void industry(JSONObject check) {
@@ -239,7 +313,7 @@ final class GeneExpressionProbe {
                 amounts.append(' ').append(entry.getKey()).append('=').append(gift).append("->").append(entry.getValue())
                         .append("->").append(now).append(alone ? "" : " (another hull mod under test watches it too)");
             }
-            GeneChecks.emit(changed ? ProbeLog.STATUS_OK : ProbeLog.STATUS_INFO, one.check, "on a " + CARRIER_VARIANT
+            GeneChecks.emit(changed ? ProbeLog.STATUS_OK : ProbeLog.STATUS_INFO, one.check, "on a " + one.member.getVariant().getHullVariantId()
                     + (one.before.isEmpty() ? "; its gene names no cargo to watch"
                     : "; cargo at the start, after a day without it, after a day with it:" + amounts));
         } catch (Throwable t) {
