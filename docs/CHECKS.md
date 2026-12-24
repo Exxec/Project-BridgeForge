@@ -406,6 +406,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_resolve_report` | `(workspace: Path, relative: object) -> Path \| None` | The registered report inside the workspace, or None for an absolute path or one that escapes it. |
 | `_resolve_variant_hull_and_slots` | `(raw_hull_id: str, ship_files: dict[str, dict], skins: dict[str, str], skin_slot_changes: dict[str, dict[str, dict]]) -> tuple[str \| None, dict \| None, dict[str, dict] \| None]` | (resolved_hull_id, ship_json, slot_by_id) for a variant's raw hullId, with a `.skin`'s own `weaponSlotChanges` applied over the base `.ship`'s `weaponSlots` (ROADMAP P14 item 28). |
 | `_root_file_unreferenced` | `(root: Path, file: str) -> bool` | A file in the mod root (not mod_info.json) that no loose script, jar class or data file names. The game itself reads only mod_info.json there, so such a file is a readme for people. Scrapyard Armories' prose `Changelog.json` and `Special Thanks.json` became UNKNOWN agent packets, and the agent could only wrap the prose in JSON arrays (ROADMAP-3 item 92.10, 2026-11-16). |
+| `_roots_of_dependencies` | `(root: Path, provider_roots: tuple[Path, ...]) -> list[Path]` | - |
 | `_rows` | `(path: Path) -> list[dict[str, str]]` | - |
 | `_rows` | `(path: Path) -> list[dict[str, str]]` | The rows the game keeps: one starting with `#` does not exist for it (RC8-47). |
 | `_rows` | `(root: Path) -> list[dict]` | - |

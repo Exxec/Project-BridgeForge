@@ -42,7 +42,8 @@ def _declared_jars_of_mods(vanilla_core: Path, provider_roots: tuple[Path, ...])
     for info_path in info_paths:
         info = _load_lenient_json_file(info_path) or {}
         if isinstance(info, dict):
-            jars = [info_path.parent / j for j in info.get("jars") or [] if isinstance(j, str) and (info_path.parent / j).is_file()]
+            declared = info.get("jars")  # a mod's own text: `"jars": 5` ended the scan of every mod beside it (review 2026-12-24)
+            jars = [info_path.parent / j for j in declared if isinstance(j, str) and (info_path.parent / j).is_file()] if isinstance(declared, list) else []
             found.append((info_path.parent.resolve(), info.get("id"), jars))
     return found
 

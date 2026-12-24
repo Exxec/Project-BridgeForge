@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from bridgeforge import substitutes
-from bridgeforge.scan import scan_jarchecks
+from bridgeforge.scan import scan_jarchecks, scan_ships
 from bridgeforge.scan.scan_once import once_per_scan, one_scan
 from bridgeforge.scan.scanner import scan_mod
 from tests.support import resolved_temp_dir
@@ -73,10 +73,41 @@ class OncePerScanTests(unittest.TestCase):
             with one_scan():
                 self.assertEqual([p.mod_id for p in substitutes.provider_index([mods], exclude=a, contents=False)], ["b"])
                 self.assertEqual([p.mod_id for p in substitutes.provider_index([mods], exclude=b, contents=False)], ["a"])
-                self.assertEqual([p.mod_id for p in substitutes.provider_index([mods, mods], contents=False)], ["a", "b"])
+                self.assertEqual(sorted(p.mod_id for p in substitutes.provider_index([mods, mods], contents=False)), ["a", "b"])  # Linux lists in no order
                 jars = scan_jarchecks.other_mod_jars(a, "a", core, [mods])
                 self.assertEqual(jars, [root / "game/mods/Rig/r.jar", b / "x.jar"])
                 self.assertEqual(scan_jarchecks.other_mod_jars(b, "a", core, [mods]), [root / "game/mods/Rig/r.jar"])  # another copy, by id
+
+    def test_another_mods_malformed_jars_do_not_end_a_scan(self) -> None:
+        with resolved_temp_dir() as root:
+            mods = root / "mods"
+            _mod(mods / "Copy", "me", jars=5)
+            _mod(mods / "Other", "other", jars="x.jar")
+            _mod(mods / "Good", "good", jars=["g.jar"])
+            _write(mods / "Good/g.jar", "")
+            mod = _mod(mods / "Me", "me", jars=["m.jar"])
+            self.assertEqual(scan_jarchecks.other_mod_jars(mod, "me", root / "core", [mods]), [mods / "Good/g.jar"])
+
+    def test_the_file_lists_and_jar_lists_are_read_once_in_a_scan(self) -> None:
+        with resolved_temp_dir() as root:
+            mod = _mod(root / "mods/M", "m")
+            _write(mod / "data/hulls/h.ship", '{"hullId": "h"}')
+            _write(mod / "data/hulls/s.skin", '{"skinHullId": "s", "baseHullId": "h"}')
+            _write(mod / "data/weapons/w.wpn", '{"id": "w"}')
+            for ask, module in ((lambda: scan_ships._ship_file_index(mod, None), scan_ships), (lambda: scan_ships._skin_index(mod, None), scan_ships),
+                                (lambda: scan_ships._wpn_type_size_index(mod, None), scan_ships),
+                                (lambda: scan_jarchecks.other_mod_jars(mod, "x", root / "core", [root / "mods"]), scan_jarchecks)):
+                with mock.patch.object(module, "_load_lenient_json_file", wraps=module._load_lenient_json_file) as read, one_scan():
+                    self.assertEqual(ask(), ask())
+                self.assertEqual(read.call_count, 1)
+
+    def test_a_dependency_installed_between_two_scans_is_seen(self) -> None:
+        with resolved_temp_dir() as root:
+            mods = root / "mods"
+            mod = _mod(mods / "Mod", "mod", dependencies=[{"id": "lib"}])
+            self.assertEqual(scan_mod(mod, provider_roots=[mods]).migration_context["dependency_roots"], [])
+            library = _mod(mods / "Lib", "lib")
+            self.assertEqual(scan_mod(mod, provider_roots=[mods]).migration_context["dependency_roots"], [str(library)])
 
 
 if __name__ == "__main__":

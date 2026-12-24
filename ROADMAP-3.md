@@ -3237,7 +3237,9 @@ unproven).
   never longer, so nothing can go stale.
   - *Every scan gains:* all 355 archives of `Done/`, 16 at once, took 302 s instead of 400 s, with the same 11,686 findings, each
     compared whole.
-  - *Tests:* `tests/test_scan_once.py`, 3 cases: a provider changed between two scans is seen by the second.
+  - An older cache of a mod's dependency folders lasted as long as the program and missed a dependency installed between two scans; it
+    now lasts one scan too. Another mod's malformed `"jars"` no longer ends a scan (independent review, 2026-12-24).
+  - *Tests:* `tests/test_scan_once.py`, 6 cases: a provider changed or installed between two scans is seen by the second.
   - *Open:* whether the cache is still wanted. A full re-scan of `Done/` is now 5 minutes on this machine, and `target-impact` under one.
   Status: PR #384
 - 95.8 (M) **Member-use index.** Index once which game classes and members each mod's jars and scripts use (corpus-index), so

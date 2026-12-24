@@ -396,7 +396,6 @@ from .scan_references import (  # noqa: F401
     _is_external_dependency_class,
     _collect_csv_column_class_refs,
     _scan_data_class_references_missing,
-    _DEPENDENCY_ROOTS_CACHE,
     _dependency_roots,
     _dependency_content_ids,
     _scan_unresolved_content_references,

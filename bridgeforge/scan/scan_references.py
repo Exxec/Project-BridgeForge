@@ -10,6 +10,7 @@ from .scan_common import _relative
 from .scan_content import _source_class_index
 from .scan_jarchecks import _vanilla_api_jar_class_info, _vanilla_loose_script_fqns
 from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
+from .scan_once import once_per_scan
 from .scan_ships import _csv_id_index, _ship_file_index, _skin_index, _wpn_type_size_index
 
 
@@ -215,8 +216,6 @@ def _rule_command_packages(root: Path, vanilla_core: Path | None, provider_roots
     return packages or {VANILLA_RULE_COMMAND_PACKAGE}
 
 
-_DEPENDENCY_ROOTS_CACHE: dict[tuple, list[Path]] = {}
-
 
 def _dependency_roots(root: Path, provider_roots: list[Path] | None) -> list[Path]:
     """Every folder, in any provider root, that provides one of the mod's declared dependencies. All copies count
@@ -224,15 +223,16 @@ def _dependency_roots(root: Path, provider_roots: list[Path] | None) -> list[Pat
     keeping one copy per id hid them; 16 addons' content and 6 mods' art were in installed providers."""
     if not provider_roots:
         return []
-    key = (str(Path(root).resolve()), tuple(str(Path(r)) for r in provider_roots))
-    if key not in _DEPENDENCY_ROOTS_CACHE:
-        from bridgeforge.bytecode.java_toolchain import declared_dependencies
-        from ..substitutes import provider_index
+    return _roots_of_dependencies(Path(root), tuple(Path(r) for r in provider_roots))
 
-        deps = set(declared_dependencies(root) or [])
-        _DEPENDENCY_ROOTS_CACHE[key] = [Path(p.path) for p in provider_index([Path(r) for r in provider_roots], exclude=root, contents=False)
-                                        if p.mod_id in deps] if deps else []
-    return _DEPENDENCY_ROOTS_CACHE[key]
+
+@once_per_scan
+def _roots_of_dependencies(root: Path, provider_roots: tuple[Path, ...]) -> list[Path]:
+    from bridgeforge.bytecode.java_toolchain import declared_dependencies
+    from ..substitutes import provider_index
+
+    deps = set(declared_dependencies(root) or [])
+    return [Path(p.path) for p in provider_index(list(provider_roots), exclude=root, contents=False) if p.mod_id in deps] if deps else []
 
 
 def _dependency_content_ids(root: Path, provider_roots: list[Path] | None) -> dict[str, set[str]]:
