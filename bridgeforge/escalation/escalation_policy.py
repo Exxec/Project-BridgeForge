@@ -205,7 +205,7 @@ def evaluate_attempt(packet: dict | None, workspace: Path, sandbox: Path, change
         return _result([c], None, None)
     from bridgeforge.automation import tier_for
     from bridgeforge.escalation.escalation import verify
-    from bridgeforge.revive import _informational, _scan
+    from bridgeforge.revive import _informational, _scan, packet_provider_roots
     from bridgeforge.standing_acceptance import acceptance_for
 
     workspace = Path(workspace)
@@ -220,8 +220,9 @@ def evaluate_attempt(packet: dict | None, workspace: Path, sandbox: Path, change
     checks.append(_check("allowed-files", FAIL if outside else PASS, ("outside allowed_files: " + ", ".join(outside)) if outside else "all inside allowed_files",
                          inputs=input_hash, outputs=output_hash))
     try:
-        after = _scan(sandbox, vanilla)
-        before = before if before is not None else _scan(workspace / "working", vanilla)
+        roots = packet_provider_roots(packet)
+        after = _scan(sandbox, vanilla, provider_roots=roots)
+        before = before if before is not None else _scan(workspace / "working", vanilla, provider_roots=roots)
         check = verify(packet, sandbox, scanned=after)
     except Exception as exc:  # noqa: BLE001 - a scanner or parser failure must read as INCOMPLETE, never as a pass
         checks.append(_check("scan", INCOMPLETE, f"the scan failed: {type(exc).__name__}: {exc}", tool=tool))

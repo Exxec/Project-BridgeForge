@@ -1,13 +1,19 @@
 """ROADMAP-3 98.23 (i): revive finds the rig's libraries when the queue's rig is not named `_rig`, and `--providers` reaches the scan."""
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from bridgeforge import revive as revive_module
+from bridgeforge.bytecode.jar_patch import patch_jar_classes
+from bridgeforge.done_audit import done_audit
+from bridgeforge.escalation.escalation import load_packet, run_packet, verify
+from bridgeforge.escalation.escalation_review import review_sheet
 from bridgeforge.rig.queue_rig import queue_rig_mods
 from tests.support import link_dir, resolved_temp_dir
+from tests.test_revive import AGENT_FIX, AGENT_PACKET, SETTINGS, _addon_with_missing_content, _agent
 
 
 def _rig(queue: Path, name: str, core: Path) -> Path:
@@ -65,6 +71,47 @@ class ReviveProvidersTests(unittest.TestCase):
             for roots in seen:
                 self.assertIn(mods, roots)
                 self.assertIn(extra, roots)
+
+    def test_a_correct_agent_fix_passes_with_the_library_wherever_revive_found_it(self) -> None:
+        for where in ("--providers", "_rig-0985a", "_rig"):
+            with self.subTest(where), resolved_temp_dir() as root:
+                workspace, core = _addon_with_missing_content(root)
+                working, provider = workspace / "working", workspace.parent / "OldProvider"
+                library = root / "extra" if where == "--providers" else workspace.parent / where / "mods"
+                library.mkdir(parents=True)
+                if where != "--providers":
+                    link_dir(core, workspace.parent / where / "starsector-core")
+                (provider / "working").rename(library / "OldProvider")
+                provider.rmdir()
+                info = json.loads((working / "mod_info.json").read_text(encoding="utf-8"))
+                (working / "mod_info.json").write_text(json.dumps({**info, "dependencies": [{"id": "oldprov", "name": "Old"}]}), encoding="utf-8")
+                (working / SETTINGS).parent.mkdir(parents=True)
+                (working / SETTINGS).write_text('{\n  "colors": [255,,0],\n  "x": 1\n}\n', encoding="utf-8")
+                revive_module.revive(workspace, vanilla_core=core, providers=[library] if where == "--providers" else None)
+                untouched = verify(load_packet(workspace, AGENT_PACKET), working)
+                result = run_packet(workspace, AGENT_PACKET, _agent(root, AGENT_FIX), retries=0)
+                gates = [r["gate"] for r in review_sheet(workspace, write=False)["reviews"]]
+                self.assertEqual(untouched["new_findings"], [])
+                self.assertEqual(result["outcome"], "VERIFIED", result["attempts"][-1]["reasons"])
+                self.assertEqual([c["status"] for g in gates for c in g["checks"] if c["check"] in ("verifier", "no-new-findings")], ["PASS", "PASS"])
+
+    def test_the_audit_and_the_jar_patcher_use_the_same_rig(self) -> None:
+        with resolved_temp_dir() as root:
+            mods = _rig(root / "q", "_rig-0985a", root / "new")
+            (root / "Done" / "Mod").mkdir(parents=True)
+            with mock.patch("bridgeforge.done_audit.audit_one", return_value={"mod": "Mod", "status": "CLEAN", "findings": []}) as audited:
+                done_audit(root / "Done", root / "q", root / "new", quiet=True)
+            self.assertIn(mods, audited.call_args.args[3])
+
+            workspace = root / "q" / "Mod"
+            (workspace / "working" / "jars").mkdir(parents=True)
+            (workspace / "working" / "jars" / "m.jar").write_bytes(b"")
+            (root / "A.java").write_text("class A {}", encoding="utf-8")
+            with mock.patch("bridgeforge.bytecode.jar_patch.find_jdk"), \
+                    mock.patch("bridgeforge.bytecode.jar_patch.assemble_classpath", side_effect=LookupError) as classpath, \
+                    self.assertRaises(LookupError):
+                patch_jar_classes(workspace, "jars/m.jar", [root / "A.java"], vanilla_core=root / "new")
+            self.assertIn(mods, classpath.call_args.args[2])
 
 
 if __name__ == "__main__":

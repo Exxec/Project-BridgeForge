@@ -10,7 +10,8 @@ from pathlib import Path
 def queue_rig_mods(queue: Path, core: Path | None = None) -> Path | None:
     """`<queue>/_rig/mods`; without one, the mods/ of the `_rig-*` rig whose core is `core`, else of the queue's only rig.
 
-    With several rigs and none on `core` the answer is None: another build's libraries would decide what looks present."""
+    An only rig counts whatever its core, as `_rig` always has. With several and none on `core` the answer is None: nothing says
+    which one the queue's mods are tested in."""
     queue = Path(queue)
     first = queue / "_rig" / "mods"
     if first.is_dir():

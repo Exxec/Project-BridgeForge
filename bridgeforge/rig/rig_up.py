@@ -64,12 +64,13 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
            with_lunalib: bool = False, no_lunalib: bool = False, libs_from: Path | None = None, vanilla: bool = False,
            doctor=None, today: str | None = None) -> dict:
     """`vanilla` stages the probe alone, for a proof run of the game, the launcher or the harness (98.23 c): no mod under test, no
-    SpeedUp unless named, and the last staging's recorded targets are forgotten (they refused WLJ28VAN-A)."""
+    SpeedUp unless named, the last staging's recorded targets forgotten (they refused WLJ28VAN-A), and earlier saves and a left-over
+    probe profile, which would replace the config's setups, moved aside."""
     from bridgeforge.live.live_trust import shipped_hash
-    from bridgeforge.probe.probe_config import CONFIG_FILE, RIG_MARKER_FILE, _install_probe_mod, build_probe_config
+    from bridgeforge.probe.probe_config import CONFIG_FILE, PROFILE_FILE, RIG_MARKER_FILE, _install_probe_mod, build_probe_config
     from bridgeforge.probe.probe_group import (LUNALIB_ID, PROBE_FOLDER, PROBE_MOD_ID, SPEEDUP_MOD_ID, _mod_info, also_enable_ids, _move_aside_duplicate_ids, _refuse_running_game,
                               _reset_combat_round, dependency_closure, dependency_version_conflicts, expand_also_enable, lunalib_rule,
-                              merge_configs, rig_mod_ids, sync_working_copy)
+                              merge_configs, move_aside_saves, rig_mod_ids, sync_working_copy)
     from bridgeforge.rig.rig_create import RigCreateError
     from bridgeforge.rig.rig_doctor import core_build
     from bridgeforge.rig.rig_libraries import copy_libraries, missing_libraries
@@ -117,6 +118,10 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
         common = rig / "saves" / "common"
         common.mkdir(parents=True, exist_ok=True)
         _reset_combat_round(common)
+        if vanilla:
+            move_aside_saves(rig)
+            if (common / PROFILE_FILE).is_file():
+                (common / PROFILE_FILE).replace(common / (PROFILE_FILE + ".prev"))
         atomic_write_text(common / CONFIG_FILE, json.dumps(config, indent=2, sort_keys=True))
         if not (common / RIG_MARKER_FILE).is_file():
             atomic_write_text(common / RIG_MARKER_FILE, "rig\n")

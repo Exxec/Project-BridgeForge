@@ -34,7 +34,7 @@ import tempfile
 from pathlib import Path
 
 from bridgeforge.agent_command import agent_environment, find_program, kill_tree, starts
-from bridgeforge.revive import _scan, append_ledger, finding_key, render_packet
+from bridgeforge.revive import _scan, append_ledger, finding_key, packet_provider_roots, render_packet
 from bridgeforge.standing_acceptance import blocks_when_new
 
 SCHEMA_VERSION = 1
@@ -88,7 +88,7 @@ def verify(packet: dict, working: Path, scanned: list[dict] | None = None) -> di
 
     # A SAFE finding no fixer handles is a note, not work: a correct fix (a null guard) turns a REVIEW finding
     # SAFE, and it must count as fixed (Vayra's Sector, 2026-09-30: guarded getEntityById lookups "remained").
-    findings = [f for f in (scanned if scanned is not None else _scan(working, vanilla)) if not _informational(f)]
+    findings = [f for f in (scanned if scanned is not None else _scan(working, vanilla, provider_roots=packet_provider_roots(packet))) if not _informational(f)]
     target_file = packet.get("file") or ""
     targets = set(packet.get("merged") or [packet["finding"]])
     remaining = [f for f in findings if f["id"] in targets and (not target_file or (f.get("file") or "") == target_file)]

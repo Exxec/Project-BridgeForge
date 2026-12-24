@@ -133,6 +133,14 @@ def _provider_roots(working: Path, reference_core: Path | None = None, extra: li
     return [p for p in roots if p.is_dir()] or None
 
 
+def packet_provider_roots(packet: dict) -> list[Path] | None:
+    """The library folders revive scanned with when it wrote `packet`; None for a packet from before 2026-12-24.
+
+    A verifying scan must use the same: an attempt lies under the workspace's scratch/, where no queue or rig is found, so content
+    revive had resolved in a library read as a new finding and a correct fix was refused (review of 98.23 i)."""
+    return [p for p in map(Path, packet.get("provider_roots") or []) if p.is_dir()] or None
+
+
 def _target_profile(target: str | None):
     """The scan target for a revive run. ROADMAP-3 item 92.13 (2026-11-16): revive resolved its target from the core
     (0.98.5a-RC7) but scanned with the generic default 0.98.x, so `mod-info-game-version-inexact` never fired for a mod
@@ -143,15 +151,16 @@ def _target_profile(target: str | None):
 
 
 def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, reference_core: Path | None = None,
-          keep: dict | None = None, extra_providers: list[Path] | None = None) -> list[dict]:
+          keep: dict | None = None, extra_providers: list[Path] | None = None, provider_roots: list[Path] | None = None) -> list[dict]:
     """Scan findings minus the ones the mod's own baseline accepts (working/reports/baseline*.json):
     an accepted finding is never fixed, packeted or counted against the mod. `keep` receives the whole scan result
-    (`keep["result"]`) and its provider roots, so revive can register the very scan it decided on (ROADMAP-3 96.5 P3)."""
+    (`keep["result"]`) and its provider roots, so revive can register the very scan it decided on (ROADMAP-3 96.5 P3).
+    `provider_roots`: the exact folders to resolve libraries in (`packet_provider_roots`), instead of working them out."""
     from .baseline import finding_dict_baseline_key, mod_baseline_keys
     from bridgeforge.scan.scanner import scan_mod
 
     accepted = mod_baseline_keys(working)
-    providers = _provider_roots(working, reference_core, extra_providers, vanilla_core)
+    providers = provider_roots or _provider_roots(working, reference_core, extra_providers, vanilla_core)
     result = scan_mod(working, target=_target_profile(target), vanilla_core=vanilla_core, compile_check=vanilla_core is not None,
                       provider_roots=providers)
     if keep is not None:
@@ -704,6 +713,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
 
     packets = build_packets(workspace, findings, pending, vanilla_core=vanilla_core, now=now, options_for=options_for, imports_for=imports_for)
     for packet in packets:
+        packet["provider_roots"] = [str(root) for root in last.get("provider_roots") or []]  # what verifying it must resolve against
         if packet.get("jar_sources"):  # what a rebuild of the jar needs, as this run knew it (93.15)
             packet.update(reference_core=str(reference_core) if reference_core else None, libs=[str(lib) for lib in libs or []])
     attach_precedent(packets, workspace)

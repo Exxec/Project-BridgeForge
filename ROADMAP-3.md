@@ -1969,7 +1969,7 @@ order then continue live testing followed by more roadmap work based on your rec
   - (c) No clean vanilla proof run: `rig-up` needs a workspace mod, and an earlier `rig-up`'s recorded target refused the
     next run (WLJ28VAN-A). Add `rig-up --vanilla`.
     **Built 2026-12-24:** it stages the probe alone (no mod under test, no SpeedUp; `--also-enable` adds one, such as Prepatcher),
-    and forgets the last staging's targets. Not yet run live. Tests: `tests/test_rig_up.py`.
+    forgets the last staging's targets, and moves earlier saves and a left-over probe profile aside. Not yet run live. Tests: `tests/test_rig_up.py`.
   - (d) A re-intaked upstream version loses its probe acceptances. A carry command would bring the baseline and the probe
     acceptances from the earlier workspace, for byte-identical files only, with the owner's ruling quoted.
     `restore-from-done --for-retarget` has the same gap, and a wider one: it also loses every record the shipped-copy audit
@@ -2027,7 +2027,10 @@ order then continue live testing followed by more roadmap work based on your rec
       and White_Legion's rig is `_rig-0985a`; `--providers` reaches only missing-content packets, not the scan.
       **Built 2026-12-24:** `rig/queue_rig.py` takes `_rig` when the queue has one (Test1 is unchanged), else the `_rig-*` rig
       whose core is the one scanned against, else the queue's only rig; several rigs on other cores give none. Revive, the report
-      draft, `done-audit` and `patch-jar-class` use it, and `--providers` reaches the scan. Tests: `tests/test_queue_rig.py`.
+      draft, `done-audit` and `patch-jar-class` use it, and `--providers` reaches the scan. *Independent review, same day, fixed:* the
+      scan that verifies an agent's fix looked in neither, so a correct fix was refused for content revive had resolved (`_rig` had
+      this fault before too); each packet now names the folders revive used and `verify`, the auto-accept gate and the review
+      sheet use them. Tests: `tests/test_queue_rig.py`.
     - (j) `probe-group duel` waits only for "Reading save data from". The main menu writes that line only when `continue`
       names a save the rig has, so twice the slot-fit runs were reported as never reaching a menu that was up. Live runs
       accept the menu music line too (`MENU_READY`); the duel runner should as well. **Done 2026-12-17:** `run_duel` waits

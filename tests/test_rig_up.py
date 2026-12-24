@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from bridgeforge.probe.probe_config import CONFIG_FILE
+from bridgeforge.probe.probe_config import CONFIG_FILE, PROFILE_FILE
 from bridgeforge.rig import rig_up as rig_up_module
 from bridgeforge.rig.rig_up import RigUpError, read_rig_state, rig_up
 from tests.support import link_dir, resolved_temp_dir
@@ -72,12 +72,17 @@ class RigUpTests(unittest.TestCase):
             with mock.patch("bridgeforge.probe.probe_config._install_probe_mod", fake_install):
                 rig_up(rig, queue, ["mod_a"], probe_config=True, doctor=_fake_doctor())
                 before = read_rig_state(rig)["candidates"]
+                (rig / "saves" / "save_old").mkdir()
+                (rig / "saves" / "common" / PROFILE_FILE).write_text("credits", encoding="utf-8")
                 result = rig_up(rig, queue, [], vanilla=True, also_enable=["starsector_prepatcher"], doctor=_fake_doctor())
             enabled = json.loads((rig / "mods" / "enabled_mods.json").read_text(encoding="utf-8"))["enabledMods"]
             config = json.loads((rig / "saves" / "common" / CONFIG_FILE).read_text(encoding="utf-8"))
             after = read_rig_state(rig)["candidates"]
+            left = [(rig / "saves" / "save_old").exists(), (rig / "saves" / "common" / PROFILE_FILE).exists()]
+            kept = [bool(list(rig.rglob("save_old"))), (rig / "saves" / "common" / (PROFILE_FILE + ".prev")).is_file()]
         self.assertEqual(sorted(before), ["mod_a"])
         self.assertEqual(after, {})
+        self.assertEqual((left, kept), ([False, False], [True, True]))
         self.assertEqual(enabled, ["starsector_prepatcher", "bridgeforge_probe"])
         self.assertEqual((config["target_mod_id"], config["hulls"], config["group_members"]), ("vanilla", [], {}))
         self.assertEqual(result["members"], {})
