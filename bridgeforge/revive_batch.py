@@ -92,7 +92,7 @@ def _take_in(source: str, queue: Path, repo_root: Path, *, strip_junk: bool) -> 
         return workspace.name
     path = Path(source).expanduser()
     if not path.exists():
-        raise BatchError(f"{source}: neither a workspace in {queue} nor a ZIP or folder")
+        raise BatchError(f"{source}: neither a workspace in {queue} nor an archive or folder")
     archive = zip_raw_folder(path, repo_root) if path.is_dir() else path
     return Path(str(intake_archive(archive, repo_root, strip_junk=strip_junk)["destination"])).name
 

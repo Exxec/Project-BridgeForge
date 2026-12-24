@@ -1,0 +1,1 @@
+- `intake` takes `.7z` and `.rar` downloads (88.5). The scan names sound files the game cannot play (93.31). `probe-group` refuses to run a rig whose game build is not the target without `--other-build REASON`, and `rig-doctor` shows the build (93.4).

@@ -437,6 +437,24 @@ def rig_base_game_version(runtime_dir: Path) -> str:
     return _base_game_version(build) if build else TARGET_BASE_GAME_VERSION
 
 
+def build_against_target(rig: Path, state: Path | None = None) -> tuple[str | None, str | None]:
+    """(the build the rig's core reports, the current target's build); None for one that is not known."""
+    from bridgeforge.targets import load_target, state_dir
+
+    target = load_target(state or state_dir())
+    return core_build(Path(rig) / "starsector-core"), target["build"] if target else None
+
+
+def _check_rig_build(runtime_dir: Path) -> dict[str, object]:
+    """Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and a folder named RC3 was believed to be RC7 (93.4, 92.40)."""
+    build, target = build_against_target(runtime_dir)
+    if build is None or target is None:
+        return _check("rig_build", "SKIPPED", f"core {build or 'names no build'}; target {target or 'not set'}")
+    if build != target:
+        return _check("rig_build", "WARN", f"the core is {build}, the target {target}: runs here need --other-build REASON")
+    return _check("rig_build", "PASS", f"the core is {build}, the target")
+
+
 def _check_core_integrity(runtime_dir: Path, repo_root: Path, core_baseline: Path | None, write_core_baseline: bool) -> dict[str, object]:
     """The rig's starsector-core still hashes the same as when the baseline was recorded (ROADMAP 35.11, from SPW's
     core_integrity, 2026-10-04): "the rig matches vanilla RC8" is checked, not assumed. Hashing alone never claims a
@@ -574,6 +592,7 @@ def rig_doctor(
             _check_revenantlib_contract(runtime_dir),
             _check_working_copy_drift(runtime_dir, working_copies or {}),
             _check_real_install_saves_untouched(repo_root, real_install, saves_baseline, write_saves_baseline),
+            _check_rig_build(runtime_dir),
             _check_core_integrity(runtime_dir, repo_root, core_baseline, write_core_baseline),
             _check_launcher_prefs(),
             prepatcher_namespace_check(runtime_dir),  # the table the Prepatcher agent will load fits this core (98.17)

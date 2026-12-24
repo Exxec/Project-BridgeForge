@@ -2850,6 +2850,7 @@ copy/sync one group's mods into the rig, write the merged probe config, set enab
 | `--save-reload-note` SAVE_RELOAD_NOTE | default  | free text recorded with the fingerprint (slot or scenario note) |
 | `--expect-supply` COMMODITY@INDUSTRY | repeatable | the probe's market-supply check FAILs unless INDUSTRY supplies COMMODITY in some market (probe 0.2.25); repeatable |
 | `--json` | - | - |
+| `--other-build` REASON | - | the rig's core is not the target build, on purpose; say why (else the command refuses) |
 
 ## probe-group bisect
 
@@ -2894,6 +2895,7 @@ after `install`: boot the rig unattended to the main menu and triage the startup
 | `--rig` RIG | - | - |
 | `--queue` QUEUE | - | - |
 | `--json` | - | - |
+| `--other-build` REASON | - | the rig's core is not the target build, on purpose; say why (else the command refuses) |
 
 ## probe-group links
 
@@ -2927,6 +2929,7 @@ after `install`: play the group's live run unattended with real mouse clicks (la
 | `--rig` RIG | - | - |
 | `--queue` QUEUE | - | - |
 | `--json` | - | - |
+| `--other-build` REASON | - | the rig's core is not the target build, on purpose; say why (else the command refuses) |
 
 ## probe-group live-queue
 
@@ -2950,6 +2953,7 @@ run a plan's groups one after another: install (staging providers, probe save af
 | `--rig` RIG | - | - |
 | `--queue` QUEUE | - | - |
 | `--json` | - | - |
+| `--other-build` REASON | - | the rig's core is not the target build, on purpose; say why (else the command refuses) |
 
 ## probe-group regress
 
@@ -2970,6 +2974,7 @@ unattended regression pass: group every LIVE_VALIDATED workspace, then install, 
 | `--rig` RIG | - | - |
 | `--queue` QUEUE | - | - |
 | `--json` | - | - |
+| `--other-build` REASON | - | the rig's core is not the target build, on purpose; say why (else the command refuses) |
 
 ## probe-group duel
 
@@ -2983,6 +2988,7 @@ after `install` of the mod that owns the hulls: play the rig-only duel missions 
 | `--rig` RIG | - | - |
 | `--queue` QUEUE | - | - |
 | `--json` | - | - |
+| `--other-build` REASON | - | the rig's core is not the target build, on purpose; say why (else the command refuses) |
 
 ## probe-group report
 
@@ -3492,7 +3498,7 @@ preserve a ZIP and create a fresh convention-layout assessment copy
 
 | Argument | Notes | Help |
 |---|---|---|
-| `archive` | nargs + | mod ZIPs or raw mod folders (a folder is zipped into In operation/_raw-zips/ first and left alone); with --from-mods, loose mod names |
+| `archive` | nargs + | mod ZIPs, .7z or .rar archives (read with 7-Zip) or raw mod folders (an archive or folder is zipped into In operation/_raw-zips/ first and left alone); with --from-mods, loose mod names |
 | `--from-mods` FROM_MODS | - | a mods folder: each source that is not a path is matched to one of its folders by name words ("koch" -> Everybody loves KoC-1.05.49a); a tie or no match is refused |
 | `--repo-root` REPO_ROOT | default current directory | - |
 | `--name` NAME | - | portable mod folder name (default: sanitized metadata id) |

@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import zipfile
 
+from .archive_unpack import PACKED_SUFFIXES, as_zip
 from .archive_intake import _normalized_member_name, _sha256, _tree_sha256, inspect_zip_archive, stage_zip_archive
 from .behavior_discovery import write_archaeology
 from .boot_test import _is_link
@@ -130,12 +131,14 @@ def strip_junk_members(archive: Path, entries: list[str]) -> Path:
 def intake_archive(archive: Path, repo_root: Path, *, name: str | None = None,
                    selected_root: str | None = None, archaeology: bool = False, strip_junk: bool = False) -> dict[str, object]:
     archive = archive.expanduser().resolve()
-    preflight = inspect_zip_archive(archive)
     raw_archive, stripped = None, []
+    if archive.suffix.lower() in PACKED_SUFFIXES:  # the ZIP made of it is what is kept; the record names the download (88.5)
+        raw_archive, archive = archive, as_zip(archive, repo_root)
+    preflight = inspect_zip_archive(archive)
     blocking = _blocking(preflight)
     if not preflight["safe_to_stage"] and strip_junk and blocking and all(f["id"] == "archive-junk-member" for f in blocking):
         stripped = sorted({entry for f in blocking for entry in f.get("entries") or []})
-        raw_archive, archive = archive, strip_junk_members(archive, stripped)
+        raw_archive, archive = raw_archive or archive, strip_junk_members(archive, stripped)
         preflight = inspect_zip_archive(archive)
         blocking = _blocking(preflight)
     if not preflight["safe_to_stage"]:
@@ -205,7 +208,7 @@ def intake_archive(archive: Path, repo_root: Path, *, name: str | None = None,
                     "working_tree_sha256": upstream_hash,
                     "finding_counts": dict(sorted(Counter(f.classification for f in result.findings).items())),
                     "archaeology": archaeology, "live_test": "LIVE TEST NOT PERFORMED"}
-        if raw_archive is not None:  # --strip-junk: what was dropped, and from which raw archive
+        if raw_archive is not None:  # --strip-junk or a .7z/.rar: which download this is from, and what was dropped
             manifest.update({"raw_archive": raw_archive.name, "raw_archive_sha256": _sha256(raw_archive), "stripped_members": stripped})
         (reports / "intake.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         (reports / "INTAKE_REPORT.md").write_text(

@@ -177,6 +177,7 @@
     "shippable-work-file": "auto",
     "shiproles-obsolete-fighter-role": "decision",
     "shiproles-wing-id": "auto",
+    "sound-file-not-vorbis": "decision",
     "source-ast-unavailable": "inspect",
     "source-import-unresolved": "decision",
     "source-library-dependency-undeclared": "decision",
