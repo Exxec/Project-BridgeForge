@@ -120,6 +120,45 @@ class SalarySalvageRuleTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout.strip(), "true,false,false;true,false,true;")  # the second call is RC10's own forward
 
+    def test_the_source_twin_asks_the_same_question_of_the_mods_build(self) -> None:
+        from unittest import mock
+
+        from bridgeforge.signature_rewrites import rewrite, suspects
+
+        text = "class E { float f(PersonAPI p) { return Misc.getOfficerSalary(p, true) + Misc.getOfficerSalary(p); } }"
+        with resolved_temp_dir() as root, mock.patch("bridgeforge.signature_rewrites._gate_open", return_value=True):
+            for name, version, calls in (("old", "0.98a-RC8", 2), ("new", "0.98.5a-RC9", 1), ("bare", None, 1)):
+                with self.subTest(version=version):
+                    (root / name).mkdir()
+                    (root / name / "mod_info.json").write_text(json.dumps({"id": "m", **({"gameVersion": version} if version else {})}), encoding="utf-8")
+                    self.assertEqual([rule for _l, rule, _s, _e in suspects(text, root, root / name)], ["getOfficerSalary"] * calls)
+                    made = rewrite(text, text, root, root / name)[0]
+                    self.assertEqual("getOfficerSalary(p, true, false, false)" in made, calls == 2)
+            self.assertEqual(len(suspects(text, root)), 1)  # no mod given: a changed meaning is never assumed
+
+    def test_target_impact_names_the_fixer_for_a_call_that_only_changed_meaning(self) -> None:
+        from bridgeforge.target_impact import gated_fixers, mod_impact
+
+        only_meaning = {"mod/Pay.java": "package mod; import com.fs.starfarer.api.util.Misc; public class Pay { "
+                                        "public static float pay(com.fs.starfarer.api.characters.PersonAPI p) { return Misc.getOfficerSalary(p, false); } }"}
+        with resolved_temp_dir() as root:
+            mod, _new, _old = self._setup(root, OLD_SALARY, NEW_SALARY, only_meaning, zip_sources={_API + "util/Misc.java": NEW_MISC})
+            _api_source_zip(root / "old", {_API + "util/Misc.java": OLD_SALARY[_API + "util/Misc.java"]})
+            record = mod_impact(mod, root / "old", root / "new", [])
+            self.assertEqual((record["verdict"], record["linkage"], record["fixers_only"]), ("REVIEW", [], False))
+            self.assertEqual([call["class"] for call in record["meaning_calls"]], ["m.jar!mod/Pay.class"])
+            # A static import in source or a method reference in a jar is beyond the fixers, so the review line stays.
+            self.assertEqual(len(record["next"]), 2)
+            self.assertIn("jar-call-signature-changed", record["next"][0])
+            self.assertTrue(record["next"][1].startswith("after the fixers, review parameter-meaning-changed"))
+            self.assertEqual(mod_impact(mod, root / "new", root / "new", [])["verdict"], "CLEAN")  # no difference between these two
+            self.assertEqual(gated_fixers(mod, record, root / "new"), ["jar-call-signature-changed"])
+            info = json.loads((mod / "mod_info.json").read_text(encoding="utf-8"))
+            (mod / "mod_info.json").write_text(json.dumps({**info, "gameVersion": "0.98.5a-RC9"}), encoding="utf-8")
+            newer = mod_impact(mod, root / "old", root / "new", [])
+        self.assertEqual(newer["meaning_calls"], [])
+        self.assertTrue(newer["next"][0].startswith("review parameter-meaning-changed"))
+
     def test_the_author_version_comes_from_original_before_a_stamped_working_copy(self) -> None:
         from bridgeforge.jar_call_rewrites import mod_made_before
 
@@ -133,6 +172,16 @@ class SalarySalvageRuleTests(unittest.TestCase):
             (root / "bare").mkdir()
             (root / "bare" / "mod_info.json").write_text(json.dumps({"id": "m"}), encoding="utf-8")
             self.assertTrue(mod_made_before(working, "0.98.5a"))
+            sandbox = root / "ws" / "scratch" / "escalations" / "p" / "attempt-1" / "working"
+            archived, kept = root / "Done" / "Mod" / "Mod", root / "Done" / "Mod" / "original" / "Mod"
+            for folder, version in ((sandbox, "0.98.5a-RC10"), (archived, "0.98.5a-RC10"), (kept, "0.95.1a-RC6")):
+                folder.mkdir(parents=True)
+                (folder / "mod_info.json").write_text(json.dumps({"id": "m", "gameVersion": version}), encoding="utf-8")
+            self.assertTrue(mod_made_before(sandbox, "0.98.5a"))
+            self.assertTrue(mod_made_before(archived, "0.98.5a"))
+            from bridgeforge.recipe_trial import _private_copy
+
+            self.assertTrue(mod_made_before(_private_copy(working, root / "trial", "slot"), "0.98.5a"))
             self.assertTrue(mod_made_before(root / "plain", "0.98.5a"))
             self.assertFalse(mod_made_before(root / "plain", "0.98a"))
             self.assertFalse(mod_made_before(root / "bare", "0.98.5a"))  # nothing declared: the rule stays closed

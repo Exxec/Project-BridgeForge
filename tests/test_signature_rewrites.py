@@ -139,7 +139,7 @@ class TargetGatedRewriteTests(unittest.TestCase):
             mod, core = Path(directory) / "mod", Path(directory) / "core"
             (mod / "data" / "scripts").mkdir(parents=True)
             core.mkdir()
-            (mod / "mod_info.json").write_text('{"id": "fx"}', encoding="utf-8")
+            (mod / "mod_info.json").write_text('{"id": "fx", "gameVersion": "0.98a-RC8"}', encoding="utf-8")
             path = mod / "data" / "scripts" / "D.java"
             path.write_text(TARGET_OLD, encoding="utf-8")
             vanilla = None if new_api is None else core

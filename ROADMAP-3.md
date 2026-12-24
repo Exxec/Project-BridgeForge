@@ -837,7 +837,14 @@ the library mods (a desktop app, run by the owner).
   The validator and the descriptor-keyed renames are tested too. Thirteen mutants, all caught. Open: `target-impact`'s
   next steps see only linkage problems, so a jar whose only hit is the meaning call does not list this fixer; the source
   twin (`signature_rewrites`) has no author-version gate.
-  Status: OPEN (remainder: target-impact's next steps for a meaning-only call, and an author-version gate in `signature_rewrites`, see Open above; the fixer merged in #317, 2026-12-19)
+  Both closed 2026-12-23. `target-impact` lists `jar-call-signature-changed` for such a jar (`meaning_calls`) and
+  reads it as REVIEW rather than CLEAN; the review line stays, since a static import or a method reference is beyond the fixers.
+  `gene impact` gives the review line only: a banked gene does not say which build its author declared. The source twin rewrites
+  the two-argument call only in a mod whose author declared a build before 0.98.5a (`MEANING_SINCE`, `mod_made_before`): it
+  used to rewrite a mod made for 0.98.5a too, whose call means the new thing. The author's build is also found for an archive and
+  for an escalation's or recipe trial's copy (independent review: those copies are stamped with the target, and went silent). Tests: the last two in
+  `tests/test_jar_call_salary_salvage.py`.
+  Status: PR #378 (the last remainder; the fixer merged in #317, 2026-12-19)
 - 100.23 **Relink a return-type-only call in the bytecode, without source** (owner 2026-12-19: "Yes"). `relink` recompiles
   from shipped or decompiled source. FSF ExtendPack's `aEP_BurstDissipate` and `aEP_SoftfluxDissipate` are Kotlin with a
   member named `const`, which Java cannot express, so the decompiled source fails (`<identifier> expected`). Both call

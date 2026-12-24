@@ -35,7 +35,7 @@ from .progress import Checkpoint, report
 from .scan.scan_json import _load_lenient_json_file
 
 # 2 (104.5): records carry `unreadable_jars`; a checkpoint of 1 could hold a CLEAN record for a mod whose jar never read.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3  # 3: meaning_calls (100.22); an older checkpoint's records lack them
 # UNREADABLE (104.5, the name `gene impact` uses): a declared jar could not be read whole, so its linkage is unknown. It is
 # never CLEAN: retarget, target-bump and the revalidate plan treat any other verdict as work to do first.
 UNREADABLE = "UNREADABLE"
@@ -121,6 +121,17 @@ def _linkage_keys(problems: dict[str, list[dict]]) -> dict[tuple, dict]:
             for entry, items in problems.items() for p in items}
 
 
+def _meaning_calls(jars: list[Path], old_core: Path, new_core: Path, folder: Path) -> list[dict]:
+    """Jar calls that link on `new_core` but mean something else there than on `old_core`, which `jar-call-signature-changed`
+    rewrites (100.22)."""
+    from .jar_call_rewrites import meaning_changed_calls
+
+    def calls(core: Path) -> set[tuple[str, str, str]]:
+        return {(entry, rule.owner, rule.member) for entry, rules in meaning_changed_calls(jars, core, folder).items() for rule in rules}
+
+    return [{"class": entry, "owner": owner, "name": name} for entry, owner, name in sorted(calls(new_core) - calls(old_core))]
+
+
 def _source_hits(folder: Path, core: Path) -> set[tuple[str, int, str]]:
     from .scan.scan_javatext import _blank_java_comments
     from .signature_rewrites import suspects
@@ -133,7 +144,7 @@ def _source_hits(folder: Path, core: Path) -> set[tuple[str, int, str]]:
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"), strings=True)
         except OSError:
             continue
-        for line, rule, _, _ in suspects(text, core):
+        for line, rule, _, _ in suspects(text, core, folder):
             hits.add((source.relative_to(folder).as_posix(), line, rule))
     return hits
 
@@ -279,7 +290,7 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
     record = {"id": info.get("id"), "version": info.get("version"), "path": str(folder), "verdict": "CLEAN",
               "linkage": linkage, "interfaces": interfaces, "data": data,
               "sources": [{"file": f, "line": line, "call": rule} for f, line, rule in sources],
-              "touches": touches(folder, readable, old_core, new_core), "resolved_on_new": resolved, "unreadable_jars": unreadable}
+              "meaning_calls": _meaning_calls(readable, old_core, new_core, folder), "touches": touches(folder, readable, old_core, new_core), "resolved_on_new": resolved, "unreadable_jars": unreadable}
     record["verdict"] = verdict_of(record)
     if record["verdict"] == UNREADABLE:
         record["next"] = [f"jar {u['jar']} could not be read ({u['error']}): check it with `jar tf \"{folder / u['jar']}\"`, "
@@ -293,7 +304,7 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
 
 def verdict_of(record: dict) -> str:
     """UNREADABLE when a declared jar could not be read (104.5); else BREAKS, RELINK, REVIEW or CLEAN from an impact record's
-    linkage, interfaces, sources and data (also `gene impact`'s)."""
+    linkage, interfaces, sources, changed meanings and data (also `gene impact`'s)."""
     if record.get("unreadable_jars"):
         return UNREADABLE
     linkage = record["linkage"]
@@ -301,7 +312,7 @@ def verdict_of(record: dict) -> str:
         return "BREAKS"
     if linkage:
         return "RELINK"
-    if any(d["kind"] not in INFORMATIONAL for d in record.get("data", [])):
+    if record.get("meaning_calls") or any(d["kind"] not in INFORMATIONAL for d in record.get("data", [])):
         return "REVIEW"
     return "CLEAN"
 
@@ -340,7 +351,7 @@ def worklist(folder: Path, record: dict, new_core: Path, old_core: Path | None =
     if record["sources"]:
         steps.append(fix.format(folder=target, fid="rc8-signature-changed", core=new_core))
     by_rule = _rule_matched(record, new_core)
-    if by_rule:
+    if by_rule or record.get("meaning_calls"):
         steps.append(fix.format(folder=target, fid="jar-call-signature-changed", core=new_core))
     relinks = [p for p in record["linkage"] if p.get("return_type_only") and p not in by_rule]
     if relinks:
@@ -371,7 +382,9 @@ def worklist(folder: Path, record: dict, new_core: Path, old_core: Path | None =
         fixers_only = False  # the jar is rebuilt from the edited source with patch-jar-class
     for d in record.get("data", []):
         if d["kind"] not in INFORMATIONAL:
-            steps.append(f"review {d['kind']}: {d['detail']}")
+            # The fixers above take the plain calls. A static import in source or a method reference in a jar is left (100.22).
+            after = "after the fixers, " if d["kind"] == "parameter-meaning-changed" and (record.get("meaning_calls") or record["sources"]) else ""
+            steps.append(f"{after}review {d['kind']}: {d['detail']}")
             fixers_only = False
     return (setup + steps if steps else steps), fixers_only and bool(steps)
 
@@ -420,7 +433,7 @@ def _forwarding_fixable(folder: Path, new_core: Path) -> bool:
 def gated_fixers(folder: Path, record: dict, new_core: Path) -> list[str]:
     """The gated fixer ids that apply to an impact record, in `worklist`'s order (`gene impact` lists them, 94.G4)."""
     fixers = ["rc8-signature-changed"] if record["sources"] else []
-    if _rule_matched(record, new_core):
+    if _rule_matched(record, new_core) or record.get("meaning_calls"):
         fixers.append("jar-call-signature-changed")
     if record["interfaces"] and _forwarding_fixable(folder, new_core):
         fixers.append("forwarding-class-method-missing")
@@ -578,6 +591,7 @@ def render(result: dict) -> str:
         lines += [f"- jar `{i['class']}` lacks {', '.join('`' + _short(m.replace('/', '.')) + '`' for m in i['methods'])}" for i in r["interfaces"]]
         lines += [f"- source `{s['file']}:{s['line']}` uses the old `{s['call']}(...)` (fixer: `rc8-signature-changed` with the new core)" for s in r["sources"]]
         lines += [f"- {d['kind']}: `{d['detail']}`" for d in r.get("data", [])]
+        lines += [f"- call that changed meaning: `{c['owner'].replace('/', '.')}.{c['name']}` in `{c['class']}`" for c in r.get("meaning_calls") or []]
         if r.get("resolved_on_new"):
             lines.append(f"- resolves on the new core only: {', '.join('`' + m + '`' for m in r['resolved_on_new'][:6])}")
         if r.get("next"):
