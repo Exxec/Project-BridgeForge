@@ -40,6 +40,7 @@ import json
 import re
 import shutil
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path
 
 from bridgeforge import game_csv
@@ -115,10 +116,21 @@ def _nested_set(data: dict, tokens: list[str], value: object) -> None:
     data[tokens[-1]] = value
 
 
+def _refuse_escaping(paths: Iterable[str]) -> None:
+    """A donor's `../../x.png` was copied outside the carrier, and deleted outside the subtraction copy (review 2026-12-24)."""
+    from bridgeforge.genome.evidence import path_problem
+
+    for path in paths:
+        problem = path_problem(member_file(path))
+        if problem:
+            raise ProofError(problem)
+
+
 def subtract(root: Path, gene: dict, dest: Path) -> list[str]:
     """Copy the donor to `dest` without the gene's members; the notes say which files were re-written whole. A jar that
     loses classes is not copied and then rewritten (a just-copied jar can be held open by a scanner on Windows: P2,
     2026-11-19): it is written once, fresh, from the donor's jar without those entries."""
+    _refuse_escaping(m["path"] for m in gene["members"])
     dropped: dict[str, set[str]] = {}
     for member in gene["members"]:
         if member["what"] == "jar-class":
@@ -203,6 +215,7 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
     P2's carrier (2026-11-19) listed none, so a boot would have loaded no class. A star-system gene's carrier also gets a
     generated plugin making the recorded call (`genome/carrier_plugin.py`); its record is returned, else None."""
     info = read_mod_info(root) or {}
+    _refuse_escaping([*(m["path"] for m in gene["members"]), *((gene.get("needs") or {}).get("donor") or [])])
     dest.mkdir(parents=True)
     # RC7's ModManager.loadModSpec reads `id`, `name` and `description` with JSONObject.getString (javap 2026-11-20): without
     # `description` the carrier never loaded (P1B-CAR-20261120: "JSONObject["description"] not found"). RC8_BEHAVIOUR RC8-45.
@@ -220,12 +233,14 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
             shutil.copy2(root / path, dest / path)
         elif member["what"] == "csv-row":
             table, _, ident = path.partition(" [")
-            text = (root / table).read_text(encoding="utf-8-sig")
+            # Line ends as they are: a quoted cell keeps its own, and they are part of the row's hash (94.G7).
+            text = (root / table).read_text(encoding="utf-8-sig", newline="")
             _rest, row = cut_csv_row(text, ident.rstrip("]"), TABLE_KEYS.get(table, "id"))
             target = dest / table
             target.parent.mkdir(parents=True, exist_ok=True)
             if not target.exists():
-                atomic_write_text(target, text.splitlines(keepends=True)[0], newline="")
+                head = text.splitlines(keepends=True)[0]
+                atomic_write_text(target, head[:-1] + "\n" if head.endswith("\r") else head, newline="")
             with target.open("a", encoding="utf-8", newline="") as out:
                 out.write(row if row.endswith("\n") else row + "\n")
         elif member["what"] == "json-entry":
@@ -241,7 +256,9 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
                 data = read_limited(source, entry)
             (dest / jar).parent.mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(dest / jar, "a" if (dest / jar).exists() else "w", zipfile.ZIP_DEFLATED) as out:
-                out.writestr(entry, data)
+                item = zipfile.ZipInfo(entry)  # its fixed date: the same gene gives the same jar
+                item.compress_type, item.external_attr = zipfile.ZIP_DEFLATED, 0o600 << 16
+                out.writestr(item, data)
     for file, values in settings.items():
         (dest / file).parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text((dest / file), json.dumps(values, indent=2, ensure_ascii=False) + "\n", newline="")

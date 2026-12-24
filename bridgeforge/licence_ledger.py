@@ -26,7 +26,7 @@ import re
 from pathlib import Path
 from typing import Iterable
 
-from bridgeforge.release import DEFAULT_POLICY_PATH, _licence_gate, _load_policy, policy_entry
+from bridgeforge.release import DEFAULT_POLICY_PATH, _licence_gate, _load_policy, composition_entry, policy_entry
 
 USES = ("local", "vendor", "distribute")
 UNRECORDED_REASON = "no entry in release_policy.json: check the licence and record a decision before reviving"
@@ -34,7 +34,8 @@ UNRECORDED_REASON = "no entry in release_policy.json: check the licence and reco
 
 def decision(mod_id: str | None, name: str | None, policy_path: Path | None = None) -> dict[str, object]:
     """LOCAL_ONLY, RELEASABLE or UNRECORDED with its reason, from the mod's own entry (never the default)."""
-    entry = policy_entry(_load_policy(policy_path), mod_id, name)
+    policy = _load_policy(policy_path)
+    entry = composition_entry(policy, mod_id) or policy_entry(policy, mod_id, name)
     if entry is None:
         return {"decision": "UNRECORDED", "reason": UNRECORDED_REASON}
     return {"decision": "LOCAL_ONLY" if entry.get("local_only") else "RELEASABLE", "reason": entry.get("reason")}

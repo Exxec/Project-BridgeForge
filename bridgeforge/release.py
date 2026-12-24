@@ -142,6 +142,9 @@ def assemble_policy(policy_path: Path | None = None, *, dry_run: bool = False) -
     return [fragment.name for fragment in fragments]
 
 
+COMPOSITION_PREFIX = "bf_comp_"  # the ids `gene compose` gives; without this the default would release them (review 2026-12-23)
+
+
 def policy_entry(policy: dict[str, object], mod_id: str | None, mod_name: str | None) -> dict[str, object] | None:
     """The mod's own release_policy.json entry (matched by id or name, case-insensitively), or None."""
     mods = policy.get("mods") or {}
@@ -152,8 +155,16 @@ def policy_entry(policy: dict[str, object], mod_id: str | None, mod_name: str | 
     return None
 
 
+def composition_entry(policy: dict[str, object], mod_id: str | None) -> dict[str, object] | None:
+    """For a composition's id: its recorded entry, matched by id only (its name is free text), else local-only. None for other mods."""
+    if not str(mod_id or "").lower().startswith(COMPOSITION_PREFIX):
+        return None
+    held = {"local_only": True, "reason": "a composition of other authors' content (94.G7): local only until a decision is recorded"}
+    return policy_entry(policy, mod_id, None) or held
+
+
 def _policy_for_mod(policy: dict[str, object], mod_id: str | None, mod_name: str | None) -> dict[str, object]:
-    entry = policy_entry(policy, mod_id, mod_name)
+    entry = composition_entry(policy, mod_id) or policy_entry(policy, mod_id, mod_name)
     return entry if entry is not None else (policy.get("default") or {"local_only": False, "reason": None})
 
 

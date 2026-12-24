@@ -86,6 +86,8 @@ def add_parser(subcommands) -> None:
     evaluate_cmd.add_argument("--json", action="store_true")
     from .bank import add_bank_parser
     from .collisions import add_parser as add_collisions_parser
+    from .compose import add_parser as add_compose_parser
+    from .edit import add_parser as add_edit_parser
     from .impact import add_parser as add_impact_parser
     from .insertion import add_parser as add_insert_parser
     from .rename import add_parser as add_rename_parser
@@ -93,6 +95,8 @@ def add_parser(subcommands) -> None:
     add_bank_parser(gene_sub)
     add_impact_parser(gene_sub)
     add_collisions_parser(gene_sub)
+    add_compose_parser(gene_sub)
+    add_edit_parser(gene_sub)
     add_insert_parser(gene_sub)
     add_rename_parser(gene_sub)
 
@@ -227,6 +231,14 @@ def run_cli(args: argparse.Namespace) -> int:
         from .collisions import run_cli as run_collisions_cli
 
         return run_collisions_cli(args)
+    if args.gene_command == "verify-edit":
+        from .edit import run_cli as run_edit_cli
+
+        return run_edit_cli(args)
+    if args.gene_command == "compose":
+        from .compose import run_cli as run_compose_cli
+
+        return run_compose_cli(args)
     if args.gene_command == "insert":
         from .insertion import run_cli as run_insert_cli
 

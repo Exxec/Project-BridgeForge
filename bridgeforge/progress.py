@@ -105,6 +105,7 @@ LONG_RUNNING_COMMANDS = (
     ("merge-plan",),  # one gh call per PR; progress only, no checkpoint (a resumed run would serve stale PR state)
     ("gene", "census"),
     ("gene", "prove-set"),
+    ("gene", "compose"),  # progress only: about a minute, and a refused build must leave nothing behind
     ("gene", "impact"),
     ("gene", "bank", "put"),
     ("gene", "bank", "rebuild"),
