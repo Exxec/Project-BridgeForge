@@ -58,7 +58,7 @@ class HandlerBehaviourTests(unittest.TestCase):
     def _probe(self, sub: str, rig: Path, **extra) -> tuple[int, str]:
         from bridgeforge.probe import cmd_probe_group
 
-        args = argparse.Namespace(command="probe-group", probe_group_command=sub, queue=rig.parent, rig=rig, json=True, **extra)
+        args = argparse.Namespace(command="probe-group", probe_group_command=sub, queue=rig.parent, rig=rig, json=True, other_build=None, **extra)
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(io.StringIO()):
             code = cmd_probe_group.run_cli(args)
