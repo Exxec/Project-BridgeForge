@@ -7340,7 +7340,9 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
     not installed on either machine, so whether they fitted there is not shown. The same archive already ships four other
     variants over budget as the author made them, accepted in its baseline.
   **Owner 2026-12-24** ("yes restore them, then continue roadmap work"): restored in 0.1.1+bf.5, in both editions.
-  Status: NEEDS-LIVE (Omega Trauma 0.1.1+bf.5, then record and archive)
+  Live RC10-OMEGA5-0985a-20261224 PASSED (menu, campaign, two battles; no Fatal, no mod error; Prepatcher clean; 92 of 93 planned hulls
+  deployed), recorded and archived the same day; the earlier archive is in `Done/_replaced-2026-12-24/`.
+  Status: DONE 2026-12-24 (#387)
 - 92.21 **Done 2026-11-16.** **92.13 also inverts once the version is right.** After `fix --target-game-version 0.98.5a-RC7` set the correct value,
   the next `revive` scan (generic `0.98.x`, normalised to `0.98a`) raised `mod-info-game-version-inexact` on all six mods
   ("declared 0.98.5a-RC7 ... target 0.98a"), while the fixer, given revive's real target, refused ("already '0.98.5a-RC7'").
