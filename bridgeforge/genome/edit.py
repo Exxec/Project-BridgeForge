@@ -2,8 +2,8 @@
 
 An edit is a departure of a composition (`compose.py`): one passage of one file the genes brought, replaced once.
 
-    {"kind": "edit", "file": "data/config/settings.json", "find": "\\"x_cost\\": 0.25", "replace": "\\"x_cost\\": 0.125",
-     "expect": {"ref": "hullmod:x", "cargo": {"food": {"was": -25, "becomes": -12.5}, "lobster": {"was": 5, "becomes": 5}}},
+    {"kind": "edit", "file": "data/config/settings.json", "find": "\\"x_cost\\": 0.25", "replace": "\\"x_cost\\": 0.5",
+     "expect": {"ref": "hullmod:x", "cargo": {"food": {"was": -25, "becomes": -50}, "lobster": {"was": 5, "becomes": 5}}},
      "by": "agent", "why": "..."}
 
 Whoever makes the edit (an agent, as a rule) says beforehand what the game will show, before and after. `gene verify-edit CONTROL
@@ -19,7 +19,8 @@ each. It passes only when
 `expect` travels with the check into the probe's config, so the run's evidence holds what was promised before it: a promise
 changed afterwards is refused. An edit may not add, remove or rename a row, an id, a class or a top-level key.
 
-Without the control run an edit that does nothing could pass, because the donor may always have behaved so.
+Promise whole amounts: the game's cargo moves in whole units (RC8-81). Without the control run an edit that
+does nothing could pass, because the donor may always have behaved so.
 """
 from __future__ import annotations
 
@@ -63,7 +64,7 @@ def _replaced(text: str, departure: dict) -> str:
 
 
 def _defines(relative: str, text: str) -> object:
-    """What a file defines by name: a table's columns and ids, a JSON object's keys and own id, a script's package."""
+    """What a file defines by name: a table's columns and ids, a JSON object's keys and own id, a script's package and classes."""
     from bridgeforge import game_csv
     from bridgeforge.genome.compose_checks import PACKAGE, table_key
     from bridgeforge.genome.insertion import _SPECS
@@ -71,7 +72,7 @@ def _defines(relative: str, text: str) -> object:
 
     suffix = Path(relative).suffix.lower()
     if suffix == ".java":
-        return PACKAGE.findall(text)
+        return PACKAGE.findall(text), re.findall(r"\bclass\s+(\w+)", text)
     try:
         if suffix == ".csv":
             rows = [cells for cells, *_ in game_csv.records(text.lstrip("\ufeff"))]

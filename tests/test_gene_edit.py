@@ -158,7 +158,7 @@ class EditTests(unittest.TestCase):
                    ({"expect": {"ref": "hullmod:fx_tanks", "cargo": {"food": {"was": -25, "becomes": -25}}}}, "cannot be verified"),
                    ({"expect": {"ref": "hullmod:other", "cargo": EDIT["expect"]["cargo"]}}, "no gene of the design provides"),  # type: ignore[index]
                    ({"expect": {"ref": "hullmod:fx_tanks", "cargo": {"metals": {"was": -1, "becomes": -2}}}}, "name each"),
-                   ({"find": "class Tanks", "replace": "package x; class Tanks", "file": "data/hullmods/hull_mods.csv"}, "times, not once"),
+                   ({"find": "class Tanks", "replace": "class Vats"}, "defines"),
                    ({"file": "data/hullmods/hull_mods.csv", "find": "fx_tanks,", "replace": "heavyarmor,"}, "defines"),
                    ({"file": "data/hullmods/hull_mods.csv", "find": "Tanks,data", "replace": "Tanks,data.hullmods.Tanks\nheavyarmor,x,data"}, "defines"),
                    ({"file": "data/weapons/fx_gun.wpn", "find": "fx_gun", "replace": "taclaser"}, "defines")]

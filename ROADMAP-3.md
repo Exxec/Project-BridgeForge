@@ -6033,20 +6033,40 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   recipes; owner designs labelled as departures.
   **Owner 2026-12-23** ("For now yeah that mod sounds good."): the first composition is Eridani Combine's Neraid with its weapons and
   fighters, flown by the Independents, with Scrapyard Armories' lobster tanks built in. Local use only.
-  **Built 2026-12-23 (slice 1): `bridgeforge gene compose DESIGN.json --out DIR --vanilla-core CORE`** (`genome/compose.py`).
-  - *The design* names who asked, the genes with their mods, and each departure with its reason: `built-in-hull-mod` and
-    `faction-fields` (a vanilla faction knows hulls, weapons and wings; ship roles offer the variants).
-  - *Joined, never renamed:* each donor's genes become one part (`gene_set.walk`, `proof.build_carrier`), and the parts one mod. Two
-    donors' file, row, key, class or id of one name is refused, and so is anything vanilla has.
+  **Built 2026-12-23: `bridgeforge gene compose DESIGN.json --out DIR --vanilla-core CORE --provider-root MODS`** (`genome/compose.py`,
+  `compose_checks.py`).
+  - *The design* names who asked, the genes with their mods, and each departure with its reason: `built-in-hull-mod`, `faction-fields`
+    (a vanilla faction knows hulls, weapons and wings; ship roles offer the variants) and `edit`.
+  - *Joined, never renamed:* each donor's genes become one part (`gene_set.walk`, `proof.build_carrier`), and the parts one mod.
+    Refused: two donors' different file or key of one name; a row, class or id defined twice; a file, row, key or id vanilla has.
   - *Checked before the departures:* every member is hashed again in the joined mod and must be the donor's. This found that
     `build_carrier` turned CRLF inside a quoted cell into LF; it now copies the row as it is.
-  - *After them:* only the files the departures name may differ. Then the static checks of `gene prove-set`, credits for each author,
-    and LOCAL_ONLY when any donor is.
-  - *Probe 0.3.9:* the faction knows them and flies the hull in 40 generated patrols; the ship is in a battle and fires its own
-    weapons; the built-in hull mod works on that ship. `gene boot stage` takes these from `composition.json`.
+  - *After them:* only the files the departures name may differ. Then the scan, load, resolution and dependency checks, credits for
+    each author with a list of the changes, and LOCAL_ONLY when any donor is. The release gate holds every `bf_comp_` id local-only.
+  - *Probe 0.3.10:* the faction knows them and flies the hull in 40 generated patrols; the ship is in a battle and fires at least one
+    of the named weapons; the built-in hull mod changes the cargo it should. What the probe cannot check is listed as unchecked.
   - *Refused for now:* star systems, factions, custom starts and plugins, which need code to register them.
-  - *Tests:* `tests/test_gene_compose.py`, 6 cases.
-  Status: OPEN (slice 1 built; its live run, an agent-edited gene and a reused recipe stay open)
+  **An edited gene: the `edit` departure and `gene verify-edit CONTROL RUN EDITED RUN`** (`genome/edit.py`). One passage of one gene
+  file is replaced once, and the design says beforehand what the cargo does without and with the edit. That promise is staged with
+  the run. The verdict comes from two boot runs, one per build: the mods differ only in the edit, the runs had the same conditions,
+  each amount is as promised, and no other measured cargo moved differently.
+  **A recipe** (`genome/recipe.py`) is a design with blanks: `gene compose RECIPE --set NAME=VALUE`. The record keeps its hash and values.
+  **Live 2026-12-24 (RC10, Prepatcher clean, no Fatal, no mod error):**
+
+  | Run | Mod | Seen |
+  |---|---|---|
+  | G7PLAIN4 | Neraid, from the recipe | in 10 of 545 patrol ships; fired both its weapons; food 100 to 75, lobsters 100 to 105 in a day |
+  | G7MORS4 | Mors cruiser, same recipe | 11 of 540; fired both its weapons; food 100 to 75, lobsters 100 to 105 |
+  | G7DOUBLE4 | Neraid, tanks edited to eat twice as much | food 100 to 50, lobsters 100 to 105: `verify-edit` PASS |
+  | G7HALF4 | Neraid, tanks edited to eat half as much | food 100 to 88, not the 87.5 promised: `verify-edit` FAIL, kept (RC8-81) |
+
+  - *Two independent reviews* (2026-12-23 and 24) found compose or `verify-edit` could say PASS wrongly: vanilla rows and projectile ids
+    replaced, a sprite path with `..` written (and in `subtract`, deleted) outside the folder, a promise changed after the run. Fixed.
+  - *Limits:* the cargo check names the ship's other hull mods but cannot rule them out; classes are not compared with the game's own
+    jars; an edit is verified only through a hull mod's cargo.
+  - *Tests:* `tests/test_gene_compose.py` and `tests/test_gene_edit.py`, 27 cases. *Evidence:* `In operation/_compositions/` (Test1, local).
+  **G7's Accept is met (2026-12-24):** a composed mod qualified live, an agent-edited gene verified, a recipe reused for a second ship.
+  Status: PR #380
 - Pilots (GD-4): P1 Scrapyard Armories `sa_lobster_tanks`, P2 Navarchy of Tania junkyard spawner, P3 Eridani Combine star
   system, P4 Bultach Coalition custom start. Local-only under GD-2.
 - Multi-agent mode (owner asked 2026-11-17 "should we turn on ultracode for the genome phase?"; recommendation, not a decision): an
