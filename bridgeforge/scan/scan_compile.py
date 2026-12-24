@@ -169,7 +169,7 @@ def _scan_compile_check(root: Path, result: ScanResult, vanilla_core: Path | Non
             severity="medium",
             classification="UNKNOWN",
             confidence="DETERMINISTIC",
-            explanation="--compile-check was requested but no --vanilla-core was given, so loose scripts could not be compiled against RC8's API.",
+            explanation="--compile-check was requested but no --vanilla-core was given, so loose scripts could not be compiled against the game's API.",
         )
         return
     from ..compile_check import compile_loose_scripts  # local: avoids a scanner<->compile_check<->java_toolchain import cycle
@@ -220,7 +220,7 @@ def _scan_compile_check(root: Path, result: ScanResult, vanilla_core: Path | Non
             severity="critical",
             classification="MANUAL",
             confidence="DETERMINISTIC",
-            explanation=f"javac rejects this loose script against RC8 ({len(errors)} error(s)); the game's own class loader would fail the same way at startup.",
+            explanation=f"javac rejects this loose script against the given game core ({len(errors)} error(s)); the game's own class loader would fail the same way at startup.",
             file=rel,
             evidence=evidence,
         )
@@ -251,7 +251,7 @@ def _apply_janino_outcome(root: Path, result: ScanResult, janino: dict) -> None:
             severity="critical",
             classification="MANUAL",
             confidence="DETERMINISTIC",
-            explanation="RC8's own runtime compiler (Janino 2.7.8, run offline on the game's janino.jar) rejects this loose script, so the game shows a Fatal dialog before the main menu. javac accepts it. Janino erases generics to Object and has no lambdas: cast values whose type comes from generics before calling their methods, and replace lambdas with anonymous classes.",
+            explanation="The game's own runtime compiler (Janino, run offline on the given core's janino.jar) rejects this loose script, so the game shows a Fatal dialog before the main menu. javac accepts it. Janino erases generics to Object and has no lambdas: cast values whose type comes from generics before calling their methods, and replace lambdas with anonymous classes.",
             file=rel,
             evidence=[message[:400]],
         )

@@ -7258,7 +7258,11 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   `target set` it (RC7 > RC3) and update CLAUDE.md; have `revive` warn when `--vanilla-core`'s build differs from the registry's.
   Packet text still says "RC8" when the target is RC7; name the build from the target.
   Built (part): `target show` prints `target_core_reports`, the build read from the core, and a warning when it differs from the registry (no local path printed). Open: finding texts that say "RC8" for reference behaviour. Tests: `tests/test_revive_target_92.py`.
-  Status: OPEN (remainder: finding texts that still say RC8)
+  **Remainder 2026-12-24:** the texts that called the core being checked "RC8" now say the game's or the given core (loose-script
+  compile and Janino errors, jar relinking, rows whose id the game already defines, removed vanilla ids). A text stating behaviour
+  proven on RC8 keeps the name: that is where the evidence is from. `content_diff`'s evidence line still says RC8, because the first
+  evidence line is part of an accepted finding's key and a new wording would revoke the acceptance.
+  Status: OPEN (built on `fix/small-items-4`)
 - 92.10 **Done 2026-11-16.** **Readme files in the mod root are information only.** Scrapyard's `Changelog.json` and `Special Thanks.json` (prose, never
   loaded by the game) became UNKNOWN `unverified-json-syntax` agent packets; the agent could only wrap the prose in JSON arrays
   (its note: renaming to `.txt` would be natural but was outside the allowed files). Classify root files other than
@@ -7691,11 +7695,19 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   - **Left:**
     - 88.22's reverse case, a New Game that loaded an old save: 93.50 now moves the rig's old saves aside at install.
     - REMOVALS.json's `files` category (77.19) is not part of this.
-  Status: OPEN (remainder: REMOVALS.json files category)
+  **Remainder 2026-12-24:** the `files` category was already there (77.27: `removals.FILES_CATEGORY`, written by `remove`, honoured by
+  the archive's content parity). The archive note now says "Reason given:", not "recorded by the owner" (`tests/test_archive_gate.py`).
+  Status: OPEN (built on `fix/small-items-4`)
 - 88.23 `fleet-presence` WARN "0 fleets" is mostly false: route fleets spawn only near the player (RC8-41 evidence). Count routes per
   faction from the save or the API instead. `faction-known-lists` should be read with hull bays: 0 known fighters matters on a carrier.
   Window screenshots (`*-window1.png`) can catch the desktop when the game is not in front; keep them out of shared evidence.
-  Status: OPEN
+  **Built 2026-12-24, probe 0.3.11:**
+  - `fleet-presence` counts `RouteManager` routes per faction. 0 fleets with routes waiting is OK and says how many; 0 fleets and no
+    route is still a WARN.
+  - `faction-known-lists`: 0 known fighters is a WARN only when the faction knows a hull with fighter bays, and names one.
+  - The screenshots were done by 93.24 (the game's own window only).
+  Compiled against RC10; `RouteManager.getRoutes`, `RouteData.getFactionId` and `ShipHullSpecAPI.getFighterBays` read with javap.
+  Status: OPEN (built on `fix/small-items-4`; the two lines still to be seen in a live run)
 - 88.24 **Done 2026-11-01.** `java_matrix.flags_to_drop` leaves `--enable-preview` out of every generated JDK 28+ launcher (direct, FR, Mikohime) and
   records it in `dropped_flags`; on jdk-28+13 it corrupts save loads (RC8-42). Stock `fr.vmparams` is only read, and its line 41 still carries the flag.
   Tests: `tests/test_java_matrix.py` `EnablePreviewOnJava28`. Live: `J28DX-j28-base-1` and `J28DX-j28-fr-stock` -20261101b on regenerated launchers.

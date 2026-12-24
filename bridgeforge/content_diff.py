@@ -128,7 +128,7 @@ def annotate_removed_content(result: ScanResult, catalogue: dict) -> int:
             severity="high",
             classification="MANUAL",
             confidence="HIGH",
-            explanation="These ids are unresolved because vanilla removed them after the version this mod was made for (per the supplied content-diff catalogue), not because a dependency is missing. Choose per id: an RC8 successor (the same-named candidates are leads to verify), a copy carried by RevenantLib, or removing the reference.",
+            explanation="These ids are unresolved because vanilla removed them after the version this mod was made for (per the supplied content-diff catalogue), not because a dependency is missing. Choose per id: a successor in the current game (the same-named candidates are leads to verify), a copy carried by RevenantLib, or removing the reference.",
             evidence=evidence[:25] + ([f"... {len(evidence) - 25} more"] if len(evidence) > 25 else []),
         )
     return len(evidence)

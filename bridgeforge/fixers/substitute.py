@@ -36,7 +36,7 @@ def _check(root: Path, entry: dict, options: dict, defined: dict) -> list[Path]:
     if source in ("rename", "catalogue"):
         core = options.get("vanilla_core")
         if core is None:
-            raise FixerError(f"{label}: a {source} replacement is checked against RC8; pass the vanilla core.")
+            raise FixerError(f"{label}: a {source} replacement is checked against the game; pass the vanilla core.")
         if "ids" not in defined:
             from ..content_diff import content_ids
 

@@ -93,7 +93,7 @@ class ArchiveGateTests(unittest.TestCase):
             note = (root / "Done" / "Radar" / "ARCHIVE_NOTE.md").read_text(encoding="utf-8")
         self.assertEqual(result["allowed_unexplained"]["reason"], REASON)
         self.assertIn("## Archived past its checks (--allow-unexplained)", note)
-        self.assertIn(f"Reason recorded by the owner: {REASON}", note)
+        self.assertIn(f"Reason given: {REASON}", note)
         self.assertIn("missing from the archive: data/campaign/rules.csv", note)
 
     def test_allow_unexplained_needs_twenty_characters_and_refuses_otherwise(self) -> None:

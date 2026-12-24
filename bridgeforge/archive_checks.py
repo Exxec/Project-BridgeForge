@@ -68,7 +68,7 @@ def pre_archive_checks(workspace: Path) -> dict:
 
 def override_section(reason: str, problems: list[str]) -> str:
     """The ARCHIVE_NOTE.md section for an archive written past its refusals with `--allow-unexplained`."""
-    lines = ["", "## Archived past its checks (--allow-unexplained)", "", f"Reason recorded by the owner: {reason}", "",
+    lines = ["", "## Archived past its checks (--allow-unexplained)", "", f"Reason given: {reason}", "",
              "Refused by the checks and accepted with that reason:", ""]
     return "\n".join(lines + [f"- {problem}" for problem in problems]) + "\n"
 

@@ -558,12 +558,12 @@ def scan_vanilla_row_overrides(root: Path, result: ScanResult, vanilla_core: Pat
         severity="medium",
         classification="REVIEW",
         confidence="HIGH",
-        explanation=f"{total} row(s) in this mod's " + ", ".join(sorted(Path(t).name for t in hits)) + " carry ids RC8 already defines, so "
-                    "they replace RC8's own hulls, weapons or wings with this mod's values. A rebalance or total-conversion mod does "
+        explanation=f"{total} row(s) in this mod's " + ", ".join(sorted(Path(t).name for t in hits)) + " carry ids the game already defines, so "
+                    "they replace the game's own hulls, weapons or wings with this mod's values. A rebalance or total-conversion mod does "
                     "that on purpose; a mod built from the modding template, or one that copied a vanilla table to add its own rows "
                     "to, does it by accident and would silently change vanilla ships for every player (Yellowjackets Mining "
                     "Conglomerate: 12 hull and 3 weapon rows of 0.6-era values, none used by the mod). If it is not intended, `fix` "
-                    "removes those rows (RC8's stand) after you approve; otherwise accept the finding.",
+                    "removes those rows (the game's stand) after you approve; otherwise accept the finding.",
         file=sorted(hits)[0],
         evidence=[f"{table}:{row_id}:{differing}-columns-differ" for table, rows in sorted(hits.items()) for row_id, differing in rows[:12]],
     )
