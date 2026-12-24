@@ -1,0 +1,1 @@
+- A call that only changed meaning (`Misc.getOfficerSalary(p, b)` on 0.98.5a) is rewritten in source only for a mod made before 0.98.5a, as in jars, and `target-impact` names the fixer when it is a jar's only hit (100.22).

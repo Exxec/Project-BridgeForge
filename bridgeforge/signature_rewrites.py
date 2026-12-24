@@ -42,7 +42,8 @@ only when the target lacks the old member and has the new one. No target core gi
   `PromoteOfficerIntel` (`vanilla-migration`, 2026-11-15). Kadur Remnant's hand port.
 - `Misc.getOfficerSalary(p, b)` -> `(p, b, false, false)`: the descriptor survived but its boolean changed meaning from
   `mercenary` to `checkIfInPopulatedSystem` (the only same-signature parameter rename between the two source zips), so
-  the call compiles and silently computes something else.
+  the call compiles and silently computes something else. In a mod made for 0.98.5a the same call means the new thing, so
+  the rule applies only to a mod whose author declared an older build (`MEANING_SINCE`, as the jar twin; ROADMAP-3 100.22).
 """
 from __future__ import annotations
 
@@ -125,6 +126,8 @@ TARGET_RULES = [
     ("pickPortraitPreferNonDuplicate", re.compile(r"\bpickPortraitPreferNonDuplicate\s*\("), 2, lambda a: True, lambda a: a + [" null"],
      _PORTRAIT_GATE),
 ]
+# (rule, argument count) -> the build in which the call's meaning changed while its form stayed.
+MEANING_SINCE = {("getOfficerSalary", 2): "0.98.5a"}
 NOTES = {
     "addMarket": "RC8 has only addMarket(MarketAPI, boolean withJunkAndChatter)",
     "TileParams": "RC8 added a trailing String name",
@@ -148,15 +151,24 @@ def _gate_open(gate: tuple, vanilla_core: Path | None) -> bool:
     return info is not None and gate[1] not in info.methods and gate[2] in info.methods
 
 
-def active_rules(vanilla_core: Path | None = None) -> list[tuple]:
-    """RULES plus each TARGET_RULES entry whose gate the target core opens, as 5-tuples."""
-    return list(RULES) + [rule[:5] for rule in TARGET_RULES if _gate_open(rule[5], vanilla_core)]
+def _made_for_the_old_meaning(rule: tuple, mod_root: Path | None) -> bool:
+    from .jar_call_rewrites import mod_made_before
+
+    since = MEANING_SINCE.get((rule[0], rule[2]))
+    return since is None or (mod_root is not None and mod_made_before(mod_root, since))
 
 
-def suspects(text: str, vanilla_core: Path | None = None) -> list[tuple[int, str, int, int]]:
+def active_rules(vanilla_core: Path | None = None, mod_root: Path | None = None) -> list[tuple]:
+    """RULES plus each TARGET_RULES entry whose gate the target core opens, as 5-tuples. A rule for a call that only changed
+    meaning needs the `mod_root` of a mod made before the change."""
+    return list(RULES) + [rule[:5] for rule in TARGET_RULES
+                          if _gate_open(rule[5], vanilla_core) and _made_for_the_old_meaning(rule, mod_root)]
+
+
+def suspects(text: str, vanilla_core: Path | None = None, mod_root: Path | None = None) -> list[tuple[int, str, int, int]]:
     """(line, rule, start of the argument list '(', end ')') for each old-form call in comment-blanked source."""
     found = []
-    for name, pattern, count, test, _ in active_rules(vanilla_core):
+    for name, pattern, count, test, _ in active_rules(vanilla_core, mod_root):
         for match in pattern.finditer(text):
             open_index = match.end() - 1
             args = _arguments(text, open_index)
@@ -185,11 +197,11 @@ def _close(text: str, open_index: int) -> int:
     return -1
 
 
-def rewrite(text: str, blank: str, vanilla_core: Path | None = None) -> tuple[str, int]:
+def rewrite(text: str, blank: str, vanilla_core: Path | None = None, mod_root: Path | None = None) -> tuple[str, int]:
     """Apply every rule to `text`, locating calls in `blank` (same offsets, comments and strings blanked)."""
-    rules = {(name, count): fix for name, _, count, _, fix in active_rules(vanilla_core)}
+    rules = {(name, count): fix for name, _, count, _, fix in active_rules(vanilla_core, mod_root)}
     out, last, count = [], 0, 0
-    for _, name, open_index, close in suspects(blank, vanilla_core):
+    for _, name, open_index, close in suspects(blank, vanilla_core, mod_root):
         if open_index < last or close < 0:
             continue
         # Argument boundaries from the blanked text (a comma inside a string literal is not one), text from the source.

@@ -137,7 +137,7 @@ def _fix_rc8_signature_changed(root: Path, options: dict) -> list[FileChange]:
         path = root / rel
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
-        new, count = rewrite(text, _blank_java_comments(text, strings=True), core)
+        new, count = rewrite(text, _blank_java_comments(text, strings=True), core, root)
         if count:
             changes.append(FileChange(path=path, before=raw, after=_encode(new, had_bom)))
     if not changes:

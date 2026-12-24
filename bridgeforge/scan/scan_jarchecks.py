@@ -608,7 +608,7 @@ def _scan_rc8_signature_changed(root: Path, result: ScanResult, vanilla_core: Pa
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"), strings=True)
         except OSError:
             continue
-        for line, rule, _, _ in suspects(text, vanilla_core):
+        for line, rule, _, _ in suspects(text, vanilla_core, root):
             result.add(
                 id="rc8-signature-changed",
                 category="api",
