@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from collections import OrderedDict
 from pathlib import Path
-from .helper_cache import helper_built, helper_directory, make_helper_folder
+from .helper_cache import build_helper, helper_built, helper_directory
 
 
 def _java_tools() -> tuple[str, str]:
@@ -54,11 +54,13 @@ def _ensure_helper() -> Path:
     marker = output / "bridgeforge" / "ast" / "BridgeforgeAst.class"
     if helper_built(marker, AstUnavailable):
         return output
-    make_helper_folder(output, AstUnavailable)
-    completed = _run([_java_tools()[0], "--release", "17", "-d", str(output), str(source)], capture_output=True, text=True, check=False)
-    if completed.returncode != 0:
-        raise AstUnavailable((completed.stderr or completed.stdout or "javac unavailable").strip())
-    return output
+
+    def compile_into(folder: Path) -> None:
+        completed = _run([_java_tools()[0], "--release", "17", "-d", str(folder), str(source)], capture_output=True, text=True, check=False)
+        if completed.returncode != 0:
+            raise AstUnavailable((completed.stderr or completed.stdout or "javac unavailable").strip())
+
+    return build_helper(output, marker, compile_into, AstUnavailable)
 
 
 # Facts depend only on each source's path relative to the root and its bytes (and the helper, whose folder name is its

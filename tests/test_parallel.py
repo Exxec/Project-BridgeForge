@@ -8,12 +8,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from bridgeforge.bytecode.helper_cache import HelperCacheUnsafe, build_helper
 from bridgeforge.check_impact import check_impact
 from bridgeforge.corpus.corpus_recheck import corpus_recheck
 from bridgeforge.done_audit import CHECKPOINT, done_audit
 from bridgeforge.finding_stats import finding_stats
 from bridgeforge.parallel import default_jobs, side_by_side
-from tests.support import resolved_temp_dir
+from tests.support import javac_path, resolved_temp_dir
 from tests.support import write_text as _write
 
 
@@ -36,11 +37,18 @@ class SideBySideTests(unittest.TestCase):
         self.assertEqual({v[1] for _, v, _ in alone}, {os.getpid()})
         self.assertNotIn(os.getpid(), {v[1] for _, v, _ in pooled})
 
-    def test_an_error_stops_the_run_without_working_through_the_rest(self) -> None:
+    def test_after_an_error_nothing_starts_and_what_was_running_is_handed_back(self) -> None:
         with resolved_temp_dir() as root:
+            got = []
             with self.assertRaisesRegex(ValueError, "zero"):
-                list(side_by_side(_square, [(n, (n, str(root))) for n in range(200)], 2))
-            self.assertLess(len(list(root.iterdir())), 100)
+                for key, _value, _seconds in side_by_side(_square, [(n, (n, str(root))) for n in range(200)], 3):
+                    got.append(key)
+            started = sorted(int(p.name) for p in root.iterdir())
+        self.assertEqual(sorted(got), started)  # nothing that finished is lost
+        self.assertLess(len(started), 20)
+
+    def test_more_workers_than_windows_allows_is_capped(self) -> None:
+        self.assertEqual(len(list(side_by_side(abs, [(n, (n,)) for n in range(70)], 70))), 70)
 
     def test_the_default_is_half_the_cpus_within_bounds(self) -> None:
         for cpus, jobs in ((None, 1), (1, 1), (4, 2), (36, 16)):
@@ -90,6 +98,15 @@ class CommandTests(unittest.TestCase):
             result = self._same(lambda jobs: corpus_recheck(root, require_report=False, jobs=jobs))
         self.assertEqual([m["mod"] for m in result["mods"]], ["Alpha", "Beta", "Gamma"])
 
+    def test_corpus_recheck_keeps_two_copies_of_one_name_apart(self) -> None:
+        with resolved_temp_dir() as root:
+            _mod(root / "In operation/Mod/working", "Mod", risky=False)
+            _mod(root / "Done/Mod/Mod", "Mod", risky=True)
+            seen: list[int] = []
+            result = self._same(lambda jobs: corpus_recheck(root, require_report=False, jobs=jobs, progress=lambda done, *_: seen.append(done)))
+        self.assertEqual(sorted(m["by_classification"].get("REVIEW", 0) for m in result["mods"]), [1, 2])  # the risky copy has one more
+        self.assertEqual(seen, [1, 2, 1, 2])
+
     def test_done_audit_and_its_resume(self) -> None:
         with resolved_temp_dir() as root:
             done, queue = root / "Done", root / "queue"
@@ -114,6 +131,57 @@ class CommandTests(unittest.TestCase):
                 again = done_audit(done, queue, quiet=True, jobs=3)
             self.assertEqual([len(keys) for keys in called], [3, 1])  # only what had not finished
             self.assertEqual(again, result)
+
+
+class HelperBuildTests(unittest.TestCase):
+    def test_workers_building_the_java_helper_at_once_never_load_half_a_class(self) -> None:
+        if javac_path() is None:
+            self.skipTest("no javac")
+        with resolved_temp_dir() as root:
+            for number in range(8):
+                _mod(root / "Done" / f"M{number}", f"M{number}", risky=True)
+            (root / "queue").mkdir()
+            for attempt in range(2):  # each time with nothing built yet
+                empty = root / f"temp{attempt}"
+                empty.mkdir()
+                with mock.patch.dict(os.environ, {name: str(empty) for name in ("TMP", "TEMP", "TMPDIR")}):
+                    result = done_audit(root / "Done", root / "queue", quiet=True, all_findings=True, jobs=8)
+                self.assertTrue(list(empty.rglob("BridgeforgeAst.class")))
+                self.assertEqual(list(empty.rglob(".build-*")), [])
+                ids = {finding["id"] for mod in result["mods"] for finding in mod["all_findings"]}
+                self.assertNotIn("source-ast-unavailable", ids)
+
+    def test_a_finished_class_is_left_alone_and_a_failed_compile_leaves_no_marker(self) -> None:
+        with resolved_temp_dir() as root:
+            folder, marker = root / "ast/d", root / "ast/d/p/Main.class"
+
+            def compiled(own: Path) -> None:
+                _write(own / "p/Main.class", "main")
+                _write(own / "p/Z.class", "z")
+
+            real, moved = os.rename, []
+
+            def renamed(source, target):
+                moved.append(Path(target).name)
+                if Path(target).exists():
+                    raise FileExistsError(target)  # as Windows does, on every system
+                real(source, target)
+
+            with mock.patch("bridgeforge.bytecode.helper_cache.os.rename", renamed):
+                _write(folder / "p/Z.class", "cut sh")  # left by a build that was stopped
+                build_helper(folder, marker, compiled)
+                self.assertEqual(moved, ["Z.class", "Main.class"])  # the marker last
+                self.assertEqual([(folder / "p" / name).read_text(encoding="utf-8") for name in ("Z.class", "Main.class")], ["z", "main"])
+                with mock.patch("bridgeforge.bytecode.helper_cache.os.replace", side_effect=AssertionError("a finished class was replaced")):
+                    build_helper(folder, marker, compiled)  # a slower process finishing the same helper
+
+            def broken(own: Path) -> None:
+                _write(own / "p/Main.class", "half")
+                raise HelperCacheUnsafe("javac failed")
+
+            with self.assertRaisesRegex(HelperCacheUnsafe, "javac failed"):
+                build_helper(root / "ast/e", root / "ast/e/p/Main.class", broken)
+            self.assertFalse((root / "ast/e/p/Main.class").exists())
 
 
 if __name__ == "__main__":

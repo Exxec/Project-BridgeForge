@@ -1,1 +1,1 @@
-- `done-audit`, `corpus-recheck`, `finding-stats --scan` and `check-impact` scan several mods at once (`--jobs`; by default half the CPUs, up to 16), and `target-impact` uses the same default (95.9). On 48 archives this took 83 seconds instead of 548, with the same result.
+- `done-audit`, `corpus-recheck`, `finding-stats` (when it scans) and `check-impact` scan several mods at once (`--jobs`; by default half the CPUs, up to 16), and `target-impact` uses the same default (95.9). On 48 archives this took 83 seconds instead of 548, with the same result.

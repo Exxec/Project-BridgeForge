@@ -101,20 +101,21 @@ def corpus_recheck(repo_root: Path, vanilla_core: Path | None = None, require_re
 
     rows = sorted(_qualifying_mods(repo, require_report), key=lambda r: r["folder"])
     header = {"checkpoint": SCHEMA_VERSION, "repo": str(repo), "vanilla_core": str(vanilla_root) if vanilla_root else None,
-              "require_report": require_report}
+              "require_report": require_report, "keyed_by": "working"}
     with Checkpoint(checkpoint, header) as saved:
-        by_name = {name: record for name in (row["folder"] for row in rows) if (record := saved.get(name)) is not None}
+        # By working copy: one folder name can be in `In operation/` and in `Done/`, and once per release there.
+        by_copy = {copy: record for copy in (row["working"] for row in rows) if (record := saved.get(copy)) is not None}
         if progress:
-            for number, record in enumerate(by_name.values(), 1):
+            for number, record in enumerate(by_copy.values(), 1):
                 progress(number, len(rows), record, None)
-        pending = [(row["folder"], (row["folder"], Path(row["working"]), vanilla_root, row.get("declared_completion_status"),
-                                    row.get("declared_completion_status_confidence"))) for row in rows if row["folder"] not in by_name]
-        for name, result, seconds in side_by_side(_recheck_one, pending, jobs):
-            saved.add(name, result)
-            by_name[name] = result
+        pending = [(row["working"], (row["folder"], Path(row["working"]), vanilla_root, row.get("declared_completion_status"),
+                                    row.get("declared_completion_status_confidence"))) for row in rows if row["working"] not in by_copy]
+        for copy, result, seconds in side_by_side(_recheck_one, pending, jobs):
+            saved.add(copy, result)
+            by_copy[copy] = result
             if progress:
-                progress(len(by_name), len(rows), result, seconds)
-        mods = [by_name[row["folder"]] for row in rows]
+                progress(len(by_copy), len(rows), result, seconds)
+        mods = [by_copy[row["working"]] for row in rows]
     regressions = [
         m for m in mods
         if "error" not in m and m["declared_completion_status"] in ("READY", "READY_FOR_LIVE_TEST", "READY_WITH_REVIEW_ITEMS")

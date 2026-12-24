@@ -23,7 +23,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from .bytecode.helper_cache import helper_built, helper_directory, make_helper_folder
+from .bytecode.helper_cache import build_helper, helper_built, helper_directory
 
 from .bytecode.bytecode import BytecodeUnavailable, _asm, inspect_bytecode
 from .bytecode.bytecode_diff import changed_methods
@@ -67,13 +67,16 @@ def load_spec(path: Path) -> list[Delegation]:
 def _delegate_helper() -> Path:
     source, asm = Path(__file__).with_name("java") / "BridgeforgeDelegateMethod.java", _asm()
     output = helper_directory("delegate", hashlib.sha256(source.read_bytes() + asm.read_bytes()).hexdigest()[:16], BytecodeUnavailable)  # private per-user folder (93.51)
-    if helper_built(output / "bridgeforge" / "bytecode" / "BridgeforgeDelegateMethod.class", BytecodeUnavailable):
+    marker = output / "bridgeforge" / "bytecode" / "BridgeforgeDelegateMethod.class"
+    if helper_built(marker, BytecodeUnavailable):
         return output
-    make_helper_folder(output, BytecodeUnavailable)
-    done = subprocess.run([helper_java_tools()[0], "-cp", str(asm), "-d", str(output), str(source)], capture_output=True, text=True, check=False)
-    if done.returncode:
-        raise BytecodeUnavailable((done.stderr or done.stdout).strip())
-    return output
+
+    def compile_into(folder: Path) -> None:
+        done = subprocess.run([helper_java_tools()[0], "-cp", str(asm), "-d", str(folder), str(source)], capture_output=True, text=True, check=False)
+        if done.returncode:
+            raise BytecodeUnavailable((done.stderr or done.stdout).strip())
+
+    return build_helper(output, marker, compile_into, BytecodeUnavailable)
 
 
 def _rewrite(before: Path, after: Path, items: list[Delegation]) -> None:
