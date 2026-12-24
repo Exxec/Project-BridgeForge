@@ -496,7 +496,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Salvor refused the save. XStream writes `_` as `__` and `$` as `_-` in element names, and the plan compared them as written
   (`save-compat` has decoded them since EPTA213-20261013). A nested class was missed the same way. Test:
   `tests/test_save_doctor.py` `test_a_class_name_the_save_encodes_is_found`.
-  Status: PR #0
+  Status: PR #377
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -6021,7 +6021,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *Evidence:* `gene-cost-*.json`, `gene-save-added.json` and `gene-save-removed.json` beside each proof (Test1, local); each
     passes `gene evidence check`.
   **G6's Accept is met (2026-12-23):** a live PASS for P1 to P3 on the 0.98.5a rig, with recorded cost and save add and remove results.
-  Status: PR #0 (cost, save add and remove; slice 1 merged #376, 2026-12-23)
+  Status: PR #377 (cost, save add and remove; slice 1 merged #376, 2026-12-23)
 - 94.G7 **Engineering**: composed carriers (VoidSmith checks fleet roles), agent-edited genes with independent verification,
   recipes; owner designs labelled as departures.
   Status: OPEN

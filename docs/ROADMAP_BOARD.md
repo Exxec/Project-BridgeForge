@@ -52,8 +52,8 @@ None.
 
 ## PR (2)
 
-- [104.25](../ROADMAP-3.md#L494) **save-removal-plan missed every class whose name holds an underscore** #0
-- [94.G6](../ROADMAP-3.md#L5970) **Expression qualification** #0, #376 cost, save add and remove; slice 1 merged #376, 2026-12-23
+- [104.25](../ROADMAP-3.md#L494) **save-removal-plan missed every class whose name holds an underscore** #377
+- [94.G6](../ROADMAP-3.md#L5970) **Expression qualification** #377, #376 cost, save add and remove; slice 1 merged #376, 2026-12-23
 
 ## NEEDS-LIVE (4)
 
