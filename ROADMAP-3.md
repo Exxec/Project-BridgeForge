@@ -6224,9 +6224,15 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   *Independent review, same day, all fixed and tested (12 mutants, all caught):* the rig's older copy of a member, or the plan's older
   dependency list, decided what was needed; a failed copy with read-only files blocked every later install; a library the build's
   launcher will not enable was taken over a usable one, and a release candidate over its release; GraphicsLib came without LunaLib
+<<<<<<< HEAD
   (RC8-25), and nothing said so when the rig had none; the copy ran after the saves were moved. `live-queue` takes
   `--libs-from` too. *Not covered:* `regress` does not, so a missing library there ends that group with an error naming it.
   Status: OPEN (built on `fix/small-items-4`)
+=======
+  (RC8-25), and nothing said so when the rig had none; the copy ran after the saves were moved. *Not covered:* `live-queue` and
+  `regress` have no `--libs-from`, so a missing library there ends that group with an error naming it.
+  Status: PR #388
+>>>>>>> origin/fix/small-items-4
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
@@ -7272,7 +7278,7 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   compile and Janino errors, jar relinking, rows whose id the game already defines, removed vanilla ids). A text stating behaviour
   proven on RC8 keeps the name: that is where the evidence is from. `content_diff`'s evidence line still says RC8, because the first
   evidence line is part of an accepted finding's key and a new wording would revoke the acceptance.
-  Status: OPEN (built on `fix/small-items-4`)
+  Status: PR #388
 - 92.10 **Done 2026-11-16.** **Readme files in the mod root are information only.** Scrapyard's `Changelog.json` and `Special Thanks.json` (prose, never
   loaded by the game) became UNKNOWN `unverified-json-syntax` agent packets; the agent could only wrap the prose in JSON arrays
   (its note: renaming to `.txt` would be natural but was outside the allowed files). Classify root files other than
@@ -7707,7 +7713,7 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
     - REMOVALS.json's `files` category (77.19) is not part of this.
   **Remainder 2026-12-24:** the `files` category was already there (77.27: `removals.FILES_CATEGORY`, written by `remove`, honoured by
   the archive's content parity). The archive note now says "Reason given:", not "recorded by the owner" (`tests/test_archive_gate.py`).
-  Status: OPEN (built on `fix/small-items-4`)
+  Status: PR #388
 - 88.23 `fleet-presence` WARN "0 fleets" is mostly false: route fleets spawn only near the player (RC8-41 evidence). Count routes per
   faction from the save or the API instead. `faction-known-lists` should be read with hull bays: 0 known fighters matters on a carrier.
   Window screenshots (`*-window1.png`) can catch the desktop when the game is not in front; keep them out of shared evidence.
@@ -7718,7 +7724,7 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   - `faction-known-lists`: 0 known fighters is a WARN only when the faction knows a hull with fighter bays, and names one.
   - The screenshots were done by 93.24 (the game's own window only).
   Compiled against RC10; `RouteManager.getRoutes`, `RouteData.getFactionId` and `ShipHullSpecAPI.getFighterBays` read with javap.
-  Status: OPEN (built on `fix/small-items-4`; the two lines still to be seen in a live run)
+  Status: PR #388 (then the two lines to be seen in a live run)
 - 88.24 **Done 2026-11-01.** `java_matrix.flags_to_drop` leaves `--enable-preview` out of every generated JDK 28+ launcher (direct, FR, Mikohime) and
   records it in `dropped_flags`; on jdk-28+13 it corrupts save loads (RC8-42). Stock `fr.vmparams` is only read, and its line 41 still carries the flag.
   Tests: `tests/test_java_matrix.py` `EnablePreviewOnJava28`. Live: `J28DX-j28-base-1` and `J28DX-j28-fr-stock` -20261101b on regenerated launchers.
