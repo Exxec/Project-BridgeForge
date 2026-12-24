@@ -176,15 +176,25 @@ def _version_key(version: str) -> tuple[int, ...] | None:
     return tuple(int(n) for n in numbers) if numbers and all(n.isdigit() for n in numbers) else None
 
 
-def mod_made_before(mod_root: Path, since: str) -> bool:
-    """True when the mod's author declared a game version older than `since`: a workspace's original/ mod_info first
-    (working/ may be stamped with the target already), else the folder's own. False when none is declared or readable."""
+def _author_build(root: Path) -> object:
+    """The build the author declared: the mod_info under the `original/` beside this folder (a workspace's working/, an archive's
+    Done/<Mod>/<Mod>), or of the workspace it is a copy inside of (an escalation's sandbox), else the folder's own. A revived copy
+    is stamped with the target, so its own mod_info says nothing about the author."""
     from .mod_files import read_mod_info
     from .revive_version import _declared_game_version
 
-    root = Path(mod_root)
-    declared = (_declared_game_version(root.parent) if root.name == "working" else
-                (read_mod_info(root) or {}).get("gameVersion"))
+    root = root.resolve()
+    for folder in root.parents:
+        if (folder / "original").is_dir() and (folder == root.parent or (folder / "working").is_dir()):
+            declared = _declared_game_version(folder)
+            if declared:
+                return declared
+    return (read_mod_info(root) or {}).get("gameVersion")
+
+
+def mod_made_before(mod_root: Path, since: str) -> bool:
+    """True when the mod's author declared a game version older than `since`. False when none is declared or readable."""
+    declared = _author_build(Path(mod_root))
     made, limit = _version_key(declared) if isinstance(declared, str) else None, _version_key(since)
     return made is not None and limit is not None and made < limit
 

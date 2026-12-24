@@ -158,17 +158,18 @@ def _made_for_the_old_meaning(rule: tuple, mod_root: Path | None) -> bool:
     return since is None or (mod_root is not None and mod_made_before(mod_root, since))
 
 
-def active_rules(vanilla_core: Path | None = None, mod_root: Path | None = None) -> list[tuple]:
-    """RULES plus each TARGET_RULES entry whose gate the target core opens, as 5-tuples. A rule for a call that only changed
-    meaning needs the `mod_root` of a mod made before the change."""
-    return list(RULES) + [rule[:5] for rule in TARGET_RULES
-                          if _gate_open(rule[5], vanilla_core) and _made_for_the_old_meaning(rule, mod_root)]
+def active_rules(vanilla_core: Path | None = None) -> list[tuple]:
+    """RULES plus each TARGET_RULES entry whose gate the target core opens, as 5-tuples. `suspects` holds back a rule for a call
+    that only changed meaning (`MEANING_SINCE`) unless the mod was made before the change."""
+    return list(RULES) + [rule[:5] for rule in TARGET_RULES if _gate_open(rule[5], vanilla_core)]
 
 
 def suspects(text: str, vanilla_core: Path | None = None, mod_root: Path | None = None) -> list[tuple[int, str, int, int]]:
     """(line, rule, start of the argument list '(', end ')') for each old-form call in comment-blanked source."""
     found = []
-    for name, pattern, count, test, _ in active_rules(vanilla_core, mod_root):
+    for rule in active_rules(vanilla_core):
+        name, pattern, count, test, _ = rule
+        old_meaning: bool | None = None  # asked at the first call found: it reads the mod's files
         for match in pattern.finditer(text):
             open_index = match.end() - 1
             args = _arguments(text, open_index)
@@ -180,6 +181,9 @@ def suspects(text: str, vanilla_core: Path | None = None, mod_root: Path | None 
             guard = _TEXT_GUARDS.get(name)
             if guard is not None and not guard(args, text):
                 continue
+            old_meaning = _made_for_the_old_meaning(rule, mod_root) if old_meaning is None else old_meaning
+            if not old_meaning:
+                break
             close = _close(text, open_index)
             found.append((text.count("\n", 0, match.start()) + 1, name, open_index, close))
     return sorted(found, key=lambda f: f[2])
@@ -199,7 +203,7 @@ def _close(text: str, open_index: int) -> int:
 
 def rewrite(text: str, blank: str, vanilla_core: Path | None = None, mod_root: Path | None = None) -> tuple[str, int]:
     """Apply every rule to `text`, locating calls in `blank` (same offsets, comments and strings blanked)."""
-    rules = {(name, count): fix for name, _, count, _, fix in active_rules(vanilla_core, mod_root)}
+    rules = {(name, count): fix for name, _, count, _, fix in active_rules(vanilla_core)}
     out, last, count = [], 0, 0
     for _, name, open_index, close in suspects(blank, vanilla_core, mod_root):
         if open_index < last or close < 0:
