@@ -99,7 +99,56 @@ class PowerShellPathTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             for suffix in (".png", ".bmp"):
                 path = root / f"it’s-{re.sub(r'[^A-Za-z]', '', suffix)}{suffix}"
-                self._check(lambda path=path: game_click.capture_client((0, 0, 0, 10, 10), path), path)
+                self._check(lambda path=path: game_click.capture_client((4242, 0, 0, 10, 10), path), path)
+
+    def test_the_game_window_capture_is_drawn_by_the_window_never_copied_from_the_screen(self) -> None:
+        # ROADMAP-3 98.23 k: a window over the game was in the menu reader's picture.
+        recorded: dict = {}
+
+        def run(args, **kwargs):
+            recorded["script"], recorded["env"] = args[-1], kwargs.get("env") or {}
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+
+        with resolved_temp_dir() as root, mock.patch.object(subprocess, "run", side_effect=run) as ran:
+            self.assertFalse(game_click.capture_client((0, 5, 5, 10, 10), root / "x.bmp"))  # no window: nothing runs
+            ran.assert_not_called()
+            game_click.capture_client((4242, 5, 5, 10, 10), root / "y.bmp")
+        self.assertIn("PrintWindow([IntPtr][long]$env:BF_WINDOW, $dc, 3)", recorded["script"])  # 3: client area, full content
+        self.assertNotIn("CopyFromScreen", recorded["script"])
+        self.assertEqual(recorded["env"]["BF_WINDOW"], "4242")
+
+    def test_a_picture_of_one_colour_is_not_a_capture(self) -> None:
+        # Review of 98.23 k: PrintWindow may report success without drawing, and a blank picture was read as "no menu".
+        from tests.test_screen_read import _bmp
+
+        for bands, captured in ([], False), ([(110, 128)], True):
+            def run(args, bands=bands, **kwargs):
+                Path(kwargs["env"]["BF_IMAGE_PATH"]).write_bytes(_bmp(300, 400, bands))
+                self.assertEqual(kwargs["timeout"], game_click.CAPTURE_SECONDS)
+                return subprocess.CompletedProcess(args, 0, b"", b"")
+
+            with self.subTest(bands=bands), resolved_temp_dir() as root, mock.patch.object(subprocess, "run", side_effect=run):
+                self.assertIs(game_click.capture_client((4242, 0, 0, 300, 400), root / "x.bmp"), captured)
+
+    def test_a_click_is_not_sent_to_a_window_lying_over_the_point(self) -> None:
+        from bridgeforge.live.window_gone import GameNotInFront
+
+        for looks, clicked in ([False], True), ([True, False], True), ([True, True, True], False):
+            user32 = mock.Mock()
+            with self.subTest(looks=looks), mock.patch.object(game_click, "_user32", return_value=user32), \
+                    mock.patch.object(game_click, "_another_window_at", side_effect=looks), mock.patch.object(game_click.time, "sleep"):
+                if clicked:
+                    self.assertEqual(game_click.click_fraction((1, 100, 50, 200, 100), 0.5, 0.5), (200, 100))
+                else:
+                    with self.assertRaises(GameNotInFront):
+                        game_click.click_fraction((1, 100, 50, 200, 100), 0.5, 0.5)
+            self.assertEqual(user32.mouse_event.called, clicked)
+
+    def test_no_tool_copies_the_screen(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        found = [path.name for folder in ("bridgeforge", "tools") for path in (root / folder).rglob("*")
+                 if path.suffix in (".py", ".ps1") and re.search(r"\.CopyFromScreen\(", path.read_text(encoding="utf-8", errors="replace"))]
+        self.assertEqual(found, [])
 
 
 if __name__ == "__main__":

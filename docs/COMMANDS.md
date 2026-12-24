@@ -2945,6 +2945,7 @@ run a plan's groups one after another: install (staging providers, probe save af
 | `--refresh` | - | with --archive: replace an earlier archive (moved to Done/_replaced-<date>/) |
 | `--note` NOTE | default  | with --archive: the record note (the owner's words; what ran) |
 | `--also-enable` MOD_OR_SET | repeatable | as for install; repeatable |
+| `--libs-from` MODS_FOLDER | - | as for install: copy libraries the rig lacks from this mods folder |
 | `--bat` BAT | - | launcher bat (default: live's) |
 | `--direct` | - | start the game directly (-DlaunchDirect; needs a stored licence key) and place its window instead of clicking the launcher |
 | `--resolution` WxH | default 1920x1440 | with --direct: the game window's size (default 1920x1440, the size the click points were measured in) |

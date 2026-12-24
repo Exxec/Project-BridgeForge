@@ -1965,7 +1965,7 @@ order then continue live testing followed by more roadmap work based on your rec
         missed. Only `ERROR_NO_MORE_ITEMS` ends the list now; any other code raises OSError.
     - The fix of item 98.20 had cut item 97's heading into the end of item 98; restored.
   - (b) A probe installed on a fresh machine lacks the mission icon (WLVAN-A's Fatal). Installing the probe should copy it
-    from the rig's core.
+    from the rig's core. **Built 2026-12-24:** `_install_probe_mod` does, when its own copy has none (`tests/test_probe_release_icon.py`).
   - (c) No clean vanilla proof run: `rig-up` needs a workspace mod, and an earlier `rig-up`'s recorded target refused the
     next run (WLJ28VAN-A). Add `rig-up --vanilla`.
   - (d) A re-intaked upstream version loses its probe acceptances. A carry command would bring the baseline and the probe
@@ -2031,6 +2031,15 @@ order then continue live testing followed by more roadmap work based on your rec
       (`CopyFromScreen`). It serves the menu reader, live runs' stall screenshots and the duel runner. With the game in
       front that is only the game, but with a window over it the picture shows the owner's window. Draw it with
       `PrintWindow`, as `window_watch.save_screenshot` does.
+      **Built 2026-12-24.** `capture_client` has the window draw its own client area (`PrintWindow`, flags 3). Tried on two real
+      windows, one covering the other: the picture held the covered one only, at the right size and origin, in 1 s. A window that
+      does not answer cannot draw itself: the capture gives up at once when Windows calls it hung, after 15 s otherwise, and the
+      stall screenshot is then missing. *Independent review, same day, fixed:* a single-colour picture (a driver may answer
+      without drawing) was read as "no menu" and led to blind Escapes and clicks, so it counts as unreadable and is read again;
+      a click is refused when another window lies over its point; an interrupted `live-queue` replays a group whose install
+      failed; a missing probe icon is said. `tools/bf-test.ps1`'s unused
+      whole-screen capture is removed, and `test_no_tool_copies_the_screen` keeps both out. Not yet run against the game: the menu
+      reader's next live run shows it. Tests: `tests/test_command_line_names.py`.
     - (l) Revive still asks the owner to approve the fixer for every `variant-weapon-slot-mismatch`, though the standing
       rule now accepts them as authored. A standing acceptance that revive applies by itself, quoting the rule, would end
       the question.
@@ -2077,7 +2086,7 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
-  Status: OPEN (remainder: (b), (c), (g), (i), (k); (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
+  Status: OPEN (remainder: (c), (g), (i); (b) and (k) in #389, (k) to be seen live; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
@@ -6219,8 +6228,8 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   *Independent review, same day, all fixed and tested (12 mutants, all caught):* the rig's older copy of a member, or the plan's older
   dependency list, decided what was needed; a failed copy with read-only files blocked every later install; a library the build's
   launcher will not enable was taken over a usable one, and a release candidate over its release; GraphicsLib came without LunaLib
-  (RC8-25), and nothing said so when the rig had none; the copy ran after the saves were moved. *Not covered:* `live-queue` and
-  `regress` have no `--libs-from`, so a missing library there ends that group with an error naming it.
+  (RC8-25), and nothing said so when the rig had none; the copy ran after the saves were moved. `live-queue` takes
+  `--libs-from` too. *Not covered:* `regress` does not, so a missing library there ends that group with an error naming it.
   Status: PR #388
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.

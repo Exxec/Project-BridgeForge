@@ -126,6 +126,7 @@ def add_parser(subcommands) -> None:
     group_queue.add_argument("--refresh", action="store_true", help="with --archive: replace an earlier archive (moved to Done/_replaced-<date>/)")
     group_queue.add_argument("--note", default="", help="with --archive: the record note (the owner's words; what ran)")
     group_queue.add_argument("--also-enable", action="append", default=[], metavar="MOD_OR_SET", help="as for install; repeatable")
+    group_queue.add_argument("--libs-from", type=Path, metavar="MODS_FOLDER", help="as for install: copy libraries the rig lacks from this mods folder")
     group_queue.add_argument("--bat", help="launcher bat (default: live's)")
     _add_direct_args(group_queue)
     group_queue.add_argument("--out", type=Path, help="summary JSON (default: <queue>/_live-queue/live-queue-<date>.json)")
@@ -204,6 +205,7 @@ def _probe_plan(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
 
 def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group install`: its result, or an exit code when it stops early."""
+    from bridgeforge.probe.probe_config import NO_ICON
     from bridgeforge.probe.probe_group import install_group
     from bridgeforge.rig.rig_libraries import library_lines
     plan = json.loads((args.plan or queue / "PROBE_GROUPS.json").read_text(encoding="utf-8"))
@@ -238,6 +240,8 @@ def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | i
         for item in result.get("dependency_version_conflicts", []):
             print(f"  WARN {item['mod_id']} wants {item['dependency']} {item['wanted']}, rig has {item['installed']}: "
                   "RC8 disables a mod whose dependency major differs (RC8-23); fix its mod_info.json")
+        if not result["probe_icon"]:
+            print(f"  WARN {NO_ICON}")
         if result.get("lunalib"):
             print(f"  LunaLib: {result['lunalib']}")
         if result.get("lunalib_advice"):
@@ -338,6 +342,9 @@ def _probe_live_queue(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
     if args.refresh and not args.archive:
         print("bridgeforge: --refresh only applies with --archive", file=sys.stderr)
         return 2
+    if args.libs_from is not None and not args.libs_from.is_dir():
+        print(f"bridgeforge: --libs-from {args.libs_from} is not a folder", file=sys.stderr)
+        return 2
     try:
         direct = _direct_from(args)
     except ValueError as exc:
@@ -345,7 +352,8 @@ def _probe_live_queue(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
         return 2
     print("Starting the live queue: leave the mouse and keyboard alone until it finishes.", file=sys.stderr)
     result = live_queue(args.plan, queue, rig, out, groups=args.group, archive=args.archive, refresh=args.refresh, note=args.note,
-                        test_prefix=args.test_prefix, bat=args.bat, also_enable=args.also_enable, quiet=args.quiet, direct=direct)
+                        test_prefix=args.test_prefix, bat=args.bat, also_enable=args.also_enable, quiet=args.quiet, direct=direct,
+                        libs_from=args.libs_from)
     if not args.json:
         print(f"{len(result['groups'])} group(s) run; summary {out}")
         for row in result["attention"]:

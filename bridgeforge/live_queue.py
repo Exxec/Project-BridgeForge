@@ -61,7 +61,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                refresh: bool = False, note: str = "", test_prefix: str | None = None, bat: str | None = None,
                also_enable: list[str] | None = None, quiet: bool = False, play: Callable | None = None,
                install: Callable | None = None, judge: Callable | None = None, record: Callable | None = None,
-               direct=None) -> dict:
+               direct=None, libs_from: Path | None = None) -> dict:
     """Run the plan's groups (all, or the numbers in `groups`) and write the summary to `out`. `play`, `install`, `judge` and
     `record` default to live_run, install_group, group_report and record_group (tests pass stand-ins)."""
     from bridgeforge.probe.probe_group import install_group
@@ -76,7 +76,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
         # 95.4: a direct start (no launcher, window placed) passes through to every group's run.
         play = functools.partial(live_run, direct=direct) if direct is not None else live_run
     install = install or (lambda plan, n: install_group(plan, n, queue, rig, stage=True, save_after_checks=True,
-                                                        also_enable=list(also_enable or [])))
+                                                        also_enable=list(also_enable or []), libs_from=libs_from))
     judge = judge or (lambda log, config: group_report(log, config, mods_dir=rig / "mods",
                                                        accepted=accepted_probe_findings(queue, rig / "mods")))
     record = record or (lambda log, config, test_id: record_group(log, config, queue, rig, test_id=test_id, archive=True,
@@ -122,7 +122,8 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                 if not quiet:
                     report(index, len(chosen), f"group {group['group']}", f"{row['summary']}: live testing is paused, queue stopped", None)
                 break
-            checkpoint.add(key, row)
+            if "live" in row:  # an install that failed is tried again by a resumed queue: --libs-from may be what it lacked (93.5)
+                checkpoint.add(key, row)
             if not quiet:
                 report(index, len(chosen), f"group {group['group']}", row["summary"], time.monotonic() - started)
     finally:

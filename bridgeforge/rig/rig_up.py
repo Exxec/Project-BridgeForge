@@ -103,7 +103,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     synced = {mod_id: sync_working_copy(workspace / "working", mods_dir / workspace.name) for mod_id, workspace in members.items()}
     moved_aside = _move_aside_duplicate_ids(rig, {mod_id: mods_dir / ws.name for mod_id, ws in members.items()})
     installed = rig_mod_ids(mods_dir)
-    probe_note = None
+    probe_note, probe_icon = None, True
     if probe_config:
         config = merge_configs([build_probe_config(ws / "working") for ws in members.values()])
         common = rig / "saves" / "common"
@@ -112,7 +112,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
         atomic_write_text(common / CONFIG_FILE, json.dumps(config, indent=2, sort_keys=True))
         if not (common / RIG_MARKER_FILE).is_file():
             atomic_write_text(common / RIG_MARKER_FILE, "rig\n")
-        _install_probe_mod(rig)
+        probe_icon = bool(_install_probe_mod(rig)["mission_icon"])
         installed = rig_mod_ids(mods_dir)
         probe_note = str(common / CONFIG_FILE)
 
@@ -151,7 +151,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     report = doctor(rig, working_copies=working_copies, real_install=Path((rig / "starsector-core").resolve()).parent)
     return {"schema_version": 1, "mode": "RIG_UP", "rig": str(rig), "members": {m: w.name for m, w in members.items()}, "providers": providers,
             "libraries": libraries, "synced": {m: a for m, a in synced.items() if a}, "moved_aside": moved_aside, "enabled_mods": enabled, "lunalib": lunalib_why,
-            "lunalib_advice": advice, "dependency_version_conflicts": dependency_version_conflicts(mods_dir, enabled), "state": str(rig / RIG_STATE_FILE),
+            "lunalib_advice": advice, "probe_icon": probe_icon, "dependency_version_conflicts": dependency_version_conflicts(mods_dir, enabled), "state": str(rig / RIG_STATE_FILE),
             "doctor": {"status": report["status"], "checks": [c for c in report["checks"] if c["status"] in ("FAIL", "WARN")]}}
 
 
@@ -178,7 +178,7 @@ def add_parser(subcommands) -> None:
 
 
 def run_cli(args: argparse.Namespace) -> int:
-    from bridgeforge.probe.probe_config import ProbeConfigError
+    from bridgeforge.probe.probe_config import NO_ICON, ProbeConfigError
     from bridgeforge.probe.probe_group import ProbeGroupError
     from bridgeforge.rig.rig_libraries import library_lines
     from bridgeforge.substitutes import REPO_ROOT
@@ -198,6 +198,8 @@ def run_cli(args: argparse.Namespace) -> int:
         for mod_id, action in result["synced"].items():
             print(f"  {mod_id}: {action}")
         print(f"Rig up: enabled {', '.join(result['enabled_mods'])}")
+        if not result["probe_icon"]:
+            print(f"  WARN {NO_ICON}")
         if result["lunalib_advice"]:
             print(f"  WARN {result['lunalib_advice']}")
         for item in result["dependency_version_conflicts"]:

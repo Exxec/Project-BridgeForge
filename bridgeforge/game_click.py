@@ -12,6 +12,8 @@ from pathlib import Path
 import time
 
 # Client-area fractions measured on the RC8 main menu (1280x960 view of the 1920x1440 client, 2026-10-11).
+COVERED_WAITS = (2.0, 4.0, 0.0)  # seconds after each look at a point another window covers
+CAPTURE_SECONDS = 15  # a capture takes about 1.2 s; a window that does not answer would hold it for ever
 MAIN_MENU_NEW_GAME = (0.7195, 0.4625)
 
 
@@ -61,11 +63,32 @@ def bring_to_front(hwnd: int) -> bool:
     return user32.GetForegroundWindow() == hwnd
 
 
+def _another_window_at(hwnd: int, x: int, y: int) -> bool:
+    """Whether the window at a screen point belongs to another top-level window than `hwnd` (one kept on top, a notification)."""
+    from ctypes import wintypes
+
+    user32 = _user32()
+    user32.WindowFromPoint.argtypes, user32.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+    user32.GetAncestor.argtypes, user32.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    found = user32.WindowFromPoint(wintypes.POINT(x, y))
+    return bool(found) and user32.GetAncestor(found, 2) != user32.GetAncestor(hwnd, 2)  # 2: GA_ROOT
+
+
 def click_fraction(geometry: tuple[int, int, int, int, int], fx: float, fy: float, settle: float = 0.4) -> tuple[int, int]:
-    """Move the cursor to a client-area fraction of the game window and left-click; returns the physical point."""
-    _hwnd, left, top, width, height = geometry
+    """Move the cursor to a client-area fraction of the game window and left-click; returns the physical point.
+    The menu is read from the game's own drawing, so it reads well under another window too, and the click would land in that
+    window (review of 98.23 k): it is given a few seconds to go, then GameNotInFront ends the run and nothing is clicked."""
+    hwnd, left, top, width, height = geometry
     x, y = left + int(width * fx), top + int(height * fy)
     user32 = _user32()
+    for wait in COVERED_WAITS:
+        if not _another_window_at(hwnd, x, y):
+            break
+        time.sleep(wait)
+    else:
+        from .live.window_gone import GameNotInFront
+
+        raise GameNotInFront("another window lies over the point to click in the game, so nothing was clicked")
     user32.SetCursorPos(x, y)
     time.sleep(settle)
     user32.mouse_event(0x0002, 0, 0, 0, 0)
@@ -94,22 +117,36 @@ def scroll(geometry: tuple[int, int, int, int, int], fx: float, fy: float, notch
 
 
 def capture_client(geometry: tuple[int, int, int, int, int], path: Path) -> bool:
-    """Save the game window's client area (PowerShell + System.Drawing, DPI-aware, only that rectangle): a .bmp at full size for
-    screen_read, anything else as a 1280x960 PNG to look at."""
+    """Save the game window's client area: a .bmp at full size for screen_read, anything else as a 1280x960 PNG to look at. The
+    window draws itself (`PrintWindow`, client area and full content), so a window of the owner's over the game is not in the
+    picture (ROADMAP-3 98.23 k); copying the game's rectangle from the screen showed it. False when the
+    window does not answer, and for a .bmp of one colour: PrintWindow may report success without a picture, and a blank one would be
+    read as a screen without a menu."""
     import os
     import subprocess
 
-    _hwnd, left, top, width, height = geometry
-    # The path goes in an environment variable, never inside the script (ROADMAP-3 93.47, as window_watch.save_screenshot).
+    from .screen_read import Bitmap
+
+    hwnd, _left, _top, width, height = geometry
+    if not hwnd or width <= 0 or height <= 0:
+        return False
+    # The path and the window go in environment variables, never inside the script (ROADMAP-3 93.47, as window_watch.save_screenshot).
     save = ("$b.Save($env:BF_IMAGE_PATH, [System.Drawing.Imaging.ImageFormat]::Bmp)" if str(path).lower().endswith(".bmp")
             else "$s=New-Object System.Drawing.Bitmap $b,1280,960; $s.Save($env:BF_IMAGE_PATH)")
-    script = ("Add-Type -AssemblyName System.Drawing; Add-Type 'using System.Runtime.InteropServices; public class D { [DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); }'; "
-              "[D]::SetProcessDPIAware() | Out-Null; $b=New-Object System.Drawing.Bitmap " + str(width) + "," + str(height) + "; "
-              "$g=[System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(" + str(left) + "," + str(top) + ",0,0,(New-Object System.Drawing.Size " + str(width) + "," + str(height) + ")); "
+    script = ("Add-Type -AssemblyName System.Drawing; Add-Type 'using System; using System.Runtime.InteropServices; public class D { "
+              "[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); "
+              "[DllImport(\"user32.dll\")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags); "
+              "[DllImport(\"user32.dll\")] public static extern bool IsHungAppWindow(IntPtr window); }'; "
+              "if ([D]::IsHungAppWindow([IntPtr][long]$env:BF_WINDOW)) { exit 6 }; "
+              "[D]::SetProcessDPIAware() | Out-Null; $b=New-Object System.Drawing.Bitmap " + str(int(width)) + "," + str(int(height)) + "; "
+              "$g=[System.Drawing.Graphics]::FromImage($b); $dc=$g.GetHdc(); "
+              "$ok=[D]::PrintWindow([IntPtr][long]$env:BF_WINDOW, $dc, 3); $g.ReleaseHdc($dc); if (-not $ok) { exit 4 }; "
               + save)
     try:
-        subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, timeout=60, check=True,
-                       env={**os.environ, "BF_IMAGE_PATH": str(path)})
+        subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, timeout=CAPTURE_SECONDS, check=True,
+                       env={**os.environ, "BF_IMAGE_PATH": str(path), "BF_WINDOW": str(int(hwnd))})
+        if str(path).lower().endswith(".bmp") and Bitmap.load(path).one_colour():
+            return False
     except Exception:
         return False
     return Path(path).is_file()

@@ -19,8 +19,10 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # live_run imports this module, so Hands is only named for the type checker
     from bridgeforge.live.live_run import Hands
+    from bridgeforge.screen_read import Bitmap
 
 MENU_CHECK_READS = 6  # screen reads, a second apart, for the main menu to appear after leaving the campaign
+CAPTURE_TRIES = 3
 STEADY_READS = 10  # readings, a second apart, for the menu to stop moving before a click
 
 
@@ -30,22 +32,37 @@ class MenuMisread(RuntimeError):
     duel_run.run_duel reports it as the run's problem."""
 
 
-def _menu_buttons(hands: Hands) -> list[tuple[float, float]] | None:
-    """The main menu buttons on screen now, or None when the screen cannot be read."""
+def read_screen(hands: Hands) -> Bitmap | None:
+    """The game's picture, or None when it cannot be read: a capture that fails (a blank frame while loading, a window that does not
+    answer) is tried CAPTURE_TRIES times, a second apart (review of 98.23 k)."""
     if not hands.geometry:
         return None
     try:
         import tempfile
 
         from bridgeforge import game_click
-        from bridgeforge.screen_read import Bitmap, main_menu_buttons
+        from bridgeforge.screen_read import Bitmap
 
         with tempfile.TemporaryDirectory() as directory:
-            shot = Path(directory) / "menu.bmp"
-            if not game_click.capture_client(hands.geometry(), shot):
-                return None
-            return main_menu_buttons(Bitmap.load(shot), hands.button_fills)
+            shot = Path(directory) / "screen.bmp"
+            for attempt in range(CAPTURE_TRIES):
+                if attempt:
+                    hands.sleep(1.0)
+                if game_click.capture_client(hands.geometry(), shot):
+                    return Bitmap.load(shot)
     except Exception:
+        return None
+    return None
+
+
+def _menu_buttons(hands: Hands) -> list[tuple[float, float]] | None:
+    """The main menu buttons on screen now, or None when the screen cannot be read."""
+    from bridgeforge.screen_read import main_menu_buttons
+
+    bitmap = read_screen(hands)
+    try:
+        return None if bitmap is None else main_menu_buttons(bitmap, hands.button_fills)
+    except (IndexError, ValueError):  # a picture cut short: unreadable, as a failed capture is
         return None
 
 
@@ -140,14 +157,16 @@ def click_menu(hands: Hands, name: str, fallback: tuple[float, float], attempts:
 
 def _main_menu_shown(hands: Hands) -> bool | None:
     """Whether the main menu is on screen (eight bands or more: a menu misread as too many is still up, and its click is refused
-    later by menu_point, 98.11), waiting up to MENU_CHECK_READS reads; None when the screen cannot be read."""
+    later by menu_point, 98.11), waiting up to MENU_CHECK_READS reads; None when the screen cannot be read twice running."""
     from bridgeforge.screen_read import main_menu_present
 
+    unread = False
     for _ in range(MENU_CHECK_READS):
         buttons = _menu_buttons(hands)
-        if buttons is None:
+        if buttons is None and unread:
             return None
-        if main_menu_present(buttons):
+        unread = buttons is None
+        if buttons is not None and main_menu_present(buttons):
             return True
         hands.sleep(1.0)
     return False

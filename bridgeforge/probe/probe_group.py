@@ -750,8 +750,9 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     atomic_write_text(common / CONFIG_FILE, json.dumps(config, indent=2, sort_keys=True))
     if not (common / RIG_MARKER_FILE).is_file():
         (common / RIG_MARKER_FILE).write_text("rig\n", encoding="utf-8")
+    probe_icon = True
     if install_probe:
-        _install_probe_mod(rig)
+        probe_icon = bool(_install_probe_mod(rig)["mission_icon"])
     probe_mission_added = _add_probe_mission_to_replacing_members(rig, {m["mod_id"]: mods_dir / m["workspace"] for m in group["members"]})
     enabled = []
     for member in group["members"]:
@@ -785,7 +786,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
             "dependency_version_conflicts": dependency_version_conflicts(mods_dir, enabled),
             "moved_aside": moved_aside, "saves_aside": saves_aside, "incomplete_providers": incomplete_provider_copies(rig, enabled),
             "scenarios": [{k: v for k, v in s.items() if k != "scenario"} for s in scenarios],
-            "probe_mission_added": probe_mission_added, "lunalib_advice": advice, "lunalib": lunalib_why,
+            "probe_mission_added": probe_mission_added, "probe_icon": probe_icon, "lunalib_advice": advice, "lunalib": lunalib_why,
             "config_path": str(common / CONFIG_FILE), "checked_ids": len(config["content_variants"]["ship"]) + len(config["content_variants"]["other"])
             + len(config["content_wings"]) + len(config["content_special_items"])}
 

@@ -55,6 +55,39 @@ class LiveQueueTests(unittest.TestCase):
         result = live_queue(plan, root, rig, out, play=play, install=install, judge=judge, record=record, test_prefix="LQ", **options)
         return result, calls, out
 
+    def test_the_library_folder_reaches_every_install(self) -> None:
+        # 93.5: a queue started away from the desk must not stop on a library the folder has.
+        with resolved_temp_dir() as root, mock.patch("bridgeforge.probe.probe_group.install_group", side_effect=ValueError("stop")) as ran:
+            (root / "plan.json").write_text(json.dumps(self.PLAN), encoding="utf-8")
+            live_queue(root / "plan.json", root, root / "rig", root / "lq.json", groups=[1], quiet=True, libs_from=root / "mods",
+                       play=mock.Mock(), judge=mock.Mock(), record=mock.Mock())
+        self.assertEqual(ran.call_args.kwargs["libs_from"], root / "mods")
+
+    def test_a_resumed_queue_tries_a_failed_install_again_and_not_the_group_that_played(self) -> None:
+        # Review of 93.5: rerun with --libs-from after an interruption, the group that lacked the library kept its old error.
+        with resolved_temp_dir() as root:
+            (root / "plan.json").write_text(json.dumps(self.PLAN), encoding="utf-8")
+            installed: list[int] = []
+            first = True
+
+            def install(_plan, number):
+                installed.append(number)
+                if first and number == 1:
+                    raise ValueError("the rig lacks lib")
+
+            def play(_rig, _test_id):
+                verdict = "LIVE_INTERRUPTED" if first and installed[-1] == 3 else "LIVE_STUCK"
+                return SimpleNamespace(verdict=verdict, stage="x", detail="d", log=None)
+
+            def run():
+                return live_queue(root / "plan.json", root, root / "rig", root / "lq.json", quiet=True, test_prefix="LQ",
+                                  install=install, play=play, judge=mock.Mock(), record=mock.Mock())
+
+            run()
+            first = False
+            run()
+        self.assertEqual(installed, [1, 2, 3, 1, 3])
+
     def test_passing_groups_are_archived_and_a_stuck_one_is_not(self) -> None:
         with resolved_temp_dir() as root:
             result, calls, out = self._run(root, {2: "LIVE_STUCK"}, archive=True)
@@ -188,12 +221,23 @@ class LiveQueueTests(unittest.TestCase):
         from bridgeforge.probe.cmd_probe_group import _probe_live_queue
         stopped = f"group 2 {INTERRUPTED_LINE}"
         args = SimpleNamespace(out=Path("lq.json"), refresh=False, archive=True, plan=Path("plan.json"), group=None, note=None,
-                               test_prefix="LQ", bat=None, also_enable=[], quiet=True, json=False)
+                               test_prefix="LQ", bat=None, also_enable=[], quiet=True, json=False, libs_from=Path(__file__).parent)
         out = io.StringIO()
-        with mock.patch("bridgeforge.live_queue.live_queue", return_value={"groups": [], "attention": [], "stopped": stopped}), \
+        with mock.patch("bridgeforge.live_queue.live_queue", return_value={"groups": [], "attention": [], "stopped": stopped}) as ran, \
                 redirect_stdout(out), redirect_stderr(io.StringIO()):
             _probe_live_queue(args, Path("queue"), Path("rig"))
         self.assertIn(f"STOPPED: {stopped}", out.getvalue())
+        self.assertEqual(ran.call_args.kwargs["libs_from"], Path(__file__).parent)
+
+    def test_a_wrong_library_folder_stops_the_command_before_any_group(self) -> None:
+        from bridgeforge.probe.cmd_probe_group import _probe_live_queue
+
+        args = SimpleNamespace(out=None, refresh=False, archive=False, libs_from=Path("no-such-folder"))
+        said = io.StringIO()
+        with mock.patch("bridgeforge.live_queue.live_queue") as ran, redirect_stderr(said):
+            self.assertEqual(_probe_live_queue(args, Path("queue"), Path("rig")), 2)
+        ran.assert_not_called()
+        self.assertIn("is not a folder", said.getvalue())
 
 
 if __name__ == "__main__":
