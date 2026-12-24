@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .save_compat import _decode_element_name
 from .save_doctor import diagnose
 from .save_reader import campaign_xml_path, open_campaign_text
 
@@ -53,9 +54,11 @@ def plan_removal(save: Path, mods_dir: Path, vanilla_core: Path | None = None, *
                         continue
                     attrs = dict(_ATTR.findall(attr_text))
                     inside = stack[-1][1] if stack else None
-                    if inside is None and (unresolved(tag) or unresolved(attrs.get("cl", ""))):
+                    # An element name is encoded (`ECE__Yard` is ECE_Yard, `A_-B` is A$B), a `cl` value is not (104.25).
+                    named = _decode_element_name(tag)
+                    if inside is None and (unresolved(named) or unresolved(attrs.get("cl", ""))):
                         inside = len(subtrees)
-                        subtrees.append({"class": attrs.get("cl") or tag, "line": line_no,
+                        subtrees.append({"class": attrs.get("cl") or named, "line": line_no,
                                          "parent": stack[-1][0] if stack else None,
                                          "path": "/" + "/".join(t for t, _ in stack[-6:] + [(tag, None)]), "ids": set()})
                     if inside is not None and "z" in attrs:

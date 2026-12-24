@@ -277,6 +277,17 @@ class RemovalPlanTests(unittest.TestCase):
         self.assertEqual(states, {"gone.mod.Factory": "DROPPABLE", "gone.mod.Mine": "BLOCKED", "gone.mod.Lamp": "DROPPABLE"})
         self.assertEqual((plan["droppable"], plan["blocked"]), (2, 1))
 
+    def test_a_class_name_the_save_encodes_is_found(self) -> None:
+        """104.25: `_` is written `__` and `$` `_-` in element names; Eridani's ECE_PlanetaryCommandCenter gave 0 objects."""
+        from bridgeforge.save.save_removal_plan import plan_removal
+        with resolved_temp_dir() as root:
+            (root / "mods").mkdir()
+            save = _save(root, [], "<industries>\n<gone.mod.EX__Yard z=\"3\">\n</gone.mod.EX__Yard>\n<gone.mod.Outer_-Inner z=\"4\"/>\n"
+                                   "<Industry cl=\"gone.mod.EX_Dock$1\" z=\"5\"/>\n</industries>")
+            plan = plan_removal(save, root / "mods")
+        self.assertEqual([row["class"] for row in plan["rows"]], ["gone.mod.EX_Yard", "gone.mod.Outer$Inner", "gone.mod.EX_Dock$1"])
+        self.assertTrue(all(row["end_line"] for row in plan["rows"]))
+
 
 if __name__ == "__main__":
     unittest.main()
