@@ -122,7 +122,8 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                 if not quiet:
                     report(index, len(chosen), f"group {group['group']}", f"{row['summary']}: live testing is paused, queue stopped", None)
                 break
-            checkpoint.add(key, row)
+            if "live" in row:  # an install that failed is tried again by a resumed queue: --libs-from may be what it lacked (93.5)
+                checkpoint.add(key, row)
             if not quiet:
                 report(index, len(chosen), f"group {group['group']}", row["summary"], time.monotonic() - started)
     finally:

@@ -25,7 +25,7 @@ from bridgeforge.live.window_gone import (GameNotInFront, GameWindowGone, checke
                                           detail as window_gone_detail)
 from bridgeforge.live.run_evidence import NOTHING_STARTED, with_evidence  # noqa: F401  (re-exported: save_reload_run and tests, 100.10)
 from bridgeforge.live.main_menu import (MENU_CHECK_READS, MenuMisread, _main_menu_shown, _menu_buttons,  # noqa: F401
-                                      click_menu, menu_point, themed_button_fills)  # (re-exported: save_reload_run, duel_run and tests import them from here)
+                                      click_menu, menu_point, read_screen, themed_button_fills)  # (re-exported: save_reload_run, duel_run and tests import them from here)
 
 # Client-area fractions of the game window (1280x960 view), measured 2026-10-11.
 MAIN_MENU_NEW_GAME = (0.7195, 0.4625)
@@ -219,21 +219,7 @@ def new_game_flow_for(log_text: str) -> str:
 
 def _screen(hands: Hands):
     """The game window as a Bitmap, or None when it cannot be read."""
-    if not hands.geometry:
-        return None
-    try:
-        import tempfile
-
-        from bridgeforge import game_click
-        from bridgeforge.screen_read import Bitmap
-
-        with tempfile.TemporaryDirectory() as directory:
-            shot = Path(directory) / "screen.bmp"
-            if not game_click.capture_client(hands.geometry(), shot):
-                return None
-            return Bitmap.load(shot)
-    except Exception:
-        return None
+    return read_screen(hands)
 
 
 def nexerelin_new_game(hands: Hands, max_pages: int = 12) -> None:
@@ -530,7 +516,7 @@ def drive(log: Path, hands: Hands, menu_timeout: float = 240, campaign_timeout: 
         return result
     except (MenuMisread, GameNotInFront) as exc:
         # Nothing was clicked: on a misread menu, which is still up (98.11), or after a window that would not come to the front,
-        # whose screenshot shows what covers it (98.12).
+        # whose screenshot shows the game only, never what covers it (98.12, 98.23 k).
         shot = _capture(hands, log, f"{at[0]}-{'menu' if isinstance(exc, MenuMisread) else 'front'}")
         result.stage, result.detail = at[0], f"{exc}" + (f"; screenshot {shot}" if shot else "")
         return result

@@ -765,6 +765,10 @@ def _apply_scenario(mod_dir: Path, runtime_dir: Path, config: dict[str, object],
     return {"steps": len(scenario["steps"]), "expectations": len(scenario["expect"]), "settings": sorted(scenario["settings"]), "settings_staged": staged}
 
 
+NO_ICON = ("the probe's mission has no icon and the rig's core has none to copy: the game will stop at startup with a Fatal dialog. "
+           "Run build-probe-mod --core CORE --install-release.")
+
+
 def _install_probe_mod(runtime_dir: Path) -> dict[str, object]:
     """Copy the built runtime-only release copy of bridgeforge-probe into <runtime_dir>/mods/.
 
@@ -784,5 +788,5 @@ def _install_probe_mod(runtime_dir: Path) -> dict[str, object]:
     shutil.copytree(release_dir, dest)
     icon, core_icon = dest / PROBE_MISSION_ICON, runtime_dir / "starsector-core" / VANILLA_MISSION_ICON
     if not icon.is_file() and icon.parent.is_dir() and core_icon.is_file():
-        shutil.copy2(core_icon, icon)
+        shutil.copyfile(core_icon, icon)  # not its read-only flag, which would stop the next install
     return {"source": str(release_dir), "destination": str(dest), "mission_icon": icon.is_file()}

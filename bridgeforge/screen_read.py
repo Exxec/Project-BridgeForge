@@ -39,6 +39,12 @@ class Bitmap:
         b, g, r = self.data[i], self.data[i + 1], self.data[i + 2]
         return r, g, b
 
+    def one_colour(self, steps: int = 48) -> bool:
+        """Whether a grid of `steps` by `steps` points all have one colour: nothing was drawn."""
+        first = self.pixel(0, 0)
+        return all(self.pixel(x * (self.width - 1) // steps, y * (self.height - 1) // steps) == first
+                   for y in range(steps + 1) for x in range(steps + 1))
+
 
 # 104.12: how far a pixel may sit from a theme's blended fill. RC10LV-G14-0985a-20261221 read 48-51 for (48,48,45); its button
 # edges read (37,36,36) and, counted at 12, joined neighbouring buttons into one band (four to eight read the menu's nine rows).

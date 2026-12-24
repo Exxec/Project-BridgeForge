@@ -1,5 +1,6 @@
 """The probe mission's icon is vanilla art: the public repo never carries it, the release copies it from --core."""
 
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,7 +51,10 @@ class ProbeReleaseIconTests(unittest.TestCase):
                 core_icon = rig / "starsector-core" / VANILLA_MISSION_ICON
                 core_icon.parent.mkdir(parents=True)
                 core_icon.write_bytes(b"vanilla-icon")
+                core_icon.chmod(stat.S_IREAD)
+                _install_probe_mod(rig)  # a read-only icon carried over would stop the next install
                 result = _install_probe_mod(rig)
+                core_icon.chmod(stat.S_IREAD | stat.S_IWRITE)
             installed = rig / "mods" / "bridgeforge-probe" / PROBE_MISSION_ICON
             self.assertEqual(installed.read_bytes(), b"vanilla-icon")
             self.assertFalse((root / RELEASE_RELATIVE / PROBE_MISSION_ICON).exists())  # never into the checkout

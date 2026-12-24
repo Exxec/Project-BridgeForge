@@ -205,6 +205,7 @@ def _probe_plan(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
 
 def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group install`: its result, or an exit code when it stops early."""
+    from bridgeforge.probe.probe_config import NO_ICON
     from bridgeforge.probe.probe_group import install_group
     from bridgeforge.rig.rig_libraries import library_lines
     plan = json.loads((args.plan or queue / "PROBE_GROUPS.json").read_text(encoding="utf-8"))
@@ -239,6 +240,8 @@ def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | i
         for item in result.get("dependency_version_conflicts", []):
             print(f"  WARN {item['mod_id']} wants {item['dependency']} {item['wanted']}, rig has {item['installed']}: "
                   "RC8 disables a mod whose dependency major differs (RC8-23); fix its mod_info.json")
+        if not result["probe_icon"]:
+            print(f"  WARN {NO_ICON}")
         if result.get("lunalib"):
             print(f"  LunaLib: {result['lunalib']}")
         if result.get("lunalib_advice"):
@@ -338,6 +341,9 @@ def _probe_live_queue(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
     out = args.out or Path(queue) / "_live-queue" / f"live-queue-{_date.today():%Y%m%d}.json"
     if args.refresh and not args.archive:
         print("bridgeforge: --refresh only applies with --archive", file=sys.stderr)
+        return 2
+    if args.libs_from is not None and not args.libs_from.is_dir():
+        print(f"bridgeforge: --libs-from {args.libs_from} is not a folder", file=sys.stderr)
         return 2
     try:
         direct = _direct_from(args)

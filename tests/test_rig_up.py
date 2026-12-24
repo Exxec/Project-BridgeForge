@@ -85,14 +85,15 @@ class RigUpTests(unittest.TestCase):
             def fake_install(runtime):
                 (runtime / "mods" / "bridgeforge-probe").mkdir()
                 (runtime / "mods" / "bridgeforge-probe" / "mod_info.json").write_text(json.dumps({"id": "bridgeforge_probe", "version": "0.2.9"}), encoding="utf-8")
-                return {}
+                return {"mission_icon": False}
 
             with mock.patch("bridgeforge.probe.probe_config._install_probe_mod", fake_install):
-                rig_up(rig, queue, ["mod_a"], probe_config=True, doctor=_fake_doctor())
+                result = rig_up(rig, queue, ["mod_a"], probe_config=True, doctor=_fake_doctor())
             enabled = json.loads((rig / "mods" / "enabled_mods.json").read_text(encoding="utf-8"))["enabledMods"]
             config = json.loads((rig / "saves" / "common" / "bf_probe_config.data").read_text(encoding="utf-8"))
         self.assertEqual(enabled, ["mod_a", "bridgeforge_probe"])
         self.assertIn("mod_a", config["group_members"])
+        self.assertFalse(result["probe_icon"])  # reported: a mission without its icon stops the game at startup
 
     def test_a_rig_without_a_junction_is_refused_before_anything_is_written(self) -> None:
         with resolved_temp_dir() as root:

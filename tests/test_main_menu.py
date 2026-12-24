@@ -78,6 +78,34 @@ class MenuShownTests(unittest.TestCase):
             with self.subTest(count=count), _with(screen):
                 self.assertIs(main_menu._main_menu_shown(screen.hands()), shown)
 
+    def test_one_unreadable_picture_is_read_again_and_two_are_not_a_missing_menu(self) -> None:
+        # Review of 98.23 k: "no menu" sends Escape, Exit and OK again, so a picture that failed must not mean that.
+        for counts, shown in (([None, 9], True), ([None], None), ([0, None, 0], False)):
+            screen = _Screen(counts)
+            with self.subTest(counts=counts), _with(screen):
+                self.assertIs(main_menu._main_menu_shown(screen.hands()), shown)
+
+
+class ReadScreenTests(unittest.TestCase):
+    def _read(self, outcomes: list[bool]):
+        from tests.test_screen_read import _bmp
+
+        calls: list[bool] = []
+
+        def capture(_geometry, path) -> bool:
+            calls.append(outcomes[len(calls)])
+            if calls[-1]:
+                path.write_bytes(_bmp(300, 400, [(110, 128)]))
+            return calls[-1]
+
+        with mock.patch("bridgeforge.game_click.capture_client", capture):
+            return main_menu.read_screen(_Screen([None]).hands()), len(calls)
+
+    def test_a_failed_capture_is_tried_again_and_then_given_up(self) -> None:
+        bitmap, calls = self._read([False, True])
+        self.assertEqual((bitmap.width if bitmap else None, calls), (300, 2))
+        self.assertEqual(self._read([False] * 9), (None, main_menu.CAPTURE_TRIES))
+
 
 THEME = ('{\n\t#"buttonBgDark":[200,0,0,255], # an old value, commented out\n\t# was: "buttonText":[1,1,1], "buttonBgDark":[90,10,10,255],\n'
          '\t"buttonBgDark":[65,65,60,190],\n}\n')

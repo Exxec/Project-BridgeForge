@@ -300,8 +300,7 @@
       "silent": 1
     },
     "live/live_run.py": {
-      "broad": 1,
-      "silent": 5
+      "silent": 4
     },
     "live/live_trust.py": {
       "silent": 11
