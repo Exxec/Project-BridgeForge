@@ -447,7 +447,12 @@ def build_against_target(rig: Path, state: Path | None = None) -> tuple[str | No
 
 def _check_rig_build(runtime_dir: Path) -> dict[str, object]:
     """Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and a folder named RC3 was believed to be RC7 (93.4, 92.40)."""
-    build, target = build_against_target(runtime_dir)
+    from bridgeforge.targets import TargetError
+
+    try:
+        build, target = build_against_target(runtime_dir)
+    except TargetError as exc:
+        return _check("rig_build", "WARN", str(exc))
     if build is None or target is None:
         return _check("rig_build", "SKIPPED", f"core {build or 'names no build'}; target {target or 'not set'}")
     if build != target:

@@ -49,6 +49,15 @@ class RigBuildTests(unittest.TestCase):
                     _refuse_other_build(rig, None)
                 self.assertIn(f"core {core or 'of an unknown build'}, target {target or 'not set'}", err.getvalue())
 
+    def test_a_damaged_target_file_is_a_message_not_a_traceback(self) -> None:
+        with resolved_temp_dir() as root:
+            state = self._state(root, None)
+            (state / "target.json").write_text("{bad", encoding="utf-8")
+            with mock.patch("bridgeforge.targets.state_dir", return_value=state):
+                self.assertEqual(rig_doctor._check_rig_build(_rig(root, "0.98a-RC8"))["status"], "WARN")
+                with self.assertRaisesRegex(ProbeGroupError, "cannot read target"):
+                    _refuse_other_build(root / "rig", None)
+
     def test_every_command_that_runs_the_rig_takes_the_reason(self) -> None:
         needs = {"install": ["1"], "live": ["T-20261224"], "live-queue": ["--plan", "p"], "duel": ["T-20261224"]}
         for command in RUNS_THE_RIG:

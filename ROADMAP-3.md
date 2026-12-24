@@ -6198,7 +6198,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   the rig's core reports and refuse when it is not the target build (override with a flag and a reason).
   **Built 2026-12-24:** `probe-group install`, `smoke`, `live`, `live-queue`, `regress` and `duel` print the rig's build and the target's and
   refuse when they differ, unless `--other-build REASON`. `rig-doctor` has a `rig_build` check. On Test1 `_rig-0985a` is on the target;
-  `_rig` and `_rig-vacuum` (RC8) and `_rig-genes` (RC7) are not. A build that cannot be read is only said. Test: `tests/test_rig_build_gate.py`.
+  `_rig` and `_rig-vacuum` (RC8) and `_rig-genes` (RC7) are not. A build that cannot be read is only said. `rig-doctor` warns rather than
+  fails, as an older rig may be kept on purpose. *Not covered:* `boot-test`, `prepare-test`, `java-matrix` and `rig-up`. The reason is
+  printed, not stored; a run's record names the build. Test: `tests/test_rig_build_gate.py`.
   Status: DONE 2026-12-24 (#386)
 - 93.5 **Rig libraries from the mods' dependencies.** BoxUtil was missing from the rig and noticed only by reading Eridani's
   mod_info. `probe-group install` resolves each declared (and 93.1-detected undeclared) dependency by id from a libraries folder,
@@ -7541,9 +7543,11 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   Status: OPEN
 - 88.5 `intake` reads .rar/.7z itself (7-Zip CLI, py7zr) and takes `--drop-junk` to remove desktop.ini/Thumbs.db with a
   record; both of today's archives were extracted by hand and NGO was blocked by a desktop.ini.
-  **Finished 2026-12-24:** `intake` takes a `.7z` or `.rar` (`archive_unpack.py`). 7-Zip lists it first, and a name that leaves the folder,
-  a link or more than 800 MB is refused; the ZIP made of it goes to `In operation/_raw-zips/`, and the intake record names the download
-  and its SHA-256. Tried with `.7z` archives only: no `.rar` of a mod was at hand. Test: `tests/test_archive_unpack.py`.
+  **Finished 2026-12-24:** `intake` takes a `.7z` or `.rar` (`archive_unpack.py`). 7-Zip lists it first; refused are a name that leaves the
+  folder, two names that differ only in case, a link, a volume of a set, an entry without a size and more than 800 MB. What it then
+  writes must be what it listed. The ZIP made of it goes to `In operation/_raw-zips/`, and the intake record names the download and its
+  SHA-256. An independent review attacked it with hostile archives. Not tried with a compressed `.rar` of a real mod: none was at hand.
+  Test: `tests/test_archive_unpack.py`.
   Status: DONE 2026-12-24 (#386)
 - 88.6 87.11's CSV layout check plus a `fix` that re-maps rows written in a reference core's layout by column name,
   refusing when a dropped column holds a value (hand script for NGO's ship_systems.csv, 2026-10-26).

@@ -14,6 +14,8 @@ param(
     [switch]$BootOnly,
     # Play it yourself: the same launch path (manifest, window watcher, exit observation) but no mouse or keyboard driving.
     [switch]$Interactive,
+    # ROADMAP-3 93.4: _rig is on an older build than the target; `launch` needs to be told why it is used all the same.
+    [string]$OtherBuild = "",
     [int]$ExitWait = 180
 )
 $ErrorActionPreference = "Stop"
@@ -247,6 +249,7 @@ switch ($Command) {
             $bfArgs = @("probe-group", "live", $id, "--rig", $Rig, "--bat", $bat, "--exit-wait", "$ExitWait")
             if ($NaturalExit) { $bfArgs += "--natural-exit" }
             if ($Interactive) { $bfArgs += "--interactive" }
+            if ($OtherBuild) { $bfArgs += @("--other-build", $OtherBuild) }
         }
         $code = Invoke-Bf $bfArgs
         if ($code -ne 0) { Write-Host "The launch command exited with code $code (see above)." }

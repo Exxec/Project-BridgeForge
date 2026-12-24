@@ -28,14 +28,30 @@ Attributes = D
 """
 
 
+def _entry(path: str, size: object = 1, **more: str) -> dict[str, str]:
+    return {"Path": path, "Size": str(size), **more}
+
+
 class ListingTests(unittest.TestCase):
-    def test_a_listing_is_read_and_a_hostile_one_refused(self) -> None:
-        self.assertEqual([(e["Path"], e["Size"]) for e in _listed(LISTING)], [("Mod/mod_info.json", "12"), ("Mod/data", "0")])
-        _check_listing(_listed(LISTING))
-        for entries, reason in (([], "lists no files"), ([{"Path": "..\\up.txt"}], "leave the folder"), ([{"Path": "C:\\x"}], "leave the folder"),
-                                ([{"Path": "a", "Size": str(10 ** 10)}], "over the limit"), ([{"Path": f"f{n}"} for n in range(20_001)], "over the limit")):
-            with self.assertRaisesRegex(ValueError, reason):
-                _check_listing(entries)
+    def test_a_listing_is_read(self) -> None:
+        about, entries = _listed(LISTING)
+        self.assertEqual((about["Type"], [(e["Path"], e["Size"]) for e in entries]), ("7z", [("Mod/mod_info.json", "12"), ("Mod/data", "0")]))
+        self.assertEqual(_check_listing(about, entries), {"Mod/mod_info.json": 12})
+
+    def test_a_hostile_listing_is_refused(self) -> None:
+        info = _entry("M/mod_info.json")
+        for entries, reason in (
+                ([], "lists no files"), ([_entry("..\\up.txt")], "leave the folder"), ([_entry("C:\\x")], "leave the folder"), ([_entry("M/CON.txt")], "Windows cannot hold"),
+                ([_entry("a", 10 ** 10)], "over the limit"), ([_entry(f"f{n}", 0) for n in range(20_001)], "over the limit"), ([_entry("a", "")], "no size is given"),
+                ([info, _entry("M/A.txt"), _entry("M/a.txt")], "two entries with one name"), ([info, _entry("M/data"), _entry("m/Data/x")], "two entries with one name"),
+                ([info, _entry("M/j", 0, Attributes="DL")], "holds links"), ([info, _entry("M/j", Attributes="A lrwxrwxrwx")], "holds links"),
+                ([info, _entry("M/j", **{"Hard Link": "M/x"})], "holds links"), ([_entry("inner.zip")], "no mod_info.json in it; it holds inner.zip")):
+            with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
+                _check_listing({}, entries)
+        for about in ({"Multivolume": "+"}, {"Volumes": "2"}):
+            with self.assertRaisesRegex(ValueError, "one volume of several"):
+                _check_listing(about, [info])
+        self.assertEqual(_check_listing({"Volumes": "1"}, [info, _entry("M/readonly", Attributes="R_ -r--r--r--"), _entry("M", 0, Attributes="D")]), {"M/mod_info.json": 1, "M/readonly": 1})
 
     def test_without_7_zip_the_message_says_what_to_do(self) -> None:
         with resolved_temp_dir() as root, mock.patch.object(archive_unpack, "seven_zip", return_value=None):
@@ -68,7 +84,7 @@ class UnpackTests(unittest.TestCase):
             self.assertEqual((result["raw_archive"], result["stripped_members"]), ("Mod 1.0.7z", ["Mod-1.0/data/config/desktop.ini"]))
             self.assertEqual(result["raw_archive_sha256"], archive_unpack_sha(archive))
             self.assertEqual(archive.read_bytes(), before)
-            made = repo / "In operation/_raw-zips/Mod 1.0.zip"
+            made = repo / f"In operation/_raw-zips/Mod 1.0-{archive_unpack_sha(archive)[:8]}.zip"
             self.assertEqual(as_zip(archive, repo), made)  # the same archive again: the same ZIP, kept
             with zipfile.ZipFile(made, "a") as changed:
                 changed.writestr("more.txt", "x")
@@ -83,6 +99,30 @@ class UnpackTests(unittest.TestCase):
             (root / "bad.rar").write_bytes(b"Rar!\x1a\x07\x00 not really")
             with self.assertRaisesRegex(ValueError, "bad.rar: "):
                 as_zip(root / "bad.rar", root / "repo")
+            (root / "zipped.rar").write_bytes(b"PK\x03\x04" + bytes(40))
+            with self.assertRaisesRegex(ValueError, "first bytes are not those"):
+                as_zip(root / "zipped.rar", root / "repo")
+
+    def test_what_7_zip_wrote_must_be_what_it_listed_and_the_archive_must_not_change(self) -> None:
+        with resolved_temp_dir() as root:
+            archive, real = self._packed(root), archive_unpack._run
+
+            def writes_more(command: list[str]) -> str:
+                out = real(command)
+                if command[1] == "x":
+                    (Path(next(part[2:] for part in command if part.startswith("-o"))) / "Mod-1.0/extra.txt").write_text("x", encoding="utf-8")
+                return out
+
+            def changes(command: list[str]) -> str:
+                out = real(command)
+                if command[1] == "x":
+                    archive.write_bytes(archive.read_bytes() + b"more")
+                return out
+
+            for fake, reason in ((writes_more, "did not write what it had listed: Mod-1.0/extra.txt"), (changes, "changed while it was read")):
+                with mock.patch.object(archive_unpack, "_run", fake), self.assertRaisesRegex(ValueError, reason):
+                    as_zip(archive, root / "repo")
+            self.assertEqual(list((root / "repo/In operation/_raw-zips").iterdir()), [])
 
 
 def archive_unpack_sha(path: Path) -> str:

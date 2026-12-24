@@ -590,8 +590,12 @@ def _refuse_other_build(rig: Path, reason: str | None) -> None:
     """Say which build the rig's core is, and stop when it is not the target's: a run there says nothing about the target (93.4)."""
     from bridgeforge.probe.probe_group import ProbeGroupError
     from bridgeforge.rig.rig_doctor import build_against_target
+    from bridgeforge.targets import TargetError
 
-    build, target = build_against_target(rig)
+    try:
+        build, target = build_against_target(rig)
+    except TargetError as exc:
+        raise ProbeGroupError(str(exc)) from exc
     print(f"Rig {rig.name}: core {build or 'of an unknown build'}, target {target or 'not set'}"
           + (f"; other build allowed: {reason}" if reason and build != target else ""), file=sys.stderr)
     if build and target and build != target and not (reason or "").strip():
@@ -604,7 +608,7 @@ def _run_probe_group(args: argparse.Namespace) -> int:
     queue = (args.queue or REPO_ROOT / "In operation").expanduser().resolve()
     rig = (args.rig or queue / "_rig").expanduser().resolve()
     try:
-        if args.probe_group_command in RUNS_THE_RIG:
+        if args.probe_group_command in RUNS_THE_RIG and not getattr(args, "rejudge", None):  # --rejudge reads old logs only
             _refuse_other_build(rig, args.other_build)
         outcome = _SUB_COMMANDS.get(args.probe_group_command, _probe_report)(args, queue, rig)
     except (ProbeGroupError, ProbeConfigError, OSError, ValueError, StopIteration) as exc:
