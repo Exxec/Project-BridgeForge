@@ -41,11 +41,13 @@ def side_by_side(worker: Callable[..., Any], tasks: list[tuple[Any, tuple]], job
             yield key, value, seconds
         return
     from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
+    from multiprocessing import get_context
 
     workers = min(jobs, len(tasks), WINDOWS_LIMIT)
     waiting = iter(tasks)
     failed: BaseException | None = None
-    pool = ProcessPoolExecutor(max_workers=workers)
+    # Started alike on every system, with this process's environment as it is now: Linux's default takes the one its fork server had.
+    pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))
     try:
         running: dict[Future, Any] = {pool.submit(_timed, worker, args): key for key, args in islice(waiting, workers)}
         while running:
