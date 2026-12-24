@@ -7319,7 +7319,17 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   restore those variant files from `original/`, `revise prepare`/`finalize` as `+bf.N`, `mod-changelog add`, and
   `archive --refresh` (old archive to `Done/_replaced-<date>/`). Batch the live checks into one probe session per group.
   Done when the sweep lists every archive as CLEAN/RESTORED with its counts.
-  Status: OPEN (read-only Test1 sweep of archived OP trims; do with 99.3's variant sweep)
+  **Swept 2026-12-24 (Test1, read-only).** Every shipped variant was compared with the author's `original/`, and every backup the trimming
+  fixer left (`*.pre-bf-fix-variant-op-over-budget`) with what is archived.
+  - *83 archives with an original and variants:* no shipped variant has fewer vents or capacitors than the author's. 98 more archives
+    are installed copies kept without an original.
+  - *Seven mods had backups.* Eridani Combine, Navarchy of Tania and Scrapyard Armories ship the author's loadouts again. Nightcross is
+    superseded. ICE (`sun_ice_eidolon_Support`) and Xenoargh Rebal (`omen_PD`) are trimmed in their workspaces and not archived.
+  - *Omega Trauma 0.1.1+bf.4 is the one archive still trimmed:* `IIRT_Lab_Coveye_Assault` has 2 capacitors for the author's 6,
+    `IIRT_Lab_Obscurity_Support` 5 for 13, `IIRT_Lab_Pessimism_Assault` 9 for 13. As authored they cost 79 of 75, 58 of 50 and 64 of 60
+    points, on 0.98a-RC8 and on RC10 alike, and every game part in them costs the same in both. The mod was made for 0.97a-RC11, which is
+    not installed on either machine, so whether they fitted there is not shown.
+  Status: NEEDS-OWNER (restore Omega Trauma's 16 capacitors, with a +bf bump and a live test, or leave them)
 - 92.21 **Done 2026-11-16.** **92.13 also inverts once the version is right.** After `fix --target-game-version 0.98.5a-RC7` set the correct value,
   the next `revive` scan (generic `0.98.x`, normalised to `0.98a`) raised `mod-info-game-version-inexact` on all six mods
   ("declared 0.98.5a-RC7 ... target 0.98a"), while the fixer, given revive's real target, refused ("already '0.98.5a-RC7'").
