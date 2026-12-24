@@ -496,7 +496,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Salvor refused the save. XStream writes `_` as `__` and `$` as `_-` in element names, and the plan compared them as written
   (`save-compat` has decoded them since EPTA213-20261013). A nested class was missed the same way. Test:
   `tests/test_save_doctor.py` `test_a_class_name_the_save_encodes_is_found`.
-  Status: PR #377
+  Status: DONE 2026-12-23 (#377)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -844,7 +844,7 @@ the library mods (a desktop app, run by the owner).
   used to rewrite a mod made for 0.98.5a too, whose call means the new thing. The author's build is also found for an archive and
   for an escalation's or recipe trial's copy (independent review: those copies are stamped with the target, and went silent). Tests: the last two in
   `tests/test_jar_call_salary_salvage.py`.
-  Status: PR #378 (the last remainder; the fixer merged in #317, 2026-12-19)
+  Status: DONE 2026-12-23 (#317, #378)
 - 100.23 **Relink a return-type-only call in the bytecode, without source** (owner 2026-12-19: "Yes"). `relink` recompiles
   from shipped or decompiled source. FSF ExtendPack's `aEP_BurstDissipate` and `aEP_SoftfluxDissipate` are Kotlin with a
   member named `const`, which Java cannot express, so the decompiled source fails (`<identifier> expected`). Both call
@@ -6028,7 +6028,7 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *Evidence:* `gene-cost-*.json`, `gene-save-added.json` and `gene-save-removed.json` beside each proof (Test1, local); each
     passes `gene evidence check`.
   **G6's Accept is met (2026-12-23):** a live PASS for P1 to P3 on the 0.98.5a rig, with recorded cost and save add and remove results.
-  Status: PR #377 (cost, save add and remove; slice 1 merged #376, 2026-12-23)
+  Status: DONE 2026-12-23 (#376, #377; SPW #10 and #11, Project-Salvor #31 and #32)
 - 94.G7 **Engineering**: composed carriers (VoidSmith checks fleet roles), agent-edited genes with independent verification,
   recipes; owner designs labelled as departures.
   Status: OPEN
