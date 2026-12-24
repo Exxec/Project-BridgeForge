@@ -61,13 +61,15 @@ def _declared_dependencies(members: dict[str, Path]) -> list[str]:
 
 
 def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = False, also_enable: list[str] | None = None,
-           with_lunalib: bool = False, no_lunalib: bool = False, doctor=None, today: str | None = None) -> dict:
+           with_lunalib: bool = False, no_lunalib: bool = False, libs_from: Path | None = None, doctor=None, today: str | None = None) -> dict:
     from bridgeforge.live.live_trust import shipped_hash
     from bridgeforge.probe.probe_config import CONFIG_FILE, RIG_MARKER_FILE, _install_probe_mod, build_probe_config
-    from bridgeforge.probe.probe_group import (LUNALIB_ID, PROBE_MOD_ID, SPEEDUP_MOD_ID, _mod_info, _move_aside_duplicate_ids, _refuse_running_game,
+    from bridgeforge.probe.probe_group import (LUNALIB_ID, PROBE_FOLDER, PROBE_MOD_ID, SPEEDUP_MOD_ID, _mod_info, also_enable_ids, _move_aside_duplicate_ids, _refuse_running_game,
                               _reset_combat_round, dependency_closure, dependency_version_conflicts, expand_also_enable, lunalib_rule,
                               merge_configs, rig_mod_ids, sync_working_copy)
+    from bridgeforge.rig.rig_create import RigCreateError
     from bridgeforge.rig.rig_doctor import core_build
+    from bridgeforge.rig.rig_libraries import copy_libraries, missing_libraries
 
     rig, queue = Path(rig).expanduser().resolve(), Path(queue).expanduser().resolve()
     if not _is_link(rig / "starsector-core"):
@@ -86,9 +88,17 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     members, providers = _resolve_ids(queue, mods_dir, mod_ids)
     if probe_config and not members:
         raise RigUpError("--probe-config needs at least one mod that comes from a workspace")
-    missing = dependency_closure(mods_dir, _declared_dependencies(members), rig_mod_ids(mods_dir))[1]
-    if missing:
-        raise RigUpError("dependencies not in the rig: " + ", ".join(missing))
+    folders = {mod_id: workspace.name for mod_id, workspace in members.items()}
+    if probe_config:
+        folders[PROBE_MOD_ID] = PROBE_FOLDER
+    if libs_from is None:
+        expand_also_enable(also_enable or [], {**rig_mod_ids(mods_dir), **folders})  # names every absent id, before the rig changes
+    try:
+        libraries = missing_libraries(mods_dir, [*_declared_dependencies(members), *providers, *also_enable_ids(also_enable or [])], folders, libs_from,
+                                      lunalib=False if no_lunalib else True if with_lunalib else None)
+        copy_libraries(libraries, mods_dir)
+    except RigCreateError as exc:
+        raise RigUpError(str(exc)) from exc
 
     synced = {mod_id: sync_working_copy(workspace / "working", mods_dir / workspace.name) for mod_id, workspace in members.items()}
     moved_aside = _move_aside_duplicate_ids(rig, {mod_id: mods_dir / ws.name for mod_id, ws in members.items()})
@@ -116,7 +126,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     add_lunalib, lunalib_why, advice = lunalib_rule(enabled, installed, mods_dir, with_lunalib=with_lunalib, no_lunalib=no_lunalib)
     if add_lunalib:
         enabled.append(LUNALIB_ID)
-    if probe_config:
+    if probe_config and PROBE_MOD_ID not in enabled:
         enabled.append(PROBE_MOD_ID)
     if SPEEDUP_MOD_ID in installed and SPEEDUP_MOD_ID not in enabled:
         enabled.append(SPEEDUP_MOD_ID)
@@ -140,7 +150,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
         from bridgeforge.rig.rig_doctor import rig_doctor as doctor
     report = doctor(rig, working_copies=working_copies, real_install=Path((rig / "starsector-core").resolve()).parent)
     return {"schema_version": 1, "mode": "RIG_UP", "rig": str(rig), "members": {m: w.name for m, w in members.items()}, "providers": providers,
-            "synced": {m: a for m, a in synced.items() if a}, "moved_aside": moved_aside, "enabled_mods": enabled, "lunalib": lunalib_why,
+            "libraries": libraries, "synced": {m: a for m, a in synced.items() if a}, "moved_aside": moved_aside, "enabled_mods": enabled, "lunalib": lunalib_why,
             "lunalib_advice": advice, "dependency_version_conflicts": dependency_version_conflicts(mods_dir, enabled), "state": str(rig / RIG_STATE_FILE),
             "doctor": {"status": report["status"], "checks": [c for c in report["checks"] if c["status"] in ("FAIL", "WARN")]}}
 
@@ -161,6 +171,7 @@ def add_parser(subcommands) -> None:
     up.add_argument("--queue", type=Path, help="default: <repo>/In operation")
     up.add_argument("--probe-config", action="store_true", help="also install the probe mod and write its config for the synced mods")
     up.add_argument("--also-enable", action="append", default=[], metavar="MOD_OR_SET", help="also enable this mod id or named set (aotd); repeatable")
+    up.add_argument("--libs-from", type=Path, metavar="MODS_FOLDER", help="copy the libraries these mods need and the rig lacks from this mods folder, by id (ROADMAP-3 93.5)")
     up.add_argument("--with-lunalib", action="store_true")
     up.add_argument("--no-lunalib", action="store_true")
     up.add_argument("--json", action="store_true")
@@ -169,21 +180,26 @@ def add_parser(subcommands) -> None:
 def run_cli(args: argparse.Namespace) -> int:
     from bridgeforge.probe.probe_config import ProbeConfigError
     from bridgeforge.probe.probe_group import ProbeGroupError
+    from bridgeforge.rig.rig_libraries import library_lines
     from bridgeforge.substitutes import REPO_ROOT
 
     queue = (args.queue or REPO_ROOT / "In operation").expanduser().resolve()
     try:
         result = rig_up(args.rig, queue, args.mods, probe_config=args.probe_config, also_enable=args.also_enable,
-                        with_lunalib=args.with_lunalib, no_lunalib=args.no_lunalib)
+                        with_lunalib=args.with_lunalib, no_lunalib=args.no_lunalib, libs_from=args.libs_from)
     except (RigUpError, ProbeGroupError, ProbeConfigError, OSError, ValueError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
+        for line in library_lines(result["libraries"]):
+            print(line)
         for mod_id, action in result["synced"].items():
             print(f"  {mod_id}: {action}")
         print(f"Rig up: enabled {', '.join(result['enabled_mods'])}")
+        if result["lunalib_advice"]:
+            print(f"  WARN {result['lunalib_advice']}")
         for item in result["dependency_version_conflicts"]:
             print(f"  WARN {item['mod_id']} wants {item['dependency']} {item['wanted']}, rig has {item['installed']} (RC8-23)")
         print(f"Rig doctor: {result['doctor']['status']}; state recorded in {result['state']}")

@@ -26,6 +26,7 @@ import com.fs.starfarer.api.fleet.FleetMemberType;
 import com.fs.starfarer.api.combat.ShipVariantAPI;
 import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
 import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
+import com.fs.starfarer.api.impl.campaign.fleets.RouteManager;
 import com.fs.starfarer.api.impl.campaign.ids.FleetTypes;
 import com.fs.starfarer.api.impl.campaign.ids.Submarkets;
 
@@ -427,9 +428,15 @@ public class CampaignProbeScript implements EveryFrameScript {
                             "knows none of " + config.targetModId + "'s own ships (knownShips=" + ships + ")");
                 }
             }
-            if (ships == 0 || weapons == 0 || fighters == 0) {
+            if (ships == 0 || weapons == 0) {
                 ProbeLog.emit("faction-known-lists", ProbeLog.STATUS_WARN, factionId,
                         "knownShips=" + ships + " knownWeapons=" + weapons + " knownFighters=" + fighters);
+            } else if (fighters == 0) {
+                // 0.3.11 (88.23): no known fighter matters only to a faction that knows a hull with fighter bays.
+                String carrier = firstHullWithBays(faction);
+                ProbeLog.emit("faction-known-lists", carrier == null ? ProbeLog.STATUS_OK : ProbeLog.STATUS_WARN, factionId,
+                        "knownShips=" + ships + " knownWeapons=" + weapons + " knownFighters=0, "
+                                + (carrier == null ? "and no known hull has fighter bays" : "but " + carrier + " has fighter bays"));
             } else {
                 ProbeLog.emit("faction-known-lists", ProbeLog.STATUS_OK, factionId,
                         "knownShips=" + ships + " knownWeapons=" + weapons + " knownFighters=" + fighters);
@@ -655,8 +662,39 @@ public class CampaignProbeScript implements EveryFrameScript {
 
     // ---- fleet presence per faction -------------------------------------------------
 
+    /**
+     * 0.3.11 (88.23): RouteManager routes per faction. A route's fleet is spawned only near the player (RC8-41), so a faction
+     * with patrols on routes has 0 fleets on day 1. The memory key is read first: RouteManager.getInstance() makes a manager,
+     * and stores it in the sector, when there is none (javap of RC10, 2026-12-24).
+     */
+    private java.util.Map<String, Integer> routesByFaction() {
+        java.util.Map<String, Integer> routes = new java.util.HashMap<String, Integer>();
+        if (!(Global.getSector().getMemoryWithoutUpdate().get("$core_routeManager") instanceof RouteManager)) {
+            return routes;
+        }
+        for (RouteManager.RouteData route : RouteManager.getInstance().getRoutes()) {
+            String factionId = route.getFactionId();
+            if (factionId != null) {
+                Integer current = routes.get(factionId);
+                routes.put(factionId, current == null ? 1 : current + 1);
+            }
+        }
+        return routes;
+    }
+
+    private static String firstHullWithBays(FactionAPI faction) {
+        for (String hullId : new java.util.TreeSet<String>(faction.getKnownShips())) {
+            ShipHullSpecAPI hull = Global.getSettings().getHullSpec(hullId);
+            if (hull != null && hull.getFighterBays() > 0) {
+                return hullId;
+            }
+        }
+        return null;
+    }
+
     private void checkFleetPresence() {
         Set<String> factionsWithMarkets = factionsWithMarkets();
+        java.util.Map<String, Integer> routes = routesByFaction();
         java.util.Map<String, Integer> counts = new java.util.HashMap<String, Integer>();
         for (LocationAPI location : Global.getSector().getAllLocations()) {
             for (CampaignFleetAPI fleet : location.getFleets()) {
@@ -671,8 +709,13 @@ public class CampaignProbeScript implements EveryFrameScript {
         for (String factionId : factionsWithMarkets) {
             Integer count = counts.get(factionId);
             int n = count == null ? 0 : count;
-            if (n == 0) {
-                ProbeLog.emit("fleet-presence", ProbeLog.STATUS_WARN, factionId, "0 fleets in the sector");
+            Integer waiting = routes.get(factionId);
+            if (n == 0 && waiting != null) {
+                // INFO, not OK: a route may be a trade convoy, or have a spawner that returns no fleet.
+                ProbeLog.emit("fleet-presence", ProbeLog.STATUS_INFO, factionId,
+                        "0 fleets in the sector, " + waiting + " route(s) that may spawn one near the player");
+            } else if (n == 0) {
+                ProbeLog.emit("fleet-presence", ProbeLog.STATUS_WARN, factionId, "0 fleets in the sector and no route for one");
             } else {
                 ProbeLog.emit("fleet-presence", ProbeLog.STATUS_OK, factionId, n + " fleets in the sector");
             }

@@ -27,6 +27,7 @@ from bridgeforge.probe.probe_config import CONFIG_FILE, RIG_MARKER_FILE, _instal
 
 SCHEMA_VERSION = 1
 PROBE_MOD_ID = "bridgeforge_probe"
+PROBE_FOLDER = "bridgeforge-probe"
 # Utility mod for live tests (owner request 2026-10-06): hold caps lock or the middle mouse button to speed the game up.
 # Enabled in every rig that has it installed; it changes nothing unless the key is held.
 SPEEDUP_MOD_ID = "speedUp"
@@ -123,8 +124,8 @@ def dependency_closure(rig_mods: Path, dependencies: list[str], installed: dict[
         if folder is None:
             missing.append(mod_id)
             return
-        info = _mod_info(Path(rig_mods) / folder)
-        for dep in info.get("dependencies") or []:
+        declared = _mod_info(Path(rig_mods) / folder).get("dependencies")
+        for dep in declared if isinstance(declared, list) else []:
             if isinstance(dep, dict) and isinstance(dep.get("id"), str) and dep["id"]:
                 visit(dep["id"])
         ordered.append(mod_id)
@@ -225,14 +226,13 @@ def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | 
         if not ready and not candidates:
             # Every source holding exactly one copy offers it; the newest version wins (Roider Union: 2.3.1 installed,
             # 2.6 in the archive, and Roider Armatura needs 2.6's items, 2026-10-04).
-            from bridgeforge.archive import _version_text
-            from bridgeforge.supersession import version_key
+            from bridgeforge.rig.rig_create import version_rank
+            from bridgeforge.rig.rig_libraries import newest_copies
 
             # Only a copy built for 0.98 can run in the RC8 rig (the archive's Roider Union is 1.4.5 for 0.95.1a).
-            offers = [(source, folders) for source, index in zip(extra_sources, extra) if len(folders := index.get(mod_id) or []) == 1
-                      and str(_mod_info(folders[0]).get("gameVersion") or "").startswith("0.98")]
+            offers = [(source, folders) for source, index in zip(extra_sources, extra) if (folders := newest_copies(index.get(mod_id) or []))]
             duplicated = [(source, folders) for source, index in zip(extra_sources, extra) if len(index.get(mod_id) or []) > 1]
-            outside = max(offers, key=lambda o: version_key(_version_text(_mod_info(o[1][0]).get("version"))), default=None) or \
+            outside = max(offers, key=lambda o: (version_rank(_mod_info(o[1][0]).get("version")), len(o[1]) == 1), default=None) or \
                 (duplicated[0] if duplicated else None)
             if outside and len(outside[1]) == 1:
                 info = _mod_info(outside[1][0])
@@ -578,6 +578,10 @@ def lunalib_rule(enabled: list[str], installed: dict[str, str], mods_dir: Path, 
         raise ProbeGroupError("--with-lunalib and --no-lunalib contradict each other.")
     advice = lunalib_advice(enabled, installed)
     if advice is None:
+        if GRAPHICSLIB_ID in enabled and LUNALIB_ID not in installed and not no_lunalib and (
+                with_lunalib or graphicslib_needs_lunalib(Path(mods_dir) / installed[GRAPHICSLIB_ID])):
+            return False, None, ("GraphicsLib is enabled and needs LunaLib under Fast Rendering (RC8-25), and the rig has no LunaLib: "
+                                 "expect a crash at start-up. --libs-from MODS_FOLDER copies it from a folder that has it.")
         return False, None, None
     if no_lunalib:
         return False, "skipped (--no-lunalib)", advice
@@ -599,14 +603,15 @@ ENABLE_SETS = {
 }
 
 
+def also_enable_ids(requested: list[str]) -> list[str]:
+    """The mod ids `--also-enable` names, sets expanded, whether or not the rig has them."""
+    return list(dict.fromkeys(mod_id for item in requested for mod_id in ENABLE_SETS.get(item.lower(), [item])))
+
+
 def expand_also_enable(requested: list[str], installed: dict[str, str]) -> list[str]:
     """Mod ids for `--also-enable` values: a named set (`aotd`) expands to its ids, anything else is a mod id. Every id must be installed
     in the rig; the ones that are not are named together, never skipped silently."""
-    ids: list[str] = []
-    for item in requested:
-        for mod_id in ENABLE_SETS.get(item.lower(), [item]):
-            if mod_id not in ids:
-                ids.append(mod_id)
+    ids = also_enable_ids(requested)
     missing = [i for i in ids if i not in installed]
     if missing:
         raise ProbeGroupError(f"--also-enable names mods that are not in the rig: {', '.join(missing)} (sets: {', '.join(sorted(ENABLE_SETS))}).")
@@ -676,11 +681,12 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
                   stage: bool = False, with_lunalib: bool = False, setups: list[str] | None = None,
                   expect_supply: list[str] | None = None, save_after_checks: bool = False, no_lunalib: bool = False,
                   also_enable: list[str] | None = None, save_reload_after_days: int = 0, save_reload_note: str = "",
-                  keep_saves: bool = False) -> dict:
+                  keep_saves: bool = False, libs_from: Path | None = None) -> dict:
     """Copy/sync members into the rig, write the merged config, set enabled_mods.json. A group whose members
     need providers from the queue installs only with `stage` (`--stage-providers`), which copies and verifies them.
     `setups` (probe setup specs) and `expect_supply` ("commodity@industry") go into the merged config (probe 0.2.25).
-    The rig's earlier game saves are moved aside first (`move_aside_saves`, 93.50) unless `keep_saves`."""
+    The rig's earlier game saves are moved aside first (`move_aside_saves`, 93.50) unless `keep_saves`.
+    A library the group needs and the rig lacks is copied from `libs_from` (a mods folder), or stops the install (93.5)."""
     from bridgeforge.probe.probe_config import parse_expect_supply, parse_setups
 
     setups = parse_setups(setups)
@@ -689,6 +695,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     queue = Path(queue).expanduser().resolve()
     _refuse_non_rig(rig)
     _refuse_running_game(rig)
+    from bridgeforge.rig.rig_libraries import copy_libraries, group_libraries
     from bridgeforge.run_manifest import ManifestError, refuse_if_owned
 
     try:
@@ -702,6 +709,12 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     if needed and not stage:
         names = ", ".join(sorted({f"{p['mod_id']} ({p['workspace']})" for p in needed}))
         raise ProbeGroupError(f"group {group_number} needs providers staged into the rig: {names}. Rerun with --stage-providers.")
+    libraries = group_libraries(group, needed, queue, rig / "mods", also_enable or [], libs_from,
+                                False if no_lunalib else True if with_lunalib else None, install_probe)
+    try:
+        copy_libraries(libraries, rig / "mods")
+    except ValueError as exc:
+        raise ProbeGroupError(str(exc)) from exc
     saves_aside = {"moved": [], "to": None, "kept": True} if keep_saves else move_aside_saves(rig)
     staged = stage_providers(group, queue, rig) if needed else []
     mods_dir = rig / "mods"
@@ -758,7 +771,8 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     add_lunalib, lunalib_why, advice = lunalib_rule(enabled, rig_mod_ids(mods_dir), mods_dir, with_lunalib=with_lunalib, no_lunalib=no_lunalib)
     if add_lunalib:
         enabled.append(LUNALIB_ID)
-    enabled.append(PROBE_MOD_ID)
+    if PROBE_MOD_ID not in enabled:
+        enabled.append(PROBE_MOD_ID)
     if SPEEDUP_MOD_ID in rig_mod_ids(mods_dir) and SPEEDUP_MOD_ID not in enabled:
         enabled.append(SPEEDUP_MOD_ID)
     enabled_path = mods_dir / "enabled_mods.json"
@@ -767,7 +781,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
         shutil.copy2(enabled_path, backup)
     atomic_write_text(enabled_path, json.dumps({"enabledMods": enabled}))
     return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_INSTALL", "group": group_number,
-            "members": [m["workspace"] for m in group["members"]], "copied": copied, "staged_providers": staged, "enabled_mods": enabled,
+            "members": [m["workspace"] for m in group["members"]], "copied": copied, "staged_providers": staged, "libraries": libraries, "enabled_mods": enabled,
             "dependency_version_conflicts": dependency_version_conflicts(mods_dir, enabled),
             "moved_aside": moved_aside, "saves_aside": saves_aside, "incomplete_providers": incomplete_provider_copies(rig, enabled),
             "scenarios": [{k: v for k, v in s.items() if k != "scenario"} for s in scenarios],

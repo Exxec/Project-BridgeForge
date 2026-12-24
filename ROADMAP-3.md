@@ -6209,9 +6209,19 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   **Built so far 2026-12-19 (93.3's `rig-create-test`):** `--lib ID` and `--deps-of MOD` resolve ids from `--libs-from`. The
   resolver follows dependencies of dependencies, takes the highest version when one id has several folders (and refuses a tie),
   and notes a `gameVersion` that predates the core's build or has another major (`rig_create.resolve_libraries`,
-  `tests/test_rig_create.py`). Not yet: `probe-group install` and `rig-up` resolving from a libraries folder, and 93.1's
-  undeclared dependencies.
-  Status: OPEN (resolver built in `rig-create-test`, merged 2026-12-19; `probe-group install` still to do; Particle Engine found missing by hand again, 100.8)
+  `tests/test_rig_create.py`).
+  **Built 2026-12-24:** `probe-group install` and `rig-up` take `--libs-from MODS_FOLDER` (`bridgeforge/rig/rig_libraries.py`). They
+  work out what the members, their staged providers and `--also-enable` need before the rig changes, and refuse by name when the rig
+  lacks a library and no folder gives it; before, `install` enabled the rest and said nothing. Libraries are copied beside `mods/`,
+  checked by hash and moved in whole. `probe-group plan` takes the higher of two copies in one source; two copies of that version are
+  still a problem to settle by hand. An undeclared dependency (93.1) is covered once its fixer has declared it: the install reads the
+  working copy's `mod_info.json`. One still undeclared is not looked for. Test: `tests/test_rig_libraries.py`.
+  *Independent review, same day, all fixed and tested (12 mutants, all caught):* the rig's older copy of a member, or the plan's older
+  dependency list, decided what was needed; a failed copy with read-only files blocked every later install; a library the build's
+  launcher will not enable was taken over a usable one, and a release candidate over its release; GraphicsLib came without LunaLib
+  (RC8-25), and nothing said so when the rig had none; the copy ran after the saves were moved. *Not covered:* `live-queue` and
+  `regress` have no `--libs-from`, so a missing library there ends that group with an error naming it.
+  Status: PR #388
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
@@ -7253,7 +7263,11 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   `target set` it (RC7 > RC3) and update CLAUDE.md; have `revive` warn when `--vanilla-core`'s build differs from the registry's.
   Packet text still says "RC8" when the target is RC7; name the build from the target.
   Built (part): `target show` prints `target_core_reports`, the build read from the core, and a warning when it differs from the registry (no local path printed). Open: finding texts that say "RC8" for reference behaviour. Tests: `tests/test_revive_target_92.py`.
-  Status: OPEN (remainder: finding texts that still say RC8)
+  **Remainder 2026-12-24:** the texts that called the core being checked "RC8" now say the game's or the given core (loose-script
+  compile and Janino errors, jar relinking, rows whose id the game already defines, removed vanilla ids). A text stating behaviour
+  proven on RC8 keeps the name: that is where the evidence is from. `content_diff`'s evidence line still says RC8, because the first
+  evidence line is part of an accepted finding's key and a new wording would revoke the acceptance.
+  Status: PR #388
 - 92.10 **Done 2026-11-16.** **Readme files in the mod root are information only.** Scrapyard's `Changelog.json` and `Special Thanks.json` (prose, never
   loaded by the game) became UNKNOWN `unverified-json-syntax` agent packets; the agent could only wrap the prose in JSON arrays
   (its note: renaming to `.txt` would be natural but was outside the allowed files). Classify root files other than
@@ -7340,7 +7354,9 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
     not installed on either machine, so whether they fitted there is not shown. The same archive already ships four other
     variants over budget as the author made them, accepted in its baseline.
   **Owner 2026-12-24** ("yes restore them, then continue roadmap work"): restored in 0.1.1+bf.5, in both editions.
-  Status: NEEDS-LIVE (Omega Trauma 0.1.1+bf.5, then record and archive)
+  Live RC10-OMEGA5-0985a-20261224 PASSED (menu, campaign, two battles; no Fatal, no mod error; Prepatcher clean; 92 of 93 planned hulls
+  deployed), recorded and archived the same day; the earlier archive is in `Done/_replaced-2026-12-24/`.
+  Status: DONE 2026-12-24 (#387)
 - 92.21 **Done 2026-11-16.** **92.13 also inverts once the version is right.** After `fix --target-game-version 0.98.5a-RC7` set the correct value,
   the next `revive` scan (generic `0.98.x`, normalised to `0.98a`) raised `mod-info-game-version-inexact` on all six mods
   ("declared 0.98.5a-RC7 ... target 0.98a"), while the fixer, given revive's real target, refused ("already '0.98.5a-RC7'").
@@ -7684,11 +7700,20 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   - **Left:**
     - 88.22's reverse case, a New Game that loaded an old save: 93.50 now moves the rig's old saves aside at install.
     - REMOVALS.json's `files` category (77.19) is not part of this.
-  Status: OPEN (remainder: REMOVALS.json files category)
+  **Remainder 2026-12-24:** the `files` category was already there (77.27: `removals.FILES_CATEGORY`, written by `remove`, honoured by
+  the archive's content parity). The archive note now says "Reason given:", not "recorded by the owner" (`tests/test_archive_gate.py`).
+  Status: PR #388
 - 88.23 `fleet-presence` WARN "0 fleets" is mostly false: route fleets spawn only near the player (RC8-41 evidence). Count routes per
   faction from the save or the API instead. `faction-known-lists` should be read with hull bays: 0 known fighters matters on a carrier.
   Window screenshots (`*-window1.png`) can catch the desktop when the game is not in front; keep them out of shared evidence.
-  Status: OPEN
+  **Built 2026-12-24, probe 0.3.11:**
+  - `fleet-presence` counts `RouteManager` routes per faction. 0 fleets with routes waiting is INFO and says how many (not
+    OK: a route may be a trade convoy, or its spawner may return no fleet); 0 fleets and no
+    route is still a WARN.
+  - `faction-known-lists`: 0 known fighters is a WARN only when the faction knows a hull with fighter bays, and names one.
+  - The screenshots were done by 93.24 (the game's own window only).
+  Compiled against RC10; `RouteManager.getRoutes`, `RouteData.getFactionId` and `ShipHullSpecAPI.getFighterBays` read with javap.
+  Status: PR #388 (then the two lines to be seen in a live run)
 - 88.24 **Done 2026-11-01.** `java_matrix.flags_to_drop` leaves `--enable-preview` out of every generated JDK 28+ launcher (direct, FR, Mikohime) and
   records it in `dropped_flags`; on jdk-28+13 it corrupts save loads (RC8-42). Stock `fr.vmparams` is only read, and its line 41 still carries the flag.
   Tests: `tests/test_java_matrix.py` `EnablePreviewOnJava28`. Live: `J28DX-j28-base-1` and `J28DX-j28-fr-stock` -20261101b on regenerated launchers.

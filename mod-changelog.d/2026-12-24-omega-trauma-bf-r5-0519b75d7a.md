@@ -1,0 +1,1 @@
+- **Omega-Trauma [BF r5]** 0.1.1+bf.5: Three Lab loadouts have the author's flux capacitors again (Coveye Assault 6, Obscurity Support 13, Pessimism Assault 13); an earlier revision had trimmed them

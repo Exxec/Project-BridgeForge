@@ -4,7 +4,7 @@ FIX-001 shipped a LIVE_VALIDATED archive whose whole `rules.csv` was gone. A shi
 compared with the matching original mod root (chosen by mod id, as the dropped-feature sweep does) and every `data/` file the
 original has and the shipped tree lacks is classed:
 
-- MISSING: a real loss, unless `reports/REMOVALS.json` records it (a `files` category, once the file format has one).
+- MISSING: a real loss, unless `reports/REMOVALS.json` records it (its `files` category).
   A vanilla-path CSV (rules.csv, ...) is merged by the game, never a shadow of vanilla, so it is MISSING too.
 - SHADOW_REMOVAL: the same path exists in vanilla core (not a CSV): the file only overrode the game.
 - RENAMED: the same file name or the same bytes ships elsewhere.

@@ -692,6 +692,7 @@ bring a test rig to a recorded state: sync the working copies of --mods into it,
 | `--queue` QUEUE | - | default: <repo>/In operation |
 | `--probe-config` | - | also install the probe mod and write its config for the synced mods |
 | `--also-enable` MOD_OR_SET | repeatable | also enable this mod id or named set (aotd); repeatable |
+| `--libs-from` MODS_FOLDER | - | copy the libraries these mods need and the rig lacks from this mods folder, by id (ROADMAP-3 93.5) |
 | `--with-lunalib` | - | - |
 | `--no-lunalib` | - | - |
 | `--json` | - | - |
@@ -2844,7 +2845,8 @@ copy/sync one group's mods into the rig, write the merged probe config, set enab
 | `--no-lunalib` | - | do not enable LunaLib automatically for GraphicsLib 1.12.1 (to show the dependency gap, RC8-25) |
 | `--setup` SPEC | repeatable | probe setup applied once per save, as for probe-config --setup; also swap-industry:<from>:<to>:<count>[:<condition-prefix>] (probe 0.2.25); repeatable |
 | `--keep-saves` | - | leave the rig's earlier game saves in place (by default they move to <rig>/_saves-moved/<time>/ so every run starts the same way; ROADMAP-3 93.50) |
-| `--also-enable` MOD_OR_SET | repeatable | also enable this mod id (with its dependencies) or named set (aotd: Vaults of Knowledge, Toolbox fork, Prepatcher, BMO, Ashlib); repeatable; every id must be in the rig |
+| `--also-enable` MOD_OR_SET | repeatable | also enable this mod id (with its dependencies) or named set (aotd: Vaults of Knowledge, Toolbox fork, Prepatcher, BMO, Ashlib); repeatable; every id must be in the rig or in --libs-from |
+| `--libs-from` MODS_FOLDER | - | copy the libraries the group needs and the rig lacks from this mods folder, by id, highest version first; without it a missing library stops the install (ROADMAP-3 93.5) |
 | `--save-after-checks` | - | the probe saves the game once after the day-1 checks, so the save can be read and reloaded (probe 0.2.26) |
 | `--save-reload-after-days` N | - | opt in to the save-and-reload fingerprint stage: at in-game day N the probe logs a fingerprint, saves, and stores it; `live --save-reload` then reloads that save (next probe version) |
 | `--save-reload-note` SAVE_RELOAD_NOTE | default  | free text recorded with the fingerprint (slot or scenario note) |

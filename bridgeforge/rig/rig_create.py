@@ -58,6 +58,22 @@ def _numbers(version: object) -> tuple[int, ...]:
     return tuple(int(n) for n in re.findall(r"\d+", text))
 
 
+def version_rank(version: object) -> tuple[tuple[int, ...], bool, tuple[int, ...]]:
+    """The order copies of one library are chosen in: the number, then a release over its own candidates (1.6.1 over 1.6.1-RC2)."""
+    text = version_text(version)
+    candidate = re.search(r"[-_. ]?(?:rc|alpha|beta|pre|dev)[-_. ]?(\d*)", text, flags=re.I)
+    if candidate is None:
+        return _numbers(text), True, ()
+    return _numbers(text[:candidate.start()]), False, _numbers(candidate.group(1))
+
+
+def other_major(game_version: object, build: str) -> bool:
+    """Whether the launcher of `build` will not enable a mod of this gameVersion (RC8-64). False when either is unknown."""
+    from bridgeforge.scan.scan_game_version import _game_major
+
+    return bool(build) and isinstance(game_version, str) and bool(game_version.strip()) and _game_major(game_version) != _game_major(build)
+
+
 def _plain(text: object) -> str:
     """A version from a mod's or a download's own file, fit for a REM line or an argument-file comment: a line break or `%` there would
     run a command on every launch or inject a JVM option (93.47's rule: never build a cmd line from a mod's text)."""
@@ -76,11 +92,11 @@ def _refuse_links(root: Path, what: str) -> None:
 
 def game_version_note(game_version: object, build: str) -> str | None:
     """None when a library's gameVersion is the core's base version or newer; otherwise what the launcher will make of it."""
-    from bridgeforge.scan.scan_game_version import _base_game_version, _game_major
+    from bridgeforge.scan.scan_game_version import _base_game_version
 
     if not isinstance(game_version, str) or not game_version.strip():
         return "declares no gameVersion"
-    if _game_major(game_version) != _game_major(build):
+    if other_major(game_version, build):
         return f"gameVersion {game_version} is a different major than {build}: the launcher will not enable it (RC8-64)"
     if _numbers(_base_game_version(game_version)) < _numbers(_base_game_version(build)):
         return f"gameVersion {game_version} predates {build}: the launcher warns; check the library still works on this build"
@@ -98,18 +114,23 @@ def _library_index(libs_from: Path) -> dict[str, list[tuple[Path, dict]]]:
     return index
 
 
-def _choose(mod_id: str, candidates: list[tuple[Path, dict]]) -> tuple[Path, dict, list[str]]:
-    """The folder with the highest version; refuses a tie, because nothing says which copy is the right one."""
-    ranked = sorted(candidates, key=lambda c: _numbers(c[1].get("version")), reverse=True)
-    best = _numbers(ranked[0][1].get("version"))
-    tied = [c[0].name for c in ranked if _numbers(c[1].get("version")) == best]
+def _choose(mod_id: str, candidates: list[tuple[Path, dict]], build: str) -> tuple[Path, dict, list[str]]:
+    """The folder with the highest version among those this build's launcher enables, or among all when it enables none; refuses
+    a tie, because nothing says which copy is the right one."""
+    def rank(candidate: tuple[Path, dict]) -> tuple:
+        info = candidate[1]
+        return (not other_major(info.get("gameVersion"), build), *version_rank(info.get("version")))
+
+    ranked = sorted(candidates, key=rank, reverse=True)
+    tied = [c[0].name for c in ranked if rank(c) == rank(ranked[0])]
     if len(tied) > 1:
         raise RigCreateError(f"{mod_id}: {', '.join(sorted(tied))} share the id and the version; move one aside")
     return ranked[0][0], ranked[0][1], sorted(c[0].name for c in ranked[1:])
 
 
 def _declared(info: dict) -> list[str]:
-    return [d["id"] for d in info.get("dependencies") or [] if isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"]]
+    declared = info.get("dependencies")
+    return [d["id"] for d in (declared if isinstance(declared, list) else []) if isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"]]
 
 
 def _requested_ids(libs: list[str], deps_of: list[Path]) -> list[str]:
@@ -125,12 +146,12 @@ def _requested_ids(libs: list[str], deps_of: list[Path]) -> list[str]:
     return list(dict.fromkeys(wanted))
 
 
-def resolve_libraries(libs_from: Path, wanted: list[str], build: str) -> list[dict]:
-    """One plan entry per library: the requested ids and everything they depend on, dependencies first."""
+def resolve_libraries(libs_from: Path, wanted: list[str], build: str, have: set[str] | None = None) -> list[dict]:
+    """One plan entry per library: the requested ids and everything they depend on, dependencies first, except the ids in `have`."""
     index = _library_index(libs_from)
     plan: list[dict] = []
     missing: list[str] = []
-    seen: set[str] = set()
+    seen: set[str] = set(have or ())
 
     def visit(mod_id: str) -> None:
         if mod_id in seen:
@@ -139,7 +160,7 @@ def resolve_libraries(libs_from: Path, wanted: list[str], build: str) -> list[di
         if mod_id not in index:
             missing.append(mod_id)
             return
-        folder, info, others = _choose(mod_id, index[mod_id])
+        folder, info, others = _choose(mod_id, index[mod_id], build)
         for dep in _declared(info):
             visit(dep)
         plan.append({"id": mod_id, "version": version_text(info.get("version")), "folder": folder.name, "source": str(folder),

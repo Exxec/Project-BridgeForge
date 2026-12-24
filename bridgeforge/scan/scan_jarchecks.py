@@ -104,7 +104,7 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
             classification="REVIEW",
             confidence="DETERMINISTIC",
             explanation=("This class calls game methods whose RC8 signature differs only in return type; it throws NoSuchMethodError "
-                         "when that code runs. Recompiling the class against RC8 relinks it with no source change "
+                         "when that code runs. Recompiling the class against the target core relinks it with no source change "
                          "(`bridgeforge jar-packets`, then `patch-jar-class`)." if relink else
                          "This class references game classes, methods or fields RC8 does not have (a NoSuchMethodError, "
                          "NoSuchFieldError or NoClassDefFoundError when that code runs). The RC8 candidates are listed; "
