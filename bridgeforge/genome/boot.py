@@ -353,7 +353,8 @@ def _judge(proof: Path, half: str, gene: dict, static: dict, facts: dict, rig: P
     provided = _observed(gene, member, lists, bool(report.get("content_ids_ran")))
     expression = judge(log, *_checks_of(proof, gene), config.get("gene_checks") or [])
     provided.update({ref: OBSERVED for ref, seen in expression["checks"].items() if seen["status"] == OBSERVED and ref in provided})
-    return {**_judge_carrier(facts, member), "provided": provided, "expression": expression}
+    return {**_judge_carrier(facts, member), "provided": provided, "expression": expression,
+            "gene_checks": config.get("gene_checks") or []}  # as launched with: `_binding` checked the config is that one
 
 
 def evaluate(proof: Path, half: str, rig: Path, test_id: str) -> dict:

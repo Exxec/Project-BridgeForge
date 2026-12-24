@@ -10,6 +10,7 @@ from bridgeforge.genome.compose import CompositionError, compose
 from bridgeforge.genome.edit import EditError, cargo_changes, expectation_problem, verify
 from bridgeforge.genome.evidence import check, header
 from bridgeforge.genome.recipe import RecipeError, fill, parse_values
+from bridgeforge.run_manifest import _tree_hash
 from tests.support import resolved_temp_dir
 from tests.test_gene_compose import _core as _plain_core
 from tests.test_gene_compose import _design, _ships, _tanks
@@ -27,13 +28,24 @@ def _core(root: Path) -> Path:
     return core
 
 
-def _run(folder: Path, test_id: str, after: float, *, still: float = 100.0, status: str = "OK", verdict: str = "PASS") -> None:
-    gene = json.loads((folder / "gene.json").read_text(encoding="utf-8"))
-    log = f"boot/{test_id}/{test_id}.stdout.log"
-    _write(folder / log, LINE.format(status=status, still=still, after=after))
-    mod_id = json.loads((folder / "work/carrier/mod_info.json").read_text(encoding="utf-8"))["id"]
-    made = header(BOOT_KIND, gene, root=folder, inputs=[("boot-log", log)], verdict=verdict)
-    _write(folder / f"boot-carrier-{test_id}.json", {**made, "test_id": test_id, "boot_half": "carrier", "mod_id": mod_id})
+BUILD = "0.98.5a-RC10"
+
+
+def _run(folder: Path, test_id: str, after: float, *, still: float = 100.0, status: str = "OK", verdict: str = "PASS", more: str = "",
+         build: str = BUILD, manifest: dict | None = None, evidence: dict | None = None) -> None:
+    """A boot run's evidence, as `gene boot evaluate` writes it."""
+    gene, record = (json.loads((folder / name).read_text(encoding="utf-8")) for name in ("gene.json", "composition.json"))
+    log, held = f"boot/{test_id}/{test_id}.stdout.log", f"boot/{test_id}/{test_id}.manifest.json"
+    _write(folder / log, f"1 [main] INFO  com.fs.starfarer.StarfarerLauncher  - Starting Starsector {build} launcher\n"
+           + LINE.format(status=status, still=still, after=after).rstrip("\n") + f"{more}\n")
+    mod = folder / "work/carrier"
+    staged = _tree_hash(mod)
+    _write(folder / held, {"rig_core": "core", "runtime": {"java_version": "25", "probe_config_sha256": test_id},
+                           "enabled": [{"id": record["design"]["id"], "staged_sha256": staged}, {"id": "bridgeforge_probe", "staged_sha256": "p"}], **(manifest or {})})
+    made = header(BOOT_KIND, gene, root=folder, inputs=[("boot-log", log), ("boot-manifest", held)], verdict=verdict)
+    _write(folder / f"boot-carrier-{test_id}.json", {
+        **made, "test_id": test_id, "boot_half": "carrier", "mod_id": record["design"]["id"], "composition": record["design"]["id"], "staged_sha256": staged,
+        "expression": {"verdict": "OBSERVED", "problems": []}, "gene_checks": record["expression_checks"], **(evidence or {})})
 
 
 class EditTests(unittest.TestCase):
@@ -73,6 +85,43 @@ class EditTests(unittest.TestCase):
                 _run(pair[1], "RUN-B", 87.5, **how)  # type: ignore[arg-type]
                 self.assertEqual(self._verify(pair)["verdict"], "FAIL", how)
 
+    def test_a_promise_changed_after_the_run_is_refused(self) -> None:
+        with resolved_temp_dir() as root:
+            pair = self._pair(root, after=80.0)
+            path = pair[1] / "composition.json"
+            record = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(record["expression_checks"][0]["expect"], EDIT["expect"]["cargo"])  # type: ignore[index]
+            record["design"]["departures"][1]["expect"]["cargo"]["food"]["becomes"] = -20
+            _write(path, record)
+            with self.assertRaisesRegex(EditError, "not what the run was staged with"):
+                self._verify(pair)
+            record["expression_checks"][0]["expect"]["food"]["becomes"] = -20
+            _write(path, record)
+            with self.assertRaisesRegex(EditError, "staged with other checks"):
+                self._verify(pair)
+
+    def test_a_run_of_another_build_or_with_a_failed_check_is_refused(self) -> None:
+        for evidence, reason in (({"staged_sha256": "0" * 64}, "did not boot"), ({"composition": "bf_comp_other"}, "did not boot"),
+                                 ({"expression": {"verdict": "FAILED", "problems": []}}, "did not show all"),
+                                 ({"expression": {"verdict": "OBSERVED", "problems": ["hull:x: not staged"]}}, "did not show all")):
+            with resolved_temp_dir() as root:
+                pair = self._pair(root)
+                _run(pair[1], "RUN-B", 87.5, evidence=evidence)
+                with self.assertRaisesRegex(EditError, reason):
+                    self._verify(pair)
+
+    def test_other_conditions_or_an_unnamed_effect_fail(self) -> None:
+        probe = [{"id": "bf_comp_fx", "staged_sha256": "x"}, {"id": "bridgeforge_probe", "staged_sha256": "other"}]
+        for changes, reason in (({"build": "0.98.5a-RC9"}, "game build"), ({"manifest": {"rig_core": "elsewhere"}}, "core"),
+                                ({"manifest": {"enabled": probe}}, "other mods"), ({"manifest": {"runtime": {"java_version": "28"}}}, "Java"),
+                                ({"more": " lobster=100.0->100.0->900.0"}, "lobster, which the edit does not mention")):
+            with resolved_temp_dir() as root:
+                pair = self._pair(root)
+                _run(pair[1], "RUN-B", 87.5, **changes)  # type: ignore[arg-type]
+                result = self._verify(pair)
+                self.assertEqual(result["verdict"], "FAIL")
+                self.assertIn(reason, " ".join(result["problems"]))
+
     def test_another_difference_fails(self) -> None:
         with resolved_temp_dir() as root:
             pair = self._pair(root)
@@ -108,7 +157,11 @@ class EditTests(unittest.TestCase):
                    ({"file": "../design.json"}, "no gene of the design holds"), ({"replace": EDIT["find"]}, "with itself"),
                    ({"expect": {"ref": "hullmod:fx_tanks", "cargo": {"food": {"was": -25, "becomes": -25}}}}, "cannot be verified"),
                    ({"expect": {"ref": "hullmod:other", "cargo": EDIT["expect"]["cargo"]}}, "no gene of the design provides"),  # type: ignore[index]
-                   ({"expect": {"ref": "hullmod:fx_tanks", "cargo": {"metals": {"was": -1, "becomes": -2}}}}, "does not name")]
+                   ({"expect": {"ref": "hullmod:fx_tanks", "cargo": {"metals": {"was": -1, "becomes": -2}}}}, "name each"),
+                   ({"find": "class Tanks", "replace": "package x; class Tanks", "file": "data/hullmods/hull_mods.csv"}, "times, not once"),
+                   ({"file": "data/hullmods/hull_mods.csv", "find": "fx_tanks,", "replace": "heavyarmor,"}, "defines"),
+                   ({"file": "data/hullmods/hull_mods.csv", "find": "Tanks,data", "replace": "Tanks,data.hullmods.Tanks\nheavyarmor,x,data"}, "defines"),
+                   ({"file": "data/weapons/fx_gun.wpn", "find": "fx_gun", "replace": "taclaser"}, "defines")]
             for change, reason in bad:
                 with self.assertRaisesRegex(CompositionError, reason):
                     compose(_design(root, departures=[BUILT_IN, {**EDIT, **change}]), root / "out", core, quiet=True)

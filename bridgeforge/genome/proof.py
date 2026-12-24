@@ -40,6 +40,7 @@ import json
 import re
 import shutil
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path
 
 from bridgeforge import game_csv
@@ -115,10 +116,21 @@ def _nested_set(data: dict, tokens: list[str], value: object) -> None:
     data[tokens[-1]] = value
 
 
+def _refuse_escaping(paths: Iterable[str]) -> None:
+    """A donor's `../../x.png` was copied outside the carrier, and deleted outside the subtraction copy (review 2026-12-24)."""
+    from bridgeforge.genome.evidence import path_problem
+
+    for path in paths:
+        problem = path_problem(member_file(path))
+        if problem:
+            raise ProofError(problem)
+
+
 def subtract(root: Path, gene: dict, dest: Path) -> list[str]:
     """Copy the donor to `dest` without the gene's members; the notes say which files were re-written whole. A jar that
     loses classes is not copied and then rewritten (a just-copied jar can be held open by a scanner on Windows: P2,
     2026-11-19): it is written once, fresh, from the donor's jar without those entries."""
+    _refuse_escaping(m["path"] for m in gene["members"])
     dropped: dict[str, set[str]] = {}
     for member in gene["members"]:
         if member["what"] == "jar-class":
@@ -202,13 +214,8 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
     """An empty mod holding only the gene's members. Its mod_info lists the jars it holds: the game loads only listed jars, and
     P2's carrier (2026-11-19) listed none, so a boot would have loaded no class. A star-system gene's carrier also gets a
     generated plugin making the recorded call (`genome/carrier_plugin.py`); its record is returned, else None."""
-    from bridgeforge.genome.evidence import path_problem
-
     info = read_mod_info(root) or {}
-    for path in [*(m["path"] for m in gene["members"]), *((gene.get("needs") or {}).get("donor") or [])]:
-        problem = path_problem(member_file(path))
-        if problem:  # a donor's `../../x.png` was copied outside the carrier (review 2026-12-23)
-            raise ProofError(problem)
+    _refuse_escaping([*(m["path"] for m in gene["members"]), *((gene.get("needs") or {}).get("donor") or [])])
     dest.mkdir(parents=True)
     # RC7's ModManager.loadModSpec reads `id`, `name` and `description` with JSONObject.getString (javap 2026-11-20): without
     # `description` the carrier never loaded (P1B-CAR-20261120: "JSONObject["description"] not found"). RC8_BEHAVIOUR RC8-45.

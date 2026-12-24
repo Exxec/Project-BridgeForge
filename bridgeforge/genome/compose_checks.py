@@ -1,6 +1,6 @@
 """94.G7: what `gene compose` checks before it says PASS (split from compose.py; the review of 2026-12-23 found each gap).
 
-- `vanilla_clashes`: a gene's file, row, JSON key, class or declared id the game has too.
+- `vanilla_clashes`: a gene's file, row, JSON key or declared id the game has too (classes of the game's own jars are not compared).
 - `inside_problems`: ids declared twice in the finished mod (a projectile has no anchor, so `provides` never names it), and one
   class from two places, a loose script counted by its package.
 - `prove`: the scan, load, resolution and dependency checks of the finished mod. A finding is a donor's own only when that donor's
@@ -12,7 +12,7 @@ import re
 import zipfile
 from pathlib import Path
 
-_PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
+PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
 
 
 def vanilla_clashes(genes: list[dict], core: Path, mod: Path) -> list[str]:
@@ -73,14 +73,14 @@ def inside_problems(mod: Path) -> list[str]:
             family = ".ship" if suffix == ".skin" else suffix
             declared.setdefault((family, ident if isinstance(ident, str) and ident else path.stem), []).append(relative)
         elif suffix == ".java":
-            package = _PACKAGE.search(path.read_text(encoding="utf-8-sig", errors="replace"))
+            package = PACKAGE.search(path.read_text(encoding="utf-8-sig", errors="replace"))
             name = (package.group(1).replace(".", "/") + "/" if package else "") + path.stem
-            classes.setdefault(name.lower(), []).append(relative)
+            classes.setdefault(name, []).append(relative)
         elif suffix == ".jar":
             with zipfile.ZipFile(path) as archive:
                 for entry in archive.namelist():
                     if entry.endswith(".class"):
-                        classes.setdefault(entry.removesuffix(".class").lower(), []).append(f"{relative}!{entry}")
+                        classes.setdefault(entry.removesuffix(".class"), []).append(f"{relative}!{entry}")
     problems += [f"the id {ident} is in {' and '.join(where)}" for (_, ident), where in sorted(declared.items()) if len(where) > 1]
     problems += [f"the class {where[0]} is also {where[1]}" for _, where in sorted(classes.items()) if len(where) > 1]
     return problems

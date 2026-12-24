@@ -5,7 +5,7 @@
      "design": {... a design of compose.py whose strings hold {ship} ...}}
 
 `gene compose RECIPE --set ship=x_ship --set weapons=a,b` fills it in and builds the design that results; the composition's record
-keeps the recipe's name, its SHA-256 and the values, so two mods can be shown to come from one recipe. A blank that is a whole
+keeps the recipe's name, the SHA-256 of its parsed JSON (keys sorted) and the values, so two mods can be shown to come from one recipe. A blank that is a whole
 list item (`"weapons": ["{weapons}"]`) takes a comma-separated list, empty for none. Every parameter is given, and every one is used.
 """
 from __future__ import annotations

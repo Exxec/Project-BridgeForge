@@ -3,7 +3,7 @@
 The design is the owner's request, not a repair, so it says who asked for it, and everything beyond the genes as their authors made
 them is a *departure* the design names and the result records. The donors are only read.
 
-    {"schema": "bridgeforge-composition", "schema_version": 1, "id": "my_mod", "name": "...", "version": "0.1.0",
+    {"schema": "bridgeforge-composition", "schema_version": 1, "id": "bf_comp_my_mod", "name": "...", "version": "0.1.0",
      "requested_by": "owner 2026-12-23: \\"...\\"",
      "genes": [{"mod": "<workspace or mod folder>", "anchor": "variant:x_Standard"}, ...],
      "departures": [{"kind": "built-in-hull-mod", "hull": "x", "hullmod": "m", "variant": "x_Standard", "why": "..."},
@@ -89,7 +89,7 @@ def read_design(path: Path, values: dict[str, str] | None = None) -> dict:
         needed = _FIELDS.get(str(departure.get("kind"))) if isinstance(departure, dict) else None
         if needed is None:
             raise CompositionError(f"a departure's kind is one of {', '.join(_FIELDS)}")
-        if any(not departure.get(key) for key in (*needed, "why")):
+        if any(not departure.get(key) and not (key == "replace" and departure.get(key) == "") for key in (*needed, "why")):
             raise CompositionError(f"a {departure['kind']} departure needs {', '.join((*needed, 'why'))}")
         problem = _shape_problem(departure)
         if problem:
@@ -299,12 +299,17 @@ def expression_checks(design: dict, genes: list[dict]) -> list[dict]:
                            "weapons": sorted(departure.get("weapons") or []), "wings": sorted(departure.get("wings") or [])})
             hulls.update(departure["hulls"])
     for edit in edits_of(design):  # an edited hull mod is measured, built in or not
-        ref = edit["expect"]["ref"]
-        if ref not in {check["ref"] for check in checks}:
-            checks.append({"ref": ref, "cargo": sorted(edit["expect"]["cargo"])})
-        unwatched = sorted(set(edit["expect"]["cargo"]) - set(next(c for c in checks if c["ref"] == ref)["cargo"]))
-        if unwatched:
-            raise CompositionError(f"the edit expects a change of {', '.join(unwatched)}, which {ref} does not name")
+        ref, expected = edit["expect"]["ref"], edit["expect"]["cargo"]
+        held = next((c for c in checks if c["ref"] == ref), None)
+        if held is None:
+            gene = next(g for g in genes if ref in g["provides"])
+            held = {"ref": ref, "cargo": [c for c in _ids(gene["needs"]["vanilla"], "commodity") if c not in FLEET_CARGO]}
+            checks.append(held)
+        if "expect" in held:
+            raise CompositionError(f"two edits expect something of {ref}; one is verified at a time")
+        if set(expected) != set(held["cargo"]):
+            raise CompositionError(f"the edit's expect names {', '.join(sorted(expected))}; {ref} works with {', '.join(held['cargo']) or 'no cargo'}: name each")
+        held["expect"] = expected  # staged with the run, so what was promised is on record before it
     checks += [{"ref": f"hull:{hull}", "weapons": own_weapons} for hull in sorted(hulls)]
     return checks
 
@@ -450,7 +455,8 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
         decision = _write_info(design, genes, mod)
         before = _tree(mod)
         touched: set[str] = set()
-        for departure in design.get("departures") or []:
+        # Edits first: a passage of the authors' text, before the design's own additions, which so cannot be edited away.
+        for departure in sorted(design.get("departures") or [], key=lambda d: d["kind"] != "edit"):
             touched.update(_depart(mod, departure, genes, provided, core, touched))
         after = _tree(mod)
         differ = {path for path in {*before, *after} if before.get(path) != after.get(path)}
@@ -461,7 +467,7 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
         more, unchecked = _own_checks(design, genes, checks)
         verdict = "FAIL" if any(proof.values()) else "PASS"
         anchor = genes[0] if len(genes) == 1 else next(g for g in genes if g["anchors"][0] == design["genes"][0]["anchor"])
-        record = {"schema": SCHEMA, "schema_version": SCHEMA_VERSION, "design": {k: v for k, v in design.items() if k != "genes"},
+        record = {"schema": SCHEMA, "schema_version": SCHEMA_VERSION, "design": {k: v for k, v in design.items() if k != "genes"}, "requested_genes": design["genes"],
                   "genes": [{"anchor": g["anchors"][0], "identity": g["identity"], "mod_id": g["provenance"]["mod_id"],
                              "mod_version": g["build"].get("mod_version"), "author": g["provenance"].get("author"),
                              "conditions": g["conditions"], "persistent_state": g["persistent_state"], "suspects": g["unknowns"]["suspects"]} for g in genes],

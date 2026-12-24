@@ -13,8 +13,8 @@ from bridgeforge.genome.compose import RECORD, ROLES, CompositionError, compose
 from bridgeforge.genome.compose_checks import bad_paths, inside_problems, prove
 from bridgeforge.genome.evidence import check, header
 from bridgeforge.genome.insertion import InsertionError, check_carrier_boot
-from bridgeforge.genome.proof import ProofError, build_carrier
-from bridgeforge.licence_ledger import licence_allows
+from bridgeforge.genome.proof import ProofError, build_carrier, subtract
+from bridgeforge.licence_ledger import explicit_entry, licence_allows, release_gate
 from bridgeforge.probe.probe_expectations import gene_checks
 from bridgeforge.scan.scan_json import _parse_json
 from tests.bound_runs import make_rig
@@ -174,6 +174,8 @@ class ComposeTests(unittest.TestCase):
             carrier = {**gene, "identity": "0" * 64, "anchors": ["hull:x"], "kind": "set", "needs": {"mods": [], "donor": []}}
             with self.assertRaises(ProofError):
                 build_carrier(root / "ships/working", carrier, root / "dest")
+            with self.assertRaises(ProofError):  # it deleted there
+                subtract(root / "ships/working", carrier, root / "dest")
             self.assertFalse((root / "dest").exists())
 
     def test_the_output_is_never_inside_a_mod_or_the_game(self) -> None:
@@ -224,7 +226,11 @@ class ComposeTests(unittest.TestCase):
             first = self._compose(root)
             again = compose(root / "design.json", root / "again", root / "game" / "starsector-core", quiet=True)
             self.assertEqual(first["tree"], again["tree"])
-            self.assertFalse(licence_allows("bf_comp_fx", "Fx", "distribute")["allowed"])
+            _write(root / "policy.json", {"mods": {"Fx": {"local_only": False, "reason": "another mod of that name"}}})
+            for policy in (None, root / "policy.json"):
+                self.assertFalse(licence_allows("bf_comp_fx", "Fx", "distribute", policy_path=policy)["allowed"])
+                self.assertTrue(release_gate("bf_comp_fx", "Fx", policy)["local_only"])
+            self.assertIsNone(explicit_entry("bf_comp_fx", "Fy", root / "policy.json"))  # no decision was written
             gene = json.loads((root / "out/gene.json").read_text(encoding="utf-8"))
             _write(root / "out/run.log", "x")
             made = {**header("gene-boot", gene, root=root / "out", inputs=[("boot-log", "run.log")], verdict="PASS"), "boot_half": "carrier"}
