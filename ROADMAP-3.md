@@ -3238,7 +3238,22 @@ unproven).
 - 95.9 (M) **Parallel scanning** across mods, with the existing checkpoint and resume.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
-  Status: PARKED (owner 2026-11-22: after the G series)
+  **Built 2026-12-24** (the G series is done), as `bridgeforge/parallel.py`: independent mods in worker processes, each handed back as it
+  finishes, so the checkpoint, the progress lines and the order of the result stay the command's own. `target-impact` had this
+  already (96.5 P10) and now uses it too.
+  - *New `--jobs`:* `done-audit`, `corpus-recheck`, `finding-stats` (only when it scans) and `check-impact`. The default, for
+    `target-impact` as well, is half the CPUs, up to 16. After a worker's error
+    no other mod starts; those running are finished and checkpointed first.
+  - *Measured on Test1* (36 threads, 48 archives of `Done/`, all findings compared): 548 s one at a time, 230 s with 4, 141 s with 8,
+    83 s with 16, 69 s with 30. The results were identical. A worker peaked at 0.25 GB.
+  - *Left as they are:* `revive-queue` and `revive-batch`, which change workspaces, keep their default of one; `corpus-index`,
+    `dependency-graph` and the atlas do not scan mods.
+  - *Independent review (2026-12-24)*, all fixed: workers that built the shared Java helper at once could load half a class and report
+    a false `source-ast-unavailable`, so a helper is now compiled apart and moved into place, its marker class last;
+    `corpus-recheck` mixed up two copies of one folder name; an error threw finished work away.
+  - *Tests:* `tests/test_parallel.py`: one job and three give the same result for each command, an interrupted audit resumes, and
+    eight workers with no helper built yet all read their sources.
+  Status: PR #382
 - 95.10 (S) **Acceptances carried across builds.** Baseline keys are normalized already (92.x); carry each acceptance to the new
   target unless the finding's evidence changed.
   **Done 2026-11-17.** `retarget --apply` changes only mod_info.json, but its `+bf.N` version bump made every baseline

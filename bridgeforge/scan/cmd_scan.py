@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from ..parallel import add_jobs_argument, jobs_of
 from ..baseline import finding_baseline_key, load_baseline_keys, split_by_baseline
 from ..build_inputs import build_input_manifest, write_build_input_manifest
 from ..copy_drift import compare_copies
@@ -47,6 +48,7 @@ def add_parser(subcommands) -> None:
     ci_cmd.add_argument("--all", action="store_true", help="scan every workspace, not just those with packets for the finding")
     ci_cmd.add_argument("--quiet", action="store_true", help="no per-workspace progress lines on stderr")
     ci_cmd.add_argument("--json", action="store_true")
+    add_jobs_argument(ci_cmd)
     revenantlib_cmd = subcommands.add_parser("revenantlib-check", help="check a RevenantLib jar provides every bf.* method BridgeForge's fixers rewrite calls to, and (given the mod folder) that no source file lacks a compiled class")
     revenantlib_cmd.add_argument("path", type=Path, help="RevenantLib.jar, the RevenantLib mod folder, or a repo root holding working/")
     revenantlib_cmd.add_argument("--snapshot", type=Path, help="an archived copy (e.g. Done/RevenantLib/RevenantLib): report whether it still matches the checked mod folder")
@@ -319,7 +321,7 @@ def _run_revenantlib_check(args: argparse.Namespace) -> int:
 
 def _run_check_impact(args: argparse.Namespace) -> int:
     from ..check_impact import check_impact
-    result = check_impact(args.queue, args.finding, vanilla_core=args.vanilla_core, all_workspaces=args.all, quiet=args.quiet)
+    result = check_impact(args.queue, args.finding, vanilla_core=args.vanilla_core, all_workspaces=args.all, quiet=args.quiet, jobs=jobs_of(args))
     if args.json:
         print(json.dumps(result, indent=2))
     else:

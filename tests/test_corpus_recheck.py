@@ -178,7 +178,7 @@ class CorpusRecheckTests(unittest.TestCase):
             self.assertEqual(resumed["mods"], whole["mods"])
             err = io.StringIO()
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-                main(["corpus-recheck", "--repo-root", str(root)])
+                main(["corpus-recheck", "--repo-root", str(root), "--jobs", "1"])
             self.assertFalse((root / "In operation" / "CORPUS_RECHECK.partial.jsonl").exists())
         self.assertIn("[1/3] Alpha: ", err.getvalue())
 

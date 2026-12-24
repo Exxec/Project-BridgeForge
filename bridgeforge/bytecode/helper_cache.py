@@ -12,6 +12,7 @@ import getpass
 import os
 import stat
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 
@@ -86,4 +87,34 @@ def make_helper_folder(folder: Path, unavailable: type[Exception] = HelperCacheU
         folder.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise unavailable(f"Could not make the helper folder {folder} ({exc}); remove it, {_ELSEWHERE}.") from exc
+    return folder
+
+
+def _put(source: Path, target: Path) -> None:
+    """Move `source` to `target` unless the same bytes are there. Another file there is what a build cut short left: replaced."""
+    try:
+        os.rename(source, target)  # on Windows refused when the target exists; on POSIX it swaps the file whole
+    except FileExistsError:
+        if target.read_bytes() != source.read_bytes():
+            os.replace(source, target)
+
+
+def build_helper(folder: Path, marker: Path, compile_into: Callable[[Path], None], unavailable: type[Exception] = HelperCacheUnsafe) -> Path:
+    """Compile a helper with `compile_into(a folder of its own)`, then move its classes into `folder`, `marker` last.
+
+    Several processes may build one helper at once (95.9). javac used to write straight into the shared folder, and a scan beside it
+    loaded a class still being written: `source-ast-unavailable`, "Truncated class file" (review 2026-12-24, 8 of 10 runs with 16
+    workers). Now a helper whose marker is there is whole, and a class already there is left alone: on Windows even an identical
+    copy moved over it can fail the Java that is opening it (2 of 14 test runs, 2026-12-24)."""
+    make_helper_folder(folder, unavailable)
+    try:
+        with tempfile.TemporaryDirectory(dir=folder.parent, prefix=".build-", ignore_cleanup_errors=True) as own:
+            compile_into(Path(own))
+            last = marker.relative_to(folder)
+            built = sorted((p.relative_to(own) for p in Path(own).rglob("*") if p.is_file()), key=lambda name: (name == last, name))
+            for name in built:
+                (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                _put(Path(own) / name, folder / name)
+    except OSError as exc:
+        raise unavailable(f"Could not build the helper in {folder} ({exc}); remove it, {_ELSEWHERE}.") from exc
     return folder

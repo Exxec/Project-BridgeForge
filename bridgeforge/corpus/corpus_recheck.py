@@ -77,7 +77,7 @@ def _recheck_one(name: str, working: Path, vanilla_core: Path | None, declared_s
 
 
 def corpus_recheck(repo_root: Path, vanilla_core: Path | None = None, require_report: bool = True,
-                   checkpoint: Path | None = None, progress=None) -> dict[str, object]:
+                   checkpoint: Path | None = None, progress=None, jobs: int = 1) -> dict[str, object]:
     """Re-scan every mod with real revival work recorded under `repo_root`'s `In operation/`.
 
     See the module docstring for scope and the finding/compile-signal split. `vanilla_core` is
@@ -96,28 +96,26 @@ def corpus_recheck(repo_root: Path, vanilla_core: Path | None = None, require_re
     vanilla_root = vanilla_core.expanduser().resolve() if vanilla_core is not None else None
     if vanilla_root is not None and not vanilla_root.is_dir():
         vanilla_root = None
-    import time
-
+    from ..parallel import side_by_side
     from ..progress import Checkpoint
 
-    mods = []
     rows = sorted(_qualifying_mods(repo, require_report), key=lambda r: r["folder"])
     header = {"checkpoint": SCHEMA_VERSION, "repo": str(repo), "vanilla_core": str(vanilla_root) if vanilla_root else None,
-              "require_report": require_report}
+              "require_report": require_report, "keyed_by": "working"}
     with Checkpoint(checkpoint, header) as saved:
-        for number, row in enumerate(rows, 1):
-            started = time.monotonic()
-            result = saved.get(row["folder"])
-            resumed = result is not None
-            if result is None:
-                result = _recheck_one(
-                    row["folder"], Path(row["working"]), vanilla_root,
-                    row.get("declared_completion_status"), row.get("declared_completion_status_confidence"),
-                )
-                saved.add(row["folder"], result)
+        # By working copy: one folder name can be in `In operation/` and in `Done/`, and once per release there.
+        by_copy = {copy: record for copy in (row["working"] for row in rows) if (record := saved.get(copy)) is not None}
+        if progress:
+            for number, record in enumerate(by_copy.values(), 1):
+                progress(number, len(rows), record, None)
+        pending = [(row["working"], (row["folder"], Path(row["working"]), vanilla_root, row.get("declared_completion_status"),
+                                    row.get("declared_completion_status_confidence"))) for row in rows if row["working"] not in by_copy]
+        for copy, result, seconds in side_by_side(_recheck_one, pending, jobs):
+            saved.add(copy, result)
+            by_copy[copy] = result
             if progress:
-                progress(number, len(rows), result, None if resumed else time.monotonic() - started)
-            mods.append(result)
+                progress(len(by_copy), len(rows), result, seconds)
+        mods = [by_copy[row["working"]] for row in rows]
     regressions = [
         m for m in mods
         if "error" not in m and m["declared_completion_status"] in ("READY", "READY_FOR_LIVE_TEST", "READY_WITH_REVIEW_ITEMS")

@@ -12,7 +12,8 @@ import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from bridgeforge.target_impact import SCHEMA_VERSION, default_jobs, discover_mods, render, target_impact
+from bridgeforge.parallel import default_jobs
+from bridgeforge.target_impact import SCHEMA_VERSION, discover_mods, render, target_impact
 from tests.support import javac_path, resolved_temp_dir
 from tests.test_jar_linkage import _compile, _jar
 
@@ -130,10 +131,10 @@ class TargetImpactTests(unittest.TestCase):
 
         with resolved_temp_dir() as root:
             old, new, queue = self._fixture(root)
-            with redirect_stderr(io.StringIO()) as err:
-                code = main(["target-impact", str(old), str(new), str(queue), "--jobs", "0", "--quiet"])
-        self.assertEqual(code, 2)
-        self.assertIn("--jobs must be 1 or more", err.getvalue())
+            with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stopped:
+                main(["target-impact", str(old), str(new), str(queue), "--jobs", "0", "--quiet"])
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("--jobs: must be 1 or more", err.getvalue())
 
     def test_same_core_twice_reports_nothing(self) -> None:
         with resolved_temp_dir() as root:

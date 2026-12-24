@@ -249,7 +249,7 @@ class FindingStatsFreshnessTests(unittest.TestCase):
             queue = self._queue(root)
             err = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(err):
-                self.assertEqual(main(["finding-stats", str(queue), "--rescan-stale", "--write", str(root / "out")]), 0)
+                self.assertEqual(main(["finding-stats", str(queue), "--rescan-stale", "--write", str(root / "out"), "--jobs", "1"]), 0)
             self.assertFalse((root / "out" / fs.CHECKPOINT_NAME).exists())
             text = (root / "out" / "FINDING_STATS.md").read_text(encoding="utf-8")
         self.assertIn("[3/3] Legacy:", err.getvalue())

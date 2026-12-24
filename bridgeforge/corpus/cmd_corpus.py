@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from ..parallel import add_jobs_argument, jobs_of
 from .. import corpus_coverage
 
 
@@ -18,6 +19,7 @@ def add_parser(subcommands) -> None:
     corpus_recheck_cmd.add_argument("--restart", action="store_true", help="ignore an interrupted run's In operation/CORPUS_RECHECK.partial.jsonl and rescan everything")
     corpus_recheck_cmd.add_argument("--quiet", action="store_true", help="no per-mod progress lines on stderr")
     corpus_recheck_cmd.add_argument("--json", action="store_true")
+    add_jobs_argument(corpus_recheck_cmd)
     sibling_cmd = subcommands.add_parser("sibling-assets", help="fill missing sprites and description rows from sibling mods of the same pack, only when every copy is byte-identical (ROADMAP 60c); dry run unless --apply; copies are recorded for audit-explain --auto")
     sibling_cmd.add_argument("workspace", type=Path, help="a workspace folder (In operation/<Mod>)")
     sibling_cmd.add_argument("--vanilla-core", type=Path, help="read-only starsector-core, so vanilla files are not reported missing")
@@ -92,6 +94,7 @@ def add_parser(subcommands) -> None:
     stats_cmd.add_argument("--promotion", type=Path, metavar="DIR", help="also write DIR/PROMOTION_CANDIDATES.md: for each id in the 'write a fixer' list, the verified agent edits grouped by shape, with a before/after example (roadmap item 73 A4)")
     stats_cmd.add_argument("--quiet", action="store_true", help="no per-workspace progress lines on stderr")
     stats_cmd.add_argument("--json", action="store_true")
+    add_jobs_argument(stats_cmd)
     corpus_coverage.add_argument(stats_cmd)
     sup_cmd = subcommands.add_parser("supersession", help="find queued mods whose author has released a newer version (in the real install's mods/ or a modpack); read-only")
     sup_cmd.add_argument("queue", type=Path, help="the queue folder (In operation)")
@@ -204,7 +207,7 @@ def _run_finding_stats(args: argparse.Namespace) -> int:
 
     try:
         stats = finding_stats(args.roots or [REPO_ROOT / "In operation"], scan=args.scan, vanilla_core=args.vanilla_core,
-                              rescan_stale=args.rescan_stale, checkpoint=checkpoint, progress=None if args.quiet else progress)
+                              rescan_stale=args.rescan_stale, checkpoint=checkpoint, progress=None if args.quiet else progress, jobs=jobs_of(args))
     except (FindingStatsError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
@@ -286,7 +289,7 @@ def _run_corpus_recheck(args: argparse.Namespace) -> int:
 
     result = corpus_recheck(args.repo_root, args.vanilla_core, require_report=not args.include_intake,
                             checkpoint=checkpoint if checkpoint.parent.is_dir() else None,
-                            progress=None if args.quiet else recheck_progress)
+                            progress=None if args.quiet else recheck_progress, jobs=jobs_of(args))
     if checkpoint.is_file():
         checkpoint.unlink()  # the run finished
     if args.write_markdown:
