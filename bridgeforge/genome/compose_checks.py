@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import re
-import zipfile
 from pathlib import Path
 
 PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
@@ -19,7 +18,7 @@ def vanilla_clashes(genes: list[dict], core: Path, mod: Path) -> list[str]:
     """What the genes hold and the game has too. `mod` is the joined mod, from which declared ids are read."""
     from bridgeforge.genome.campaign import _CampaignIndex
     from bridgeforge.genome.gene_set import _anchor_missing
-    from bridgeforge.genome.insertion import _SPECS, InsertionError, _declared_ids, _folded, _json_object, _table_ids
+    from bridgeforge.genome.insertion import _SPECS, _declared_ids, _folded, _json_object, _table_ids
     from bridgeforge.genome.proof import _nested_get, pointer_tokens
     from bridgeforge.vendor_plan import _Index
 
@@ -42,9 +41,7 @@ def vanilla_clashes(genes: list[dict], core: Path, mod: Path) -> list[str]:
                     try:
                         _nested_get(_json_object(core / there), pointer_tokens(pointer))
                     except (KeyError, TypeError, IndexError):
-                        continue
-                    except InsertionError:
-                        raise
+                        continue  # the game has the file but not this key, which is what is asked
                     hits.add(path)
     for suffix in _SPECS:
         hits |= {f"the {suffix} id {ident}" for ident in _declared_ids(mod, suffix) & _declared_ids(core, suffix)}
@@ -60,6 +57,7 @@ def table_key(relative: str) -> str:
 def inside_problems(mod: Path) -> list[str]:
     """Ids and classes the finished mod defines twice."""
     from bridgeforge.genome.insertion import _SPECS
+    from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
     from bridgeforge.scan.scanner import _load_lenient_json_file
 
     problems: list[str] = []
@@ -76,11 +74,10 @@ def inside_problems(mod: Path) -> list[str]:
             package = PACKAGE.search(path.read_text(encoding="utf-8-sig", errors="replace"))
             name = (package.group(1).replace(".", "/") + "/" if package else "") + path.stem
             classes.setdefault(name, []).append(relative)
-        elif suffix == ".jar":
-            with zipfile.ZipFile(path) as archive:
-                for entry in archive.namelist():
-                    if entry.endswith(".class"):
-                        classes.setdefault(entry.removesuffix(".class"), []).append(f"{relative}!{entry}")
+    unread: list[str] = []
+    for jar, entry, _data in iter_class_files_in_jars(sorted(mod.rglob("*.jar")), unread, skipped_entries=unread):
+        classes.setdefault(entry.removesuffix(".class"), []).append(f"{Path(jar).relative_to(mod).as_posix()}!{entry}")
+    problems += [f"cannot be read, so its classes cannot be compared: {what}" for what in unread]
     problems += [f"the id {ident} is in {' and '.join(where)}" for (_, ident), where in sorted(declared.items()) if len(where) > 1]
     problems += [f"the class {where[0]} is also {where[1]}" for _, where in sorted(classes.items()) if len(where) > 1]
     return problems
