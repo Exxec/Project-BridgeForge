@@ -67,6 +67,7 @@ def add_parser(subcommands) -> None:
     group_install.add_argument("--setup", action="append", default=[], metavar="SPEC", help="probe setup applied once per save, as for probe-config --setup; also swap-industry:<from>:<to>:<count>[:<condition-prefix>] (probe 0.2.25); repeatable")
     group_install.add_argument("--keep-saves", action="store_true", help="leave the rig's earlier game saves in place (by default they move to <rig>/_saves-moved/<time>/ so every run starts the same way; ROADMAP-3 93.50)")
     group_install.add_argument("--also-enable", action="append", default=[], metavar="MOD_OR_SET", help="also enable this mod id (with its dependencies) or named set (aotd: Vaults of Knowledge, Toolbox fork, Prepatcher, BMO, Ashlib); repeatable; every id must be in the rig")
+    group_install.add_argument("--libs-from", type=Path, metavar="MODS_FOLDER", help="copy the libraries the group needs and the rig lacks from this mods folder, by id, highest version first; without it a missing library stops the install (ROADMAP-3 93.5)")
     group_install.add_argument("--save-after-checks", action="store_true", help="the probe saves the game once after the day-1 checks, so the save can be read and reloaded (probe 0.2.26)")
     group_install.add_argument("--save-reload-after-days", type=int, default=0, metavar="N", help="opt in to the save-and-reload fingerprint stage: at in-game day N the probe logs a fingerprint, saves, and stores it; `live --save-reload` then reloads that save (next probe version)")
     group_install.add_argument("--save-reload-note", default="", help="free text recorded with the fingerprint (slot or scenario note)")
@@ -204,11 +205,12 @@ def _probe_plan(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
 def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group install`: its result, or an exit code when it stops early."""
     from bridgeforge.probe.probe_group import install_group
+    from bridgeforge.rig.rig_libraries import library_lines
     plan = json.loads((args.plan or queue / "PROBE_GROUPS.json").read_text(encoding="utf-8"))
     result = install_group(plan, args.group, queue, rig, stage=args.stage_providers, with_lunalib=args.with_lunalib,
                            setups=args.setup, expect_supply=args.expect_supply, save_after_checks=args.save_after_checks,
                            save_reload_after_days=args.save_reload_after_days, save_reload_note=args.save_reload_note,
-                           no_lunalib=args.no_lunalib, also_enable=args.also_enable, keep_saves=args.keep_saves)
+                           no_lunalib=args.no_lunalib, also_enable=args.also_enable, keep_saves=args.keep_saves, libs_from=args.libs_from)
     if not args.json:
         print(f"Group {result['group']} installed: {', '.join(result['members'])}")
         saves = result.get("saves_aside") or {}
@@ -222,6 +224,8 @@ def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | i
             if dropped:
                 print(f"  WARN {len(dropped)} file(s) of {item['workspace']} left out by the shipped-copy filter, not only code: "
                       f"{', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''}")
+        for line in library_lines(result["libraries"]):
+            print(line)
         for item in result["copied"]:
             print(f"  {item['workspace']}: {item['action']}")
         print(f"  enabled_mods.json -> {result['enabled_mods']}")

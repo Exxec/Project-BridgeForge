@@ -125,12 +125,12 @@ def _requested_ids(libs: list[str], deps_of: list[Path]) -> list[str]:
     return list(dict.fromkeys(wanted))
 
 
-def resolve_libraries(libs_from: Path, wanted: list[str], build: str) -> list[dict]:
-    """One plan entry per library: the requested ids and everything they depend on, dependencies first."""
+def resolve_libraries(libs_from: Path, wanted: list[str], build: str, have: set[str] | None = None) -> list[dict]:
+    """One plan entry per library: the requested ids and everything they depend on, dependencies first, except the ids in `have`."""
     index = _library_index(libs_from)
     plan: list[dict] = []
     missing: list[str] = []
-    seen: set[str] = set()
+    seen: set[str] = set(have or ())
 
     def visit(mod_id: str) -> None:
         if mod_id in seen:

@@ -191,6 +191,18 @@ def provider_index(queue: Path, extra_sources: list[Path] | tuple = ()) -> tuple
     return by_id, _source_index(list(extra_sources))
 
 
+def _newest_copy(folders: list[Path]) -> list[Path]:
+    """The copy built for 0.98 with the highest version, alone in a list; empty when none is, or when two share that version."""
+    from bridgeforge.archive import _version_text
+    from bridgeforge.supersession import version_key
+
+    usable = [(version_key(_version_text(info.get("version"))), folder) for folder in folders
+              if str((info := _mod_info(folder)).get("gameVersion") or "").startswith("0.98")]
+    newest = max((version for version, _ in usable), default=None)
+    best = [folder for version, folder in usable if version == newest]
+    return best if len(best) == 1 else []
+
+
 def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | tuple = (),
                    index: tuple[dict[str, list[Path]], list[dict[str, list[Path]]]] | None = None,
                    archives: dict[str, list[Path]] | None = None) -> tuple[list[dict], list[str]]:
@@ -229,8 +241,8 @@ def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | 
             from bridgeforge.supersession import version_key
 
             # Only a copy built for 0.98 can run in the RC8 rig (the archive's Roider Union is 1.4.5 for 0.95.1a).
-            offers = [(source, folders) for source, index in zip(extra_sources, extra) if len(folders := index.get(mod_id) or []) == 1
-                      and str(_mod_info(folders[0]).get("gameVersion") or "").startswith("0.98")]
+            # Several copies in one source: the one highest version (MagicLib 1.5.6 and 1.6.1 side by side, 93.5); a tie is a problem.
+            offers = [(source, folders) for source, index in zip(extra_sources, extra) if (folders := _newest_copy(index.get(mod_id) or []))]
             duplicated = [(source, folders) for source, index in zip(extra_sources, extra) if len(index.get(mod_id) or []) > 1]
             outside = max(offers, key=lambda o: version_key(_version_text(_mod_info(o[1][0]).get("version"))), default=None) or \
                 (duplicated[0] if duplicated else None)
@@ -599,14 +611,15 @@ ENABLE_SETS = {
 }
 
 
+def also_enable_ids(requested: list[str]) -> list[str]:
+    """The mod ids `--also-enable` names, sets expanded, whether or not the rig has them."""
+    return list(dict.fromkeys(mod_id for item in requested for mod_id in ENABLE_SETS.get(item.lower(), [item])))
+
+
 def expand_also_enable(requested: list[str], installed: dict[str, str]) -> list[str]:
     """Mod ids for `--also-enable` values: a named set (`aotd`) expands to its ids, anything else is a mod id. Every id must be installed
     in the rig; the ones that are not are named together, never skipped silently."""
-    ids: list[str] = []
-    for item in requested:
-        for mod_id in ENABLE_SETS.get(item.lower(), [item]):
-            if mod_id not in ids:
-                ids.append(mod_id)
+    ids = also_enable_ids(requested)
     missing = [i for i in ids if i not in installed]
     if missing:
         raise ProbeGroupError(f"--also-enable names mods that are not in the rig: {', '.join(missing)} (sets: {', '.join(sorted(ENABLE_SETS))}).")
@@ -672,15 +685,33 @@ def _stage_member_scenario(working: Path, rig_copy: Path, workspace: str) -> dic
             "expectations": len(scenario["expect"]), "scenario": scenario}
 
 
+def _group_libraries(group: dict, providers: list[dict], queue: Path, mods_dir: Path, also_enable: list[str], libs_from: Path | None) -> list[dict]:
+    """The libraries the group's members, their staged providers and `--also-enable` need that the rig lacks (93.5)."""
+    from bridgeforge.rig.rig_libraries import missing_libraries
+
+    folders = [queue / m["workspace"] / "working" for m in group["members"]]
+    folders += [Path(p["source"]) if p.get("source") else queue / p["workspace"] / "working" for p in providers]
+    wanted = [dep for member in group["members"] for dep in member["dependencies"]]
+    wanted += [d["id"] for folder in folders for d in _mod_info(folder).get("dependencies") or [] if isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"]]
+    provided = {m["mod_id"]: m["workspace"] for m in [*group["members"], *providers]}
+    if libs_from is None:
+        expand_also_enable(also_enable, {**rig_mod_ids(mods_dir), **provided})  # names every absent id, before the rig changes
+    try:
+        return missing_libraries(mods_dir, [*wanted, *also_enable_ids(also_enable)], provided, libs_from)
+    except ValueError as exc:
+        raise ProbeGroupError(str(exc)) from exc
+
+
 def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install_probe: bool = True,
                   stage: bool = False, with_lunalib: bool = False, setups: list[str] | None = None,
                   expect_supply: list[str] | None = None, save_after_checks: bool = False, no_lunalib: bool = False,
                   also_enable: list[str] | None = None, save_reload_after_days: int = 0, save_reload_note: str = "",
-                  keep_saves: bool = False) -> dict:
+                  keep_saves: bool = False, libs_from: Path | None = None) -> dict:
     """Copy/sync members into the rig, write the merged config, set enabled_mods.json. A group whose members
     need providers from the queue installs only with `stage` (`--stage-providers`), which copies and verifies them.
     `setups` (probe setup specs) and `expect_supply` ("commodity@industry") go into the merged config (probe 0.2.25).
-    The rig's earlier game saves are moved aside first (`move_aside_saves`, 93.50) unless `keep_saves`."""
+    The rig's earlier game saves are moved aside first (`move_aside_saves`, 93.50) unless `keep_saves`.
+    A library the group needs and the rig lacks is copied from `libs_from` (a mods folder), or stops the install (93.5)."""
     from bridgeforge.probe.probe_config import parse_expect_supply, parse_setups
 
     setups = parse_setups(setups)
@@ -689,6 +720,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     queue = Path(queue).expanduser().resolve()
     _refuse_non_rig(rig)
     _refuse_running_game(rig)
+    from bridgeforge.rig.rig_libraries import copy_libraries
     from bridgeforge.run_manifest import ManifestError, refuse_if_owned
 
     try:
@@ -702,9 +734,11 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     if needed and not stage:
         names = ", ".join(sorted({f"{p['mod_id']} ({p['workspace']})" for p in needed}))
         raise ProbeGroupError(f"group {group_number} needs providers staged into the rig: {names}. Rerun with --stage-providers.")
+    libraries = _group_libraries(group, needed, queue, rig / "mods", also_enable or [], libs_from)
     saves_aside = {"moved": [], "to": None, "kept": True} if keep_saves else move_aside_saves(rig)
     staged = stage_providers(group, queue, rig) if needed else []
     mods_dir = rig / "mods"
+    copy_libraries(libraries, mods_dir)
     installed = rig_mod_ids(mods_dir)
     configs, copied, scenarios = [], [], []
     for member in group["members"]:
@@ -767,7 +801,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
         shutil.copy2(enabled_path, backup)
     atomic_write_text(enabled_path, json.dumps({"enabledMods": enabled}))
     return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_INSTALL", "group": group_number,
-            "members": [m["workspace"] for m in group["members"]], "copied": copied, "staged_providers": staged, "enabled_mods": enabled,
+            "members": [m["workspace"] for m in group["members"]], "copied": copied, "staged_providers": staged, "libraries": libraries, "enabled_mods": enabled,
             "dependency_version_conflicts": dependency_version_conflicts(mods_dir, enabled),
             "moved_aside": moved_aside, "saves_aside": saves_aside, "incomplete_providers": incomplete_provider_copies(rig, enabled),
             "scenarios": [{k: v for k, v in s.items() if k != "scenario"} for s in scenarios],

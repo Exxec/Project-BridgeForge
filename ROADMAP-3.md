@@ -6209,9 +6209,14 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   **Built so far 2026-12-19 (93.3's `rig-create-test`):** `--lib ID` and `--deps-of MOD` resolve ids from `--libs-from`. The
   resolver follows dependencies of dependencies, takes the highest version when one id has several folders (and refuses a tie),
   and notes a `gameVersion` that predates the core's build or has another major (`rig_create.resolve_libraries`,
-  `tests/test_rig_create.py`). Not yet: `probe-group install` and `rig-up` resolving from a libraries folder, and 93.1's
-  undeclared dependencies.
-  Status: OPEN (resolver built in `rig-create-test`, merged 2026-12-19; `probe-group install` still to do; Particle Engine found missing by hand again, 100.8)
+  `tests/test_rig_create.py`).
+  **Built 2026-12-24:** `probe-group install` and `rig-up` take `--libs-from MODS_FOLDER` (`bridgeforge/rig/rig_libraries.py`). They
+  work out what the members, their staged providers and `--also-enable` need before the rig changes, and refuse by name when the rig
+  lacks a library and no folder gives it; before, `install` enabled the rest and said nothing. Libraries are copied beside `mods/`,
+  checked by hash and moved in whole. `probe-group plan` takes the higher of two copies in one source; two copies of that version are
+  still a problem to settle by hand. An undeclared dependency (93.1) is covered once its fixer has declared it: the install reads the
+  working copy's `mod_info.json`. One still undeclared is not looked for. Test: `tests/test_rig_libraries.py`.
+  Status: OPEN (built on `fix/small-items-4`)
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
