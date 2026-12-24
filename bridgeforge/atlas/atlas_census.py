@@ -6,7 +6,8 @@ symbol, not call frequency: the constant pool lists a member once per class. Eve
 read, never run. Loose-script calls resolve only static calls and constants through an import (`Misc.getFactionMarkets(`);
 an instance call such as `sector.addMessage(` has no type in text, so only its class import is counted.
 
-Areas: `api` (com.fs.* classes/methods/fields, item 81.1), `save` (81.3, `atlas_census_save`), `lib` (81.4,
+Areas: `api` (com.fs.* classes/methods/fields, item 81.1), `link` (95.8, `atlas_links`: each jar's references with their descriptors,
+and the game types its classes extend), `save` (81.3, `atlas_census_save`), `lib` (81.4,
 `atlas_census_libs`). Tables `census` and `census_deps` live in the atlas database (`atlas.SCHEMA`).
 """
 from __future__ import annotations
@@ -199,6 +200,7 @@ def declared_dependencies(root: Path) -> list[tuple[str, str, str]]:
 def extract_census(root: Path) -> list[Row]:
     """All census rows for one mod folder (never executes anything from it)."""
     from .atlas_census_libs import libs_from_jar, libs_from_loose
+    from .atlas_links import links_from_jars
     from .atlas_census_save import SAVE_WATCH, save_from_jar, save_from_loose  # late: that module builds on this one
 
     tally = Tally()
@@ -208,6 +210,7 @@ def extract_census(root: Path) -> list[Row]:
     loose = read_loose(root)
     api_from_jar(classes, tally)
     api_from_loose(loose, tally)
+    links_from_jars(root, _loaded_mod_jars(root), tally)
     save_from_jar(classes, tally)
     save_from_loose(loose, tally)
     libs_from_jar(classes, tally)

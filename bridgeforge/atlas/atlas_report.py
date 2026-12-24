@@ -16,7 +16,7 @@ from .atlas import DEFAULT_DB, ORIGINAL_SUFFIX, AtlasError, build_atlas, connect
 from .atlas_rules import AFact, build_profile, forecast, load_facts
 
 DEFAULT_LIMIT = 25
-CENSUS_COMMANDS = ("api-usage", "save-risk", "libraries")
+CENSUS_COMMANDS = ("version-impact", "api-usage", "save-risk", "libraries")
 CSS = ("body{font-family:system-ui,sans-serif;margin:24px auto;max-width:1100px;padding:0 16px;color:#1b1b1b;background:#fff}"
        "table{border-collapse:collapse;width:100%;margin:8px 0 20px}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;"
        "font-size:13px;vertical-align:top}th{background:#f1f1f1}code{font-size:12px}.MANUAL{color:#a00}.REVIEW{color:#a60}"
@@ -412,6 +412,9 @@ def add_parser(subcommands) -> None:
     usage.add_argument("symbol", help="dotted prefix, e.g. com.fs.starfarer.api.campaign.SectorAPI or ...SectorAPI.addMessage")
     usage.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="symbols shown (default %d)" % DEFAULT_LIMIT)
     usage.add_argument("--examples", type=int, default=3, help="mods listed per symbol")
+    from .atlas_links import add_parser as add_version_impact_parser
+
+    versions = add_version_impact_parser(sub)
     risk = sub.add_parser("save-risk", help="save-risk census (STATIC): persistent-data keys, onGameLoad scripts/listeners added without a guard, readResolve/writeReplace, transient fields in saved classes; leaders, or one MOD in detail")
     risk.add_argument("mod", nargs="?", help="mod id, name, folder or part of one; omit for the leaders")
     risk.add_argument("--top", type=int, default=DEFAULT_LIMIT, help="leaders shown when no MOD is given")
@@ -434,9 +437,9 @@ def add_parser(subcommands) -> None:
     exem.add_argument("feature", nargs="?", help="raid-fgi, intel, custom-entities, rings-orbits, station-modules, market-industries, rules-commands or combat-plugins")
     exem.add_argument("--symbols", help="ad-hoc comma-separated symbols (class, member or Class.member) instead of a built-in feature")
     exem.add_argument("--top", type=int, default=10, help="mods shown (default 10)")
-    for command in (show, ident, fore, usage, risk, libs, mig, exem):
+    for command in (show, ident, fore, usage, versions, risk, libs, mig, exem):
         command.add_argument("--json", action="store_true")
-        if command not in (mig, exem):
+        if command not in (mig, exem, versions):
             command.add_argument("--html", type=Path, metavar="DIR", help="also write plain self-contained HTML files into DIR")
-    for command in (build, show, diff, ident, fore, runtime, sweeper, usage, risk, libs, exem):  # outcome and precision read the ledger, not the atlas
+    for command in (build, show, diff, ident, fore, runtime, sweeper, usage, versions, risk, libs, exem):  # outcome and precision read the ledger, not the atlas
         command.add_argument("--db", type=Path, default=DEFAULT_DB, help=f"atlas file (default: {DEFAULT_DB.as_posix()})")

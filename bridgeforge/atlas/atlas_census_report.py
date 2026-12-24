@@ -155,7 +155,12 @@ def api_how_text(data: dict) -> str:
 
 
 def run_census_cli(args, conn: sqlite3.Connection, emit) -> None:
-    if args.atlas_command == "api-usage":
+    if args.atlas_command == "version-impact":
+        from .atlas_links import version_impact, version_impact_text
+
+        data = version_impact(conn, args.old_core, args.new_core)
+        emit(args, data, version_impact_text(data, args.limit))
+    elif args.atlas_command == "api-usage":
         data = api_usage(conn, args.symbol, args.limit)
         emit(args, data, api_usage_text(data, args.examples))
     elif args.atlas_command == "libraries":

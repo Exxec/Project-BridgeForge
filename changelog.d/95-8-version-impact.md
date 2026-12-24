@@ -1,0 +1,1 @@
+- `atlas version-impact OLD_CORE NEW_CORE` lists, in seconds and without reading the mods, which indexed mods use a class or member that a new game version removed or changed (95.8). An atlas built before this needs `atlas build` once.
