@@ -8,9 +8,9 @@ was measured with a hand-written loop. This rescans the workspaces whose escalat
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
 
+from .parallel import side_by_side
 from .progress import Checkpoint, report
 
 SCHEMA_VERSION = 1
@@ -26,11 +26,19 @@ def _before(workspace: Path, finding_id: str) -> int:
     return count
 
 
-def check_impact(queue: Path, finding_id: str, *, vanilla_core: Path | None = None, all_workspaces: bool = False,
-                 quiet: bool = False, scan=None) -> dict:
+def _check_one(workspace: Path, finding_id: str, vanilla_core: Path | None, scan=None) -> dict:
     from bridgeforge.scan.scanner import scan_mod
 
-    scan = scan or (lambda working: scan_mod(working, vanilla_core=vanilla_core).findings)
+    before = _before(workspace, finding_id)
+    findings = scan(workspace / "working") if scan else scan_mod(workspace / "working", vanilla_core=vanilla_core).findings
+    now = sum(1 for f in findings if f.id == finding_id)
+    verdict = ("CLEARED" if now == 0 else "REDUCED" if now < before else "UNCHANGED") if before else ("NEW" if now else "NONE")
+    return {"workspace": workspace.name, "before": before, "now": now, "verdict": verdict}
+
+
+def check_impact(queue: Path, finding_id: str, *, vanilla_core: Path | None = None, all_workspaces: bool = False,
+                 quiet: bool = False, scan=None, jobs: int = 1) -> dict:
+    """`scan` replaces the scanner, in this process only."""
     queue = Path(queue).expanduser().resolve()
     candidates = sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_") and (p / "working" / "mod_info.json").is_file())
     if not all_workspaces:
@@ -38,21 +46,23 @@ def check_impact(queue: Path, finding_id: str, *, vanilla_core: Path | None = No
     header = {"schema_version": SCHEMA_VERSION, "queue": str(queue), "finding": finding_id, "all": all_workspaces,
               "workspaces": [w.name for w in candidates]}
     result_path = queue / f"CHECK_IMPACT_{finding_id}.json"
-    rows = []
+    by_name: dict[str, dict] = {}
+
+    def finished(row: dict, seconds: float | None) -> None:
+        by_name[row["workspace"]] = row
+        if not quiet:
+            report(len(by_name), len(candidates), row["workspace"], f"{row['verdict']} ({row['before']} -> {row['now']})", seconds)
+
     with Checkpoint(queue / f"CHECK_IMPACT_{finding_id}.partial.jsonl", header) as checkpoint:
-        for number, workspace in enumerate(candidates, 1):
+        for workspace in candidates:
             cached = checkpoint.get(workspace.name)
-            started = time.perf_counter()
-            if cached is None:
-                before = _before(workspace, finding_id)
-                now = sum(1 for f in scan(workspace / "working") if f.id == finding_id)
-                verdict = ("CLEARED" if now == 0 else "REDUCED" if now < before else "UNCHANGED") if before else ("NEW" if now else "NONE")
-                cached = {"workspace": workspace.name, "before": before, "now": now, "verdict": verdict}
-                checkpoint.add(workspace.name, cached)
-            rows.append(cached)
-            if not quiet:
-                report(number, len(candidates), workspace.name, f"{cached['verdict']} ({cached['before']} -> {cached['now']})",
-                       None if checkpoint.get(workspace.name) is not cached else time.perf_counter() - started)
+            if cached is not None:
+                finished(cached, None)
+        pending = [(w.name, (w, finding_id, vanilla_core, scan)) for w in candidates if w.name not in by_name]
+        for name, row, seconds in side_by_side(_check_one, pending, 1 if scan else jobs):
+            checkpoint.add(name, row)
+            finished(row, seconds)
+        rows = [by_name[w.name] for w in candidates]
         counts: dict[str, int] = {}
         for row in rows:
             counts[row["verdict"]] = counts.get(row["verdict"], 0) + 1

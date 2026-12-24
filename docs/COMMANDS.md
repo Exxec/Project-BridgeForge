@@ -1167,7 +1167,7 @@ which mods a newer game version breaks: jar linkage, interface contracts and dro
 | `roots` | nargs * | Done/ archives, queue folders or single mods; default <repo>/Done and <repo>/In operation |
 | `--write` WRITE | - | write TARGET_IMPACT.json and TARGET_IMPACT.md into DIR; a checkpoint there lets an interrupted run resume |
 | `--restart` | - | with --write: ignore an earlier run's checkpoint |
-| `--jobs` JOBS | - | worker processes checking mods side by side (default: up to 4, one CPU left free; 1 = in-process) |
+| `--jobs` N | - | worker processes checking mods side by side (default: half the CPUs, up to 16; 1 = one at a time) |
 | `--quiet` | - | no per-mod progress lines on stderr |
 | `--json` | - | - |
 | `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
@@ -1669,6 +1669,7 @@ rescan the mods whose escalation packets hold FINDING_ID and report which are no
 | `--all` | - | scan every workspace, not just those with packets for the finding |
 | `--quiet` | - | no per-workspace progress lines on stderr |
 | `--json` | - | - |
+| `--jobs` N | - | worker processes checking mods side by side (default: half the CPUs, up to 16; 1 = one at a time) |
 
 ## revenantlib-check
 
@@ -3212,6 +3213,7 @@ re-scan every mod with real revival work recorded (ROADMAP P14 item 32): finding
 | `--restart` | - | ignore an interrupted run's In operation/CORPUS_RECHECK.partial.jsonl and rescan everything |
 | `--quiet` | - | no per-mod progress lines on stderr |
 | `--json` | - | - |
+| `--jobs` N | - | worker processes checking mods side by side (default: half the CPUs, up to 16; 1 = one at a time) |
 
 ## sibling-assets
 
@@ -3360,6 +3362,7 @@ count findings across workspaces by automation tier: how many mods could be revi
 | `--promotion` DIR | - | also write DIR/PROMOTION_CANDIDATES.md: for each id in the 'write a fixer' list, the verified agent edits grouped by shape, with a before/after example (roadmap item 73 A4) |
 | `--quiet` | - | no per-workspace progress lines on stderr |
 | `--json` | - | - |
+| `--jobs` N | - | worker processes checking mods side by side (default: half the CPUs, up to 16; 1 = one at a time) |
 | `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## supersession
@@ -3647,6 +3650,7 @@ re-scan every archived revival in Done/: STALE when the queue copy changed since
 | `--json` | - | - |
 | `--content-parity` | - | instead compare each shipped zip with its original/ (77.18): MISSING, SHADOW_REMOVAL, RENAMED, JUNK, SOURCE_OMITTED per mod and a verdict (writes CONTENT_PARITY.md/.json) |
 | `--write` DIR | - | with --content-parity: write the report to DIR instead of Done/ |
+| `--jobs` N | - | worker processes checking mods side by side (default: half the CPUs, up to 16; 1 = one at a time) |
 | `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## audit-shipped

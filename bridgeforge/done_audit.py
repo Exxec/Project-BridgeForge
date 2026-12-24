@@ -18,7 +18,6 @@ ran (`code_identity`), so a resumed run under other code starts over.
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import asdict
 from pathlib import Path
 
@@ -219,7 +218,9 @@ def status_behind_live_record(folder: Path, working: Path) -> str | None:
     return f"archive note says {match.group(1)}, live record {live.get('test_id')} ({live.get('date')}) is current"
 
 
-def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet: bool = False, all_findings: bool = False) -> dict:
+def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet: bool = False, all_findings: bool = False,
+               jobs: int = 1) -> dict:
+    from .parallel import side_by_side
     from .revive import outside_provider_sources
 
     done, queue = Path(done).resolve(), Path(queue).resolve()
@@ -229,27 +230,33 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
     code = code_identity()
     header = {"done": str(done), "queue": str(queue), "vanilla_core": str(vanilla_core) if vanilla_core else None,
               "all_findings": all_findings, "code": code}
-    records = []
     with Checkpoint(done / CHECKPOINT, header) as checkpoint:
-        for number, folder in enumerate(folders, 1):
+        by_name: dict[str, dict] = {}
+
+        def finished(record: dict, seconds: float | None) -> None:
+            by_name[record["mod"]] = record
+            if not quiet:
+                detail = record["status"] + (f" ({len(record['findings'])} finding(s))" if record["findings"] else "")
+                report(len(by_name), len(folders), record["mod"], detail, seconds)
+
+        pending = []
+        for folder in folders:
             cached = checkpoint.get(folder.name)
-            started = time.perf_counter()
             # The owner closed it (ROADMAP-3 item 95.15): listed, not audited. Read before the checkpoint, so a close made while
             # a run was interrupted wins over the record cached before it, and a reopened archive is audited again (review).
             closed = closed_archive_status(folder)
             if closed:
                 record = {"mod": folder.name, "status": closed, "stale": None, "findings": [], "closed": True}
-            elif cached is not None and not cached.get("closed"):
-                record = cached
-            else:
-                record = audit_one(folder, queue, vanilla_core, providers, all_findings)
-            if record is not cached:
                 checkpoint.add(folder.name, record)
-            cached = cached if record is cached else None  # the progress line says "from checkpoint" only for a reused record
-            records.append(record)
-            if not quiet:
-                detail = record["status"] + (f" ({len(record['findings'])} finding(s))" if record["findings"] else "")
-                report(number, len(folders), folder.name, detail, None if cached is not None else time.perf_counter() - started)
+                finished(record, 0.0)
+            elif cached is not None and not cached.get("closed"):
+                finished(cached, None)
+            else:
+                pending.append((folder.name, (folder, queue, vanilla_core, providers, all_findings)))
+        for name, record, seconds in side_by_side(audit_one, pending, jobs):
+            checkpoint.add(name, record)
+            finished(record, seconds)
+        records = [by_name[folder.name] for folder in folders]
         counts: dict[str, int] = {}
         for record in records:
             counts[record["status"]] = counts.get(record["status"], 0) + 1

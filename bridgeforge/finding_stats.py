@@ -257,6 +257,26 @@ def _reusable(record: dict, workspace: Path, scan: bool, vanilla_core: Path | No
     return same or ("unscanned" in record and not key and assessment["state"] == "NONE"), assessment
 
 
+def _visit(workspace: Path, saved: dict | None, scan: bool, vanilla_core: Path | None, rescan_stale: bool) -> dict:
+    """One workspace: its record, whether that came from the checkpoint (`resumed`) or is to go into it (`fresh`), and the
+    findings its ledger says an agent fixed and a check verified."""
+    try:
+        ledger = read_ledger(workspace)
+        assessment = None
+        if saved is not None:
+            reusable, assessment = _reusable(saved, workspace, scan, vanilla_core)
+            saved = saved if reusable else None
+        record = saved or _workspace_record(workspace, scan, vanilla_core, rescan_stale=rescan_stale, assessment=assessment)
+    except (OSError, ValueError) as exc:
+        # A workspace another process holds (Permission denied on its ledger.jsonl, 2026-12-19) or a ledger that is not
+        # UTF-8 ended the whole run; it is one workspace not counted (ROADMAP-3 104.1). Not checkpointed, so a resume
+        # tries it again.
+        return {"record": {"workspace": workspace.name, "unscanned": f"could not read: {exc}", "skip": "unreadable"},
+                "resumed": False, "fresh": False, "agent_fixes": []}
+    fixes = [e["finding"] for e in ledger if e.get("outcome") in VERIFIED_OUTCOMES and e.get("runner") == "agent" and e.get("finding")]
+    return {"record": record, "resumed": saved is not None, "fresh": saved is None, "agent_fixes": fixes}
+
+
 def _checkpoint_header(roots: list[Path], scan: bool, vanilla_core: Path | None, rescan_stale: bool = False) -> dict:
     from bridgeforge.scan.scan_registry import EXCLUSION_VERSION, SCHEMA_VERSION as REGISTRY_SCHEMA
 
@@ -266,11 +286,11 @@ def _checkpoint_header(roots: list[Path], scan: bool, vanilla_core: Path | None,
 
 
 def finding_stats(roots: list[Path], *, scan: bool = False, vanilla_core: Path | None = None,
-                  checkpoint: Path | None = None, progress=None, rescan_stale: bool = False) -> dict:
+                  checkpoint: Path | None = None, progress=None, rescan_stale: bool = False, jobs: int = 1) -> dict:
     """`checkpoint`: a JSONL file each workspace's record is appended to as it finishes, so an
     interrupted run resumes where it stopped (same roots and options only). `progress(done, total,
     record, seconds, resumed)` is called after each workspace."""
-    import time
+    from bridgeforge.parallel import side_by_side
 
     workspaces, passed_over = discover_with_skips(roots)
     mods, unscanned, stale_rows = [], [], []
@@ -279,33 +299,19 @@ def finding_stats(roots: list[Path], *, scan: bool = False, vanilla_core: Path |
     mods_with: dict[str, set[str]] = defaultdict(set)
     ai_verified: dict[str, list[str]] = defaultdict(list)
     with Checkpoint(checkpoint, _checkpoint_header(roots, scan, vanilla_core, rescan_stale)) as saved:
-        for index, workspace in enumerate(workspaces, 1):
-            started = time.monotonic()
-            fresh = False
-            try:
-                ledger = read_ledger(workspace)
-                record = saved.get(workspace.name)
-                assessment = None
-                if record is not None:
-                    reusable, assessment = _reusable(record, workspace, scan, vanilla_core)
-                    record = record if reusable else None
-                resumed = record is not None
-                if record is None:
-                    record = _workspace_record(workspace, scan, vanilla_core, rescan_stale=rescan_stale, assessment=assessment)
-                    fresh = True
-            except (OSError, ValueError) as exc:
-                # A workspace another process holds (Permission denied on its ledger.jsonl, 2026-12-19) or a ledger that is not
-                # UTF-8 ended the whole run; it is one workspace not counted (ROADMAP-3 104.1). Not checkpointed, so a resume
-                # tries it again.
-                ledger, resumed = [], False
-                record = {"workspace": workspace.name, "unscanned": f"could not read: {exc}", "skip": "unreadable"}
-            if fresh:
-                saved.add(workspace.name, record)
-            for entry in ledger:
-                if entry.get("outcome") in VERIFIED_OUTCOMES and entry.get("runner") == "agent" and entry.get("finding"):
-                    ai_verified[entry["finding"]].append(workspace.name)
+        # Only a run that scans gains from workers; reading stored reports is over before they have started.
+        tasks = [(index, (workspace, saved.get(workspace.name), scan, vanilla_core, rescan_stale)) for index, workspace in enumerate(workspaces)]
+        visits: dict[int, dict] = {}
+        for index, visit, seconds in side_by_side(_visit, tasks, jobs if scan or rescan_stale else 1):
+            visits[index] = visit
+            if visit["fresh"]:
+                saved.add(workspaces[index].name, visit["record"])
             if progress:
-                progress(index, len(workspaces), record, time.monotonic() - started, resumed)
+                progress(len(visits), len(workspaces), visit["record"], seconds, visit["resumed"])
+        for index, workspace in enumerate(workspaces):  # in the workspaces' order, whichever finished first
+            record = visits[index]["record"]
+            for finding_id in visits[index]["agent_fixes"]:
+                ai_verified[finding_id].append(workspace.name)
             freshness = record.get("freshness") or {"state": "NONE", "detail": "no stored scan"}
             freshness_counts[freshness["state"]] += 1
             if freshness["state"] in NOT_CURRENT:

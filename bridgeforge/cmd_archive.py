@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from .parallel import add_jobs_argument, jobs_of
 from .archive_intake import inspect_zip_archive, stage_zip_archive
 from .build_tag import apply_build_tag, BuildTagError, DEFAULT_LABEL, record_current_manifest
 from .intake import intake_archive
@@ -127,6 +128,7 @@ def add_parser(subcommands) -> None:
     done_audit_cmd.add_argument("--json", action="store_true")
     done_audit_cmd.add_argument("--content-parity", action="store_true", help="instead compare each shipped zip with its original/ (77.18): MISSING, SHADOW_REMOVAL, RENAMED, JUNK, SOURCE_OMITTED per mod and a verdict (writes CONTENT_PARITY.md/.json)")
     done_audit_cmd.add_argument("--write", type=Path, metavar="DIR", help="with --content-parity: write the report to DIR instead of Done/")
+    add_jobs_argument(done_audit_cmd)
     from .corpus_coverage import add_argument as add_coverage_argument
     add_coverage_argument(done_audit_cmd)
     audit_cmd = subcommands.add_parser("audit-shipped", help="compare a workspace's shipped copy with original/: every changed, added or removed file must be explained by a recorded change (ROADMAP 36.3); also shows its live status (36.7)")
@@ -534,7 +536,7 @@ def _run_done_audit(args: argparse.Namespace) -> int:
             print("Counts: " + ", ".join(f"{k} {v}" for k, v in result["counts"].items()) + f". Report: {Path(out) / PARITY_MD}")
         return 0
     result = done_audit(done, args.queue or REPO_ROOT / "In operation", vanilla_core=args.vanilla_core, quiet=args.quiet,
-                        all_findings=args.all_findings)
+                        all_findings=args.all_findings, jobs=jobs_of(args))
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
