@@ -491,6 +491,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   - *Earlier results:* `save-*` output from saves made with Prepatcher 0.23.0 before this fix says nothing about the save. Live
     runs are not affected: the probe reads the running game, not the file.
   Status: DONE 2026-12-23 (#373)
+- 104.25 **`save-removal-plan` missed every class whose name holds an underscore.** Found 2026-12-23 by 94.G6: with Eridani
+  Combine's star-system gene gone, `save-doctor` named `ECE_PlanetaryCommandCenter` as unresolved and the plan had 0 objects, so
+  Salvor refused the save. XStream writes `_` as `__` and `$` as `_-` in element names, and the plan compared them as written
+  (`save-compat` has decoded them since EPTA213-20261013). A nested class was missed the same way. Test:
+  `tests/test_save_doctor.py` `test_a_class_name_the_save_encodes_is_found`.
+  Status: PR #377
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -5991,10 +5997,36 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
   - *Limits:* a plugin that looks for its trigger on a timer may miss the one frame. The probe checks four kinds of anchor; hulls,
     weapons, wings, factions, abilities, rules and custom starts wait for a gene that needs them.
   - *Tests:* `tests/test_gene_expression.py`, 17 cases.
-  **Sister repositories, open pull requests:** SPW #10 (`spw gene-cost`, a gene's execution samples as evidence) and Project-Salvor
-  #31 (repairs saves Prepatcher compressed, needed before a gene can be taken out of one).
-  **Open:** the cost of P1 to P3 from a recorded session; save add and remove results for P1 to P3, with a live load.
-  Status: PR #376 (slice 1; cost and save add and remove stay open)
+  **Cost (2026-12-23, SPW `gene-cost`; RC10, one new game, campaign days and one battle each).** Share of the main thread's
+  execution samples with a gene class in the stack; "at most" counts stacks the recording cut short:
+
+  | Gene | Run | Samples | Share | At most |
+  |---|---|---|---|---|
+  | P1 hull mod | P1COST-RC10-20261223 | 1 of 8121 | 0.01% | 0.32% |
+  | P2 combat plugin | P2COSTB-RC10-20261223 | 76 of 7650 | 0.99% | 0.99% |
+  | P3 star system and industry | P3COST-RC10-20261223 | 8 of 7516 | 0.11% | 1.36% |
+
+  P2's share is an average: its asteroid field arrives in one frame of 2.7 to 4.2 s. What a gene causes elsewhere (its ships'
+  AI, its markets) is not in its share.
+  **Save add and remove (2026-12-23, RC10, live, never recorded or archived).** Each gene was added to a campaign begun without
+  it, saved, taken out by Salvor (`repair --gene`) and the result loaded without it; the probe compares eight sections of the game
+  before and after.
+
+  | Gene | Added to a running campaign | Taken out |
+  |---|---|---|
+  | P1 | works: 50 food used, 10 lobsters added (P1CYCD) | hull mod off the ship; loads, 8 of 8 sections equal (P1CYCD) |
+  | P2 | loads and saves (P2CYCC) | nothing of it in the save; loads, 8 of 8 equal (P2CYCC) |
+  | P3 | loads, but no system appears: its generator runs only in `onNewGame` (P3CYCC) | from a campaign begun with it: industry and its three bonuses gone; loads; the system stays (P3CYCE) |
+
+  - P3's removal ran against the donor less its star system (`gene prove` with `--provider-root`, so the plugin's call is cut;
+    without it the copy is Fatal at New Game, P3CYC). Three sections differ: the industry in `markets` and `mod`, and corvus' entity
+    count in `systems`, 2 fewer (RC8-41 records such counts moving on every reload).
+  - A star system stays in the save as the game's own objects. Salvor reports it as left behind.
+  - *Found on the way:* 104.25; RC8-79 and RC8-80. The probe (0.3.8) now fits a hull mod as a refit does, or the game does not save it.
+  - *Evidence:* `gene-cost-*.json`, `gene-save-added.json` and `gene-save-removed.json` beside each proof (Test1, local); each
+    passes `gene evidence check`.
+  **G6's Accept is met (2026-12-23):** a live PASS for P1 to P3 on the 0.98.5a rig, with recorded cost and save add and remove results.
+  Status: PR #377 (cost, save add and remove; slice 1 merged #376, 2026-12-23)
 - 94.G7 **Engineering**: composed carriers (VoidSmith checks fleet roles), agent-edited genes with independent verification,
   recipes; owner designs labelled as departures.
   Status: OPEN
