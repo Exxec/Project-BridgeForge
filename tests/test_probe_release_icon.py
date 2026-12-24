@@ -8,6 +8,7 @@ from unittest import mock
 
 from bridgeforge.probe.probe_config import _install_probe_mod
 from bridgeforge.probe.probe_mod_build import PROBE_MISSION_ICON, RELEASE_RELATIVE, VANILLA_MISSION_ICON, ProbeModBuildError, install_release
+from tests.support import resolved_temp_dir
 
 
 def _repo(root: Path) -> Path:
@@ -40,8 +41,8 @@ class ProbeReleaseIconTests(unittest.TestCase):
 
     def test_a_checkout_without_the_icon_takes_it_from_the_rigs_core(self) -> None:
         # ROADMAP-3 98.23 b: a fresh clone's release copy has no icon, and the game stopped at startup (WLVAN-A).
-        with tempfile.TemporaryDirectory() as directory:
-            root, rig = Path(directory) / "repo", Path(directory) / "rig"
+        with resolved_temp_dir() as directory:
+            root, rig = directory / "repo", directory / "rig"
             mission = (root / RELEASE_RELATIVE / PROBE_MISSION_ICON).parent
             mission.mkdir(parents=True)
             (mission / "descriptor.json").write_text('{"icon":"icon.jpg"}', encoding="utf-8")
