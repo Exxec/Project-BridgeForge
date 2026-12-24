@@ -36,8 +36,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .baseline import mod_baseline_path
-from .baseline_audit import mod_version
+from .baseline import mod_baseline_path, normalised, stable_key
+from .baseline_audit import key_versions, mod_version
 from .file_hash import sha256_file
 from .safeio import atomic_write_bytes, atomic_write_json, atomic_write_text
 
@@ -166,7 +166,7 @@ def _plan_baseline(old: Path, new: Path, files: _Files) -> list[dict]:
         return []
     keys = [k for k in _read_json(old_path).get("findings") or [] if isinstance(k, str)]
     new_path = mod_baseline_path(new / "working")
-    have = set(_read_json(new_path).get("findings") or []) if new_path else set()
+    have = set(normalised(_read_json(new_path))["findings"]) if new_path else set()
     old_v, new_v = mod_version(old / "working"), mod_version(new / "working")
     blocked = None
     if new_path is not None and old_v != new_v:
@@ -176,7 +176,7 @@ def _plan_baseline(old: Path, new: Path, files: _Files) -> list[dict]:
     for key in keys:
         parts = key.split("|", 2)
         names = [parts[1]] if len(parts) > 1 and parts[1] else None
-        rows.append(_row("baseline-key", key, names, files, key, present=key in have, blocked=blocked, absent_leaves=True))
+        rows.append(_row("baseline-key", key, names, files, key, present=stable_key(key) in have, blocked=blocked, absent_leaves=True))
     return rows
 
 
@@ -321,30 +321,34 @@ def _apply(rows: list[dict], old: Path, new: Path, note: dict) -> None:
 
 def _apply_baseline(keys: list[str], old: Path, new: Path, note: dict) -> None:
     old_path = mod_baseline_path(old / "working")
-    source = _read_json(old_path)
+    source = normalised(_read_json(old_path))
     new_path = mod_baseline_path(new / "working")
     if new_path is None:
         new_path = new / "working" / "reports" / old_path.name
         payload = {"findings": [], **({"stamp": source["stamp"]} if isinstance(source.get("stamp"), dict) else {}),
                    **({"stamp_history": source["stamp_history"]} if isinstance(source.get("stamp_history"), list) else {})}  # 104.7
     else:
-        payload = _read_json(new_path)
-    payload.setdefault("findings", []).extend(keys)
-    reasons = source.get("reasons") or {}
+        payload = normalised(_read_json(new_path))
+    versions, reasons = key_versions(source), source.get("reasons") or {}
+    stamped = (payload.get("stamp") or {}).get("version") if isinstance(payload.get("stamp"), dict) else None
+    keys = sorted({stable_key(key) for key in keys} - set(payload["findings"]))
+    payload["findings"] = sorted([*payload["findings"], *keys])
     for key in keys:
         if reasons.get(key):
             payload.setdefault("reasons", {}).setdefault(key, reasons[key])
+        if versions.get(key) != stamped:  # its own version, or none: under the new baseline's stamp it would read as accepted then
+            payload.setdefault("accepted_at", {})[key] = versions.get(key)
     payload["carried_from"] = {**note, "from_version": mod_version(old / "working"), "keys": len(keys)}
     atomic_write_text(new_path, json.dumps(payload, indent=2, sort_keys=True) + "\n", newline="")
 
 
 def _baseline_note(new: Path) -> str | None:
-    from .baseline_audit import audit_workspace
+    from .baseline_audit import audit_workspace, staleness
 
     row = audit_workspace(new)
-    if row["status"] != "STALE_VERSION":
+    if row["status"] not in ("STALE_VERSION", "UNSTAMPED"):
         return None
-    return (f"the baseline is STALE_VERSION (accepted at {row['stamped_version']}, now {row['current_version']}): its keys are "
+    return (f"the baseline is {staleness(row)}: its keys are "
             "carried but not re-justified; `bridgeforge baseline-accept` with a reason, or archive refuses it")
 
 

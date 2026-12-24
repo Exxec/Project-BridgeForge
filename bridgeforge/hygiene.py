@@ -33,6 +33,9 @@ PYTHON_PUBLIC = re.compile(r"^(?:async\s+)?(?:def|class)\s+([A-Za-z]\w*)", re.MU
 PASS, FINDING, INCOMPLETE, INFO, SKIPPED, NOT_RUN = "PASS", "FINDING", "INCOMPLETE", "INFO", "SKIPPED", "NOT_RUN"
 
 
+RECORD_FOLDERS = ("mod-changelog.d/", "bridgeforge/release_policy.d/")
+
+
 def _git(top: Path, *args: str) -> str:
     done = subprocess.run(["git", *args], cwd=top, capture_output=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
@@ -107,6 +110,14 @@ def _check_modified(top: Path) -> dict:
 def _check_untracked(top: Path, paths: list[str]) -> dict:
     code_files = sorted(path for path in paths if Path(path).suffix.lower() in CODE_SUFFIXES)
     return {"status": FINDING if code_files else PASS, "untracked_files": len(paths), "code_files": code_files}
+
+
+def _check_records(top: Path, untracked: list[str]) -> dict:
+    """Record fragments `archive` wrote here that no commit holds. Test1 held 18 for a week (2026-11-27) and more later (100.7), and
+    main never heard of them (ROADMAP-3 98.20)."""
+    changed = [path for code, path, _ in _modified_entries(top) if "D" not in code]  # staged or edited, still in no commit
+    files = sorted({path for path in [*untracked, *changed] if path.startswith(RECORD_FOLDERS)})
+    return {"status": FINDING if files else PASS, "files": files}
 
 
 def _check_ignored(top: Path) -> dict:
@@ -308,6 +319,7 @@ def check(repo: Path, build: str | None = None) -> dict:
     checks = {
         "tracked_modified": _check_modified(top),
         "untracked_code": _check_untracked(top, untracked),
+        "uncommitted_records": _check_records(top, untracked),
         "ignored_evidence": ignored,
         "interpreter": _check_interpreter(ruff),
         "lint": _check_lint(top, ruff, tracked_python),
@@ -331,6 +343,10 @@ def _summary_lines(result: dict) -> list[str]:
     untracked = checks["untracked_code"]
     lines.append(f"  untracked code files: {len(untracked['code_files'])} of {untracked['untracked_files']} untracked [{untracked['status']}]")
     lines.extend(f"    {path}" for path in untracked["code_files"])
+    records = checks["uncommitted_records"]
+    if records["files"]:
+        lines.append(f"  records no commit holds: {len(records['files'])}; commit them in a pull request [{records['status']}]")
+        lines.extend(f"    {path}" for path in records["files"])
     lines.append(f"  ignored evidence entries (names only): {len(checks['ignored_evidence']['entries'])}")
     lines.extend(f"    {name}" for name in checks["ignored_evidence"]["entries"])
     interpreter = checks["interpreter"]

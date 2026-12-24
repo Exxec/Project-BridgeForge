@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from bridgeforge.cli import main
-from bridgeforge.roadmap_lint import items, load_baseline, roadmap_pages, roadmap_text, violations
+from bridgeforge.roadmap_lint import items, load_baseline, repeated_rows, roadmap_pages, roadmap_text, violations
 from tests.support import resolved_temp_dir
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -94,6 +94,21 @@ class RoadmapLintTests(unittest.TestCase):
         current = {v["key"] for v in violations(text)}
         self.assertEqual(sorted(current - tolerated), [], "a Done item needs a test file, a Tests: line, a live test id or a docs/ file")
         self.assertEqual(sorted(tolerated - current), [], "a baselined item now has evidence: remove it from tests/roadmap_lint_baseline.json")
+
+    def test_two_behaviour_rows_with_one_id_fail_the_lint(self) -> None:
+        with resolved_temp_dir() as root:
+            (root / "docs").mkdir()
+            (root / "ROADMAP.md").write_text("# R\n", encoding="utf-8")
+            table = root / "docs/RC8_BEHAVIOUR.md"
+            table.write_text("| RC8-1 | a |\n| RC8-2 | see RC8-1 |\n| RC8-2 | b |\n", encoding="utf-8")
+            args = ["roadmap-lint", "--roadmap", str(root / "ROADMAP.md"), "--baseline", str(root / "none.json"), "--status-baseline", str(root / "none.json")]
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(args), 1)
+            self.assertIn("two rows have the id RC8-2", out.getvalue())
+            table.write_text("| RC8-1 | a |\n| RC8-2 | b |\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(args), 0)
+        self.assertEqual(repeated_rows(ROOT / "docs/RC8_BEHAVIOUR.md"), [])
 
 
 if __name__ == "__main__":

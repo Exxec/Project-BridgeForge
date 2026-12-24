@@ -55,8 +55,18 @@ class AcceptSelectedTests(unittest.TestCase):
             payload = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(result["added"], ["preset-override|data/presets/alpha.json|override: hullId=alpha"])
         self.assertEqual(payload["findings"], sorted(["old|x|y", result["added"][0]]))
-        self.assertEqual(payload["stamp"], stamp)
+        self.assertEqual((payload["stamp"]["version"], payload["stamp_history"][0]), ("1.0", stamp))  # the earlier stamp is kept
         self.assertEqual(payload["reasons"][result["added"][0]], REASON)
+
+    def test_a_selected_finding_accepted_at_an_earlier_version_is_renewed_and_no_other(self) -> None:
+        key = "preset-override|data/presets/alpha.json|override: hullId=alpha"
+        with resolved_temp_dir() as root:
+            ws = _workspace(root, {"findings": ["old|x|y", key], "reasons": {key: "then"}, "stamp": {"version": "0.9"}})
+            result = accept_selected(ws, ["preset-override:alpha"], REASON, FINDINGS, today=TODAY)
+            again = accept_selected(ws, ["preset-override:alpha"], REASON, FINDINGS, today=TODAY)
+            payload = json.loads((ws / "working/reports/baseline.json").read_text(encoding="utf-8"))
+        self.assertEqual((result["added"], result["renewed"], again["added"]), ([key], [key], []))
+        self.assertEqual((payload["accepted_at"], payload["reasons"], payload["stamp"]["version"]), ({key: "1.0"}, {key: REASON}, "0.9"))
 
     def test_no_match_is_refused_and_nothing_is_written(self) -> None:
         with resolved_temp_dir() as root:

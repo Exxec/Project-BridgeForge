@@ -128,6 +128,20 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(result["checks"]["ignored_evidence"]["entries"], ["local/"])
             self.assertNotIn("secret", str(result))
 
+    def test_record_fragments_no_commit_holds_are_listed(self) -> None:
+        with resolved_temp_dir() as root:
+            repo = _repo(root)
+            for name in ("mod-changelog.d/a.md", "bridgeforge/release_policy.d/b.json", "other.txt"):
+                (repo / name).parent.mkdir(parents=True, exist_ok=True)
+                (repo / name).write_text("x", encoding="utf-8")
+            result = self._check(repo)
+            self.assertEqual(result["checks"]["uncommitted_records"], {"status": hygiene.FINDING, "files": ["bridgeforge/release_policy.d/b.json", "mod-changelog.d/a.md"]})
+            self.assertIn("  records no commit holds: 2; commit them in a pull request [FINDING]", hygiene._summary_lines(result))
+            _git(repo, "add", "-A")
+            self.assertEqual(len(self._check(repo)["checks"]["uncommitted_records"]["files"]), 2)  # staged is not committed
+            _git(repo, "commit", "-q", "-m", "records")
+            self.assertEqual(self._check(repo)["checks"]["uncommitted_records"]["files"], [])
+
     def test_unicode_and_spaced_names_are_reported_intact(self) -> None:
         with resolved_temp_dir() as root:
             repo = _repo(root)

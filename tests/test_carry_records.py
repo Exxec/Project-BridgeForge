@@ -187,6 +187,23 @@ class CarryRecordsTests(unittest.TestCase):
         left = [row for row in result["left_behind"] if row["kind"] == "baseline-key" and row["subject"].startswith("id-a")]
         self.assertIn("1.0 -> 2.0", left[0]["reason"])
 
+    def test_a_carried_key_keeps_the_version_it_was_accepted_at(self) -> None:
+        """Merged into the new workspace's current baseline, a stale key read as accepted at that baseline's version (review 2026-12-24)."""
+        key, own = "id-a|data/a.csv|ev", "id-n|data/a.csv|ev"
+        for stamp, at, status in (({"version": "0.9"}, "0.9", "STALE_VERSION"), (None, None, "UNSTAMPED"), ({"version": "1.0"}, "absent", "OK")):
+            with resolved_temp_dir() as root, self.subTest(stamp=stamp):
+                old, new = _pair(root)
+                source = _json(old / "working/reports/baseline.json")
+                source.pop("stamp")
+                _write(old / "working/reports/baseline.json", json.dumps({**source, **({"stamp": stamp} if stamp else {})}))
+                _write(new / "working/reports/baseline.json", json.dumps({"findings": [own], "stamp": {"version": "1.0"}}))
+                result = carry_records(old, new, apply=True, day=DAY)
+                baseline = _json(new / "working/reports/baseline.json")
+                self.assertEqual(baseline["findings"], [key, own])
+                self.assertEqual(baseline.get("accepted_at", {}).get(key, "absent"), at)
+                self.assertEqual(audit_workspace(new)["status"], status)
+                self.assertEqual(result["baseline_note"] is None, status == "OK")
+
     def test_the_command_is_a_dry_run_unless_apply(self) -> None:
         from bridgeforge.cli import main
 

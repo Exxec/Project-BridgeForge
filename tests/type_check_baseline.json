@@ -13,7 +13,7 @@
     "bridgeforge/atlas/atlas_rules.py": 1,
     "bridgeforge/atlas/atlas_runtime.py": 3,
     "bridgeforge/auto_open.py": 3,
-    "bridgeforge/baseline_accept_finding.py": 2,
+    "bridgeforge/baseline_accept_finding.py": 1,
     "bridgeforge/behavior_comparison.py": 3,
     "bridgeforge/behavior_discovery.py": 33,
     "bridgeforge/behavior_evaluation.py": 30,

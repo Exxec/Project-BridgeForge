@@ -77,6 +77,16 @@ class JarPatchTests(unittest.TestCase):
         self.assertFalse(refused["installed"])
         self.assertEqual(allowed["status"], "PASS", allowed)
 
+    def test_a_new_nested_class_may_not_use_what_the_script_sandbox_refuses(self) -> None:
+        nested = GUARDED.rstrip().removesuffix("}") + "    static class In { Object o = new java.io.File(\"x\"); }\n}\n"
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            edited = root / "Gantry.java"
+            edited.write_text(nested, encoding="utf-8")
+            result = patch_jar_classes(ws, "jars/mod.jar", [edited], provider_roots=[], install=True)
+        self.assertEqual((result["status"], result["installed"]), ("REFUSED", False))
+        self.assertTrue(any("Gantry$In" in text and "java/io/File" in text for text in result["refusals"]), result["refusals"])
+
     def test_intellij_null_instrumentation_may_disappear(self) -> None:
         # Exotica 2.1.1-RC3 (2026-10-26): IntelliJ adds $$$reportNull$$$0 for @NotNull; javac does not.
         instrumented = ORIGINAL.replace("public class Gantry {\n", "public class Gantry {\n"

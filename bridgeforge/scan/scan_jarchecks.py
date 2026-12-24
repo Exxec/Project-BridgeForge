@@ -11,8 +11,8 @@ from ..models import ScanResult
 from ..zipsafe import MAX_CLASS_BYTES, read_limited
 from collections import Counter
 from pathlib import Path
-from .scan_classfile import _ClassFileInfo, _iter_jar_class_files, _loaded_mod_jars, _parse_class_file
-from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, FORBIDDEN_IO_CLASSES, FORBIDDEN_NIO_FILE_PREFIX, FORBIDDEN_REFLECT_PREFIX, FORBIDDEN_SANDBOX_SOURCE_PATTERN, MAX_JAR_ENTRIES, _relative
+from .scan_classfile import _ClassFileInfo, _iter_jar_class_files, _loaded_mod_jars, _parse_class_file, sandbox_forbidden
+from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, FORBIDDEN_SANDBOX_SOURCE_PATTERN, MAX_JAR_ENTRIES, _relative
 from .scan_javatext import _blank_java_comments
 from .scan_json import _load_lenient_json_file, _read_csv_rows_lenient
 from .scan_once import once_per_scan
@@ -158,10 +158,7 @@ def _scan_script_sandbox_forbidden_api(root: Path, result: ScanResult) -> None:
         info = _parse_class_file(data)
         if info is None:
             continue
-        forbidden = sorted(
-            name for name in info.referenced_classes
-            if name.startswith(FORBIDDEN_REFLECT_PREFIX) or name.startswith(FORBIDDEN_NIO_FILE_PREFIX) or name in FORBIDDEN_IO_CLASSES
-        )
+        forbidden = sandbox_forbidden(info.referenced_classes)
         if not forbidden:
             continue
         class_name = (info.this_class or member[:-6]).replace("/", ".")
