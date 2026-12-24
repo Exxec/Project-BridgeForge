@@ -46,7 +46,7 @@ class ApiCensusTests(unittest.TestCase):
             self.assertEqual(entry["mods"][0], {"mod": "old", "count": 2, "example": "jars/x.jar!a/One.class"})
             sector = api_usage(conn, "com.fs.starfarer.api.Global.getSector")["shown"][0]
             self.assertEqual({m["mod"] for m in sector["mods"]}, {"old", "new", "scripty"})
-            loose = {r["symbol"] for r in conn.execute("SELECT symbol FROM census WHERE mod = 'scripty'")}
+            loose = {r["symbol"] for r in conn.execute("SELECT symbol FROM census WHERE area = 'api' AND mod = 'scripty'")}
             self.assertEqual(loose, {"com.fs.starfarer.api.Global", "com.fs.starfarer.api.Global.getSector",
                                      "com.fs.starfarer.api.util.Misc", "com.fs.starfarer.api.util.Misc.getPlayerShip",
                                      "com.fs.starfarer.api.util.Misc.MAX"})

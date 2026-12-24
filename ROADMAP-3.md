@@ -3234,7 +3234,25 @@ unproven).
   "which mods use what the new build changed" is a lookup over the api-diff.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
-  Status: PARKED (owner 2026-11-22: after the G series)
+  **Built 2026-12-24** in the atlas, not `corpus-index`: its census (81.1) already held the game classes and members each mod uses, by
+  name. `bridgeforge/atlas/atlas_links.py` adds an area `link`: each jar's references with their signatures, and the game types its
+  classes extend.
+  - *`bridgeforge atlas version-impact OLD_CORE NEW_CORE`* resolves each distinct reference in both cores with `linkage`'s own resolver.
+    BREAKS: the new core does not resolve it, and the old one did or failed otherwise. CHECK, a lead: the game types a class extends
+    leave it a new abstract method to write, or the mod names a class or member that is gone under any signature. No mod is read.
+  - *NOT JUDGED* names each mod with a jar that could not be read whole, or indexed before this.
+  - *Compared with the full check* on the same 476 mods (Test1): 0.98.5a-RC10 back to the older core in `Fractal Softworks\Starsector`, that
+    core to RC10, and RC10 to RC9. The same mods break (24, 8 and 3) through the same references (96, 11 and 8), none missed or extra.
+    Every mod whose interfaces the full check flags is among the CHECKs. A lookup took 3 to 7 s.
+  - *With 95.9 the full check of those mods took 38 to 56 s*, so it stays the answer that counts. The lookup is for a first look, and
+    for mods that are indexed but no longer on this machine.
+  - *Not seen:* in a loose script, a call on an object (one mod of the 476, `timid_cum`), a wildcard import and a fully qualified name;
+    data files, changed meanings, behaviour. A mod not listed is not shown to be fine, and the output says so.
+  - *Independent review (2026-12-24)*, all fixed: one damaged jar would have ended the whole atlas build; unread and not re-indexed
+    mods passed in silence; the wrong copy of a class in two jars, a break of another kind and a lost inherited method were missed.
+  - *An atlas built before this is refused* until `atlas build` has run again: 36 minutes for 691 mods, 294 MB.
+  - *Tests:* `tests/test_atlas_links.py`: the lookup names what `target-impact` names after the mods themselves are deleted.
+  Status: PR #383
 - 95.9 (M) **Parallel scanning** across mods, with the existing checkpoint and resume.
   **Owner 2026-11-22:** kept queued after the G series ("I want to be able to port mods to future updates specifically
   abandoned mods.").
@@ -3253,7 +3271,7 @@ unproven).
     `corpus-recheck` mixed up two copies of one folder name; an error threw finished work away.
   - *Tests:* `tests/test_parallel.py`: one job and three give the same result for each command, an interrupted audit resumes, and
     eight workers with no helper built yet all read their sources.
-  Status: PR #382
+  Status: DONE 2026-12-24 (#382)
 - 95.10 (S) **Acceptances carried across builds.** Baseline keys are normalized already (92.x); carry each acceptance to the new
   target unless the finding's evidence changed.
   **Done 2026-11-17.** `retarget --apply` changes only mod_info.json, but its `+bf.N` version bump made every baseline

@@ -65,7 +65,7 @@ def side_by_side(worker: Callable[..., Any], tasks: list[tuple[Any, tuple]], job
         pool.shutdown(cancel_futures=True)
 
 
-def _count(text: str) -> int:
+def positive_int(text: str) -> int:
     value = int(text)
     if value < 1:
         raise argparse.ArgumentTypeError("must be 1 or more")
@@ -73,7 +73,7 @@ def _count(text: str) -> int:
 
 
 def add_jobs_argument(command: argparse.ArgumentParser) -> None:
-    command.add_argument("--jobs", type=_count, default=None, metavar="N",
+    command.add_argument("--jobs", type=positive_int, default=None, metavar="N",
                          help=f"worker processes checking mods side by side (default: half the CPUs, up to {DEFAULT_LIMIT}; 1 = one at a time)")
 
 
