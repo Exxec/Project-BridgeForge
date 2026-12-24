@@ -9,7 +9,7 @@ import os
 import stat
 from pathlib import Path
 
-from bridgeforge.rig.rig_create import RigCreateError, _copy_library, _declared, _library_index, _refuse_links, other_major, resolve_libraries
+from bridgeforge.rig.rig_create import RigCreateError, _copy_library, _declared, _library_index, _refuse_links, other_major, resolve_libraries, version_rank
 from bridgeforge.safeio import safe_rmtree
 
 LUNALIB_ID = "lunalib"
@@ -45,6 +45,35 @@ def missing_libraries(mods_dir: Path, wanted: list[str], provided: dict[str, str
         found += _resolve(libs_from, [LUNALIB_ID], build, mods_dir, installed, {*have, *(e["id"] for e in found)})
     _check_found(found, build, mods_dir, provided)
     return found
+
+
+def group_libraries(group: dict, providers: list[dict], queue: Path, mods_dir: Path, also_enable: list[str], libs_from: Path | None,
+                    lunalib: bool | None, install_probe: bool) -> list[dict]:
+    """The libraries the group's members, their staged providers and `--also-enable` need that the rig lacks (93.5)."""
+    from bridgeforge.probe.probe_group import PROBE_FOLDER, PROBE_MOD_ID, ProbeGroupError, _mod_info, also_enable_ids, expand_also_enable, rig_mod_ids
+
+    folders = [queue / m["workspace"] / "working" for m in group["members"]]
+    folders += [Path(p["source"]) if p.get("source") else queue / p["workspace"] / "working" for p in providers]
+    wanted = [dep for folder in folders for dep in _declared(_mod_info(folder))]  # as they are now, not as the plan saw them
+    provided = {m["mod_id"]: m["workspace"] for m in [*group["members"], *providers]}
+    if install_probe:
+        provided[PROBE_MOD_ID] = PROBE_FOLDER
+    if libs_from is None:
+        expand_also_enable(also_enable, {**rig_mod_ids(mods_dir), **provided})  # names every absent id, before the rig changes
+    try:
+        return missing_libraries(mods_dir, [*wanted, *also_enable_ids(also_enable)], provided, libs_from, lunalib=lunalib)
+    except ValueError as exc:
+        raise ProbeGroupError(str(exc)) from exc
+
+
+def newest_copies(folders: list[Path]) -> list[Path]:
+    """The copy built for 0.98 with the highest version (MagicLib 1.5.6 and 1.6.1 side by side, 93.5); more than one is a tie."""
+    from bridgeforge.probe.probe_group import _mod_info
+
+    usable = [(version_rank(info.get("version")), folder) for folder in folders
+              if str((info := _mod_info(folder)).get("gameVersion") or "").startswith("0.98")]
+    newest = max((version for version, _ in usable), default=None)
+    return [folder for version, folder in usable if version == newest]
 
 
 def _resolve(libs_from: Path, missing: list[str], build: str, mods_dir: Path, installed: dict[str, str], have: set[str]) -> list[dict]:

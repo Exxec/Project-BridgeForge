@@ -192,16 +192,6 @@ def provider_index(queue: Path, extra_sources: list[Path] | tuple = ()) -> tuple
     return by_id, _source_index(list(extra_sources))
 
 
-def _newest_copies(folders: list[Path]) -> list[Path]:
-    """The copy built for 0.98 with the highest version (MagicLib 1.5.6 and 1.6.1 side by side, 93.5); more than one is a tie."""
-    from bridgeforge.rig.rig_create import version_rank
-
-    usable = [(version_rank(info.get("version")), folder) for folder in folders
-              if str((info := _mod_info(folder)).get("gameVersion") or "").startswith("0.98")]
-    newest = max((version for version, _ in usable), default=None)
-    return [folder for version, folder in usable if version == newest]
-
-
 def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | tuple = (),
                    index: tuple[dict[str, list[Path]], list[dict[str, list[Path]]]] | None = None,
                    archives: dict[str, list[Path]] | None = None) -> tuple[list[dict], list[str]]:
@@ -237,9 +227,10 @@ def _providers_for(queue: Path, missing: list[str], extra_sources: list[Path] | 
             # Every source holding exactly one copy offers it; the newest version wins (Roider Union: 2.3.1 installed,
             # 2.6 in the archive, and Roider Armatura needs 2.6's items, 2026-10-04).
             from bridgeforge.rig.rig_create import version_rank
+            from bridgeforge.rig.rig_libraries import newest_copies
 
             # Only a copy built for 0.98 can run in the RC8 rig (the archive's Roider Union is 1.4.5 for 0.95.1a).
-            offers = [(source, folders) for source, index in zip(extra_sources, extra) if (folders := _newest_copies(index.get(mod_id) or []))]
+            offers = [(source, folders) for source, index in zip(extra_sources, extra) if (folders := newest_copies(index.get(mod_id) or []))]
             duplicated = [(source, folders) for source, index in zip(extra_sources, extra) if len(index.get(mod_id) or []) > 1]
             outside = max(offers, key=lambda o: (version_rank(_mod_info(o[1][0]).get("version")), len(o[1]) == 1), default=None) or \
                 (duplicated[0] if duplicated else None)
@@ -686,26 +677,6 @@ def _stage_member_scenario(working: Path, rig_copy: Path, workspace: str) -> dic
             "expectations": len(scenario["expect"]), "scenario": scenario}
 
 
-def _group_libraries(group: dict, providers: list[dict], queue: Path, mods_dir: Path, also_enable: list[str], libs_from: Path | None,
-                     lunalib: bool | None, install_probe: bool) -> list[dict]:
-    """The libraries the group's members, their staged providers and `--also-enable` need that the rig lacks (93.5)."""
-    from bridgeforge.rig.rig_create import _declared
-    from bridgeforge.rig.rig_libraries import missing_libraries
-
-    folders = [queue / m["workspace"] / "working" for m in group["members"]]
-    folders += [Path(p["source"]) if p.get("source") else queue / p["workspace"] / "working" for p in providers]
-    wanted = [dep for folder in folders for dep in _declared(_mod_info(folder))]  # as they are now, not as the plan saw them
-    provided = {m["mod_id"]: m["workspace"] for m in [*group["members"], *providers]}
-    if install_probe:
-        provided[PROBE_MOD_ID] = PROBE_FOLDER
-    if libs_from is None:
-        expand_also_enable(also_enable, {**rig_mod_ids(mods_dir), **provided})  # names every absent id, before the rig changes
-    try:
-        return missing_libraries(mods_dir, [*wanted, *also_enable_ids(also_enable)], provided, libs_from, lunalib=lunalib)
-    except ValueError as exc:
-        raise ProbeGroupError(str(exc)) from exc
-
-
 def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install_probe: bool = True,
                   stage: bool = False, with_lunalib: bool = False, setups: list[str] | None = None,
                   expect_supply: list[str] | None = None, save_after_checks: bool = False, no_lunalib: bool = False,
@@ -724,7 +695,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     queue = Path(queue).expanduser().resolve()
     _refuse_non_rig(rig)
     _refuse_running_game(rig)
-    from bridgeforge.rig.rig_libraries import copy_libraries
+    from bridgeforge.rig.rig_libraries import copy_libraries, group_libraries
     from bridgeforge.run_manifest import ManifestError, refuse_if_owned
 
     try:
@@ -738,8 +709,8 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     if needed and not stage:
         names = ", ".join(sorted({f"{p['mod_id']} ({p['workspace']})" for p in needed}))
         raise ProbeGroupError(f"group {group_number} needs providers staged into the rig: {names}. Rerun with --stage-providers.")
-    libraries = _group_libraries(group, needed, queue, rig / "mods", also_enable or [], libs_from,
-                                 False if no_lunalib else True if with_lunalib else None, install_probe)
+    libraries = group_libraries(group, needed, queue, rig / "mods", also_enable or [], libs_from,
+                                False if no_lunalib else True if with_lunalib else None, install_probe)
     try:
         copy_libraries(libraries, rig / "mods")
     except ValueError as exc:
