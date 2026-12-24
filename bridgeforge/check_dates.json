@@ -782,6 +782,10 @@
    "date": "2026-09-29",
    "commit": "51705cc3"
   },
+  "sound-file-not-vorbis": {
+   "date": "2026-12-24",
+   "commit": null
+  },
   "source-ast-unavailable": {
    "date": "2026-08-31",
    "commit": "d4256fbf"
