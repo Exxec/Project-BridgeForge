@@ -210,7 +210,7 @@ def extract_census(root: Path) -> list[Row]:
     loose = read_loose(root)
     api_from_jar(classes, tally)
     api_from_loose(loose, tally)
-    links_from_jars(root, _loaded_mod_jars(root), tally)
+    links_from_jars(root, tally)
     save_from_jar(classes, tally)
     save_from_loose(loose, tally)
     libs_from_jar(classes, tally)
