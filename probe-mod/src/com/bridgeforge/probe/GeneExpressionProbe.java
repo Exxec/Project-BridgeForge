@@ -10,6 +10,7 @@ import com.fs.starfarer.api.combat.ShipVariantAPI;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
 import com.fs.starfarer.api.fleet.FleetMemberType;
 import com.fs.starfarer.api.impl.campaign.ids.Stats;
+import com.fs.starfarer.api.loading.VariantSource;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -100,6 +101,9 @@ final class GeneExpressionProbe {
         }
         CampaignFleetAPI fleet = Global.getSector().getPlayerFleet();
         ShipVariantAPI variant = Global.getSettings().getVariant(CARRIER_VARIANT).clone();
+        // As a player's refit does. The game saves a STOCK variant by its id alone, so the hull mod was lost with the save
+        // (P1CYCC-RC10-20261223: the saved game named it nowhere).
+        variant.setSource(VariantSource.REFIT);
         variant.addMod(id);
         FleetMemberAPI member = Global.getFactory().createFleetMember(FleetMemberType.SHIP, variant);
         fleet.getFleetData().addFleetMember(member);
