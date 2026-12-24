@@ -30,7 +30,17 @@ class JarBackedTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             _mod(root)
             found = jars_of_sources(root, ["src/data/hullmods/Arm.java", "data/hullmods/Loose.java", "data/x.csv", "gone.java"])
-        self.assertEqual(found, {"src/data/hullmods/Arm.java": "jars/m.jar"})
+        self.assertEqual(found, {"src/data/hullmods/Arm.java": ["jars/m.jar"]})
+
+    def test_every_declared_jar_that_holds_the_class_and_no_other(self) -> None:
+        with resolved_temp_dir() as root:
+            _mod(root)
+            for name in ("b", "undeclared"):
+                (root / f"jars/{name}.jar").write_bytes((root / "jars/m.jar").read_bytes())
+            _write(root / "mod_info.json", json.dumps({"id": "m", "jars": ["jars/m.jar", "jars/b.jar"]}))
+            self.assertEqual(jars_of_sources(root, ["src/data/hullmods/Arm.java"]), {"src/data/hullmods/Arm.java": ["jars/m.jar", "jars/b.jar"]})
+            _write(root / "mod_info.json", json.dumps({"id": "m"}))
+            self.assertEqual(jars_of_sources(root, ["src/data/hullmods/Arm.java"]), {})
 
     def test_the_packet_says_what_may_move_and_the_rebuild_allows_the_same(self) -> None:
         with resolved_temp_dir() as root:
@@ -52,7 +62,7 @@ class JarBackedTests(unittest.TestCase):
         self.assertEqual((movable_fields(backed), allowed), (["aim", "turn"], ["aim", "turn"]))
 
     def test_another_finding_moves_no_field(self) -> None:
-        packet = {"findings": [{"id": "removed-api-call", "evidence": ["line:3"]}], "jar_sources": {"src/A.java": "jars/m.jar"}}
+        packet = {"findings": [{"id": "removed-api-call", "evidence": ["line:3"]}], "jar_sources": {"src/A.java": ["jars/m.jar"]}}
         self.assertIn("This fix moves or removes no field.", "\n".join(packet_lines(packet)))
 
 

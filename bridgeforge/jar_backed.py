@@ -12,24 +12,28 @@ _PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
 _FIELD = "field:"
 
 
-def jars_of_sources(working: Path, files: list[str]) -> dict[str, str]:
-    """{source: jar} for each `.java` among `files` whose class one of the mod's loaded jars holds, both relative to `working`. A source
-    under `data/` that no jar holds is the game's to compile, and is left out."""
-    from .scan.scan_classfile import _loaded_mod_jars, iter_class_files_in_jars
+def class_entry(source: Path) -> str:
+    """The class a source's main type compiles to, without `.class`: its package and its file name."""
+    package = _PACKAGE.search(source.read_text(encoding="utf-8-sig", errors="replace"))
+    return (package.group(1).replace(".", "/") + "/" if package else "") + source.stem
 
-    named = {}
+
+def jars_of_sources(working: Path, files: list[str]) -> dict[str, list[str]]:
+    """{source: [each jar that holds its class]} for the `.java` among `files`, relative to `working`, in mod_info.json's order. Only
+    declared jars count: the game loads no other. A source no jar holds is the game's to compile, and is left out."""
+    from .linkage import _class_names
+    from .mod_files import read_mod_info
+    from .target_impact import _declared_jars
+
+    jars = _declared_jars(Path(working), read_mod_info(Path(working)) or {})
+    found = {}
     for name in files:
-        path = Path(working) / name
-        if name.endswith(".java") and path.is_file():
-            package = _PACKAGE.search(path.read_text(encoding="utf-8-sig", errors="replace"))
-            named[(package.group(1).replace(".", "/") + "/" if package else "") + path.stem + ".class"] = name
-    if not named:
-        return {}
-    found: dict[str, str] = {}
-    for jar, entry, _data in iter_class_files_in_jars(_loaded_mod_jars(Path(working))):
-        if entry in named:
-            found.setdefault(named[entry], Path(jar).relative_to(working).as_posix())
-    return dict(sorted(found.items()))
+        if jars and name.endswith(".java") and (Path(working) / name).is_file():
+            entry = class_entry(Path(working) / name)
+            holding = [jar.relative_to(working).as_posix() for jar in jars if entry in _class_names(jar)]
+            if holding:
+                found[name] = holding
+    return found
 
 
 def movable_fields(packet: dict) -> list[str]:
@@ -45,7 +49,8 @@ def packet_lines(packet: dict) -> list[str]:
     fields = movable_fields(packet)
     moved = f"The fix may move these fields and no others: {', '.join(f'`{name}`' for name in fields)}." if fields else "This fix moves or removes no field."
     return ["", "## This source is compiled into a jar", "",
-            *[f"- `{source}` is compiled into `{jar}`. The game runs the jar; `bridgeforge src-to-jar` rebuilds it from your edit." for source, jar in backed.items()],
+            *[f"- `{source}` is compiled into {' and '.join(f'`{jar}`' for jar in jars)}. The game runs the jar; `bridgeforge src-to-jar` rebuilds it from "
+              "your edit." for source, jars in backed.items()],
             "", f"The rebuild is refused when a class loses a member. {moved} Keep every other field, every method and every nested class, "
             "also those nothing seems to call: `readResolve`, `writeReplace` and other serialization members are called by the game when it "
             "loads a save. Use nothing that is not in the imports or the game's API: no new library."]

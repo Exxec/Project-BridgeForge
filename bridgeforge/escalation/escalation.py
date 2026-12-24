@@ -245,7 +245,8 @@ class run_lock:
 
 
 def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, apply: bool = False, retries: int = 1,
-               timeout: int = 1800, auto_accept: bool = False, now=None) -> dict:
+               timeout: int = 1800, auto_accept: bool = False, now=None, reference_core: Path | None = None,
+               libs: list[Path] | None = None) -> dict:
     workspace = Path(workspace).expanduser().resolve()
     if auto_accept:
         from bridgeforge.escalation.escalation_policy import AutoAcceptError, require_enabled
@@ -357,7 +358,7 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
             shutil.copyfile(note, packets_dir(workspace) / f"{packet['id']}.NOTE.txt")
             from bridgeforge.revive_jars import rebuild_after_fix
 
-            jar_rebuild = rebuild_after_fix(workspace, packet, changed)
+            jar_rebuild = rebuild_after_fix(workspace, packet, changed, reference_core=reference_core, libs=libs)
         entry = {"packet": packet["id"], "finding": packet["finding"], "file": packet.get("file"), "tier": packet["tier"], "runner": "agent",
                  "attempt": number, "outcome": outcome, "reasons": reasons, "changed": changed, "agent_exit": agent_rc,
                  "classification": "REVIEW" if outcome in ("VERIFIED", "APPLIED") else None,

@@ -109,39 +109,95 @@ def _src_to_jar(workspace: Path, working: Path, vanilla_core: Path, reference_co
     return built
 
 
-def rebuild_after_fix(workspace: Path, packet: dict, changed: list[str]) -> dict | None:
-    """After a verified agent fix was copied into `working/`: rebuild the jar its sources are compiled into (ROADMAP-3 93.15), or None
-    when no jar holds them. {"built": [jars], "refused": [why]}. The fix used to wait in the source, and the game ran the old class,
-    until a later revive was approved to rebuild it.
+def rebuild_after_fix(workspace: Path, packet: dict, changed: list[str], *, reference_core: Path | None = None,
+                      libs: list[Path] | None = None) -> dict | None:
+    """After a verified agent fix was copied into `working/`: rebuild each jar its sources are compiled into (ROADMAP-3 93.15), or None
+    when no jar holds them. {"built": [jars], "classes": [what went in], "refused": [why]}. The fix used to wait in the source, and the
+    game ran the old class, until a later revive was approved to rebuild it.
 
-    `src_to_jar` decides as it does there: the author's source must reproduce the shipped class with the core the mod was made for, and
-    the new class may lose only the fields the packets list. Library jars come from the `mods/` beside that core."""
-    from .bytecode.src_to_jar import SrcToJarError, src_to_jar
-    from .escalation.escalation import JAR_SOURCE_ROOTS
+    Only this packet's sources are built, and a class may lose only the fields this packet lists: nobody approved the rest. Else
+    `src_to_jar` decides as ever: the author's source must reproduce the shipped class with the core the mod was made for. Whatever goes
+    wrong is a refusal, never an exception: the source is changed already, and the run must record that."""
+    backed = {source: jars for source, jars in (packet.get("jar_sources") or {}).items() if source in changed}
+    if not backed:
+        return None
+    result: dict[str, list[str]] = {"built": [], "classes": [], "refused": []}
+    by_jar: dict[str, list[str]] = {}
+    for source, jars in backed.items():
+        for jar in jars:
+            by_jar.setdefault(jar, []).append(source)
+    for jar, sources in sorted(by_jar.items()):
+        try:
+            classes = _rebuild_one(Path(workspace), packet, jar, sources, reference_core, libs)
+        except Exception as exc:  # noqa: BLE001 - a damaged jar or tool: said in the result, as the docstring promises
+            result["refused"].append(f"{jar}: {type(exc).__name__}: {exc}" if not isinstance(exc, _Refused) else f"{jar}: {exc}")
+        else:
+            result["built"].append(jar)
+            result["classes"] += classes
+    return result
+
+
+class _Refused(Exception):
+    """Why one jar was not rebuilt."""
+
+
+def _source_root(working: Path, source: str) -> str:
+    """The folder a source's package path starts in: `src` for `src/a/b/C.java` of package a.b."""
+    from .jar_backed import class_entry
+
+    path, entry = Path(source), class_entry(working / source)
+    root = path.parents[entry.count("/")] if len(path.parents) > entry.count("/") else None
+    if root is None or (root / f"{entry}.java").as_posix() != path.as_posix():
+        raise _Refused(f"{source} does not lie in its package's folder; rebuild it by hand")
+    if root == Path("."):
+        raise _Refused(f"{source} is a loose script whose class the jar holds too, and the game takes the jar's; decide which one the mod needs")
+    return root.as_posix()
+
+
+def _patched_apart(workspace: Path, jar: str, source: str) -> bool:
+    """Was the class in the working jar changed without its source (a translated string, a relink)? A rebuild would undo that."""
+    import zipfile
+
+    from .bytecode.src_to_jar import original_root, read_ledger
+    from .jar_backed import class_entry
+    from .linkage import _class_names
+    from .zipsafe import read_class
+
+    original, entry = original_root(workspace), class_entry(workspace / "working" / source)
+    if original is None or not (original / jar).is_file() or source in read_ledger(workspace / "working"):
+        return False
+    if not all(entry in _class_names(path) for path in (original / jar, workspace / "working" / jar)):
+        return False
+    with zipfile.ZipFile(original / jar) as before, zipfile.ZipFile(workspace / "working" / jar) as now:
+        return read_class(before, f"{entry}.class") != read_class(now, f"{entry}.class")
+
+
+def _rebuild_one(workspace: Path, packet: dict, jar: str, sources: list[str], reference_core: Path | None, libs: list[Path] | None) -> list[str]:
+    """The classes put into `jar`. Raises _Refused."""
+    from .bytecode.src_to_jar import src_to_jar
+    from .jar_backed import movable_fields
+    from .mod_files import read_mod_info
     from .revive_version import _resolve_reference_core
     from .scan.scan_jarchecks import other_mod_jars
 
-    backed = {source: jar for source, jar in (packet.get("jar_sources") or {}).items() if source in changed}
-    if not backed:
-        return None
+    working = workspace / "working"
     if not packet.get("vanilla_core"):
-        return {"built": [], "refused": ["no target core in the packet: run revive with --vanilla-core, then src-to-jar"]}
-    core, working = Path(packet["vanilla_core"]), Path(workspace) / "working"
-    reference = _resolve_reference_core(Path(workspace), core)
-    libs = other_mod_jars(working, None, reference, None) if reference else []
-    built, refused = [], []
-    for jar, root in sorted({(jar, next((r for r in JAR_SOURCE_ROOTS if source.startswith(r)), "")) for source, jar in backed.items()}):
-        if not root:
-            refused.append(f"{jar}: its source is under none of {', '.join(JAR_SOURCE_ROOTS)}; rebuild it with src-to-jar --source-root")
-            continue
-        try:
-            run = src_to_jar(workspace, jar, vanilla_core=core, reference_core=reference, source_root=root.rstrip("/"), extra_classpath=libs, apply=True)
-        except (SrcToJarError, OSError, ValueError, BytecodeUnavailable) as exc:
-            refused.append(f"{jar}: {exc}")
-            continue
-        if run.get("installed"):
-            built.append(jar)
-        else:
-            why = run.get("refusals") or [str(e) for e in (run.get("compile") or {}).get("errors", [])[:3]] or [run["status"]]
-            refused.append(f"{jar}: " + "; ".join(map(str, why)))
-    return {"built": built, "refused": refused}
+        raise _Refused("no target core in the packet: run revive with --vanilla-core, then src-to-jar")
+    core = Path(packet["vanilla_core"])
+    recorded = packet.get("reference_core")
+    reference = Path(reference_core) if reference_core else Path(recorded) if recorded else _resolve_reference_core(workspace, core)
+    if reference is None:
+        raise _Refused("the game version the mod was made for is not known: give --reference-core CORE here, or run "
+                       f'`bridgeforge src-to-jar "{workspace}" --jar {jar} --vanilla-core "{core}" --reference-core CORE --apply`')
+    apart = [source for source in sources if _patched_apart(workspace, jar, source)]
+    if apart:
+        raise _Refused(f"the class of {', '.join(apart)} was changed in the jar without its source (a translation or a relink), and a rebuild would undo that")
+    libraries = [*(libs or [Path(p) for p in packet.get("libs") or []]), *other_mod_jars(working, (read_mod_info(working) or {}).get("id"), reference, None)]
+    classes: list[str] = []
+    for root in sorted({_source_root(working, source) for source in sources}):
+        run = src_to_jar(workspace, jar, vanilla_core=core, reference_core=reference, source_root=root, extra_classpath=libraries, apply=True,
+                         only=[source.removeprefix(f"{root}/") for source in sources if source.startswith(f"{root}/")], movable=movable_fields(packet))
+        if not run.get("installed"):
+            raise _Refused("; ".join(map(str, run.get("refusals") or [str(e) for e in (run.get("compile") or {}).get("errors", [])[:3]] or [run["status"]])))
+        classes += run["classes"]
+    return classes

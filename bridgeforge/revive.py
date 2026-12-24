@@ -700,6 +700,9 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
         return import_resolution(group, cache["providers"], api_catalogue)
 
     packets = build_packets(workspace, findings, pending, vanilla_core=vanilla_core, now=now, options_for=options_for, imports_for=imports_for)
+    for packet in packets:
+        if packet.get("jar_sources"):  # what a rebuild of the jar needs, as this run knew it (93.15)
+            packet.update(reference_core=str(reference_core) if reference_core else None, libs=[str(lib) for lib in libs or []])
     attach_precedent(packets, workspace)
     # 95.2: the same working/ scanned on the previous build; each packet says whether that build already had it.
     packets = annotate_packets(packets, previous := compare_previous(workspace, [asdict(f) for f in last["result"].findings], vanilla_core=vanilla_core,

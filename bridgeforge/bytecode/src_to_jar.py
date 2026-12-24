@@ -250,7 +250,9 @@ def moved_state_fields(workspace: Path) -> list[str]:
 
 def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_core: Path | None, source_root: str = "src",
                extra_classpath: list[Path] | None = None, relink: list[str] | None = None, reference_jar: Path | None = None,
-               apply: bool = False, jdk: Path | None = None, allow_removed: list[str] | None = None) -> dict:
+               apply: bool = False, jdk: Path | None = None, allow_removed: list[str] | None = None, only: list[str] | None = None,
+               movable: list[str] | None = None) -> dict:
+    """`only`: build these changed sources and no others. `movable`: the fields a class may lose, instead of every packet's."""
     workspace = Path(workspace).expanduser().resolve()
     working = workspace / "working"
     if not (working / jar_rel).is_file():
@@ -263,6 +265,8 @@ def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_c
         if orig is not None and (orig / jar_rel).is_file():
             reference_jar = orig / jar_rel
     rels = sorted(set(changed_sources(workspace, source_root)) | {r if r.endswith(".java") else f"{r}.java" for r in relink or []})
+    if only is not None:
+        rels = [rel for rel in rels if rel in only]
     # Only sources whose class this jar ships: a mod with two jars is rebuilt one jar at a time.
     with zipfile.ZipFile(Path(reference_jar) if reference_jar else working / jar_rel) as archive:
         shipped = set(archive.namelist())
@@ -288,7 +292,7 @@ def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_c
     try:
         patch = patch_jar_classes(workspace, jar_rel, [working / source_root / rel for rel in rels], vanilla_core=vanilla_core,
                                   install=apply, jdk=jdk, extra_classpath=extra_classpath,
-                                  allow_removed=sorted(set(allow_removed or []) | set(moved_state_fields(workspace))))
+                                  allow_removed=sorted(set(allow_removed or []) | set(moved_state_fields(workspace) if movable is None else movable)))
     except JarPatchError as exc:
         return {**result, "status": "REFUSED", "refusals": [str(exc)]}
     result.update({"status": patch["status"], "compile": patch["compile"], "classes": [c["class"] for c in patch["classes"]],

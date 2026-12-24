@@ -4314,6 +4314,8 @@ run an AI agent on a packet in a throwaway copy; only a verified result is kept
 |---|---|---|
 | `--agent` AGENT | default claude -p --restricted --safe-mode --strict-mcp-config --tools Read,Edit,Write,Grep,Glob --permission-mode acceptEdits | the agent command; it gets the packet on stdin and BF_PACKET/BF_PROMPT/BF_NOTE/BF_WORKING in its environment (default: "claude -p --restricted --safe-mode --strict-mcp-config --tools Read,Edit,Write,Grep,Glob --permission-mode acceptEdits"; a `claude` missing from PATH resolves to the binary bundled with the VS Code extension) |
 | `--apply` | - | copy a verified result into working/ (backups kept) |
+| `--reference-core` REFERENCE_CORE | - | with --apply, for a source compiled into a jar: the starsector-core the mod was made for, to prove the rebuild (default: what revive used) |
+| `--lib` LIB | repeatable | with --apply, for a source compiled into a jar: a library jar it needs (repeatable; default: what revive used) |
 | `--auto-accept` | - | NOT ENABLED yet: refuses, naming the prerequisites (item 75 R1, R2, R4). The report-only ELIGIBLE / NOT ELIGIBLE verdict is in `escalation review` |
 | `--retries` RETRIES | default 1 | re-runs after a failed attempt, with the failure appended (default 1) |
 | `--timeout` TIMEOUT | default 1800 | seconds per attempt |
