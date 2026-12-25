@@ -30,6 +30,12 @@ def add_parser(subcommands) -> None:
     scan.add_argument("--compile-check", action="store_true", help="also javac-compile loose scripts against the --vanilla-core build; opt-in, off by default so scans stay fast and hermetic")
     scan.add_argument("--providers", type=Path, action="append", default=[], help="with --compile-check: mods folder, mod folder or In operation tree to search for declared dependencies; repeatable (default: <repo>/In operation and its rig's mods, same as the standalone compile-check command)")
     scan.add_argument("--removed-content", type=Path, help="catalogue from `content-diff`: report unresolved ids that the older vanilla defined (content-reference-removed-in-vanilla), with same-named candidates in the --vanilla-core")
+    coverage = subcommands.add_parser("scan-coverage", help="scan a mod and report what the scan read: the files no check opened, by type, and which check opened which files; read only")
+    coverage.add_argument("mod_directory", type=Path)
+    coverage.add_argument("--vanilla-core", type=Path, help="as for scan; without it the checks that compare with the game do nothing")
+    coverage.add_argument("--providers", type=Path, action="append", default=[], help="as for scan; repeatable")
+    coverage.add_argument("--checks", action="store_true", help="also list every check with the files it opened, by type")
+    coverage.add_argument("--json", action="store_true", help="everything, with every path")
     compile_check_cmd = subcommands.add_parser("compile-check", help="compile a mod's loose scripts against the given core with javac and report every error (javac, not the game's runtime Janino compiler)")
     compile_check_cmd.add_argument("mod", type=Path, help="mod working copy")
     compile_check_cmd.add_argument("--vanilla-core", type=Path, help="read-only starsector-core, put on the compile classpath")
@@ -136,6 +142,18 @@ def _run_preset_check(args: argparse.Namespace) -> int:
                 for line in preset["warnings"]:
                     print(f"    WARNING {line}")
     return 1 if result["status"] == "FAIL" else 0
+
+
+def _run_scan_coverage(args: argparse.Namespace) -> int:
+    from .scan_coverage import render, scan_coverage
+
+    try:
+        report = scan_coverage(args.mod_directory, args.vanilla_core, args.providers or None)
+    except (ValueError, OSError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else render(report, checks=args.checks))
+    return 0
 
 
 def _run_scan(args: argparse.Namespace) -> int:
@@ -338,6 +356,7 @@ _HANDLERS = {
     "docs-index": _run_docs_index,
     "preset-check": _run_preset_check,
     "scan": _run_scan,
+    "scan-coverage": _run_scan_coverage,
     "working-tree-layout": _run_working_tree_layout,
     "source-authority": _run_source_authority,
     "build-input-manifest": _run_build_input_manifest,

@@ -13,7 +13,7 @@ from bridgeforge.campaign_layout import mod_body_types, mod_systems_by_reach
 from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks, gene_checks
 from bridgeforge.probe.probe_mod_build import RELEASE_RELATIVE
 from bridgeforge.probe.probe_sections import ship_sections, variant_index
-from bridgeforge.scan.scanner import _load_lenient_json_file, _read_csv_rows, _wing_ids_set
+from bridgeforge.scan.scanner import _first_value_commented, _hull_hints, _load_lenient_json_file, _read_csv_rows, _wing_ids_set
 
 DEFAULT_CAMPAIGN_INTERVAL_DAYS = 5.0
 DEFAULT_COMBAT_SECONDS = 60.0
@@ -296,9 +296,9 @@ def _hull_inventory(mod_root: Path) -> list[str]:
     hulls: list[str] = []
     for row in _read_csv_rows(path) or []:
         hull_id = (row.get("id") or "").strip()
-        if not hull_id or hull_id.startswith("#"):
+        if not hull_id or hull_id.startswith("#") or _first_value_commented(row):  # the game skips a row whose first cell starts with #
             continue
-        hints = (row.get("hints") or "").upper()
+        hints = _hull_hints(row)  # whole names: SHIP_WITH_MODULES is the parent ship, and as text it holds MODULE (93.11)
         if "MODULE" in hints or "FIGHTER" in hints or sizes.get(hull_id) == "FIGHTER":
             continue
         if _is_wreck_piece(row):
@@ -372,7 +372,12 @@ def _wing_or_module_hulls(mod_root: Path) -> set[str]:
 
 
 def _variant_by_hull(mod_root: Path, hulls: list[str]) -> dict[str, str]:
-    """Pick one variant id per hull from data/variants/**.variant (first match wins, sorted for determinism)."""
+    """One variant id per hull from data/variants/**.variant: the one that carries the most modules, so a ship fights whole (review of
+    93.11: Dassault-Mikoyan's Preceptor took its damaged variant, four modules of six); of equals, the first by file name."""
+    from collections import Counter
+
+    _, modules_of = variant_index(mod_root)
+    carried: Counter[str] = Counter()
     variants_root = mod_root / "data" / "variants"
     by_hull: dict[str, str] = {}
     if not variants_root.is_dir():
@@ -386,10 +391,12 @@ def _variant_by_hull(mod_root: Path, hulls: list[str]) -> dict[str, str]:
         # Starsector registers a variant under its declared "variantId", not the file name; "id" and
         # the file stem are fallbacks only (ROADMAP P14 item 50).
         variant_id = data.get("variantId") or data.get("id") or path.stem
-        if not isinstance(hull_id, str) or hull_id not in wanted or hull_id in by_hull:
+        if not isinstance(hull_id, str) or hull_id not in wanted:
             continue
         if isinstance(variant_id, str) and variant_id:
-            by_hull[hull_id] = variant_id
+            modules = len(modules_of.get(variant_id, []))
+            if hull_id not in by_hull or modules > carried[hull_id]:
+                by_hull[hull_id], carried[hull_id] = variant_id, modules
     return by_hull
 
 

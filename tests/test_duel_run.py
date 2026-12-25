@@ -104,6 +104,20 @@ class InstallTests(unittest.TestCase):
         played.assert_called_once()
         self.assertIs(waited.call_args.args[1], live_run.MENU_READY)
 
+    def test_another_screen_after_the_click_on_missions_plays_no_duel(self) -> None:
+        # 98.11: the duel's row and Play clicks would go into whatever screen is up.
+        from unittest import mock
+
+        from bridgeforge.live import live_run
+
+        clicks: list[tuple] = []
+        hands = live_run.Hands(click=lambda *at: clicks.append(at), key=lambda v: None, scroll=lambda *a: None, sleep=lambda s: None)
+        with resolved_temp_dir() as base, mock.patch.object(live_run, "click_menu"), \
+                mock.patch.object(live_run, "mission_list_up", return_value=False):
+            problem = duel_run._play_duels(base / "x.log", hands, 14, 1.0, None, [], base, "DUEL-T")
+        self.assertIn("mission-list:", problem)
+        self.assertEqual(clicks, [])
+
     def test_a_game_not_in_front_plays_no_duel(self) -> None:
         # 98.12: a game that does not come to the front, also on a second try, gets no click, and the run says why.
         import contextlib

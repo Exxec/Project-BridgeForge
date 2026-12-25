@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bridgeforge.probe.probe_config import _hull_inventory
+from bridgeforge.dossier_sections import _hull_inventory as dossier_inventory
+from bridgeforge.probe.probe_config import _hull_inventory, build_probe_config
 
 
 def _mod(root: Path) -> Path:
@@ -31,6 +32,29 @@ class ProbeHullInventoryTests(unittest.TestCase):
     def test_fighters_are_excluded_by_hull_size_even_with_blank_hints(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(_hull_inventory(_mod(Path(directory))), ["fx_cruiser"])
+
+    def test_a_ship_that_carries_modules_fights_and_its_module_does_not(self) -> None:
+        # 93.11: "MODULE" was looked for as text, so the hint SHIP_WITH_MODULES kept every parent ship out of every live battle
+        # (SEEKER's five; 115 hulls of 23 live-validated mods), and PLAY_FIGHTER_OVERLOAD_SOUNDS would have too.
+        with tempfile.TemporaryDirectory() as directory:
+            root = _mod(Path(directory))
+            csv_path = root / "data" / "hulls" / "ship_data.csv"
+            csv_path.write_text(csv_path.read_text(encoding="utf-8")
+                                + 'Titan,fx_parent,,,"UNBOARDABLE, HIDE_IN_CODEX, SHIP_WITH_MODULES"\n'
+                                + "Loud,fx_loud,,,PLAY_FIGHTER_OVERLOAD_SOUNDS\n" + "#Old Titan,fx_cut,,,SHIP_WITH_MODULES\n" + "Arm,fx_arm,,,\n", encoding="utf-8")
+            variants = root / "data" / "variants"
+            variants.mkdir()
+            (variants / "p.variant").write_text(json.dumps({"variantId": "fx_parent_1", "hullId": "fx_parent", "modules": [{"WS1": "fx_arm_1"}]}),
+                                                encoding="utf-8")
+            (variants / "a_damaged.variant").write_text(json.dumps({"variantId": "fx_parent_dmg", "hullId": "fx_parent"}), encoding="utf-8")
+            (variants / "a.variant").write_text(json.dumps({"variantId": "fx_arm_1", "hullId": "fx_arm"}), encoding="utf-8")
+            self.assertEqual(_hull_inventory(root), ["fx_arm", "fx_cruiser", "fx_loud", "fx_parent"])
+            config = build_probe_config(root)
+            counts = dossier_inventory(root)
+        self.assertEqual((counts["ship_with_modules_count"], counts["module_hint_count"], counts["fighter_hint_count"]), (1, 1, 1))
+        self.assertEqual(config["variants"]["fx_parent"], "fx_parent_1")
+        self.assertEqual(config["hulls_sections"], ["fx_arm"])  # it fights with its parent, in no slot of its own
+        self.assertNotIn("fx_arm", config["variants"])
 
     def test_wreck_pieces_are_excluded_by_designation(self) -> None:
         # PRB-DEBRIS-01: SEEKER's "Debris" hulks were deployed as ships and crowded real hulls out.

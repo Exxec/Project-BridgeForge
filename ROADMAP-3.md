@@ -1064,7 +1064,7 @@ its change.
     with the same or a blank id hid a spilled one (the older bare-quote check had this fault too); each row is now judged by its
     own line. Tests: `test_a_space_before_an_opening_quote_is_no_finding`,
     `test_a_row_is_judged_by_itself_and_only_a_harmless_space_is_silent`.
-  Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading in PR #391; code fixers merged 2026-12-18)
+  Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading done in #391; code fixers merged 2026-12-18)
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
   - **Done 2026-11-27:** the campaign: NPC fleet autofit (`DefaultFleetInflater`), save/reload, and the game's own fit
     verdict (`WeaponSlotAPI.weaponFits`) for the 99.1 cases and an over-budget variant (RC8-59, SLOTCAMP-SR-0985a-20261127).
@@ -1587,7 +1587,13 @@ Found during 98.4's runs (2026-11-26), queued the same way:
     - an unreadable capture, or ten unsteady readings, still click the measured fraction.
   **2026-12-24:** every run now keeps a picture of the game's window when the mission list should be up
   (`<TESTID>.mission-list.png`, before the row click), so the check can be written from real pictures.
-  Status: OPEN (remainder: confirm the mission list is up, tell 8+1 bands from 9, no blind clicks; strict menu reading done)
+  **The mission list, 2026-12-24.** After the click on Missions the run waits for the mission screen, known by its Back to Menu and Play
+  Mission buttons side by side (`screen_read.mission_list_shown`), and ends LIVE_STUCK at `mission-list` with a picture when it does
+  not come. Over the 138 harness pictures on Test1 it recognised the three that show the list and none of the other 135. *Independent review, same day, fixed:* a planet or engine flare
+  behind a button hid it; the colour over any scene counts now when the bar starts and ends where a button's does. A Load
+  Game screen is not among them. An unreadable screen, or a UI theme's own mission screen, keeps the older clicks. `duel` checks it too.
+  Tests: `MissionListTests`, `test_another_screen_after_the_click_on_missions_gets_no_clicks`. Not yet run live.
+  Status: OPEN (remainder: tell 8+1 bands from 9, no blind clicks on an unreadable screen; the mission-list check is in PR #392)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
   actions log, and retry once or stop.
@@ -6296,7 +6302,20 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
 - 93.11 **AI-replacement compat set.** The owner runs AI Tweaks, and the module/spawned-ship captain crash is AI-replacement specific
   (RC8 report pending confirmation); a standard compat set with it turns that risk into a tested one.
   **Partly built (verified 2026-11-23):** `bridgeforge/compat_sets/standard.json` includes `aitweaks` (`tests/test_compat_sets.py`); left: a run on RC7 with that set.
-  Status: NEEDS-LIVE (AI-replacement compat run, now on RC10)
+  **Done 2026-12-24: AI Tweaks 2.2.11 with SEEKER 0.6 on RC10, and a hole in every live battle found on the way.**
+  - DIAG-AITW-SEEKER-0985a-20261224 ended LIVE_DONE with nothing in the log to show AI Tweaks had flown a ship. Probe 0.3.12's new
+    `combat-ai` line counts the ships per AI class; DIAG-AITW2 read `ExtendedShipAI=71` of 71.
+  - SK-13's crash needs a ship that carries modules, and none of SEEKER's five was in the battle. `_hull_inventory` looked for
+    `MODULE` as text in a hull's hints, and a parent ship's hint is `SHIP_WITH_MODULES`, so **every parent ship was left out of
+    every probe battle, unlisted, since 2026-09-11**: 115 hulls of 23 LIVE_VALIDATED mods. Hints are compared as whole names now.
+    (28 of the 115, Vanilla-Armatura's and Roider-Armatura's, were left out by `FIGHTER` in `PLAY_FIGHTER_OVERLOAD_SOUNDS` instead.)
+    *Independent review, same day, fixed:* rows an author commented out (`#Name,id,...`) got battle slots, which the game fills with a
+    Nebula; a parent takes its variant with the most modules, not the first by name.
+  - DIAG-AITW3-SEEKER-0985a-20261224: the five parents fought with their 17 modules, `ExtendedShipAI=76` of 76, FATAL 0.
+  - Owner 2026-12-24, on the 23 mods: "yes retest them, then continue roadmap work".
+  Tests: `test_a_ship_that_carries_modules_fights_and_its_module_does_not`.
+  - Left: the retest of the 23 mods.
+  Status: PR #392 (then the retest of the 23 live-validated mods with module ships)
 - 93.12 **Paired before/after runs.** The same probe scenario on the RC8 rig with the original mod and on the 0.98.5a rig with the
   revived one, diffed (`behavior-diff` exists; nothing pairs the runs).
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): it doubles every run for little
@@ -6308,7 +6327,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   only, `rig-up --vanilla`) logs five WARN and ERROR lines, and `log-triage` already names all five as known noise (MOD-ERROR 0,
   OTHER 0). A library's own lines are ruled one at a time (104.13). For a new build, run `rig-up --vanilla`, play it and triage the
   log: what is not KNOWN-NOISE is that build's own. Test: `test_every_line_a_modless_rc10_start_logs_is_known_noise`.
-  Status: PR #391
+  Status: DONE 2026-12-24 (#391)
 - 93.14 **One command for a batch.** The six-mod batch ran intake -> revive -> standard approvals -> agent packets -> src-to-jar ->
   descriptions -> translation -> revive by hand, per mod. `revive-queue` chains it and stops only at owner decisions, gathered
   into one decisions sheet for the batch (`escalation sheet` builds one).
@@ -6653,8 +6672,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   it measures frame cost against earlier duels. `java-matrix`'s `fr` launcher still reads the install's own files: it compares
   launchers, and is not a live test. `regress` and `live-queue`
   enable Prepatcher in each group themselves; for `live` and `smoke`, `install --also-enable starsector_prepatcher` does it, and
-  `live` prints the launcher it starts. Tests: `tests/test_default_launcher.py`. Not yet run live without `--bat`.
-  Status: PR #391
+  `live` prints the launcher it starts. Tests: `tests/test_default_launcher.py`. **Seen live the same day** without `--bat`:
+  DIAG-AITW-SEEKER-0985a-20261224 started `run-j25-frpp.bat`.
+  Status: DONE 2026-12-24 (#391)
 - 93.43 (S) **JDK 27 on the rig** (owner asked 2026-11-17 "Should we add java 27?"; recommended; waits while live testing
   is paused).
   - Prepatcher 0.18.8 supports "Java 17 or Java 27+", so the rig's JDK 25 is outside its range.
@@ -7948,7 +7968,14 @@ conclusions.
 **79. Same treatment for other components (proposed 2026-10-20).** The probe gaps have counterparts elsewhere:
 - 79.1 Scanner coverage report: per mod, which checks actually ran on which files (a scan can be as hollow as a probe
   run); unread file types listed instead of silently skipped.
-  Status: OPEN
+  **Built 2026-12-24.** `bridgeforge scan-coverage MOD [--vanilla-core CORE] [--checks] [--json]` (`scan/scan_coverage.py`) runs one real
+  scan, watches which of the mod's files are opened and by which check, and lists the files none opened by type, game data first.
+  A shared listing counts for the check that asked first, and opening a file is not judging it; the report says neither more.
+  Over ten mods the one kind of game data no check opened was the mission briefing (`mission_text.txt`). The language and
+  encoding checks and the encoding fixer read it now: of 433 briefings in the queue none is badly encoded and 33 hold CJK text, 18 of
+  them in FlowerGod, which is archived. Tests: `tests/test_scan_coverage.py`,
+  `test_mission_briefings_are_player_text_and_other_txt_files_are_not`.
+  Status: PR #392
 - 79.2 Offline save fingerprint: Salvor and VoidSmith compute the same fingerprint sections from a save's XML, so a
   repaired or edited save can be compared with the probe's in-game fingerprint (78.2) and with its own original.
   **Closed 2026-11-19 (roadmap review): already built.** `save/save_fingerprint_offline.py`.

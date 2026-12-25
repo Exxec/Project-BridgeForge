@@ -10,6 +10,8 @@ from pathlib import Path
 
 from bridgeforge.bytecode.jar_audit import audit_jar
 from bridgeforge.scan.scanner import (
+    _first_value_commented,
+    _hull_hints,
     CAMPAIGN_SYSTEM_CREATION_PATTERN,
     FACTION_SPECIAL_ROLE_KEYS,
     _load_lenient_json_file,
@@ -40,9 +42,9 @@ def _hull_inventory(root: Path) -> dict[str, object]:
     with_modules = module_hint = fighter_hint = 0
     for row in _read_csv_rows(path) or []:
         hull_id = (row.get("id") or "").strip()
-        if not hull_id or hull_id.startswith("#"):
+        if not hull_id or hull_id.startswith("#") or _first_value_commented(row):
             continue
-        hints = (row.get("hints") or "").upper()
+        hints = _hull_hints(row)
         if "SHIP_WITH_MODULES" in hints:
             with_modules += 1
         if "MODULE" in hints:
