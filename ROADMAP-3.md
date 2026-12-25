@@ -1,3 +1,16 @@
+**106. Review the whole repository for hidden faults (owner 2026-12-25: "setup a plan to review entire repo for issues like this once
+all major roadmap items are done").** The independent reviews of the December 2026 features kept finding real faults after the features' own tests had
+passed; much of the older code never had such a review. Plan, with the nine kinds of fault to look for: `docs/WHOLE_REPO_REVIEW_PLAN.md`. Starts on the
+owner's word when the major items are finished or parked, and before 98.21.
+- 106.1 (S) **List the suspects.** A script or search per kind of fault lists every place it could occur, so coverage can be counted.
+  Status: PARKED (owner 2026-12-25)
+- 106.2 (M) **Pilot on `live/`, `rig/` and `probe/`.** Measures tokens, confirmed faults and false alarms; the owner then decides on the rest.
+  Status: PARKED (owner 2026-12-25)
+- 106.3 (L) **The other areas, highest risk first.** One fresh read-only agent per area; every verdict goes in a log.
+  Status: PARKED (owner 2026-12-25)
+- 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
+  Status: PARKED (owner 2026-12-25)
+
 **105. Code-health ratchets from the 2026-12-20 overall review (owner 2026-12-20: "yes add the five quick fixes to the roadmap").**
 An overall review on 2026-12-20, by the advisor plus metrics and sampling, not a full audit. Security handling of untrusted mods
 was good: bounded zip reads, safeio, javap/javac argument checks, `-proc:none`, and the three `shell=True` calls run only the
@@ -3122,7 +3135,16 @@ unproven).
   present), so the acceptance is written with that evidence and only exceptions reach the owner. On 2026-11-17 the owner ruled on
   64 baseline findings (UAF 39, Sunrider 25) and 24 probe findings (Musashi 4, Bultach 2, Tania 6, UAF 12); measure on these how
   many the rules settle before enabling them.
-  Status: OPEN (partly delivered by standing acceptances: 98.23 (l), 100.5, 100.8)
+  - **The class-sweep rule, built 2026-12-25:** `probe-group class-rule TESTID [--apply]` (`probe/class_rule.py`). It accepts a line only
+    when the missing class is a known optional mod's, that mod was not enabled, the mod integrates with it (a mod_info dependency, or
+    the class named only in that mod's own data folder), nothing else in the mod names the class, and it loaded in the newest run of the
+    same files on the same build with that mod enabled. Each acceptance holds only while that mod is off and that class is the one
+    missing (`only_while_missing`, read by the report and by `record`); hand-written entries without it hide the line always, as
+    before. An independent review found the last two points missing in the first version.
+    On six runs of 2026-12-24 it accepted SEEKER's six lines and one of Sunrider's two, and left the rest for a person. The Sunrider
+    line it left is a real fault the hand ruling had missed: `SunriderQuestSkipPlugin` calls `EnableMission.addAvaIfNeeded()`, and
+    `EnableMission` implements a Console Commands interface. Tests: `tests/test_class_rule.py`.
+  Status: OPEN (delivered: standing acceptances 98.23 (l), 100.5, 100.8, and the class-sweep rule; remainder: the other rulings)
 - 95.2 (M) **Findings the previous build shares, labelled (93.34).** The owner's decision sheet shows what the target build changes
   first and the pre-existing findings apart.
   Added 2026-11-19 (96.2 lessons): also label a finding whose check is newer than the archive's live validation. Vayra's Sector's
@@ -6314,8 +6336,13 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - DIAG-AITW3-SEEKER-0985a-20261224: the five parents fought with their 17 modules, `ExtendedShipAI=76` of 76, FATAL 0.
   - Owner 2026-12-24, on the 23 mods: "yes retest them, then continue roadmap work".
   Tests: `test_a_ship_that_carries_modules_fights_and_its_module_does_not`.
-  - Left: the retest of the 23 mods.
-  Status: PR #392 (then the retest of the 23 live-validated mods with module ships)
+  - **Retest, 2026-12-25** (`RC10MS-20261224-G6` to `-G28`): 22 of 23 passed. In 21 every planned ship and module was in battle; they are
+    recorded and archived. Scrapyard Armories stopped in round 2 (93.69). Epta Consortium passed its report, but the Proelefsi's four
+    modules never appeared (as authored: the variant is the original's), so it is not recorded. Probe 0.3.13 logs a
+    `combat-modules` line per parent ship (listed, built, wrecks, fought), WARN when fewer fought than its variant lists.
+  - Scrapyard Armories passed with probe 0.3.13 (93.69). Epta's modules are never built, by the game's own rule (RC8-82): its hull lacks
+    the hint in the author's release too.
+  Status: NEEDS-OWNER (Epta Consortium: add the hint, or archive as authored; 22 of the 23 mods retested and archived 2026-12-25)
 - 93.12 **Paired before/after runs.** The same probe scenario on the RC8 rig with the original mod and on the 0.98.5a rig with the
   revived one, diffed (`behavior-diff` exists; nothing pairs the runs).
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): it doubles every run for little
@@ -6358,7 +6385,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   An independent review (2026-12-25) killed a run and saw its workers start new attempts on a workspace whose lock read as free: every
   `side_by_side` worker now ends with the process that started it (`tests/test_parallel.py`
   `test_workers_end_when_the_process_that_started_them_is_killed`). The agent already running is left, as in a run one at a time.
-  Status: PR #393
+  Status: DONE 2026-12-25 (#393)
 - 93.18 **A machine-independent workspace bundle.** Move workspaces as a zip with UTF-8 names (zip's language-encoding flag; tar
   through the Windows console mangled them, 92.40), and keep paths in workspace reports relative: Test1's packets and REVIVE.json
   still name White_Legion paths.
@@ -7158,7 +7185,19 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   SPACE. Not shown: what those clicks do on a paused map, and why the first Deploy click did not take.
   Tests: `tests/test_live_run.py` `test_a_deployment_window_left_open_is_clicked_again`,
   `test_a_window_left_open_in_round_two_is_clicked_again_though_round_one_named_ships`, `test_a_running_battle_gets_no_deploy_click`.
-  Status: NEEDS-LIVE (Scrapyard Armories again, both rounds)
+  **Rerun 2026-12-25, not cured:** RC10MS2-20261225-G20 clicked Deploy twice more and ended the same way. All three pictures show the ship
+  selected and Deploy greyed out. That ship is `sa_remstation_t3`, a star fortress (`STATION` hint) and the player's only ship in round
+  2; in round 1 a smaller station deployed beside other ships. Probe 0.3.13 adds vanilla ships to a side made up only of stations. The
+  repeated click stays, for a click that is really lost.
+  **Live 2026-12-25:** RC10MS3-20261225-G20 PASS, both rounds; all 77 hulls and 15 modules in battle (RC8-83). Recorded and archived.
+  Status: PR #394
+- 93.70 (S) **A check for ships whose modules the game never builds.** RC8-82: a variant that lists modules on a hull with neither `STATION`
+  nor `SHIP_WITH_MODULES` deploys without them, silently. Of 620 variants with modules in the queue (2026-12-25), these hulls lack the
+  hint and are no other ship's module: Epta `seven_proelefsi`, Edmunds Church `aDM_zelu`, FSF ExtendPack `aEP_cru_lengshe` and
+  `aEP_des_yonglang_mk2`, Maelstrom's Neutrino expansion `neutrino_colossus_v2`, Omega Trauma `IIRT_Omega_Station_move`. A hull that is
+  itself a module (Bultach `ork_station_arms`) is built with its parent and is no finding. Report it as REVIEW: adding the hint
+  changes how the ship fights.
+  Status: OPEN
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
   SEEKER 0.6.6 replaced it, and 0.6.6 has neither. The owner ruled 2026-11-19: "Close as superseded". `gates.json` allowed

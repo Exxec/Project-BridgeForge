@@ -94,6 +94,12 @@ def add_parser(subcommands) -> None:
     group_record.add_argument("--queue", type=Path)
     group_record.add_argument("--rig", type=Path)
     group_record.add_argument("--json", action="store_true")
+    group_rule = group_sub.add_parser("class-rule", help="after a run: which class-sweep FAIL lines the owner's standing rule accepts (another mod's class, that mod not enabled, an optional integration, and the class loaded in a run of the same files with that mod enabled); prints them, --apply writes them to the workspace's probe_accepted.json")
+    group_rule.add_argument("test_id", help="reads <rig>/logs/<TESTID>.stdout.log, its manifest and its probe config")
+    group_rule.add_argument("--apply", action="store_true", help="write the settled lines; without it nothing is written")
+    group_rule.add_argument("--queue", type=Path)
+    group_rule.add_argument("--rig", type=Path)
+    group_rule.add_argument("--json", action="store_true")
     group_smoke = group_sub.add_parser("smoke", help="after `install`: boot the rig unattended to the main menu and triage the startup log (clicks the launcher's Play, no New Game); catches load-time failures before a person plays")
     group_smoke.add_argument("--bat", help=BAT_HELP)
     group_smoke.add_argument("--timeout", type=int, default=240)
@@ -524,6 +530,20 @@ def _probe_record(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
     return result
 
 
+def _probe_class_rule(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
+    """`probe-group class-rule`: exit 1 while a line is left for a person."""
+    from bridgeforge.probe.class_rule import class_rule, render
+    from bridgeforge.run_manifest import ManifestError
+
+    try:
+        result = class_rule(rig, queue, args.test_id, apply=args.apply)
+    except ManifestError as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(render(result)))
+    return 1 if result["unowned"] or any(mod["left"] for mod in result["mods"]) else 0
+
+
 def _probe_report(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group report` (any other sub-command): its result."""
     from bridgeforge.probe.probe_record import accepted_probe_findings, group_report
@@ -598,6 +618,7 @@ _SUB_COMMANDS = {
     "links": _probe_links,
     "bisect": _probe_bisect,
     "record": _probe_record,
+    "class-rule": _probe_class_rule,
 }
 
 
