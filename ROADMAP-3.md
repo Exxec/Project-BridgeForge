@@ -7728,7 +7728,9 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
     killed queue the next `install` or `rig-up` does.
   - *Independent review, same day, fixed:* `accept` could validate the workspace from a comparison run; a build parked inside the rig was
     deleted; another mod that depends on the compared one then ran on the left-over build; a member staging the compared mod blocked the
-    second build; accepted findings and changed details were hidden.
+    second build; accepted findings and changed details were hidden. *Second review, fixed:* a folder with an open file was moved by copying
+    and left half a mod behind (folders are renamed now, all or nothing); an install that failed halfway did not mark the run; builds missing
+    different content read the same past the report's 40 ids.
   - *Known limit:* builds with different `PROBE_SCENARIO.json` files take different probe steps; the result says so.
   Tests: `tests/test_live_variants.py`. Not yet run live.
   Status: NEEDS-LIVE (one comparison of two builds on Test1)

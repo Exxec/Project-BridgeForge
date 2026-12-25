@@ -201,13 +201,10 @@ def _run_group(row: dict, plan: dict, number: int, rig: Path, test_id: str, bat:
     config = json.loads((rig / CONFIG_RELATIVE).read_text(encoding="utf-8"))
     verdicts = judge(Path(live.log), config)
     row["verdicts"] = {mod: v.get("verdict") for mod, v in verdicts["members"].items()}
-    row["findings"] = [*(line for v in verdicts["members"].values() for line in [*(v.get("failures") or []), *(v.get("crashes") or [])]),
-                       *(verdicts.get("unattributed") or [])]
-    # What a comparison of builds needs besides the findings (88.4): those the owner accepted, and what the run did not cover.
-    row["accepted"] = [line for v in verdicts["members"].values() for line in v.get("accepted") or []]
-    row["covered"] = bool(verdicts.get("content_ids_ran", True))
-    row["rounds_missing"] = list((verdicts.get("combat_rounds") or {}).get("missing") or [])
-    row["undeployed"] = list((verdicts.get("combat_undeployed") or {}).get("missing") or [])
+    if "variant" in row:
+        from .live.live_variants import comparison_facts
+
+        row.update(comparison_facts(verdicts))
     if not archive:
         return
     recorded = record(Path(live.log), config, test_id)

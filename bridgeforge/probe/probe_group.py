@@ -734,7 +734,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
             scenarios.append(scenario)
     from bridgeforge.run_manifest import record_candidates
 
-    record_candidates(rig, {m["mod_id"]: member_working(m, queue) for m in group["members"]}, compared_builds(group))  # R1: what the next manifest binds
+    record_candidates(rig, {m["mod_id"]: member_working(m, queue) for m in group["members"]})  # R1: what the next manifest binds
     moved_aside = _move_aside_duplicate_ids(rig, {m["mod_id"]: mods_dir / m["workspace"] for m in group["members"]})
     config = merge_configs(configs)
     config["live_variants"] = compared_builds(group)  # 88.4: record refuses it

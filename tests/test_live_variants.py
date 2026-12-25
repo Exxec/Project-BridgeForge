@@ -9,8 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from bridgeforge.live.live_variants import (PARKED, LiveVariantError, build_root, compare_rows, comparison_lines, parse_variants, restore_rig, staged_for,
-                                               variant_plan)
+from bridgeforge.live.live_variants import (PARKED, STATE_FILE, LiveVariantError, build_root, compare_rows, comparison_facts, comparison_lines,
+                                               parse_variants, restore_rig, staged_for, variant_plan)
 from bridgeforge.live_queue import live_queue
 from bridgeforge.probe.probe_group import ProbeGroupError, install_group, plan_groups
 from bridgeforge.probe.probe_record import accepted_probe_findings, record_group
@@ -211,6 +211,29 @@ class NeverRecordedTests(VariantFixture):
                 record_group(log, config, queue, rig, test_id="T", accept=True, note="n")
             self.assertFalse((queue / "_live").exists())
 
+    def test_an_install_that_failed_halfway_still_marks_the_run(self) -> None:
+        # Reproduced in review: a run started by hand after it was accepted for B, which had played beside the build.
+        from bridgeforge.live.live_accept import AcceptError, accept_run
+
+        with resolved_temp_dir() as root:
+            queue, rig, builds = self.fixture(root)
+            _write(rig / "mods" / "bridgeforge-probe" / "mod_info.json", json.dumps({"id": "bridgeforge_probe"}))
+            install_group(PLAN, 4, queue, rig, install_probe=False)
+            _write(builds["old"] / "reports" / "PROBE_SCENARIO.json", "{broken")
+            with self.assertRaises(ProbeGroupError):
+                install_group(variant_plan(PLAN, 4, builds, queue, rig), 1, queue, rig, install_probe=False)
+            with self.assertRaisesRegex(AcceptError, "comparison run of a named build"):
+                accept_run(queue / "B", self._run(rig), test_id="T", note="n", rig=rig)
+
+    def test_class_rule_writes_nothing_from_it(self) -> None:
+        from bridgeforge.probe.class_rule import class_rule
+
+        with resolved_temp_dir() as root:
+            queue, rig, builds = self.fixture(root)
+            self._played(root, builds, queue, rig, 1)
+            with self.assertRaisesRegex(ValueError, "comparison run of a named build"):
+                class_rule(rig, queue, "T", apply=True)
+
     def test_an_ordinary_run_after_a_comparison_is_accepted(self) -> None:
         from bridgeforge.live.live_accept import accept_run
 
@@ -265,13 +288,56 @@ class RigAfterwardsTests(VariantFixture):
             self.assertIn("hull_now", (rig / "mods" / "A" / "data" / "hulls" / "ship_data.csv").read_text(encoding="utf-8"))
 
     def test_a_row_keeps_what_the_comparison_reads(self) -> None:
-        judged = {"members": {"mod_a": {"verdict": "FAIL", "failures": ["x|1|t"], "crashes": ["Fatal: c"], "accepted": ["y|2|t"]}},
-                  "unattributed": ["z|3|t"], "content_ids_ran": False, "combat_rounds": {"missing": [2]}, "combat_undeployed": {"missing": ["h"]}}
+        judged = {"members": {"mod_a": {"verdict": "FAIL", "failures": ["x|1|t", "content-parity|ship|missing 3: h1, h2"], "crashes": ["Fatal: c"],
+                                        "accepted": ["y|2|t"]}},
+                  "unattributed": ["z|3|t"], "content_ids_ran": False, "combat_rounds": {"missing": [2]}, "combat_undeployed": {"missing": ["h"]},
+                  "content_parity": {"mod_a": {"status": "FAIL", "missing": {"ship": ["h1", "h2"]}, "missing_counts": {"ship": 3}},
+                                     "mod_b": {"status": "NOT_OBSERVED", "missing": {}, "missing_counts": {}}}}
         with resolved_temp_dir() as root:
             queue, rig, builds = self.fixture(root)
             row = self._compare(root, variant_plan(PLAN, 4, builds, queue, rig), queue, rig, judged=judged)["groups"][0]
-        self.assertEqual([row[k] for k in ("findings", "accepted", "covered", "rounds_missing", "undeployed")],
-                         [["x|1|t", "Fatal: c", "z|3|t"], ["y|2|t"], False, [2], ["h"]])
+        self.assertEqual([row[k] for k in ("accepted", "covered", "rounds_missing", "undeployed", "parity_unseen", "combat_seen")],
+                         [["y|2|t"], False, [2], ["h"], ["mod_b"], True])
+        self.assertEqual(row["findings"], ["x|1|t", "Fatal: c", "content-parity|ship:h1|missing", "content-parity|ship:h2|missing",
+                                           "content-parity|ship, not listed by the probe|1 more missing; which ones is not known", "z|3|t"])
+
+    def test_a_folder_in_use_is_left_whole_and_the_next_install_tries_again(self) -> None:
+        # Reproduced in review with an open file: shutil.move copied, then could not delete, and mods/A kept one file of the mod.
+        with resolved_temp_dir() as root:
+            queue, rig, builds = self.fixture(root)
+            _build(rig / "mods" / "A", "hull_rig")
+            plan = variant_plan(PLAN, 4, builds, queue, rig)
+            files = sorted(p.relative_to(rig / "mods") for p in (rig / "mods" / "A").rglob("*"))
+            with mock.patch("bridgeforge.live.live_variants.os.rename", side_effect=PermissionError("in use")):
+                with self.assertRaises(PermissionError):
+                    install_group(plan, 1, queue, rig, install_probe=False)
+                self.assertEqual(sorted(p.relative_to(rig / "mods") for p in (rig / "mods" / "A").rglob("*")), files)
+            install_group(plan, 1, queue, rig, install_probe=False)
+            with mock.patch("bridgeforge.live.live_variants.os.rename", side_effect=PermissionError("in use")), self.assertRaises(PermissionError):
+                restore_rig(rig)
+            self.assertTrue((rig / STATE_FILE).is_file())
+            self.assertEqual(restore_rig(rig), ["A"])
+            self.assertEqual(sorted(p.relative_to(rig / "mods") for p in (rig / "mods" / "A").rglob("*")), files)
+
+    def test_a_folder_made_again_meanwhile_stops_the_clean_up_and_names_both(self) -> None:
+        with resolved_temp_dir() as root:
+            queue, rig, builds = self.fixture(root)
+            _build(rig / "mods" / "A", "hull_rig")
+            install_group(variant_plan(PLAN, 4, builds, queue, rig), 1, queue, rig, install_probe=False)
+            _build(rig / "mods" / "A", "hull_by_hand")
+            for _ in range(2):
+                with self.assertRaisesRegex(LiveVariantError, "A is both in .*mods and in .*_live-variants"):
+                    install_group(PLAN, 4, queue, rig, install_probe=False)
+            self.assertTrue((rig / PARKED / "A" / "mod_info.json").is_file())
+            self.assertTrue((rig / STATE_FILE).is_file())
+
+    def test_an_unreadable_state_file_says_what_to_do(self) -> None:
+        for text in ("", "[1]", '{"staged": {"A--old": "A"}, "parked": []}', '{"parked": []}', '{"staged": {}, "parked": [1]}'):
+            with self.subTest(text), resolved_temp_dir() as root:
+                queue, rig, _ = self.fixture(root)
+                _write(rig / STATE_FILE, text)
+                with self.assertRaisesRegex(LiveVariantError, "live_variants.json cannot be read \(.*then delete the file"):
+                    install_group(PLAN, 4, queue, rig, install_probe=False)
 
     def test_a_crashed_play_still_puts_the_rig_back_and_a_failed_clean_up_is_said(self) -> None:
         with resolved_temp_dir() as root:
@@ -327,8 +393,23 @@ class CompareTests(unittest.TestCase):
         self.assertIn("    new: content-parity|weapons|missing 40: b", comparison_lines(result))
 
     def test_the_same_failure_in_each_builds_own_folder_is_the_same(self) -> None:
-        result = compare_rows([_row(name, [f"mod-load|A--{name}|bad json"]) for name in ("old", "new")])
-        self.assertEqual((result["same_in_every_run"], result["changed"]), (["mod-load|A|bad json"], {}))
+        result = compare_rows([_row(name, [f"mod-load|A--{name}|bad json", f"x|1|wanted --{name}"], members=[f"A--{name}", "B"])
+                               for name in ("old", "new")])
+        self.assertEqual(result["same_in_every_run"], ["mod-load|A|bad json"])
+        self.assertEqual(list(result["changed"]), ["x|1"])  # a mod's own text is not the folder's name
+
+    def test_the_same_text_up_to_the_reports_cut_is_marked(self) -> None:
+        result = compare_rows([_row(name, ["x|1|" + "t" * 200, "y|2|short"]) for name in ("old", "new")])
+        self.assertEqual(result["same_in_every_run"], ["x|1|" + "t" * 200 + " [cut here; what follows is not compared]", "y|2|short"])
+
+    def test_builds_missing_different_content_past_the_lines_cut_differ(self) -> None:
+        def facts(last: str) -> dict:
+            ids = [f"h{i}" for i in range(40)] + [last]
+            return comparison_facts({"members": {"m": {"failures": ["content-parity|ship|missing 41: h0, h1"]}},
+                                     "content_parity": {"m": {"status": "FAIL", "missing": {"ship": ids}, "missing_counts": {"ship": 41}}}})
+
+        rows = [{**_row(name, []), **facts(last)} for name, last in (("old", "left"), ("new", "right"))]
+        self.assertEqual([b["not_in_every_run"] for b in compare_rows(rows)["builds"]], [["content-parity|ship:left|missing"], ["content-parity|ship:right|missing"]])
 
     def test_a_crash_line_is_known_by_its_words_not_its_numbers(self) -> None:
         result = compare_rows([_row("old", ["Fatal: index 3 of 4"]), _row("new", ["Fatal: index 7 of 9"])])
@@ -355,6 +436,10 @@ class CompareTests(unittest.TestCase):
     def test_what_a_finished_run_left_out_is_said(self) -> None:
         lines = "\n".join(comparison_lines(compare_rows([_row("old", [], rounds_missing=[2], undeployed=["hull_x"]), _row("new", [])])))
         self.assertIn("not covered: combat rounds that never started: 2", lines)
+        unseen = "\n".join(comparison_lines(compare_rows([_row("old", [], parity_unseen=["mod_a"], combat_seen=False), _row("new", [])])))
+        self.assertIn("loaded against shipped content never ran for mod_a", unseen)
+        self.assertIn("not covered: no combat round was logged", unseen)
+        self.assertFalse(comparison_facts({"members": {}, "combat_undeployed": None})["combat_seen"])
         self.assertIn("not covered: 1 planned hull(s) never deployed: hull_x", lines)
 
 

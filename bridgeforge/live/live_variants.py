@@ -14,8 +14,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import re
-import shutil
 from pathlib import Path
 
 from bridgeforge.copy_drift import _collect
@@ -24,6 +24,7 @@ from bridgeforge.safeio import atomic_write_json, safe_rmtree, safe_unlink
 _NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,28}[A-Za-z0-9_-])?")  # no dot at the end: Windows drops it from a folder name
 STATE_FILE = "live_variants.json"
 PARKED = "_live-variants"
+CUT_AT = 160  # group_report cuts a crash message at 160 characters and a probe line's detail at 200
 
 
 class LiveVariantError(ValueError):
@@ -126,27 +127,49 @@ def _scenarios_differ(roots: dict[str, Path]) -> bool:
 
 def _state(rig: Path) -> dict:
     path = Path(rig) / STATE_FILE
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if not path.is_file():
+        return {}
+    problem = "it is not what this command writes"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if all(isinstance(row["for"], str) and isinstance(row["mod_id"], str) and isinstance(row["name"], str) for row in state["staged"].values()) \
+                and all(isinstance(name, str) for name in state["parked"]):
+            return state
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        problem = f"{type(exc).__name__}: {exc}"
+    raise LiveVariantError(f"{path} cannot be read ({problem}). It says what a comparison of builds changed in this rig: remove the <workspace>--<NAME> "
+                           f"folders from mods, move what is in {PARKED} back to mods, then delete the file")
 
 
 def staged_for(rig: Path) -> dict[str, str]:
     """{rig folder of a staged build: the workspace it is compared for}."""
-    return dict(_state(rig).get("staged") or {})
+    return {folder: row["for"] for folder, row in (_state(rig).get("staged") or {}).items()}
+
+
+def staged_builds(rig: Path) -> dict[str, str]:
+    """{mod id: NAME} of the builds staged in the rig now, from before the first folder is touched until the rig is put back."""
+    return {row["mod_id"]: row["name"] for row in (_state(rig).get("staged") or {}).values()}
 
 
 def restore_rig(rig: Path) -> list[str]:
-    """Undo a comparison's staging: remove the builds' rig folders and bring back the folders set aside for them. The names brought back."""
+    """Undo a comparison's staging: remove the builds' rig folders and bring back the folders set aside for them. The names brought back.
+    A folder is renamed, never copied: with a file in it open, a copy stops halfway and leaves two partial mods (review of 88.4). The state
+    file goes last, so whatever stops this is tried again by the next install."""
     rig = Path(rig)
     state, mods = _state(rig), rig / "mods"
     if not state:
         return []
-    for folder in state.get("staged") or {}:
+    parked = [name for name in state["parked"] if (rig / PARKED / name).exists()]
+    both = [name for name in parked if (mods / name).exists()]
+    if both:
+        raise LiveVariantError(f"{', '.join(both)} is both in {mods} and in {rig / PARKED}, where a comparison of builds had put it; keep the right "
+                               "copy in one of the two and run this again")
+    for folder in state["staged"]:
         safe_rmtree(mods / folder, [mods])
-    back = [name for name in state.get("parked") or [] if (rig / PARKED / name).exists() and not (mods / name).exists()]
-    for name in back:
-        shutil.move(str(rig / PARKED / name), str(mods / name))
+    for name in parked:
+        os.rename(rig / PARKED / name, mods / name)
     safe_unlink(rig / STATE_FILE, [rig])
-    return back
+    return parked
 
 
 def prepare_rig(group: dict, rig: Path) -> None:
@@ -165,10 +188,11 @@ def prepare_rig(group: dict, rig: Path) -> None:
     taken += [str(rig / PARKED / name) for name in parked if (rig / PARKED / name).exists()]
     if taken:
         raise LiveVariantError(f"{', '.join(taken)} already exists and is not a build this command staged; move it away or use another NAME")
-    atomic_write_json(rig / STATE_FILE, {"staged": {m["workspace"]: m["tested_for"] for m in compared}, "parked": parked})
+    staged = {m["workspace"]: {"for": m["tested_for"], "mod_id": m["mod_id"], "name": m["variant"]} for m in compared}
+    atomic_write_json(rig / STATE_FILE, {"staged": staged, "parked": parked})
     (rig / PARKED).mkdir(exist_ok=True)
     for name in parked:
-        shutil.move(str(mods / name), str(rig / PARKED / name))
+        os.rename(mods / name, rig / PARKED / name)
 
 
 # ---- never recorded ---------------------------------------------------------------------------------------------
@@ -201,6 +225,10 @@ def _outcome(row: dict) -> str:
 def _gaps(row: dict) -> list[str]:
     """What a finished run did not cover, for the reader."""
     gaps = [] if row.get("covered", True) else ["the probe's content checks never ran"]
+    if row.get("parity_unseen"):
+        gaps.append("the check of loaded against shipped content never ran for " + ", ".join(row["parity_unseen"]))
+    if not row.get("combat_seen", True):
+        gaps.append("no combat round was logged")
     if row.get("rounds_missing"):
         gaps.append("combat rounds that never started: " + ", ".join(str(n) for n in row["rounds_missing"]))
     if row.get("undeployed"):
@@ -212,6 +240,25 @@ def _finished(row: dict) -> bool:
     return (row.get("live") or {}).get("verdict") == "LIVE_DONE" and not row.get("error") and bool(row.get("covered", True))
 
 
+def comparison_facts(report: dict) -> dict:
+    """What a comparison needs of a group report (probe_record.group_report), for the queue's row. Missing content is one line per id: the
+    report's own line lists at most 40 ids and is cut, so two builds missing different ones read the same (review of 88.4)."""
+    members = report["members"].values()
+    lines = [line for v in members for line in [*(v.get("failures") or []), *(v.get("crashes") or [])] if not line.startswith("content-parity|")]
+    parity = report.get("content_parity") or {}
+    for entry in parity.values():
+        for kind, ids in sorted((entry.get("missing") or {}).items()):
+            lines += [f"content-parity|{kind}:{ident}|missing" for ident in ids]
+            unlisted = (entry.get("missing_counts") or {}).get(kind, len(ids)) - len(ids)
+            if unlisted > 0:
+                lines.append(f"content-parity|{kind}, not listed by the probe|{unlisted} more missing; which ones is not known")
+    undeployed = report.get("combat_undeployed", {})
+    return {"findings": [*lines, *(report.get("unattributed") or [])], "accepted": [line for v in members for line in v.get("accepted") or []],
+            "covered": bool(report.get("content_ids_ran", True)), "rounds_missing": list((report.get("combat_rounds") or {}).get("missing") or []),
+            "undeployed": list((undeployed or {}).get("missing") or []), "combat_seen": undeployed is not None,
+            "parity_unseen": sorted(mod for mod, entry in parity.items() if entry.get("status") == "NOT_OBSERVED")}
+
+
 def _key(finding: str) -> str:
     """What a finding is about: `check|subject`, or a crash line without its numbers."""
     return "|".join(finding.split("|")[:2]) if "|" in finding else re.sub(r"\d+", "#", finding)
@@ -221,9 +268,14 @@ def _by_key(row: dict) -> dict[str, list[str]]:
     """A run's findings by what they are about. The build's own rig folder reads as the workspace's, and a finding the owner accepted
     for the workspace is listed as such: it is still something this build does."""
     found: dict[str, set[str]] = {}
+    own = [name for name in row.get("members") or [] if name.endswith(f"--{row['variant']}")]
     lines = [*(row.get("findings") or []), *(f"{line} (accepted for the workspace)" for line in row.get("accepted") or [])]
     for line in lines:
-        text = line.replace(f"--{row['variant']}", "")
+        text = line
+        for name in own:
+            text = text.replace(name, name[:-len(f"--{row['variant']}")])
+        if len(line.split("|", 2)[-1]) >= CUT_AT:
+            text += " [cut here; what follows is not compared]"
         found.setdefault(_key(text), set()).add(text)
     return {key: sorted(texts) for key, texts in found.items()}
 
