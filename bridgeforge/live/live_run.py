@@ -569,6 +569,7 @@ def _drive(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_time
     if left is False:
         return stuck("leave-campaign", "no main menu on screen after Escape, Exit and OK, also after one retry: the keys did not reach "
                                        f"the game or a dialog is open; screenshot {log}.leave-campaign.png")
+    _capture(hands, log, "mission-list")  # 98.11: what the list looks like, for a check that it opened
     rounds_total, round_no = 1, 0
     layout = mission_list_layout(_log_text(log), vanilla_rows)
     rows_below, list_total = layout if layout else (0, None)
@@ -746,15 +747,18 @@ def probe_saves_after_checks(rig: Path) -> bool:
     return isinstance(config, dict) and config.get("save_after_checks") is True
 
 
-def live_run(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", menu_timeout: float = 240,
+def live_run(rig: Path, test_id: str, bat_name: str | None = None, menu_timeout: float = 240,
              natural_exit: bool = False, exit_wait: float = 180, save_reload: bool = False,
              graceful_exit: bool = True, interactive: bool = False, scenario: str = "probe-group live", direct=None) -> LiveResult:
     """Play a group's live run (see drive) on a freshly started rig game, then stop it. With `natural_exit`, a finished run
     (LIVE_DONE) first waits for the game to be quit from its menu and records the observed exit (see running_game). The result
-    carries Prepatcher's summary of the run when its launcher loads the agent or the rig enables it (98.18)."""
+    carries Prepatcher's summary of the run when its launcher loads the agent or the rig enables it (98.18). Without `bat_name`
+    the rig's own default is started (default_launcher, 93.42)."""
+    from bridgeforge.rig.default_launcher import launcher_for
+
     from .prepatcher_log import run_started
 
-    since = run_started()
+    since, bat_name = run_started(), launcher_for(rig, bat_name)
     result = _live_run(rig, test_id, bat_name, menu_timeout, natural_exit, exit_wait, save_reload, graceful_exit, interactive,
                        scenario, direct)
     return with_evidence(result, rig, since, Path(rig) / bat_name, judge_input=not interactive)

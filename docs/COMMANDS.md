@@ -2889,7 +2889,7 @@ after `install`: boot the rig unattended to the main menu and triage the startup
 
 | Argument | Notes | Help |
 |---|---|---|
-| `--bat` BAT | default run-j25-direct.bat | rig launcher to start (default: java 25, started directly) |
+| `--bat` BAT | - | rig launcher to start (default: the rig's Fast Rendering + Prepatcher launcher when it has one and enables Prepatcher, else run-j25-direct.bat) |
 | `--timeout` TIMEOUT | default 240 | - |
 | `--log-name` LOG_NAME | - | - |
 | `--direct` | - | start the game directly (-DlaunchDirect; needs a stored licence key) and place its window instead of clicking the launcher |
@@ -2919,7 +2919,7 @@ after `install`: play the group's live run unattended with real mouse clicks (la
 | Argument | Notes | Help |
 |---|---|---|
 | `test_id` | - | log name: writes <rig>/logs/<TESTID>.stdout.log, readable by `probe-group report` and `record` |
-| `--bat` BAT | default run-j25-direct.bat | - |
+| `--bat` BAT | - | rig launcher to start (default: the rig's Fast Rendering + Prepatcher launcher when it has one and enables Prepatcher, else run-j25-direct.bat) |
 | `--menu-timeout` MENU_TIMEOUT | default 240 | - |
 | `--direct` | - | start the game directly (-DlaunchDirect; needs a stored licence key) and place its window instead of clicking the launcher |
 | `--resolution` WxH | default 1920x1440 | with --direct: the game window's size (default 1920x1440, the size the click points were measured in) |
@@ -2965,7 +2965,7 @@ unattended regression pass: group every LIVE_VALIDATED workspace, then install, 
 
 | Argument | Notes | Help |
 |---|---|---|
-| `--bat` BAT | default run-j25-direct.bat | - |
+| `--bat` BAT | - | rig launcher to start (default: the rig's Fast Rendering + Prepatcher launcher when it has one and enables Prepatcher, else run-j25-direct.bat) |
 | `--size` SIZE | default 8 | - |
 | `--limit` LIMIT | - | only the first N groups |
 | `--only` WORKSPACE | repeatable | only these workspaces; repeatable |

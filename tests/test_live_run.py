@@ -42,6 +42,7 @@ class FakeGame:
         self.combat_started = self.deploys = 0
         self.running, self.pending_redefinition = False, None
         self.captures: list[Path] = []
+        self.list_shots: list[str] = []  # the picture every run keeps of the mission list (98.11)
         # saves_after_end: the probe saves after 'campaign END' and logs 'cmdSave returned' at the second pause after it (the New
         # Game flow's own pause after Start Game is shorter than the save); keys and clicks sent before that are lost to the save,
         # as in P962BS4 and P962YC2 (93.59). "never": the save never reports.
@@ -146,6 +147,9 @@ class FakeGame:
             self.pending_redefinition = None
 
     def capture(self, path: Path) -> bool:
+        if path.name.endswith(".mission-list.png"):
+            self.list_shots.append(path.name)
+            return True
         self.captures.append(path)
         return True
 
@@ -468,6 +472,7 @@ class DriveTests(unittest.TestCase):
         result, game, _ = self._drive_screen(menu_after_exits=1)
         self.assertEqual(result.verdict, "LIVE_DONE", result)
         self.assertEqual((game.exit_oks, game.captures), (1, []))
+        self.assertEqual(game.list_shots, ["run.mission-list.png"])
 
     def test_every_action_is_recorded_against_the_log(self) -> None:
         result, game = self._drive()

@@ -38,6 +38,17 @@ class RevivalLessonsScannerTests(unittest.TestCase):
         self.assertEqual([item.evidence[0] for item in spilled], ["line:3"])
         self.assertEqual(spilled[0].classification, "MANUAL")
 
+    def test_a_space_before_an_opening_quote_is_no_finding(self) -> None:
+        # RC8-62 (b): the game drops the space and reads `, "a, b"` as `a, b`; only Python's reader splits it.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "data" / "strings").mkdir(parents=True)
+            (root / "data" / "strings" / "descriptions.csv").write_text(
+                'id,type,text1,notes\nspaced,SHIP, "One, two.",\nbare,SHIP,"The "little" one, here.",\nreal_spill,SHIP, "a, b",c,d\n',
+                encoding="utf-8")
+            found = [(item.id, item.evidence[0]) for item in scan_mod(root).findings if item.id.startswith("csv-")]
+        self.assertEqual(found, [("csv-field-bare-quote", "line:3"), ("csv-row-extra-columns", "line:4")])
+
     def test_rc8_csv_widths_toggle_on_bare_quotes_and_keep_doubled_ones(self) -> None:
         from bridgeforge.scan.scan_content import _rc8_csv_widths
 

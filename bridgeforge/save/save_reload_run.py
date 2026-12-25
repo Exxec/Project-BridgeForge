@@ -122,14 +122,15 @@ def _drive_reload(log: Path, hands: Hands, result: LiveResult, at: list[str], me
         return stuck(f"{exc}" + (f"; screenshot {shot}" if shot else ""))
 
 
-def reload_run(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", menu_timeout: float = 240, direct=None) -> LiveResult:
+def reload_run(rig: Path, test_id: str, bat_name: str | None = None, menu_timeout: float = 240, direct=None) -> LiveResult:
     """Start the rig game again under its own manifest, load the last save and observe the compare line. `direct` starts it
     without the launcher, as the first run did (ROADMAP-3 95.4). The reload is a new game start, so Prepatcher's agent runs
     and logs again: the result carries its own summary (98.18)."""
     from bridgeforge.live.live_run import with_evidence
     from bridgeforge.live.prepatcher_log import run_started
+    from bridgeforge.rig.default_launcher import launcher_for
 
-    since = run_started()
+    since, bat_name = run_started(), launcher_for(rig, bat_name)
     return with_evidence(_reload(rig, test_id, bat_name, menu_timeout, direct), rig, since, Path(rig) / bat_name)
 
 

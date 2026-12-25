@@ -254,6 +254,19 @@ def _counts(*lines: str) -> dict:
         return triage_log(log)["counts"]
 
 
+class CleanBuildNoiseTests(unittest.TestCase):
+    def test_every_line_a_modless_rc10_start_logs_is_known_noise(self) -> None:
+        # ROADMAP-3 93.13: all five WARN and ERROR lines of DIAG-VANILLA-0985a-20261224 (only Prepatcher and the probe enabled).
+        loading = "com.fs.starfarer.loading."
+        counts = _counts(
+            f"6261 [Thread-4-FR-Main-Loader] ERROR {loading}ShipHullSpreadsheetLoader  - Ship hull spec [flare] not found in ship_data.csv",
+            f"6261 [Thread-4-FR-Main-Loader] ERROR {loading}ShipHullSpreadsheetLoader  - Ship hull spec [module_hightech_decor] not found in ship_data.csv",
+            f"6300 [Thread-4-FR-Main-Loader] WARN  {loading}WeaponSpreadsheetLoader  - Weapon [lightmortar_fighter] from weapon_data.csv not found in store",
+            _STORE + "[com.fs.starfarer.api.impl.campaign.submarkets.LocalResourcesSubmarketPlugin]: " + _FACTORY_NULL,
+            _STORE + "[data.scripts.world.BaseSpawnPoint]: data.scripts.world.BaseSpawnPoint")
+        self.assertEqual(counts, {"FATAL": 0, "MOD-ERROR": 0, "KNOWN-NOISE": 5, "OTHER": 0})
+
+
 class OwnerRuledStartupNoiseTests(unittest.TestCase):
     """ROADMAP-3 104.13: the start-up lines the owner ruled harmless on 2026-12-20 (95.11) are noise to record too."""
 

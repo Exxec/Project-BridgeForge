@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 import re
 from functools import lru_cache
@@ -63,14 +64,18 @@ def _scan_assets(root: Path, result: ScanResult) -> None:
                 if not header or not any(cell.strip() for cell in header):
                     raise ValueError("CSV has no header row")
                 rc8_widths: dict[str, int] | None = None
+                respaced: dict[str, int] = {}
                 for line_number, row in enumerate(rows, start=2):
                     if len(row) <= len(header) or not any(cell.strip() for cell in row):
                         continue
                     if row[0].lstrip().startswith("#"):
                         continue  # a comment row Starsector skips (Industrial Evolution's printing_whitelist.csv notes)
                     if rc8_widths is None:
-                        rc8_widths = _rc8_csv_widths(path.read_text(encoding="utf-8-sig"))
+                        text = path.read_text(encoding="utf-8-sig")
+                        rc8_widths, respaced = _rc8_csv_widths(text), _respaced_csv_widths(text)
                     if rc8_widths.get(row[0], len(row)) <= len(header):
+                        if respaced.get(row[0], len(row)) <= len(header):
+                            continue  # only a space before an opening quote: the game drops it and reads the row as written (RC8-62 b)
                         result.add(
                             id="csv-field-bare-quote", category="assets", severity="low", classification="REVIEW", confidence="DETERMINISTIC",
                             explanation=("A quoted field holds a bare quote pair (`\"word\"`). Strict CSV readers split the row, but RC8 "
@@ -102,6 +107,15 @@ def _scan_assets(root: Path, result: ScanResult) -> None:
             result.add(id="invalid-csv", category="assets", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation=f"CSV could not be read: {exc}", file=_relative(root, path))
     _scan_wing_roles(root, result)
     _scan_content_graph(root, result)
+
+
+def _respaced_csv_widths(text: str) -> dict[str, int]:
+    """{first field: field count} with the space before an opening quote dropped, as the game drops it (RC8-62 b)."""
+    widths: dict[str, int] = {}
+    for row in csv.reader(io.StringIO(text, newline=""), skipinitialspace=True):
+        if row:
+            widths.setdefault(row[0], len(row))
+    return widths
 
 
 def _rc8_csv_widths(text: str) -> dict[str, int]:

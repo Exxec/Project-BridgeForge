@@ -1,0 +1,1 @@
+- Live commands (`probe-group live`, `smoke`, `regress`, `live-queue`) start the rig's Fast Rendering + Prepatcher launcher by default when the rig has one and enables Prepatcher; each live run keeps a picture of the mission list; a CSV row with only a space before an opening quote is no longer reported, because the game reads it as written.

@@ -595,9 +595,6 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow)}
 
 
-SMOKE_BAT = "run-j25-direct.bat"
-
-
 # Load-time failures the game logs from CombatMain before any menu (saved rig logs, 2026-10-05/06): Metelson's rules.csv
 # (GRP1-20261005, BIS4G6), duplicate names/rows (GRP10B, GRP4A), a missing class from a library not enabled.
 SMOKE_LOAD_ERRORS = (
@@ -618,19 +615,20 @@ def smoke_load_errors(log: Path, limit: int = 8) -> list[str]:
     return [line.strip()[:240] for line in lines if any(p.search(line) for p in SMOKE_LOAD_ERRORS)][:limit]
 
 
-def smoke_group(rig: Path, bat_name: str = SMOKE_BAT, timeout: int = 240, log_name: str | None = None, direct=None) -> dict:
+def smoke_group(rig: Path, bat_name: str | None = None, timeout: int = 240, log_name: str | None = None, direct=None) -> dict:
     """Boot the rig with the group `install` just enabled, unattended, and read the startup log (ROADMAP 60a).
 
     Catches what fails at load time before anyone is asked to play: a `rules.csv` with mismatched quotes, a duplicate
     key, a missing library, a Fatal dialog (Metelson, Free Stars Union, Ironclads, 2026-10-05/06). It starts the game
-    with `run-j25-direct.bat` ("direct" means without `starsector.exe`): the bat runs `StarfarerLauncher`, which shows the
-    launcher window, so the boot clicks Play (`auto_click=True`), then stops at the main menu (ROADMAP-3 item 93.25). It
+    with the rig's default launcher (`default_launcher`: Fast Rendering + Prepatcher, or `run-j25-direct.bat`, "direct" meaning
+    without `starsector.exe`): the bat runs `StarfarerLauncher`, which shows the launcher window, so the boot clicks Play (`auto_click=True`), then stops at the main menu (ROADMAP-3 item 93.25). It
     cannot reach New Game generation (Tritachyon's missing industry crashed in onNewGame): the real run is still needed.
     Only java processes under the rig are ever stopped (`boot_test._running_java_under`).
     """
     import time
 
     from bridgeforge.boot_test import run_boot_test
+    from bridgeforge.rig.default_launcher import launcher_for
 
     rig = Path(rig)
     _refuse_non_rig(rig)
@@ -639,8 +637,8 @@ def smoke_group(rig: Path, bat_name: str = SMOKE_BAT, timeout: int = 240, log_na
     enabled = [item for item in (data.get("enabledMods") or []) if isinstance(item, str)] if isinstance(data, dict) else []
     if not enabled:
         raise ProbeGroupError(f"{enabled_path} lists no enabled mods: run `probe-group install N` first.")
-    boot = run_boot_test(rig, enabled, timeout=timeout, log_name=log_name or f"SMOKE-{int(time.time())}", bat_name=bat_name, auto_click=True,
-                         direct=direct)
+    boot = run_boot_test(rig, enabled, timeout=timeout, log_name=log_name or f"SMOKE-{int(time.time())}", bat_name=launcher_for(rig, bat_name),
+                         auto_click=True, direct=direct)
     counts = (boot.get("triage") or {}).get("counts") or {}
     fatal, errors = int(counts.get("FATAL", 0)), int(counts.get("MOD-ERROR", 0))
     load_errors = smoke_load_errors(Path(boot["log"])) if boot.get("log") else []

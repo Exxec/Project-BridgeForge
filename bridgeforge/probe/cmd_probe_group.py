@@ -10,6 +10,10 @@ from bridgeforge.probe.probe_config import ProbeConfigError
 from bridgeforge.safeio import atomic_write_text
 
 
+BAT_HELP = ("rig launcher to start (default: the rig's Fast Rendering + Prepatcher launcher when it has one and enables "
+            "Prepatcher, else run-j25-direct.bat)")
+
+
 def reload_next_step(rig: Path, test_id: str, block: dict | None) -> str:
     """The hint after a save-reload run (93.63: it named `run-manifest evaluate`, which does not exist). A lone `systems` diff is the
     reload shape RC8-41 records with a nearly vanilla mod set, so the hint names it; any other diff is left to the reader."""
@@ -90,7 +94,7 @@ def add_parser(subcommands) -> None:
     group_record.add_argument("--rig", type=Path)
     group_record.add_argument("--json", action="store_true")
     group_smoke = group_sub.add_parser("smoke", help="after `install`: boot the rig unattended to the main menu and triage the startup log (clicks the launcher's Play, no New Game); catches load-time failures before a person plays")
-    group_smoke.add_argument("--bat", default="run-j25-direct.bat", help="rig launcher to start (default: java 25, started directly)")
+    group_smoke.add_argument("--bat", help=BAT_HELP)
     group_smoke.add_argument("--timeout", type=int, default=240)
     group_smoke.add_argument("--log-name")
     _add_direct_args(group_smoke)
@@ -105,7 +109,7 @@ def add_parser(subcommands) -> None:
     group_links.add_argument("--json", action="store_true")
     group_live = group_sub.add_parser("live", help="after `install`: play the group's live run unattended with real mouse clicks (launcher, New Game, the campaign probe's day, the probe combat mission) and confirm each stage from the log; leave the mouse and keyboard alone")
     group_live.add_argument("test_id", help="log name: writes <rig>/logs/<TESTID>.stdout.log, readable by `probe-group report` and `record`")
-    group_live.add_argument("--bat", default="run-j25-direct.bat")
+    group_live.add_argument("--bat", help=BAT_HELP)
     group_live.add_argument("--menu-timeout", type=int, default=240)
     _add_direct_args(group_live)
     group_live.add_argument("--natural-exit", action="store_true", help="after the run, do not kill the game: wait for you to quit it from the main menu and record its return code (NATURAL), or KILLED if it is still up after --exit-wait")
@@ -136,7 +140,7 @@ def add_parser(subcommands) -> None:
     group_queue.add_argument("--queue", type=Path)
     group_queue.add_argument("--json", action="store_true")
     group_regress = group_sub.add_parser("regress", help="unattended regression pass: group every LIVE_VALIDATED workspace, then install, play (`live`) and report each group; never records, writes a summary of what needs a look (ROADMAP 60g)")
-    group_regress.add_argument("--bat", default="run-j25-direct.bat")
+    group_regress.add_argument("--bat", help=BAT_HELP)
     group_regress.add_argument("--size", type=int, default=8)
     group_regress.add_argument("--limit", type=int, help="only the first N groups")
     group_regress.add_argument("--only", action="append", default=[], metavar="WORKSPACE", help="only these workspaces; repeatable")
