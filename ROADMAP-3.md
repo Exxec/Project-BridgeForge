@@ -3137,9 +3137,13 @@ unproven).
   many the rules settle before enabling them.
   - **The class-sweep rule, built 2026-12-25:** `probe-group class-rule TESTID [--apply]` (`probe/class_rule.py`). It accepts a line only
     when the missing class is a known optional mod's, that mod was not enabled, the mod integrates with it (a mod_info dependency, or
-    the class named only in that mod's own data folder), and the class loaded in a run of the same files on the same core with that mod
-    enabled. On six runs of 2026-12-24 it agreed with the hand rulings for SEEKER and Sunrider, and left Bultach, Kadur and UAF for a
-    person (no such RC10 run, or a file the game may read). Tests: `tests/test_class_rule.py`.
+    the class named only in that mod's own data folder), nothing else in the mod names the class, and it loaded in the newest run of the
+    same files on the same build with that mod enabled. Each acceptance holds only while that mod is off and that class is the one
+    missing (`only_while_missing`, read by the report and by `record`); hand-written entries without it hide the line always, as
+    before. An independent review found the last two points missing in the first version.
+    On six runs of 2026-12-24 it accepted SEEKER's six lines and one of Sunrider's two, and left the rest for a person. The Sunrider
+    line it left is a real fault the hand ruling had missed: `SunriderQuestSkipPlugin` calls `EnableMission.addAvaIfNeeded()`, and
+    `EnableMission` implements a Console Commands interface. Tests: `tests/test_class_rule.py`.
   Status: OPEN (delivered: standing acceptances 98.23 (l), 100.5, 100.8, and the class-sweep rule; remainder: the other rulings)
 - 95.2 (M) **Findings the previous build shares, labelled (93.34).** The owner's decision sheet shows what the target build changes
   first and the pre-existing findings apart.

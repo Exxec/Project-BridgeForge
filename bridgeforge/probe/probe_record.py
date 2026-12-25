@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Collection
 from pathlib import Path
 
 from bridgeforge.live.live_content_parity import apply_acceptances as apply_parity_acceptances
@@ -57,6 +58,19 @@ OPTIONAL_LIBRARY_PACKAGES = {"org/lazywizard/console/": "lw_console", "lunalib/"
 
 
 _NO_CLASS_DEF = re.compile(r"NoClassDefFoundError: (\S+)")
+
+
+def condition_met(item: dict, details: list[str], enabled: Collection[str] | None) -> bool:
+    """Whether an acceptance's own condition holds in this run. `only_while_missing` ({"mod", "class"}, written by `class-rule`, 95.1):
+    it covers a line only while that mod is not enabled and every such line fails for exactly that missing class, so a run with the mod
+    enabled, or another error, is a finding again. An unknown enabled list does not meet it. An entry without a condition always applies."""
+    if "only_while_missing" not in item:
+        return True
+    needs = item["only_while_missing"]
+    if not isinstance(needs, dict) or not needs.get("mod") or not needs.get("class") or enabled is None or needs["mod"] in enabled:
+        return False
+    missing = [_NO_CLASS_DEF.search(detail) for detail in details]
+    return bool(missing) and all(match is not None and match[1] == needs["class"] for match in missing)
 
 
 # Set aside in the report: module-info.class is not a class at all. A sandbox refusal ("File access and reflection are not allowed
@@ -320,7 +334,8 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
             continue  # a summary line repeating the per-item FAIL lines above it
         mod_id = owners.owner(match["check"], match["subject"])
         entry = f"{match['check']}|{match['subject']}|{match['detail'].strip()[:200]}"
-        if mod_id and any(a["check"] == match["check"] and a["subject"] == match["subject"] for a in (accepted or {}).get(mod_id, [])):
+        if mod_id and any(a["check"] == match["check"] and a["subject"] == match["subject"] and condition_met(a, [match["detail"]], enabled)
+                          for a in (accepted or {}).get(mod_id, [])):
             verdicts[mod_id].setdefault("accepted", []).append(entry)
             continue
         (verdicts[mod_id]["failures"] if mod_id else unattributed).append(entry)
@@ -512,7 +527,8 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             raise ProbeGroupError("--accept needs --note: say what was run and seen (it is written into each report).")
         set_aside = sweep_artefact_keys(log)  # 104.14: module-info only
         set_aside |= {f"bounty|{item['bounty']}" for item in report.get("conditional_bounties") or []}  # 104.17
-        carry = assess_group(log, tested, Path(rig) / "mods", context=context_of(manifest), set_aside=set_aside)
+        carry = assess_group(log, tested, Path(rig) / "mods", context=context_of(manifest), set_aside=set_aside,
+                             enabled={entry["id"] for entry in (manifest or {}).get("enabled") or []} if manifest else None)
         if carry["uncovered_keys"] or carry["uncovered_caught"]:
             # 98.23 (m): leave out only the members the uncovered lines belong to; a line no one member owns still stops the group.
             split = split_uncovered(carry, {m: v.get("failures") or [] for m, v in report["members"].items()},

@@ -76,8 +76,26 @@ def _earlier_entries(workspace: Path, context: dict | None = None) -> list[dict]
         for item in data.get("accepted", []) if isinstance(data, dict) else []:
             if isinstance(item, dict) and item.get("check") and item.get("subject") and str(item.get("reason") or "").strip():
                 entries.append({"keys": {f"{item['check']}|{item['subject']}"}, "caught": 0, "reason": str(item["reason"]).strip(),
-                                "source": f"{workspace.name} probe_accepted.json", "workspace": workspace.name})
+                                "source": f"{workspace.name} probe_accepted.json", "workspace": workspace.name, "item": item})
     return entries
+
+
+def _condition_holds(entry: dict, details: dict[str, list[str]], enabled: set[str] | None) -> bool:
+    """False for a standing entry whose own condition this run does not meet (probe_record.condition_met, 95.1)."""
+    from bridgeforge.probe.probe_record import condition_met
+
+    return "item" not in entry or all(condition_met(entry["item"], details.get(key, []), enabled) for key in entry["keys"])
+
+
+def _fail_details(log: Path) -> dict[str, list[str]]:
+    """{`check|subject`: the detail of each probe FAIL line with that key}."""
+    from bridgeforge.probe.probe_record import _PROBE_LINE
+
+    details: dict[str, list[str]] = {}
+    for match in map(_PROBE_LINE.search, Path(log).read_text(encoding="utf-8", errors="replace").splitlines()):
+        if match and match["status"] == "FAIL":
+            details.setdefault(f"{match['check']}|{match['subject']}", []).append(match["detail"])
+    return details
 
 
 def _parity_entries(log: Path, workspaces: list[Path]) -> list[dict]:
@@ -153,9 +171,10 @@ def sweep_artefact_keys(log: Path) -> set[str]:
 
 
 def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None, context: dict | None = None,
-                 set_aside: set[str] | frozenset[str] = frozenset()) -> dict:
+                 set_aside: set[str] | frozenset[str] = frozenset(), enabled: set[str] | None = None) -> dict:
     """What `accept_run` will ask a reason for in this log, and whether earlier acceptances of the members cover it.
-    `set_aside`: probe FAIL keys that need no reason (sweep_artefact_keys).
+    `set_aside`: probe FAIL keys that need no reason (sweep_artefact_keys). `enabled`: the run's enabled mods, for acceptances that
+    hold only while a mod is missing.
 
     Returns {"keys", "caught", "uncovered_keys", "uncovered_caught", "reason", "covered_by"}; `reason` is the text to pass as
     accept_findings (None when the log has no findings), and the group may be accepted only when nothing is uncovered."""
@@ -166,6 +185,9 @@ def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None
     caught_info = triage_log(log, mods_dir=mods_dir)["caught_exceptions"]
     caught = int(caught_info.get("distinct") or 0)
     entries = [entry for workspace in workspaces for entry in _earlier_entries(workspace, context)]
+    if any("only_while_missing" in entry.get("item", {}) for entry in entries):
+        details = _fail_details(log)
+        entries = [entry for entry in entries if _condition_holds(entry, details, enabled)]
     entries += _parity_entries(log, workspaces)
     covered = {key for entry in entries for key in entry["keys"]}
     covered |= _covered_summaries(logged, covered | set(set_aside))
