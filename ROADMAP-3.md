@@ -1593,7 +1593,7 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   behind a button hid it; the colour over any scene counts now when the bar starts and ends where a button's does. A Load
   Game screen is not among them. An unreadable screen, or a UI theme's own mission screen, keeps the older clicks. `duel` checks it too.
   Tests: `MissionListTests`, `test_another_screen_after_the_click_on_missions_gets_no_clicks`. Not yet run live.
-  Status: OPEN (remainder: tell 8+1 bands from 9, no blind clicks on an unreadable screen; the mission-list check is in PR #392)
+  Status: OPEN (remainder: tell 8+1 bands from 9, no blind clicks on an unreadable screen; the mission-list check merged in #392)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
   actions log, and retry once or stop.
@@ -6351,7 +6351,11 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   Status: DONE 2026-12-24 (#387)
 - 93.17 **Parallel agent packets.** Bultach's 33 packets ran one after another (about 40 minutes); packets on different files are
   independent and can run a few at a time (bounded, item 76's E3).
-  Status: OPEN
+  **Built 2026-12-24.** `escalation run --all --jobs N` runs N packets side by side (default 1), each with its own agent, copy and worker
+  process (`parallel.side_by_side`). It is refused with `--apply`: a packet is judged by comparing its copy with `working/`, and
+  another packet's fix there would read as a change outside the packet; the verified ones are applied afterwards, one at a time.
+  Only the parent process writes the ledger and the checkpoint. Tests: `tests/test_parallel_packets.py`. Not yet tried with real agents.
+  Status: PR #0
 - 93.18 **A machine-independent workspace bundle.** Move workspaces as a zip with UTF-8 names (zip's language-encoding flag; tar
   through the Windows console mangled them, 92.40), and keep paths in workspace reports relative: Test1's packets and REVIVE.json
   still name White_Legion paths.
@@ -7975,7 +7979,7 @@ conclusions.
   encoding checks and the encoding fixer read it now: of 433 briefings in the queue none is badly encoded and 33 hold CJK text, 18 of
   them in FlowerGod, which is archived. Tests: `tests/test_scan_coverage.py`,
   `test_mission_briefings_are_player_text_and_other_txt_files_are_not`.
-  Status: PR #392
+  Status: DONE 2026-12-24 (#392)
 - 79.2 Offline save fingerprint: Salvor and VoidSmith compute the same fingerprint sections from a save's XML, so a
   repaired or edited save can be compared with the probe's in-game fingerprint (78.2) and with its own original.
   **Closed 2026-11-19 (roadmap review): already built.** `save/save_fingerprint_offline.py`.
