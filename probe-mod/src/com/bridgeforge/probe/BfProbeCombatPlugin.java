@@ -29,6 +29,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
     // ship is logged the first time advance() sees it, which also catches reinforcements.
     private final Set<ShipAPI> loggedShips = new HashSet<ShipAPI>();
     private boolean ended = false;
+    private final CombatUse use = new CombatUse();  // 0.3.14 (93.10)
     private List<GeneHullCheck> hullChecks = new ArrayList<GeneHullCheck>();  // 0.3.9 (94.G7)
     private List<GeneCombatCheck> geneChecks = new ArrayList<GeneCombatCheck>();  // 0.3.7 (94.G6)
 
@@ -479,12 +480,14 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         logNewShips(engine);  // review of 0.3.5: a ship first seen on the last frame still gets its deployment line
         trackShipAI();
         trackModules();
+        use.watch(engine);
         ProbeLog.emit("combat-perf", runaway ? ProbeLog.STATUS_WARN : ProbeLog.STATUS_INFO, "combat",
                 "frames=" + frames + " avgFrameMs=" + (frames == 0 ? 0 : Math.round(sumFrameMs / frames * 10) / 10.0)
                         + " worstFrameMs=" + Math.round(worstFrameMs) + " peakHulks=" + peakHulks + " peakShips=" + peakShips);
         reportLaunches();
         reportShipAI();
         reportModules();
+        use.report();
         reportReserves(engine);
         ProbeLog.emit("combat-summary", ProbeLog.STATUS_INFO, "combat", "ships logged=" + loggedShips.size());
         // Why the battle ended and who was left (96.13): a side wiped out or the engine's own end is a battle won early.
@@ -519,6 +522,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         trackLaunches();
         trackShipAI();
         trackModules();
+        use.watch(engine);
         for (GeneHullCheck check : hullChecks) {
             check.watch(engine);
         }

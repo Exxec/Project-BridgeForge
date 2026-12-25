@@ -6371,9 +6371,15 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     called text changes; a change to an inner class alone read as loaded; modules and fighters were not followed. *Second review, fixed:* of two
     named jars holding one class only the last was compared (both United Aurora Federation workspaces have seven such classes), one damaged
     entry stopped the command (Nightcross), and `mod_info.json`'s own changes went unsaid. Over 328 workspaces every differing file is traceable.
-  - *Left:* a probe check for what stays ABOARD or NOT_SEEN (the ship system used, a class's method run), as the item first asked.
+  **Second slice, 2026-12-25: probe 0.3.14 logs what was used in battle** (`CombatUse.java`): each ship system's first start and first end at
+  once, so a battle that crashes still shows them; totals, the weapons that fired and a closing `combat-use` line at the end. `fix-coverage`
+  reads them as USED, with how often a system ran to its end, and says "not used" only of a run whose probe looked.
+  - *Live, RC10USE-20261225-G8 (FSF ExtendPack 3.19rc2+bf.4, PASS):* 24 systems, 52 weapons, no problem, and the same 18 ms a frame as
+    before. `aEP_WeaponReset` ran to its end once without the crash (`aEP_WeaponResetCL` started 1, ended 1; `XL` started 1, not ended). One or
+    two uses a battle is why that crash came and went.
+  - *Left:* a hull mod's or a campaign class's own code still cannot be shown to run, and nothing makes the AI use a system it does not choose.
   Tests: `tests/test_fix_coverage.py`.
-  Status: PR #400
+  Status: PR #401
 - 93.11 **AI-replacement compat set.** The owner runs AI Tweaks, and the module/spawned-ship captain crash is AI-replacement specific
   (RC8 report pending confirmation); a standard compat set with it turns that risk into a tested one.
   **Partly built (verified 2026-11-23):** `bridgeforge/compat_sets/standard.json` includes `aitweaks` (`tests/test_compat_sets.py`); left: a run on RC7 with that set.
@@ -7266,7 +7272,8 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   run crashed in its own `aEP_WeaponReset`: LazyLib's `getCollisionPoint` reads a hull outline without refreshing it, found no edge and
   the smoke effect used the null (RC10HINT-20261225-G8). It refreshes the outline first now and skips a puff without an edge. *Not proven
   live:* the crash comes and goes. The build before the fix also finished combat, with all three ships that have the system
-  (AB-FSF-20261225-crash), so a passing run says little; the fix rests on the code, which no longer uses a missing edge. That a stale
+  (AB-FSF-20261225-crash), so a passing run says little; the fix rests on the code, which no longer uses a missing edge, and on RC10USE-20261225-G8, where the
+  fixed system was seen to run to its end once (93.10). That a stale
   outline is what made it missing is read from LazyLib's code, not observed.
   Status: DONE 2026-12-25 (#395)
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save

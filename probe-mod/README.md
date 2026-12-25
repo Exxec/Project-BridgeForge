@@ -34,7 +34,7 @@ writes that marker, only into an isolated rig whose `starsector-core` is a junct
 ```
 .venv\Scripts\python.exe -m bridgeforge build-probe-mod ^
     --jdk "In operation\_rig\jdk-25.0.4.1+1" ^
-    --core "C:\Program Files (x86)\Fractal Softworks\Starsector\starsector-core" ^
+    --core "C:\Games\Starsector-0.98.5a-RC10\starsector-core" ^
     --install-release
 ```
 

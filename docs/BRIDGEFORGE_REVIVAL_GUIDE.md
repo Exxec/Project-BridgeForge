@@ -468,7 +468,7 @@ It sets `enabled_mods.json`, launches the rig, waits for the main menu, closes t
 The **probe mod** (`bridgeforge-probe`) runs checks inside the game and logs the results. It does nothing unless the rig marker exists, so it can't affect a normal install.
 
 ```powershell
-python -m bridgeforge build-probe-mod --jdk "<JDK 17+ home>" --core $ref --install-release   # only after editing probe-mod/; the release copy is built against RC8's API
+python -m bridgeforge build-probe-mod --jdk "<JDK 17+ home>" --core $ref --install-release   # only after editing probe-mod/; the release copy is built against the target core's API; since 0.3.7 the probe calls methods RC8 lacks
 python -m bridgeforge probe-config "<mod_dir>" --runtime $rig --install [--track <entity_id>] [--seconds 60] [--combat-cap 12]
 ```
 

@@ -8,6 +8,8 @@ holds the last pass only. Each changed hull, variant, weapon, wing, ship system,
 run's log and its own probe config:
 
 - FOUGHT: the hull, or the variant the probe deploys for it, or a module of that variant, was in a battle.
+- USED: a ship system was switched on, or a weapon fired, in the battle (probe 0.3.14); a class counts with a system or weapon that names it.
+  A system that was started and never ran to its end is said to be so: FSF's crash came at the end.
 - ABOARD: it belongs to a ship that fought: a weapon, wing, system, hull mod or class, or a fighter of a wing it carries. The log does not
   show it firing or running.
 - LOADED: the probe resolved it, or loaded the class. Loading links nothing: a call to a method the game no longer has does not show.
@@ -29,7 +31,8 @@ from pathlib import Path
 from bridgeforge.live.live_trust import original_root, shipped_files
 from bridgeforge.zipsafe import entry_sha256
 
-FOUGHT, ABOARD, LOADED, NOT_SEEN = "FOUGHT", "ABOARD", "LOADED", "NOT_SEEN"
+FOUGHT, USED, ABOARD, LOADED, NOT_SEEN = "FOUGHT", "USED", "ABOARD", "LOADED", "NOT_SEEN"
+_LEVELS = (FOUGHT, USED, ABOARD, LOADED, NOT_SEEN)
 _TABLES = {"data/hulls/ship_data.csv": "hull", "data/weapons/weapon_data.csv": "weapon", "data/hulls/wing_data.csv": "wing",
            "data/shipsystems/ship_systems.csv": "system", "data/hullmods/hull_mods.csv": "hullmod"}
 _SPECS = {".ship": ("hull", "hullId"), ".skin": ("hull", "skinHullId"), ".variant": ("variant", "variantId"), ".wpn": ("weapon", "id"),
@@ -37,6 +40,7 @@ _SPECS = {".ship": ("hull", "hullId"), ".skin": ("hull", "skinHullId"), ".varian
 _PARITY_KINDS = {"hull": "hulls", "weapon": "weapons", "wing": "wings", "hullmod": "hullmods"}
 _ENDS = {"content-ids": "all-content", "class-sweep": "all-classes", "content-parity": ""}  # parity: one line per mod, matched by its id
 _LINE = re.compile(r"BF-PROBE\|[^|\r\n]*\|(?P<check>[^|\r\n]*)\|(?P<status>[A-Z]+)\|(?P<subject>[^|\r\n]*)\|(?P<detail>[^\r\n]*)")
+_USES = re.compile(r"started=(\d+) ended=(\d+)")
 _HULL = re.compile(r"hull=(\S+)")
 # Columns and keys that only change what the player reads.
 _TEXT = frozenset({"name", "designation", "tech/manufacturer", "role desc", "primaryRoleStr", "speedStr", "trackingStr", "turnRateStr", "accuracyStr",
@@ -338,6 +342,9 @@ class _Log:
         self.hulls: set[str] = set()
         self.ran: set[str] = set()
         self.parity_missing: str = ""
+        self.systems: dict[str, tuple[int, int]] = {}
+        self.fired: set[str] = set()
+        first: dict[str, set[str]] = {}
         for match in _LINE.finditer(text):
             # A check that looks at everything ends with a line of its own; without it the check stopped part way and vouches for nothing.
             if match["subject"] == _ENDS.get(match["check"], match["subject"]) or match["subject"] == f"mod={mod_id}":
@@ -346,12 +353,28 @@ class _Log:
                 self.failed.add((match["check"], match["subject"]))
             if match["check"] == "combat-deployment":
                 self.hulls |= set(_HULL.findall(match["detail"]))
+            if match["check"] == "combat-system" and (uses := _USES.match(match["detail"])):
+                started, ended = self.systems.get(match["subject"], (0, 0))
+                self.systems[match["subject"]] = (started + int(uses[1]), ended + int(uses[2]))
+            if match["check"] == "combat-system-first":
+                first.setdefault(match["subject"], set()).add(match["detail"].split(" ")[0])
+            if match["check"] == "combat-weapons":
+                self.fired |= {w.strip() for w in match["detail"].split(",") if w.strip()}
             if match["check"] == "content-parity" and match["status"] == "FAIL" and match["subject"] == f"mod={mod_id}":
                 self.parity_missing += " " + match["detail"]
+        for ident, seen in first.items():  # logged at once, so all there is of a battle that never reached its totals
+            self.systems.setdefault(ident, (1, int("ended" in seen)))
         self.expected = (config.get("content_parity") or {}).get(mod_id) or {}
         self.checked = {("variant", i) for kind in ("ship", "other") for i in (config.get("content_variants") or {}).get(kind) or []} \
             | {("wing", i) for i in config.get("content_wings") or []}
         self.classes = set(config.get("class_sweep") or [])
+
+    def use(self, kind: str, ident: str) -> str | None:
+        """How a system or weapon was used in battle, or None."""
+        if kind == "system" and ident in self.systems:
+            started, ended = self.systems[ident]
+            return f"switched on {started}x" + (f", ran to its end {ended}x" if ended else ", and never seen to end")
+        return "fired" if kind == "weapon" and ident in self.fired else None
 
     def loaded(self, kind: str, ident: str) -> bool:
         """Whether a check that ran covers this id and did not report it."""
@@ -382,7 +405,7 @@ def coverage(workspace: Path, log_text: str, config: dict) -> dict:
                 why = "loaded; it is the mod's plugin, which the game runs at start-up"
         rows.append({"kind": kind, "id": ident, "what": what, "files": item["files"], "evidence": evidence, "why": why,
                      "text_only": set(what) <= _TEXT})
-    counts = {level: sum(1 for row in rows if row["evidence"] == level and not row["text_only"]) for level in (FOUGHT, ABOARD, LOADED, NOT_SEEN)}
+    counts = {level: sum(1 for row in rows if row["evidence"] == level and not row["text_only"]) for level in _LEVELS}
     return {"schema_version": 1, "mode": "FIX_COVERAGE", "workspace": workspace.name, "items": rows, "counts": counts,
             "removed": [f"{kind} {ident}" for kind, ident in changes["removed"]], "files": changes["files"]}
 
@@ -392,10 +415,17 @@ def _evidence(kind: str, ident: str, log: _Log, ships: _Ships) -> tuple[str, str
         return FOUGHT, "in a battle"
     if kind == "variant" and ident in ships.variants:
         return FOUGHT, "the variant deployed for its hull"
+    used = log.use(kind, ident)
+    if used:
+        return USED, f"{used} in a battle"
+    looked = "combat-use" in log.ran
     if ident in ships.carried.get(kind, ()):
-        return ABOARD, "with a ship that fought; the log does not show it in use"
+        return ABOARD, "with a ship that fought; " + ("not used in the battle" if looked and kind in ("system", "weapon") else "the log does not show it in use")
     users = sorted(set(ships.users_of(ident))) if kind == "class" else []
     aboard = [f"{user_kind} {user}" for user_kind, user in users if user in ships.carried[user_kind]]
+    in_use = [f"{user_kind} {user} ({how})" for user_kind, user in users if (how := log.use(user_kind, user))]
+    if in_use:
+        return USED, f"named by {', '.join(in_use)}"
     if aboard:
         return ABOARD, f"used by {', '.join(aboard)} on a ship that fought; the log does not show it running"
     if not log.loaded(kind, ident):
@@ -410,8 +440,8 @@ def coverage_lines(result: dict, limit: int = 20) -> list[str]:
     counts = result["counts"]
     judged = [row for row in result["items"] if not row["text_only"]]
     lines = [f"{result['workspace']}: {len(judged)} changed item(s): "
-             + ", ".join(f"{counts[level]} {level}" for level in (FOUGHT, ABOARD, LOADED, NOT_SEEN))]
-    for level in (NOT_SEEN, LOADED, ABOARD, FOUGHT):
+             + ", ".join(f"{counts[level]} {level}" for level in _LEVELS)]
+    for level in reversed(_LEVELS):
         rows = [row for row in judged if row["evidence"] == level]
         lines += [f"  {level:<8} {row['kind']} {row['id']} ({', '.join(row['what'])[:80]}): {row['why']}" for row in rows[:limit]]
         if len(rows) > limit:

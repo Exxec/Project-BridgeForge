@@ -21,7 +21,7 @@ def _jar(path: Path, entries: dict[str, str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w") as archive:
         for name, text in entries.items():
-            archive.writestr(name, text)
+            archive.writestr(zipfile.ZipInfo(name), text)  # a fixed date: two jars made either side of a tick would differ in bytes
 
 
 def _line(check: str, status: str, subject: str, detail: str = "x") -> str:
@@ -416,6 +416,54 @@ class AboardTests(CoverageFixture):
                 self.assertEqual(self.evidence(ws, RAN + FOUGHT_A)["class p.Alone"], expected)
 
 
+class UsedTests(CoverageFixture):
+    """What probe 0.3.14 logs about use in battle (93.10): FSF ExtendPack's fixed system was on ships that fought, and never shown running."""
+
+    LOOKED = _line("combat-use", "INFO", "combat", "systems=1 weapons=1 problems=0")
+
+    def _why(self, ws: Path, log: str) -> dict[str, tuple[str, str]]:
+        return {f"{row['kind']} {row['id']}": (row["evidence"], row["why"]) for row in coverage(ws, log, CONFIG)["items"]}
+
+    def test_a_system_and_weapon_that_were_used_and_the_class_the_system_names(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.changed(self.workspace(root))
+            log = RAN + FOUGHT_A + _line("combat-system-first", "INFO", "s_a", "started on hull=h_a") + _line("combat-system-first", "INFO", "s_a", "ended on hull=h_a") \
+                + _line("combat-system", "INFO", "s_a", "started=3 ended=2 hulls=h_a") + _line("combat-weapons", "INFO", "fired", "w_a,zz") + self.LOOKED
+            found = self._why(ws, log)
+        self.assertEqual(found["system s_a"], ("USED", "switched on 3x, ran to its end 2x in a battle"))
+        self.assertEqual(found["weapon w_a"], ("USED", "fired in a battle"))
+        self.assertEqual(found["class p.Fix"], ("USED", "named by system s_a (switched on 3x, ran to its end 2x)"))
+        self.assertEqual((found["hull h_a"][0], found["weapon w_b"][0], found["system s_b"][0], found["class p.OnB"][0]), ("FOUGHT", "LOADED", "NOT_SEEN", "LOADED"))
+
+    def test_not_used_is_only_said_by_a_probe_that_looked(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.changed(self.workspace(root))
+            older, looked = self._why(ws, RAN + FOUGHT_A), self._why(ws, RAN + FOUGHT_A + self.LOOKED)
+        self.assertEqual(older["system s_a"], ("ABOARD", "with a ship that fought; the log does not show it in use"))
+        self.assertEqual(looked["system s_a"], ("ABOARD", "with a ship that fought; not used in the battle"))
+        self.assertEqual(looked["weapon w_a"][1], "with a ship that fought; not used in the battle")
+
+    def test_a_battle_that_crashed_still_shows_which_system_had_run(self) -> None:
+        started = _line("combat-system-first", "INFO", "s_a", "started on hull=h_a")
+        with resolved_temp_dir() as root:
+            ws = self.changed(self.workspace(root))
+            only_started, ended = self._why(ws, FOUGHT_A + started), self._why(ws, FOUGHT_A + started + _line("combat-system-first", "INFO", "s_a", "ended on hull=h_a"))
+        self.assertEqual(only_started["system s_a"], ("USED", "switched on 1x, and never seen to end in a battle"))
+        self.assertIn("ran to its end 1x", ended["class p.Fix"][1])
+
+    def test_a_hull_mod_named_like_a_weapon_that_fired_was_not_used(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.workspace(root)
+            _write(ws / "working" / "data" / "hullmods" / "hull_mods.csv", "id,name,script\nhm_a,H,p.FixTwo\nw_a,X,\n")
+            self.assertEqual(self.evidence(ws, _line("combat-weapons", "INFO", "fired", "w_a") + self.LOOKED), {"hullmod w_a": "NOT_SEEN"})
+
+    def test_two_battles_are_added_up(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.changed(self.workspace(root))
+            found = self._why(ws, "".join(_line("combat-system", "INFO", "s_a", f"started={n} ended=1 hulls=h_a") for n in (2, 3)))
+        self.assertEqual(found["system s_a"][1], "switched on 5x, ran to its end 2x in a battle")
+
+
 class LinesTests(CoverageFixture):
     def test_what_was_not_seen_comes_first_and_translations_are_counted_apart(self) -> None:
         with resolved_temp_dir() as root:
@@ -426,13 +474,13 @@ class LinesTests(CoverageFixture):
             _write(ws / "working" / "data" / "shipsystems" / "s_b.system", '{"id": "s_b", "statsScript": "p.OnB", "aiType": 1}')
             result = coverage(ws, RAN + FOUGHT_A, CONFIG)
         lines = coverage_lines(result)
-        self.assertEqual(lines[0], "Ws: 2 changed item(s): 0 FOUGHT, 0 ABOARD, 1 LOADED, 1 NOT_SEEN")
+        self.assertEqual(lines[0], "Ws: 2 changed item(s): 0 FOUGHT, 0 USED, 0 ABOARD, 1 LOADED, 1 NOT_SEEN")
         self.assertIn("NOT_SEEN system s_b (aiType)", lines[1])
         self.assertIn("only their text changed: 2 more", "\n".join(lines))
 
     def test_long_lists_are_cut_and_say_so(self) -> None:
         items = [{"kind": "hull", "id": f"h{i}", "what": ["hints"], "evidence": "NOT_SEEN", "why": "w", "text_only": False} for i in range(5)]
-        lines = coverage_lines({"workspace": "W", "items": items, "counts": {"FOUGHT": 0, "ABOARD": 0, "LOADED": 0, "NOT_SEEN": 5}, "removed": [],
+        lines = coverage_lines({"workspace": "W", "items": items, "counts": {"FOUGHT": 0, "USED": 0, "ABOARD": 0, "LOADED": 0, "NOT_SEEN": 5}, "removed": [],
                                 "files": ["a", "b", "c"]}, limit=2)
         self.assertIn("  NOT_SEEN and 3 more (--json lists them)", lines)
         self.assertIn("a, b and 1 more", lines[-1])
