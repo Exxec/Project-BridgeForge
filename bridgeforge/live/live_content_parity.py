@@ -23,7 +23,7 @@ CSV_KINDS: dict[str, tuple[str, ...]] = {
     "hulls": ("data", "hulls", "ship_data.csv"),
     "weapons": ("data", "weapons", "weapon_data.csv"),
     "wings": ("data", "hulls", "wing_data.csv"),
-    "hullmods": ("data", "hulls", "hull_mods.csv"),
+    "hullmods": ("data", "hullmods", "hull_mods.csv"),
     "industries": ("data", "campaign", "industries.csv"),
     "conditions": ("data", "campaign", "market_conditions.csv"),
     "submarkets": ("data", "campaign", "submarkets.csv"),

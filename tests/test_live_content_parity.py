@@ -16,12 +16,13 @@ _LINE = "9 [Thread-2] INFO  com.bridgeforge.probe.ProbeLog  - BF-PROBE|0.2.27|co
 
 def _mod(root: Path, mod_id: str, *, rules: bool = True) -> Path:
     working = root / mod_id / "working"
-    for folder in ("hulls", "weapons", "campaign"):
+    for folder in ("hulls", "weapons", "campaign", "hullmods"):
         (working / "data" / folder).mkdir(parents=True)
     (working / "mod_info.json").write_text(json.dumps({"id": mod_id, "gameVersion": "0.98a-RC8"}), encoding="utf-8")
     (working / "data" / "hulls" / "ship_data.csv").write_text("id,hints\nhull_a,\nhull_b,\n", encoding="utf-8")
     (working / "data" / "hulls" / "wing_data.csv").write_text("id,\nwing_a,\n", encoding="utf-8")
-    (working / "data" / "hulls" / "hull_mods.csv").write_text("name,id\nMod A,hm_a\n", encoding="utf-8")
+    # where the game keeps it; the check read data/hulls/ until 104.27
+    (working / "data" / "hullmods" / "hull_mods.csv").write_text("name,id\nMod A,hm_a\n", encoding="utf-8")
     (working / "data" / "weapons" / "weapon_data.csv").write_text("name,id\n#comment,#skip\nGun,gun_a\n", encoding="utf-8")
     (working / "data" / "campaign" / "industries.csv").write_text("name,id\nInd,ind_a\n", encoding="utf-8")
     (working / "data" / "campaign" / "market_conditions.csv").write_text("name,id\nCond,cond_a\n", encoding="utf-8")

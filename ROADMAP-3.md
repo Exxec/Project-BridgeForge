@@ -519,6 +519,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Tests: `tests/test_content_parity.py` `test_each_class`,
   `tests/test_archive_gate.py` `test_moved_work_files_stop_neither_gate`.
   Status: DONE 2026-12-25 (#399)
+- 104.27 **No live run ever checked that a mod's hull mods loaded.** `live_content_parity.CSV_KINDS` read `data/hulls/hull_mods.csv`; the game's
+  file is `data/hullmods/hull_mods.csv`, and the check's own test wrote the wrong path too. None of 127 RC10 probe configs on the rig lists a
+  hull mod. Found by the review of 93.10 (2026-12-25).
+  **Fixed 2026-12-25.** The probe already compares the kind (`ContentParityProbe`), so the next runs check it, and may report hull mod rows
+  that archived mods never had loaded. Test: `tests/test_live_content_parity.py`.
+  Status: NEEDS-LIVE (one run that lists hull mods in its parity counts)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -6352,7 +6358,10 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   fought, never shown to run), LOADED or NOT_SEEN; an item whose shown text alone changed is counted apart. Why it matters: FSF ExtendPack's
   passing retest was read as proof of its crash fix, and the build before the fix passed too (88.4). On that run the tool says
   `aEP_WeaponReset` was aboard and that nothing shows it running. Edmunds Church: 4 real changes, 1 not seen (`btemporalshell`).
-  - *Not judged:* rules, texts, factions, planets and other files are listed by name. A skin's base hull is not followed.
+  - *Not judged:* rules, texts, factions, planets and other files are listed by name, loose code and unnamed jars first. A skin's base hull is
+    not followed.
+  - *Independent review, same day, fixed:* classes removed from a jar, unreadable files, comment rows and dropped columns went missing or were
+    called text changes; a change to an inner class alone read as loaded; modules and fighters were not followed.
   - *Left:* a probe check for what stays ABOARD or NOT_SEEN (the ship system used, a class's method run), as the item first asked.
   Tests: `tests/test_fix_coverage.py`.
   Status: PR #400
