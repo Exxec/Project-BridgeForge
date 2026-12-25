@@ -14,16 +14,20 @@ run's log and its own probe config:
 - NOT_SEEN: nothing in the log is about it. These are what a person can try by hand.
 
 An item whose shown text alone changed (a translated name) is counted apart. What cannot be judged is listed: loose code, a table or jar that
-changed without a changed id, and other files (rules, texts, factions, pictures). Nothing that changed is left out. Read-only.
+changed without a changed id, and other files (rules, texts, factions, pictures). Of mod_info.json only the version stamp and
+texts go unsaid. Read-only.
 """
 from __future__ import annotations
 
 import json
 import re
+import zipfile
+import zlib
 from collections.abc import Iterator
 from pathlib import Path
 
 from bridgeforge.live.live_trust import original_root, shipped_files
+from bridgeforge.zipsafe import entry_sha256
 
 FOUGHT, ABOARD, LOADED, NOT_SEEN = "FOUGHT", "ABOARD", "LOADED", "NOT_SEEN"
 _TABLES = {"data/hulls/ship_data.csv": "hull", "data/weapons/weapon_data.csv": "weapon", "data/hulls/wing_data.csv": "wing",
@@ -39,6 +43,8 @@ _TEXT = frozenset({"name", "designation", "tech/manufacturer", "role desc", "pri
                    "customPrimary", "customPrimaryHL", "customAncillary", "customAncillaryHL", "desc", "short", "sModDesc", "displayName",
                    "hullName", "weaponName", "descriptionPrefix"})
 _CODE = (".java", ".kt", ".proj", ".jar", ".class")
+_SIGNATURE = re.compile(r"META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA))", re.IGNORECASE)  # the jar tool's and the signer's own
+_MOD_INFO_TEXT = frozenset({"name", "version", "gameVersion", "author", "description"})
 _OWN_FILES = ("mod_info.json", "BRIDGEFORGE_CREDITS.txt")  # every revival writes these
 
 
@@ -81,26 +87,51 @@ def _rows(path: Path | None) -> dict[str, dict] | None:
     return {row["id"].strip(): row for row in rows if isinstance(row.get("id"), str) and row["id"].strip() and not _first_value_commented(row)}
 
 
-def _jar_classes(files: dict[str, Path], jars: list[str]) -> dict[str, str]:
-    """{class entry: sha256} over the jars mod_info names, so a jar that was only renamed or split changes nothing."""
-    from bridgeforge.archive import _jar_entries
+def _jar(path: Path) -> dict[str, str] | None:
+    """{entry: sha256} of a jar, a damaged entry marked as such (Nightcross's original has one bad CRC among 442); None when it is no jar."""
+    digests: dict[str, str] = {}
+    try:
+        with zipfile.ZipFile(path) as archive:
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                try:
+                    digests[info.filename] = entry_sha256(archive, info)
+                except (OSError, ValueError, zipfile.BadZipFile, zlib.error):
+                    digests[info.filename] = "cannot be read"
+    except (OSError, zipfile.BadZipFile):  # the callers name the jar: a shipped one stops the report, an original one is listed
+        return None
+    return digests
 
-    found: dict[str, str] = {}
-    for name in jars:
-        path = files.get(name.replace("\\", "/"))
-        entries = _jar_entries(path) if path is not None else {}
-        if entries is None:
-            raise FixCoverageError(f"{path} cannot be read as a jar")
-        found.update({entry: digest for entry, digest in entries.items() if entry.endswith(".class")})
+
+def _named_jars(files: dict[str, Path], tree: Path) -> list[str]:
+    """The shipped files mod_info's `jars` names, in its order, however it spells them (`./jars/m.jar`, another case)."""
+    spelled = {name.lower(): name for name in files}
+    wanted = [str(j).replace("\\", "/").removeprefix("./").lower() for j in _mod_info(tree).get("jars") or []]
+    return [spelled[name] for name in dict.fromkeys(wanted) if name in spelled]
+
+
+def _jar_classes(jars: dict[str, dict[str, str] | None], names: list[str]) -> dict[str, list[tuple[str, str]]]:
+    """{class entry: [(jar, sha256) of every copy, in mod_info's order]}. Two jars may hold one class (UAF.jar and UAF_VFX.jar share seven,
+    all different), and which one the game loads is not proven, so a change to any copy counts. A jar that was only renamed changes nothing."""
+    found: dict[str, list[tuple[str, str]]] = {}
+    for name in names:
+        for entry, digest in (jars.get(name) or {}).items():
+            if entry.endswith(".class"):
+                found.setdefault(entry, []).append((name, digest))
     return found
 
 
-def _class_changes(old: dict[str, str], new: dict[str, str]) -> tuple[dict[str, list[str]], list[str]]:
+def _digests(copies: list[tuple[str, str]] | None) -> list[str]:
+    return [digest for _, digest in copies or []]
+
+
+def _class_changes(old: dict[str, list[tuple[str, str]]], new: dict[str, list[tuple[str, str]]]) -> tuple[dict[str, list[str]], list[str]]:
     """({outer class: what changed in it}, classes that are gone). A change to an inner class alone says so: the probe loads outer ones only."""
     changed: dict[str, list[str]] = {}
     gone: list[str] = []
     for entry in sorted(set(old) | set(new)):
-        if old.get(entry) == new.get(entry):
+        if _digests(old.get(entry)) == _digests(new.get(entry)):
             continue
         name = entry[:-len(".class")].replace("/", ".")
         outer = name.split("$")[0]
@@ -108,7 +139,7 @@ def _class_changes(old: dict[str, str], new: dict[str, str]) -> tuple[dict[str, 
             changed.setdefault(outer, []).append("code" if name == outer else f"inner class {name[len(outer) + 1:]}")
         elif name != outer and f"{outer.replace('.', '/')}.class" in new:
             changed.setdefault(outer, []).append(f"inner class {name[len(outer) + 1:]} removed")
-        elif name == outer:
+        elif name == outer or f"{outer.replace('.', '/')}.class" not in old:
             gone.append(name)
     return changed, gone
 
@@ -168,7 +199,8 @@ def changed_items(workspace: Path) -> dict:
         raise FixCoverageError(f"{workspace} has no single original/ mod root to compare with")
     before, after = shipped_files(root), shipped_files(working)
     changes = _Changes()
-    jars = {str(j).replace("\\", "/") for tree in (root, working) for j in _mod_info(tree).get("jars") or []}
+    named = _named_jars(before, root), _named_jars(after, working)
+    changed_jars = []
     for relative in sorted(set(before) | set(after)):
         old, new = before.get(relative), after.get(relative)
         if old is not None and new is not None and old.read_bytes() == new.read_bytes() or relative in _OWN_FILES:
@@ -178,25 +210,48 @@ def changed_items(workspace: Path) -> dict:
             changes.table(table, relative, old, new)
         elif Path(relative).suffix.lower() in _SPECS:
             changes.spec(relative, old, new)
-        elif relative in jars:
-            changes.files += _other_entries(relative, old, new)
+        elif relative in (*named[0], *named[1]):
+            changed_jars.append(relative)
         else:
             changes.files.append(relative)
-    changed, gone = _class_changes(_jar_classes(before, _mod_info(root).get("jars") or []), _jar_classes(after, _mod_info(working).get("jars") or []))
-    for name, what in changed.items():
-        changes.add("class", name, "jars", what)
+    _compare_jars(changes, changed_jars, before, after, named)
+    _compare_mod_info(changes, _mod_info(root), _mod_info(working))
+    for key in changes.removed & set(changes.items):  # its file is gone and its row changed, or the other way round
+        changes.items[key]["what"].append("its file or row was removed")
+    return {"items": changes.items, "removed": sorted(changes.removed - set(changes.items)), "files": sorted(changes.files)}
+
+
+def _compare_jars(changes: _Changes, changed: list[str], before: dict[str, Path], after: dict[str, Path], named: tuple[list[str], list[str]]) -> None:
+    """The classes and other entries that differ over the jars mod_info names. A shipped jar must be readable; an original may be broken,
+    which can be what the revival repaired, and is said."""
+    old, new = {n: _jar(before[n]) for n in named[0]}, {n: _jar(after[n]) for n in named[1]}
+    for name, entries in new.items():
+        if entries is None:
+            raise FixCoverageError(f"{after[name]} cannot be read as a jar")
+    was, now = _jar_classes(old, named[0]), _jar_classes(new, named[1])
+    classes, gone = _class_changes(was, now)
+    for name, what in classes.items():
+        entry = name.replace(".", "/")
+        jars = {jar for e in {*was, *now} if e == f"{entry}.class" or e.startswith(f"{entry}$") for jar, _ in now.get(e) or was[e]}
+        changes.add("class", name, ", ".join(sorted(jars)), what)
     changes.removed |= {("class", name) for name in gone}
-    return {"items": changes.items, "removed": sorted(changes.removed - set(changes.items)), "files": changes.files}
+    for name in changed:
+        if name in old and old[name] is None:
+            changes.files.append(f"{name} (the original cannot be read, so every class counts as changed)")
+            continue
+        a, b = old.get(name) or {}, new.get(name) or {}
+        differing = [e for e in sorted({*a, *b}) if a.get(e) != b.get(e)]
+        others = [e for e in differing if not e.endswith(".class") and not _SIGNATURE.fullmatch(e)]
+        changes.files += [f"{name}!{entry}" for entry in others]
+        if not others and not any(e.endswith(".class") for e in differing):
+            changes.files.append(f"{name} (no class or other entry changed)")
 
 
-def _other_entries(relative: str, old: Path | None, new: Path | None) -> list[str]:
-    """Changed jar entries that are no class, as `jar!entry` (a config or a text a class reads); the manifest is the jar tool's own."""
-    from bridgeforge.archive import _jar_entries
-
-    was = (_jar_entries(old) or {}) if old is not None else {}
-    now = (_jar_entries(new) or {}) if new is not None else {}
-    return [f"{relative}!{name}" for name in sorted(set(was) | set(now))
-            if was.get(name) != now.get(name) and not name.endswith(".class") and not name.upper().startswith("META-INF/")]
+def _compare_mod_info(changes: _Changes, before: dict, after: dict) -> None:
+    """What a revival changed in mod_info.json besides the version stamp and texts: `modPlugin`, `jars` and `dependencies` decide what loads."""
+    keys = sorted(k for k in {**before, **after} if before.get(k) != after.get(k) and k not in _MOD_INFO_TEXT)
+    if keys:
+        changes.files.append(f"mod_info.json ({', '.join(keys)})")
 
 
 class _Ships:
@@ -210,15 +265,22 @@ class _Ships:
         self.specs = specs
         self.loadouts = {_spec_id(r, d): d for r, d in specs.items() if r.lower().endswith(".variant")}
         self.hull_files = {_spec_id(r, d): d for r, d in specs.items() if r.lower().endswith((".ship", ".skin"))}
-        self.rows = {kind: _rows(self.files.get(table)) or {} for table, kind in _TABLES.items()}
+        spelled = {name.lower(): path for name, path in self.files.items()}
+        self.rows = {kind: _rows(spelled.get(table)) or {} for table, kind in _TABLES.items()}
         self.variants = {v for h, v in (config.get("variants") or {}).items() if h in hulls}
-        self.variants |= {module for v in self.variants for module in self._modules(v) if (self.loadouts.get(module) or {}).get("hullId") in hulls}
-        for variant in self.variants:
+        modules = {m for v in self.variants for m in self._modules(v) if self._hull_of(m) in hulls}
+        # The log names a module's hull, not its variant: of two variants on one hull, which was built is not known.
+        self.variants |= {m for m in modules if sum(self._hull_of(o) == self._hull_of(m) for o in modules) == 1}
+        self.carried["variant"] |= modules - self.variants
+        for variant in self.variants | modules:
             self._loadout(variant)
         for hull in hulls:
             self._hull(hull)
         for wing in sorted(self.carried["wing"]):
             self._fighter(wing)
+
+    def _hull_of(self, variant: str) -> str:
+        return str((self.loadouts.get(variant) or {}).get("hullId") or "")
 
     def _modules(self, variant: str) -> set[str]:
         modules = (self.loadouts.get(variant) or {}).get("modules")
@@ -245,7 +307,7 @@ class _Ships:
     def _fighter(self, wing: str) -> None:
         """The probe logs no fighters, so what one is and carries is aboard the ship that carries its wing."""
         variant = str((self.rows["wing"].get(wing) or {}).get("variant") or "").strip()
-        hull = str((self.loadouts.get(variant) or {}).get("hullId") or "")
+        hull = self._hull_of(variant)
         if variant:
             self.carried["variant"].add(variant)
             self._loadout(variant)
@@ -359,7 +421,7 @@ def coverage_lines(result: dict, limit: int = 20) -> list[str]:
     if result["removed"]:
         lines.append(f"  removed by the revival, so not looked for ({len(result['removed'])}): {', '.join(result['removed'][:limit])}"
                      + (f" and {len(result['removed']) - limit} more (--json lists them)" if len(result["removed"]) > limit else ""))
-    code = [f for f in result["files"] if f.split(" (")[0].lower().endswith(_CODE) or f.split(" (")[0].lower() in _TABLES]
+    code = [f for f in result["files"] if f.split(" (")[0].lower().endswith(_CODE) or f.split(" (")[0].lower() in (*_TABLES, "mod_info.json")]
     if code:  # never cut: a change here can matter as much as one above
         lines.append(f"  not judged, code and tables ({len(code)}): {', '.join(code)}")
     rest = [f for f in result["files"] if f not in code]

@@ -524,7 +524,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   hull mod. Found by the review of 93.10 (2026-12-25).
   **Fixed 2026-12-25.** The probe already compares the kind (`ContentParityProbe`), so the next runs check it, and may report hull mod rows
   that archived mods never had loaded. Test: `tests/test_live_content_parity.py`.
-  Status: NEEDS-LIVE (one run that lists hull mods in its parity counts)
+  **Live 2026-12-25, RC10HM-20261225:** eight archived mods with many hull mods, all PASS, and all 364 hull mods loaded (All the Domain Drones 1,
+  Arkgneisis 25, Bultach 39, Epta 82, SEEKER 0.6 22, Sunrider 36, United Aurora Federation 0.8.4c1 90, YunruCore 69). The review read 170
+  workspaces' tables and expects no new failure for an archived mod.
+  Status: DONE 2026-12-25 (#400)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -763,7 +766,9 @@ the library mods (a desktop app, run by the owner).
   is no replay within the same run, so nothing re-runs blind. Merged 2026-12-18 (#297, through #308). Follow-ups: one clean
   `probe-group live` on Test1 (LIVE_DONE, `tick` and `fronts` in `actions.json`); duel runs judged too; LIVE_INTERRUPTED in
   the machine-local live-triage and live-run skills.
-  Status: NEEDS-LIVE (one clean live run on Test1 to prove it; code merged 2026-12-18)
+  **Proven live 2026-12-25:** the AB-FSF-20261225 runs ended LIVE_DONE with no interruption, 0 seconds away, and `tick` and `fronts` in their
+  actions files, on code that judges foreign input.
+  Status: DONE 2026-12-25 (#297)
 - 100.11 **Revive passes the target's exact build to the gameVersion fixer** (owner 2026-12-18: "yes"). RC9 and RC10 share
   the 0.98.5a base, so revive left both Wide Horizons mods at RC9.
   **Built 2026-12-18, PR #296 (awaiting merge; stacked on #292).** The check returns early on a shared base, so the fixer never
@@ -1636,7 +1641,9 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   measured click: an unknown theme's menu looks like that. New Game's later fixed clicks are not checked either. Tests: `test_a_window_that_cannot_be_read_gets_no_blind_click`,
   `test_a_window_that_cannot_be_read_after_missions_gets_no_clicks`.
   **The spacing rule, live 2026-12-25:** all three AB-FSF-20261225 runs read the menu with it and opened the mission list.
-  Status: NEEDS-LIVE (one ordinary run with the unreadable-screen stop, #399)
+  **Live 2026-12-25 with #399:** the eight RC10HM-20261225 runs read the menu, opened the mission list and finished. The stop itself did not
+  occur; its tests cover it.
+  Status: DONE 2026-12-25 (#399)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
   actions log, and retry once or stop.
@@ -6361,7 +6368,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - *Not judged:* rules, texts, factions, planets and other files are listed by name, loose code and unnamed jars first. A skin's base hull is
     not followed.
   - *Independent review, same day, fixed:* classes removed from a jar, unreadable files, comment rows and dropped columns went missing or were
-    called text changes; a change to an inner class alone read as loaded; modules and fighters were not followed.
+    called text changes; a change to an inner class alone read as loaded; modules and fighters were not followed. *Second review, fixed:* of two
+    named jars holding one class only the last was compared (both United Aurora Federation workspaces have seven such classes), one damaged
+    entry stopped the command (Nightcross), and `mod_info.json`'s own changes went unsaid. Over 328 workspaces every differing file is traceable.
   - *Left:* a probe check for what stays ABOARD or NOT_SEEN (the ship system used, a class's method run), as the item first asked.
   Tests: `tests/test_fix_coverage.py`.
   Status: PR #400

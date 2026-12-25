@@ -56,6 +56,17 @@ class CoverageFixture(unittest.TestCase):
     def evidence(self, ws: Path, log: str, config: dict | None = None) -> dict[str, str]:
         return {f"{row['kind']} {row['id']}": row["evidence"] for row in coverage(ws, log, config or CONFIG)["items"]}
 
+    def changed(self, ws: Path) -> Path:
+        """Every item on both sides changed."""
+        w = ws / "working" / "data"
+        _write(w / "hulls" / "ship_data.csv", HEAD + "h_a,A,s_a,X\nh_b,B,s_b,X\n")
+        _write(w / "weapons" / "weapon_data.csv", "id,name,range\nw_a,A,200\nw_b,B,200\nw-a,C,200\n")
+        for side in ("a", "b"):
+            for path, key in ((w / "variants" / f"{side}_Std.variant", "fluxVents"), (w / "shipsystems" / f"s_{side}.system", "aiType")):
+                path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), key: 5}), encoding="utf-8")
+        _jar(ws / "working" / "jars" / "m.jar", {f"p/{n}.class": "2" for n in ("Fix", "FixTwo", "Alone", "OnB")})
+        return ws
+
 
 class ChangedItemsTests(CoverageFixture):
     def test_an_unchanged_workspace_has_no_items(self) -> None:
@@ -151,7 +162,74 @@ class ChangedItemsTests(CoverageFixture):
             (ws / "working" / "jars" / "m.jar").rename(ws / "working" / "jars" / "n.jar")
             _write(ws / "working" / "mod_info.json", '{"id": "m", "jars": ["jars/n.jar"]}')
             found = changed_items(ws)
-        self.assertEqual(found, {"items": {}, "removed": [], "files": []})
+        self.assertEqual(found, {"items": {}, "removed": [], "files": ["mod_info.json (jars)"]})
+
+    def _two_jars(self, ws: Path, original: tuple[dict, dict], working: tuple[dict, dict]) -> dict:
+        for tree, pair in ((ws / "original" / "M", original), (ws / "working", working)):
+            _write(tree / "mod_info.json", '{"id": "m", "jars": ["./jars/m.jar", "jars/FX.jar"]}')  # the file is Fx.jar
+            for name, entries in zip(("m.jar", "Fx.jar"), pair):
+                _jar(tree / "jars" / name, {f"p/{k}.class": v for k, v in entries.items()})
+        return changed_items(ws)
+
+    def test_a_change_to_either_of_two_copies_of_a_class_is_seen(self) -> None:
+        for name, working in (("first", ({"Fix": "2"}, {"Fix": "9"})), ("second", ({"Fix": "1"}, {"Fix": "8"})), ("first dropped", ({}, {"Fix": "9"}))):
+            with self.subTest(name), resolved_temp_dir() as root:
+                found = self._two_jars(self.workspace(root), ({"Fix": "1"}, {"Fix": "9"}), working)
+                self.assertEqual({k: v["what"] for k, v in found["items"].items()}, {("class", "p.Fix"): ["code"]})
+        with resolved_temp_dir() as root:
+            found = self._two_jars(self.workspace(root), ({"Fix": "1"}, {"Glow": "1"}), ({"Fix": "1"}, {"Glow": "2"}))
+        self.assertEqual(found["items"][("class", "p.Glow")]["files"], ["jars/Fx.jar"])  # which jar it is in
+
+    def test_an_original_jar_that_is_broken_does_not_stop_the_report(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.workspace(root)
+            _write(ws / "original" / "M" / "jars" / "m.jar", "not a zip")
+            found = changed_items(ws)
+        self.assertIn("jars/m.jar (the original cannot be read, so every class counts as changed)", found["files"])
+        self.assertIn(("class", "p.Alone"), found["items"])
+
+    def test_one_damaged_entry_is_marked_and_the_rest_compared(self) -> None:
+        # Nightcross: one bad CRC among its original jar's 442 entries stopped the whole command.
+        with resolved_temp_dir() as root:
+            ws = self.workspace(root)
+            _jar(ws / "original" / "M" / "jars" / "m.jar", {**{f"p/{n}.class": "1" for n in ("Fix", "Fix$Inner", "FixTwo", "OnB")}, "p/Alone.class": "0", "junk.txt": "DAMAGE-ME"})
+            path = ws / "original" / "M" / "jars" / "m.jar"
+            path.write_bytes(path.read_bytes().replace(b"DAMAGE-ME", b"DAMAGE-IT", 1))
+            found = changed_items(ws)
+        self.assertEqual((list(found["items"]), found["files"]), ([("class", "p.Alone")], ["jars/m.jar!junk.txt"]))
+
+    def test_a_named_jar_without_a_changed_class_is_still_listed(self) -> None:
+        classes = {f"p/{n}.class": "1" for n in ("Fix", "Fix$Inner", "FixTwo", "Alone", "OnB")}
+        for extra, expected in (({"META-INF/services/x": "1"}, ["jars/m.jar!META-INF/services/x"]),
+                                ({"META-INF/MANIFEST.MF": "1", "META-INF/A.SF": "1"}, ["jars/m.jar (no class or other entry changed)"])):
+            with self.subTest(expected), resolved_temp_dir() as root:
+                ws = self.workspace(root)
+                _jar(ws / "working" / "jars" / "m.jar", {**classes, **extra})
+                self.assertEqual(changed_items(ws), {"items": {}, "removed": [], "files": expected})
+
+    def test_what_mod_info_loads_is_listed_and_its_stamp_is_not(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.workspace(root)
+            _write(ws / "working" / "mod_info.json", '{"id": "m", "jars": ["jars/m.jar"], "version": "2", "gameVersion": "x"}')
+            self.assertEqual(changed_items(ws)["files"], [])
+            _write(ws / "working" / "mod_info.json", '{"id": "m", "jars": ["jars/m.jar"], "modPlugin": "p.Alone", "dependencies": []}')
+            lines = "\n".join(coverage_lines(coverage(ws, RAN, CONFIG)))
+        self.assertIn("not judged, code and tables (1): mod_info.json (dependencies, modPlugin)", lines)
+
+    def test_a_removal_is_not_hidden_by_another_change_to_the_same_id(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.workspace(root)
+            _write(ws / "original" / "M" / "data" / "hulls" / "h_a.ship", '{"hullId": "h_a"}')
+            _write(ws / "working" / "data" / "hulls" / "ship_data.csv", HEAD + "h_a,Alpha,s_a,\nh_b,B,s_b,\n")
+            row = coverage(ws, RAN, CONFIG)["items"][0]
+        self.assertEqual((row["what"], row["text_only"]), (["its file or row was removed", "name"], False))
+
+    def test_an_inner_class_that_shadowed_one_of_the_games_is_reported_when_gone(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.workspace(root)
+            entries = {f"p/{n}.class": "1" for n in ("Fix", "Fix$Inner", "FixTwo", "Alone", "OnB")}
+            _jar(ws / "original" / "M" / "jars" / "m.jar", {**entries, "com/fs/Api$Stack.class": "1"})
+            self.assertEqual(changed_items(ws)["removed"], [("class", "com.fs.Api$Stack")])
 
     def test_a_jar_that_cannot_be_read_stops_with_its_name(self) -> None:
         with resolved_temp_dir() as root:
@@ -168,17 +246,6 @@ class ChangedItemsTests(CoverageFixture):
 
 
 class EvidenceTests(CoverageFixture):
-    def changed(self, ws: Path) -> Path:
-        """Every item on both sides changed."""
-        w = ws / "working" / "data"
-        _write(w / "hulls" / "ship_data.csv", HEAD + "h_a,A,s_a,X\nh_b,B,s_b,X\n")
-        _write(w / "weapons" / "weapon_data.csv", "id,name,range\nw_a,A,200\nw_b,B,200\nw-a,C,200\n")
-        for side in ("a", "b"):
-            for path, key in ((w / "variants" / f"{side}_Std.variant", "fluxVents"), (w / "shipsystems" / f"s_{side}.system", "aiType")):
-                path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), key: 5}), encoding="utf-8")
-        _jar(ws / "working" / "jars" / "m.jar", {f"p/{n}.class": "2" for n in ("Fix", "FixTwo", "Alone", "OnB")})
-        return ws
-
     def test_each_item_gets_the_strongest_evidence_the_log_holds(self) -> None:
         with resolved_temp_dir() as root:
             found = self.evidence(self.changed(self.workspace(root)), RAN + FOUGHT_A)
@@ -305,6 +372,25 @@ class AboardTests(CoverageFixture):
             with_module, without = self.evidence(ws, RAN + FOUGHT_A + module), self.evidence(ws, RAN + FOUGHT_A)
         self.assertEqual((with_module["variant mod_Std"], with_module["weapon X"]), ("FOUGHT", "ABOARD"))
         self.assertEqual((without["variant mod_Std"], without["weapon X"]), ("NOT_SEEN", "NOT_SEEN"))
+
+    def test_two_module_variants_on_one_hull_are_aboard_not_fought(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.workspace(root)
+            variants = ws / "working" / "data" / "variants"
+            _write(variants / "a_Std.variant", json.dumps({"variantId": "a_Std", "hullId": "h_a", "modules": {"L": "m_L", "R": "m_R"}}))
+            for name in ("m_L", "m_R"):
+                _write(variants / f"{name}.variant", json.dumps({"variantId": name, "hullId": "h_mod"}))
+            found = self.evidence(ws, RAN + FOUGHT_A + _line("combat-deployment", "INFO", "", "hull=h_mod owner=0"))
+        self.assertEqual((found["variant m_L"], found["variant m_R"]), ("ABOARD", "ABOARD"))
+
+    def test_a_table_spelled_in_another_case_is_read(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.changed(self.workspace(root))
+            table = ws / "working" / "data" / "hulls" / "ship_data.csv"
+            text = table.read_text(encoding="utf-8")
+            table.unlink()
+            _write(table.with_name("Ship_Data.csv"), text)
+            self.assertEqual(self.evidence(ws, RAN + FOUGHT_A)["system s_a"], "ABOARD")
 
     def test_a_carried_wings_fighter_is_aboard_and_never_fought(self) -> None:
         with resolved_temp_dir() as root:
