@@ -164,7 +164,7 @@ def _only_a_space_before_a_quote(record: _GameCsvRecord, raw: str) -> bool:
     it (RC8-62 b), a strict reader finds one row of the same cells. False when a quote is left open or one in the text is lost."""
     try:
         rows = list(csv.reader(io.StringIO(raw, newline=""), skipinitialspace=True))
-    except csv.Error:
+    except csv.Error:  # a field past csv's size limit: not shown to be harmless, so the caller reports the row
         return False
     if not record.closed or len(rows) != 1:
         return False
