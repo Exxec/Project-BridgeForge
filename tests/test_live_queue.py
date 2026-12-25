@@ -221,7 +221,7 @@ class LiveQueueTests(unittest.TestCase):
         from bridgeforge.probe.cmd_probe_group import _probe_live_queue
         stopped = f"group 2 {INTERRUPTED_LINE}"
         args = SimpleNamespace(out=Path("lq.json"), refresh=False, archive=True, plan=Path("plan.json"), group=None, note=None,
-                               test_prefix="LQ", bat=None, also_enable=[], quiet=True, json=False, libs_from=Path(__file__).parent)
+                               test_prefix="LQ", bat=None, also_enable=[], quiet=True, json=False, libs_from=Path(__file__).parent, variant=[])
         out = io.StringIO()
         with mock.patch("bridgeforge.live_queue.live_queue", return_value={"groups": [], "attention": [], "stopped": stopped}) as ran, \
                 redirect_stdout(out), redirect_stderr(io.StringIO()):
@@ -232,7 +232,7 @@ class LiveQueueTests(unittest.TestCase):
     def test_a_wrong_library_folder_stops_the_command_before_any_group(self) -> None:
         from bridgeforge.probe.cmd_probe_group import _probe_live_queue
 
-        args = SimpleNamespace(out=None, refresh=False, archive=False, libs_from=Path("no-such-folder"))
+        args = SimpleNamespace(variant=[], out=None, refresh=False, archive=False, libs_from=Path("no-such-folder"))
         said = io.StringIO()
         with mock.patch("bridgeforge.live_queue.live_queue") as ran, redirect_stderr(said):
             self.assertEqual(_probe_live_queue(args, Path("queue"), Path("rig")), 2)

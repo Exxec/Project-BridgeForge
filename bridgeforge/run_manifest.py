@@ -144,9 +144,13 @@ def read_staging_state(rig: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def record_candidates(rig: Path, candidates: dict[str, Path]) -> None:
-    """Remember which working copy each staged mod id came from (merged into rig_up_state.json), so the manifest can bind them."""
+def record_candidates(rig: Path, candidates: dict[str, Path], compared: dict[str, str] | None = None) -> None:
+    """Remember which working copy each staged mod id came from (merged into rig_up_state.json), so the manifest can bind them.
+    `compared` names the builds staged only to be compared (88.4); their runs are never evidence for a workspace."""
     state = read_staging_state(rig)
+    state.pop("compared", None)
+    if compared:
+        state["compared"] = dict(compared)
     state["candidates"] = {mod_id: {"working": str(Path(working).resolve()), "workspace": Path(working).resolve().parent.name}
                            for mod_id, working in candidates.items()}
     state.setdefault("schema_version", 1)
@@ -308,12 +312,15 @@ def prepare_run(rig: Path, run_id: str, kind: str, *, targets: list[str], expect
         if mod_id not in bound:
             raise ManifestError(f"target {mod_id} has no recorded candidate working copy (stage it with rig-up or probe-group install)")
         target_rows[mod_id] = {"candidate_sha256": _tree_hash(Path(bound[mod_id])), "working": str(Path(bound[mod_id]).resolve())}
+    compared = {m: n for m, n in (read_staging_state(rig).get("compared") or {}).items() if m in by_id}
     log = rig / "logs" / f"{run_id}.stdout.log"
     body = {"schema_version": MANIFEST_VERSION, "fileset_algorithm": FILESET_ALGORITHM, "run_id": run_id, "kind": kind,
             "scenario": scenario, "rig": str(rig), "rig_core": str((rig / "starsector-core").resolve()),
             "enabled": entries, "targets": target_rows, "runtime": runtime_hashes(rig, launcher),
             "core_baseline_sha256": _sha256_file(core_baseline) if core_baseline and Path(core_baseline).is_file() else None,
             "expected_milestones": sorted(set(expected)), "log": str(log)}
+    if compared:  # 88.4: evaluate_run refuses a run of builds staged only to be compared
+        body["compared_builds"] = compared
     body["java_version"] = body["runtime"].get("java_version")
     manifest_id = hashlib.sha256(_canonical(body)).hexdigest()
     manifest = {**body, "manifest_id": manifest_id, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -533,6 +540,11 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
         problems.append("no completion record for this manifest (the run was not released, or the record is for another manifest)")
     elif completed.get("drift"):
         problems.append("staged inputs drifted during the run: " + "; ".join(completed["drift"][:5]))
+    from .live.live_variants import refusal_for
+
+    comparison = refusal_for(manifest.get("compared_builds"))
+    if comparison:
+        problems.append(comparison)
     problems.extend(f"now: {item}" for item in staged_drift(rig, manifest, launcher))
     staged = {entry["id"]: entry for entry in manifest["enabled"]}
     members: dict[str, dict] = {}

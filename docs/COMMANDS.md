@@ -2968,6 +2968,7 @@ run a plan's groups one after another: install (staging providers, probe save af
 |---|---|---|
 | `--plan` PLAN | required | plan JSON from `probe-group plan --write` |
 | `--group` N | repeatable | only these group numbers; repeatable |
+| `--variant` NAME=FOLDER | repeatable | compare builds of one mod: play the one --group once per build, the member taken from FOLDER (a workspace, a mod folder or an archive folder; only read) and staged as <workspace>--<NAME>, then print the results side by side; give two or more; never recorded (ROADMAP-3 88.4) |
 | `--archive` | - | record and archive passing members (the owner's word for this batch) |
 | `--refresh` | - | with --archive: replace an earlier archive (moved to Done/_replaced-<date>/) |
 | `--note` NOTE | default  | with --archive: the record note (the owner's words; what ran) |
@@ -2977,8 +2978,8 @@ run a plan's groups one after another: install (staging providers, probe save af
 | `--direct` | - | start the game directly (-DlaunchDirect; needs a stored licence key) and place its window instead of clicking the launcher |
 | `--resolution` WxH | default 1920x1440 | with --direct: the game window's size (default 1920x1440, the size the click points were measured in) |
 | `--client-top` Y | - | with --direct: move the window so its client area starts at screen y Y (-200 keeps the click points above a 1080-pixel taskbar) |
-| `--out` OUT | - | summary JSON (default: <queue>/_live-queue/live-queue-<date>.json) |
-| `--test-prefix` TEST_PREFIX | - | test id prefix (default LQ-<date>) |
+| `--out` OUT | - | summary JSON (default: <queue>/_live-queue/live-queue-<date>.json, or live-variants-<date>.json with --variant) |
+| `--test-prefix` TEST_PREFIX | - | test id prefix (default LQ-<date>, or AB-<date> with --variant) |
 | `--quiet` | - | no per-group progress lines |
 | `--rig` RIG | - | - |
 | `--queue` QUEUE | - | - |

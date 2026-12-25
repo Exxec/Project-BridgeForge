@@ -7718,7 +7718,20 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   Status: OPEN (no rig-check command; the scratch-mods skill merged 2026-12-18)
 - 88.4 A/B live runs: `probe-group live --variant NAME=FOLDER` runs the same group against two builds of one mod and
   reports both (RC3 vs RC4 needed a hand swap of the rig folder, and the probe's class list then named the wrong build).
-  Status: OPEN
+  **Built 2026-12-25** as an option of the queue, which already installs, plays and reports: `probe-group live-queue --plan P --group N
+  --variant old=FOLDER --variant new=FOLDER`. The group is played once per build. A build's files and the probe's config come from its own
+  folder (a workspace, a mod folder or an archive folder, only read) and go into the rig folder `<workspace>--<NAME>`. Findings are compared
+  only between runs that finished their checks: not in every run, differing in text, the same everywhere, and what a run did not cover.
+  - *Never evidence:* the run's manifest names the build, and `evaluate_run`, which `accept` and `record` both ask, refuses it, for every
+    member of the group.
+  - *The rig afterwards:* what is staged and set aside is written to `<rig>/live_variants.json` first. The queue's end undoes it; after a
+    killed queue the next `install` or `rig-up` does.
+  - *Independent review, same day, fixed:* `accept` could validate the workspace from a comparison run; a build parked inside the rig was
+    deleted; another mod that depends on the compared one then ran on the left-over build; a member staging the compared mod blocked the
+    second build; accepted findings and changed details were hidden.
+  - *Known limit:* builds with different `PROBE_SCENARIO.json` files take different probe steps; the result says so.
+  Tests: `tests/test_live_variants.py`. Not yet run live.
+  Status: NEEDS-LIVE (one comparison of two builds on Test1)
 - 88.5 `intake` reads .rar/.7z itself (7-Zip CLI, py7zr) and takes `--drop-junk` to remove desktop.ini/Thumbs.db with a
   record; both of today's archives were extracted by hand and NGO was blocked by a desktop.ini.
   **Finished 2026-12-24:** `intake` takes a `.7z` or `.rar` (`archive_unpack.py`). 7-Zip lists it first; refused are a name that leaves the
