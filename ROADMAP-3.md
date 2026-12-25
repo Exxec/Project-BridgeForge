@@ -1606,6 +1606,7 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   behind a button hid it; the colour over any scene counts now when the bar starts and ends where a button's does. A Load
   Game screen is not among them. An unreadable screen, or a UI theme's own mission screen, keeps the older clicks. `duel` checks it too.
   Tests: `MissionListTests`, `test_another_screen_after_the_click_on_missions_gets_no_clicks`. Not yet run live.
+  **2026-12-25:** 8+1 bands could be told from 9 by even spacing, but none of 62 kept pictures shows the main menu; keep one per run first.
   Status: OPEN (remainder: tell 8+1 bands from 9, no blind clicks on an unreadable screen; the mission-list check merged in #392)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
@@ -3607,7 +3608,9 @@ unproven).
   **(g) Done (verified 2026-11-23):** `live_run` reads the probe's `combat-round|INFO|round N of M` line (`ROUND_LINE`) and records stages `combat-1` to `combat-M` (`tests/test_live_run.py`); **(h) Done (verified 2026-11-23):** `revive --draft-report` passes its providers to the report draft (93.36; `tests/test_revive.py` `test_the_report_draft_resolves_libraries_where_the_scan_does_and_in_named_providers`).
   **Closed 2026-11-23 (owner, roadmap reassessment: "Close superseded/obsolete").** (b): it duplicates 93.29, which is reopened.
   **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** (d): every ARCHIVE_NOTE already lists the changes since the previous archive (item 70).
-  Status: OPEN (remainder: (c) acceptance analytics, (f) minimised console; (e) parked until a new machine or build, which has come)
+  **2026-12-25:** (c) was already there: `baseline-stats` ranks the checks by accepted findings (2026-10-05), and `standing_acceptances.json`
+  holds the rulings it led to. (f) is parked with 93.24.
+  Status: OPEN (remainder: (e) rig bring-up in one command)
 - 95.13 (S) **target-impact points at `relink`.** The three RELINK mods (AoTD Vaults of Knowledge 5.0.7, Broken Star, Nightcross)
   and Sunrider share one member: `StarSystemGenerator.addStableLocations(StarSystemAPI, int)` returns a `List` on RC7.
   `bridgeforge relink` already recompiles return-type-only calls from shipped or decompiled source, unedited; target-impact's next
@@ -7193,15 +7196,20 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   Status: DONE 2026-12-25 (#394)
 - 93.70 (S) **A check for ships whose modules the game never builds.** RC8-82: a variant that lists modules on a hull with neither `STATION`
   nor `SHIP_WITH_MODULES` deploys without them, silently. Epta's `seven_proelefsi` listed 4 modules and built 0 (RC10MS3-20261225-G10).
-  **Done 2026-12-25.** `ship-modules-never-built` (REVIEW, medium; `scan/scan_unbuilt_modules.py`): one finding per hull, with its variants.
+  **Done 2026-12-25.** `ship-modules-never-built` (REVIEW, medium; `scan/scan_unbuilt_modules.py`): one finding per hull, with its
+  variants; files of one path are merged over vanilla's, and a vanilla variant counts when the mod changes its hull or skin.
   Hints follow the game: a skin takes its base's, drops `removeHints`, adds `addHints`, and is not loaded when a `.ship` has its id (LTA's
   Brawler Thunderbirds is both; javap of `ShipHullSpecLoader`). A hull no given folder defines is not judged. Adding the hint changes
   how the ship fights, so no fixer. Over 326 workspaces (2026-12-25): Epta `seven_proelefsi`, Edmunds Church `aDM_zelu`, FSF ExtendPack
   `aEP_cru_lengshe` and `aEP_des_yonglang_mk2`, Maelstrom's Neutrino expansion `neutrino_colossus_v2`, Omega Trauma `IIRT_Omega_Station_move`.
   Correction: Bultach's `ork_station_arms`, first written off here because it is itself a module, never gets its own 4 modules either. The
   module builder (`loading.specs.oooo`) does not call itself and combat calls it only for a deployed ship, so modules go one level deep;
-  a hint does not help there, and the check reports it as low. Tests: `tests/test_unbuilt_modules.py`.
-  Status: OPEN
+  a hint does not help there, and the check reports it as low. *Independent review, same day, fixed:* a non-text id stopped the whole
+  scan; partial files, a nested module with the hint, a vanilla variant on a hull the mod changed and a ship of its own on a module
+  hull were misjudged. *Known limits:* `<hull>_default_D` hulls are not judged, two skins with one id (the game keeps the first), and
+  a script's `setShipWithModules` is not seen. Neutrino's `neutrino_colossus_v2` has the hint in its `number` column, a slip. Epta
+  2.1.3+bf.4 has the hint now (owner 2026-12-25: "yes to both"). Tests: `tests/test_unbuilt_modules.py`.
+  Status: PR #395
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
   SEEKER 0.6.6 replaced it, and 0.6.6 has neither. The owner ruled 2026-11-19: "Close as superseded". `gates.json` allowed
