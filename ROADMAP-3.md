@@ -1,3 +1,16 @@
+**106. Review the whole repository for hidden faults (owner 2026-12-25: "setup a plan to review entire repo for issues like this once
+all major roadmap items are done").** The independent reviews of the December 2026 features kept finding real faults after the features' own tests had
+passed; much of the older code never had such a review. Plan, with the nine kinds of fault to look for: `docs/WHOLE_REPO_REVIEW_PLAN.md`. Starts on the
+owner's word when the major items are finished or parked, and before 98.21.
+- 106.1 (S) **List the suspects.** A script or search per kind of fault lists every place it could occur, so coverage can be counted.
+  Status: PARKED (owner 2026-12-25)
+- 106.2 (M) **Pilot on `live/`, `rig/` and `probe/`.** Measures tokens, confirmed faults and false alarms; the owner then decides on the rest.
+  Status: PARKED (owner 2026-12-25)
+- 106.3 (L) **The other areas, highest risk first.** One fresh read-only agent per area; every verdict goes in a log.
+  Status: PARKED (owner 2026-12-25)
+- 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
+  Status: PARKED (owner 2026-12-25)
+
 **105. Code-health ratchets from the 2026-12-20 overall review (owner 2026-12-20: "yes add the five quick fixes to the roadmap").**
 An overall review on 2026-12-20, by the advisor plus metrics and sampling, not a full audit. Security handling of untrusted mods
 was good: bounded zip reads, safeio, javap/javac argument checks, `-proc:none`, and the three `shell=True` calls run only the
