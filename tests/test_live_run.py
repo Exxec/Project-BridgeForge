@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from bridgeforge.live import live_run, main_menu
-from tests.support import resolved_temp_dir
+from tests.support import main_menu_rows, resolved_temp_dir
 
 
 class FakeGame:
@@ -176,7 +176,7 @@ class FakeGame:
         """The main menu's nine buttons while it shows, none on any other screen (stands in for main_menu._menu_buttons);
         `extra_bands` more below them, as RC9NC-LIVE3's reading had (98.11)."""
         count = 9 + self.extra_bands
-        return [(0.72, 0.30 + 0.05 * i) for i in range(count)] if self.menu else []
+        return main_menu_rows(count) if self.menu else []
 
     def hands(self) -> live_run.Hands:
         geometry = (lambda: (0, 0, 0, 1920, 1440)) if self.menu_after_exits is not None else None

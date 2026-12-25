@@ -1608,7 +1608,13 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   Tests: `MissionListTests`, `test_another_screen_after_the_click_on_missions_gets_no_clicks`. Not yet run live.
   **2026-12-25:** 8+1 bands could be told from 9 by even spacing, but none of 62 kept pictures shows the main menu. Every run now keeps
   one (`<TESTID>.main-menu.png`, when the menu reads as up, before the click); the rule waits for a few of them.
-  Status: OPEN (remainder: tell 8+1 bands from 9, no blind clicks on an unreadable screen; the mission-list check merged in #392)
+  **The spacing rule, 2026-12-25.** Seven runs of the day kept their main-menu picture. In all seven the eight fixed buttons stand 22 to 23
+  pixels apart (1280x960) and Continue 30 to 31 above Tutorials, 1.30 to 1.35 times as far. `screen_read.main_menu_spaced` asks for that:
+  the last eight even within 15%, a ninth 1.20 to 1.45 gaps above them. Eight buttons with a stray band, or nine that lost one, now end
+  the run (`MenuMisread`) and nothing is clicked. The kept picture is scaled down and blurs the button texture, so the reader finds 1 to 3
+  buttons in it; the live reader sees the full size. Tests: `test_a_stray_band_or_a_lost_one_is_not_the_menus_spacing`,
+  `test_the_spacing_measured_on_rc10_is_the_menus`, `test_the_right_count_with_another_spacing_is_refused`. Not yet run live.
+  Status: OPEN (remainder: no blind clicks on an unreadable screen; the spacing rule is built, NEEDS a live run)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
   actions log, and retry once or stop.
@@ -7212,6 +7218,10 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   hull were misjudged. *Known limits:* `<hull>_default_D` hulls are not judged, two skins with one id (the game keeps the first), and
   a script's `setShipWithModules` is not seen. Neutrino's `neutrino_colossus_v2` has the hint in its `number` column, a slip. Epta
   2.1.3+bf.4 has the hint now (owner 2026-12-25: "yes to both"). Tests: `tests/test_unbuilt_modules.py`.
+  **The other four, live on RC10 and archived 2026-12-25** (owner: "yes fix all four"): Omega Trauma 0.1.1+bf.6 (7 of 7 modules built and
+  fought), Neutrino expansion 1.5.7+bf.2 (1 of 1), FSF ExtendPack 3.19rc2+bf.4 (3 of 3 and 1 of 1), Edmunds Church 2.5+bf.4 (2 of 2). FSF's first
+  run crashed in its own `aEP_WeaponReset`: LazyLib's `getCollisionPoint` reads a hull outline without refreshing it, found no edge and
+  the smoke effect used the null (RC10HINT-20261225-G8); it refreshes the outline first now, and the next run finished combat.
   Status: DONE 2026-12-25 (#395)
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when

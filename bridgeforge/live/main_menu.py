@@ -7,8 +7,8 @@ button raises MenuMisread rather than clicking a guess: in RC9NC-LIVE3-0985a-202
 menu still sliding in, another screen) keeps the older behaviour: read again, then click the measured fraction. So does a
 screen that cannot be read at all.
 
-Left open (98.11): eight buttons plus one extra band read like nine with Continue, and a nine-button menu that loses a band
-reads like eight; band spacing, or whether a save exists, could tell them apart.
+Eight buttons and a stray band count as nine, and nine that lost a band count as eight; the row spacing tells them apart
+(`screen_read.main_menu_spaced`), and such a reading is refused too.
 """
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ def menu_point(hands: Hands, name: str, fallback: tuple[float, float]) -> tuple[
     from the campaign, and a reading taken mid-slide sent a click to the wrong row, GRP-CMU3-20261011); the measured fraction when
     the screen cannot be read, or never reads as a menu. A steady menu-like reading that cannot name the button raises
     MenuMisread (see the module docstring)."""
-    from bridgeforge.screen_read import main_menu_present, main_menu_target
+    from bridgeforge.screen_read import main_menu_present, main_menu_spaced, main_menu_target
 
     previous = None
     for _ in range(STEADY_READS):
@@ -132,6 +132,9 @@ def menu_point(hands: Hands, name: str, fallback: tuple[float, float]) -> tuple[
             if target is not None:
                 return target
             if main_menu_present(buttons):
+                if len(buttons) in (8, 9) and not main_menu_spaced(buttons):
+                    raise MenuMisread(f"the main menu read as {len(buttons)} buttons that are not spaced as the menu's are, so '{name}' was "
+                                      "not clicked")
                 if len(buttons) in (8, 9):  # a well-read menu without this button: Continue needs a save (RC8-29)
                     raise MenuMisread(f"the main menu has {len(buttons)} buttons and no '{name}', so nothing was clicked")
                 raise MenuMisread(f"the main menu read as {len(buttons)} buttons, not 8 or 9, so '{name}' was not clicked")

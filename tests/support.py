@@ -83,6 +83,14 @@ def resolved_temp_dir(**kwargs):
         yield Path(directory).resolve()
 
 
+def main_menu_rows(count: int, x: float = 0.72, top: float = 0.30, gap: float = 0.05) -> list[tuple[float, float]]:
+    """Readings of Starsector's main menu, spaced as it is (98.11): nine rows or more start with Continue, 1.32 gaps above the rest; rows
+    past the ninth are stray bands below Quit."""
+    first = [(x, top)] if count >= 9 else []
+    start = top + gap * 1.32 if first else top
+    return first + [(x, start + gap * i) for i in range(count - len(first))]
+
+
 def link_dir(target: Path, link: Path) -> None:
     """Link `link` to directory `target` the way a rig links starsector-core.
 

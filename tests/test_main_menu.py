@@ -5,14 +5,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import tests.support  # noqa: F401  (installs the registry guard when this module runs alone)
 from bridgeforge.live import live_run, main_menu
+from tests.support import main_menu_rows
 
 FALLBACK = (0.5, 0.5)
 
 
 def _bands(count: int) -> list[tuple[float, float]]:
-    return [(0.72, 0.30 + 0.05 * i) for i in range(count)]
+    return main_menu_rows(count)
 
 
 class _Screen:
@@ -48,6 +48,16 @@ class MenuPointTests(unittest.TestCase):
         screen = _Screen([11])
         with _with(screen), self.assertRaisesRegex(main_menu.MenuMisread, "read as 11 buttons, not 8 or 9"):
             main_menu.menu_point(screen.hands(), "Missions", FALLBACK)
+
+    def test_the_right_count_with_another_spacing_is_refused(self) -> None:
+        # Eight buttons and a stray band below Quit would name "New Game" as "Missions"; nine that lost Quit, "Tutorials".
+        for rows in ([*_bands(8), (0.72, 0.30 + 0.05 * 8)], _bands(9)[:8]):
+            clicks: list[tuple[float, float]] = []
+            hands = _Screen([0]).hands()
+            with self.subTest(rows=rows), mock.patch.object(main_menu, "_menu_buttons", lambda _hands, rows=rows: rows), \
+                    self.assertRaisesRegex(main_menu.MenuMisread, f"{len(rows)} buttons that are not spaced as the menu's are"):
+                clicks.append(main_menu.menu_point(hands, "Missions", FALLBACK))
+            self.assertEqual(clicks, [])
 
     def test_an_unreadable_screen_clicks_the_measured_point(self) -> None:
         screen = _Screen([None])
