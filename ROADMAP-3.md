@@ -1606,7 +1606,8 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   behind a button hid it; the colour over any scene counts now when the bar starts and ends where a button's does. A Load
   Game screen is not among them. An unreadable screen, or a UI theme's own mission screen, keeps the older clicks. `duel` checks it too.
   Tests: `MissionListTests`, `test_another_screen_after_the_click_on_missions_gets_no_clicks`. Not yet run live.
-  **2026-12-25:** 8+1 bands could be told from 9 by even spacing, but none of 62 kept pictures shows the main menu; keep one per run first.
+  **2026-12-25:** 8+1 bands could be told from 9 by even spacing, but none of 62 kept pictures shows the main menu. Every run now keeps
+  one (`<TESTID>.main-menu.png`, when the menu reads as up, before the click); the rule waits for a few of them.
   Status: OPEN (remainder: tell 8+1 bands from 9, no blind clicks on an unreadable screen; the mission-list check merged in #392)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
@@ -6345,7 +6346,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     `combat-modules` line per parent ship (listed, built, wrecks, fought), WARN when fewer fought than its variant lists.
   - Scrapyard Armories passed with probe 0.3.13 (93.69). Epta's modules are never built, by the game's own rule (RC8-82): its hull lacks
     the hint in the author's release too.
-  Status: NEEDS-OWNER (Epta Consortium: add the hint, or archive as authored; 22 of the 23 mods retested and archived 2026-12-25)
+  - **Epta, 2026-12-25** (owner: "yes to both", "yes accept both and archive Epta"): 2.1.3+bf.4 adds the hint. RC10MS4-20261225-G10: the
+    Proelefsi listed, built and fought with 4 of 4 modules; recorded and archived. All 23 mods are done.
+  Status: DONE 2026-12-25 (#396)
 - 93.12 **Paired before/after runs.** The same probe scenario on the RC8 rig with the original mod and on the 0.98.5a rig with the
   revived one, diffed (`behavior-diff` exists; nothing pairs the runs).
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): it doubles every run for little
@@ -7209,7 +7212,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   hull were misjudged. *Known limits:* `<hull>_default_D` hulls are not judged, two skins with one id (the game keeps the first), and
   a script's `setShipWithModules` is not seen. Neutrino's `neutrino_colossus_v2` has the hint in its `number` column, a slip. Epta
   2.1.3+bf.4 has the hint now (owner 2026-12-25: "yes to both"). Tests: `tests/test_unbuilt_modules.py`.
-  Status: PR #395
+  Status: DONE 2026-12-25 (#395)
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
   SEEKER 0.6.6 replaced it, and 0.6.6 has neither. The owner ruled 2026-11-19: "Close as superseded". `gates.json` allowed
