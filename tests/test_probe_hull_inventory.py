@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from bridgeforge.dossier_sections import _hull_inventory as dossier_inventory
 from bridgeforge.probe.probe_config import _hull_inventory, build_probe_config
 
 
@@ -40,14 +41,17 @@ class ProbeHullInventoryTests(unittest.TestCase):
             csv_path = root / "data" / "hulls" / "ship_data.csv"
             csv_path.write_text(csv_path.read_text(encoding="utf-8")
                                 + 'Titan,fx_parent,,,"UNBOARDABLE, HIDE_IN_CODEX, SHIP_WITH_MODULES"\n'
-                                + "Loud,fx_loud,,,PLAY_FIGHTER_OVERLOAD_SOUNDS\n" + "Arm,fx_arm,,,\n", encoding="utf-8")
+                                + "Loud,fx_loud,,,PLAY_FIGHTER_OVERLOAD_SOUNDS\n" + "#Old Titan,fx_cut,,,SHIP_WITH_MODULES\n" + "Arm,fx_arm,,,\n", encoding="utf-8")
             variants = root / "data" / "variants"
             variants.mkdir()
             (variants / "p.variant").write_text(json.dumps({"variantId": "fx_parent_1", "hullId": "fx_parent", "modules": [{"WS1": "fx_arm_1"}]}),
                                                 encoding="utf-8")
+            (variants / "a_damaged.variant").write_text(json.dumps({"variantId": "fx_parent_dmg", "hullId": "fx_parent"}), encoding="utf-8")
             (variants / "a.variant").write_text(json.dumps({"variantId": "fx_arm_1", "hullId": "fx_arm"}), encoding="utf-8")
             self.assertEqual(_hull_inventory(root), ["fx_arm", "fx_cruiser", "fx_loud", "fx_parent"])
             config = build_probe_config(root)
+            counts = dossier_inventory(root)
+        self.assertEqual((counts["ship_with_modules_count"], counts["module_hint_count"], counts["fighter_hint_count"]), (1, 1, 1))
         self.assertEqual(config["variants"]["fx_parent"], "fx_parent_1")
         self.assertEqual(config["hulls_sections"], ["fx_arm"])  # it fights with its parent, in no slot of its own
         self.assertNotIn("fx_arm", config["variants"])

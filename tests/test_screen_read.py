@@ -76,6 +76,12 @@ class MissionListTests(unittest.TestCase):
             with self.subTest(boxes=boxes):
                 self.assertFalse(mission_list_shown(_screen(boxes)))
 
+    def test_a_bright_scene_behind_a_button_does_not_hide_it(self) -> None:
+        # The engine flare in DIAG-AITW-SEEKER-0985a-20261224.mission-list.png made button pixels (74, 108, 108).
+        self.assertTrue(mission_list_shown(_screen([BACK_TO_MENU, PLAY_MISSION], fill=(74, 108, 108))))
+        self.assertFalse(mission_list_shown(_screen([(0.0, 1.0, 0.0, 1.0)], fill=(74, 108, 108))))  # a nebula of that colour
+        self.assertFalse(mission_list_shown(_screen([(0.3, 0.9, 0.743, 0.763)], fill=(74, 108, 108))))  # a bar across
+
     def test_a_themed_screen_is_read_with_its_own_fill(self) -> None:
         grey = _screen([BACK_TO_MENU, PLAY_MISSION], fill=(48, 48, 45))
         self.assertFalse(mission_list_shown(grey))

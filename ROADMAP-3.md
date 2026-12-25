@@ -1589,7 +1589,8 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   (`<TESTID>.mission-list.png`, before the row click), so the check can be written from real pictures.
   **The mission list, 2026-12-24.** After the click on Missions the run waits for the mission screen, known by its Back to Menu and Play
   Mission buttons side by side (`screen_read.mission_list_shown`), and ends LIVE_STUCK at `mission-list` with a picture when it does
-  not come. Over the 138 harness pictures on Test1 it recognised the three that show the list and none of the other 135. A Load
+  not come. Over the 138 harness pictures on Test1 it recognised the three that show the list and none of the other 135. *Independent review, same day, fixed:* a planet or engine flare
+  behind a button hid it; the colour over any scene counts now when the bar starts and ends where a button's does. A Load
   Game screen is not among them. An unreadable screen, or a UI theme's own mission screen, keeps the older clicks. `duel` checks it too.
   Tests: `MissionListTests`, `test_another_screen_after_the_click_on_missions_gets_no_clicks`. Not yet run live.
   Status: OPEN (remainder: tell 8+1 bands from 9, no blind clicks on an unreadable screen; the mission-list check is in PR #0)
@@ -6307,6 +6308,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - SK-13's crash needs a ship that carries modules, and none of SEEKER's five was in the battle. `_hull_inventory` looked for
     `MODULE` as text in a hull's hints, and a parent ship's hint is `SHIP_WITH_MODULES`, so **every parent ship was left out of
     every probe battle, unlisted, since 2026-09-11**: 115 hulls of 23 LIVE_VALIDATED mods. Hints are compared as whole names now.
+    (28 of the 115, Vanilla-Armatura's and Roider-Armatura's, were left out by `FIGHTER` in `PLAY_FIGHTER_OVERLOAD_SOUNDS` instead.)
+    *Independent review, same day, fixed:* rows an author commented out (`#Name,id,...`) got battle slots, which the game fills with a
+    Nebula; a parent takes its variant with the most modules, not the first by name.
   - DIAG-AITW3-SEEKER-0985a-20261224: the five parents fought with their 17 modules, `ExtendedShipAI=76` of 76, FATAL 0.
   - Owner 2026-12-24, on the 23 mods: "yes retest them, then continue roadmap work".
   Tests: `test_a_ship_that_carries_modules_fights_and_its_module_does_not`.

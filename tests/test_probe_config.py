@@ -112,21 +112,24 @@ class ProbeConfigBuildTests(unittest.TestCase):
         self.assertEqual(config["variants"]["fx_big"], "fx_big_Std")
         self.assertEqual(config["variants"]["fx_big_bare_arm"], "fx_big_bare_arm_Hull")  # not a section: no variant uses it
 
-    def test_a_section_whose_parent_deploys_without_modules_keeps_its_own_slot(self) -> None:
-        # Review of 0.3.6: the plan deploys a parent's first variant; if that one carries no modules, the section never appears.
+    def test_a_parent_takes_its_fullest_variant_and_a_module_that_one_lacks_keeps_its_own_slot(self) -> None:
+        # Review of 0.3.6: a hull is a section only when the variant deployed for its parent carries it. Review of 93.11: that
+        # variant is the one with the most modules, not the first by name (Dassault-Mikoyan's damaged Preceptor).
         with tempfile.TemporaryDirectory() as directory:
             mod = _make_fixture_mod(Path(directory))
             csv = mod / "data" / "hulls" / "ship_data.csv"
-            csv.write_text(csv.read_text(encoding="utf-8") + "fx_big,\nfx_big_arm,\n", encoding="utf-8")
+            csv.write_text(csv.read_text(encoding="utf-8") + "fx_big,\nfx_arm,\nfx_leg,\nfx_tail,\n", encoding="utf-8")
             variants = mod / "data" / "variants"
-            (variants / "fx_big_arm_Std.variant").write_text('{"hullId":"fx_big_arm","variantId":"fx_big_arm_Std"}', encoding="utf-8")
-            (variants / "fx_big_Alpha.variant").write_text('{"hullId":"fx_big","variantId":"fx_big_Alpha"}', encoding="utf-8")
-            (variants / "fx_big_Std.variant").write_text(
-                '{"hullId":"fx_big","variantId":"fx_big_Std","modules":[{"WS 001":"fx_big_arm_Std"}]}', encoding="utf-8")
+            for hull in ("fx_arm", "fx_leg", "fx_tail"):
+                (variants / f"{hull}_Std.variant").write_text(f'{{"hullId":"{hull}","variantId":"{hull}_Std"}}', encoding="utf-8")
+            for name, modules in (("Alpha", ""), ("Beta", '"A":"fx_tail_Std"'), ("Std", '"A":"fx_arm_Std","B":"fx_leg_Std"'),
+                                  ("Zeta", '"A":"fx_arm_Std","B":"fx_leg_Std"')):
+                (variants / f"fx_big_{name}.variant").write_text(
+                    f'{{"hullId":"fx_big","variantId":"fx_big_{name}","modules":{{{modules}}}}}', encoding="utf-8")
             config = build_probe_config(mod)
-        self.assertEqual(config["variants"]["fx_big"], "fx_big_Alpha")
-        self.assertEqual(config["hulls_sections"], [])
-        self.assertEqual(config["variants"]["fx_big_arm"], "fx_big_arm_Std")
+        self.assertEqual(config["variants"]["fx_big"], "fx_big_Std")  # the most modules; of equals, the first by name
+        self.assertEqual(config["hulls_sections"], ["fx_arm", "fx_leg"])
+        self.assertEqual(config["variants"]["fx_tail"], "fx_tail_Std")
 
     def test_missing_mod_id_raises(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

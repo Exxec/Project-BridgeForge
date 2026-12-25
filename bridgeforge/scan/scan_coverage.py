@@ -2,10 +2,12 @@
 
 "No findings" says nothing about a file nobody looked at. The checks open files in many ways, so the report does not ask them:
 it watches Python's own `open` audit event while one real scan runs, and names the check (the function `scanner._scan_mod`
-called) that was running. Two limits, said in the report too:
+called) that was running. Its limits:
 
 - A listing or parse several checks share is made once per scan (`scan_once`), and is counted for the check that asked first.
-- Opening a file is not judging it: a check may read every script and look for one pattern.
+- Opening a file is not judging it: a check may read every script and look for one pattern. The event fires before the open, so
+  a file that could not be opened counts as read; the scan has its own finding for that.
+- Files read by another program (javac), or opened by another name (an 8.3 path, a link's target), are listed as unread.
 """
 from __future__ import annotations
 

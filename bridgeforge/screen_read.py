@@ -179,16 +179,27 @@ MISSION_BUTTON_ROWS = (0.735, 0.770)
 MISSION_BUTTON_GAP = 0.584  # between the two: a page-wide bar would fill it as well
 
 
+def _over_scene(r: int, g: int, b: int) -> bool:
+    """Whether a pixel can be the button colour [31, 94, 112, 175] over any background: the mission screen's buttons lie on the moving title
+    scene, and an engine flare or a tan planet behind one turns it grey (74, 108, 108), which is_button_fill refuses."""
+    return 15 <= r <= 107 and 58 <= g <= 150 and 70 <= b <= 163
+
+
 def mission_list_shown(bitmap: Bitmap, fills: tuple[tuple[int, int, int], ...] = ()) -> bool:
     """Whether the mission screen is up: its Back to Menu and Play Mission buttons side by side, with a gap between them (98.11).
-    In RC9NC-LIVE3-0985a-20261126 the Load Game screen was up instead, and the row, Play and Deploy clicks loaded a save."""
+    In RC9NC-LIVE3-0985a-20261126 the Load Game screen was up instead, and the row, Play and Deploy clicks loaded a save. A column
+    shows a button by its plain colour, or by the colour over a bright scene when the bar starts and ends inside the rows
+    looked at, as a button does and a nebula does not."""
     top, bottom = (int(bitmap.height * y) for y in MISSION_BUTTON_ROWS)
+    least = max(4, bitmap.height // 120)
 
-    def filled(fx: float) -> bool:
-        flags = [is_button_fill(*bitmap.pixel(int(bitmap.width * fx), y), fills) for y in range(top, bottom)]
-        return bool(bands(flags, max(4, bitmap.height // 120), 2))
+    def button(fx: float) -> bool:
+        pixels = [bitmap.pixel(int(bitmap.width * fx), y) for y in range(top, bottom)]
+        if bands([is_button_fill(*p, fills) for p in pixels], least, 2):
+            return True
+        return any(start > 0 and end < len(pixels) - 1 for start, end in bands([_over_scene(*p) for p in pixels], least, 2))
 
-    return all(filled(fx) for pair in MISSION_BUTTONS for fx in pair) and not filled(MISSION_BUTTON_GAP)
+    return all(button(fx) for pair in MISSION_BUTTONS for fx in pair) and not button(MISSION_BUTTON_GAP)
 
 
 def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:

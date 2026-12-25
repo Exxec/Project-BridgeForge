@@ -245,15 +245,15 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
     private final java.util.Map<ShipAPI, String> flownBy = new java.util.LinkedHashMap<ShipAPI, String>();
 
     private void trackShipAI() {
-        try {
-            for (ShipAPI ship : loggedShips) {
+        for (ShipAPI ship : loggedShips) {
+            try {
                 Object ai = ship == null ? null : ship.getShipAI();
                 if (ai != null) {
                     flownBy.put(ship, ai.getClass().getName());
                 }
+            } catch (Throwable t) {
+                // the probe never stops combat over an AI's name, and one ship's fault does not hide the others
             }
-        } catch (Throwable t) {
-            // the probe never stops combat over an AI's name
         }
     }
 
@@ -420,6 +420,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
             check.finish();
         }
         logNewShips(engine);  // review of 0.3.5: a ship first seen on the last frame still gets its deployment line
+        trackShipAI();
         ProbeLog.emit("combat-perf", runaway ? ProbeLog.STATUS_WARN : ProbeLog.STATUS_INFO, "combat",
                 "frames=" + frames + " avgFrameMs=" + (frames == 0 ? 0 : Math.round(sumFrameMs / frames * 10) / 10.0)
                         + " worstFrameMs=" + Math.round(worstFrameMs) + " peakHulks=" + peakHulks + " peakShips=" + peakShips);
