@@ -13,7 +13,10 @@ from pathlib import Path
 
 DATA = "data"
 _PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.M)
-_JUNK_GLOBS = ("*.old", "*~", "*.bak", "*.bak.*", "*.pre-bf-*", "*.log", "*.lnk", "*.rar", "*.zip", "*.7z", "desktop.ini", "thumbs.db")
+# Shortcuts, artwork sources, office and IDE files: no loader of the game reads one. `shippable-work-file` also lists .tmp, .diff, .patch and
+# the like, but a mod could read one of those by name, so a lost one is still reported.
+NEVER_LOADED_GLOBS = ("*.lnk", "*.url", "*.psd", "*.xcf", "*.kra", "*.sai", "*.sai2", "*.blend", "*.blend1", "*.docx", "*.iml")
+_JUNK_GLOBS = (*NEVER_LOADED_GLOBS, "*.old", "*~", "*.bak", "*.bak.*", "*.pre-bf-*", "*.log", "*.rar", "*.zip", "*.7z", "desktop.ini", "thumbs.db")
 _JUNK_MARKERS = ("копия", "副本", " - copy", "copy of ", "(copy)")
 
 

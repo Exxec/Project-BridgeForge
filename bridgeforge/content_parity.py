@@ -8,8 +8,8 @@ original has and the shipped tree lacks is classed:
   A vanilla-path CSV (rules.csv, ...) is merged by the game, never a shadow of vanilla, so it is MISSING too.
 - SHADOW_REMOVAL: the same path exists in vanilla core (not a CSV): the file only overrode the game.
 - RENAMED: the same file name or the same bytes ships elsewhere.
-- JUNK: `.old`, `~`, nested archives, desktop.ini, "copy of" files, and what the `shippable-work-file` fixer moves out (Windows
-  shortcuts, .psd): the author's litter.
+- JUNK: `.old`, `~`, nested archives, desktop.ini, "copy of" files, shortcuts, artwork sources and
+  office files: the author's litter.
 - SOURCE_OMITTED: a `.java` file whose class ships in a jar.
 
 Verdicts (worst first): LOSS_SUSPECTED, REVIEW, UNDETERMINED, CLEAN. Read-only for the audited trees.
@@ -28,6 +28,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Iterator
 
 from .archive_intake import _normalized_member_name, inspect_zip_archive
+from .file_drops import NEVER_LOADED_GLOBS
 from .progress import Checkpoint, report
 from .removals import RemovalsError, covers, load_removals, split_explained
 from .safeio import atomic_write_json, atomic_write_text, safe_rmtree
@@ -61,12 +62,10 @@ def is_junk(relative: str, archives: bool = True) -> bool:
 
 
 def _is_work_file(relative: str) -> bool:
-    """A file the `shippable-work-file` fixer moves to scratch/ (its own list): the game never loads one, so its absence is no loss. FSF
-    ExtendPack's two shortcuts under data/variants stopped its archive although their move was on record (2026-12-25)."""
-    from .scan.scan_text import _WORK_FILE_GLOBS
-
-    name = PurePosixPath(relative.lower()).name
-    return any(fnmatch.fnmatch(name, pattern) for pattern in _WORK_FILE_GLOBS)
+    """A shortcut, artwork source or office file (`file_drops.NEVER_LOADED_GLOBS`, which the dropped-feature sweep reads too): its absence is no
+    loss. FSF ExtendPack's two shortcuts under data/variants stopped its archive although their move was on record (2026-12-25)."""
+    name = PurePosixPath(relative.casefold()).name
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in NEVER_LOADED_GLOBS)
 
 
 def junk_members(names: list[str]) -> list[str]:

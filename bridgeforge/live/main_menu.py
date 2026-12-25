@@ -4,8 +4,8 @@ The menu's buttons are read from a screenshot (`screen_read.main_menu_buttons`) 
 (`screen_read.main_menu_target`). A steady reading that looks like a menu (eight bands or more) but cannot name the wanted
 button raises MenuMisread rather than clicking a guess: in RC9NC-LIVE3-0985a-20261126 two extra bands shifted "Missions" onto
 "Load Game", and the harness's next clicks loaded a save. A reading that does not look like a menu (fewer than eight bands, a
-menu still sliding in, another screen) keeps the older behaviour: read again, then click the measured fraction. So does a
-screen that cannot be read at all.
+menu still sliding in, another screen) keeps the older behaviour: read again, then click the measured fraction. A window that
+could mostly not be read raises MenuMisread too; only without a window to read (no `geometry`) is the click made blind.
 
 Eight buttons and a stray band count as nine, and nine that lost a band count as eight; the row spacing tells them apart
 (`screen_read.main_menu_spaced`), and such a reading is refused too.
@@ -17,6 +17,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from bridgeforge.live.window_gone import GameWindowGone
+
 if TYPE_CHECKING:  # live_run imports this module, so Hands is only named for the type checker
     from bridgeforge.live.live_run import Hands
     from bridgeforge.screen_read import Bitmap
@@ -27,14 +29,15 @@ STEADY_READS = 10  # readings, a second apart, for the menu to stop moving befor
 
 
 class MenuMisread(RuntimeError):
-    """The main menu is on screen and stopped moving, but its reading cannot name the button: nothing was clicked (98.11).
-    live_run.drive and save_reload_run.drive_reload end the run LIVE_STUCK at the stage in progress with a screenshot;
-    duel_run.run_duel reports it as the run's problem."""
+    """The main menu's reading cannot name the button, or the window could not be read: nothing was clicked (98.11).
+    live_run.drive and save_reload_run.drive_reload end the run LIVE_STUCK at the stage in progress, with a screenshot when one can be
+    taken; duel_run.run_duel reports it as the run's problem."""
 
 
 def read_screen(hands: Hands) -> Bitmap | None:
     """The game's picture, or None when it cannot be read: a capture that fails (a blank frame while loading, a window that does not
-    answer) is tried CAPTURE_TRIES times, a second apart (review of 98.23 k)."""
+    answer) is tried CAPTURE_TRIES times, a second apart (review of 98.23 k). A window that is gone raises GameWindowGone: a crash is not
+    an unreadable screen, and its log's last lines belong in the verdict (93.50; review of 98.11)."""
     if not hands.geometry:
         return None
     try:
@@ -50,6 +53,8 @@ def read_screen(hands: Hands) -> Bitmap | None:
                     hands.sleep(1.0)
                 if game_click.capture_client(hands.geometry(), shot):
                     return Bitmap.load(shot)
+    except GameWindowGone:
+        raise
     except Exception:
         return None
     return None
@@ -124,10 +129,11 @@ def menu_point(hands: Hands, name: str, fallback: tuple[float, float]) -> tuple[
 
     if not hands.geometry:
         return fallback
-    previous = None
+    previous, failed = None, 0
     for _ in range(STEADY_READS):
         buttons = _menu_buttons(hands)
         if buttons is None:  # one failed picture is not an answer: read again
+            failed += 1
             hands.sleep(1.0)
             continue
         if buttons and buttons == previous:
@@ -143,8 +149,8 @@ def menu_point(hands: Hands, name: str, fallback: tuple[float, float]) -> tuple[
                 raise MenuMisread(f"the main menu read as {len(buttons)} buttons, not 8 or 9, so '{name}' was not clicked")
         previous = buttons
         hands.sleep(1.0)
-    if previous is None:  # 98.11: a click nobody can check lands wherever the game happens to be
-        raise MenuMisread(f"the game's window could not be read in {STEADY_READS} tries, so '{name}' was not clicked")
+    if failed > STEADY_READS // 2:  # 98.11: a click nobody can check lands wherever the game happens to be
+        raise MenuMisread(f"the game's window could not be read in {failed} of {STEADY_READS} tries, so '{name}' was not clicked")
     target = main_menu_target(previous, name) if previous else None
     if target is None and previous and main_menu_present(previous):  # up, never steady, and not readable: no blind click either
         raise MenuMisread(f"the main menu never held still and last read as {len(previous)} buttons, so '{name}' was not clicked")

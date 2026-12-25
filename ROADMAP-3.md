@@ -513,9 +513,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
 - 104.26 **`archive` called an author's Windows shortcuts lost content.** FSF ExtendPack's `aEP_test - Shortcut.lnk` and one more under
   `data/variants` had been moved to scratch/ by the `shippable-work-file` fixer, with the move on record, and content parity still refused the
   archive (2026-12-25; it went through with `--allow-unexplained`).
-  **Done 2026-12-25.** Content parity counts the fixer's own list (`_WORK_FILE_GLOBS`: shortcuts, .psd, .docx and so on) as JUNK. A recorded
+  **Done 2026-12-25.** Content parity and the dropped-feature sweep share one list (`file_drops.NEVER_LOADED_GLOBS`): shortcuts, artwork
+  sources, office and IDE files are litter. The fixer's .tmp, .diff and .patch are not on it: a mod could read one by name (review). A recorded
   reason alone still does not excuse a missing data file: Edmunds Church's removed XP script was a feature, and asking twice is right there.
-  Test: `tests/test_content_parity.py` `test_each_class`.
+  Tests: `tests/test_content_parity.py` `test_each_class`,
+  `tests/test_archive_gate.py` `test_moved_work_files_stop_neither_gate`.
   Status: PR #399
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
@@ -1622,10 +1624,10 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   reader bridges, so it finds 1 to 3 there; at full size they are 4 to 5 apart. *Independent review, same day, fixed:* a menu that never held
   still was clicked blind, and a column with a stray band beat one that read right. No good menu was refused in 620 simulated sizes. Tests: `test_a_stray_band_or_a_lost_one_is_not_the_menus_spacing`,
   `test_the_spacing_measured_on_rc10_is_the_menus`, `test_the_right_count_with_another_spacing_is_refused`. Not yet run live.
-  **No blind clicks, 2026-12-25.** With a game window there and none of ten readings of it working, `menu_point` now ends the run instead of
-  clicking the measured point; one failed picture among them is read past. The mission-list check answers no in the same case, under a UI
+  **No blind clicks, 2026-12-25.** With a game window there and most of ten readings of it failing, `menu_point` now ends the run instead of
+  clicking the measured point; a few failed pictures are read past, and a window that is gone is reported as gone, with the log's last lines. The mission-list check answers no in the same case, under a UI
   theme too. Without a window to read (no geometry) the measured points stay. A screen that reads, but never as a menu, still gets the
-  measured click: an unknown theme's menu looks like that. Tests: `test_a_window_that_cannot_be_read_gets_no_blind_click`,
+  measured click: an unknown theme's menu looks like that. New Game's later fixed clicks are not checked either. Tests: `test_a_window_that_cannot_be_read_gets_no_blind_click`,
   `test_a_window_that_cannot_be_read_after_missions_gets_no_clicks`.
   Status: NEEDS-LIVE (one ordinary run with the spacing rule and the unreadable-screen stop)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and

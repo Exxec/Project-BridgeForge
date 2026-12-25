@@ -237,6 +237,8 @@ def run_duel(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", comb
                 problem = _play_duels(log, hands, vanilla_rows, combat_timeout, only, played, rig, test_id)
             except lr.GameNotInFront as exc:  # nothing more was sent to a window that is not in front (98.12)
                 problem = f"front: {exc}"
+            except lr.GameWindowGone as exc:  # it closed or crashed: the log says why
+                problem = f"window: {exc}"
     duels = parse_duel_log(lr._log_text(log))
     return {"played": played, "problem": problem, "summary": summarise(duels), "log": str(log),
             "prepatcher": safe_summary(rig, since, Path(rig) / bat_name), "desktop": desktop_summary(Path(f"{log}.input.csv"))}

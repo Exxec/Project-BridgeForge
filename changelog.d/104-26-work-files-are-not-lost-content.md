@@ -1,2 +1,2 @@
-- `archive` and `done-audit --content-parity` no longer count an author's work files (Windows shortcuts, .psd and the rest of the
-  `shippable-work-file` list) as lost content (104.26).
+- `archive` and `done-audit --content-parity` no longer count an author's shortcuts, artwork sources and office files (.lnk, .psd, .docx and
+  the like) as lost content (104.26).

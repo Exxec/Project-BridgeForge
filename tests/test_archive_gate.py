@@ -124,6 +124,16 @@ class ArchiveGateTests(unittest.TestCase):
         self.assertEqual(len(parity), 1)
         self.assertIn("missing from the archive: data/campaign/gone.csv", parity[0])
 
+    def test_moved_work_files_stop_neither_gate(self) -> None:
+        # 104.26: FSF ExtendPack's shortcuts were junk to the dropped-feature sweep and lost content to the parity check; a .psd the reverse.
+        with resolved_temp_dir() as root:
+            ws = _workspace(root)
+            for name in ("variants/aEP_test - Shortcut.lnk", "hulls/Art.PSD", "strings/notes.docx"):
+                _write(ws / "original" / "Radar 3.0" / "data" / name, "x")
+            self.assertEqual(pre_archive_checks(ws)["problems"], [])
+            _write(ws / "original" / "Radar 3.0" / "data" / "config" / "table.diff", "x")  # a mod could read this one by name
+            self.assertEqual(len(pre_archive_checks(ws)["problems"]), 2)
+
 
 class RevisedGateTests(unittest.TestCase):
     def test_revise_finalize_refuses_before_its_first_write_unless_overridden(self) -> None:
