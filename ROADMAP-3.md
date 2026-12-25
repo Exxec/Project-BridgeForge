@@ -518,7 +518,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   reason alone still does not excuse a missing data file: Edmunds Church's removed XP script was a feature, and asking twice is right there.
   Tests: `tests/test_content_parity.py` `test_each_class`,
   `tests/test_archive_gate.py` `test_moved_work_files_stop_neither_gate`.
-  Status: PR #399
+  Status: DONE 2026-12-25 (#399)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -3633,7 +3633,7 @@ unproven).
   **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** (d): every ARCHIVE_NOTE already lists the changes since the previous archive (item 70).
   **2026-12-25:** (c) was already there: `baseline-stats` ranks the checks by accepted findings (2026-10-05), and `standing_acceptances.json`
   holds the rulings it led to. (f) is parked with 93.24.
-  Status: OPEN (remainder: (e) rig bring-up in one command)
+  Status: PARKED (owner 2026-11-22)
 - 95.13 (S) **target-impact points at `relink`.** The three RELINK mods (AoTD Vaults of Knowledge 5.0.7, Broken Star, Nightcross)
   and Sunrider share one member: `StarSystemGenerator.addStableLocations(StarSystemAPI, int)` returns a `List` on RC7.
   `bridgeforge relink` already recompiles return-type-only calls from shipped or decompiled source, unedited; target-impact's next
@@ -6346,7 +6346,16 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
 - 93.10 **Probe targets from the applied fixes.** Generate probe checks from the revive ledger: Tania's junk-fleet spawn in combat
   with an AI-replacement mod (the captain fix), Lobster tanks on two ships, Bultach's per-ship hull mods, KoC's `dual_apmg` load
   line, Eridani's translated rules lines, crafted descriptions present in the codex.
-  Status: OPEN
+  **First slice built 2026-12-25: `probe-group fix-coverage WORKSPACE TESTID`.** It needs no new probe check. The changes are read from the
+  files, original/ against working/, because the revive ledger holds the last pass only (12 applied fixes in 329 ledgers). Each changed
+  hull, variant, weapon, wing, ship system, hull mod and class gets the strongest evidence in the run's log: FOUGHT, ABOARD (on a ship that
+  fought, never shown to run), LOADED or NOT_SEEN; an item whose shown text alone changed is counted apart. Why it matters: FSF ExtendPack's
+  passing retest was read as proof of its crash fix, and the build before the fix passed too (88.4). On that run the tool says
+  `aEP_WeaponReset` was aboard and that nothing shows it running. Edmunds Church: 4 real changes, 1 not seen (`btemporalshell`).
+  - *Not judged:* rules, texts, factions, planets and other files are listed by name. A skin's base hull is not followed.
+  - *Left:* a probe check for what stays ABOARD or NOT_SEEN (the ship system used, a class's method run), as the item first asked.
+  Tests: `tests/test_fix_coverage.py`.
+  Status: PR #400
 - 93.11 **AI-replacement compat set.** The owner runs AI Tweaks, and the module/spawned-ship captain crash is AI-replacement specific
   (RC8 report pending confirmation); a standard compat set with it turns that risk into a tested one.
   **Partly built (verified 2026-11-23):** `bridgeforge/compat_sets/standard.json` includes `aitweaks` (`tests/test_compat_sets.py`); left: a run on RC7 with that set.
@@ -7744,7 +7753,9 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   `bf_csv_quote_probe`): mod_info, plugin, javac against the jar and RC8, jar, copy into the rig, edit
   enabled_mods.json, grep `BF-*` lines. They produced the strongest evidence of the day (RC3 vs RC4; RC8-38/39).
   Collected lines go into the run record and `probe-group report`.
-  Status: OPEN (no rig-check command; the scratch-mods skill merged 2026-12-18)
+  **Closed 2026-12-25 (owner: "yes close 88.3, then continue roadmap work").** The `bridgeforge-rule-experiment` skill's scripts install such
+  mods, run one gated boot, collect the prefixed lines and restore the rig; what is left, scaffolding and building them, is rarely needed.
+  Status: CLOSED (covered by the bridgeforge-rule-experiment skill, owner 2026-12-25)
 - 88.4 A/B live runs: `probe-group live --variant NAME=FOLDER` runs the same group against two builds of one mod and
   reports both (RC3 vs RC4 needed a hand swap of the rig folder, and the probe's class list then named the wrong build).
   **Built 2026-12-25** as an option of the queue, which already installs, plays and reports: `probe-group live-queue --plan P --group N
