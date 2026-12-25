@@ -29,7 +29,7 @@ None.
 ## PR (2)
 
 - [93.11](../ROADMAP-3.md#L6302) **AI-replacement compat set** #392 then the retest of the 23 live-validated mods with module ships
-- [93.17](../ROADMAP-3.md#L6352) **Parallel agent packets** #0
+- [93.17](../ROADMAP-3.md#L6352) **Parallel agent packets** #393
 
 ## NEEDS-LIVE (4)
 

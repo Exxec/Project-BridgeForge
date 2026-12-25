@@ -6358,7 +6358,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   An independent review (2026-12-25) killed a run and saw its workers start new attempts on a workspace whose lock read as free: every
   `side_by_side` worker now ends with the process that started it (`tests/test_parallel.py`
   `test_workers_end_when_the_process_that_started_them_is_killed`). The agent already running is left, as in a run one at a time.
-  Status: PR #0
+  Status: PR #393
 - 93.18 **A machine-independent workspace bundle.** Move workspaces as a zip with UTF-8 names (zip's language-encoding flag; tar
   through the Windows console mangled them, 92.40), and keep paths in workspace reports relative: Test1's packets and REVIVE.json
   still name White_Legion paths.
