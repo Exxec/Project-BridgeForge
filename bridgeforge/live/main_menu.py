@@ -155,6 +155,25 @@ def click_menu(hands: Hands, name: str, fallback: tuple[float, float], attempts:
     return False
 
 
+def mission_list_up(hands: Hands) -> bool | None:
+    """Whether the mission screen came up after the click on Missions, waiting up to MENU_CHECK_READS reads (98.11). None, meaning the
+    clicks go on as before, when the screen cannot be read, and when a UI theme is enabled and its mission screen is not
+    recognised: only the game's own colours have been seen on that screen."""
+    from bridgeforge.screen_read import mission_list_shown
+
+    for _ in range(MENU_CHECK_READS):
+        bitmap = read_screen(hands)
+        if bitmap is None:
+            return None
+        try:
+            if mission_list_shown(bitmap, hands.button_fills):
+                return True
+        except IndexError:  # a picture cut short: unreadable, as a failed capture is
+            return None
+        hands.sleep(1.0)
+    return None if hands.button_fills else False
+
+
 def _main_menu_shown(hands: Hands) -> bool | None:
     """Whether the main menu is on screen (eight bands or more: a menu misread as too many is still up, and its click is refused
     later by menu_point, 98.11), waiting up to MENU_CHECK_READS reads; None when the screen cannot be read twice running."""

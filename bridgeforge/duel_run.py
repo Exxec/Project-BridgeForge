@@ -191,6 +191,8 @@ def _play_duels(log: Path, hands, vanilla_rows: int, combat_timeout: float, only
     except lr.MenuMisread as exc:  # nothing was clicked on a misread menu (98.11)
         return f"main-menu: {exc}"
     hands.sleep(3)
+    if lr.mission_list_up(hands) is False:
+        return "mission-list: the mission list is not on screen after the click on Missions, so nothing more was clicked"
     layout = lr.mission_list_layout(lr._log_text(log), vanilla_rows, DUEL_MOD_ID)
     below, total = layout if layout else (0, None)
     rows_in_mod = len(DUEL_MISSIONS)

@@ -137,6 +137,25 @@ class NonEnglishTextTests(unittest.TestCase):
         self.assertEqual(len(text), 1)
         self.assertEqual(text[0].evidence, ["data/strings/descriptions.csv: 3"])
 
+    def test_mission_briefings_are_player_text_and_other_txt_files_are_not(self) -> None:
+        # 79.1 (scan-coverage): no check opened mission_text.txt; FlowerGod shipped 18 briefings in Chinese.
+        from bridgeforge.fixers import apply_fix, compute_fix
+
+        with tempfile.TemporaryDirectory() as directory:
+            mod = _mod(Path(directory))
+            for name, raw in {"a": "Location: 地点\n# 日期\n".encode(), "b": b"It\x92s here.\n", "c": b"Plain.\n"}.items():
+                (mod / "data" / "missions" / name).mkdir(parents=True)
+                (mod / "data" / "missions" / name / "mission_text.txt").write_bytes(raw)
+            (mod / "data" / "notes.txt").write_bytes("作者\x20\n".encode() + b"\x92\n")
+            result = scan_mod(mod, TargetProfile())
+            apply_fix(compute_fix(mod, "data-file-not-utf8", {}))
+            fixed = (mod / "data" / "missions" / "b" / "mission_text.txt").read_bytes()
+            after = scan_mod(mod, TargetProfile())
+        self.assertEqual(_ids(result, "player-text-non-english")[0].evidence, ["data/missions/a/mission_text.txt: 4"])
+        self.assertEqual(_ids(result, "data-file-not-utf8")[0].evidence, ["data/missions/b/mission_text.txt: line 1, decodes as cp1252"])
+        self.assertEqual(fixed, "It\u2019s here.\n".encode())
+        self.assertEqual(_ids(after, "data-file-not-utf8"), [])
+
 
 class DesignTypeColorTests(unittest.TestCase):
     def test_duplicate_unused_and_uncoloured_design_types(self) -> None:

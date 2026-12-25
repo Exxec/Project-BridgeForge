@@ -79,10 +79,12 @@ def _fix_data_file_not_utf8(root: Path, options: dict) -> list[FileChange]:
     character in UTF-8. A file with any other invalid byte is refused with the bytes it holds, because
     its real encoding (Mac Roman, Shift-JIS, GBK, CP-1252 letters) cannot be told from the bytes alone.
     """
+    from bridgeforge.scan.scan_text import mission_briefings
     from bridgeforge.scan.scanner import _PLAYER_TEXT_SUFFIXES
 
     data = root / "data"
     paths = [root / "mod_info.json"] + ([p for p in data.rglob("*") if p.suffix.lower() in _PLAYER_TEXT_SUFFIXES] if data.is_dir() else [])
+    paths += mission_briefings(root)
     changes, refused = [], []
     named_encodings = dict(options.get("encodings") or {})
     for relative, encoding in named_encodings.items():
