@@ -157,7 +157,7 @@ class InstallTests(unittest.TestCase):
 
             @contextlib.contextmanager
             def game(*_args, **_kwargs):
-                yield log, None, 14
+                yield log, live_run.Hands(click=lambda *_: None, key=lambda _: None, scroll=lambda *_: None, sleep=lambda _: None), 14
 
             with mock.patch.object(duel_run, "install_duel_mod"), mock.patch.object(live_run, "running_game", game), \
                     mock.patch.object(duel_run, "_play_duels", side_effect=live_run.GameWindowGone("the game window is gone")):
