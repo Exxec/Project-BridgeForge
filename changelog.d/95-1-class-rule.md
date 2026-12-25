@@ -1,0 +1,1 @@
+- `probe-group class-rule TESTID [--apply]` settles class-sweep FAIL lines by the owner's standing rule: another mod's class, that mod not enabled, an optional integration, and the class loaded in a run of the same mod files with that mod enabled. Anything else is left for a person (ROADMAP-3 95.1).
