@@ -133,6 +133,10 @@ def add_parser(subcommands) -> None:
                                        "(ROADMAP-3 95.3); leave the mouse and keyboard alone")
     group_queue.add_argument("--plan", type=Path, required=True, help="plan JSON from `probe-group plan --write`")
     group_queue.add_argument("--group", type=int, action="append", default=[], metavar="N", help="only these group numbers; repeatable")
+    group_queue.add_argument("--variant", action="append", default=[], metavar="NAME=FOLDER", help="compare builds of one mod: play the one --group "
+                             "once per build, the member taken from FOLDER (a workspace, a mod folder or an archive folder; only read) "
+                             "and staged as <workspace>--<NAME>, then print the results side by side; give two or more; never recorded "
+                             "(ROADMAP-3 88.4)")
     group_queue.add_argument("--archive", action="store_true", help="record and archive passing members (the owner's word for this batch)")
     group_queue.add_argument("--refresh", action="store_true", help="with --archive: replace an earlier archive (moved to Done/_replaced-<date>/)")
     group_queue.add_argument("--note", default="", help="with --archive: the record note (the owner's words; what ran)")
@@ -140,8 +144,8 @@ def add_parser(subcommands) -> None:
     group_queue.add_argument("--libs-from", type=Path, metavar="MODS_FOLDER", help="as for install: copy libraries the rig lacks from this mods folder")
     group_queue.add_argument("--bat", help="launcher bat (default: live's)")
     _add_direct_args(group_queue)
-    group_queue.add_argument("--out", type=Path, help="summary JSON (default: <queue>/_live-queue/live-queue-<date>.json)")
-    group_queue.add_argument("--test-prefix", help="test id prefix (default LQ-<date>)")
+    group_queue.add_argument("--out", type=Path, help="summary JSON (default: <queue>/_live-queue/live-queue-<date>.json, or live-variants-<date>.json with --variant)")
+    group_queue.add_argument("--test-prefix", help="test id prefix (default LQ-<date>, or AB-<date> with --variant)")
     group_queue.add_argument("--quiet", action="store_true", help="no per-group progress lines")
     group_queue.add_argument("--rig", type=Path)
     group_queue.add_argument("--queue", type=Path)
@@ -345,26 +349,45 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     return result
 
 
+def _write_variant_plan(args: argparse.Namespace, queue: Path, rig: Path, out: Path) -> Path:
+    """88.4: the chosen group once per build, written beside the summary for the queue to run."""
+    from bridgeforge.live.live_variants import LiveVariantError, parse_variants, variant_plan
+
+    if args.archive:
+        raise LiveVariantError("--variant compares builds and is never recorded; leave out --archive")
+    if len(args.group) != 1:
+        raise LiveVariantError("--variant needs exactly one --group")
+    source = json.loads(args.plan.read_text(encoding="utf-8"))
+    target = out.with_name(out.stem + ".variants-plan.json")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(target, json.dumps(variant_plan(source, args.group[0], parse_variants(args.variant), queue, rig), indent=2, ensure_ascii=False))
+    return target
+
+
 def _probe_live_queue(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group live-queue`: its result."""
     from datetime import date as _date
 
     from bridgeforge.live_queue import live_queue
-    out = args.out or Path(queue) / "_live-queue" / f"live-queue-{_date.today():%Y%m%d}.json"
+    out = args.out or Path(queue) / "_live-queue" / f"{'live-variants' if args.variant else 'live-queue'}-{_date.today():%Y%m%d}.json"
     if args.refresh and not args.archive:
         print("bridgeforge: --refresh only applies with --archive", file=sys.stderr)
         return 2
     if args.libs_from is not None and not args.libs_from.is_dir():
         print(f"bridgeforge: --libs-from {args.libs_from} is not a folder", file=sys.stderr)
         return 2
+    plan, groups = args.plan, args.group
     try:
         direct = _direct_from(args)
+        if args.variant:
+            plan, groups = _write_variant_plan(args, queue, rig, out), []
     except ValueError as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     print("Starting the live queue: leave the mouse and keyboard alone until it finishes.", file=sys.stderr)
-    result = live_queue(args.plan, queue, rig, out, groups=args.group, archive=args.archive, refresh=args.refresh, note=args.note,
-                        test_prefix=args.test_prefix, bat=args.bat, also_enable=args.also_enable, quiet=args.quiet, direct=direct,
+    result = live_queue(plan, queue, rig, out, groups=groups, archive=args.archive, refresh=args.refresh, note=args.note,
+                        test_prefix=args.test_prefix or (f"AB-{_date.today():%Y%m%d}" if args.variant else None), bat=args.bat,
+                        also_enable=args.also_enable, quiet=args.quiet, direct=direct,
                         libs_from=args.libs_from)
     if not args.json:
         print(f"{len(result['groups'])} group(s) run; summary {out}")
@@ -372,6 +395,17 @@ def _probe_live_queue(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
             print(f"  look at group {row['group']} ({', '.join(row['members'])}): {row['summary']}")
         if result.get("stopped"):  # pause or 100.10 interruption; shown under --quiet too
             print(f"STOPPED: {result['stopped']}")
+    if args.variant:
+        from bridgeforge.live.live_variants import compare_rows, comparison_lines
+
+        result = {**result, "comparison": compare_rows(result["groups"])}
+        atomic_write_text(out, json.dumps(result, indent=2, ensure_ascii=False))
+        if not args.json:
+            print("\n".join(["Builds compared:", *comparison_lines(result["comparison"])]))
+            if json.loads(plan.read_text(encoding="utf-8"))["compares"]["scenarios_differ"]:
+                print("  the builds carry different PROBE_SCENARIO.json files, so the probe did not take the same steps in each")
+            if result.get("rig"):
+                print(f"  {result['rig']}")
     return result
 
 

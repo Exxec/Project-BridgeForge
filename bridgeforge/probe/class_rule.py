@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bridgeforge import run_manifest, zipsafe
+from bridgeforge.live.live_variants import refusal_for
 from bridgeforge.probe import probe_record
 from bridgeforge.probe.probe_group import _mod_info
 from bridgeforge.safeio import atomic_write_json
@@ -169,6 +170,9 @@ def _existing(workspace: Path) -> dict:
 def class_rule(rig: Path, queue: Path, test_id: str, *, apply: bool = False) -> dict:
     """What the rule settles in run `test_id`, per mod; with `apply`, the settled lines are added to each mod's probe_accepted.json."""
     manifest, config = run_manifest.read_manifest(rig, test_id), _config(rig, test_id)
+    comparison = refusal_for(manifest.get("compared_builds"))
+    if comparison:  # 88.4: it says nothing about the workspace's own build
+        raise ValueError(comparison)
     sweep, build = _read_log(rig, test_id)
     failed = {name: detail for name, (status, detail) in sweep.items()
               if status == "FAIL" and name != ALL_CLASSES and not probe_record._SWEEP_ARTEFACT.search(detail)}

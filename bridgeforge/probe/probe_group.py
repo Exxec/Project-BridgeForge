@@ -23,6 +23,7 @@ from pathlib import Path
 
 from bridgeforge.copy_drift import _collect, compare_copies
 from bridgeforge.live.live_content_parity import merge_parity
+from bridgeforge.live.live_variants import compared_builds, member_working, prepare_rig
 from bridgeforge.probe.probe_config import CONFIG_FILE, RIG_MARKER_FILE, _install_probe_mod, _refuse_non_rig, build_probe_config
 
 SCHEMA_VERSION = 1
@@ -709,6 +710,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     if needed and not stage:
         names = ", ".join(sorted({f"{p['mod_id']} ({p['workspace']})" for p in needed}))
         raise ProbeGroupError(f"group {group_number} needs providers staged into the rig: {names}. Rerun with --stage-providers.")
+    prepare_rig(group, rig)  # 88.4: undo an earlier comparison of builds, then set aside what this group compares
     libraries = group_libraries(group, needed, queue, rig / "mods", also_enable or [], libs_from,
                                 False if no_lunalib else True if with_lunalib else None, install_probe)
     try:
@@ -721,7 +723,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     installed = rig_mod_ids(mods_dir)
     configs, copied, scenarios = [], [], []
     for member in group["members"]:
-        working = queue / member["workspace"] / "working"
+        working = member_working(member, queue)
         action = sync_working_copy(working, mods_dir / member["workspace"])
         if action:
             copied.append({"workspace": member["workspace"], "action": action})
@@ -732,9 +734,10 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
             scenarios.append(scenario)
     from bridgeforge.run_manifest import record_candidates
 
-    record_candidates(rig, {m["mod_id"]: queue / m["workspace"] / "working" for m in group["members"]})  # R1: what the next manifest binds
+    record_candidates(rig, {m["mod_id"]: member_working(m, queue) for m in group["members"]})  # R1: what the next manifest binds
     moved_aside = _move_aside_duplicate_ids(rig, {m["mod_id"]: mods_dir / m["workspace"] for m in group["members"]})
     config = merge_configs(configs)
+    config["live_variants"] = compared_builds(group)  # 88.4: record refuses it
     config["setups"] = [*config["setups"], *setups]
     config["expect_supply"] = sorted(set(config["expect_supply"]) | set(expect_supply))
     config["save_after_checks"] = bool(save_after_checks)  # probe 0.2.26: save once after the day-1 checks
@@ -756,7 +759,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     probe_mission_added = _add_probe_mission_to_replacing_members(rig, {m["mod_id"]: mods_dir / m["workspace"] for m in group["members"]})
     enabled = []
     for member in group["members"]:
-        current = [d.get("id") for d in _mod_info(queue / member["workspace"] / "working").get("dependencies") or []
+        current = [d.get("id") for d in _mod_info(member_working(member, queue)).get("dependencies") or []
                    if isinstance(d, dict) and isinstance(d.get("id"), str)]
         wanted = [dep for dep in dict.fromkeys([*member["dependencies"], *current]) if dep != member["mod_id"]]
         needed, _ = dependency_closure(mods_dir, wanted)
