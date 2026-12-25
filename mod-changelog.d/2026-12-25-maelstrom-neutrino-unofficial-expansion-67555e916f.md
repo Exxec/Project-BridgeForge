@@ -1,0 +1,1 @@
+- **Maelstrom Neutrino unofficial expansion** 1.5.7+bf.1: Mammut (MKII) (neutrino_colossus_v2; the hint stood in the number column): added the SHIP_WITH_MODULES hint, so the game builds the modules the variants list (RC8-82, check ship-modules-never-built). Owner 2026-12-25: 'yes fix all four'.

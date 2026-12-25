@@ -1,0 +1,1 @@
+- **FSF Miltary Company - [a111164_ExtendPack]** 3.19rc2+bf.3: Cold Tongue (aEP_cru_lengshe) and Surgewave Mod. (aEP_des_yonglang_mk2): added the SHIP_WITH_MODULES hint, so the game builds the modules the variants list (RC8-82, check ship-modules-never-built). Owner 2026-12-25: 'yes fix all four'.

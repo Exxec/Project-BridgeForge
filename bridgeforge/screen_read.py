@@ -102,30 +102,49 @@ def _full_rows(found: list[tuple[int, int]], first: int, last: int) -> list[tupl
 
 def main_menu_buttons(bitmap: Bitmap, fills: tuple[tuple[int, int, int], ...] = ()) -> list[tuple[float, float]]:
     """Centres of the main menu's buttons as client fractions, top to bottom. The menu sits right of centre; a few columns are sampled
-    and the column with the most whole button rows wins (a column through button text counts cut rows twice, so short bands are
+    and the column with the most whole button rows wins, one spaced as the menu is before any other (98.11) (a column through button text counts cut rows twice, so short bands are
     not counted). `fills`: the enabled UI themes' button fills (is_button_fill, 104.12)."""
     best: list[tuple[int, int]] = []
-    best_x = 0
+    best_x, best_rank = 0, (False, 0)
     top = int(bitmap.height * 0.25)
     for fx in (0.66, 0.68, 0.70, 0.72):
         x = int(bitmap.width * fx)
         flags = [is_button_fill(*bitmap.pixel(x, y), fills) for y in range(top, int(bitmap.height * 0.80))]
         found = _full_rows([(s + top, e + top) for s, e in bands(flags, max(4, bitmap.height // 120), 3)], top, top + len(flags) - 1)
-        if len(found) > len(best):
-            best, best_x = found, x
+        rank = (main_menu_spaced([(fx, (s + e) / 2) for s, e in found]), len(found))
+        if rank > best_rank:
+            best, best_x, best_rank = found, x, rank
     return [(best_x / bitmap.width, (s + e) / 2 / bitmap.height) for s, e in best]
 
 
+# The menu's row spacing, measured in the seven RC10HINT/RC10FIX-20261225 main-menu.png (1280x960, Fast Rendering): the eight fixed buttons
+# are 22-23 pixels apart, and Continue stands 30-31 above Tutorials, 1.30 to 1.35 times as far.
+MENU_GAP_TOLERANCE = 0.15
+CONTINUE_GAP = (1.20, 1.45)
 MAIN_MENU_ORDER = ("Tutorials", "Missions", "New Game", "Load Game", "Codex", "Settings", "Credits", "Quit")
+
+
+def main_menu_spaced(buttons: list[tuple[float, float]]) -> bool:
+    """Whether eight or nine bands are spaced as the main menu's buttons are (98.11): the last eight evenly, and a ninth, Continue, further
+    above them. Eight buttons and a stray band below, or nine that lost one, have the right count and another spacing."""
+    fixed = len(MAIN_MENU_ORDER)
+    if len(buttons) not in (fixed, fixed + 1):
+        return False
+    gaps = [lower[1] - upper[1] for upper, lower in zip(buttons, buttons[1:])]
+    even = gaps[-(fixed - 1):]
+    usual = sorted(even)[len(even) // 2]
+    if usual <= 0 or any(abs(gap - usual) > usual * MENU_GAP_TOLERANCE for gap in even):
+        return False
+    return len(buttons) == fixed or CONTINUE_GAP[0] <= gaps[0] / usual <= CONTINUE_GAP[1]
 
 
 def main_menu_target(buttons: list[tuple[float, float]], name: str) -> tuple[float, float] | None:
     """The button by name from the RC8 main menu order: [Continue,] Tutorials, Missions, New Game, Load Game, Codex, Settings,
     Credits, Quit. Continue is only there with a save, so the list is read from the bottom. Only a reading of exactly eight
     buttons, or nine with Continue, names anything (98.11: in RC9NC-LIVE3-0985a-20261126 two extra bands below Load Game shifted
-    "Missions" onto "Load Game", and the harness's next clicks loaded a save)."""
+    "Missions" onto "Load Game", and the harness's next clicks loaded a save), and only when they are spaced as the menu's are."""
     order = MAIN_MENU_ORDER
-    if len(buttons) not in (len(order), len(order) + 1):
+    if not main_menu_spaced(buttons):
         return None
     if name == "Continue":  # first button, present only with a save (RC8-29: it loads the save the game last wrote or loaded)
         return buttons[0] if len(buttons) == len(order) + 1 else None

@@ -6,7 +6,7 @@ import unittest
 
 from bridgeforge import duel_run
 from bridgeforge.live.live_run import GameRefused
-from tests.support import resolved_temp_dir
+from tests.support import main_menu_rows, resolved_temp_dir
 
 LOG = "\n".join([
     "1 [Thread-9] INFO  data.scripts.bfduel.BfDuelPlugin  - BF-DUEL|seeker|START|label=seeker",
@@ -68,7 +68,7 @@ class InstallTests(unittest.TestCase):
             def game(*_args, **_kwargs):
                 yield log, hands, 14
 
-            menu = [(0.72, 0.30 + 0.05 * i) for i in range(11)]
+            menu = main_menu_rows(11)
             (base / "duel.stdout.log.input.csv").write_text(  # 98.13: the duel result carries the launch's desktop record
                 "time,tick_ms,last_input_tick_ms,idle_ms,cursor_x,cursor_y,foreground\n00:00:01,1,1,0,1,2,game\n", encoding="ascii")
             with mock.patch.object(duel_run, "install_duel_mod"), mock.patch.object(live_run, "running_game", game), \

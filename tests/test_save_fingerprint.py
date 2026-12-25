@@ -10,7 +10,7 @@ from bridgeforge.save import save_reload_run
 from bridgeforge.save.save_fingerprint import SECTIONS, parse_fingerprint
 from bridgeforge.run_manifest import evaluate_run, read_manifest
 from tests.bound_runs import LOAD, MENU, bound_run
-from tests.support import resolved_temp_dir
+from tests.support import main_menu_rows, resolved_temp_dir
 from tests.test_run_manifest import _two
 
 P = "BF-PROBE|0.2.27|fingerprint|"
@@ -229,7 +229,7 @@ class DriveTests(unittest.TestCase):
                 hands = live_run.Hands(click=lambda fx, fy: clicks.append((fx, fy)), key=lambda v: None,
                                        scroll=lambda *a: None, sleep=lambda s: None, capture=lambda p: shots.append(p) or True,
                                        geometry=lambda: (0, 0, 0, 1920, 1440))
-                menu = [(0.72, 0.30 + 0.05 * i) for i in range(count)]
+                menu = main_menu_rows(count)
                 with mock.patch.object(main_menu, "_menu_buttons", lambda _hands: menu):
                     result = save_reload_run.drive_reload(log, hands, menu_timeout=0.2)
             self.assertEqual((result.verdict, result.stage), ("LIVE_STUCK", "continue"))
