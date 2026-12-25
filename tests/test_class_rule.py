@@ -217,7 +217,7 @@ class ClassRuleTests(unittest.TestCase):
                 config = {"group_members": {"mymod": {"classes": [START, OTHER]}}}
                 carry = assess_group(log, [self.bench.working.parent], enabled=set(enabled) if enabled else None)
                 self.assertEqual(carry["uncovered_keys"], [] if covered else sorted([f"class-sweep|{START}", "class-sweep|all-classes"]))
-                if enabled and detail != NEX or enabled and "nexerelin" in enabled:
+                if name in ("mod enabled", "another error"):  # the report itself sets aside a missing class of a mod that is off
                     report = group_report(log, config, accepted=accepted_probe_findings(self.bench.queue), enabled=enabled)
                     self.assertEqual(len(report["members"]["mymod"]["failures"]), 1)
 
