@@ -1056,7 +1056,15 @@ its change.
          Not needed to keep `jar-interface-method-missing` as it is; wanted only if the owner wants it auto-applied.
   - 451 more archived variants changed by other rules (OP trims, merges with the reference build), mostly in four total
     conversions: to reassess after 99.2.
-  Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading; code fixers merged 2026-12-18)
+  - *The space before a quote, 2026-12-24:* a row whose only oddity is a space before an opening quote gives no finding now; the game
+    reads it as written (RC8-62 b). It must read, with that space dropped, as exactly the cells the game's reader gives.
+    Over 42,134 CSV files in `Done/` and `In operation/`, three rows are such rows: Star Lords' `commands.csv` 16 and 17 and
+    LOST_SECTOR's `descriptions.csv` 191. BridgeForge's other CSV readers still read those rows wide and stay as they are: only
+    a value after such a field would be misread. *Independent review, same day, fixed:* rows were judged by id, so an earlier row
+    with the same or a blank id hid a spilled one (the older bare-quote check had this fault too); each row is now judged by its
+    own line. Tests: `test_a_space_before_an_opening_quote_is_no_finding`,
+    `test_a_row_is_judged_by_itself_and_only_a_harmless_space_is_silent`.
+  Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading in PR #391; code fixers merged 2026-12-18)
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
   - **Done 2026-11-27:** the campaign: NPC fleet autofit (`DefaultFleetInflater`), save/reload, and the game's own fit
     verdict (`WeaponSlotAPI.weaponFits`) for the 99.1 cases and an over-budget variant (RC8-59, SLOTCAMP-SR-0985a-20261127).
@@ -1577,6 +1585,8 @@ Found during 98.4's runs (2026-11-26), queued the same way:
     - eight buttons plus one extra band read like nine with Continue, and nine that lose a band read like eight (band
       spacing, or whether a save exists, could tell them apart);
     - an unreadable capture, or ten unsteady readings, still click the measured fraction.
+  **2026-12-24:** every run now keeps a picture of the game's window when the mission list should be up
+  (`<TESTID>.mission-list.png`, before the row click), so the check can be written from real pictures.
   Status: OPEN (remainder: confirm the mission list is up, tell 8+1 bands from 9, no blind clicks; strict menu reading done)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
@@ -1969,7 +1979,8 @@ order then continue live testing followed by more roadmap work based on your rec
   - (c) No clean vanilla proof run: `rig-up` needs a workspace mod, and an earlier `rig-up`'s recorded target refused the
     next run (WLJ28VAN-A). Add `rig-up --vanilla`.
     **Built 2026-12-24:** it stages the probe alone (no mod under test, no SpeedUp; `--also-enable` adds one, such as Prepatcher),
-    forgets the last staging's targets, and moves earlier saves and a left-over probe profile aside. Not yet run live. Tests: `tests/test_rig_up.py`.
+    forgets the last staging's targets, and moves earlier saves and a left-over probe profile aside. **Seen live the same day:**
+    DIAG-VANILLA-0985a-20261224, LIVE_DONE with Prepatcher and the probe alone, FATAL 0, no line that is not known noise. Tests: `tests/test_rig_up.py`.
   - (d) A re-intaked upstream version loses its probe acceptances. A carry command would bring the baseline and the probe
     acceptances from the earlier workspace, for byte-identical files only, with the owner's ruling quoted.
     `restore-from-done --for-retarget` has the same gap, and a wider one: it also loses every record the shipped-copy audit
@@ -2011,6 +2022,9 @@ order then continue live testing followed by more roadmap work based on your rec
   - (g) Live runs on White_Legion in the `live-run` skill: the local gate (ignoring VS Code's java), the preference snapshot
     and restore, and rig-doctor after each run. Take the snapshot just before each launch: the day's run script restored a
     snapshot from 11:36 after every later run.
+    **State 2026-12-24:** the harness takes and restores the preferences itself at each launch (a), so the skill needs no
+    snapshot; the local gate is in the skill (`gate_local.sh`, used for both diagnostic runs) and `post_run.py` ends with
+    rig-doctor. Not yet tried on White_Legion.
   - Found later the same day, while UAF was restored as authored (owner: "Restore UAF as authored and revert my original
     rule"; after the slot-fit live test, "Keep as authored" for UAF and as the standing rule; RC8-56). Queued:
     - (h) `escalation revoke` names a ruling by its id, and the approve-fixer rulings recorded before ids existed have none.
@@ -2046,8 +2060,9 @@ order then continue live testing followed by more roadmap work based on your rec
       without drawing) was read as "no menu" and led to blind Escapes and clicks, so it counts as unreadable and is read again;
       a click is refused when another window lies over its point; an interrupted `live-queue` replays a group whose install
       failed; a missing probe icon is said. `tools/bf-test.ps1`'s unused
-      whole-screen capture is removed, and `test_no_tool_copies_the_screen` keeps both out. Not yet run against the game: the menu
-      reader's next live run shows it. Tests: `tests/test_command_line_names.py`.
+      whole-screen capture is removed, and `test_no_tool_copies_the_screen` keeps both out. **Seen live the same day:** in
+      DIAG-IRON-PW-0985a-20261224 and DIAG-VANILLA-0985a-20261224 the reader, which has no other capture, found New Game and
+      Missions at the points it read before (0.6599,0.4622 and 0.6599,0.4385). Tests: `tests/test_command_line_names.py`.
     - (l) Revive still asks the owner to approve the fixer for every `variant-weapon-slot-mismatch`, though the standing
       rule now accepts them as authored. A standing acceptance that revive applies by itself, quoting the rule, would end
       the question.
@@ -2094,7 +2109,7 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
-  Status: OPEN (remainder: (g); (c) and (i) in PR #390, (c) and (k) to be seen live; (b) and (k) in #389; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
+  Status: OPEN (remainder: (g)'s run on White_Legion and (i) tried there; (c) and (i) in #390; (b) and (k) in #389, (c) and (k) seen live 2026-12-24; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
@@ -6289,7 +6304,11 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   Status: PARKED (owner 2026-11-22)
 - 93.13 **Known-noise baseline per build.** Log lines a clean rig with only the libraries produces on each build, so `log-triage`
   reports what the mods add.
-  Status: OPEN
+  **Done 2026-12-24, without a new mechanism.** The first modless RC10 run (DIAG-VANILLA-0985a-20261224: Prepatcher and the probe
+  only, `rig-up --vanilla`) logs five WARN and ERROR lines, and `log-triage` already names all five as known noise (MOD-ERROR 0,
+  OTHER 0). A library's own lines are ruled one at a time (104.13). For a new build, run `rig-up --vanilla`, play it and triage the
+  log: what is not KNOWN-NOISE is that build's own. Test: `test_every_line_a_modless_rc10_start_logs_is_known_noise`.
+  Status: PR #391
 - 93.14 **One command for a batch.** The six-mod batch ran intake -> revive -> standard approvals -> agent packets -> src-to-jar ->
   descriptions -> translation -> revive by hand, per mod. `revive-queue` chains it and stops only at owner decisions, gathered
   into one decisions sheet for the batch (`escalation sheet` builds one).
@@ -6627,7 +6646,15 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     has one (with 95.4's direct start).
   - **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): one working rig; parked until a
     new machine or game build.
-  Status: OPEN (restate: text names FR 1.0.2rc1 and Prepatcher 0.18.8; its parking trigger has come)
+  **Restated and built 2026-12-24.** The rig runs Fast Rendering v1.0.10 and Prepatcher 0.23.0 on RC10, and `rig-create-test
+  --fast-rendering` writes the rig-local launcher. What was left: `probe-group live`, `smoke`, `regress`, `live-queue` and the
+  save-reload launch started the plain Java 25 launcher unless `--bat` named the other. Without `--bat` they now start
+  `run-j25-frpp.bat` when the rig has it and enables Prepatcher (`rig/default_launcher.py`). `duel` keeps the plain launcher, because
+  it measures frame cost against earlier duels. `java-matrix`'s `fr` launcher still reads the install's own files: it compares
+  launchers, and is not a live test. `regress` and `live-queue`
+  enable Prepatcher in each group themselves; for `live` and `smoke`, `install --also-enable starsector_prepatcher` does it, and
+  `live` prints the launcher it starts. Tests: `tests/test_default_launcher.py`. Not yet run live without `--bat`.
+  Status: PR #391
 - 93.43 (S) **JDK 27 on the rig** (owner asked 2026-11-17 "Should we add java 27?"; recommended; waits while live testing
   is paused).
   - Prepatcher 0.18.8 supports "Java 17 or Java 27+", so the rig's JDK 25 is outside its range.
@@ -7275,7 +7302,7 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   Built: correction, BridgeForge already resolves a `claude` missing from PATH to the extension's bundled binary (`escalation.resolve_agent_command`, P15 20.13); the first run failed because the session prefixed its own `which claude &&`. `escalation run --agent` now defaults to `claude -p --permission-mode acceptEdits`. Tests: `tests/test_small_fixes_92.py`.
   **2026-12-24:** `--watch-dir` now says the change may be the agent's or anyone else's writing there meanwhile: two snapshots cannot
   name the writer. Test: `tests/test_revive.py`.
-  Status: PR #390
+  Status: DONE 2026-12-24 (#390)
 - 92.9 **Done 2026-11-16.** **Local target set-up and target-aware wording.** `target show` is empty here and CLAUDE.md names
   `C:\Games\Starsector-0.98.5a-RC3`, absent on this machine; the installed 0.98.5 core is
   `C:\Program Files (x86)\Fractal Softworks\Starsector985a` (`starfarer_obf.jar`: 0.98.5a-RC7), so `@target` does not resolve.
@@ -7734,7 +7761,10 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   - `faction-known-lists`: 0 known fighters is a WARN only when the faction knows a hull with fighter bays, and names one.
   - The screenshots were done by 93.24 (the game's own window only).
   Compiled against RC10; `RouteManager.getRoutes`, `RouteData.getFactionId` and `ShipHullSpecAPI.getFighterBays` read with javap.
-  Status: PR #388 (then the two lines to be seen in a live run)
+  **Seen live 2026-12-24** (DIAG-IRON-PW-0985a-20261224 against RC10LV-G38K-0985a-20261222, the same Ironclads build): the six false
+  `fleet-presence` WARNs are INFO with 1 to 40 routes each; `faction-known-lists` went from seven WARNs to four, the four factions
+  that know no ship and no weapon at all.
+  Status: DONE 2026-12-24 (#388)
 - 88.24 **Done 2026-11-01.** `java_matrix.flags_to_drop` leaves `--enable-preview` out of every generated JDK 28+ launcher (direct, FR, Mikohime) and
   records it in `dropped_flags`; on jdk-28+13 it corrupts save loads (RC8-42). Stock `fr.vmparams` is only read, and its line 41 still carries the flag.
   Tests: `tests/test_java_matrix.py` `EnablePreviewOnJava28`. Live: `J28DX-j28-base-1` and `J28DX-j28-fr-stock` -20261101b on regenerated launchers.

@@ -66,6 +66,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
     `record` default to live_run, install_group, group_report and record_group (tests pass stand-ins)."""
     from bridgeforge.probe.probe_group import install_group
     from bridgeforge.probe.probe_record import accepted_probe_findings, group_report, record_group
+    from bridgeforge.rig.default_launcher import enable_for
 
     queue, rig, out = Path(queue).expanduser().resolve(), Path(rig).expanduser().resolve(), Path(out)
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
@@ -75,8 +76,9 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
         from bridgeforge.live.live_run import live_run
         # 95.4: a direct start (no launcher, window placed) passes through to every group's run.
         play = functools.partial(live_run, direct=direct) if direct is not None else live_run
+    extras = enable_for(rig, bat, also_enable)
     install = install or (lambda plan, n: install_group(plan, n, queue, rig, stage=True, save_after_checks=True,
-                                                        also_enable=list(also_enable or []), libs_from=libs_from))
+                                                        also_enable=extras, libs_from=libs_from))
     judge = judge or (lambda log, config: group_report(log, config, mods_dir=rig / "mods",
                                                        accepted=accepted_probe_findings(queue, rig / "mods")))
     record = record or (lambda log, config, test_id: record_group(log, config, queue, rig, test_id=test_id, archive=True,

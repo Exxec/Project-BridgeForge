@@ -58,11 +58,13 @@ def run_regression(queue: Path, rig: Path, out: Path, *, bat: str | None = None,
     `play`, `install` and `judge` default to live_run, install_group and group_report (tests pass stand-ins)."""
     from bridgeforge.probe.probe_group import install_group, plan_groups
     from bridgeforge.probe.probe_record import accepted_probe_findings, group_report
+    from bridgeforge.rig.default_launcher import DIRECT_BAT, FRPP_BAT, PREPATCHER_ID, enable_for
 
     queue, rig, out = Path(queue).expanduser().resolve(), Path(rig).expanduser().resolve(), Path(out)
     if play is None:
         from bridgeforge.live.live_run import live_run as play
-    install = install or (lambda plan, n: install_group(plan, n, queue, rig, stage=True))
+    extras = enable_for(rig, bat)
+    install = install or (lambda plan, n: install_group(plan, n, queue, rig, stage=True, also_enable=extras))
     judge = judge or (lambda log, config: group_report(log, config, mods_dir=rig / "mods",
                                                        accepted=accepted_probe_findings(queue, rig / "mods")))
     workspaces = validated_workspaces(queue)
@@ -71,7 +73,7 @@ def run_regression(queue: Path, rig: Path, out: Path, *, bat: str | None = None,
     plan = plan_groups(queue, rig, size=size, workspaces=workspaces)
     groups = plan.get("groups", [])[: limit or None]
     prefix = test_prefix or f"REG-{date.today():%Y%m%d}"
-    header = {"command": "probe-group regress", "queue": str(queue), "rig": str(rig), "bat": bat, "size": size,
+    header = {"command": "probe-group regress", "queue": str(queue), "rig": str(rig), "bat": bat or (FRPP_BAT if PREPATCHER_ID in extras else DIRECT_BAT), "size": size,
               "groups": [_group_key([m["workspace"] for m in g["members"]]) for g in groups]}
     rows: list[dict] = []
     checkpoint = Checkpoint(out.with_name(out.stem + ".partial.jsonl"), header)

@@ -330,6 +330,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_float_or` | `(value: object, default: float=0.0) -> float` | - |
 | `_folder_content` | `(folder: Path) -> tuple[set[str], set[str], set[str]]` | (variant ids, wing ids, hull and skin ids) a mod folder defines. |
 | `_format_compile_error` | `(error: dict[str, object]) -> str` | - |
+| `_game_csv_records` | `(text: str) -> dict[int, _GameCsvRecord]` | {first line: record} as the game's CSV reader splits a file: an unpaired `"` toggles quoting and `""` inside quotes is a literal quote, so a bare `"word"` inside a quoted field never ends it (RC8-39, live 2026-10-26). Keyed by line, not by id: ids repeat (a ship and a weapon description may share one) and the first row answered for the others. |
 | `_game_major` | `(version: str) -> str` | The launcher's major version, split as RC9's `ModManager$VersionInfo.setFromString` does (on `.`, `a-RC` and `a`; the first two parts, RC8-64): '0.98.5a-RC9' -> '0.98', '0.97a-RC11' -> '0.97', '0.9.1a' -> '0.9'. |
 | `_hash_comment_json_finding` | `(result: ScanResult, category: str, file: str) -> None` | - |
 | `_hash_tree` | `(root: Path, incomplete: list[str], *, skip=lambda relative: False) -> str` | - |
@@ -381,6 +382,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_normalize_string_contents` | `(text: str) -> tuple[str, set[str]]` | Bring double-quoted string contents that org.json accepts into strict-JSON shape. |
 | `_object` | `(path: Path) -> dict \| None` | The JSON object in `path`: {} when there is no file, None when it cannot be read. |
 | `_old_vanilla_api_classes` | `(vanilla_core: Path) -> set[str]` | Classes any older reference install's starfarer.api.jar shipped (beside RC8's install; CLAUDE.md). |
+| `_only_a_space_before_a_quote` | `(record: _GameCsvRecord, raw: str) -> bool` | Whether the game reads this record exactly as written: with the space before an opening quote dropped, as the game drops it (RC8-62 b), a strict reader finds one row of the same cells. False when a quote is left open or one in the text is lost. |
 | `_only_nexerelin_custom_starts` | `(root: Path, prefixes) -> bool` | True when every source using these packages is a class registered in customStarts.json. |
 | `_orgjson_separators` | `(text: str) -> tuple[str, set[str]]` | org.json also accepts `;` between pairs/elements and `=` or `=>` between key and value. |
 | `_override_fits` | `(slot_type: str, mount_override: str) -> bool` | - |
@@ -393,7 +395,6 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_planet_types` | `(folders: list[Path]) -> set[str]` | - |
 | `_probe_returns_early` | `(text: str, markers: tuple[str, ...]) -> bool` | `try { loadClass("<library class>") } catch (...) { return; }`: everything after the probe runs only with the library (Upgraded Rotary Weapons' URW_modPlugin, 2026-10-11). |
 | `_quote_barewords_and_keys` | `(text: str) -> tuple[str, set[str]]` | Wrap unquoted identifiers (object keys or bareword scalar values) in double quotes. |
-| `_rc8_csv_widths` | `(text: str) -> dict[str, int]` | {first field: field count} as RC8's CSV reader splits records: an unpaired `"` toggles quoting and `""` inside quotes is a literal quote, so a bare `"word"` inside a quoted field never ends it (RC8-39, live 2026-10-26). |
 | `_read_csv_rows` | `(path: Path) -> list[dict[str, str]] \| None` | - |
 | `_read_csv_rows_lenient` | `(path: Path) -> list[dict[str, str]] \| None` | Like _read_csv_rows, but tolerates non-UTF-8 bytes (errors='replace'). |
 | `_registered_csv_ids` | `(path: Path) -> set[str] \| None` | - |

@@ -102,7 +102,7 @@ class FixerGapTests(unittest.TestCase):
         # 104.8: Omega-Trauma descriptions.csv row KRM_planet2_description (RC10 sweep 2026-12-19): an unquoted text1 holding
         # `，`, an empty text2, then a quoted text3 running over several lines with `，` and a blank line inside. The
         # line-by-line fix turned text1's commas into extra cells (7 -> 14). Synthetic text in the same shape.
-        from bridgeforge.scan.scan_content import _rc8_csv_widths
+        from bridgeforge.scan.scan_content import _game_csv_records
 
         before = ("\ufeffid,type,text1,text2,text3,notes,Column 07\r\n"
                   "KRM_p2,CUSTOM,The base of the Bureau\uff0c the facilities\uff0c and cracks\uff0cso quiet.,,"
@@ -121,7 +121,7 @@ class FixerGapTests(unittest.TestCase):
             after = [f.id for f in scan_mod(root).findings]
         text = raw.decode("utf-8-sig")
         self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
-        self.assertEqual(_rc8_csv_widths(text), {"id": 7, "KRM_p2": 7, "KRM_p3": 7, "KRM_p4": 7, "KRM_p5": 7})
+        self.assertEqual({r.cells[0]: len(r.cells) for r in _game_csv_records(text).values()}, {"id": 7, "KRM_p2": 7, "KRM_p3": 7, "KRM_p4": 7, "KRM_p5": 7})
         self.assertIn('KRM_p2,CUSTOM,"The base of the Bureau, the facilities, and cracks, so quiet.",,"As your shuttle', text)
         self.assertIn('enters the atmosphere, you see a scene.\r\nBuildings -no, wait, wreckage.\r\n\r\nFortunately, most survived.",,\r\n',
                       text)

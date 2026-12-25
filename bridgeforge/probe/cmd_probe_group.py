@@ -7,7 +7,12 @@ import sys
 from pathlib import Path
 
 from bridgeforge.probe.probe_config import ProbeConfigError
+from bridgeforge.rig.default_launcher import launcher_for
 from bridgeforge.safeio import atomic_write_text
+
+
+BAT_HELP = ("rig launcher to start (default: the rig's Fast Rendering + Prepatcher launcher when it has one and enables "
+            "Prepatcher, else run-j25-direct.bat)")
 
 
 def reload_next_step(rig: Path, test_id: str, block: dict | None) -> str:
@@ -90,7 +95,7 @@ def add_parser(subcommands) -> None:
     group_record.add_argument("--rig", type=Path)
     group_record.add_argument("--json", action="store_true")
     group_smoke = group_sub.add_parser("smoke", help="after `install`: boot the rig unattended to the main menu and triage the startup log (clicks the launcher's Play, no New Game); catches load-time failures before a person plays")
-    group_smoke.add_argument("--bat", default="run-j25-direct.bat", help="rig launcher to start (default: java 25, started directly)")
+    group_smoke.add_argument("--bat", help=BAT_HELP)
     group_smoke.add_argument("--timeout", type=int, default=240)
     group_smoke.add_argument("--log-name")
     _add_direct_args(group_smoke)
@@ -105,7 +110,7 @@ def add_parser(subcommands) -> None:
     group_links.add_argument("--json", action="store_true")
     group_live = group_sub.add_parser("live", help="after `install`: play the group's live run unattended with real mouse clicks (launcher, New Game, the campaign probe's day, the probe combat mission) and confirm each stage from the log; leave the mouse and keyboard alone")
     group_live.add_argument("test_id", help="log name: writes <rig>/logs/<TESTID>.stdout.log, readable by `probe-group report` and `record`")
-    group_live.add_argument("--bat", default="run-j25-direct.bat")
+    group_live.add_argument("--bat", help=BAT_HELP)
     group_live.add_argument("--menu-timeout", type=int, default=240)
     _add_direct_args(group_live)
     group_live.add_argument("--natural-exit", action="store_true", help="after the run, do not kill the game: wait for you to quit it from the main menu and record its return code (NATURAL), or KILLED if it is still up after --exit-wait")
@@ -136,7 +141,7 @@ def add_parser(subcommands) -> None:
     group_queue.add_argument("--queue", type=Path)
     group_queue.add_argument("--json", action="store_true")
     group_regress = group_sub.add_parser("regress", help="unattended regression pass: group every LIVE_VALIDATED workspace, then install, play (`live`) and report each group; never records, writes a summary of what needs a look (ROADMAP 60g)")
-    group_regress.add_argument("--bat", default="run-j25-direct.bat")
+    group_regress.add_argument("--bat", help=BAT_HELP)
     group_regress.add_argument("--size", type=int, default=8)
     group_regress.add_argument("--limit", type=int, help="only the first N groups")
     group_regress.add_argument("--only", action="append", default=[], metavar="WORKSPACE", help="only these workspaces; repeatable")
@@ -280,6 +285,7 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
         print("Starting the game: play, then close it; nothing is clicked for you after the launcher's Play button.", file=sys.stderr)
     else:
         print("Starting the live run: leave the mouse and keyboard alone until it finishes (about three minutes after loading).", file=sys.stderr)
+    print(f"  launcher: {launcher_for(rig, args.bat)}", file=sys.stderr)
     if args.save_reload and args.interactive:
         print("bridgeforge: --save-reload cannot be combined with --interactive", file=sys.stderr)
         return 2
