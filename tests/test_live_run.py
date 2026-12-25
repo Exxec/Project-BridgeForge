@@ -5,6 +5,7 @@ import json
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.live import live_run, main_menu
 from tests.support import resolved_temp_dir
@@ -23,7 +24,11 @@ class FakeGame:
                  saves_after_end: bool = False, menu_after_exits: int | None = None, lost_spaces: int = 0,
                  round_seconds: float = 0.0, window_gone_on: tuple[float, float] | None = None,
                  window_gone_at_deploy: int | None = None, extra_bands: int = 0, front_fails: tuple[int, ...] = (),
-                 closes_after_last: bool = False) -> None:
+                 closes_after_last: bool = False, lost_deploys: int = 0, lost_in_round: int = 1,
+                 logs_ships: bool = False) -> None:
+        # lost_deploys: in battle `lost_in_round`, that many DEPLOY clicks leave the deployment window open, where SPACE does nothing (RC10MS-20261224-G20,
+        # 93.69). logs_ships: the probe names the ships once the battle runs (its advance() returns early while paused).
+        self.lost_deploys, self.lost_in_round, self.logs_ships, self.window_open = lost_deploys, lost_in_round, logs_ships, False
         self.closes_after_last = closes_after_last  # the game window closes as the last round's battle ends (88.2)
         self.log, self.rounds, self.stall_at = log, rounds, stall_at
         self.extra_bands = extra_bands  # bands the menu reader sees below the nine buttons (98.11)
@@ -89,7 +94,9 @@ class FakeGame:
         if (fx, fy) == live_run.START_GAME and self.stall_at != "new-game":
             self._append("BF-PROBE|0.2.23|probe|INFO|campaign|END")
             self.saving, self.save_pauses = bool(self.saves_after_end), 2
-        if (fx, fy) == live_run.DEPLOY:
+        if (fx, fy) == live_run.DEPLOY and self.running:
+            self._deploy()  # the battle is loaded: this click is on its deployment window, or on a map without one
+        elif (fx, fy) == live_run.DEPLOY:
             self.deploys += 1
             if self.deploys == self.dies_at_deploy:
                 self.alive = False  # the java process exited while the battle loaded
@@ -100,12 +107,22 @@ class FakeGame:
             self.running = True
             self._append(self._round_line())
             self._append("BF-PROBE|0.3.3|probe|INFO|combat|START")
+            self.window_open = True
+            self._deploy()
+
+    def _deploy(self) -> None:
+        if not self.window_open:
+            return
+        if self.lost_deploys and self.combat_started == self.lost_in_round:
+            self.lost_deploys -= 1
+            return
+        self.window_open = False
 
     def key(self, vk: int) -> None:
         self.actions.append(("key", vk))
         if self.saving:
             self.lost_to_save.append(("key", vk))
-        if vk != live_run.SPACE_KEY or not self.running:
+        if vk != live_run.SPACE_KEY or not self.running or self.window_open:
             return
         if self.dies_in_battle:
             self.alive = False  # the java process exited mid-battle
@@ -118,6 +135,8 @@ class FakeGame:
             return
         if self.stall_at != "combat":
             self.running = False
+            if self.logs_ships:
+                self._append("BF-PROBE|0.3.3|combat-deployment|INFO|x|hull=x owner=0")
             if self.round_seconds:
                 timer = threading.Timer(self.round_seconds, self._end_round)
                 timer.daemon = True
@@ -343,6 +362,51 @@ class DriveTests(unittest.TestCase):
             live_run.COMBAT_UNPAUSE_RETRY = retry
         self.assertEqual(result.verdict, "LIVE_DONE", result)
         self.assertEqual(sum(1 for action in game.actions if action == ("key", live_run.SPACE_KEY)), 2)
+
+    def _drive_deploys(self, **fake) -> tuple[live_run.LiveResult, FakeGame, list[tuple]]:
+        with mock.patch.object(live_run, "COMBAT_UNPAUSE_RETRY", 0.05), resolved_temp_dir() as base:
+            log = base / "run.stdout.log"
+            game = FakeGame(log, **fake)
+            result = live_run.drive(log, game.hands(), menu_timeout=0.2, campaign_timeout=0.2, combat_timeout=0.5)
+        clicks = [action[1:] for action in game.actions if action[0] == "click"]
+        return result, game, [click for click in clicks if click in (live_run.DEPLOY, live_run.DEPLOY_ALL)]
+
+    def test_a_deployment_window_left_open_is_clicked_again(self) -> None:
+        # RC10MS-20261224-G20: round 2 (one ship a side) stopped with the window open; SPACE alone never closed it (93.69).
+        result, game, clicks = self._drive_deploys(lost_deploys=1, logs_ships=True)
+        self.assertEqual(result.verdict, "LIVE_DONE", result)
+        self.assertEqual(clicks, [live_run.DEPLOY_ALL, live_run.DEPLOY, live_run.DEPLOY])
+        self.assertEqual([path.name for path in game.captures], ["run.round1-no-ships-1.png"])
+
+    def test_the_second_retry_selects_every_ship_first(self) -> None:
+        result, _game, clicks = self._drive_deploys(lost_deploys=2, logs_ships=True)
+        self.assertEqual(result.verdict, "LIVE_DONE", result)
+        self.assertEqual(clicks[2:], [live_run.DEPLOY, live_run.DEPLOY_ALL, live_run.DEPLOY])
+
+    def test_a_window_left_open_in_round_two_is_clicked_again_though_round_one_named_ships(self) -> None:
+        result, game, clicks = self._drive_deploys(rounds=2, lost_deploys=1, lost_in_round=2, logs_ships=True)
+        self.assertEqual((result.verdict, result.rounds), ("LIVE_DONE", 2), result)
+        self.assertEqual(clicks[2:], [live_run.DEPLOY_ALL, live_run.DEPLOY, live_run.DEPLOY])
+        self.assertEqual([path.name for path in game.captures], ["run.round2-no-ships-1.png"])
+
+    def test_a_deployed_battle_still_paused_is_clicked_and_then_started(self) -> None:
+        # The probe names no ship while the battle is paused, so this looks like an open window (93.62's lost SPACE).
+        result, _game, clicks = self._drive_deploys(lost_spaces=1, logs_ships=True)
+        self.assertEqual(result.verdict, "LIVE_DONE", result)
+        self.assertEqual(clicks, [live_run.DEPLOY_ALL, live_run.DEPLOY, live_run.DEPLOY])
+
+    def test_a_log_that_cannot_be_read_is_not_clicked_on(self) -> None:
+        with resolved_temp_dir() as base:
+            game = FakeGame(base / "run.stdout.log")
+            self.assertFalse(live_run.deploy_again(game.hands(), "", 1, live_run.DEPLOY_ALL, live_run.DEPLOY, game.captures.append))
+        self.assertEqual((game.actions, game.captures), ([], []))
+
+    def test_a_running_battle_gets_no_deploy_click(self) -> None:
+        result, game, clicks = self._drive_deploys(round_seconds=0.2, logs_ships=True)
+        self.assertEqual(result.verdict, "LIVE_DONE", result)
+        self.assertGreater(sum(action == ("key", live_run.SPACE_KEY) for action in game.actions), 1)  # a retry came due
+        self.assertEqual(clicks, [live_run.DEPLOY_ALL, live_run.DEPLOY])
+        self.assertEqual(game.captures, [])
 
     def _drive_slow_round(self, combat_timeout: float | None) -> tuple[live_run.LiveResult, FakeGame]:
         # SA-SR2-20261119 (93.62), scaled: the press after deploying and the first retry are lost, the second retry starts the

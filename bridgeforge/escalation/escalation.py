@@ -34,7 +34,7 @@ import tempfile
 from pathlib import Path
 
 from bridgeforge.agent_command import agent_environment, find_program, kill_tree, starts
-from bridgeforge.revive import _scan, append_ledger, finding_key, packet_provider_roots, render_packet
+from bridgeforge.revive import _now, _scan, append_ledger, finding_key, packet_provider_roots, render_packet
 from bridgeforge.standing_acceptance import blocks_when_new
 
 SCHEMA_VERSION = 1
@@ -246,7 +246,9 @@ class run_lock:
 
 def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, apply: bool = False, retries: int = 1,
                timeout: int = 1800, auto_accept: bool = False, now=None, reference_core: Path | None = None,
-               libs: list[Path] | None = None) -> dict:
+               libs: list[Path] | None = None, ledger: bool = True) -> dict:
+    """Run the agent on one packet, up to 1 + `retries` times. `ledger=False` leaves reports/escalations/ledger.jsonl to the caller
+    (`ledger_entries`): packets run side by side are other processes, and two of them appending to one file can lose a line."""
     workspace = Path(workspace).expanduser().resolve()
     if auto_accept:
         from bridgeforge.escalation.escalation_policy import AutoAcceptError, require_enabled
@@ -362,8 +364,9 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
         entry = {"packet": packet["id"], "finding": packet["finding"], "file": packet.get("file"), "tier": packet["tier"], "runner": "agent",
                  "attempt": number, "outcome": outcome, "reasons": reasons, "changed": changed, "agent_exit": agent_rc,
                  "classification": "REVIEW" if outcome in ("VERIFIED", "APPLIED") else None,
-                 **({"jar_rebuild": jar_rebuild} if jar_rebuild else {})}
-        append_ledger(workspace, entry, now)
+                 **({"jar_rebuild": jar_rebuild} if jar_rebuild else {}), **({} if ledger else {"at": _now(now)})}
+        if ledger:
+            append_ledger(workspace, entry, now)
         if outcome == "VERIFIED" and auto_accept and not apply:
             # ROADMAP 73 E2 / item 75 R3: reachable only once escalation_policy.ENABLED is on (it is refused above until then).
             from bridgeforge.escalation.escalation_policy import apply_attempt
@@ -386,6 +389,11 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
             "applied": final["outcome"] == "APPLIED", "auto_accepted": bool(final.get("auto_accepted")),
             "auto_accept_blocked": final.get("auto_accept_blocked"), "jar_rebuild": final.get("jar_rebuild"), "attempts": attempts,
             "note": "Verified agent changes are REVIEW: they cleared the finding and the scan (and compile check, if any), not a live test."}
+
+
+def ledger_entries(result: dict) -> list[dict]:
+    """The ledger lines of a `run_packet(..., ledger=False)` result, one per attempt, each with the time its attempt ended."""
+    return [{key: value for key, value in attempt.items() if key not in ("attempt_dir", "verify")} for attempt in result["attempts"]]
 
 
 JAR_SOURCE_ROOTS = ("jars/src/", "jar/src/", "src/")
