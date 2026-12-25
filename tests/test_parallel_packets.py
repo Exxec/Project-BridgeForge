@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import unittest
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from unittest import mock
 
@@ -95,13 +96,31 @@ class ParallelPacketTests(unittest.TestCase):
                 if len(asked) == 1:
                     raise KeyboardInterrupt
 
-            args = _args(workspace, ["x"])
-            with mock.patch("bridgeforge.parallel.side_by_side", stopped), contextlib.redirect_stderr(io.StringIO()):
+            args, err = _args(workspace, ["x"]), io.StringIO()
+            with mock.patch("bridgeforge.parallel.side_by_side", stopped), contextlib.redirect_stderr(err):
                 with self.assertRaises(KeyboardInterrupt):
                     cmd_revive.run_packets(args, [AGENT_PACKET, OTHER_PACKET])
                 results = cmd_revive.run_packets(args, [AGENT_PACKET, OTHER_PACKET])
         self.assertEqual(asked, [[AGENT_PACKET, OTHER_PACKET], [OTHER_PACKET]])
         self.assertEqual([r["packet"] for r in results], [AGENT_PACKET, OTHER_PACKET])
+        self.assertIn(f"[1/2] {AGENT_PACKET}: VERIFIED (from checkpoint)", err.getvalue())
+
+    def test_every_attempt_has_its_own_ledger_line_and_time(self) -> None:
+        with resolved_temp_dir() as root:
+            workspace = _two_packets(root)
+            with contextlib.redirect_stderr(io.StringIO()):
+                results = cmd_revive.run_packets(_args(workspace, _agent(root, "import time; time.sleep(1.1)"), retries=1), [AGENT_PACKET, OTHER_PACKET])
+            entries = [e for e in _ledger(workspace) if e["packet"] == AGENT_PACKET]
+        self.assertEqual({r["outcome"] for r in results}, {"FAILED"})
+        self.assertEqual([e["attempt"] for e in entries], [1, 2])
+        self.assertLess(entries[0]["at"], entries[1]["at"])
+
+    def test_a_worker_that_dies_is_an_error_message(self) -> None:
+        with resolved_temp_dir() as root:
+            workspace, err = _two_packets(root), io.StringIO()
+            with mock.patch.object(cmd_revive, "run_packets", side_effect=BrokenProcessPool("a worker died")), contextlib.redirect_stderr(err):
+                self.assertEqual(cli.main(["escalation", "run", str(workspace), "--all", "--jobs", "2", "--agent", "x"]), 2)
+        self.assertIn("a worker died", err.getvalue())
 
     def test_jobs_with_apply_or_one_packet_is_refused_before_any_agent_starts(self) -> None:
         with resolved_temp_dir() as root:

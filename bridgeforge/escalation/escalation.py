@@ -34,7 +34,7 @@ import tempfile
 from pathlib import Path
 
 from bridgeforge.agent_command import agent_environment, find_program, kill_tree, starts
-from bridgeforge.revive import _scan, append_ledger, finding_key, packet_provider_roots, render_packet
+from bridgeforge.revive import _now, _scan, append_ledger, finding_key, packet_provider_roots, render_packet
 from bridgeforge.standing_acceptance import blocks_when_new
 
 SCHEMA_VERSION = 1
@@ -364,7 +364,7 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
         entry = {"packet": packet["id"], "finding": packet["finding"], "file": packet.get("file"), "tier": packet["tier"], "runner": "agent",
                  "attempt": number, "outcome": outcome, "reasons": reasons, "changed": changed, "agent_exit": agent_rc,
                  "classification": "REVIEW" if outcome in ("VERIFIED", "APPLIED") else None,
-                 **({"jar_rebuild": jar_rebuild} if jar_rebuild else {})}
+                 **({"jar_rebuild": jar_rebuild} if jar_rebuild else {}), **({} if ledger else {"at": _now(now)})}
         if ledger:
             append_ledger(workspace, entry, now)
         if outcome == "VERIFIED" and auto_accept and not apply:
@@ -392,7 +392,7 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
 
 
 def ledger_entries(result: dict) -> list[dict]:
-    """The ledger lines of a `run_packet(..., ledger=False)` result, one per attempt."""
+    """The ledger lines of a `run_packet(..., ledger=False)` result, one per attempt, each with the time its attempt ended."""
     return [{key: value for key, value in attempt.items() if key not in ("attempt_dir", "verify")} for attempt in result["attempts"]]
 
 

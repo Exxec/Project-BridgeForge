@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import threading
 import time
 from collections.abc import Callable, Iterator
 from itertools import islice
@@ -29,6 +30,22 @@ def _timed(worker: Callable[..., Any], args: tuple) -> tuple[Any, float]:
     return worker(*args), time.monotonic() - started
 
 
+def _end_with_parent() -> None:
+    """Run in each worker as it starts: the worker ends at once when the process that started it is gone. Without this a killed run's
+    workers went on, one agent attempt after another, on a workspace whose lock already read as free (93.17's review, 2026-12-25)."""
+    from multiprocessing import parent_process
+
+    parent = parent_process()
+    if parent is None:
+        return
+
+    def watch() -> None:
+        parent.join()
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def side_by_side(worker: Callable[..., Any], tasks: list[tuple[Any, tuple]], jobs: int) -> Iterator[tuple[Any, Any, float]]:
     """(key, worker(*args), seconds) for each (key, args), as they finish. One job, or one task, runs in this process and in order.
     `worker` is a module's own function and its arguments, result and exceptions can be pickled.
@@ -47,7 +64,7 @@ def side_by_side(worker: Callable[..., Any], tasks: list[tuple[Any, tuple]], job
     waiting = iter(tasks)
     failed: BaseException | None = None
     # Started alike on every system, with this process's environment as it is now: Linux's default takes the one its fork server had.
-    pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))
+    pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"), initializer=_end_with_parent)
     try:
         running: dict[Future, Any] = {pool.submit(_timed, worker, args): key for key, args in islice(waiting, workers)}
         while running:

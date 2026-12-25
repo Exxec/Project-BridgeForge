@@ -6355,6 +6355,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   process (`parallel.side_by_side`). It is refused with `--apply`: a packet is judged by comparing its copy with `working/`, and
   another packet's fix there would read as a change outside the packet; the verified ones are applied afterwards, one at a time.
   Only the parent process writes the ledger and the checkpoint. Tests: `tests/test_parallel_packets.py`. Not yet tried with real agents.
+  An independent review (2026-12-25) killed a run and saw its workers start new attempts on a workspace whose lock read as free: every
+  `side_by_side` worker now ends with the process that started it (`tests/test_parallel.py`
+  `test_workers_end_when_the_process_that_started_them_is_killed`). The agent already running is left, as in a run one at a time.
   Status: PR #0
 - 93.18 **A machine-independent workspace bundle.** Move workspaces as a zip with UTF-8 names (zip's language-encoding flag; tar
   through the Windows console mangled them, 92.40), and keep paths in workspace reports relative: Test1's packets and REVIVE.json
@@ -7148,11 +7151,13 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - the screenshot shows the deployment window open with its one ship counted (100/300); the harness had clicked All and Deploy once,
     and its two later retries pressed only SPACE.
 
-  **Built 2026-12-25.** When a retry comes due and no ship has entered the battle, the harness keeps a picture
-  (`<TESTID>.no-ships-<N>.png`) and clicks Deploy again before SPACE; from the second retry it clicks All first
-  (`live/deploy_retry.py`). A battle that has ships gets SPACE only, as before. Not shown: why the first Deploy click did not take.
+  **Built 2026-12-25.** When a retry comes due and the probe has named no ship, the harness keeps a picture
+  (`<TESTID>.round<R>-no-ships-<N>.png`) and clicks Deploy again before SPACE; from the second retry it clicks All first
+  (`live/deploy_retry.py`). A battle that runs is never clicked. One that is deployed
+  but still paused also names no ship (the probe logs ships only while unpaused), so it gets the clicks too, on its map, before
+  SPACE. Not shown: what those clicks do on a paused map, and why the first Deploy click did not take.
   Tests: `tests/test_live_run.py` `test_a_deployment_window_left_open_is_clicked_again`,
-  `test_the_second_retry_selects_every_ship_first`, `test_a_battle_with_ships_is_unpaused_without_another_deploy_click`.
+  `test_a_window_left_open_in_round_two_is_clicked_again_though_round_one_named_ships`, `test_a_running_battle_gets_no_deploy_click`.
   Status: NEEDS-LIVE (Scrapyard Armories again, both rounds)
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when

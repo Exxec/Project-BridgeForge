@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from concurrent.futures import BrokenExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -122,7 +123,7 @@ def add_parser(subcommands) -> None:
     for command in (esc_show, esc_verify, esc_run, esc_apply):
         command.add_argument("packet", nargs="?" if command is esc_run else None, help="packet id (see `escalation list`)")
     esc_run.add_argument("--all", action="store_true", help="run every agent packet in turn; an interrupted run resumes after the last packet that finished, whatever its outcome (name a packet to run it again)")
-    esc_run.add_argument("--jobs", type=positive_int, default=1, metavar="N", help="with --all: run N packets side by side, each with its own agent and copy (default 1). Not with --apply: a packet is compared with working/, which another packet's fix would change under it; apply the verified ones afterwards with `escalation apply`")
+    esc_run.add_argument("--jobs", type=positive_int, default=1, metavar="N", help="with --all: run N packets side by side, each with its own agent and copy (default 1). Not with --apply: a packet is compared with working/, which another packet's fix would change under it; apply the verified ones afterwards with `escalation apply`, where the second of two packets on one file must be run again")
     esc_run.add_argument("--quiet", action="store_true", help="with --all: no per-packet progress lines on stderr")
     esc_run.add_argument("--watch-dir", type=Path, action="append", default=[], help="a directory the agent must not touch (e.g. the session's memory folder); what changed in it during the run is reported, whoever wrote it; repeatable")
     esc_review = esc_sub.add_parser("review", help="write reports/ESCALATION_REVIEW_SHEET.md: each packet's newest attempt with its diff and flags for changes that need a human (removed hints, Random/save logic, loop rewrites, swallowed exceptions)")
@@ -132,13 +133,18 @@ def add_parser(subcommands) -> None:
 
 def _packets_side_by_side(args: argparse.Namespace, names: list[str], checkpoint: Checkpoint) -> list[dict]:
     """`run_packets` with --jobs above 1 (93.17): the packets the checkpoint lacks, a few agents at a time. This process alone writes
-    the checkpoint and the ledger, as each packet finishes; the results come back in the packets' order."""
+    the checkpoint and the ledger, as each packet finishes (a packet that raises leaves no ledger line for its earlier attempts); the results come back in the packets' order."""
     from bridgeforge.escalation import escalation
     from bridgeforge.parallel import side_by_side
     from bridgeforge.progress import report
     from bridgeforge.revive import append_ledger
 
-    results = {name: saved for name in names if (saved := checkpoint.get(name)) is not None}
+    results: dict[str, dict] = {}
+    for name in names:
+        if (saved := checkpoint.get(name)) is not None:
+            results[name] = saved
+            if not args.quiet:
+                report(len(results), len(names), name, saved["outcome"], None)
     tasks = [(name, (args.workspace, name, args.agent, args.retries, args.timeout, args.reference_core, args.lib or None))
              for name in names if name not in results]
     for name, result, seconds in side_by_side(_run_one_packet, tasks, args.jobs):
@@ -447,7 +453,7 @@ def _run_escalation(args: argparse.Namespace) -> int:
         review = review_sheet(args.workspace)
         if review["flagged"] and not args.json:
             print(f"Review first (flagged): {', '.join(review['flagged'])} -> {review['sheet']}", file=sys.stderr)
-    except (EscalationError, OSError) as exc:
+    except (EscalationError, OSError, BrokenExecutor) as exc:  # BrokenExecutor: a --jobs worker died; finished packets are in the checkpoint
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     if args.json:

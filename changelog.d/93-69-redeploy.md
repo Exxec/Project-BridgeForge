@@ -1,1 +1,1 @@
-- Live runs click Deploy again when a battle has begun and no ship has entered it, and keep a picture of the screen (`<TESTID>.no-ships-<N>.png`). Before, they only pressed Space, which does not close the game's deployment window (ROADMAP-3 93.69).
+- Live runs click Deploy again when a battle has begun and the probe has named no ship in it, and keep a picture of the screen (`<TESTID>.round<R>-no-ships-<N>.png`). Before, they only pressed Space, which does not close the game's deployment window (ROADMAP-3 93.69).
