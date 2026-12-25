@@ -4,7 +4,7 @@ from __future__ import annotations
 import struct
 import unittest
 
-from bridgeforge.screen_read import Bitmap, bands, main_menu_buttons, main_menu_target
+from bridgeforge.screen_read import Bitmap, bands, main_menu_buttons, main_menu_target, mission_list_shown
 
 TEAL = (40, 95, 120)
 DARK = (5, 8, 12)
@@ -44,6 +44,42 @@ class NexerelinSelectTests(unittest.TestCase):
         self.assertIsNotNone(found)
         self.assertAlmostEqual(found[1], (rows[0][0] + rows[0][1]) / 2 / h, places=2)
         self.assertIsNone(nexerelin_fleet_select(Bitmap(_bmp(400, h, []))))
+
+
+def _screen(boxes: list[tuple[float, float, float, float]], fill: tuple[int, int, int] = TEAL, size: tuple[int, int] = (640, 480)) -> Bitmap:
+    """A dark picture with filled boxes, each (x0, x1, y0, y1) in client fractions."""
+    width, height = size
+    row = (width * 3 + 3) & ~3
+    pixels = bytearray(row * height)
+    for y in range(height):
+        for x in range(width):
+            inside = any(x0 <= x / width <= x1 and y0 <= y / height <= y1 for x0, x1, y0, y1 in boxes)
+            r, g, b = fill if inside else DARK
+            at = (height - 1 - y) * row + x * 3
+            pixels[at:at + 3] = bytes((b, g, r))
+    header = b"BM" + struct.pack("<IHHI", 54 + len(pixels), 0, 0, 54) + struct.pack("<IiiHHIIiiII", 40, width, height, 1, 24, 0, len(pixels), 0, 0, 0, 0)
+    return Bitmap(header + bytes(pixels))
+
+
+BACK_TO_MENU, PLAY_MISSION = (0.403, 0.559, 0.743, 0.763), (0.609, 0.766, 0.743, 0.763)
+
+
+class MissionListTests(unittest.TestCase):
+    """98.11, as DIAG-AITW-SEEKER-0985a-20261224.mission-list.png shows the screen."""
+
+    def test_the_two_buttons_side_by_side_are_the_mission_screen(self) -> None:
+        self.assertTrue(mission_list_shown(_screen([BACK_TO_MENU, PLAY_MISSION])))
+
+    def test_one_button_a_bar_across_or_buttons_elsewhere_are_not(self) -> None:
+        for boxes in ([], [BACK_TO_MENU], [PLAY_MISSION], [(0.3, 0.9, 0.743, 0.763)], [(0.0, 1.0, 0.0, 1.0)],
+                      [(x0, x1, 0.60, 0.62) for x0, x1, _, _ in (BACK_TO_MENU, PLAY_MISSION)]):
+            with self.subTest(boxes=boxes):
+                self.assertFalse(mission_list_shown(_screen(boxes)))
+
+    def test_a_themed_screen_is_read_with_its_own_fill(self) -> None:
+        grey = _screen([BACK_TO_MENU, PLAY_MISSION], fill=(48, 48, 45))
+        self.assertFalse(mission_list_shown(grey))
+        self.assertTrue(mission_list_shown(grey, ((48, 48, 45),)))
 
 
 class ScreenReadTests(unittest.TestCase):

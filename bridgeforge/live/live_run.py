@@ -25,7 +25,7 @@ from bridgeforge.live.window_gone import (GameNotInFront, GameWindowGone, checke
                                           detail as window_gone_detail)
 from bridgeforge.live.run_evidence import NOTHING_STARTED, with_evidence  # noqa: F401  (re-exported: save_reload_run and tests, 100.10)
 from bridgeforge.live.main_menu import (MENU_CHECK_READS, MenuMisread, _main_menu_shown, _menu_buttons,  # noqa: F401
-                                      click_menu, menu_point, read_screen, themed_button_fills)  # (re-exported: save_reload_run, duel_run and tests import them from here)
+                                      click_menu, menu_point, mission_list_up, read_screen, themed_button_fills)  # (re-exported: save_reload_run, duel_run and tests import them from here)
 
 # Client-area fractions of the game window (1280x960 view), measured 2026-10-11.
 MAIN_MENU_NEW_GAME = (0.7195, 0.4625)
@@ -569,7 +569,11 @@ def _drive(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_time
     if left is False:
         return stuck("leave-campaign", "no main menu on screen after Escape, Exit and OK, also after one retry: the keys did not reach "
                                        f"the game or a dialog is open; screenshot {log}.leave-campaign.png")
-    _capture(hands, log, "mission-list")  # 98.11: what the list looks like, for a check that it opened
+    listed = mission_list_up(hands)
+    shot = _capture(hands, log, "mission-list")
+    if listed is False:  # 98.11: RC9NC-LIVE3-0985a-20261126's clicks went into the Load Game screen and loaded a save
+        return stuck("mission-list", "the mission list is not on screen after the click on Missions, so nothing more was clicked"
+                     + (f"; screenshot {shot}" if shot else ""))
     rounds_total, round_no = 1, 0
     layout = mission_list_layout(_log_text(log), vanilla_rows)
     rows_below, list_total = layout if layout else (0, None)

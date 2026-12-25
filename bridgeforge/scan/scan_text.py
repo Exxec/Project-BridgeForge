@@ -146,6 +146,12 @@ def _scan_fullwidth_punctuation(root: Path, result: ScanResult) -> None:
                    evidence=hits[:25] + ([f"... {len(hits) - 25} more"] if len(hits) > 25 else []))
 
 
+def mission_briefings(root: Path) -> list[Path]:
+    """The mission briefings (data/missions/<id>/mission_text.txt): text the game shows, in the one .txt it reads. `scan-coverage` showed that
+    no check opened them (79.1); FlowerGod shipped 18 in Chinese."""
+    return sorted((root / "data" / "missions").glob("*/mission_text.txt"))
+
+
 def _scan_non_english_text(root: Path, result: ScanResult) -> None:
     """Chinese/Japanese/Korean text in data files, outside comments (P13, non-English intake).
 
@@ -155,7 +161,8 @@ def _scan_non_english_text(root: Path, result: ScanResult) -> None:
     """
     counts: Counter[str] = Counter()
     paths = [root / "mod_info.json"] + [path for path in (root / "data").rglob("*") if path.suffix.lower() in _PLAYER_TEXT_SUFFIXES]
-    for path in paths:
+    briefings = set(mission_briefings(root))
+    for path in (*paths, *briefings):
         if not path.is_file():
             continue
         try:
@@ -165,9 +172,9 @@ def _scan_non_english_text(root: Path, result: ScanResult) -> None:
         is_csv = path.suffix.lower() == ".csv"
         for line in text.splitlines():
             stripped = line.lstrip()
-            if stripped.startswith("#") or stripped.startswith("//"):
+            if path not in briefings and stripped.startswith(("#", "//")):
                 continue
-            hits = len(_CJK_TEXT.findall(line if is_csv else _json_player_part(line)))
+            hits = len(_CJK_TEXT.findall(line if is_csv or path in briefings else _json_player_part(line)))
             if hits:
                 counts[_relative(root, path)] += hits
     if counts:
@@ -237,7 +244,7 @@ def _scan_data_encoding(root: Path, result: ScanResult) -> None:
     bad: list[str] = []
     data = root / "data"
     paths = [root / "mod_info.json"] + ([path for path in data.rglob("*") if path.suffix.lower() in _PLAYER_TEXT_SUFFIXES] if data.is_dir() else [])
-    for path in sorted(paths):
+    for path in sorted([*paths, *mission_briefings(root)]):
         try:
             raw = path.read_bytes()
         except OSError:

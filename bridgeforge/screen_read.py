@@ -171,6 +171,26 @@ def list_rows(bitmap: Bitmap, x_from: float = 0.235, x_to: float = 0.28, y_from:
     return [((s + e) / 2 + top) / bitmap.height for s, e in best]
 
 
+# The mission screen's two buttons as client fractions, (first column, last column) clear of their text, and the rows to look in.
+# DIAG-AITW-SEEKER-0985a-20261224.mission-list.png (RC10, 1920x1440): Back to Menu x 0.403-0.559 and Play Mission x 0.609-0.766,
+# both about y 0.745-0.760.
+MISSION_BUTTONS = ((0.415, 0.435), (0.625, 0.645))
+MISSION_BUTTON_ROWS = (0.735, 0.770)
+MISSION_BUTTON_GAP = 0.584  # between the two: a page-wide bar would fill it as well
+
+
+def mission_list_shown(bitmap: Bitmap, fills: tuple[tuple[int, int, int], ...] = ()) -> bool:
+    """Whether the mission screen is up: its Back to Menu and Play Mission buttons side by side, with a gap between them (98.11).
+    In RC9NC-LIVE3-0985a-20261126 the Load Game screen was up instead, and the row, Play and Deploy clicks loaded a save."""
+    top, bottom = (int(bitmap.height * y) for y in MISSION_BUTTON_ROWS)
+
+    def filled(fx: float) -> bool:
+        flags = [is_button_fill(*bitmap.pixel(int(bitmap.width * fx), y), fills) for y in range(top, bottom)]
+        return bool(bands(flags, max(4, bitmap.height // 120), 2))
+
+    return all(filled(fx) for pair in MISSION_BUTTONS for fx in pair) and not filled(MISSION_BUTTON_GAP)
+
+
 def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
     """The lowest teal button in the lower right of the window, centred, as client fractions; None when there is none.
 

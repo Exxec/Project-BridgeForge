@@ -468,6 +468,38 @@ class DriveTests(unittest.TestCase):
         self.assertEqual(saved, result.actions)
         self.assertEqual(game.exit_oks, 1)  # a menu that is up but misread is not taken for a missing one: no second Exit
 
+    def test_another_screen_after_the_click_on_missions_gets_no_clicks(self) -> None:
+        # 98.11, RC9NC-LIVE3-0985a-20261126: the Load Game screen was up, and the next clicks loaded a save.
+        from unittest import mock
+
+        with mock.patch.object(main_menu, "read_screen", return_value=object()), \
+                mock.patch("bridgeforge.screen_read.mission_list_shown", return_value=False):
+            result, game, saved = self._drive_screen(menu_after_exits=1)
+        self.assertEqual((result.verdict, result.stage), ("LIVE_STUCK", "mission-list"))
+        self.assertIn("run.mission-list.png", result.detail)
+        clicks = [a[1:] for a in game.actions if a[0] == "click"]
+        self.assertNotIn(live_run.PLAY_MISSION, clicks)
+        self.assertNotIn(live_run.DEPLOY, clicks)
+        self.assertEqual([a for a in game.actions if a[0] == "scroll"], [])
+        self.assertEqual(saved, result.actions)
+
+    def test_a_mission_list_that_slides_in_late_is_waited_for(self) -> None:
+        from unittest import mock
+
+        with mock.patch.object(main_menu, "read_screen", return_value=object()), \
+                mock.patch("bridgeforge.screen_read.mission_list_shown", side_effect=[False, False, True]):
+            result, _, _ = self._drive_screen(menu_after_exits=1)
+        self.assertEqual(result.verdict, "LIVE_DONE", result)
+
+    def test_an_unknown_mission_screen_under_a_theme_does_not_stop_the_run(self) -> None:
+        from unittest import mock
+
+        hands = live_run.Hands(click=lambda *_: None, key=lambda _: None, scroll=lambda *_: None, sleep=lambda _: None, alive=lambda: True,
+                               front=lambda: True, button_fills=((48, 48, 45),))
+        with mock.patch.object(main_menu, "read_screen", return_value=object()), \
+                mock.patch("bridgeforge.screen_read.mission_list_shown", return_value=False):
+            self.assertIsNone(main_menu.mission_list_up(hands))
+
     def test_a_menu_on_the_first_exit_needs_no_retry(self) -> None:
         result, game, _ = self._drive_screen(menu_after_exits=1)
         self.assertEqual(result.verdict, "LIVE_DONE", result)
