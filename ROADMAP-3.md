@@ -1629,7 +1629,8 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   theme too. Without a window to read (no geometry) the measured points stay. A screen that reads, but never as a menu, still gets the
   measured click: an unknown theme's menu looks like that. New Game's later fixed clicks are not checked either. Tests: `test_a_window_that_cannot_be_read_gets_no_blind_click`,
   `test_a_window_that_cannot_be_read_after_missions_gets_no_clicks`.
-  Status: NEEDS-LIVE (one ordinary run with the spacing rule and the unreadable-screen stop)
+  **The spacing rule, live 2026-12-25:** all three AB-FSF-20261225 runs read the menu with it and opened the mission list.
+  Status: NEEDS-LIVE (one ordinary run with the unreadable-screen stop, #399)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
   actions log, and retry once or stop.
@@ -7236,7 +7237,10 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   **The other four, live on RC10 and archived 2026-12-25** (owner: "yes fix all four"): Omega Trauma 0.1.1+bf.6 (7 of 7 modules built and
   fought), Neutrino expansion 1.5.7+bf.2 (1 of 1), FSF ExtendPack 3.19rc2+bf.4 (3 of 3 and 1 of 1), Edmunds Church 2.5+bf.4 (2 of 2). FSF's first
   run crashed in its own `aEP_WeaponReset`: LazyLib's `getCollisionPoint` reads a hull outline without refreshing it, found no edge and
-  the smoke effect used the null (RC10HINT-20261225-G8); it refreshes the outline first now, and the next run finished combat.
+  the smoke effect used the null (RC10HINT-20261225-G8). It refreshes the outline first now and skips a puff without an edge. *Not proven
+  live:* the crash comes and goes. The build before the fix also finished combat, with all three ships that have the system
+  (AB-FSF-20261225-crash), so a passing run says little; the fix rests on the code, which no longer uses a missing edge. That a stale
+  outline is what made it missing is read from LazyLib's code, not observed.
   Status: DONE 2026-12-25 (#395)
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
@@ -7757,8 +7761,12 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
     and left half a mod behind (folders are renamed now, all or nothing); an install that failed halfway did not mark the run; builds missing
     different content read the same past the report's 40 ids.
   - *Known limit:* builds with different `PROBE_SCENARIO.json` files take different probe steps; the result says so.
-  Tests: `tests/test_live_variants.py`. Not yet run live.
-  Status: NEEDS-LIVE (one comparison of two builds on Test1)
+  Tests: `tests/test_live_variants.py`.
+  - *Live 2026-12-25, AB-FSF-20261225:* three FSF ExtendPack builds (before the crash fix, after it, after it without one unused weapon row),
+    16 minutes. Each run was bound to its own build's files. The unused row was reported for the two builds that have it and the empty
+    patrol for all three, as expected; the rig's own copy was back afterwards. The crash the first build can have did not come up: one run
+    of each build does not show a difference that comes and goes.
+  Status: DONE 2026-12-25 (#398)
 - 88.5 `intake` reads .rar/.7z itself (7-Zip CLI, py7zr) and takes `--drop-junk` to remove desktop.ini/Thumbs.db with a
   record; both of today's archives were extracted by hand and NGO was blocked by a desktop.ini.
   **Finished 2026-12-24:** `intake` takes a `.7z` or `.rar` (`archive_unpack.py`). 7-Zip lists it first; refused are a name that leaves the
