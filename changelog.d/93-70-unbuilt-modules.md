@@ -1,0 +1,1 @@
+- New check `ship-modules-never-built`: a ship whose variant lists modules, on a hull with neither the `STATION` nor the `SHIP_WITH_MODULES` hint. The game deploys it without them and logs nothing (ROADMAP-3 93.70).

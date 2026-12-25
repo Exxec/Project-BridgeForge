@@ -7190,13 +7190,17 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   2; in round 1 a smaller station deployed beside other ships. Probe 0.3.13 adds vanilla ships to a side made up only of stations. The
   repeated click stays, for a click that is really lost.
   **Live 2026-12-25:** RC10MS3-20261225-G20 PASS, both rounds; all 77 hulls and 15 modules in battle (RC8-83). Recorded and archived.
-  Status: PR #394
+  Status: DONE 2026-12-25 (#394)
 - 93.70 (S) **A check for ships whose modules the game never builds.** RC8-82: a variant that lists modules on a hull with neither `STATION`
-  nor `SHIP_WITH_MODULES` deploys without them, silently. Of 620 variants with modules in the queue (2026-12-25), these hulls lack the
-  hint and are no other ship's module: Epta `seven_proelefsi`, Edmunds Church `aDM_zelu`, FSF ExtendPack `aEP_cru_lengshe` and
-  `aEP_des_yonglang_mk2`, Maelstrom's Neutrino expansion `neutrino_colossus_v2`, Omega Trauma `IIRT_Omega_Station_move`. A hull that is
-  itself a module (Bultach `ork_station_arms`) is built with its parent and is no finding. Report it as REVIEW: adding the hint
-  changes how the ship fights.
+  nor `SHIP_WITH_MODULES` deploys without them, silently. Epta's `seven_proelefsi` listed 4 modules and built 0 (RC10MS3-20261225-G10).
+  **Done 2026-12-25.** `ship-modules-never-built` (REVIEW, medium; `scan/scan_unbuilt_modules.py`): one finding per hull, with its variants.
+  Hints follow the game: a skin takes its base's, drops `removeHints`, adds `addHints`, and is not loaded when a `.ship` has its id (LTA's
+  Brawler Thunderbirds is both; javap of `ShipHullSpecLoader`). A hull no given folder defines is not judged. Adding the hint changes
+  how the ship fights, so no fixer. Over 326 workspaces (2026-12-25): Epta `seven_proelefsi`, Edmunds Church `aDM_zelu`, FSF ExtendPack
+  `aEP_cru_lengshe` and `aEP_des_yonglang_mk2`, Maelstrom's Neutrino expansion `neutrino_colossus_v2`, Omega Trauma `IIRT_Omega_Station_move`.
+  Correction: Bultach's `ork_station_arms`, first written off here because it is itself a module, never gets its own 4 modules either. The
+  module builder (`loading.specs.oooo`) does not call itself and combat calls it only for a deployed ship, so modules go one level deep;
+  a hint does not help there, and the check reports it as low. Tests: `tests/test_unbuilt_modules.py`.
   Status: OPEN
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
