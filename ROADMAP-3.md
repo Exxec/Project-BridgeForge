@@ -6340,7 +6340,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     recorded and archived. Scrapyard Armories stopped in round 2 (93.69). Epta Consortium passed its report, but the Proelefsi's four
     modules never appeared (as authored: the variant is the original's), so it is not recorded. Probe 0.3.13 logs a
     `combat-modules` line per parent ship (listed, built, wrecks, fought), WARN when fewer fought than its variant lists.
-  Status: NEEDS-LIVE (Epta Consortium and Scrapyard Armories; 21 of the 23 mods retested and archived 2026-12-25; merged in #392)
+  - Scrapyard Armories passed with probe 0.3.13 (93.69). Epta's modules are never built, by the game's own rule (RC8-82): its hull lacks
+    the hint in the author's release too.
+  Status: NEEDS-OWNER (Epta Consortium: add the hint, or archive as authored; 22 of the 23 mods retested and archived 2026-12-25)
 - 93.12 **Paired before/after runs.** The same probe scenario on the RC8 rig with the original mod and on the 0.98.5a rig with the
   revived one, diffed (`behavior-diff` exists; nothing pairs the runs).
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): it doubles every run for little
@@ -7187,7 +7189,15 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   selected and Deploy greyed out. That ship is `sa_remstation_t3`, a star fortress (`STATION` hint) and the player's only ship in round
   2; in round 1 a smaller station deployed beside other ships. Probe 0.3.13 adds vanilla ships to a side made up only of stations. The
   repeated click stays, for a click that is really lost.
-  Status: NEEDS-LIVE (Scrapyard Armories with probe 0.3.13, both rounds)
+  **Live 2026-12-25:** RC10MS3-20261225-G20 PASS, both rounds; all 77 hulls and 15 modules in battle (RC8-83). Recorded and archived.
+  Status: PR #394
+- 93.70 (S) **A check for ships whose modules the game never builds.** RC8-82: a variant that lists modules on a hull with neither `STATION`
+  nor `SHIP_WITH_MODULES` deploys without them, silently. Of 620 variants with modules in the queue (2026-12-25), these hulls lack the
+  hint and are no other ship's module: Epta `seven_proelefsi`, Edmunds Church `aDM_zelu`, FSF ExtendPack `aEP_cru_lengshe` and
+  `aEP_des_yonglang_mk2`, Maelstrom's Neutrino expansion `neutrino_colossus_v2`, Omega Trauma `IIRT_Omega_Station_move`. A hull that is
+  itself a module (Bultach `ork_station_arms`) is built with its parent and is no finding. Report it as REVIEW: adding the hint
+  changes how the ship fights.
+  Status: OPEN
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
   SEEKER 0.6.6 replaced it, and 0.6.6 has neither. The owner ruled 2026-11-19: "Close as superseded". `gates.json` allowed
