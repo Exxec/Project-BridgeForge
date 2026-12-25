@@ -1,0 +1,1 @@
+- `scan-coverage` shows which files of a mod a scan opened and which none did; mission briefings are now read by the language and encoding checks. The probe's battles include ships that carry modules (every one was left out before), and probe 0.3.12 logs which AI flew the ships. A live run confirms that the mission list is on screen before it clicks in it.

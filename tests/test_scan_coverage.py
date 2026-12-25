@@ -22,6 +22,7 @@ def _mod(root: Path) -> Path:
         "data/config/custom.lore": "nobody reads this",
         "graphics/a.png": "png",
         "docs/notes.odt": "words",
+        "data/hulls/a.ship.pre-bf-fix-x.bak.2": "old",
     }
     for name, text in files.items():
         path = root / name
@@ -36,8 +37,9 @@ class ScanCoverageTests(unittest.TestCase):
             report = sc.scan_coverage(_mod(base / "m"))
         unread = {(row["kind"], row["type"]): row["paths"] for row in report["unread"]}
         self.assertEqual(unread, {("game", ".lore"): ["data/config/custom.lore"], ("other", ".odt"): ["docs/notes.odt"],
+                                  ("other", ".2"): ["data/hulls/a.ship.pre-bf-fix-x.bak.2"],
                                   ("media", ".png"): ["graphics/a.png"]})
-        self.assertEqual((report["files"], report["read"]), (6, 3))
+        self.assertEqual((report["files"], report["read"]), (7, 3))
         self.assertIn("data/hulls/a.ship", report["checks"]["_scan_assets"]["paths"])
         self.assertIn("data/scripts/A.java", report["checks"]["_scan_sources"]["paths"])
         self.assertNotIn("other", report["checks"])  # every open was traced to a check
@@ -45,7 +47,7 @@ class ScanCoverageTests(unittest.TestCase):
         self.assertIn("_scan_rules_csv_curly_quotes", idle)  # the mod has no rules.csv
         self.assertIn("_scan_rule_command_not_provided", idle)  # imported inside _scan_mod
         self.assertFalse({"scan_rule_commands", "_scan_compile_check", "_scan_assets"} & set(idle))
-        self.assertEqual([row["kind"] for row in report["unread"]], ["game", "other", "media"])
+        self.assertEqual([row["kind"] for row in report["unread"]], ["game", "other", "other", "media"])
 
     def test_a_check_that_stops_reading_a_file_shows_as_a_gap(self) -> None:
         with resolved_temp_dir() as base:
@@ -86,7 +88,7 @@ class ScanCoverageTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(cli.main(["scan-coverage", str(mod), "--checks"]), 0)
             text = out.getvalue()
-            self.assertIn("Read 3 of 6 file(s)", text)
+            self.assertIn("Read 3 of 7 file(s)", text)
             self.assertLess(text.index("data/config/custom.lore"), text.index("docs/notes.odt"))
             self.assertIn("No --vanilla-core", text)
             self.assertIn("_scan_sources: ", text)

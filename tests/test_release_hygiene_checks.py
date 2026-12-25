@@ -152,7 +152,7 @@ class NonEnglishTextTests(unittest.TestCase):
             fixed = (mod / "data" / "missions" / "b" / "mission_text.txt").read_bytes()
             after = scan_mod(mod, TargetProfile())
         self.assertEqual(_ids(result, "player-text-non-english")[0].evidence, ["data/missions/a/mission_text.txt: 4"])
-        self.assertEqual(_ids(result, "data-file-not-utf8")[0].evidence, ["data/missions/b/mission_text.txt: line 1, decodes as cp1252"])
+        self.assertEqual(_ids(result, "data-file-not-utf8")[0].evidence, ["data/missions/b/mission_text.txt: line 1, decodes as gb18030"])
         self.assertEqual(fixed, "It\u2019s here.\n".encode())
         self.assertEqual(_ids(after, "data-file-not-utf8"), [])
 

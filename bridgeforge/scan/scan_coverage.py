@@ -91,6 +91,8 @@ def _kind(path: str) -> str:
     suffix = pure.suffix.lower()
     if suffix in MEDIA:
         return "media"
+    if ".bak" in pure.name.lower():  # an editor's or a fixer's backup, which the game does not load
+        return "other"
     if pure.parts[0].lower() == "data" or suffix in GAME_DATA:
         return "game"
     return "other"
