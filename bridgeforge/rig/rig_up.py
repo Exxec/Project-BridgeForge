@@ -61,12 +61,16 @@ def _declared_dependencies(members: dict[str, Path]) -> list[str]:
 
 
 def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = False, also_enable: list[str] | None = None,
-           with_lunalib: bool = False, no_lunalib: bool = False, libs_from: Path | None = None, doctor=None, today: str | None = None) -> dict:
+           with_lunalib: bool = False, no_lunalib: bool = False, libs_from: Path | None = None, vanilla: bool = False,
+           doctor=None, today: str | None = None) -> dict:
+    """`vanilla` stages the probe alone, for a proof run of the game, the launcher or the harness (98.23 c): no mod under test, no
+    SpeedUp unless named, the last staging's recorded targets forgotten (they refused WLJ28VAN-A), and earlier saves and a left-over
+    probe profile, which would replace the config's setups, moved aside."""
     from bridgeforge.live.live_trust import shipped_hash
-    from bridgeforge.probe.probe_config import CONFIG_FILE, RIG_MARKER_FILE, _install_probe_mod, build_probe_config
+    from bridgeforge.probe.probe_config import CONFIG_FILE, PROFILE_FILE, RIG_MARKER_FILE, _install_probe_mod, build_probe_config
     from bridgeforge.probe.probe_group import (LUNALIB_ID, PROBE_FOLDER, PROBE_MOD_ID, SPEEDUP_MOD_ID, _mod_info, also_enable_ids, _move_aside_duplicate_ids, _refuse_running_game,
                               _reset_combat_round, dependency_closure, dependency_version_conflicts, expand_also_enable, lunalib_rule,
-                              merge_configs, rig_mod_ids, sync_working_copy)
+                              merge_configs, move_aside_saves, rig_mod_ids, sync_working_copy)
     from bridgeforge.rig.rig_create import RigCreateError
     from bridgeforge.rig.rig_doctor import core_build
     from bridgeforge.rig.rig_libraries import copy_libraries, missing_libraries
@@ -81,12 +85,15 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
         refuse_if_owned(rig, "rig-up")  # R1: a prepared run owns the staged files until it is released
     except ManifestError as exc:
         raise RigUpError(str(exc)) from exc
-    if not mod_ids:
-        raise RigUpError("--mods needs at least one mod id")
+    if vanilla and mod_ids:
+        raise RigUpError("--vanilla stages no mod; leave out --mods (--also-enable adds one, such as Prepatcher)")
+    if not mod_ids and not vanilla:
+        raise RigUpError("--mods needs at least one mod id, or pass --vanilla")
+    probe_config = probe_config or vanilla
     mods_dir = rig / "mods"
     mods_dir.mkdir(parents=True, exist_ok=True)
     members, providers = _resolve_ids(queue, mods_dir, mod_ids)
-    if probe_config and not members:
+    if probe_config and not members and not vanilla:
         raise RigUpError("--probe-config needs at least one mod that comes from a workspace")
     folders = {mod_id: workspace.name for mod_id, workspace in members.items()}
     if probe_config:
@@ -106,9 +113,15 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     probe_note, probe_icon = None, True
     if probe_config:
         config = merge_configs([build_probe_config(ws / "working") for ws in members.values()])
+        if vanilla:
+            config = {**config, "target_mod_id": "vanilla"}
         common = rig / "saves" / "common"
         common.mkdir(parents=True, exist_ok=True)
         _reset_combat_round(common)
+        if vanilla:
+            move_aside_saves(rig)
+            if (common / PROFILE_FILE).is_file():
+                (common / PROFILE_FILE).replace(common / (PROFILE_FILE + ".prev"))
         atomic_write_text(common / CONFIG_FILE, json.dumps(config, indent=2, sort_keys=True))
         if not (common / RIG_MARKER_FILE).is_file():
             atomic_write_text(common / RIG_MARKER_FILE, "rig\n")
@@ -128,7 +141,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
         enabled.append(LUNALIB_ID)
     if probe_config and PROBE_MOD_ID not in enabled:
         enabled.append(PROBE_MOD_ID)
-    if SPEEDUP_MOD_ID in installed and SPEEDUP_MOD_ID not in enabled:
+    if SPEEDUP_MOD_ID in installed and SPEEDUP_MOD_ID not in enabled and not vanilla:
         enabled.append(SPEEDUP_MOD_ID)
     enabled_path = mods_dir / "enabled_mods.json"
     backup = enabled_path.with_name("enabled_mods.json.pre-bftest.bak")
@@ -167,7 +180,9 @@ def read_rig_state(rig: Path) -> dict | None:
 def add_parser(subcommands) -> None:
     up = subcommands.add_parser("rig-up", help="bring a test rig to a recorded state: sync the working copies of --mods into it, enable them with their dependencies (and SpeedUp), optionally install the probe and its config, run rig-doctor; refuses unless starsector-core is a junction/symlink")
     up.add_argument("rig", type=Path)
-    up.add_argument("--mods", nargs="+", required=True, metavar="ID", help="mod ids: a queue workspace's mod is synced into the rig, a provider already in the rig is only enabled")
+    what = up.add_mutually_exclusive_group(required=True)
+    what.add_argument("--mods", nargs="+", default=[], metavar="ID", help="mod ids: a queue workspace's mod is synced into the rig, a provider already in the rig is only enabled")
+    what.add_argument("--vanilla", action="store_true", help="stage the probe alone, with no mod under test and no SpeedUp: a clean run of the game itself (ROADMAP-3 98.23 c)")
     up.add_argument("--queue", type=Path, help="default: <repo>/In operation")
     up.add_argument("--probe-config", action="store_true", help="also install the probe mod and write its config for the synced mods")
     up.add_argument("--also-enable", action="append", default=[], metavar="MOD_OR_SET", help="also enable this mod id or named set (aotd); repeatable")
@@ -186,7 +201,7 @@ def run_cli(args: argparse.Namespace) -> int:
     queue = (args.queue or REPO_ROOT / "In operation").expanduser().resolve()
     try:
         result = rig_up(args.rig, queue, args.mods, probe_config=args.probe_config, also_enable=args.also_enable,
-                        with_lunalib=args.with_lunalib, no_lunalib=args.no_lunalib, libs_from=args.libs_from)
+                        with_lunalib=args.with_lunalib, no_lunalib=args.no_lunalib, libs_from=args.libs_from, vanilla=args.vanilla)
     except (RigUpError, ProbeGroupError, ProbeConfigError, OSError, ValueError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2

@@ -688,7 +688,8 @@ bring a test rig to a recorded state: sync the working copies of --mods into it,
 | Argument | Notes | Help |
 |---|---|---|
 | `rig` | - | - |
-| `--mods` ID | required; nargs + | mod ids: a queue workspace's mod is synced into the rig, a provider already in the rig is only enabled |
+| `--mods` ID | nargs + | mod ids: a queue workspace's mod is synced into the rig, a provider already in the rig is only enabled |
+| `--vanilla` | - | stage the probe alone, with no mod under test and no SpeedUp: a clean run of the game itself (ROADMAP-3 98.23 c) |
 | `--queue` QUEUE | - | default: <repo>/In operation |
 | `--probe-config` | - | also install the probe mod and write its config for the synced mods |
 | `--also-enable` MOD_OR_SET | repeatable | also enable this mod id or named set (aotd); repeatable |
@@ -4265,7 +4266,7 @@ run the mechanical part of a revival unattended (scan, permitted fixers, rescan,
 | `--vanilla-core` VANILLA_CORE | - | the target build's starsector-core (@target): enables the loose-script compile check and the fixers that compare against vanilla |
 | `--target` TARGET | - | target game version for mod_info.json (default: the --vanilla-core's own version, read from its starfarer_obf.jar; else 0.98a-RC8) |
 | `--max-rounds` MAX_ROUNDS | default 5 | - |
-| `--providers` PROVIDERS | repeatable | where to look for mods that provide missing content, for the options in missing-content packets (default: the workspace's queue folder and its _rig/mods); --draft-report's compile check also resolves libraries there; repeatable |
+| `--providers` PROVIDERS | repeatable | where to look for mods that provide missing content, for the options in missing-content packets (default: the workspace's queue folder and its rig's mods); the scan and --draft-report's compile check also resolve libraries there; repeatable |
 | `--reference-core` REFERENCE_CORE | - | the older starsector-core the mod was made for (default: the installed core matching the original mod_info gameVersion): variant-op-over-budget trims only what the target pushed over, src-to-jar proves src/ against it, missing-content packets propose renamed replacements |
 | `--relink-from` CORE | - | the starsector-core the working copy's jars link against, for obf-relink of renamed game internals (default: the installed core whose version is exactly working/mod_info gameVersion); obf-relink applies only with --approve obf-relink |
 | `--lib` LIB | repeatable | a library jar the mod compiles against without declaring it (LazyLib, Nexerelin, ...), for src-to-jar; repeatable |
@@ -4327,7 +4328,7 @@ run an AI agent on a packet in a throwaway copy; only a verified result is kept
 | `packet` | - | packet id (see `escalation list`) |
 | `--all` | - | run every agent packet in turn; an interrupted run resumes after the last packet that finished, whatever its outcome (name a packet to run it again) |
 | `--quiet` | - | with --all: no per-packet progress lines on stderr |
-| `--watch-dir` WATCH_DIR | repeatable | a directory the agent must not touch (e.g. the session's memory folder); what changed in it is reported after the run; repeatable |
+| `--watch-dir` WATCH_DIR | repeatable | a directory the agent must not touch (e.g. the session's memory folder); what changed in it during the run is reported, whoever wrote it; repeatable |
 
 ## escalation apply
 

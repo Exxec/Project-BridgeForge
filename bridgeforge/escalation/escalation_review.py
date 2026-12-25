@@ -187,13 +187,13 @@ def _gate_lines(gate: dict) -> list[str]:
 def review_sheet(workspace: Path, *, write: bool = True, gate: bool = True) -> dict:
     from bridgeforge.escalation.escalation import EscalationError, load_packet
     from bridgeforge.escalation.escalation_policy import evaluate_attempt
-    from bridgeforge.revive import _scan
+    from bridgeforge.revive import _scan, packet_provider_roots
 
     workspace = Path(workspace).expanduser().resolve()
     outcomes, accepted = _outcomes(workspace), _auto_accepted(workspace)
     root = workspace / "scratch" / "escalations"
     reviews = [r for r in (review_attempt(workspace, p.name) for p in sorted(root.iterdir()) if p.is_dir()) if r] if root.is_dir() else []
-    before_cache: dict[str, list[dict]] = {}
+    before_cache: dict[tuple, list[dict]] = {}
     for review in reviews:
         review["outcome"] = outcomes.get(review["packet"], "")
         review["auto_accepted"] = review["packet"] in accepted
@@ -205,9 +205,10 @@ def review_sheet(workspace: Path, *, write: bool = True, gate: bool = True) -> d
             packet = None
         before = None
         if packet is not None and review["changed"]:
-            key = packet.get("vanilla_core") or ""
+            core, roots = packet.get("vanilla_core"), packet_provider_roots(packet)
+            key = (core, tuple(roots or ()))
             if key not in before_cache:
-                before_cache[key] = _scan(workspace / "working", Path(key) if key else None)
+                before_cache[key] = _scan(workspace / "working", Path(core) if core else None, provider_roots=roots)
             before = before_cache[key]
         review["gate"] = evaluate_attempt(packet, workspace, workspace / "scratch" / "escalations" / review["packet"] / review["attempt"] / "working",
                                       review["changed"], review["flags"], review["diffs"], before=before)

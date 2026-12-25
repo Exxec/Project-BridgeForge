@@ -1968,6 +1968,8 @@ order then continue live testing followed by more roadmap work based on your rec
     from the rig's core. **Built 2026-12-24:** `_install_probe_mod` does, when its own copy has none (`tests/test_probe_release_icon.py`).
   - (c) No clean vanilla proof run: `rig-up` needs a workspace mod, and an earlier `rig-up`'s recorded target refused the
     next run (WLJ28VAN-A). Add `rig-up --vanilla`.
+    **Built 2026-12-24:** it stages the probe alone (no mod under test, no SpeedUp; `--also-enable` adds one, such as Prepatcher),
+    forgets the last staging's targets, and moves earlier saves and a left-over probe profile aside. Not yet run live. Tests: `tests/test_rig_up.py`.
   - (d) A re-intaked upstream version loses its probe acceptances. A carry command would bring the baseline and the probe
     acceptances from the earlier workspace, for byte-identical files only, with the owner's ruling quoted.
     `restore-from-done --for-retarget` has the same gap, and a wider one: it also loses every record the shipped-copy audit
@@ -2023,6 +2025,12 @@ order then continue live testing followed by more roadmap work based on your rec
     - (i) Revive on White_Legion found no Nexerelin to resolve UAF's ground-battle classes against, and stopped on four
       `jar-linkage-unresolved` packets that Test1 does not raise. Revive looks for providers in `In operation/_rig/mods`,
       and White_Legion's rig is `_rig-0985a`; `--providers` reaches only missing-content packets, not the scan.
+      **Built 2026-12-24:** `rig/queue_rig.py` takes `_rig` when the queue has one (Test1 is unchanged), else the `_rig-*` rig
+      whose core is the one scanned against, else the queue's only rig; several rigs on other cores give none. Revive, the report
+      draft, `done-audit` and `patch-jar-class` use it, and `--providers` reaches the scan. *Independent review, same day, fixed:* the
+      scan that verifies an agent's fix looked in neither, so a correct fix was refused for content revive had resolved (`_rig` had
+      this fault before too); each packet now names the folders revive used and `verify`, the auto-accept gate and the review
+      sheet use them. Tests: `tests/test_queue_rig.py`.
     - (j) `probe-group duel` waits only for "Reading save data from". The main menu writes that line only when `continue`
       names a save the rig has, so twice the slot-fit runs were reported as never reaching a menu that was up. Live runs
       accept the menu music line too (`MENU_READY`); the duel runner should as well. **Done 2026-12-17:** `run_duel` waits
@@ -2086,7 +2094,7 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
-  Status: OPEN (remainder: (c), (g), (i); (b) and (k) in #389, (k) to be seen live; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
+  Status: OPEN (remainder: (g); (c) and (i) in PR #390, (c) and (k) to be seen live; (b) and (k) in #389; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
@@ -6230,7 +6238,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   launcher will not enable was taken over a usable one, and a release candidate over its release; GraphicsLib came without LunaLib
   (RC8-25), and nothing said so when the rig had none; the copy ran after the saves were moved. `live-queue` takes
   `--libs-from` too. *Not covered:* `regress` does not, so a missing library there ends that group with an error naming it.
-  Status: PR #388
+  Status: DONE 2026-12-24 (#388)
 - 93.6 **Name-faithful copies.** `tar | ssh tar` turned Eridani's CJK file names into code-page mojibake (92.40); file counts and
   content hashes still matched. Rig sync and any cross-machine copy compare names byte for byte.
   **Owner 2026-11-22:** closed as covered ("For everything else I will follow your recommendations."): the Test1 procedure
@@ -7264,8 +7272,10 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   first `--all` run failed with only the shell's error. Fall back to the extension's `resources/native-binary/claude.exe`, or fail
   before starting with what is missing. Also: `--watch-dir` reported the parent session's own memory writes as the agent's
   (same folder, concurrent); attribute by process or warn that concurrent writers are included.
-  Built: correction, BridgeForge already resolves a `claude` missing from PATH to the extension's bundled binary (`escalation.resolve_agent_command`, P15 20.13); the first run failed because the session prefixed its own `which claude &&`. `escalation run --agent` now defaults to `claude -p --permission-mode acceptEdits`. The --watch-dir attribution part is open. Tests: `tests/test_small_fixes_92.py`.
-  Status: OPEN (remainder: --watch-dir attribution)
+  Built: correction, BridgeForge already resolves a `claude` missing from PATH to the extension's bundled binary (`escalation.resolve_agent_command`, P15 20.13); the first run failed because the session prefixed its own `which claude &&`. `escalation run --agent` now defaults to `claude -p --permission-mode acceptEdits`. Tests: `tests/test_small_fixes_92.py`.
+  **2026-12-24:** `--watch-dir` now says the change may be the agent's or anyone else's writing there meanwhile: two snapshots cannot
+  name the writer. Test: `tests/test_revive.py`.
+  Status: PR #390
 - 92.9 **Done 2026-11-16.** **Local target set-up and target-aware wording.** `target show` is empty here and CLAUDE.md names
   `C:\Games\Starsector-0.98.5a-RC3`, absent on this machine; the installed 0.98.5 core is
   `C:\Program Files (x86)\Fractal Softworks\Starsector985a` (`starfarer_obf.jar`: 0.98.5a-RC7), so `@target` does not resolve.
@@ -7276,7 +7286,7 @@ Manufactorum and Navarchy of Tania are revived (UNATTENDED_DONE), before their l
   compile and Janino errors, jar relinking, rows whose id the game already defines, removed vanilla ids). A text stating behaviour
   proven on RC8 keeps the name: that is where the evidence is from. `content_diff`'s evidence line still says RC8, because the first
   evidence line is part of an accepted finding's key and a new wording would revoke the acceptance.
-  Status: PR #388
+  Status: DONE 2026-12-24 (#388)
 - 92.10 **Done 2026-11-16.** **Readme files in the mod root are information only.** Scrapyard's `Changelog.json` and `Special Thanks.json` (prose, never
   loaded by the game) became UNKNOWN `unverified-json-syntax` agent packets; the agent could only wrap the prose in JSON arrays
   (its note: renaming to `.txt` would be natural but was outside the allowed files). Classify root files other than
@@ -7677,7 +7687,9 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
 - 88.21 A total conversion that replaces `mission_list.csv` can never bind a combat run: `install` adds the probe's row, so the staged
   hash differs from the candidate (ICBF2C-J25 REFUSED). bf.2 needed a second run on exact bytes with no combat expected. Let the
   manifest name that one probe-row change, or add combat evidence that carries the staged difference openly.
-  Status: OPEN
+  Delivered by 104.22: `record` accepts a staged copy that differs from the candidate by the probe's row only, and the run record
+  names it as `staged_additions`.
+  Status: DONE 2026-12-22 (#359, as 104.22)
 - 88.22 `drive_reload` clicked Continue and started a New Game on Java 28 direct (ICBF2C-J28): the log shows a new sector and a new
   save, and the run ended as no compare line. FR096-IC7-J25FR hit the reverse: the New Game flow opened the load screen and loaded an
   old save, reported as stuck at new-game. Confirm the save-load log line after the click. Also: REMOVALS.json needs its `files`
@@ -7711,7 +7723,7 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
     - REMOVALS.json's `files` category (77.19) is not part of this.
   **Remainder 2026-12-24:** the `files` category was already there (77.27: `removals.FILES_CATEGORY`, written by `remove`, honoured by
   the archive's content parity). The archive note now says "Reason given:", not "recorded by the owner" (`tests/test_archive_gate.py`).
-  Status: PR #388
+  Status: DONE 2026-12-24 (#388)
 - 88.23 `fleet-presence` WARN "0 fleets" is mostly false: route fleets spawn only near the player (RC8-41 evidence). Count routes per
   faction from the save or the API instead. `faction-known-lists` should be read with hull bays: 0 known fighters matters on a carrier.
   Window screenshots (`*-window1.png`) can catch the desktop when the game is not in front; keep them out of shared evidence.

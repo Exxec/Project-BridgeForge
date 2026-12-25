@@ -6,6 +6,7 @@ import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.cli import main
 from bridgeforge.escalation.escalation import EscalationError, list_packets, load_packet, run_packet, verify
@@ -459,6 +460,24 @@ class EscalationRunTests(unittest.TestCase):
                 load_packet(workspace, "nope")
             with self.assertRaises(EscalationError):
                 run_packet(workspace, AGENT_PACKET, [])
+
+    def test_a_watched_folder_that_changed_is_reported_without_blaming_the_agent(self):
+        with resolved_temp_dir() as root:
+            workspace, watched = _workspace(root), root / "memory"
+            watched.mkdir()
+            agent = " ".join(f'"{part}"' for part in _agent(root, AGENT_FIX))
+            err = io.StringIO()
+
+            def run_packets(_args, _names):  # another session writes a note while the agent works
+                (watched / "note.md").write_text("mine", encoding="utf-8")
+                return [{"outcome": "APPLIED", "packet": AGENT_PACKET, "attempts": [{"reasons": []}]}]
+
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(main(["revive", str(workspace), "--apply"]), 0)
+                with mock.patch("bridgeforge.cmd_revive.run_packets", run_packets):
+                    main(["escalation", "run", str(workspace), AGENT_PACKET, "--agent", agent, "--watch-dir", str(watched)])
+        self.assertIn("note.md", err.getvalue())
+        self.assertIn("or by anything else writing there meanwhile", err.getvalue())
 
     def test_cli(self):
         with resolved_temp_dir() as root:
