@@ -7138,6 +7138,18 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   **Done 2026-11-23: passed live with 93.67** (P036-BULTACH-20261123: 5 sections planned through their parents, all
   logged).
   Status: DONE 2026-11-23
+- 93.69 (S) **A deployment window left open was never clicked again.** RC10MS-20261224-G20 (Scrapyard Armories) ended LIVE_STUCK at
+  `combat-round-2`. Round 1 (hulls 1-60) passed. Round 2 had one ship a side:
+  - the probe logged `combat|START` and then nothing, not one `combat-deployment` line (round 1's came 9.6 s after its START);
+  - the screenshot shows the deployment window open with its one ship counted (100/300); the harness had clicked All and Deploy once,
+    and its two later retries pressed only SPACE.
+
+  **Built 2026-12-25.** When a retry comes due and no ship has entered the battle, the harness keeps a picture
+  (`<TESTID>.no-ships-<N>.png`) and clicks Deploy again before SPACE; from the second retry it clicks All first
+  (`live/deploy_retry.py`). A battle that has ships gets SPACE only, as before. Not shown: why the first Deploy click did not take.
+  Tests: `tests/test_live_run.py` `test_a_deployment_window_left_open_is_clicked_again`,
+  `test_the_second_retry_selects_every_ship_first`, `test_a_battle_with_ships_is_unpaused_without_another_deploy_click`.
+  Status: NEEDS-LIVE (Scrapyard Armories again, both rounds)
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
   SEEKER 0.6.6 replaced it, and 0.6.6 has neither. The owner ruled 2026-11-19: "Close as superseded". `gates.json` allowed
