@@ -44,7 +44,7 @@ def _layered(sources: list[Path], folder: str, pattern: str, needs: bytes = b"")
 def _holds(path: Path, needs: bytes) -> bool:
     try:
         return needs in path.read_bytes()
-    except OSError:
+    except OSError:  # a folder of that name, or a file the game could not read either: it lists no modules
         return False
 
 
