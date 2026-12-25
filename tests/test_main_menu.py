@@ -68,10 +68,18 @@ class MenuPointTests(unittest.TestCase):
         with mock.patch.object(main_menu, "_menu_buttons", read), self.assertRaisesRegex(main_menu.MenuMisread, "never held still"):
             main_menu.menu_point(_Screen([0]).hands(), "Missions", FALLBACK)
 
-    def test_an_unreadable_screen_clicks_the_measured_point(self) -> None:
-        screen = _Screen([None])
+    def test_a_window_that_cannot_be_read_gets_no_blind_click(self) -> None:
+        with _with(_Screen([None])), self.assertRaisesRegex(main_menu.MenuMisread, "could not be read in 10 tries, so 'Missions' was not clicked"):
+            main_menu.menu_point(_Screen([None]).hands(), "Missions", FALLBACK)
+
+    def test_a_few_failed_pictures_are_read_past(self) -> None:
+        screen = _Screen([None, None, 9, None, 9])
         with _with(screen):
-            self.assertEqual(main_menu.menu_point(screen.hands(), "Missions", FALLBACK), FALLBACK)
+            self.assertEqual(main_menu.menu_point(screen.hands(), "Missions", FALLBACK), _bands(9)[2])
+
+    def test_without_a_window_to_read_the_measured_point_stands(self) -> None:
+        hands = live_run.Hands(click=lambda *_: None, key=lambda _: None, scroll=lambda *_: None, sleep=lambda _: None)
+        self.assertEqual(main_menu.menu_point(hands, "Missions", FALLBACK), FALLBACK)
 
 
 class ClickMenuTests(unittest.TestCase):

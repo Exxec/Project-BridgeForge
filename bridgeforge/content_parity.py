@@ -8,13 +8,15 @@ original has and the shipped tree lacks is classed:
   A vanilla-path CSV (rules.csv, ...) is merged by the game, never a shadow of vanilla, so it is MISSING too.
 - SHADOW_REMOVAL: the same path exists in vanilla core (not a CSV): the file only overrode the game.
 - RENAMED: the same file name or the same bytes ships elsewhere.
-- JUNK: `.old`, `~`, nested archives, desktop.ini, "copy of" files: the author's litter.
+- JUNK: `.old`, `~`, nested archives, desktop.ini, "copy of" files, and what the `shippable-work-file` fixer moves out (Windows
+  shortcuts, .psd): the author's litter.
 - SOURCE_OMITTED: a `.java` file whose class ships in a jar.
 
 Verdicts (worst first): LOSS_SUSPECTED, REVIEW, UNDETERMINED, CLEAN. Read-only for the audited trees.
 """
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import io
 import re
@@ -56,6 +58,15 @@ def is_junk(relative: str, archives: bool = True) -> bool:
     if low.endswith(_JUNK_SUFFIXES) or name in _JUNK_NAMES or _COPY_NAME.search(low):
         return True
     return archives and low.endswith(_ARCHIVE_SUFFIXES)
+
+
+def _is_work_file(relative: str) -> bool:
+    """A file the `shippable-work-file` fixer moves to scratch/ (its own list): the game never loads one, so its absence is no loss. FSF
+    ExtendPack's two shortcuts under data/variants stopped its archive although their move was on record (2026-12-25)."""
+    from .scan.scan_text import _WORK_FILE_GLOBS
+
+    name = PurePosixPath(relative.lower()).name
+    return any(fnmatch.fnmatch(name, pattern) for pattern in _WORK_FILE_GLOBS)
 
 
 def junk_members(names: list[str]) -> list[str]:
@@ -171,7 +182,7 @@ def classify_missing(old: Path, shipped: Tree, vanilla_core: Path | None = None,
         low = relative.lower()
         if low.endswith(".java") and jar_classes is None:
             jar_classes = _jar_classes(shipped)
-        if is_junk(relative):
+        if is_junk(relative) or _is_work_file(relative):
             result["JUNK"].append(relative)
         elif low.endswith(".java") and path.stem in (jar_classes or ()):
             result["SOURCE_OMITTED"].append(relative)

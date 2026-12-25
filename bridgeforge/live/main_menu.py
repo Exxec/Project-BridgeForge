@@ -118,15 +118,18 @@ def _themed_button_fills(rig: Path) -> tuple[tuple[int, int, int], ...]:
 def menu_point(hands: Hands, name: str, fallback: tuple[float, float]) -> tuple[float, float]:
     """Where the main menu's `name` button is, read from the screen once the menu has stopped moving (it slides in after a return
     from the campaign, and a reading taken mid-slide sent a click to the wrong row, GRP-CMU3-20261011); the measured fraction when
-    the screen cannot be read, or never reads as a menu. A menu-like reading that cannot name the button, steady or the last one, raises
+    there is no window to read, or the screen never reads as a menu. A window none of STEADY_READS readings could read, and a menu-like reading that cannot name the button, steady or the last one, raise
     MenuMisread (see the module docstring)."""
     from bridgeforge.screen_read import main_menu_present, main_menu_spaced, main_menu_target
 
+    if not hands.geometry:
+        return fallback
     previous = None
     for _ in range(STEADY_READS):
         buttons = _menu_buttons(hands)
-        if buttons is None:
-            return fallback
+        if buttons is None:  # one failed picture is not an answer: read again
+            hands.sleep(1.0)
+            continue
         if buttons and buttons == previous:
             target = main_menu_target(buttons, name)
             if target is not None:
@@ -140,6 +143,8 @@ def menu_point(hands: Hands, name: str, fallback: tuple[float, float]) -> tuple[
                 raise MenuMisread(f"the main menu read as {len(buttons)} buttons, not 8 or 9, so '{name}' was not clicked")
         previous = buttons
         hands.sleep(1.0)
+    if previous is None:  # 98.11: a click nobody can check lands wherever the game happens to be
+        raise MenuMisread(f"the game's window could not be read in {STEADY_READS} tries, so '{name}' was not clicked")
     target = main_menu_target(previous, name) if previous else None
     if target is None and previous and main_menu_present(previous):  # up, never steady, and not readable: no blind click either
         raise MenuMisread(f"the main menu never held still and last read as {len(previous)} buttons, so '{name}' was not clicked")
@@ -162,22 +167,25 @@ def click_menu(hands: Hands, name: str, fallback: tuple[float, float], attempts:
 
 
 def mission_list_up(hands: Hands) -> bool | None:
-    """Whether the mission screen came up after the click on Missions, waiting up to MENU_CHECK_READS reads (98.11). None, meaning the
-    clicks go on as before, when the screen cannot be read, and when a UI theme is enabled and its mission screen is not
+    """Whether the mission screen came up after the click on Missions, waiting up to MENU_CHECK_READS reads (98.11); False too when a
+    window is there and no read of it worked. None, meaning the clicks go on as before, when there is no window to read, and when a UI theme is enabled and its mission screen is not
     recognised: only the game's own colours have been seen on that screen."""
     from bridgeforge.screen_read import mission_list_shown
 
+    if not hands.geometry:
+        return None
+    read = False
     for _ in range(MENU_CHECK_READS):
         bitmap = read_screen(hands)
-        if bitmap is None:
-            return None
         try:
-            if mission_list_shown(bitmap, hands.button_fills):
-                return True
+            shown = bitmap is not None and mission_list_shown(bitmap, hands.button_fills)
         except IndexError:  # a picture cut short: unreadable, as a failed capture is
-            return None
+            bitmap, shown = None, False
+        if shown:
+            return True
+        read = read or bitmap is not None
         hands.sleep(1.0)
-    return None if hands.button_fills else False
+    return None if read and hands.button_fills else False
 
 
 def _main_menu_shown(hands: Hands) -> bool | None:
