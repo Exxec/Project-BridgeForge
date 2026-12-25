@@ -87,6 +87,9 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
     prefix = test_prefix or f"LQ-{date.today():%Y%m%d}"
     header = {"command": "probe-group live-queue", "plan": str(Path(plan_path).resolve()), "rig": str(rig), "archive": archive,
               "groups": [f"G{g['group']}:" + "+".join(_members(g)) for g in chosen]}
+    builds = {f"G{g['group']}": g["build"] for g in chosen if g.get("build")}
+    if builds:  # 88.4: a build whose files changed since is not resumed from its old result
+        header["builds"] = builds
     rows: list[dict] = []
     checkpoint = Checkpoint(out.with_name(out.stem + ".partial.jsonl"), header)
     try:
@@ -99,8 +102,10 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                     report(index, len(chosen), f"group {group['group']}", saved["summary"], None)
                 continue
             started = time.monotonic()
-            test_id = _unused_test_id(rig, f"{prefix}-G{group['group']}")
+            test_id = _unused_test_id(rig, f"{prefix}-{group.get('variant') or 'G' + str(group['group'])}")
             row: dict = {"group": group["group"], "members": _members(group), "test_id": test_id}
+            if group.get("variant"):
+                row["variant"] = group["variant"]
             refused = refusal()
             if refused:  # paused (98.16): the group is not installed either
                 row["live"] = {"verdict": "LIVE_STUCK", "stage": "refused", "detail": refused, "log": None}
@@ -130,6 +135,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                 report(index, len(chosen), f"group {group['group']}", row["summary"], time.monotonic() - started)
     finally:
         checkpoint.close()
+        rig_problem = _restore(rig) if builds else None
     paused = bool(rows) and (rows[-1].get("live") or {}).get("stage") == "refused"
     interrupted = bool(rows) and (rows[-1].get("live") or {}).get("verdict") == INTERRUPTED
     result = {"mode": "PROBE_GROUP_LIVE_QUEUE", "date": f"{date.today():%Y-%m-%d}", "archive": archive, "groups": rows,
@@ -138,11 +144,24 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
         result["stopped"] = "live testing is paused: run the same command again after `live resume` to play the rest"
     elif interrupted:
         result["stopped"] = f"group {rows[-1]['group']} {INTERRUPTED_LINE}"
+    if rig_problem:
+        result["rig"] = rig_problem
     out.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(out, json.dumps(result, indent=2, ensure_ascii=False))
     if not (paused or interrupted):  # a stopped queue keeps its checkpoint, so the groups it played are not played again
         checkpoint.finish()
     return result
+
+
+def _restore(rig: Path) -> str | None:
+    """Put the rig back after a comparison of builds (88.4); what went wrong, or None. The next install tries again."""
+    from .live.live_variants import restore_rig
+
+    try:
+        restore_rig(rig)
+    except (OSError, ValueError) as exc:
+        return f"the compared builds are still staged ({type(exc).__name__}: {exc}); the next install or rig-up removes them"
+    return None
 
 
 def _unused_test_id(rig: Path, test_id: str) -> str:
@@ -182,6 +201,10 @@ def _run_group(row: dict, plan: dict, number: int, rig: Path, test_id: str, bat:
     config = json.loads((rig / CONFIG_RELATIVE).read_text(encoding="utf-8"))
     verdicts = judge(Path(live.log), config)
     row["verdicts"] = {mod: v.get("verdict") for mod, v in verdicts["members"].items()}
+    if "variant" in row:
+        from .live.live_variants import comparison_facts
+
+        row.update(comparison_facts(verdicts))
     if not archive:
         return
     recorded = record(Path(live.log), config, test_id)

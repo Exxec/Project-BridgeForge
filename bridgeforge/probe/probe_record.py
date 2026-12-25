@@ -392,12 +392,15 @@ def _workspaces_by_mod_id(queue: Path, mods_dir: Path | None = None) -> dict[str
         mod_id = _mod_info(workspace / "working").get("id")
         if isinstance(mod_id, str) and mod_id:
             candidates.setdefault(mod_id, []).append(workspace)
+    from bridgeforge.live.live_variants import staged_for
+
+    compared = staged_for(Path(mods_dir).parent) if mods_dir is not None else {}  # 88.4: a build's folder stands for its workspace
     in_rig: dict[str, set[str]] = {}
     if mods_dir is not None and Path(mods_dir).is_dir():
         for folder in Path(mods_dir).iterdir():
             mod_id = _mod_info(folder).get("id") if folder.is_dir() else None
             if isinstance(mod_id, str):
-                in_rig.setdefault(mod_id, set()).add(folder.name)
+                in_rig.setdefault(mod_id, set()).add(compared.get(folder.name, folder.name))
     found: dict[str, Path | None] = {}
     for mod_id, workspaces in candidates.items():
         tested = [w for w in workspaces if w.name in in_rig.get(mod_id, set())]
@@ -453,6 +456,11 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
     from bridgeforge.archive import ArchiveError, archive_mod
     from bridgeforge.release import apply_standing_licence
 
+    from bridgeforge.live.live_variants import refusal_for
+
+    refused = refusal_for(config.get("live_variants"))
+    if refused:
+        raise ProbeGroupError(refused)
     today = today or date.today().isoformat()
     from bridgeforge.live.interruption import VERDICT, judge_run
 
@@ -498,6 +506,9 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
         manifest = read_manifest(Path(rig), test_id)
     except ManifestError:
         manifest = None
+    refused = refusal_for((manifest or {}).get("compared_builds"))
+    if refused:  # also when the config was rewritten between the install and the run
+        raise ProbeGroupError(refused)
     evidence = evaluate_run(Path(rig), manifest, Path(log), mods_dir=Path(rig) / "mods",
                             member_verdicts={m: v["verdict"] for m, v in report["members"].items()})
     from bridgeforge.exercised import hollow_mods, hollow_warnings, parse_exercised

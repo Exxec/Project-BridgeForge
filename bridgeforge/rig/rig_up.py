@@ -85,6 +85,9 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
         refuse_if_owned(rig, "rig-up")  # R1: a prepared run owns the staged files until it is released
     except ManifestError as exc:
         raise RigUpError(str(exc)) from exc
+    from bridgeforge.live.live_variants import restore_rig
+
+    restore_rig(rig)  # 88.4: a comparison of builds that was killed leaves one staged
     if vanilla and mod_ids:
         raise RigUpError("--vanilla stages no mod; leave out --mods (--also-enable adds one, such as Prepatcher)")
     if not mod_ids and not vanilla:

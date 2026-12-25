@@ -52,7 +52,9 @@ def group_libraries(group: dict, providers: list[dict], queue: Path, mods_dir: P
     """The libraries the group's members, their staged providers and `--also-enable` need that the rig lacks (93.5)."""
     from bridgeforge.probe.probe_group import PROBE_FOLDER, PROBE_MOD_ID, ProbeGroupError, _mod_info, also_enable_ids, expand_also_enable, rig_mod_ids
 
-    folders = [queue / m["workspace"] / "working" for m in group["members"]]
+    from bridgeforge.live.live_variants import member_working
+
+    folders = [member_working(m, queue) for m in group["members"]]
     folders += [Path(p["source"]) if p.get("source") else queue / p["workspace"] / "working" for p in providers]
     wanted = [dep for folder in folders for dep in _declared(_mod_info(folder))]  # as they are now, not as the plan saw them
     provided = {m["mod_id"]: m["workspace"] for m in [*group["members"], *providers]}
