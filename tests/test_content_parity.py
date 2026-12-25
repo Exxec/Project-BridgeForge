@@ -53,9 +53,9 @@ class ClassifierTests(unittest.TestCase):
             _write(vanilla / "data" / "config" / "settings.json")
             _write(vanilla / "data" / "campaign" / "rules.csv")
             old = _original(root, {
-                "data/config/settings.json": "s", "data/campaign/rules.csv": "r", "data/hulls/gone.ship": "g",
+                "data/config/settings.json": "s", "data/campaign/rules.csv": "r", "data/hulls/gone.ship": "g", "data/x/notes.diff": "d",
                 "data/hulls/moved.ship": "m", "data/hulls/same.bin": "samebytes", "data/x/a.csv.old": "j",
-                "data/x/Copy of b.csv": "j", "data/x/desktop.ini": "j", "data/x/c.zip": "j",
+                "data/x/Copy of b.csv": "j", "data/x/desktop.ini": "j", "data/x/c.zip": "j", "data/variants/aEP_test - Shortcut.lnk": "l", "data/x/Art.PSD": "p",
                 "data/scripts/Foo.java": "src", "data/scripts/Lost.java": "src", "data/kept.csv": "k"}) / "M"
             shipped = _zip(root / "s.zip", {"M/mod_info.json": INFO, "M/data/kept.csv": "k", "M/elsewhere/moved.ship": "m",
                                             "M/other/renamed.bin": "samebytes", "M/jars/m.jar": _jar(["data/scripts/Foo.class"])})
@@ -63,10 +63,11 @@ class ClassifierTests(unittest.TestCase):
                 result = classify_missing(old, tree.under("M"), vanilla)
         self.assertEqual(result["SHADOW_REMOVAL"], ["data/config/settings.json"])
         self.assertEqual([m.split(" [")[0] for m in result["MISSING"]],
-                         ["data/campaign/rules.csv", "data/hulls/gone.ship", "data/scripts/Lost.java"])
+                         ["data/campaign/rules.csv", "data/hulls/gone.ship", "data/scripts/Lost.java", "data/x/notes.diff"])
         self.assertIn("vanilla-path CSV", result["MISSING"][0])
         self.assertEqual(sorted(r.split(" -> ")[0] for r in result["RENAMED"]), ["data/hulls/moved.ship", "data/hulls/same.bin"])
-        self.assertEqual(sorted(result["JUNK"]), ["data/x/Copy of b.csv", "data/x/a.csv.old", "data/x/c.zip", "data/x/desktop.ini"])
+        self.assertEqual(sorted(result["JUNK"]), ["data/variants/aEP_test - Shortcut.lnk", "data/x/Art.PSD", "data/x/Copy of b.csv", "data/x/a.csv.old", "data/x/c.zip",
+                                                    "data/x/desktop.ini"])
         self.assertEqual(result["SOURCE_OMITTED"], ["data/scripts/Foo.java"])
 
     def test_junk_predicate(self) -> None:

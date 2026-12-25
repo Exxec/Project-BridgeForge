@@ -510,6 +510,15 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (`save-compat` has decoded them since EPTA213-20261013). A nested class was missed the same way. Test:
   `tests/test_save_doctor.py` `test_a_class_name_the_save_encodes_is_found`.
   Status: DONE 2026-12-23 (#377)
+- 104.26 **`archive` called an author's Windows shortcuts lost content.** FSF ExtendPack's `aEP_test - Shortcut.lnk` and one more under
+  `data/variants` had been moved to scratch/ by the `shippable-work-file` fixer, with the move on record, and content parity still refused the
+  archive (2026-12-25; it went through with `--allow-unexplained`).
+  **Done 2026-12-25.** Content parity and the dropped-feature sweep share one list (`file_drops.NEVER_LOADED_GLOBS`): shortcuts, artwork
+  sources, office and IDE files are litter. The fixer's .tmp, .diff and .patch are not on it: a mod could read one by name (review). A recorded
+  reason alone still does not excuse a missing data file: Edmunds Church's removed XP script was a feature, and asking twice is right there.
+  Tests: `tests/test_content_parity.py` `test_each_class`,
+  `tests/test_archive_gate.py` `test_moved_work_files_stop_neither_gate`.
+  Status: PR #399
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -1615,7 +1624,13 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   reader bridges, so it finds 1 to 3 there; at full size they are 4 to 5 apart. *Independent review, same day, fixed:* a menu that never held
   still was clicked blind, and a column with a stray band beat one that read right. No good menu was refused in 620 simulated sizes. Tests: `test_a_stray_band_or_a_lost_one_is_not_the_menus_spacing`,
   `test_the_spacing_measured_on_rc10_is_the_menus`, `test_the_right_count_with_another_spacing_is_refused`. Not yet run live.
-  Status: OPEN (remainder: no blind clicks on an unreadable screen; the spacing rule is built, NEEDS a live run)
+  **No blind clicks, 2026-12-25.** With a game window there and most of ten readings of it failing, `menu_point` now ends the run instead of
+  clicking the measured point; a few failed pictures are read past, and a window that is gone is reported as gone, with the log's last lines. The mission-list check answers no in the same case, under a UI
+  theme too. Without a window to read (no geometry) the measured points stay. A screen that reads, but never as a menu, still gets the
+  measured click: an unknown theme's menu looks like that. New Game's later fixed clicks are not checked either. Tests: `test_a_window_that_cannot_be_read_gets_no_blind_click`,
+  `test_a_window_that_cannot_be_read_after_missions_gets_no_clicks`.
+  **The spacing rule, live 2026-12-25:** all three AB-FSF-20261225 runs read the menu with it and opened the mission list.
+  Status: NEEDS-LIVE (one ordinary run with the unreadable-screen stop, #399)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
   actions log, and retry once or stop.
@@ -7222,7 +7237,10 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   **The other four, live on RC10 and archived 2026-12-25** (owner: "yes fix all four"): Omega Trauma 0.1.1+bf.6 (7 of 7 modules built and
   fought), Neutrino expansion 1.5.7+bf.2 (1 of 1), FSF ExtendPack 3.19rc2+bf.4 (3 of 3 and 1 of 1), Edmunds Church 2.5+bf.4 (2 of 2). FSF's first
   run crashed in its own `aEP_WeaponReset`: LazyLib's `getCollisionPoint` reads a hull outline without refreshing it, found no edge and
-  the smoke effect used the null (RC10HINT-20261225-G8); it refreshes the outline first now, and the next run finished combat.
+  the smoke effect used the null (RC10HINT-20261225-G8). It refreshes the outline first now and skips a puff without an edge. *Not proven
+  live:* the crash comes and goes. The build before the fix also finished combat, with all three ships that have the system
+  (AB-FSF-20261225-crash), so a passing run says little; the fix rests on the code, which no longer uses a missing edge. That a stale
+  outline is what made it missing is read from LazyLib's code, not observed.
   Status: DONE 2026-12-25 (#395)
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
@@ -7743,8 +7761,12 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
     and left half a mod behind (folders are renamed now, all or nothing); an install that failed halfway did not mark the run; builds missing
     different content read the same past the report's 40 ids.
   - *Known limit:* builds with different `PROBE_SCENARIO.json` files take different probe steps; the result says so.
-  Tests: `tests/test_live_variants.py`. Not yet run live.
-  Status: NEEDS-LIVE (one comparison of two builds on Test1)
+  Tests: `tests/test_live_variants.py`.
+  - *Live 2026-12-25, AB-FSF-20261225:* three FSF ExtendPack builds (before the crash fix, after it, after it without one unused weapon row),
+    16 minutes. Each run was bound to its own build's files. The unused row was reported for the two builds that have it and the empty
+    patrol for all three, as expected; the rig's own copy was back afterwards. The crash the first build can have did not come up: one run
+    of each build does not show a difference that comes and goes.
+  Status: DONE 2026-12-25 (#398)
 - 88.5 `intake` reads .rar/.7z itself (7-Zip CLI, py7zr) and takes `--drop-junk` to remove desktop.ini/Thumbs.db with a
   record; both of today's archives were extracted by hand and NGO was blocked by a desktop.ini.
   **Finished 2026-12-24:** `intake` takes a `.7z` or `.rar` (`archive_unpack.py`). 7-Zip lists it first; refused are a name that leaves the

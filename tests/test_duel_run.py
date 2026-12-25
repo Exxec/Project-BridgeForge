@@ -145,6 +145,25 @@ class InstallTests(unittest.TestCase):
         self.assertEqual((result["played"], clicks), ([], []))
         self.assertIn("front: the game window did not come to the front", result["problem"])
 
+    def test_a_window_that_is_gone_is_the_duels_problem_not_a_traceback(self) -> None:
+        import contextlib
+        from unittest import mock
+
+        from bridgeforge.live import live_run
+
+        with resolved_temp_dir() as base:
+            log = base / "duel.stdout.log"
+            log.write_text("1 [main] INFO  Reading save data from [x]\n", encoding="utf-8")
+
+            @contextlib.contextmanager
+            def game(*_args, **_kwargs):
+                yield log, live_run.Hands(click=lambda *_: None, key=lambda _: None, scroll=lambda *_: None, sleep=lambda _: None), 14
+
+            with mock.patch.object(duel_run, "install_duel_mod"), mock.patch.object(live_run, "running_game", game), \
+                    mock.patch.object(duel_run, "_play_duels", side_effect=live_run.GameWindowGone("the game window is gone")):
+                result = duel_run.run_duel(base, "DUEL-T")
+        self.assertEqual(result["problem"], "window: the game window is gone")
+
 
 if __name__ == "__main__":
     unittest.main()
