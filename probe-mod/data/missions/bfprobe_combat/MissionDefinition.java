@@ -4,6 +4,8 @@ import com.bridgeforge.probe.BfProbeCombatPlugin;
 import com.bridgeforge.probe.ProbeConfig;
 import com.bridgeforge.probe.ProbeFiles;
 import com.bridgeforge.probe.ProbeLog;
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.combat.ShipHullSpecAPI;
 import com.fs.starfarer.api.fleet.FleetGoal;
 import com.fs.starfarer.api.fleet.FleetMemberType;
 import com.fs.starfarer.api.mission.FleetSide;
@@ -69,6 +71,8 @@ public class MissionDefinition implements MissionDefinitionPlugin {
         int index = 0;
         int deployedA = 0;
         int deployedB = 0;
+        int movingA = 0; // ships that are not stations
+        int movingB = 0;
         // The game compiles this loose file with Janino, which ignores generics: a for-each over
         // Map.Entry<String, String> reads as Object -> String and fails to compile (live bug
         // PRB-MISSION-02). Use a raw iterator with explicit casts, like vanilla loose scripts.
@@ -94,8 +98,10 @@ public class MissionDefinition implements MissionDefinitionPlugin {
                 api.addToFleet(side, variantId, FleetMemberType.SHIP, hullId, false);
                 if (side == FleetSide.PLAYER) {
                     deployedA++;
+                    movingA += isStation(hullId) ? 0 : 1;
                 } else {
                     deployedB++;
+                    movingB += isStation(hullId) ? 0 : 1;
                 }
             } catch (Throwable t) {
                 ProbeLog.emit("combat-deploy-skip", ProbeLog.STATUS_FAIL, hullId,
@@ -108,11 +114,14 @@ public class MissionDefinition implements MissionDefinitionPlugin {
         // at all (2026-09-27). Fill an empty side with a small vanilla fleet so the combat plugin always sees a
         // battle; sized to the other side, 2 to 4 ships. Idea from Legacy of Arkgneisis's own test missions
         // (ROADMAP item 29.1). Variant ids checked in RC8 data/variants (2026-09-27).
-        if (deployedA == 0) {
-            fillSide(api, FleetSide.PLAYER, fillerCount(deployedB));
+        // 0.3.13: a side of stations only is filled too. RC10MS-20261224-G20 and RC10MS2-20261225-G20 (Scrapyard Armories): the
+        // player's one ship in round 2 was a star fortress, the deployment window kept Deploy greyed out with it selected, and
+        // the battle never began (ROADMAP-3 93.69). In round 1 a smaller station deployed beside other ships.
+        if (movingA == 0) {
+            fillSide(api, FleetSide.PLAYER, fillerCount(deployedB), deployedA == 0 ? NO_SHIP : ONLY_STATIONS);
         }
-        if (deployedB == 0) {
-            fillSide(api, FleetSide.ENEMY, fillerCount(deployedA));
+        if (movingB == 0) {
+            fillSide(api, FleetSide.ENEMY, fillerCount(deployedA), deployedB == 0 ? NO_SHIP : ONLY_STATIONS);
         }
 
         float width = 16000f;
@@ -126,11 +135,22 @@ public class MissionDefinition implements MissionDefinitionPlugin {
             "hammerhead_Balanced", "enforcer_Assault", "lasher_CS", "wolf_CS", "sunder_CS", "eagle_Assault"
     };
 
+    private static final String NO_SHIP = "the target mod had none for this side";
+    private static final String ONLY_STATIONS = "the target mod had only stations for this side";
+
+    private static boolean isStation(String hullId) {
+        try {
+            return Global.getSettings().getHullSpec(hullId).getHints().contains(ShipHullSpecAPI.ShipTypeHints.STATION);
+        } catch (Throwable t) {
+            return false; // an unknown hull is reported by the content checks
+        }
+    }
+
     private static int fillerCount(int otherSide) {
         return Math.max(2, Math.min(4, otherSide));
     }
 
-    private static void fillSide(MissionDefinitionAPI api, FleetSide side, int count) {
+    private static void fillSide(MissionDefinitionAPI api, FleetSide side, int count, String why) {
         int added = 0;
         for (int i = 0; i < count; i++) {
             String variantId = FILLER_VARIANTS[i % FILLER_VARIANTS.length];
@@ -143,6 +163,6 @@ public class MissionDefinition implements MissionDefinitionPlugin {
             }
         }
         ProbeLog.emit("combat-filler", ProbeLog.STATUS_INFO, String.valueOf(side),
-                added + " vanilla ship(s) added: the target mod had none for this side");
+                added + " vanilla ship(s) added: " + why);
     }
 }

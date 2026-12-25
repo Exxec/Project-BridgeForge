@@ -22,9 +22,9 @@ None.
 - [95.12](../ROADMAP-3.md#L3591) **Further suggestions** remainder: (c) acceptance analytics, (f) minimised console; (e) parked until a new machine or build, which has come
 - [94.G5](../ROADMAP-3.md#L5790) **Insertion** slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, #374, 2026-12-23; the Accept is met; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open
 - [93.10](../ROADMAP-3.md#L6320) **Probe targets from the applied fixes**
-- [93.30](../ROADMAP-3.md#L6533) **Scenario testbed (owner design 2026-11-17)**
-- [88.3](../ROADMAP-3.md#L7682) **rig-check: scaffold, build, install and collect rig-only check mods. Today two were hand-made (bf...** no rig-check command; the scratch-mods skill merged 2026-12-18
-- [88.4](../ROADMAP-3.md#L7687) **A/B live runs: probe-group live --variant NAME=FOLDER runs the same group against two builds of o...**
+- [93.30](../ROADMAP-3.md#L6536) **Scenario testbed (owner design 2026-11-17)**
+- [88.3](../ROADMAP-3.md#L7689) **rig-check: scaffold, build, install and collect rig-only check mods. Today two were hand-made (bf...** no rig-check command; the scratch-mods skill merged 2026-12-18
+- [88.4](../ROADMAP-3.md#L7694) **A/B live runs: probe-group live --variant NAME=FOLDER runs the same group against two builds of o...**
 
 ## PR (0)
 
@@ -35,8 +35,8 @@ None.
 - [100.8](../ROADMAP-3.md#L599) **Authors' files kept** CTB harpoon duel before CTB is recorded; WH Content archived 2026-12-19
 - [100.10](../ROADMAP-3.md#L740) **A person at Test1 mid-run** one clean live run on Test1 to prove it; code merged 2026-12-18
 - [93.11](../ROADMAP-3.md#L6324) **AI-replacement compat set** Epta Consortium and Scrapyard Armories; 21 of the 23 mods retested and archived 2026-12-25; merged in #392
-- [93.43](../ROADMAP-3.md#L6707) **JDK 27 on the rig** J27/FRPP run; rerun setup_j27.py first, 100.3
-- [93.69](../ROADMAP-3.md#L7170) **A deployment window left open was never clicked again** Scrapyard Armories again, both rounds; merged in #393
+- [93.43](../ROADMAP-3.md#L6710) **JDK 27 on the rig** J27/FRPP run; rerun setup_j27.py first, 100.3
+- [93.69](../ROADMAP-3.md#L7173) **A deployment window left open was never clicked again** Scrapyard Armories with probe 0.3.13, both rounds
 
 ## NEEDS-OWNER (0)
 
@@ -52,24 +52,24 @@ None.
 - [98.21](../ROADMAP-3.md#L1289) **Mikohime Java 28 on White_Legion's rig: built, not proven** 2026-12-23 after everything else, then live-test the owner's own Java 28 + Mikohime set-up on RC10
 - [93.7](../ROADMAP-3.md#L6290) **Run where there is a desktop, or refuse** 2026-11-22
 - [93.8](../ROADMAP-3.md#L6297) **Pre-flight before clicks** 2026-11-23
-- [93.12](../ROADMAP-3.md#L6341) **Paired before/after runs** 2026-11-22
-- [93.22](../ROADMAP-3.md#L6421) **The rig window must fit the desktop** 2026-11-22
-- [93.24](../ROADMAP-3.md#L6432) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
-- [90.4](../ROADMAP-3.md#L7652) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
-- [90.5](../ROADMAP-3.md#L7658) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
-- [88.6](../ROADMAP-3.md#L7698) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
-- [88.10](../ROADMAP-3.md#L7715) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
-- [88.13](../ROADMAP-3.md#L7732) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
-- [88.15](../ROADMAP-3.md#L7748) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
-- [88.16](../ROADMAP-3.md#L7753) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
-- [88.17](../ROADMAP-3.md#L7758) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
-- [88.20](../ROADMAP-3.md#L7772) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
-- [87.7](../ROADMAP-3.md#L7867) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
-- [82](../ROADMAP-3.md#L7916) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
+- [93.12](../ROADMAP-3.md#L6344) **Paired before/after runs** 2026-11-22
+- [93.22](../ROADMAP-3.md#L6424) **The rig window must fit the desktop** 2026-11-22
+- [93.24](../ROADMAP-3.md#L6435) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
+- [90.4](../ROADMAP-3.md#L7659) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
+- [90.5](../ROADMAP-3.md#L7665) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
+- [88.6](../ROADMAP-3.md#L7705) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
+- [88.10](../ROADMAP-3.md#L7722) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
+- [88.13](../ROADMAP-3.md#L7739) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
+- [88.15](../ROADMAP-3.md#L7755) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
+- [88.16](../ROADMAP-3.md#L7760) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
+- [88.17](../ROADMAP-3.md#L7765) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
+- [88.20](../ROADMAP-3.md#L7779) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
+- [87.7](../ROADMAP-3.md#L7874) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
+- [82](../ROADMAP-3.md#L7923) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
 
 ## DONE (221; the latest 15 by date)
 
-- [93.17](../ROADMAP-3.md#L6374) **Parallel agent packets** 2026-12-25 (#393)
+- [93.17](../ROADMAP-3.md#L6377) **Parallel agent packets** 2026-12-25 (#393)
 - [100.18](../ROADMAP-3.md#L791) **RC8_BEHAVIOUR row ids collide across open PRs** 2026-12-24 (#385)
 - [98.20](../ROADMAP-3.md#L1897) **Archive records written on Test1 never reached the repository** 2026-12-24 (#385)
 - [96.3](../ROADMAP-3.md#L2242) **Docs pass** 2026-12-24 (#385)
@@ -79,11 +79,11 @@ None.
 - [94.G7](../ROADMAP-3.md#L6153) **Engineering** 2026-12-24 (#380)
 - [93.4](../ROADMAP-3.md#L6256) **Every rig states its build and refuses the wrong one** 2026-12-24 (#386)
 - [93.5](../ROADMAP-3.md#L6265) **Rig libraries from the mods' dependencies** 2026-12-24 (#388)
-- [93.13](../ROADMAP-3.md#L6346) **Known-noise baseline per build** 2026-12-24 (#391)
-- [93.15](../ROADMAP-3.md#L6358) **Rebuild the jar right after an agent fix** 2026-12-24 (#387)
-- [93.16](../ROADMAP-3.md#L6367) **Packets say the source is jar-backed** 2026-12-24 (#387)
-- [93.31](../ROADMAP-3.md#L6545) **Sound files the game cannot load** 2026-12-24 (#386)
-- [93.42](../ROADMAP-3.md#L6675) **Fast Rendering and Prepatcher in every live test, built in** 2026-12-24 (#391)
+- [93.13](../ROADMAP-3.md#L6349) **Known-noise baseline per build** 2026-12-24 (#391)
+- [93.15](../ROADMAP-3.md#L6361) **Rebuild the jar right after an agent fix** 2026-12-24 (#387)
+- [93.16](../ROADMAP-3.md#L6370) **Packets say the source is jar-backed** 2026-12-24 (#387)
+- [93.31](../ROADMAP-3.md#L6548) **Sound files the game cannot load** 2026-12-24 (#386)
+- [93.42](../ROADMAP-3.md#L6678) **Fast Rendering and Prepatcher in every live test, built in** 2026-12-24 (#391)
 
 ## CLOSED (29)
 

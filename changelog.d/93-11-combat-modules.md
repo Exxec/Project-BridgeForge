@@ -1,0 +1,1 @@
+- Probe 0.3.13 logs a `combat-modules` line for each ship that carries modules: how many its variant lists, how many the game built, how many were wrecks and how many fought (ROADMAP-3 93.11).

@@ -85,8 +85,11 @@ class MissionRequiredFilesTests(unittest.TestCase):
     def test_probe_mission_fills_an_empty_side_with_vanilla_ships(self) -> None:
         # GRP-5 (2026-09-27): one mod ship and no opponent; sprite-only mods had no ships at all. ROADMAP 29.1.
         source = (REPO_ROOT / "probe-mod" / "data" / "missions" / "bfprobe_combat" / "MissionDefinition.java").read_text(encoding="utf-8")
-        self.assertIn("fillSide(api, FleetSide.PLAYER, fillerCount(deployedB))", source)
-        self.assertIn("fillSide(api, FleetSide.ENEMY, fillerCount(deployedA))", source)
+        self.assertIn("fillSide(api, FleetSide.PLAYER, fillerCount(deployedB)", source)
+        self.assertIn("fillSide(api, FleetSide.ENEMY, fillerCount(deployedA)", source)
+        # RC10MS2-20261225-G20: a side whose only ship was a star fortress could not be deployed, so stations do not count (93.69).
+        for line in ("if (movingA == 0)", "if (movingB == 0)", "movingA += isStation(hullId) ? 0 : 1", "movingB += isStation(hullId) ? 0 : 1"):
+            self.assertIn(line, source)
         self.assertIn('"combat-filler"', source)
 
 if __name__ == "__main__":

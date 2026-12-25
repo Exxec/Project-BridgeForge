@@ -257,6 +257,63 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         }
     }
 
+    // 0.3.13 (ROADMAP-3 93.11): what became of a parent ship's modules. RC10MS-20261224-G10 (Epta Consortium) logged the Proelefsi in
+    // battle and none of the four modules its variant lists, and nothing said whether the game never built them, built them as wrecks
+    // (logNewShips skips a hulk) or the variant had lost them. ShipVariantAPI.getStationModules() and ShipAPI.getChildModulesCopy()
+    // checked with javap on RC10's starfarer.api.jar, 2026-12-25. Per parent: the modules its fleet member's variant and its own
+    // variant list when first seen, the most built at once, the most of those that were wrecks, and the most fought (alive).
+    private final java.util.Map<ShipAPI, int[]> modules = new java.util.LinkedHashMap<ShipAPI, int[]>();
+
+    private static int listedModules(com.fs.starfarer.api.combat.ShipVariantAPI variant) {
+        return variant == null || variant.getStationModules() == null ? 0 : variant.getStationModules().size();
+    }
+
+    private void trackModules() {
+        for (ShipAPI ship : loggedShips) {
+            try {
+                if (ship == null || ship.isStationModule()) {
+                    continue;
+                }
+                int[] seen = modules.get(ship);
+                if (seen == null) {
+                    seen = new int[] {ship.getFleetMember() == null ? 0 : listedModules(ship.getFleetMember().getVariant()),
+                            listedModules(ship.getVariant()), 0, 0, 0};
+                    modules.put(ship, seen);
+                }
+                if (seen[0] + seen[1] == 0) {
+                    continue;
+                }
+                int built = 0;
+                int wrecks = 0;
+                for (ShipAPI module : ship.getChildModulesCopy()) {
+                    built++;
+                    wrecks += module.isHulk() ? 1 : 0;
+                }
+                seen[2] = Math.max(seen[2], built);
+                seen[3] = Math.max(seen[3], wrecks);
+                seen[4] = Math.max(seen[4], built - wrecks);
+            } catch (Throwable t) {
+                // the probe never stops combat over a module count, and one ship's fault does not hide the others
+            }
+        }
+    }
+
+    private void reportModules() {
+        for (java.util.Map.Entry<ShipAPI, int[]> entry : modules.entrySet()) {
+            int[] seen = entry.getValue();
+            int listed = Math.max(seen[0], seen[1]);
+            if (listed == 0) {
+                continue;
+            }
+            ShipAPI ship = entry.getKey();
+            String hullId = ship.getHullSpec() != null ? ship.getHullSpec().getHullId() : "?";
+            String variantId = ship.getVariant() != null ? ship.getVariant().getHullVariantId() : "?";
+            ProbeLog.emit("combat-modules", seen[4] < listed ? ProbeLog.STATUS_WARN : ProbeLog.STATUS_INFO, hullId,
+                    "fought=" + seen[4] + " of listed=" + listed + " (fleet member " + seen[0] + ", ship " + seen[1] + ") built=" + seen[2]
+                            + " wrecks=" + seen[3] + " variant=" + variantId + " owner=" + ship.getOwner());
+        }
+    }
+
     private void reportShipAI() {
         java.util.Map<String, Integer> counts = new java.util.TreeMap<String, Integer>();
         for (String name : flownBy.values()) {
@@ -421,11 +478,13 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         }
         logNewShips(engine);  // review of 0.3.5: a ship first seen on the last frame still gets its deployment line
         trackShipAI();
+        trackModules();
         ProbeLog.emit("combat-perf", runaway ? ProbeLog.STATUS_WARN : ProbeLog.STATUS_INFO, "combat",
                 "frames=" + frames + " avgFrameMs=" + (frames == 0 ? 0 : Math.round(sumFrameMs / frames * 10) / 10.0)
                         + " worstFrameMs=" + Math.round(worstFrameMs) + " peakHulks=" + peakHulks + " peakShips=" + peakShips);
         reportLaunches();
         reportShipAI();
+        reportModules();
         reportReserves(engine);
         ProbeLog.emit("combat-summary", ProbeLog.STATUS_INFO, "combat", "ships logged=" + loggedShips.size());
         // Why the battle ended and who was left (96.13): a side wiped out or the engine's own end is a battle won early.
@@ -459,6 +518,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         logNewShips(engine);
         trackLaunches();
         trackShipAI();
+        trackModules();
         for (GeneHullCheck check : hullChecks) {
             check.watch(engine);
         }

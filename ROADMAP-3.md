@@ -6336,7 +6336,10 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - DIAG-AITW3-SEEKER-0985a-20261224: the five parents fought with their 17 modules, `ExtendedShipAI=76` of 76, FATAL 0.
   - Owner 2026-12-24, on the 23 mods: "yes retest them, then continue roadmap work".
   Tests: `test_a_ship_that_carries_modules_fights_and_its_module_does_not`.
-  - Left: the retest of the 23 mods.
+  - **Retest, 2026-12-25** (`RC10MS-20261224-G6` to `-G28`): 22 of 23 passed. In 21 every planned ship and module was in battle; they are
+    recorded and archived. Scrapyard Armories stopped in round 2 (93.69). Epta Consortium passed its report, but the Proelefsi's four
+    modules never appeared (as authored: the variant is the original's), so it is not recorded. Probe 0.3.13 logs a
+    `combat-modules` line per parent ship (listed, built, wrecks, fought), WARN when fewer fought than its variant lists.
   Status: NEEDS-LIVE (Epta Consortium and Scrapyard Armories; 21 of the 23 mods retested and archived 2026-12-25; merged in #392)
 - 93.12 **Paired before/after runs.** The same probe scenario on the RC8 rig with the original mod and on the 0.98.5a rig with the
   revived one, diffed (`behavior-diff` exists; nothing pairs the runs).
@@ -7180,7 +7183,11 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   SPACE. Not shown: what those clicks do on a paused map, and why the first Deploy click did not take.
   Tests: `tests/test_live_run.py` `test_a_deployment_window_left_open_is_clicked_again`,
   `test_a_window_left_open_in_round_two_is_clicked_again_though_round_one_named_ships`, `test_a_running_battle_gets_no_deploy_click`.
-  Status: NEEDS-LIVE (Scrapyard Armories again, both rounds; merged in #393)
+  **Rerun 2026-12-25, not cured:** RC10MS2-20261225-G20 clicked Deploy twice more and ended the same way. All three pictures show the ship
+  selected and Deploy greyed out. That ship is `sa_remstation_t3`, a star fortress (`STATION` hint) and the player's only ship in round
+  2; in round 1 a smaller station deployed beside other ships. Probe 0.3.13 adds vanilla ships to a side made up only of stations. The
+  repeated click stays, for a click that is really lost.
+  Status: NEEDS-LIVE (Scrapyard Armories with probe 0.3.13, both rounds)
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
   and reload) tests SEEKER 0.3.0+bf.5's Betelgeuse and TWIG code. That archive moved to `Done/_replaced-2026-11-17/` when
   SEEKER 0.6.6 replaced it, and 0.6.6 has neither. The owner ruled 2026-11-19: "Close as superseded". `gates.json` allowed

@@ -1,0 +1,1 @@
+- Probe 0.3.13 adds vanilla ships to a side whose only ships are stations: the game keeps Deploy greyed out for such a side, so the battle never began (ROADMAP-3 93.69).
