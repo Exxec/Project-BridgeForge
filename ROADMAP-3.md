@@ -1057,9 +1057,13 @@ its change.
   - 451 more archived variants changed by other rules (OP trims, merges with the reference build), mostly in four total
     conversions: to reassess after 99.2.
   - *The space before a quote, 2026-12-24:* a row whose only oddity is a space before an opening quote gives no finding now; the game
-    reads it as written (RC8-62 b). 159 archived CSV files hold a comma, a space and a quote, nearly all inside a text, and the
-    only one whose rows read wide is a film script a mod ships, so BridgeForge's other CSV readers stay as they are. Test:
-    `test_a_space_before_an_opening_quote_is_no_finding`.
+    reads it as written (RC8-62 b). It must read, with that space dropped, as exactly the cells the game's reader gives.
+    Over 42,134 CSV files in `Done/` and `In operation/`, three rows are such rows: Star Lords' `commands.csv` 16 and 17 and
+    LOST_SECTOR's `descriptions.csv` 191. BridgeForge's other CSV readers still read those rows wide and stay as they are: only
+    a value after such a field would be misread. *Independent review, same day, fixed:* rows were judged by id, so an earlier row
+    with the same or a blank id hid a spilled one (the older bare-quote check had this fault too); each row is now judged by its
+    own line. Tests: `test_a_space_before_an_opening_quote_is_no_finding`,
+    `test_a_row_is_judged_by_itself_and_only_a_harmless_space_is_silent`.
   Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading in PR #0; code fixers merged 2026-12-18)
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
   - **Done 2026-11-27:** the campaign: NPC fleet autofit (`DefaultFleetInflater`), save/reload, and the game's own fit
@@ -6647,7 +6651,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   save-reload launch started the plain Java 25 launcher unless `--bat` named the other. Without `--bat` they now start
   `run-j25-frpp.bat` when the rig has it and enables Prepatcher (`rig/default_launcher.py`). `duel` keeps the plain launcher, because
   it measures frame cost against earlier duels. `java-matrix`'s `fr` launcher still reads the install's own files: it compares
-  launchers, and is not a live test. Tests: `tests/test_default_launcher.py`. Not yet run live without `--bat`.
+  launchers, and is not a live test. `regress` and `live-queue`
+  enable Prepatcher in each group themselves; for `live` and `smoke`, `install --also-enable starsector_prepatcher` does it, and
+  `live` prints the launcher it starts. Tests: `tests/test_default_launcher.py`. Not yet run live without `--bat`.
   Status: PR #0
 - 93.43 (S) **JDK 27 on the rig** (owner asked 2026-11-17 "Should we add java 27?"; recommended; waits while live testing
   is paused).

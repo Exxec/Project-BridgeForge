@@ -50,10 +50,33 @@ class RevivalLessonsScannerTests(unittest.TestCase):
         self.assertEqual(found, [("csv-field-bare-quote", "line:3"), ("csv-row-extra-columns", "line:4")])
 
     def test_rc8_csv_widths_toggle_on_bare_quotes_and_keep_doubled_ones(self) -> None:
-        from bridgeforge.scan.scan_content import _rc8_csv_widths
+        from bridgeforge.scan.scan_content import _game_csv_records
 
-        widths = _rc8_csv_widths('id,a,b\nx,"say "hi", ok",z\ny,"say ""hi"", ok",z\nz,"multi\nline",q\n')
-        self.assertEqual(widths, {"id": 3, "x": 3, "y": 3, "z": 3})
+        records = _game_csv_records('id,a,b\nx,"say "hi", ok",z\ny,"say ""hi"", ok",z\nz,"multi\nline",q\n')
+        self.assertEqual({start: (r.cells[0], len(r.cells), r.end_line, r.closed) for start, r in records.items()},
+                         {1: ("id", 3, 1, True), 2: ("x", 3, 2, True), 3: ("y", 3, 3, True), 4: ("z", 3, 5, True)})
+
+    def test_a_row_is_judged_by_itself_and_only_a_harmless_space_is_silent(self) -> None:
+        # Review of 99.3 (2026-12-24): rows were judged by id, so an earlier row with the same id hid a spilled one.
+        header = "id,type,text1,notes\n"
+        cases = {
+            "same id": ('foo,SHIP,"ok",n\nfoo,WEAPON,One, two, three,n\n', ["csv-row-extra-columns"]),
+            "blank id": (',,ok,\n,SHIP,One, two, three,n\n', ["csv-row-extra-columns"]),
+            "id inside a text": ('a,SHIP,"x\nfoo,y",n\nfoo,SHIP,One, two, three,n\n', ["csv-row-extra-columns"]),
+            "quote never closed": ('foo,SHIP, "One, two, three,n\nbar,SHIP,ok,n\n', ["csv-field-bare-quote"]),
+            "quote closed by a later row": ('foo,SHIP, "One, two, three,n\nbar,SHIP,"ok",n\nbaz,SHIP,"ok",n\n', ["csv-field-bare-quote"]),
+            "space and a bare quote pair": ('foo,SHIP, "One, two, the "little" one",n\n', ["csv-field-bare-quote"]),
+            "space, same id twice": ('foo,SHIP,ok,n\nfoo,WEAPON, "One, two",n\n', []),
+            "space, text over two lines": ('foo,SHIP, "One, two, three\nfour, five",n\n', []),
+        }
+        for name, (rows, expected) in cases.items():
+            for ending in ("\n", "\r\n"):
+                with self.subTest(name, ending=ending), tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "data" / "strings" / "descriptions.csv"
+                    path.parent.mkdir(parents=True)
+                    path.write_bytes((header + rows).replace("\n", ending).encode("utf-8"))
+                    found = [item.id for item in scan_mod(Path(directory)).findings if item.id.startswith(("csv-field", "csv-row", "invalid"))]
+                    self.assertEqual(found, expected)
 
     def test_a_comment_row_with_commas_is_not_a_spilled_row(self) -> None:
         # Magellan Protectorate's indEvo/printing_whitelist.csv (2026-09-30): a "# ..." note line containing commas.

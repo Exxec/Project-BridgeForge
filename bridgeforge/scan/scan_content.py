@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 from ..models import ScanResult
 from pathlib import Path
@@ -63,19 +64,22 @@ def _scan_assets(root: Path, result: ScanResult) -> None:
                 header = next(rows, [])
                 if not header or not any(cell.strip() for cell in header):
                     raise ValueError("CSV has no header row")
-                rc8_widths: dict[str, int] | None = None
-                respaced: dict[str, int] = {}
+                game: dict[int, _GameCsvRecord] | None = None
+                lines: list[str] = []
+                next_line = rows.line_num + 1
                 for line_number, row in enumerate(rows, start=2):
+                    first_line, next_line = next_line, rows.line_num + 1
                     if len(row) <= len(header) or not any(cell.strip() for cell in row):
                         continue
                     if row[0].lstrip().startswith("#"):
                         continue  # a comment row Starsector skips (Industrial Evolution's printing_whitelist.csv notes)
-                    if rc8_widths is None:
-                        text = path.read_text(encoding="utf-8-sig")
-                        rc8_widths, respaced = _rc8_csv_widths(text), _respaced_csv_widths(text)
-                    if rc8_widths.get(row[0], len(row)) <= len(header):
-                        if respaced.get(row[0], len(row)) <= len(header):
-                            continue  # only a space before an opening quote: the game drops it and reads the row as written (RC8-62 b)
+                    if game is None:
+                        text = path.read_bytes().decode("utf-8-sig")  # line ends as the reader above counts them
+                        game, lines = _game_csv_records(text), list(io.StringIO(text, newline=""))
+                    record = game.get(first_line)
+                    if record is not None and len(record.cells) <= len(header):
+                        if _only_a_space_before_a_quote(record, "".join(lines[first_line - 1:record.end_line])):
+                            continue
                         result.add(
                             id="csv-field-bare-quote", category="assets", severity="low", classification="REVIEW", confidence="DETERMINISTIC",
                             explanation=("A quoted field holds a bare quote pair (`\"word\"`). Strict CSV readers split the row, but RC8 "
@@ -109,25 +113,28 @@ def _scan_assets(root: Path, result: ScanResult) -> None:
     _scan_content_graph(root, result)
 
 
-def _respaced_csv_widths(text: str) -> dict[str, int]:
-    """{first field: field count} with the space before an opening quote dropped, as the game drops it (RC8-62 b)."""
-    widths: dict[str, int] = {}
-    for row in csv.reader(io.StringIO(text, newline=""), skipinitialspace=True):
-        if row:
-            widths.setdefault(row[0], len(row))
-    return widths
+@dataclass(frozen=True)
+class _GameCsvRecord:
+    cells: tuple[str, ...]
+    end_line: int  # the record's last line in the file, 1-based
+    closed: bool  # False when a quote was still open at the end of the file
 
 
-def _rc8_csv_widths(text: str) -> dict[str, int]:
-    """{first field: field count} as RC8's CSV reader splits records: an unpaired `"` toggles quoting and `""` inside
-    quotes is a literal quote, so a bare `"word"` inside a quoted field never ends it (RC8-39, live 2026-10-26)."""
-    widths: dict[str, int] = {}
+def _game_csv_records(text: str) -> dict[int, _GameCsvRecord]:
+    """{first line: record} as the game's CSV reader splits a file: an unpaired `"` toggles quoting and `""` inside quotes is a
+    literal quote, so a bare `"word"` inside a quoted field never ends it (RC8-39, live 2026-10-26). Keyed by line, not by id:
+    ids repeat (a ship and a weapon description may share one) and the first row answered for the others."""
+    records: dict[int, _GameCsvRecord] = {}
     fields: list[str] = []
     field: list[str] = []
     quoted = False
+    line = start = 1
     index = 0
     while index < len(text):
         char = text[index]
+        newline = char in "\r\n"
+        if newline and char == "\r" and text[index + 1:index + 2] == "\n":
+            index += 1
         if char == '"':
             if quoted and text[index + 1:index + 2] == '"':
                 field.append('"')
@@ -137,20 +144,31 @@ def _rc8_csv_widths(text: str) -> dict[str, int]:
         elif char == "," and not quoted:
             fields.append("".join(field))
             field = []
-        elif char in "\r\n" and not quoted:
-            if char == "\r" and text[index + 1:index + 2] == "\n":
-                index += 1
+        elif newline and not quoted:
             fields.append("".join(field))
             if any(value.strip() for value in fields):
-                widths.setdefault(fields[0], len(fields))
-            fields, field = [], []
+                records[start] = _GameCsvRecord(tuple(fields), line, True)
+            fields, field, start = [], [], line + 1
         else:
-            field.append(char)
+            field.append("\n" if newline else char)
+        line += newline
         index += 1
     if field or fields:
         fields.append("".join(field))
-        widths.setdefault(fields[0], len(fields))
-    return widths
+        records[start] = _GameCsvRecord(tuple(fields), line, not quoted)
+    return records
+
+
+def _only_a_space_before_a_quote(record: _GameCsvRecord, raw: str) -> bool:
+    """Whether the game reads this record exactly as written: with the space before an opening quote dropped, as the game drops
+    it (RC8-62 b), a strict reader finds one row of the same cells. False when a quote is left open or one in the text is lost."""
+    try:
+        rows = list(csv.reader(io.StringIO(raw, newline=""), skipinitialspace=True))
+    except csv.Error:
+        return False
+    if not record.closed or len(rows) != 1:
+        return False
+    return [cell.replace("\r\n", "\n").replace("\r", "\n").strip() for cell in rows[0]] == [cell.strip() for cell in record.cells]
 
 
 def _scan_wing_roles(root: Path, result: ScanResult) -> None:

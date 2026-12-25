@@ -19,3 +19,15 @@ def launcher_for(rig: Path, named: str | None = None) -> str:
     rig = Path(rig)
     both = (rig / FRPP_BAT).is_file() and PREPATCHER_ID in (_enabled_mod_ids(rig / "mods") or set())
     return FRPP_BAT if both else DIRECT_BAT
+
+
+def enable_for(rig: Path, named: str | None, requested: list[str] | None = None) -> list[str]:
+    """What an unattended pass (`live-queue`, `regress`) enables besides each group: `requested`, and Prepatcher when the pass
+    will start the Fast Rendering + Prepatcher launcher, or no launcher is named and the rig has both. An install enables
+    only what it is told, so without this the default launcher would never be chosen there (review of 93.42)."""
+    from bridgeforge.probe.probe_group import also_enable_ids, rig_mod_ids
+
+    rig, wanted = Path(rig), list(requested or [])
+    if named not in (None, FRPP_BAT) or not (rig / FRPP_BAT).is_file() or PREPATCHER_ID in also_enable_ids(wanted):
+        return wanted
+    return [*wanted, PREPATCHER_ID] if PREPATCHER_ID in rig_mod_ids(rig / "mods") else wanted

@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from bridgeforge.probe.probe_config import ProbeConfigError
+from bridgeforge.rig.default_launcher import launcher_for
 from bridgeforge.safeio import atomic_write_text
 
 
@@ -284,6 +285,7 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
         print("Starting the game: play, then close it; nothing is clicked for you after the launcher's Play button.", file=sys.stderr)
     else:
         print("Starting the live run: leave the mouse and keyboard alone until it finishes (about three minutes after loading).", file=sys.stderr)
+    print(f"  launcher: {launcher_for(rig, args.bat)}", file=sys.stderr)
     if args.save_reload and args.interactive:
         print("bridgeforge: --save-reload cannot be combined with --interactive", file=sys.stderr)
         return 2
