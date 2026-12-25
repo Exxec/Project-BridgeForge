@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -26,7 +28,37 @@ def _square(number: int, marks: str) -> tuple[int, int]:
     return number * number, os.getpid()
 
 
+def _beat(marks: str, name: str) -> None:
+    """Counts up in its own file for up to a minute, so a test sees whether the worker still runs."""
+    for count in range(600):
+        Path(marks, name).write_text(str(count), encoding="utf-8")
+        time.sleep(0.1)
+
+
 class SideBySideTests(unittest.TestCase):
+    def test_workers_end_when_the_process_that_started_them_is_killed(self) -> None:
+        # 93.17's review: a killed run's workers started new agents on a workspace whose lock already read as free.
+        with resolved_temp_dir() as root:
+            code = ("import sys; from bridgeforge.parallel import side_by_side; from tests.test_parallel import _beat\n"
+                    "if __name__ == '__main__': list(side_by_side(_beat, [(n, (sys.argv[1], n)) for n in 'ab'], 2))")
+            _write(root / "run.py", code)
+            marks = root / "marks"
+            marks.mkdir()
+            checkout = str(Path(__file__).resolve().parents[1])
+            with subprocess.Popen([sys.executable, str(root / "run.py"), str(marks)], cwd=checkout,
+                                  env={**os.environ, "PYTHONPATH": checkout}) as parent:
+                deadline = time.monotonic() + 60
+                while len(list(marks.iterdir())) < 2 and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                started = len(list(marks.iterdir()))
+                parent.kill()
+            time.sleep(2)
+            before = [p.read_text(encoding="utf-8") for p in sorted(marks.iterdir())]
+            time.sleep(1)
+            after = [p.read_text(encoding="utf-8") for p in sorted(marks.iterdir())]
+        self.assertEqual(started, 2)
+        self.assertEqual(before, after)
+
     def test_every_task_is_done_once_in_other_processes(self) -> None:
         with resolved_temp_dir() as root:
             tasks = [(n, (n, str(root))) for n in range(1, 7)]

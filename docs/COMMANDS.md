@@ -4340,6 +4340,7 @@ run an AI agent on a packet in a throwaway copy; only a verified result is kept
 | `--json` | - | - |
 | `packet` | - | packet id (see `escalation list`) |
 | `--all` | - | run every agent packet in turn; an interrupted run resumes after the last packet that finished, whatever its outcome (name a packet to run it again) |
+| `--jobs` N | default 1 | with --all: run N packets side by side, each with its own agent and copy (default 1). Not with --apply: a packet is compared with working/, which another packet's fix would change under it; apply the verified ones afterwards with `escalation apply`, where the second of two packets on one file must be run again |
 | `--quiet` | - | with --all: no per-packet progress lines on stderr |
 | `--watch-dir` WATCH_DIR | repeatable | a directory the agent must not touch (e.g. the session's memory folder); what changed in it during the run is reported, whoever wrote it; repeatable |
 

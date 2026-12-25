@@ -21,6 +21,7 @@ from typing import Callable
 
 from bridgeforge.log_triage import MAIN_MENU_RE
 from bridgeforge.launch import EXIT_POLL_SECONDS, GameRefused, LaunchNoProcess, settle_exit  # noqa: F401  (re-exported: callers and tests import them from here)
+from bridgeforge.live.deploy_retry import deploy_again
 from bridgeforge.live.window_gone import (GameNotInFront, GameWindowGone, checked_front,  # noqa: F401  (re-exported: 93.50, 98.12)
                                           detail as window_gone_detail)
 from bridgeforge.live.run_evidence import NOTHING_STARTED, with_evidence  # noqa: F401  (re-exported: save_reload_run and tests, 100.10)
@@ -439,9 +440,10 @@ def combat_wait() -> float:
     return (COMBAT_UNPAUSE_TRIES - 1) * COMBAT_UNPAUSE_RETRY + COMBAT_ROUND_SECONDS
 
 
-def wait_for_combat_end(log: Path, hands: Hands, timeout: float, since: int) -> bool:
-    """True once the probe's 'combat END' is logged; presses SPACE again after each silent COMBAT_UNPAUSE_RETRY."""
-    remaining = timeout
+def wait_for_combat_end(log: Path, hands: Hands, timeout: float, since: int, round_no: int = 1) -> bool:
+    """True once the probe's 'combat END' is logged; presses SPACE again after each silent COMBAT_UNPAUSE_RETRY,
+    and clicks Deploy again first when the probe has named no ship (93.69), keeping a picture of the screen as it was."""
+    remaining, attempt = timeout, 0
     while True:
         step = min(COMBAT_UNPAUSE_RETRY, remaining)
         if wait_for(log, COMBAT_END, step, hands, since=since):
@@ -449,7 +451,9 @@ def wait_for_combat_end(log: Path, hands: Hands, timeout: float, since: int) -> 
         remaining -= step
         if remaining <= 0 or not hands.alive():
             return False
+        attempt += 1
         hands.front()
+        deploy_again(hands, _log_text(log)[since:], attempt, DEPLOY_ALL, DEPLOY, lambda tag: _capture(hands, log, f"round{round_no}-{tag}"))
         hands.key(SPACE_KEY)
 
 
@@ -589,7 +593,7 @@ def _drive(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_time
                 return stuck(f"combat-round-{round_no + 1}", "the game exited before the probe mission's battle started")
             return stuck(f"combat-round-{round_no + 1}", "the probe mission did not start (no 'combat START' probe line), also after one retry"
                          + (f"; screenshot {shot}" if shot else ""))
-        if not wait_for_combat_end(log, hands, combat_timeout, offset):
+        if not wait_for_combat_end(log, hands, combat_timeout, offset, round_no + 1):
             if not hands.alive():
                 return stuck(f"combat-round-{round_no + 1}", "the game exited during the probe mission's battle")
             # SR4-LIVE-0985a-20261117: the battle started and the log went silent with no ship logged. A screenshot tells a

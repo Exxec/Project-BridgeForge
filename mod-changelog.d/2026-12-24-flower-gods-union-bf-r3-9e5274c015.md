@@ -1,0 +1,1 @@
+- **Flower Gods Union [BF r3]** 1.1.9+bf.3: The 18 mission briefings (mission_text.txt) are translated from Chinese; the game showed them as '???'. scan-coverage found that no check read them (ROADMAP-3 79.1). The Chinese files are kept in scratch/zh-before-translation-2026-12-24/, the translation in reports/translation/flowergod-briefings-en-2026-12-24.json.

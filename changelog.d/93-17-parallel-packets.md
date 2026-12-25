@@ -1,0 +1,1 @@
+- `escalation run --all --jobs N` runs agent packets side by side, checked but not applied.
