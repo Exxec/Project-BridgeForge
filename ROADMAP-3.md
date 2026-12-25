@@ -1064,7 +1064,7 @@ its change.
     with the same or a blank id hid a spilled one (the older bare-quote check had this fault too); each row is now judged by its
     own line. Tests: `test_a_space_before_an_opening_quote_is_no_finding`,
     `test_a_row_is_judged_by_itself_and_only_a_harmless_space_is_silent`.
-  Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading in PR #0; code fixers merged 2026-12-18)
+  Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading in PR #391; code fixers merged 2026-12-18)
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
   - **Done 2026-11-27:** the campaign: NPC fleet autofit (`DefaultFleetInflater`), save/reload, and the game's own fit
     verdict (`WeaponSlotAPI.weaponFits`) for the 99.1 cases and an over-budget variant (RC8-59, SLOTCAMP-SR-0985a-20261127).
@@ -6308,7 +6308,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   only, `rig-up --vanilla`) logs five WARN and ERROR lines, and `log-triage` already names all five as known noise (MOD-ERROR 0,
   OTHER 0). A library's own lines are ruled one at a time (104.13). For a new build, run `rig-up --vanilla`, play it and triage the
   log: what is not KNOWN-NOISE is that build's own. Test: `test_every_line_a_modless_rc10_start_logs_is_known_noise`.
-  Status: PR #0
+  Status: PR #391
 - 93.14 **One command for a batch.** The six-mod batch ran intake -> revive -> standard approvals -> agent packets -> src-to-jar ->
   descriptions -> translation -> revive by hand, per mod. `revive-queue` chains it and stops only at owner decisions, gathered
   into one decisions sheet for the batch (`escalation sheet` builds one).
@@ -6654,7 +6654,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   launchers, and is not a live test. `regress` and `live-queue`
   enable Prepatcher in each group themselves; for `live` and `smoke`, `install --also-enable starsector_prepatcher` does it, and
   `live` prints the launcher it starts. Tests: `tests/test_default_launcher.py`. Not yet run live without `--bat`.
-  Status: PR #0
+  Status: PR #391
 - 93.43 (S) **JDK 27 on the rig** (owner asked 2026-11-17 "Should we add java 27?"; recommended; waits while live testing
   is paused).
   - Prepatcher 0.18.8 supports "Java 17 or Java 27+", so the rig's JDK 25 is outside its range.

@@ -13,7 +13,7 @@ None.
 
 - [105.5](../ROADMAP-3.md#L50) **Split the longest functions and the files at the ceiling when they are next touched**
 - [100.23](../ROADMAP-3.md#L851) **Relink a return-type-only call in the bytecode, without source** remainder: a non-void return changed to a subtype, and method access, see Open above; the relink merged in #321, 2026-12-19
-- [99.3](../ROADMAP-3.md#L1001) **Every other standing rule, by evidence** remainder: question 4's combat run needs live; space-before-quote CSV reading in PR #0; code fixers merged 2026-12-18
+- [99.3](../ROADMAP-3.md#L1001) **Every other standing rule, by evidence** remainder: question 4's combat run needs live; space-before-quote CSV reading in PR #391; code fixers merged 2026-12-18
 - [98.11](../ROADMAP-3.md#L1545) **The main-menu reader can click the wrong button, and nothing checks that the mission list opened** remainder: confirm the mission list is up, tell 8+1 bands from 9, no blind clicks; strict menu reading done
 - [98.23](../ROADMAP-3.md#L1950) **Findings of the White_Legion day, and the owner's ruling** remainder: (g)'s run on White_Legion and (i) tried there; (c) and (i) in #390; (b) and (k) in #389, (c) and (k) seen live 2026-12-24; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5
 - [97.1](../ROADMAP-3.md#L2118) **Copied-save upgrade pilot**
@@ -30,8 +30,8 @@ None.
 
 ## PR (2)
 
-- [93.13](../ROADMAP-3.md#L6305) **Known-noise baseline per build** #0
-- [93.42](../ROADMAP-3.md#L6627) **Fast Rendering and Prepatcher in every live test, built in** #0
+- [93.13](../ROADMAP-3.md#L6305) **Known-noise baseline per build** #391
+- [93.42](../ROADMAP-3.md#L6627) **Fast Rendering and Prepatcher in every live test, built in** #391
 
 ## NEEDS-LIVE (4)
 
