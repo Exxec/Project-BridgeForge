@@ -238,6 +238,39 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         }
     }
 
+    // 0.3.12 (ROADMAP-3 93.11): which AI flew the ships. DIAG-AITW-SEEKER-0985a-20261224 ran clean with AI Tweaks enabled, and
+    // nothing in the log showed that its AI had flown a single ship. ShipAPI.getShipAI() gives the game's own BasicShipAI, or
+    // Ship$ShipAIWrapper around an AI a mod supplied that is not one of the game's AI classes (Ship.setShipAI, javap of RC10
+    // 2026-12-24). The last AI seen counts, since a ship may be given another in battle.
+    private final java.util.Map<ShipAPI, String> flownBy = new java.util.LinkedHashMap<ShipAPI, String>();
+
+    private void trackShipAI() {
+        try {
+            for (ShipAPI ship : loggedShips) {
+                Object ai = ship == null ? null : ship.getShipAI();
+                if (ai != null) {
+                    flownBy.put(ship, ai.getClass().getName());
+                }
+            }
+        } catch (Throwable t) {
+            // the probe never stops combat over an AI's name
+        }
+    }
+
+    private void reportShipAI() {
+        java.util.Map<String, Integer> counts = new java.util.TreeMap<String, Integer>();
+        for (String name : flownBy.values()) {
+            Integer seen = counts.get(name);
+            counts.put(name, seen == null ? 1 : seen + 1);
+        }
+        StringBuilder text = new StringBuilder();
+        for (java.util.Map.Entry<String, Integer> entry : counts.entrySet()) {
+            text.append(text.length() == 0 ? "" : ", ").append(entry.getKey()).append("=").append(entry.getValue());
+        }
+        ProbeLog.emit("combat-ai", ProbeLog.STATUS_INFO, "combat",
+                (text.length() == 0 ? "no ship had an AI" : text.toString()) + "; without one=" + (loggedShips.size() - flownBy.size()));
+    }
+
     private void reportLaunches() {
         boolean any = false;
         for (java.util.Map.Entry<ShipAPI, int[]> entry : launches.entrySet()) {
@@ -391,6 +424,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
                 "frames=" + frames + " avgFrameMs=" + (frames == 0 ? 0 : Math.round(sumFrameMs / frames * 10) / 10.0)
                         + " worstFrameMs=" + Math.round(worstFrameMs) + " peakHulks=" + peakHulks + " peakShips=" + peakShips);
         reportLaunches();
+        reportShipAI();
         reportReserves(engine);
         ProbeLog.emit("combat-summary", ProbeLog.STATUS_INFO, "combat", "ships logged=" + loggedShips.size());
         // Why the battle ended and who was left (96.13): a side wiped out or the engine's own end is a battle won early.
@@ -423,6 +457,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         meter(engine);
         logNewShips(engine);
         trackLaunches();
+        trackShipAI();
         for (GeneHullCheck check : hullChecks) {
             check.watch(engine);
         }

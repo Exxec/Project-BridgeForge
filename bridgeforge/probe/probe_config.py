@@ -13,7 +13,7 @@ from bridgeforge.campaign_layout import mod_body_types, mod_systems_by_reach
 from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks, gene_checks
 from bridgeforge.probe.probe_mod_build import RELEASE_RELATIVE
 from bridgeforge.probe.probe_sections import ship_sections, variant_index
-from bridgeforge.scan.scanner import _load_lenient_json_file, _read_csv_rows, _wing_ids_set
+from bridgeforge.scan.scanner import _hull_hints, _load_lenient_json_file, _read_csv_rows, _wing_ids_set
 
 DEFAULT_CAMPAIGN_INTERVAL_DAYS = 5.0
 DEFAULT_COMBAT_SECONDS = 60.0
@@ -298,7 +298,7 @@ def _hull_inventory(mod_root: Path) -> list[str]:
         hull_id = (row.get("id") or "").strip()
         if not hull_id or hull_id.startswith("#"):
             continue
-        hints = (row.get("hints") or "").upper()
+        hints = _hull_hints(row)  # whole names: SHIP_WITH_MODULES is the parent ship, and as text it holds MODULE (93.11)
         if "MODULE" in hints or "FIGHTER" in hints or sizes.get(hull_id) == "FIGHTER":
             continue
         if _is_wreck_piece(row):
