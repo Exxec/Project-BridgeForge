@@ -1,0 +1,1 @@
+- **Maelstrom Neutrino unofficial expansion** 1.5.7+bf.2: Bloom (MKI) and (MKII): the two Gepard wings per standard loadout dropped by the withdrawn wings rule are back, as authored. Owner 2026-12-25: 'Yes'.

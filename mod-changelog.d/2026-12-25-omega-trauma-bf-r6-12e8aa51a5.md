@@ -1,0 +1,1 @@
+- **Omega-Trauma [BF r6]** 0.1.1+bf.6: Cohesion Network (IIRT_Omega_Station_move): added the SHIP_WITH_MODULES hint, so the game builds the modules the variants list (RC8-82, check ship-modules-never-built). Owner 2026-12-25: 'yes fix all four'.

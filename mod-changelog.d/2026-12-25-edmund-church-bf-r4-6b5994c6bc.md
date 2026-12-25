@@ -1,0 +1,1 @@
+- **Edmund Church [BF r4]** 2.5+bf.4: aDM_sg Elite: the three wings dropped by the withdrawn wings rule are back, as authored (owner 2026-11-27: 'Keep as authored').

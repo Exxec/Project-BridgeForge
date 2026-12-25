@@ -1,0 +1,1 @@
+- **FSF Miltary Company - [a111164_ExtendPack]** 3.19rc2+bf.4: Weapon Re-Invigoration and High-Pressure Ammunition Feed (aEP_WeaponReset): combat crash fixed. The smoke effect read a hull outline that had not been updated, found no edge and stopped the game (RC10HINT-20261225-G8); the outline is now updated first and a missing edge skips the puff. Owner 2026-12-25: 'Yes'.
