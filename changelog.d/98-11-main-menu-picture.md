@@ -1,0 +1,1 @@
+- Every live run keeps a picture of the main menu it read before clicking Missions, `<TESTID>.main-menu.png` (ROADMAP-3 98.11).

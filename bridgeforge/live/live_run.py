@@ -299,20 +299,22 @@ def _leave_campaign(hands: Hands) -> None:
     hands.sleep(8)
 
 
-def to_mission_list(hands: Hands, shot: Path | None = None) -> bool | None:
+def to_mission_list(hands: Hands, log: Path) -> bool | None:
     """From the campaign map (or the combat result) to the main menu's mission list. 96.9: when the screen can be read and shows no
-    main menu after leaving, a screenshot is taken (`shot`.png) and the Escape, Exit and OK are sent once more; False when the
+    main menu after leaving, a screenshot is taken (<log>.leave-campaign.png) and the Escape, Exit and OK are sent once more; False when the
     menu is still not there (nothing more is clicked), True when it was, None when the screen could not be read (the blind
     clicks stand, as before)."""
     _leave_campaign(hands)
     shown = _main_menu_shown(hands)
     if shown is False:
-        if shot is not None and hands.capture:
-            hands.capture(Path(f"{shot}.png"))
+        if hands.capture:
+            hands.capture(Path(f"{log}.leave-campaign.png"))
         _leave_campaign(hands)
         shown = _main_menu_shown(hands)
         if shown is False:
             return False
+    if shown:  # 98.11: a picture of the menu as it was read, for telling eight buttons and a stray band from nine
+        _capture(hands, log, "main-menu")
     click_menu(hands, "Missions", MAIN_MENU_MISSIONS)
     hands.sleep(3)
     return shown
@@ -569,7 +571,7 @@ def _drive(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_time
         result.stages.append("probe-saved")
         hands.sleep(PROBE_SAVE_SETTLE)
     at[0] = "leave-campaign"
-    left = to_mission_list(hands, Path(f"{log}.leave-campaign"))
+    left = to_mission_list(hands, log)
     if left is False:
         return stuck("leave-campaign", "no main menu on screen after Escape, Exit and OK, also after one retry: the keys did not reach "
                                        f"the game or a dialog is open; screenshot {log}.leave-campaign.png")
