@@ -173,6 +173,7 @@
     "settings-json-override-accepted": "none",
     "settings-json-override-breadth": "decision",
     "settings-json-override-merged": "none",
+    "ship-modules-never-built": "decision",
     "ship-data-missing-fighter-bays-column": "auto",
     "shippable-work-file": "auto",
     "shiproles-obsolete-fighter-role": "decision",
