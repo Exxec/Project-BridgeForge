@@ -102,17 +102,18 @@ def _full_rows(found: list[tuple[int, int]], first: int, last: int) -> list[tupl
 
 def main_menu_buttons(bitmap: Bitmap, fills: tuple[tuple[int, int, int], ...] = ()) -> list[tuple[float, float]]:
     """Centres of the main menu's buttons as client fractions, top to bottom. The menu sits right of centre; a few columns are sampled
-    and the column with the most whole button rows wins (a column through button text counts cut rows twice, so short bands are
+    and the column with the most whole button rows wins, one spaced as the menu is before any other (98.11) (a column through button text counts cut rows twice, so short bands are
     not counted). `fills`: the enabled UI themes' button fills (is_button_fill, 104.12)."""
     best: list[tuple[int, int]] = []
-    best_x = 0
+    best_x, best_rank = 0, (False, 0)
     top = int(bitmap.height * 0.25)
     for fx in (0.66, 0.68, 0.70, 0.72):
         x = int(bitmap.width * fx)
         flags = [is_button_fill(*bitmap.pixel(x, y), fills) for y in range(top, int(bitmap.height * 0.80))]
         found = _full_rows([(s + top, e + top) for s, e in bands(flags, max(4, bitmap.height // 120), 3)], top, top + len(flags) - 1)
-        if len(found) > len(best):
-            best, best_x = found, x
+        rank = (main_menu_spaced([(fx, (s + e) / 2) for s, e in found]), len(found))
+        if rank > best_rank:
+            best, best_x, best_rank = found, x, rank
     return [(best_x / bitmap.width, (s + e) / 2 / bitmap.height) for s, e in best]
 
 

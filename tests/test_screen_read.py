@@ -122,6 +122,19 @@ class ScreenReadTests(unittest.TestCase):
         self.assertAlmostEqual(main_menu_target(buttons, "Continue")[1], (nine[0][0] + nine[0][1]) / 2 / h, places=2)
         self.assertAlmostEqual(main_menu_target(buttons, "Missions")[1], (nine[2][0] + nine[2][1]) / 2 / h, places=2)
 
+    def test_a_column_that_reads_as_the_menu_beats_one_with_a_stray_band(self) -> None:
+        # Review of 98.11: without a save, a teal patch under Quit at x 0.70 made nine bands there and that column won.
+        eight = _menu_pixels(18)[1:]
+        w, h = 300, 440
+        x, below = int(w * 0.70), eight[-1][0] + 25
+        for wide in (2, w):  # only that column, then every column: nothing left to tell them apart
+            bitmap = Bitmap(_bmp(w, h, [*eight, (below, below + 18)], ((0, x - 3, below, below + 18), (x + 3, w, below, below + 18)) if wide == 2 else ()))
+            target = main_menu_target(main_menu_buttons(bitmap), "Missions")
+            if wide == 2:
+                self.assertAlmostEqual(target[1], (eight[1][0] + eight[1][1]) / 2 / h, places=2)
+            else:
+                self.assertIsNone(target)
+
     def test_too_few_buttons_gives_nothing(self) -> None:
         self.assertIsNone(main_menu_target([(0.7, 0.5)] * 3, "Missions"))
 

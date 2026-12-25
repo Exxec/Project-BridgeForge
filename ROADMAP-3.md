@@ -1611,8 +1611,9 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   **The spacing rule, 2026-12-25.** Seven runs of the day kept their main-menu picture. In all seven the eight fixed buttons stand 22 to 23
   pixels apart (1280x960) and Continue 30 to 31 above Tutorials, 1.30 to 1.35 times as far. `screen_read.main_menu_spaced` asks for that:
   the last eight even within 15%, a ninth 1.20 to 1.45 gaps above them. Eight buttons with a stray band, or nine that lost one, now end
-  the run (`MenuMisread`) and nothing is clicked. The kept picture is scaled down and blurs the button texture, so the reader finds 1 to 3
-  buttons in it; the live reader sees the full size. Tests: `test_a_stray_band_or_a_lost_one_is_not_the_menus_spacing`,
+  the run (`MenuMisread`) and nothing is clicked. In the kept picture, scaled down, the buttons are about 3 rows apart, which the band
+  reader bridges, so it finds 1 to 3 there; at full size they are 4 to 5 apart. *Independent review, same day, fixed:* a menu that never held
+  still was clicked blind, and a column with a stray band beat one that read right. No good menu was refused in 620 simulated sizes. Tests: `test_a_stray_band_or_a_lost_one_is_not_the_menus_spacing`,
   `test_the_spacing_measured_on_rc10_is_the_menus`, `test_the_right_count_with_another_spacing_is_refused`. Not yet run live.
   Status: OPEN (remainder: no blind clicks on an unreadable screen; the spacing rule is built, NEEDS a live run)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and

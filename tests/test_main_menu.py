@@ -52,12 +52,21 @@ class MenuPointTests(unittest.TestCase):
     def test_the_right_count_with_another_spacing_is_refused(self) -> None:
         # Eight buttons and a stray band below Quit would name "New Game" as "Missions"; nine that lost Quit, "Tutorials".
         for rows in ([*_bands(8), (0.72, 0.30 + 0.05 * 8)], _bands(9)[:8]):
-            clicks: list[tuple[float, float]] = []
             hands = _Screen([0]).hands()
             with self.subTest(rows=rows), mock.patch.object(main_menu, "_menu_buttons", lambda _hands, rows=rows: rows), \
                     self.assertRaisesRegex(main_menu.MenuMisread, f"{len(rows)} buttons that are not spaced as the menu's are"):
-                clicks.append(main_menu.menu_point(hands, "Missions", FALLBACK))
-            self.assertEqual(clicks, [])
+                main_menu.menu_point(hands, "Missions", FALLBACK)
+
+    def test_a_misread_menu_that_never_holds_still_gets_no_blind_click(self) -> None:
+        # Review of the spacing rule: ten unsteady readings fell through to the measured point, New Game at 1920x1080.
+        shift = [0.0]
+
+        def read(_hands):
+            shift[0] += 0.0005
+            return [(x, y + shift[0]) for x, y in [*_bands(8), (0.72, 0.30 + 0.05 * 8)]]
+
+        with mock.patch.object(main_menu, "_menu_buttons", read), self.assertRaisesRegex(main_menu.MenuMisread, "never held still"):
+            main_menu.menu_point(_Screen([0]).hands(), "Missions", FALLBACK)
 
     def test_an_unreadable_screen_clicks_the_measured_point(self) -> None:
         screen = _Screen([None])
