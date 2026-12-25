@@ -1593,7 +1593,7 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   behind a button hid it; the colour over any scene counts now when the bar starts and ends where a button's does. A Load
   Game screen is not among them. An unreadable screen, or a UI theme's own mission screen, keeps the older clicks. `duel` checks it too.
   Tests: `MissionListTests`, `test_another_screen_after_the_click_on_missions_gets_no_clicks`. Not yet run live.
-  Status: OPEN (remainder: tell 8+1 bands from 9, no blind clicks on an unreadable screen; the mission-list check is in PR #0)
+  Status: OPEN (remainder: tell 8+1 bands from 9, no blind clicks on an unreadable screen; the mission-list check is in PR #392)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
   actions log, and retry once or stop.
@@ -6315,7 +6315,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   - Owner 2026-12-24, on the 23 mods: "yes retest them, then continue roadmap work".
   Tests: `test_a_ship_that_carries_modules_fights_and_its_module_does_not`.
   - Left: the retest of the 23 mods.
-  Status: PR #0 (then the retest of the 23 live-validated mods with module ships)
+  Status: PR #392 (then the retest of the 23 live-validated mods with module ships)
 - 93.12 **Paired before/after runs.** The same probe scenario on the RC8 rig with the original mod and on the 0.98.5a rig with the
   revived one, diffed (`behavior-diff` exists; nothing pairs the runs).
   **Owner 2026-11-22:** parked ("For everything else I will follow your recommendations."): it doubles every run for little
@@ -7975,7 +7975,7 @@ conclusions.
   encoding checks and the encoding fixer read it now: of 433 briefings in the queue none is badly encoded and 33 hold CJK text, 18 of
   them in FlowerGod, which is archived. Tests: `tests/test_scan_coverage.py`,
   `test_mission_briefings_are_player_text_and_other_txt_files_are_not`.
-  Status: PR #0
+  Status: PR #392
 - 79.2 Offline save fingerprint: Salvor and VoidSmith compute the same fingerprint sections from a save's XML, so a
   repaired or edited save can be compared with the probe's in-game fingerprint (78.2) and with its own original.
   **Closed 2026-11-19 (roadmap review): already built.** `save/save_fingerprint_offline.py`.
