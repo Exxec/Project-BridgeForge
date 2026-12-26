@@ -15,3 +15,15 @@ matching local file for an authorized machine task. Missing instructions or prer
 step remains unverified. Keep host details, memory, private configuration and credentials out of Git.
 For a sibling with existing entries, compare its own instructions before adopting this layout.
 The inventory does not modify any repository.
+
+## Sessions
+
+Use `python -m tools.suite_session` for a local JSON report. Each project lists its known checkouts.
+A nonzero exit indicates a missing checkout, an unresolved checkout state or unavailable requested PR data.
+Local results compare against cached tracking refs. Use `--fetch` for fresh refs and `--github` for open PRs
+and their individual check results. Read CI conclusions separately from the checkout exit code.
+
+After reviewing the report, `--apply` fetches and attempts fast-forwards on clean main and master checkouts
+with matching GitHub origins and tracking branches, including recognized duplicates. Each update is independent.
+Private or unpublished branches stay on their current commits. Run suite-start and suite-finish from the same
+checkout so the handoff identifies the correct worktree.
