@@ -6646,7 +6646,11 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     the mod's variants of vanilla hulls were missed; one odd class file stopped the plan; commented-out code counted.
   - *Parked:* the save edit that makes the real fleet appear, which would also test the mod's spawning code.
   Tests: `tests/test_code_loadouts.py`.
-  Status: NEEDS-LIVE (the 14 mods with probe 0.3.15)
+  - *Live 2026-12-25, RC10HIDA/B/C-20261225:* 12 of the 14 mods PASS with every extra loadout in battle, 90 in all, and none crashed or logged a
+    new fault. Nightcross, superseded, stopped at New Game on its known `addStableLocations` call. Navarchy of Tania fought 6 of 23: its
+    hidden fleets bring 245 fighters, the first frame took 5267 ms, and the probe's runaway guard ended the battle at t=0.
+  - *Probe 0.3.16:* the guard needs three slow frames in a row, or 400 wrecks as before; a single one is a `slow-frame` WARN.
+  Status: NEEDS-LIVE (Navarchy of Tania again with probe 0.3.16)
 - 93.31 **Sound files the game cannot load.** Bultach 1.1.7's `melta_fire.ogg` is FLAC in an Ogg container and the game decodes only
   Vorbis ("This Ogg bitstream does not contain Vorbis audio data"); re-encoded with ffmpeg libvorbis on the owner's word ("Fix it"),
   explained in SHIPPED_CHANGES.json (no file of the mod plays it). Add a scanner check for non-Vorbis and empty `.ogg` files and a

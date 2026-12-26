@@ -55,6 +55,13 @@ class ProbeConfigContractTests(unittest.TestCase):
         unread = written - java_read_keys() - PYTHON_ONLY
         self.assertEqual(unread, set(), "the probe never reads these config keys: read them in ProbeConfig.java or add them to PYTHON_ONLY")
 
+    def test_one_slow_frame_does_not_end_a_battle(self) -> None:
+        # RC10HIDA-20261225-G16: 245 fighters arriving at once took one frame of 5267 ms, and the runaway guard ended the battle at t=0.
+        text = (PROBE / "BfProbeCombatPlugin.java").read_text(encoding="utf-8")
+        self.assertIn("slowInARow = ms >= RUNAWAY_FRAME_MS ? slowInARow + 1 : 0;", text)
+        self.assertIn("hulks >= RUNAWAY_HULKS || slowInARow >= RUNAWAY_SLOW_FRAMES", text)
+        self.assertGreaterEqual(int(re.search(r"RUNAWAY_SLOW_FRAMES = (\d+)", text)[1]), 2)
+
     def test_every_key_the_probe_reads_is_written_by_python_or_added_after(self) -> None:
         missing = java_read_keys() - set(self._config()) - ADDED_AFTER - {"setups"}
         self.assertEqual(missing, set(), "the probe reads keys no Python code writes: dead reader code or a forgotten writer")
