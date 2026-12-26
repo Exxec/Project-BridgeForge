@@ -1,0 +1,1 @@
+- Fixed: CJY's Toy Box's harpoon script, which the game builds before there is a battle, no longer counts as a mod error at start-up; it fires without a fault in combat (100.8).

@@ -766,7 +766,10 @@ the library mods (a desktop app, run by the owner).
     three sizes share the script whose load-time error was in question. RC10-CTB5-20261226, the mod as shipped, is LIVE_DONE with 12 of 12 extra
     loadouts, and FAILs only `market-supply` for `ctb_ore` and `ctb_rare_ore`: `ctb_refining` demands them from the first day, while the author's
     `CTBBlueHouse2` supplies from a storage that starts empty and launches its greenhouse after 100 days. Whether the ore ever arrives is not known.
-  Status: NEEDS-OWNER (accept CTB's two ore-supply lines as authored, then record and archive it; WH Content archived 2026-12-19)
+  - **CTB 0.5.8a recorded and archived 2026-12-26** from RC10-CTB5-20261226 (owner 2026-12-26: "yes accept earlier recommendations."). The two
+    ore-supply lines are accepted as authored. The harpoon script's load-time line is known noise in `log_triage` now, for exactly that message:
+    the script is built before there is a battle, and it fired in one without a fault. Test: `tests/test_log_triage.py`.
+  Status: DONE 2026-12-26 (#404)
 - 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
   command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
   commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names

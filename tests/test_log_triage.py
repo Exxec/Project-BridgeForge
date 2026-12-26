@@ -280,6 +280,14 @@ class OwnerRuledStartupNoiseTests(unittest.TestCase):
                          _STORE + "[data.scripts.weapons.armaa_counterShieldScript]: data.scripts.weapons.armaa_counterShieldScript")
         self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (0, 2))
 
+    def test_the_toy_box_harpoon_built_without_a_combat_engine_is_noise(self) -> None:
+        # ROADMAP-3 100.8: RC10-CTB5-20261226. Another failure of the same script is still the mod's error.
+        harpoon = _STORE + "[data.scripts.weapons.CTBHarpoonGunEffect]: "
+        counts = _counts(harpoon + 'Cannot invoke "com.fs.starfarer.api.combat.CombatEngineAPI.getElapsedInLastFrame()" because the return '
+                         'value of "com.fs.starfarer.api.Global.getCombatEngine()" is null',
+                         harpoon + 'Cannot invoke "com.fs.starfarer.api.combat.ShipAPI.getId()" because "ship" is null')
+        self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (1, 1))
+
     def test_other_plugin_init_errors_stay_mod_errors(self) -> None:
         counts = _counts(_STORE + "[data.scripts.submarkets.AS_FuelSiphonSubmarket]: Cannot invoke "
                          '"com.fs.starfarer.api.campaign.CargoAPI.addSpecial()" because "cargo" is null',

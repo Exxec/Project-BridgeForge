@@ -63,6 +63,10 @@ KNOWN_NOISE = (
     ("Arma Armatura counter-shield init", re.compile(re.escape(
         "Error while initializing plugin [data.scripts.weapons.armaa_counterShieldScript]: data.scripts.weapons.armaa_counterShieldScript")),
      "Logged when Arma Armatura is a staged provider (RC10RV-G19-0985a-20261219, G30R2). Owner 2026-12-20: harmless."),
+    ("CJY's Toy Box harpoon gun init", re.compile(re.escape(
+        'Error while initializing plugin [data.scripts.weapons.CTBHarpoonGunEffect]: Cannot invoke '
+        '"com.fs.starfarer.api.combat.CombatEngineAPI.getElapsedInLastFrame()"')),
+     "Built at load, when there is no combat engine; in battle the script ran and the hook fired without a fault (CTBHOOK-20261225-hook). Owner 2026-12-18: judge it by that run."),
     ("Vanilla lightmortar_fighter row", re.compile(r"Weapon \[lightmortar_fighter\] from weapon_data\.csv not found in store"), "RC8's own weapon_data.csv keeps a '#'-named Light Mortar (Fighter) row with no .wpn file; logged every run, no effect."),
 )
 
