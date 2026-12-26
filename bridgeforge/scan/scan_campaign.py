@@ -8,7 +8,7 @@ from pathlib import Path
 from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file
 from .scan_common import CAMPAIGN_ENTITY_CREATION_PATTERN, CAMPAIGN_SYSTEM_CREATION_PATTERN, _relative
 from .scan_javatext import _blank_java_comments, _method_body_with_helpers
-from .scan_json import _parse_json, _read_csv_rows_lenient
+from .scan_json import _load_lenient_json_file, _parse_json, _read_csv_rows_lenient
 
 
 def _declared_spec_ids(folder: Path, pattern: str, key: str) -> dict[str, Path]:
@@ -522,6 +522,24 @@ LEGACY_MARKET_CONDITIONS = {
 }
 
 
+def _market_file_conditions(root: Path, legacy: set[str]) -> dict[str, set[str]]:
+    """{economy file: the removed conditions its markets start with}, for the files the mod's economy.json lists: the game reads no
+    others (Hiigaran Descendants ships an unlisted polaris.json with military_base and started; 104.51)."""
+    econ = root / "data" / "campaign" / "econ"
+    economy = _load_lenient_json_file(econ / "economy.json") if (econ / "economy.json").is_file() else None
+    listed = economy.get("starSystems") if isinstance(economy, dict) else None
+    hits: dict[str, set[str]] = {}
+    for name in listed if isinstance(listed, list) else []:
+        path = econ / name if isinstance(name, str) else econ
+        system = _load_lenient_json_file(path) if path.is_file() else None
+        markets = system.get("markets") if isinstance(system, dict) else None
+        found = {cid for market in (markets if isinstance(markets, list) else []) if isinstance(market, dict)
+                 for cid in (market.get("startingConditions") or []) if isinstance(cid, str) and cid in legacy}
+        if found:
+            hits[_relative(root, path)] = found
+    return hits
+
+
 def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
     """Code that adds a pre-0.9 market condition. MarketAPI.addIndustry is absent from 0.8.1a's API (javap, 2026-09-28),
     so a class that calls addCondition with one of these ids and never addIndustry is unported 0.8 market code."""
@@ -548,11 +566,12 @@ def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
         found = legacy & set(info.string_constants)
         if found:
             hits[f"{_relative(root, jar)}!{member}"] = found
+    in_markets = _market_file_conditions(root, legacy)
     # aquaculture, cryosanctum and spaceport are RC8 industry ids too, so alone they are ambiguous: a class may pass one
     # to getIndustry/hasIndustry. The 2026-09-28 sweep of 293 working copies flagged seven such classes on "spaceport"
     # alone (Omega-Trauma's among them, live-validated). Only a class with an id RC8 has no industry for counts.
     both = {"aquaculture", "cryosanctum", "spaceport"}
-    hits = {where: found for where, found in hits.items() if found - both}
+    hits = {**{where: found for where, found in hits.items() if found - both}, **in_markets}
     if not hits:
         return
     ids = sorted(set().union(*hits.values()))
@@ -562,8 +581,8 @@ def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
         severity="high",
         classification="MANUAL",
         confidence="HIGH",
-        explanation="Code adds market conditions that 0.9 removed (most became industries), and never calls addIndustry, "
-                    "which 0.8.1a's API lacked: unported 0.8 market code. RC8 throws \"Market condition [...] not found\" "
+        explanation="Code or a market file adds market conditions that 0.9 removed (most became industries): code that never calls "
+                    "addIndustry, which 0.8.1a's API lacked, or an economy file's startingConditions. The game throws \"Market condition [...] not found\" "
                     "when the market is built, a Fatal at New Game. Add the successor industry instead ("
                     + ", ".join(f"{cid} -> {LEGACY_MARKET_CONDITIONS[cid] or 'no direct successor'}" for cid in ids)
                     + "), plus population and a spaceport, which every RC8 market needs.",

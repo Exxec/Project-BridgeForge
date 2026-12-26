@@ -646,6 +646,17 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (REVIEW with a fleet list of its own, else a note), RC8-88. A sweep of the open workspaces found the same gap in Cobalt Arms,
   Gekelonians and Qualljom before their runs. Tests: `tests/test_faction_roles.py`.
   Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
+- 104.50 **A clean run read UNCLEAR because Fast Rendering cannot build a mod's spawn points by itself.** Its script store calls
+  `newInstance` on every script; one whose constructor takes arguments, or an abstract class, logs "Error while initializing plugin [X]: X"
+  (javap, 2026-12-26). The mod builds its own later. Owner 2026-12-26: "yes", harmless for every mod. **Fixed 2026-12-26:** that exact
+  line, the class name as its only message, is known noise; any other failure of the same script stays the mod's error. Tests:
+  `tests/test_log_triage.py`.
+  Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
+- 104.51 **Removed market conditions in a mod's economy files were not reported.** Firestorm Federation stopped at New Game with "Market
+  condition [orbital_station] not found" (RC10P-20261226-G11); `legacy-market-condition` read scripts and jars only. **Fixed 2026-12-26:**
+  it also reads `startingConditions` in the files `economy.json` lists. A sweep found one more, Scion Collective, before its run. Tests:
+  `tests/test_legacy_market_conditions.py`.
+  Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

@@ -63,6 +63,10 @@ KNOWN_NOISE = (
     ("Arma Armatura counter-shield init", re.compile(re.escape(
         "Error while initializing plugin [data.scripts.weapons.armaa_counterShieldScript]: data.scripts.weapons.armaa_counterShieldScript")),
      "Logged when Arma Armatura is a staged provider (RC10RV-G19-0985a-20261219, G30R2). Owner 2026-12-20: harmless."),
+    # Owner 2026-12-26 ("yes", for every mod; ROADMAP-3 104.50). The message is the exception's: an InstantiationException's is the class
+    # name alone. A class that cannot be loaded fails earlier, and one whose own code fails names something else.
+    ("Script the store cannot build by itself", re.compile(r"Error while initializing plugin \[([\w.$]+)\]: \1\s*$"),
+     "Fast Rendering's ScriptStore.loadModClasses calls newInstance on every script (javap, 2026-12-26); a spawn point whose constructor takes arguments, or an abstract class, cannot be built that way. The mod builds its own later: Cobalt Arms' fleets were in the sector (RC10P-20261226-G10)."),
     ("CJY's Toy Box harpoon gun init", re.compile(re.escape(
         'Error while initializing plugin [data.scripts.weapons.CTBHarpoonGunEffect]: Cannot invoke '
         '"com.fs.starfarer.api.combat.CombatEngineAPI.getElapsedInLastFrame()"')),

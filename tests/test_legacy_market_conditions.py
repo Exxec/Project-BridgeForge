@@ -69,6 +69,20 @@ class LegacyMarketConditionTests(unittest.TestCase):
             hits = _hits(mod)
         self.assertEqual(hits, [])
 
+    def test_a_listed_market_file_with_removed_conditions_is_manual_and_an_unlisted_one_is_not_read(self) -> None:
+        # ROADMAP-3 104.51: Firestorm Federation's procella_ignifera.json, a Fatal at New Game (RC10P-20261226-G11).
+        with tempfile.TemporaryDirectory() as directory:
+            mod = _mod(Path(directory))
+            econ = mod / "data" / "campaign" / "econ"
+            econ.mkdir(parents=True)
+            (econ / "economy.json").write_text('{"starSystems":["a.json","ported.json",],}', encoding="utf-8")
+            (econ / "a.json").write_text('{"markets":[{"startingConditions":[\n#"ore_complex",\n"spaceport","population_5",]},]}', encoding="utf-8")
+            (econ / "ported.json").write_text('{"markets":[{"startingConditions":["population_3"],"industries":["spaceport"]}]}', encoding="utf-8")
+            (econ / "unlisted.json").write_text('{"markets":[{"startingConditions":["military_base"]}]}', encoding="utf-8")
+            hits = _hits(mod)
+        self.assertEqual([(hit.classification, hit.file, hit.evidence) for hit in hits],
+                         [("MANUAL", "data/campaign/econ/a.json", ["data/campaign/econ/a.json: spaceport"])])
+
 
 if __name__ == "__main__":
     unittest.main()

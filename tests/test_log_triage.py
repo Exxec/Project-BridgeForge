@@ -288,12 +288,19 @@ class OwnerRuledStartupNoiseTests(unittest.TestCase):
                          harpoon + 'Cannot invoke "com.fs.starfarer.api.combat.ShipAPI.getId()" because "ship" is null')
         self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (1, 1))
 
+    def test_a_script_the_store_cannot_build_by_itself_is_noise_for_every_mod(self) -> None:
+        # ROADMAP-3 104.50: RC10P-20261226-G10. The same class failing for another reason, or outside the store, is the mod's error.
+        spawn = "data.scripts.world.CAPSCOSpawnPoint"
+        counts = _counts(_STORE + f"[{spawn}]: {spawn}", _STORE + f'[{spawn}]: Cannot invoke "Object.toString()" because "x" is null',
+                         f"50000 [main] ERROR {spawn}  - java.lang.InstantiationException: {spawn}")
+        self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (2, 1))
+
     def test_other_plugin_init_errors_stay_mod_errors(self) -> None:
         counts = _counts(_STORE + "[data.scripts.submarkets.AS_FuelSiphonSubmarket]: Cannot invoke "
                          '"com.fs.starfarer.api.campaign.CargoAPI.addSpecial()" because "cargo" is null',
                          _STORE + '[data.scripts.shipsystems.example.dl_OtherSystem]: Cannot read field "maxDeployedDrones" '
                          'because "<local1>" is null',
-                         _STORE + "[data.scripts.weapons.armaa_otherScript]: data.scripts.weapons.armaa_otherScript")
+                         _STORE + "[data.scripts.weapons.armaa_otherScript]: data.scripts.weapons.armaa_otherScriptHelper")
         self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (3, 0))
 
     def test_a_factory_null_outside_plugin_init_stays_a_mod_error(self) -> None:
