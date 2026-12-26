@@ -18,12 +18,12 @@ from .scan_ships import _resolve_hull_id, _skin_index
 MISSION_REQUIRED_FILES = ("descriptor.json", "MissionDefinition.java", "mission_text.txt")
 
 
-def _scan_mission_required_files(root: Path, result: ScanResult) -> None:
+def _scan_mission_required_files(root: Path, result: ScanResult, vanilla_core: Path | None = None) -> None:
     """Every mission in mission_list.csv needs the files vanilla missions all ship (live bug PRB-MISSION-01).
 
     The game loads them when the Missions screen opens, so a missing one is a `Fatal: Error loading
     [data/missions/<id>/mission_text.txt]` dialog at startup, never a log line. An `icon` declared in
-    descriptor.json must exist too.
+    descriptor.json must exist too. A list that repeats the game's own missions is fine: their folders are in the core (104.31).
     """
     mission_list = root / "data" / "missions" / "mission_list.csv"
     if not mission_list.is_file():
@@ -46,6 +46,8 @@ def _scan_mission_required_files(root: Path, result: ScanResult) -> None:
     for mission_id in mission_ids:
         mission_dir = root / "data" / "missions" / mission_id
         if not mission_dir.is_dir():
+            if vanilla_core is not None and (vanilla_core / "data" / "missions" / mission_id).is_dir():
+                continue
             result.add(
                 id="mission-required-file-missing",
                 category="missions",

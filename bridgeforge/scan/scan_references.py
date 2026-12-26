@@ -556,6 +556,9 @@ def _walk_sounds_json_files(node: object) -> list[tuple[str, str | None]]:
     return found
 
 
+_IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif")
+
+
 def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: Path | None) -> None:
     """A sprite/sound path named in mod data that resolves to no file in the mod or vanilla."""
     for path in sorted(root.rglob("*.ship")):
@@ -599,6 +602,15 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
                     candidate = file_value
                 _report_asset_reference_missing(result, root, vanilla_core, relative, "sounds.json:file", candidate)
 
+    # planets.json textures are loaded at startup too, and a missing one is a Fatal there (104.32, RC10UNC-20261226-G1:
+    # Firestorm Federation named cruor.jpg, a texture later versions of the game renamed).
+    planets_path = root / "data" / "config" / "planets.json"
+    planets = _load_lenient_json_file(planets_path) if planets_path.is_file() else None
+    for planet, entry in planets.items() if isinstance(planets, dict) else ():
+        for key, value in entry.items() if isinstance(entry, dict) else ():
+            if isinstance(value, str) and value.strip().lower().endswith(_IMAGE_SUFFIXES):
+                _report_asset_reference_missing(result, root, vanilla_core, _relative(root, planets_path), f"planets.json:{planet}.{key}", value.strip())
+
     # settings.json "graphics": {category: {key: path}} is loaded at startup; a missing file is a Fatal before the
     # main menu (GRP-9, 2026-09-28: Maelstrom Superweapons Arsenal Older Version registered sw_shields256.png, the
     # current release's name, while shipping the same sprites as swo_shields256.png).
@@ -612,5 +624,5 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
                 if not isinstance(entries, dict):
                     continue
                 for key, value in entries.items():
-                    if isinstance(value, str) and value.strip().lower().endswith((".png", ".jpg", ".jpeg", ".gif")):
+                    if isinstance(value, str) and value.strip().lower().endswith(_IMAGE_SUFFIXES):
                         _report_asset_reference_missing(result, root, vanilla_core, relative, f"settings.json:graphics.{category}.{key}", value.strip())

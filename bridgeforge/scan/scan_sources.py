@@ -224,7 +224,7 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
     _scan_jar_interface_methods(root, result, vanilla_core, provider_roots)
     _scan_core_campaign_plugin_reregistered(root, result)
     _scan_system_generation_unguarded(root, result)
-    _scan_mission_required_files(root, result)
+    _scan_mission_required_files(root, result, vanilla_core)
     _scan_loose_script_janino_risk(root, result, provider_roots)
     _scan_dependency_version_major(root, result, provider_roots)
     _scan_aotd_toolbox_version(root, result, provider_roots)

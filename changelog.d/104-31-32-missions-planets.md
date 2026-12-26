@@ -1,0 +1,1 @@
+- Fixed: `mission-required-file-missing` no longer reports the game's own missions repeated in a mod's list (104.31), and `asset-reference-missing` now checks the pictures named in `planets.json` (104.32).

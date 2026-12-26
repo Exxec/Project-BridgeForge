@@ -457,6 +457,18 @@ class AssetReferenceMissingTests(unittest.TestCase):
             result = scan_mod(root, vanilla_core=vanilla_root)
             self.assertEqual(_findings(result, "asset-reference-missing"), [])
 
+    def test_a_planet_texture_that_is_gone_fires_and_one_vanilla_has_does_not(self) -> None:
+        # ROADMAP-3 104.32: Firestorm Federation named cruor.jpg, a Fatal before the main menu (RC10UNC-20261226-G1).
+        with tempfile.TemporaryDirectory() as directory:
+            root, vanilla_root = Path(directory) / "mod", Path(directory) / "vanilla-core"
+            _write(vanilla_root / "graphics" / "planets" / "arid.jpg", "fake")
+            _write_json(root / "data" / "config" / "planets.json", {
+                "em_arid": {"name": "Arid", "texture": "graphics/planets/arid.jpg", "tilt": 3},
+                "em_rocky": {"name": "Rocky", "texture": "graphics/planets/cruor.jpg", "icon": "graphics/planets/gone.png"}})
+            hits = _findings(scan_mod(root, vanilla_core=vanilla_root), "asset-reference-missing")
+        self.assertEqual(sorted(e for h in hits for e in h.evidence if e.startswith("field:")),
+                         ["field:planets.json:em_rocky.icon", "field:planets.json:em_rocky.texture"])
+
     def test_wpn_sprite_missing_fires(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
