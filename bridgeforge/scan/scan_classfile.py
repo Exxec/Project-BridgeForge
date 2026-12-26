@@ -135,7 +135,7 @@ def _skip_attributes(data: bytes, pos: int, count: int) -> int:
 class _ClassFileInfo:
     """Parsed facts about one .class file, resolved from its constant pool."""
 
-    __slots__ = ("this_class", "referenced_classes", "methods", "super_class", "interfaces", "fields", "string_constants", "utf8_values", "transient_fields")
+    __slots__ = ("this_class", "referenced_classes", "methods", "super_class", "interfaces", "fields", "string_constants", "utf8_values", "transient_fields", "synthetic_methods")
 
     def __init__(
         self,
@@ -156,13 +156,15 @@ class _ClassFileInfo:
         # (name, descriptor, is_static, is_final) per declared field
         self.fields = fields or []
         self.transient_fields: frozenset[str] = frozenset()
+        # (name, descriptor) of each method the compiler wrote, which no source holds (bridges; 104.29)
+        self.synthetic_methods: frozenset[tuple[str, str]] = frozenset()
         # Java string literals (CONSTANT_String), and every Utf8 entry (member names referenced, etc.)
         self.string_constants = string_constants or set()
         self.utf8_values = utf8_values
 
 
 def _parse_class_file(data: bytes) -> _ClassFileInfo | None:
-    return parsed_facts("class-file/v1", data, lambda: _parse_class_file_uncached(data))
+    return parsed_facts("class-file/v2", data, lambda: _parse_class_file_uncached(data))
 
 
 def _parse_class_file_uncached(data: bytes) -> _ClassFileInfo | None:
@@ -239,6 +241,7 @@ def _parse_class_file_uncached(data: bytes) -> _ClassFileInfo | None:
                 transient.add(utf8.get(field_name_index, ""))
         methods_count, pos = _class_pool_u2(data, pos)
         methods: list[tuple[str, str, bool]] = []
+        synthetic: set[tuple[str, str]] = set()
         for _ in range(methods_count):
             access_flags, pos = _class_pool_u2(data, pos)
             name_index, pos = _class_pool_u2(data, pos)
@@ -246,9 +249,12 @@ def _parse_class_file_uncached(data: bytes) -> _ClassFileInfo | None:
             attr_count, pos = _class_pool_u2(data, pos)
             pos = _skip_attributes(data, pos, attr_count)
             methods.append((utf8.get(name_index, ""), utf8.get(descriptor_index, ""), bool(access_flags & 0x0001)))
+            if access_flags & 0x1000:  # ACC_SYNTHETIC
+                synthetic.add(methods[-1][:2])
         string_constants = {utf8[string_index] for string_index in string_indexes if string_index in utf8}
         parsed = _ClassFileInfo(this_class, referenced_classes, methods, super_class, interfaces, fields, string_constants, frozenset(utf8.values()))
         parsed.transient_fields = frozenset(transient)
+        parsed.synthetic_methods = frozenset(synthetic)
         return parsed
     except (IndexError, KeyError, UnicodeDecodeError):
         return None

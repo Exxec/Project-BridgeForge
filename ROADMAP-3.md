@@ -528,6 +528,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Arkgneisis 25, Bultach 39, Epta 82, SEEKER 0.6 22, Sunrider 36, United Aurora Federation 0.8.4c1 90, YunruCore 69). The review read 170
   workspaces' tables and expects no new failure for an archived mod.
   Status: DONE 2026-12-25 (#400)
+- 104.29 **`bundled-source-stale` called a freshly built jar stale against its own source.** `javac` writes a synthetic bridge in a public class
+  for each public method it inherits from a package-private one, and the check read those as "methods only in jar". Found on our own Exotica
+  add-on (2026-12-25), whose jar had been built from that source a minute before.
+  **Fixed 2026-12-25.** The class parser records the methods the compiler marked synthetic and the check skips them; a real method only the jar
+  has is still reported. Tests: `tests/test_signature_rewrites.py` `BundledSourceStaleTests`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

@@ -1,0 +1,1 @@
+- Fixed: `bundled-source-stale` no longer reports the bridge methods `javac` writes for a package-private parent class, so a jar built from its own source is not called stale (104.29).

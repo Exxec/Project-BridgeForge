@@ -561,7 +561,9 @@ def _scan_bundled_source_stale(root: Path, result: ScanResult) -> None:
                 if "class" in header.group(0).split(source.stem)[0] and source_super != jar_super:
                     reasons.append(f"extends {source_super} in source, {jar_super} in jar")
             source_methods = set(_JAVA_METHOD.findall(text))
-            jar_methods = {name for name, _, public in info.methods if public and not name.startswith(("<", "lambda$", "access$"))}
+            # A public class gets a synthetic bridge for each public method of a package-private parent (104.29).
+            jar_methods = {name for name, descriptor, public in info.methods if public
+                           and (name, descriptor) not in info.synthetic_methods and not name.startswith(("<", "lambda$", "access$"))}
             # Only methods the jar has and the source lacks: a source-only name is usually an anonymous inner class's
             # method, compiled into a separate $1 class (Exigency's console commands, 2026-10-05).
             missing = sorted(jar_methods - source_methods)
