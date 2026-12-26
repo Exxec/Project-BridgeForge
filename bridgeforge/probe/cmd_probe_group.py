@@ -173,6 +173,14 @@ def add_parser(subcommands) -> None:
     group_duel.add_argument("--json", action="store_true")
     for command in (group_install, group_smoke, group_live, group_queue, group_regress, group_duel):
         command.add_argument("--other-build", metavar="REASON", help="the rig's core is not the target build, on purpose; say why (else the command refuses)")
+    group_coverage = group_sub.add_parser("fix-coverage", help="what a live run shows about the things a revival changed: each changed hull, variant, "
+                                          "weapon, wing, system, hull mod and class as FOUGHT, ABOARD (on a ship that fought), LOADED or NOT_SEEN; "
+                                          "read-only (ROADMAP-3 93.10)")
+    group_coverage.add_argument("workspace", type=Path)
+    group_coverage.add_argument("test_id", help="a run of this mod on the rig")
+    group_coverage.add_argument("--rig", type=Path)
+    group_coverage.add_argument("--queue", type=Path)
+    group_coverage.add_argument("--json", action="store_true")
     group_report_cmd = group_sub.add_parser("report", help="per-mod verdicts for a group's run log")
     group_report_cmd.add_argument("log", type=Path, help="the run's stdout log (bf-test launch) or the rig's starsector.log")
     group_report_cmd.add_argument("--rig", type=Path)
@@ -578,6 +586,22 @@ def _probe_class_rule(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
     return 1 if result["unowned"] or any(mod["left"] for mod in result["mods"]) else 0
 
 
+def _probe_fix_coverage(args: argparse.Namespace, _queue: Path, rig: Path) -> dict | int:
+    """`probe-group fix-coverage`: its result."""
+    from bridgeforge.probe.fix_coverage import coverage_lines, fix_coverage
+
+    try:
+        result = fix_coverage(args.workspace, rig, args.test_id)
+    except (OSError, ValueError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
+    if not args.json:
+        if result["warning"]:
+            print(f"WARN: {result['warning']}")
+        print("\n".join(coverage_lines(result)))
+    return result
+
+
 def _probe_report(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group report` (any other sub-command): its result."""
     from bridgeforge.probe.probe_record import accepted_probe_findings, group_report
@@ -646,6 +670,7 @@ _SUB_COMMANDS = {
     "install": _probe_install,
     "live": _probe_live,
     "live-queue": _probe_live_queue,
+    "fix-coverage": _probe_fix_coverage,
     "regress": _probe_regress,
     "duel": _probe_duel,
     "smoke": _probe_smoke,

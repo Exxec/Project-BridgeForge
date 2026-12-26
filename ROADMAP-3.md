@@ -518,7 +518,16 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   reason alone still does not excuse a missing data file: Edmunds Church's removed XP script was a feature, and asking twice is right there.
   Tests: `tests/test_content_parity.py` `test_each_class`,
   `tests/test_archive_gate.py` `test_moved_work_files_stop_neither_gate`.
-  Status: PR #399
+  Status: DONE 2026-12-25 (#399)
+- 104.27 **No live run ever checked that a mod's hull mods loaded.** `live_content_parity.CSV_KINDS` read `data/hulls/hull_mods.csv`; the game's
+  file is `data/hullmods/hull_mods.csv`, and the check's own test wrote the wrong path too. None of 127 RC10 probe configs on the rig lists a
+  hull mod. Found by the review of 93.10 (2026-12-25).
+  **Fixed 2026-12-25.** The probe already compares the kind (`ContentParityProbe`), so the next runs check it, and may report hull mod rows
+  that archived mods never had loaded. Test: `tests/test_live_content_parity.py`.
+  **Live 2026-12-25, RC10HM-20261225:** eight archived mods with many hull mods, all PASS, and all 364 hull mods loaded (All the Domain Drones 1,
+  Arkgneisis 25, Bultach 39, Epta 82, SEEKER 0.6 22, Sunrider 36, United Aurora Federation 0.8.4c1 90, YunruCore 69). The review read 170
+  workspaces' tables and expects no new failure for an archived mod.
+  Status: DONE 2026-12-25 (#400)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -757,7 +766,9 @@ the library mods (a desktop app, run by the owner).
   is no replay within the same run, so nothing re-runs blind. Merged 2026-12-18 (#297, through #308). Follow-ups: one clean
   `probe-group live` on Test1 (LIVE_DONE, `tick` and `fronts` in `actions.json`); duel runs judged too; LIVE_INTERRUPTED in
   the machine-local live-triage and live-run skills.
-  Status: NEEDS-LIVE (one clean live run on Test1 to prove it; code merged 2026-12-18)
+  **Proven live 2026-12-25:** the AB-FSF-20261225 runs ended LIVE_DONE with no interruption, 0 seconds away, and `tick` and `fronts` in their
+  actions files, on code that judges foreign input.
+  Status: DONE 2026-12-25 (#297)
 - 100.11 **Revive passes the target's exact build to the gameVersion fixer** (owner 2026-12-18: "yes"). RC9 and RC10 share
   the 0.98.5a base, so revive left both Wide Horizons mods at RC9.
   **Built 2026-12-18, PR #296 (awaiting merge; stacked on #292).** The check returns early on a shared base, so the fixer never
@@ -1630,7 +1641,9 @@ Found during 98.4's runs (2026-11-26), queued the same way:
   measured click: an unknown theme's menu looks like that. New Game's later fixed clicks are not checked either. Tests: `test_a_window_that_cannot_be_read_gets_no_blind_click`,
   `test_a_window_that_cannot_be_read_after_missions_gets_no_clicks`.
   **The spacing rule, live 2026-12-25:** all three AB-FSF-20261225 runs read the menu with it and opened the mission list.
-  Status: NEEDS-LIVE (one ordinary run with the unreadable-screen stop, #399)
+  **Live 2026-12-25 with #399:** the eight RC10HM-20261225 runs read the menu, opened the mission list and finished. The stop itself did not
+  occur; its tests cover it.
+  Status: DONE 2026-12-25 (#399)
 - 98.12 (S) **`Hands.front()` ignores whether the game came to the front.** `game_click.bring_to_front` returns it, and
   the result is dropped, so a click after a failed foreground lands in whatever window is in front. Record it in the
   actions log, and retry once or stop.
@@ -3633,7 +3646,7 @@ unproven).
   **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** (d): every ARCHIVE_NOTE already lists the changes since the previous archive (item 70).
   **2026-12-25:** (c) was already there: `baseline-stats` ranks the checks by accepted findings (2026-10-05), and `standing_acceptances.json`
   holds the rulings it led to. (f) is parked with 93.24.
-  Status: OPEN (remainder: (e) rig bring-up in one command)
+  Status: PARKED (owner 2026-11-22)
 - 95.13 (S) **target-impact points at `relink`.** The three RELINK mods (AoTD Vaults of Knowledge 5.0.7, Broken Star, Nightcross)
   and Sunrider share one member: `StarSystemGenerator.addStableLocations(StarSystemAPI, int)` returns a `List` on RC7.
   `bridgeforge relink` already recompiles return-type-only calls from shipped or decompiled source, unedited; target-impact's next
@@ -6346,7 +6359,33 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
 - 93.10 **Probe targets from the applied fixes.** Generate probe checks from the revive ledger: Tania's junk-fleet spawn in combat
   with an AI-replacement mod (the captain fix), Lobster tanks on two ships, Bultach's per-ship hull mods, KoC's `dual_apmg` load
   line, Eridani's translated rules lines, crafted descriptions present in the codex.
-  Status: OPEN
+  **First slice built 2026-12-25: `probe-group fix-coverage WORKSPACE TESTID`.** It needs no new probe check. The changes are read from the
+  files, original/ against working/, because the revive ledger holds the last pass only (12 applied fixes in 329 ledgers). Each changed
+  hull, variant, weapon, wing, ship system, hull mod and class gets the strongest evidence in the run's log: FOUGHT, ABOARD (on a ship that
+  fought, never shown to run), LOADED or NOT_SEEN; an item whose shown text alone changed is counted apart. Why it matters: FSF ExtendPack's
+  passing retest was read as proof of its crash fix, and the build before the fix passed too (88.4). On that run the tool says
+  `aEP_WeaponReset` was aboard and that nothing shows it running. Edmunds Church: 4 real changes, 1 not seen (`btemporalshell`).
+  - *Not judged:* rules, texts, factions, planets and other files are listed by name, loose code and unnamed jars first. A skin's base hull is
+    not followed.
+  - *Independent review, same day, fixed:* classes removed from a jar, unreadable files, comment rows and dropped columns went missing or were
+    called text changes; a change to an inner class alone read as loaded; modules and fighters were not followed. *Second review, fixed:* of two
+    named jars holding one class only the last was compared (both United Aurora Federation workspaces have seven such classes), one damaged
+    entry stopped the command (Nightcross), and `mod_info.json`'s own changes went unsaid. Over 328 workspaces every differing file is traceable, but for the
+    old path of four moved spec files.
+  **Second slice, 2026-12-25: probe 0.3.14 logs what was used in battle** (`CombatUse.java`): each ship system's first start and first end at
+  once, so a battle that crashes still shows them; totals, the weapons that fired and a closing `combat-use` line at the end. `fix-coverage`
+  reads them as USED, with how often a system ran to its end, and says "not used" only of a run whose probe looked.
+  - *Live, RC10USE-20261225-G8 (FSF ExtendPack 3.19rc2+bf.4, PASS):* 24 systems, 52 weapons, no problem, and the same 18 ms a frame as
+    before. FSF's fixed `aEP_WeaponReset` ended once without the crash (`aEP_WeaponResetCL` started 1, ended 1; `XL` started 1, not ended;
+    `ZL`, aboard too, not used). The crash was in the first frame after that end, so the spot was passed. Whether the hull's edge was missing
+    that time, the case the fix handles, is not known. So few uses a battle may be why the crash came and went.
+  - *Independent review, same day, fixed:* a system that starts and ends within a frame (vanilla's flare launchers) was never seen and called
+    "not used" (RC10USE2-20261225-G8, PASS, lists `flarelauncher`: 28 systems, 58 weapons, and `aEP_WeaponReset` ended four times without
+    the crash, twice each on `CL` and `ZL`); "not used" was also said of a battle the probe had not watched to its end; a class was called used because the weapon naming it
+    had fired.
+  - *Left:* a hull mod's or a campaign class's own code still cannot be shown to run, and nothing makes the AI use a system it does not choose.
+  Tests: `tests/test_fix_coverage.py`.
+  Status: PR #401
 - 93.11 **AI-replacement compat set.** The owner runs AI Tweaks, and the module/spawned-ship captain crash is AI-replacement specific
   (RC8 report pending confirmation); a standard compat set with it turns that risk into a tested one.
   **Partly built (verified 2026-11-23):** `bridgeforge/compat_sets/standard.json` includes `aitweaks` (`tests/test_compat_sets.py`); left: a run on RC7 with that set.
@@ -7239,7 +7278,8 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   run crashed in its own `aEP_WeaponReset`: LazyLib's `getCollisionPoint` reads a hull outline without refreshing it, found no edge and
   the smoke effect used the null (RC10HINT-20261225-G8). It refreshes the outline first now and skips a puff without an edge. *Not proven
   live:* the crash comes and goes. The build before the fix also finished combat, with all three ships that have the system
-  (AB-FSF-20261225-crash), so a passing run says little; the fix rests on the code, which no longer uses a missing edge. That a stale
+  (AB-FSF-20261225-crash), so a passing run says little; the fix rests on the code, which no longer uses a missing edge, backed a little by
+  RC10USE-20261225-G8 and RC10USE2-20261225-G8, where the fixed system ended five times without it (93.10). That a stale
   outline is what made it missing is read from LazyLib's code, not observed.
   Status: DONE 2026-12-25 (#395)
 - 93.64 (S) **A gate whose subject left Done/ had no state to close it.** bf-0b-15 (SEEKER Betelgeuse modules survive save
@@ -7744,7 +7784,9 @@ approved for now set in roadmap").** Each entry names the hand work it replaces.
   `bf_csv_quote_probe`): mod_info, plugin, javac against the jar and RC8, jar, copy into the rig, edit
   enabled_mods.json, grep `BF-*` lines. They produced the strongest evidence of the day (RC3 vs RC4; RC8-38/39).
   Collected lines go into the run record and `probe-group report`.
-  Status: OPEN (no rig-check command; the scratch-mods skill merged 2026-12-18)
+  **Closed 2026-12-25 (owner: "yes close 88.3, then continue roadmap work").** The `bridgeforge-rule-experiment` skill's scripts install such
+  mods, run one gated boot, collect the prefixed lines and restore the rig; what is left, scaffolding and building them, is rarely needed.
+  Status: CLOSED (covered by the bridgeforge-rule-experiment skill, owner 2026-12-25)
 - 88.4 A/B live runs: `probe-group live --variant NAME=FOLDER` runs the same group against two builds of one mod and
   reports both (RC3 vs RC4 needed a hand swap of the rig folder, and the probe's class list then named the wrong build).
   **Built 2026-12-25** as an option of the queue, which already installs, plays and reports: `probe-group live-queue --plan P --group N
