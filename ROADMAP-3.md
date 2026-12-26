@@ -203,6 +203,97 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   time, remaining manual steps and drift. Include nightly 109 follow-ups in the queue alongside 108.1 and 108.3.
   Status: OPEN
 
+**119. Share repository skills between Claude and Codex.** Owner 2026-12-26: "ok add to roadmap then begin implementing
+in recommended order." Start this tooling track with 119, 120 and 121 in that order. Keep the seven-project scope in 107
+and the review pilot decision in 106.2. Build on existing commands and respect the authorization for each session.
+- 119.1 (S) **Provide Codex entry points for BridgeForge skills.** Maintain one source per skill, generate portable
+  discovery files, check drift in CI and verify that script references resolve. Reuse SpriteForge's dual discovery
+  convention. Keep machine-specific configuration, memory and credentials outside Git.
+  Status: OPEN
+- 119.2 (M) **Extend skill discovery to the suite.** Check the other six repositories for conflicts before adoption.
+  Map local test1-run, live-run, bridgeforge-live-triage, gene-boot-run, prepatcher-table and gradle-mutation-check
+  to available local instructions. Report missing prerequisites. Verify a fresh checkout and both workstations.
+  Status: OPEN
+
+**120. Synchronize repositories and resume sessions.**
+- 120.1 (M) **Add suite-sync.** Report branches, tracking, dirty files, missing and duplicate clones and open PRs.
+  Fetch explicitly and fast-forward only clean eligible branches. Test diverged, detached and offline cases.
+  Status: OPEN
+- 120.2 (M) **Add suite-start and suite-finish.** Summarize current work, prior handoff, failed checks, eligible
+  roadmap tasks, blockers, machine capacity and Test1 readiness. At closeout check acceptance criteria, tests,
+  review, docs, board and downstream effects. Resume an interrupted session from a verified handoff.
+  Status: OPEN
+
+**121. Manage worktree lifecycles.**
+- 121.1 (M) **Inventory worktrees with worktree-manager.** Distinguish the primary checkout, locked, dirty, missing,
+  detached, merged and unmerged work. Check reachability, active jobs and PRs before recommending cleanup.
+  Report duplicate checkouts and estimated reclaimable space weekly. Unknown state protects the tree.
+  Status: OPEN
+- 121.2 (M) **Allocate worktrees and preview retirement.** Assign isolated worktrees to tasks and record ownership.
+  Recheck unique commits, ignored evidence, local changes and live sessions immediately before approved cleanup.
+  Test concurrent allocation and a tree that becomes dirty after preview.
+  Status: OPEN
+
+**122. Coordinate dependency-aware development.**
+- 122.1 (M) **Build roadmap-executor.** Select eligible tasks using 111, explain dependencies and approval gates,
+  plan tests and reserve worktrees within 110.6 budgets. Detect overlapping edits and resume interrupted work.
+  Status: OPEN
+- 122.2 (M) **Add suite-review.** Use the 106 inventory and log to assign independent review, verify findings
+  and record unresolved gaps. Demonstrate that changed code invalidates an earlier review.
+  Status: OPEN
+
+**123. Investigate CI and coordinate PRs.**
+- 123.1 (M) **Add ci-triage.** Classify failed, missing and action-required checks by exact SHA. Reproduce a
+  failure locally, propose a fix and validate it. Exercise the Salvor example in 108.6.
+  Status: OPEN
+- 123.2 (M) **Align merge-train with the PR skill.** Replace published-branch rebases and force pushes with
+  main merges. Regenerate outputs, retest and require review of changed commits. Stop on substantive conflicts.
+  Verify the reviewed SHA before authorized merges and synchronize clean checkouts afterward.
+  Status: OPEN
+- 123.3 (M) **Add contract-guardian and regression-hunter.** Use 108, 111 and 112 to trace an incompatible export
+  to affected consumers, minimize the case and identify the offending change with replay evidence.
+  Status: OPEN
+
+**124. Audit evidence and collect decisions.**
+- 124.1 (S) **Add evidence-auditor.** Identify incomplete, contradictory and stale evidence. Report fixture,
+  live and unavailable results separately. Test a mismatched run manifest.
+  Status: OPEN
+- 124.2 (M) **Add owner-inbox.** Group decisions with recommendations, evidence and blocked work. Reuse standing
+  rulings only within scope and preview existing decision drafts. Test a changed dependency that needs fresh review.
+  Status: OPEN
+
+**125. Add project-specific operating skills.** Each skill must demonstrate one successful case and one refusal
+or failed case against the owning project's tools.
+- 125.1 (M) **Coordinate revival-factory and variant-benchmark.** Batch BridgeForge revivals through validation
+  and compare VoidSmith fleets under 110.1. Preserve the owner gate for archiving.
+  Status: OPEN
+- 125.2 (M) **Add performance-investigator and translation-maintainer.** Reproduce SPW regressions and check
+  Project Go updates using 110.2 and 110.3.
+  Status: OPEN
+- 125.3 (M) **Add save-rehearsal, sprite-validator and api-compatibility.** Exercise disposable Salvor copies,
+  SpriteForge geometry checks and RevenantLib consumer reports under 110.4, 110.5 and 110.8.
+  Status: OPEN
+- 125.4 (M) **Add release-manager.** Assemble notes, packages, installation proofs and publication previews using
+  115. Reject a mismatched artifact and keep publication and tagging subject to authorization.
+  Status: OPEN
+
+**126. Maintain skills and verified knowledge.**
+- 126.1 (M) **Add skill-maintainer.** Check paths, versions, CLI examples, discovery parity and approval rules.
+  Run safe examples on fixtures. Detect a removed flag and the published-branch conflict in 123.2.
+  Status: OPEN
+- 126.2 (S) **Add suite-knowledge.** Connect the 116 index to session handoffs. Retrieve a verified solution
+  with its scope and reject a stale match. Keep machine-private data local.
+  Status: OPEN
+
+**127. Schedule development and maintenance.**
+- 127.1 (M) **Connect session, task, PR and merge events.** Preview triggers for 120–124. Check prerequisites,
+  deduplicate retries, honor pause controls and record skipped work. Test a duplicate event and an interrupted job.
+  Status: OPEN
+- 127.2 (M) **Coordinate periodic jobs.** Combine nightly investigations, weekly worktree, skill, dependency and
+  mutation audits, and monthly recovery, coverage and architecture reviews with 108 and 118. Dry-run the calendar,
+  check resource conflicts and produce one health report. Enable only approved schedules.
+  Status: OPEN
+
 **105. Code-health ratchets from the 2026-12-20 overall review (owner 2026-12-20: "yes add the five quick fixes to the roadmap").**
 An overall review on 2026-12-20, by the advisor plus metrics and sampling, not a full audit. Security handling of untrusted mods
 was good: bounded zip reads, safeio, javap/javac argument checks, `-proc:none`, and the three `shell=True` calls run only the
