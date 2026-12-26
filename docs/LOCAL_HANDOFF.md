@@ -35,31 +35,20 @@ Cloud sessions have no Starsector install, no test rig, no Windows, and no acces
 local session can pick it up. Each entry says what to run, what "done" looks like, and which
 roadmap item it closes. Delete an entry once it is done (the roadmap keeps the history).
 
-## White_Legion: the two checks that close item 98.23 (2026-12-25)
+## White_Legion: the check that closes item 98.23 (2026-12-25)
 
-Test1 has no route to White_Legion, so these need a session on White_Legion itself, in the checkout its data root is set up for. First
-`git fetch` and move that checkout to `origin/main`. Neither check changes a mod, records anything or needs Test1.
+Test1 has no route to White_Legion, so this needs a session on White_Legion itself, in the checkout its data root is set up for. First
+`git fetch` and move that checkout to `origin/main`. It changes no mod and records nothing.
 
-1. **98.23 (i): revive finds the rig's providers.** White_Legion's rig is `_rig-0985a`; before 2026-12-24 revive looked in `_rig` only and
-   raised four `jar-linkage-unresolved` packets for United Aurora Federation's ground-battle classes. Run it without `--apply`:
+**98.23 (i): revive finds the rig's providers.** White_Legion's rig is `_rig-0985a`; before 2026-12-24 revive looked in `_rig` only and
+raised four `jar-linkage-unresolved` packets for United Aurora Federation's ground-battle classes. Run it without `--apply`:
 
-   ```
-   python -m bridgeforge revive "In operation/United-Aurora-Federation" --vanilla-core "<the 0.98.5a starsector-core>"
-   ```
+```
+python -m bridgeforge revive "In operation/United-Aurora-Federation" --vanilla-core "<the 0.98.5a starsector-core>"
+```
 
-   Done: no `jar-linkage-unresolved` packet for `data.groundbattles.*`. If they are still there, note which folders the packet says it used.
-2. **98.23 (g): one live run through the local gate.** The harness takes and restores the launcher preferences itself now. Write a `.cmd` with
-   the `live-run` skill's `make_run_cmd.py` for one small archived mod, then:
-
-   ```
-   bash ~/.claude/skills/live-run/scripts/gate_local.sh RUN.cmd LOG 12
-   python ~/.claude/skills/live-run/scripts/post_run.py TESTID
-   ```
-
-   The gate names Test1's checkout in its `M=` line: point it at White_Legion's first. It waits for no `java` at all, and VS Code's own Java
-   server counts, so close VS Code or the gate never passes. Done: LIVE_DONE, and the resolution and tutorial settings are as before.
-
-Then set 98.23 to DONE with the date. If White_Legion no longer runs live tests, close (g) instead: Test1 has done every live run since December.
+Done: no `jar-linkage-unresolved` packet for `data.groundbattles.*`. If they are still there, note which folders the packet says it used.
+Then set 98.23 to DONE with the date.
 
 ## Test1: `src-to-jar` for the RC10 queue's `jar-source-not-rebuilt` mods (2026-12-19)
 

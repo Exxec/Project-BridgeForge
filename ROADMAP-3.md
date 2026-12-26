@@ -2165,8 +2165,9 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
-  **2026-12-25:** the steps for both are in `docs/LOCAL_HANDOFF.md`, first section; Test1 has no route to White_Legion.
-  Status: NEEDS-LIVE (on White_Legion: (g)'s run on White_Legion and (i) tried there; (c) and (i) in #390; (b) and (k) in #389, (c) and (k) seen live 2026-12-24; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
+  **2026-12-25:** (g) closed (owner: "close the second check"): every live run since December has been on Test1. (i)'s step is in
+  `docs/LOCAL_HANDOFF.md`, first section; Test1 has no route to White_Legion.
+  Status: NEEDS-LIVE (one revive dry run on White_Legion for (i); everything else is merged or closed)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**

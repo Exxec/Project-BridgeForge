@@ -14,11 +14,11 @@ None.
 - [105.5](../ROADMAP-3.md#L63) **Split the longest functions and the files at the ceiling when they are next touched**
 - [100.23](../ROADMAP-3.md#L884) **Relink a return-type-only call in the bytecode, without source** remainder: a non-void return changed to a subtype, and method access, see Open above; the relink merged in #321, 2026-12-19
 - [99.3](../ROADMAP-3.md#L1034) **Every other standing rule, by evidence** remainder: question 4's combat run needs live; space-before-quote CSV reading done in #391; code fixers merged 2026-12-18
-- [97.1](../ROADMAP-3.md#L2175) **Copied-save upgrade pilot**
-- [96.5](../ROADMAP-3.md#L2315) **Repo-wide suggestions** remainder: P10 corpus-index pool; A4's inline mod_info reads
-- [95.1](../ROADMAP-3.md#L3169) **Owner rulings as standing policy** delivered: standing acceptances 98.23 (l), 100.5, 100.8, and the class-sweep rule; remainder: the other rulings
-- [94.G5](../ROADMAP-3.md#L5830) **Insertion** slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, #374, 2026-12-23; the Accept is met; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open
-- [93.30](../ROADMAP-3.md#L6606) **Scenario testbed (owner design 2026-11-17)**
+- [97.1](../ROADMAP-3.md#L2176) **Copied-save upgrade pilot**
+- [96.5](../ROADMAP-3.md#L2316) **Repo-wide suggestions** remainder: P10 corpus-index pool; A4's inline mod_info reads
+- [95.1](../ROADMAP-3.md#L3170) **Owner rulings as standing policy** delivered: standing acceptances 98.23 (l), 100.5, 100.8, and the class-sweep rule; remainder: the other rulings
+- [94.G5](../ROADMAP-3.md#L5831) **Insertion** slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, #374, 2026-12-23; the Accept is met; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open
+- [93.30](../ROADMAP-3.md#L6607) **Scenario testbed (owner design 2026-11-17)**
 
 ## PR (0)
 
@@ -27,8 +27,8 @@ None.
 ## NEEDS-LIVE (3)
 
 - [100.8](../ROADMAP-3.md#L617) **Authors' files kept** CTB harpoon duel before CTB is recorded; WH Content archived 2026-12-19
-- [98.23](../ROADMAP-3.md#L2006) **Findings of the White_Legion day, and the owner's ruling** on White_Legion: (g)'s run on White_Legion and (i) tried there; (c) and (i) in #390; (b) and (k) in #389, (c) and (k) seen live 2026-12-24; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5
-- [93.43](../ROADMAP-3.md#L6780) **JDK 27 on the rig** J27/FRPP run; rerun setup_j27.py first, 100.3
+- [98.23](../ROADMAP-3.md#L2006) **Findings of the White_Legion day, and the owner's ruling** one revive dry run on White_Legion for (i); everything else is merged or closed
+- [93.43](../ROADMAP-3.md#L6781) **JDK 27 on the rig** J27/FRPP run; rerun setup_j27.py first, 100.3
 
 ## NEEDS-OWNER (0)
 
@@ -42,23 +42,23 @@ None.
 - [106.4](../ROADMAP-3.md#L11) **Fix and prevent** 2026-12-25
 - [100.20](../ROADMAP-3.md#L827) **The other archive readers and the flat folders** 2026-12-19 "Safe to ignore for now"
 - [98.21](../ROADMAP-3.md#L1309) **Mikohime Java 28 on White_Legion's rig: built, not proven** 2026-12-23 after everything else, then live-test the owner's own Java 28 + Mikohime set-up on RC10
-- [95.12](../ROADMAP-3.md#L3629) **Further suggestions** 2026-11-22
-- [93.7](../ROADMAP-3.md#L6330) **Run where there is a desktop, or refuse** 2026-11-22
-- [93.8](../ROADMAP-3.md#L6337) **Pre-flight before clicks** 2026-11-23
-- [93.12](../ROADMAP-3.md#L6414) **Paired before/after runs** 2026-11-22
-- [93.22](../ROADMAP-3.md#L6494) **The rig window must fit the desktop** 2026-11-22
-- [93.24](../ROADMAP-3.md#L6505) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
-- [90.4](../ROADMAP-3.md#L7754) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
-- [90.5](../ROADMAP-3.md#L7760) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
-- [88.6](../ROADMAP-3.md#L7821) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
-- [88.10](../ROADMAP-3.md#L7838) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
-- [88.13](../ROADMAP-3.md#L7855) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
-- [88.15](../ROADMAP-3.md#L7871) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
-- [88.16](../ROADMAP-3.md#L7876) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
-- [88.17](../ROADMAP-3.md#L7881) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
-- [88.20](../ROADMAP-3.md#L7895) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
-- [87.7](../ROADMAP-3.md#L7990) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
-- [82](../ROADMAP-3.md#L8039) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
+- [95.12](../ROADMAP-3.md#L3630) **Further suggestions** 2026-11-22
+- [93.7](../ROADMAP-3.md#L6331) **Run where there is a desktop, or refuse** 2026-11-22
+- [93.8](../ROADMAP-3.md#L6338) **Pre-flight before clicks** 2026-11-23
+- [93.12](../ROADMAP-3.md#L6415) **Paired before/after runs** 2026-11-22
+- [93.22](../ROADMAP-3.md#L6495) **The rig window must fit the desktop** 2026-11-22
+- [93.24](../ROADMAP-3.md#L6506) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
+- [90.4](../ROADMAP-3.md#L7755) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
+- [90.5](../ROADMAP-3.md#L7761) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
+- [88.6](../ROADMAP-3.md#L7822) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
+- [88.10](../ROADMAP-3.md#L7839) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
+- [88.13](../ROADMAP-3.md#L7856) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
+- [88.15](../ROADMAP-3.md#L7872) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
+- [88.16](../ROADMAP-3.md#L7877) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
+- [88.17](../ROADMAP-3.md#L7882) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
+- [88.20](../ROADMAP-3.md#L7896) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
+- [87.7](../ROADMAP-3.md#L7991) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
+- [82](../ROADMAP-3.md#L8040) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
 
 ## DONE (230; the latest 15 by date)
 
@@ -66,17 +66,17 @@ None.
 - [104.27](../ROADMAP-3.md#L522) **No live run ever checked that a mod's hull mods loaded** 2026-12-25 (#400)
 - [100.10](../ROADMAP-3.md#L758) **A person at Test1 mid-run** 2026-12-25 (#297)
 - [98.11](../ROADMAP-3.md#L1578) **The main-menu reader can click the wrong button, and nothing checks that the mission list opened** 2026-12-25 (#399)
-- [93.10](../ROADMAP-3.md#L6360) **Probe targets from the applied fixes** 2026-12-25 (#401)
-- [93.11](../ROADMAP-3.md#L6390) **AI-replacement compat set** 2026-12-25 (#396)
-- [93.17](../ROADMAP-3.md#L6447) **Parallel agent packets** 2026-12-25 (#393)
-- [93.69](../ROADMAP-3.md#L7243) **A deployment window left open was never clicked again** 2026-12-25 (#394)
-- [93.70](../ROADMAP-3.md#L7262) **A check for ships whose modules the game never builds** 2026-12-25 (#395)
-- [88.4](../ROADMAP-3.md#L7791) **A/B live runs: probe-group live --variant NAME=FOLDER runs the same group against two builds of o...** 2026-12-25 (#398)
+- [93.10](../ROADMAP-3.md#L6361) **Probe targets from the applied fixes** 2026-12-25 (#401)
+- [93.11](../ROADMAP-3.md#L6391) **AI-replacement compat set** 2026-12-25 (#396)
+- [93.17](../ROADMAP-3.md#L6448) **Parallel agent packets** 2026-12-25 (#393)
+- [93.69](../ROADMAP-3.md#L7244) **A deployment window left open was never clicked again** 2026-12-25 (#394)
+- [93.70](../ROADMAP-3.md#L7263) **A check for ships whose modules the game never builds** 2026-12-25 (#395)
+- [88.4](../ROADMAP-3.md#L7792) **A/B live runs: probe-group live --variant NAME=FOLDER runs the same group against two builds of o...** 2026-12-25 (#398)
 - [100.18](../ROADMAP-3.md#L811) **RC8_BEHAVIOUR row ids collide across open PRs** 2026-12-24 (#385)
 - [98.20](../ROADMAP-3.md#L1934) **Archive records written on Test1 never reached the repository** 2026-12-24 (#385)
-- [96.3](../ROADMAP-3.md#L2280) **Docs pass** 2026-12-24 (#385)
-- [95.8](../ROADMAP-3.md#L3352) **Member-use index** 2026-12-24 (#383)
-- [95.9](../ROADMAP-3.md#L3376) **Parallel scanning** 2026-12-24 (#382)
+- [96.3](../ROADMAP-3.md#L2281) **Docs pass** 2026-12-24 (#385)
+- [95.8](../ROADMAP-3.md#L3353) **Member-use index** 2026-12-24 (#383)
+- [95.9](../ROADMAP-3.md#L3377) **Parallel scanning** 2026-12-24 (#382)
 
 ## CLOSED (30)
 
