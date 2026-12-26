@@ -635,6 +635,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   **Fixed 2026-12-26:** the check follows `P.add("id")` through `v = P.pick()` or `P.pick()` into `addToFleet`. Tests:
   `tests/test_mission_variant_not_defined.py`.
   Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
+- 104.48 **A beam that names a sound the game no longer has stops the game when it fires.** Antediluvians passed loading and the
+  campaign, then a NullPointerException in `createBeam` ended the battle (RC10P-20261226-G8): `reflectorbeam` names
+  `beam_medium_loop`, which RC10's sounds.json lacks. Nothing read a weapon's fire sounds. **Built 2026-12-26:**
+  `beam-fire-sound-undefined` (critical), RC8-87. Tried on eight workspaces, it names four mods with the same fault. Tests:
+  `tests/test_beam_sounds.py`.
+  Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

@@ -9,6 +9,7 @@ from pathlib import PurePosixPath
 
 from ..analysis_reuse import reuse_within
 from .scan_once import one_scan
+from .scan_beam_sounds import _scan_beam_sounds
 from .scan_sounds import _scan_sound_files
 from ..models import ScanResult, TargetProfile
 from .scan_common import (  # noqa: F401
@@ -604,6 +605,7 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
     _scan_faction_fields(root, result, vanilla_root, provider_roots)
     _scan_drone_variants(root, result, vanilla_root, provider_roots)
     _scan_unbuilt_modules(root, result, vanilla_root, provider_roots)
+    _scan_beam_sounds(root, result, vanilla_root, provider_roots)
     _scan_special_item_numbers(root, result)
     _scan_player_faction(root, result, vanilla_root)
     _scan_csv_slash_quote(root, result)

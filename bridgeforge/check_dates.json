@@ -2,6 +2,10 @@
  "schema_version": 1,
  "source": "tools/check-dates.py (git log --first-parent, ROADMAP-3 95.2)",
  "ids": {
+  "(computed)": {
+   "date": "2026-09-14",
+   "commit": "ba439210"
+  },
   "aotd-toolbox-version-below-minimum": {
    "date": "2026-10-11",
    "commit": "12f667f8"
