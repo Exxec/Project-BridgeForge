@@ -2226,7 +2226,10 @@ order then continue live testing followed by more roadmap work based on your rec
       caught the J28 stall: its loading took seconds.
   **2026-12-25:** (g) closed (owner: "close the second check"): every live run since December has been on Test1. (i)'s step is in
   `docs/LOCAL_HANDOFF.md`, first section; Test1 has no route to White_Legion.
-  Status: NEEDS-LIVE (one revive dry run on White_Legion for (i); everything else is merged or closed)
+  **2026-12-26, (i) proved on White_Legion** (df97bce3, core 0.98.5a-RC9; run and reported by a session there). A revive dry run on
+  `United-Aurora-Federation-0.8.4c1` ended UNATTENDED_DONE with no packets. The same scan with `In operation` alone as provider gave the
+  four `jar-linkage-unresolved` findings (`data/groundbattles/uaf_*`, no Nexerelin); with `_rig-0985a/mods` added it gave none.
+  Status: DONE 2026-12-26 (#404)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
