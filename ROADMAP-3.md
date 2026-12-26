@@ -616,6 +616,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   two rounds. The limit is 20 pages. Checked on that run's twelve screenshots and on RC10UNB-20261226-G2's. Tests:
   `tests/test_new_game_generic.py` (a short option with a drifting planet, a returning dialog, option positions).
   Status: NEEDS-LIVE (Tore-Up-Plenty reaches the campaign on RC10)
+- 104.44 **The New Game fallback pressed Cancel beside a green Confirm.** Unofficial New Game Plus's "Start Inheriting" dialog has a story-point
+  button, which the game draws green, next to a teal Cancel. The button finder knows teal only, so every confirmation was cancelled until the 12
+  pages ran out (RC10M-20261226-G22). **Fixed 2026-12-26:** a green button left of the teal one, in the same row, is the confirm. Page 4 of that run
+  now reads as Confirm. Tests: `tests/test_new_game_generic.py`.
+  Status: NEEDS-LIVE (Unofficial New Game Plus alone on RC10)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

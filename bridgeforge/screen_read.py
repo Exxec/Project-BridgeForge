@@ -221,12 +221,26 @@ def mission_list_shown(bitmap: Bitmap, fills: tuple[tuple[int, int, int], ...] =
     return all(button(fx) for pair in MISSION_BUTTONS for fx in pair) and not button(MISSION_BUTTON_GAP)
 
 
+# The game draws a confirm button that spends story points green, (45, 65, 35), beside a teal Cancel: page 4 of RC10M-20261226-G22.
+STORY_BUTTON_FILL = (45, 65, 35)
+STORY_BUTTON_REACH = 0.20  # how far left of Cancel it is looked for, as a share of the window's width
+STORY_BUTTON_MIN_WIDTH = 0.04
+
+
+def _story_button_left_of(bitmap: Bitmap, left: int, y: int) -> float | None:
+    """The centre column of a green story-point button in row y, left of the teal button that starts at column `left` (104.44)."""
+    first = max(0, left - int(bitmap.width * STORY_BUTTON_REACH))
+    flags = [all(abs(a - b) <= FILL_TOLERANCE for a, b in zip(bitmap.pixel(x, y), STORY_BUTTON_FILL)) for x in range(first, left)]
+    found = bands(flags, int(bitmap.width * STORY_BUTTON_MIN_WIDTH), max(1, bitmap.width // 60))
+    return first + (found[-1][0] + found[-1][1]) / 2 if found else None
+
+
 def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
     """The lowest teal button in the lower right of the window, centred, as client fractions; None when there is none.
 
     New Game pages that carry a confirm button (Nexerelin's Select, a total conversion's own screens) put it right of the dialog and
     low; the lowest fill wins because the page's Go back / Select pair stacks upward. Looks only at fills, so a text-only page
-    gives None (ROADMAP item 73 G1)."""
+    gives None (ROADMAP item 73 G1). A green story-point button left of it is the confirm, and the teal one is Cancel (104.44)."""
     top, bottom = int(bitmap.height * 0.50), int(bitmap.height * 0.95)
     best: tuple[int, int] | None = None
     best_y = -1
@@ -245,7 +259,8 @@ def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
         left -= 1
     while right < bitmap.width - 1 and is_button_fill(*bitmap.pixel(right + 1, y)):
         right += 1
-    return (left + right) / 2 / bitmap.width, y / bitmap.height
+    story = _story_button_left_of(bitmap, left, y)
+    return (story if story is not None else (left + right) / 2) / bitmap.width, y / bitmap.height
 
 
 # A text dialog's options are drawn in one light blue: (170, 222, 255) in RC10M-20261226-G20's pages at 1920x1440, with

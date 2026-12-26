@@ -62,6 +62,15 @@ class ScreenTests(unittest.TestCase):
         self.assertAlmostEqual(x, 0.70, delta=0.02)
         self.assertAlmostEqual(y, 0.83, delta=0.02)
 
+    def test_a_green_story_point_button_beside_a_teal_cancel_is_the_confirm(self) -> None:
+        green, cancel = (45, 65, 35), (0.60, 0.60, 0.72, 0.66, TEAL)
+        x, y = confirm_button(bmp([(0.46, 0.60, 0.58, 0.66, green), cancel]))
+        self.assertAlmostEqual(x, 0.52, delta=0.02)
+        self.assertAlmostEqual(y, 0.63, delta=0.02)
+        for other in ((0.46, 0.80, 0.58, 0.86, green), (0.57, 0.60, 0.58, 0.66, green), (0.10, 0.60, 0.22, 0.66, green)):
+            with self.subTest(other=other):  # another row, a sliver, too far away
+                self.assertAlmostEqual(confirm_button(bmp([other, cancel]))[0], 0.66, delta=0.02)
+
     def test_no_button_on_a_text_page_or_for_a_fill_only_in_the_upper_half(self) -> None:
         self.assertIsNone(confirm_button(TEXT_PAGE))
         self.assertIsNone(confirm_button(bmp([(0.66, 0.30, 0.76, 0.36, TEAL)])))
