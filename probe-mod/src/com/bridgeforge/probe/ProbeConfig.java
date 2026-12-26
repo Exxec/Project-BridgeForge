@@ -9,6 +9,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 
 /**
  * Parses the {@code bf_probe_config} common file BridgeForge writes before a
@@ -17,6 +18,9 @@ import java.util.Map;
  * check intervals.
  */
 public final class ProbeConfig {
+
+    /** Between a hull id and the extra loadout it fights with, in the plan and in the ship's name. */
+    public static final String LOADOUT = " as ";
 
     public String targetModId = "";
     public final List<String> hulls = new ArrayList<String>();
@@ -80,6 +84,19 @@ public final class ProbeConfig {
             while (keys.hasNext()) {
                 String key = (String) keys.next();
                 config.variantByHull.put(key, variants.getString(key));
+            }
+        }
+        // 0.3.15 (ROADMAP-3 93.30): loadouts the mod's own code names for its fleets, each one more ship. Appended, so
+        // the rounds and their counter take them in; the ship is named "<hull> as <variant>", which the deployment line then shows.
+        JSONObject loadouts = root.optJSONObject("extra_loadouts");
+        if (loadouts != null) {
+            TreeSet<String> ids = new TreeSet<String>();
+            Iterator<?> keys = loadouts.keys();
+            while (keys.hasNext()) {
+                ids.add((String) keys.next());
+            }
+            for (String variant : ids) {
+                config.variantByHull.put(loadouts.getString(variant) + LOADOUT + variant, variant);
             }
         }
 

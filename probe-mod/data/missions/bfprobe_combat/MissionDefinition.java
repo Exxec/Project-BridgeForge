@@ -138,7 +138,9 @@ public class MissionDefinition implements MissionDefinitionPlugin {
     private static final String NO_SHIP = "the target mod had none for this side";
     private static final String ONLY_STATIONS = "the target mod had only stations for this side";
 
-    private static boolean isStation(String hullId) {
+    private static boolean isStation(String planned) {
+        int mark = planned.indexOf(ProbeConfig.LOADOUT); // 0.3.15: "<hull> as <variant>"
+        String hullId = mark < 0 ? planned : planned.substring(0, mark);
         try {
             return Global.getSettings().getHullSpec(hullId).getHints().contains(ShipHullSpecAPI.ShipTypeHints.STATION);
         } catch (Throwable t) {

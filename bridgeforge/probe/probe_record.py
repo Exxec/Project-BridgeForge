@@ -138,7 +138,8 @@ def combat_rounds(log_text: str) -> dict:
 
 
 _COMBAT_END = re.compile(r"BF-PROBE\|[^|]*\|combat-end\|[A-Z]+\|(?P<reason>[a-z-]+)\|(?P<detail>[^\r\n]*)")
-_COMBAT_DEPLOYMENT = re.compile(r"BF-PROBE\|[^|]*\|combat-deployment\|[A-Z]+\|[^|]*\|hull=(?P<hull>[^ |\r\n]+)")
+_COMBAT_DEPLOYMENT = re.compile(r"BF-PROBE\|[^|]*\|combat-deployment\|[A-Z]+\|(?P<ship>[^|]*)\|hull=(?P<hull>[^ |\r\n]+)")
+LOADOUT = " as "  # ProbeConfig.LOADOUT: an extra loadout's ship is named "<hull> as <variant>" (93.30)
 _COMBAT_ROUND = re.compile(r"BF-PROBE\|[^|]*\|combat-round\|")
 
 
@@ -149,9 +150,14 @@ def combat_undeployed(log_text: str, config: dict) -> dict | None:
     if not _COMBAT_ROUND.search(log_text):
         return None
     planned = list(dict.fromkeys(hull for hull in config.get("hulls") or [] if isinstance(hull, str)))  # once each
-    deployed = {match["hull"] for match in _COMBAT_DEPLOYMENT.finditer(log_text)}
-    return {"planned": len(planned), "deployed": sum(1 for hull in planned if hull in deployed),
-            "missing": sorted(hull for hull in planned if hull not in deployed)}
+    ships = {(match["ship"], match["hull"]) for match in _COMBAT_DEPLOYMENT.finditer(log_text)}
+    deployed = {hull for ship, hull in ships if LOADOUT not in ship}  # an extra loadout's ship does not stand in for the planned one
+    result: dict = {"planned": len(planned), "deployed": sum(1 for hull in planned if hull in deployed),
+                    "missing": sorted(hull for hull in planned if hull not in deployed)}
+    extra = config.get("extra_loadouts") or {}
+    if extra:
+        result["loadouts"] = {"planned": len(extra), "missing": sorted(v for v, hull in extra.items() if (f"{hull}{LOADOUT}{v}", hull) not in ships)}
+    return result
 
 
 # Greedy to the line's last `]`: a folder name may hold one (review of 93.65, 2026-11-20).

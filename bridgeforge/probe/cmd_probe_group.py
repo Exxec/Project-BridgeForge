@@ -645,9 +645,9 @@ def _probe_report(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
         for number, end in enumerate(rounds.get("ended") or [], 1):
             if end["reason"] in ("side-wiped", "engine-ended"):  # 96.13: won early, so later-deployed hulls may not have fought
                 print(f"  combat: battle {number} ended early ({end['reason']}): {end['detail']}")
-        line = undeployed_line(result.get("combat_undeployed"))
-        if line:
-            print(line)
+        for line in (undeployed_line(result.get("combat_undeployed")), loadouts_line(result.get("combat_undeployed"))):
+            if line:
+                print(line)
     return result
 
 
@@ -663,6 +663,17 @@ def undeployed_line(undeployed: dict | None) -> str | None:
     more = f" and {len(missing) - UNDEPLOYED_SHOWN} more" if len(missing) > UNDEPLOYED_SHOWN else ""
     return (f"  WARN combat: {len(missing)} of {undeployed['planned']} planned hulls never deployed (in reserve when the battle "
             f"ended, or their round never started): {', '.join(missing[:UNDEPLOYED_SHOWN])}{more}")
+
+
+def loadouts_line(undeployed: dict | None) -> str | None:
+    """How many of the loadouts the mod's code names and the plan does not deploy fought (93.30), or None when the plan had none."""
+    loadouts = (undeployed or {}).get("loadouts")
+    if not loadouts:
+        return None
+    missing = loadouts["missing"]
+    more = f" and {len(missing) - UNDEPLOYED_SHOWN} more" if len(missing) > UNDEPLOYED_SHOWN else ""
+    return (f"  {'WARN ' if missing else ''}combat: {loadouts['planned'] - len(missing)} of {loadouts['planned']} extra loadouts the mod's code names fought"
+            + (f"; not {', '.join(missing[:UNDEPLOYED_SHOWN])}{more}" if missing else ""))
 
 
 _SUB_COMMANDS = {
