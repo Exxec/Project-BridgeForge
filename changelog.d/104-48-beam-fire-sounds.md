@@ -1,1 +1,0 @@
-- New check `beam-fire-sound-undefined`: a beam weapon that names a sound neither the mod nor the game defines, which stops the game when it fires (104.48).

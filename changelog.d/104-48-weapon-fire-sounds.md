@@ -1,0 +1,1 @@
+- New check `weapon-fire-sound-undefined`: a weapon that names a sound neither the mod nor the game defines, where the game stops when it is used: a beam's sounds, a gun's charge-up, a missile launch (104.48).

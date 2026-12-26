@@ -1,4 +1,4 @@
-"""A beam weapon that names a fire sound no sounds.json defines (ROADMAP-3 104.48, RC8-87)."""
+"""A weapon that names a fire sound no sounds.json defines (ROADMAP-3 104.48, RC8-87)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,8 +8,11 @@ from .scan_common import _relative
 from .scan_json import _load_lenient_json_file
 from .scan_references import _dependency_roots
 
-FINDING = "beam-fire-sound-undefined"
+FINDING = "weapon-fire-sound-undefined"
 FIRE_SOUNDS = ("fireSoundOne", "fireSoundTwo")
+# Which of them each kind of weapon uses with no null check (javap of RC10's three weapon classes, 2026-12-26). A gun's own shot is
+# checked, so only its charge-up sound counts; a missile launcher never reads fireSoundOne.
+FATAL_SOUNDS = {"beam": FIRE_SOUNDS, "projectile": ("fireSoundOne",), "missile": ("fireSoundTwo",)}
 SOUNDS = Path("data", "config", "sounds.json")
 WEAPONS = Path("data", "weapons")
 
@@ -30,9 +33,9 @@ def _spec(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _scan_beam_sounds(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
-    """The game takes both fire sounds of a beam from its spec store when the beam is made, and uses them with no null check
-    when it fires; a beam that names none gets an empty sound instead (javap of RC10's beam class, 2026-12-26)."""
+def _scan_fire_sounds(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
+    """The game takes a weapon's fire sounds from its spec store when the weapon is made: null for an id nothing defines, an empty
+    sound when the weapon names none."""
     weapons = root / WEAPONS
     if vanilla_core is None or not weapons.is_dir():
         return
@@ -44,15 +47,14 @@ def _scan_beam_sounds(root: Path, result: ScanResult, vanilla_core: Path | None,
     declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
     for path in sorted(weapons.rglob("*.wpn")):
         spec = {**_spec(vanilla_core / path.relative_to(root)), **_spec(path)}
-        if str(spec.get("specClass", "")).lower() != "beam":
-            continue
-        missing = [(key, spec[key]) for key in FIRE_SOUNDS if isinstance(spec.get(key), str) and spec[key] not in known]
+        kind = str(spec.get("specClass", "")).lower()
+        missing = [(key, spec[key]) for key in FATAL_SOUNDS.get(kind, ()) if isinstance(spec.get(key), str) and spec[key] not in known]
         if not missing:
             continue
         result.add(
             id=FINDING, category="weapons", severity="critical", classification="REVIEW", confidence="MEDIUM" if declares else "HIGH",
-            explanation="This beam names a fire sound that no sounds.json of the mod, the game or a visible dependency defines. The game "
-                        "stops with a NullPointerException in createBeam when the beam fires (RC8-87; Antediluvians, RC10P-20261226-G8). "
-                        "RC10 has no beam_light_*, beam_medium_* or beam_heavy_burst_* sounds: its own lasers use laser_intro and laser_loop. "
+            explanation=f"This {kind} weapon names a fire sound that no sounds.json of the mod, the game or a visible dependency defines, and "
+                        "the game stops with a NullPointerException when the weapon uses it (RC8-87; Antediluvians and Gekelonians, "
+                        "RC10P-20261226-G8 and G12). The game's own lasers use laser_intro and laser_loop, its needlers needler_spinup. "
                         "Leaving the key out is safe too." + (" A declared dependency may define it; confirm." if declares else ""),
             file=_relative(root, path), evidence=[f"{key}:{name}" for key, name in missing])

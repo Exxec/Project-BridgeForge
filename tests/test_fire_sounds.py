@@ -1,4 +1,4 @@
-"""beam-fire-sound-undefined (ROADMAP-3 104.48, RC8-87): Antediluvians, RC10P-20261226-G8."""
+"""weapon-fire-sound-undefined (ROADMAP-3 104.48, RC8-87): Antediluvians and Gekelonians, RC10P-20261226-G8 and G12."""
 from __future__ import annotations
 
 import json
@@ -9,10 +9,10 @@ from bridgeforge.scan.scanner import scan_mod
 from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
 
-FINDING = "beam-fire-sound-undefined"
+FINDING = "weapon-fire-sound-undefined"
 
 
-class BeamSoundTests(unittest.TestCase):
+class FireSoundTests(unittest.TestCase):
     def _case(self, root: Path, *, sounds: str = '{"own":[{"file":"a.ogg"}]}', core_spec: dict | None = None, **spec: object) -> tuple[Path, Path]:
         core, mod = root / "core", root / "mod"
         _write(core / "data" / "config" / "sounds.json", '{"laser_loop":[{"file":"l.ogg"}],"music":{"theme":[{"file":"m.ogg"}]},#"old_loop":[],\n}')
@@ -36,9 +36,11 @@ class BeamSoundTests(unittest.TestCase):
             with self.subTest(spec=spec), resolved_temp_dir() as root:
                 self.assertEqual(self._found(*self._case(root, specClass="beam", **spec)), [])
 
-    def test_a_projectile_weapon_is_not_reported(self) -> None:
-        with resolved_temp_dir() as root:
-            self.assertEqual(self._found(*self._case(root, specClass="projectile", fireSoundTwo="gone")), [])
+    def test_a_gun_counts_its_charge_up_sound_and_a_missile_its_launch_sound(self) -> None:
+        for kind, fatal in (("projectile", "fireSoundOne"), ("missile", "fireSoundTwo")):
+            with self.subTest(kind=kind), resolved_temp_dir() as root:
+                found = self._found(*self._case(root, specClass=kind, fireSoundOne="gone", fireSoundTwo="gone"))
+                self.assertEqual([evidence for _severity, _file, evidence in found], [[f"{fatal}:gone"]])
 
     def test_a_file_laid_over_a_vanilla_beam_is_read_as_a_beam(self) -> None:
         with resolved_temp_dir() as root:

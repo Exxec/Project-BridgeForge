@@ -635,11 +635,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   **Fixed 2026-12-26:** the check follows `P.add("id")` through `v = P.pick()` or `P.pick()` into `addToFleet`. Tests:
   `tests/test_mission_variant_not_defined.py`.
   Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
-- 104.48 **A beam that names a sound the game no longer has stops the game when it fires.** Antediluvians passed loading and the
-  campaign, then a NullPointerException in `createBeam` ended the battle (RC10P-20261226-G8): `reflectorbeam` names
-  `beam_medium_loop`, which RC10's sounds.json lacks. Nothing read a weapon's fire sounds. **Built 2026-12-26:**
-  `beam-fire-sound-undefined` (critical), RC8-87. Tried on eight workspaces, it names four mods with the same fault. Tests:
-  `tests/test_beam_sounds.py`.
+- 104.48 **A weapon that names a sound the game no longer has can stop the game when it is used.** Antediluvians passed loading and
+  the campaign, then a NullPointerException in `createBeam` ended the battle (RC10P-20261226-G8): `reflectorbeam` names
+  `beam_medium_loop`, which RC10's sounds.json lacks. Gekelonians' `repeater` did the same with its charge-up sound (G12), which the
+  first version of the check, beams only, missed. **Built 2026-12-26:** `weapon-fire-sound-undefined` (critical), RC8-87: both sounds of
+  a beam, a gun's `fireSoundOne`, a missile's `fireSoundTwo` (javap). A gun's `fireSoundTwo` is checked by the game: it is only silent.
+  Tests: `tests/test_fire_sounds.py`.
   Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
 - 104.49 **A faction whose ships are in no fleet role builds empty fleets, and only a live run said so.** Vacuum, Antediluvians and
   Batavia each spent a run on it (RC10M-20261226-G23, RC10P-20261226-G8 and G9). **Built 2026-12-26:** `faction-ships-without-role`
