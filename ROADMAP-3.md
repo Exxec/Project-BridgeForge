@@ -595,6 +595,19 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (RC10M-20261226-G5). **Built 2026-12-26:** a config built for a rig leaves out the types the rig's core has. Until then the four mods
   concerned carry the lines in `probe_accepted.json`. Tests: `tests/test_campaign_layout.py`.
   Status: PR #404
+- 104.41 **Four more start-up and New Game crashes that every check passed** (live runs of 2026-12-26). Each needs a check that names the id:
+  - (a) a fleet role naming a loadout nobody defines: Thule Legacy and AI War list `kite_Interceptor`, which RC10 calls
+    `kite_hegemony_Interceptor` though its file is still `kite_Interceptor.variant` (G8). Read `variantId`, never the file name.
+  - (b) a sprite asked for by literal category and key that no `settings.json` has: `misc/rings1` in five mods (G7, Scion Collective).
+  - (c) a `.wpn` without an `id` at a path neither the game nor a declared dependency has: Dakkaholics restyles Iron Shell's
+    `eis_dualrailgun` (G9).
+  - (d) `legacy-market-condition` looks for the old id and `addCondition` in one class; AI War and Thule Legacy keep the list in the system's
+    class and the call in a helper (G10), and `Conditions.SPACEPORT` still compiles.
+  Status: OPEN
+- 104.42 **A Fatal at New Game costs a live run about ten minutes.** The harness waits for the campaign while the game shows its Fatal dialog
+  (G3 and G7: 480 s each). It records the dialog in `<TESTID>.windows.txt` as it appears, so it can end the run there. On 2026-12-26 a
+  helper script outside the harness did this by stopping the rig's own java.exe.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
