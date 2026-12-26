@@ -1,0 +1,1 @@
+- Added: `special-item-number-missing` reports a `special_items.csv` row without a number in `order` or `stack size`, which stops the game before the main menu (104.30).

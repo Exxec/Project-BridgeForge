@@ -410,6 +410,7 @@ from .scan_references import (  # noqa: F401
 )
 from .scan_commander_skills import _scan_faction_skills
 from .scan_drone_variants import _scan_drone_variants
+from .scan_special_items import _scan_special_item_numbers
 from .scan_unbuilt_modules import _scan_unbuilt_modules
 from .scan_player_faction import _scan_player_faction
 from .scan_ships import (  # noqa: F401
@@ -601,6 +602,7 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
     _scan_faction_skills(root, result, vanilla_root, provider_roots)
     _scan_drone_variants(root, result, vanilla_root, provider_roots)
     _scan_unbuilt_modules(root, result, vanilla_root, provider_roots)
+    _scan_special_item_numbers(root, result)
     _scan_player_faction(root, result, vanilla_root)
     _scan_csv_slash_quote(root, result)
     _scan_mod_info_game_version(result)

@@ -534,6 +534,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   **Fixed 2026-12-25.** The class parser records the methods the compiler marked synthetic and the check skips them; a real method only the jar
   has is still reported. Tests: `tests/test_signature_rewrites.py` `BundledSourceStaleTests`.
   Status: OPEN
+- 104.30 **A special item with no `order` stops the game, and no check said so.** Our own Exotica add-on had that column blank and died with a
+  Fatal dialog before the main menu (DIAG-SSX1-20261225; RC8-84). **Built 2026-12-26:** `special-item-number-missing` reports a row whose
+  `order` or `stack size` is not a number, the two the loader reads without a default. Tests: `tests/test_special_item_numbers.py`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
