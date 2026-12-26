@@ -405,6 +405,8 @@ def _scan_star_type_undefined(root: Path, result: ScanResult, vanilla_core: Path
         # (ROADMAP-3 item 92.28, 2026-11-16). Faction-taking calls' string arguments are blanked.
         code = re.sub(r'\b(setRelationship|getRelationship|adjustRelationship|ensureAtBest|ensureAtWorst|getFaction|isAtWorst|isAtBest|'
                       r'isHostileTo|getRelationshipLevel)\s*\(\s*"[^"]*"', r'\1(""', code)
+        # Nor is a type the code only compares with: AI War asks getTypeId().equals("star_dark") and makes no such star (104.34).
+        code = re.sub(r'\.equals(?:IgnoreCase)?\s*\(\s*"[^"]*"\s*\)|"[^"]*"\s*\.equals(?:IgnoreCase)?\s*\(', ".equals()", code)
         for literal in set(re.findall(r'"(star_[a-z0-9_]+)"', code)):
             if literal not in defined:
                 used.setdefault(literal, []).append(_relative(root, source))

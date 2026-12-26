@@ -563,6 +563,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   13 of 15 sources matched, one is comments only, and the last showed why the proof is needed: Gensoukyou Daze's jar holds five place names in
   English that its source still had in Chinese, which a rebuild would have undone. Tests: `tests/test_src_to_jar.py`.
   Status: PR #404
+- 104.34 **A star type the code only compares with was called undefined.** AI War asks `getTypeId().equals("star_dark")` and makes no such star, yet
+  got a critical finding. **Fixed 2026-12-26:** `star-type-undefined` skips a name that is only an operand of `equals`. Test:
+  `tests/test_false_positives_92.py`.
+  Status: PR #404
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
