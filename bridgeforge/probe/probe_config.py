@@ -467,11 +467,19 @@ def _content_special_items(mod_root: Path) -> list[str]:
     looks each spec up and builds a cargo stack of it, which instantiates the item's plugin class."""
     # `_csv_ids` skips the rows the game skips: Disassemble Reassemble's '#Pirate Conversion Blueprint Package' was reported as
     # a missing item (RC10P-20261226-G3).
-    ids = _csv_ids(mod_root / "data" / "campaign" / "special_items.csv")
+    path = mod_root / "data" / "campaign" / "special_items.csv"
+    ids = _csv_ids(path) - _blueprint_templates(path)
     # A row copying a vanilla item (Aivon Republic's special_items.csv repeats fighter_bp, ship_bp ... 2026-10-05) is
     # vanilla's item: a blueprint needs its wing/ship id as data, so building it empty threw a false FAIL.
     vanilla = _vanilla_special_items()
     return sorted(ids - vanilla)
+
+
+def _blueprint_templates(path: Path) -> set[str]:
+    """The rows that are one blueprint's empty template: tag `single_bp`, no plugin params. The game never makes one without the hull,
+    weapon or wing it is for; built empty, Tiandong's fighter template threw on its null wing (RC10P-20261226-G14, a false FAIL)."""
+    return {(row.get("id") or "").strip() for row in _read_csv_rows(path) or []
+            if "single_bp" in {tag.strip() for tag in (row.get("tags") or "").split(",")} and not (row.get("plugin params") or "").strip()}
 
 
 def _vanilla_special_items() -> set[str]:

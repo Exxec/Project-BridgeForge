@@ -658,6 +658,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   it also reads `startingConditions` in the files `economy.json` lists. A sweep found one more, Scion Collective, before its run. Tests:
   `tests/test_legacy_market_conditions.py`.
   Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
+- 104.52 **The probe built a mod's empty blueprint template and reported it broken.** Tiandong's `tiandong_retrofit_fighter_bp` is a
+  `single_bp` row with no plugin params: the game only makes it for a given wing, so its null wing said nothing about the mod
+  (RC10P-20261226-G14). **Fixed 2026-12-26:** such rows are left out of the probe config. Tests: `tests/test_probe_config.py`.
+  Status: NEEDS-LIVE (Tiandong's rerun, on `fix/104-37-commented-lookups`; no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

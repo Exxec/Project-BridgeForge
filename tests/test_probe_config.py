@@ -172,6 +172,15 @@ class ContentIdsConfigTests(unittest.TestCase):
             path.write_text("name,id,tags\nKit,fx_kit,\n#Pirate Package,fx_pirate,package_bp\n", encoding="utf-8")
             self.assertEqual(_content_special_items(Path(directory)), ["fx_kit"])
 
+    def test_an_empty_blueprint_template_is_not_built_but_a_filled_one_is(self) -> None:
+        # ROADMAP-3 104.52: Tiandong's tiandong_retrofit_fighter_bp (RC10P-20261226-G14).
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "data" / "campaign" / "special_items.csv"
+            path.parent.mkdir(parents=True)
+            path.write_text('name,id,tags,plugin params\nTemplate,fx_template,"single_bp, fx_bp",\nHound,fx_hound,single_bp,hound\n'
+                            'Package,fx_package,package_bp,\n', encoding="utf-8")
+            self.assertEqual(_content_special_items(Path(directory)), ["fx_hound", "fx_package"])
+
     def test_special_items_are_listed_for_the_probe(self) -> None:
         # P15 item 22.7: Yunru's Unpack Blueprints works through special_items.csv plugin classes.
         with resolved_temp_dir() as root:
