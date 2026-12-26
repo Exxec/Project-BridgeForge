@@ -65,7 +65,8 @@ starting now with 105.1-105.3, then 105.4, and 105.5 as files are touched.
   (233), `vendor_plan.vendor_plan` (199) and `cmd_workspace.run_cli` (198); `live/live_run.py` (800 lines), `probe/probe_group.py`
   (787) and `probe/probe_config.py` (778). This is done alongside other work, never as a sweeping refactor. Optionally, a test
   could hold function length to a shrink-only baseline as 105.1 does.
-  Status: OPEN
+  **Closed as an item 2026-12-25 (owner 2026-12-25: "yes to all").** It is a habit, kept by the 800-line ceiling test and by splitting what is touched.
+  Status: CLOSED (a working habit, owner 2026-12-25)
 - 105.6 (S) **A broken `claude` on PATH is passed over** (owner 2026-12-22: "Yes to all 3"). Test1's PATH holds an npm
   `claude.CMD` whose program is gone, so every agent command failed although the VS Code extension's copy works.
   `resolve_agent_command` now runs `--version` first; when that fails it uses the extension's binary and says so. With no
@@ -528,6 +529,14 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Arkgneisis 25, Bultach 39, Epta 82, SEEKER 0.6 22, Sunrider 36, United Aurora Federation 0.8.4c1 90, YunruCore 69). The review read 170
   workspaces' tables and expects no new failure for an archived mod.
   Status: DONE 2026-12-25 (#400)
+- 104.28 **The withdrawn wing and slot rules were still in 36 unarchived working copies.** 99.2 restored the archives; Neutrino's and Edmunds
+  Church's working copies, found by hand on 2026-12-25, showed the rest. No archived mod still has one (Navarchy of Tania's six differ from an
+  intermediate backup, not from the author's files).
+  **Done 2026-12-25 (owner: "yes to all").** 107 loadouts in 36 mods have the author's 125 wings and 68 weapons back, only where wings and
+  weapons were all that differed and no other fixer had changed the file. Each restored weapon's slot exists on its hull, skins included. The
+  trimmed copies are in each workspace's `scratch/loadout-restore-2026-12-25/`, the list in `reports/LOADOUTS_RESTORED.json`. *Left by hand:*
+  five Xenoargh Rebal loadouts whose built-in hull mods changed as well.
+  Status: DONE 2026-12-25
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -910,7 +919,8 @@ the library mods (a desktop app, run by the owner).
   Thirteen mutants, all caught. Applied 2026-12-19 to FSF ExtendPack's two classes: only those two jar entries changed,
   javap shows the new descriptor followed by `pop`, and the JVM links both with `-Xverify:all`. Open: a non-void return
   changed to a subtype is refused, and method access is not checked (the core index records none).
-  Status: OPEN (remainder: a non-void return changed to a subtype, and method access, see Open above; the relink merged in #321, 2026-12-19)
+  **Closed 2026-12-25 (owner 2026-12-25: "yes to all").** No mod needs a non-void return changed to a subtype today; it is refused, not guessed.
+  Status: CLOSED (rare remainder until a mod needs it, owner 2026-12-25)
 - 100.24 **`src-to-jar`'s proof refused jars an older javac built** (owner 2026-12-19: "follow your recommendation"; found
   running the RC10 queue revive's decision 5 from White_Legion, #327). Dry runs against the copied 0.7.2a/0.8.1a/0.95.1a cores
   refused all eight mods; Tore-Up-Plenty, Gensoukyou-Daze, Neutrino Nostalgia and Polaris-Prime were refused only because
@@ -1097,7 +1107,9 @@ its change.
     with the same or a blank id hid a spilled one (the older bare-quote check had this fault too); each row is now judged by its
     own line. Tests: `test_a_space_before_an_opening_quote_is_no_finding`,
     `test_a_row_is_judged_by_itself_and_only_a_harmless_space_is_silent`.
-  Status: OPEN (remainder: question 4's combat run needs live; space-before-quote CSV reading done in #391; code fixers merged 2026-12-18)
+  **Closed 2026-12-25 (owner 2026-12-25: "yes to all").** Question 4's combat run is only wanted if `jar-interface-method-missing` is ever to apply by itself. The
+  archived ordnance trims were reversed in 92.20, and the wings and slot weapons in 99.2 and 104.28.
+  Status: CLOSED (question 4 not needed as the rule stands, owner 2026-12-25)
 - 99.4 **Experiments queued** (rig-only scratch mods, never recorded; the harness is the duel runner's, 98.23 j):
   - **Done 2026-11-27:** the campaign: NPC fleet autofit (`DefaultFleetInflater`), save/reload, and the game's own fit
     verdict (`WeaponSlotAPI.weaponFits`) for the 99.1 cases and an over-budget variant (RC8-59, SLOTCAMP-SR-0985a-20261127).
@@ -2178,7 +2190,8 @@ Check S series implementation plan and if applicable add remaining items to road
     loaded from), and an S3 case adapter for `evaluate_upgrade`.
   - Then one rig run: load the old save with the new build, save to the new slot, restart, reload and compare.
   - It is the base for upgrading real saves on a new game build (95). Not started.
-  Status: OPEN
+  **Parked 2026-12-25 (owner 2026-12-25: "yes to all"):** until the next game version, when upgrading a real save is wanted.
+  Status: PARKED (owner 2026-12-25)
 - 97.2 (S) **Recipe reuse, the owner's look at one case** (S2.3, docs/S2_RECIPE_GOVERNANCE.md). `data-file-not-utf8`
   stays BLOCKED until the owner looks at one case where fixing the encoding exposes `rules-csv-curly-quote-unreadable`
   (All the Domain Drones or Metelson). Present that case with evidence and a recommendation, then record the ruling.
@@ -2839,7 +2852,8 @@ Check S series implementation plan and if applicable add remaining items to road
       (digests equal hashlib's for empty, small and multi-chunk files; None and OSError cases; nested tree order; each of
       the 27 routed names is the shared function; the three wrappers' missing-file results). revive.py lost its copy, so
       A6's size ratchet lowered its cap from 886 to 884, as designed; docs/CHECKS.md lost scan_registry's `_sha256` row.
-  Status: OPEN (remainder: P10 corpus-index pool; A4's inline mod_info reads)
+  **Closed 2026-12-25 (owner 2026-12-25: "yes to all").** P10 (a process pool for corpus-index) and A4's inline mod_info reads move to the whole-repo review, item 106.
+  Status: CLOSED (remainder moved to item 106, owner 2026-12-25)
 - 96.6 (S) **`archive` does what `record --archive` does first.** On 2026-11-17 the owner said "archive all". All four plain
   `archive` runs refused (Templars, KoC, Eridani, Scrapyard):
   - `audit-explain --auto` then proved 9 of their unexplained files: KoC's moved work files, Scrapyard's credits file and
@@ -3181,7 +3195,8 @@ unproven).
     On six runs of 2026-12-24 it accepted SEEKER's six lines and one of Sunrider's two, and left the rest for a person. The Sunrider
     line it left is a real fault the hand ruling had missed: `SunriderQuestSkipPlugin` calls `EnableMission.addAvaIfNeeded()`, and
     `EnableMission` implements a Console Commands interface. Tests: `tests/test_class_rule.py`.
-  Status: OPEN (delivered: standing acceptances 98.23 (l), 100.5, 100.8, and the class-sweep rule; remainder: the other rulings)
+  **Closed 2026-12-25 (owner 2026-12-25: "yes to all").** The rulings that came up most are rules now; the rest goes to the review of improvements across the repos.
+  Status: CLOSED (the common rulings are delivered, owner 2026-12-25)
 - 95.2 (M) **Findings the previous build shares, labelled (93.34).** The owner's decision sheet shows what the target build changes
   first and the pre-existing findings apart.
   Added 2026-11-19 (96.2 lessons): also label a finding whose check is newer than the archive's live validation. Vayra's Sector's
@@ -6133,7 +6148,8 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     earlier try, RENAME-TANIA-RC10-20261223, was stopped at the second launch because a person used the machine.
   **G5's Accept is met (2026-12-23):** P1 to P3 boot as carriers on RC10, P1 is integrated into a second mod, and a donor save
   loads after a forced rename.
-  Status: OPEN (slices 1 to 3 merged: the id join #329, the registration ids #335, the class check #342, 2026-12-20; slice 4, the shadowed-file check, #366, 2026-12-22; slice 5, the duplicate-registration check, #368, 2026-12-22; slice 6, `gene insert`, #371, 2026-12-23; slice 7, `gene rename-class`, #374, 2026-12-23; the Accept is met; compiled and registered genes, XStream aliases, VoidSmith and SpriteForge parts stay open)
+  **Closed 2026-12-25 (owner 2026-12-25: "yes to all").** Every slice is built; the LOW notes left from the reviews stay as written.
+  Status: DONE 2026-12-25 (#371)
 - 94.G6 **Expression qualification**: per-kind probe obligations (S3), live runs on the 0.98.5a rig (item 93), SPW per-gene cost,
   Salvor add and remove on save copies.
   **Built 2026-12-23 (slice 1): does a carried gene work in play?** (`genome/expression.py`, probe 0.3.7 `GeneChecks`,
@@ -6817,7 +6833,8 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     `jdk-25.0.4.1+1` sorts first.
   - **Owner 2026-11-22:** the comparison run is skipped until a Prepatcher release supports RC7 ("For everything else I will
     follow your recommendations.").
-  Status: NEEDS-LIVE (J27/FRPP run; rerun setup_j27.py first, 100.3)
+  **Closed 2026-12-25 (owner 2026-12-25: "yes to all").** The owner plays on Java 28 with Mikohime, which 98.21 covers.
+  Status: CLOSED (superseded by 98.21, owner 2026-12-25)
 - 93.44 (S) **Bultach's archive: an unexplained `star_gen_data.csv`.** `audit-shipped` lists
   `data/campaign/procgen/star_gen_data.csv` as added and UNEXPLAINED (not in the original). Find the step that added it (the
   RC7 revive's records, an escalation, or a hand edit) and explain it from that record. Then re-record SR5 (after 93.41) and
