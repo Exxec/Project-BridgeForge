@@ -9,11 +9,17 @@ from pathlib import Path
 from tools.suite_layout import ROOT, checkouts
 
 
-def run(path, *args):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"))}
+def git_environment():
+    local = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+             "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"}
+    env = {k: v for k, v in os.environ.items() if k not in local}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
+    return env
+
+
+def run(path, *args):
     return subprocess.run(args, cwd=path, capture_output=True, text=True, encoding="utf8", errors="replace",
-                          check=True, timeout=60, env=env).stdout.rstrip("\n")
+                          check=True, timeout=60, env=git_environment()).stdout.rstrip("\n")
 
 
 def git(path, *args):

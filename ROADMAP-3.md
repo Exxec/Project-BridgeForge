@@ -3,7 +3,10 @@ all major roadmap items are done").** The independent reviews of the December 20
 passed; much of the older code never had such a review. Plan, with the nine kinds of fault to look for: `docs/WHOLE_REPO_REVIEW_PLAN.md`. First in the
 2026-12-26 reliability queue. Run the inventory and pilot before the wider review. Keep 98.21 last.
 - 106.1 (S) **List the suspects.** A script or search per kind of fault lists every place it could occur, so coverage can be counted.
-  Status: OPEN
+  **Built 2026-12-26.** `python -m tools.review_inventory` lists K1–K9 candidates from committed sources.
+  The baseline at 6b9629f6, limitations and packet commands are in [the review log](docs/WHOLE_REPO_REVIEW_LOG.md).
+  Tests in `tests/test_review_inventory.py` cover all nine searches, batching, source isolation and revision drift.
+  Status: DONE 2026-12-26
 - 106.2 (M) **Pilot on `live/`, `rig/` and `probe/`.** Measures tokens, confirmed faults and false alarms; the owner then decides on the rest.
   Status: OPEN
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.

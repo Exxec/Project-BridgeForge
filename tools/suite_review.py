@@ -47,6 +47,8 @@ def sources(repo, inventory, reviewer):
 
 def assign(repo, inventory, reviewer):
     head = git(repo, "rev-parse", "HEAD")
+    if isinstance(inventory, dict) and inventory.get("revision", head) != head:
+        raise ValueError("Inventory revision changed. Regenerate before assigning")
     files = sources(repo, inventory, reviewer)
     for name in files:
         if git(repo, "--literal-pathspecs", "status", "--porcelain", "--", name):

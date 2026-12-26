@@ -1,0 +1,1 @@
+- Item 106.1 adds a revision-pinned review inventory, area summaries and batches for independent review.
