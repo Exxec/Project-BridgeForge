@@ -1,0 +1,1 @@
+- Item 121.2 adds opt-in worktree reservations with owner locks and a read-only retirement preview.

@@ -44,3 +44,13 @@ On resumption run `python -m tools.suite_handoff check FILE` from the original w
 review, including when an unchanged dirty checkout might hide different edits. Exit 2 indicates a command or
 file error. A clean comparison covers local Git state only. Recheck jobs, PRs and approval before continuing.
 Repeat `--worktree PATH` on both save and check for each additional linked checkout. Only named suite clones and the active checkout are included automatically.
+
+## Task allocation and retirement
+
+From the BridgeForge root use `python -m tools.task_worktrees allocate 122.1 --owner NAME` to preview the
+sibling directory, branch and cached origin/HEAD commit. Verify the base includes the required work before
+adding `--apply --expected FULL_SHA` to an authorized allocation. A failed Git command may leave a directory for inspection.
+The lock records ownership and prevents automatic pruning. It does not prevent edits.
+
+Run `python -m tools.task_worktrees preview 122.1` again immediately before any retirement decision.
+The JSON blockers include checks that require current external evidence. The preview never unlocks or removes a tree.

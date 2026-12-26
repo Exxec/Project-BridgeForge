@@ -19,7 +19,7 @@ def registrations(repo):
         for field in block.split("\0"):
             key, _, value = field.partition(" ")
             fields[key] = value
-        yield {"path": fields["worktree"], "primary": index == 0, "locked": "locked" in fields,
+        yield {"path": fields["worktree"], "primary": index == 0, "locked": "locked" in fields, "reason": fields.get("locked"),
                "detached": "detached" in fields, "branch": fields.get("branch", "").removeprefix("refs/heads/"),
                "head": fields.get("HEAD"), "prunable": "prunable" in fields}
 
