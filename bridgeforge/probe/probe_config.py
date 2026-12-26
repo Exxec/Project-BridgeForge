@@ -465,31 +465,19 @@ def _content_variants(mod_root: Path, deployable_hulls: list[str]) -> dict[str, 
 def _content_special_items(mod_root: Path) -> list[str]:
     """Special item ids the mod defines in data/campaign/special_items.csv (P15 item 22.7): the probe
     looks each spec up and builds a cargo stack of it, which instantiates the item's plugin class."""
-    import csv
-    import io
-
-    path = mod_root / "data" / "campaign" / "special_items.csv"
-    if not path.is_file():
-        return []
-    rows = csv.DictReader(io.StringIO(path.read_text(encoding="utf-8-sig", errors="replace")))
-    ids = {(row.get("id") or "").strip() for row in rows}
+    # `_csv_ids` skips the rows the game skips: Disassemble Reassemble's '#Pirate Conversion Blueprint Package' was reported as
+    # a missing item (RC10P-20261226-G3).
+    ids = _csv_ids(mod_root / "data" / "campaign" / "special_items.csv")
     # A row copying a vanilla item (Aivon Republic's special_items.csv repeats fighter_bp, ship_bp ... 2026-10-05) is
     # vanilla's item: a blueprint needs its wing/ship id as data, so building it empty threw a false FAIL.
     vanilla = _vanilla_special_items()
-    return sorted(item for item in ids if item and not item.startswith("#") and item not in vanilla)
+    return sorted(ids - vanilla)
 
 
 def _vanilla_special_items() -> set[str]:
-    import csv
-    import io
-
     from bridgeforge.bytecode.java_toolchain import REPO_ROOT
 
-    path = REPO_ROOT / "In operation" / "_rig" / "starsector-core" / "data" / "campaign" / "special_items.csv"
-    if not path.is_file():
-        return set()
-    rows = csv.DictReader(io.StringIO(path.read_text(encoding="utf-8-sig", errors="replace")))
-    return {(row.get("id") or "").strip() for row in rows if (row.get("id") or "").strip()}
+    return _csv_ids(REPO_ROOT / "In operation" / "_rig" / "starsector-core" / "data" / "campaign" / "special_items.csv")
 
 
 def _csv_ids(path: Path) -> set[str]:

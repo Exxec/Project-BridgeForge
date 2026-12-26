@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.cli import main
-from bridgeforge.probe.probe_config import ProbeConfigError, build_probe_config, write_probe_config
+from bridgeforge.probe.probe_config import ProbeConfigError, _content_special_items, build_probe_config, write_probe_config
 from tests.support import link_dir, resolved_temp_dir
 
 
@@ -164,6 +164,13 @@ class ContentIdsConfigTests(unittest.TestCase):
         self.assertEqual(config["content_wings"], ["fx_fighter1_wing"])
         # Probe 0.2.4 compares each built SHIP's hull with the one its .variant names (PRB-FIGHTER-01).
         self.assertEqual(config["content_ship_hulls"], {"fx_hull1_Standard": "fx_hull1", "fx_hull2_Assault": "fx_hull2"})
+
+    def test_a_commented_special_item_row_is_not_expected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "data" / "campaign" / "special_items.csv"
+            path.parent.mkdir(parents=True)
+            path.write_text("name,id,tags\nKit,fx_kit,\n#Pirate Package,fx_pirate,package_bp\n", encoding="utf-8")
+            self.assertEqual(_content_special_items(Path(directory)), ["fx_kit"])
 
     def test_special_items_are_listed_for_the_probe(self) -> None:
         # P15 item 22.7: Yunru's Unpack Blueprints works through special_items.csv plugin classes.

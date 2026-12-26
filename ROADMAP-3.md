@@ -626,6 +626,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (RC10P-20261226-G2, RC8-86). **Fixed 2026-12-26:** `content-reference-unresolved` is critical for hull mods too and says why. Tests:
   `tests/test_batch_lessons.py`.
   Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
+- 104.46 **The probe expected an item the author commented out.** A `special_items.csv` row starting with `#` does not exist for the game (RC8-47),
+  but the probe config listed its id, so Disassemble Reassemble failed on `dara_pirate_package` (RC10P-20261226-G3). **Fixed 2026-12-26:** such rows
+  are skipped. Tests: `tests/test_probe_config.py`.
+  Status: NEEDS-LIVE (Disassemble Reassemble passes on RC10)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
