@@ -621,6 +621,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   pages ran out (RC10M-20261226-G22). **Fixed 2026-12-26:** a green button left of the teal one, in the same row, is the confirm. Page 4 of that run
   now reads as Confirm. Tests: `tests/test_new_game_generic.py`.
   Status: NEEDS-LIVE (Unofficial New Game Plus alone on RC10)
+- 104.45 **A missing hull mod in a variant is a crash, not a silent loss.** The scan called it medium and "dropped silently" (RC8-08). HullMods
+  Expansion's three variants with `swp_shieldbypass` passed the scan as accepted and stopped a new game with a Fatal when a fleet got one
+  (RC10P-20261226-G2, RC8-86). **Fixed 2026-12-26:** `content-reference-unresolved` is critical for hull mods too and says why. Tests:
+  `tests/test_batch_lessons.py`.
+  Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

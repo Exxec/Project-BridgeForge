@@ -349,20 +349,21 @@ def _scan_unresolved_content_references(root: Path, result: ScanResult, vanilla_
     explanation = "The mod's hulls, skins or variants use hull mods, wings, weapons or hulls that neither the mod nor vanilla defines. They must come from another mod, which then has to be installed (and declared in mod_info.json), or the specs fail to load." + (" The mod declares dependencies that may provide them; confirm." if declares else " The mod declares no dependency.")
     # Live RC8 evidence (P15 item 18, 2026-09-27): a variant naming a missing weapon stopped the game at
     # New Game with "Fatal: Weapon spec [...] not found!" (PRB-CID-FAIL-20260927); a missing hull mod was
-    # dropped without a log line and the built variant no longer listed it (CID-FAIL2-20260927).
+    # dropped without a log line and the built variant no longer listed it (CID-FAIL2-20260927). Not so for a fleet: RC10 built a
+    # fleet member from a stock variant naming one and stopped with a Fatal (RC10P-20261226-G2; RC8-86, ROADMAP-3 104.45).
     kinds = {kind for kind, _ident, _files in unresolved}
     if "weapon" in kinds:
         explanation += " A missing weapon in a variant stops RC8 with a Fatal dialog at New Game (live run, 2026-09-27)."
     if "hullmod" in kinds:
-        explanation += " A missing hull mod in a variant is dropped silently by RC8, so the ship loses its effect with no error (live run, 2026-09-27)."
+        explanation += " A missing hull mod in a variant stops RC10 with \"Fatal: Hullmod <id> not found!\" when a fleet gets that variant, which depends on the random fleets of a new game (live run, 2026-12-26)."
     if any_known:
         explanation += " At least one of these ids is a known vanilla-content removal with a catalogued successor (see the evidence below, and `dependency_successors.json`) - this is not just 'defined nowhere'."
     result.add(
         id="content-reference-unresolved",
         category="dependencies",
-        # Severity from the live consequence (P15 item 22.3): weapon -> New Game fatal; hull mods alone ->
-        # dropped silently; wings/hulls not yet observed live, so they keep "high".
-        severity="critical" if "weapon" in kinds else ("medium" if kinds == {"hullmod"} else "high"),
+        # Severity from the live consequence (P15 item 22.3): a missing weapon or hull mod is a
+        # Fatal; wings/hulls not yet observed live, so they keep "high".
+        severity="critical" if kinds & {"weapon", "hullmod"} else "high",
         classification="REVIEW" if declares else "MANUAL",
         confidence="HIGH",
         explanation=explanation,

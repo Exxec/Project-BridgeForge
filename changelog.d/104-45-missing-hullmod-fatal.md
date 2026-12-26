@@ -1,0 +1,1 @@
+- `content-reference-unresolved` is critical for a missing hull mod in a variant: RC10 stops with a Fatal when a fleet gets that variant (104.45).

@@ -447,20 +447,20 @@ class UnresolvedContentTests(unittest.TestCase):
         self.assertIn("hullmod:vayra_red_army (1 file(s))", hits[0].evidence)
         self.assertIn("wing:vayra_yak_wing (1 file(s))", hits[0].evidence)
         self.assertIn("weapon:vayra_kashtan (1 file(s))", hits[0].evidence)
-        # Live RC8 consequences (P15 item 18): a missing weapon is a New Game fatal, a missing hull mod is dropped.
+        # Live RC8 consequences (P15 item 18): a missing weapon and a missing hull mod are both fatal.
         self.assertIn("stops RC8 with a Fatal dialog at New Game", hits[0].explanation)
-        self.assertIn("dropped silently by RC8", hits[0].explanation)
+        self.assertIn("when a fleet gets that variant", hits[0].explanation)
         self.assertEqual(hits[0].severity, "critical")  # a missing weapon is a New Game fatal
 
-    def test_only_missing_hull_mods_is_medium_severity(self) -> None:
-        # RC8 drops an unknown hull mod silently (live CID-FAIL2-20260927): lost effect, no crash.
+    def test_only_missing_hull_mods_is_critical(self) -> None:
+        # RC10 stops when it builds a fleet member from such a variant (RC10P-20261226-G2, HullMods Expansion's swp_shieldbypass).
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             mod = _mod(root, dependencies=[])
             (mod / "data" / "variants").mkdir(parents=True)
             (mod / "data" / "variants" / "x.variant").write_text(json.dumps({"variantId": "x", "hullId": "lasher", "hullMods": ["vayra_red_army"]}), encoding="utf-8")
             hits = _ids(scan_mod(mod, TargetProfile(), self._core(root)), "content-reference-unresolved")
-        self.assertEqual(hits[0].severity, "medium")
+        self.assertEqual(hits[0].severity, "critical")
 
     def test_a_declared_dependency_may_provide_them(self) -> None:
         self.assertEqual(self._scan([{"id": "vayrasector"}])[0].classification, "REVIEW")
