@@ -331,6 +331,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_find_legacy_add_orbital_station_calls` | `(text: str) -> list[tuple[int, int]]` | (start, end) spans for every `receiver.addOrbitalStation(...)` call (whole span, any arg count). |
 | `_find_legacy_add_planet_calls` | `(text: str) -> list[tuple[int, int]]` | (start, end) spans for `receiver.addPlanet(` calls with exactly 7 top-level arguments. |
 | `_first_value_commented` | `(row: dict) -> bool` | Starsector skips a CSV row whose first column starts with '#' (Exigency 0.8.01a keeps a commented copy of the header, "#name,id,...", as row 2, which read as a hull and a weapon named "id"; 2026-09-28). |
+| `_fleet_references` | `(text: str) -> set[tuple[str, str]]` | (id, member type) of every fleet member the mission names, in the call or through a random picker: `flags.add("x"); flag = flags.pick(); api.addToFleet(ENEMY, flag, SHIP)`. Vayra's Sector named three SEEKER variants only that way (104.47). |
 | `_fleet_type_names` | `(path: Path) -> set[str]` | - |
 | `_float_or` | `(value: object, default: float=0.0) -> float` | - |
 | `_folder_content` | `(folder: Path) -> tuple[set[str], set[str], set[str]]` | (variant ids, wing ids, hull and skin ids) a mod folder defines. |

@@ -1,0 +1,1 @@
+- **Vayra's Ship Pack** 1.2.3+bf.4: Mission "bearsfruit" no longer names a Victory loadout Ship/Weapon Pack does not have (swp_victory_sta -> swp_victory_eli); with that pack enabled it could stop the game.

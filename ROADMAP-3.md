@@ -630,6 +630,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   but the probe config listed its id, so Disassemble Reassemble failed on `dara_pirate_package` (RC10P-20261226-G3). **Fixed 2026-12-26:** such rows
   are skipped. Tests: `tests/test_probe_config.py`.
   Status: NEEDS-LIVE (Disassemble Reassemble passes on RC10)
+- 104.47 **A mission's ship names behind a random picker were not read.** `mission-variant-not-defined` read names written in `addToFleet` only.
+  Vayra's bearsfruit adds three SEEKER variants to a picker and passes the pick; SEEKER 0.6 has none of them, so the mission could stop the game.
+  **Fixed 2026-12-26:** the check follows `P.add("id")` through `v = P.pick()` or `P.pick()` into `addToFleet`. Tests:
+  `tests/test_mission_variant_not_defined.py`.
+  Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
