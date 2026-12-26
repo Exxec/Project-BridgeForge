@@ -69,3 +69,29 @@ and any --worktree PATH options used at save time. A mismatch stops the run. To 
 with --reserve TASK --owner NAME --expected FULL_SHA. Unlike standalone allocation this starts from the
 reviewed checkout HEAD. A concurrent reservation fails closed. Inspect abandoned bf-plan.lock files in
 the common Git directory before any manual recovery.
+
+## Independent review packets
+
+Use an item 106 inventory for one area, with one-based line numbers and kinds K1 through K9.
+For example, a synthetic inventory for the packet tool itself could contain the following.
+
+```json
+{"area":"tools","author":"builder","sites":[{"path":"tools/suite_review.py","line":1,"kind":"K4"}]}
+```
+
+Use different local paths outside the checkout for the inventory and packet. Run
+`python -m tools.suite_review assign INVENTORY PACKET --reviewer NAME` from the BridgeForge root.
+The coordinator records the independent responses in the packet's results array, in inventory order.
+Keep the assignment section intact. Leave unreviewed entries null. A reviewed site needs a verdict of
+sound, fault or unclear plus an evidence string. A fault also needs a verification string describing
+the confirming test, run or source lines. Example of a result from a hypothetical review:
+
+```json
+{"verdict":"fault","evidence":"Empty input reported success","verification":"Reproduced with the empty fixture"}
+```
+
+Run `python -m tools.suite_review check INVENTORY PACKET` before recording the results. Exit 0 requires
+every assigned site to be sound with evidence. Exit 1 indicates gaps, faults or a stale revision.
+Exit 2 means the packet or input could not be checked. The gap, unconfirmed and verified fault lists use one-based inventory
+positions. A changed HEAD invalidates the packet even if the edits were unrelated. Reassign if a source
+disappears. No verdict validates its own evidence. Record actual outcomes in the item 106 review log.

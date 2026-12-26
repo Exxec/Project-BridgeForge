@@ -1,0 +1,1 @@
+- Item 122.2 adds independent review packets with source checks, unresolved sites and stale result detection.
