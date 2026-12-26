@@ -557,6 +557,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   the main menu (RC10UNC-20261226-G1). **Built 2026-12-26:** `asset-reference-missing` reads every picture a `planets.json` entry names. Test:
   `tests/test_rc8_variant_and_asset_checks.py`.
   Status: PR #404
+- 104.33 **`jar-source-not-rebuilt` called jars unbuilt that already held the edit.** Jars patched in 2026-10 predate the record `src-to-jar` keeps
+  (92.25), so their sources were reported for good. **Built 2026-12-26:** `src-to-jar --confirm-built` compiles each such source by itself against
+  the target and, when it gives exactly the classes in the working jar, `--apply` records it; the jar is never written. On the first four mods
+  13 of 15 sources matched, one is comments only, and the last showed why the proof is needed: Gensoukyou Daze's jar holds five place names in
+  English that its source still had in Chinese, which a rebuild would have undone. Tests: `tests/test_src_to_jar.py`.
+  Status: PR #404
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from bridgeforge.bytecode.src_to_jar import (SrcToJarError, _javap_text, changed_sources, layout_free_javap, read_ledger,
+from bridgeforge.bytecode.src_to_jar import (SrcToJarError, _javap_text, changed_sources, confirm_built, layout_free_javap, read_ledger,
                                              src_to_jar, unbuilt_sources)
 from bridgeforge.scan.scanner import scan_mod
 from tests.support import javac_path, resolved_temp_dir
@@ -147,6 +147,53 @@ class SrcToJarTests(unittest.TestCase):
         self.assertIn("src/data/scripts/Spawner.java", ledger)
         self.assertNotIn("jar-source-not-rebuilt", after)
         self.assertEqual(unbuilt_sources(ws / "working"), [])
+
+    def _patched_before_the_ledger(self, root: Path, held: str) -> Path:
+        """A working jar that holds `held` although the ledger says nothing, as the jars patched in 2026-10 do."""
+        ws = self._workspace(root)
+        self._agent_edit(ws)
+        if held != ORIGINAL:  # `_workspace` ships the original
+            with zipfile.ZipFile(ws / "working" / "jars" / "mod.jar", "w") as archive:
+                archive.writestr(CLASS, self._compile(root, held, "17"))
+        return ws
+
+    def test_a_jar_that_already_holds_the_edit_is_confirmed_and_not_written(self) -> None:
+        # ROADMAP-3 104.33: Tore Up Plenty, Polaris Prime, Gensoukyou Daze.
+        with resolved_temp_dir() as root:
+            ws = self._patched_before_the_ledger(root, FIXED)
+            jar = ws / "working" / "jars" / "mod.jar"
+            before = jar.read_bytes()
+            dry = confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core")
+            still = unbuilt_sources(ws / "working")
+            result = confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core", apply=True)
+            left, same = unbuilt_sources(ws / "working"), jar.read_bytes() == before
+        self.assertEqual((dry["status"], still), ("CONFIRMED", ["src/data/scripts/Spawner.java"]))
+        self.assertEqual((result["confirmed"], left, same), (["src/data/scripts/Spawner.java"], [], True))
+
+    def test_a_jar_without_the_edit_is_not_confirmed(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._patched_before_the_ledger(root, ORIGINAL)
+            result = confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core", apply=True)
+            left = unbuilt_sources(ws / "working")
+        self.assertEqual((result["status"], result["confirmed"]), ("DIFFERENT", []))
+        self.assertIn("does not reproduce the jar class", result["different"]["src/data/scripts/Spawner.java"][0])
+        self.assertEqual(left, ["src/data/scripts/Spawner.java"])
+
+    def test_a_source_of_comments_only_has_nothing_to_build(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._patched_before_the_ledger(root, ORIGINAL)
+            (ws / "working" / "src" / "data" / "scripts" / "Spawner.java").write_text("// package data;\n/* class Spawner {} */\n", encoding="utf-8")
+            self.assertEqual(confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core")["status"], "CONFIRMED")
+
+    def test_an_inner_class_the_jar_lacks_or_a_source_that_does_not_compile_is_not_confirmed(self) -> None:
+        for text, reason in ((FIXED.rstrip().removesuffix("}") + " static class Extra {} }", "made by the current source but not in the jar"),
+                             ("package data.scripts; public class Spawner { nonsense }", "does not compile against the target core")):
+            with resolved_temp_dir() as root, self.subTest(reason):
+                ws = self._patched_before_the_ledger(root, FIXED)
+                (ws / "working" / "src" / "data" / "scripts" / "Spawner.java").write_text(text, encoding="utf-8")
+                result = confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core", apply=True)
+                self.assertEqual(result["confirmed"], [])
+                self.assertIn(reason, " ".join(result["different"]["src/data/scripts/Spawner.java"]))
 
     def test_an_applied_agent_fix_reaches_the_jar_or_says_why_not(self) -> None:
         """ROADMAP-3 93.15: `escalation run --apply` rebuilds the jar when the fix verifies."""

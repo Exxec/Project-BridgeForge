@@ -69,6 +69,7 @@ def add_parser(subcommands) -> None:
     src_jar_cmd.add_argument("--jdk", type=Path)
     src_jar_cmd.add_argument("--allow-removed", action="append", default=[], help="a member whose removal is intended beyond the fields hullmod-instance-state packets list (those are allowed automatically); repeatable")
     src_jar_cmd.add_argument("--apply", action="store_true", help="patch the jar (backup in scratch/jar-patch-<date>/) and record the built sources")
+    src_jar_cmd.add_argument("--confirm-built", action="store_true", help="build nothing: for each edited source called not rebuilt, prove that the jar already holds exactly what it compiles to, and with --apply record it as built (ROADMAP-3 104.33)")
     src_jar_cmd.add_argument("--json", action="store_true")
     jar_packets_cmd = subcommands.add_parser("jar-packets", help="for each jar-only escalation packet: find the class's source, copy it to scratch/jar-packets/ to edit, and say whether it rebuilds the shipped class unchanged (FAITHFUL) or not")
     jar_packets_cmd.add_argument("mod", type=Path, help="mod workspace (holding working/)")
@@ -373,7 +374,27 @@ def _run_patch_jar_class(args: argparse.Namespace) -> int:
     return 0 if result["status"] == "PASS" else 1
 
 
+def _run_confirm_built(args: argparse.Namespace) -> int:
+    from bridgeforge.bytecode.src_to_jar import SrcToJarError, confirm_built
+    try:
+        result = confirm_built(args.mod, args.jar, vanilla_core=args.vanilla_core, source_root=args.source_root,
+                               extra_classpath=args.lib, jdk=args.jdk, apply=args.apply)
+    except (SrcToJarError, OSError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 1 if result["different"] else 0
+    print(f"{result['status']}: {args.jar}, {len(result['confirmed'])} source(s) already in the jar"
+          + (" (recorded)" if args.apply and result["confirmed"] else "") + f", {len(result['different'])} not")
+    for rel, problems in result["different"].items():
+        print(f"  {rel}: {problems[0]}")
+    return 1 if result["different"] else 0
+
+
 def _run_src_to_jar(args: argparse.Namespace) -> int:
+    if args.confirm_built:
+        return _run_confirm_built(args)
     from bridgeforge.bytecode.src_to_jar import SrcToJarError, src_to_jar
     reference = args.reference_core
     if reference is None:
