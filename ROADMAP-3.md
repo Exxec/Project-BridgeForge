@@ -536,7 +536,9 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Status: OPEN
 - 104.30 **A special item with no `order` stops the game, and no check said so.** Our own Exotica add-on had that column blank and died with a
   Fatal dialog before the main menu (DIAG-SSX1-20261225; RC8-84). **Built 2026-12-26:** `special-item-number-missing` reports a row whose
-  `order` or `stack size` is not a number, the two the loader reads without a default. Tests: `tests/test_special_item_numbers.py`.
+  `order` or `stack size` is not a number, or whose `base price` is text. The independent review found that Python's csv module and the game
+  split a quoted or space-padded row differently, which gave false alarms and missed real ones, so `game_csv.loader_rows` now ports the game's
+  parser. Tests: `tests/test_special_item_numbers.py`.
   Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).

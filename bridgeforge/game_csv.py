@@ -44,3 +44,47 @@ def game_rows(path: Path) -> list[dict[str, str]] | None:
     except (OSError, csv.Error):
         return None
     return [row for row, commented in zip(rows, flags, strict=True) if not commented]
+
+
+def _header(line: str) -> list[str]:
+    """The header cells: split at every comma, trimmed, one quote taken off each end."""
+    cells = (cell.strip(_JAVA_TRIM) for cell in line.split(","))
+    return [cell.removeprefix('"').removesuffix('"').replace('""', '"') for cell in cells]
+
+
+_JAVA_TRIM = "".join(map(chr, range(0x21)))  # what String.trim takes off
+
+
+def loader_rows(text: str) -> list[dict[str, str]]:
+    """The rows exactly as the game's parser builds them, where `game_rows` gives Python's reading of the same rows.
+
+    Ported from `com.fs.starfarer.loading.void.super(String)` (0.98.5a-RC10, javap 2026-12-26). It differs from the csv module:
+    a quote opens or closes quoting anywhere in a cell, `""` is one quote inside or outside quotes, header cells are trimmed,
+    and a short row has no key for the cells it does not reach. SpecStore turns curly quotes into straight ones before it.
+    A quote left open is an exception in the game; here the row it is in is left out."""
+    text = text.replace("“", '"').replace("”", '"').replace("\r\n", "\n")
+    head, newline, body = text.partition("\n")
+    if not newline or not body:
+        return []
+    columns, body = _header(head), body + "\n"
+    rows: list[dict[str, str]] = []
+    cells: list[str] = []
+    cell: list[str] = []
+    quoted, start, at = False, 0, 0
+    while at < len(body):
+        char = body[at]
+        if char == '"' and body[at + 1:at + 2] == '"':
+            cell.append(char)
+            at += 1
+        elif char == '"':
+            quoted = not quoted
+        elif char in ",\n" and not quoted:
+            cells, cell = [*cells, "".join(cell)], []
+            if char == "\n":
+                if at > start and body[start] != "#":
+                    rows.append(dict(zip(columns, cells, strict=False)))
+                cells, start = [], at + 1
+        else:
+            cell.append(char)
+        at += 1
+    return rows

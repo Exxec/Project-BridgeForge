@@ -810,6 +810,10 @@
    "date": "2026-09-11",
    "commit": "d6372d32"
   },
+  "special-item-number-missing": {
+   "date": "2026-12-26",
+   "commit": null
+  },
   "star-type-undefined": {
    "date": "2026-10-11",
    "commit": "f97b824a"
