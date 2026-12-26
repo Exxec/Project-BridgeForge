@@ -350,6 +350,12 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
     // SEEKER Bone-Breaker kill, RC8-27) was only seen by a person watching; now the log says so and the combat is ended early.
     static final int RUNAWAY_HULKS = 400;
     static final double RUNAWAY_FRAME_MS = 2000.0;
+    // 0.3.16 (ROADMAP-3 93.30): one slow frame is a load, not a runaway. Navarchy of Tania's hidden fleets bring 245 asteroid fighters with them,
+    // and the first frame of RC10HIDA-20261225-G16 took 5267 ms; the guard ended that battle at t=0. In a real runaway (RC8-27) every frame
+    // is slow, and its wrecks pass RUNAWAY_HULKS besides.
+    static final int RUNAWAY_SLOW_FRAMES = 3;
+    private int slowInARow = 0;
+    private boolean slowSaid = false;
     private long lastNanos = 0L;
     private double worstFrameMs = 0;
     private double sumFrameMs = 0;
@@ -365,6 +371,12 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
             frames++;
             sumFrameMs += ms;
             worstFrameMs = Math.max(worstFrameMs, ms);
+            slowInARow = ms >= RUNAWAY_FRAME_MS ? slowInARow + 1 : 0;
+            if (slowInARow == 1 && !slowSaid) {
+                slowSaid = true;
+                ProbeLog.emit("combat-perf", ProbeLog.STATUS_WARN, "slow-frame", "one frame took " + Math.round(ms) + " ms at t="
+                        + Math.round(engine.getTotalElapsedTime(false)) + "s with " + engine.getShips().size() + " ships; the battle goes on");
+            }
         }
         lastNanos = now;
         int hulks = 0;
@@ -376,7 +388,7 @@ public class BfProbeCombatPlugin extends BaseEveryFrameCombatPlugin {
         }
         peakHulks = Math.max(peakHulks, hulks);
         peakShips = Math.max(peakShips, ships.size());
-        if (!runaway && (hulks >= RUNAWAY_HULKS || worstFrameMs >= RUNAWAY_FRAME_MS)) {
+        if (!runaway && (hulks >= RUNAWAY_HULKS || slowInARow >= RUNAWAY_SLOW_FRAMES)) {
             runaway = true;
             ProbeLog.emit("combat-perf", ProbeLog.STATUS_FAIL, "runaway",
                     "hulks=" + hulks + " ships=" + ships.size() + " worstFrameMs=" + Math.round(worstFrameMs)

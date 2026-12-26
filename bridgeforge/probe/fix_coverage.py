@@ -29,6 +29,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from bridgeforge.live.live_trust import original_root, shipped_files
+from bridgeforge.probe.probe_record import LOADOUT
 from bridgeforge.zipsafe import entry_sha256
 
 FOUGHT, USED, ABOARD, LOADED, NOT_SEEN = "FOUGHT", "USED", "ABOARD", "LOADED", "NOT_SEEN"
@@ -262,9 +263,9 @@ def _compare_mod_info(changes: _Changes, before: dict, after: dict) -> None:
 class _Ships:
     """What the ships that fought carry, read from the workspace's own files."""
 
-    def __init__(self, working: Path, config: dict, hulls: set[str]) -> None:
+    def __init__(self, working: Path, config: dict, log: _Log) -> None:
         self.files = shipped_files(working)
-        self.hulls = hulls
+        hulls = self.hulls = log.hulls
         self.carried: dict[str, set[str]] = {kind: set() for kind in ("hull", "variant", "weapon", "wing", "system", "hullmod")}
         specs = {r: _json(p) or {} for r, p in self.files.items() if Path(r).suffix.lower() in (*_SPECS, ".proj")}
         self.specs = specs
@@ -272,7 +273,7 @@ class _Ships:
         self.hull_files = {_spec_id(r, d): d for r, d in specs.items() if r.lower().endswith((".ship", ".skin"))}
         spelled = {name.lower(): path for name, path in self.files.items()}
         self.rows = {kind: _rows(spelled.get(table)) or {} for table, kind in _TABLES.items()}
-        self.variants = {v for h, v in (config.get("variants") or {}).items() if h in hulls}
+        self.variants = {v for h, v in (config.get("variants") or {}).items() if h in log.planned} | log.loadouts
         modules = {m for v in self.variants for m in self._modules(v) if self._hull_of(m) in hulls}
         # The log names a module's hull, not its variant: of two variants on one hull, which was built is not known.
         self.variants |= {m for m in modules if sum(self._hull_of(o) == self._hull_of(m) for o in modules) == 1}
@@ -363,6 +364,8 @@ class _Log:
         self.parity_missing: str = ""
         self.systems: dict[str, tuple[int, int]] = {}
         self.fired: set[str] = set()
+        self.loadouts: set[str] = set()  # extra ones, named by the ship (93.30)
+        self.planned: set[str] = set()  # hulls that fought other than with an extra loadout, so with the plan's variant
         first: dict[str, set[str]] = {}  # of the battle being read; its totals follow only if it reached its end
         battles = watched = 0
         for match in _LINE.finditer(text):
@@ -372,7 +375,10 @@ class _Log:
             if match["status"] == "FAIL":
                 self.failed.add((match["check"], match["subject"]))
             if match["check"] == "combat-deployment":
-                self.hulls |= set(_HULL.findall(match["detail"]))
+                hulls = set(_HULL.findall(match["detail"]))
+                self.hulls |= hulls
+                self.planned |= hulls if LOADOUT not in match["subject"] else set()
+                self.loadouts |= {match["subject"].split(LOADOUT, 1)[1]} if LOADOUT in match["subject"] else set()
             if match["check"] == "combat-system" and (uses := _USES.match(match["detail"])):
                 started, ended = self.systems.get(match["subject"], (0, 0))
                 self.systems[match["subject"]] = (started + int(uses[1]), ended + int(uses[2]))
@@ -419,7 +425,7 @@ def coverage(workspace: Path, log_text: str, config: dict) -> dict:
     workspace = Path(workspace)
     changes, working = changed_items(workspace), workspace / "working"
     log = _Log(log_text, config, _mod_id(working))
-    ships = _Ships(working, config, log.hulls)
+    ships = _Ships(working, config, log)
     plugin = str(_mod_info(working).get("modPlugin") or "")
     rows = []
     for (kind, ident), item in sorted(changes["items"].items()):
