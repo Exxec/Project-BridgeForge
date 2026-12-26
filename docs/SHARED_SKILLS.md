@@ -1,0 +1,17 @@
+# Suite skills
+
+Run commands from the BridgeForge checkout with Python 3.15. Open that checkout as the project
+for repository skill discovery. Reload your agent session after adding an entry.
+
+Edit the instructions in `.claude/skills/<name>/SKILL.md`. Use one-line name and description fields,
+in that order, inside the frontmatter. Use a JSON double-quoted string for descriptions containing
+YAML punctuation. Keep scripts beside the source. Run `python tools/sync_skills.py --write`, review
+the generated `.agents/skills` diff and commit both sides. Running without the flag checks drift.
+An independent entry or orphan requires manual review. The generator never removes files.
+
+Run `python -m tools.suite_layout` on each workstation to inventory sibling clones and local skills.
+It lists the machine instructions available under the current home without copying them. Consult the
+matching local file for an authorized machine task. Missing instructions or prerequisites mean that
+step remains unverified. Keep host details, memory, private configuration and credentials out of Git.
+For a sibling with existing entries, compare its own instructions before adopting this layout.
+The inventory does not modify any repository.

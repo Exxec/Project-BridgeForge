@@ -1,0 +1,1 @@
+- Item 119 adds Codex discovery files for BridgeForge skills and checks them against the shared instructions.
