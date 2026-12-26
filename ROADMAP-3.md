@@ -641,6 +641,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `beam-fire-sound-undefined` (critical), RC8-87. Tried on eight workspaces, it names four mods with the same fault. Tests:
   `tests/test_beam_sounds.py`.
   Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
+- 104.49 **A faction whose ships are in no fleet role builds empty fleets, and only a live run said so.** Vacuum, Antediluvians and
+  Batavia each spent a run on it (RC10M-20261226-G23, RC10P-20261226-G8 and G9). **Built 2026-12-26:** `faction-ships-without-role`
+  (REVIEW with a fleet list of its own, else a note), RC8-88. A sweep of the open workspaces found the same gap in Cobalt Arms,
+  Gekelonians and Qualljom before their runs. Tests: `tests/test_faction_roles.py`.
+  Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

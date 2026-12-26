@@ -1,0 +1,1 @@
+- New check `faction-ships-without-role`: a faction whose known ships are in no fleet role, so the game builds it empty fleets (104.49).
