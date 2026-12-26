@@ -10,6 +10,7 @@ from pathlib import Path
 from bridgeforge.boot_test import _is_link
 from bridgeforge.build_tag import _find_mod_info
 from bridgeforge.campaign_layout import mod_body_types, mod_systems_by_reach
+from bridgeforge.probe.code_loadouts import code_loadouts
 from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks, gene_checks
 from bridgeforge.probe.probe_mod_build import RELEASE_RELATIVE
 from bridgeforge.probe.probe_sections import ship_sections, variant_index
@@ -607,8 +608,7 @@ def build_probe_config(
     empty_variant = sorted(hull for hull in fleet if hull not in variants)
     variants.update({hull: hull + EMPTY_VARIANT_SUFFIX for hull in empty_variant})
 
-    merged_setups = parse_setups(setups)
-    apply_mode = DEFAULT_PROFILE_APPLY
+    merged_setups, apply_mode = parse_setups(setups), DEFAULT_PROFILE_APPLY
     if profile is not None:
         merged_setups = merged_setups + list(profile.get("setups") or [])
         apply_mode = profile.get("apply", DEFAULT_PROFILE_APPLY)
@@ -626,6 +626,7 @@ def build_probe_config(
         "campaign_perf_p95_ms": 0,
         "hulls": deployable,
         "variants": variants,
+        "extra_loadouts": code_loadouts(mod_root, variants),  # 93.30: variants only the mod's code fields, in extra battles (probe 0.3.15)
         "hulls_empty_variant": empty_variant,  # fight unarmed, as `<id>_Hull`: the mod ships no variant for them
         "hulls_sections": sections,  # 93.68: fight with their parent ship, no fleet slot of their own
         "track_entities": sorted(set(track_entities or [])),

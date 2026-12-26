@@ -375,7 +375,7 @@ def merge_configs(configs: list[dict]) -> dict:
     """One probe config for a group: lists united, maps merged, per-member ids kept for the report."""
     merged: dict = {
         "schema_version": 1, "target_mod_id": "group:" + ",".join(c["target_mod_id"] for c in configs),
-        "hulls": [], "variants": {}, "track_entities": [], "factions": [], "patched_factions": [], "content_variants": {"ship": [], "other": []},
+        "hulls": [], "variants": {}, "extra_loadouts": {}, "track_entities": [], "factions": [], "patched_factions": [], "content_variants": {"ship": [], "other": []},
         "content_ship_hulls": {}, "content_special_items": [], "content_wings": [], "hulls_skipped_no_variant": [], "hulls_empty_variant": [],
         "hulls_sections": [],
         "setups": [], "apply": configs[0].get("apply", "once-per-save") if configs else "once-per-save",
@@ -398,6 +398,7 @@ def merge_configs(configs: list[dict]) -> dict:
         for kind in ("ship", "other"):
             merged["content_variants"][kind] = sorted(set(merged["content_variants"][kind]) | set(c["content_variants"][kind]))
         merged["variants"].update(c.get("variants") or {})
+        merged["extra_loadouts"].update(c.get("extra_loadouts") or {})
         merged["content_ship_hulls"].update(c.get("content_ship_hulls") or {})
         merged["mod_systems"] = sorted(set(merged["mod_systems"]) | set(c.get("mod_systems") or []))
         merged["mod_systems_unreached"] = sorted(set(merged["mod_systems_unreached"]) | set(c.get("mod_systems_unreached") or []))

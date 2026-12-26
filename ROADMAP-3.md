@@ -6613,7 +6613,17 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
   we can park it").** Recommended against parking: hidden factions' code-built fleets are the ships 93.66's hull coverage
   cannot reach. 93.66 covers every hull and skin the mod ships.
   **Owner 2026-11-22:** kept queued ("I want to be able to test all ships hidden or not."); 93.66 covers every ship fighting.
-  Status: OPEN
+  **Owner 2026-12-25: "yes build the extra battles, park the save-editing approach".** Counted first over 358 archived mods: 28 build fleets by
+  hand, and 8 of them name 48 loadouts the probe never fought (Sunrider 17, Navarchy of Tania 12, FSF ExtendPack 8).
+  - *Built, probe 0.3.15:* `probe/code_loadouts.py` finds the mod's own variants that a class or loose script which builds fleet members names as
+    a string (`addFleetMember`, `createEmptyFleet`, `createFleetMember`, `flagshipVariantId`, `spawnShipOrWing`) and the plan does not deploy.
+    They go into the config as `extra_loadouts`; the probe appends each to the battle plan, so the rounds take them in, as a ship named
+    `<hull> as <variant>`. With loose scripts and the wider list of calls it finds 65 loadouts in 13 mods (Sunrider 17, Tania 13, Kadur Remnant
+    11, FSF 8). The report says how many fought and names the rest; `fix-coverage` counts them as FOUGHT.
+  - *Not seen:* a name put together at run time, and one read from a data file. MagicLib bounties have their own check.
+  - *Parked:* the save edit that makes the real fleet appear, which would also test the mod's spawning code.
+  Tests: `tests/test_code_loadouts.py`.
+  Status: NEEDS-LIVE (the 13 mods with probe 0.3.15)
 - 93.31 **Sound files the game cannot load.** Bultach 1.1.7's `melta_fire.ogg` is FLAC in an Ogg container and the game decodes only
   Vorbis ("This Ogg bitstream does not contain Vorbis audio data"); re-encoded with ffmpeg libvorbis on the owner's word ("Fix it"),
   explained in SHIPPED_CHANGES.json (no file of the mod plays it). Add a scanner check for non-Vorbis and empty `.ogg` files and a
