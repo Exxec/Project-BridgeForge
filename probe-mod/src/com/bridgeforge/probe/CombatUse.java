@@ -18,6 +18,10 @@ import java.util.TreeSet;
  * A system's first start and first end are logged at once: a crash in the middle of the battle then still shows which had run. Totals follow
  * when the battle ends, with a closing {@code combat-use} line, so "not used" can be told from "this probe did not look".
  *
+ * An instant system (a flare launcher: no charge up, active or down time) goes through all of that inside one frame, so it is known by its
+ * cooldown starting, or by its ammunition falling, without it ever being seen on (review of 0.3.14: RC10USE-20261225-G8 logged the weapon
+ * flarelauncher1 fired and no flarelauncher system). One with neither, a drone launcher, is still missed: fix-coverage says so.
+ *
  * Fighters count too. ShipAPI.getSystem(), getPhaseCloak() and getAllWeapons(), ShipSystemAPI.getState() and WeaponAPI.isFiring() checked with
  * javap on 0.98.5a-RC10's starfarer.api.jar, 2026-12-25.
  */
@@ -32,7 +36,8 @@ final class CombatUse {
         final TreeSet<String> hulls = new TreeSet<String>();
     }
 
-    private final Map<ShipSystemAPI, Boolean> running = new HashMap<ShipSystemAPI, Boolean>();
+    private final Map<ShipSystemAPI, ShipSystemAPI.SystemState> last = new HashMap<ShipSystemAPI, ShipSystemAPI.SystemState>();
+    private final Map<ShipSystemAPI, Integer> ammo = new HashMap<ShipSystemAPI, Integer>();
     private final TreeMap<String, Uses> systems = new TreeMap<String, Uses>();
     private final TreeSet<String> fired = new TreeSet<String>();
     private int problems = 0;
@@ -66,13 +71,25 @@ final class CombatUse {
             return;
         }
         ShipSystemAPI.SystemState state = system.getState();
-        boolean on = state == ShipSystemAPI.SystemState.IN || state == ShipSystemAPI.SystemState.ACTIVE
-                || state == ShipSystemAPI.SystemState.OUT;
-        Boolean before = running.put(system, on);
-        boolean was = before != null && before;
-        if (on == was) {
-            return;
+        ShipSystemAPI.SystemState before = last.put(system, state);
+        Integer ammoBefore = ammo.put(system, system.getAmmo());
+        boolean on = isOn(state);
+        boolean was = isOn(before);
+        boolean cooled = before != null && state == ShipSystemAPI.SystemState.COOLDOWN && before != state;
+        boolean spent = ammoBefore != null && system.getAmmo() < ammoBefore;
+        if (on != was) {
+            count(ship, system, on);
+        } else if (!on && (cooled || spent)) {  // the whole use fell between two frames
+            count(ship, system, true);
+            count(ship, system, false);
         }
+    }
+
+    private static boolean isOn(ShipSystemAPI.SystemState state) {
+        return state == ShipSystemAPI.SystemState.IN || state == ShipSystemAPI.SystemState.ACTIVE || state == ShipSystemAPI.SystemState.OUT;
+    }
+
+    private void count(ShipAPI ship, ShipSystemAPI system, boolean on) {
         String hull = ship.getHullSpec() == null ? "?" : ship.getHullSpec().getHullId();
         Uses uses = systems.get(system.getId());
         if (uses == null) {

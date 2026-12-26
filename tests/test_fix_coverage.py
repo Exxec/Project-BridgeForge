@@ -419,7 +419,13 @@ class AboardTests(CoverageFixture):
 class UsedTests(CoverageFixture):
     """What probe 0.3.14 logs about use in battle (93.10): FSF ExtendPack's fixed system was on ships that fought, and never shown running."""
 
-    LOOKED = _line("combat-use", "INFO", "combat", "systems=1 weapons=1 problems=0")
+    LOOKED = _line("probe", "INFO", "combat", "START") + _line("combat-use", "INFO", "combat", "systems=1 weapons=1 problems=0")
+
+    def _systems(self, ws: Path, cells: str = "1,2,1,5,") -> Path:
+        """Both trees list s_a in ship_systems.csv; the working one changed a column that is not a time."""
+        for tree, flux in ((ws / "original" / "M", "1"), (ws / "working", "2")):
+            _write(tree / "data" / "shipsystems" / "ship_systems.csv", f"id,flux/use,charge up,active,down,cooldown,max uses\ns_a,{flux},{cells}\n")
+        return ws
 
     def _why(self, ws: Path, log: str) -> dict[str, tuple[str, str]]:
         return {f"{row['kind']} {row['id']}": (row["evidence"], row["why"]) for row in coverage(ws, log, CONFIG)["items"]}
@@ -430,14 +436,14 @@ class UsedTests(CoverageFixture):
             log = RAN + FOUGHT_A + _line("combat-system-first", "INFO", "s_a", "started on hull=h_a") + _line("combat-system-first", "INFO", "s_a", "ended on hull=h_a") \
                 + _line("combat-system", "INFO", "s_a", "started=3 ended=2 hulls=h_a") + _line("combat-weapons", "INFO", "fired", "w_a,zz") + self.LOOKED
             found = self._why(ws, log)
-        self.assertEqual(found["system s_a"], ("USED", "switched on 3x, ran to its end 2x in a battle"))
-        self.assertEqual(found["weapon w_a"], ("USED", "fired in a battle"))
-        self.assertEqual(found["class p.Fix"], ("USED", "named by system s_a (switched on 3x, ran to its end 2x)"))
+        self.assertEqual(found["system s_a"], ("USED", "switched on 3x, ended 2x in a battle"))
+        self.assertEqual(found["weapon w_a"], ("USED", "fired or began to in a battle"))
+        self.assertEqual(found["class p.Fix"], ("USED", "the script of system s_a (switched on 3x, ended 2x)"))
         self.assertEqual((found["hull h_a"][0], found["weapon w_b"][0], found["system s_b"][0], found["class p.OnB"][0]), ("FOUGHT", "LOADED", "NOT_SEEN", "LOADED"))
 
     def test_not_used_is_only_said_by_a_probe_that_looked(self) -> None:
         with resolved_temp_dir() as root:
-            ws = self.changed(self.workspace(root))
+            ws = self._systems(self.changed(self.workspace(root)))
             older, looked = self._why(ws, RAN + FOUGHT_A), self._why(ws, RAN + FOUGHT_A + self.LOOKED)
         self.assertEqual(older["system s_a"], ("ABOARD", "with a ship that fought; the log does not show it in use"))
         self.assertEqual(looked["system s_a"], ("ABOARD", "with a ship that fought; not used in the battle"))
@@ -448,8 +454,8 @@ class UsedTests(CoverageFixture):
         with resolved_temp_dir() as root:
             ws = self.changed(self.workspace(root))
             only_started, ended = self._why(ws, FOUGHT_A + started), self._why(ws, FOUGHT_A + started + _line("combat-system-first", "INFO", "s_a", "ended on hull=h_a"))
-        self.assertEqual(only_started["system s_a"], ("USED", "switched on 1x, and never seen to end in a battle"))
-        self.assertIn("ran to its end 1x", ended["class p.Fix"][1])
+        self.assertEqual(only_started["system s_a"], ("USED", "switched on 1x, never seen to end in a battle"))
+        self.assertIn("ended 1x", ended["class p.Fix"][1])
 
     def test_a_hull_mod_named_like_a_weapon_that_fired_was_not_used(self) -> None:
         with resolved_temp_dir() as root:
@@ -457,11 +463,57 @@ class UsedTests(CoverageFixture):
             _write(ws / "working" / "data" / "hullmods" / "hull_mods.csv", "id,name,script\nhm_a,H,p.FixTwo\nw_a,X,\n")
             self.assertEqual(self.evidence(ws, _line("combat-weapons", "INFO", "fired", "w_a") + self.LOOKED), {"hullmod w_a": "NOT_SEEN"})
 
+    def test_not_used_needs_every_battle_watched_to_its_end(self) -> None:
+        start = _line("probe", "INFO", "combat", "START")
+        problem = start + _line("combat-use", "WARN", "combat", "systems=1 weapons=1 problems=3 first=x")
+        with resolved_temp_dir() as root:
+            ws = self._systems(self.changed(self.workspace(root)))
+            for name, log in (("the second crashed", self.LOOKED + start), ("a ship's use was lost", problem), ("no battle", "")):
+                with self.subTest(name):
+                    self.assertIn("does not show it in use", self._why(ws, RAN + FOUGHT_A + log)["weapon w_a"][1])
+            self.assertIn("not used in the battle", self._why(ws, RAN + FOUGHT_A + self.LOOKED * 2)["weapon w_a"][1])
+
+    def test_a_system_the_probe_cannot_see_is_not_called_unused(self) -> None:
+        for cells, words in ((",,,,", "starts and ends within a frame"), (",,,5,", "not used in the battle"), (",,,,3", "not used in the battle"), ("x,,,,", "'charge up' cannot be read")):
+            with self.subTest(cells), resolved_temp_dir() as root:
+                ws = self._systems(self.workspace(root), cells)
+                self.assertIn(words, self._why(ws, RAN + FOUGHT_A + self.LOOKED)["system s_a"][1])
+        with resolved_temp_dir() as root:
+            self.assertIn("not in the mod's own table", self._why(self.changed(self.workspace(root)), RAN + FOUGHT_A + self.LOOKED)["system s_a"][1])
+
+    def test_a_crash_in_the_second_battle_adds_to_the_first(self) -> None:
+        # FSF's pattern: a crash as the system ends must not be hidden by an earlier battle in which it ended.
+        first = _line("combat-system-first", "INFO", "s_a", "started on hull=h_a")
+        with resolved_temp_dir() as root:
+            ws = self.changed(self.workspace(root))
+            log = first + _line("combat-system", "INFO", "s_a", "started=1 ended=1 hulls=h_a") + self.LOOKED + first
+            self.assertEqual(self._why(ws, log)["system s_a"][1], "switched on 2x, ended 1x in a battle")
+
+    def test_a_class_is_used_only_as_the_script_of_a_system_that_ran(self) -> None:
+        used = _line("combat-system", "INFO", "s_a", "started=1 ended=1 hulls=h_a") + _line("combat-weapons", "INFO", "fired", "w_a") + self.LOOKED
+        cases = {"ai script": ("shipsystems/s_a.system", {"id": "s_a", "statsScript": "q.Other", "aiScript": "p.Alone"}),
+                 "on-hit effect": ("weapons/w_a.wpn", {"id": "w_a", "onHitEffect": "p.Alone"})}
+        for name, (file, content) in cases.items():
+            with self.subTest(name), resolved_temp_dir() as root:
+                ws = self.changed(self.workspace(root))
+                _write(ws / "working" / "data" / file, json.dumps(content))
+                level, why = self._why(ws, RAN + FOUGHT_A + used)["class p.Alone"]
+                self.assertEqual(level, "ABOARD")
+                self.assertIn("whether this code ran is not shown", why)
+
+    def test_an_inner_class_is_not_used_through_its_outer_one(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.workspace(root)
+            _jar(ws / "working" / "jars" / "m.jar", {**{f"p/{n}.class": "1" for n in ("Fix", "FixTwo", "Alone", "OnB")}, "p/Fix$Inner.class": "2"})
+            level, why = self._why(ws, RAN + FOUGHT_A + _line("combat-system", "INFO", "s_a", "started=1 ended=1 hulls=h_a"))["class p.Fix"]
+        self.assertEqual(level, "ABOARD")
+        self.assertIn("only an inner class changed", why)
+
     def test_two_battles_are_added_up(self) -> None:
         with resolved_temp_dir() as root:
             ws = self.changed(self.workspace(root))
             found = self._why(ws, "".join(_line("combat-system", "INFO", "s_a", f"started={n} ended=1 hulls=h_a") for n in (2, 3)))
-        self.assertEqual(found["system s_a"][1], "switched on 5x, ran to its end 2x in a battle")
+        self.assertEqual(found["system s_a"][1], "switched on 5x, ended 2x in a battle")
 
 
 class LinesTests(CoverageFixture):

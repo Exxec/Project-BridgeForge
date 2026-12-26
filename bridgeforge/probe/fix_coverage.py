@@ -8,8 +8,8 @@ holds the last pass only. Each changed hull, variant, weapon, wing, ship system,
 run's log and its own probe config:
 
 - FOUGHT: the hull, or the variant the probe deploys for it, or a module of that variant, was in a battle.
-- USED: a ship system was switched on, or a weapon fired, in the battle (probe 0.3.14); a class counts with a system or weapon that names it.
-  A system that was started and never ran to its end is said to be so: FSF's crash came at the end.
+- USED: a ship system was switched on, or a weapon fired or began to, in the battle (probe 0.3.14). A class only as the `statsScript` of a
+  system that was, which the game calls while it runs. A system never seen to end is said to be so: FSF's crash came at the end.
 - ABOARD: it belongs to a ship that fought: a weapon, wing, system, hull mod or class, or a fighter of a wing it carries. The log does not
   show it firing or running.
 - LOADED: the probe resolved it, or loaded the class. Loading links nothing: a call to a method the game no longer has does not show.
@@ -40,6 +40,7 @@ _SPECS = {".ship": ("hull", "hullId"), ".skin": ("hull", "skinHullId"), ".varian
 _PARITY_KINDS = {"hull": "hulls", "weapon": "weapons", "wing": "wings", "hullmod": "hullmods"}
 _ENDS = {"content-ids": "all-content", "class-sweep": "all-classes", "content-parity": ""}  # parity: one line per mod, matched by its id
 _LINE = re.compile(r"BF-PROBE\|[^|\r\n]*\|(?P<check>[^|\r\n]*)\|(?P<status>[A-Z]+)\|(?P<subject>[^|\r\n]*)\|(?P<detail>[^\r\n]*)")
+_FRAME = 0.05  # seconds: a slow frame of a big battle
 _USES = re.compile(r"started=(\d+) ended=(\d+)")
 _HULL = re.compile(r"hull=(\S+)")
 # Columns and keys that only change what the player reads.
@@ -101,8 +102,8 @@ def _jar(path: Path) -> dict[str, str] | None:
                     continue
                 try:
                     digests[info.filename] = entry_sha256(archive, info)
-                except (OSError, ValueError, zipfile.BadZipFile, zlib.error):
-                    digests[info.filename] = "cannot be read"
+                except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):  # damaged, encrypted or an unknown compression
+                    digests[info.filename] = f"cannot be read, CRC {info.CRC:08x}"
     except (OSError, zipfile.BadZipFile):  # the callers name the jar: a shipped one stops the report, an original one is listed
         return None
     return digests
@@ -319,6 +320,24 @@ class _Ships:
             self.carried["hull"].add(hull)
             self._hull(hull)
 
+    def stats_script(self, system: str) -> str:
+        """The class the game calls while the system runs."""
+        return next((str(d.get("statsScript") or "") for r, d in self.specs.items() if r.lower().endswith(".system") and _spec_id(r, d) == system), "")
+
+    def unseen(self, system: str) -> str:
+        """Why the probe may have missed a use of this system, or "": one without time on, cooldown or ammunition (a drone launcher) leaves
+        nothing to see between two frames."""
+        row = self.rows["system"].get(system)
+        if row is None:
+            return "not seen in use, and its times are not in the mod's own table, so an instant use may have been missed"
+        times = 0.0
+        for column in ("charge up", "active", "down", "cooldown", "max uses"):
+            try:
+                times += float(str(row.get(column) or 0))
+            except ValueError:
+                return f"not seen in use, and its '{column}' cannot be read, so an instant use may have been missed"
+        return "" if times >= _FRAME else "it starts and ends within a frame, so the probe cannot see it"
+
     def users_of(self, name: str) -> Iterator[tuple[str, str]]:
         """(kind, id) of the systems, weapons and hull mods whose data names the class, a weapon through its projectile too. A whole name
         only: `a.Fix` is not `a.FixTwo`. Comments are not data."""
@@ -344,7 +363,8 @@ class _Log:
         self.parity_missing: str = ""
         self.systems: dict[str, tuple[int, int]] = {}
         self.fired: set[str] = set()
-        first: dict[str, set[str]] = {}
+        first: dict[str, set[str]] = {}  # of the battle being read; its totals follow only if it reached its end
+        battles = watched = 0
         for match in _LINE.finditer(text):
             # A check that looks at everything ends with a line of its own; without it the check stopped part way and vouches for nothing.
             if match["subject"] == _ENDS.get(match["check"], match["subject"]) or match["subject"] == f"mod={mod_id}":
@@ -358,12 +378,19 @@ class _Log:
                 self.systems[match["subject"]] = (started + int(uses[1]), ended + int(uses[2]))
             if match["check"] == "combat-system-first":
                 first.setdefault(match["subject"], set()).add(match["detail"].split(" ")[0])
+            if match["check"] == "probe" and match["subject"] == "combat" and match["detail"].startswith("START"):
+                battles += 1
+            if match["check"] == "combat-use":
+                watched += "problems=0" in match["detail"]
+                first = {}
             if match["check"] == "combat-weapons":
                 self.fired |= {w.strip() for w in match["detail"].split(",") if w.strip()}
             if match["check"] == "content-parity" and match["status"] == "FAIL" and match["subject"] == f"mod={mod_id}":
                 self.parity_missing += " " + match["detail"]
-        for ident, seen in first.items():  # logged at once, so all there is of a battle that never reached its totals
-            self.systems.setdefault(ident, (1, int("ended" in seen)))
+        for ident, seen in first.items():  # all there is of a battle that crashed
+            started, ended = self.systems.get(ident, (0, 0))
+            self.systems[ident] = (started + 1, ended + int("ended" in seen))
+        self.looked = 0 < battles == watched  # every battle was watched to its end, with no ship's use lost to an error
         self.expected = (config.get("content_parity") or {}).get(mod_id) or {}
         self.checked = {("variant", i) for kind in ("ship", "other") for i in (config.get("content_variants") or {}).get(kind) or []} \
             | {("wing", i) for i in config.get("content_wings") or []}
@@ -373,8 +400,8 @@ class _Log:
         """How a system or weapon was used in battle, or None."""
         if kind == "system" and ident in self.systems:
             started, ended = self.systems[ident]
-            return f"switched on {started}x" + (f", ran to its end {ended}x" if ended else ", and never seen to end")
-        return "fired" if kind == "weapon" and ident in self.fired else None
+            return f"switched on {started}x" + (f", ended {ended}x" if ended else ", never seen to end")
+        return "fired or began to" if kind == "weapon" and ident in self.fired else None
 
     def loaded(self, kind: str, ident: str) -> bool:
         """Whether a check that ran covers this id and did not report it."""
@@ -398,10 +425,13 @@ def coverage(workspace: Path, log_text: str, config: dict) -> dict:
     for (kind, ident), item in sorted(changes["items"].items()):
         what = sorted(set(item["what"]))
         evidence, why = _evidence(kind, ident, log, ships)
-        if kind == "class" and evidence == LOADED:
-            if all(w.startswith("inner class") for w in what):  # the probe loads no inner class by itself
+        if kind == "class" and all(w.startswith("inner class") for w in what):  # the probe loads and follows outer classes
+            if evidence == LOADED:
                 evidence, why = NOT_SEEN, "only an inner class changed, and the probe loads outer ones"
-            elif ident == plugin:
+            elif evidence == USED:
+                evidence, why = ABOARD, f"{why}, but only an inner class changed; whether that ran is not shown"
+        elif kind == "class" and evidence == LOADED:
+            if ident == plugin:
                 why = "loaded; it is the mod's plugin, which the game runs at start-up"
         rows.append({"kind": kind, "id": ident, "what": what, "files": item["files"], "evidence": evidence, "why": why,
                      "text_only": set(what) <= _TEXT})
@@ -418,14 +448,18 @@ def _evidence(kind: str, ident: str, log: _Log, ships: _Ships) -> tuple[str, str
     used = log.use(kind, ident)
     if used:
         return USED, f"{used} in a battle"
-    looked = "combat-use" in log.ran
     if ident in ships.carried.get(kind, ()):
-        return ABOARD, "with a ship that fought; " + ("not used in the battle" if looked and kind in ("system", "weapon") else "the log does not show it in use")
+        unused = log.looked and kind in ("system", "weapon")
+        doubt = ships.unseen(ident) if unused and kind == "system" else ""
+        return ABOARD, "with a ship that fought; " + (doubt or ("not used in the battle" if unused else "the log does not show it in use"))
     users = sorted(set(ships.users_of(ident))) if kind == "class" else []
     aboard = [f"{user_kind} {user}" for user_kind, user in users if user in ships.carried[user_kind]]
-    in_use = [f"{user_kind} {user} ({how})" for user_kind, user in users if (how := log.use(user_kind, user))]
+    in_use = [(user_kind, user, how) for user_kind, user in users if (how := log.use(user_kind, user))]
+    runs = [f"{user_kind} {user} ({how})" for user_kind, user, how in in_use if user_kind == "system" and ships.stats_script(user) == ident]
+    if runs:
+        return USED, f"the script of {', '.join(runs)}"
     if in_use:
-        return USED, f"named by {', '.join(in_use)}"
+        return ABOARD, f"named by {', '.join(f'{k} {u} ({how})' for k, u, how in in_use)}; whether this code ran is not shown"
     if aboard:
         return ABOARD, f"used by {', '.join(aboard)} on a ship that fought; the log does not show it running"
     if not log.loaded(kind, ident):
