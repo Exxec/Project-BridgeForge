@@ -218,6 +218,10 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     names_by_owner: dict[str, set[str]] = {}
     for owner, name in writes:
         names_by_owner.setdefault(owner, set()).add(name)
+    # A class in the mod's jar is what runs, whatever its source or a loose copy of it says: Kingdom of Terra's jar was fixed while the
+    # author's loose data/hullmods scripts stayed, and 13 of them were reported for good (104.35). A class the jar has wrong too keeps its
+    # source finding: that is the file to edit.
+    clean_in_jar = {info.this_class for _jar, _member, info in classes}
     for jar, member, info in classes:
         if info.super_class not in _HULLMOD_BASES:
             continue
@@ -228,6 +232,7 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
             and (walk_failed or name in written_names)
         )
         if mutable:
+            clean_in_jar.discard(info.this_class)
             result.add(id="hullmod-instance-state", category="scripts", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=explanation, file=f"{_relative(root, jar)}!{member}", evidence=[f"field:{name}" for name in mutable])
     for source in sorted(root.rglob("*.java")):
         if any(part in NON_MOD_JAR_DIRS or part.startswith("src-decompiled") for part in source.relative_to(root).parts):
@@ -236,8 +241,11 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
-        class_match = re.search(r"\bclass\s+\w+\s+extends\s+BaseHullMod\b[^{]*\{", text)
+        class_match = re.search(r"\bclass\s+(\w+)\s+extends\s+BaseHullMod\b[^{]*\{", text)
         if not class_match:
+            continue
+        package = re.search(r"^\s*package\s+([\w.]+)\s*;", text, re.M)
+        if (f"{package.group(1).replace('.', '/')}/" if package else "") + class_match.group(1) in clean_in_jar:
             continue
         # Only fields declared at class-body depth 1 (not locals inside methods).
         body = text[class_match.end():]

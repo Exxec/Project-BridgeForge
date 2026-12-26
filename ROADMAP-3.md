@@ -568,6 +568,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   got a critical finding. **Fixed 2026-12-26:** `star-type-undefined` skips a name that is only an operand of `equals`. Test:
   `tests/test_false_positives_92.py`.
   Status: PR #404
+- 104.35 **`hullmod-instance-state` reported scripts the game never runs.** Kingdom of Terra's jar was fixed in an earlier pass, but the author's
+  loose `data/hullmods` copies stayed as they were and 13 of them were reported for good; a rebuild from them would have undone the fix.
+  **Fixed 2026-12-26:** a script whose class the jar holds without shared state is skipped; one the jar has wrong too is still reported. Tests:
+  `tests/test_hullmod_state_jar.py`.
+  Status: PR #404
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
