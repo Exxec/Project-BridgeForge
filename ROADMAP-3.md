@@ -577,6 +577,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   fallback clicked that option until its 12 pages ran out (RC10UNB-20261226-G2). **Built 2026-12-26:** a page answered before gets its next
   option. The run's saved pictures are recognised as the same page. Tests: `tests/test_new_game_generic.py`.
   Status: NEEDS-LIVE (Unofficial New Game Plus alone on RC10)
+- 104.37 **A commented-out lookup was reported as a live one.** Kingdom of Terra stopped at `hard-coded-campaign-system-reference` for a
+  `getStarSystem("Garghool")` that is only in a comment. **Built 2026-12-26:** the system and entity lookup checks read the source with
+  its comments blanked. Tests: `tests/test_campaign_lookup_guard_fixer.py`.
+  Status: PR #404
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
