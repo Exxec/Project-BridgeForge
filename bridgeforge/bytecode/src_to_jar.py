@@ -369,11 +369,15 @@ def unbuilt_sources(working: Path) -> list[str]:
         return []
     ledger = read_ledger(working)
     found = []
+    backups: dict[Path, list[Path]] = {}
     for backup in sorted(working.rglob("*.java.pre-bf-*.bak")):
-        source = backup.with_name(backup.name.split(".pre-bf-", 1)[0])
+        backups.setdefault(backup.with_name(backup.name.split(".pre-bf-", 1)[0]), []).append(backup)
+    for source, before in backups.items():
         if not source.is_file() or source.is_relative_to(working / "data"):
             continue  # loose scripts under data/ are compiled by the game itself
         rel = source.relative_to(working).as_posix()
-        if ledger.get(rel) != _sha(source) and rel not in found:
+        # An edit that was taken back leaves a backup and nothing to build (ICE's SUN_ICE_MissionSalvageAICoreIntel, 104.33). With
+        # several backups the last may equal the source after an earlier edit, so every one of them has to.
+        if ledger.get(rel) != _sha(source) and any(b.read_bytes() != source.read_bytes() for b in before):
             found.append(rel)
     return found

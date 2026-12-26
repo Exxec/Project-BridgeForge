@@ -561,7 +561,8 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (92.25), so their sources were reported for good. **Built 2026-12-26:** `src-to-jar --confirm-built` compiles each such source by itself against
   the target and, when it gives exactly the classes in the working jar, `--apply` records it; the jar is never written. On the first four mods
   13 of 15 sources matched, one is comments only, and the last showed why the proof is needed: Gensoukyou Daze's jar holds five place names in
-  English that its source still had in Chinese, which a rebuild would have undone. Tests: `tests/test_src_to_jar.py`.
+  English that its source still had in Chinese, which a rebuild would have undone. An edit that was taken back (ICE) is no longer called unbuilt
+  either. Tests: `tests/test_src_to_jar.py`.
   Status: PR #404
 - 104.34 **A star type the code only compares with was called undefined.** AI War asks `getTypeId().equals("star_dark")` and makes no such star, yet
   got a critical finding. **Fixed 2026-12-26:** `star-type-undefined` skips a name that is only an operand of `equals`. Test:

@@ -179,6 +179,15 @@ class SrcToJarTests(unittest.TestCase):
         self.assertIn("does not reproduce the jar class", result["different"]["src/data/scripts/Spawner.java"][0])
         self.assertEqual(left, ["src/data/scripts/Spawner.java"])
 
+    def test_an_edit_that_was_taken_back_is_not_unbuilt(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            self._agent_edit(ws, fixed=ORIGINAL)
+            self.assertEqual(unbuilt_sources(ws / "working"), [])
+            source = ws / "working" / "src" / "data" / "scripts" / "Spawner.java"
+            source.with_name("Spawner.java.pre-bf-escalation-y--2.bak").write_text(FIXED, encoding="utf-8")
+            self.assertEqual(unbuilt_sources(ws / "working"), ["src/data/scripts/Spawner.java"])
+
     def test_a_source_of_comments_only_has_nothing_to_build(self) -> None:
         with resolved_temp_dir() as root:
             ws = self._patched_before_the_ledger(root, ORIGINAL)
