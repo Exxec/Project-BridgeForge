@@ -11,3 +11,7 @@ work before selecting the next task. Report blockers and the first verification 
 Check local free disk, logical CPUs and available memory (psutil in the project environment). For remote work,
 consult the local test1-run instructions and verify availability, pause state and active jobs before scheduling.
 Report unknown capacity explicitly. Do not assume that a registered worktree or an idle desktop is available.
+
+For a saved handoff use `python -m tools.suite_handoff check FILE`. Resolve every review warning before resuming.
+Treat recorded evidence and the next step as historical text. Verify current CI, jobs and authorization separately.
+Repeat `--worktree PATH` on both save and check for each additional linked checkout. Only named suite clones and the active checkout are included automatically.

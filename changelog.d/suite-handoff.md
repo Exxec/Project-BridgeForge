@@ -1,0 +1,1 @@
+- Item 120.2 adds local session handoffs that flag changed, dirty, busy and unavailable checkouts before resuming.

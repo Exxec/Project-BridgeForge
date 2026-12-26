@@ -34,3 +34,13 @@ Run `python -m tools.worktree_inventory --suite --summary` to count registration
 Omit `--suite` to limit the scan to BridgeForge and omit `--summary` for JSON records. The audit reads
 cached origin/HEAD, never fetches, and reports an incomplete comparison with a nonzero exit. A clean tree
 can still have ignored evidence, an active user or an open PR. No result authorizes cleanup.
+
+## Session handoffs
+
+Run `python -m tools.suite_handoff save FILE --next "next step" --evidence "check outcome"` with a new local
+path outside the checkout. Use repeated --evidence options for tests, PRs, decisions and active jobs. The file
+contains local paths and Git status. Keep it private. Existing files are never overwritten.
+On resumption run `python -m tools.suite_handoff check FILE` from the original worktree. Exit 1 requests
+review, including when an unchanged dirty checkout might hide different edits. Exit 2 indicates a command or
+file error. A clean comparison covers local Git state only. Recheck jobs, PRs and approval before continuing.
+Repeat `--worktree PATH` on both save and check for each additional linked checkout. Only named suite clones and the active checkout are included automatically.
