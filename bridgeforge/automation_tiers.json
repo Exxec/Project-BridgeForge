@@ -175,6 +175,7 @@
     "settings-json-override-merged": "none",
     "ship-modules-never-built": "decision",
     "special-item-number-missing": "input",
+    "faction-required-field-missing": "input",
     "ship-data-missing-fighter-bays-column": "auto",
     "shippable-work-file": "auto",
     "shiproles-obsolete-fighter-role": "decision",

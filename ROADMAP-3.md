@@ -581,6 +581,15 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `getStarSystem("Garghool")` that is only in a comment. **Built 2026-12-26:** the system and entity lookup checks read the source with
   its comments blanked. Tests: `tests/test_campaign_lookup_guard_fixer.py`.
   Status: PR #404
+- 104.38 **A faction without a logo passed every check and stopped the game.** Antediluvians and Cobalt Arms crashed RC10 before the main
+  menu (RC10M-20261226-G1, -G2), and four more queued mods had the same gap; all six also lacked `displayNameWithArticle`, which the
+  loader requires too (RC8-85). **Built 2026-12-26:** `faction-required-field-missing` names the required fields a mod's own faction
+  lacks; a file merged with the game's or a dependency's is left alone. Tests: `tests/test_faction_fields.py`.
+  Status: PR #404
+- 104.39 **A place looked up by a name the game no longer uses.** Gekelonians asked Corvus for "Corvus I" (`getEntityByName`), which RC10 calls
+  Asharu; its station then orbited null and New Game was a Fatal (RC10M-20261226-G3). Wanted: a check that a literal `getEntityByName` name is
+  given by the game's or the mod's own generators, with the old Corvus names mapped (Corvus I is Asharu, II Jangala, III Barad).
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

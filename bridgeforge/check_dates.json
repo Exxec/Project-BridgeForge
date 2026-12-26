@@ -210,6 +210,10 @@
    "date": "2026-10-11",
    "commit": "f97b824a"
   },
+  "faction-required-field-missing": {
+   "date": "2026-12-26",
+   "commit": null
+  },
   "faction-trait-weight-legacy-personality-id": {
    "date": "2026-09-21",
    "commit": "b9bc466f"
