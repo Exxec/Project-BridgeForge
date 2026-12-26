@@ -27,3 +27,10 @@ After reviewing the report, `--apply` fetches and attempts fast-forwards on clea
 with matching GitHub origins and tracking branches, including recognized duplicates. Each update is independent.
 Private or unpublished branches stay on their current commits. Run suite-start and suite-finish from the same
 checkout so the handoff identifies the correct worktree.
+
+## Worktrees
+
+Run `python -m tools.worktree_inventory --suite --summary` to count registrations across known clones.
+Omit `--suite` to limit the scan to BridgeForge and omit `--summary` for JSON records. The audit reads
+cached origin/HEAD, never fetches, and reports an incomplete comparison with a nonzero exit. A clean tree
+can still have ignored evidence, an active user or an open PR. No result authorizes cleanup.

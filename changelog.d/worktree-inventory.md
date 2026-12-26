@@ -1,0 +1,1 @@
+- Item 121 reports registered worktrees, local changes and branch reachability without pruning or deleting anything.
