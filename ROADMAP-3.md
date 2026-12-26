@@ -1,15 +1,298 @@
 **106. Review the whole repository for hidden faults (owner 2026-12-25: "setup a plan to review entire repo for issues like this once
 all major roadmap items are done").** The independent reviews of the December 2026 features kept finding real faults after the features' own tests had
-passed; much of the older code never had such a review. Plan, with the nine kinds of fault to look for: `docs/WHOLE_REPO_REVIEW_PLAN.md`. Starts on the
-owner's word when the major items are finished or parked, and before 98.21.
+passed; much of the older code never had such a review. Plan, with the nine kinds of fault to look for: `docs/WHOLE_REPO_REVIEW_PLAN.md`. First in the
+2026-12-26 reliability queue. Run the inventory and pilot before the wider review. Keep 98.21 last.
 - 106.1 (S) **List the suspects.** A script or search per kind of fault lists every place it could occur, so coverage can be counted.
-  Status: PARKED (owner 2026-12-25)
+  Status: OPEN
 - 106.2 (M) **Pilot on `live/`, `rig/` and `probe/`.** Measures tokens, confirmed faults and false alarms; the owner then decides on the rest.
-  Status: PARKED (owner 2026-12-25)
-- 106.3 (L) **The other areas, highest risk first.** One fresh read-only agent per area; every verdict goes in a log.
-  Status: PARKED (owner 2026-12-25)
+  Status: OPEN
+- 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
+  Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
-  Status: PARKED (owner 2026-12-25)
+  Status: OPEN
+
+
+**107. Make repeat runs trustworthy across the suite (2026-12-26).** Owner request: "setup next set of roadmap items based on copied text."
+Follow the sequence below, which takes priority over item numbers. OPEN means queued. The pilot decision in 106.2 still governs the wider review.
+Use the three reported failures below as review cases. Record a failing test before each fix and link it from the review log.
+
+Owner scope, 2026-12-26: "Everything else add to roadmap." The seven projects are BridgeForge, VoidSmith, SPW,
+Project Go, Salvor, SpriteForge and RevenantLib. Use this list for suite discovery, qualification and scheduling.
+Start with 106 and 107, then close the CI gaps in 108.6–108.7. Build the contract checks and dependency map
+(108.1–108.5 and 111), qualify a snapshot (113), then tackle investigation (109), isolation (112) and integration
+(110). Use 114–118 to support those steps as their inputs become available. These are planned jobs.
+
+- 107.1 (M) **Invalidate stale target-impact checkpoints.** In `target_impact.py` check the inputs before accepting a label.
+  Reuse the scan registry's content fingerprints for the mod, resolved providers and both cores. Include scan settings and
+  schema. Reject older incomplete keys. Interrupt a two-mod run, replace a dependency at the same path and resume.
+  The affected verdict must match a clean run (BREAKS in the reported case). Count calls to prove unchanged work is reused.
+  Status: OPEN
+- 107.2 (S) **Retest when a live harness implementation changes.** Audit `PROBE_HARNESS_PREFIXES` in `regress_changed.py`
+  against the current live, rig and probe modules. Check every registered file or directory exists. The old `live_run.py`
+  still re-exports the implementation, so also prove that changing only `bridgeforge/live/live_run.py` selects the expected
+  archives. Cover renames and a docs-only change that selects none on otherwise current evidence.
+  Status: OPEN
+- 107.3 (M) **Keep SPW units and report missing measurements.** Feed an actual `spw/interchange.py` export through
+  `spw_bridge.py`. Preserve `attributed_execution_samples` in samples. Never infer CPU share from counts. A required metric
+  missing, ambiguous or in the wrong unit gets NOT_MEASURED. Zero evaluated checks cannot pass. Test measured zero,
+  partial results and a measured failure alongside a missing metric so the failure stays visible.
+  Status: OPEN
+
+**108. Catch failures between projects (2026-12-26).** Extend the existing CI and weekly reverse-order suite.
+Keep private inputs and live runs on isolated local rigs. Publish only synthetic fixtures and sanitized diagnostics.
+- 108.1 (M) **Test both ends of each contract.** On relevant PRs run shared schema, fixture and fingerprint checks
+  against pinned versions. Nightly, run real exporters and consumers at their current revisions, starting with SPW
+  performance and Genome. Record both SHAs and the first incompatible field. Exercise a deliberately broken pair
+  and distinguish an inaccessible repository from a passing check.
+  Status: OPEN
+- 108.2 (M) **Interrupt and resume weekly.** Stop disposable runs before, during and after checkpoint writes and
+  during worker shutdown. Compare normalized results and output hashes with uninterrupted runs. Check for partial
+  writes, orphan workers and repeated work. Include changed inputs from 107.1 and log the seed and stop point.
+  Status: OPEN
+- 108.3 (M) **Measure cost and revisit problem mods.** Weekly, compare cold and resumed wall time, peak memory and
+  repeated tasks on the same host and corpus. Establish variance before setting alerts. Overnight, use 107.2 to select
+  historical cases affected by code changes. Compare with the last bound verdict and explain every skip.
+  Status: OPEN
+- 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
+  hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data
+  before sharing a report.
+  Status: OPEN
+- 108.5 (S) **Reconcile the board and report health.** After merges run `roadmap-board --gh` and flag discrepancies.
+  Weekly group failures, missing runs, stale evidence and manual decisions by repository, with links to reproductions.
+  Test with a merged PR still listed as open and an unavailable runner.
+  Status: OPEN
+- 108.6 (S) **Reconcile Salvor pin checks by commit.** For Salvor PR #29 the dispatched run succeeded while the
+  PR event required action on the same SHA. Show both outcomes, flag missing checks, link the required action
+  and reject a green run from an older commit. Never bypass required approvals.
+  Status: OPEN
+- 108.7 (M) **Run SpriteForge tests without a GPU in CI.** Discover the CPU suite on each PR using synthetic
+  inputs. Qualify GPU features separately on a suitable local runner. Expose skipped cases and prove a failed
+  CPU test blocks the check even when the GPU is unavailable.
+  Status: OPEN
+
+**109. Investigate missing combat evidence (2026-12-26).** First feature after the reliability work. Build on 93.10.
+- 109.1 (M) **Plan a targeted follow-up battle.** Translate the changed weapon, system or variant into required events.
+  Replay the FSF ExtendPack evidence from 93.10. Leave the completed system alone, seek completion for the one that
+  started and seek activation for the unused one. Emit the scenario, reason, seed and retry limit before launching.
+  Status: OPEN
+- 109.2 (M) **Run bounded retries and hand off gaps.** Run only on an eligible isolated rig, recheck binding and
+  coverage after each attempt and stop on success, crash, repeated scenario or exhausted time/attempt budget.
+  Preserve every attempt. Missing behavior stays unresolved with a human review packet. Test each stop condition.
+  Status: OPEN
+- 109.3 (M) **Try unfamiliar complex mods before expanding.** Select two unfamiliar mods with different dependencies.
+  Compare manual and targeted runs for observed behaviors, retries, elapsed time and human interventions. Record
+  live evidence separately from fixture results and use the gaps to reprioritize 110 before starting it.
+  Status: OPEN
+
+**110. Connect the suite and schedule shared work (2026-12-26).** Track integration outcomes here and link the
+owning repository's implementation PRs when opened. Keep candidate changes subject to owner approval.
+- 110.1 (L) **Complete VoidSmith phase 58.** Reconcile its stale G5 prerequisite with 94.G5/G7. Pin the gene contract,
+  generate legal variants and faction knowledge proposals, then check fleet roles and coverage for a composed carrier.
+  Maintain a versioned benchmark fleet. Compare generations against fixed opponents with matched seeds,
+  record effectiveness and SPW cost, refine weak candidates within a budget
+  and present ranked choices. Reject an illegal fit and show a reproducible baseline comparison.
+  Status: OPEN
+- 110.2 (M) **Compare SPW captures against performance budgets.** Replay matched BridgeForge scenarios before
+  and after a change. Report per-mod, per-hull and per-scenario budgets with units, sample sizes, variance and
+  confidence intervals. Exercise a real overrun and an inconclusive noisy result. Apply 107.3 to missing data.
+  Status: OPEN
+- 110.3 (M) **Check Project Go translations across revisions and mods.** Flag stale translations, broken placeholders,
+  inconsistent terminology against a shared glossary and overflow in constrained UI fields. Test two mod versions
+  and a second mod sharing terms. Preserve unchanged translations and allow documented exceptions.
+  Status: OPEN
+- 110.4 (M) **Rehearse Salvor migrations on a versioned save corpus.** Use local copies only. Validate expected
+  changes and unchanged sections after migration, save and reload. Inject a failed migration and prove recovery
+  by fingerprint and reload with the original untouched.
+  Status: OPEN
+- 110.5 (M) **Constrain SpriteForge respriting.** Check dimensions, anchors and mount positions against source
+  geometry. Compose removable overlays and verify a round trip restores the base. Pin the Genome contract when integration starts.
+  Record seed, model, settings and input hashes. Compare with reference renders using explicit tolerances and
+  catch shifted mounts, alignment errors and transparent-edge artifacts on controlled fixtures.
+  Status: OPEN
+- 110.6 (M) **Share a resource budget and benchmark Genome extraction first.** Compare serial and parallel
+  `genome/bank.py` output for identical ordering and hashes. Start trials at 4–6 gene workers, 4–8 scanners,
+  2–4 extractors, 3–4 Java jobs and 2–4 coding agents. Measure 108.3 costs before choosing defaults. Child pools
+  draw from the same CPU and memory allowance. Test saturation and cancellation, one ComfyUI GPU queue and one
+  live game per isolated interactive desktop.
+  Status: OPEN
+- 110.7 (L) **Coordinate overnight tests inside BridgeForge.** Extend rig planning and evidence tracking. Start
+  with an archive sweep against a new build, then accept VoidSmith variants, Genome transplants
+  and compatibility reports. Dry-run dependencies and budgets. Resume an interrupted mixed queue without duplicate
+  launches. Reconcile totals for reused evidence, approved repairs, live results, gaps, regressions and decisions
+  against individual records. Keep stale or unavailable evidence out of passes.
+  Status: OPEN
+- 110.8 (M) **Compare game APIs with RevenantLib.** Diff exported signatures across builds and use 111.1 to
+  identify affected consumers. Run supported adapters against the build matrix. Demonstrate a removed method,
+  an unchanged consumer and a missing build with distinct outcomes.
+  Status: OPEN
+
+**111. Map changes to affected projects.** Use the seven-project scope in 107.
+- 111.1 (M) **Build a dependency graph.** Record producers, consumers, pins, shared fixtures, game APIs and owning
+  tests. Check VoidSmith and SpriteForge pins when their integrations start. Detect cycles, unknown edges and
+  stale pins. Compare the graph with the existing Genome sister check and Salvor pin workflow.
+  Status: OPEN
+- 111.2 (M) **Select tests and invalidate affected evidence.** On each commit trace direct and transitive consumers,
+  run targeted tests and contract checks, and explain selections. Expand coverage when impact is unknown. After
+  merges propagate changes to downstream queues, invalidate affected evidence and run 108.5. Prove a changed
+  fixture reaches an indirect consumer without invalidating an unrelated result.
+  Status: OPEN
+
+**112. Isolate reproducible failures.** Use 108.4 replay inputs and a qualified 113 baseline.
+- 112.1 (M) **Bisect regressions across revisions.** Hold the other projects and inputs fixed. Recheck both endpoints
+  and search disposable checkouts within a run budget. Identify a seeded first bad commit, distinguish build failures
+  and flaky outcomes, and report an unresolved range when evidence is insufficient.
+  Status: OPEN
+- 112.2 (M) **Minimize conflicting mod sets.** Preserve required dependencies and the original failure signature.
+  Remove groups, then individual optional mods. Prove the reduced case still fails and removing any remaining
+  optional mod stops that failure, or record budget exhaustion. Include a pair that fails only together.
+  Status: OPEN
+
+**113. Reproduce a known-good suite.** Keep manifests local when they refer to private inputs.
+- 113.1 (M) **Snapshot successful qualification.** Record all seven commits, game, Java and Python versions,
+  resolved dependencies, configuration and contract fingerprints, compatible artifact versions and hashes,
+  test evidence and performance baselines. Refuse to label partial or stale results known-good.
+  Status: OPEN
+- 113.2 (M) **Verify, compare and restore snapshots.** Plan BridgeForge suite commands for snapshot, verify,
+  compare, restore --dry-run and bisect (112.1). Preview changes before restoring into an isolated destination.
+  Detect a substituted artifact, reproduce the baseline checks and prove existing worktrees remain untouched.
+  Status: OPEN
+
+**114. Find gaps in tests and type checking.**
+- 114.1 (M) **Map tests to behavior.** Inventory commands, error paths and integration boundaries. Distinguish
+  executed assertions, skipped cases and untested behavior. Seed an uncovered command and a missing failure check
+  and confirm both appear in the weekly health report.
+  Status: OPEN
+- 114.2 (S) **Rediscover documentation tests monthly.** Trace Markdown reads during the full suite, including
+  subprocesses, compare with tests/doc_tests.json and propose a reviewed update. Prove a new reader is selected
+  on a documentation-only PR and a removed reader is flagged.
+  Status: OPEN
+- 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
+  The 2026-12-26 check counted 1,073 existing errors in 222 files. Track resolved errors by module, shrink the
+  baseline after verified fixes and retain the no-new-errors check. Reject broad suppressions as progress.
+  Status: OPEN
+
+**115. Qualify packaged releases and new game builds.**
+- 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in
+  clean supported environments without the source checkout. Smoke-test startup, representative CLI or GUI flows,
+  interchange and uninstall. Catch a missing packaged resource and retain the artifact digest and logs.
+  Status: OPEN
+- 115.2 (L) **Requalify on a new Starsector build.** Chain the API comparison, archive compatibility sweep,
+  copied-save migration and representative live scenarios. Compare with 113, list affected consumers and
+  distinguish failures from unavailable rigs. Require current evidence before promoting the new baseline.
+  Status: OPEN
+
+**116. Reuse verified failure knowledge.**
+- 116.1 (M) **Index reproductions and verified resolutions.** Link normalized signatures to 108.4 cases, affected
+  versions, root causes, fixes and regression tests. Match a repeat despite changed paths, separate similar failures
+  and revalidate a proposed remedy on a copy. Keep unverified suggestions and manual decisions explicit.
+  Status: OPEN
+
+**117. Check that tests catch broken behavior.**
+- 117.1 (M) **Run weekly mutation tests.** Extend the existing mutation scripts with a rotating, bounded sample
+  of critical paths. Require a passing baseline. Report surviving changes separately from timeouts, invalid runs
+  and skipped tests. Demonstrate a seeded bug survives a weak assertion and fails after strengthening it.
+  Status: OPEN
+
+**118. Keep unattended work recoverable.**
+- 118.1 (M) **Check workstation readiness.** Before long jobs and in weekly health reports, detect abandoned jobs,
+  stale worktrees, low disk space and broken rigs. Check ownership and activity before proposing cleanup. Protect
+  dirty trees and active sessions. Test low-space refusal and recovery without deleting user work.
+  Status: OPEN
+- 118.2 (M) **Rehearse recovery monthly.** Review dependency drift and coverage discovery, restore a snapshot in
+  isolation and resume an interrupted queue. Verify no duplicated launches or missing records. Report recovery
+  time, remaining manual steps and drift. Include nightly 109 follow-ups in the queue alongside 108.1 and 108.3.
+  Status: OPEN
+
+**119. Share repository skills between Claude and Codex.** Owner 2026-12-26: "ok add to roadmap then begin implementing
+in recommended order." Start this tooling track with 119, 120 and 121 in that order. Keep the seven-project scope in 107
+and the review pilot decision in 106.2. Build on existing commands and respect the authorization for each session.
+- 119.1 (S) **Provide Codex entry points for BridgeForge skills.** Maintain one source per skill, generate portable
+  discovery files, check drift in CI and verify that script references resolve. Reuse SpriteForge's dual discovery
+  convention. Keep machine-specific configuration, memory and credentials outside Git.
+  Status: OPEN
+- 119.2 (M) **Extend skill discovery to the suite.** Check the other six repositories for conflicts before adoption.
+  Map local test1-run, live-run, bridgeforge-live-triage, gene-boot-run, prepatcher-table and gradle-mutation-check
+  to available local instructions. Report missing prerequisites. Verify a fresh checkout and both workstations.
+  Status: OPEN
+
+**120. Synchronize repositories and resume sessions.**
+- 120.1 (M) **Add suite-sync.** Report branches, tracking, dirty files, missing and duplicate clones and open PRs.
+  Fetch explicitly and fast-forward only clean eligible branches. Test diverged, detached and offline cases.
+  Status: OPEN
+- 120.2 (M) **Add suite-start and suite-finish.** Summarize current work, prior handoff, failed checks, eligible
+  roadmap tasks, blockers, machine capacity and Test1 readiness. At closeout check acceptance criteria, tests,
+  review, docs, board and downstream effects. Resume an interrupted session from a verified handoff.
+  Status: OPEN
+
+**121. Manage worktree lifecycles.**
+- 121.1 (M) **Inventory worktrees with worktree-manager.** Distinguish the primary checkout, locked, dirty, missing,
+  detached, merged and unmerged work. Check reachability, active jobs and PRs before recommending cleanup.
+  Report duplicate checkouts and estimated reclaimable space weekly. Unknown state protects the tree.
+  Status: OPEN
+- 121.2 (M) **Allocate worktrees and preview retirement.** Assign isolated worktrees to tasks and record ownership.
+  Recheck unique commits, ignored evidence, local changes and live sessions immediately before approved cleanup.
+  Test concurrent allocation and a tree that becomes dirty after preview.
+  Status: OPEN
+
+**122. Coordinate dependency-aware development.**
+- 122.1 (M) **Build roadmap-executor.** Select eligible tasks using 111, explain dependencies and approval gates,
+  plan tests and reserve worktrees within 110.6 budgets. Detect overlapping edits and resume interrupted work.
+  Status: OPEN
+- 122.2 (M) **Add suite-review.** Use the 106 inventory and log to assign independent review, verify findings
+  and record unresolved gaps. Demonstrate that changed code invalidates an earlier review.
+  Status: OPEN
+
+**123. Investigate CI and coordinate PRs.**
+- 123.1 (M) **Add ci-triage.** Classify failed, missing and action-required checks by exact SHA. Reproduce a
+  failure locally, propose a fix and validate it. Exercise the Salvor example in 108.6.
+  Status: OPEN
+- 123.2 (M) **Align merge-train with the PR skill.** Replace published-branch rebases and force pushes with
+  main merges. Regenerate outputs, retest and require review of changed commits. Stop on substantive conflicts.
+  Verify the reviewed SHA before authorized merges and synchronize clean checkouts afterward.
+  Status: OPEN
+- 123.3 (M) **Add contract-guardian and regression-hunter.** Use 108, 111 and 112 to trace an incompatible export
+  to affected consumers, minimize the case and identify the offending change with replay evidence.
+  Status: OPEN
+
+**124. Audit evidence and collect decisions.**
+- 124.1 (S) **Add evidence-auditor.** Identify incomplete, contradictory and stale evidence. Report fixture,
+  live and unavailable results separately. Test a mismatched run manifest.
+  Status: OPEN
+- 124.2 (M) **Add owner-inbox.** Group decisions with recommendations, evidence and blocked work. Reuse standing
+  rulings only within scope and preview existing decision drafts. Test a changed dependency that needs fresh review.
+  Status: OPEN
+
+**125. Add project-specific operating skills.** Each skill must demonstrate one successful case and one refusal
+or failed case against the owning project's tools.
+- 125.1 (M) **Coordinate revival-factory and variant-benchmark.** Batch BridgeForge revivals through validation
+  and compare VoidSmith fleets under 110.1. Preserve the owner gate for archiving.
+  Status: OPEN
+- 125.2 (M) **Add performance-investigator and translation-maintainer.** Reproduce SPW regressions and check
+  Project Go updates using 110.2 and 110.3.
+  Status: OPEN
+- 125.3 (M) **Add save-rehearsal, sprite-validator and api-compatibility.** Exercise disposable Salvor copies,
+  SpriteForge geometry checks and RevenantLib consumer reports under 110.4, 110.5 and 110.8.
+  Status: OPEN
+- 125.4 (M) **Add release-manager.** Assemble notes, packages, installation proofs and publication previews using
+  115. Reject a mismatched artifact and keep publication and tagging subject to authorization.
+  Status: OPEN
+
+**126. Maintain skills and verified knowledge.**
+- 126.1 (M) **Add skill-maintainer.** Check paths, versions, CLI examples, discovery parity and approval rules.
+  Run safe examples on fixtures. Detect a removed flag and the published-branch conflict in 123.2.
+  Status: OPEN
+- 126.2 (S) **Add suite-knowledge.** Connect the 116 index to session handoffs. Retrieve a verified solution
+  with its scope and reject a stale match. Keep machine-private data local.
+  Status: OPEN
+
+**127. Schedule development and maintenance.**
+- 127.1 (M) **Connect session, task, PR and merge events.** Preview triggers for 120–124. Check prerequisites,
+  deduplicate retries, honor pause controls and record skipped work. Test a duplicate event and an interrupted job.
+  Status: OPEN
+- 127.2 (M) **Coordinate periodic jobs.** Combine nightly investigations, weekly worktree, skill, dependency and
+  mutation audits, and monthly recovery, coverage and architecture reviews with 108 and 118. Dry-run the calendar,
+  check resource conflicts and produce one health report. Enable only approved schedules.
+  Status: OPEN
 
 **105. Code-health ratchets from the 2026-12-20 overall review (owner 2026-12-20: "yes add the five quick fixes to the roadmap").**
 An overall review on 2026-12-20, by the advisor plus metrics and sampling, not a full audit. Security handling of untrusted mods
@@ -542,13 +825,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   add-on (2026-12-25), whose jar had been built from that source a minute before.
   **Fixed 2026-12-25.** The class parser records the methods the compiler marked synthetic and the check skips them; a real method only the jar
   has is still reported. Tests: `tests/test_signature_rewrites.py` `BundledSourceStaleTests`.
-  Status: PR #403
+  Status: DONE 2026-12-26 (#403)
 - 104.30 **A special item with no `order` stops the game, and no check said so.** Our own Exotica add-on had that column blank and died with a
   Fatal dialog before the main menu (DIAG-SSX1-20261225; RC8-84). **Built 2026-12-26:** `special-item-number-missing` reports a row whose
   `order` or `stack size` is not a number, or whose `base price` is text. The independent review found that Python's csv module and the game
   split a quoted or space-padded row differently, which gave false alarms and missed real ones, so `game_csv.loader_rows` now ports the game's
   parser. Tests: `tests/test_special_item_numbers.py`.
-  Status: PR #403
+  Status: DONE 2026-12-26 (#403)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
