@@ -590,6 +590,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Asharu; its station then orbited null and New Game was a Fatal (RC10M-20261226-G3). Wanted: a check that a literal `getEntityByName` name is
   given by the game's or the mod's own generators, with the old Corvus names mapped (Corvus I is Asharu, II Jangala, III Barad).
   Status: OPEN
+- 104.40 **A mod that restyles the game's planets failed for the game's own systems.** Obvious Neutron redraws `star_neutron`; the probe counted
+  it as the mod's type, reported the game's 12 neutron stars as leaked, and the summary line left the whole group UNCLEAR
+  (RC10M-20261226-G5). **Built 2026-12-26:** a config built for a rig leaves out the types the rig's core has. Until then the four mods
+  concerned carry the lines in `probe_accepted.json`. Tests: `tests/test_campaign_layout.py`.
+  Status: PR #404
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

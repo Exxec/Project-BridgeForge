@@ -115,7 +115,7 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     installed = rig_mod_ids(mods_dir)
     probe_note, probe_icon = None, True
     if probe_config:
-        config = merge_configs([build_probe_config(ws / "working") for ws in members.values()])
+        config = merge_configs([build_probe_config(ws / "working", vanilla_core=rig / "starsector-core") for ws in members.values()])
         if vanilla:
             config = {**config, "target_mod_id": "vanilla"}
         common = rig / "saves" / "common"

@@ -119,6 +119,15 @@ class ProcgenLeakTests(unittest.TestCase):
         self.assertEqual(config["mod_systems"], ["Zorg Zeta"])
         self.assertEqual(config["mod_body_types"], {"star_zorg": 105.0, "zorg_planet": 10.0, "zorg_unused": 0.0})
 
+    def test_a_type_the_game_itself_has_is_restyled_not_added(self) -> None:
+        # Obvious Neutron redraws star_neutron, and the game's own neutron stars then failed it (RC10M-20261226-G5; 104.40).
+        with tempfile.TemporaryDirectory() as directory:
+            core = Path(directory) / "core"
+            (core / "data" / "config").mkdir(parents=True)
+            (core / "data" / "config" / "planets.json").write_text('{"star_zorg": {"isStar": true}, # the game\'s own\n}', encoding="utf-8")
+            config = build_probe_config(_mod(Path(directory) / "mods"), vanilla_core=core)
+        self.assertEqual(config["mod_body_types"], {"zorg_planet": 10.0, "zorg_unused": 0.0})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -578,6 +578,7 @@ def build_probe_config(
     combat_cap_per_side: int = DEFAULT_COMBAT_CAP_PER_SIDE,
     setups: list[str] | None = None,
     profile: dict[str, object] | None = None,
+    vanilla_core: Path | None = None,
 ) -> dict[str, object]:
     """Build the bf_probe_config payload from a mod's scanner/dossier-style inventory.
 
@@ -586,7 +587,8 @@ def build_probe_config(
     written through verbatim; the probe mod applies each once per save via the public API.
     `profile` (roadmap P3c-1, from parse_profile/load_profile) contributes its own setups merged
     in after `setups`, in order, plus the `apply` mode ('once-per-save' by default, or
-    'every-load' when the profile says so).
+    'every-load' when the profile says so). With `vanilla_core`, a planet or star type the game itself has is not counted as
+    the mod's: a mod that restyles it does not add it, and the game places it in its own systems (104.40).
     """
     mod_root = _mod_root(mod_dir)
     mod_info_path = mod_root / "mod_info.json"
@@ -616,7 +618,8 @@ def build_probe_config(
     from bridgeforge.live.live_content_parity import expected_content
 
     mod_systems, unreached_systems = mod_systems_by_reach(mod_root)
-    body_types = mod_body_types(mod_root)
+    game_types = mod_body_types(Path(vanilla_core)) if vanilla_core is not None else {}
+    body_types = {type_id: facts for type_id, facts in mod_body_types(mod_root).items() if type_id not in game_types}
     return {
         "schema_version": 1,
         "target_mod_id": target_mod_id,
@@ -702,6 +705,7 @@ def write_probe_config(
         combat_cap_per_side=combat_cap_per_side,
         setups=setups,
         profile=profile,
+        vanilla_core=runtime_dir / "starsector-core",
     )
 
     scenario_info = _apply_scenario(mod_dir, runtime_dir, config, dry_run)
