@@ -6,7 +6,10 @@ teal confirm button in the lower right (`screen_read.confirm_button`), clicks it
 (the measured positions of the first row of RC8's dialog, wide text first). A click that leaves the page unchanged moves on to the next
 option row; a page that stays unchanged through every row (a loading screen, or a page this loop cannot read) ends the loop. Every page's
 screenshot is kept so a stuck run can be read afterwards. An option that leads back to a page answered before gets the next option of that
-page (104.36: Unofficial New Game Plus's first option opens a dialog that returns to its menu, so 12 pages went round it). Unproven in the game until a live run starts two total conversions with it.
+page (104.36: Unofficial New Game Plus's first option opens a dialog that returns to its menu, so 12 pages went round it).
+
+A text dialog's options are found by their colour and clicked where they stand (104.43). Tore Up Plenty's "Frigates (A-R)" is shorter than
+the measured position, so every click missed it, and a planet drifting behind the dialog made each miss look like a new page.
 """
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 from .safeio import atomic_write_bytes
-from .screen_read import Bitmap, confirm_button, page_fingerprint, pages_differ
+from .screen_read import Bitmap, confirm_button, option_texts, page_fingerprint, pages_differ
 
 # First option row of RC8's New Game dialog: wide text (x 0.40), short text (0.30), the middle (0.50). live_run's FIRST_CHOICE,
 # DIFFICULTY_NORMAL and IRONCLADS_SKILLS_AUTOMATIC, measured 2026-10-11 at y 0.618.
@@ -23,14 +26,14 @@ OPTION_ROWS: tuple[tuple[float, float], ...] = ((0.40, 0.618), (0.30, 0.618), (0
 # The options of a text dialog are listed one under the other: UNGP's three stand at y 0.618, 0.638 and 0.658 (RC10UNB-20261226-G2).
 OPTION_SPACING = 0.0201
 MAX_OPTIONS = 5
-DEFAULT_MAX_PAGES = 12
+DEFAULT_MAX_PAGES = 20
 PAGE_PAUSE_SECONDS = 4.0
 
 
 @dataclass(frozen=True)
 class PageStep:
     page: int
-    action: str  # confirm | row | unreadable | stuck | done
+    action: str  # confirm | option | row | unreadable | stuck | done
     point: tuple[float, float] | None = None
     changed: bool | None = None  # did the previous click change the page (None on the first page)
     shot: str | None = None
@@ -51,6 +54,7 @@ def run_pages(click: Callable[[float, float], None], sleep: Callable[[float], No
     row = 0
     unchanged = 0
     answered: list[tuple] = []  # the option pages whose click led somewhere, once per visit
+    listed: list[tuple] = []  # the text dialogs answered so far, by their options
     for page in range(1, max_pages + 1):
         if done():
             steps.append(PageStep(page, "done"))
@@ -76,7 +80,16 @@ def run_pages(click: Callable[[float, float], None], sleep: Callable[[float], No
             steps.append(PageStep(page, "stuck", None, changed, shot))
             break
         button = confirm_button(bitmap)
-        if button is not None and not (changed is False and last_action == "confirm"):
+        options = option_texts(bitmap) if button is None else []
+        if options:
+            visits = listed.count(tuple(options))
+            if visits >= 2 * len(options):
+                steps.append(PageStep(page, "stuck", None, changed, shot))
+                break
+            listed.append(tuple(options))
+            unchanged = 0  # a dialog is judged by its options, not by what moves behind it
+            action, point = "option", options[visits % len(options)]
+        elif button is not None and not (changed is False and last_action == "confirm"):
             action, point = "confirm", button
         else:
             if changed is not False:  # a new visit: after n answers that came back here, option n + 1

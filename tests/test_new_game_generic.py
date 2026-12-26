@@ -7,7 +7,7 @@ from unittest import mock
 
 from bridgeforge.live import live_run
 from bridgeforge.new_game_generic import OPTION_ROWS, OPTION_SPACING, run_pages
-from bridgeforge.screen_read import Bitmap, confirm_button, page_fingerprint, pages_differ
+from bridgeforge.screen_read import OPTION_TEXT, Bitmap, confirm_button, option_texts, page_fingerprint, pages_differ
 from tests.support import resolved_temp_dir
 
 TEAL, DARK, GREY = (40, 95, 120), (5, 8, 12), (140, 140, 150)
@@ -38,7 +38,24 @@ THIRD_PAGE = bmp([(0.50, 0.10, 0.95, 0.50, GREY)])
 OTHER_PAGE = bmp([(0.10, 0.10, 0.60, 0.40, GREY)])
 
 
+PLANET = (150, 90, 20)
+
+
+def dialog(widths: list[float], planet: float | None = None) -> Bitmap:
+    """A text dialog with one option line per width (client fraction), and a planet drifting behind it at x `planet`."""
+    behind = [(planet, 0.30, planet + 0.25, 0.95, PLANET)] if planet is not None else []
+    return bmp(behind + [(0.28, 0.61 + n * 0.0201 * 2, 0.28 + w, 0.625 + n * 0.0201 * 2, OPTION_TEXT) for n, w in enumerate(widths)])
+
+
 class ScreenTests(unittest.TestCase):
+    def test_each_option_line_is_found_where_its_text_stands(self) -> None:
+        found = option_texts(dialog([0.20, 0.06], planet=0.27))
+        self.assertEqual(len(found), 2)
+        self.assertAlmostEqual(found[0][0], 0.38, delta=0.01)
+        self.assertAlmostEqual(found[1][0], 0.31, delta=0.01)
+        self.assertAlmostEqual(found[1][1] - found[0][1], 0.04, delta=0.01)
+        self.assertEqual(option_texts(TEXT_PAGE), [])
+
     def test_the_confirm_button_is_the_lowest_fill_in_the_lower_right_and_centred(self) -> None:
         page = bmp([(0.60, 0.60, 0.80, 0.66, TEAL), (0.60, 0.80, 0.80, 0.86, TEAL), (0.66, 0.30, 0.76, 0.36, TEAL)])
         x, y = confirm_button(page)
@@ -114,6 +131,30 @@ class RunPagesTests(unittest.TestCase):
         steps = self._run(script, done=lambda: script.started)
         self.assertEqual([s.action for s in steps], ["row", "confirm", "row", "done"])
         self.assertAlmostEqual(script.clicks[2][1], OPTION_ROWS[0][1] + OPTION_SPACING, places=3)
+
+    def test_a_short_option_is_clicked_on_its_text_while_a_planet_drifts_behind_it(self) -> None:
+        # ROADMAP-3 104.43, RC10M-20261226-G20: ten clicks at x 0.40 missed "Frigates (A-R)", which ends at 0.34.
+        class Drifting(Script):
+            drift = 0
+
+            def capture(self) -> Bitmap:
+                self.drift += 1
+                return dialog([0.06, 0.05], planet=0.05 * self.drift)
+
+            def click(self, fx: float, fy: float) -> None:
+                self.clicks.append((fx, fy))
+                self.index += 0.28 <= fx <= 0.34
+
+        script = Drifting([])
+        steps = self._run(script, done=lambda: script.index >= 1)
+        self.assertEqual([s.action for s in steps], ["option", "done"])
+
+    def test_a_dialog_that_comes_back_gets_its_next_option_and_ends_as_stuck(self) -> None:
+        script = Script([dialog([0.06, 0.05])], frozen=True)
+        steps = self._run(script)
+        self.assertEqual([s.action for s in steps], ["option"] * 4 + ["stuck"])
+        self.assertLess(script.clicks[0][1], script.clicks[1][1])
+        self.assertEqual(script.clicks[:2], script.clicks[2:])
 
     def test_different_pages_each_get_their_first_option(self) -> None:
         script = Script([TEXT_PAGE, OTHER_PAGE, THIRD_PAGE])

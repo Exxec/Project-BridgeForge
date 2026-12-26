@@ -608,6 +608,14 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (G3 and G7: 480 s each). It records the dialog in `<TESTID>.windows.txt` as it appears, so it can end the run there. On 2026-12-26 a
   helper script outside the harness did this by stopping the rig's own java.exe.
   Status: OPEN
+- 104.43 **The New Game walker clicks an option where its text stands.** Tore Up Plenty asks for a flagship and a frigate in text
+  dialogs of its own (RC10M-20261226-G20, 2026-12-26). "Frigates (A-R)" ends at x 0.34 and the walker clicked at 0.40, so ten clicks
+  missed it. A planet drifting behind the dialog made each miss look like a new page, so the next position was never tried, and the run
+  ended LIVE_STUCK after 12 pages. `screen_read.option_texts` now finds the option lines by their colour, (170, 222, 255), and the walker
+  clicks each line's own centre, judges a dialog by its options alone, gives a dialog that comes back its next option, and stops after
+  two rounds. The limit is 20 pages. Checked on that run's twelve screenshots and on RC10UNB-20261226-G2's. Tests:
+  `tests/test_new_game_generic.py` (a short option with a drifting planet, a returning dialog, option positions).
+  Status: NEEDS-LIVE (Tore-Up-Plenty reaches the campaign on RC10)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

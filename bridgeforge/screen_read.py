@@ -248,6 +248,31 @@ def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
     return (left + right) / 2 / bitmap.width, y / bitmap.height
 
 
+# A text dialog's options are drawn in one light blue: (170, 222, 255) in RC10M-20261226-G20's pages at 1920x1440, with
+# antialiased edges. Their numbers are yellow and the question is white. Nothing else in that part of the screen has the colour.
+OPTION_TEXT = (170, 222, 255)
+OPTION_TEXT_TOLERANCE = 45
+OPTION_AREA = (0.26, 0.60, 0.60, 0.90)  # x0, y0, x1, y1: below the line under the question
+
+
+def option_texts(bitmap: Bitmap) -> list[tuple[float, float]]:
+    """The centre of each option line of a text dialog, top to bottom; [] on a page that lists no options (ROADMAP-3 104.43)."""
+    x0, y0, x1, y1 = OPTION_AREA
+    columns = range(int(x0 * bitmap.width), int(x1 * bitmap.width), max(1, bitmap.width // 960))
+    lines: list[list[int]] = []  # [first y, last y, first x, last x] of each run of screen rows holding text
+    for y in range(int(y0 * bitmap.height), int(y1 * bitmap.height)):
+        lit = [x for x in columns if sum(abs(a - b) for a, b in zip(bitmap.pixel(x, y), OPTION_TEXT)) <= OPTION_TEXT_TOLERANCE]
+        if not lit:
+            continue
+        if lines and y - lines[-1][1] <= 1:
+            line = lines[-1]
+            lines[-1] = [line[0], y, min(line[2], lit[0]), max(line[3], lit[-1])]
+        else:
+            lines.append([y, y, lit[0], lit[-1]])
+    return [(round((left + right) / 2 / bitmap.width, 3), round((top + bottom) / 2 / bitmap.height, 3))
+            for top, bottom, left, right in lines if bottom - top >= max(1, bitmap.height // 240)]
+
+
 def page_fingerprint(bitmap: Bitmap, columns: int = 24, rows: int = 18) -> tuple[tuple[int, int, int], ...]:
     """A coarse grid of pixels, to tell whether a click changed the page."""
     return tuple(bitmap.pixel(int((c + 0.5) * bitmap.width / columns), int((r + 0.5) * bitmap.height / rows))
