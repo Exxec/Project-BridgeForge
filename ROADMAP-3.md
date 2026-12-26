@@ -1,15 +1,110 @@
 **106. Review the whole repository for hidden faults (owner 2026-12-25: "setup a plan to review entire repo for issues like this once
 all major roadmap items are done").** The independent reviews of the December 2026 features kept finding real faults after the features' own tests had
-passed; much of the older code never had such a review. Plan, with the nine kinds of fault to look for: `docs/WHOLE_REPO_REVIEW_PLAN.md`. Starts on the
-owner's word when the major items are finished or parked, and before 98.21.
+passed; much of the older code never had such a review. Plan, with the nine kinds of fault to look for: `docs/WHOLE_REPO_REVIEW_PLAN.md`. First in the
+2026-12-26 reliability queue. Run the inventory and pilot before the wider review. Keep 98.21 last.
 - 106.1 (S) **List the suspects.** A script or search per kind of fault lists every place it could occur, so coverage can be counted.
-  Status: PARKED (owner 2026-12-25)
+  Status: OPEN
 - 106.2 (M) **Pilot on `live/`, `rig/` and `probe/`.** Measures tokens, confirmed faults and false alarms; the owner then decides on the rest.
-  Status: PARKED (owner 2026-12-25)
-- 106.3 (L) **The other areas, highest risk first.** One fresh read-only agent per area; every verdict goes in a log.
-  Status: PARKED (owner 2026-12-25)
+  Status: OPEN
+- 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
+  Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
-  Status: PARKED (owner 2026-12-25)
+  Status: OPEN
+
+
+**107. Make repeat runs trustworthy across the suite (2026-12-26).** Owner request: "setup next set of roadmap items based on copied text."
+Work in order from 106 through 110. OPEN means queued. The pilot decision in 106.2 still governs the wider review.
+Use the three reported failures below as review cases. Record a failing test before each fix and link it from the review log.
+- 107.1 (M) **Invalidate stale target-impact checkpoints.** In `target_impact.py` check the inputs before accepting a label.
+  Reuse the scan registry's content fingerprints for the mod, resolved providers and both cores. Include scan settings and
+  schema. Reject older incomplete keys. Interrupt a two-mod run, replace a dependency at the same path and resume.
+  The affected verdict must match a clean run (BREAKS in the reported case). Count calls to prove unchanged work is reused.
+  Status: OPEN
+- 107.2 (S) **Retest when a live harness implementation changes.** Audit `PROBE_HARNESS_PREFIXES` in `regress_changed.py`
+  against the current live, rig and probe modules. Check every registered file or directory exists. The old `live_run.py`
+  still re-exports the implementation, so also prove that changing only `bridgeforge/live/live_run.py` selects the expected
+  archives. Cover renames and a docs-only change that selects none on otherwise current evidence.
+  Status: OPEN
+- 107.3 (M) **Keep SPW units and report missing measurements.** Feed an actual `spw/interchange.py` export through
+  `spw_bridge.py`. Preserve `attributed_execution_samples` in samples. Never infer CPU share from counts. A required metric
+  missing, ambiguous or in the wrong unit gets NOT_MEASURED. Zero evaluated checks cannot pass. Test measured zero,
+  partial results and a measured failure alongside a missing metric so the failure stays visible.
+  Status: OPEN
+
+**108. Catch failures between projects (2026-12-26).** Extend the existing CI and weekly reverse-order suite.
+Keep private inputs and live runs on isolated local rigs. Publish only synthetic fixtures and sanitized diagnostics.
+- 108.1 (M) **Test both ends of each contract.** On relevant PRs run shared schema, fixture and fingerprint checks
+  against pinned versions. Nightly, run real exporters and consumers at their current revisions, starting with SPW
+  performance and Genome. Record both SHAs and the first incompatible field. Exercise a deliberately broken pair
+  and distinguish an inaccessible repository from a passing check.
+  Status: OPEN
+- 108.2 (M) **Interrupt and resume weekly.** Stop disposable runs before, during and after checkpoint writes and
+  during worker shutdown. Compare normalized results and output hashes with uninterrupted runs. Check for partial
+  writes, orphan workers and repeated work. Include changed inputs from 107.1 and log the seed and stop point.
+  Status: OPEN
+- 108.3 (M) **Measure cost and revisit problem mods.** Weekly, compare cold and resumed wall time, peak memory and
+  repeated tasks on the same host and corpus. Establish variance before setting alerts. Overnight, use 107.2 to select
+  historical cases affected by code changes. Compare with the last bound verdict and explain every skip.
+  Status: OPEN
+- 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
+  hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data
+  before sharing a report.
+  Status: OPEN
+- 108.5 (S) **Reconcile the board and report health.** After merges run `roadmap-board --gh` and flag discrepancies.
+  Weekly group failures, missing runs, stale evidence and manual decisions by repository, with links to reproductions.
+  Test with a merged PR still listed as open and an unavailable runner.
+  Status: OPEN
+
+**109. Investigate missing combat evidence (2026-12-26).** First feature after the reliability work. Build on 93.10.
+- 109.1 (M) **Plan a targeted follow-up battle.** Translate the changed weapon, system or variant into required events.
+  Replay the FSF ExtendPack evidence from 93.10. Leave the completed system alone, seek completion for the one that
+  started and seek activation for the unused one. Emit the scenario, reason, seed and retry limit before launching.
+  Status: OPEN
+- 109.2 (M) **Run bounded retries and hand off gaps.** Run only on an eligible isolated rig, recheck binding and
+  coverage after each attempt and stop on success, crash, repeated scenario or exhausted time/attempt budget.
+  Preserve every attempt. Missing behavior stays unresolved with a human review packet. Test each stop condition.
+  Status: OPEN
+- 109.3 (M) **Try unfamiliar complex mods before expanding.** Select two unfamiliar mods with different dependencies.
+  Compare manual and targeted runs for observed behaviors, retries, elapsed time and human interventions. Record
+  live evidence separately from fixture results and use the gaps to reprioritize 110 before starting it.
+  Status: OPEN
+
+**110. Connect the suite and schedule shared work (2026-12-26).** Track integration outcomes here and link the
+owning repository's implementation PRs when opened. Keep candidate changes subject to owner approval.
+- 110.1 (L) **Complete VoidSmith phase 58.** Reconcile its stale G5 prerequisite with 94.G5/G7. Pin the gene contract,
+  generate legal variants and faction knowledge proposals, then check fleet roles and coverage for a composed carrier.
+  Fight fixed opponents with matched seeds, record effectiveness and SPW cost, refine weak candidates within a budget
+  and present ranked choices. Reject an illegal fit and show a reproducible baseline comparison.
+  Status: OPEN
+- 110.2 (L) **Test Exotica mechanics before expanding them.** Add test CI alongside release packaging. Start with
+  identical modular sections in different slots (fork commit `155ef45c`). Verify independent state and restoration.
+  Model Accelerated Ammo Feeder first. Declare activation, AI use, duration, cooldown, benefits, penalties, stacking,
+  incompatibilities, visuals and cleanup. Exercise repeated activation, cancellation and incompatible upgrades across
+  representative hulls and game builds. Record the branch under test because the slot fix is on a topic branch.
+  Status: OPEN
+- 110.3 (M) **Compare SPW captures and Project Go translations across revisions.** For SPW replay the same BridgeForge
+  scenario with matched capture settings and report comparable before/after metrics under 107.3. For Project Go
+  compare two mod versions, flag stale translations and broken placeholders, and leave unchanged translations alone.
+  Status: OPEN
+- 110.4 (M) **Rehearse Salvor migrations and test RevenantLib adapters.** Use copied saves only. Inject a failed
+  migration and prove rollback by fingerprint and reload with the original untouched. Run each supported adapter
+  against its build matrix and report unsupported or unavailable builds explicitly.
+  Status: OPEN
+- 110.5 (M) **Constrain SpriteForge respriting.** Check dimensions, anchors and mount positions against source
+  geometry. Compose removable overlays and verify a round trip restores the base. Reject a shifted mount fixture.
+  Status: OPEN
+- 110.6 (M) **Share a resource budget and benchmark Genome extraction first.** Compare serial and parallel
+  `genome/bank.py` output for identical ordering and hashes. Start trials at 4–6 gene workers, 4–8 scanners,
+  2–4 extractors, 3–4 Java jobs and 2–4 coding agents. Measure 108.3 costs before choosing defaults. Child pools
+  draw from the same CPU and memory allowance. Test saturation and cancellation, one ComfyUI GPU queue and one
+  live game per isolated interactive desktop.
+  Status: OPEN
+- 110.7 (L) **Coordinate overnight tests inside BridgeForge.** Extend rig planning and evidence tracking. Start
+  with an archive sweep against a new build, then accept Exotica hull matrices, VoidSmith variants, Genome transplants
+  and compatibility reports. Dry-run dependencies and budgets. Resume an interrupted mixed queue without duplicate
+  launches. Reconcile totals for reused evidence, approved repairs, live results, gaps, regressions and decisions
+  against individual records. Keep stale or unavailable evidence out of passes.
+  Status: OPEN
 
 **105. Code-health ratchets from the 2026-12-20 overall review (owner 2026-12-20: "yes add the five quick fixes to the roadmap").**
 An overall review on 2026-12-20, by the advisor plus metrics and sampling, not a full audit. Security handling of untrusted mods
@@ -542,13 +637,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   add-on (2026-12-25), whose jar had been built from that source a minute before.
   **Fixed 2026-12-25.** The class parser records the methods the compiler marked synthetic and the check skips them; a real method only the jar
   has is still reported. Tests: `tests/test_signature_rewrites.py` `BundledSourceStaleTests`.
-  Status: PR #403
+  Status: DONE 2026-12-26 (#403)
 - 104.30 **A special item with no `order` stops the game, and no check said so.** Our own Exotica add-on had that column blank and died with a
   Fatal dialog before the main menu (DIAG-SSX1-20261225; RC8-84). **Built 2026-12-26:** `special-item-number-missing` reports a row whose
   `order` or `stack size` is not a number, or whose `base price` is text. The independent review found that Python's csv module and the game
   split a quoted or space-padded row differently, which gave false alarms and missed real ones, so `game_csv.loader_rows` now ports the game's
   parser. Tests: `tests/test_special_item_numbers.py`.
-  Status: PR #403
+  Status: DONE 2026-12-26 (#403)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
