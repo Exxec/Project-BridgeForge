@@ -666,13 +666,13 @@ def undeployed_line(undeployed: dict | None) -> str | None:
 
 
 def loadouts_line(undeployed: dict | None) -> str | None:
-    """How many of the loadouts only the mod's code uses fought (93.30), or None when the plan had none."""
+    """How many of the loadouts the mod's code names and the plan does not deploy fought (93.30), or None when the plan had none."""
     loadouts = (undeployed or {}).get("loadouts")
     if not loadouts:
         return None
     missing = loadouts["missing"]
     more = f" and {len(missing) - UNDEPLOYED_SHOWN} more" if len(missing) > UNDEPLOYED_SHOWN else ""
-    return (f"  {'WARN ' if missing else ''}combat: {loadouts['planned'] - len(missing)} of {loadouts['planned']} loadouts only the mod's code uses fought"
+    return (f"  {'WARN ' if missing else ''}combat: {loadouts['planned'] - len(missing)} of {loadouts['planned']} extra loadouts the mod's code names fought"
             + (f"; not {', '.join(missing[:UNDEPLOYED_SHOWN])}{more}" if missing else ""))
 
 

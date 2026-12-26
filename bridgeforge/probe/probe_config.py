@@ -626,7 +626,7 @@ def build_probe_config(
         "campaign_perf_p95_ms": 0,
         "hulls": deployable,
         "variants": variants,
-        "extra_loadouts": code_loadouts(mod_root, variants),  # 93.30: variants only the mod's code fields, in extra battles (probe 0.3.15)
+        "extra_loadouts": code_loadouts(mod_root, variants),  # 93.30: variants the mod's code names, in extra battles (probe 0.3.15)
         "hulls_empty_variant": empty_variant,  # fight unarmed, as `<id>_Hull`: the mod ships no variant for them
         "hulls_sections": sections,  # 93.68: fight with their parent ship, no fleet slot of their own
         "track_entities": sorted(set(track_entities or [])),

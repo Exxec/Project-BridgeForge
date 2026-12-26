@@ -336,7 +336,7 @@ class RigAfterwardsTests(VariantFixture):
             with self.subTest(text), resolved_temp_dir() as root:
                 queue, rig, _ = self.fixture(root)
                 _write(rig / STATE_FILE, text)
-                with self.assertRaisesRegex(LiveVariantError, "live_variants.json cannot be read \(.*then delete the file"):
+                with self.assertRaisesRegex(LiveVariantError, r"live_variants.json cannot be read \(.*then delete the file"):
                     install_group(PLAN, 4, queue, rig, install_probe=False)
 
     def test_a_crashed_play_still_puts_the_rig_back_and_a_failed_clean_up_is_said(self) -> None:
@@ -439,6 +439,9 @@ class CompareTests(unittest.TestCase):
         unseen = "\n".join(comparison_lines(compare_rows([_row("old", [], parity_unseen=["mod_a"], combat_seen=False), _row("new", [])])))
         self.assertIn("loaded against shipped content never ran for mod_a", unseen)
         self.assertIn("not covered: no combat round was logged", unseen)
+        left = comparison_facts({"members": {}, "combat_undeployed": {"missing": [], "loadouts": {"planned": 2, "missing": ["v"]}}})
+        said = comparison_lines(compare_rows([{**_row("old", []), **left}, _row("new", [])]))
+        self.assertIn("    not covered: 1 extra loadout(s) never fought: v", said)
         self.assertFalse(comparison_facts({"members": {}, "combat_undeployed": None})["combat_seen"])
         self.assertIn("not covered: 1 planned hull(s) never deployed: hull_x", lines)
 

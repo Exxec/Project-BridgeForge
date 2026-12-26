@@ -402,6 +402,13 @@ class AboardTests(CoverageFixture):
         self.assertEqual((fought["variant a_Hidden"], fought["weapon w_b"]), ("FOUGHT", "ABOARD"))
         self.assertEqual((without["variant a_Hidden"], without["weapon w_b"]), ("NOT_SEEN", "LOADED"))
 
+    def test_an_extra_loadout_does_not_vouch_for_the_planned_one(self) -> None:
+        # Review of 93.30: the planned ship was in a round that never started, and its variant read FOUGHT through the extra ship's hull.
+        extra = _line("combat-deployment", "INFO", "h_a as a_Hidden", "hull=h_a owner=0")
+        with resolved_temp_dir() as root:
+            found = self.evidence(self.changed(self.workspace(root)), RAN + extra)
+        self.assertEqual((found["hull h_a"], found["variant a_Std"], found["weapon w_a"]), ("FOUGHT", "LOADED", "LOADED"))
+
     def test_a_carried_wings_fighter_is_aboard_and_never_fought(self) -> None:
         with resolved_temp_dir() as root:
             ws = self.workspace(root)

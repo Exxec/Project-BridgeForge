@@ -86,7 +86,7 @@ public final class ProbeConfig {
                 config.variantByHull.put(key, variants.getString(key));
             }
         }
-        // 0.3.15 (ROADMAP-3 93.30): loadouts only the mod's own code uses, each one more ship of a hull already in the plan. Appended, so
+        // 0.3.15 (ROADMAP-3 93.30): loadouts the mod's own code names for its fleets, each one more ship. Appended, so
         // the rounds and their counter take them in; the ship is named "<hull> as <variant>", which the deployment line then shows.
         JSONObject loadouts = root.optJSONObject("extra_loadouts");
         if (loadouts != null) {
