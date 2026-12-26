@@ -368,3 +368,37 @@ class BundledSourceStaleTests(unittest.TestCase):
             found = [f.evidence for f in scan_mod(mod).findings if f.id == "bundled-source-stale"]
         self.assertEqual(found[0][:2], ["differ:1", "source-only:1"])
         self.assertIn("extends Object in source, Base in jar", found[0][2])
+
+    def _stale(self, sources: dict[str, str], shipped: dict[str, str]) -> list[list[str]]:
+        """The finding's evidence for a mod whose jar is compiled from `sources` and whose src/ holds `shipped`."""
+        import subprocess
+
+        javac = javac_path()
+        if not javac:
+            self.skipTest("no javac")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder, files in (("build", sources), ("mod/src/data", shipped)):
+                (root / folder).mkdir(parents=True)
+                for name, text in files.items():
+                    (root / folder / f"{name}.java").write_text(text, encoding="utf-8")
+            subprocess.run([javac, "-encoding", "UTF-8", "-d", str(root / "classes"), *map(str, sorted((root / "build").glob("*.java")))], check=True)
+            (root / "mod" / "jars").mkdir()
+            (root / "mod" / "mod_info.json").write_text('{"id": "fx"}', encoding="utf-8")
+            with zipfile.ZipFile(root / "mod" / "jars" / "m.jar", "w") as z:
+                for compiled in sorted((root / "classes" / "data").glob("*.class")):
+                    z.write(compiled, f"data/{compiled.name}")
+            return [f.evidence for f in scan_mod(root / "mod").findings if f.id == "bundled-source-stale"]
+
+    def test_a_bridge_method_the_compiler_adds_is_not_a_difference(self) -> None:
+        # 104.29 (2026-12-25): javac writes a bridge in a public class for each public method it inherits from a
+        # package-private one, so a freshly built jar was called stale against its own source.
+        sources = {"Base": "package data;\nabstract class Base { public void pay() {} }\n",
+                   "Mod": "package data;\npublic class Mod extends Base { public void go() {} }\n"}
+        self.assertEqual(self._stale(sources, sources), [])
+
+    def test_a_real_method_only_the_jar_has_is_still_reported(self) -> None:
+        built = {"Base": "package data;\nabstract class Base { public void pay() {} }\n",
+                 "Mod": "package data;\npublic class Mod extends Base { public void go() {} public void extra() {} }\n"}
+        shipped = {**built, "Mod": "package data;\npublic class Mod extends Base { public void go() {} }\n"}
+        self.assertIn("methods only in jar: extra", self._stale(built, shipped)[0][2])

@@ -537,6 +537,18 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   trimmed copies are in each workspace's `scratch/loadout-restore-2026-12-25/`, the list in `reports/LOADOUTS_RESTORED.json`. *Left by hand:*
   five Xenoargh Rebal loadouts whose built-in hull mods changed as well.
   Status: DONE 2026-12-25
+- 104.29 **`bundled-source-stale` called a freshly built jar stale against its own source.** `javac` writes a synthetic bridge in a public class
+  for each public method it inherits from a package-private one, and the check read those as "methods only in jar". Found on our own Exotica
+  add-on (2026-12-25), whose jar had been built from that source a minute before.
+  **Fixed 2026-12-25.** The class parser records the methods the compiler marked synthetic and the check skips them; a real method only the jar
+  has is still reported. Tests: `tests/test_signature_rewrites.py` `BundledSourceStaleTests`.
+  Status: PR #403
+- 104.30 **A special item with no `order` stops the game, and no check said so.** Our own Exotica add-on had that column blank and died with a
+  Fatal dialog before the main menu (DIAG-SSX1-20261225; RC8-84). **Built 2026-12-26:** `special-item-number-missing` reports a row whose
+  `order` or `stack size` is not a number, or whose `base price` is text. The independent review found that Python's csv module and the game
+  split a quoted or space-padded row differently, which gave false alarms and missed real ones, so `game_csv.loader_rows` now ports the game's
+  parser. Tests: `tests/test_special_item_numbers.py`.
+  Status: PR #403
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -750,7 +762,11 @@ the library mods (a desktop app, run by the owner).
     `system:Hybrasil Echo` owned by no one. They were accepted under the standing class-sweep rule (owner 2026-11-27): neither
     library was enabled in WHC1, the classes extend their APIs, and RC10-WH2 with both enabled loaded all 137 classes. The older
     `Done/Wide Horizons - Content-1.5.1b` is a flat folder (100.20) and was left in place, so this archive did not `--refresh`.
-  Status: NEEDS-LIVE (CTB harpoon duel before CTB is recorded; WH Content archived 2026-12-19)
+  - **CTB's grappling hooks fire without a fault (2026-12-25, CTBHOOK-20261225-hook):** six rig-only ships carried them and the medium one fired; all
+    three sizes share the script whose load-time error was in question. RC10-CTB5-20261226, the mod as shipped, is LIVE_DONE with 12 of 12 extra
+    loadouts, and FAILs only `market-supply` for `ctb_ore` and `ctb_rare_ore`: `ctb_refining` demands them from the first day, while the author's
+    `CTBBlueHouse2` supplies from a storage that starts empty and launches its greenhouse after 100 days. Whether the ore ever arrives is not known.
+  Status: NEEDS-OWNER (accept CTB's two ore-supply lines as authored, then record and archive it; WH Content archived 2026-12-19)
 - 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
   command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
   commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
@@ -6650,7 +6666,9 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     new fault. Nightcross, superseded, stopped at New Game on its known `addStableLocations` call. Navarchy of Tania fought 6 of 23: its
     hidden fleets bring 245 fighters, the first frame took 5267 ms, and the probe's runaway guard ended the battle at t=0.
   - *Probe 0.3.16:* the guard needs three slow frames in a row, or 400 wrecks as before; a single one is a `slow-frame` WARN.
-  Status: NEEDS-LIVE (Navarchy of Tania again with probe 0.3.16)
+  - *Live 2026-12-25, RC10HIDT-20261225-G16 (probe 0.3.16):* Navarchy of Tania PASS with all 23 extra loadouts in battle. Its first frame took
+    3944 ms with 217 ships and was logged as a `slow-frame`; the battle went on.
+  Status: DONE 2026-12-25 (#402)
 - 93.31 **Sound files the game cannot load.** Bultach 1.1.7's `melta_fire.ogg` is FLAC in an Ogg container and the game decodes only
   Vorbis ("This Ogg bitstream does not contain Vorbis audio data"); re-encoded with ffmpeg libvorbis on the owner's word ("Fix it"),
   explained in SHIPPED_CHANGES.json (no file of the mod plays it). Add a scanner check for non-Vorbis and empty `.ogg` files and a
