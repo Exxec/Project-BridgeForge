@@ -76,3 +76,8 @@ and the rest are fixed or are roadmap items.
 
 One review of a small change used about 150,000 tokens (2026-12-25). A whole area is larger, so expect several million tokens in all. The
 pilot replaces this guess with a measurement before the main cost is spent.
+
+## Moved here
+
+From ROADMAP-3 96.5, closed 2026-12-25: P10, a process pool for `corpus-index` and `target-impact` (about 5 minutes to 1.5), and A4, the
+modules that still read `mod_info.json` themselves instead of through `mod_files.read_mod_info`.

@@ -233,6 +233,8 @@ def _gaps(row: dict) -> list[str]:
         gaps.append("combat rounds that never started: " + ", ".join(str(n) for n in row["rounds_missing"]))
     if row.get("undeployed"):
         gaps.append(f"{len(row['undeployed'])} planned hull(s) never deployed: " + ", ".join(row["undeployed"][:10]))
+    if row.get("loadouts_missing"):
+        gaps.append(f"{len(row['loadouts_missing'])} extra loadout(s) never fought: " + ", ".join(row["loadouts_missing"][:10]))
     return gaps
 
 
@@ -256,6 +258,7 @@ def comparison_facts(report: dict) -> dict:
     return {"findings": [*lines, *(report.get("unattributed") or [])], "accepted": [line for v in members for line in v.get("accepted") or []],
             "covered": bool(report.get("content_ids_ran", True)), "rounds_missing": list((report.get("combat_rounds") or {}).get("missing") or []),
             "undeployed": list((undeployed or {}).get("missing") or []), "combat_seen": undeployed is not None,
+            "loadouts_missing": list(((undeployed or {}).get("loadouts") or {}).get("missing") or []),
             "parity_unseen": sorted(mod for mod, entry in parity.items() if entry.get("status") == "NOT_OBSERVED")}
 
 

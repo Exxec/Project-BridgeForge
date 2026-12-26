@@ -35,6 +35,21 @@ Cloud sessions have no Starsector install, no test rig, no Windows, and no acces
 local session can pick it up. Each entry says what to run, what "done" looks like, and which
 roadmap item it closes. Delete an entry once it is done (the roadmap keeps the history).
 
+## White_Legion: the check that closes item 98.23 (2026-12-25)
+
+Test1 has no route to White_Legion, so this needs a session on White_Legion itself, in the checkout its data root is set up for. First
+`git fetch` and move that checkout to `origin/main`. It changes no mod and records nothing.
+
+**98.23 (i): revive finds the rig's providers.** White_Legion's rig is `_rig-0985a`; before 2026-12-24 revive looked in `_rig` only and
+raised four `jar-linkage-unresolved` packets for United Aurora Federation's ground-battle classes. Run it without `--apply`:
+
+```
+python -m bridgeforge revive "In operation/United-Aurora-Federation" --vanilla-core "<the 0.98.5a starsector-core>"
+```
+
+Done: no `jar-linkage-unresolved` packet for `data.groundbattles.*`. If they are still there, note which folders the packet says it used.
+Then set 98.23 to DONE with the date.
+
 ## Test1: `src-to-jar` for the RC10 queue's `jar-source-not-rebuilt` mods (2026-12-19)
 
 Owner 2026-12-19: "Yes to all i will open a second copy on white legion to run." Decision 5 of the RC10 queue revive
