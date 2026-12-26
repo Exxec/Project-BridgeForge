@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 from bridgeforge.live import live_run
-from bridgeforge.new_game_generic import OPTION_ROWS, run_pages
+from bridgeforge.new_game_generic import OPTION_ROWS, OPTION_SPACING, run_pages
 from bridgeforge.screen_read import Bitmap, confirm_button, page_fingerprint, pages_differ
 from tests.support import resolved_temp_dir
 
@@ -34,6 +34,7 @@ def bmp(rects: list[tuple[float, float, float, float, tuple[int, int, int]]], ba
 
 CONFIRM_PAGE = bmp([(0.60, 0.80, 0.80, 0.86, TEAL)])
 TEXT_PAGE = bmp([(0.25, 0.55, 0.45, 0.70, GREY)])
+THIRD_PAGE = bmp([(0.50, 0.10, 0.95, 0.50, GREY)])
 OTHER_PAGE = bmp([(0.10, 0.10, 0.60, 0.40, GREY)])
 
 
@@ -94,6 +95,30 @@ class RunPagesTests(unittest.TestCase):
         self.assertEqual([s.action for s in steps[:4]], ["confirm", "row", "confirm", "row"])
         self.assertEqual(script.clicks[1], OPTION_ROWS[0])
         self.assertEqual(script.clicks[3], OPTION_ROWS[1])
+
+    def test_an_option_that_comes_back_to_its_page_gets_the_next_option(self) -> None:
+        # ROADMAP-3 104.36, RC10UNB-20261226-G2: the menu's first option opens a dialog whose confirm returns to the menu.
+        class Menu(Script):
+            started = False
+
+            def click(self, fx: float, fy: float) -> None:
+                self.clicks.append((fx, fy))
+                if self.index == 1:
+                    self.index = 0  # the dialog's confirm: back to the menu
+                elif fy < OPTION_ROWS[0][1] + OPTION_SPACING / 2:
+                    self.index = 1  # option 1 opens the dialog
+                else:
+                    self.started = True  # option 2 starts the game
+
+        script = Menu([TEXT_PAGE, CONFIRM_PAGE])
+        steps = self._run(script, done=lambda: script.started)
+        self.assertEqual([s.action for s in steps], ["row", "confirm", "row", "done"])
+        self.assertAlmostEqual(script.clicks[2][1], OPTION_ROWS[0][1] + OPTION_SPACING, places=3)
+
+    def test_different_pages_each_get_their_first_option(self) -> None:
+        script = Script([TEXT_PAGE, OTHER_PAGE, THIRD_PAGE])
+        self._run(script, max_pages=3)
+        self.assertEqual(script.clicks, [OPTION_ROWS[0]] * 3)
 
     def test_an_unreadable_screen_ends_the_loop_without_clicking(self) -> None:
         steps = run_pages(lambda *_: self.fail("clicked"), lambda _s: None, lambda: None, lambda: False)

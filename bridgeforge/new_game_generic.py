@@ -5,7 +5,8 @@ of its own stops the default flow on that page (the intended LIVE_STUCK). This l
 teal confirm button in the lower right (`screen_read.confirm_button`), clicks it, and otherwise clicks the first selectable option row
 (the measured positions of the first row of RC8's dialog, wide text first). A click that leaves the page unchanged moves on to the next
 option row; a page that stays unchanged through every row (a loading screen, or a page this loop cannot read) ends the loop. Every page's
-screenshot is kept so a stuck run can be read afterwards. Unproven in the game until a live run starts two total conversions with it.
+screenshot is kept so a stuck run can be read afterwards. An option that leads back to a page answered before gets the next option of that
+page (104.36: Unofficial New Game Plus's first option opens a dialog that returns to its menu, so 12 pages went round it). Unproven in the game until a live run starts two total conversions with it.
 """
 from __future__ import annotations
 
@@ -19,6 +20,9 @@ from .screen_read import Bitmap, confirm_button, page_fingerprint, pages_differ
 # First option row of RC8's New Game dialog: wide text (x 0.40), short text (0.30), the middle (0.50). live_run's FIRST_CHOICE,
 # DIFFICULTY_NORMAL and IRONCLADS_SKILLS_AUTOMATIC, measured 2026-10-11 at y 0.618.
 OPTION_ROWS: tuple[tuple[float, float], ...] = ((0.40, 0.618), (0.30, 0.618), (0.50, 0.618))
+# The options of a text dialog are listed one under the other: UNGP's three stand at y 0.618, 0.638 and 0.658 (RC10UNB-20261226-G2).
+OPTION_SPACING = 0.0201
+MAX_OPTIONS = 5
 DEFAULT_MAX_PAGES = 12
 PAGE_PAUSE_SECONDS = 4.0
 
@@ -32,6 +36,10 @@ class PageStep:
     shot: str | None = None
 
 
+def _times_answered(answered: list[tuple], fingerprint: tuple) -> int:
+    return sum(1 for seen in answered if not pages_differ(seen, fingerprint))
+
+
 def run_pages(click: Callable[[float, float], None], sleep: Callable[[float], None], capture: Callable[[], Bitmap | None],
               done: Callable[[], bool], max_pages: int = DEFAULT_MAX_PAGES, pause: float = PAGE_PAUSE_SECONDS,
               shots_dir: Path | None = None) -> list[PageStep]:
@@ -39,8 +47,10 @@ def run_pages(click: Callable[[float, float], None], sleep: Callable[[float], No
     steps: list[PageStep] = []
     previous = None
     last_action = ""
+    option = 0
     row = 0
     unchanged = 0
+    answered: list[tuple] = []  # the option pages whose click led somewhere, once per visit
     for page in range(1, max_pages + 1):
         if done():
             steps.append(PageStep(page, "done"))
@@ -69,7 +79,11 @@ def run_pages(click: Callable[[float, float], None], sleep: Callable[[float], No
         if button is not None and not (changed is False and last_action == "confirm"):
             action, point = "confirm", button
         else:
-            action, point = "row", OPTION_ROWS[row % len(OPTION_ROWS)]
+            if changed is not False:  # a new visit: after n answers that came back here, option n + 1
+                option = min(_times_answered(answered, fingerprint), MAX_OPTIONS - 1)
+                answered.append(fingerprint)
+            x, y = OPTION_ROWS[row % len(OPTION_ROWS)]
+            action, point = "row", (x, round(y + option * OPTION_SPACING, 4))
         steps.append(PageStep(page, action, point, changed, shot))
         click(*point)
         sleep(pause)

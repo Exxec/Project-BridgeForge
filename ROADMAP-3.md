@@ -573,6 +573,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   **Fixed 2026-12-26:** a script whose class the jar holds without shared state is skipped; one the jar has wrong too is still reported. Tests:
   `tests/test_hullmod_state_jar.py`.
   Status: PR #404
+- 104.36 **The New Game fallback went round a mod's own menu.** Unofficial New Game Plus opens a menu whose first option returns to it, and the
+  fallback clicked that option until its 12 pages ran out (RC10UNB-20261226-G2). **Built 2026-12-26:** a page answered before gets its next
+  option. The run's saved pictures are recognised as the same page. Tests: `tests/test_new_game_generic.py`.
+  Status: NEEDS-LIVE (Unofficial New Game Plus alone on RC10)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
