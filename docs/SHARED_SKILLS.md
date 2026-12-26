@@ -54,3 +54,18 @@ The lock records ownership and prevents automatic pruning. It does not prevent e
 
 Run `python -m tools.task_worktrees preview 122.1` again immediately before any retirement decision.
 The JSON blockers include checks that require current external evidence. The preview never unlocks or removes a tree.
+
+## Roadmap planning
+
+Run `python -m tools.roadmap_executor --slots 2` for a JSON preview. The order, prerequisites and path
+scopes in `rules()` are initial estimates for 106–127 pending the full suite graph in 111. Only DONE
+satisfies a dependency. OPEN is necessary for selection. Each blocker lists the missing items, conflicting
+scope, slot shortage or approval needed. For 106.3 use --pilot-approved only after the owner authorizes
+expansion. Verify partial work and PRs before starting. No command in the roadmap is executed.
+
+The default budget is one task, with a ceiling of four per invocation. Count other active jobs manually.
+The planner counts registered task branches and owner locks in this clone. For a handoff add --resume FILE
+and any --worktree PATH options used at save time. A mismatch stops the run. To reserve, repeat the preview
+with --reserve TASK --owner NAME --expected FULL_SHA. Unlike standalone allocation this starts from the
+reviewed checkout HEAD. A concurrent reservation fails closed. Inspect abandoned bf-plan.lock files in
+the common Git directory before any manual recovery.

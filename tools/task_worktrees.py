@@ -16,14 +16,14 @@ def location(repo, task):
     return primary.with_name(f"{primary.name}-task-{task}")
 
 
-def allocate(repo, task, owner, *, apply=False, expected=None):
+def allocate(repo, task, owner, *, apply=False, expected=None, source='refs/remotes/origin/HEAD'):
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", owner):
         raise ValueError("Use a short owner identifier")
     path = location(repo, task)
     if path.exists() or path.is_symlink():
         raise FileExistsError(str(path))
     branch = f"task/{task}"
-    base = git(repo, "rev-parse", "--verify", "refs/remotes/origin/HEAD^{commit}")
+    base = git(repo, "rev-parse", "--verify", source + "^{commit}")
     if git(repo, "branch", "--list", branch):
         raise ValueError("Local task branch already exists")
     if apply:

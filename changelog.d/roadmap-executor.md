@@ -1,0 +1,1 @@
+- Item 122.1 adds roadmap planning, handoff checks and opt-in reservations at a reviewed commit.
