@@ -2229,6 +2229,7 @@ order then continue live testing followed by more roadmap work based on your rec
   **2026-12-26, (i) proved on White_Legion** (df97bce3, core 0.98.5a-RC9; run and reported by a session there). A revive dry run on
   `United-Aurora-Federation-0.8.4c1` ended UNATTENDED_DONE with no packets. The same scan with `In operation` alone as provider gave the
   four `jar-linkage-unresolved` findings (`data/groundbattles/uaf_*`, no Nexerelin); with `_rig-0985a/mods` added it gave none.
+  The dry run's reports are on Test1 in `bridgeforge-state/wl-98.23-uaf-revive-20261226/`; the comparison scan is recorded only here.
   Status: DONE 2026-12-26 (#404)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
