@@ -2165,7 +2165,8 @@ order then continue live testing followed by more roadmap work based on your rec
     - a per-launcher check that the log reaches the console;
     - a progress-aware combat-start wait with faster Play retries. Estimating the time from the batch's size would not have
       caught the J28 stall: its loading took seconds.
-  Status: OPEN (remainder: (g)'s run on White_Legion and (i) tried there; (c) and (i) in #390; (b) and (k) in #389, (c) and (k) seen live 2026-12-24; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
+  **2026-12-25:** the steps for both are in `docs/LOCAL_HANDOFF.md`, first section; Test1 has no route to White_Legion.
+  Status: NEEDS-LIVE (on White_Legion: (g)'s run on White_Legion and (i) tried there; (c) and (i) in #390; (b) and (k) in #389, (c) and (k) seen live 2026-12-24; (f) in #385; (d), (e), (h), (j), (l), (m) merged 2026-12-18; deferred list to G5)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**
@@ -6385,7 +6386,7 @@ fixes of 93.28. 93.26-93.35 are that day's findings.
     had fired.
   - *Left:* a hull mod's or a campaign class's own code still cannot be shown to run, and nothing makes the AI use a system it does not choose.
   Tests: `tests/test_fix_coverage.py`.
-  Status: PR #401
+  Status: DONE 2026-12-25 (#401)
 - 93.11 **AI-replacement compat set.** The owner runs AI Tweaks, and the module/spawned-ship captain crash is AI-replacement specific
   (RC8 report pending confirmation); a standard compat set with it turns that risk into a tested one.
   **Partly built (verified 2026-11-23):** `bridgeforge/compat_sets/standard.json` includes `aitweaks` (`tests/test_compat_sets.py`); left: a run on RC7 with that set.
