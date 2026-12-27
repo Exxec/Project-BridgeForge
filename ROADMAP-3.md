@@ -677,6 +677,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   early build (owner 2026-12-27: "Yes", labelled). **Fixed 2026-12-27:** when `original/PROVENANCE.txt` exists, the note quotes it under
   "What changed from the comparison copy". Used for Vacuum's archive the same day. Tests: `tests/test_archive.py`.
   Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
+- 104.56 **An empty test patrol was blamed on a faction that only lacks imported ships.** Magellan Plus 1.3's Skytigers failed
+  `faction-fleet-gen` (RC10X-20261226-R1G30), as 1.5a's had (accepted 2026-11-27 with "cause not found"). Cause: the probe's patrol has no
+  market, so `Misc.getShipPickMode` returns IMPORTED; `Faction.getBaseValidEntries` (javap of RC10, 2026-12-27) then draws only on
+  `shipsWhenImporting`, which names the parent faction's ships and none the Skytigers know. Their shop passes PRIORITY_THEN_ALL
+  (`SkytigersShipMarket.java:181`). **Built 2026-12-27, probe 0.3.18:** an empty patrol is tried again with PRIORITY_THEN_ALL; ships there
+  give WARN with the cause, none gives FAIL as before.
+  Status: NEEDS-LIVE (Magellan Plus 1.3 again with probe 0.3.18; built on `fix/104-37-commented-lookups`, no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
