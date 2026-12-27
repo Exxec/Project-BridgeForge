@@ -32,7 +32,7 @@ from .file_drops import NEVER_LOADED_GLOBS
 from .progress import Checkpoint, report
 from .removals import RemovalsError, covers, load_removals, split_explained
 from .safeio import atomic_write_json, atomic_write_text, safe_rmtree
-from bridgeforge.zipsafe import read_limited
+from bridgeforge.zipsafe import ZipEntryTooLarge, read_limited
 
 VERDICTS = ("LOSS_SUSPECTED", "REVIEW", "UNDETERMINED", "CLEAN")
 RESULT_JSON, RESULT_MD, CHECKPOINT = "CONTENT_PARITY.json", "CONTENT_PARITY.md", "CONTENT_PARITY.partial.jsonl"
@@ -66,6 +66,27 @@ def _is_work_file(relative: str) -> bool:
     loss. FSF ExtendPack's two shortcuts under data/variants stopped its archive although their move was on record (2026-12-25)."""
     name = PurePosixPath(relative.casefold()).name
     return any(fnmatch.fnmatchcase(name, pattern) for pattern in NEVER_LOADED_GLOBS)
+
+
+_NAMING_SUFFIXES = (".json", ".csv", ".java", ".ship", ".wpn", ".proj", ".variant", ".skin", ".faction", ".system", ".txt")
+
+
+def named_in_archive(archive: zipfile.ZipFile, names: list[str]) -> set[str]:
+    """The `names` (never OS litter) whose file name a data or source file of the archive mentions: real content under a copy's name.
+    104.57: Terraformers' sounds.json plays `techno_rave_1(1).ogg`; `--strip-junk` dropped it and the game stopped at start-up
+    (RC10X-20261226-R1G35)."""
+    wanted = {name: PurePosixPath(name.replace("\\", "/")).name for name in names}
+    wanted = {name: base for name, base in wanted.items() if base.lower() not in _JUNK_NAMES}
+    found: set[str] = set()
+    for info in archive.infolist() if wanted else ():
+        if info.filename in wanted or not info.filename.lower().endswith(_NAMING_SUFFIXES):
+            continue
+        try:
+            text = read_limited(archive, info).decode("utf-8", errors="replace")
+        except (ZipEntryTooLarge, zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError):
+            continue  # unreadable here: extraction reports it, and the file stays listed as junk
+        found.update(name for name, base in wanted.items() if name not in found and base in text)
+    return found
 
 
 def junk_members(names: list[str]) -> list[str]:

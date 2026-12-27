@@ -79,9 +79,13 @@ def inspect_zip_archive(path: Path, max_entries: int = 20_000, max_uncompressed_
     if orphans:
         findings.append({"id": "fixer-backup-orphaned", "classification": "MANUAL", "entries": orphans,
                          "explanation": "A .pre-bf-fix backup has no file beside it: the fixed file is missing from this archive."})
-    from .content_parity import junk_members
+    from .content_parity import junk_members, named_in_archive
 
     junk = junk_members([name for entry, name in zip(entries, normalized) if name and not entry.is_dir()])
+    if junk and total <= max_uncompressed_bytes:  # a file the mod's own text names is content, whatever it is called (104.57)
+        with zipfile.ZipFile(path) as archive:
+            named = named_in_archive(archive, junk)
+        junk = [name for name in junk if name not in named]
     if junk:
         findings.append({"id": "archive-junk-member", "classification": "MANUAL", "entries": junk,
                          "explanation": "Copies, .old/~ files and desktop.ini do not belong in a mod archive: remove them and re-archive."})

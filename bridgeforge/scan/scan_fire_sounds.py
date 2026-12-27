@@ -8,7 +8,6 @@ from .scan_common import _relative
 from .scan_json import _load_lenient_json_file
 from .scan_references import _dependency_roots
 
-FINDING = "weapon-fire-sound-undefined"
 FIRE_SOUNDS = ("fireSoundOne", "fireSoundTwo")
 # Which of them each kind of weapon uses with no null check (javap of RC10's three weapon classes, 2026-12-26). A gun's own shot is
 # checked, so only its charge-up sound counts; a missile launcher never reads fireSoundOne.
@@ -52,7 +51,7 @@ def _scan_fire_sounds(root: Path, result: ScanResult, vanilla_core: Path | None,
         if not missing:
             continue
         result.add(
-            id=FINDING, category="weapons", severity="critical", classification="REVIEW", confidence="MEDIUM" if declares else "HIGH",
+            id="weapon-fire-sound-undefined", category="weapons", severity="critical", classification="REVIEW", confidence="MEDIUM" if declares else "HIGH",
             explanation=f"This {kind} weapon names a fire sound that no sounds.json of the mod, the game or a visible dependency defines, and "
                         "the game stops with a NullPointerException when the weapon uses it (RC8-87; Antediluvians and Gekelonians, "
                         "RC10P-20261226-G8 and G12). The game's own lasers use laser_intro and laser_loop, its needlers needler_spinup. "

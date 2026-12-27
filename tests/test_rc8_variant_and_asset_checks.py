@@ -465,7 +465,7 @@ class AssetReferenceMissingTests(unittest.TestCase):
             _write_json(root / "data" / "config" / "planets.json", {
                 "em_arid": {"name": "Arid", "texture": "graphics/planets/arid.jpg", "tilt": 3},
                 "em_rocky": {"name": "Rocky", "texture": "graphics/planets/cruor.jpg", "icon": "graphics/planets/gone.png"}})
-            hits = _findings(scan_mod(root, vanilla_core=vanilla_root), "asset-reference-missing")
+            hits = _findings(scan_mod(root, vanilla_core=vanilla_root), "startup-asset-missing")
         self.assertEqual(sorted(e for h in hits for e in h.evidence if e.startswith("field:")),
                          ["field:planets.json:em_rocky.icon", "field:planets.json:em_rocky.texture"])
 
@@ -487,9 +487,19 @@ class AssetReferenceMissingTests(unittest.TestCase):
             vanilla_root.mkdir(parents=True)
             _write_json(root / "data" / "config" / "sounds.json", {"my_sound": [{"file": "sounds/missing.ogg"}]})
             result = scan_mod(root, vanilla_core=vanilla_root)
-            hits = _findings(result, "asset-reference-missing")
+            hits = _findings(result, "startup-asset-missing")
             self.assertEqual(len(hits), 1)
             self.assertIn("path:sounds/missing.ogg", hits[0].evidence)
+
+    def test_a_missing_music_file_is_not_called_a_startup_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root, vanilla_root = Path(directory) / "mod", Path(directory) / "core"
+            vanilla_root.mkdir()
+            _write_json(root / "mod_info.json", {"id": "demo", "gameVersion": "0.98a-RC8"})
+            _write_json(root / "data" / "config" / "sounds.json", {"music": {"theme": [{"file": "sounds/song.ogg"}]}})
+            result = scan_mod(root, vanilla_core=vanilla_root)
+        self.assertEqual(_findings(result, "startup-asset-missing"), [])
+        self.assertEqual(len(_findings(result, "asset-reference-missing")), 1)
 
     def test_sounds_json_present_file_does_not_fire(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

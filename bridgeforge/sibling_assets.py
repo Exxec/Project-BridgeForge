@@ -119,7 +119,7 @@ def _plan_findings(working: Path, vanilla_core: Path | None) -> tuple[list[str],
     result = scan_mod(working, vanilla_core=vanilla_core)
     assets, descriptions = [], []
     for finding in result.findings:
-        if finding.id == "asset-reference-missing":
+        if finding.id in ("asset-reference-missing", "startup-asset-missing"):
             assets += [e[len("path:"):] for e in finding.evidence if e.startswith("path:")]
         elif finding.id == "description-missing":
             for item in finding.evidence:

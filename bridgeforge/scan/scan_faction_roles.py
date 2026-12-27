@@ -11,7 +11,6 @@ from .scan_drone_variants import _rows
 from .scan_json import _load_lenient_json_file
 from .scan_references import _dependency_roots
 
-FINDING = "faction-ships-without-role"
 FACTIONS = Path("data", "world", "factions")
 ROLES = FACTIONS / "default_ship_roles.json"
 # The roles a combat fleet draws from; each of the game's combat roles falls back only to others of these.
@@ -70,7 +69,7 @@ def _scan_faction_roles(root: Path, result: ScanResult, vanilla_core: Path | Non
             continue
         fields = bool(_table(data.get("fleetCompositions")))
         result.add(
-            id=FINDING, category="factions", severity="medium" if fields else "low", classification="REVIEW" if fields else "SAFE", confidence="HIGH",
+            id="faction-ships-without-role", category="factions", severity="medium" if fields else "low", classification="REVIEW" if fields else "SAFE", confidence="HIGH",
             explanation="None of this faction's known ships is in a fleet role, so the game's fleet builder makes it empty fleets (RC8-88; Batavia, "
                         "RC10P-20261226-G9). Add data/world/factions/default_ship_roles.json with the mod's own variants under combatSmall, "
                         "combatMedium, combatLarge and combatCapital, by hull size." + ("" if fields else " The faction has no fleet list of its own, "

@@ -329,7 +329,7 @@ class ScannerTests(unittest.TestCase):
                 '{"graphics": {"fx": {"ok": "graphics/shield/here.png", "gone": "graphics/shield/missing.png"}}}', encoding="utf-8")
             core = root / "core"
             (core / "data").mkdir(parents=True)
-            found = [f for f in scan_mod(root, vanilla_core=core).findings if f.id == "asset-reference-missing"]
+            found = [f for f in scan_mod(root, vanilla_core=core).findings if f.id == "startup-asset-missing"]
         self.assertEqual([f.evidence[1] for f in found], ["path:graphics/shield/missing.png"])
 
     def test_commented_out_placeholder_throw_is_not_a_finding(self) -> None:

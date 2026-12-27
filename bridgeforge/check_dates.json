@@ -2,10 +2,6 @@
  "schema_version": 1,
  "source": "tools/check-dates.py (git log --first-parent, ROADMAP-3 95.2)",
  "ids": {
-  "(computed)": {
-   "date": "2026-09-14",
-   "commit": "ba439210"
-  },
   "aotd-toolbox-version-below-minimum": {
    "date": "2026-10-11",
    "commit": "12f667f8"
@@ -216,6 +212,10 @@
   },
   "faction-required-field-missing": {
    "date": "2026-12-26",
+   "commit": null
+  },
+  "faction-ships-without-role": {
+   "date": "2026-12-27",
    "commit": null
   },
   "faction-trait-weight-legacy-personality-id": {
@@ -826,6 +826,10 @@
    "date": "2026-10-11",
    "commit": "f97b824a"
   },
+  "startup-asset-missing": {
+   "date": "2026-12-27",
+   "commit": null
+  },
   "suspicious-percent-multiplier": {
    "date": "2026-09-01",
    "commit": "f9d897a3"
@@ -921,6 +925,10 @@
   "weapon-effect-static-combat-state": {
    "date": "2026-09-13",
    "commit": "dab9e168"
+  },
+  "weapon-fire-sound-undefined": {
+   "date": "2026-12-27",
+   "commit": null
   },
   "wing-data-missing-role-desc-column": {
    "date": "2026-09-11",

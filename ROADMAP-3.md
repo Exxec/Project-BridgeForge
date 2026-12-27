@@ -684,6 +684,14 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   (`SkytigersShipMarket.java:181`). **Built 2026-12-27, probe 0.3.18:** an empty patrol is tried again with PRIORITY_THEN_ALL; ships there
   give WARN with the cause, none gives FAIL as before.
   Status: NEEDS-LIVE (Magellan Plus 1.3 again with probe 0.3.18; built on `fix/104-37-commented-lookups`, no PR yet)
+- 104.57 **Our intake dropped two sounds a mod plays, and a group acceptance hid it.** Terraformers 20260116.1 stopped at start-up:
+  `Fatal: Resource [sounds/TFsquatter/techno_rave_1(1).ogg] not found` (RC10X-20261226-R1G35). `--strip-junk` had taken the `(1)` files for
+  duplicate downloads although `sounds.json` names two of them. The scan reported it as `asset-reference-missing`, the id missing sprites have, and
+  it was accepted on 2026-12-26 with a group about pictures. **Built 2026-12-27:** intake and `archive-preflight` keep a junk-named file that a data or
+  source file of the archive names; a file missing from `sounds.json` (music apart), `settings.json` graphics or `planets.json` is now
+  `startup-asset-missing` (MANUAL). Of 65 readable intake reports 14 had removals, and only this mod named a removed file. The two sounds are back in the workspace and
+  the acceptance is withdrawn. Tests: `tests/test_intake_strip_junk.py`, `tests/test_rc8_variant_and_asset_checks.py`.
+  Status: NEEDS-LIVE (Terraformers again; built on `fix/104-37-commented-lookups`, no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

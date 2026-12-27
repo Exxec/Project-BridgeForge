@@ -510,7 +510,8 @@ def _asset_exists(candidate: str, root: Path, vanilla_core: Path | None) -> bool
     return False
 
 
-def _report_asset_reference_missing(result: ScanResult, root: Path, vanilla_core: Path | None, file: str, field: str, candidate: str) -> None:
+def _report_asset_reference_missing(result: ScanResult, root: Path, vanilla_core: Path | None, file: str, field: str, candidate: str,
+                                    *, startup: bool = False) -> None:
     if _asset_exists(candidate, root, vanilla_core):
         return
     # RC8 resolves graphics and sounds across every enabled mod: a declared dependency's file is found (34.25,
@@ -527,6 +528,20 @@ def _report_asset_reference_missing(result: ScanResult, root: Path, vanilla_core
             explanation=f"'{field}' references '{candidate}', which is not present in this mod. No --vanilla-core was supplied, so BridgeForge cannot tell this apart from a legitimate vanilla asset path.",
             file=file,
             evidence=[f"field:{field}", f"path:{candidate}", "no vanilla core supplied"],
+        )
+        return
+    if startup:
+        # 104.57: an id of its own, so that accepting missing pictures as a group cannot also accept a start-up crash. It did
+        # for Terraformers' two sounds (RC10X-20261226-R1G35: Fatal before the main menu).
+        result.add(
+            id="startup-asset-missing",
+            category="assets",
+            severity="high",
+            classification="MANUAL",
+            confidence="DETERMINISTIC",
+            explanation=f"'{field}' references '{candidate}', which exists in neither this mod nor the supplied vanilla core. The game loads it at start-up and stops there with a Fatal dialog.",
+            file=file,
+            evidence=[f"field:{field}", f"path:{candidate}"],
         )
         return
     result.add(
@@ -594,6 +609,7 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
         data = _load_lenient_json_file(sounds_path)
         if isinstance(data, dict):
             relative = _relative(root, sounds_path)
+            music = set(_walk_sounds_json_files(data.get("music")))  # streamed when played: no start-up crash seen
             for file_value, source_value in _walk_sounds_json_files(data):
                 if source_value and not source_value.lower().endswith((".bin", ".zip", ".jar")):
                     candidate = f"{source_value.rstrip('/')}/{file_value.lstrip('/')}"
@@ -601,7 +617,8 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
                     continue  # Packed inside a binary/archive container; not independently verifiable.
                 else:
                     candidate = file_value
-                _report_asset_reference_missing(result, root, vanilla_core, relative, "sounds.json:file", candidate)
+                _report_asset_reference_missing(result, root, vanilla_core, relative, "sounds.json:file", candidate,
+                                                startup=(file_value, source_value) not in music)
 
     # planets.json textures are loaded at startup too, and a missing one is a Fatal there (104.32, RC10UNC-20261226-G1:
     # Firestorm Federation named cruor.jpg, a texture later versions of the game renamed).
@@ -610,7 +627,7 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
     for planet, entry in planets.items() if isinstance(planets, dict) else ():
         for key, value in entry.items() if isinstance(entry, dict) else ():
             if isinstance(value, str) and value.strip().lower().endswith(_IMAGE_SUFFIXES):
-                _report_asset_reference_missing(result, root, vanilla_core, _relative(root, planets_path), f"planets.json:{planet}.{key}", value.strip())
+                _report_asset_reference_missing(result, root, vanilla_core, _relative(root, planets_path), f"planets.json:{planet}.{key}", value.strip(), startup=True)
 
     # settings.json "graphics": {category: {key: path}} is loaded at startup; a missing file is a Fatal before the
     # main menu (GRP-9, 2026-09-28: Maelstrom Superweapons Arsenal Older Version registered sw_shields256.png, the
@@ -626,4 +643,4 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
                     continue
                 for key, value in entries.items():
                     if isinstance(value, str) and value.strip().lower().endswith(_IMAGE_SUFFIXES):
-                        _report_asset_reference_missing(result, root, vanilla_core, relative, f"settings.json:graphics.{category}.{key}", value.strip())
+                        _report_asset_reference_missing(result, root, vanilla_core, relative, f"settings.json:graphics.{category}.{key}", value.strip(), startup=True)
