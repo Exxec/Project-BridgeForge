@@ -1,0 +1,1 @@
+- A live run is no longer held back by Unofficial New Game Plus's refused request for its online rule list (104.53).

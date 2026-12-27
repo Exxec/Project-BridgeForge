@@ -295,6 +295,14 @@ class OwnerRuledStartupNoiseTests(unittest.TestCase):
                          f"50000 [main] ERROR {spawn}  - java.lang.InstantiationException: {spawn}")
         self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (2, 1))
 
+    def test_new_game_plus_online_list_refusal_is_noise(self) -> None:
+        # ROADMAP-3 104.53: RC10V-20261226-G2. Another answer, or another message with the same answer, still counts.
+        head = "12687 [Thread-18] WARN  data.scripts.campaign.specialist.rules.UNGP_RulesManager  - "
+        known = "Error loading rules' pick times, but it doesn't matter..."
+        answer = "\njava.io.IOException: Server returned HTTP response code: {} for URL: https://example.invalid/list.txt"
+        self.assertEqual(_counts(head + known + answer.format(401))["KNOWN-NOISE"], 1)
+        self.assertEqual(_counts(head + known + answer.format(500), head + "Error loading rules" + answer.format(401))["KNOWN-NOISE"], 0)
+
     def test_other_plugin_init_errors_stay_mod_errors(self) -> None:
         counts = _counts(_STORE + "[data.scripts.submarkets.AS_FuelSiphonSubmarket]: Cannot invoke "
                          '"com.fs.starfarer.api.campaign.CargoAPI.addSpecial()" because "cargo" is null',

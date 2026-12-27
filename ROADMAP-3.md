@@ -662,6 +662,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `single_bp` row with no plugin params: the game only makes it for a given wing, so its null wing said nothing about the mod
   (RC10P-20261226-G14). **Fixed 2026-12-26:** such rows are left out of the probe config. Tests: `tests/test_probe_config.py`.
   Status: NEEDS-LIVE (Tiandong's rerun, on `fix/104-37-commented-lookups`; no PR yet)
+- 104.53 **New Game Plus's refused online list kept clean runs from being recorded.** With Unofficial New Game Plus on, every start logs a
+  401 answer to its request for rule pick counts, and the mod says itself that it does not matter (RC10V-20261226-G2, RC10Q-20261226-G1 and
+  G2). Owner 2026-12-26: "yes to all", harmless for every mod. **Fixed 2026-12-26:** that message with a 401 answer is known noise; another
+  answer or another message still counts. Tests: `tests/test_log_triage.py`.
+  Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
