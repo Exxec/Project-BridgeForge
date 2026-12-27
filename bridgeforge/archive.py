@@ -30,6 +30,7 @@ from .copy_drift import _collect
 from bridgeforge.scan.scanner import _load_lenient_json_file
 from bridgeforge.file_hash import sha256_file as _digest  # 96.5 A10
 
+PROVENANCE = "PROVENANCE.txt"
 SCHEMA_VERSION = 1
 SHIPPED_CHANGES = "SHIPPED_CHANGES.json"  # audit-explain's record (live_trust), kept in the archive's workspace/ (100.25)
 REASON_CHARS = 300  # a reason longer than this is cut in the note; the whole text stays in workspace/SHIPPED_CHANGES.json
@@ -343,7 +344,7 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     build = revival_build(working)
     note = _render_note(info, name, version, licence, status, changed, added, jars_identical, jar_names, original is not None,
                         zip_path.name, workspace.name, today or date.today().isoformat(), _live_line(workspace), build=build,
-                        reasons=_change_reasons(workspace))
+                        reasons=_change_reasons(workspace), provenance=_provenance(workspace))
     diff = None
     if previous_digests:
         diff = since_previous(previous_jars, previous_digests, files)  # read before the previous archive was moved aside or removed
@@ -470,9 +471,15 @@ def _jar_sentence(jars_identical: bool | None, jar_names: list[str], changed: li
             + ": see the revival report for how it was rebuilt and tested.")
 
 
+def _provenance(workspace: Path) -> str:
+    """original/PROVENANCE.txt: what original/ holds when it is not the author's download (Vacuum, 2026-12-27), or ""."""
+    path = workspace / "original" / PROVENANCE
+    return " ".join(path.read_text(encoding="utf-8", errors="replace").split()) if path.is_file() else ""
+
+
 def _render_note(info: dict, name: str, version: str, licence: dict, status: str | None, changed: list[str], added: list[str],
                  jars_identical: bool | None, jar_names: list[str], has_original: bool, zip_name: str, folder: str, today: str, live_line: str = "",
-                 build: str | None = None, reasons: dict[str, str] | None = None) -> str:
+                 build: str | None = None, reasons: dict[str, str] | None = None, provenance: str = "") -> str:
     reasons = reasons or {}
     author = str(info.get("author") or "").strip() or "not named in the mod"
     local = licence.get("decision") == "LOCAL_ONLY"
@@ -488,7 +495,9 @@ def _render_note(info: dict, name: str, version: str, licence: dict, status: str
     lines += [f"Revival report status: **{status or 'none recorded'}** (archived {today}).", ""]
     if live_line:
         lines += [live_line, ""]
-    lines += ["## What changed from the original", ""]
+    lines += ["## What changed from the comparison copy" if provenance else "## What changed from the original", ""]
+    if provenance:
+        lines += [provenance, ""]
     if not has_original:
         lines.append("`original/` holds no unpacked mod (only the download as archives, or nothing), so the changes cannot be "
                      "listed file by file here; see `workspace/REVIVAL_REPORT.md`.")
@@ -503,6 +512,7 @@ def _render_note(info: dict, name: str, version: str, licence: dict, status: str
     lines += ["", "See `workspace/REVIVAL_REPORT.md` for every change with its evidence"
               + (", and `workspace/SHIPPED_CHANGES.json` for each recorded reason in full." if reasons else "."), "", "## Contents", "",
               f"- `{folder}/` - the mod folder, ready to drop into `mods/`.", f"- `{zip_name}` - the same folder, zipped.",
-              "- `original/` - the download as received, unmodified.",
+              "- `original/` - " + ("the comparison copy, not the author's download; see `original/PROVENANCE.txt`." if provenance
+                                    else "the download as received, unmodified."),
               "- `workspace/` - revival report, plan, baselines and the workspace's own reports.", ""]
     return "\n".join(lines)

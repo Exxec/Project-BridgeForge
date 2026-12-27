@@ -673,6 +673,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   **Fixed 2026-12-27, probe 0.3.17:** a side with warships of which none costs 160 points or less (40% of a battle size of 400, the smaller
   side's least share) gets the vanilla filler ships; the combat plugin then spawns what stayed in reserve. Tests: `tests/test_mission_files.py`.
   Status: NEEDS-LIVE (Maelstrom Sylphon's rerun in round 2, on `fix/104-37-commented-lookups`; no PR yet)
+- 104.55 **An archive note called any `original/` "the download as received".** Vacuum has no author's original; its comparison copy is our own
+  early build (owner 2026-12-27: "Yes", labelled). **Fixed 2026-12-27:** when `original/PROVENANCE.txt` exists, the note quotes it under
+  "What changed from the comparison copy". Used for Vacuum's archive the same day. Tests: `tests/test_archive.py`.
+  Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
