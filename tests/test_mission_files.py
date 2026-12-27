@@ -101,7 +101,12 @@ class MissionRequiredFilesTests(unittest.TestCase):
         self.assertIn("fillSide(api, FleetSide.PLAYER, fillerCount(deployedB)", source)
         self.assertIn("fillSide(api, FleetSide.ENEMY, fillerCount(deployedA)", source)
         # RC10MS2-20261225-G20: a side whose only ship was a star fortress could not be deployed, so stations do not count (93.69).
-        for line in ("if (movingA == 0)", "if (movingB == 0)", "movingA += isStation(hullId) ? 0 : 1", "movingB += isStation(hullId) ? 0 : 1"):
+        for line in ("if (movingA == 0 || (warships[0] > 0 && fitting[0] == 0))", "if (movingB == 0 || (warships[1] > 0 && fitting[1] == 0))",
+                     "movingA += isStation(hullId) ? 0 : 1", "movingB += isStation(hullId) ? 0 : 1"):
+            self.assertIn(line, source)
+        # RC10X-20261226-R1G18: a 265-point warship beside civilian ships fits no limit, and All selects nothing (104.54).
+        for line in ("!member.getVariant().isCivilian() || member.getVariant().isCombat()", "SMALLEST_LIMIT = 160f",
+                     "fitting[at] += member.getDeploymentPointsCost() <= SMALLEST_LIMIT ? 1 : 0"):
             self.assertIn(line, source)
         self.assertIn('"combat-filler"', source)
 

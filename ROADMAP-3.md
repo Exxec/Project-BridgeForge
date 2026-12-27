@@ -667,6 +667,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   G2). Owner 2026-12-26: "yes to all", harmless for every mod. **Fixed 2026-12-26:** that message with a 401 answer is known noise; another
   answer or another message still counts. Tests: `tests/test_log_triage.py`.
   Status: OPEN (built on `fix/104-37-commented-lookups`; no PR yet)
+- 104.54 **A battle never began when no warship fitted the deployment limit.** RC10X-20261226-R1G18 (Maelstrom Sylphon) stopped at round 1 with
+  the deployment window open and nothing selected: Finis Star costs 265 of 194 points and the side's other three ships are tankers and
+  freighters. javap of RC10's `ui.impl.M`: All takes no civilian ship while a warship is unselected, and no ship dearer than the points left.
+  **Fixed 2026-12-27, probe 0.3.17:** a side with warships of which none costs 160 points or less (40% of a battle size of 400, the smaller
+  side's least share) gets the vanilla filler ships; the combat plugin then spawns what stayed in reserve. Tests: `tests/test_mission_files.py`.
+  Status: NEEDS-LIVE (Maelstrom Sylphon's rerun in round 2, on `fix/104-37-commented-lookups`; no PR yet)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
