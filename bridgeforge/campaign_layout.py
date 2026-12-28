@@ -21,10 +21,12 @@ import zipfile
 from pathlib import Path
 
 from bridgeforge.scan.scanner import _load_lenient_json_file, _loaded_mod_jars
+from .scan.scan_javatext import _blank_java_comments
 from .system_reachability import entry_names, jar_classes, loadable_source, reachable_classes
 from bridgeforge.zipsafe import read_class
 
 _CREATE_SYSTEM_SOURCE = re.compile(r'createStarSystem\(\s*"([^"]+)"\s*\)')
+_CREATE_SYSTEM_CALL = re.compile(r"\bcreateStarSystem\s*\(")
 _OP_LDC, _OP_LDC_W = 0x12, 0x13
 _OP_INVOKES = {0xB6, 0xB7, 0xB8, 0xB9}  # invokevirtual/special/static/interface
 
@@ -71,9 +73,14 @@ def _utf8(pool: dict, index: int) -> str:
 
 def _jar_system_names(data: bytes) -> list[str]:
     """String constants loaded right before a createStarSystem call, anywhere in the class's bytecode."""
+    return _jar_system_calls(data)[0]
+
+
+def _jar_system_calls(data: bytes) -> tuple[list[str], int]:
+    """(the constant names, the number of createStarSystem calls) in one class's bytecode."""
     parsed = _constant_pool(data)
     if parsed is None:
-        return []
+        return [], 0
     pool, _ = parsed
     create_refs = set()
     for index, entry in pool.items():
@@ -82,7 +89,7 @@ def _jar_system_names(data: bytes) -> list[str]:
             if name_and_type and _utf8(pool, name_and_type[1]) == "createStarSystem":
                 create_refs.add(index)
     if not create_refs:
-        return []
+        return [], 0
     strings = {index: _utf8(pool, entry[1]) for index, entry in pool.items() if entry[0] == 8}
     found = []
     for i in range(len(data) - 5):
@@ -95,7 +102,29 @@ def _jar_system_names(data: bytes) -> list[str]:
             const = struct.unpack(">H", data[i + 1:i + 3])[0]
             if const in strings and data[i + 3] in _OP_INVOKES and struct.unpack(">H", data[i + 4:i + 6])[0] in create_refs:
                 found.append(strings[const])
-    return found
+    calls = sum(data[i] in _OP_INVOKES and struct.unpack(">H", data[i + 1:i + 3])[0] in create_refs for i in range(len(data) - 2))
+    return found, calls
+
+
+def composes_system_names(root: Path) -> bool:
+    """Whether the mod's code creates a star system under a name it puts together or picks (Tyrador, Vacuum: RC10W-20261226-G25, G26)."""
+    root = Path(root)
+    classes = jar_classes(root)
+    for data, _refs, _strings in classes.values():
+        if b"createStarSystem" in data:
+            names, calls = _jar_system_calls(data)
+            if calls > len(names):
+                return True
+    for source in root.rglob("*.java"):
+        if "disabled_files" in source.relative_to(root).parts or classes and not loadable_source(root, source):
+            continue
+        try:
+            text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
+        except OSError:  # unreadable: it says nothing
+            continue
+        if len(_CREATE_SYSTEM_CALL.findall(text)) > len(_CREATE_SYSTEM_SOURCE.findall(text)):
+            return True
+    return False
 
 
 def mod_created_systems(root: Path) -> list[str]:

@@ -731,6 +731,22 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   fourth column; it had put that column into the text the player reads. (d) `star-type-undefined` no longer reads a `getString("star_system", ...)` key as a star.
   Tests: `tests/test_roadmap_status.py`, `tests/test_descriptions.py`, `tests/test_false_positives_92.py`.
   Status: DONE 2026-12-28 (#406)
+- 104.61 **Small tool improvements from the RC10 mod repairs** (owner 2026-12-28: "yes, start on the small tool improvements"). **Built 2026-12-28:**
+  - (a) The class sweep leaves out jar entries whose class has another name than its path; the config lists them in `class_sweep_misplaced`.
+    Terraformers' jars held their build output twice: 151 of the 153 failures in RC10X-20261226-R2G9, the other two are Nexerelin classes.
+  - (b) A body type of a mod that puts system names together in code (`mod_body_types_composed`) in another system is a WARN, not a FAIL: Tyrador and
+    Vacuum (RC10W-20261226-G25, G26).
+  - (c) `live_trust.original_root` finds a mod two folders down in `original/`. Of all workspaces only Blackrock Drive Yards' answer changes.
+  - (d) `patch-jar-class --install` records the sources it built, so `jar-source-not-rebuilt` stops naming them (Stinger Shipyards). A later edit is
+    reported again.
+  - (e) `data-class-reference-missing` reads a dependency's loose scripts and the dependencies of dependencies. Over 374 working copies 9 critical
+    findings became 2; the 7 that went (Magnetar twice, Magellan Shenanigans) name classes their dependencies have.
+  - (f) `live-queue --archive` says before a run which members' accepted findings lapsed, since `record --archive` refuses them after it.
+  - (g) A special item whose plugin throws without its data is a WARN (four UNGP rule items, Tiandong's retrofit blueprint). A missing class stays a FAIL.
+  Not done, with reason: planet types the game has were already left out (104.40); a class the script sandbox refuses would also fail in play, so it stays
+  a FAIL (Pearson's JOML). Tests: `tests/test_probe_config.py`, `tests/test_campaign_layout.py`, `tests/test_live_trust.py`, `tests/test_jar_patch.py`,
+  `tests/test_rc8_data_class_and_hardcoded_checks.py`, `tests/test_live_queue.py`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

@@ -219,6 +219,8 @@ def original_root(workspace: Path) -> Path | None:
     # original/archive/ + original/extracted/<Mod Name>/ (yunruindustries, 2026-10-05)
     extracted_in_original = [p for p in (original / "extracted").iterdir() if p.is_dir() and (p / "mod_info.json").is_file()] \
         if (original / "extracted").is_dir() else []
+    # original/<archive name>/<Mod Name>/ (Blackrock Drive Yards, 104.61 c)
+    extracted_in_original = extracted_in_original or sorted(p.parent for p in original.glob("*/*/mod_info.json"))
     if len(extracted_in_original) == 1:
         return extracted_in_original[0]
     # One download that holds a whole pack (the Yunru Core pack: Core, Arsenal, Hullmods, Worlds, ...): the original is the

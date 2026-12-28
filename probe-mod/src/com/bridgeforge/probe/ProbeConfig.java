@@ -44,6 +44,7 @@ public final class ProbeConfig {
     public final List<String> contentSpecialItems = new ArrayList<String>();
     // Star systems the mod creates, and its own planets.json types with their procgen weight (0.2.6).
     public final List<String> modSystems = new ArrayList<String>();
+    public final List<String> modBodyTypesComposed = new ArrayList<String>();
     public final Map<String, Float> modBodyTypes = new LinkedHashMap<String, Float>();
     public final Map<String, String> contentShipHulls = new LinkedHashMap<String, String>();
     // 0.2.12 (ROADMAP 46): fleet members the mod's missions name, and the target jar's top-level classes.
@@ -133,6 +134,7 @@ public final class ProbeConfig {
         addAll(root.optJSONArray("content_wings"), config.contentWings);
         addAll(root.optJSONArray("content_special_items"), config.contentSpecialItems);
         addAll(root.optJSONArray("mod_systems"), config.modSystems);
+        addAll(root.optJSONArray("mod_body_types_composed"), config.modBodyTypesComposed);
         JSONObject missionFleets = root.optJSONObject("mission_fleets");
         if (missionFleets != null) {
             addAll(missionFleets.optJSONArray("ship"), config.missionShips);

@@ -9,7 +9,8 @@ from pathlib import Path
 
 from bridgeforge.boot_test import _is_link
 from bridgeforge.build_tag import _find_mod_info
-from bridgeforge.campaign_layout import mod_body_types, mod_systems_by_reach
+from bridgeforge.campaign_layout import composes_system_names, mod_body_types, mod_systems_by_reach
+from bridgeforge.probe.class_sweep import class_sweep
 from bridgeforge.probe.code_loadouts import code_loadouts
 from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks, gene_checks
 from bridgeforge.probe.probe_mod_build import RELEASE_RELATIVE
@@ -421,24 +422,6 @@ def _mission_fleet_refs(mod_root: Path) -> dict[str, list[str]]:
     return {"ship": sorted(ships), "wing": sorted(wings)}
 
 
-def _class_sweep(mod_root: Path) -> list[str]:
-    """Top-level class names in the jars mod_info.json loads (ROADMAP 46a): the probe loads each and resolves its
-    members, which surfaces a missing class at the main menu instead of in play. The game's sandbox keeps the probe
-    from listing jars itself, so the list comes from here."""
-    import zipfile
-
-    from bridgeforge.scan.scanner import _loaded_mod_jars
-
-    names: set[str] = set()
-    for jar in _loaded_mod_jars(mod_root):
-        try:
-            with zipfile.ZipFile(jar) as archive:
-                names |= {n[:-6].replace("/", ".") for n in archive.namelist() if n.endswith(".class") and "$" not in n}
-        except (OSError, zipfile.BadZipFile):
-            continue
-    return sorted(names)
-
-
 def _content_variants(mod_root: Path, deployable_hulls: list[str]) -> dict[str, list[str]]:
     """Every variant id the mod defines, split by what the probe may do with it (ROADMAP P14 item 49).
 
@@ -616,6 +599,7 @@ def build_probe_config(
     mod_systems, unreached_systems = mod_systems_by_reach(mod_root)
     game_types = mod_body_types(Path(vanilla_core)) if vanilla_core is not None else {}
     body_types = {type_id: facts for type_id, facts in mod_body_types(mod_root).items() if type_id not in game_types}
+    classes, misplaced_classes = class_sweep(mod_root)
     return {
         "schema_version": 1,
         "target_mod_id": target_mod_id,
@@ -644,9 +628,12 @@ def build_probe_config(
         "entity_checks": entity_checks(mod_root),
         "gene_checks": gene_checks(mod_root),  # probe 0.3.7 (94.G6): a gene boot's workspace only
         "mod_body_types": {t: f["procgen_weight"] for t, f in body_types.items()},
+        # probe 0.3.19: the mod names systems in code, so a system of its own cannot be told from another (104.61 b)
+        "mod_body_types_composed": sorted(body_types) if composes_system_names(mod_root) else [],
         "content_wings": sorted(_wing_ids_set(mod_root / "data" / "hulls" / "wing_data.csv")),
         "mission_fleets": _mission_fleet_refs(mod_root),
-        "class_sweep": _class_sweep(mod_root),
+        "class_sweep": classes,
+        "class_sweep_misplaced": misplaced_classes,  # jar entries no code can load: not swept, for the report
         "mod_commodities": _mod_commodities(mod_root),
         "expect_supply": [],
         "campaign_interval_days": campaign_interval_days,

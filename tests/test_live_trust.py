@@ -230,6 +230,13 @@ class OriginalRootTests(unittest.TestCase):
             (root / "ws" / "original" / "archive").mkdir()
             self.assertEqual(original_root(root / "ws"), mod)
 
+    def test_a_mod_two_folders_down_is_found(self) -> None:
+        # 104.61 c: original/<archive name>/Blackrock Drive Yards/
+        with resolved_temp_dir() as root:
+            mod = root / "ws" / "original" / "BRDY v0.9.5" / "Blackrock Drive Yards"
+            _write(mod / "mod_info.json", "{}")
+            self.assertEqual(original_root(root / "ws"), mod)
+
     def test_a_pack_download_resolves_to_the_root_with_the_working_copys_id(self) -> None:
         # yunruhullmods and yunruworlds were extracted from the one Yunru Core pack (GRP1B-20261006)
         with resolved_temp_dir() as root:

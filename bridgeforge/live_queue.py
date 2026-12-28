@@ -41,6 +41,14 @@ def _members(group: dict) -> list[str]:
     return [m["workspace"] for m in group["members"]]
 
 
+def _baseline_warnings(queue: Path, members: list[str]) -> list[str]:
+    """Members whose accepted findings lapsed with a version change: `record --archive` refuses them, so say it before the run."""
+    from .baseline_audit import audit_workspace, staleness
+
+    audits = {member: audit_workspace(queue / member) for member in members if (queue / member).is_dir()}
+    return [f"{member}: {staleness(audit)}" for member, audit in audits.items() if audit["status"] in ("STALE_VERSION", "UNSTAMPED")]
+
+
 def _summary(row: dict) -> str:
     if row.get("error"):
         return f"ERROR {row['error']}"
@@ -106,6 +114,11 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
             row: dict = {"group": group["group"], "members": _members(group), "test_id": test_id}
             if group.get("variant"):
                 row["variant"] = group["variant"]
+            stale = _baseline_warnings(queue, row["members"]) if archive else []
+            if stale:
+                row["baseline_warnings"] = stale
+                if not quiet:
+                    report(index, len(chosen), f"group {group['group']}", "accepted findings to renew before it can be archived: " + "; ".join(stale), None)
             refused = refusal()
             if refused:  # paused (98.16): the group is not installed either
                 row["live"] = {"verdict": "LIVE_STUCK", "stage": "refused", "detail": refused, "log": None}

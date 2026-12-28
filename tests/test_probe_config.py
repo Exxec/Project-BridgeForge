@@ -323,3 +323,20 @@ class ProbeSweepConfigTests(unittest.TestCase):
             config = build_probe_config(mod)
         self.assertEqual(config["mission_fleets"], {"ship": ["never_shipped_variant"], "wing": ["fx_wing"]})
         self.assertEqual(config["class_sweep"], ["data.scripts.A"])
+
+    def test_a_class_packed_under_another_path_is_listed_apart(self) -> None:
+        # 104.61 a: Terraformers' jars hold their build output a second time, and each such class "failed" (RC10X-20261226-R2G9).
+        import zipfile
+
+        from bridgeforge.probe.class_sweep import class_sweep
+        from tests.test_personality_ids import _class_with_strings
+
+        with tempfile.TemporaryDirectory() as directory:
+            mod = Path(directory) / "mod"
+            (mod / "jars").mkdir(parents=True)
+            (mod / "mod_info.json").write_text('{"id": "fx", "jars": ["jars/fx.jar"]}', encoding="utf-8")
+            with zipfile.ZipFile(mod / "jars" / "fx.jar", "w") as z:
+                for path, name in (("fx/A", "fx/A"), ("fx/production/fx/A", "fx/A"), ("fx/production/fx/A$B", "fx/A$B")):
+                    z.writestr(f"{path}.class", _class_with_strings(name, [], []))
+                z.writestr("fx/Broken.class", b"\xca\xfe")
+            self.assertEqual(class_sweep(mod), (["fx.A", "fx.Broken"], ["fx/production/fx/A"]))

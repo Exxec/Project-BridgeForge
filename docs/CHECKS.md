@@ -428,6 +428,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_person_names_duplicate_lines` | `(path: Path) -> list[int]` | 1-based line numbers of rows that repeat an earlier row of the same file (blank rows ignored). |
 | `_planet_types` | `(folders: list[Path]) -> set[str]` | - |
 | `_probe_returns_early` | `(text: str, markers: tuple[str, ...]) -> bool` | `try { loadClass("<library class>") } catch (...) { return; }`: everything after the probe runs only with the library (Upgraded Rotary Weapons' URW_modPlugin, 2026-10-11). |
+| `_provider_classes` | `(root: Path, provider_roots: list[Path] \| None) -> set[str]` | Every class of the mod's dependencies and of theirs, in jars and loose sources: the game loads them all together (104.61 e). |
 | `_quote_barewords_and_keys` | `(text: str) -> tuple[str, set[str]]` | Wrap unquoted identifiers (object keys or bareword scalar values) in double quotes. |
 | `_read` | `(path: Path) -> str` | - |
 | `_read_csv_rows` | `(path: Path) -> list[dict[str, str]] \| None` | - |

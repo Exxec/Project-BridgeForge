@@ -55,6 +55,19 @@ class LiveQueueTests(unittest.TestCase):
         result = live_queue(plan, root, rig, out, play=play, install=install, judge=judge, record=record, test_prefix="LQ", **options)
         return result, calls, out
 
+    def test_lapsed_acceptances_are_said_before_the_run_that_would_archive(self) -> None:
+        # 104.61 f: `record --archive` refused such a mod only after its run.
+        with resolved_temp_dir() as root:
+            working = root / "Vayra" / "working"
+            (working / "reports").mkdir(parents=True)
+            (working / "mod_info.json").write_text('{"id":"v","version":"2"}', encoding="utf-8")
+            (working / "reports" / "baseline.json").write_text(json.dumps({"mod_version": "1", "findings": ["a|b"]}), encoding="utf-8")
+            result, _calls, _out = self._run(root, {}, archive=True, groups=[1])
+            self.assertEqual([w.partition(":")[0] for w in result["groups"][0]["baseline_warnings"]], ["Vayra"])
+        with resolved_temp_dir() as root:
+            result, _calls, _out = self._run(root, {}, archive=True, groups=[1])
+            self.assertNotIn("baseline_warnings", result["groups"][0])
+
     def test_the_library_folder_reaches_every_install(self) -> None:
         # 93.5: a queue started away from the desk must not stop on a library the folder has.
         with resolved_temp_dir() as root, mock.patch("bridgeforge.probe.probe_group.install_group", side_effect=ValueError("stop")) as ran:

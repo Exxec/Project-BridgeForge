@@ -65,6 +65,27 @@ class JarPatchTests(unittest.TestCase):
         self.assertIn("README.txt", jar_names)  # other entries kept
         self.assertIn("a == null", source_now)  # the edited source copied into the source tree
 
+    def test_a_source_this_command_built_is_not_reported_as_unbuilt(self) -> None:
+        # 104.61 d: Stinger Shipyards' two sources, edited in place or copied in from an edit folder.
+        from bridgeforge.bytecode.src_to_jar import unbuilt_sources
+
+        for in_place in (True, False):
+            with self.subTest(in_place=in_place), resolved_temp_dir() as root:
+                ws = self._workspace(root)
+                source = ws / "working" / "src" / "data" / "hullmods" / "Gantry.java"
+                source.with_name("Gantry.java.pre-bf-fix-x.bak").write_text(ORIGINAL, encoding="utf-8")
+                edited = source if in_place else root / "edit" / "Gantry.java"
+                edited.parent.mkdir(exist_ok=True)
+                source.write_text(GUARDED, encoding="utf-8")
+                edited.write_text(GUARDED, encoding="utf-8")
+                before = unbuilt_sources(ws / "working")
+                patch_jar_classes(ws, "jars/mod.jar", [edited], source_root="src")
+                dry = unbuilt_sources(ws / "working")
+                patch_jar_classes(ws, "jars/mod.jar", [edited], source_root="src", install=True)
+                self.assertEqual((before, dry, unbuilt_sources(ws / "working")), (["src/data/hullmods/Gantry.java"],) * 2 + ([],))
+                source.write_text(GUARDED + "// more\n", encoding="utf-8")
+                self.assertEqual(unbuilt_sources(ws / "working"), ["src/data/hullmods/Gantry.java"])
+
     def test_a_removed_field_is_refused_unless_allowed(self) -> None:
         with resolved_temp_dir() as root:
             ws = self._workspace(root)

@@ -76,6 +76,11 @@ def _write_ledger(working: Path, built: dict[str, str]) -> None:
     atomic_write_json(Path(working) / LEDGER, {"schema_version": 1, "built": dict(sorted(ledger.items()))})
 
 
+def record_built(working: Path, sources: list[Path]) -> None:
+    """Note that the jar now holds these sources of the working copy as they are."""
+    _write_ledger(working, {source.relative_to(working).as_posix(): _sha(source) for source in sources})
+
+
 _INSTRUCTION = re.compile(r"^\s*(\d+): ([a-z][a-z0-9_]*)(.*)$")
 _SWITCH_CASE = re.compile(r"^\s*(-?\d+|default): (\d+)$")
 _HANDLER_ROW = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+)$")
