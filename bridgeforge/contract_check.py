@@ -18,6 +18,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from .safeio import atomic_write_bytes, safe_rmtree
@@ -135,7 +136,7 @@ def contract_drift(copy: Path, current: dict[str, bytes]) -> str | None:
     return None
 
 
-def gene_result(consumer: GeneConsumer, folder: Path, current: dict[str, bytes], digest: str) -> dict:
+def gene_result(consumer: GeneConsumer, current: dict[str, bytes], digest: str, folder: Path) -> dict:
     """Judge the current contract with the consumer's own tests, laid over its pinned copy."""
     pin = folder / PIN
     pinned = pin.read_text(encoding="ascii", errors="replace").strip() if pin.is_file() else None
@@ -186,7 +187,7 @@ def check(fetch: Fetch, here: str, work: Path) -> list[dict]:
 
     rows = [row("spw-performance", SPW, judge_spw)]
     for consumer in GENE_CONSUMERS:
-        rows.append(row("bridgeforge-gene", consumer.repo, lambda folder, consumer=consumer: gene_result(consumer, folder, current, contract_sha256(current))))
+        rows.append(row("bridgeforge-gene", consumer.repo, partial(gene_result, consumer, current, contract_sha256(current))))
     return rows
 
 
