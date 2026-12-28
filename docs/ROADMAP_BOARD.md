@@ -71,10 +71,10 @@ None.
 
 ## PR (4)
 
-- [106.1](../ROADMAP-3.md#L5) **List the suspects** #0
-- [107.1](../ROADMAP-3.md#L28) **Invalidate stale target-impact checkpoints** #0
-- [107.2](../ROADMAP-3.md#L38) **Retest when a live harness implementation changes** #0
-- [107.3](../ROADMAP-3.md#L48) **Keep SPW units and report missing measurements** #0
+- [106.1](../ROADMAP-3.md#L5) **List the suspects** #411
+- [107.1](../ROADMAP-3.md#L28) **Invalidate stale target-impact checkpoints** #411
+- [107.2](../ROADMAP-3.md#L38) **Retest when a live harness implementation changes** #411
+- [107.3](../ROADMAP-3.md#L48) **Keep SPW units and report missing measurements** #411
 
 ## NEEDS-LIVE (1)
 

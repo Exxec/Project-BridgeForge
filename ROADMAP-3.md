@@ -6,7 +6,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Built 2026-12-28: `tools/review-suspects.py` lists them per area and kind (`--area live,rig,probe` prints the pilot's places); the counts and the
   way they are used are in `docs/WHOLE_REPO_REVIEW_LOG.md`. A folder that is not this repository fails, and the file types not searched are named.
   Tests: `test_review_suspects.py`.
-  Status: PR #0000
+  Status: PR #411
 - 106.2 (M) **Pilot on `live/`, `rig/` and `probe/`.** Measures tokens, confirmed faults and false alarms; the owner then decides on the rest.
   Status: OPEN
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
@@ -34,7 +34,7 @@ Start with 106 and 107, then close the CI gaps in 108.6–108.7. Build the contr
   a clean run does, and the unchanged mod is not checked again. A jar the mod declares counts in any folder, and so does the build its author made it
   for. `gene-impact`'s checkpoint had the same fault (cores by path only) and uses the same header now. Tests: `test_target_impact_inputs.py`,
   `test_gene_impact.py`.
-  Status: PR #0000
+  Status: PR #411
 - 107.2 (S) **Retest when a live harness implementation changes.** Audit `PROBE_HARNESS_PREFIXES` in `regress_changed.py`
   against the current live, rig and probe modules. Check every registered file or directory exists. The old `live_run.py`
   still re-exports the implementation, so also prove that changing only `bridgeforge/live/live_run.py` selects the expected
@@ -44,7 +44,7 @@ Start with 106 and 107, then close the CI gaps in 108.6–108.7. Build the contr
   listed under its old name too. A test follows every import of every harness file: a module is on the list, or in `SHARED_CODE` with the reason why
   not. An interrupted `probe-group regress` also plays a group again when the harness or one of its mods changed. Tests: `test_regress_changed.py`,
   `test_regress.py`.
-  Status: PR #0000
+  Status: PR #411
 - 107.3 (M) **Keep SPW units and report missing measurements.** Feed an actual `spw/interchange.py` export through
   `spw_bridge.py`. Preserve `attributed_execution_samples` in samples. Never infer CPU share from counts. A required metric
   missing, ambiguous or in the wrong unit gets NOT_MEASURED. Zero evaluated checks cannot pass. Test measured zero,
@@ -53,7 +53,7 @@ Start with 106 and 107, then close the CI gaps in 108.6–108.7. Build the contr
   A mod whose samples SPW could not tell apart blocks a pass, not a failure. SPW exports no name for the samples of a class that several mods carry, only the total, so a limit passes only when it
   lies above all of them. A limit under another name or that is no number is NOT_MEASURED. `perf-gate` exits 3 for it. Open in SPW: export the shared
   samples with their mods. Tests: `test_spw_bridge.py`.
-  Status: PR #0000
+  Status: PR #411
 
 **108. Catch failures between projects (2026-12-26).** Extend the existing CI and weekly reverse-order suite.
 Keep private inputs and live runs on isolated local rigs. Publish only synthetic fixtures and sanitized diagnostics.
