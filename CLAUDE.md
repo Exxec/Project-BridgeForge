@@ -128,6 +128,7 @@ in a cloud session. Build and test what you can, then add an entry to `docs/LOCA
 - `bridgeforge-catalogue`: Done/ against a new game build;
 - `bridgeforge-rule-experiment`: whether a fixer is needed, by javap or one rig-only scratch-mod boot (item 99).
 - `bridgeforge-parallel-items`: several roadmap items at once in worktrees, each independently reviewed before its PR.
+- `bridgeforge-new-check`: a scanner check from its crash to its merge, with a one-minute sweep over every original and live-tested copy.
 
 The machine-specific skills live in each machine's `~/.claude/skills`, not in this public repository: `test1-run` (running
 on the second PC) and `memory-mirror`.
@@ -251,6 +252,7 @@ fragments together; `release-notes assemble` folds both at release time, and `re
   `DONE DATE (#PR)` or `CLOSED (why)`; a remainder takes its least-finished state plus a note. Add or update it with the
   change: `PR #N` when the PR opens, `DONE <date> (#PR)` when the item is finished. Keep the evidence (what was built,
   which tests cover it) in the prose; older entries still carry `**Done <date>.**` and `roadmap-lint` still checks them.
+  After a merge, `bridgeforge roadmap-status merged N` sets DONE on every item that says only `PR #N`.
   Then regenerate the board (`bridgeforge roadmap-board --write docs/ROADMAP_BOARD.md`). `roadmap-lint` fails a new
   sub-item without a Status line; `tests/roadmap_status_baseline.json` only shrinks (`roadmap-status prune-baseline`).
   Before a release or a roadmap review, run `bridgeforge roadmap-board --gh` (merged PRs still named as open work, open PRs

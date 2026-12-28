@@ -115,8 +115,8 @@ def _drive_reload(log: Path, hands: Hands, result: LiveResult, at: list[str], me
         result.stages.append("settled")
         result.verdict = "LIVE_DONE"
         return result
-    except GameWindowGone:
-        return stuck(window_gone_detail(_log_text(log)))
+    except GameWindowGone as exc:
+        return stuck(window_gone_detail(_log_text(log), exc))
     except (MenuMisread, GameNotInFront) as exc:  # nothing was clicked (98.11, 98.12); the screenshot shows the game only
         shot = _capture(hands, log, f"{at[0]}-{'menu' if isinstance(exc, MenuMisread) else 'front'}")
         return stuck(f"{exc}" + (f"; screenshot {shot}" if shot else ""))

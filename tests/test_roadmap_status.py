@@ -6,6 +6,7 @@ import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.cli import main
 from bridgeforge.roadmap_lint import roadmap_text, violations
@@ -186,6 +187,32 @@ class ApplyTableTests(unittest.TestCase):
                 self.assertEqual(main(["roadmap-status", "apply", str(table), "--roadmap", str(roadmap)]), 1)
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["roadmap-status", "show", "--roadmap", str(roadmap)]), 0)
+
+
+class MergedTests(unittest.TestCase):
+    """`roadmap-status merged N`: 25 items had to be set by hand after pull request 405."""
+
+    TABLE = {"12.2": "PR #281", "12.3": "PR #281 (remainder: a run)", "12.4": "DONE 2026-12-01 (#281)", "12.9": "PR #282"}
+
+    def _run(self, *extra: str, answer: str = '{"state": "MERGED", "mergedAt": "2026-12-28T12:00:00Z"}') -> tuple[int, str, str]:
+        with resolved_temp_dir() as root, mock.patch("bridgeforge.roadmap_board.run_gh", return_value=answer), \
+                redirect_stdout(io.StringIO()) as out, redirect_stderr(out):
+            page = root / "ROADMAP.md"
+            page.write_text(apply_table(ROADMAP, self.TABLE), encoding="utf-8", newline="")
+            code = main(["roadmap-status", "merged", "281", "--roadmap", str(page), *extra])
+            return code, out.getvalue(), page.read_text(encoding="utf-8")
+
+    def test_only_an_item_with_nothing_left_is_done(self) -> None:
+        code, said, text = self._run()
+        self.assertEqual(code, 0)
+        self.assertEqual({k: v["raw"] for k, v in analyse(text)["statuses"].items()}, {**self.TABLE, "12.2": "DONE 2026-12-28 (#281)"})
+        self.assertIn("left for you: 12.3: PR #281 (remainder: a run)", said)
+
+    def test_a_date_is_taken_as_given_and_an_unmerged_pull_request_changes_nothing(self) -> None:
+        self.assertIn("DONE 2026-12-30 (#281)", self._run("--date", "2026-12-30", answer="")[2])
+        code, said, text = self._run(answer='{"state": "OPEN", "mergedAt": null}')
+        self.assertEqual((code, text), (1, apply_table(ROADMAP, self.TABLE)))
+        self.assertIn("#281 is open, not merged", said)
 
 
 class RatchetTests(unittest.TestCase):

@@ -250,6 +250,10 @@
     "wing-data-missing-role-desc-column": "auto",
     "wing-op-cost-blank": "input",
     "working-copy-tool-debris": "inspect",
-    "wrapper-directory-layout": "mechanical"
+    "wrapper-directory-layout": "mechanical",
+    "place-name-undefined": "decision",
+    "texture-name-undefined": "decision",
+    "ship-role-variant-missing": "decision",
+    "weapon-spec-without-id": "decision"
   }
 }

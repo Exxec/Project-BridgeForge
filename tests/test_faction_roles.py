@@ -82,5 +82,53 @@ class FactionRoleTests(unittest.TestCase):
             self.assertEqual((by_id, len(self._found(mod, core))), ([], 1))
 
 
+class RoleVariantTests(unittest.TestCase):
+    """ship-role-variant-missing (104.41 a): Thule Legacy and AI War list kite_Interceptor (RC10M-20261226-G8)."""
+
+    def _found(self, root: Path, faction: dict, roles: dict, providers: list[Path] | None = None) -> list[tuple]:
+        core, mod = root / "core", root / "mod"
+        info = {"name": "M", "version": "1", "gameVersion": "0.98.5a-RC10"}
+        _write(core / "data" / "variants" / "kite_Interceptor.variant", '{\n#"variantId":"old",\n"variantId":"kite_hegemony_Interceptor","hullId":"kite"}')
+        _write(core / "data" / "hulls" / "wing_data.csv", "id,variant\ntalon_wing,talon_x\nodd,odd_x\n")
+        _write(mod / "mod_info.json", json.dumps({"id": "m", **info, **({"dependencies": [{"id": "lib"}]} if providers else {})}))
+        _write(root / "mods" / "Lib" / "mod_info.json", json.dumps({"id": "lib", **info}))
+        _write(root / "mods" / "Lib" / "data" / "variants" / "sub" / "lib_a.variant", '{"variantId":"lib_a","hullId":"lib"}')
+        _write(mod / "data" / "world" / "factions" / "x.faction", json.dumps({"id": "x", "shipRoles": faction}))
+        _write(mod / "data" / "world" / "factions" / "unlisted.faction", json.dumps({"id": "x", "shipRoles": {"combatSmall": {"old": 1}}}))
+        _write(mod / "data" / "world" / "factions" / "factions.csv", "faction\ndata/world/factions/x.faction\n")
+        _write(mod / "data" / "variants" / "wolf_Point Defense.variant", '{"variantId": "own_Point Defense", "hullId": "wolf"}')
+        _write(mod / "data" / "world" / "factions" / "default_ship_roles.json", json.dumps(roles))
+        found = [f for f in scan_mod(mod, vanilla_core=core, provider_roots=providers).findings if f.id == "ship-role-variant-missing"]
+        self.explanations, self.confidence = [f.explanation for f in found], [f.confidence for f in found]
+        return [(f.severity, f.file, f.evidence) for f in found]
+
+    def test_a_loadout_only_its_file_is_named_after_is_missing_and_the_new_id_is_given(self) -> None:
+        with resolved_temp_dir() as root:
+            found = self._found(root, {"interceptor": {"kite_Interceptor": 5}}, {})
+        self.assertEqual(found, [("critical", "data/world/factions/x.faction", ["variant:kite_Interceptor", "role:data/world/factions/x.faction:interceptor"])])
+        self.assertIn("'kite_hegemony_Interceptor'", self.explanations[0])
+
+    def test_both_files_are_read_and_role_settings_and_wings_are_not_loadouts(self) -> None:
+        with resolved_temp_dir() as root:
+            found = self._found(root, {"doctrine": {"x": 1}, "combatSmall": {"includeDefault": True, "talon_wing": 1, "odd": 1, "own_Point Defense": 1, "kite_hegemony_Interceptor": 1}},
+                                {"combatSmall": {"gone": 1, "fallback": {"combatMedium": 1}, "fallback2": {"combatMedium": 1}}})
+        self.assertEqual([evidence for _s, _f, evidence in found], [["variant:gone", "role:data/world/factions/default_ship_roles.json:combatSmall"]])
+
+    def test_a_dependencys_loadout_counts(self) -> None:
+        with resolved_temp_dir() as root:
+            self.assertEqual(self._found(root, {"combatSmall": {"lib_a": 1}}, {}, [root / "mods"]), [])
+
+    def test_a_bare_hull_loadout_is_only_a_medium_claim(self) -> None:
+        with resolved_temp_dir() as root:
+            self.assertEqual(len(self._found(root, {"combatSmall": {"gone": 1, "wolf_Hull": 1}}, {})), 2)
+        self.assertEqual(self.confidence, ["HIGH", "MEDIUM"])
+        self.assertIn("not proven", self.explanations[1])
+
+    def test_a_hash_inside_a_string_does_not_hide_the_id(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "mod" / "data" / "variants" / "file.variant", '{"displayName":"No #1","variantId":"own_first","hullId":"wolf"}')
+            self.assertEqual([e[0] for _s, _f, e in self._found(root, {"combatSmall": {"own_first": 1, "file": 1}}, {})], ["variant:file"])
+
+
 if __name__ == "__main__":
     unittest.main()

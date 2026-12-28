@@ -4,7 +4,7 @@ import io
 import unittest
 from pathlib import Path
 
-from bridgeforge.descriptions import CREDITS_FILE, apply_draft, parse_draft
+from bridgeforge.descriptions import CREDITS_FILE, DescriptionsError, apply_draft, parse_draft, stray_columns
 from tests.support import resolved_temp_dir
 
 DRAFT = "| ID | Type | Text |\n| --- | --- | --- |\n| `x_ship` | SHIP | A sturdy hull. |\n| `x_gun` | WEAPON | Fires, with a comma. |\n"
@@ -52,6 +52,22 @@ class DescriptionsApplyTests(unittest.TestCase):
         self.assertEqual(result["added"], ["x_ship", "x_gun"])
         self.assertEqual(rows[0], ["id", "type", "text1", "text2", "text3", "text4", "text5", "notes"])
         self.assertEqual(alt.strip(), "id,type,text1,text2,text3,text4,text5,notes")  # the author shipped none
+
+    def test_an_unknown_fourth_column_is_refused_before_anything_is_written(self) -> None:
+        # The column went into the text the player reads.
+        with resolved_temp_dir() as root:
+            strings = root / "Mod" / "working" / "data" / "strings"
+            strings.mkdir(parents=True)
+            (root / "Mod" / "working" / "mod_info.json").write_text('{"id": "x", "name": "X"}', encoding="utf-8")
+            (strings / "descriptions.csv").write_text("id,type,text1\n", encoding="utf-8")
+            draft = root / "draft.md"
+            draft.write_text("| `x_ship` | SHIP | A ship. | from its role |\n", encoding="utf-8")
+            with self.assertRaisesRegex(DescriptionsError, r"x_ship SHIP: A ship\. \| from its role"):
+                apply_draft(root / "Mod", draft)
+            self.assertEqual((strings / "descriptions.csv").read_text(encoding="utf-8"), "id,type,text1\n")
+            for source in ("crafted", "crafted: its role", "version: Mod old", "sibling: Pack"):
+                draft.write_text(f"| `x_ship` | SHIP | A ship. | {source} |\n", encoding="utf-8")
+                self.assertEqual(stray_columns(draft), [])
 
     def test_parse_draft_reads_only_table_rows(self) -> None:
         with resolved_temp_dir() as root:

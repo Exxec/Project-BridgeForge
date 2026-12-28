@@ -403,7 +403,8 @@ def _scan_star_type_undefined(root: Path, result: ScanResult, vanilla_core: Path
         code = re.sub(r'setCustomDescriptionId\s*\(\s*"[^"]*"\s*\)', "setCustomDescriptionId()", _blank_java_comments(text))
         # A faction id is not a star type either: Navarchy of Tania's TaniaGen calls setRelationship("star_federation", NEUTRAL)
         # (ROADMAP-3 item 92.28, 2026-11-16). Faction-taking calls' string arguments are blanked.
-        code = re.sub(r'\b(setRelationship|getRelationship|adjustRelationship|ensureAtBest|ensureAtWorst|getFaction|isAtWorst|isAtBest|'
+        # A key of strings.json is not one: getString("star_system", id) (live runs of 2026-12-27).
+        code = re.sub(r'\b(getString|setRelationship|getRelationship|adjustRelationship|ensureAtBest|ensureAtWorst|getFaction|isAtWorst|isAtBest|'
                       r'isHostileTo|getRelationshipLevel)\s*\(\s*"[^"]*"', r'\1(""', code)
         # Nor is a type the code only compares with: AI War asks getTypeId().equals("star_dark") and makes no such star (104.34).
         code = re.sub(r'\.equals(?:IgnoreCase)?\s*\(\s*"[^"]*"\s*\)|"[^"]*"\s*\.equals(?:IgnoreCase)?\s*\(', ".equals()", code)

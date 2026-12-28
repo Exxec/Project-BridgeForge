@@ -546,12 +546,41 @@ def _market_file_conditions(root: Path, legacy: set[str]) -> dict[str, set[str]]
     return hits
 
 
+# A removed id only asked about or taken off harms nothing: hasCondition is then false, removeCondition does nothing.
+_TESTING_CALLS = "hasCondition", "getCondition", "getFirstCondition", "removeCondition"
+_TESTED_CONDITION = re.compile(r"\b(?:" + "|".join(_TESTING_CALLS) + r')\s*\(\s*(?:"[^"\n]*"|[\w.]*\bConditions\.\w+)\s*\)')
+
+
+def _given_conditions(data: bytes, found: set[str]) -> set[str]:
+    """Those of a class's removed condition ids that it does more with than ask about them or take them off."""
+    from ..genome.literal_sinks import class_literal_sinks
+
+    if not found:
+        return found
+    sinks = class_literal_sinks(data, found)
+    return {cid for cid in found if not all(sink.endswith(tuple(f".{call}#0" for call in _TESTING_CALLS)) for sink in sinks[cid])}
+
+
+def _file_market_code(where: str, name: str, found: set[str], adds: bool, names: set[str], hits: dict[str, set[str]],
+                      lists: dict[str, tuple[set[str], set[str]]], helpers: set[str]) -> None:
+    """Sort one class that never calls addIndustry: it adds removed conditions itself, only lists them, or adds what it is given."""
+    if adds and found:
+        hits[where] = found
+    elif adds:
+        helpers.add(name)
+    elif found:
+        lists[where] = (found, names)
+
+
 def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
     """Code that adds a pre-0.9 market condition. MarketAPI.addIndustry is absent from 0.8.1a's API (javap, 2026-09-28),
     so a class that calls addCondition with one of these ids and never addIndustry is unported 0.8 market code."""
     own = {(row.get("id") or "").strip() for row in _read_csv_rows_lenient(root / "data" / "campaign" / "market_conditions.csv") or []}
     legacy = {cid for cid in LEGACY_MARKET_CONDITIONS if cid not in own}
     hits: dict[str, set[str]] = {}
+    lists: dict[str, tuple[set[str], set[str]]] = {}  # a class that only holds the ids: them, and every name in it
+    helpers: set[str] = set()  # classes that call addCondition and hold no removed id
+    ported: set[str] = set()  # classes that call addIndustry
     for source in sorted(root.rglob("*.java")):
         parts = source.relative_to(root).parts
         if "disabled_files" in parts or "src-decompiled" in parts:
@@ -560,18 +589,27 @@ def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
-        if "addCondition" not in text or "addIndustry" in text:
+        if "addIndustry" in text:
+            ported.add(source.stem)
             continue
-        found = {cid for cid in legacy if f'"{cid}"' in text}
-        if found:
-            hits[_relative(root, source)] = found
+        given = _TESTED_CONDITION.sub("", text)
+        found = {cid for cid in legacy if f'"{cid}"' in given or re.search(rf"\bConditions\.{cid.upper()}\b", given)}
+        _file_market_code(_relative(root, source), source.stem, found, "addCondition" in text, set(re.findall(r"\w+", text)) if found else set(),
+                          hits, lists, helpers)
     for jar, member, data in _iter_jar_class_files(root):
         info = _parse_class_file(data)
-        if info is None or "addCondition" not in info.utf8_values or "addIndustry" in info.utf8_values:
+        if info is None:
             continue
-        found = legacy & set(info.string_constants)
-        if found:
-            hits[f"{_relative(root, jar)}!{member}"] = found
+        name = member.removesuffix(".class").rpartition("/")[2]
+        if "addIndustry" in info.utf8_values:
+            ported.add(name)
+            continue
+        names = {value.rpartition("/")[2].rstrip(";") for value in info.utf8_values}
+        _file_market_code(f"{_relative(root, jar)}!{member}", name, _given_conditions(data, legacy & set(info.string_constants)),
+                          "addCondition" in info.utf8_values, names, hits, lists, helpers)
+    # 104.41 d: the list in the system's class, the call in a helper it names (AI War and Thule Legacy, RC10M-20261226-G10). A class that
+    # also names one calling addIndustry hands its list to ported code (Ironclads' IroncladsMarkets turns the old ids into industries).
+    hits.update({where: found for where, (found, names) in lists.items() if names & helpers and not names & ported})
     in_markets = _market_file_conditions(root, legacy)
     # aquaculture, cryosanctum and spaceport are RC8 industry ids too, so alone they are ambiguous: a class may pass one
     # to getIndustry/hasIndustry. The 2026-09-28 sweep of 293 working copies flagged seven such classes on "spaceport"

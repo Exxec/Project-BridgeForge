@@ -46,6 +46,7 @@ class FalsePositiveTests(unittest.TestCase):
             _write(mod / "data" / "scripts" / "Gen.java",
                    'class Gen { void g(Object f, Object s) {\n'
                    '  f.setRelationship("star_federation", null);\n'
+                   '  String t = Global.getSettings().getString("star_system", "star_id");\n'
                    '  s.initStar("x", "star_yellow", 500f, 100f);\n'
                    '  s.initStar("y", "star_purple_ghost", 500f, 100f);\n'
                    '} }\n')
@@ -53,6 +54,7 @@ class FalsePositiveTests(unittest.TestCase):
         joined = " ".join(evidence)
         self.assertIn("star_purple_ghost", joined)  # an undefined star type is still caught
         self.assertNotIn("star_federation", joined)
+        self.assertNotIn("star_system", joined)
 
     def test_a_star_type_the_code_only_compares_with_is_not_undefined(self) -> None:
         # ROADMAP-3 104.34: AI War's AIW_SystemGenUtils.getDensity.
