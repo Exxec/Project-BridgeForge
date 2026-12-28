@@ -384,14 +384,14 @@ def merge_configs(configs: list[dict]) -> dict:
         "combat_cap_per_side": max((c["combat_cap_per_side"] for c in configs), default=12),
         "group_members": {}, "mod_systems": [], "mod_systems_unreached": [], "bounty_checks": {}, "bounty_required_mods": {}, "entity_checks": [], "gene_checks": [], "mod_body_types": {},
         # 2026-10-11: class_sweep and mission_fleets were dropped here, so group runs never swept classes or mission fleets.
-        "class_sweep": [], "class_sweep_misplaced": [], "mod_body_types_composed": [], "mission_fleets": {"ship": [], "wing": []}, "mod_commodities": [], "expect_supply": [],
+        "class_sweep": [], "mod_body_types_composed": [], "mission_fleets": {"ship": [], "wing": []}, "mod_commodities": [], "expect_supply": [],
         "content_parity": merge_parity(configs),
     }
     if any("campaign_perf_p95_ms" in c for c in configs):
         merged["campaign_perf_p95_ms"] = max(c.get("campaign_perf_p95_ms", 0.0) for c in configs)
     for c in configs:
         for key in ("hulls", "track_entities", "factions", "patched_factions", "content_special_items", "content_wings", "hulls_skipped_no_variant", "hulls_empty_variant", "hulls_sections",
-                    "class_sweep", "class_sweep_misplaced", "mod_body_types_composed", "mod_commodities", "expect_supply"):
+                    "class_sweep", "mod_body_types_composed", "mod_commodities", "expect_supply"):
             merged[key] = sorted(set(merged[key]) | set(c.get(key) or []))
         for kind in ("ship", "wing"):
             merged["mission_fleets"][kind] = sorted(set(merged["mission_fleets"][kind]) | set((c.get("mission_fleets") or {}).get(kind) or []))

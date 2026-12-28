@@ -62,7 +62,7 @@ def changed_sources(workspace: Path, source_root: str = "src") -> list[str]:
 
 
 def read_ledger(working: Path, part: str = "built") -> dict[str, str]:
-    """{source: sha256 of what the jar was built from}, or with `part="classes"` {source: sha256 of its class in the jar then}."""
+    """{source: sha256 of what the jar was built from}, or with `part="classes"` {jar|source: sha256 of its class in that jar then}."""
     path = Path(working) / LEDGER
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -89,7 +89,8 @@ def record_built(working: Path, jar: Path, sources: list[Path]) -> None:
     named = {source.relative_to(working).as_posix(): source for source in sources}
     built = read_ledger(working) | {rel: _sha(source) for rel, source in named.items()}
     shas = {rel: class_sha(jar, class_entry(source)) for rel, source in named.items()}
-    classes = read_ledger(working, "classes") | {rel: sha for rel, sha in shas.items() if sha}
+    in_jar = jar.relative_to(working).as_posix()
+    classes = read_ledger(working, "classes") | {f"{in_jar}|{rel}": sha for rel, sha in shas.items() if sha}
     atomic_write_json(Path(working) / LEDGER, {"schema_version": 1, "built": dict(sorted(built.items())), "classes": dict(sorted(classes.items()))})
 
 

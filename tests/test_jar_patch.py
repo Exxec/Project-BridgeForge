@@ -98,6 +98,9 @@ class JarPatchTests(unittest.TestCase):
             (ws / "working" / rel).write_text(GUARDED, encoding="utf-8")
             patch_jar_classes(ws, "jars/mod.jar", [ws / "working" / rel], source_root="src", install=True)
             built = _patched_apart(ws, "jars/mod.jar", rel)
+            for copy in (ws / "original" / "Mod", ws / "working"):  # a second jar with the same class, which nobody touched
+                shutil.copy2(ws / "original" / "Mod" / "jars" / "mod.jar", copy / "jars" / "two.jar")
+            self.assertFalse(_patched_apart(ws, "jars/two.jar", rel))
             shutil.copy2(ws / "original" / "Mod" / "jars" / "mod.jar", ws / "working" / "jars" / "mod.jar")
             self.assertEqual((built, _patched_apart(ws, "jars/mod.jar", rel)), (False, True))
             (ws / "working" / "reports" / "src-to-jar.json").write_text("[]", encoding="utf-8")  # malformed: as if nothing was built

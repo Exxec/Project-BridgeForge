@@ -35,6 +35,7 @@
       "linkage.py::jar_classes",
       "mods_compat.py::mod_hooks",
       "preset_check.py::_referenced_libraries",
+      "probe/probe_config.py::_class_sweep",
       "procgen_args.py::jar_suspects",
       "provider_renamed_ids.py::used_ids_by_kind",
       "rebuild_jar.py::_classes_from_jar",
