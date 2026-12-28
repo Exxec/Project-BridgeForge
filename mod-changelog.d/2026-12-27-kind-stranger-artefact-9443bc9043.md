@@ -1,0 +1,1 @@
+- **(KIND STRANGER) Artefact** 1.9.1f+bf.1: revived for 0.98.5a-RC10 and archived (live validated)

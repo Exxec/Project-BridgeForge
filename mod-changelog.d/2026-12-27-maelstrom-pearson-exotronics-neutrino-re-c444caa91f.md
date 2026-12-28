@@ -1,0 +1,1 @@
+- **Maelstrom Pearson Exotronics (neutrino required) unofficial expansion V1.0.0** 1.1.6: revived for 0.98.5a-RC10 and archived (live validated)

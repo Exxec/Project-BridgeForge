@@ -235,12 +235,33 @@ def _story_button_left_of(bitmap: Bitmap, left: int, y: int) -> float | None:
     return first + (found[-1][0] + found[-1][1]) / 2 if found else None
 
 
+# A confirm button is 0.077 of the window wide (UNGP's Confirm and Cancel, RC10X-20261226-ICE at 2560x1440). In the same run a station's
+# teal map icon behind UNGP's menu, 0.02 wide, was clicked as one on every visit, and the New Game flow never left the menu (104.58).
+CONFIRM_MIN_WIDTH = 0.035
+
+
+def _fill_width(bitmap: Bitmap, x: int, y: int) -> int:
+    """How many pixels of button fill lie side by side in row y around column x."""
+    left = right = x
+    while left > 0 and is_button_fill(*bitmap.pixel(left - 1, y)):
+        left -= 1
+    while right < bitmap.width - 1 and is_button_fill(*bitmap.pixel(right + 1, y)):
+        right += 1
+    return right - left + 1
+
+
+def _is_wide(bitmap: Bitmap, x: int, start: int, end: int) -> bool:
+    """Whether the fill in column x, rows start to end, is as wide as a button. Text cuts a button's middle rows, not all of them."""
+    least = bitmap.width * CONFIRM_MIN_WIDTH
+    return any(_fill_width(bitmap, x, y) >= least for y in range(start, end + 1) if is_button_fill(*bitmap.pixel(x, y)))
+
+
 def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
     """The lowest teal button in the lower right of the window, centred, as client fractions; None when there is none.
 
     New Game pages that carry a confirm button (Nexerelin's Select, a total conversion's own screens) put it right of the dialog and
     low; the lowest fill wins because the page's Go back / Select pair stacks upward. Looks only at fills, so a text-only page
-    gives None (ROADMAP item 73 G1). A green story-point button left of it is the confirm, and the teal one is Cancel (104.44)."""
+    gives None (ROADMAP item 73 G1), and a narrow fill is an icon, not a button (104.58). A green story-point button left of it is the confirm, and the teal one is Cancel (104.44)."""
     top, bottom = int(bitmap.height * 0.50), int(bitmap.height * 0.95)
     best: tuple[int, int] | None = None
     best_y = -1
@@ -249,7 +270,7 @@ def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
         flags = [is_button_fill(*bitmap.pixel(x, y)) for y in range(top, bottom)]
         for start, end in bands(flags, max(4, bitmap.height // 240), 3):
             centre = (start + end) // 2 + top
-            if centre > best_y:
+            if centre > best_y and _is_wide(bitmap, x, start + top, end + top):
                 best, best_y = (x, centre), centre
     if best is None:
         return None

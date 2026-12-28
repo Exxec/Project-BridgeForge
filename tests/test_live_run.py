@@ -291,6 +291,8 @@ class DriveTests(unittest.TestCase):
     def test_silent_new_game_is_stuck_there_and_never_reaches_combat(self) -> None:
         result, game = self._drive(stall_at="new-game")
         self.assertEqual((result.verdict, result.stage), ("LIVE_STUCK", "new-game"))
+        self.assertEqual([p.name for p in game.captures], ["run.new-game-stuck.png"])  # 104.59: what stood on the screen
+        self.assertIn("run.new-game-stuck.png", result.detail)
         self.assertEqual(game.combat_started, 0)
 
     def test_a_battle_that_never_ends_leaves_a_screenshot(self) -> None:

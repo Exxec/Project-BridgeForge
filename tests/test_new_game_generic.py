@@ -75,6 +75,17 @@ class ScreenTests(unittest.TestCase):
         self.assertIsNone(confirm_button(TEXT_PAGE))
         self.assertIsNone(confirm_button(bmp([(0.66, 0.30, 0.76, 0.36, TEAL)])))
 
+    def test_a_teal_map_icon_behind_a_menu_is_no_button(self) -> None:
+        icon = (0.63, 0.84, 0.65, 0.87, TEAL)  # RC10X-20261226-ICE: a station behind UNGP's menu, clicked as its Confirm on every visit
+        self.assertIsNone(confirm_button(bmp([icon])))
+        x, y = confirm_button(bmp([icon, (0.60, 0.60, 0.68, 0.66, TEAL)]))  # a real button above it is still found
+        self.assertAlmostEqual(x, 0.64, delta=0.02)
+        self.assertAlmostEqual(y, 0.63, delta=0.02)
+
+    def test_a_button_cut_by_its_text_is_still_wide_enough(self) -> None:
+        letters = [(0.60 + n * 0.01, 0.82, 0.605 + n * 0.01, 0.84, GREY) for n in range(8)]
+        self.assertAlmostEqual(confirm_button(bmp([(0.60, 0.80, 0.68, 0.86, TEAL)] + letters))[1], 0.83, delta=0.02)
+
     def test_pages_differ_only_when_the_picture_changed(self) -> None:
         self.assertFalse(pages_differ(page_fingerprint(TEXT_PAGE), page_fingerprint(bmp([(0.25, 0.55, 0.45, 0.70, GREY)]))))
         self.assertTrue(pages_differ(page_fingerprint(TEXT_PAGE), page_fingerprint(OTHER_PAGE)))
@@ -193,10 +204,11 @@ class RunPagesTests(unittest.TestCase):
 class DriveFallbackTests(unittest.TestCase):
     """live_run.drive: a default flow that stops on a mod's own page is continued by the generic flow."""
 
-    def _drive(self, reaches_campaign: bool):
+    def _drive(self, reaches_campaign: bool, flow: str = "default", armed: bool = False):
         with resolved_temp_dir() as base:
             log = base / "run.stdout.log"
-            log.write_text("1 [main] INFO  Reading save data from [x]\n", encoding="utf-8")
+            armed_line = "BF-PROBE|0.3.18|campaign-armed|INFO|campaign|first checks after 1 in-game day\n" if armed else ""
+            log.write_text("1 [main] INFO  Reading save data from [x]\n" + armed_line, encoding="utf-8")
             script = Script([CONFIRM_PAGE, TEXT_PAGE], frozen=False)
 
             def click(fx: float, fy: float) -> None:
@@ -209,6 +221,7 @@ class DriveFallbackTests(unittest.TestCase):
                                    geometry=lambda: (1, 0, 0, 1280, 960))
             with mock.patch.object(live_run, "_screen", lambda _h: script.capture()), \
                     mock.patch.object(live_run, "new_game", lambda *_a, **_k: None), \
+                    mock.patch.object(live_run, "new_game_flow_for", lambda _text: flow), \
                     mock.patch.object(live_run, "wait_for", self._fake_wait(log)):
                 result = live_run.drive(log, hands, menu_timeout=0.2, campaign_timeout=0.4, combat_timeout=0.2, new_game_grace=0.1)
             return result, script, base
@@ -230,7 +243,17 @@ class DriveFallbackTests(unittest.TestCase):
         self.assertEqual((result.verdict, result.stage), ("LIVE_STUCK", "new-game"))
         self.assertIn("generic New Game flow was tried", result.detail)
 
-    def test_nexerelin_and_unreadable_screens_get_no_fallback(self) -> None:
+    def test_a_dialog_over_a_nexerelin_campaign_is_answered_but_not_nexerelins_own_pages(self) -> None:
+        # 104.59, RC10X-20261226-TERRA2: "Your fleet does not have enough personnel" paused a campaign that was already up
+        result, script, _ = self._drive(reaches_campaign=True, flow="nexerelin", armed=True)
+        self.assertIn("campaign", result.stages)
+        self.assertTrue(script.clicks)
+        result, script, _ = self._drive(reaches_campaign=True, flow="nexerelin", armed=False)
+        self.assertEqual((result.verdict, result.stage), ("LIVE_STUCK", "new-game"))
+        self.assertEqual(script.clicks, [])
+        self.assertNotIn("generic", result.detail)
+
+    def test_an_unreadable_screen_gets_no_fallback(self) -> None:
         with resolved_temp_dir() as base:
             log = base / "run.stdout.log"
             log.write_text("1 [main] INFO  Reading save data from [x]\n", encoding="utf-8")

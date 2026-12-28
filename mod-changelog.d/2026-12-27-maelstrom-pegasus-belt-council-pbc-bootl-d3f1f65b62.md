@@ -1,0 +1,1 @@
+- **Maelstrom Pegasus Belt Council (PBC bootleg required) unofficial expansion V1.0.0** 1.2.1: revived for 0.98.5a-RC10 and archived (live validated)
