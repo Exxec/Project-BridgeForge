@@ -14,16 +14,16 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   validated an unbound run; one member's bad content id stopped the others' record; a thrown content-parity check read as a pass; a later FAIL of the
   same files left the PASS standing; a leftover probe profile replaced a group's setups; and smaller ones. All verdicts and numbers:
   `docs/WHOLE_REPO_REVIEW_LOG.md`. Tests: `test_review_pilot_106_2.py`. The owner decides on 106.3.
-  Status: PR #412
+  Status: DONE 2026-12-28 (#412)
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Status: OPEN
-- 106.5 (S) **What the pilot left.** (a) A harness killed during a run leaves the owner's launcher values pinned: keep them on disk (never the
-  licence key) and give a leftover back at the next start. (b) `class_sweep` skips an unreadable jar without a word. (c) `boot-test` on the command line does
-  not click Play. (d) Whether the game loads a `.ship` in a subfolder: `probe_config` does not look there. (e) MagicLib bounties past the 20th are
-  dropped without a word.
-  Status: OPEN
+- 106.5 (S) **What the pilot left.** Built 2026-12-28: (a) a run keeps the owner's pinned launcher values in the rig's `logs/owner_launcher_prefs.json`
+  (never the licence key), and the next start or `rig-reset --apply` gives back what a killed run left, except a value the owner has changed since; (b) `class_sweep` names a jar
+  it cannot read; (c) `boot-test`, its pack matrix and `prepare-test` click Play; (d) a fighter's `.ship` in a subfolder is no longer planned as a ship;
+  (e) MagicLib bounties past the 20th are named as not checked. Tests: `test_review_pilot_106_2.py`, `test_boot_test.py`, `test_one_launcher.py`.
+  Status: PR #413
 
 
 **107. Make repeat runs trustworthy across the suite (2026-12-26).** Owner request: "setup next set of roadmap items based on copied text."

@@ -210,12 +210,10 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
     prefs = None
     if auto_click:
         # An unattended boot goes through the launcher: pin its resolution and give the owner's own back afterwards (rig_prefs).
-        from bridgeforge.rig.rig_prefs import pinned_launcher_prefs
-
-        from bridgeforge.rig.rig_prefs import PINNED
+        from bridgeforge.rig.rig_prefs import PINNED, kept_file, pinned_launcher_prefs
 
         # 95.4: a direct start pins its own resolution; the launcher is skipped and the window placed instead of clicked.
-        prefs = pinned_launcher_prefs(direct.pinned_prefs(PINNED) if direct is not None else None)
+        prefs = pinned_launcher_prefs(direct.pinned_prefs(PINNED) if direct is not None else None, kept_file(runtime_dir))
         prefs.__enter__()
     started = time.monotonic()
     try:
@@ -374,8 +372,8 @@ def run_boot_matrix(
     with_pack_mods = sorted(set(target_mods) | set(pack_ids))
 
     base_name = log_name or "boot-matrix"
-    result_alone = run_boot_test(runtime_dir, alone_mods, timeout=timeout, log_name=f"{base_name}-alone")
-    result_with_pack = run_boot_test(runtime_dir, with_pack_mods, timeout=timeout, log_name=f"{base_name}-with-pack")
+    result_alone = run_boot_test(runtime_dir, alone_mods, timeout=timeout, log_name=f"{base_name}-alone", auto_click=True)
+    result_with_pack = run_boot_test(runtime_dir, with_pack_mods, timeout=timeout, log_name=f"{base_name}-with-pack", auto_click=True)
 
     verdict = _matrix_verdict(result_alone, result_with_pack)
 

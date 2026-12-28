@@ -197,6 +197,9 @@ def _write_target_mod_info(runtime_dir: Path, mod_id: str, dependency_ids: list[
 @unittest.skipUnless(sys.platform == "win32", "boot-test launches the rig's Windows .bat")
 class BootMatrixTests(unittest.TestCase):
     def setUp(self) -> None:
+        # 106.5: nobody is at an unattended boot, so it clicks Play like every other; here no real preference or window is touched.
+        self.pin = self.enterContext(mock.patch("bridgeforge.rig.rig_prefs.pinned_launcher_prefs"))
+        self.enterContext(mock.patch("bridgeforge.launch.click_launcher", return_value="clicked"))
         self._orig_poll = boot_test.POLL_INTERVAL_SECONDS
         boot_test.POLL_INTERVAL_SECONDS = 0.2
 
@@ -256,6 +259,7 @@ class BootMatrixTests(unittest.TestCase):
                     runtime_dir, ["target_mod"], "standard", timeout=5, log_name="matrix-pass-pass", compat_sets_path=compat_sets_path
                 )
             self.assertEqual(result["verdict"], "PASS")
+            self.assertEqual(self.pin.call_count, 2)  # both boots click the launcher
             self.assertEqual(result["matrix"][0]["status"], "PASS")
             self.assertEqual(result["matrix"][1]["status"], "PASS")
 

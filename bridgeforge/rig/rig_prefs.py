@@ -9,7 +9,11 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import json
 import sys
+from pathlib import Path
+
+from bridgeforge.safeio import atomic_write_json
 
 PREFS_KEY = r"Software\JavaSoft\Prefs\com\fs\starfarer"
 ERROR_NO_MORE_ITEMS = 259  # RegEnumValueW past the last value; any other non-zero code is an error, not the end of the list
@@ -152,21 +156,55 @@ def owner_prefs_kept():
         _give_back(others, {})
 
 
+KEPT_FILE = "owner_launcher_prefs.json"  # in the rig's logs/ while a run has the owner's values pinned
+
+
+def kept_file(rig: Path) -> Path:
+    return Path(rig) / "logs" / KEPT_FILE
+
+
+def restore_leftover(kept: Path) -> list[str]:
+    """Give back what a killed run left pinned (106.5: the values were only in the memory of the process that died) and return the
+    names. Only a name that still holds the pinned value: any other was set by the owner since. Nothing without the file."""
+    if not Path(kept).is_file():
+        return []
+    try:
+        data = json.loads(Path(kept).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"rig-prefs: {kept} cannot be read, so the launcher values a killed run left are not given back: {exc}", file=sys.stderr)
+        data = {}
+    saved = {name: item for name, item in data.items() if isinstance(item, dict) and name in LIVE_PINNED} if isinstance(data, dict) else {}
+    now = read_prefs(tuple(saved)) if saved else {}
+    back = {name: item.get("owner") for name, item in saved.items() if now.get(name) == item.get("pinned") != item.get("owner")}
+    if back:
+        write_prefs(back)
+    Path(kept).unlink(missing_ok=True)
+    return sorted(back)
+
+
 @contextlib.contextmanager
-def pinned_launcher_prefs(values: dict[str, str] | None = None):
+def pinned_launcher_prefs(values: dict[str, str] | None = None, kept: Path | None = None):
     """Set the rig's launcher values for the run and restore the owner's exactly (including absent ones), even on error.
 
     The game also writes other values into this store, which every install on the machine shares: on White_Legion, the owner's
     own desktop, each run moved `continue` (the owner's last save) to the rig's save (2026-11-27, ROADMAP-3 98.23 a). So every
     other value is taken before the run and any the run changed, added or removed is given back, unless owner_prefs_kept
-    holds them for a later launch. The licence key is never read, compared or written."""
+    holds them for a later launch. The licence key is never read, compared or written.
+
+    `kept` (kept_file(rig)) holds the pinned names' owner values while the run lasts, for the next start if this process is killed."""
     wanted = dict(values or PINNED)
+    if kept is not None:
+        restore_leftover(kept)
     before = read_prefs(tuple(wanted))
     others = None if _KEPT.get() else owner_prefs()
+    if kept is not None:
+        atomic_write_json(kept, {name: {"owner": before.get(name), "pinned": value} for name, value in wanted.items()})
     write_prefs(wanted)
     try:
         yield before
     finally:
         write_prefs(before)
+        if kept is not None:
+            kept.unlink(missing_ok=True)
         if others is not None:
             _give_back(others, wanted)

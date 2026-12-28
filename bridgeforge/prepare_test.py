@@ -105,7 +105,7 @@ def prepare_test(
                 result["boot_test"] = {"status": "UNAVAILABLE", "reason": "boot-test module unavailable"}
             else:
                 result["boot_test"] = boot_test_module.run_boot_test(
-                    Path(boot), mods or [], timeout=timeout, log_name=log_name, keep_mods=keep_mods
+                    Path(boot), mods or [], timeout=timeout, log_name=log_name, keep_mods=keep_mods, auto_click=True
                 )
 
     return result
