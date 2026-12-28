@@ -38,4 +38,41 @@ that something is absent or empty. A reviewer proves one by taking the fix out (
 
 ## Phase 2: the pilot on `live/`, `rig/` and `probe/`
 
-Not started.
+Reviewed at f8c31a88, 2026-12-28, by one fresh read-only agent.
+
+| Measure | Result |
+|---|---|
+| Size | 41 files, 11,700 lines, all read whole; callers read in part |
+| Cost | 295,000 tokens, 52 tool calls, about 6 minutes |
+| Faults reported | 13, and 3 minor ones |
+| Shown by a snippet or a test | 12 of the 13, and one minor one; the rest follow from the code |
+| False alarms | none so far; 2 reports were narrowed when fixed (4 and 5) |
+| At a place phase 1 listed | 3 of the 13: the lists alone would have missed most of them |
+
+| # | Kind | Fault | Verdict |
+|---|---|---|---|
+| 1 | K1 | `combat-round` is logged when the game defines the mission, so a run stuck on the mission list had "shown combat" and `record --accept` took it | fixed: START and END are needed, and every planned round must have started |
+| 2 | order | the PASS record was written before acceptance was decided, so a stopped record still opened the archive gate | fixed: written afterwards, `NOT_ACCEPTED` for a refused member |
+| 3 | K6 | a record without `--accept` wrote LIVE_VALIDATED for an unbound run, with a sentence claiming combat | fixed: says what the log shows; the same findings stop it |
+| 4 | K8 | a FAIL line no member owns changed no verdict, and `regress` did not name it | fixed in `regress`; the record already stopped on it |
+| 5 | K4 | a content-parity (or gene-expression) stage that threw read as a pass | fixed: UNCLEAR. A log with no parity line at all still reads NOT_OBSERVED |
+| 6 | K8 | a later FAIL of the same files left the older PASS current | fixed: `CONTRADICTED` until they pass again |
+| 7 | K3 | a killed harness leaves the owner's launcher values pinned | open, 106.5 |
+| 8 | K6 | `probe-group install` and `rig-up` kept a leftover probe profile, which replaces the setups | fixed: `retire_profile` |
+| 9 | K4 | the saves check compared one install with another's baseline | fixed: SKIPPED, and says so |
+| 10 | K6 | vanilla rows came from a fixed `_rig` folder | fixed: the core the probe runs on |
+| 11 | K2 | `GRP-A2` in a report hid `GRP-A` | fixed: the whole id |
+| 12 | order | the ledger ordered one day's runs by name | fixed: by time |
+| 13 | K3 | the rig stayed owned when reading the launcher values failed | fixed |
+| minor | K7, K6 | `#` rows counted in the mission list; `rig-reset` did not ask who owns the rig | fixed |
+| minor | - | a `.ship` in a subfolder | open, 106.5 |
+
+Found while fixing 3: the summary line `content-ids|all-content` belonged to no one, so one member's bad id stopped every other member's record. Fixed.
+
+**Did they touch a result we rely on?** Read-only check of every run record against its own log: 274 workspaces, 600 PASS rows. Nine old runs
+(2026-10 and earlier) had no battle in the log, and all of their mods passed again later with one. No mod's newest PASS lacks a battle, an unowned
+FAIL line other than accepted content-parity ones, or a later FAIL. Nothing needs a retest.
+
+**Not looked at:** `save_reload_run.py`, `mass_test.py`, `java_matrix.py`, `prepare_test.py`, `bf-test.ps1`; K9 (whether the area's tests fail without
+their fix); the probe's Java beyond the lines that were needed. The 316 listed places were read with the files, but only the fault places have a
+written verdict each.

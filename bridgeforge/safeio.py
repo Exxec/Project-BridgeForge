@@ -13,12 +13,27 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from pathlib import Path
 from typing import Iterable
 
 
 class UnsafePathError(ValueError):
     """A delete was refused because the path is outside the allowed roots, is a root, or reaches outside through a link."""
+
+
+# Another program (a virus scanner, an indexer) may hold a file for a moment after it is written, and Windows then refuses the swap:
+# three times in the suites of 2026-12-28 (WinError 32 on a file only this process had made). A file held longer still raises.
+REPLACE_WAITS = (0.05, 0.1, 0.2, 0.4)
+
+
+def _replace(source: str, target: Path) -> None:
+    for wait in REPLACE_WAITS:
+        try:
+            return os.replace(source, target)
+        except PermissionError:
+            time.sleep(wait)
+    os.replace(source, target)
 
 
 def atomic_write_bytes(path: Path | str, data: bytes) -> Path:
@@ -30,7 +45,7 @@ def atomic_write_bytes(path: Path | str, data: bytes) -> Path:
             out.write(data)
             out.flush()
             os.fsync(out.fileno())
-        os.replace(temp_name, path)
+        _replace(temp_name, path)
     except BaseException:
         try:
             os.unlink(temp_name)

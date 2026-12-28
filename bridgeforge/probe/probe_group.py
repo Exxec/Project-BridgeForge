@@ -24,7 +24,7 @@ from pathlib import Path
 from bridgeforge.copy_drift import _collect, compare_copies
 from bridgeforge.live.live_content_parity import merge_parity
 from bridgeforge.live.live_variants import compared_builds, member_working, prepare_rig
-from bridgeforge.probe.probe_config import CONFIG_FILE, RIG_MARKER_FILE, _install_probe_mod, _refuse_non_rig, build_probe_config
+from bridgeforge.probe.probe_config import CONFIG_FILE, RIG_MARKER_FILE, _install_probe_mod, _refuse_non_rig, build_probe_config, retire_profile
 
 SCHEMA_VERSION = 1
 PROBE_MOD_ID = "bridgeforge_probe"
@@ -752,6 +752,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     common.mkdir(parents=True, exist_ok=True)
     _reset_combat_round(common)
     atomic_write_text(common / CONFIG_FILE, json.dumps(config, indent=2, sort_keys=True))
+    retire_profile(common)  # 106.2: a leftover one would replace this group's setups
     if not (common / RIG_MARKER_FILE).is_file():
         (common / RIG_MARKER_FILE).write_text("rig\n", encoding="utf-8")
     probe_icon = True

@@ -6,12 +6,23 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Built 2026-12-28: `tools/review-suspects.py` lists them per area and kind (`--area live,rig,probe` prints the pilot's places); the counts and the
   way they are used are in `docs/WHOLE_REPO_REVIEW_LOG.md`. A folder that is not this repository fails, and the file types not searched are named.
   Tests: `test_review_suspects.py`.
-  Status: PR #411
+  Status: DONE 2026-12-28 (#411)
 - 106.2 (M) **Pilot on `live/`, `rig/` and `probe/`.** Measures tokens, confirmed faults and false alarms; the owner then decides on the rest.
-  Status: OPEN
+  Done 2026-12-28 on f8c31a88: one read-only reviewer read all 41 files in about 6 minutes for 295,000 tokens and reported 13 faults and three
+  minor ones; ten of the 13 were outside the places 106.1 lists. No current pass of the 268 archived mods with a run record was touched by them.
+  Fixed: a battle only defined counted as fought; a stopped `record --accept` still wrote the PASS the archive gate reads; a plain record
+  validated an unbound run; one member's bad content id stopped the others' record; a thrown content-parity check read as a pass; a later FAIL of the
+  same files left the PASS standing; a leftover probe profile replaced a group's setups; and smaller ones. All verdicts and numbers:
+  `docs/WHOLE_REPO_REVIEW_LOG.md`. Tests: `test_review_pilot_106_2.py`. The owner decides on 106.3.
+  Status: PR #412
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
+  Status: OPEN
+- 106.5 (S) **What the pilot left.** (a) A harness killed during a run leaves the owner's launcher values pinned: keep them on disk (never the
+  licence key) and give a leftover back at the next start. (b) `class_sweep` skips an unreadable jar without a word. (c) `boot-test` on the command line does
+  not click Play. (d) Whether the game loads a `.ship` in a subfolder: `probe_config` does not look there. (e) MagicLib bounties past the 20th are
+  dropped without a word.
   Status: OPEN
 
 
@@ -34,7 +45,7 @@ Start with 106 and 107, then close the CI gaps in 108.6–108.7. Build the contr
   a clean run does, and the unchanged mod is not checked again. A jar the mod declares counts in any folder, and so does the build its author made it
   for. `gene-impact`'s checkpoint had the same fault (cores by path only) and uses the same header now. Tests: `test_target_impact_inputs.py`,
   `test_gene_impact.py`.
-  Status: PR #411
+  Status: DONE 2026-12-28 (#411)
 - 107.2 (S) **Retest when a live harness implementation changes.** Audit `PROBE_HARNESS_PREFIXES` in `regress_changed.py`
   against the current live, rig and probe modules. Check every registered file or directory exists. The old `live_run.py`
   still re-exports the implementation, so also prove that changing only `bridgeforge/live/live_run.py` selects the expected
@@ -44,7 +55,7 @@ Start with 106 and 107, then close the CI gaps in 108.6–108.7. Build the contr
   listed under its old name too. A test follows every import of every harness file: a module is on the list, or in `SHARED_CODE` with the reason why
   not. An interrupted `probe-group regress` also plays a group again when the harness or one of its mods changed. Tests: `test_regress_changed.py`,
   `test_regress.py`.
-  Status: PR #411
+  Status: DONE 2026-12-28 (#411)
 - 107.3 (M) **Keep SPW units and report missing measurements.** Feed an actual `spw/interchange.py` export through
   `spw_bridge.py`. Preserve `attributed_execution_samples` in samples. Never infer CPU share from counts. A required metric
   missing, ambiguous or in the wrong unit gets NOT_MEASURED. Zero evaluated checks cannot pass. Test measured zero,
@@ -53,7 +64,7 @@ Start with 106 and 107, then close the CI gaps in 108.6–108.7. Build the contr
   A mod whose samples SPW could not tell apart blocks a pass, not a failure. SPW exports no name for the samples of a class that several mods carry, only the total, so a limit passes only when it
   lies above all of them. A limit under another name or that is no number is NOT_MEASURED. `perf-gate` exits 3 for it. Open in SPW: export the shared
   samples with their mods. Tests: `test_spw_bridge.py`.
-  Status: PR #411
+  Status: DONE 2026-12-28 (#411)
 
 **108. Catch failures between projects (2026-12-26).** Extend the existing CI and weekly reverse-order suite.
 Keep private inputs and live runs on isolated local rigs. Publish only synthetic fixtures and sanitized diagnostics.

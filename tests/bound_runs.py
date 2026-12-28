@@ -13,7 +13,9 @@ LOAD = "150 [Thread-2] INFO  com.fs.starfarer.campaign.save.CampaignGameManager 
 SAVED = "160 [Thread-2] INFO  com.fs.starfarer.campaign.save.CampaignGameManager  - Finished saving"
 PROBE = "9 [Thread-2] INFO  com.bridgeforge.probe.ProbeLog  - "
 CONTENT_IDS = PROBE + "BF-PROBE|0.2.9|content-ids|OK|all-content|checked=2 failed=0"
-COMBAT = PROBE + "BF-PROBE|0.2.9|combat-round|INFO|round-1|frames=900"
+# The three lines a fought battle leaves; the first alone is only the game defining the mission (106.2).
+COMBAT_DEFINED = PROBE + "BF-PROBE|0.2.9|combat-round|INFO|round 1 of 1|hulls 1-2 of 2"
+COMBAT = "\n".join([COMBAT_DEFINED, PROBE + "BF-PROBE|0.2.9|probe|INFO|combat|START", PROBE + "BF-PROBE|0.2.9|probe|INFO|combat|END"])
 BASIC_LOG = [MENU, LOAD]
 
 

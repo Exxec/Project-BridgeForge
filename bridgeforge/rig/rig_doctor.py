@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import zipfile
@@ -337,6 +338,10 @@ def _list_saves(saves_dir: Path) -> list[dict[str, object]]:
     return entries
 
 
+def _same_folder(first: Path, second: Path) -> bool:
+    return os.path.normcase(first.resolve()) == os.path.normcase(second.resolve())
+
+
 def _check_real_install_saves_untouched(
     repo_root: Path,
     real_install: Path | None,
@@ -377,6 +382,11 @@ def _check_real_install_saves_untouched(
         baseline_data = json.loads(baseline_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return _check("real_install_saves_untouched", "FAIL", f"Baseline at {baseline_path} could not be read: {exc}")
+
+    recorded_dir = baseline_data.get("saves_dir")
+    if recorded_dir and not _same_folder(Path(recorded_dir), saves_dir):  # 106.2: rigs of one machine link to different installs
+        return _check("real_install_saves_untouched", "SKIPPED", f"The baseline at {baseline_path} is of {recorded_dir}, not {saves_dir}: "
+                      "nothing was compared. Give this install its own with --saves-baseline FILE --write-saves-baseline.")
 
     baseline_entries = {entry["path"]: entry for entry in baseline_data.get("entries", []) if isinstance(entry, dict) and "path" in entry}
     current_entries = {entry["path"]: entry for entry in current}

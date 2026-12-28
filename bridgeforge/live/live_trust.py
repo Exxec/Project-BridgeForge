@@ -173,7 +173,7 @@ def _tested_version(run: dict) -> str | None:
 
 def live_status(workspace: Path) -> dict:
     """CURRENT: the newest PASS run tested exactly the files shipped now. STALE: something changed since.
-    UNKNOWN_BUILD: the report says LIVE_VALIDATED but no run record holds a hash (runs before 2026-10-04).
+    CONTRADICTED: the same files failed in a later run. UNKNOWN_BUILD: the report says LIVE_VALIDATED but no run record holds a hash (runs before 2026-10-04).
     NOT_TESTED: neither."""
     workspace = Path(workspace)
     runs = []
@@ -195,6 +195,11 @@ def live_status(workspace: Path) -> dict:
     if trusted:
         last = trusted[-1]
         current = shipped_hash(workspace / "working")
+        # 106.2: a later run of these same bytes that failed takes the PASS back until they pass again.
+        failed = [r for r in runs[runs.index(last) + 1:] if r.get("verdict") == "FAIL" and r.get("shipped_sha256") == current]
+        if failed and current == last["shipped_sha256"]:
+            return {"status": "CONTRADICTED", "test_id": last["test_id"], "tested_version": _tested_version(last), "date": last.get("date"),
+                    "failed_by": failed[-1]["test_id"], "reason": f"the same files failed later, in {failed[-1]['test_id']}"}
         return {"status": "CURRENT" if current == last["shipped_sha256"] else "STALE", "test_id": last["test_id"],
                 "tested_version": _tested_version(last), "date": last.get("date"),
                 "provenance": "BOUND" if last.get("provenance") == "BOUND" else "UNKNOWN", "manifest_id": last.get("manifest_id")}
