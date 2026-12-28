@@ -206,6 +206,7 @@ def _fix_preset_entry_drops_vanilla_fields(root: Path, options: dict) -> list:
         changes.append(_f.FileChange(path=path, before=raw, after=_f._encode(new_text, had_bom)))
     if not changes:
         raise _f.FixerError("No approved top-level field could be restored" + (f" (refused: {'; '.join(refused[:5])})" if refused else "") + ".")
+    _f._note_left_alone(options, "preset-entry-drops-vanilla-fields", refused)
     return changes
 
 

@@ -104,6 +104,7 @@ def _fix_system_generation_unguarded(root: Path, options: dict) -> list:
         changes.append(_f.FileChange(path=path, before=raw, after=_f._encode(text, had_bom)))
     if refused and not changes:
         raise _f.FixerError("system-generation-unguarded: left for an agent: " + "; ".join(refused))
+    _f._note_left_alone(options, "system-generation-unguarded", refused)
     return changes
 
 
@@ -182,6 +183,7 @@ def _fix_orbit_period_computed_unguarded(root: Path, options: dict) -> list:
             changes.append(_f.FileChange(path=path, before=raw, after=_f._encode(text, had_bom)))
     if refused and not changes:
         raise _f.FixerError("orbit-period-computed-unguarded: left for an agent: " + "; ".join(refused))
+    _f._note_left_alone(options, "orbit-period-computed-unguarded", refused)
     return changes
 
 

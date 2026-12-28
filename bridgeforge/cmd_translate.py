@@ -228,7 +228,11 @@ def _run_fix(args: argparse.Namespace) -> int:
                 print(diff_text or "(no textual diff; binary or empty change)")
             _print_refused(plan.notes)
         return 0
-    applied = apply_fix(plan)
+    try:
+        applied = apply_fix(plan)
+    except FixerError as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if plan.finding_id == "data-file-not-utf8" and options["encodings"]:
         from .fixers import record_named_encodings
         recorded = record_named_encodings(plan.mod_root, options["encodings"])

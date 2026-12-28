@@ -1,4 +1,6 @@
 from __future__ import annotations
+import csv
+import io
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,6 +81,10 @@ SUPPORTED_FINDINGS = (
 
 class FixerError(ValueError):
     """Raised for an unsupported finding id, a missing required option, or a refusal to guess."""
+
+
+class FixWriteError(FixerError, OSError):
+    """A planned fix could not be written. An OSError too, so a command that reports a failed write keeps doing so."""
 
 
 @dataclass
@@ -194,6 +200,50 @@ def _csv_records(text: str) -> list[tuple[int, int]]:
     if start < n:
         records.append((start, n))
     return records
+
+
+def _csv_record_texts(text: str, path: Path) -> list[str]:
+    """The table's records, line endings kept, a cell that spans lines whole. Refused when the game's reading (every `"`
+    toggles quoting, RC8-39) and Python's csv count different records: then no edit can be placed for both."""
+    records = [text[start:end] for start, end in _csv_records(text)]
+    try:
+        counted = sum(1 for row in csv.reader(io.StringIO(text, newline="")) if row)
+    except csv.Error as exc:
+        raise FixerError(f"{path}: not readable as CSV ({exc}); edit it by hand.") from exc
+    if counted != sum(1 for record in records if record.strip("\r\n")):
+        raise FixerError(f"{path} has a stray quote, so its rows cannot be told apart safely; correct the quote or edit it by hand.")
+    return records
+
+
+def _raw_csv_spans(record: str) -> list[tuple[int, int]]:
+    """(start, end) of each cell of one record, its line ending left out; every `"` toggles quoting (RC8-39)."""
+    spans, start, quoted = [], 0, False
+    for i, ch in enumerate(record):
+        if ch == '"':
+            quoted = not quoted
+        elif ch == "," and not quoted:
+            spans.append((start, i))
+            start = i + 1
+    spans.append((start, len(record.rstrip("\r\n"))))
+    return spans
+
+
+def _with_new_cells(content: str, width: int, cells: list[str]) -> str:
+    """One record (no line ending) with `cells`, already quoted, put right after its `width` header cells. A short row is padded
+    first; what a long row holds past the header stays past the header, so nothing is lost and nothing lands in a new column
+    (106.3 A7: a row with trailing commas got its fighter bays two columns too far)."""
+    spans = _raw_csv_spans(content)
+    addition = "".join("," + cell for cell in cells)
+    if len(spans) <= width:
+        return content + "," * (width - len(spans)) + addition
+    at = spans[width - 1][1]
+    return content[:at] + addition + content[at:]
+
+
+def _note_left_alone(options: dict, finding_id: str, refused: list[str]) -> None:
+    """Say which files a fixer left alone while it changed others (`FixPlan.notes`, 104.10)."""
+    if refused:
+        options.setdefault("partial_refusals", []).append(f"Left alone ({finding_id}): " + "; ".join(refused))
 
 
 def _parse_rgb(text: str) -> list[int]:

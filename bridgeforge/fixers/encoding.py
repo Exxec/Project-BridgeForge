@@ -103,7 +103,8 @@ def _fix_data_file_not_utf8(root: Path, options: dict) -> list[FileChange]:
         relative = path.relative_to(root).as_posix()
         named = named_encodings.pop(relative, None)
         if named is not None:
-            changes.append(FileChange(path=path, before=raw, after=_reencode_invalid(raw, offsets, named, relative)))
+            reencode = _reencode_chinese(raw, named, relative) if named in _CHINESE_ENCODINGS else _reencode_invalid(raw, offsets, named, relative)
+            changes.append(FileChange(path=path, before=raw, after=reencode))
             continue
         # « » (0xAB/0xBB) count as typography only in matched pairs: as quotes they open and close, while the same bytes are
         # unrelated letters elsewhere (Shift-JIS half-width katakana, Mac Roman). Musashi Manufactorum's descriptions.csv held
@@ -176,8 +177,8 @@ _NAMEABLE_ENCODINGS = frozenset({"cp1252", "mac_roman", "shift_jis", "gbk", "gb1
 
 
 def _reencode_invalid(raw: bytes, offsets: list[int], encoding: str, relative: str) -> bytes:
-    """Decode only the invalid bytes (a lead byte takes its trail byte with it in a two-byte encoding)
-    with the encoding a person named; bytes that are already valid UTF-8 stay as they are."""
+    """Decode only the invalid bytes (a lead byte takes its trail byte with it in Shift-JIS)
+    with the encoding a person named; bytes that are already valid UTF-8 stay as they are. GBK is read by `_reencode_chinese`."""
     out, last = bytearray(), 0
     for i in offsets:
         if i < last:
@@ -194,6 +195,42 @@ def _reencode_invalid(raw: bytes, offsets: list[int], encoding: str, relative: s
         out += raw[last:i] + text.encode("utf-8")
         last = i + width
     return bytes(out + raw[last:])
+
+
+_CHINESE_ENCODINGS = frozenset({"gbk", "gb18030"})
+_BOM = b"\xef\xbb\xbf"
+
+
+def _reencode_chinese(raw: bytes, encoding: str, relative: str) -> bytes:
+    """The file read whole in the Chinese encoding a person named. A character of it can also be valid UTF-8 (the GBK bytes
+    of the character 模 are UTF-8's `ģ`), so keeping valid UTF-8 byte for byte left wrong characters that nothing reported again (106.3 A6).
+
+    A line that is valid UTF-8 throughout and holds a character of three bytes or more is taken as real UTF-8 (such a line
+    in the named encoding is all but impossible): a mixed file, whose other lines are converted one by one. Refused: bytes that
+    do not decode, and in a mixed file a line that both encodings can read."""
+    bom, body = (_BOM, raw[len(_BOM):]) if raw.startswith(_BOM) else (b"", raw)
+    lines = body.split(b"\n")  # 0x0A is never the second byte of a character in these encodings
+    utf8 = [_utf8_or_none(line) for line in lines]
+    mixed = any(text is not None and any(ord(char) > 0x7FF for char in text) for text in utf8)
+    out = []
+    for number, (line, text) in enumerate(zip(lines, utf8, strict=True), 1):
+        if text is not None and (text.isascii() or any(ord(char) > 0x7FF for char in text)):
+            out.append(line)
+            continue
+        if text is not None and mixed:
+            raise FixerError(f"{relative}: line {number} can be read as UTF-8 and as {encoding}, and the file holds both; convert it by hand.")
+        try:
+            out.append(line.decode(encoding).encode("utf-8"))
+        except UnicodeDecodeError as exc:
+            raise FixerError(f"{relative}: line {number}, byte 0x{line[exc.start]:02x} does not decode as {encoding}.") from exc
+    return bom + b"\n".join(out)
+
+
+def _utf8_or_none(line: bytes) -> str | None:
+    try:
+        return line.decode("utf-8")
+    except UnicodeDecodeError:  # not UTF-8: the caller reads the line in the named encoding
+        return None
 
 
 def _fix_fullwidth_punctuation(root: Path, options: dict) -> list[FileChange]:

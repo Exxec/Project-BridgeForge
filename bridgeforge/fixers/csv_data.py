@@ -5,12 +5,40 @@ import json
 import re
 from pathlib import Path
 from bridgeforge.scan.scanner import DESIGN_TYPE_CSV_TARGETS, _FULLWIDTH_NUMBER_CHARS, _NUMBER_CELL, _load_lenient_json_file, _parse_json, _read_csv_rows_lenient, _relative
-from .common import FileChange, FixerError, _csv_escape, _csv_records, _decode, _encode, _findings_of, _line_field_spans, _parse_rgb, _split_terminator
+from .common import FileChange, FixerError, _csv_escape, _csv_record_texts, _csv_records, _decode, _encode, _field_value, _findings_of, _line_field_spans, _parse_rgb, _raw_csv_spans, _split_terminator, _with_new_cells
 
 
 # ---------------------------------------------------------------------------
 # Fixer: csv-row-extra-columns
 # ---------------------------------------------------------------------------
+
+
+_SPACED_QUOTE = re.compile(r'[ \t]+(?="(?!"(?!")))')  # spaces before an opening quote; an empty `""` opens nothing
+
+
+def _without_spaces_before_quotes(text: str) -> str:
+    """`text` with the spaces before each cell's opening quote dropped. Only where a cell starts: the text of a quoted cell
+    (`He paused, ""Go""`) keeps its spaces (106.3 A15)."""
+    out: list[str] = []
+    at, cell_start = 0, True
+    while at < len(text):
+        spaces = _SPACED_QUOTE.match(text, at) if cell_start else None
+        if spaces:
+            at = spaces.end()
+        if cell_start and text[at] == '"':
+            end = at + 1
+            while end < len(text):
+                if text[end] == '"' and text[end + 1:end + 2] != '"':
+                    end += 1
+                    break
+                end += 2 if text[end] == '"' else 1
+            out.append(text[at:end])
+            at, cell_start = end, False
+            continue
+        out.append(text[at])
+        cell_start = text[at] in ",\r\n"
+        at += 1
+    return "".join(out)
 
 
 def _fix_csv_row_extra_columns(root: Path, options: dict) -> list[FileChange]:
@@ -42,7 +70,7 @@ def _fix_csv_row_extra_columns(root: Path, options: dict) -> list[FileChange]:
         except csv.Error:
             widths = []
         if any(width > header_len for width in widths[1:]):
-            unspaced = re.sub(r'(^|,)[ \t]+"', r'\1"', text, flags=re.M)
+            unspaced = _without_spaces_before_quotes(text)
             try:
                 rewidths = [len(row) for row in csv.reader(io.StringIO(unspaced))]
             except csv.Error:
@@ -67,7 +95,7 @@ def _fix_csv_row_extra_columns(root: Path, options: dict) -> list[FileChange]:
             # A space before an opening quote (`SHIP, "text, with commas"`) stops the field being read as quoted, so
             # its commas split it (SWP Triumphant's descriptions.csv, 2026-10-01). Dropping that space, and only
             # when the row then has exactly the header's width, restores the field as authored.
-            unspaced = re.sub(r'(^|,)[ \t]+"', r'\1"', content)
+            unspaced = _without_spaces_before_quotes(content)
             if unspaced != content:
                 try:
                     respaced = next(csv.reader(io.StringIO(unspaced)))
@@ -129,10 +157,11 @@ def _fix_csv_missing_design_type_column(root: Path, options: dict) -> list[FileC
             continue
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
-        lines = text.splitlines(keepends=True)
-        if not lines:
+        # Whole records: the line-by-line edit put cells inside a name that spans lines (106.3 A8).
+        records = _csv_record_texts(text, path)
+        if not records:
             continue
-        header_content, header_term = _split_terminator(lines[0])
+        header_content, header_term = _split_terminator(records[0])
         try:
             header_fields = next(csv.reader(io.StringIO(header_content)))
         except (csv.Error, StopIteration):
@@ -141,23 +170,18 @@ def _fix_csv_missing_design_type_column(root: Path, options: dict) -> list[FileC
         if any("tech" in cell or "manufacturer" in cell for cell in normalized):
             continue
         header_width = len(header_fields)
+        id_at = normalized.index("id") if "id" in normalized else 0  # vanilla's tables start with `name`, not `id`
 
         new_lines = [header_content + "," + _csv_escape("tech/manufacturer") + header_term]
-        for line in lines[1:]:
-            content, term = _split_terminator(line)
+        for record in records[1:]:
+            content, term = _split_terminator(record)
             if not content.strip():
-                new_lines.append(line)
+                new_lines.append(record)
                 continue
-            try:
-                fields = next(csv.reader(io.StringIO(content)))
-            except (csv.Error, StopIteration):
-                new_lines.append(line)
-                continue
-            row_id = fields[0].strip() if fields else ""
-            missing = header_width - len(fields)
-            padded_content = content + ("," * missing if missing > 0 else "")
+            fields = [_field_value(content[start:end]) for start, end in _raw_csv_spans(content)]
+            row_id = fields[id_at].strip() if id_at < len(fields) else ""
             value = design_type if any(row_id.startswith(prefix) for prefix in prefixes) else ""
-            new_lines.append(padded_content + "," + _csv_escape(value) + term)
+            new_lines.append(_with_new_cells(content, header_width, [_csv_escape(value)]) + term)
 
         new_text = "".join(new_lines)
         changes.append(FileChange(path=path, before=raw, after=_encode(new_text, had_bom)))
@@ -327,9 +351,8 @@ def _fix_csv_vanilla_row_override(root: Path, options: dict) -> list[FileChange]
         path = root / table
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
-        theirs, _bom = _decode((vanilla_core / table).read_bytes())
-        vanilla_ids = {row_id for row_id, _s, _e, _c in cc._table_records(theirs) if row_id and not row_id.startswith("#")}
-        new_text, removed = cc.remove_vanilla_rows(text, vanilla_ids)
+        # The rows the finding lists, by the same rule (106.3 A11: a row it never named went with them).
+        new_text, removed = cc.remove_vanilla_rows(text, {row_id for row_id, _differing in hits[table]})
         if removed:
             changes.append(FileChange(path=path, before=raw, after=_encode(new_text, had_bom)))
     return changes

@@ -2,8 +2,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from bridgeforge.scan.scanner import _blank_java_comments
-from .common import FileChange, FixerError, _decode, _encode, _findings_of
-from .interfaces import _insert_before_class_end
+from .common import FileChange, FixerError, _decode, _encode, _findings_of, _note_left_alone
+from .interfaces import _insert_members, _top_level_ends
 
 
 # ---------------------------------------------------------------------------
@@ -64,8 +64,11 @@ def _fix_spawned_ship_captain(root: Path, options: dict) -> list[FileChange]:
         for at, insert in sorted(edits, reverse=True):
             out = out[:at] + insert + out[at:]
         if "bfSpawnCaptain() {" not in out:
-            last = _blank_java_comments(out, strings=True).rstrip().rfind("}")
-            out = out[:last] + _BF_SPAWN_CAPTAIN + out[last:]
+            ends = _top_level_ends(_blank_java_comments(out, strings=True), re.compile(r"\bbfSpawnCaptain\s*\("))
+            if not ends:
+                raise FixerError(f"{rel}: the braces do not balance, so the captain helper cannot be placed; edit it by hand.")
+            for last in ends:
+                out = out[:last] + _BF_SPAWN_CAPTAIN + out[last:]
         changes.append(FileChange(path=path, before=raw, after=_encode(out, had_bom)))
     if not changes:
         raise FixerError("No flagged loose-script spawnShipOrWing call could be given a captain mechanically.")
@@ -117,7 +120,15 @@ def _fix_black_hole_type_missing_flag(root: Path, options: dict) -> list[FileCha
 # ten of these; the game calls the hooks for any system that names the class.
 _PLACEHOLDER_HOOKS = re.compile(
     r"(?P<head>public\s+(?P<type>float|int)\s+(?P<name>get(?:Active|In|Out|Uses|Regen)Override)\s*\(\s*(?:[\w.]+\.)?ShipAPI\s+\w+\s*\)\s*\{)"
-    r"(?P<gap>\s*)throw\s+new\s+UnsupportedOperationException\s*\([^;]*\)\s*;[^\r\n]*")
+    r"(?P<gap>\s*)throw\s+new\s+UnsupportedOperationException\s*\([^;]*\)\s*;(?:[ \t]*//[^\r\n]*)?(?P<rest>[^\r\n]*)")
+
+
+def _no_override_body(match: re.Match[str]) -> str:
+    """The hook returning BaseShipSystemScript's answer. What follows the throw on its line stays: in a one-line method that is
+    the closing brace, which was cut off with the author's comment (106.3 A13), so there the note is a block comment."""
+    note, rest = "BridgeForge: BaseShipSystemScript's \"no override\"", match["rest"]
+    answer = f"{match['head']}{match['gap']}return {'-1f' if match['type'] == 'float' else '-1'};"
+    return f"{answer} /* {note} */{rest}" if rest.strip() else f"{answer}  // {note}"
 
 
 def _fix_runtime_placeholder_hooks(root: Path, options: dict) -> list[FileChange]:
@@ -133,8 +144,7 @@ def _fix_runtime_placeholder_hooks(root: Path, options: dict) -> list[FileChange
             continue
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
-        new_text, count = _PLACEHOLDER_HOOKS.subn(
-            lambda m: f"{m['head']}{m['gap']}return {'-1f' if m['type'] == 'float' else '-1'};  // BridgeForge: BaseShipSystemScript's \"no override\"", text)
+        new_text, count = _PLACEHOLDER_HOOKS.subn(_no_override_body, text)
         if count:
             changes.append(FileChange(path=path, before=raw, after=_encode(new_text, had_bom)))
     if not changes:
@@ -166,7 +176,11 @@ def _fix_hulk_death_effect_repeats(root: Path, options: dict) -> list[FileChange
             text = text[:match.start()] + guarded + text[match.end():]
         helper = ("private static boolean bfFirstDeath(com.fs.starfarer.api.combat.ShipAPI ship, String key) { "
                   "if (ship.getCustomData().containsKey(key)) { return false; } ship.setCustomData(key, Boolean.TRUE); return true; }")
-        text = _insert_before_class_end(text, [helper], "run the wreck effect once per ship; RC8 calls a hull mod for a wreck every frame (RC8-27)")
+        ends = _top_level_ends(_blank_java_comments(text, strings=True), re.compile(r"\bbfFirstDeath\s*\("))
+        if not ends:
+            raise FixerError(f"{rel}: the braces do not balance, so the first-death helper cannot be placed; edit it by hand.")
+        for end in ends:
+            text = _insert_members(text, end, [helper], "run the wreck effect once per ship; RC8 calls a hull mod for a wreck every frame (RC8-27)")
         changes.append(FileChange(path=path, before=raw, after=_encode(text, had_bom)))
     if not changes:
         raise FixerError("The flagged wreck checks no longer spawn anything; nothing to guard.")
@@ -202,4 +216,5 @@ def _fix_hullmod_instance_state(root: Path, options: dict) -> list[FileChange]:
         changes.append(FileChange(path=path, before=raw, after=_encode(new_text, had_bom)))
     if not changes:
         raise FixerError("Not mechanical: " + "; ".join(refused[:5]))
+    _note_left_alone(options, "hullmod-instance-state", refused)
     return changes

@@ -2,7 +2,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from bridgeforge.scan.scanner import LEGACY_PERSONALITY_IDS, _blank_java_comments, _SOURCE_SET_PERSONALITY
-from .common import FileChange, FixerError, _decode, _encode, _findings_of, _relative_path
+from .common import FileChange, FixerError, _decode, _encode, _findings_of, _note_left_alone, _relative_path
 
 
 # ---------------------------------------------------------------------------
@@ -147,6 +147,7 @@ def _fix_lookup_dereferenced_unguarded(root: Path, options: dict) -> list[FileCh
             changes.append(FileChange(path=path, before=raw, after=_encode("".join(lines), had_bom)))
     if not changes:
         raise FixerError("No unguarded lookup is the first statement of a void method" + (f" (refused: {', '.join(refused[:5])})" if refused else "."))
+    _note_left_alone(options, "campaign-lookup-dereferenced-unguarded", refused)
     return changes
 
 
@@ -209,6 +210,7 @@ def _fix_temporary_market_fleet_source(root: Path, options: dict) -> list[FileCh
             changes.append(FileChange(path=path, before=raw, after=_encode("".join(lines), had_bom)))
     if not changes:
         raise FixerError("No removeMarket of a never-added temporary market found" + (f" (refused: {', '.join(refused[:5])})" if refused else "."))
+    _note_left_alone(options, "temporary-market-fleet-source", refused)
     return changes
 
 
@@ -288,4 +290,5 @@ def _fix_campaign_lookup_guard(root: Path, options: dict, finding_id: str) -> li
             changes.append(FileChange(path=path, before=raw, after=_encode(newline.join(lines), had_bom)))
     if refused and not changes:
         raise FixerError(f"{finding_id}: no lookup is a one-line declaration directly in a void method; left for an agent: " + ", ".join(refused))
+    _note_left_alone(options, finding_id, refused)
     return changes

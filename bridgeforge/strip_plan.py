@@ -29,10 +29,12 @@ takes after reviewing the plan, not this module's job.
 from __future__ import annotations
 
 import csv
+import io
 import re
 from pathlib import Path
 
 from .models import TargetProfile
+from .safeio import atomic_write_bytes
 from bridgeforge.scan.scanner import (
     MOUNT_OVERRIDE_FITS,
     WEAPON_SLOT_SIZE_RANK,
@@ -124,6 +126,11 @@ def vendor_copy(kind: str, ident: str, from_provider: Path, to_mod: Path, policy
 
     target_csv = to_mod / "data" / "hullmods" / "hull_mods.csv"
     target_rows = _read_csv_rows_lenient(target_csv) or []
+    target_bytes = target_csv.read_bytes() if target_csv.is_file() else b""
+    # The row goes in the target's own column order (106.3 A3: the provider's order put values under other columns).
+    target_header = _csv_header(target_bytes)
+    if target_header and "id" not in [name.strip() for name in target_header]:
+        return {"schema_version": SCHEMA_VERSION, "mode": "vendor-copy", "status": "REFUSED", "reason": f"{target_csv} has no id column in its first line, so the row cannot be placed"}
     if any((existing.get("id") or "").strip() == ident for existing in target_rows):
         return {"schema_version": SCHEMA_VERSION, "mode": "vendor-copy", "status": "CONFLICT", "reason": f"{to_mod} already declares hullmod id {ident!r} in its own hull_mods.csv"}
 
@@ -159,6 +166,11 @@ def vendor_copy(kind: str, ident: str, from_provider: Path, to_mod: Path, policy
         "must_stay_local_only": licence["must_stay_local_only"], "licence_note": licence["reason"],
         "note": (f"'{script_class}' is not a loose file under {from_provider} (jar-only or missing) - the CSV row can still be copied, but the script itself needs a separate manual port." if missing_script else None),
     }
+    if target_header:
+        known = {name.strip() for name in target_header}
+        dropped_columns = sorted(name for name, value in row.items() if isinstance(name, str) and name.strip() not in known and (value or "").strip())
+        if dropped_columns:
+            result["dropped_csv_columns"] = dropped_columns  # values the target's table has no column for
     if not apply:
         return result
 
@@ -167,17 +179,29 @@ def vendor_copy(kind: str, ident: str, from_provider: Path, to_mod: Path, policy
         target_path.parent.mkdir(parents=True, exist_ok=True)
         target_path.write_bytes(Path(entry["source"]).read_bytes())
     _record_vendored(to_mod, [(entry["relative"], Path(entry["source"])) for entry in copy_plan], "vendor-copy")
-    target_csv.parent.mkdir(parents=True, exist_ok=True)
-    write_fieldnames = fieldnames or (list(target_rows[0].keys()) if target_rows else list(row.keys()))
-    dropped_columns = sorted(set(row) - set(write_fieldnames))
-    if dropped_columns:
-        result["dropped_csv_columns"] = dropped_columns
-    with target_csv.open("a" if target_rows else "w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=write_fieldnames, extrasaction="ignore")
-        if not target_rows:
-            writer.writeheader()
-        writer.writerow({column: row.get(column, "") for column in write_fieldnames})
+    atomic_write_bytes(target_csv, target_bytes + _csv_row_bytes(row, target_header or fieldnames, target_bytes, new_table=not target_header))
     return result
+
+
+def _csv_header(table: bytes) -> list[str]:
+    """The first record's cells, or [] for a table with no content."""
+    text = table.decode("utf-8-sig", errors="replace")
+    return (next(csv.reader(io.StringIO(text, newline="")), []) or [""]) if text.strip() else []  # a blank first line is a header with no id
+
+
+def _csv_row_bytes(row: dict, columns: list[str], table: bytes, *, new_table: bool) -> bytes:
+    """What to append to `table` for `row`: a line end when its last line has none, the header for a new table, and the row by
+    column name, with the table's own line ends."""
+    newline = "\r\n" if b"\r\n" in table or not table else "\n"
+    buffer = io.StringIO(newline="")
+    if table and not table.endswith((b"\n", b"\r")):
+        buffer.write(newline)
+    writer = csv.writer(buffer, lineterminator=newline)
+    if new_table:
+        writer.writerow(columns)
+    values = {name.strip(): value for name, value in row.items() if isinstance(name, str)}
+    writer.writerow([values.get(name.strip()) or "" for name in columns])
+    return buffer.getvalue().encode("utf-8")
 
 
 def _record_vendored(to_mod: Path, copies: list[tuple[str, Path]], by: str) -> None:

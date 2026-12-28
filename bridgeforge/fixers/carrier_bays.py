@@ -3,7 +3,7 @@ import csv
 import io
 import re
 from pathlib import Path
-from .common import FileChange, FixerError, _decode, _encode, _field_value, _line_field_spans, _quote_like, _split_terminator
+from .common import FileChange, FixerError, _decode, _encode, _field_value, _line_field_spans, _quote_like, _split_terminator, _with_new_cells
 
 
 # ---------------------------------------------------------------------------
@@ -111,7 +111,7 @@ def _carrier_bays_edit(root: Path, assignments: dict[str, int]) -> list[FileChan
 
     existing_ids = {
         row_hull_id(_split_terminator(line)[0])
-        for line in lines[1:] if _split_terminator(line)[0].strip()
+        for line in lines[1:] if _split_terminator(line)[0].strip() and not line.startswith("#")  # a commented row (RC8-47)
     }
     existing_ids = {hull_id for hull_id in existing_ids if hull_id and not hull_id.startswith("#")}
     unknown = sorted(set(assignments) - existing_ids)
@@ -128,12 +128,11 @@ def _carrier_bays_edit(root: Path, assignments: dict[str, int]) -> list[FileChan
         spans = _line_field_spans(content)
         hull_id = row_hull_id(content)
         present = len(spans)
-        if hull_id in assignments and not hull_id.startswith("#"):
+        if hull_id in assignments and not hull_id.startswith("#") and not line.startswith("#"):
             count = assignments[hull_id]
             touched.add(hull_id)
             if add_column:
-                padded = content + ("," * max(0, width - present))
-                edited_lines.append(padded + "," + str(count) + term)
+                edited_lines.append(_with_new_cells(content, width, [str(count)]) + term)
             elif present <= bay_index:
                 padded = content + ("," * (bay_index - present + 1))
                 pad_start, pad_end, _pad_raw = _line_field_spans(padded)[bay_index]
@@ -142,8 +141,8 @@ def _carrier_bays_edit(root: Path, assignments: dict[str, int]) -> list[FileChan
                 start, end, raw_field = spans[bay_index]
                 edited_lines.append(content[:start] + _quote_like(raw_field, str(count)) + content[end:] + term)
         elif add_column:
-            # Not an approved hull: pad so the new blank column still lands at the same position.
-            edited_lines.append(content + ("," * max(0, width - present)) + "," + term)
+            # Not an approved hull: the new blank cell still lands at the same position.
+            edited_lines.append(_with_new_cells(content, width, [""]) + term)
         else:
             edited_lines.append(line)
 

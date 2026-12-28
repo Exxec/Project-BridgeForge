@@ -1,10 +1,9 @@
 from __future__ import annotations
-import io
 import json
 import re
 from pathlib import Path
 from bridgeforge.scan.scanner import _load_lenient_json_file, _parse_json
-from .common import FileChange, FixerError, _decode, _encode, _relative_path
+from .common import FileChange, FixerError, _csv_record_texts, _decode, _encode, _field_value, _note_left_alone, _raw_csv_spans, _relative_path, _split_terminator, _with_new_cells
 
 
 def _matching_brace(text: str, open_at: int) -> int:
@@ -33,6 +32,7 @@ def _fix_dependency_version_major_mismatch(root: Path, options: dict) -> list[Fi
     """Set each mismatched dependency's declared version to the provider's (RC8-23: a major mismatch disables the mod
     silently; zzz Bingus Sustem, GRP2C-20261005). Needs `options["provider_roots"]`. Only a string version is edited;
     a {"major":..} object is left for the owner."""
+    from bridgeforge.scan.scan_json_load import blank_comments
     from bridgeforge.scan.scanner import dependency_version_major_conflicts
 
     conflicts = dependency_version_major_conflicts(root, options.get("provider_roots"))
@@ -44,21 +44,28 @@ def _fix_dependency_version_major_mismatch(root: Path, options: dict) -> list[Fi
     refused = []
     version_value = re.compile(r'("version"\s*:\s*)(?:"[^"]*"|\{[^{}]*\})')
     for conflict in conflicts:
-        id_match = re.search(r'"id"\s*:\s*"' + re.escape(conflict["id"]) + '"', text)
-        open_at = text.rfind("{", 0, id_match.start()) if id_match else -1
-        close_at = _matching_brace(text, open_at) if open_at >= 0 else -1
-        entry = text[open_at:close_at + 1] if close_at > open_at else ""
-        if not version_value.search(entry):
+        # Look where the game looks: an entry the author commented out with `#` came first and took the edit (106.3 A12).
+        seen = blank_comments(text)
+        id_match = re.search(r'"id"\s*:\s*"' + re.escape(conflict["id"]) + '"', seen)
+        open_at = seen.rfind("{", 0, id_match.start()) if id_match else -1
+        close_at = _matching_brace(seen, open_at) if open_at >= 0 else -1
+        version = version_value.search(seen, open_at, close_at + 1) if close_at > open_at else None
+        if version is None:
             refused.append(conflict["id"])
             continue
-        text = (text[:open_at] + version_value.sub(lambda m: m.group(1) + json.dumps(conflict["provider"]), entry, count=1)
-                + text[close_at + 1:])
+        text = text[:version.start()] + version.group(1) + json.dumps(conflict["provider"]) + text[version.end():]
     if text == _decode(raw)[0]:
         raise FixerError("Nothing edited: " + ", ".join(refused) + " (version is not a plain string in the dependency entry).")
     try:
-        _parse_json(text)
+        parsed, _tolerances = _parse_json(text)
     except json.JSONDecodeError as exc:
         raise FixerError(f"Edited {path} failed to re-parse: {exc}") from exc
+    declared = {entry.get("id"): entry.get("version") for entry in (parsed.get("dependencies") or [] if isinstance(parsed, dict) else [])
+                if isinstance(entry, dict)}
+    missed = [c["id"] for c in conflicts if c["id"] not in refused and declared.get(c["id"]) != c["provider"]]
+    if missed:
+        raise FixerError(f"The version of {', '.join(missed)} in {path.name} could not be placed in the dependency entry the game reads; edit it by hand.")
+    _note_left_alone(options, "dependency-version-major-mismatch", [f"{i} (version is not a plain string in the dependency entry)" for i in refused])
     return [FileChange(path=path, before=raw, after=_encode(text, had_bom))]
 
 
@@ -111,6 +118,7 @@ def _fix_conversion_faction_names_removed_hull(root: Path, options: dict) -> lis
             listed.append(relative)
     if not changes:
         raise FixerError("Nothing written: " + "; ".join(refused))
+    _note_left_alone(options, "conversion-faction-names-removed-hull", refused)
     if listed:
         info = root / "mod_info.json"
         raw = info.read_bytes()
@@ -162,6 +170,7 @@ def _fix_conversion_faction_names_missing_content(root: Path, options: dict) -> 
             listed.append(relative)
     if not changes:
         raise FixerError("Nothing written: " + "; ".join(refused))
+    _note_left_alone(options, "conversion-faction-names-missing-content", refused)
     if listed:
         info = root / "mod_info.json"
         raw = info.read_bytes()
@@ -259,6 +268,7 @@ def _fix_vanilla_path_shadowing(root: Path, options: dict) -> list[FileChange]:
     changes += plan_changes(root, vanilla, options)
     if not changes:
         raise FixerError("No file saved at a vanilla path under another id" + (f" (refused: {'; '.join(refused)})" if refused else "."))
+    _note_left_alone(options, "vanilla-path-shadowing", refused)
     return changes
 
 
@@ -271,18 +281,18 @@ SUPPLY_RATIOS = {"FRIGATE": 3.0, "DESTROYER": 2.0, "CRUISER": 2.65, "CAPITAL_SHI
 def _fix_ship_data_supplies_legacy_column(root: Path, options: dict) -> list[FileChange]:
     """Add `supplies/rec` and `supplies/mo` to a 0.6-era ship_data.csv that has only `supplies/day`: day x the ratio for the
     hull's size (from its .ship file), rounded and at least 1; rec = mo. Rows without a positive day, fighters and hulls with no
-    readable size are left blank. `supplies/day` stays, as in the revived SEEKER."""
-    import csv as csv_module
-
+    readable size are left blank. `supplies/day` stays, as in the revived SEEKER. Every other byte stays: a rewrite through the csv
+    module quoted `#"Old Ship"`, which made a commented-out hull load (RC8-47; 106.3 A1)."""
     path = root / "data" / "hulls" / "ship_data.csv"
     if not path.is_file():
         raise FixerError("No data/hulls/ship_data.csv in this mod.")
     raw = path.read_bytes()
     text, had_bom = _decode(raw)
-    rows = list(csv_module.reader(io.StringIO(text, newline="")))
-    if not rows or "supplies/day" not in rows[0]:
-        raise FixerError("ship_data.csv has no supplies/day column.")
-    header = rows[0]
+    records = _csv_record_texts(text, path)
+    header_content, header_term = _split_terminator(records[0]) if records else ("", "")
+    header = [_field_value(header_content[start:end]) for start, end in _raw_csv_spans(header_content)]
+    if "supplies/day" not in header or "id" not in header:
+        raise FixerError("ship_data.csv has no supplies/day column." if "id" in header else "ship_data.csv has no id column.")
     if "supplies/rec" in header or "supplies/mo" in header:
         raise FixerError("ship_data.csv already has supplies/rec or supplies/mo; nothing to convert.")
     id_at, day_at = header.index("id"), header.index("supplies/day")
@@ -293,12 +303,14 @@ def _fix_ship_data_supplies_legacy_column(root: Path, options: dict) -> list[Fil
         if isinstance(data, dict) and isinstance(data.get("hullId"), str):
             sizes[data["hullId"]] = data.get("hullSize")
     newline = "\r\n" if "\r\n" in text else "\n"
-    out_rows, converted, skipped = [header + ["supplies/rec", "supplies/mo"]], 0, []
-    for row in rows[1:]:
-        if not row or not any(cell.strip() for cell in row):
-            out_rows.append(row)
+    out, converted, skipped = [_with_new_cells(header_content, width, ["supplies/rec", "supplies/mo"]) + (header_term or newline)], 0, []
+    for record in records[1:]:
+        content, term = _split_terminator(record)
+        cells = [_field_value(content[start:end]) for start, end in _raw_csv_spans(content)]
+        if content.startswith("#") or not any(cell.strip() for cell in cells):
+            out.append(record)
             continue
-        row = row + [""] * (width - len(row))
+        row = cells + [""] * (width - len(cells))
         value = ""
         try:
             day = float(row[day_at]) if row[day_at].strip() else 0.0
@@ -311,9 +323,8 @@ def _fix_ship_data_supplies_legacy_column(root: Path, options: dict) -> list[Fil
             else:
                 value = str(max(1, round(day * ratio)))
                 converted += 1
-        out_rows.append(row[:width] + [value, value])
+        out.append(_with_new_cells(content, width, [value, value]) + term)
     if not converted:
         raise FixerError("No hull row could be converted" + (f" (no readable hull size for: {', '.join(skipped[:8])})" if skipped else "."))
-    buffer = io.StringIO()
-    csv_module.writer(buffer, lineterminator=newline).writerows(out_rows)
-    return [FileChange(path=path, before=raw, after=_encode(buffer.getvalue(), had_bom))]
+    _note_left_alone(options, "ship-data-supplies-legacy-column", [f"{hull} (no readable hull size: its supply cells are blank)" for hull in skipped])
+    return [FileChange(path=path, before=raw, after=_encode("".join(out), had_bom))]
