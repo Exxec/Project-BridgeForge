@@ -11,74 +11,74 @@ None.
 
 ## OPEN (57)
 
-- [106.2](../ROADMAP-3.md#L9) **Pilot on live/, rig/ and probe/**
-- [106.3](../ROADMAP-3.md#L11) **The other areas, highest risk first**
-- [106.4](../ROADMAP-3.md#L13) **Fix and prevent**
-- [108.1](../ROADMAP-3.md#L53) **Test both ends of each contract**
-- [108.2](../ROADMAP-3.md#L58) **Interrupt and resume weekly**
-- [108.3](../ROADMAP-3.md#L62) **Measure cost and revisit problem mods**
-- [108.4](../ROADMAP-3.md#L66) **Make failures reproducible**
-- [108.5](../ROADMAP-3.md#L70) **Reconcile the board and report health**
-- [108.6](../ROADMAP-3.md#L74) **Reconcile Salvor pin checks by commit**
-- [108.7](../ROADMAP-3.md#L78) **Run SpriteForge tests without a GPU in CI**
-- [109.1](../ROADMAP-3.md#L84) **Plan a targeted follow-up battle**
-- [109.2](../ROADMAP-3.md#L88) **Run bounded retries and hand off gaps**
-- [109.3](../ROADMAP-3.md#L92) **Try unfamiliar complex mods before expanding**
-- [110.1](../ROADMAP-3.md#L99) **Complete VoidSmith phase 58**
-- [110.2](../ROADMAP-3.md#L105) **Compare SPW captures against performance budgets**
-- [110.3](../ROADMAP-3.md#L109) **Check Project Go translations across revisions and mods**
-- [110.4](../ROADMAP-3.md#L113) **Rehearse Salvor migrations on a versioned save corpus**
-- [110.5](../ROADMAP-3.md#L117) **Constrain SpriteForge respriting**
-- [110.6](../ROADMAP-3.md#L122) **Share a resource budget and benchmark Genome extraction first**
-- [110.7](../ROADMAP-3.md#L128) **Coordinate overnight tests inside BridgeForge**
-- [110.8](../ROADMAP-3.md#L134) **Compare game APIs with RevenantLib**
-- [111.1](../ROADMAP-3.md#L140) **Build a dependency graph**
-- [111.2](../ROADMAP-3.md#L144) **Select tests and invalidate affected evidence**
-- [112.1](../ROADMAP-3.md#L151) **Bisect regressions across revisions**
-- [112.2](../ROADMAP-3.md#L155) **Minimize conflicting mod sets**
-- [113.1](../ROADMAP-3.md#L161) **Snapshot successful qualification**
-- [113.2](../ROADMAP-3.md#L165) **Verify, compare and restore snapshots**
-- [114.1](../ROADMAP-3.md#L171) **Map tests to behavior**
-- [114.2](../ROADMAP-3.md#L175) **Rediscover documentation tests monthly**
-- [114.3](../ROADMAP-3.md#L179) **Reduce the type error baseline**
-- [115.1](../ROADMAP-3.md#L185) **Install and exercise release artifacts**
-- [115.2](../ROADMAP-3.md#L189) **Requalify on a new Starsector build**
-- [116.1](../ROADMAP-3.md#L195) **Index reproductions and verified resolutions**
-- [117.1](../ROADMAP-3.md#L201) **Run weekly mutation tests**
-- [118.1](../ROADMAP-3.md#L207) **Check workstation readiness**
-- [118.2](../ROADMAP-3.md#L211) **Rehearse recovery monthly**
-- [119.1](../ROADMAP-3.md#L219) **Provide Codex entry points for BridgeForge skills**
-- [119.2](../ROADMAP-3.md#L223) **Extend skill discovery to the suite**
-- [120.1](../ROADMAP-3.md#L229) **Add suite-sync**
-- [120.2](../ROADMAP-3.md#L232) **Add suite-start and suite-finish**
-- [121.1](../ROADMAP-3.md#L238) **Inventory worktrees with worktree-manager**
-- [121.2](../ROADMAP-3.md#L242) **Allocate worktrees and preview retirement**
-- [122.1](../ROADMAP-3.md#L248) **Build roadmap-executor**
-- [122.2](../ROADMAP-3.md#L251) **Add suite-review**
-- [123.1](../ROADMAP-3.md#L256) **Add ci-triage**
-- [123.2](../ROADMAP-3.md#L259) **Align merge-train with the PR skill**
-- [123.3](../ROADMAP-3.md#L263) **Add contract-guardian and regression-hunter**
-- [124.1](../ROADMAP-3.md#L268) **Add evidence-auditor**
-- [124.2](../ROADMAP-3.md#L271) **Add owner-inbox**
-- [125.1](../ROADMAP-3.md#L277) **Coordinate revival-factory and variant-benchmark**
-- [125.2](../ROADMAP-3.md#L280) **Add performance-investigator and translation-maintainer**
-- [125.3](../ROADMAP-3.md#L283) **Add save-rehearsal, sprite-validator and api-compatibility**
-- [125.4](../ROADMAP-3.md#L286) **Add release-manager**
-- [126.1](../ROADMAP-3.md#L291) **Add skill-maintainer**
-- [126.2](../ROADMAP-3.md#L294) **Add suite-knowledge**
-- [127.1](../ROADMAP-3.md#L299) **Connect session, task, PR and merge events**
-- [127.2](../ROADMAP-3.md#L302) **Coordinate periodic jobs**
+- [106.2](../ROADMAP-3.md#L10) **Pilot on live/, rig/ and probe/**
+- [106.3](../ROADMAP-3.md#L12) **The other areas, highest risk first**
+- [106.4](../ROADMAP-3.md#L14) **Fix and prevent**
+- [108.1](../ROADMAP-3.md#L60) **Test both ends of each contract**
+- [108.2](../ROADMAP-3.md#L65) **Interrupt and resume weekly**
+- [108.3](../ROADMAP-3.md#L69) **Measure cost and revisit problem mods**
+- [108.4](../ROADMAP-3.md#L73) **Make failures reproducible**
+- [108.5](../ROADMAP-3.md#L77) **Reconcile the board and report health**
+- [108.6](../ROADMAP-3.md#L81) **Reconcile Salvor pin checks by commit**
+- [108.7](../ROADMAP-3.md#L85) **Run SpriteForge tests without a GPU in CI**
+- [109.1](../ROADMAP-3.md#L91) **Plan a targeted follow-up battle**
+- [109.2](../ROADMAP-3.md#L95) **Run bounded retries and hand off gaps**
+- [109.3](../ROADMAP-3.md#L99) **Try unfamiliar complex mods before expanding**
+- [110.1](../ROADMAP-3.md#L106) **Complete VoidSmith phase 58**
+- [110.2](../ROADMAP-3.md#L112) **Compare SPW captures against performance budgets**
+- [110.3](../ROADMAP-3.md#L116) **Check Project Go translations across revisions and mods**
+- [110.4](../ROADMAP-3.md#L120) **Rehearse Salvor migrations on a versioned save corpus**
+- [110.5](../ROADMAP-3.md#L124) **Constrain SpriteForge respriting**
+- [110.6](../ROADMAP-3.md#L129) **Share a resource budget and benchmark Genome extraction first**
+- [110.7](../ROADMAP-3.md#L135) **Coordinate overnight tests inside BridgeForge**
+- [110.8](../ROADMAP-3.md#L141) **Compare game APIs with RevenantLib**
+- [111.1](../ROADMAP-3.md#L147) **Build a dependency graph**
+- [111.2](../ROADMAP-3.md#L151) **Select tests and invalidate affected evidence**
+- [112.1](../ROADMAP-3.md#L158) **Bisect regressions across revisions**
+- [112.2](../ROADMAP-3.md#L162) **Minimize conflicting mod sets**
+- [113.1](../ROADMAP-3.md#L168) **Snapshot successful qualification**
+- [113.2](../ROADMAP-3.md#L172) **Verify, compare and restore snapshots**
+- [114.1](../ROADMAP-3.md#L178) **Map tests to behavior**
+- [114.2](../ROADMAP-3.md#L182) **Rediscover documentation tests monthly**
+- [114.3](../ROADMAP-3.md#L186) **Reduce the type error baseline**
+- [115.1](../ROADMAP-3.md#L192) **Install and exercise release artifacts**
+- [115.2](../ROADMAP-3.md#L196) **Requalify on a new Starsector build**
+- [116.1](../ROADMAP-3.md#L202) **Index reproductions and verified resolutions**
+- [117.1](../ROADMAP-3.md#L208) **Run weekly mutation tests**
+- [118.1](../ROADMAP-3.md#L214) **Check workstation readiness**
+- [118.2](../ROADMAP-3.md#L218) **Rehearse recovery monthly**
+- [119.1](../ROADMAP-3.md#L226) **Provide Codex entry points for BridgeForge skills**
+- [119.2](../ROADMAP-3.md#L230) **Extend skill discovery to the suite**
+- [120.1](../ROADMAP-3.md#L236) **Add suite-sync**
+- [120.2](../ROADMAP-3.md#L239) **Add suite-start and suite-finish**
+- [121.1](../ROADMAP-3.md#L245) **Inventory worktrees with worktree-manager**
+- [121.2](../ROADMAP-3.md#L249) **Allocate worktrees and preview retirement**
+- [122.1](../ROADMAP-3.md#L255) **Build roadmap-executor**
+- [122.2](../ROADMAP-3.md#L258) **Add suite-review**
+- [123.1](../ROADMAP-3.md#L263) **Add ci-triage**
+- [123.2](../ROADMAP-3.md#L266) **Align merge-train with the PR skill**
+- [123.3](../ROADMAP-3.md#L270) **Add contract-guardian and regression-hunter**
+- [124.1](../ROADMAP-3.md#L275) **Add evidence-auditor**
+- [124.2](../ROADMAP-3.md#L278) **Add owner-inbox**
+- [125.1](../ROADMAP-3.md#L284) **Coordinate revival-factory and variant-benchmark**
+- [125.2](../ROADMAP-3.md#L287) **Add performance-investigator and translation-maintainer**
+- [125.3](../ROADMAP-3.md#L290) **Add save-rehearsal, sprite-validator and api-compatibility**
+- [125.4](../ROADMAP-3.md#L293) **Add release-manager**
+- [126.1](../ROADMAP-3.md#L298) **Add skill-maintainer**
+- [126.2](../ROADMAP-3.md#L301) **Add suite-knowledge**
+- [127.1](../ROADMAP-3.md#L306) **Connect session, task, PR and merge events**
+- [127.2](../ROADMAP-3.md#L309) **Coordinate periodic jobs**
 
 ## PR (4)
 
 - [106.1](../ROADMAP-3.md#L5) **List the suspects** #0
-- [107.1](../ROADMAP-3.md#L27) **Invalidate stale target-impact checkpoints** #0
-- [107.2](../ROADMAP-3.md#L35) **Retest when a live harness implementation changes** #0
-- [107.3](../ROADMAP-3.md#L43) **Keep SPW units and report missing measurements** #0
+- [107.1](../ROADMAP-3.md#L28) **Invalidate stale target-impact checkpoints** #0
+- [107.2](../ROADMAP-3.md#L38) **Retest when a live harness implementation changes** #0
+- [107.3](../ROADMAP-3.md#L48) **Keep SPW units and report missing measurements** #0
 
 ## NEEDS-LIVE (1)
 
-- [104.42](../ROADMAP-3.md#L914) **A Fatal at New Game costs a live run about ten minutes** the next Fatal on the rig ends its run within seconds; built in #406
+- [104.42](../ROADMAP-3.md#L921) **A Fatal at New Game costs a live run about ten minutes** the next Fatal on the rig ends its run within seconds; built in #406
 
 ## NEEDS-OWNER (0)
 
@@ -86,44 +86,44 @@ None.
 
 ## PARKED (20)
 
-- [100.20](../ROADMAP-3.md#L1365) **The other archive readers and the flat folders** 2026-12-19 "Safe to ignore for now"
-- [98.21](../ROADMAP-3.md#L1850) **Mikohime Java 28 on White_Legion's rig: built, not proven** 2026-12-23 after everything else, then live-test the owner's own Java 28 + Mikohime set-up on RC10
-- [97.1](../ROADMAP-3.md#L2721) **Copied-save upgrade pilot** 2026-12-25
-- [95.12](../ROADMAP-3.md#L4178) **Further suggestions** 2026-11-22
-- [93.7](../ROADMAP-3.md#L6880) **Run where there is a desktop, or refuse** 2026-11-22
-- [93.8](../ROADMAP-3.md#L6887) **Pre-flight before clicks** 2026-11-23
-- [93.12](../ROADMAP-3.md#L6964) **Paired before/after runs** 2026-11-22
-- [93.22](../ROADMAP-3.md#L7044) **The rig window must fit the desktop** 2026-11-22
-- [93.24](../ROADMAP-3.md#L7055) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
-- [90.4](../ROADMAP-3.md#L8326) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
-- [90.5](../ROADMAP-3.md#L8332) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
-- [88.6](../ROADMAP-3.md#L8393) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
-- [88.10](../ROADMAP-3.md#L8410) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
-- [88.13](../ROADMAP-3.md#L8427) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
-- [88.15](../ROADMAP-3.md#L8443) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
-- [88.16](../ROADMAP-3.md#L8448) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
-- [88.17](../ROADMAP-3.md#L8453) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
-- [88.20](../ROADMAP-3.md#L8467) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
-- [87.7](../ROADMAP-3.md#L8562) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
-- [82](../ROADMAP-3.md#L8611) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
+- [100.20](../ROADMAP-3.md#L1372) **The other archive readers and the flat folders** 2026-12-19 "Safe to ignore for now"
+- [98.21](../ROADMAP-3.md#L1857) **Mikohime Java 28 on White_Legion's rig: built, not proven** 2026-12-23 after everything else, then live-test the owner's own Java 28 + Mikohime set-up on RC10
+- [97.1](../ROADMAP-3.md#L2728) **Copied-save upgrade pilot** 2026-12-25
+- [95.12](../ROADMAP-3.md#L4185) **Further suggestions** 2026-11-22
+- [93.7](../ROADMAP-3.md#L6887) **Run where there is a desktop, or refuse** 2026-11-22
+- [93.8](../ROADMAP-3.md#L6894) **Pre-flight before clicks** 2026-11-23
+- [93.12](../ROADMAP-3.md#L6971) **Paired before/after runs** 2026-11-22
+- [93.22](../ROADMAP-3.md#L7051) **The rig window must fit the desktop** 2026-11-22
+- [93.24](../ROADMAP-3.md#L7062) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
+- [90.4](../ROADMAP-3.md#L8333) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
+- [90.5](../ROADMAP-3.md#L8339) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
+- [88.6](../ROADMAP-3.md#L8400) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
+- [88.10](../ROADMAP-3.md#L8417) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
+- [88.13](../ROADMAP-3.md#L8434) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
+- [88.15](../ROADMAP-3.md#L8450) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
+- [88.16](../ROADMAP-3.md#L8455) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
+- [88.17](../ROADMAP-3.md#L8460) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
+- [88.20](../ROADMAP-3.md#L8474) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
+- [87.7](../ROADMAP-3.md#L8569) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
+- [82](../ROADMAP-3.md#L8618) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
 
 ## DONE (270; the latest 15 by date)
 
-- [104.31](../ROADMAP-3.md#L845) **A mission list that repeats the game's own missions was called broken** 2026-12-28 (#405)
-- [104.32](../ROADMAP-3.md#L849) **Nothing checked the pictures in planets.json** 2026-12-28 (#405)
-- [104.33](../ROADMAP-3.md#L853) **jar-source-not-rebuilt called jars unbuilt that already held the edit** 2026-12-28 (#405)
-- [104.34](../ROADMAP-3.md#L862) **A star type the code only compares with was called undefined** 2026-12-28 (#405)
-- [104.35](../ROADMAP-3.md#L866) **hullmod-instance-state reported scripts the game never runs** 2026-12-28 (#405)
-- [104.36](../ROADMAP-3.md#L872) **The New Game fallback went round a mod's own menu** 2026-12-28 (#405)
-- [104.37](../ROADMAP-3.md#L876) **A commented-out lookup was reported as a live one** 2026-12-28 (#405)
-- [104.38](../ROADMAP-3.md#L880) **A faction without a logo passed every check and stopped the game** 2026-12-28 (#405)
-- [104.39](../ROADMAP-3.md#L885) **A place looked up by a name the game no longer uses** 2026-12-28 (#406)
-- [104.40](../ROADMAP-3.md#L892) **A mod that restyles the game's planets failed for the game's own systems** 2026-12-28 (#405)
-- [104.41](../ROADMAP-3.md#L897) **Four more start-up and New Game crashes that every check passed** 2026-12-28 (#406)
-- [104.43](../ROADMAP-3.md#L921) **The New Game walker clicks an option where its text stands** 2026-12-28 (#405)
-- [104.44](../ROADMAP-3.md#L929) **The New Game fallback pressed Cancel beside a green Confirm** 2026-12-28 (#405)
-- [104.45](../ROADMAP-3.md#L934) **A missing hull mod in a variant is a crash, not a silent loss** 2026-12-28 (#405)
-- [104.46](../ROADMAP-3.md#L939) **The probe expected an item the author commented out** 2026-12-28 (#405)
+- [104.31](../ROADMAP-3.md#L852) **A mission list that repeats the game's own missions was called broken** 2026-12-28 (#405)
+- [104.32](../ROADMAP-3.md#L856) **Nothing checked the pictures in planets.json** 2026-12-28 (#405)
+- [104.33](../ROADMAP-3.md#L860) **jar-source-not-rebuilt called jars unbuilt that already held the edit** 2026-12-28 (#405)
+- [104.34](../ROADMAP-3.md#L869) **A star type the code only compares with was called undefined** 2026-12-28 (#405)
+- [104.35](../ROADMAP-3.md#L873) **hullmod-instance-state reported scripts the game never runs** 2026-12-28 (#405)
+- [104.36](../ROADMAP-3.md#L879) **The New Game fallback went round a mod's own menu** 2026-12-28 (#405)
+- [104.37](../ROADMAP-3.md#L883) **A commented-out lookup was reported as a live one** 2026-12-28 (#405)
+- [104.38](../ROADMAP-3.md#L887) **A faction without a logo passed every check and stopped the game** 2026-12-28 (#405)
+- [104.39](../ROADMAP-3.md#L892) **A place looked up by a name the game no longer uses** 2026-12-28 (#406)
+- [104.40](../ROADMAP-3.md#L899) **A mod that restyles the game's planets failed for the game's own systems** 2026-12-28 (#405)
+- [104.41](../ROADMAP-3.md#L904) **Four more start-up and New Game crashes that every check passed** 2026-12-28 (#406)
+- [104.43](../ROADMAP-3.md#L928) **The New Game walker clicks an option where its text stands** 2026-12-28 (#405)
+- [104.44](../ROADMAP-3.md#L936) **The New Game fallback pressed Cancel beside a green Confirm** 2026-12-28 (#405)
+- [104.45](../ROADMAP-3.md#L941) **A missing hull mod in a variant is a crash, not a silent loss** 2026-12-28 (#405)
+- [104.46](../ROADMAP-3.md#L946) **The probe expected an item the author commented out** 2026-12-28 (#405)
 
 ## CLOSED (36)
 
