@@ -23,7 +23,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   (never the licence key), and the next start or `rig-reset --apply` gives back what a killed run left, except a value the owner has changed since; (b) `class_sweep` names a jar
   it cannot read; (c) `boot-test`, its pack matrix and `prepare-test` click Play; (d) a fighter's `.ship` in a subfolder is no longer planned as a ship;
   (e) MagicLib bounties past the 20th are named as not checked. Tests: `test_review_pilot_106_2.py`, `test_boot_test.py`, `test_one_launcher.py`.
-  Status: PR #413
+  Status: DONE 2026-12-28 (#413)
 
 
 **107. Make repeat runs trustworthy across the suite (2026-12-26).** Owner request: "setup next set of roadmap items based on copied text."
