@@ -161,6 +161,14 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   identify affected consumers. Run supported adapters against the build matrix. Demonstrate a removed method,
   an unchanged consumer and a missing build with distinct outcomes.
   Status: OPEN
+- 110.9 (L) **Learn balance from played battles, with VoidSmith.** Owner, 2026-12-28: "I'd like to combine this with void Smith so it can 'learn' to
+  balance things somewhat." BridgeForge plays, VoidSmith judges (it does not simulate combat). First subject: Exotica's Missile Haywire.
+  (a) BridgeForge writes each played balance table as a versioned record: subject, build, settings, scenario, samples, what was measured.
+  (b) A person writes the target for a scenario and, after playing, a verdict (too weak, right, too strong). (c) VoidSmith fits how each number moves the
+  outcome, says how sure it is, proposes values that meet the targets and names the next battle that would tell the most. (d) Verdicts carry over to the
+  next exotic as a starting guess. It only proposes: VoidSmith's rule "heuristics are never tuned automatically" stays, and records naming real mods stay
+  under its untracked `generated/`. Test: on invented data with a known answer it finds the value; with too few samples it says so instead of guessing.
+  Status: OPEN
 
 **111. Map changes to affected projects.** Use the seven-project scope in 107.
 - 111.1 (M) **Build a dependency graph.** Record producers, consumers, pins, shared fixtures, game APIs and owning
