@@ -89,6 +89,9 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
 - 108.5 (S) **Reconcile the board and report health.** After merges run `roadmap-board --gh` and flag discrepancies.
   Weekly group failures, missing runs, stale evidence and manual decisions by repository, with links to reproductions.
   Test with a merged PR still listed as open and an unavailable runner.
+  Built 2026-12-28: `bridgeforge suite-health` reads the seven projects' main branches and names failed, waiting and switched-off workflows, a weekly or daily
+  clock that has stopped, a repository that cannot be read (never "healthy"), and where the roadmap and the pull requests disagree. Its first run
+  called VoidSmith's portable release failed from a run by hand of 2026-08-29; later version tags had passed, so it reads tags too. Evidence age and reproductions wait for 108.3 and 108.4. Tests: `test_suite_health.py`.
   Status: OPEN
 - 108.6 (S) **Reconcile Salvor pin checks by commit.** For Salvor PR #29 the dispatched run succeeded while the
   PR event required action on the same SHA. Show both outcomes, flag missing checks, link the required action
