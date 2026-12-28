@@ -7,7 +7,8 @@ until the end.
 
 `Checkpoint` is an append-only JSONL file. Its first line is a header naming the run's inputs; a
 later run with the same header reuses every record already written and skips that work, and any
-other header starts afresh. A line cut short by an interrupted write is ignored. `report` prints the
+other header starts afresh. A line cut short by an interrupted write is ignored, wherever it was cut, and
+the next record starts on a line of its own (ROADMAP-3 108.2). `report` prints the
 one-line-per-item progress format the commands share.
 """
 from __future__ import annotations
@@ -15,6 +16,8 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+
+from .safeio import atomic_write_text
 
 
 class Checkpoint:
@@ -26,12 +29,15 @@ class Checkpoint:
         if path:
             path.parent.mkdir(parents=True, exist_ok=True)
             if not self.done:
-                path.write_text(json.dumps(header) + "\n", encoding="utf-8")
+                atomic_write_text(path, json.dumps(header) + "\n", newline="")
             elif self._regrown:
                 # Same run with more items (ROADMAP 49): keep the finished records under the new header.
                 records = "".join(json.dumps({"key": k, "value": v}, ensure_ascii=False) + "\n" for k, v in self.done.items())
-                path.write_text(json.dumps(header) + "\n" + records, encoding="utf-8")
+                atomic_write_text(path, json.dumps(header) + "\n" + records, newline="")
+            cut_short = not path.read_bytes().endswith(b"\n")
             self._out = path.open("a", encoding="utf-8")
+            if cut_short:  # else the next record joins the broken line, and both are lost at the next interruption
+                self._out.write("\n")
 
     @staticmethod
     def _grown(old: object, new: dict) -> bool:
@@ -49,10 +55,11 @@ class Checkpoint:
     def _load(self) -> dict[str, dict]:
         if not self.path.is_file():
             return {}
-        lines = self.path.read_text(encoding="utf-8").splitlines()
+        # Bytes, and split at "\n" only: the cut may fall inside a character, and a record may hold U+2028, a line end to splitlines().
+        lines = self.path.read_bytes().split(b"\n")
         try:
-            old = json.loads(lines[0]) if lines else None
-        except json.JSONDecodeError:
+            old = json.loads(lines[0])
+        except ValueError:
             return {}
         if old != self.header:
             if not self._grown(old, self.header):
@@ -63,8 +70,8 @@ class Checkpoint:
             try:
                 record = json.loads(line)
                 records[record["key"]] = record["value"]
-            except (json.JSONDecodeError, KeyError, TypeError):
-                continue  # a line cut short by an interrupted run
+            except (ValueError, KeyError, TypeError):
+                continue  # a line cut short by an interrupted run, or the empty end of the file
         return records
 
     def get(self, key: str) -> dict | None:

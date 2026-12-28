@@ -32,6 +32,35 @@ class CheckpointTests(unittest.TestCase):
             nothing.add("x", {})
             nothing.finish()
 
+    def test_a_cut_at_any_byte_loses_that_record_only_and_not_the_next_one(self):
+        # ROADMAP-3 108.2: the record written after a resume joined the broken line, and a cut inside a character ended the resume.
+        with resolved_temp_dir() as root:
+            path = root / "run.partial.jsonl"
+            with Checkpoint(path, {"inputs": 1}) as saved:
+                saved.add("a", {"n": "\u4e2d"})
+                start = path.stat().st_size
+                saved.add("b", {"n": "\u6587\u2028\u0085"})
+            whole = path.read_bytes()
+            for cut in range(start + 1, len(whole) + 1):
+                path.write_bytes(whole[:cut])
+                kept = {"a": {"n": "\u4e2d"}, **({"b": {"n": "\u6587\u2028\u0085"}} if cut >= len(whole.rstrip()) else {})}
+                with self.subTest(cut=cut):
+                    with Checkpoint(path, {"inputs": 1}) as saved:
+                        self.assertEqual(kept, saved.done)
+                        saved.add("c", {"n": 3})
+                    with Checkpoint(path, {"inputs": 1}) as saved:
+                        self.assertEqual({**kept, "c": {"n": 3}}, saved.done)
+
+    def test_a_header_cut_short_starts_afresh(self):
+        with resolved_temp_dir() as root:
+            path = root / "run.partial.jsonl"
+            path.write_bytes('{"inputs": "\u4e2d"}'.encode()[:14])
+            with Checkpoint(path, {"inputs": 1}) as saved:
+                self.assertEqual({}, saved.done)
+                saved.add("a", {"n": 1})
+            with Checkpoint(path, {"inputs": 1}) as saved:
+                self.assertEqual({"a": {"n": 1}}, saved.done)
+
     def test_a_grown_item_list_resumes_and_a_shrunk_one_restarts(self):
         # ROADMAP 49: the 2026-10-04 queue pass restarted from 0 because two workspaces had been added.
         with resolved_temp_dir() as root:

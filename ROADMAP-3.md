@@ -77,6 +77,10 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
 - 108.2 (M) **Interrupt and resume weekly.** Stop disposable runs before, during and after checkpoint writes and
   during worker shutdown. Compare normalized results and output hashes with uninterrupted runs. Check for partial
   writes, orphan workers and repeated work. Include changed inputs from 107.1 and log the seed and stop point.
+  Built 2026-12-28: `tests/run_interrupted.py` kills `done-audit` and `finding-stats --scan`, with their workers, at five stop points over invented mods and
+  compares every file with a clean run's; the weekly workflow runs it with a new seed. Reading `Checkpoint` for it found three faults, now fixed: the
+  record after a cut one was lost at the next interruption, a cut inside a character ended the resume, and a record holding U+2028 was never
+  reused. The drill also shows `done-audit` reusing the result of an archive changed since (106.3 B10). Tests: `test_run_interrupted.py`, `test_progress.py`.
   Status: OPEN
 - 108.3 (M) **Measure cost and revisit problem mods.** Weekly, compare cold and resumed wall time, peak memory and
   repeated tasks on the same host and corpus. Establish variance before setting alerts. Overnight, use 107.2 to select

@@ -24,3 +24,15 @@ jobs:
           start=$(date +%s)
           python -m bridgeforge.test_guard -- python tests/run_reversed.py
           echo "Reverse-order suite took $(( $(date +%s) - start )) seconds" >> "$GITHUB_STEP_SUMMARY"
+
+  interrupted-runs:
+    # ROADMAP-3 108.2: kill long commands half-way, resume them, and compare with a run nobody interrupted. A failure prints its seed.
+    name: Interrupt and resume (ubuntu / Python 3.15)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-bridgeforge
+        with:
+          install: '".[archives]" "setuptools>=68"'
+      - run: python tests/run_interrupted.py --rounds 3
