@@ -746,7 +746,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Not done, with reason: planet types the game has were already left out (104.40); a class the script sandbox refuses would also fail in play, so it stays
   a FAIL (Pearson's JOML). Tests: `tests/test_probe_config.py`, `tests/test_campaign_layout.py`, `tests/test_live_trust.py`, `tests/test_jar_patch.py`,
   `tests/test_rc8_data_class_and_hardcoded_checks.py`, `tests/test_live_queue.py`.
-  Status: OPEN
+  Status: PR #408 (then NEEDS-LIVE: a run with probe 0.3.19)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
