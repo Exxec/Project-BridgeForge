@@ -130,5 +130,31 @@ class RoleVariantTests(unittest.TestCase):
             self.assertEqual([e[0] for _s, _f, e in self._found(root, {"combatSmall": {"own_first": 1, "file": 1}}, {})], ["variant:file"])
 
 
+
+class OldDoctrineTests(unittest.TestCase):
+    """faction-doctrine-not-read (104.62): The Nomads' values stood in a block the game does not read."""
+
+    def _found(self, faction: dict, listed: bool = True, below: dict | None = None, core: bool = True) -> list[tuple]:
+        with resolved_temp_dir() as root:
+            mod, game = root / "mod", root / "core"
+            game.mkdir()
+            _write(mod / "mod_info.json", json.dumps({"id": "m", "name": "M", "version": "1", "gameVersion": "0.98.5a-RC10"}))
+            _write(mod / "data" / "world" / "factions" / "x.faction", json.dumps({"id": "x", **faction}))
+            _write(mod / "data" / "world" / "factions" / "factions.csv", "faction\n" + ("data/world/factions/x.faction\n" if listed else ""))
+            if below:
+                _write(game / "data" / "world" / "factions" / "x.faction", json.dumps(below))
+            return [(f.severity, f.classification, f.evidence) for f in scan_mod(mod, vanilla_core=game if core else None).findings if f.id == "faction-doctrine-not-read"]
+
+    def test_an_old_block_is_reported_and_todays_keys_in_it_weigh_more(self) -> None:
+        self.assertEqual(self._found({"doctrine": {"warships": 3, "small": 1}}), [("medium", "REVIEW", ["faction:x", "key:warships"])])
+        self.assertEqual(self._found({"doctrine": {"small": 8, "capital": 1}}), [("low", "SAFE", ["faction:x"])])
+
+    def test_a_present_block_an_unlisted_file_and_no_core_report_nothing(self) -> None:
+        old = {"doctrine": {"warships": 3}}
+        for case in (self._found({**old, "factionDoctrine": {"warships": 3}}), self._found(old, below={"factionDoctrine": {}}), self._found(old, listed=False),
+                     self._found(old, core=False), self._found({"doctrine": []}), self._found({})):
+            self.assertEqual(case, [])
+
+
 if __name__ == "__main__":
     unittest.main()

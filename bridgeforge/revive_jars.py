@@ -158,14 +158,21 @@ def _patched_apart(workspace: Path, jar: str, source: str) -> bool:
     """Was the class in the working jar changed without its source (a translated string, a relink)? A rebuild would undo that."""
     import zipfile
 
-    from .bytecode.src_to_jar import original_root, read_ledger
+    from .bytecode.src_to_jar import class_sha, original_root, read_ledger
     from .jar_backed import class_entry
     from .linkage import _class_names
     from .zipsafe import read_class
 
     original, entry = original_root(workspace), class_entry(workspace / "working" / source)
-    if original is None or not (original / jar).is_file() or source in read_ledger(workspace / "working"):
+    if original is None or not (original / jar).is_file():
         return False
+    if source in read_ledger(workspace / "working"):  # built since: only an edit of the class after that build would be lost
+        then = {key.rpartition("|")[0]: sha for key, sha in read_ledger(workspace / "working", "classes").items() if key.endswith(f"|{source}")}
+        built = then.get(Path(jar).as_posix())
+        if built is not None:
+            return class_sha(workspace / "working" / jar, entry) != built
+        if not then:  # a ledger from before 104.61 does not say
+            return False  # and when only another jar was built, this one is compared with the original as before
     if not all(entry in _class_names(path) for path in (original / jar, workspace / "working" / jar)):
         return False
     with zipfile.ZipFile(original / jar) as before, zipfile.ZipFile(workspace / "working" / jar) as now:

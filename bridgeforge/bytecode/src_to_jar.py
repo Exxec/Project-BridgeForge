@@ -25,6 +25,7 @@ from pathlib import Path, PurePosixPath
 from bridgeforge.bytecode.jar_patch import JarPatchError, _package_path, patch_jar_classes, shipped_release
 from bridgeforge.bytecode.java_toolchain import find_jdk, run_javac
 from bridgeforge.file_hash import sha256_file as _sha  # 96.5 A10
+from bridgeforge.zipsafe import entry_sha256
 
 LEDGER = Path("reports") / "src-to-jar.json"
 _CP_INDEX = re.compile(r"#\d+")
@@ -60,20 +61,37 @@ def changed_sources(workspace: Path, source_root: str = "src") -> list[str]:
     return changed
 
 
-def read_ledger(working: Path) -> dict[str, str]:
+def read_ledger(working: Path, part: str = "built") -> dict[str, str]:
+    """{source: sha256 of what the jar was built from}, or with `part="classes"` {jar|source: sha256 of its class in that jar then}."""
     path = Path(working) / LEDGER
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {k: v for k, v in (data.get("built") or {}).items() if isinstance(k, str) and isinstance(v, str)}
+    table = data.get(part) if isinstance(data, dict) else None
+    return {k: v for k, v in table.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(table, dict) else {}
 
 
-def _write_ledger(working: Path, built: dict[str, str]) -> None:
+def class_sha(jar: Path, entry: str) -> str | None:
+    """The sha256 of one class of a jar (`entry` without .class), or None when the jar lacks it."""
+    with zipfile.ZipFile(jar) as archive:
+        try:
+            return entry_sha256(archive, f"{entry}.class")
+        except KeyError:  # not in this jar
+            return None
+
+
+def record_built(working: Path, jar: Path, sources: list[Path]) -> None:
+    """Note that the jar now holds these sources of the working copy as they are, and the class each main type became."""
+    from bridgeforge.jar_backed import class_entry
     from bridgeforge.safeio import atomic_write_json
 
-    ledger = read_ledger(working) | built
-    atomic_write_json(Path(working) / LEDGER, {"schema_version": 1, "built": dict(sorted(ledger.items()))})
+    named = {source.relative_to(working).as_posix(): source for source in sources}
+    built = read_ledger(working) | {rel: _sha(source) for rel, source in named.items()}
+    shas = {rel: class_sha(jar, class_entry(source)) for rel, source in named.items()}
+    in_jar = jar.relative_to(working).as_posix()
+    classes = read_ledger(working, "classes") | {f"{in_jar}|{rel}": sha for rel, sha in shas.items() if sha}
+    atomic_write_json(Path(working) / LEDGER, {"schema_version": 1, "built": dict(sorted(built.items())), "classes": dict(sorted(classes.items()))})
 
 
 _INSTRUCTION = re.compile(r"^\s*(\d+): ([a-z][a-z0-9_]*)(.*)$")
@@ -300,7 +318,7 @@ def confirm_built(workspace: Path, jar_rel: str, *, vanilla_core: Path, source_r
         else:
             confirmed.append(rel)
     if apply and confirmed:
-        _write_ledger(working, {rel: _sha(working / rel) for rel in confirmed})
+        record_built(working, working / jar_rel, [working / rel for rel in confirmed])
     return {"schema_version": 1, "mode": "SRC_TO_JAR_CONFIRM", "workspace": str(workspace), "jar": jar_rel, "apply": apply,
             "confirmed": confirmed, "different": different, "status": "DIFFERENT" if different else "CONFIRMED" if confirmed else "NOTHING_TO_CONFIRM"}
 
@@ -372,8 +390,6 @@ def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_c
     result.update({"status": patch["status"], "compile": patch["compile"], "classes": [c["class"] for c in patch["classes"]],
                    "refusals": patch.get("refusals") or [], "installed": patch.get("installed", False),
                    "backup_jar": patch.get("backup_jar")})
-    if patch.get("installed"):
-        _write_ledger(working, {f"{source_root}/{rel}": _sha(working / source_root / rel) for rel in rels})
     return result
 
 

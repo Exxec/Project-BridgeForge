@@ -9,7 +9,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from bridgeforge.campaign_layout import mod_body_types, mod_created_systems, mod_placed_types, mod_systems_by_reach
+from bridgeforge.campaign_layout import mod_body_types, mod_created_systems, mod_placed_types, mod_systems_by_reach, survey_systems
 from bridgeforge.fixers import apply_fix, compute_fix
 from bridgeforge.probe.probe_config import build_probe_config
 from bridgeforge.scan.scanner import scan_mod
@@ -118,6 +118,34 @@ class ProcgenLeakTests(unittest.TestCase):
             config = build_probe_config(_mod(Path(directory)))
         self.assertEqual(config["mod_systems"], ["Zorg Zeta"])
         self.assertEqual(config["mod_body_types"], {"star_zorg": 105.0, "zorg_planet": 10.0, "zorg_unused": 0.0})
+
+    def test_a_mod_that_puts_system_names_together_is_marked(self) -> None:
+        # 104.61 b: Tyrador and Vacuum pick their systems' names in code (RC10W-20261226-G25, G26).
+        for code, composed in (('s.createStarSystem("Zeta Two");', False), ("s.createStarSystem(pick());", True), ("// s.createStarSystem(pick());", False),
+                               ('createStarSystem(s); } void createStarSystem(SectorAPI s) { s.createStarSystem("Zeta");', False)):
+            with self.subTest(code), tempfile.TemporaryDirectory() as directory:
+                mod = _mod(Path(directory))
+                _write(mod / "data" / "scripts" / "world" / "More.java", "class More { void g(SectorAPI s) {\n" + code + "\n} }")
+                self.assertEqual(build_probe_config(mod)["mod_body_types_composed"], ["star_zorg", "zorg_planet", "zorg_unused"] if composed else [])
+
+    def test_a_composed_name_is_seen_in_a_jar(self) -> None:
+        javac = shutil.which("javac")
+        if javac is None:
+            self.skipTest("no javac")
+        plugin = "class Plugin { void go(SectorAPI s) { %s } }"
+        for argument, call, composed in (('"Zeta"', "new Gen().g(s, 1);", False), ('"Zeta " + n', "new Gen().g(s, 1);", True), ('"Zeta " + n', "", False),
+                                         ('Txt.get("zeta_system")', "new Gen().g(s, 1);", False)):
+            with self.subTest(argument, call=call), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                _write(root / "Gen.java", "interface SectorAPI { Object createStarSystem(String name); } class Txt { static String get(String k) { return k; } }"
+                       " class Gen { void createStarSystem(int n) {} void g(SectorAPI s, int n) { createStarSystem(n); s.createStarSystem(" + argument + "); } } " + plugin % call)
+                subprocess.run([javac, "-encoding", "UTF-8", "-proc:none", "-d", str(root / "out"), str(root / "Gen.java")], check=True, capture_output=True)
+                _write(root / "mod" / "mod_info.json", '{"id": "m", "jars": ["m.jar"], "modPlugin": "Plugin"}')
+                _write(root / "mod" / "data" / "strings" / "strings.json", '{"m": {"zeta_system": "Zeta"}}')
+                with zipfile.ZipFile(root / "mod" / "m.jar", "w") as jar:
+                    for path in (root / "out").glob("*.class"):
+                        jar.write(path, path.name)
+                self.assertEqual(survey_systems(root / "mod")[2], composed)
 
     def test_a_type_the_game_itself_has_is_restyled_not_added(self) -> None:
         # Obvious Neutron redraws star_neutron, and the game's own neutron stars then failed it (RC10M-20261226-G5; 104.40).

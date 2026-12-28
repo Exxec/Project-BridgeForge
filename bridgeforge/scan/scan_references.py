@@ -50,6 +50,31 @@ def _collect_csv_column_class_refs(path: Path, column: str, root: Path, referenc
         references.append((relative, column, value))
 
 
+def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]:
+    """Every class of the mod's dependencies and of theirs, in jars and loose sources: the game loads them all together (104.61 e)."""
+    from .scan_classfile import _iter_jar_class_files
+
+    from ..mod_files import read_mod_info
+    from ..system_reachability import loadable_source
+
+    seen: set[Path] = set()
+    own_id = (read_mod_info(root) or {}).get("id")
+    waiting = _dependency_roots(root, provider_roots)
+    names: set[str] = set()
+    while waiting:
+        provider = waiting.pop()
+        if provider in seen or provider == root:
+            continue
+        seen.add(provider)
+        if own_id and (read_mod_info(provider) or {}).get("id") == own_id:  # an older copy of this mod, through a cycle: it is not loaded with it
+            continue
+        waiting += _dependency_roots(provider, provider_roots)
+        names |= {member.removesuffix(".class").replace("/", ".") for _jar, member, _data in _iter_jar_class_files(provider)}
+        names |= {name for name, file in _source_class_index(provider).items() 
+                  if file.startswith("data/") and loadable_source(provider, provider / file)}  # what the game can find by name
+    return names
+
+
 def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
     """Every fully qualified class named in mod data must resolve to a class Starsector can actually load.
 
@@ -135,6 +160,7 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
     # A declared dependency's own jar (SEEKER 0.6.6's weapons name MagicLib's data.scripts.weapons.MagicVectorThruster,
     # which MagicLib 1.5.6 still ships for compatibility; 2026-09-28). Needs explicit provider_roots.
     dependency_classes = _dependency_jar_class_names(root, provider_roots)
+    beyond: set[str] | None = None  # read only when a class is still missing
 
     def resolve(fqn: str) -> str:
         if fqn in result.compiled_class_names or fqn in local_source_fqns or fqn in dependency_classes:
@@ -156,6 +182,9 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
             continue
         seen.add(key)
         status = resolve(class_name)
+        if status in ("missing", "external") and provider_roots:
+            beyond = _provider_classes(root, provider_roots) if beyond is None else beyond
+            status = "resolved" if class_name in beyond else status
         if status == "resolved":
             continue
         if status == "external":

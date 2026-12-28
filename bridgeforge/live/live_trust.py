@@ -223,12 +223,14 @@ def original_root(workspace: Path) -> Path | None:
         return extracted_in_original[0]
     # One download that holds a whole pack (the Yunru Core pack: Core, Arsenal, Hullmods, Worlds, ...): the original is the
     # root whose mod_info id is the working copy's id (yunruhullmods and yunruworlds, GRP1B-20261006).
-    if len(extracted_in_original) > 1:
+    # original/<archive name>/<Mod Name>/ (Blackrock Drive Yards, 104.61 c): only by id, since it may be a library or an addon.
+    candidates = extracted_in_original or sorted(p.parent for p in original.glob("*/*/mod_info.json"))
+    if candidates:
         from bridgeforge.scan.scanner import _load_lenient_json_file
 
         wanted = _load_lenient_json_file(Path(workspace) / "working" / "mod_info.json")
         wanted_id = wanted.get("id") if isinstance(wanted, dict) else None
-        same = [p for p in extracted_in_original
+        same = [p for p in candidates
                 if isinstance(_load_lenient_json_file(p / "mod_info.json"), dict)
                 and _load_lenient_json_file(p / "mod_info.json").get("id") == wanted_id]
         if wanted_id and len(same) == 1:

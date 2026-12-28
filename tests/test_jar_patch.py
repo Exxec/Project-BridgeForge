@@ -65,6 +65,47 @@ class JarPatchTests(unittest.TestCase):
         self.assertIn("README.txt", jar_names)  # other entries kept
         self.assertIn("a == null", source_now)  # the edited source copied into the source tree
 
+    def test_a_source_this_command_built_is_not_reported_as_unbuilt(self) -> None:
+        # 104.61 d: Stinger Shipyards' two sources, edited in place or copied in from an edit folder.
+        from bridgeforge.bytecode.src_to_jar import unbuilt_sources
+
+        for in_place in (True, False):
+            with self.subTest(in_place=in_place), resolved_temp_dir() as root:
+                ws = self._workspace(root)
+                source = ws / "working" / "src" / "data" / "hullmods" / "Gantry.java"
+                source.with_name("Gantry.java.pre-bf-fix-x.bak").write_text(ORIGINAL, encoding="utf-8")
+                edited = source if in_place else root / "edit" / "Gantry.java"
+                edited.parent.mkdir(exist_ok=True)
+                source.write_text(GUARDED, encoding="utf-8")
+                edited.write_text(GUARDED, encoding="utf-8")
+                before = unbuilt_sources(ws / "working")
+                patch_jar_classes(ws, "jars/mod.jar", [edited], source_root="src")
+                dry = unbuilt_sources(ws / "working")
+                patch_jar_classes(ws, "jars/mod.jar", [edited], source_root="src", install=True)
+                self.assertEqual((before, dry, unbuilt_sources(ws / "working")), (["src/data/hullmods/Gantry.java"],) * 2 + ([],))
+                source.write_text(GUARDED + "// more\n", encoding="utf-8")
+                self.assertEqual(unbuilt_sources(ws / "working"), ["src/data/hullmods/Gantry.java"])
+
+    def test_a_later_edit_of_the_class_alone_still_stops_a_rebuild(self) -> None:
+        # Review of PR 408: a source in the ledger was taken as built last, so a rebuild undid a translation made in the jar afterwards.
+        import shutil
+
+        from bridgeforge.revive_jars import _patched_apart
+
+        with resolved_temp_dir() as root:
+            ws, rel = self._workspace(root), "src/data/hullmods/Gantry.java"
+            shutil.copytree(ws / "working", ws / "original" / "Mod")
+            (ws / "working" / rel).write_text(GUARDED, encoding="utf-8")
+            patch_jar_classes(ws, "jars/mod.jar", [ws / "working" / rel], source_root="src", install=True)
+            built = _patched_apart(ws, "jars/mod.jar", rel)
+            for copy in (ws / "original" / "Mod", ws / "working"):  # a second jar with the same class, which nobody touched
+                shutil.copy2(ws / "original" / "Mod" / "jars" / "mod.jar", copy / "jars" / "two.jar")
+            self.assertFalse(_patched_apart(ws, "jars/two.jar", rel))
+            shutil.copy2(ws / "original" / "Mod" / "jars" / "mod.jar", ws / "working" / "jars" / "mod.jar")
+            self.assertEqual((built, _patched_apart(ws, "jars/mod.jar", rel)), (False, True))
+            (ws / "working" / "reports" / "src-to-jar.json").write_text("[]", encoding="utf-8")  # malformed: as if nothing was built
+            self.assertFalse(_patched_apart(ws, "jars/mod.jar", rel))
+
     def test_a_removed_field_is_refused_unless_allowed(self) -> None:
         with resolved_temp_dir() as root:
             ws = self._workspace(root)

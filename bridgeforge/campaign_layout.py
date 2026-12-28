@@ -21,10 +21,14 @@ import zipfile
 from pathlib import Path
 
 from bridgeforge.scan.scanner import _load_lenient_json_file, _loaded_mod_jars
+from .atlas.atlas_classfile import ClassFormatError, instructions, iter_method_code
+from .mod_files import read_mod_info
+from .scan.scan_javatext import _blank_java_comments
 from .system_reachability import entry_names, jar_classes, loadable_source, reachable_classes
 from bridgeforge.zipsafe import read_class
 
 _CREATE_SYSTEM_SOURCE = re.compile(r'createStarSystem\(\s*"([^"]+)"\s*\)')
+_COMPOSED_SYSTEM_SOURCE = re.compile(r'\.\s*createStarSystem\s*\((?!\s*"[^"]*"\s*\))')  # called on the sector with anything but one literal
 _OP_LDC, _OP_LDC_W = 0x12, 0x13
 _OP_INVOKES = {0xB6, 0xB7, 0xB8, 0xB9}  # invokevirtual/special/static/interface
 
@@ -69,33 +73,27 @@ def _utf8(pool: dict, index: int) -> str:
     return entry[1] if entry and entry[0] == "utf8" else ""
 
 
-def _jar_system_names(data: bytes) -> list[str]:
-    """String constants loaded right before a createStarSystem call, anywhere in the class's bytecode."""
-    parsed = _constant_pool(data)
-    if parsed is None:
-        return []
-    pool, _ = parsed
-    create_refs = set()
-    for index, entry in pool.items():
-        if isinstance(entry[0], int) and entry[0] in (10, 11):
-            name_and_type = pool.get(entry[2])
-            if name_and_type and _utf8(pool, name_and_type[1]) == "createStarSystem":
-                create_refs.add(index)
-    if not create_refs:
-        return []
-    strings = {index: _utf8(pool, entry[1]) for index, entry in pool.items() if entry[0] == 8}
-    found = []
-    for i in range(len(data) - 5):
-        op = data[i]
-        if op == _OP_LDC and data[i + 1] in strings and data[i + 2] in _OP_INVOKES:
-            ref = struct.unpack(">H", data[i + 3:i + 5])[0]
-            if ref in create_refs:
-                found.append(strings[data[i + 1]])
-        elif op == _OP_LDC_W and i + 6 <= len(data):
-            const = struct.unpack(">H", data[i + 1:i + 3])[0]
-            if const in strings and data[i + 3] in _OP_INVOKES and struct.unpack(">H", data[i + 4:i + 6])[0] in create_refs:
-                found.append(strings[const])
-    return found
+def _jar_system_names(data: bytes) -> tuple[list[str], int]:
+    """(the string constants loaded right before a createStarSystem call, the number of calls with any other name) in one class."""
+    names: list[str] = []
+    others = 0
+    try:
+        for _owner, _method, code, pool, _params in iter_method_code(data):
+            steps = instructions(code)
+            for i, (_pc, op, arg) in enumerate(steps):
+                if op not in _OP_INVOKES:
+                    continue
+                owner, name, _descriptor = pool.member(arg)
+                if name != "createStarSystem" or not owner.endswith("SectorAPI"):  # a helper of the mod's own may bear the name
+                    continue
+                value = pool.string(steps[i - 1][2]) if i and steps[i - 1][1] in (_OP_LDC, _OP_LDC_W) else None
+                if value is None:
+                    others += 1
+                else:
+                    names.append(value)
+    except (ClassFormatError, ValueError, IndexError, KeyError, struct.error):  # not a class this can read: it names nothing
+        return [], 0
+    return names, others
 
 
 def mod_created_systems(root: Path) -> list[str]:
@@ -104,9 +102,16 @@ def mod_created_systems(root: Path) -> list[str]:
 
 def mod_systems_by_reach(root: Path) -> tuple[list[str], list[str]]:
     """(systems the mod's reachable code creates, systems only unreachable jar code creates); see system_reachability."""
+    return survey_systems(root)[:2]
+
+
+def survey_systems(root: Path) -> tuple[list[str], list[str], bool]:
+    """`mod_systems_by_reach`, and whether reachable code creates a system under a name it puts together or picks (Tyrador, Vacuum:
+    RC10W-20261226-G25, G26), so that a system of the mod's own cannot be told from another."""
     root = Path(root)
     classes = jar_classes(root)
     names: set[str] = set()
+    composed = False
     for source in root.rglob("*.java"):
         if "disabled_files" in source.relative_to(root).parts:
             continue
@@ -114,24 +119,33 @@ def mod_systems_by_reach(root: Path) -> tuple[list[str], list[str]]:
         if classes and (not loadable_source(root, source) or source.relative_to(root).with_suffix("").as_posix() in classes):
             continue
         try:
-            names.update(_CREATE_SYSTEM_SOURCE.findall(source.read_text(encoding="utf-8", errors="replace")))
+            text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-    mod_info = _load_lenient_json_file(root / "mod_info.json") if (root / "mod_info.json").is_file() else None
+        names.update(_CREATE_SYSTEM_SOURCE.findall(text))
+        composed = composed or _COMPOSED_SYSTEM_SOURCE.search(_blank_java_comments(text)) is not None
+    mod_info = read_mod_info(root)
     reachable = reachable_classes({n: (refs, strings) for n, (_, refs, strings) in classes.items()},
-                                  entry_names(root, mod_info if isinstance(mod_info, dict) else {},
+                                  entry_names(root, mod_info or {},
                                               {n.replace("/", ".") for n in classes}))
     string_values = _strings_json_values(root)
     unreached: set[str] = set()
     for name, (data, _, strings) in classes.items():
-        created = set(_jar_system_names(data))
+        literal, others = _jar_system_names(data) if b"createStarSystem" in data else ([], 0)
+        created = set(literal)
         # Names read at runtime from data/strings/strings.json (Outer Rim Alliance's ORA_godunov:
         # getString("ORA", "gdnv_system") -> "Godunov"; the probe saw no ORA systems, 2026-10-05).
         # Through any wrapper (ORA_txt.txt(key)): a *_system key constant is specific enough.
         if string_values and b"createStarSystem" in data:
-            created.update(string_values[s] for s in strings if s in string_values)
-        (names if reachable is None or name in reachable else unreached).update(created)
-    return sorted(names), sorted(unreached - names)
+            looked_up = {string_values[s] for s in strings if s in string_values}
+            created |= looked_up
+            others -= len(looked_up)
+        if reachable is None or name in reachable:
+            names |= created
+            composed = composed or others > 0
+        else:
+            unreached |= created
+    return sorted(names), sorted(unreached - names), composed
 
 
 def _strings_json_values(root: Path) -> dict[str, str]:

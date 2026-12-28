@@ -198,6 +198,10 @@
    "date": "2026-12-22",
    "commit": null
   },
+  "faction-doctrine-not-read": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "faction-file-unparsed": {
    "date": "2026-09-11",
    "commit": "d6372d32"

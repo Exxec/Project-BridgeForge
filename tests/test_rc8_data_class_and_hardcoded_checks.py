@@ -45,6 +45,26 @@ class DataClassReferenceMissingTests(unittest.TestCase):
             result = scan_mod(root)
             self.assertEqual(_findings(result, "data-class-reference-missing"), [])
 
+    def test_a_dependencys_loose_script_and_its_own_dependency_count(self) -> None:
+        # 104.61 e: the game loads them all together.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            info = '"version":"1","gameVersion":"0.98.5a-RC10"'
+            mod = root / "mod"
+            _write(mod / "mod_info.json", '{"id":"m","name":"M",' + info + ',"dependencies":[{"id":"lib"}]}')
+            _write(mod / "data" / "hullmods" / "hull_mods.csv", "name,id,script\nA,a,data.hullmods.Loose\nB,b,data.hullmods.Deep\nC,c,data.hullmods.Src\nD,d,data.hullmods.Gone\nE,e,data.hullmods.Moved\n")
+            for name, needs, source in (("lib", '[{"id":"deep"}]', "Loose"), ("deep", '[{"id":"lib"}]', "Deep")):
+                _write(root / "mods" / name / "mod_info.json", f'{{"id":"{name}","name":"{name}",{info},"dependencies":{needs}}}')
+                _write(root / "mods" / name / "data" / "hullmods" / f"{source}.java", f"package data.hullmods;\npublic class {source} {{}}\n")
+            _write(root / "mods" / "lib" / "src" / "data" / "hullmods" / "Src.java", "package data.hullmods;\npublic class Src {}\n")
+            # not found by its name: the folder is not its package's; an older copy of this mod, reached through a cycle, is not loaded with it
+            _write(root / "mods" / "lib" / "data" / "old" / "Moved.java", "package data.hullmods;\npublic class Moved {}\n")
+            _write(root / "mods" / "deep" / "mod_info.json", '{"id":"deep","name":"deep",' + info + ',"dependencies":[{"id":"lib"},{"id":"m"}]}')
+            _write(root / "mods" / "older" / "mod_info.json", '{"id":"m","name":"M",' + info + "}")
+            _write(root / "mods" / "older" / "data" / "hullmods" / "Gone.java", "package data.hullmods;\npublic class Gone {}\n")
+            found = [f.evidence[1] for f in _findings(scan_mod(mod, provider_roots=[root / "mods"]), "data-class-reference-missing")]
+            self.assertEqual(sorted(found), ["class:data.hullmods.Gone", "class:data.hullmods.Moved", "class:data.hullmods.Src"])
+
     def test_commented_csv_row_does_not_fire(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

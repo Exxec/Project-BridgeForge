@@ -253,6 +253,7 @@
     "wrapper-directory-layout": "mechanical",
     "place-name-undefined": "decision",
     "texture-name-undefined": "decision",
+    "faction-doctrine-not-read": "decision",
     "ship-role-variant-missing": "decision",
     "weapon-spec-without-id": "decision"
   }
