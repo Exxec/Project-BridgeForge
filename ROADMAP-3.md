@@ -95,7 +95,7 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   Built 2026-12-28: `bridgeforge pr-runs PR --repo OWNER/NAME` lists every run of the head commit by workflow and event, links one that waits for
   approval and names a run the head lacks; an older commit's green run never counts. It approves nothing. On #29 it shows the dispatched CI
   green and the PR's own waiting, as on every pin since 2026-12-19. Tests: `test_pr_runs.py`.
-  Status: PR #414
+  Status: DONE 2026-12-28 (#414)
 - 108.7 (M) **Run SpriteForge tests without a GPU in CI.** Discover the CPU suite on each PR using synthetic
   inputs. Qualify GPU features separately on a suitable local runner. Expose skipped cases and prove a failed
   CPU test blocks the check even when the GPU is unavailable.
