@@ -595,7 +595,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   **Built 2026-12-28:** `place-name-undefined`, in loose sources and in jars. RC10's `getEntityByName` compares exactly and returns null (RC8-90). The
   first names of all seven Corvus planets are mapped. Of 668 original and working copies only Gekelonians' original is reported. Tests:
   `tests/test_named_lookups.py`.
-  Status: PR #406
+  Status: DONE 2026-12-28 (#406)
 - 104.40 **A mod that restyles the game's planets failed for the game's own systems.** Obvious Neutron redraws `star_neutron`; the probe counted
   it as the mod's type, reported the game's 12 neutron stars as leaked, and the summary line left the whole group UNCLEAR
   (RC10M-20261226-G5). **Built 2026-12-26:** a config built for a rig leaves out the types the rig's core has. Until then the four mods
@@ -617,14 +617,14 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   After the review of PR 406: a lookup that may only run with another mod, a file a declared dependency may have and a `<hull>_Hull` loadout are
   reported with less confidence; an old condition that code only tests for or removes no longer counts; a place named in a class of the game's API
   counts as named. The sweep's 39 findings stayed the same.
-  Status: PR #406
+  Status: DONE 2026-12-28 (#406)
 - 104.42 **A Fatal at New Game costs a live run about ten minutes.** The harness waits for the campaign while the game shows its Fatal dialog
   (G3 and G7: 480 s each). It records the dialog in `<TESTID>.windows.txt` as it appears, so it can end the run there. On 2026-12-26 a
   helper script outside the harness did this by stopping the rig's own java.exe.
   **Built 2026-12-28:** every wait of a live run, a reload and a duel run ends on the recorded dialog, and the result quotes its text. Not yet seen in a
   live run. The review of PR 406 found that a duel's own wait never looked and that a Fatal before its menu left the run as a raw error; both are
   fixed. The run waits 3 s before it ends, for the watcher's screenshot. Tests: `tests/test_window_gone_fatal.py`.
-  Status: PR #406 (then NEEDS-LIVE: the next Fatal on the rig ends its run within seconds)
+  Status: NEEDS-LIVE (the next Fatal on the rig ends its run within seconds; built in #406)
 - 104.43 **The New Game walker clicks an option where its text stands.** Tore Up Plenty asks for a flagship and a frigate in text
   dialogs of its own (RC10M-20261226-G20, 2026-12-26). "Frigates (A-R)" ends at x 0.34 and the walker clicked at 0.40, so ten clicks
   missed it. A planet drifting behind the dialog made each miss look like a new page, so the next position was never tried, and the run
@@ -645,8 +645,9 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Status: DONE 2026-12-28 (#405)
 - 104.46 **The probe expected an item the author commented out.** A `special_items.csv` row starting with `#` does not exist for the game (RC8-47),
   but the probe config listed its id, so Disassemble Reassemble failed on `dara_pirate_package` (RC10P-20261226-G3). **Fixed 2026-12-26:** such rows
-  are skipped. Tests: `tests/test_probe_config.py`.
-  Status: NEEDS-LIVE (Disassemble Reassemble passes on RC10)
+  are skipped. Tests: `tests/test_probe_config.py`. Confirmed live: the mod passed in RC10W-20261226-G11 (probe FAIL 0, FATAL 0; the config no
+  longer names the item) and was archived.
+  Status: DONE 2026-12-28 (#405)
 - 104.47 **A mission's ship names behind a random picker were not read.** `mission-variant-not-defined` read names written in `addToFleet` only.
   Vayra's bearsfruit adds three SEEKER variants to a picker and passes the pick; SEEKER 0.6 has none of them, so the mission could stop the game.
   **Fixed 2026-12-26:** the check follows `P.add("id")` through `v = P.pick()` or `P.pick()` into `addToFleet`. Tests:
@@ -729,7 +730,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   minute. It showed four kinds of false alarm in 104.39 and 104.41 that their tests had passed. (c) `descriptions apply` refuses a row with an unknown
   fourth column; it had put that column into the text the player reads. (d) `star-type-undefined` no longer reads a `getString("star_system", ...)` key as a star.
   Tests: `tests/test_roadmap_status.py`, `tests/test_descriptions.py`, `tests/test_false_positives_92.py`.
-  Status: PR #406
+  Status: DONE 2026-12-28 (#406)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
