@@ -99,7 +99,11 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
 - 108.7 (M) **Run SpriteForge tests without a GPU in CI.** Discover the CPU suite on each PR using synthetic
   inputs. Qualify GPU features separately on a suitable local runner. Expose skipped cases and prove a failed
   CPU test blocks the check even when the GPU is unavailable.
-  Status: OPEN
+  Built 2026-12-28 in SpriteForge #4: the whole suite (197 tests, Pillow only, none skipped) on Windows and Linux plus lint, on every pull request. A
+  failed or unloadable test and an empty run fail; a skipped test is named; the summary says real rendering is not tested, and `docs/BACKENDS.md` there
+  says how to qualify it on the GPU machine. Proved with a deliberately failing test (SpriteForge #5, closed: red on both systems). No branch
+  rule was set, so a red check shows but does not by itself stop a merge.
+  Status: NEEDS-OWNER (merge SpriteForge #4)
 
 **109. Investigate missing combat evidence (2026-12-26).** First feature after the reliability work. Build on 93.10.
 - 109.1 (M) **Plan a targeted follow-up battle.** Translate the changed weapon, system or variant into required events.
