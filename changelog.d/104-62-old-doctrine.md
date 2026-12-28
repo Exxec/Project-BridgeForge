@@ -1,0 +1,1 @@
+- Item 104.62: `faction-doctrine-not-read` names a faction whose fleets are described in the old `doctrine` block, which the game ignores (RC8-92).

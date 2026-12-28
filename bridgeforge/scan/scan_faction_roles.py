@@ -144,3 +144,29 @@ def _scan_role_variants(root: Path, result: ScanResult, vanilla_core: Path | Non
                         + (" The game makes a bare-hull loadout of this form for a hull; whether a role finds it is not proven." if bare else "")
                         + (" A declared dependency may define it; confirm." if declares else ""),
             file=_relative(root, named[name][0][0]), evidence=[f"variant:{name}", *(f"role:{_relative(root, path)}:{role}" for path, role in named[name][:5])])
+
+
+# The keys of a `factionDoctrine` since 0.9; a block that has them was written for today's game and only carries the old name.
+PRESENT_DOCTRINE = {"warships", "carriers", "phaseShips", "officerQuality", "shipQuality", "numShips", "shipSize", "aggression"}
+
+
+def _scan_old_doctrine(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
+    """A faction's `doctrine` block is not read any more, only `factionDoctrine` is (RC8-92; ROADMAP-3 104.62, The Nomads)."""
+    if vanilla_core is None or not (root / FACTIONS).is_dir():
+        return
+    below = [vanilla_core, *_dependency_roots(root, provider_roots)]
+    for path in _loaded_factions(root, below):
+        data = _json(path)
+        old = _table(data.get("doctrine"))
+        if not old or "factionDoctrine" in data or any("factionDoctrine" in _json(source / path.relative_to(root)) for source in below):
+            continue
+        present = sorted(PRESENT_DOCTRINE & set(old))
+        result.add(
+            id="faction-doctrine-not-read", category="factions", severity="medium" if present else "low",
+            classification="REVIEW" if present else "SAFE", confidence="HIGH",
+            explanation="This faction describes its fleets in a block named 'doctrine', which the game no longer reads: it builds the doctrine from "
+                        "'factionDoctrine' alone and otherwise keeps its built-in one, without a message (RC8-92). "
+                        + ("The block has today's keys, so renaming it applies them." if present else
+                           "The block has the keys of 0.8 and earlier, so a factionDoctrine has to be written: warships, carriers, phaseShips, "
+                           "officerQuality, shipQuality, numShips, shipSize and aggression."),
+            file=_relative(root, path), evidence=[f"faction:{data.get('id') or path.stem}", *(f"key:{key}" for key in present)])

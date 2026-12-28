@@ -749,6 +749,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   a FAIL (Pearson's JOML). Tests: `tests/test_probe_config.py`, `tests/test_campaign_layout.py`, `tests/test_live_trust.py`, `tests/test_jar_patch.py`,
   `tests/test_rc8_data_class_and_hardcoded_checks.py`, `tests/test_live_queue.py`.
   Status: PR #408 (then NEEDS-LIVE: a run with probe 0.3.19)
+- 104.62 **More from the same list** (owner 2026-12-28: "continue with the smaller ideas while the checks run"). **Built 2026-12-28:**
+  `faction-doctrine-not-read`: the game builds a faction's doctrine from `factionDoctrine` alone (RC8-92). Of 374 working copies 11 mods have a faction
+  with the old `doctrine` block; The Nomads' has today's keys, so its author's values are ignored. The other ten are 0.8 blocks and only a note. The
+  revival skill now says to compare dependencies when a newer version replaces our copy, and to install, run and record from one checkout.
+  Dropped after measuring: a version_files.csv row naming a missing file (none in the working copies); a note about a mod's own `BaseHullMod`
+  (`patch-jar-class` already refuses the changed parent class and says how to fix it). Test: `tests/test_faction_roles.py`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

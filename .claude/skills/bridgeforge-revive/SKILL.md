@@ -119,6 +119,12 @@ through an owner-ordered `+bf.N` bump is re-stamped with `baseline-accept --reas
 
 Never edit Done/ in place.
 
+**A newer upstream version replaces our copy:** compare its `mod_info.json` dependencies with those of the copy it replaces. A
+dependency we added (a library the author never declared) is gone in the new download, so add it again before the first run.
+
+**Run `install`, `live` and `record` from one checkout.** `record` compares the run with what was staged; another checkout may hold
+another probe or other rules.
+
 ## Owner rulings to apply without asking again
 
 - Keep CSV rows that have no file and that nothing uses; ignore their warnings ("keep them and ignore warning if it doesn't
