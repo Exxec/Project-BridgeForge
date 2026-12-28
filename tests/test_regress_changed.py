@@ -1,7 +1,9 @@
 """ROADMAP item 73 G2: `probe-group regress --changed-since COMMIT` reruns only what needs it."""
 from __future__ import annotations
 
+import ast
 import json
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -11,6 +13,26 @@ from bridgeforge.live.live_trust import shipped_hash
 from bridgeforge.regress_changed import RegressChangedError, run_changed, select_workspaces
 from tests.support import link_dir, resolved_temp_dir
 from tests.test_regress import _workspace
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = REPO_ROOT / "bridgeforge"
+
+
+def _imported_modules(path: Path) -> set[str]:
+    """The bridgeforge modules `path` imports anywhere, as dotted names without the package."""
+    package = list(path.relative_to(PACKAGE).parent.parts)
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        base = (package[:len(package) - node.level + 1] if node.level else []) + (node.module or "").split(".")
+        parts = [p for p in base if p and p != "bridgeforge"]
+        if not node.level and not (node.module or "").startswith("bridgeforge"):
+            continue
+        for candidate in [parts, *([*parts, alias.name] for alias in node.names)]:
+            if candidate and PACKAGE.joinpath(*candidate).with_suffix(".py").is_file():
+                found.add(".".join(candidate))
+    return found
 
 
 def _record_pass(queue: Path, name: str, verdict: str = "PASS") -> None:
@@ -38,8 +60,43 @@ def _rig(root: Path) -> Path:
 
 class ChangedPathTests(unittest.TestCase):
     def test_probe_and_harness_paths_are_recognised(self) -> None:
-        hits = regress_changed.probe_or_harness_changes(["probe-mod/src/Probe.java", "docs/X.md", "bridgeforge/live_run.py", "bridgeforge/scanner.py"])
-        self.assertEqual(hits, ["probe-mod/src/Probe.java", "bridgeforge/live_run.py"])
+        hits = regress_changed.probe_or_harness_changes(["probe-mod/src/Probe.java", "docs/X.md", "bridgeforge/live/live_run.py", "bridgeforge/scan/scanner.py"])
+        self.assertEqual(hits, ["probe-mod/src/Probe.java", "bridgeforge/live/live_run.py"])
+
+    def test_a_file_that_only_plans_or_reports_is_not_the_harness(self) -> None:
+        self.assertEqual(regress_changed.probe_or_harness_changes(sorted(regress_changed.NOT_HARNESS)), [])
+
+    def test_every_registered_path_exists(self) -> None:
+        for path in (*regress_changed.PROBE_HARNESS_PREFIXES, *regress_changed.NOT_HARNESS):
+            with self.subTest(path=path):
+                target = REPO_ROOT / path
+                self.assertTrue(target.is_dir() if path.endswith("/") else target.is_file())
+                # A shim left behind by a move holds no harness code: name the module it points at.
+                self.assertFalse(path.endswith(".py") and len(target.read_text(encoding="utf-8").splitlines()) < 10)
+
+    def test_every_module_the_live_run_and_the_boot_test_import_is_registered(self) -> None:
+        general = {"compat_sets", "safeio", "scan.scanner", "live.pause"}  # used for reading files and mod lists, not for judging a run
+        for module in ("live/live_run.py", "boot_test.py", "regress.py"):
+            for name in _imported_modules(PACKAGE / module) - general - {"progress"}:
+                path = f"bridgeforge/{name.replace('.', '/')}.py"
+                with self.subTest(module=module, imports=name):
+                    self.assertEqual(regress_changed.probe_or_harness_changes([path]), [path])
+
+    def test_a_harness_file_moved_away_is_listed_under_its_old_name(self) -> None:
+        with resolved_temp_dir() as root:
+            def git(*args: str) -> str:
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=root, check=True,
+                                      capture_output=True, text=True).stdout
+            git("init", "-q")
+            source = root / "bridgeforge" / "live" / "x.py"
+            source.parent.mkdir(parents=True)
+            source.write_text("value = 1\n" * 20, encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-q", "-m", "one")
+            commit = git("rev-parse", "HEAD").strip()
+            source.rename(root / "elsewhere.py")
+            git("add", "-A")
+            self.assertEqual(regress_changed.changed_paths(root, commit), ["bridgeforge/live/x.py", "elsewhere.py"])
 
     def test_an_option_like_commit_is_refused(self) -> None:
         with self.assertRaises(RegressChangedError):
@@ -60,6 +117,17 @@ class SelectionTests(unittest.TestCase):
             chosen = select_workspaces(queue, ["README.md"])
         self.assertEqual(list(chosen), ["B"])
         self.assertIn("STALE", chosen["B"])
+
+    def test_a_change_to_the_live_run_module_alone_reruns_every_validated_workspace(self) -> None:
+        with resolved_temp_dir() as root:
+            queue = root / "q"
+            for name, mod in (("A", "mod_a"), ("B", "mod_b")):
+                _workspace(queue, name, mod, "LIVE_VALIDATED")
+                _record_pass(queue, name)
+            self.assertEqual(select_workspaces(queue, ["docs/RC8_BEHAVIOUR.md"]), {})
+            chosen = select_workspaces(queue, ["bridgeforge/live/live_run.py"])
+        self.assertEqual(sorted(chosen), ["A", "B"])
+        self.assertIn("bridgeforge/live/live_run.py", chosen["A"])
 
     def test_a_probe_change_reruns_every_validated_workspace(self) -> None:
         with resolved_temp_dir() as root:

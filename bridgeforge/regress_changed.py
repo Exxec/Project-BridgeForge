@@ -22,21 +22,36 @@ from typing import Callable
 
 from .safeio import atomic_write_json
 
-# Paths (relative to the repository root, forward slashes) whose change can alter any archive's live verdict.
+# Paths (relative to the repository root, forward slashes) whose change can alter any archive's live verdict. The three packages
+# are named whole: when their modules moved out of the root, a list of single files went on naming the two-line shims left behind
+# and a change to the real harness selected nothing (ROADMAP-3 107.2). A test checks that each path exists.
 PROBE_HARNESS_PREFIXES = (
     "probe-mod/",
-    "bridgeforge/live_run.py",
-    "bridgeforge/screen_read.py",
-    "bridgeforge/launcher_click.py",
-    "bridgeforge/rig_prefs.py",
+    "bridgeforge/live/",
+    "bridgeforge/probe/",
+    "bridgeforge/rig/",
     "bridgeforge/boot_test.py",
-    "bridgeforge/probe_config.py",
-    "bridgeforge/probe_group.py",
-    "bridgeforge/probe_mod_build.py",
-    "bridgeforge/regress.py",
+    "bridgeforge/game_click.py",
+    "bridgeforge/graceful_exit.py",
+    "bridgeforge/launch.py",
+    "bridgeforge/launcher_click.py",
     "bridgeforge/log_triage.py",
+    "bridgeforge/new_game_generic.py",
+    "bridgeforge/regress.py",
+    "bridgeforge/run_manifest.py",
+    "bridgeforge/screen_read.py",
     "tools/bf-test.ps1",
 )
+# Files of those packages that take no part in playing or judging a run, with what they do instead.
+NOT_HARNESS = {
+    "bridgeforge/live/live_ledger.py": "lists recorded runs",
+    "bridgeforge/live/pause.py": "refuses to start a run; never changes one",
+    "bridgeforge/probe/fix_coverage.py": "reports on a finished run",
+    "bridgeforge/probe/revalidate_plan.py": "plans which groups to run",
+    "bridgeforge/probe/revalidate_steps.py": "plans which groups to run",
+    "bridgeforge/rig/queue_rig.py": "finds a rig for commands that play nothing",
+    "probe-mod/README.md": "documentation",
+}
 HOLD_FILE = "REGRESSION_HOLD.json"
 
 
@@ -51,7 +66,8 @@ def changed_paths(repo_root: Path, commit: str, git: Callable[[list[str], Path],
     run = git or _git
     try:
         run(["rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"], repo_root)
-        out = run(["diff", "--name-only", commit, "--"], repo_root)
+        # --no-renames: a file moved out of the harness would otherwise be listed under its new name only
+        out = run(["diff", "--name-only", "--no-renames", commit, "--"], repo_root)
     except (OSError, subprocess.CalledProcessError) as exc:
         raise RegressChangedError(f"cannot diff against {commit!r}: {exc}") from exc
     return sorted({line.strip().replace("\\", "/") for line in out.splitlines() if line.strip()})
@@ -62,7 +78,8 @@ def _git(args: list[str], cwd: Path) -> str:
 
 
 def probe_or_harness_changes(paths: list[str]) -> list[str]:
-    return [p for p in paths if any(p == prefix or (prefix.endswith("/") and p.startswith(prefix)) for prefix in PROBE_HARNESS_PREFIXES)]
+    return [p for p in paths if p not in NOT_HARNESS
+            and any(p == prefix or (prefix.endswith("/") and p.startswith(prefix)) for prefix in PROBE_HARNESS_PREFIXES)]
 
 
 def last_recorded_verdict(workspace: Path) -> str | None:

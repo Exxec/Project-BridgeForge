@@ -660,9 +660,9 @@ For example, a faction file edit means re-checking markets and fleets, while a d
 python -m bridgeforge perf-gate --perf-report "<SPW performance-report.json>" --log "$rig\logs\<run>.stdout.log" --mod-prefix loa_ [--thresholds perf.json]
 ```
 
-It summarises SPW's report (CPU share per mod and startup time) and counts log spam (the same line repeated by a mod, e.g. Arkgneisis's `advance called with null engine`).
+It summarises SPW's report (`attributed_samples`: how many execution samples belong to the mod with the most; an older report's `cpu_share` and `startup_ms`) and counts log spam (the same line repeated by a mod, e.g. Arkgneisis's `advance called with null engine`).
 
-Without `--thresholds` it only reports. A thresholds file looks like `{"spam_count": {"warn": 100, "fail": 1000}, "startup_ms": {"warn": 60000}}`. `dossier … --perf <report> --log <log> --perf-mod-prefix <p>` adds the same summary to a dossier, and `dossier … --save <save>` adds the mod's footprint in a save.
+Without `--thresholds` it only reports. A thresholds file looks like `{"spam_count": {"warn": 100, "fail": 1000}, "attributed_samples": {"warn": 500}}`. Every metric it names must have been measured: one that is missing, unclear or in another unit is `NOT_MEASURED`, and the command then exits 3 instead of passing (1 for a measured FAIL, which is shown first). A share of the CPU is never worked out from sample counts. `dossier … --perf <report> --log <log> --perf-mod-prefix <p>` adds the same summary to a dossier, and `dossier … --save <save>` adds the mod's footprint in a save.
 
 ## 9d. Release: release
 

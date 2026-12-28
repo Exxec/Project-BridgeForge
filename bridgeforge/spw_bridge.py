@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
+from typing import Any, TypeGuard
 
 """SPW performance bridge (roadmap P6).
 
@@ -10,12 +12,15 @@ File-level only, by design (`docs/REVIVAL_ASSURANCE_PLAN.md` principle 4): this 
 imports anything from the Starsector Performance Workbench (SPW) repository. It only reads SPW's
 own JSON/log artifacts, exactly as any other consumer of those files would.
 
-SPW's `performance-report.json` schema is still a design document at the time this was written
-(`Starsector project workbench/docs/PERFORMANCE_WORKBENCH_DESIGN.md`), not yet a stable shipped
-format, so `ingest_spw_report` is deliberately schema-tolerant: it recognizes a handful of
-plausible key spellings for "per-mod entries", "CPU share", "top scripts" and "startup time", and
-reports whatever it can't find as an explicit limitation rather than guessing or raising.
+SPW's `performance-report.json` is `spw-performance-1` (`spw/interchange.py`): per mod, how many execution samples were
+attributed to it. That is a count, kept as a count here: a share of the CPU cannot be worked out from it, because samples that
+belong to no mod are not in the file (ROADMAP-3 107.3). Reports written before that schema existed are still read by key:
+`ingest_spw_report` recognizes a handful of plausible spellings for "per-mod entries", "CPU share", "top scripts" and "startup
+time", and reports whatever it can't find as an explicit limitation rather than guessing or raising.
 """
+
+SPW_PERFORMANCE_SCHEMA = "spw-performance-1"
+SAMPLES_METRIC, SAMPLES_UNIT = "attributed_execution_samples", "samples"
 
 # Per-mod list may be spelled any of these at the top level.
 _MOD_LIST_KEYS = ("mods", "per_mod", "attribution", "mod_attribution")
@@ -24,6 +29,7 @@ _MOD_ID_KEYS = ("mod_id", "id", "mod", "owner")
 # Within one per-mod entry, its CPU share (0..1 or a percentage; both are passed through as-is,
 # with whichever key matched recorded so a reader can tell them apart).
 _CPU_SHARE_KEYS = ("cpu_share", "cpu_fraction", "cpu_percent", "cpu_pct")
+_CPU_FRACTION_KEYS = ("cpu_share", "cpu_fraction")  # 0..1, the unit of the gate's `cpu_share` limits; the others are percentages
 # Within one per-mod entry, its heaviest every-frame scripts.
 _TOP_SCRIPTS_KEYS = ("top_scripts", "hot_scripts", "heaviest_scripts", "scripts")
 # Startup time, either a flat number at the top level or a per-mod breakdown.
@@ -40,6 +46,22 @@ def _first_present(data: dict, keys: tuple[str, ...]):
         if key in data:
             return key, data[key]
     return None, None
+
+
+def _is_number(value: object) -> TypeGuard[float]:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _normalize_samples_entry(entry: dict) -> dict[str, object]:
+    """One mod of a `spw-performance-1` report. `attributed_samples` stays None where SPW could not tell: never 0."""
+    samples = entry.get("attributed_samples")
+    confidence = entry.get("attribution_confidence")
+    limitations = [str(entry["limitation"])] if entry.get("limitation") else []
+    if samples is None and confidence != "UNKNOWN":
+        limitations.append("no sample was attributed to this mod")
+    return {"mod_id": entry.get("mod_id"), "attributed_samples": samples if _is_number(samples) else None,
+            "attribution_confidence": confidence, "cpu_share": None, "cpu_share_key": None, "top_scripts": [],
+            "limitations": limitations}
 
 
 def _normalize_mod_entry(entry: dict) -> dict[str, object]:
@@ -101,12 +123,14 @@ def ingest_spw_report(path: Path) -> dict[str, object]:
         raise SpwBridgeError(f"{report_path} did not parse to a JSON object.")
 
     limitations: list[str] = []
+    counts_samples = raw.get("schema_version") == SPW_PERFORMANCE_SCHEMA
+    normalize = _normalize_samples_entry if counts_samples else _normalize_mod_entry
     list_key, mod_list = _first_present(raw, _MOD_LIST_KEYS)
     per_mod: list[dict[str, object]] = []
     if isinstance(mod_list, list):
         for entry in mod_list:
             if isinstance(entry, dict):
-                per_mod.append(_normalize_mod_entry(entry))
+                per_mod.append(normalize(entry))
     elif list_key is not None:
         limitations.append(f"'{list_key}' was present but not a list")
     else:
@@ -114,12 +138,18 @@ def ingest_spw_report(path: Path) -> dict[str, object]:
 
     startup = _normalize_startup(raw)
     limitations.extend(startup.pop("limitations"))
+    if counts_samples:
+        limitations.extend(str(item) for item in raw.get("limitations") or [])
+        if raw.get("startup_limitation"):
+            limitations.append(f"startup: {raw['startup_limitation']}")
 
     return {
         "schema_version": 1,
         "mode": "READ_ONLY_SPW_REPORT",
         "source": str(report_path),
         "report_schema_version": raw.get("schema_version"),
+        "metric": raw.get("metric"),
+        "unit": raw.get("unit"),
         "per_mod": per_mod,
         "startup": startup,
         "limitations": limitations,
@@ -151,7 +181,8 @@ def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -
         raise SpwBridgeError(f"{path} is not an existing file.")
     prefixes = list(mod_prefixes or [])
     counts: dict[str, dict[str, dict[str, object]]] = {prefix: {} for prefix in prefixes}
-    for line_no, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    for line_no, raw in enumerate(lines, start=1):
         match = _LOG_LINE_RE.match(raw)
         message = match.group("message") if match else raw
         logger = match.group("logger") if match else ""
@@ -182,6 +213,7 @@ def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -
         "log": str(path),
         "mod_prefixes": prefixes,
         "min_repeats": min_repeats,
+        "lines_read": len(lines),
         "by_prefix": by_prefix,
         "total_spam_lines": total_spam_lines,
     }
@@ -190,41 +222,89 @@ def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -
 # --- performance gate (P6) ----------------------------------------------------------------------
 
 
-def perf_gate(summary: dict[str, object], thresholds: dict[str, object] | None) -> dict[str, object]:
-    """PASS / WARN / FAIL a performance summary against owner-set thresholds.
+NOT_MEASURED = "NOT_MEASURED"
+_RANK = {"PASS": 0, "WARN": 1, NOT_MEASURED: 2, "FAIL": 3}
 
-    `summary` carries flat numeric metrics (e.g. `cpu_share`, `startup_ms`, `spam_count`).
-    `thresholds` maps a metric name to `{"warn": x, "fail": y}` (either bound optional). No
-    thresholds (`None` or `{}`) means **report-only**: every metric is reported but nothing ever
-    fails or warns, matching the roadmap's "defaults to report-only" requirement.
+
+def report_metrics(report: dict[str, Any]) -> tuple[dict[str, float], dict[str, str]]:
+    """({metric: value}, {metric: why it was not measured, or not measured whole}) of an ingested SPW report.
+
+    `attributed_samples` and `cpu_share` are the largest of any one mod. A mod whose samples SPW could not tell apart may hold
+    more than the largest known, so the metric is then in both: `perf_gate` can still fail it, and cannot pass it."""
+    values: dict[str, float] = {}
+    missing: dict[str, str] = {}
+    mods = report.get("per_mod") or []
+    if report.get("report_schema_version") == SPW_PERFORMANCE_SCHEMA:
+        missing["cpu_share"] = "the report counts samples; a share of the CPU cannot be worked out from them"
+        if (report.get("metric"), report.get("unit")) != (SAMPLES_METRIC, SAMPLES_UNIT):
+            missing["attributed_samples"] = f"the report measures {report.get('metric')} in {report.get('unit')}, not {SAMPLES_METRIC} in {SAMPLES_UNIT}"
+        else:
+            known = [m["attributed_samples"] for m in mods if _is_number(m.get("attributed_samples"))]
+            unknown = [str(m.get("mod_id")) for m in mods if m.get("attributed_samples") is None and m.get("attribution_confidence") in (None, "UNKNOWN")]
+            if known:
+                values["attributed_samples"] = max(known)
+            if unknown:
+                missing["attributed_samples"] = f"samples unknown for {', '.join(unknown[:5])}{' ...' if len(unknown) > 5 else ''}"
+            elif not known:
+                missing["attributed_samples"] = "no sample was attributed to any mod"
+    else:
+        missing["attributed_samples"] = "the report does not count samples"
+        shares = [m["cpu_share"] for m in mods if m.get("cpu_share_key") in _CPU_FRACTION_KEYS and _is_number(m.get("cpu_share"))]
+        if shares:
+            values["cpu_share"] = max(shares)
+        if len(shares) < len(mods) or not mods:
+            percent = sorted({str(m["cpu_share_key"]) for m in mods if m.get("cpu_share_key") and m["cpu_share_key"] not in _CPU_FRACTION_KEYS})
+            missing["cpu_share"] = (f"given as {', '.join(percent)}, not as a fraction" if percent
+                                    else f"{len(mods) - len(shares)} of {len(mods)} mods have no CPU share")
+    startup_ms = (report.get("startup") or {}).get("total_ms")
+    if _is_number(startup_ms):
+        values["startup_ms"] = startup_ms
+    else:
+        missing["startup_ms"] = "the report has no start-up time"
+    return values, missing
+
+
+def _check(metric: str, value: float | None, bounds: object, reason: str | None) -> dict[str, Any]:
+    """One limit against one metric. `reason` says why the value is missing or covers only a part."""
+    limits = bounds if isinstance(bounds, dict) else {}
+    warn_at, fail_at = (limit if _is_number(limit := limits.get(name)) else None for name in ("warn", "fail"))
+    if warn_at is None and fail_at is None:
+        result, reason = NOT_MEASURED, "the thresholds file gives it no usable warn or fail limit"
+    elif value is not None and fail_at is not None and value >= fail_at:
+        result = "FAIL"  # also for a part: the whole can only be larger
+    elif value is None or reason:
+        result, reason = NOT_MEASURED, reason or "not in the reports given"
+    else:
+        result = "WARN" if warn_at is not None and value >= warn_at else "PASS"
+    return {"metric": metric, "value": value, "warn_at": warn_at, "fail_at": fail_at, "result": result, "reason": reason}
+
+
+def perf_gate(summary: dict[str, object], thresholds: dict[str, object] | None,
+              not_measured: dict[str, str] | None = None) -> dict[str, object]:
+    """PASS / WARN / NOT_MEASURED / FAIL a performance summary against owner-set thresholds.
+
+    `summary` carries flat numeric metrics (e.g. `attributed_samples`, `startup_ms`, `spam_count`). `thresholds` maps a metric
+    name to `{"warn": x, "fail": y}` (either bound optional); every metric it names is required, so one that is missing is
+    NOT_MEASURED and the gate does not pass. `not_measured` says why, or that a value covers only a part (`report_metrics`).
+    A measured FAIL outranks NOT_MEASURED, and `checks` lists both. No thresholds (`None` or `{}`) means **report-only**: every
+    metric is reported but nothing ever fails or warns, matching the roadmap's "defaults to report-only" requirement.
     """
-    thresholds = thresholds or {}
-    report_only = not thresholds
-    checks: list[dict[str, object]] = []
-    worst = "PASS"
-    rank = {"PASS": 0, "WARN": 1, "FAIL": 2}
-    for metric, value in summary.items():
-        if not isinstance(value, (int, float)):
-            continue
-        bounds = thresholds.get(metric)
-        if not isinstance(bounds, dict):
-            checks.append({"metric": metric, "value": value, "warn_at": None, "fail_at": None, "result": "REPORT_ONLY"})
-            continue
-        warn_at = bounds.get("warn")
-        fail_at = bounds.get("fail")
-        result = "PASS"
-        if isinstance(fail_at, (int, float)) and value >= fail_at:
-            result = "FAIL"
-        elif isinstance(warn_at, (int, float)) and value >= warn_at:
-            result = "WARN"
-        checks.append({"metric": metric, "value": value, "warn_at": warn_at, "fail_at": fail_at, "result": result})
-        if rank.get(result, 0) > rank[worst]:
-            worst = result
-
+    measured = {metric: value for metric, value in summary.items() if _is_number(value)}
+    reasons = not_measured or {}
+    if not thresholds:
+        checks: list[dict[str, Any]] = [{"metric": metric, "value": value, "warn_at": None, "fail_at": None, "result": "REPORT_ONLY", "reason": reasons.get(metric)}
+                  for metric, value in measured.items()]
+        status = "REPORT_ONLY"
+    else:
+        checks = [_check(metric, measured.get(metric), bounds, reasons.get(metric)) for metric, bounds in thresholds.items()]
+        checks += [{"metric": metric, "value": value, "warn_at": None, "fail_at": None, "result": "REPORT_ONLY", "reason": reasons.get(metric)}
+                   for metric, value in measured.items() if metric not in thresholds]
+        status = max((str(check["result"]) for check in checks if check["result"] in _RANK), key=_RANK.__getitem__)
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "mode": "READ_ONLY_PERF_GATE",
-        "report_only": report_only,
-        "status": "REPORT_ONLY" if report_only else worst,
+        "report_only": not thresholds,
+        "status": status,
         "checks": checks,
+        "not_measured": {metric: reason for metric, reason in reasons.items() if metric not in measured},
     }

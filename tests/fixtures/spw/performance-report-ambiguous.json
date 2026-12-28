@@ -1,0 +1,68 @@
+{
+  "artifact_sha256": {},
+  "capture_level": "STANDARD",
+  "comparison": null,
+  "limitations": [],
+  "metric": "attributed_execution_samples",
+  "mods": [
+    {
+      "attributed_samples": 120,
+      "attribution_confidence": "MIXED_STATIC_OWNER",
+      "enabled": true,
+      "limitation": "Aggregate does not preserve per-sample exactness",
+      "metadata_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mod_id": "busy_mod",
+      "relative_root": "mods/busy_mod"
+    },
+    {
+      "attributed_samples": 3,
+      "attribution_confidence": "MIXED_STATIC_OWNER",
+      "enabled": true,
+      "limitation": "Aggregate does not preserve per-sample exactness",
+      "metadata_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mod_id": "calm_mod",
+      "relative_root": "mods/calm_mod"
+    },
+    {
+      "attributed_samples": 0,
+      "attribution_confidence": "MIXED_STATIC_OWNER",
+      "enabled": true,
+      "limitation": "Aggregate does not preserve per-sample exactness",
+      "metadata_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mod_id": "zero_mod",
+      "relative_root": "mods/zero_mod"
+    },
+    {
+      "attributed_samples": null,
+      "attribution_confidence": "MIXED_STATIC_OWNER",
+      "enabled": true,
+      "limitation": "Aggregate does not preserve per-sample exactness",
+      "metadata_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mod_id": "quiet_mod",
+      "relative_root": "mods/quiet_mod"
+    },
+    {
+      "attributed_samples": null,
+      "attribution_confidence": "UNKNOWN",
+      "enabled": true,
+      "limitation": "ambiguous mod id or attribution unavailable",
+      "metadata_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mod_id": "twin_mod",
+      "relative_root": "mods/twin_mod"
+    },
+    {
+      "attributed_samples": null,
+      "attribution_confidence": "UNKNOWN",
+      "enabled": true,
+      "limitation": "ambiguous mod id or attribution unavailable",
+      "metadata_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "mod_id": "twin_mod",
+      "relative_root": "mods/twin_copy"
+    }
+  ],
+  "schema_version": "spw-performance-1",
+  "startup_limitation": "No engine-defined startup-complete or per-mod startup metric",
+  "startup_metric": null,
+  "total_attributed_samples": 163,
+  "unit": "samples"
+}

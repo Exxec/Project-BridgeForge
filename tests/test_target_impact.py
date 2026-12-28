@@ -13,7 +13,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from bridgeforge.parallel import default_jobs
-from bridgeforge.target_impact import SCHEMA_VERSION, discover_mods, render, target_impact
+from bridgeforge.target_impact import discover_mods, render, target_impact
+from bridgeforge.target_impact_inputs import checkpoint_header, mod_inputs
 from tests.support import javac_path, resolved_temp_dir
 from tests.test_jar_linkage import _compile, _jar
 
@@ -150,10 +151,11 @@ class TargetImpactTests(unittest.TestCase):
             out = root / "out"
             out.mkdir()
             # A checkpoint from an interrupted run with the same inputs: its record is reused, not recomputed.
-            header = {"checkpoint": SCHEMA_VERSION, "old_core": str(old), "new_core": str(new), "roots": [str(queue)]}
+            header = checkpoint_header(old, new, [str(queue)])
             fake = {"mod": "queue/plain", "id": "plain", "version": "1", "path": "x", "verdict": "RELINK",
                     "linkage": [], "interfaces": [], "sources": []}
-            (out / "TARGET_IMPACT.partial.jsonl").write_text(json.dumps(header) + "\n" + json.dumps({"key": "queue/plain", "value": fake}) + "\n",
+            saved = {"inputs": mod_inputs(queue / "plain", []), "record": fake}
+            (out / "TARGET_IMPACT.partial.jsonl").write_text(json.dumps(header) + "\n" + json.dumps({"key": "queue/plain", "value": saved}) + "\n",
                                                             encoding="utf-8")
             err = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(err):
