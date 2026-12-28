@@ -70,7 +70,10 @@ class RigUpTests(unittest.TestCase):
                 return {"mission_icon": True}
 
             with mock.patch("bridgeforge.probe.probe_config._install_probe_mod", fake_install):
+                (rig / "saves" / "common").mkdir(parents=True, exist_ok=True)
+                (rig / "saves" / "common" / PROFILE_FILE).write_text("credits", encoding="utf-8")
                 rig_up(rig, queue, ["mod_a"], probe_config=True, doctor=_fake_doctor())
+                self.assertFalse((rig / "saves" / "common" / PROFILE_FILE).exists())  # 106.2: with a mod too, not only vanilla
                 before = read_rig_state(rig)["candidates"]
                 (rig / "saves" / "save_old").mkdir()
                 (rig / "saves" / "common" / PROFILE_FILE).write_text("credits", encoding="utf-8")

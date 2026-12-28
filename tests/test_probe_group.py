@@ -8,7 +8,7 @@ from unittest import mock
 
 from bridgeforge.probe.probe_group import ProbeGroupError, bisect_group, dependency_version_conflicts, install_group, merge_configs, plan_groups
 from bridgeforge.probe.probe_record import combat_rounds, combat_undeployed, group_report
-from bridgeforge.probe.probe_config import build_probe_config
+from bridgeforge.probe.probe_config import PROFILE_FILE, build_probe_config
 from tests.support import link_dir, resolved_temp_dir
 from tests.support import write_text as _write
 
@@ -441,7 +441,9 @@ class InstallTests(unittest.TestCase):
         # SR7-LIVE-0985a-20261117's New Game read a save SR6 had left in the rig (93.50).
         with resolved_temp_dir() as root:
             queue, rig = self._rig_with_saves(root)
+            (rig / "saves" / "common" / PROFILE_FILE).write_text("credits = 5", encoding="utf-8")
             result = install_group(plan_groups(queue, rig), 1, queue, rig, install_probe=False)
+            profile = [(rig / "saves" / "common" / (PROFILE_FILE + end)).is_file() for end in ("", ".prev")]
             left = sorted(p.name for p in (rig / "saves").iterdir())
             moved_to = Path(result["saves_aside"]["to"])
             moved = sorted(p.name for p in moved_to.iterdir())
@@ -453,6 +455,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result["saves_aside"]["moved"], ["save_Old_1", "save_Old_2"])
         self.assertEqual(moved_to.parent.name, "_saves-moved")
         self.assertEqual(content, "<x/>")  # moved, never deleted
+        self.assertEqual(profile, [False, True])  # 106.2: a leftover profile replaces the group's setups
 
     def test_install_keeps_saves_when_asked(self) -> None:
         with resolved_temp_dir() as root:
