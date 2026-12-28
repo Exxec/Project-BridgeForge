@@ -367,7 +367,7 @@
       "silent": 2
     },
     "probe/probe_config.py": {
-      "silent": 4
+      "silent": 3
     },
     "probe/probe_group.py": {
       "silent": 2

@@ -1182,6 +1182,19 @@ public class CampaignProbeScript implements EveryFrameScript {
     // cargo stack of it in a throwaway cargo, which instantiates the plugin as real cargo does
     // (javap, RC8 starfarer.api.jar, 2026-09-27: SettingsAPI.getSpecialItemSpec, FactoryAPI.createCargo,
     // CargoAPI.addSpecial/getStacksCopy, CargoStackAPI.getPlugin).
+    /** The item's plugin class is missing, refused by the sandbox or cannot be made. The game wraps all of these: ScriptStore throws
+     *  RuntimeException("Problem loading class [..]") with the reason as its cause (javap of RC10, review of PR 408). */
+    private static boolean pluginUnavailable(Throwable thrown) {
+        for (Throwable t = thrown; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof LinkageError || t instanceof ClassNotFoundException || t instanceof InstantiationException
+                    || t instanceof IllegalAccessException || t instanceof SecurityException
+                    || (t.getMessage() != null && t.getMessage().startsWith("Problem loading class"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String specialItemProblem(String itemId) {
         boolean defined = false;
         try {
@@ -1200,7 +1213,7 @@ public class CampaignProbeScript implements EveryFrameScript {
             }
             return null;
         } catch (Throwable t) {
-            if (defined && !(t instanceof LinkageError)) {
+            if (defined && !pluginUnavailable(t)) {
                 // 0.3.19: the item is made here without its data (a blueprint's wing, a rule's id), which its plugin may need:
                 // four UNGP rule items and Tiandong's retrofit blueprint threw NullPointerException on 2026-12-26.
                 ProbeLog.emit("content-ids", ProbeLog.STATUS_WARN, "item:" + itemId,

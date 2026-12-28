@@ -67,6 +67,13 @@ class LiveQueueTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             result, _calls, _out = self._run(root, {}, archive=True, groups=[1])
             self.assertNotIn("baseline_warnings", result["groups"][0])
+        from unittest import mock
+
+        with resolved_temp_dir() as root, mock.patch("bridgeforge.baseline_audit.audit_workspace", side_effect=AttributeError("odd")):
+            (root / "Vayra").mkdir()
+            result, _calls, _out = self._run(root, {}, archive=True, groups=[1])
+            self.assertEqual((result["groups"][0]["baseline_warnings"], result["groups"][0]["live"]["verdict"]),
+                             (["the accepted findings could not be checked: odd"], "LIVE_DONE"))
 
     def test_the_library_folder_reaches_every_install(self) -> None:
         # 93.5: a queue started away from the desk must not stop on a library the folder has.

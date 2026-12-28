@@ -86,6 +86,23 @@ class JarPatchTests(unittest.TestCase):
                 source.write_text(GUARDED + "// more\n", encoding="utf-8")
                 self.assertEqual(unbuilt_sources(ws / "working"), ["src/data/hullmods/Gantry.java"])
 
+    def test_a_later_edit_of_the_class_alone_still_stops_a_rebuild(self) -> None:
+        # Review of PR 408: a source in the ledger was taken as built last, so a rebuild undid a translation made in the jar afterwards.
+        import shutil
+
+        from bridgeforge.revive_jars import _patched_apart
+
+        with resolved_temp_dir() as root:
+            ws, rel = self._workspace(root), "src/data/hullmods/Gantry.java"
+            shutil.copytree(ws / "working", ws / "original" / "Mod")
+            (ws / "working" / rel).write_text(GUARDED, encoding="utf-8")
+            patch_jar_classes(ws, "jars/mod.jar", [ws / "working" / rel], source_root="src", install=True)
+            built = _patched_apart(ws, "jars/mod.jar", rel)
+            shutil.copy2(ws / "original" / "Mod" / "jars" / "mod.jar", ws / "working" / "jars" / "mod.jar")
+            self.assertEqual((built, _patched_apart(ws, "jars/mod.jar", rel)), (False, True))
+            (ws / "working" / "reports" / "src-to-jar.json").write_text("[]", encoding="utf-8")  # malformed: as if nothing was built
+            self.assertFalse(_patched_apart(ws, "jars/mod.jar", rel))
+
     def test_a_removed_field_is_refused_unless_allowed(self) -> None:
         with resolved_temp_dir() as root:
             ws = self._workspace(root)

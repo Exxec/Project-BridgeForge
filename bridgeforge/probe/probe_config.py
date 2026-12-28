@@ -9,7 +9,7 @@ from pathlib import Path
 
 from bridgeforge.boot_test import _is_link
 from bridgeforge.build_tag import _find_mod_info
-from bridgeforge.campaign_layout import composes_system_names, mod_body_types, mod_systems_by_reach
+from bridgeforge.campaign_layout import mod_body_types, survey_systems
 from bridgeforge.probe.class_sweep import class_sweep
 from bridgeforge.probe.code_loadouts import code_loadouts
 from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks, gene_checks
@@ -596,7 +596,7 @@ def build_probe_config(
 
     from bridgeforge.live.live_content_parity import expected_content
 
-    mod_systems, unreached_systems = mod_systems_by_reach(mod_root)
+    mod_systems, unreached_systems, composed = survey_systems(mod_root)
     game_types = mod_body_types(Path(vanilla_core)) if vanilla_core is not None else {}
     body_types = {type_id: facts for type_id, facts in mod_body_types(mod_root).items() if type_id not in game_types}
     classes, misplaced_classes = class_sweep(mod_root)
@@ -629,11 +629,11 @@ def build_probe_config(
         "gene_checks": gene_checks(mod_root),  # probe 0.3.7 (94.G6): a gene boot's workspace only
         "mod_body_types": {t: f["procgen_weight"] for t, f in body_types.items()},
         # probe 0.3.19: the mod names systems in code, so a system of its own cannot be told from another (104.61 b)
-        "mod_body_types_composed": sorted(body_types) if composes_system_names(mod_root) else [],
+        "mod_body_types_composed": sorted(body_types) if composed else [],
         "content_wings": sorted(_wing_ids_set(mod_root / "data" / "hulls" / "wing_data.csv")),
         "mission_fleets": _mission_fleet_refs(mod_root),
         "class_sweep": classes,
-        "class_sweep_misplaced": misplaced_classes,  # jar entries no code can load: not swept, for the report
+        "class_sweep_misplaced": misplaced_classes,  # second copies in the jars, which no code can load: not swept
         "mod_commodities": _mod_commodities(mod_root),
         "expect_supply": [],
         "campaign_interval_days": campaign_interval_days,

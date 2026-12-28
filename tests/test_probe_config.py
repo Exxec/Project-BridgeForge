@@ -336,7 +336,7 @@ class ProbeSweepConfigTests(unittest.TestCase):
             (mod / "jars").mkdir(parents=True)
             (mod / "mod_info.json").write_text('{"id": "fx", "jars": ["jars/fx.jar"]}', encoding="utf-8")
             with zipfile.ZipFile(mod / "jars" / "fx.jar", "w") as z:
-                for path, name in (("fx/A", "fx/A"), ("fx/production/fx/A", "fx/A"), ("fx/production/fx/A$B", "fx/A$B")):
+                for path, name in (("fx/A", "fx/A"), ("fx/production/fx/A", "fx/A"), ("fx/production/fx/A$B", "fx/A$B"), ("classes/fx/Lost", "fx/Lost")):
                     z.writestr(f"{path}.class", _class_with_strings(name, [], []))
                 z.writestr("fx/Broken.class", b"\xca\xfe")
-            self.assertEqual(class_sweep(mod), (["fx.A", "fx.Broken"], ["fx/production/fx/A"]))
+            self.assertEqual(class_sweep(mod), (["classes.fx.Lost", "fx.A", "fx.Broken"], ["fx/production/fx/A"]))  # Lost has no copy the game can load

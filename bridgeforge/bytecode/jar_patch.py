@@ -232,10 +232,10 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
             built.append(target)
             copied.append(str(target.relative_to(working)))
     result.update({"installed": True, "backup_jar": str(kept), "sources_copied": copied})
+    (backup / f"PATCH-{jar_path.stem}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     if built:  # 104.61 d: `jar-source-not-rebuilt` kept reporting Stinger Shipyards' two sources after this command built them
         from bridgeforge.bytecode.src_to_jar import record_built
-        record_built(working, built)
-    (backup / f"PATCH-{jar_path.stem}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        record_built(working, jar_path, built)
     return result
 
 

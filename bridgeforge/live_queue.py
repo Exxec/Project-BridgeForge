@@ -45,8 +45,11 @@ def _baseline_warnings(queue: Path, members: list[str]) -> list[str]:
     """Members whose accepted findings lapsed with a version change: `record --archive` refuses them, so say it before the run."""
     from .baseline_audit import audit_workspace, staleness
 
-    audits = {member: audit_workspace(queue / member) for member in members if (queue / member).is_dir()}
-    return [f"{member}: {staleness(audit)}" for member, audit in audits.items() if audit["status"] in ("STALE_VERSION", "UNSTAMPED")]
+    try:
+        audits = {member: audit_workspace(queue / member) for member in members if (queue / member).is_dir()}
+        return [f"{member}: {staleness(audit)}" for member, audit in audits.items() if audit["status"] in ("STALE_VERSION", "UNSTAMPED")]
+    except Exception as exc:  # noqa: BLE001 - a warning must never stop the queue; `record --archive` checks the baseline itself
+        return [f"the accepted findings could not be checked: {exc}"]
 
 
 def _summary(row: dict) -> str:
