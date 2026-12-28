@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from .safeio import atomic_write_bytes, safe_rmtree
 from .spw_bridge import SpwBridgeError, ingest_spw_report
 
 OK, BROKEN, NOT_RUN, INACCESSIBLE = "OK", "BROKEN", "NOT_RUN", "INACCESSIBLE"
@@ -146,12 +146,13 @@ def gene_result(consumer: GeneConsumer, folder: Path, current: dict[str, bytes],
         # Its own CI runs the same bytes on every change, so an equal copy needs no second run here.
         return {"outcome": OK if same else NOT_RUN, "detail": f"{note}; {'its own CI judges it' if same else 'its reader is not run here'}"}
     target = folder / consumer.copy
-    shutil.rmtree(target, ignore_errors=True)
+    if target.is_dir():
+        safe_rmtree(target, [folder])
     for relative, data in current.items():
         (target / relative).parent.mkdir(parents=True, exist_ok=True)
-        (target / relative).write_bytes(data)
+        atomic_write_bytes(target / relative, data)
     pin.parent.mkdir(exist_ok=True)
-    pin.write_text(digest + "\n", encoding="ascii")
+    atomic_write_bytes(pin, f"{digest}\n".encode("ascii"))
     done = _run([sys.executable, *consumer.tests], folder)
     ran = [line for line in done.stderr.splitlines() if line.startswith("Ran ")]
     if done.returncode or not ran or ran[0].startswith("Ran 0 "):

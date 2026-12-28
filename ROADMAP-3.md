@@ -77,7 +77,7 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   this checkout writes against SPW's and RevenantLib's readers (Project Go and Salvor by their pin; their own CI judges it). Each row names both commits and the
   first field that does not fit. All five pairs fit today. SPW's real exporter with one field renamed, its version raised or a null written as 0 was named each time. `contracts.yml`
   runs it nightly and on a pull request that touches a contract; the private projects are INACCESSIBLE there, so only a local run checks them. Tests: `test_contract_check.py`.
-  Status: OPEN
+  Status: PR #415
 - 108.2 (M) **Interrupt and resume weekly.** Stop disposable runs before, during and after checkpoint writes and
   during worker shutdown. Compare normalized results and output hashes with uninterrupted runs. Check for partial
   writes, orphan workers and repeated work. Include changed inputs from 107.1 and log the seed and stop point.
@@ -85,7 +85,7 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   compares every file with a clean run's; the weekly workflow runs it with a new seed. Reading `Checkpoint` for it found three faults, now fixed: the
   record after a cut one was lost at the next interruption, a cut inside a character ended the resume, and a record holding U+2028 was never
   reused. The drill also shows `done-audit` reusing the result of an archive changed since (106.3 B10). Tests: `test_run_interrupted.py`, `test_progress.py`.
-  Status: OPEN
+  Status: PR #415
 - 108.3 (M) **Measure cost and revisit problem mods.** Weekly, compare cold and resumed wall time, peak memory and
   repeated tasks on the same host and corpus. Establish variance before setting alerts. Overnight, use 107.2 to select
   historical cases affected by code changes. Compare with the last bound verdict and explain every skip.
@@ -97,14 +97,14 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   invented mods), the command, commit, versions and hashes, with this machine's folders taken out, resumes the copy at once and records whether it
   fails the same way; `--replay` does it again later. The weekly workflow uploads it. Proved on the real `done-audit` fault. 108.3's corpus runs will
   need the same for private mods, kept locally. Tests: `test_run_interrupted.py`.
-  Status: OPEN
+  Status: PR #415
 - 108.5 (S) **Reconcile the board and report health.** After merges run `roadmap-board --gh` and flag discrepancies.
   Weekly group failures, missing runs, stale evidence and manual decisions by repository, with links to reproductions.
   Test with a merged PR still listed as open and an unavailable runner.
   Built 2026-12-28: `bridgeforge suite-health` reads the seven projects' main branches and names failed, waiting and switched-off workflows, a weekly or daily
   clock that has stopped, a repository that cannot be read (never "healthy"), and where the roadmap and the pull requests disagree. Its first run
   called VoidSmith's portable release failed from a run by hand of 2026-08-29; later version tags had passed, so it reads tags too. Evidence age and reproductions wait for 108.3 and 108.4. Tests: `test_suite_health.py`.
-  Status: OPEN
+  Status: PR #415
 - 108.6 (S) **Reconcile Salvor pin checks by commit.** For Salvor PR #29 the dispatched run succeeded while the
   PR event required action on the same SHA. Show both outcomes, flag missing checks, link the required action
   and reject a green run from an older commit. Never bypass required approvals.
