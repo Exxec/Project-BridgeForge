@@ -747,14 +747,19 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   copy): 15 of its 151 have no proper copy anywhere, so no rule separates them from a class that is really lost; planet types the game has were already left out (104.40); a class the script sandbox refuses would also fail in play, so it stays
   a FAIL (Pearson's JOML). Tests: `tests/test_probe_config.py`, `tests/test_campaign_layout.py`, `tests/test_live_trust.py`, `tests/test_jar_patch.py`,
   `tests/test_rc8_data_class_and_hardcoded_checks.py`, `tests/test_live_queue.py`.
-  Status: PR #408 (then NEEDS-LIVE: a run with probe 0.3.19)
+  Status: NEEDS-LIVE (a run with probe 0.3.19; built in #408)
 - 104.62 **More from the same list** (owner 2026-12-28: "continue with the smaller ideas while the checks run"). **Built 2026-12-28:**
   `faction-doctrine-not-read`: the game builds a faction's doctrine from `factionDoctrine` alone (RC8-92). Of 374 working copies 11 mods have a faction
   with the old `doctrine` block; The Nomads' has today's keys, so its author's values are ignored. The other ten are 0.8 blocks and only a note. The
   revival skill now says to compare dependencies when a newer version replaces our copy, and to install, run and record from one checkout.
   Dropped after measuring: a version_files.csv row naming a missing file (none in the working copies); a note about a mod's own `BaseHullMod`
   (`patch-jar-class` already refuses the changed parent class and says how to fix it). Test: `tests/test_faction_roles.py`.
-  Status: PR #408
+  Status: DONE 2026-12-28 (#408)
+- 104.63 **The limit tests before a push** (owner 2026-12-28: "continue roadmap work while the tests run"). **Built 2026-12-28:** `checks.sh` also runs
+  the tests that hold a limit over every module (module size, silent handlers, duplicated functions, unsafe writes, paths, fixer exports, import
+  boundaries), side by side with its other steps. #406 and #408 passed it and then failed in CI on one of these. Test: `tests/test_ci_setup.py`
+  `test_the_pr_script_runs_the_tests_that_hold_a_limit`.
+  Status: PR #409
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

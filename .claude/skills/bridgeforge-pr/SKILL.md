@@ -48,7 +48,8 @@ would have failed only on the Windows runner.
 
 ## 3. Before committing
 
-Run `scripts/checks.sh` from the checkout root. It runs ruff, roadmap-lint, the docs index and the golden and index tests.
+Run `scripts/checks.sh` from the checkout root. It runs ruff, roadmap-lint, the docs index, the golden and index tests and the
+tests that hold a limit (module size, silent handlers, duplicated functions, unsafe writes), which no changed file points at.
 - **Changed a CLI `--help` text?** Run `python -m tests.test_cli_golden --write` and review the diff.
 - **Any change at all:** run `python -m bridgeforge docs-index`. A new test that only *names* a finding id changes
   `docs/CHECKS.md`; that failure turns up only in the full suite.
