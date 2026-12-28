@@ -167,7 +167,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   (b) A person writes the target for a scenario and, after playing, a verdict (too weak, right, too strong). (c) VoidSmith fits how each number moves the
   outcome, says how sure it is, proposes values that meet the targets and names the next battle that would tell the most. (d) Verdicts carry over to the
   next exotic as a starting guess. It only proposes: VoidSmith's rule "heuristics are never tuned automatically" stays, and records naming real mods stay
-  under its untracked `generated/`. Test: on invented data with a known answer it finds the value; with too few samples it says so instead of guessing.
+  under its untracked `generated/`. Every result gets a rating: weak, balanced, strong, overtuned (owner: "Too strong but not impossible"), and anything
+  above that is stated as beyond overtuned, never hidden. The owner agreed to the first goal: a Normal Missile Haywire turns about a third of a 30-missile
+  salvo and at most a tenth of 100. The thresholds are first guesses, moved by the verdicts. Test: on invented data with a known answer it finds the value; with too few samples it says so instead of guessing.
   Status: OPEN
 
 **111. Map changes to affected projects.** Use the seven-project scope in 107.
