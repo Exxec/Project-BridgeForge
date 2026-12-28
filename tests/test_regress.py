@@ -5,6 +5,7 @@ import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from bridgeforge.regress import perf_lines, run_regression, validated_workspaces
 from tests.support import link_dir, resolved_temp_dir
@@ -82,6 +83,52 @@ class RegressionTests(unittest.TestCase):
         _, broken, _, _, _ = self._run({}, fail_install=True)
         self.assertIn("rig busy", broken["groups"][0]["error"])
         self.assertTrue(broken["attention"])
+
+    def test_a_resumed_pass_plays_a_group_again_when_a_mod_or_the_harness_changed(self) -> None:
+        def judge(log, config):
+            return {"members": {m: {"verdict": "PASS", "failures": [], "crashes": []} for m in ("mod_a", "mod_b")}, "unattributed": []}
+
+        with resolved_temp_dir() as root:
+            queue, rig, core = root / "q", root / "rig", root / "core_real"
+            for name, mod in (("A", "mod_a"), ("B", "mod_b")):
+                _workspace(queue, name, mod, "LIVE_VALIDATED")
+            for folder in (rig / "mods", core, rig / "logs", rig / "saves" / "common"):
+                folder.mkdir(parents=True)
+            link_dir(core, rig / "starsector-core")
+            (rig / "saves" / "common" / "bf_probe_config.data").write_text("{}", encoding="utf-8")
+            played: list[str] = []
+            stop = [True]
+
+            def play(rig_path, test_id, **_):
+                if len(played) == 1 and stop[0]:
+                    raise KeyboardInterrupt
+                played.append(test_id[-2:])
+                log = rig_path / "logs" / f"{test_id}.stdout.log"
+                log.write_text(PERF_OK, encoding="utf-8")
+                return SimpleNamespace(verdict="LIVE_DONE", stage="done", detail="", rounds=1, log=str(log))
+
+            def resume(*, change=None, harness="one") -> list[str]:
+                """Stop a pass after its first group, make the change, and say which groups the resumed pass plays."""
+                played.clear()
+                stop[0] = True
+                run = lambda: run_regression(queue, rig, root / "out" / "r.json", quiet=True, size=1, test_prefix="REG-T",  # noqa: E731
+                                             install=lambda plan, number: None, play=play, judge=judge)
+                with mock.patch("bridgeforge.regress_changed.harness_digest", return_value="one"), self.assertRaises(KeyboardInterrupt):
+                    run()
+                stop[0] = False
+                played.clear()
+                if change is not None:
+                    change()
+                with mock.patch("bridgeforge.regress_changed.harness_digest", return_value=harness):
+                    run()
+                return list(played)
+
+            self.assertEqual(resume(), ["G2"])
+            self.assertEqual(resume(harness="two"), ["G1", "G2"])
+            with mock.patch("bridgeforge.live.live_trust.shipped_hash", side_effect=OSError("unreadable")):
+                self.assertEqual(resume(), ["G1", "G2"])
+            hulls = queue / "A" / "working" / "data" / "hulls" / "ship_data.csv"
+            self.assertEqual(resume(change=lambda: hulls.write_text("id,hints\nhull_mod_a,X\n", encoding="utf-8")), ["G1", "G2"])
 
     def test_perf_lines_reads_only_combat_perf(self) -> None:
         with resolved_temp_dir() as root:

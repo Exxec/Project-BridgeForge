@@ -56,8 +56,11 @@ def run_regression(queue: Path, rig: Path, out: Path, *, bat: str | None = None,
                    play: Callable | None = None, install: Callable | None = None, judge: Callable | None = None) -> dict:
     """Plan, install, play and report every group of live-validated workspaces; write the summary to `out`.
     `play`, `install` and `judge` default to live_run, install_group and group_report (tests pass stand-ins)."""
+    from bridgeforge.live.live_trust import shipped_hash
+    from bridgeforge.paths import checkout_root
     from bridgeforge.probe.probe_group import install_group, plan_groups
     from bridgeforge.probe.probe_record import accepted_probe_findings, group_report
+    from bridgeforge.regress_changed import harness_digest
     from bridgeforge.rig.default_launcher import DIRECT_BAT, FRPP_BAT, PREPATCHER_ID, enable_for
 
     queue, rig, out = Path(queue).expanduser().resolve(), Path(rig).expanduser().resolve(), Path(out)
@@ -74,22 +77,26 @@ def run_regression(queue: Path, rig: Path, out: Path, *, bat: str | None = None,
     groups = plan.get("groups", [])[: limit or None]
     prefix = test_prefix or f"REG-{date.today():%Y%m%d}"
     header = {"command": "probe-group regress", "queue": str(queue), "rig": str(rig), "bat": bat or (FRPP_BAT if PREPATCHER_ID in extras else DIRECT_BAT), "size": size,
-              "groups": [_group_key([m["workspace"] for m in g["members"]]) for g in groups]}
+              "harness": harness_digest(checkout_root()), "groups": [_group_key([m["workspace"] for m in g["members"]]) for g in groups]}
     rows: list[dict] = []
     checkpoint = Checkpoint(out.with_name(out.stem + ".partial.jsonl"), header)
     try:
         for index, group in enumerate(groups, 1):
             names = [m["workspace"] for m in group["members"]]
             key = _group_key(names)
+            try:
+                shipped = [shipped_hash(queue / name / "working") for name in sorted(names)]
+            except OSError:  # nothing is lost: the group is played, and its install says which mod cannot be read
+                shipped = None
             saved = checkpoint.get(key)
-            if saved is not None:
+            if saved is not None and shipped is not None and saved.get("shipped") == shipped:  # a mod changed since that group was played is played again
                 rows.append(saved)
                 if not quiet:
                     report(index, len(groups), f"group {group['group']}", saved["summary"], None)
                 continue
             started = time.monotonic()
             test_id = f"{prefix}-G{group['group']}"
-            row: dict = {"group": group["group"], "members": names, "test_id": test_id}
+            row: dict = {"group": group["group"], "members": names, "test_id": test_id, "shipped": shipped}
             try:
                 install(plan, group["group"])
                 live = play(rig, test_id, bat_name=bat) if bat else play(rig, test_id)

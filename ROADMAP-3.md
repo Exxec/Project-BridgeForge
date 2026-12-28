@@ -3,7 +3,10 @@ all major roadmap items are done").** The independent reviews of the December 20
 passed; much of the older code never had such a review. Plan, with the nine kinds of fault to look for: `docs/WHOLE_REPO_REVIEW_PLAN.md`. First in the
 2026-12-26 reliability queue. Run the inventory and pilot before the wider review. Keep 98.21 last.
 - 106.1 (S) **List the suspects.** A script or search per kind of fault lists every place it could occur, so coverage can be counted.
-  Status: OPEN
+  Built 2026-12-28: `tools/review-suspects.py` lists them per area and kind (`--area live,rig,probe` prints the pilot's places); the counts and the
+  way they are used are in `docs/WHOLE_REPO_REVIEW_LOG.md`. A folder that is not this repository fails, and the file types not searched are named.
+  Tests: `test_review_suspects.py`.
+  Status: PR #411
 - 106.2 (M) **Pilot on `live/`, `rig/` and `probe/`.** Measures tokens, confirmed faults and false alarms; the owner then decides on the rest.
   Status: OPEN
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
@@ -26,17 +29,31 @@ Start with 106 and 107, then close the CI gaps in 108.6–108.7. Build the contr
   Reuse the scan registry's content fingerprints for the mod, resolved providers and both cores. Include scan settings and
   schema. Reject older incomplete keys. Interrupt a two-mod run, replace a dependency at the same path and resume.
   The affected verdict must match a clean run (BREAKS in the reported case). Count calls to prove unchanged work is reused.
-  Status: OPEN
+  Built 2026-12-28 (`target_impact_inputs.py`): each record carries the digest of its mod and of its dependencies' jars, the header those of both
+  cores and of the checks. A game class that only a library supplied is the reported case: with the library replaced, the resumed run says BREAKS as
+  a clean run does, and the unchanged mod is not checked again. A jar the mod declares counts in any folder, and so does the build its author made it
+  for. `gene-impact`'s checkpoint had the same fault (cores by path only) and uses the same header now. Tests: `test_target_impact_inputs.py`,
+  `test_gene_impact.py`.
+  Status: PR #411
 - 107.2 (S) **Retest when a live harness implementation changes.** Audit `PROBE_HARNESS_PREFIXES` in `regress_changed.py`
   against the current live, rig and probe modules. Check every registered file or directory exists. The old `live_run.py`
   still re-exports the implementation, so also prove that changing only `bridgeforge/live/live_run.py` selects the expected
   archives. Cover renames and a docs-only change that selects none on otherwise current evidence.
-  Status: OPEN
+  Built 2026-12-28: the list named five files that had moved, two of them two-line shims and three that no longer exist, so a change to the real
+  harness selected nothing. The three packages are now named whole, with the files that play and judge nothing exempt by name. A renamed file is
+  listed under its old name too. A test follows every import of every harness file: a module is on the list, or in `SHARED_CODE` with the reason why
+  not. An interrupted `probe-group regress` also plays a group again when the harness or one of its mods changed. Tests: `test_regress_changed.py`,
+  `test_regress.py`.
+  Status: PR #411
 - 107.3 (M) **Keep SPW units and report missing measurements.** Feed an actual `spw/interchange.py` export through
   `spw_bridge.py`. Preserve `attributed_execution_samples` in samples. Never infer CPU share from counts. A required metric
   missing, ambiguous or in the wrong unit gets NOT_MEASURED. Zero evaluated checks cannot pass. Test measured zero,
   partial results and a measured failure alongside a missing metric so the failure stays visible.
-  Status: OPEN
+  Built 2026-12-28: SPW's own exporter wrote the test reports. `attributed_samples` stays a count and `cpu_share` is NOT_MEASURED for such a report.
+  A mod whose samples SPW could not tell apart blocks a pass, not a failure. SPW exports no name for the samples of a class that several mods carry, only the total, so a limit passes only when it
+  lies above all of them. A limit under another name or that is no number is NOT_MEASURED. `perf-gate` exits 3 for it. Open in SPW: export the shared
+  samples with their mods. Tests: `test_spw_bridge.py`.
+  Status: PR #411
 
 **108. Catch failures between projects (2026-12-26).** Extend the existing CI and weekly reverse-order suite.
 Keep private inputs and live runs on isolated local rigs. Publish only synthetic fixtures and sanitized diagnostics.

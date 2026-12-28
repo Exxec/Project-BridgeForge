@@ -286,6 +286,7 @@ def gene_bank_impact(old_core: Path, new_core: Path, *, bank: Path | None = None
     from bridgeforge.game_version import core_game_version
     from bridgeforge.genome.bank import Bank
     from bridgeforge.target_impact import by_member
+    from bridgeforge.target_impact_inputs import checkpoint_header
 
     old_core, new_core = _check_cores(old_core, new_core)
     target = Bank(bank)
@@ -295,7 +296,7 @@ def gene_bank_impact(old_core: Path, new_core: Path, *, bank: Path | None = None
     if only is not None and not genes:
         raise GeneImpactError(f"no current gene in {target.root} has the anchor or manifest {only!r}.")
     root = (target.root / "ROOT").read_text(encoding="utf-8").strip() if (target.root / "ROOT").is_file() else None
-    header = {"checkpoint": SCHEMA_VERSION, "old_core": str(old_core), "new_core": str(new_core), "bank": str(target.root), "root": root}
+    header = {**checkpoint_header(old_core, new_core, []), "genes": SCHEMA_VERSION, "bank": str(target.root), "root": root} if checkpoint else {}
     old_build, new_build = core_game_version(old_core), core_game_version(new_core)
     records = []
     with Checkpoint(checkpoint, header) as saved:

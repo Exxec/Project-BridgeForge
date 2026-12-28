@@ -32,9 +32,10 @@ from . import corpus_coverage as cov
 from .parallel import add_jobs_argument, jobs_of, side_by_side
 from .progress import Checkpoint, report
 from .scan.scan_json import _load_lenient_json_file
+from .target_impact_inputs import checkpoint_header, mod_inputs, reusable
 
-# 2 (104.5): records carry `unreadable_jars`; a checkpoint of 1 could hold a CLEAN record for a mod whose jar never read.
-SCHEMA_VERSION = 3  # 3: meaning_calls (100.22); an older checkpoint's records lack them
+# 2 (104.5): records carry `unreadable_jars`. 3: meaning_calls (100.22). The checkpoint has its own version (107.1).
+SCHEMA_VERSION = 3
 # UNREADABLE (104.5, the name `gene impact` uses): a declared jar could not be read whole, so its linkage is unknown. It is
 # never CLEAN: retarget, target-bump and the revalidate plan treat any other verdict as work to do first.
 UNREADABLE = "UNREADABLE"
@@ -301,6 +302,17 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
     return record
 
 
+def _checked_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list[Path]) -> tuple[str | None, dict]:
+    """(digest of the inputs, impact). The digest is taken first: a file changed during the check makes the record stale."""
+    inputs = mod_inputs(folder, provider_jars)
+    return inputs, mod_impact(folder, old_core, new_core, provider_jars)
+
+
+def _plain_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list[Path]) -> tuple[None, dict]:
+    """The same without a digest, for a run that keeps no checkpoint."""
+    return None, mod_impact(folder, old_core, new_core, provider_jars)
+
+
 def verdict_of(record: dict) -> str:
     """UNREADABLE when a declared jar could not be read (104.5); else BREAKS, RELINK, REVIEW or CLEAN from an impact record's
     linkage, interfaces, sources, changed meanings and data (also `gene impact`'s)."""
@@ -472,26 +484,25 @@ def target_impact(roots: list[Path], old_core: Path, new_core: Path, *, checkpoi
         mod_id = (_mod_info(folder) or {}).get("id")
         if isinstance(mod_id, str):
             by_id.setdefault(mod_id, folder)
-    header = {"checkpoint": SCHEMA_VERSION, "old_core": str(old_core), "new_core": str(new_core),
-              "roots": [str(Path(r).expanduser().resolve()) for r in roots]}
+    header = checkpoint_header(old_core, new_core, [str(Path(r).expanduser().resolve()) for r in roots]) if checkpoint else {}
     by_label: dict[str, dict] = {}
     pending: list[tuple[str, Path, list[Path]]] = []
     with Checkpoint(checkpoint, header) as saved:
         done = 0
         for label, folder in mods:
-            record = saved.get(label)
+            info = _mod_info(folder) or {}
+            providers = [jar for dep in _dependency_ids(info) if dep in by_id for jar in _declared_jars(by_id[dep], _mod_info(by_id[dep]) or {})]
+            record = reusable(saved.get(label), folder, providers)
             if record is not None:  # resumed from the checkpoint
                 by_label[label] = record
                 done += 1
                 if progress:
                     progress(done, len(mods), label, record, None)
                 continue
-            info = _mod_info(folder) or {}
-            providers = [jar for dep in _dependency_ids(info) if dep in by_id for jar in _declared_jars(by_id[dep], _mod_info(by_id[dep]) or {})]
             pending.append((label, folder, providers))
-        for label, impact, seconds in side_by_side(mod_impact, [(label, (folder, old_core, new_core, providers)) for label, folder, providers in pending], jobs):
+        for label, (inputs, impact), seconds in side_by_side(_checked_impact if checkpoint else _plain_impact, [(label, (folder, old_core, new_core, providers)) for label, folder, providers in pending], jobs):
             record = {"mod": label, **impact}
-            saved.add(label, record)
+            saved.add(label, {"inputs": inputs, "record": record})
             by_label[label] = record
             done += 1
             if progress:

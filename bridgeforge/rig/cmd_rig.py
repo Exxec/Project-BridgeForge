@@ -19,7 +19,7 @@ from bridgeforge.probe.probe_mod_build import build_probe_mod, install_release, 
 from bridgeforge.reference_rigs import ReferenceRigError, write_reference_rig_manifest
 from bridgeforge.rig.rig_doctor import default_working_copies, rig_doctor
 from bridgeforge.soak_report import soak_report
-from bridgeforge.spw_bridge import ingest_spw_report, log_spam, perf_gate, SpwBridgeError
+from bridgeforge.spw_bridge import NOT_MEASURED, SpwBridgeError, ingest_spw_report, log_spam, perf_gate, report_metrics
 from bridgeforge.test_plan import plan_tests, TestPlanError
 from bridgeforge.paths import data_root
 
@@ -152,7 +152,7 @@ def add_parser(subcommands) -> None:
     test_plan_cmd.add_argument("--manifests-dir", type=Path)
     test_plan_cmd.add_argument("--live-test-instructions", type=Path, help="default: In operation/LIVE_TEST_INSTRUCTIONS.md")
     test_plan_cmd.add_argument("--json", action="store_true")
-    perf_gate_cmd = subcommands.add_parser("perf-gate", help="summarise an SPW performance report and log spam; PASS/WARN/FAIL against thresholds (report-only by default)")
+    perf_gate_cmd = subcommands.add_parser("perf-gate", help="summarise an SPW performance report and log spam; PASS/WARN/NOT_MEASURED/FAIL against thresholds (report-only by default)")
     perf_gate_cmd.add_argument("--perf-report", type=Path, help="SPW performance-report.json")
     perf_gate_cmd.add_argument("--log", type=Path, help="Starsector stdout log for spam counts")
     perf_gate_cmd.add_argument("--mod-prefix", action="append", default=[], metavar="PREFIX", help="mod id/package for log-spam counting; repeatable")
@@ -636,25 +636,30 @@ def _run_test_plan(args: argparse.Namespace) -> int:
     return 0
 
 
+# As a command that read too little of its input (`corpus_coverage.EXIT_LOW_COVERAGE`): neither a pass nor a measured failure.
+EXIT_NOT_MEASURED = 3
+
+
 def _run_perf_gate(args: argparse.Namespace) -> int:
     if not args.perf_report and not args.log:
         print("bridgeforge: give --perf-report and/or --log", file=sys.stderr)
         return 2
     try:
         summary: dict[str, object] = {}
+        not_measured: dict[str, str] = {}
+        at_most: dict[str, float] = {}
         report = ingest_spw_report(args.perf_report) if args.perf_report else None
         spam = log_spam(args.log, args.mod_prefix, min_repeats=args.min_repeats) if args.log else None
         if report:
-            startup_ms = (report.get("startup") or {}).get("total_ms")
-            if isinstance(startup_ms, (int, float)):
-                summary["startup_ms"] = startup_ms
-            shares = [entry.get("cpu_share") for entry in report.get("per_mod", []) if isinstance(entry.get("cpu_share"), (int, float))]
-            if shares:
-                summary["cpu_share"] = max(shares)
-        if spam:
+            values, not_measured, at_most = report_metrics(report)
+            summary.update(values)
+        if spam and args.mod_prefix and spam["lines_read"]:
             summary["spam_count"] = spam["total_spam_lines"]
+        else:
+            not_measured["spam_count"] = ("no --log was given" if not spam else "no --mod-prefix was given, so no line was counted"
+                                          if not args.mod_prefix else "the log is empty")
         thresholds = json.loads(args.thresholds.read_text(encoding="utf-8")) if args.thresholds else None
-        gate = perf_gate(summary, thresholds)
+        gate = perf_gate(summary, thresholds, not_measured, at_most)
     except (SpwBridgeError, ValueError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
@@ -664,11 +669,14 @@ def _run_perf_gate(args: argparse.Namespace) -> int:
     else:
         print(f"Perf gate: {gate['status']}")
         for check in gate["checks"]:
-            print(f"  {check['metric']}={check['value']} ({check['result']})")
+            print(f"  {check['metric']}={check['value']} ({check['result']})" + (f": {check['reason']}" if check["reason"] else ""))
+        for metric, reason in gate["not_measured"].items():
+            if metric not in {check["metric"] for check in gate["checks"]}:
+                print(f"  {metric} was not measured: {reason}")
         for prefix, entries in (spam or {}).get("by_prefix", {}).items():
             for entry in entries[:5]:
                 print(f"  spam [{prefix}] x{entry['count']}: {entry['message'][:160]}")
-    return 1 if gate["status"] == "FAIL" else 0
+    return 1 if gate["status"] == "FAIL" else EXIT_NOT_MEASURED if gate["status"] == NOT_MEASURED else 0
 
 
 _HANDLERS = {
