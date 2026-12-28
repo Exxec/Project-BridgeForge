@@ -18,6 +18,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+SHOT_SECONDS = 3.0  # the watcher writes the dialog's text first and its screenshot after; ending the run stops the game
 TAIL_LINES = 3  # log lines quoted when the window vanishes
 # window_watch's line for the game's own error dialog. Only its "Fatal:" text counts: any other dialog may be one the run gets past.
 FATAL_DIALOG = re.compile(r" dialog: '.*?' text: '(Fatal: .*)'\s*$", re.MULTILINE)
@@ -63,10 +64,11 @@ def fatal_dialog(log: Path) -> str | None:
     return found.group(1) if found else None
 
 
-def stop_on_fatal(log: Path) -> bool:
-    """Raise GameFatal when the game shows its Fatal dialog, else False."""
+def stop_on_fatal(log: Path, sleep: Callable[[float], object]) -> bool:
+    """Raise GameFatal when the game shows its Fatal dialog, once the watcher had time for its screenshot; else False."""
     text = fatal_dialog(log)
     if text is not None:
+        sleep(SHOT_SECONDS)
         raise GameFatal(f"the game stopped with a Fatal dialog: {text[:600]}")
     return False
 

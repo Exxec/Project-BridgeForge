@@ -614,12 +614,16 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   668 copies: every crash above is found in its mod's original, the five `rings1` mods included. In live-tested copies five lines remain, all code
   that never runs or a texture that is only not drawn (CTB's two bar events, prv Starworks' unused `prvBrand`, Vayra's bulwark icon). Tests:
   `tests/test_faction_roles.py`, `tests/test_named_lookups.py`, `tests/test_fire_sounds.py`, `tests/test_legacy_market_conditions.py`.
+  After the review of PR 406: a lookup that may only run with another mod, a file a declared dependency may have and a `<hull>_Hull` loadout are
+  reported with less confidence; an old condition that code only tests for or removes no longer counts; a place named in a class of the game's API
+  counts as named. The sweep's 39 findings stayed the same.
   Status: PR #406
 - 104.42 **A Fatal at New Game costs a live run about ten minutes.** The harness waits for the campaign while the game shows its Fatal dialog
   (G3 and G7: 480 s each). It records the dialog in `<TESTID>.windows.txt` as it appears, so it can end the run there. On 2026-12-26 a
   helper script outside the harness did this by stopping the rig's own java.exe.
   **Built 2026-12-28:** every wait of a live run, a reload and a duel run ends on the recorded dialog, and the result quotes its text. Not yet seen in a
-  live run. Tests: `tests/test_window_gone_fatal.py`.
+  live run. The review of PR 406 found that a duel's own wait never looked and that a Fatal before its menu left the run as a raw error; both are
+  fixed. The run waits 3 s before it ends, for the watcher's screenshot. Tests: `tests/test_window_gone_fatal.py`.
   Status: PR #406 (then NEEDS-LIVE: the next Fatal on the rig ends its run within seconds)
 - 104.43 **The New Game walker clicks an option where its text stands.** Tore Up Plenty asks for a flagship and a frigate in text
   dialogs of its own (RC10M-20261226-G20, 2026-12-26). "Frigates (A-R)" ends at x 0.34 and the walker clicked at 0.40, so ten clicks

@@ -17,12 +17,12 @@ None.
 
 - [104.39](../ROADMAP-3.md#L592) **A place looked up by a name the game no longer uses** #406
 - [104.41](../ROADMAP-3.md#L604) **Four more start-up and New Game crashes that every check passed** #406
-- [104.42](../ROADMAP-3.md#L618) **A Fatal at New Game costs a live run about ten minutes** #406 then NEEDS-LIVE: the next Fatal on the rig ends its run within seconds
-- [104.60](../ROADMAP-3.md#L722) **Less handiwork after a merge and for a new check** #406
+- [104.42](../ROADMAP-3.md#L621) **A Fatal at New Game costs a live run about ten minutes** #406 then NEEDS-LIVE: the next Fatal on the rig ends its run within seconds
+- [104.60](../ROADMAP-3.md#L726) **Less handiwork after a merge and for a new check** #406
 
 ## NEEDS-LIVE (1)
 
-- [104.46](../ROADMAP-3.md#L642) **The probe expected an item the author commented out** Disassemble Reassemble passes on RC10
+- [104.46](../ROADMAP-3.md#L646) **The probe expected an item the author commented out** Disassemble Reassemble passes on RC10
 
 ## NEEDS-OWNER (0)
 
@@ -34,26 +34,26 @@ None.
 - [106.2](../ROADMAP-3.md#L7) **Pilot on live/, rig/ and probe/** 2026-12-25
 - [106.3](../ROADMAP-3.md#L9) **The other areas, highest risk first** 2026-12-25
 - [106.4](../ROADMAP-3.md#L11) **Fix and prevent** 2026-12-25
-- [100.20](../ROADMAP-3.md#L1032) **The other archive readers and the flat folders** 2026-12-19 "Safe to ignore for now"
-- [98.21](../ROADMAP-3.md#L1517) **Mikohime Java 28 on White_Legion's rig: built, not proven** 2026-12-23 after everything else, then live-test the owner's own Java 28 + Mikohime set-up on RC10
-- [97.1](../ROADMAP-3.md#L2388) **Copied-save upgrade pilot** 2026-12-25
-- [95.12](../ROADMAP-3.md#L3845) **Further suggestions** 2026-11-22
-- [93.7](../ROADMAP-3.md#L6547) **Run where there is a desktop, or refuse** 2026-11-22
-- [93.8](../ROADMAP-3.md#L6554) **Pre-flight before clicks** 2026-11-23
-- [93.12](../ROADMAP-3.md#L6631) **Paired before/after runs** 2026-11-22
-- [93.22](../ROADMAP-3.md#L6711) **The rig window must fit the desktop** 2026-11-22
-- [93.24](../ROADMAP-3.md#L6722) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
-- [90.4](../ROADMAP-3.md#L7993) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
-- [90.5](../ROADMAP-3.md#L7999) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
-- [88.6](../ROADMAP-3.md#L8060) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
-- [88.10](../ROADMAP-3.md#L8077) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
-- [88.13](../ROADMAP-3.md#L8094) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
-- [88.15](../ROADMAP-3.md#L8110) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
-- [88.16](../ROADMAP-3.md#L8115) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
-- [88.17](../ROADMAP-3.md#L8120) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
-- [88.20](../ROADMAP-3.md#L8134) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
-- [87.7](../ROADMAP-3.md#L8229) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
-- [82](../ROADMAP-3.md#L8278) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
+- [100.20](../ROADMAP-3.md#L1036) **The other archive readers and the flat folders** 2026-12-19 "Safe to ignore for now"
+- [98.21](../ROADMAP-3.md#L1521) **Mikohime Java 28 on White_Legion's rig: built, not proven** 2026-12-23 after everything else, then live-test the owner's own Java 28 + Mikohime set-up on RC10
+- [97.1](../ROADMAP-3.md#L2392) **Copied-save upgrade pilot** 2026-12-25
+- [95.12](../ROADMAP-3.md#L3849) **Further suggestions** 2026-11-22
+- [93.7](../ROADMAP-3.md#L6551) **Run where there is a desktop, or refuse** 2026-11-22
+- [93.8](../ROADMAP-3.md#L6558) **Pre-flight before clicks** 2026-11-23
+- [93.12](../ROADMAP-3.md#L6635) **Paired before/after runs** 2026-11-22
+- [93.22](../ROADMAP-3.md#L6715) **The rig window must fit the desktop** 2026-11-22
+- [93.24](../ROADMAP-3.md#L6726) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
+- [90.4](../ROADMAP-3.md#L7997) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
+- [90.5](../ROADMAP-3.md#L8003) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
+- [88.6](../ROADMAP-3.md#L8064) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
+- [88.10](../ROADMAP-3.md#L8081) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
+- [88.13](../ROADMAP-3.md#L8098) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
+- [88.15](../ROADMAP-3.md#L8114) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
+- [88.16](../ROADMAP-3.md#L8119) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
+- [88.17](../ROADMAP-3.md#L8124) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
+- [88.20](../ROADMAP-3.md#L8138) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
+- [87.7](../ROADMAP-3.md#L8233) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
+- [82](../ROADMAP-3.md#L8282) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
 
 ## DONE (262; the latest 15 by date)
 
@@ -66,12 +66,12 @@ None.
 - [104.37](../ROADMAP-3.md#L583) **A commented-out lookup was reported as a live one** 2026-12-28 (#405)
 - [104.38](../ROADMAP-3.md#L587) **A faction without a logo passed every check and stopped the game** 2026-12-28 (#405)
 - [104.40](../ROADMAP-3.md#L599) **A mod that restyles the game's planets failed for the game's own systems** 2026-12-28 (#405)
-- [104.43](../ROADMAP-3.md#L624) **The New Game walker clicks an option where its text stands** 2026-12-28 (#405)
-- [104.44](../ROADMAP-3.md#L632) **The New Game fallback pressed Cancel beside a green Confirm** 2026-12-28 (#405)
-- [104.45](../ROADMAP-3.md#L637) **A missing hull mod in a variant is a crash, not a silent loss** 2026-12-28 (#405)
-- [104.47](../ROADMAP-3.md#L646) **A mission's ship names behind a random picker were not read** 2026-12-28 (#405)
-- [104.48](../ROADMAP-3.md#L651) **A weapon that names a sound the game no longer has can stop the game when it is used** 2026-12-28 (#405)
-- [104.49](../ROADMAP-3.md#L658) **A faction whose ships are in no fleet role builds empty fleets, and only a live run said so** 2026-12-28 (#405)
+- [104.43](../ROADMAP-3.md#L628) **The New Game walker clicks an option where its text stands** 2026-12-28 (#405)
+- [104.44](../ROADMAP-3.md#L636) **The New Game fallback pressed Cancel beside a green Confirm** 2026-12-28 (#405)
+- [104.45](../ROADMAP-3.md#L641) **A missing hull mod in a variant is a crash, not a silent loss** 2026-12-28 (#405)
+- [104.47](../ROADMAP-3.md#L650) **A mission's ship names behind a random picker were not read** 2026-12-28 (#405)
+- [104.48](../ROADMAP-3.md#L655) **A weapon that names a sound the game no longer has can stop the game when it is used** 2026-12-28 (#405)
+- [104.49](../ROADMAP-3.md#L662) **A faction whose ships are in no fleet role builds empty fleets, and only a live run said so** 2026-12-28 (#405)
 
 ## CLOSED (36)
 

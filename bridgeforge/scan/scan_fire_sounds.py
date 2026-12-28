@@ -66,13 +66,14 @@ def _scan_weapon_without_id(root: Path, result: ScanResult, vanilla_core: Path |
     if vanilla_core is None or not weapons.is_dir():
         return
     below = [vanilla_core, *_dependency_roots(root, provider_roots)]
+    declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
     for path in sorted(weapons.rglob("*.wpn")):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict) or "id" in data or any("id" in _spec(source / path.relative_to(root)) for source in below):
             continue  # a file that does not parse is another check's finding
         result.add(
-            id="weapon-spec-without-id", category="weapons", severity="critical", classification="REVIEW", confidence="HIGH",
+            id="weapon-spec-without-id", category="weapons", severity="critical", classification="REVIEW", confidence="MEDIUM" if declares else "HIGH",
             explanation="This weapon file has no id, and neither the game nor a visible dependency has a file at its path to lay it over. The game "
                         "stops at start-up with 'JSONObject[\"id\"] not found' (Dakkaholics, RC10M-20261226-G9). It restyles another mod's weapon: "
-                        "declare that mod, or leave the file out.",
+                        "declare that mod, or leave the file out." + (" A declared dependency may have the file; confirm." if declares else ""),
             file=_relative(root, path), evidence=[f"weapon-file:{path.stem}"])

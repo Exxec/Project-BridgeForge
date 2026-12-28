@@ -40,10 +40,14 @@ def _role_variants(roles: dict) -> set[str]:
 def _named_id(path: Path) -> str:
     """The file's `variantId` by a quick look, so that only the wanted ones of the game's thousands are parsed."""
     try:
-        found = _VARIANT_ID.search(path.read_text(encoding="utf-8", errors="replace"))
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:  # unreadable: it names no variant, and `_json` reports nothing for it either
         return ""
-    return (found.group(1) or found.group(2)).strip() if found else ""
+    found = _VARIANT_ID.search(text)
+    if found:
+        return (found.group(1) or found.group(2)).strip()
+    ident = _json(path).get("variantId") if "variantId" in text else None  # a '#' inside a string before it on the same line
+    return ident if isinstance(ident, str) else ""
 
 
 def _variant_hulls(sources: Iterable[Path], wanted: set[str]) -> set[str]:
@@ -132,9 +136,11 @@ def _scan_role_variants(root: Path, result: ScanResult, vanilla_core: Path | Non
     declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
     for name in sorted(set(named) - ids):
         now = renamed.get(name)
+        bare = name.endswith("_Hull")  # the game makes such a loadout of a hull itself; whether a role finds it is unproven
         result.add(
-            id="ship-role-variant-missing", category="factions", severity="critical", classification="REVIEW", confidence="MEDIUM" if declares else "HIGH",
+            id="ship-role-variant-missing", category="factions", severity="critical", classification="REVIEW", confidence="MEDIUM" if declares or bare else "HIGH",
             explanation=f"A fleet role names the loadout '{name}', which nothing defines. The game stops at start-up with 'Ship hull variant [{name}] not "
                         "found!' (RC8-46; Thule Legacy, RC10M-20261226-G8)." + (f" The file {name}.variant now defines '{now}'; name that instead." if now else "")
+                        + (" The game makes a bare-hull loadout of this form for a hull; whether a role finds it is not proven." if bare else "")
                         + (" A declared dependency may define it; confirm." if declares else ""),
             file=_relative(root, named[name][0][0]), evidence=[f"variant:{name}", *(f"role:{_relative(root, path)}:{role}" for path, role in named[name][:5])])

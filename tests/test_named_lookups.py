@@ -74,6 +74,38 @@ class NamedLookupTests(unittest.TestCase):
             mod, core = self._case(root, 's.getSpriteName("misc", "rings1");', graphics='"mine":[')
             self.assertEqual((self._found(mod, core, TEXTURE), self._found(mod, None, TEXTURE)), ([], []))
 
+    def test_a_place_that_asks_for_another_mod_first_is_a_medium_claim(self) -> None:
+        # Review of PR 406: an early return the block rule cannot see.
+        guard = 'if (!g.isModEnabled("lib")) return; '
+        with resolved_temp_dir() as root:
+            mod, core = self._case(root, guard + 's.getEntityByName("Corvus I"); s.getSpriteName("misc", "rings1");')
+            self.assertEqual([self._found(mod, core, finding) for finding in (PLACE, TEXTURE)], [[("MEDIUM", "name:Corvus I")], [("MEDIUM", "texture:misc/rings1")]])
+            _write(mod / "data" / "scripts" / "world" / "Plain.java", 'class Plain { void g(P s) { s.getSpriteName("misc", "rings1"); } }')
+            self.assertEqual(self._found(mod, core, TEXTURE), [("HIGH", "texture:misc/rings1")])
+
+    def test_a_quote_character_does_not_shift_the_strings_after_it(self) -> None:
+        for character in ("'\"'", "'\\\"'", "'\\''", "'\\\\'"):
+            with self.subTest(character), resolved_temp_dir() as root:
+                mod, core = self._case(root, "")  # outside data/scripts/world, whose files are also searched for the whole name
+                _write(mod / "data" / "scripts" / "Q.java", f'class Q {{ void g(P s) {{ char q = {character}; x.setName("Home"); s.getEntityByName("Home"); }} }}')
+                self.assertEqual(self._found(mod, core, PLACE), [])
+
+    def test_a_name_in_a_class_of_the_games_api_counts(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core = self._case(root, 's.getEntityByName("Hades"); s.getEntityByName("Hade");')
+            with zipfile.ZipFile(core / "starfarer.api.jar", "w") as jar:
+                jar.writestr("com/fs/Limbo.class", b"\xca\xfe\xba\xbe\x01\x00\x05Hades")
+            self.assertEqual(self._found(mod, core, PLACE), [("MEDIUM", "name:Hade")])
+
+    def test_a_dependency_s_unreadable_settings_do_not_silence_the_mods(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core = self._case(root, 's.getSpriteName("misc", "rings1");')
+            info = {"name": "M", "version": "1", "gameVersion": "0.98.5a-RC10"}
+            _write(mod / "mod_info.json", json.dumps({"id": "m", **info, "dependencies": [{"id": "lib"}]}))
+            _write(root / "mods" / "Lib" / "mod_info.json", json.dumps({"id": "lib", **info}))
+            _write(root / "mods" / "Lib" / "data" / "config" / "settings.json", '{"graphics":{"lib":[')
+            self.assertEqual(self._found(mod, core, TEXTURE, [root / "mods"]), [("MEDIUM", "texture:misc/rings1")])
+
     def test_a_declared_dependency_supplies_both(self) -> None:
         with resolved_temp_dir() as root:
             mod, core = self._case(root, 's.getSpriteName("lib", "x"); s.getEntityByName("Lib Port");')
@@ -100,6 +132,13 @@ class NamedLookupTests(unittest.TestCase):
                 jar.write(root / "out" / "demo" / "Gen.class", "demo/Gen.class")
             self.assertEqual(self._found(mod, core, PLACE), [("HIGH", "name:Corvus II")])
             self.assertEqual(self._found(mod, core, TEXTURE), [("HIGH", "texture:misc/rings1")])
+            guarded = code.replace("void g(", "boolean isModEnabled(String m) { return false; } void g(").replace(" s.getEntityByName(", ' if (!isModEnabled("lib")) return; s.getEntityByName(', 1)
+            _write(root / "src" / "demo" / "Gen.java", guarded)
+            subprocess.run(["javac", "-encoding", "UTF-8", "-proc:none", "-cp", str(root / "out"), "-d", str(root / "out"), str(root / "src" / "demo" / "Gen.java")],
+                           check=True, capture_output=True)
+            with zipfile.ZipFile(mod / "jars" / "m.jar", "w") as jar:
+                jar.write(root / "out" / "demo" / "Gen.class", "demo/Gen.class")
+            self.assertEqual([self._found(mod, core, finding)[0][0] for finding in (PLACE, TEXTURE)], ["MEDIUM", "MEDIUM"])
 
 
 if __name__ == "__main__":

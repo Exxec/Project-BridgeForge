@@ -348,6 +348,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_format_compile_error` | `(error: dict[str, object]) -> str` | - |
 | `_game_csv_records` | `(text: str) -> dict[int, _GameCsvRecord]` | {first line: record} as the game's CSV reader splits a file: an unpaired `"` toggles quoting and `""` inside quotes is a literal quote, so a bare `"word"` inside a quoted field never ends it (RC8-39, live 2026-10-26). Keyed by line, not by id: ids repeat (a ship and a weapon description may share one) and the first row answered for the others. |
 | `_game_major` | `(version: str) -> str` | The launcher's major version, split as RC9's `ModManager$VersionInfo.setFromString` does (on `.`, `a-RC` and `a`; the first two parts, RC8-64): '0.98.5a-RC9' -> '0.98', '0.97a-RC11' -> '0.97', '0.9.1a' -> '0.9'. |
+| `_given_conditions` | `(data: bytes, found: set[str]) -> set[str]` | Those of a class's removed condition ids that it does more with than ask about them or take them off. |
 | `_hash_comment_json_finding` | `(result: ScanResult, category: str, file: str) -> None` | - |
 | `_hash_tree` | `(root: Path, incomplete: list[str], *, skip=lambda relative: False) -> str` | - |
 | `_holds` | `(path: Path, needs: bytes) -> bool` | - |
@@ -396,8 +397,8 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_merged` | `(under: dict, over: dict) -> dict` | A file laid over one of the same path, as the game's loader does it: objects merge, arrays append, other values replace. |
 | `_method_body` | `(text: str, name: str) -> str` | Body of the first method called `name` (brace-matched on comment-blanked text), or ''. |
 | `_method_body_with_helpers` | `(text: str, name: str) -> str` | A method's body plus the bodies of same-class methods it calls (one level), e.g. onNewGame -> initExigency. |
-| `_missing_places` | `(names: set[str], others: set[str], root: Path, sources: list[Path]) -> set[str]` | - |
-| `_missing_textures` | `(pairs: set[tuple[str, ...]], sources: list[Path]) -> dict[tuple[str, ...], bool]` | {(category, key) nothing defines: whether the category exists, so that asking for it throws}. |
+| `_missing_places` | `(names: set[str], others: set[str], root: Path, core: Path, dependencies: list[Path]) -> set[str]` | - |
+| `_missing_textures` | `(pairs: set[tuple[str, ...]], own: list[Path], dependencies: list[Path]) -> dict[tuple[str, ...], bool]` | {(category, key) nothing defines: whether the category exists, so that asking for it throws}. |
 | `_mod_declared_script_rows` | `(root: Path) -> dict[str, str]` | simple class name -> the mod's own row/file that names it (CSV `script`, `.system` statsScript). |
 | `_mod_folders` | `(provider_roots: list[Path], exclude: Path) -> list[tuple[str, Path]]` | (mod id, folder) for the mods directly under each provider root (a mods folder, or an In operation tree with working/). |
 | `_mod_info_declares_dependency` | `(result: ScanResult, dependency_id: str) -> bool` | - |
@@ -406,6 +407,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_named_id` | `(path: Path) -> str` | The file's `variantId` by a quick look, so that only the wanted ones of the game's thousands are parsed. |
 | `_names` | `(value: object) -> set[str]` | - |
 | `_names` | `(value: object) -> set[str]` | - |
+| `_names_in_api` | `(core: Path, names: set[str]) -> set[str]` | Those of `names` that a class of the game's API jar holds as a constant: Limbo.class names Hades, the abyss themes their mirrors. |
 | `_names_in_files` | `(source: Path, names: set[str]) -> set[str]` | Those of `names` that a data file or a world script of `source` holds as a whole string or CSV cell. |
 | `_nexerelin_custom_start_classes` | `(root: Path) -> set[str]` | Classes named by "className" in data/config/exerelin/customStarts.json (loaded only by Nexerelin). |
 | `_non_strict_json_finding` | `(result: ScanResult, category: str, file: str) -> None` | - |
@@ -485,7 +487,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_unregistered_skill_ids` | `(vanilla_core: Path \| None) -> set[str]` | Skill ids RC8 ships a .skill file for, or comments out of skill_data.csv, but does not register. With the 0.8.1a reference beside the RC8 install, its skill ids too (removed in 0.9's skill rework). |
 | `_unseen_dependencies` | `(root: Path, provider_roots: list[Path] \| None) -> list[str]` | Declared dependency ids no provider root supplied a folder for: their classes cannot be checked. |
 | `_unverified_json_syntax_finding` | `(result: ScanResult, category: str, file: str, exc: Exception) -> None` | - |
-| `_uses` | `(root: Path) -> tuple[dict[Use, set[str]], set[str]]` | {(method, literals): where}, and the strings the mod's code holds for other purposes, a name it gives among them. |
+| `_uses` | `(root: Path) -> tuple[dict[Use, set[str]], set[str], set[str]]` | {(method, literals): where}, the strings the mod's code holds for other purposes, a name it gives among them, and the places that also ask whether another mod is enabled. |
 | `_vanilla_api_jar_class_info` | `(vanilla_core: Path) -> Mapping[str, _ClassFileInfo]` | Every class of the core's API jars, parsed once per core per process (96.5 P7: a scan asked twice, and `done-audit` asks once per archive). Read-only: every caller shares it. |
 | `_vanilla_faction_ids` | `(vanilla_core: Path) -> set[str]` | The core's faction ids, read once per core per process (ROADMAP-3 96.5 P7). Each caller gets its own set: the rules check adds the mod's factions to it. |
 | `_vanilla_lists_packages` | `(vanilla_core: Path) -> bool` | True when the core's settings.json lists `ruleCommandPackages` (every real core does). |

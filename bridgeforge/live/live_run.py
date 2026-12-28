@@ -177,7 +177,7 @@ def wait_for(log: Path, marker: str | re.Pattern[str], timeout: float, hands: Ha
     while time.monotonic() < deadline:
         if observed():
             return True
-        stop_on_fatal(log)  # 104.42: the process stays alive behind the dialog
+        stop_on_fatal(log, hands.sleep)  # 104.42: the process stays alive behind the dialog
         if not hands.alive():
             return False
         hands.sleep(poll)
@@ -551,7 +551,7 @@ def _drive(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_time
     time_left = not reached and grace < campaign_timeout
     fallback_ran = time_left and (flow != "nexerelin" or CAMPAIGN_ARMED in _log_text(log))
     if fallback_ran:
-        steps = generic_new_game(hands, lambda: stop_on_fatal(log) or CAMPAIGN_END in _log_text(log), Path(f"{log}.newgame"))
+        steps = generic_new_game(hands, lambda: stop_on_fatal(log, hands.sleep) or CAMPAIGN_END in _log_text(log), Path(f"{log}.newgame"))
         result.stages.append(f"new-game-generic({len(steps)} pages)")
     if time_left:
         reached = wait_for(log, CAMPAIGN_END, campaign_timeout - grace, hands)

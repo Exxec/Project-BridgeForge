@@ -6,17 +6,19 @@
   [rings1] from category [misc] not found" (javap of RC10 `StarfarerSettings`; Scion Collective, RC10M-20261226-G7). For a category
   nothing has they return null instead. The two-argument `getSprite` never throws, so it is not read here.
 
+A lookup whose every place also asks `isModEnabled` may run only with another mod, so it is reported with less confidence.
+
 Read in loose sources and, through the operand stack (`literal_sinks.sink_of`), in jars.
 """
 from __future__ import annotations
 
 import re
 import struct
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from ..models import ScanResult
-from .scan_classfile import _iter_jar_class_files
+from .scan_classfile import _iter_jar_class_files, iter_class_files_in_jars
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments, _blank_mod_guarded_blocks, _extract_call_arguments_text, _split_call_arguments
 from .scan_json import _load_lenient_json_file
@@ -30,6 +32,8 @@ PLAYER_FLEET = "Fleet"  # getEntityByName("Fleet") is the player's fleet
 _CALLS = {"getEntityByName": 1, "getSpriteName": 2, "addRingBand": 2}  # method -> how many literals in a row name the thing
 _CALL = re.compile(r"\b(" + "|".join(_CALLS) + r")\s*\(")
 _LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
+_STRINGS = re.compile(r"""'(?:[^'\\\n]|\\[^'\n]+|\\')'|"((?:[^"\\]|\\.)*)\"""")  # a '"' character opens no string
+_GUARD = "isModEnabled"
 _LAST_START = 3  # addRingBand's long form ends in a terrain id and the ring's own name ("ring", "Karic Ring"), arguments 9 and 10
 _NOT_LOADED = {"disabled_files", "src-decompiled"}
 _NAMING_FILES = {".json", ".csv", ".faction"}
@@ -83,24 +87,31 @@ def _read(path: Path) -> str:
         return ""
 
 
-def _uses(root: Path) -> tuple[dict[Use, set[str]], set[str]]:
-    """{(method, literals): where}, and the strings the mod's code holds for other purposes, a name it gives among them."""
+def _uses(root: Path) -> tuple[dict[Use, set[str]], set[str], set[str]]:
+    """{(method, literals): where}, the strings the mod's code holds for other purposes, a name it gives among them, and the places
+    that also ask whether another mod is enabled."""
     where: dict[Use, set[str]] = {}
     others: set[str] = set()
+    guarded: set[str] = set()
     for source in sorted(root.rglob("*.java")):
         if _NOT_LOADED & set(source.relative_to(root).parts):
             continue
         text = _blank_java_comments(_read(source))
-        others |= set(_LITERAL.findall(_PLACE_LOOKUP.sub("", text)))
+        others |= set(_STRINGS.findall(_PLACE_LOOKUP.sub("", text)))
+        if _GUARD in text:
+            guarded.add(_relative(root, source))
         if _CALL.search(text):
             for use in _source_uses(_blank_mod_guarded_blocks(text)):
                 where.setdefault(use, set()).add(_relative(root, source))
     for jar, member, data in _iter_jar_class_files(root):
         found, strings = _class_uses(data)
         others |= strings
+        place = f"{_relative(root, jar)}!{member}"
+        if found and _GUARD.encode() in data:
+            guarded.add(place)
         for use in found:
-            where.setdefault(use, set()).add(f"{_relative(root, jar)}!{member}")
-    return where, others
+            where.setdefault(use, set()).add(place)
+    return where, others, guarded
 
 
 def _names_in_files(source: Path, names: set[str]) -> set[str]:
@@ -117,6 +128,15 @@ def _names_in_files(source: Path, names: set[str]) -> set[str]:
     return found
 
 
+def _names_in_api(core: Path, names: set[str]) -> set[str]:
+    """Those of `names` that a class of the game's API jar holds as a constant: Limbo.class names Hades, the abyss themes their mirrors."""
+    entries = {name: b"\x01" + len(raw).to_bytes(2, "big") + raw for name in names if len(raw := name.encode("utf-8", "replace")) < 0x10000}
+    found: set[str] = set()
+    for _jar, _member, data in iter_class_files_in_jars([core / "starfarer.api.jar"]):
+        found |= {name for name, entry in entries.items() if entry in data}
+    return found
+
+
 def _textures(source: Path) -> dict[str, set[str]] | None:
     """{category: its keys} of a settings.json, or None when the file does not parse."""
     path = source / "data" / "config" / "settings.json"
@@ -127,19 +147,20 @@ def _textures(source: Path) -> dict[str, set[str]] | None:
     return {name: set(keys) for name, keys in graphics.items() if isinstance(keys, dict)} if isinstance(graphics, dict) else None
 
 
-def _missing_places(names: set[str], others: set[str], root: Path, sources: list[Path]) -> set[str]:
+def _missing_places(names: set[str], others: set[str], root: Path, core: Path, dependencies: list[Path]) -> set[str]:
     missing = names - others - {PLAYER_FLEET}
-    for source in [root, *sources]:
+    for source in [root, core, *dependencies]:
         if missing:
             missing -= _names_in_files(source, missing)
-    return missing
+    return missing - _names_in_api(core, missing) if missing else missing
 
 
-def _missing_textures(pairs: set[tuple[str, ...]], sources: list[Path]) -> dict[tuple[str, ...], bool]:
+def _missing_textures(pairs: set[tuple[str, ...]], own: list[Path], dependencies: list[Path]) -> dict[tuple[str, ...], bool]:
     """{(category, key) nothing defines: whether the category exists, so that asking for it throws}."""
-    tables = [_textures(source) for source in sources]
+    tables = [_textures(source) for source in own]
     if any(table is None for table in tables):
         return {}  # another check reports the unreadable settings.json; what it defines is unknown
+    tables += [_textures(source) for source in dependencies]  # an unreadable one of these defines nothing here; `hint` says to confirm
     defined: dict[str, set[str]] = {}
     for table in tables:
         for category, keys in (table or {}).items():
@@ -150,30 +171,36 @@ def _missing_textures(pairs: set[tuple[str, ...]], sources: list[Path]) -> dict[
 def _scan_named_lookups(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
     if vanilla_core is None:
         return
-    where, others = _uses(root)
+    where, others, guarded = _uses(root)
     if not where:
         return
     dependencies = _dependency_roots(root, provider_roots)
     declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
     hint = " A declared dependency may define it; confirm." if declares else ""
+    def unsure(files: Iterable[str]) -> bool:
+        return guarded.issuperset(files)
+
+    maybe = " Every place that asks also tests whether another mod is enabled, so it may run only with that mod; confirm."
     places = {literals[0] for method, literals in where if method == "getEntityByName"}
-    for name in sorted(_missing_places(places, others, root, [vanilla_core, *dependencies]) if places else ()):
+    for name in sorted(_missing_places(places, others, root, vanilla_core, dependencies) if places else ()):
         renamed = RENAMED_PLACES.get(name)
         files = sorted(where[("getEntityByName", (name,))])
         result.add(
             id="place-name-undefined", category="campaign", severity="high" if renamed else "medium", classification="REVIEW",
-            confidence="HIGH" if renamed else "MEDIUM",
+            confidence="HIGH" if renamed and not unsure(files) else "MEDIUM",
             explanation=f"Code asks for a place named '{name}', which neither the mod nor the game names anything. getEntityByName then returns null, and "
                         "using it stops the game (Gekelonians' station orbited null: a Fatal at New Game, RC10M-20261226-G3)."
-                        + (f" The game now calls it '{renamed}'." if renamed else " A name put together in code is not seen here.") + hint,
+                        + (f" The game now calls it '{renamed}'." if renamed else " A name put together in code is not seen here.") + (maybe if unsure(files) else "") + hint,
             file=files[0].partition("!")[0], evidence=[f"name:{name}", *(f"used-in:{file}" for file in files[:5])])
     pairs = {literals for method, literals in where if _CALLS[method] == 2}
-    for (category, key), throws in sorted(_missing_textures(pairs, [root, vanilla_core, *dependencies]).items() if pairs else ()):
+    for (category, key), throws in sorted(_missing_textures(pairs, [root, vanilla_core], dependencies).items() if pairs else ()):
         files = sorted({file for (method, literals), found in where.items() if literals == (category, key) for file in found})
         result.add(
-            id="texture-name-undefined", category="assets", severity="high" if throws else "low", classification="REVIEW", confidence="MEDIUM" if declares else "HIGH",
+            id="texture-name-undefined", category="assets", severity="high" if throws else "low", classification="REVIEW",
+            confidence="MEDIUM" if declares or unsure(files) else "HIGH",
             explanation=f"Code asks for the texture '{key}' of category '{category}', which is in no settings.json of the mod or the game. "
                         + (f"The game stops with \"Texture [{key}] from category [{category}] not found\" when that code runs (Scion Collective at New Game, "
                            "RC10M-20261226-G7)." if throws else "No settings.json has that category either, so the code gets null and nothing is drawn.")
-                        + (" The game's rings are now rings_dust0, rings_ice0, rings_asteroids0 and rings_special0." if key.startswith("rings") else "") + hint,
+                        + (" The game's rings are now rings_dust0, rings_ice0, rings_asteroids0 and rings_special0." if key.startswith("rings") else "")
+                        + (maybe if unsure(files) else "") + hint,
             file=files[0].partition("!")[0], evidence=[f"texture:{category}/{key}", *(f"used-in:{file}" for file in files[:5])])

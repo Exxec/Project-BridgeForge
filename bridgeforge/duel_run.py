@@ -16,6 +16,7 @@ import shutil
 from pathlib import Path
 
 from bridgeforge.live import live_run as lr
+from bridgeforge.live.window_gone import stop_on_fatal
 from .paths import checkout_root
 
 DUEL_MOD_ID = "bf_duel"
@@ -164,6 +165,7 @@ def wait_for_end(log: Path, label: str, timeout: float, hands, rig: Path, test_i
         text = lr._log_text(log)[since:]
         if marker in text:
             return True, evidence
+        stop_on_fatal(log, hands.sleep)  # 104.42: the process stays alive behind the dialog
         count = text.count("BF-DUEL|")
         if count != last_count:
             last_count, last_change = count, time.monotonic()
@@ -230,15 +232,15 @@ def run_duel(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", comb
         # MENU_READY, not MENU_LOADED: the main menu writes "Reading save data from" only when `continue` names a save the
         # rig has, so twice the slot-fit runs were reported as never reaching a menu that was up (98.23 j). Live runs
         # accept the menu music line too.
-        if not lr.wait_for(log, lr.MENU_READY, 240, hands):
-            problem = "main-menu: the game never logged that the main menu was up"
-        else:
-            try:
+        try:
+            if lr.wait_for(log, lr.MENU_READY, 240, hands):
                 problem = _play_duels(log, hands, vanilla_rows, combat_timeout, only, played, rig, test_id)
-            except lr.GameNotInFront as exc:  # nothing more was sent to a window that is not in front (98.12)
-                problem = f"front: {exc}"
-            except lr.GameWindowGone as exc:  # it closed or crashed: the log says why
-                problem = f"window: {exc}"
+            else:
+                problem = "main-menu: the game never logged that the main menu was up"
+        except lr.GameNotInFront as exc:  # nothing more was sent to a window that is not in front (98.12)
+            problem = f"front: {exc}"
+        except lr.GameWindowGone as exc:  # it closed, crashed or shows its Fatal dialog (104.42): the text says which
+            problem = f"window: {exc}"
     duels = parse_duel_log(lr._log_text(log))
     return {"played": played, "problem": problem, "summary": summarise(duels), "log": str(log),
             "prepatcher": safe_summary(rig, since, Path(rig) / bat_name), "desktop": desktop_summary(Path(f"{log}.input.csv"))}

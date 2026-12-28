@@ -75,11 +75,13 @@ class WeaponWithoutIdTests(unittest.TestCase):
             _write(mod / "data" / "weapons" / "broken.wpn", "{")
 
             def found(core_root: Path | None, providers: list[Path] | None = None) -> list[tuple]:
-                return [(f.severity, f.file) for f in scan_mod(mod, vanilla_core=core_root, provider_roots=providers).findings if f.id == "weapon-spec-without-id"]
+                return [(f.confidence, f.severity, f.file) for f in scan_mod(mod, vanilla_core=core_root, provider_roots=providers).findings if f.id == "weapon-spec-without-id"]
 
-            self.assertEqual(found(core, [root / "mods"]), [("critical", "data/weapons/gone.wpn")])
+            self.assertEqual(found(core, [root / "mods"]), [("MEDIUM", "critical", "data/weapons/gone.wpn")])
             self.assertEqual(len(found(core)), 2)
             self.assertEqual(found(None), [])
+            _write(mod / "mod_info.json", json.dumps({"id": "m", **info}))
+            self.assertEqual({confidence for confidence, _severity, _file in found(core)}, {"HIGH"})  # no other mod could have the file
 
 
 if __name__ == "__main__":

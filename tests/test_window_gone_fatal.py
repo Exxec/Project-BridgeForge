@@ -1,10 +1,12 @@
 """ROADMAP-3 104.42: a run ends when the game shows its Fatal dialog, instead of waiting out the stage."""
 from __future__ import annotations
 
+import contextlib
 import time
 import unittest
 from unittest import mock
 
+from bridgeforge import duel_run
 from bridgeforge.live import live_run, window_gone
 from bridgeforge.save import save_reload_run
 from tests.support import resolved_temp_dir
@@ -69,6 +71,36 @@ class FatalDialogTests(unittest.TestCase):
         self.log.write_text("the marker (x)\n", encoding="utf-8")
         self.windows.write_text(FATAL, encoding="utf-8")
         self.assertTrue(live_run.wait_for(self.log, "marker (x)", LONG, FakeGame.hands(FakeGame(self.folder / "other.stdout.log"))))
+
+
+    def test_the_watcher_gets_time_for_its_screenshot_before_the_run_ends(self) -> None:
+        self.windows.write_text(FATAL, encoding="utf-8")
+        slept: list[float] = []
+        with self.assertRaises(window_gone.GameFatal):
+            window_gone.stop_on_fatal(self.log, slept.append)
+        self.assertEqual(slept, [window_gone.SHOT_SECONDS])
+
+    def test_a_fatal_before_or_during_a_duel_is_the_runs_problem(self) -> None:
+        # Review of PR 406: at the menu wait it left run_duel as a raw error, and a duel's own wait never looked.
+        hands = FakeGame(self.folder / "other.stdout.log").hands()
+
+        @contextlib.contextmanager
+        def game(*_args, **_kwargs):
+            yield self.log, hands, 14
+
+        def duel(*_args) -> str:
+            self.windows.write_text(FATAL, encoding="utf-8")
+            return f"ended: {duel_run.wait_for_end(self.log, 'a', LONG, hands, self.folder, 'T1')}"
+
+        for name, menu, fatal in (("before the menu", "loading\n", FATAL), ("during a duel", "Playing music with id [miscallenous_main_menu.ogg]\n", "")):
+            with self.subTest(name), mock.patch.object(duel_run, "install_duel_mod"), mock.patch.object(live_run, "running_game", game), \
+                    mock.patch.object(duel_run, "_play_duels", side_effect=duel):
+                self.log.write_text(menu, encoding="utf-8")
+                self.windows.write_text(fatal, encoding="utf-8")
+                started = time.monotonic()
+                problem = duel_run.run_duel(self.folder, "T1")["problem"]
+                self.assertLess(time.monotonic() - started, LONG / 2)
+                self.assertTrue(problem.startswith("window: the game stopped with a Fatal dialog: Fatal: java.lang"), problem)
 
 
 if __name__ == "__main__":

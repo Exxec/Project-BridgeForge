@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -91,6 +93,7 @@ class LegacyMarketConditionTests(unittest.TestCase):
                                         ("ported helper", (helper.replace("m.addCondition(c)", "m.addIndustry(c)"), lists), []),
                                         ("a ported helper is named too", (helper, lists.replace("void g", "Ported p; void g")), []),
                                         ("helper not named", (helper, lists.replace("Markets", "Other")), []),
+                                        ("only tested and removed", (helper, 'class Sys { void g(M m) { if (m.hasCondition("ore_complex")) m.removeCondition(Conditions.MILITARY_BASE); Markets.add(m, x); } }'), []),
                                         ("ambiguous id alone", (helper, lists.replace(", Conditions.MILITARY_BASE", "")), [])):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
                 mod = _mod(Path(directory))
@@ -106,6 +109,24 @@ class LegacyMarketConditionTests(unittest.TestCase):
                 archive.writestr("demo/Markets.class", _class_with_strings("demo/Markets", [], ["addCondition"]))
                 archive.writestr("demo/Sys.class", _class_with_strings("demo/Sys", ["military_base"], ["demo/Markets"]))
             self.assertEqual([hit.evidence for hit in _hits(mod)], [["jars/m.jar!demo/Sys.class: military_base"]])
+
+    @unittest.skipUnless(shutil.which("javac"), "javac not on PATH")
+    def test_an_id_a_jar_only_tests_for_is_not_one_it_hands_over(self) -> None:
+        # Review of PR 406.
+        code = """package demo; interface M { boolean hasCondition(String c); void removeCondition(String c); void addCondition(String c); }
+            class Markets { static void add(M m, String c) { m.addCondition(c); } }
+            class Tests { void g(M m) { if (m.hasCondition("ore_complex")) m.removeCondition("ore_complex"); Markets.add(m, "ice"); } }
+            class Gives { void g(M m) { if (!m.hasCondition("military_base")) Markets.add(m, "military_base"); } }"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mod = _mod(root)
+            (root / "M.java").write_text(code, encoding="utf-8")
+            subprocess.run(["javac", "-encoding", "UTF-8", "-proc:none", "-d", str(root / "out"), str(root / "M.java")], check=True, capture_output=True)
+            (mod / "jars").mkdir()
+            with zipfile.ZipFile(mod / "jars" / "m.jar", "w") as archive:
+                for path in (root / "out" / "demo").glob("*.class"):
+                    archive.write(path, f"demo/{path.name}")
+            self.assertEqual([hit.evidence for hit in _hits(mod)], [["jars/m.jar!demo/Gives.class: military_base"]])
 
     def test_a_malformed_economy_is_skipped_and_nothing_outside_the_mod_is_read(self) -> None:
         # Review of PR 405: each of these stopped the whole scan or read a file outside the mod.
