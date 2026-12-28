@@ -185,19 +185,17 @@ def _class_entries(jar: Path, class_stem: str) -> dict[str, bytes]:
 
 def _classes_of_source(jar: Path, package: str, file_name: str, made: set[str]) -> dict[str, bytes]:
     """The jar's classes named in `made`, and those of the package that name `file_name` as their source file: a class may be compiled
-    from a file of another name."""
-    from bridgeforge.zipsafe import MAX_CLASS_BYTES, javap_class_name, read_limited
+    from a file of another name. A class that cannot be read stops the proof: it may be one of them."""
+    from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
+    from bridgeforge.zipsafe import javap_class_name
 
     text = file_name.encode("utf-8")
     source_constant = b"\x01" + len(text).to_bytes(2, "big") + text  # the class file's own spelling of its SourceFile attribute
-    found = {}
-    with zipfile.ZipFile(jar) as archive:
-        for name in archive.namelist():
-            if not name.endswith(".class") or javap_class_name(name) is None or (name not in made and name.rpartition("/")[0] != package):
-                continue
-            data = read_limited(archive, name, MAX_CLASS_BYTES)
-            if name in made or source_constant in data:
-                found[name] = data
+    unread: list[str] = []
+    found = {name: data for _jar, name, data in iter_class_files_in_jars([jar], unread, skipped_entries=unread)
+             if javap_class_name(name) is not None and (name in made or (name.rpartition("/")[0] == package and source_constant in data))}
+    if unread:
+        raise SrcToJarError(f"Cannot read every class of the jar, so nothing is proved: {'; '.join(unread[:3])}")
     return found
 
 

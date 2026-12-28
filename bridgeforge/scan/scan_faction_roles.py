@@ -42,7 +42,7 @@ def _named_id(path: Path) -> str:
     """The file's `variantId` by a quick look, so that only the wanted ones of the game's thousands are parsed."""
     try:
         found = _VARIANT_ID.search(path.read_text(encoding="utf-8", errors="replace"))
-    except OSError:
+    except OSError:  # unreadable: it names no variant, and `_json` reports nothing for it either
         return ""
     return found.group(1) if found else ""
 
