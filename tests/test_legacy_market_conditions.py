@@ -83,6 +83,30 @@ class LegacyMarketConditionTests(unittest.TestCase):
         self.assertEqual([(hit.classification, hit.file, hit.evidence) for hit in hits],
                          [("MANUAL", "data/campaign/econ/a.json", ["data/campaign/econ/a.json: spaceport"])])
 
+    def test_a_list_handed_to_a_helper_that_adds_it_is_found_in_sources_and_jars(self) -> None:
+        # ROADMAP-3 104.41 d: AI War and Thule Legacy, "Market condition [spaceport] not found" at New Game (RC10M-20261226-G10).
+        helper = "class Markets { static void add(M m, List<String> all) { for (String c : all) m.addCondition(c); } }"
+        lists = 'class Sys { void g(M m) { Markets.add(m, Arrays.asList("spaceport", Conditions.MILITARY_BASE)); } }'
+        for name, sources, expected in (("split", (helper, lists), ["military_base, spaceport"]),
+                                        ("ported helper", (helper.replace("m.addCondition(c)", "m.addIndustry(c)"), lists), []),
+                                        ("a ported helper is named too", (helper, lists.replace("void g", "Ported p; void g")), []),
+                                        ("helper not named", (helper, lists.replace("Markets", "Other")), []),
+                                        ("ambiguous id alone", (helper, lists.replace(", Conditions.MILITARY_BASE", "")), [])):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                mod = _mod(Path(directory))
+                (mod / "data" / "scripts").mkdir(parents=True)
+                (mod / "data" / "scripts" / "Ported.java").write_text("class Ported { void a(M m) { m.addIndustry(x); } }", encoding="utf-8")
+                for file, text in zip(("Markets", "Sys"), sources, strict=True):
+                    (mod / "data" / "scripts" / f"{file}.java").write_text(text, encoding="utf-8")
+                self.assertEqual([e.partition(": ")[2] for hit in _hits(mod) for e in hit.evidence], expected)
+        with tempfile.TemporaryDirectory() as directory:
+            mod = _mod(Path(directory))
+            (mod / "jars").mkdir()
+            with zipfile.ZipFile(mod / "jars" / "m.jar", "w") as archive:
+                archive.writestr("demo/Markets.class", _class_with_strings("demo/Markets", [], ["addCondition"]))
+                archive.writestr("demo/Sys.class", _class_with_strings("demo/Sys", ["military_base"], ["demo/Markets"]))
+            self.assertEqual([hit.evidence for hit in _hits(mod)], [["jars/m.jar!demo/Sys.class: military_base"]])
+
     def test_a_malformed_economy_is_skipped_and_nothing_outside_the_mod_is_read(self) -> None:
         # Review of PR 405: each of these stopped the whole scan or read a file outside the mod.
         with tempfile.TemporaryDirectory() as directory:

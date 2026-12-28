@@ -176,6 +176,8 @@ and `python -m bridgeforge docs-index`) and commit the result: when both sides a
 
 Merge only green PRs. After merging:
 - `git fetch`.
+- In the next branch, `python -m bridgeforge roadmap-status merged <N>`: it asks GitHub for the merge day, sets DONE on every item that says
+  only `PR #N`, and lists those with a remainder for you.
 - Bring main into the other open item branches the same way (merge, not rebase, once pushed), stashing any uncommitted
   work first.
 - Pull on Test1 (the `test1-run` skill, or `git -C "<Test1 repo>" pull --ff-only origin main`).

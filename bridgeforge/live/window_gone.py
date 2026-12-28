@@ -8,17 +8,29 @@ this error into LIVE_STUCK at the stage in progress, with `detail(log_text)`, an
 failed foreground landed in whatever window was in front (98.12). `checked_front` retries once and then raises GameNotInFront:
 `live_run.drive` and `save_reload_run.drive_reload` end LIVE_STUCK with a screenshot, and `duel_run.run_duel` reports it as
 the run's problem. The retry's `bring_to_front` taps Alt once more; nothing else is sent.
+
+A Fatal dialog leaves the process alive, so a run used to wait out its stage: 480 s each for RC10M-20261226-G3 and G7 (104.42).
+The window watcher writes the dialog's text to `<TESTID>.windows.txt` within seconds; `stop_on_fatal` ends the run on it.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
+from pathlib import Path
 
 TAIL_LINES = 3  # log lines quoted when the window vanishes
+# window_watch's line for the game's own error dialog. Only its "Fatal:" text counts: any other dialog may be one the run gets past.
+FATAL_DIALOG = re.compile(r" dialog: '.*?' text: '(Fatal: .*)'\s*$", re.MULTILINE)
 
 
 class GameWindowGone(RuntimeError):
     """The game's window vanished mid-run (it closed or crashed). A RuntimeError still, so a handler that caught the old error
     behaves as before."""
+
+
+class GameFatal(GameWindowGone):
+    """The game shows its Fatal dialog (104.42). A GameWindowGone, so every caller that ends a run on a vanished window ends it on
+    this too."""
 
 
 class GameNotInFront(RuntimeError):
@@ -40,7 +52,28 @@ def checked_front(front: Callable[[], bool | None], note: Callable[[str], None] 
     return call
 
 
-def detail(log_text: str) -> str:
-    """The LIVE_STUCK detail for a vanished window: what happened and the log's last non-empty lines."""
+def fatal_dialog(log: Path) -> str | None:
+    """The text of the Fatal dialog the window watcher recorded for the run whose stdout is `log`, or None. The watcher moves an
+    earlier attempt's file aside when it starts, so this is always the run's own."""
+    windows = log.with_name(log.name.removesuffix(".stdout.log") + ".windows.txt")
+    try:
+        found = FATAL_DIALOG.search(windows.read_text(encoding="utf-8", errors="replace"))
+    except OSError:  # no watcher (not Windows, a test) or no window yet
+        return None
+    return found.group(1) if found else None
+
+
+def stop_on_fatal(log: Path) -> bool:
+    """Raise GameFatal when the game shows its Fatal dialog, else False."""
+    text = fatal_dialog(log)
+    if text is not None:
+        raise GameFatal(f"the game stopped with a Fatal dialog: {text[:600]}")
+    return False
+
+
+def detail(log_text: str, error: GameWindowGone | None = None) -> str:
+    """The LIVE_STUCK detail for a vanished window: what happened and the log's last non-empty lines. A Fatal dialog says it itself."""
+    if isinstance(error, GameFatal):
+        return str(error)
     last = [line.strip()[:200] for line in log_text.splitlines() if line.strip()][-TAIL_LINES:]
     return "the game window is gone (the game closed or crashed); the log's last lines: " + (" | ".join(last) or "(the log is empty)")

@@ -23,7 +23,7 @@ from bridgeforge.log_triage import MAIN_MENU_RE
 from bridgeforge.launch import EXIT_POLL_SECONDS, GameRefused, LaunchNoProcess, settle_exit  # noqa: F401  (re-exported: callers and tests import them from here)
 from bridgeforge.live.deploy_retry import deploy_again
 from bridgeforge.live.window_gone import (GameNotInFront, GameWindowGone, checked_front,  # noqa: F401  (re-exported: 93.50, 98.12)
-                                          detail as window_gone_detail)
+                                          detail as window_gone_detail, stop_on_fatal)
 from bridgeforge.live.run_evidence import NOTHING_STARTED, with_evidence  # noqa: F401  (re-exported: save_reload_run and tests, 100.10)
 from bridgeforge.live.main_menu import (MENU_CHECK_READS, MenuMisread, _main_menu_shown, _menu_buttons,  # noqa: F401
                                       click_menu, menu_point, mission_list_up, read_screen, themed_button_fills)  # (re-exported: save_reload_run, duel_run and tests import them from here)
@@ -172,12 +172,12 @@ def _log_text(log: Path) -> str:
 def wait_for(log: Path, marker: str | re.Pattern[str], timeout: float, hands: Hands, since: int = 0, poll: float = 1.0) -> bool:
     """True once `marker` is in the log after offset `since`; False on timeout or when the game has exited."""
     def observed() -> bool:
-        text = _log_text(log)[since:]
-        return bool(marker.search(text)) if isinstance(marker, re.Pattern) else marker in text
+        return re.search(marker if isinstance(marker, re.Pattern) else re.escape(marker), _log_text(log)[since:]) is not None
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if observed():
             return True
+        stop_on_fatal(log)  # 104.42: the process stays alive behind the dialog
         if not hands.alive():
             return False
         hands.sleep(poll)
@@ -515,8 +515,8 @@ def drive(log: Path, hands: Hands, menu_timeout: float = 240, campaign_timeout: 
     try:
         return _drive(log, hands, result, at, menu_timeout, campaign_timeout, combat_timeout, generic_fallback,
                       new_game_grace, vanilla_rows, save_reload, probe_saves)
-    except GameWindowGone:
-        result.stage, result.detail = at[0], window_gone_detail(_log_text(log))
+    except GameWindowGone as exc:
+        result.stage, result.detail = at[0], window_gone_detail(_log_text(log), exc)
         return result
     except (MenuMisread, GameNotInFront) as exc:
         # Nothing was clicked: on a misread menu, which is still up (98.11), or after a window that would not come to the front,
@@ -551,7 +551,7 @@ def _drive(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_time
     time_left = not reached and grace < campaign_timeout
     fallback_ran = time_left and (flow != "nexerelin" or CAMPAIGN_ARMED in _log_text(log))
     if fallback_ran:
-        steps = generic_new_game(hands, lambda: CAMPAIGN_END in _log_text(log), Path(f"{log}.newgame"))
+        steps = generic_new_game(hands, lambda: stop_on_fatal(log) or CAMPAIGN_END in _log_text(log), Path(f"{log}.newgame"))
         result.stages.append(f"new-game-generic({len(steps)} pages)")
     if time_left:
         reached = wait_for(log, CAMPAIGN_END, campaign_timeout - grace, hands)

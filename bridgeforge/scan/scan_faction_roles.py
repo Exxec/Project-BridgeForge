@@ -1,4 +1,5 @@
-"""A faction whose known ships are in no fleet role, so the game builds it empty fleets (ROADMAP-3 104.49, RC8-88)."""
+"""Fleet roles: a faction whose known ships are in none, so the game builds it empty fleets (ROADMAP-3 104.49, RC8-88), and a role that
+names a loadout nothing defines (104.41 a, RC8-46)."""
 from __future__ import annotations
 
 import re
@@ -6,19 +7,17 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from ..models import ScanResult
-from .scan_common import _relative
+from .scan_common import FACTION_SPECIAL_ROLE_KEYS, _relative
 from .scan_content import _vanilla_faction_ids
 from .scan_drone_variants import _rows
-from .scan_json import _load_lenient_json_file
+from .scan_json import _load_lenient_json_file, _read_csv_rows_lenient, _wing_ids_set
 from .scan_references import _dependency_roots
 
 FACTIONS = Path("data", "world", "factions")
 ROLES = FACTIONS / "default_ship_roles.json"
 # The roles a combat fleet draws from; each of the game's combat roles falls back only to others of these.
 COMBAT_ROLES = ("combat", "fastAttack", "escort", "carrier", "phase")
-
-
-_VARIANT_ID = re.compile(r'variantId"?\s*:\s*"?([^",\s}]+)')
+_VARIANT_ID = re.compile(r'^[^#\n]*?variantId"?\s*:\s*(?:"([^"\n]+)"|([^",\s}]+))', re.MULTILINE)  # not on a commented-out line
 
 
 def _json(path: Path) -> dict:
@@ -44,7 +43,7 @@ def _named_id(path: Path) -> str:
         found = _VARIANT_ID.search(path.read_text(encoding="utf-8", errors="replace"))
     except OSError:  # unreadable: it names no variant, and `_json` reports nothing for it either
         return ""
-    return found.group(1) if found else ""
+    return (found.group(1) or found.group(2)).strip() if found else ""
 
 
 def _variant_hulls(sources: Iterable[Path], wanted: set[str]) -> set[str]:
@@ -89,3 +88,53 @@ def _scan_faction_roles(root: Path, result: ScanResult, vanilla_core: Path | Non
                         "combatMedium, combatLarge and combatCapital, by hull size." + ("" if fields else " The faction has no fleet list of its own, "
                         "so its fleets may all be made ship by ship in code, which needs no role."),
             file=_relative(root, path), evidence=[f"faction:{data['id']}", f"known-hulls:{len(known)}"])
+
+
+def _defined_variants(sources: Iterable[Path]) -> tuple[set[str], dict[str, str]]:
+    """Every loadout id of the sources, and {file name: its id} where the two differ."""
+    ids: set[str] = set()
+    renamed: dict[str, str] = {}
+    for source in sources:
+        for path in (source / "data" / "variants").rglob("*.variant"):
+            ident = _named_id(path) or path.stem
+            ids.add(ident)
+            if ident != path.stem:
+                renamed[path.stem] = ident
+    return ids, renamed
+
+
+def _loaded_factions(root: Path, below: Iterable[Path]) -> list[Path]:
+    """The mod's .faction files the game reads: those a factions.csv lists, its own or that of the game or a dependency whose file it
+    lays over. Foundation of Borken keeps an unlisted copy whose loadouts are gone."""
+    listed = {(row.get("faction") or "").strip().replace("\\", "/").lower()
+              for source in [root, *below] for row in _read_csv_rows_lenient(source / FACTIONS / "factions.csv") or []}
+    return [path for path in sorted((root / FACTIONS).glob("*.faction")) if path.relative_to(root).as_posix().lower() in listed]
+
+
+def _scan_role_variants(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
+    """Every loadout a role names is looked up while the game starts (RC8-46). Thule Legacy and AI War list kite_Interceptor, which
+    RC10 calls kite_hegemony_Interceptor (RC10M-20261226-G8)."""
+    if vanilla_core is None or not (root / FACTIONS).is_dir():
+        return
+    below = [vanilla_core, *_dependency_roots(root, provider_roots)]
+    sources = [*below, root]
+    tables = [(root / ROLES, _json(root / ROLES)), *((path, _table(_json(path).get("shipRoles"))) for path in _loaded_factions(root, below))]
+    wings = set().union(*(_wing_ids_set(source / "data" / "hulls" / "wing_data.csv") for source in sources))
+    named: dict[str, list[tuple[Path, str]]] = {}
+    for path, roles in tables:
+        for role, block in roles.items():
+            for name in _table(block) if role not in FACTION_SPECIAL_ROLE_KEYS else ():
+                if name not in FACTION_SPECIAL_ROLE_KEYS and name not in wings and not name.endswith("_wing"):  # a wing is shiproles-wing-id's
+                    named.setdefault(name, []).append((path, role))
+    if not named:
+        return
+    ids, renamed = _defined_variants(sources)
+    declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
+    for name in sorted(set(named) - ids):
+        now = renamed.get(name)
+        result.add(
+            id="ship-role-variant-missing", category="factions", severity="critical", classification="REVIEW", confidence="MEDIUM" if declares else "HIGH",
+            explanation=f"A fleet role names the loadout '{name}', which nothing defines. The game stops at start-up with 'Ship hull variant [{name}] not "
+                        "found!' (RC8-46; Thule Legacy, RC10M-20261226-G8)." + (f" The file {name}.variant now defines '{now}'; name that instead." if now else "")
+                        + (" A declared dependency may define it; confirm." if declares else ""),
+            file=_relative(root, named[name][0][0]), evidence=[f"variant:{name}", *(f"role:{_relative(root, path)}:{role}" for path, role in named[name][:5])])

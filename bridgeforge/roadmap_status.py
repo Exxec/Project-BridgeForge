@@ -24,9 +24,11 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from collections import Counter
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from .safeio import atomic_write_json, atomic_write_text
@@ -248,6 +250,20 @@ def apply_table(text: str, table: dict[str, str]) -> str:
     return out
 
 
+def merged_table(text: str, number: int, day: str) -> tuple[dict[str, str], list[str]]:
+    """({id: "DONE <day> (#N)"} for each item whose Status is exactly `PR #N`, [what was left alone and why]). A Status with a note or
+    another pull request has work left, so a person decides it."""
+    table, left = {}, []
+    for item_id, status in analyse(text)["statuses"].items():
+        if status["state"] in FINISHED or number not in status["prs"]:
+            continue
+        if status["raw"] == f"PR #{number}":
+            table[item_id] = f"DONE {day} (#{number})"
+        else:
+            left.append(f"{item_id}: {status['raw']}")
+    return table, left
+
+
 def read_raw(path: Path) -> str:
     """The file as written: no newline translation, so a rewrite keeps its line endings."""
     return Path(path).read_bytes().decode("utf-8")
@@ -300,6 +316,10 @@ def add_parser(subcommands) -> None:
     apply.add_argument("table", type=Path)
     apply.add_argument("--roadmap", type=Path, default=DEFAULT_ACTIVE)
     apply.add_argument("--dry-run", action="store_true", help="say what would change; write nothing")
+    merged = actions.add_parser("merged", help="set DONE on every item whose Status is exactly `PR #N`, once GitHub says N is merged; items with a note are listed, not changed")
+    merged.add_argument("number", type=int, metavar="N")
+    merged.add_argument("--date", type=date.fromisoformat, help="the day to write, without asking GitHub (default: the day the pull request was merged, by this computer's clock)")
+    merged.add_argument("--roadmap", type=Path, default=DEFAULT_ACTIVE)
     prune = actions.add_parser("prune-baseline", help="drop ids that now have a status from the status baseline (it only ever shrinks)")
     prune.add_argument("--roadmap", type=Path, default=DEFAULT_ACTIVE)
     prune.add_argument("--baseline", type=Path, default=DEFAULT_STATUS_BASELINE)
@@ -344,7 +364,36 @@ def _apply(args: argparse.Namespace) -> int:
     return 0
 
 
+def _merged_day(number: int) -> str:
+    from datetime import datetime
+
+    from .roadmap_board import run_gh
+
+    pull = json.loads(run_gh(["gh", "pr", "view", str(number), "--json", "state,mergedAt"]))
+    if pull.get("state") != "MERGED":
+        raise StatusError(f"pull request #{number} is {str(pull.get('state')).lower()}, not merged")
+    return datetime.fromisoformat(pull["mergedAt"]).astimezone().date().isoformat()
+
+
+def _merged(args: argparse.Namespace) -> int:
+    text = read_raw(args.roadmap)
+    try:
+        table, left = merged_table(text, args.number, args.date.isoformat() if args.date else _merged_day(args.number))
+        out = apply_table(text, table)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"roadmap-status merged: {error}", file=sys.stderr)
+        return 1
+    if table:
+        atomic_write_text(args.roadmap, out, newline="")
+    print(f"{args.roadmap}: {len(table)} item(s) set to DONE" + (f" ({', '.join(table)}); then `roadmap-board --write docs/ROADMAP_BOARD.md`" if table else ""))
+    for line in left:
+        print(f"  left for you: {line}")
+    return 0
+
+
 def run_cli(args: argparse.Namespace) -> int:
+    if args.status_action == "merged":
+        return _merged(args)
     if args.status_action == "show":
         return _show(args)
     if args.status_action == "apply":

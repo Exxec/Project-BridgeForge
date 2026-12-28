@@ -60,5 +60,27 @@ class FireSoundTests(unittest.TestCase):
             self.assertEqual((self._found(mod, core), self._found(mod, None)), ([], []))
 
 
+class WeaponWithoutIdTests(unittest.TestCase):
+    """weapon-spec-without-id (104.41 c): Dakkaholics restyles Iron Shell's eis_dualrailgun (RC10M-20261226-G9)."""
+
+    def test_a_file_with_no_id_needs_one_below_it(self) -> None:
+        info = {"name": "M", "version": "1", "gameVersion": "0.98.5a-RC10"}
+        with resolved_temp_dir() as root:
+            core, mod, lib = root / "core", root / "mod", root / "mods" / "Lib"
+            _write(mod / "mod_info.json", json.dumps({"id": "m", **info, "dependencies": [{"id": "lib"}]}))
+            _write(lib / "mod_info.json", json.dumps({"id": "lib", **info}))
+            for source, name, spec in ((core, "railgun", {"id": "railgun"}), (lib, "libgun", {"id": "libgun"}), (mod, "own", {"id": "own"}),
+                                       (mod, "railgun", {"glowColor": [1]}), (mod, "libgun", {"glowColor": [1]}), (mod, "gone", {"glowColor": [1]})):
+                _write(source / "data" / "weapons" / f"{name}.wpn", json.dumps(spec))
+            _write(mod / "data" / "weapons" / "broken.wpn", "{")
+
+            def found(core_root: Path | None, providers: list[Path] | None = None) -> list[tuple]:
+                return [(f.severity, f.file) for f in scan_mod(mod, vanilla_core=core_root, provider_roots=providers).findings if f.id == "weapon-spec-without-id"]
+
+            self.assertEqual(found(core, [root / "mods"]), [("critical", "data/weapons/gone.wpn")])
+            self.assertEqual(len(found(core)), 2)
+            self.assertEqual(found(None), [])
+
+
 if __name__ == "__main__":
     unittest.main()

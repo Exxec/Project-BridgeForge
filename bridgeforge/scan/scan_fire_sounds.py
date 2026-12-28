@@ -57,3 +57,22 @@ def _scan_fire_sounds(root: Path, result: ScanResult, vanilla_core: Path | None,
                         "RC10P-20261226-G8 and G12). The game's own lasers use laser_intro and laser_loop, its needlers needler_spinup. "
                         "Leaving the key out is safe too." + (" A declared dependency may define it; confirm." if declares else ""),
             file=_relative(root, path), evidence=[f"{key}:{name}" for key, name in missing])
+
+
+def _scan_weapon_without_id(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
+    """The game lays files of one path over each other, so a mod may ship a few keys for another mod's weapon. Without that mod the
+    file stands alone and has no id: Dakkaholics' copy of Iron Shell's eis_dualrailgun.wpn (ROADMAP-3 104.41 c, RC10M-20261226-G9)."""
+    weapons = root / WEAPONS
+    if vanilla_core is None or not weapons.is_dir():
+        return
+    below = [vanilla_core, *_dependency_roots(root, provider_roots)]
+    for path in sorted(weapons.rglob("*.wpn")):
+        data = _load_lenient_json_file(path)
+        if not isinstance(data, dict) or "id" in data or any("id" in _spec(source / path.relative_to(root)) for source in below):
+            continue  # a file that does not parse is another check's finding
+        result.add(
+            id="weapon-spec-without-id", category="weapons", severity="critical", classification="REVIEW", confidence="HIGH",
+            explanation="This weapon file has no id, and neither the game nor a visible dependency has a file at its path to lay it over. The game "
+                        "stops at start-up with 'JSONObject[\"id\"] not found' (Dakkaholics, RC10M-20261226-G9). It restyles another mod's weapon: "
+                        "declare that mod, or leave the file out.",
+            file=_relative(root, path), evidence=[f"weapon-file:{path.stem}"])

@@ -614,6 +614,10 @@
    "date": "2026-09-13",
    "commit": "dab9e168"
   },
+  "place-name-undefined": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "player-new-game-portraits-missing": {
    "date": "2026-12-22",
    "commit": null
@@ -778,6 +782,10 @@
    "date": "2026-12-25",
    "commit": null
   },
+  "ship-role-variant-missing": {
+   "date": "2026-11-23",
+   "commit": "416e46dd"
+  },
   "shippable-work-file": {
    "date": "2026-09-14",
    "commit": "966297c2"
@@ -849,6 +857,10 @@
   "temporary-market-fleet-source": {
    "date": "2026-10-11",
    "commit": "f97b824a"
+  },
+  "texture-name-undefined": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "undeclared-library-dependency": {
    "date": "2026-09-11",
@@ -928,6 +940,10 @@
   },
   "weapon-fire-sound-undefined": {
    "date": "2026-12-27",
+   "commit": null
+  },
+  "weapon-spec-without-id": {
+   "date": "2026-12-28",
    "commit": null
   },
   "wing-data-missing-role-desc-column": {

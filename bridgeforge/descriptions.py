@@ -111,6 +111,11 @@ def parse_draft_sources(path: Path) -> dict[tuple[str, str], str | None]:
     return {(m.group(1), m.group(2)): (m.group(4).strip() if m.group(4) else None) for line in Path(path).read_text(encoding="utf-8").splitlines() if (m := _ROW.match(line))}
 
 
+def stray_columns(path: Path) -> list[str]:
+    """The rows whose text holds a `|`: a column `_ROW` does not know (a note, a misspelt source), which would go into the codex text."""
+    return [f"{cid} {kind}: {text}" for cid, kind, text in parse_draft(path) if "|" in text]
+
+
 def _credits(working: Path, crafted: list[tuple[str, str]]) -> None:
     from .game_version import revival_build
 
@@ -144,6 +149,9 @@ def apply_draft(workspace: Path, draft: Path) -> dict:
     rows = parse_draft(draft)
     if not rows:
         raise DescriptionsError(f"{draft} has no `| \\`id\\` | TYPE | text |` rows.")
+    stray = stray_columns(draft)
+    if stray:
+        raise DescriptionsError(f"{draft}: a fourth column must be `crafted`, `version: <Mod>` or `sibling: <Mod>`, and a text has no `|`: " + "; ".join(stray[:10]))
     if not target.is_file():
         # A mod with no descriptions.csv (8 of 62 on 2026-09-29, e.g. OMEGAslaught): RC8 merges mods'
         # descriptions.csv by id, so start one with vanilla's own header. The author's version is then that
