@@ -117,8 +117,8 @@ class SampleReportTests(unittest.TestCase):
         return path
 
     def _gate(self, path: Path, thresholds: dict) -> dict:
-        values, missing = report_metrics(ingest_spw_report(path))
-        return perf_gate(values, thresholds, missing)
+        values, missing, at_most = report_metrics(ingest_spw_report(path))
+        return perf_gate(values, thresholds, missing, at_most)
 
     def test_samples_keep_their_unit_and_are_never_made_a_share(self) -> None:
         report = ingest_spw_report(FIXTURES / "performance-report.json")
@@ -126,8 +126,9 @@ class SampleReportTests(unittest.TestCase):
         by_id = {m["mod_id"]: m for m in report["per_mod"]}
         self.assertEqual([by_id[i]["attributed_samples"] for i in ("busy_mod", "calm_mod", "zero_mod", "quiet_mod")], [120, 3, 0, None])
         self.assertEqual({m["cpu_share"] for m in report["per_mod"]}, {None})
-        values, missing = report_metrics(report)
+        values, missing, at_most = report_metrics(report)
         self.assertEqual(values, {"attributed_samples": 120})
+        self.assertGreaterEqual(at_most["attributed_samples"], 120)
         self.assertEqual(sorted(missing), ["cpu_share", "startup_ms"])
 
     def test_a_required_metric_the_report_lacks_does_not_pass(self) -> None:
@@ -143,8 +144,31 @@ class SampleReportTests(unittest.TestCase):
     def test_a_measured_zero_is_a_measurement(self) -> None:
         mods = [{"mod_id": "m", "attributed_samples": 0, "attribution_confidence": "MIXED_STATIC_OWNER"}]
         with resolved_temp_dir() as root:
-            gate = self._gate(self._changed(root, mods=mods), {"attributed_samples": {"warn": 1}})
+            gate = self._gate(self._changed(root, mods=mods, total_attributed_samples=0), {"attributed_samples": {"warn": 1}})
         self.assertEqual((gate["status"], gate["checks"][0]["value"]), ("PASS", 0))
+
+    def test_samples_no_mod_is_named_for_can_pass_only_a_limit_above_all_of_them(self) -> None:
+        # SPW names no mod for a class that two mods carry: 600 of the 700 samples may be this mod's
+        mods = [{"mod_id": "m", "attributed_samples": 90, "attribution_confidence": "MIXED_STATIC_OWNER"},
+                {"mod_id": "n", "attributed_samples": 10, "attribution_confidence": "MIXED_STATIC_OWNER"}]
+        with resolved_temp_dir() as root:
+            path = self._changed(root, mods=mods, total_attributed_samples=700)
+            for limits, expected in (({"fail": 500}, "NOT_MEASURED"), ({"fail": 690}, "NOT_MEASURED"), ({"fail": 691}, "PASS"), ({"fail": 90}, "FAIL"),
+                                     ({"warn": 50, "fail": 500}, "NOT_MEASURED"), ({"warn": 50, "fail": 900}, "WARN")):
+                with self.subTest(limits=limits):
+                    self.assertEqual(self._gate(path, {"attributed_samples": limits})["status"], expected)
+            for total in (None, "700", 99):
+                with self.subTest(total=total):
+                    gate = self._gate(self._changed(root, mods=mods, total_attributed_samples=total), {"attributed_samples": {"fail": 5000}})
+                    self.assertEqual(gate["status"], "NOT_MEASURED")
+
+    def test_a_count_that_is_no_number_is_not_passed_over(self) -> None:
+        mods = [{"mod_id": "m", "attributed_samples": 1, "attribution_confidence": "MIXED_STATIC_OWNER"},
+                {"mod_id": "odd", "attributed_samples": "900", "attribution_confidence": "MIXED_STATIC_OWNER"}]
+        with resolved_temp_dir() as root:
+            gate = self._gate(self._changed(root, mods=mods, total_attributed_samples=1), {"attributed_samples": {"fail": 5000}})
+        self.assertEqual(gate["status"], "NOT_MEASURED")
+        self.assertIn("odd", gate["checks"][0]["reason"])
 
     def test_a_mod_that_could_not_be_told_apart_blocks_a_pass_but_not_a_failure(self) -> None:
         path = FIXTURES / "performance-report-ambiguous.json"
@@ -177,7 +201,7 @@ class RequiredMetricTests(unittest.TestCase):
         self.assertEqual([c["result"] for c in gate["checks"]], ["NOT_MEASURED", "FAIL"])
 
     def test_a_threshold_without_a_usable_limit_cannot_pass(self) -> None:
-        for bounds in ({}, None, {"fail": "20"}, {"warn": True}):
+        for bounds in ({}, None, {"fail": "20"}, {"warn": True}, {"warn": 100, "fail": "20"}, {"warn": 100, "fial": 20}):
             with self.subTest(bounds=bounds):
                 self.assertEqual(perf_gate({"spam_count": 1}, {"spam_count": bounds})["status"], "NOT_MEASURED")
 

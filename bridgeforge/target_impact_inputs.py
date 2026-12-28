@@ -14,7 +14,7 @@ from .scan.scan_registry import _core_digest, _excluded, _tree_digest, _walk_fil
 
 # 4: records are kept as {"inputs", "record"}. Older checkpoints name no inputs, so nothing in them can be checked.
 CHECKPOINT_VERSION = 4
-# Their pictures and sounds are identified by name and size, as the scan registry does for a core: no check here opens them.
+# Pictures and sounds are identified by name and size, as the scan registry does for a core: no check here opens them.
 _BY_SIZE = ("graphics", "sounds")
 
 
@@ -24,7 +24,13 @@ def _skipped(relative: str) -> bool:
 
 
 def mod_inputs(folder: Path, provider_jars: list[Path]) -> str | None:
-    """The digest of what `mod_impact` reads for one mod, or None when a file cannot be read: such a record is never reused."""
+    """The digest of what `mod_impact` reads for one mod, or None when a file cannot be read: such a record is never reused.
+
+    Two inputs do not follow from the mod folder's walk: a jar the mod declares is read wherever it lies, also in a folder left
+    out or taken by size here, and the build its author made it for is read from the `original/` beside the folder."""
+    from .jar_call_rewrites import _author_build
+    from .target_impact import _declared_jars, _mod_info
+
     folder = Path(folder)
     incomplete: list[str] = []
     entries: list[tuple[str, str]] = []
@@ -33,8 +39,10 @@ def mod_inputs(folder: Path, provider_jars: list[Path]) -> str | None:
             if not _skipped(relative):
                 by_size = relative.split("/")[0] in _BY_SIZE and not relative.endswith(".java")
                 entries.append((relative, f"size:{path.stat().st_size}" if by_size else sha256_file(path)))
+        entries += [(f"declared {jar.relative_to(folder).as_posix()}", sha256_file(jar)) for jar in _declared_jars(folder, _mod_info(folder) or {})]
         entries += [(f"provider {jar}", sha256_file(jar)) for jar in provider_jars]
-    except OSError:
+        entries.append(("author's build", str(_author_build(folder))))
+    except OSError:  # nothing is lost: the mod is checked again, and that check says what it cannot read
         return None
     return None if incomplete else _tree_digest(entries)
 

@@ -12,6 +12,7 @@ from bridgeforge import regress_changed
 from bridgeforge.live.live_trust import shipped_hash
 from bridgeforge.regress_changed import RegressChangedError, run_changed, select_workspaces
 from tests.support import link_dir, resolved_temp_dir
+from tests.support import write_text as _write
 from tests.test_regress import _workspace
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -67,20 +68,31 @@ class ChangedPathTests(unittest.TestCase):
         self.assertEqual(regress_changed.probe_or_harness_changes(sorted(regress_changed.NOT_HARNESS)), [])
 
     def test_every_registered_path_exists(self) -> None:
-        for path in (*regress_changed.PROBE_HARNESS_PREFIXES, *regress_changed.NOT_HARNESS):
+        for path in (*regress_changed.PROBE_HARNESS_PREFIXES, *regress_changed.NOT_HARNESS, *regress_changed.SHARED_CODE):
             with self.subTest(path=path):
                 target = REPO_ROOT / path
                 self.assertTrue(target.is_dir() if path.endswith("/") else target.is_file())
                 # A shim left behind by a move holds no harness code: name the module it points at.
                 self.assertFalse(path.endswith(".py") and len(target.read_text(encoding="utf-8").splitlines()) < 10)
 
-    def test_every_module_the_live_run_and_the_boot_test_import_is_registered(self) -> None:
-        general = {"compat_sets", "safeio", "scan.scanner", "live.pause"}  # used for reading files and mod lists, not for judging a run
-        for module in ("live/live_run.py", "boot_test.py", "regress.py"):
-            for name in _imported_modules(PACKAGE / module) - general - {"progress"}:
-                path = f"bridgeforge/{name.replace('.', '/')}.py"
-                with self.subTest(module=module, imports=name):
-                    self.assertEqual(regress_changed.probe_or_harness_changes([path]), [path])
+    def test_every_module_a_harness_file_imports_is_decided_about(self) -> None:
+        files = [path.relative_to(REPO_ROOT).as_posix() for path in PACKAGE.rglob("*.py")]
+        harness = set(regress_changed.probe_or_harness_changes(files))
+        self.assertGreater(len(harness), 60)
+        imported = {f"bridgeforge/{name.replace('.', '/')}.py" for path in harness for name in _imported_modules(REPO_ROOT / path)}
+        self.assertEqual(sorted(imported - harness - set(regress_changed.NOT_HARNESS)), sorted(regress_changed.SHARED_CODE))
+        self.assertEqual(harness & set(regress_changed.SHARED_CODE), set())
+
+    def test_the_digest_changes_with_a_harness_file_only(self) -> None:
+        with resolved_temp_dir() as root:
+            for name in ("bridgeforge/live/a.py", "bridgeforge/live/pause.py", "bridgeforge/other.py"):
+                _write(root / name, "one")
+            first = regress_changed.harness_digest(root)
+            for name in ("bridgeforge/live/pause.py", "bridgeforge/other.py", "bridgeforge/live/__pycache__/a.pyc"):
+                _write(root / name, "two")
+            self.assertEqual(regress_changed.harness_digest(root), first)
+            _write(root / "bridgeforge/live/a.py", "two")
+            self.assertNotEqual(regress_changed.harness_digest(root), first)
 
     def test_a_harness_file_moved_away_is_listed_under_its_old_name(self) -> None:
         with resolved_temp_dir() as root:

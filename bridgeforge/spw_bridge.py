@@ -58,8 +58,9 @@ def _normalize_samples_entry(entry: dict) -> dict[str, object]:
     confidence = entry.get("attribution_confidence")
     limitations = [str(entry["limitation"])] if entry.get("limitation") else []
     if samples is None and confidence != "UNKNOWN":
-        limitations.append("no sample was attributed to this mod")
+        limitations.append("no sample was attributed to this mod alone; SPW does not say which mods share the samples of a class")
     return {"mod_id": entry.get("mod_id"), "attributed_samples": samples if _is_number(samples) else None,
+            "malformed": samples is not None and not _is_number(samples),
             "attribution_confidence": confidence, "cpu_share": None, "cpu_share_key": None, "top_scripts": [],
             "limitations": limitations}
 
@@ -150,6 +151,7 @@ def ingest_spw_report(path: Path) -> dict[str, object]:
         "report_schema_version": raw.get("schema_version"),
         "metric": raw.get("metric"),
         "unit": raw.get("unit"),
+        "total_attributed_samples": raw.get("total_attributed_samples"),
         "per_mod": per_mod,
         "startup": startup,
         "limitations": limitations,
@@ -226,13 +228,17 @@ NOT_MEASURED = "NOT_MEASURED"
 _RANK = {"PASS": 0, "WARN": 1, NOT_MEASURED: 2, "FAIL": 3}
 
 
-def report_metrics(report: dict[str, Any]) -> tuple[dict[str, float], dict[str, str]]:
-    """({metric: value}, {metric: why it was not measured, or not measured whole}) of an ingested SPW report.
+def report_metrics(report: dict[str, Any]) -> tuple[dict[str, float], dict[str, str], dict[str, float]]:
+    """({metric: value}, {metric: why it was not measured, or not measured whole}, {metric: the most it can be}) of an ingested
+    SPW report.
 
     `attributed_samples` and `cpu_share` are the largest of any one mod. A mod whose samples SPW could not tell apart may hold
-    more than the largest known, so the metric is then in both: `perf_gate` can still fail it, and cannot pass it."""
+    more than the largest known, so the metric is then in both: `perf_gate` can still fail it, and cannot pass it. The report's
+    total also counts samples it names no mod for: the game's own, and those of a class several mods carry. All of them could be
+    the largest mod's, which is the most the metric can be."""
     values: dict[str, float] = {}
     missing: dict[str, str] = {}
+    at_most: dict[str, float] = {}
     mods = report.get("per_mod") or []
     if report.get("report_schema_version") == SPW_PERFORMANCE_SCHEMA:
         missing["cpu_share"] = "the report counts samples; a share of the CPU cannot be worked out from them"
@@ -240,12 +246,18 @@ def report_metrics(report: dict[str, Any]) -> tuple[dict[str, float], dict[str, 
             missing["attributed_samples"] = f"the report measures {report.get('metric')} in {report.get('unit')}, not {SAMPLES_METRIC} in {SAMPLES_UNIT}"
         else:
             known = [m["attributed_samples"] for m in mods if _is_number(m.get("attributed_samples"))]
-            unknown = [str(m.get("mod_id")) for m in mods if m.get("attributed_samples") is None and m.get("attribution_confidence") in (None, "UNKNOWN")]
+            unknown = [str(m.get("mod_id")) for m in mods if not _is_number(m.get("attributed_samples"))
+                       and (m.get("attribution_confidence") in (None, "UNKNOWN") or m.get("malformed"))]
+            total = report.get("total_attributed_samples")
             if known:
                 values["attributed_samples"] = max(known)
+                if _is_number(total) and total >= sum(known):
+                    at_most["attributed_samples"] = max(known) + total - sum(known)
+                else:
+                    missing["attributed_samples"] = "the report's total is missing or less than its mods' samples"
             if unknown:
                 missing["attributed_samples"] = f"samples unknown for {', '.join(unknown[:5])}{' ...' if len(unknown) > 5 else ''}"
-            elif not known:
+            elif not known and "attributed_samples" not in missing:
                 missing["attributed_samples"] = "no sample was attributed to any mod"
     else:
         missing["attributed_samples"] = "the report does not count samples"
@@ -261,31 +273,36 @@ def report_metrics(report: dict[str, Any]) -> tuple[dict[str, float], dict[str, 
         values["startup_ms"] = startup_ms
     else:
         missing["startup_ms"] = "the report has no start-up time"
-    return values, missing
+    return values, missing, at_most
 
 
-def _check(metric: str, value: float | None, bounds: object, reason: str | None) -> dict[str, Any]:
-    """One limit against one metric. `reason` says why the value is missing or covers only a part."""
+def _check(metric: str, value: float | None, bounds: object, reason: str | None, at_most: float | None) -> dict[str, Any]:
+    """One limit against one metric. `reason` says why the value is missing or covers only a part; `at_most` is the most it can be."""
     limits = bounds if isinstance(bounds, dict) else {}
+    unusable = sorted(str(name) for name, limit in limits.items() if name not in ("warn", "fail") or not _is_number(limit))
     warn_at, fail_at = (limit if _is_number(limit := limits.get(name)) else None for name in ("warn", "fail"))
-    if warn_at is None and fail_at is None:
-        result, reason = NOT_MEASURED, "the thresholds file gives it no usable warn or fail limit"
+    highest = value if at_most is None else at_most
+    if unusable or not limits:
+        result, reason = NOT_MEASURED, f"the thresholds file gives it no usable limit ({', '.join(unusable) or 'nothing'}); it takes numbers named warn and fail"
     elif value is not None and fail_at is not None and value >= fail_at:
         result = "FAIL"  # also for a part: the whole can only be larger
     elif value is None or reason:
         result, reason = NOT_MEASURED, reason or "not in the reports given"
+    elif highest is not None and any(limit is not None and value < limit <= highest for limit in (warn_at, fail_at)):
+        result, reason = NOT_MEASURED, f"it is between {value:g} and {highest:g}: the rest of the samples belong to no single mod in the report"
     else:
         result = "WARN" if warn_at is not None and value >= warn_at else "PASS"
     return {"metric": metric, "value": value, "warn_at": warn_at, "fail_at": fail_at, "result": result, "reason": reason}
 
 
 def perf_gate(summary: dict[str, object], thresholds: dict[str, object] | None,
-              not_measured: dict[str, str] | None = None) -> dict[str, object]:
+              not_measured: dict[str, str] | None = None, at_most: dict[str, float] | None = None) -> dict[str, object]:
     """PASS / WARN / NOT_MEASURED / FAIL a performance summary against owner-set thresholds.
 
     `summary` carries flat numeric metrics (e.g. `attributed_samples`, `startup_ms`, `spam_count`). `thresholds` maps a metric
     name to `{"warn": x, "fail": y}` (either bound optional); every metric it names is required, so one that is missing is
-    NOT_MEASURED and the gate does not pass. `not_measured` says why, or that a value covers only a part (`report_metrics`).
+    NOT_MEASURED and the gate does not pass. `not_measured` says why, or that a value covers only a part, and `at_most` how large it can be
+    (`report_metrics`): a limit between the two is NOT_MEASURED. A limit that is no number, or under another name, passes nothing.
     A measured FAIL outranks NOT_MEASURED, and `checks` lists both. No thresholds (`None` or `{}`) means **report-only**: every
     metric is reported but nothing ever fails or warns, matching the roadmap's "defaults to report-only" requirement.
     """
@@ -296,7 +313,7 @@ def perf_gate(summary: dict[str, object], thresholds: dict[str, object] | None,
                   for metric, value in measured.items()]
         status = "REPORT_ONLY"
     else:
-        checks = [_check(metric, measured.get(metric), bounds, reasons.get(metric)) for metric, bounds in thresholds.items()]
+        checks = [_check(metric, measured.get(metric), bounds, reasons.get(metric), (at_most or {}).get(metric)) for metric, bounds in thresholds.items()]
         checks += [{"metric": metric, "value": value, "warn_at": None, "fail_at": None, "result": "REPORT_ONLY", "reason": reasons.get(metric)}
                    for metric, value in measured.items() if metric not in thresholds]
         status = max((str(check["result"]) for check in checks if check["result"] in _RANK), key=_RANK.__getitem__)

@@ -130,6 +130,28 @@ class InputTests(unittest.TestCase):
             (folder / "reports" / "Old.java").write_text("class Old {}", encoding="utf-8")
             self.assertNotEqual(mod_inputs(folder, []), before)
 
+    def test_a_declared_jar_counts_in_any_folder(self) -> None:
+        with resolved_temp_dir() as root:
+            for place in ("reports", "graphics", "jars"):
+                folder = _mod(root, place, {"id": "m", "jars": [f"{place}/a.jar"]}, None)
+                jar = folder / place / "a.jar"
+                jar.parent.mkdir(exist_ok=True)
+                jar.write_bytes(b"one")
+                before = mod_inputs(folder, [])
+                jar.write_bytes(b"two")  # the same size
+                with self.subTest(place=place):
+                    self.assertNotEqual(mod_inputs(folder, []), before)
+
+    def test_the_build_of_the_authors_original_counts(self) -> None:
+        with resolved_temp_dir() as root:
+            folder = _mod(root / "ws", "working", {"id": "m"}, None)
+            info = root / "ws" / "original" / "Mod" / "mod_info.json"
+            info.parent.mkdir(parents=True)
+            info.write_text(json.dumps({"id": "m", "gameVersion": "0.9a"}), encoding="utf-8")
+            before = mod_inputs(folder, [])
+            info.write_text(json.dumps({"id": "m", "gameVersion": "0.98a"}), encoding="utf-8")
+            self.assertNotEqual(mod_inputs(folder, []), before)
+
     def test_an_unreadable_input_is_never_reused(self) -> None:
         with resolved_temp_dir() as root:
             folder = _mod(root, "m", {"id": "m"}, None)

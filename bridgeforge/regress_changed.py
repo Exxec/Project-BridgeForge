@@ -14,6 +14,7 @@ run that finds a regression stops further runs until a person looks. The stop is
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from datetime import date
@@ -31,15 +32,34 @@ PROBE_HARNESS_PREFIXES = (
     "bridgeforge/probe/",
     "bridgeforge/rig/",
     "bridgeforge/boot_test.py",
+    "bridgeforge/campaign_layout.py",
+    "bridgeforge/campaign_perf.py",
+    "bridgeforge/compat_sets.py",
+    "bridgeforge/compat_sets/",
+    "bridgeforge/conversion_checks.py",
+    "bridgeforge/copy_drift.py",
+    "bridgeforge/crash_log.py",
+    "bridgeforge/duel_run.py",
+    "bridgeforge/env_check.py",
+    "bridgeforge/exercised.py",
+    "bridgeforge/exit_observation.py",
     "bridgeforge/game_click.py",
     "bridgeforge/graceful_exit.py",
+    "bridgeforge/group_accept.py",
     "bridgeforge/launch.py",
     "bridgeforge/launcher_click.py",
+    "bridgeforge/live_queue.py",
     "bridgeforge/log_triage.py",
+    "bridgeforge/manifest_echo.py",
     "bridgeforge/new_game_generic.py",
+    "bridgeforge/probe_profiles/",
     "bridgeforge/regress.py",
     "bridgeforge/run_manifest.py",
+    "bridgeforge/save/save_fingerprint.py",
+    "bridgeforge/save/save_reload_run.py",
     "bridgeforge/screen_read.py",
+    "bridgeforge/soak_report.py",
+    "bridgeforge/window_watch.py",
     "tools/bf-test.ps1",
 )
 # Files of those packages that take no part in playing or judging a run, with what they do instead.
@@ -51,6 +71,55 @@ NOT_HARNESS = {
     "bridgeforge/probe/revalidate_steps.py": "plans which groups to run",
     "bridgeforge/rig/queue_rig.py": "finds a rig for commands that play nothing",
     "probe-mod/README.md": "documentation",
+}
+# What the harness imports besides itself, with why a change there selects no archive. A test follows every import of every harness
+# file and fails for one that is neither listed above nor here, so a new helper is decided about and not forgotten.
+SHARED_CODE = {
+    "bridgeforge/archive.py": "archives a mod after its run",
+    "bridgeforge/archive_checks.py": "archives a mod after its run",
+    "bridgeforge/atlas/atlas_classfile.py": "reads class files",
+    "bridgeforge/baseline_audit.py": "decides whether a mod is ready to run",
+    "bridgeforge/bootstrap.py": "a command of its own beside the rig commands",
+    "bridgeforge/build_tag.py": "names the build in a report",
+    "bridgeforge/bytecode/jar_audit.py": "reads class files",
+    "bridgeforge/bytecode/java_matrix.py": "finds Java installs",
+    "bridgeforge/bytecode/java_toolchain.py": "finds javap",
+    "bridgeforge/carry_records.py": "carries records after a run",
+    "bridgeforge/corpus/corpus_releases.py": "reads a mod's version",
+    "bridgeforge/dossier.py": "a command of its own beside the rig commands",
+    "bridgeforge/explain_proofs.py": "explains shipped changes for a record",
+    "bridgeforge/file_hash.py": "hashes files",
+    "bridgeforge/game_version.py": "compares version texts",
+    "bridgeforge/genome/boot.py": "judges gene boots, which record no archive",
+    "bridgeforge/intake.py": "reads a mod's id",
+    "bridgeforge/linkage.py": "reads class files",
+    "bridgeforge/locks.py": "keeps two runs apart; never changes one",
+    "bridgeforge/mass_test.py": "a command of its own beside the rig commands",
+    "bridgeforge/master_log.py": "reads recorded runs",
+    "bridgeforge/mod_files.py": "reads a mod's files",
+    "bridgeforge/mod_info_version.py": "reads a mod's version",
+    "bridgeforge/paths.py": "says where the folders are",
+    "bridgeforge/prepare_test.py": "a command of its own beside the rig commands",
+    "bridgeforge/progress.py": "prints progress",
+    "bridgeforge/project_board.py": "names a file the rig check reads",
+    "bridgeforge/reference_rigs.py": "finds the installs",
+    "bridgeforge/regress_changed.py": "chooses what to run",
+    "bridgeforge/release.py": "records a licence after a run",
+    "bridgeforge/report_status.py": "decides whether a mod is ready to run",
+    "bridgeforge/revenantlib_contract.py": "checks RevenantLib",
+    "bridgeforge/safeio.py": "writes and deletes files",
+    "bridgeforge/scan/scan_classfile.py": "reads class files",
+    "bridgeforge/scan/scan_game_version.py": "reads the core's version",
+    "bridgeforge/scan/scan_javatext.py": "reads Java source",
+    "bridgeforge/scan/scanner.py": "reads mod_info and other loose JSON",
+    "bridgeforge/spw_bridge.py": "a command of its own beside the rig commands",
+    "bridgeforge/state_snapshot.py": "copies records after a run",
+    "bridgeforge/substitutes.py": "only its name for the repository folder is used",
+    "bridgeforge/system_reachability.py": "says which systems a finished run could reach",
+    "bridgeforge/targets.py": "names the target core",
+    "bridgeforge/test_plan.py": "a command of its own beside the rig commands",
+    "bridgeforge/translation_formats.py": "reads string files",
+    "bridgeforge/zipsafe.py": "reads jar entries",
 }
 HOLD_FILE = "REGRESSION_HOLD.json"
 
@@ -80,6 +149,19 @@ def _git(args: list[str], cwd: Path) -> str:
 def probe_or_harness_changes(paths: list[str]) -> list[str]:
     return [p for p in paths if p not in NOT_HARNESS
             and any(p == prefix or (prefix.endswith("/") and p.startswith(prefix)) for prefix in PROBE_HARNESS_PREFIXES)]
+
+
+def harness_digest(repo_root: Path) -> str:
+    """One digest over every harness file as it is now: a pass resumed under another harness must not keep the first one's verdicts."""
+    from .file_hash import sha256_file
+
+    root, digest = Path(repo_root), hashlib.sha256()
+    files = {path for prefix in PROBE_HARNESS_PREFIXES for path in ((root / prefix).rglob("*") if prefix.endswith("/") else [root / prefix])
+             if path.is_file() and "__pycache__" not in path.parts}
+    for relative, path in sorted((path.relative_to(root).as_posix(), path) for path in files):
+        if relative not in NOT_HARNESS:
+            digest.update(f"{relative}\0{sha256_file(path)}\n".encode("utf-8"))
+    return digest.hexdigest()
 
 
 def last_recorded_verdict(workspace: Path) -> str | None:

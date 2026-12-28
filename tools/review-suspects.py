@@ -2,7 +2,7 @@
 
 A place listed here is not a fault: it is a place a reviewer must look at and give a verdict (sound, fault, unclear), so that the
 review can say how much it covered. The rules are deliberately wide. They cannot see a fault of a kind that is written some other
-way, so a reviewer also reads the area itself.
+way, so a reviewer also reads the area itself, and the counts are never the coverage by themselves.
 
     python tools/review-suspects.py                     counts per area and kind
     python tools/review-suspects.py --area live,rig     the places in those areas, one line each
@@ -17,6 +17,7 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -33,17 +34,21 @@ KINDS = {
     "K9": "a test that also passes when nothing happened",
 }
 PACKAGES = ("fixers", "escalation", "scan", "save", "bytecode", "genome", "atlas", "corpus", "research", "live", "rig", "probe")
+TOPS = ("bridgeforge", "tests", "tools", "probe-mod", ".claude", ".github")
 SKIPPED = {"__pycache__", "releases", ".git", ".venv"}
 
 STARTERS = {"Popen", "Thread", "Timer", "Process", "ProcessPoolExecutor", "ThreadPoolExecutor", "Pool"}
 READERS = {"read_text", "splitlines", "DictReader", "_log_text", "glob", "rglob", "readlines", "finditer", "findall"}
 TEXT_NAMES = re.compile(r"text|line|hint|tag|name|log|message|title|stdout|stderr|output|body|content|source|lower|upper", re.IGNORECASE)
+# A name that holds one text and not a list of them: looking for a variable in a list is no text search
+ONE_TEXT = re.compile(r"(^|_)(text|line|message|title|stdout|stderr|output|body|content|source|lower|upper|casefold|haystack|blob)$", re.IGNORECASE)
 SET_ASIDE = re.compile(r"accept|ignor|exempt|allow|known|harmless|suppress|baseline|skip|benign|whitelist", re.IGNORECASE)
-WORD = re.compile(r"^[A-Za-z][A-Za-z0-9_ ]*$")
+WORD = re.compile(r"[A-Za-z]{2}")
 EMPTY_ASSERTS = {"assertFalse", "assertIsNone", "assertNotIn", "assertNotEqual"}
 PATTERNS = {  # Java and PowerShell, read line by line
     ".java": (("K1", r"(isEmpty\(\)|==\s*null|size\(\)\s*==\s*0)"), ("K2", r"\.(contains|indexOf)\(\s*\""), ("K3", r"new Thread|ProcessBuilder|\.exec\("),
               ("K4", r"\bcatch\s*\(")),
+    ".sh": (("K1", r"\[ -z "), ("K2", r"\bgrep\b"), ("K3", r"(^|[^&])&\s*$|\bnohup\b"), ("K4", r"\|\|\s*(true|:)|2>/dev/null")),
     ".ps1": (("K2", r"-(like|match)\b"), ("K3", r"Start-(Process|Job|ThreadJob)"), ("K4", r"SilentlyContinue|catch\s*\{\s*\}")),
 }
 
@@ -62,7 +67,12 @@ def area_of(relative: str) -> str:
     parts = relative.split("/")
     if parts[0] == "bridgeforge":
         return parts[1] if len(parts) > 2 and parts[1] in PACKAGES else "root"
-    return {"tests": "tests", "tools": "tools", "probe-mod": "probe-mod"}.get(parts[0], "other")
+    return {"tests": "tests", "tools": "tools", "probe-mod": "probe-mod"}.get(parts[0], parts[0].strip("."))
+
+
+def _language(path: Path) -> str:
+    """The suffix, or `.sh` for a git hook: those have none."""
+    return path.suffix or (".sh" if path.parent.name == "githooks" else "")
 
 
 def _name(node: ast.AST) -> str:
@@ -95,7 +105,8 @@ def _tests_file(test: ast.AST) -> bool:
 
 def _gives_nothing(body: list[ast.stmt]) -> bool:
     last = body[-1]
-    return isinstance(last, (ast.Continue, ast.Pass)) or isinstance(last, ast.Return) and _is_empty_value(last.value)
+    return (isinstance(last, (ast.Continue, ast.Pass)) or isinstance(last, ast.Return) and _is_empty_value(last.value)
+            or isinstance(last, (ast.Assign, ast.AnnAssign)) and _is_empty_value(last.value))
 
 
 class _Module:
@@ -147,6 +158,8 @@ class _Module:
                 continue
             elif isinstance(node, ast.If):
                 self._condition(node, where, reads)
+            elif isinstance(node, ast.IfExp) and _tests_file(node.test) and (_is_empty_value(node.orelse) or _is_empty_value(node.body)):
+                self._add("K4", node, where, "a missing file gives an empty value")
             elif isinstance(node, ast.ExceptHandler) and _gives_nothing(node.body):
                 self._add("K4", node, where, "an error gives an empty result")
             elif isinstance(node, ast.Compare) and isinstance(node.ops[0], (ast.In, ast.NotIn)):
@@ -161,10 +174,11 @@ class _Module:
     def _membership(self, node: ast.Compare, where: str) -> None:
         left, right = node.left, node.comparators[0]
         text = ast.unparse(right)
-        if isinstance(left, ast.Constant) and isinstance(left.value, str) and WORD.match(left.value) and TEXT_NAMES.search(text) and not isinstance(right, (ast.Set, ast.Tuple, ast.List)):
-            self._add("K2", node, where, ast.unparse(node)[:110])
-        elif SET_ASIDE.search(text):
+        named = isinstance(left, ast.Constant) and isinstance(left.value, str) and WORD.search(left.value)
+        if SET_ASIDE.search(text):
             self._add("K8", node, where, ast.unparse(node)[:110])
+        elif (named and TEXT_NAMES.search(text) or isinstance(left, (ast.Name, ast.Attribute)) and ONE_TEXT.search(_name(right) or _name(getattr(right, "func", right)))) and not isinstance(right, (ast.Set, ast.Tuple, ast.List)):
+            self._add("K2", node, where, ast.unparse(node)[:110])
 
     def _call(self, node: ast.Call, where: str) -> None:
         name = _name(node.func)
@@ -202,25 +216,37 @@ def _by_pattern(relative: str, text: str, patterns: tuple[tuple[str, str], ...])
             for number, line in enumerate(text.splitlines(), 1) for kind, pattern in patterns if re.search(pattern, line)]
 
 
-def suspects(root: Path) -> tuple[list[Suspect], list[str]]:
-    """(every suspect, the files that could not be read)."""
-    modules, found, unread = [], [], []
-    for top in ("bridgeforge", "tests", "tools", "probe-mod"):
+def _files(root: Path) -> Iterator[tuple[str, Path]]:
+    for top in TOPS:
         for path in sorted((root / top).rglob("*")):
             relative = path.relative_to(root).as_posix()
-            if path.suffix not in {".py", *PATTERNS} or SKIPPED & set(relative.split("/")) or relative.startswith("tests/fixtures/"):
-                continue
+            if path.is_file() and not SKIPPED & set(relative.split("/")) and not relative.startswith("tests/fixtures/"):
+                yield relative, path
+
+
+def suspects(root: Path) -> tuple[list[Suspect], list[str]]:
+    """(every suspect, the files and folders that could not be read)."""
+    modules, found = [], []
+    unread = [f"{top}/: not a folder of {root}" for top in TOPS if not (root / top).is_dir()]
+    for relative, path in _files(root):
+        kind = _language(path)
+        if kind == ".py" or kind in PATTERNS:
             try:
                 text = path.read_text(encoding="utf-8-sig")
-                if path.suffix == ".py":
+                if kind == ".py":
                     modules.append(_Module(relative, ast.parse(text)))
                 else:
-                    found += _by_pattern(relative, text, PATTERNS[path.suffix])
+                    found += _by_pattern(relative, text, PATTERNS[kind])
             except (OSError, ValueError, SyntaxError) as exc:
                 unread.append(f"{relative}: {exc}")
     found += [suspect for module in modules for suspect in module.found]
     found += _differing_callers(modules)
     return sorted(found, key=lambda s: (s.area, s.kind, s.file, s.line)), unread
+
+
+def not_searched(root: Path) -> Counter[str]:
+    """How many files of each type in those folders these rules do not know, so that the list never looks complete when it is not."""
+    return Counter(path.suffix or path.name for _, path in _files(root) if (kind := _language(path)) != ".py" and kind not in PATTERNS)
 
 
 def table(found: list[Suspect]) -> str:
@@ -256,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(table(found))
         print("\n".join(["", *(f"{kind}: {meaning}" for kind, meaning in KINDS.items())]))
+        print("\nNot searched (read these by hand): " + ", ".join(f"{count} {name}" for name, count in sorted(not_searched(args.root).items())))
     for problem in unread:
         print(f"could not read {problem}", file=sys.stderr)
     return 1 if unread else 0

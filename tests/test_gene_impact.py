@@ -18,6 +18,7 @@ from unittest import mock
 from bridgeforge.genome import impact
 from bridgeforge.genome.bank import SOURCES, Bank, member_bytes
 from bridgeforge.genome.impact import _inside, gene_bank_impact, render
+from bridgeforge.target_impact_inputs import checkpoint_header
 from tests.bound_runs import write_core_build
 from tests.support import javac_path, resolved_temp_dir, write_text as _write
 from tests.test_jar_linkage import _compile, _jar
@@ -160,16 +161,20 @@ class GeneImpactTests(unittest.TestCase):
             self.assertFalse((bank / "report").exists())
             # A checkpoint holding one gene: the resumed run computes only the other.
             first = written["records"][0]
-            header = {"checkpoint": impact.SCHEMA_VERSION, "old_core": str(old.resolve()), "new_core": str(new.resolve()),
+            header = {**checkpoint_header(old.resolve(), new.resolve(), []), "genes": impact.SCHEMA_VERSION,
                       "bank": str(Bank(bank).root), "root": (bank / "ROOT").read_text(encoding="utf-8").strip()}
             partial = root / "resume" / impact.CHECKPOINT_NAME
             _write(partial, json.dumps(header) + "\n" + json.dumps({"key": first["manifest"], "value": first}) + "\n")
             with mock.patch.object(impact, "gene_impact", wraps=impact.gene_impact) as computed:
                 resumed = gene_bank_impact(old, new, bank=bank, checkpoint=partial)
+                # The same checkpoint after the core at that path was replaced: both genes are computed again
+                _write(partial, json.dumps(header) + "\n" + json.dumps({"key": first["manifest"], "value": first}) + "\n")
+                _write(new / "extra.jar", "another build")
+                gene_bank_impact(old, new, bank=bank, checkpoint=partial)
         self.assertEqual((code, refused, unknown, left), (0, 2, 2, False))
         self.assertIn("inside the bank", err.getvalue())
         self.assertEqual(written["genes"], 2)
-        self.assertEqual(computed.call_count, 1)
+        self.assertEqual(computed.call_count, 1 + 2)
         self.assertEqual([r["manifest"] for r in resumed["records"]], [r["manifest"] for r in written["records"]])
 
 

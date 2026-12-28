@@ -647,10 +647,11 @@ def _run_perf_gate(args: argparse.Namespace) -> int:
     try:
         summary: dict[str, object] = {}
         not_measured: dict[str, str] = {}
+        at_most: dict[str, float] = {}
         report = ingest_spw_report(args.perf_report) if args.perf_report else None
         spam = log_spam(args.log, args.mod_prefix, min_repeats=args.min_repeats) if args.log else None
         if report:
-            values, not_measured = report_metrics(report)
+            values, not_measured, at_most = report_metrics(report)
             summary.update(values)
         if spam and args.mod_prefix and spam["lines_read"]:
             summary["spam_count"] = spam["total_spam_lines"]
@@ -658,7 +659,7 @@ def _run_perf_gate(args: argparse.Namespace) -> int:
             not_measured["spam_count"] = ("no --log was given" if not spam else "no --mod-prefix was given, so no line was counted"
                                           if not args.mod_prefix else "the log is empty")
         thresholds = json.loads(args.thresholds.read_text(encoding="utf-8")) if args.thresholds else None
-        gate = perf_gate(summary, thresholds, not_measured)
+        gate = perf_gate(summary, thresholds, not_measured, at_most)
     except (SpwBridgeError, ValueError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
