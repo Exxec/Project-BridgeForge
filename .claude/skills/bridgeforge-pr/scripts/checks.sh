@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 # Pre-commit checks for a BridgeForge change, run from the checkout root (bridgeforge-pr skill, step 3).
-# Fast (under a minute); the full suite still has to run before the commit.
+# Fast (about a minute); the full suite still has to run before the commit.
 # Usage: bash .claude/skills/bridgeforge-pr/scripts/checks.sh [path-to-python]
 set -u
 PY="${1:-.venv/Scripts/python.exe}"
 [ -x "$PY" ] || PY="$(git rev-parse --show-toplevel 2>/dev/null)/.venv/Scripts/python.exe"
 failed=0
 step() { printf '\n== %s\n' "$1"; }
+
+# The tests that hold a limit read every module, so no changed file points at them; CI failed on one three times for #406 and #408
+# (ROADMAP-3 104.63). They run beside the steps below, each in its own process.
+LIMIT_TESTS="test_module_size test_silent_handlers test_duplication_audit test_safeio_ratchet test_source_paths test_fixers_package test_refactor_imports test_ci_setup"
+LIMIT_LOGS="$(mktemp -d)"
+limit_pids=""
+for name in $LIMIT_TESTS; do
+    "$PY" -m unittest "tests.$name" > "$LIMIT_LOGS/$name.txt" 2>&1 &
+    limit_pids="$limit_pids $name:$!"
+done
 
 step "ruff"
 RUFF_PIN="$(sed -n 's/^required-version = "==\(.*\)"$/\1/p' pyproject.toml)"
@@ -27,6 +37,13 @@ step "docs index (regenerates docs/CHECKS.md and docs/COMMANDS.md when stale)"
 step "generated files and release notes"
 "$PY" -m unittest tests.test_cli_golden tests.test_checks_index tests.test_roadmap_lint tests.test_roadmap_status tests.test_roadmap_board tests.test_release_notes 2>&1 | tail -3
 [ "${PIPESTATUS[0]}" -eq 0 ] || failed=1
+
+step "limit tests"
+for entry in $limit_pids; do
+    name="${entry%%:*}"
+    if wait "${entry##*:}"; then echo "ok   $name"; else echo "FAIL $name"; tail -n 25 "$LIMIT_LOGS/$name.txt"; failed=1; fi
+done
+rm -r "$LIMIT_LOGS"
 
 step "changes"
 git status --short

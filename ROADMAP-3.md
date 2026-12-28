@@ -755,6 +755,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Dropped after measuring: a version_files.csv row naming a missing file (none in the working copies); a note about a mod's own `BaseHullMod`
   (`patch-jar-class` already refuses the changed parent class and says how to fix it). Test: `tests/test_faction_roles.py`.
   Status: PR #408
+- 104.63 **The limit tests before a push** (owner 2026-12-28: "continue roadmap work while the tests run"). **Built 2026-12-28:** `checks.sh` also runs
+  the tests that hold a limit over every module (module size, silent handlers, duplicated functions, unsafe writes, paths, fixer exports, import
+  boundaries), side by side with its other steps. #406 and #408 passed it and then failed in CI on one of these. Test: `tests/test_ci_setup.py`
+  `test_the_pr_script_runs_the_tests_that_hold_a_limit`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

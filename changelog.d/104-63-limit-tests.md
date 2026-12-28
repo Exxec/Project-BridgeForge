@@ -1,0 +1,1 @@
+- Item 104.63: the pull request script `checks.sh` also runs the tests that hold a limit over every module, which only CI's full run did.

@@ -105,6 +105,14 @@ class RuffPinTests(unittest.TestCase):
         self.assertIn('uvx "ruff@${RUFF_PIN', checks)
         self.assertIn("required-version", checks)
 
+    def test_the_pr_script_runs_the_tests_that_hold_a_limit(self) -> None:
+        # 104.63: they read every module, so only CI's full run found a module over its ceiling.
+        checks = (ROOT / ".claude" / "skills" / "bridgeforge-pr" / "scripts" / "checks.sh").read_text(encoding="utf-8")
+        named = next(line for line in checks.splitlines() if line.startswith("LIMIT_TESTS=")).split('"')[1].split()
+        for module in ("test_module_size", "test_silent_handlers", "test_duplication_audit", "test_safeio_ratchet"):
+            self.assertIn(module, named)
+        self.assertEqual([name for name in named if not (ROOT / "tests" / f"{name}.py").is_file()], [])
+
 
 class BufferedRunnerTests(unittest.TestCase):
     def test_suite_runners_buffer_test_output(self) -> None:
