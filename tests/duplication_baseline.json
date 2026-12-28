@@ -111,7 +111,6 @@
       "live/live_accept.py::_mod_id",
       "live/live_accept.py::remember_accepted",
       "live/live_run.py::_replaces_mission_list",
-      "live/live_trust.py::original_root",
       "log_triage.py::_rig_fingerprint",
       "mods_compat.py::mod_hooks",
       "portfolio.py::_subjects",

@@ -250,6 +250,20 @@ def _mod_root_of(folder: Path) -> Path | None:
     return nearest_mod_root(folder)
 
 
+def _zip_holds(archive_path: Path, files: dict[str, Path]) -> bool:
+    """Does the zip hold exactly these files, byte for byte? The same names alone passed an updated folder off as the version
+    zipped before (106.3 B6)."""
+    from .zipsafe import entry_sha256
+
+    try:
+        with zipfile.ZipFile(archive_path) as existing:
+            if sorted(existing.namelist()) != sorted(files) or any(existing.getinfo(n).file_size != p.stat().st_size for n, p in files.items()):
+                return False
+            return all(entry_sha256(existing, entry) == _sha256(path) for entry, path in files.items())
+    except zipfile.BadZipFile:  # not these files; the caller refuses and names the zip
+        return False
+
+
 def zip_raw_folder(folder: Path, repo_root: Path) -> Path:
     """Zip a raw mod folder (a mod dropped unpacked in the queue) to `In operation/_raw-zips/<name>.zip` so `intake` can take it
     in as an archive, as the owner did by hand for Yellowjackets and Neutrino (ROADMAP 65). The folder is only read, nothing is
@@ -268,10 +282,9 @@ def zip_raw_folder(folder: Path, repo_root: Path) -> Path:
     target = target_dir / f"{name}.zip"
     files = sorted(p for p in folder.rglob("*") if p.is_file() and not _is_link(p))
     if target.exists():
-        with zipfile.ZipFile(target) as existing:
-            same = sorted(existing.namelist()) == sorted(f"{name}/{p.relative_to(folder).as_posix()}" for p in files)
-        if not same:
-            raise ValueError(f"{target} already exists with different content; intake never overwrites it.")
+        if not _zip_holds(target, {f"{name}/{p.relative_to(folder).as_posix()}": p for p in files}):
+            raise ValueError(f"{target} already exists with different content; intake never overwrites it. If the folder is the newer copy, "
+                             "move that zip aside and run this again.")
         return target
     temporary = target.with_suffix(".zip.part")
     with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:

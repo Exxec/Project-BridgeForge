@@ -1376,6 +1376,7 @@ restore a state-snapshot into a NEW isolated folder, verify hashes and layout, w
 | `--source-root` SOURCE_ROOT | - | the live repo root the snapshot was taken from (default: the root its identity file records) |
 | `--forbid` FORBID | repeatable | extra folder never to restore into or around (the Fractal Softworks install is always forbidden) |
 | `--compare-to` COMPARE_TO | - | an earlier restore-manifest.json: every file must still hash the same |
+| `--with-deleted` | - | restore files deleted at the source too (default: left out and listed in the manifest) |
 | `--quiet` | - | no per-label progress lines on stderr |
 | `--json` | - | - |
 

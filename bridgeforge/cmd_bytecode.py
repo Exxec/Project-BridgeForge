@@ -437,6 +437,8 @@ def _run_rebuild_jar(args: argparse.Namespace) -> int:
             print(f"  classes: +{len(comparison['added_classes'])} -{len(comparison['removed_classes'])}; changed: {len(comparison['class_changes'])}")
             if comparison["forbidden_sandbox_references"]:
                 print(f"  forbidden sandbox references: {len(comparison['forbidden_sandbox_references'])} class(es)")
+            if comparison["classes_without_source"]:
+                print(f"  no source, the original's bytes kept: {', '.join(comparison['classes_without_source'][:10])}")
         if result.get("installed"):
             print(f"  installed: {result.get('installed_to')} (previous jar: {result.get('moved_original_to') or 'none'})")
         elif result.get("install_note"):

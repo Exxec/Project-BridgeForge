@@ -22,6 +22,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import corpus_coverage as cov
+from .file_hash import tree_state
 from .progress import Checkpoint, report
 from .report_status import closed_archive_status
 from bridgeforge.zipsafe import entry_sha256, read_limited
@@ -134,6 +135,17 @@ def packaging_problems(folder: Path, root: Path) -> list[str]:
     return problems
 
 
+def _packaging(folder: Path, root: Path) -> list[str]:
+    """`packaging_problems`, with a broken zip as one of them: it ended the audit of every archive after it (106.3 B16)."""
+    import zipfile
+    import zlib
+
+    try:
+        return packaging_problems(folder, root)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
+        return [f"the mod's zip cannot be read as a zip: {exc}"]
+
+
 def code_identity() -> dict:
     """{"checkout", "head"}: the source tree this code was imported from and its git HEAD (None outside git)."""
     import subprocess
@@ -184,7 +196,7 @@ def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_ro
             hits.append({"id": data["id"], "classification": data["classification"], "file": data.get("file"),
                          "evidence": (data.get("evidence") or [])[:3]})
     # The zip rule describes `archive`'s layout; a flat folder was not made by `archive` and has no zip beside its mod folder.
-    packaging = [] if root == Path(folder) else packaging_problems(folder, root)
+    packaging = [] if root == Path(folder) else _packaging(folder, root)
     behind = status_behind_live_record(folder, working)
     status = "STALE" if stale else ("PACKAGING" if packaging else ("FINDINGS" if hits else ("STATUS_BEHIND" if behind else "CLEAN")))
     record = {"mod": folder.name, "status": status, "stale": stale, "status_behind": behind, "packaging": packaging, "findings": hits,
@@ -240,9 +252,11 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
                 detail = record["status"] + (f" ({len(record['findings'])} finding(s))" if record["findings"] else "")
                 report(len(by_name), len(folders), record["mod"], detail, seconds)
 
-        pending = []
+        pending, states = [], {}
         for folder in folders:
             cached = checkpoint.get(folder.name)
+            # Read before the audit: an archive or workspace changed after that is audited again by the resumed run (106.3 B10).
+            states[folder.name] = tree_state(folder, queue / folder.name / "working", queue / folder.name / "reports")
             # The owner closed it (ROADMAP-3 item 95.15): listed, not audited. Read before the checkpoint, so a close made while
             # a run was interrupted wins over the record cached before it, and a reopened archive is audited again (review).
             closed = closed_archive_status(folder)
@@ -250,12 +264,12 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
                 record = {"mod": folder.name, "status": closed, "stale": None, "findings": [], "closed": True}
                 checkpoint.add(folder.name, record)
                 finished(record, 0.0)
-            elif cached is not None and not cached.get("closed"):
-                finished(cached, None)
+            elif cached is not None and not cached.get("closed") and cached.get("state") == states[folder.name]:
+                finished({key: value for key, value in cached.items() if key != "state"}, None)
             else:
                 pending.append((folder.name, (folder, queue, vanilla_core, providers, all_findings)))
         for name, record, seconds in side_by_side(audit_one, pending, jobs):
-            checkpoint.add(name, record)
+            checkpoint.add(name, {**record, "state": states[name]})
             finished(record, seconds)
         records = [by_name[folder.name] for folder in folders]
         counts: dict[str, int] = {}

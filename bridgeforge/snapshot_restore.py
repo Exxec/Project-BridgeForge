@@ -6,7 +6,7 @@ isolated folder, never into the primary workspace, and records separate verdicts
 1. validate the snapshot (identity file, format version, no half-finished run, nothing unreadable, no link that could lead out of it);
 2. refuse an unsafe destination (path traversal, a junction/symlink on the way, the snapshot or the source root itself or anything inside
    or around them, any `--forbid` root or the Fractal Softworks install folder, a destination that already holds files);
-3. hash every snapshot file, copy into a staging folder beside the destination and move it into place only when complete;
+3. leave out the files the snapshot records as gone from the source (`gone`, 106.3 B8), hash every other snapshot file, copy into a staging folder beside the destination and move it into place only when complete;
 4. re-hash the destination against step 3, optionally against an earlier restore manifest (`--compare-to`, detects bit rot between runs);
 5. a structural status check of the restored layout, and a `restore-manifest.json` under `<destination>/.bridgeforge-restore/`.
 
@@ -36,6 +36,10 @@ MANIFEST_DIR, MANIFEST_NAME = ".bridgeforge-restore", "restore-manifest.json"
 DEFAULT_FORBIDDEN = (Path("C:/Program Files (x86)/Fractal Softworks"), Path("C:/Program Files/Fractal Softworks"))
 OMITTED_BY_DESIGN = ("In operation/_rig and the rig's starsector-core junction", "game binaries and the real install",
                      "versions/ (older file versions stay in the snapshot)", "anything outside the snapshot's source labels")
+
+
+NOT_RECORDED = ("this snapshot was taken before deletions were recorded, so the restore may hold files deleted at the source beside "
+                "their replacements; take a new state-snapshot to record them")
 
 
 class RestoreRefused(ValueError):
@@ -106,10 +110,22 @@ def _walk_snapshot(current: Path, label: str) -> list[Path]:
     return files
 
 
-def _hash_label(current: Path, label: str) -> dict:
+def _recorded_gone(identity: dict, name: str) -> dict[str, set[str]] | None:
+    """{label: files `current/` still holds that the source had deleted}, or None for a snapshot from before they were recorded."""
+    gone = identity.get("gone")
+    if gone is None:
+        return None
+    if not isinstance(gone, dict) or not all(isinstance(files, list) and all(isinstance(f, str) for f in files) for files in gone.values()):
+        raise RestoreRefused(f"{name}: its list of deleted files is damaged, so the restore cannot tell them from the current ones")
+    return {label: set(files) for label, files in gone.items()}
+
+
+def _hash_label(current: Path, label: str, gone: set[str]) -> dict:
     hashes, unreadable = {}, []
     for path in _walk_snapshot(current, label):
         relative = path.relative_to(current / label).as_posix()
+        if relative in gone:
+            continue
         try:
             hashes[relative] = _sha256(path)
         except OSError as exc:
@@ -118,6 +134,7 @@ def _hash_label(current: Path, label: str) -> dict:
 
 
 def _copy_label(current: Path, staging: Path, label: str, hashes: dict[str, str]) -> None:
+    (staging / label).mkdir(parents=True, exist_ok=True)  # a source whose files are all gone is still a source
     for relative in hashes:
         target = staging / label / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -198,9 +215,12 @@ def _earlier_differences(files: dict[str, dict], earlier_path: Path | None) -> l
 
 
 def restore_check(snapshot: Path, destination: Path, *, source_root: Path | None = None, forbid: list[Path] | None = None,
-                  compare_to: Path | None = None, quiet: bool = False) -> dict:
+                  compare_to: Path | None = None, quiet: bool = False, with_deleted: bool = False) -> dict:
+    """`with_deleted` restores the files deleted at the source too: a wrong delete is one of the things a snapshot is for."""
     snapshot = Path(snapshot).resolve()
     identity, identity_name = read_identity(snapshot)
+    gone = _recorded_gone(identity, identity_name)
+    left_out = {} if with_deleted else gone or {}
     forbidden = [Path(p) for p in (forbid or [])] + [p for p in DEFAULT_FORBIDDEN if p.exists()]
     root = Path(source_root) if source_root else (Path(identity["root"]) if identity.get("root") else None)
     target = check_destination(destination, snapshot, root, forbidden)
@@ -210,10 +230,10 @@ def restore_check(snapshot: Path, destination: Path, *, source_root: Path | None
         raise RestoreRefused(f"the snapshot's required state is missing from current/: {', '.join(missing)}")
     files: dict[str, dict] = {}
     unreadable: list[str] = []
-    with Checkpoint(target.parent / f"{target.name}.restore.partial.jsonl", {"command": "snapshot-restore-check", "snapshot": str(snapshot), "stamp": identity["stamp"], "labels": labels}) as checkpoint:
+    with Checkpoint(target.parent / f"{target.name}.restore.partial.jsonl", {"command": "snapshot-restore-check", "snapshot": str(snapshot), "stamp": identity["stamp"], "labels": labels, "with_deleted": with_deleted}) as checkpoint:
         for number, label in enumerate(labels, 1):
             saved, started = checkpoint.get(label), time.monotonic()
-            result = saved if saved is not None else _hash_label(current, label)
+            result = saved if saved is not None else _hash_label(current, label, left_out.get(label, set()))
             if saved is None and not result["unreadable"]:
                 checkpoint.add(label, result)
             files[label] = result["hashes"]
@@ -247,6 +267,10 @@ def restore_check(snapshot: Path, destination: Path, *, source_root: Path | None
         "snapshot": {"path": str(snapshot), "identity_file": identity_name, "identity_sha256": _sha256(snapshot / identity_name), "stamp": identity["stamp"],
                      "snapshot_format": identity.get("snapshot_format", "legacy-unversioned"), "source_root": identity.get("root"), "snapshot_tool_version": identity.get("tool_version")},
         "destination": {"path": str(target), "created_new": True}, "required_state": labels, "omitted": list(OMITTED_BY_DESIGN), "unreadable": [],
+        "deleted_at_source": {"recorded": gone is not None, "left_out": sum(map(len, left_out.values())),
+                              "files": {label: sorted(names) for label, names in sorted((gone or {}).items())},
+                              "note": NOT_RECORDED if gone is None else "restored too (--with-deleted)" if with_deleted
+                              else "left out of the restore; their copies stay in the snapshot's current/ (--with-deleted restores them)"},
         "hashes": {"files": count, "verified": count - len(problems), "problems": problems},
         "environment": {"status": "NOT_RECONSTRUCTED", "note": "rig junctions and game files need rig-safe setup (rig-create / bootstrap); this command never builds them"},
         "status_check": status,
@@ -264,13 +288,14 @@ def add_parser(subcommands) -> None:
     command.add_argument("--source-root", type=Path, help="the live repo root the snapshot was taken from (default: the root its identity file records)")
     command.add_argument("--forbid", type=Path, action="append", default=[], help="extra folder never to restore into or around (the Fractal Softworks install is always forbidden)")
     command.add_argument("--compare-to", type=Path, help="an earlier restore-manifest.json: every file must still hash the same")
+    command.add_argument("--with-deleted", action="store_true", help="restore files deleted at the source too (default: left out and listed in the manifest)")
     command.add_argument("--quiet", action="store_true", help="no per-label progress lines on stderr")
     command.add_argument("--json", action="store_true")
 
 
 def run_cli(args: argparse.Namespace) -> int:
     try:
-        result = restore_check(args.snapshot, args.to, source_root=args.source_root, forbid=args.forbid, compare_to=args.compare_to, quiet=args.quiet)
+        result = restore_check(args.snapshot, args.to, source_root=args.source_root, forbid=args.forbid, compare_to=args.compare_to, quiet=args.quiet, with_deleted=args.with_deleted)
     except RestoreRefused as exc:
         print(f"bridgeforge: REFUSED: {exc}", file=sys.stderr)
         return 2
@@ -280,6 +305,8 @@ def run_cli(args: argparse.Namespace) -> int:
         hashes = result["hashes"]
         print(f"snapshot-restore-check {result['verdict']}: {hashes['verified']}/{hashes['files']} file(s) verified in {result['destination']['path']}; "
               f"status check {result['status_check']['status']}; environment {result['environment']['status']}; rig scenario {result['rig_scenario']['status']}.")
+        deleted = result["deleted_at_source"]
+        print(f"  {sum(map(len, deleted['files'].values()))} file(s) deleted at the source: {deleted['note']}." if deleted["recorded"] else f"  NOTE {deleted['note']}.")
         for problem in (hashes["problems"] + result["status_check"]["problems"])[:20]:
             print(f"  {problem}", file=sys.stderr)
     return 0 if result["verdict"] == "RESTORED_OFFLINE" else 1

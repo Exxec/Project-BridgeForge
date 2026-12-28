@@ -106,7 +106,8 @@ class SrcToJarTests(unittest.TestCase):
             victim.write_bytes(b"untouched")
             real = module._class_entries(ws / "working" / "jars" / "mod.jar", "data/scripts/Spawner")
             hostile = "data/scripts/Spawner$/" + "../" * 12 + victim.relative_to(victim.anchor).as_posix()
-            with mock.patch.object(module, "_class_entries", return_value={**real, hostile: b"hostile bytes"}), \
+            with mock.patch.object(module, "original_root", return_value=module.original_root(ws)), \
+                    mock.patch.object(module, "_class_entries", return_value={**real, hostile: b"hostile bytes"}), \
                     mock.patch.object(module, "_javap_text", return_value="same"), \
                     mock.patch.object(Path, "is_file", lambda path: True):
                 problems = module.prove_authoritative(ws, "jars/mod.jar", ["data/scripts/Spawner.java"],

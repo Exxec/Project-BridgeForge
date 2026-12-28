@@ -117,12 +117,7 @@ def corpus_reference_index(db: Path) -> dict[str, list[dict]]:
 
 
 def _original_info(workspace: Path) -> dict:
-    original = workspace / "original"
-    if original.is_dir():
-        infos = sorted(original.rglob("mod_info.json"), key=lambda p: len(p.parts))
-        if infos:
-            return _load_lenient_json_file(infos[0]) or {}
-    return _load_lenient_json_file(workspace / "working" / "mod_info.json") or {}
+    return _load_lenient_json_file(_mod_root(workspace) / "mod_info.json") or {}
 
 
 def _name_key(name: str) -> str:
@@ -162,12 +157,10 @@ def _content_ids(root: Path) -> set[str] | None:
 
 
 def _mod_root(workspace: Path) -> Path:
-    original = workspace / "original"
-    if original.is_dir():
-        infos = sorted(original.rglob("mod_info.json"), key=lambda p: len(p.parts))
-        if infos:
-            return infos[0].parent
-    return workspace / "working"
+    """The author's copy of this mod (in a pack, the one with its id), else the working copy."""
+    from .live.live_trust import comparison_root
+
+    return comparison_root(workspace) or workspace / "working"
 
 
 def content_overlap(workspace: Path, reference_path: str) -> dict | None:

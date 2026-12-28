@@ -29,8 +29,9 @@ from pathlib import Path
 
 from .archive_checks import check_reason
 from .mod_files import read_mod_info
-from .mod_info_version import VersionFormError, stored_version, version_of, with_version
-from .safeio import atomic_write_bytes, atomic_write_json
+from .mod_info_version import VersionFormError, stored_version, version_of
+from .safeio import atomic_write_json
+from .workspace_tools import _restored_on_failure, _write_bumped_mod_info
 from bridgeforge.file_hash import sha256_file as _file_sha  # 96.5 A10
 
 SCHEMA_VERSION = 1
@@ -121,21 +122,22 @@ def _info(working: Path) -> dict:
     return info
 
 
-def _write_version(working: Path, new: str) -> None:
-    """Only the version (or an object version's patch) changes, byte for byte (ROADMAP-3 100.6)."""
-    path = working / "mod_info.json"
+def _write_version(working: Path, info: dict, new: str) -> str | None:
+    """Only the version (or an object version's patch) changes, byte for byte (ROADMAP-3 100.6), and a `[BF rN]` tag in the name
+    moves with it as `bump-version` moves it (106.3 B11). Returns the new name, or None when the name has no tag."""
     try:
-        atomic_write_bytes(path, with_version(path.read_bytes(), new))
-    except VersionFormError as exc:
-        raise ReviseError(f"{path}: {exc} and use --keep-version") from exc
+        return _write_bumped_mod_info(working, working / "mod_info.json", info, new)
+    except ValueError as exc:  # an unusual version form, or a tag that would not agree with it
+        raise ReviseError(f"{exc} Or set the version by hand and use --keep-version.") from exc
 
 
 def _previous(done_dir: Path, workspace: Path) -> dict | None:
     from .archive import _previous_version
     from bridgeforge.live.live_trust import shipped_hash
+    from .workspace_tools import previous_shipped_folder
 
-    root = Path(done_dir) / workspace.name / workspace.name
-    if not root.is_dir():
+    root = previous_shipped_folder(Path(done_dir) / workspace.name)  # its inner folder may have another name (106.3 B12)
+    if root is None:
         return None
     return {"archive": str(Path(done_dir) / workspace.name), "root": str(root), "version": _previous_version(root), "shipped_sha256": shipped_hash(root)}
 
@@ -178,20 +180,22 @@ def prepare(workspace: Path, reason: str, *, done_dir: Path, refresh_candidate: 
         previous = _previous(done_dir, workspace)
         if previous and previous["version"] == new:
             raise ReviseError(f"version {new} is the one already archived; a revision needs a new version")
-        if not keep_version:
-            _write_version(working, new)
         mod_id = str(info.get("id") or workspace.name)
         revision_id = re.sub(r"[^\w.-]", "_", f"{mod_id}-{new}")
         if _journal_path(workspace, revision_id).is_file():
             raise ReviseError(f"revision {revision_id} was already used (completed); the working copy must carry a newer version")
-        journal = {"schema_version": SCHEMA_VERSION, "revision_id": revision_id, "mod_id": mod_id, "mod_name": str(info.get("name") or workspace.name),
-                   "workspace": workspace.name, "reason": reason.strip(), "day": today or date.today().isoformat(), "previous_version_in_work": old,
-                   "new_version": new, "previous": previous, "scope": list(SCOPE),
-                   "publication": "not authorized: this revision is archived locally; a push or publication needs its own authorization",
-                   "candidate": {"shipped_sha256": shipped_hash(working), "version": new},
-                   "migration": _migration_summary(workspace, previous, working), "steps": {}, "superseded": [], "state": "PREPARED",
-                   "failed_step": None, "history": [{"state": "PREPARED", "at": _now()}]}
-        _save(workspace, journal)
+        # The version is written only for a revision that is journalled: a failure after it bumped again on every retry (106.3 B11).
+        with _restored_on_failure(working / "mod_info.json"):
+            new_name = None if keep_version else _write_version(working, info, new)
+            journal = {"schema_version": SCHEMA_VERSION, "revision_id": revision_id, "mod_id": mod_id,
+                       "mod_name": new_name or str(info.get("name") or workspace.name),
+                       "workspace": workspace.name, "reason": reason.strip(), "day": today or date.today().isoformat(), "previous_version_in_work": old,
+                       "new_version": new, "previous": previous, "scope": list(SCOPE),
+                       "publication": "not authorized: this revision is archived locally; a push or publication needs its own authorization",
+                       "candidate": {"shipped_sha256": shipped_hash(working), "version": new},
+                       "migration": _migration_summary(workspace, previous, working), "steps": {}, "superseded": [], "state": "PREPARED",
+                       "failed_step": None, "history": [{"state": "PREPARED", "at": _now()}]}
+            _save(workspace, journal)
         return {**journal, "mode": "REVISE_PREPARE", "reused": False}
 
 
@@ -318,28 +322,30 @@ def _archived_folder_matches(done_dir: Path, workspace: Path, journal: dict) -> 
 
 
 def _step_archive(workspace: Path, journal: dict, done_dir: Path, policy_path: Path | None, changelog: Path | None) -> None:
-    from .archive import archive_mod, write_readme_copies
+    from .archive import archive_mod, shipped_zip_name, write_readme_copies
     from .safeio import verify_written
 
     if journal["state"] in ("ARCHIVED", "SNAPSHOTTED"):
         if not _archived_folder_matches(done_dir, workspace, journal):
             raise ReviseError("the journal says ARCHIVED but the archive no longer holds the tested bytes; recover by hand (the old archive is in Done/_replaced-*)")
         return
-    if _archived_folder_matches(done_dir, workspace, journal) and (done_dir / workspace.name).is_dir():
-        result = {"zip": next(iter(sorted((done_dir / workspace.name).glob("*.zip"))), None), "replaced": None, "reconciled": True}
+    # The mod's own zip by its name: the first *.zip was the author-descriptions or readme copy (106.3 B14).
+    zip_path = done_dir / workspace.name / shipped_zip_name(workspace.name, journal["new_version"])
+    if _archived_folder_matches(done_dir, workspace, journal) and zip_path.is_file():
+        result = {"replaced": None, "reconciled": True}
     else:
         result = archive_mod(workspace, done_dir, policy_path=policy_path, today=journal["day"], refresh=False, move_aside=True,
                              allow_unexplained=(journal.get("allowed_unexplained") or {}).get("reason"))
         zip_path = Path(result["zip"])
-        shutil.copy2(zip_path, done_dir / zip_path.name)
-        verify_written(done_dir / zip_path.name, zip_path.read_bytes())
-        write_readme_copies(Path(result["archive"]))
         if not _archived_folder_matches(done_dir, workspace, journal):
             raise ReviseError("the archived files differ from the tested candidate; the archive was written but not accepted")
         result["reconciled"] = False
-    zip_path = result.get("zip")
-    journal["steps"]["archive"] = {"folder": str(done_dir / workspace.name), "zip": str(zip_path) if zip_path else None,
-                                   "zip_sha256": _file_sha(Path(zip_path)) if zip_path else None, "replaced": result.get("replaced"),
+    # Also after a resume: the first try may have stopped between the archive and these copies.
+    shutil.copy2(zip_path, done_dir / zip_path.name)
+    verify_written(done_dir / zip_path.name, zip_path.read_bytes())
+    write_readme_copies(done_dir / workspace.name)
+    journal["steps"]["archive"] = {"folder": str(done_dir / workspace.name), "zip": str(zip_path),
+                                   "zip_sha256": _file_sha(zip_path), "replaced": result.get("replaced"),
                                    "reconciled": result["reconciled"]}
     _set_state(workspace, journal, "ARCHIVED")
 

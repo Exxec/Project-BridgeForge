@@ -10,7 +10,8 @@ Lombok `$lock`/`$LOCK` field, a synthetic `access$`/`lambda$` member) are normal
 PASS means the rebuild is a verified equivalent of the original: nothing lost, nothing added or
 changed beyond the normalized compiler noise, no forbidden sandbox references, everything parses.
 REVIEW means nothing was LOST but something else is worth a look (an addition, a non-normalized
-modifier change, an unparseable class, a forbidden sandbox reference). FAIL means a class or member
+modifier change, an unparseable class, a forbidden sandbox reference, a class the sources do not
+hold: its old bytes are kept in the new jar and `classes_without_source` names it). FAIL means a class or member
 present in the original is missing from the rebuild and isn't one of the normalized cases -- other
 code (another mod, a save, rules.csv) may still reference it. `--install` only proceeds on PASS.
 
@@ -75,32 +76,53 @@ def _resolve_sources_dir(workspace: Path, working: Path, sources_arg: str) -> Pa
     raise RebuildJarError(f"--sources {sources_arg} was not found under {workspace} or {working}.")
 
 
-def _resolve_original_jar(workspace: Path, working: Path, jar_arg: str) -> tuple[Path, str]:
+def _path_in_mod(jar: Path, workspace: Path, working: Path) -> str | None:
+    """Where in the mod a jar lies: from working/, or from the mod folder of original/ that holds it (the nearest one above it with
+    a mod_info.json). None elsewhere: `original/M/jars/x.jar` was installed as working/original/M/jars/x.jar, `working/jars/x.jar`
+    as working/working/jars/x.jar and an absolute path as working/x.jar, each called installed (106.3 B4)."""
+    if jar.is_relative_to(working):
+        return jar.relative_to(working).as_posix()
+    original = workspace / "original"
+    if jar.is_relative_to(original):
+        for folder in jar.parents:
+            if (folder / "mod_info.json").is_file():
+                return jar.relative_to(folder).as_posix()
+            if folder == original:
+                break
+    return None
+
+
+def _resolve_original_jar(workspace: Path, working: Path, jar_arg: str) -> tuple[Path, str | None]:
     """Resolve --jar (the ORIGINAL to rebuild and compare against).
 
     Tried in order: relative to the workspace root; relative to each single subfolder of
     original/ (the archive's own top folder, per the intake layout -- original/ is never
-    written to, only read here); relative to working/ itself, as a last resort for a mod with
-    no original/ snapshot. Returns (resolved path, posix-style path relative to whichever base
-    matched) -- the second value is reused to compute the working-copy install destination.
+    written to, only read here), this mod's own folder of a pack first; relative to working/ itself, as a last resort for a mod with
+    no original/ snapshot. Returns (resolved path, posix-style path inside the mod, or None when the
+    jar lies in no mod folder of this workspace) -- the second value is the working-copy install destination.
     """
+    from bridgeforge.live.live_trust import comparison_root
+
     given = _cli_path(jar_arg)
     if given.is_absolute():
         if given.is_file():
-            return given, given.name
+            return given, _path_in_mod(given.resolve(), workspace, working)
         raise RebuildJarError(f"--jar {jar_arg} is not an existing file.")
     tried: list[Path] = []
     candidate = workspace / given
     tried.append(candidate)
     if candidate.is_file():
-        return candidate.resolve(), given.as_posix()
+        elsewhere = given.parts[0] in ("original", "scratch")  # a kept copy, not a place in the mod
+        return candidate.resolve(), _path_in_mod(candidate.resolve(), workspace, working) or (None if elsewhere else given.as_posix())
     original_dir = workspace / "original"
     if original_dir.is_dir():
-        for sub in sorted(p for p in original_dir.iterdir() if p.is_dir()):
+        own = comparison_root(workspace)
+        for sub in [*([own] if own else []), *sorted(p for p in original_dir.iterdir() if p.is_dir())]:
             candidate = sub / given
             tried.append(candidate)
             if candidate.is_file():
-                return candidate.resolve(), given.as_posix()
+                resolved = candidate.resolve()
+                return resolved, _path_in_mod(resolved, workspace, working) or given.as_posix()
     candidate = working / given
     tried.append(candidate)
     if candidate.is_file():
@@ -144,6 +166,7 @@ class _ParsedClass:
     methods: dict[tuple[str, str], _Member] = field(default_factory=dict)
     fields: dict[tuple[str, str], _Member] = field(default_factory=dict)
     referenced_classes: set[str] = field(default_factory=set)
+    access_flags: int = 0
 
 
 def _parse_class(data: bytes) -> _ParsedClass | None:
@@ -191,7 +214,7 @@ def _parse_class(data: bytes) -> _ParsedClass | None:
                 return None
             index += 1
         referenced_classes = {utf8[i] for i in class_name_index.values() if i in utf8}
-        pos += 2  # class access_flags
+        class_flags, pos = _u2(data, pos)
         this_index, pos = _u2(data, pos)
         this_class = utf8.get(class_name_index.get(this_index, -1), "")
         pos += 2  # super_class
@@ -217,7 +240,7 @@ def _parse_class(data: bytes) -> _ParsedClass | None:
             pos = _skip_attributes(data, pos, attr_count)
             name, descriptor = utf8.get(name_index, ""), utf8.get(descriptor_index, "")
             methods[(name, descriptor)] = _Member(name, descriptor, access_flags)
-        return _ParsedClass(this_class, major, minor, methods, fields, referenced_classes)
+        return _ParsedClass(this_class, major, minor, methods, fields, referenced_classes, class_flags)
     except (IndexError, KeyError, UnicodeDecodeError):
         return None
 
@@ -323,10 +346,24 @@ def compare_jars(original_bytes: bytes, new_bytes: bytes) -> dict:
     }
 
 
+def classes_without_source(original_bytes: bytes, built: set[str]) -> tuple[list[str], list[str]]:
+    """(classes of the original the sources did not make, compiler-made ones among them). `_package_jar` keeps the original's bytes for
+    all of them, so the comparison of the two jars never shows one missing (106.3 B5). A synthetic class (`Outer$1`, what older
+    compilers made to reach a private constructor) is this compiler's own difference; any other is old code beside new."""
+    unbuilt: list[str] = []
+    synthetic: list[str] = []
+    for name, data in sorted(_classes_from_jar(original_bytes).items()):
+        if name in built:
+            continue
+        info = _parse_class(data)
+        (synthetic if info is not None and info.access_flags & _ACC_SYNTHETIC else unbuilt).append(name)
+    return unbuilt, synthetic
+
+
 def _comparison_status(comparison: dict) -> str:
     if comparison["unexpected_member_or_class_loss"]:
         return "FAIL"
-    if comparison["unparseable_classes"] or comparison["forbidden_sandbox_references"] or comparison["has_unreviewed_additions"]:
+    if comparison.get("classes_without_source") or comparison["unparseable_classes"] or comparison["forbidden_sandbox_references"] or comparison["has_unreviewed_additions"]:
         return "REVIEW"
     return "PASS"
 
@@ -365,7 +402,7 @@ def rebuild_jar(
 
     base = {
         "schema_version": SCHEMA_VERSION, "mode": "REBUILD_JAR", "mod": str(workspace),
-        "sources": str(sources_dir), "original_jar": str(original_jar), "relative_jar": relative_jar,
+        "sources": str(sources_dir), "original_jar": str(original_jar), "relative_jar": relative_jar or original_jar.name,
     }
 
     jdk_info = find_jdk(jdk)
@@ -377,8 +414,11 @@ def rebuild_jar(
         return {**base, "status": "FAIL", "reason": f"No .java sources found under {sources_dir}.", "installed": False, "install_note": None}
 
     classpath_result: ClasspathResult = assemble_classpath(working, vanilla_core, provider_roots)
-    working_jar = working / relative_jar
-    excluded = {str(working_jar)}
+    working_jar = working / (relative_jar or original_jar.name)
+    # A jar named by its path under working/ (`escalation apply --rebuild-jar`) stays on the classpath: it stands in for the
+    # classes it has no source for, which the result then lists.
+    named_in_working = _cli_path(jar).parts[:1] == ("working",)
+    excluded = set() if named_in_working else {str(working_jar)}
     classpath = classpath_result.classpath(exclude=excluded)
 
     output_dir = Path(output).expanduser().resolve() if output is not None else Path(tempfile.mkdtemp(prefix="bf-rebuild-jar-"))
@@ -386,7 +426,7 @@ def rebuild_jar(
     run = run_javac(jdk_info.javac, classpath, java_sources, classes_dir)
 
     classpath_summary = classpath_result.summary()
-    classpath_summary["excluded_from_compile"] = sorted(entry for entry in classpath_result.mod_jars if Path(entry).resolve() == working_jar.resolve())
+    classpath_summary["excluded_from_compile"] = sorted(entry for entry in classpath_result.mod_jars if excluded and Path(entry).resolve() == working_jar.resolve())
     result = {
         **base, "output": str(output_dir),
         "jdk": {"home": str(jdk_info.home), "source": jdk_info.source},
@@ -400,12 +440,21 @@ def rebuild_jar(
     new_jar_path = output_dir / original_jar.name
     _package_jar(original_jar, classes_dir, new_jar_path)
     comparison = compare_jars(original_jar.read_bytes(), new_jar_path.read_bytes())
+    built = {path.relative_to(classes_dir).as_posix() for path in classes_dir.rglob("*.class")}
+    comparison["classes_without_source"], comparison["synthetic_classes_kept"] = classes_without_source(original_jar.read_bytes(), built)
     status = _comparison_status(comparison)
     result = {**result, "new_jar": str(new_jar_path), "comparison": comparison, "status": status}
 
     if install:
         if status != "PASS":
             result["install_note"] = f"refused: status is {status}, not PASS"
+            if comparison["classes_without_source"]:
+                result["install_note"] = (f"refused: status is {status}, not PASS; {len(comparison['classes_without_source'])} class(es) have no source and are the original's: "
+                                          + ", ".join(comparison["classes_without_source"][:5]))
+            return result
+        if relative_jar is None:
+            result["install_note"] = (f"refused: {original_jar} lies in no mod folder of this workspace, so where it belongs in working/ is not known; "
+                                      "name the jar as mod_info.json does (--jar jars/x.jar)")
             return result
         target = resolve_inside(working, relative_jar)
         scratch = workspace / "scratch"

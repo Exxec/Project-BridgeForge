@@ -31,6 +31,7 @@ from typing import Callable, Iterator
 
 from .archive_intake import _normalized_member_name, inspect_zip_archive
 from .file_drops import NEVER_LOADED_GLOBS
+from .file_hash import tree_state
 from .progress import Checkpoint, report
 from .removals import RemovalsError, covers, load_removals, split_explained
 from .safeio import atomic_write_json, atomic_write_text, safe_rmtree
@@ -375,14 +376,18 @@ def content_parity(done: Path, queue: Path, out_dir: Path | None = None, vanilla
     rows = []
     with Checkpoint(out / CHECKPOINT, header) as checkpoint:
         for number, folder in enumerate(folders, 1):
-            cached = checkpoint.get(folder.name)
             started = time.perf_counter()
+            state = tree_state(folder, queue / folder.name / "original", queue / folder.name / "working" / "reports")
+            cached = checkpoint.get(folder.name)
+            if cached is not None and cached.get("state") != state:
+                cached = None  # the archive was replaced since the interrupted run judged it (106.3 B10)
             try:
-                row = cached if cached is not None else audit_done_folder(folder, queue, vanilla_core)
+                row = ({key: value for key, value in cached.items() if key != "state"} if cached is not None
+                       else audit_done_folder(folder, queue, vanilla_core))
             except OSError as exc:  # a folder another process holds open: report it, go on
                 row = {"mod": folder.name, "shipped": "", "verdict": "UNDETERMINED", "notes": [f"ERROR {exc}"[:200]], "roots": []}
             if cached is None:
-                checkpoint.add(folder.name, row)
+                checkpoint.add(folder.name, {**row, "state": state})
             rows.append(row)
             if not quiet:
                 report(number, len(folders), folder.name, row["verdict"], None if cached is not None else time.perf_counter() - started)

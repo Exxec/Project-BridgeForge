@@ -229,21 +229,28 @@ def original_root(workspace: Path) -> Path | None:
     # One download that holds a whole pack (the Yunru Core pack: Core, Arsenal, Hullmods, Worlds, ...): the original is the
     # root whose mod_info id is the working copy's id (yunruhullmods and yunruworlds, GRP1B-20261006).
     # original/<archive name>/<Mod Name>/ (Blackrock Drive Yards, 104.61 c): only by id, since it may be a library or an addon.
-    candidates = extracted_in_original or sorted(p.parent for p in original.glob("*/*/mod_info.json"))
-    if candidates:
-        from bridgeforge.scan.scanner import _load_lenient_json_file
-
-        wanted = _load_lenient_json_file(Path(workspace) / "working" / "mod_info.json")
-        wanted_id = wanted.get("id") if isinstance(wanted, dict) else None
-        same = [p for p in candidates
-                if isinstance(_load_lenient_json_file(p / "mod_info.json"), dict)
-                and _load_lenient_json_file(p / "mod_info.json").get("id") == wanted_id]
-        if wanted_id and len(same) == 1:
+    # A pack unpacked straight into original/ (several mod folders there) is told apart the same way (106.3 B3).
+    wanted_id = _mod_info(Path(workspace) / "working").get("id")
+    for candidates in (nested, extracted_in_original or sorted(p.parent for p in original.glob("*/*/mod_info.json"))):
+        same = [p for p in candidates if _mod_info(p).get("id") == wanted_id] if wanted_id else []
+        if len(same) == 1:
             return same[0]
     # original/ that keeps only the downloaded archives (Arkgneisis) is compared with their extraction in
     # scratch/original-extracted/, which leaves original/ byte-for-byte as received (2026-10-04).
     extracted = sorted(p.parent for p in (Path(workspace) / "scratch" / "original-extracted").rglob("mod_info.json"))
     return extracted[0] if len(extracted) == 1 else None
+
+
+def comparison_root(workspace: Path) -> Path | None:
+    """`original_root`, or the one mod folder lying deeper in original/ than it looks. Several mod folders with none of the working
+    copy's id give None: the first of a pack is another mod, and a comparison with it says nothing (106.3 B3)."""
+    root = original_root(workspace)
+    original = Path(workspace) / "original"
+    if root is not None or not original.is_dir():
+        return root
+    found = sorted((p.parent for p in original.rglob("mod_info.json")), key=lambda p: len(p.parts))
+    tops = [p for p in found if not any(other in p.parents for other in found)]  # a mod_info.json inside a mod is not a mod of its own
+    return tops[0] if len(tops) == 1 else None
 
 
 def _recorded_changes(workspace: Path) -> dict[str, str]:

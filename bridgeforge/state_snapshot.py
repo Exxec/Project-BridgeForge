@@ -2,7 +2,8 @@
 
 Copies `Done/`, `bridgeforge-state/`, every `In operation/<workspace>/working` and the Claude memory folder to a destination, to guard
 against a wrong delete or an overwrite (it is not a disk-failure backup unless the destination is another disk). It never deletes: a
-changed file's previous copy moves to `versions/<stamp>/` before the new one lands. Per-source progress lines and a resumable
+changed file's previous copy moves to `versions/<stamp>/` before the new one lands. A file gone from its source stays in `current/`, and
+`snapshot-<stamp>.json` names it under `gone`, so a restore can leave it out (106.3 B8). Per-source progress lines and a resumable
 checkpoint follow the long-running-command rule; `--quiet` turns the lines off.
 """
 from __future__ import annotations
@@ -17,11 +18,14 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__
+from .file_hash import tree_state
 from .move_machine import claude_memory_dir
 from .progress import Checkpoint, report
 from .safeio import atomic_write_json
 
-SNAPSHOT_FORMAT = 1  # read by snapshot_restore (ROADMAP 75 R8); bump when current/ or the identity file changes shape
+# Read by snapshot_restore (ROADMAP 75 R8); bump when current/ or the identity file changes shape. `gone` (106.3) is an addition: a
+# snapshot without it reads as before, and the restore then says that deletions were not recorded.
+SNAPSHOT_FORMAT = 1
 MTIME_SLACK_SECONDS = 2.0  # FAT/exFAT destinations store mtimes to two seconds
 
 
@@ -70,7 +74,8 @@ def _copy_into(source: Path, target: Path, version_root: Path, label: str, relat
 
 
 def _copy_source(label: str, folder: Path, current: Path, version_root: Path) -> dict:
-    stats = {"copied": 0, "versioned": 0, "skipped": 0, "bytes": 0, "errors": []}
+    stats = {"copied": 0, "versioned": 0, "skipped": 0, "bytes": 0}
+    errors: list[str] = []
     for path in sorted(folder.rglob("*")):
         if not path.is_file() or path.name.endswith(".bfpartial"):
             continue
@@ -78,8 +83,27 @@ def _copy_source(label: str, folder: Path, current: Path, version_root: Path) ->
         try:
             _copy_into(path, current / label / relative, version_root, label, relative, stats)
         except OSError as exc:
-            stats["errors"].append(f"{relative}: {exc}")
-    return stats
+            errors.append(f"{relative}: {exc}")
+    gone, unknown = _gone(folder, current / label)
+    return {**stats, "gone": gone, "errors": [*errors, *unknown]}
+
+
+def _gone(folder: Path, copied: Path) -> tuple[list[str], list[str]]:
+    """(files of the snapshot's `copied` folder that the source no longer has, files it cannot be told for). Only a source path that is
+    not there counts: one that cannot be read (a locked folder) is an error, never a deletion, since a restore leaves the first out."""
+    gone, errors = [], []
+    for here, _dirs, names in os.walk(copied):
+        for name in names:
+            relative = (Path(here) / name).relative_to(copied)
+            if name.endswith(".bfpartial"):
+                continue
+            try:
+                (folder / relative).lstat()
+            except (FileNotFoundError, NotADirectoryError):
+                gone.append(relative.as_posix())
+            except OSError as exc:
+                errors.append(f"{relative}: cannot tell whether it was deleted ({exc})")
+    return sorted(gone), errors
 
 
 def take_snapshot(root: Path, destination: Path, claude_home: Path, quiet: bool = False, stamp: str | None = None) -> dict:
@@ -94,26 +118,32 @@ def take_snapshot(root: Path, destination: Path, claude_home: Path, quiet: bool 
     destination.mkdir(parents=True, exist_ok=True)
     totals = {"copied": 0, "versioned": 0, "skipped": 0, "bytes": 0, "errors": []}
     per_source: dict[str, dict] = {}
+    gone: dict[str, list[str]] = {}
     with Checkpoint(destination / "snapshot.partial.jsonl", {"command": "state-snapshot", "root": str(root), "sources": sorted(sources)}) as checkpoint:
         for number, (label, folder) in enumerate(sources.items(), 1):
             saved = checkpoint.get(label)
-            if saved is not None and saved.get("errors"):
-                saved = None  # written before H4 kept errors out: walk it again, or the old error replays forever (96.15)
+            state = tree_state(folder)
+            if saved is not None and (saved.get("errors") or saved.get("state") != state):
+                # Errors: written before H4 kept them out; walk it again, or the old error replays forever (96.15). Another state: the
+                # source changed since that run, which had failed on another source; its new archive was skipped (106.3 B7).
+                saved = None
             started = time.monotonic()
             stats = saved if saved is not None else _copy_source(label, folder, current, version_root)
             if saved is None and not stats["errors"]:
-                checkpoint.add(label, stats)  # a source with errors is retried on the next run
+                checkpoint.add(label, {**stats, "state": state})  # a source with errors is retried on the next run
             per_source[label] = stats
             for key in ("copied", "versioned", "skipped", "bytes"):
                 totals[key] += stats[key]
             totals["errors"].extend(f"{label}/{error}" for error in stats["errors"])
+            if stats["gone"]:
+                gone[label] = stats["gone"]
             if not quiet:
                 detail = f"{stats['copied']} copied, {stats['versioned']} kept as older version, {stats['skipped']} unchanged"
                 report(number, len(sources), label, detail + (f", {len(stats['errors'])} ERROR(S)" if stats["errors"] else ""),
                        None if saved is not None else time.monotonic() - started)
     if not totals["errors"]:
         Checkpoint(destination / "snapshot.partial.jsonl", {}).finish()
-    result = {"stamp": stamp, "root": str(root), "destination": str(destination), "sources": per_source, **totals}
+    result = {"stamp": stamp, "root": str(root), "destination": str(destination), "sources": per_source, "gone": gone, **totals}
     atomic_write_json(destination / f"snapshot-{stamp}.json", {k: v for k, v in result.items() if k != "sources"} | {"source_labels": sorted(per_source), "snapshot_format": SNAPSHOT_FORMAT, "tool_version": __version__})
     return result
 
@@ -137,7 +167,8 @@ def run_cli(args: argparse.Namespace) -> int:
         print(json.dumps({k: v for k, v in result.items() if k != "sources"}, indent=2))
     else:
         print(f"Snapshot {result['stamp']} in {result['destination']}: {result['copied']} copied ({result['bytes'] / 1e6:.1f} MB), "
-              f"{result['versioned']} older version(s) kept, {result['skipped']} unchanged, {len(result['errors'])} error(s).")
+              f"{result['versioned']} older version(s) kept, {result['skipped']} unchanged, "
+              f"{sum(map(len, result['gone'].values()))} no longer at the source (kept, and left out of a restore), {len(result['errors'])} error(s).")
         for error in result["errors"][:20]:
             print(f"  ERROR {error}", file=sys.stderr)
     return 1 if result["errors"] else 0
