@@ -2,24 +2,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from bridgeforge.scan.scanner import _load_lenient_json_file
-from .common import FileChange, FixerError, _decode, _encode, _findings_of
+from .common import FileChange, FixerError, _csv_record_texts, _decode, _encode, _findings_of, _note_left_alone, _raw_csv_spans, _split_terminator, _with_new_cells
 
 
 # ---------------------------------------------------------------------------
 # Fixer: wing-op-cost-blank (ROADMAP 34.22; approval-gated: the value is a comparison, not a conversion)
 # ---------------------------------------------------------------------------
-
-
-def _raw_csv_spans(line: str) -> list[tuple[int, int]]:
-    spans, start, quoted = [], 0, False
-    for i, ch in enumerate(line):
-        if ch == '"':
-            quoted = not quoted
-        elif ch == "," and not quoted:
-            spans.append((start, i))
-            start = i + 1
-    spans.append((start, len(line.rstrip("\r\n"))))
-    return spans
 
 
 def _approved_wing_costs(raw) -> dict[str, str] | None:
@@ -85,15 +73,15 @@ def _fix_wing_op_cost_blank(root: Path, options: dict) -> list[FileChange]:
     path = root / "data/hulls/wing_data.csv"
     raw = path.read_bytes()
     text, had_bom = _decode(raw)
-    lines = text.splitlines(keepends=True)
+    lines = _csv_record_texts(text, path)  # whole records: a line-by-line edit cut a cell that spans lines (106.3 A8)
     header = next(_csv.reader(_io.StringIO(lines[0])))
     if "op cost" not in header:
         width, eol = len(header), ("\r\n" if lines[0].endswith("\r\n") else "\n")
         lines[0] = lines[0].rstrip("\r\n") + ",op cost" + eol
         for n, line in enumerate(lines[1:], 1):
             if line.strip():
-                body = line.rstrip("\r\n") + "," * max(0, width - len(_raw_csv_spans(line)))
-                lines[n] = body + "," + (line[len(line.rstrip("\r\n")):] or eol)
+                content, end_of_line = _split_terminator(line)
+                lines[n] = _with_new_cells(content, width, [""]) + (end_of_line or eol)
         header = header + ["op cost"]
     column = header.index("op cost")
     changed = 0
@@ -143,8 +131,11 @@ def _fix_builtin_wing_is_hullmod(root: Path, options: dict) -> list[FileChange]:
         new_text, count = re.subn(r'(["\'])builtInWings\1(\s*:)', r'\1builtInMods\1\2', text, count=1)
         if count:
             changes.append(FileChange(path=path, before=raw, after=_encode(new_text, had_bom)))
+        else:
+            refused.append(f"{rel} (the builtInWings key was not found)")
     if not changes:
         raise FixerError("No builtInWings list can be renamed mechanically" + (f" (refused: {', '.join(refused[:5])})" if refused else "."))
+    _note_left_alone(options, "builtin-wing-is-hullmod", refused)
     return changes
 
 

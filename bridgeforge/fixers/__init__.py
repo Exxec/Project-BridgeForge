@@ -1,4 +1,5 @@
 from __future__ import annotations
+import contextlib
 import difflib
 from pathlib import Path
 from ..build_tag import _NAME_PATTERN as _NAME_PATTERN, _STRING_LITERAL as _STRING_LITERAL, _find_top_level_key as _find_top_level_key, _string_literal_to_text as _string_literal_to_text, _structural_depths as _structural_depths, _text_to_string_literal as _text_to_string_literal
@@ -6,7 +7,7 @@ from ..safeio import WriteVerificationError as WriteVerificationError, verify_re
 from bridgeforge.scan.scanner import DESIGN_TYPE_CSV_TARGETS as DESIGN_TYPE_CSV_TARGETS, FACTION_SPECIAL_ROLE_KEYS as FACTION_SPECIAL_ROLE_KEYS, LEGACY_PERSONALITY_IDS as LEGACY_PERSONALITY_IDS, CUSTOM_UI_PLUGIN_PATTERN as CUSTOM_UI_PLUGIN_PATTERN, MOD_INFO_TRIAGE_BANNER_PATTERN as MOD_INFO_TRIAGE_BANNER_PATTERN, _FULLWIDTH_NUMBER_CHARS as _FULLWIDTH_NUMBER_CHARS, _NUMBER_CELL as _NUMBER_CELL, REMOVED_API_CALLS as REMOVED_API_CALLS, _blank_java_comments as _blank_java_comments, _load_lenient_json_file as _load_lenient_json_file, _parse_json as _parse_json, _read_csv_rows as _read_csv_rows, _read_csv_rows_lenient as _read_csv_rows_lenient, _relative as _relative, _removed_api_call_spans as _removed_api_call_spans, _SOURCE_SET_PERSONALITY as _SOURCE_SET_PERSONALITY, _wing_id_variant_map as _wing_id_variant_map, _wing_ids_set as _wing_ids_set
 from .carrier_bays import _MAX_FIGHTER_BAYS as _MAX_FIGHTER_BAYS, _carrier_bays_edit as _carrier_bays_edit, _fix_carrier_bays_proposal as _fix_carrier_bays_proposal, _fix_ship_data_missing_fighter_bays_column as _fix_ship_data_missing_fighter_bays_column, _parse_hull_bay_assignments as _parse_hull_bay_assignments
 from .commander_skills import _fix_faction_commander_skill_unregistered as _fix_faction_commander_skill_unregistered
-from .common import FileChange as FileChange, FixPlan as FixPlan, FixerError as FixerError, SUPPORTED_FINDINGS as SUPPORTED_FINDINGS, _LINE_SPLIT_RE as _LINE_SPLIT_RE, _csv_escape as _csv_escape, _csv_records as _csv_records, _decode as _decode, _encode as _encode, _field_value as _field_value, _findings_of as _findings_of, _format_csv_row as _format_csv_row, _line_field_spans as _line_field_spans, _parse_rgb as _parse_rgb, _quote_like as _quote_like, _relative_path as _relative_path, _split_terminator as _split_terminator
+from .common import FileChange as FileChange, FixPlan as FixPlan, FixWriteError as FixWriteError, FixerError as FixerError, SUPPORTED_FINDINGS as SUPPORTED_FINDINGS, _LINE_SPLIT_RE as _LINE_SPLIT_RE, _csv_escape as _csv_escape, _csv_records as _csv_records, _decode as _decode, _encode as _encode, _field_value as _field_value, _findings_of as _findings_of, _format_csv_row as _format_csv_row, _line_field_spans as _line_field_spans, _note_left_alone as _note_left_alone, _parse_rgb as _parse_rgb, _quote_like as _quote_like, _relative_path as _relative_path, _split_terminator as _split_terminator
 from .conversion import SUPPLY_RATIOS as SUPPLY_RATIOS, _SHADOW_ID_KEYS as _SHADOW_ID_KEYS, _fix_conversion_faction_names_missing_content as _fix_conversion_faction_names_missing_content, _fix_conversion_faction_names_removed_hull as _fix_conversion_faction_names_removed_hull, _fix_conversion_vanilla_lifecycle_plugin as _fix_conversion_vanilla_lifecycle_plugin, _fix_dependency_version_major_mismatch as _fix_dependency_version_major_mismatch, _fix_factions_csv_relists_neutral as _fix_factions_csv_relists_neutral, _fix_ship_data_supplies_legacy_column as _fix_ship_data_supplies_legacy_column, _fix_vanilla_path_shadowing as _fix_vanilla_path_shadowing, _matching_brace as _matching_brace
 from .csv_data import _add_design_type_color as _add_design_type_color, _fix_csv_fullwidth_number as _fix_csv_fullwidth_number, _fix_csv_missing_design_type_column as _fix_csv_missing_design_type_column, _fix_csv_row_extra_columns as _fix_csv_row_extra_columns, _fix_csv_slash_quote_escape as _fix_csv_slash_quote_escape, _fix_csv_vanilla_row_override as _fix_csv_vanilla_row_override, _fix_person_names_duplicate_row as _fix_person_names_duplicate_row, _fix_rules_csv_curly_quote_unreadable as _fix_rules_csv_curly_quote_unreadable, _fix_rules_csv_duplicate_id as _fix_rules_csv_duplicate_id, _fix_rules_csv_whitespace_only_line as _fix_rules_csv_whitespace_only_line, _fullwidth_cells as _fullwidth_cells
 from .dependencies import _DEPENDENCY_ENTRY_ID_PATTERN as _DEPENDENCY_ENTRY_ID_PATTERN, _DEPENDENCY_ENTRY_PATTERN as _DEPENDENCY_ENTRY_PATTERN, _add_dependency_entry as _add_dependency_entry, _fix_revenantlib_fold_conflict as _fix_revenantlib_fold_conflict, _fix_undeclared_library_dependency as _fix_undeclared_library_dependency, _remove_dependency_entries as _remove_dependency_entries
@@ -218,8 +219,45 @@ def _backup_path(path: Path, finding_id: str) -> Path:
 
 
 def apply_fix(plan: FixPlan) -> list[dict[str, object]]:
-    """Write every planned change, keeping a `.pre-bf-fix-<id>.bak` backup per pre-existing file."""
+    """Write every planned change, keeping a `.pre-bf-fix-<id>.bak` backup per pre-existing file. All of it or none: when a write
+    fails, the files written before it are put back, because a second run called half a fix done (a script already rewritten to
+    call RevenantLib, its dependency never declared; 106.3 A9)."""
     applied: list[dict[str, object]] = []
+    begun: list[tuple[FileChange, Path | None]] = []
+    new_folders = {folder for change in plan.changes for folder in change.path.parents if not folder.exists()}
+    try:
+        _write_changes(plan, applied, begun)
+    except BaseException as exc:
+        left = _put_back(begun)
+        for folder in sorted(new_folders, key=lambda path: len(path.parts), reverse=True):
+            with contextlib.suppress(OSError):  # not made, or not empty: something is in it, so it stays
+                folder.rmdir()
+        if not isinstance(exc, OSError):
+            raise
+        state = f"could not be put back, restore them from their .pre-bf-fix backups: {'; '.join(left)}" if left else "every file was put back as it was"
+        raise FixWriteError(f"Fix '{plan.finding_id}' could not be written ({exc}); {state}.") from exc
+    _verify_applied(plan)
+    return applied
+
+
+def _put_back(begun: list[tuple[FileChange, Path | None]]) -> list[str]:
+    """Undo the changes `_write_changes` began, last first; a backup goes only once its file is back. Returns what stayed changed."""
+    left = []
+    for change, backup in reversed(begun):
+        try:
+            if change.existed_before or change.removed:
+                if not change.path.is_file() or change.path.read_bytes() != change.before:
+                    change.path.write_bytes(change.before)
+            else:
+                change.path.unlink(missing_ok=True)
+            if backup is not None:
+                backup.unlink(missing_ok=True)
+        except OSError as exc:
+            left.append(f"{change.path} ({exc})")
+    return left
+
+
+def _write_changes(plan: FixPlan, applied: list[dict[str, object]], begun: list[tuple[FileChange, Path | None]]) -> None:
     copies = {change.after for change in plan.changes if not change.existed_before and not change.removed}
     for change in plan.changes:
         backup: Path | None = None
@@ -229,18 +267,20 @@ def apply_fix(plan: FixPlan) -> list[dict[str, object]]:
             # then escalated (ROADMAP-3 item 92.18, 2026-11-16).
             if change.before and change.before not in copies:
                 backup = _backup_path(change.path, plan.finding_id)
+            begun.append((change, backup))
+            if backup is not None:
                 backup.write_bytes(change.before)
             change.path.unlink()
             applied.append({"path": str(change.path), "backup": str(backup) if backup is not None else None, "removed": True})
             continue
         if change.existed_before:
             backup = _backup_path(change.path, plan.finding_id)
+        begun.append((change, backup))
+        if backup is not None:
             backup.write_bytes(change.before)
         change.path.parent.mkdir(parents=True, exist_ok=True)
         change.path.write_bytes(change.after)
         applied.append({"path": str(change.path), "backup": str(backup) if backup is not None else None})
-    _verify_applied(plan)
-    return applied
 
 
 def _verify_applied(plan: FixPlan) -> None:

@@ -29,9 +29,46 @@ _HULL_MOD_EFFECT_DEFAULTS = (
 )
 
 
-def _insert_before_class_end(text: str, members: list[str], note: str) -> str:
-    end = text.rstrip().rfind("}")
-    if end < 0 or not members:
+def _body_span(blank: str, header_at: int) -> tuple[int, int] | None:
+    """(opening brace, closing brace) of the type whose header starts at `header_at`, in text with comments and strings blanked."""
+    opening = blank.find("{", header_at)
+    depth = 0
+    for index in range(opening, len(blank)) if opening >= 0 else ():
+        depth += {"{": 1, "}": -1}.get(blank[index], 0)
+        if depth == 0:
+            return opening, index
+    return None
+
+
+def _top_level_ends(blank: str, calls: re.Pattern[str]) -> list[int]:
+    """The closing brace of each top-level type that holds a match of `calls`, last first (comments and strings blanked)."""
+    used = [match.start() for match in calls.finditer(blank)]
+    ends, depth, opened = [], 0, 0
+    for index, char in enumerate(blank):
+        if char == "{":
+            opened = index if depth == 0 else opened
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0 and any(opened < at < index for at in used):
+                ends.append(index)
+    return ends[::-1]
+
+
+def _insert_before_class_end(text: str, header: re.Pattern[str], stubs: tuple[tuple[str, str], ...], note: str) -> str:
+    """`text` with the stubs the type matching `header` lacks added before that type's own closing brace. The last `}` of the file
+    can close a second class or sit in a comment (106.3 A13)."""
+    blank = _blank_java_comments(text, strings=True)
+    found = header.search(blank)
+    span = _body_span(blank, found.end()) if found else None
+    if span is None:
+        return text
+    body = blank[span[0]:span[1]]
+    return _insert_members(text, span[1], [stub for name, stub in stubs if not re.search(rf"\b{name}\s*\(", body)], note)
+
+
+def _insert_members(text: str, end: int, members: list[str], note: str) -> str:
+    if not members:
         return text
     newline = "\r\n" if "\r\n" in text else "\n"
     block = newline + f"    // BridgeForge: {note}" + newline + newline.join(f"    {member}" for member in members) + newline
@@ -60,9 +97,8 @@ def _fix_target_interface_method_missing(root: Path, options: dict) -> list[File
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
         new = text
-        if re.search(r"\bimplements\s+(?:[^{]*?\b)?ShipSystemStatsScript\b", new):
-            missing = [stub for name, stub in _SHIP_SYSTEM_DEFAULTS if not re.search(rf"\b{name}\s*\(", new)]
-            new = _insert_before_class_end(new, missing, "RC8 ShipSystemStatsScript overrides, BaseShipSystemScript defaults (no override)")
+        new = _insert_before_class_end(new, re.compile(r"\bimplements\s+(?:[^{]*?\b)?ShipSystemStatsScript\b"), _SHIP_SYSTEM_DEFAULTS,
+                                       "RC8 ShipSystemStatsScript overrides, BaseShipSystemScript defaults (no override)")
         if re.search(r"\bimplements\s+(?:[^{]*?\b)?OnHitEffectPlugin\b", new) and not re.search(r"\bonHit\s*\([^)]*\bApplyDamageResultAPI\b", new):
             new = re.sub(
                 r"(\bonHit\s*\([^)]*?,)(\s*)((?:final\s+)?(?:[\w.]+\.)?CombatEngineAPI\s+\w+\s*\))",
@@ -70,9 +106,8 @@ def _fix_target_interface_method_missing(root: Path, options: dict) -> list[File
                 new,
                 count=1,
             )
-        if re.search(r"\bimplements\s+(?:[^{]*?\b)?HullModEffect\b", new):
-            missing = [stub for name, stub in _HULL_MOD_EFFECT_DEFAULTS if not re.search(rf"\b{name}\s*\(", new)]
-            new = _insert_before_class_end(new, missing, "RC8 HullModEffect method(s), BaseHullMod defaults")
+        new = _insert_before_class_end(new, re.compile(r"\bimplements\s+(?:[^{]*?\b)?HullModEffect\b"), _HULL_MOD_EFFECT_DEFAULTS,
+                                       "RC8 HullModEffect method(s), BaseHullMod defaults")
         if new != text:
             changes.append(FileChange(path=path, before=raw, after=_encode(new, had_bom)))
     if not changes:
@@ -101,17 +136,13 @@ def _fix_missing_custom_ui_button_pressed_callback(root: Path, options: dict) ->
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
         inserts = []
+        blank = _blank_java_comments(text, strings=True)  # a brace in a comment or a string closes nothing
         for match in CUSTOM_UI_PLUGIN_PATTERN.finditer(text):
-            opening = match.end() - 1 if text[match.end() - 1] == "{" else text.find("{", match.end())
-            depth, closing = 0, -1
-            for index in range(max(opening, 0), len(text)) if opening >= 0 else ():
-                depth += {"{": 1, "}": -1}.get(text[index], 0)
-                if depth == 0 and text[index] == "}":
-                    closing = index
-                    break
-            if closing < 0:
+            span = _body_span(blank, match.end() - 1 if text[match.end() - 1] == "{" else match.end())
+            opening, closing = span or (-1, -1)
+            if span is None:
                 raise FixerError(f"{path}: a CustomUIPanelPlugin block has unbalanced braces; add buttonPressed(Object) by hand.")
-            if not re.search(r"\bbuttonPressed\s*\(", text[opening:closing]):
+            if not re.search(r"\bbuttonPressed\s*\(", blank[opening:closing]):
                 line_start = text.rfind("\n", 0, closing) + 1
                 indent = re.match(r"[ \t]*", text[line_start:]).group(0)
                 inserts.append((closing, f"{indent}    // Required by the 0.98a CustomUIPanelPlugin interface; added by BridgeForge as a no-op (the old API had no button callback).\n"

@@ -207,8 +207,15 @@ def _fix_removed_api_call(root: Path, options: dict) -> list[FileChange]:
         if not spans:
             continue
         new_text = text
+        done: list[tuple[int, int, int]] = []  # (start, end, characters gained) of the spans rewritten so far, all to the right or inside
         for start, end, rewrite, signature in sorted(spans, key=lambda item: item[0], reverse=True):
-            new_text = new_text[:start] + rewrite(new_text[start:end]) + new_text[end:]
+            if any(inner_start < end < inner_end for inner_start, inner_end, _gained in done):
+                raise FixerError(f"{_relative(root, source)}: two removed calls overlap; rewrite them by hand.")
+            # A call inside this one is already rewritten, so this one's end has moved (106.3 A13).
+            moved_end = end + sum(gained for _start, inner_end, gained in done if inner_end <= end)
+            replacement = rewrite(new_text[start:moved_end])
+            new_text = new_text[:start] + replacement + new_text[moved_end:]
+            done.append((start, end, len(replacement) - (moved_end - start)))
             rewritten_signatures.add(signature)
         changes.append(FileChange(path=source, before=raw, after=_encode(new_text, had_bom)))
 

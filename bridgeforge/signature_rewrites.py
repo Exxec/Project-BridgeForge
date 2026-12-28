@@ -3,7 +3,7 @@
 Each rule names a call and the argument count of its pre-RC8 form; the RC8 form is mechanical:
 
 - `EconomyAPI.addMarket(m)` -> `addMarket(m, true)`: RC8 has only addMarket(MarketAPI, boolean withJunkAndChatter);
-  vanilla passes true (starfarer.api.zip, Misc/SectorGen).
+  vanilla passes true (starfarer.api.zip, Misc/SectorGen). Only on an economy (`_on_an_economy`, item 106.3).
 - `new TileParams(tiles, w, h, cat, key, wide, high)` -> `..., null)`: RC8 added a trailing String name; vanilla
   passes null.
 - `Misc.addNebulaFromPNG(png, x, y, location, cat, key, wide, high, terrain)` -> `..., null)`: RC8 and RC10 have
@@ -94,9 +94,46 @@ def _is_string_argument(argument: str, text: str) -> bool:
     reference = _REFERENCE.match(value)
     if reference is None:
         return False
-    declared = re.findall(r"([\w$.]+)(?:\s*<[^<>;()]*>)?(?:\s*\[\s*\])*\s+" + re.escape(reference.group(1)) + r"\s*[=;,)]", text)
-    types = {t.rsplit(".", 1)[-1] for t in declared if t not in ("return", "new", "throw", "case", "else")}
-    return types == {"String"}
+    return _declared_types(reference.group(1), text) == {"String"}
+
+
+def _declared_types(name: str, text: str, after: str = r"[=;,)]") -> set[str]:
+    """The simple type names the file declares `name` with."""
+    declared = re.findall(r"([\w$.]+)(?:\s*<[^<>;()]*>)?(?:\s*\[\s*\])*\s+" + re.escape(name) + r"\s*" + after, text)
+    return {t.rsplit(".", 1)[-1] for t in declared if t not in ("return", "new", "throw", "case", "else")}
+
+
+def _on_an_economy(text: str, at: int) -> bool:
+    """Whether the call whose `.` is at `at` can be EconomyAPI's. Only a receiver that is positively something else is not: one
+    this file declares, casts or constructs as another type, `this`, or a class name (a mod's own `registry.addMarket(m)`,
+    106.3 A13). What the file does not say, an inherited field or another class's method, counts as an economy."""
+    before = text[:at].rstrip()
+    while before.endswith("]") and "[" in before:  # an array's element: judge the array
+        before = before[:before.rindex("[")].rstrip()
+    if before.endswith(")"):
+        depth = 0
+        for index in range(len(before) - 1, -1, -1):
+            depth += {")": 1, "(": -1}.get(before[index], 0)
+            if depth == 0:
+                break
+        else:
+            return True
+        name, after = re.search(r"([A-Za-z_$][\w$]*)\s*$", before[:index]), r"\("
+        if name is None:
+            cast = re.match(r"\(\s*\(\s*([\w$.]+)\s*\)\s*[\w$(]", before[index:])
+            return cast.group(1).rsplit(".", 1)[-1] == "EconomyAPI" if cast else _on_an_economy(text, len(before) - 1)
+        if re.search(r"\bnew\s+[\w$.\s]*$", before[:name.start()]):
+            return False
+    else:
+        name, after = re.search(r"([A-Za-z_$][\w$]*)$", before), r"[=;,):]"
+        if name is None:
+            return True
+        if name.group(1) in ("this", "super") or (name.group(1)[0].isupper() and not name.group(1).isupper()):
+            return False  # `Registry.addMarket(m)` is a class's own; `ECON` is a constant
+    if re.search(r"(?<!\bthis)\s*\.\s*$", before[:name.start()]):
+        return True  # another object's member: this file's declarations do not say what it is
+    types = _declared_types(name.group(1), text, after)
+    return not types or bool(types & {"EconomyAPI", "var"})
 
 
 # Rules whose old and RC8 forms take the same argument count, told apart by the source around the call (item 104.8).
@@ -177,6 +214,8 @@ def suspects(text: str, vanilla_core: Path | None = None, mod_root: Path | None 
                 continue
             given = 0 if len(args) == 1 and not args[0].strip() else len(args)
             if given != count or not test(args):
+                continue
+            if name == "addMarket" and not _on_an_economy(text, match.start()):
                 continue
             guard = _TEXT_GUARDS.get(name)
             if guard is not None and not guard(args, text):

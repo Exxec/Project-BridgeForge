@@ -59,7 +59,8 @@ def _text_files(working: Path, skip: set[str]) -> list[tuple[str, Path]]:
 
 
 def find_references(working: Path, relatives: list[str]) -> dict[str, list[str]]:
-    """Per removed path, the other files in working/ whose text holds its id (stem) or its path. Files removed together ignore each other."""
+    """Per removed path, the other files in working/ whose text holds its id (stem) or its path, and the jar classes that name it.
+    Files removed together ignore each other."""
     skip = {r.casefold() for r in relatives}
     patterns = {r: re.compile(rf"(?<!\w){re.escape(PurePosixPath(r).stem)}(?!\w)|{re.escape(r)}") for r in relatives}
     hits: dict[str, list[str]] = {r: [] for r in relatives}
@@ -71,21 +72,66 @@ def find_references(working: Path, relatives: list[str]) -> dict[str, list[str]]
         for removed, pattern in patterns.items():
             if pattern.search(text):
                 hits[removed].append(relative)
+    for removed, classes in _jar_references(working, {r: _jar_text(r) for r in relatives}, skip).items():
+        hits[removed].extend(classes)
     return {r: files for r, files in hits.items() if files}
 
 
+def _jar_text(removed: str) -> re.Pattern[str]:
+    """What in a jar's string names this file: its path or file name anywhere in the string, or the whole string being its id (the
+    stem) or its path without the extension. An id inside a sentence is a word (`readme`, `icon`), not a reference."""
+    path = PurePosixPath(removed)
+    whole = [path.stem, path.with_suffix("").as_posix()]
+    inside = [removed, path.name]
+    if path.suffix.lower() == ".java":
+        inside.append(".".join(path.with_suffix("").parts))
+    return re.compile(rf"\A(?:{'|'.join(map(re.escape, whole))})\Z|(?<!\w)(?:{'|'.join(map(re.escape, inside))})(?!\w)")
+
+
+def _is_source_of(removed: str, class_name: str) -> bool:
+    """Whether this script is the source of that class: a loose script by its whole path, any other below some source folder."""
+    script = removed[:-len(".java")]
+    return script == class_name or (not script.startswith("data/") and script.endswith("/" + class_name))
+
+
+def _jar_references(working: Path, patterns: dict[str, re.Pattern[str]], skip: set[str]) -> dict[str, list[str]]:
+    """Per removed path, the classes in the mod's loaded jars that name it in a string or, for a script, use its class: text files alone missed what
+    only compiled code uses (106.3 A14). A script whose class a jar itself holds is a copy the game never compiles: not counted.
+    Every such name holds the file's stem, so a class without those bytes is not parsed."""
+    from .translation_formats import _mutf8_encode
+    from .scan.scan_classfile import _loaded_mod_jars, _parse_class_file, iter_class_files_in_jars
+
+    hits: dict[str, list[str]] = {removed: [] for removed in patterns}
+    stems = {removed: _mutf8_encode(PurePosixPath(removed).stem) for removed in patterns}
+    jars = [jar for jar in _loaded_mod_jars(working) if jar.relative_to(working).as_posix().casefold() not in skip]
+    scripts = {removed: removed[:-len(".java")] for removed in patterns if removed.lower().endswith(".java")}
+    held: set[str] = set()  # the scripts whose class a jar holds
+    for jar, member, data in iter_class_files_in_jars(jars):
+        named = [removed for removed, stem in stems.items() if stem in data]
+        info = _parse_class_file(data) if named else None
+        if info is None:
+            continue
+        held |= {removed for removed in named if removed in scripts and _is_source_of(removed, info.this_class)}
+        for removed in named:
+            script = scripts.get(removed)
+            uses = script is not None and any(name == script or name.startswith(script + "$") for name in info.referenced_classes)
+            if uses or any(patterns[removed].search(text) for text in info.string_constants):
+                hits[removed].append(f"{jar.relative_to(working).as_posix()}!{member}")
+    return {removed: files for removed, files in hits.items() if files and removed not in held}
+
+
 def _move(source: Path, destination: Path, working: Path) -> None:
-    if destination.exists():
-        raise RemoveError(f"{destination} already exists; refusing to overwrite an earlier removal")
     destination.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.replace(source, destination)
     except OSError:
-        shutil.copy2(source, destination)
         try:
+            shutil.copy2(source, destination)
             safe_unlink(source, [working])
-        except UnsafePathError as exc:
-            raise RemoveError(str(exc)) from exc
+        except (OSError, UnsafePathError):
+            if source.is_file():  # still in place: the copy is not the only one
+                destination.unlink(missing_ok=True)
+            raise
 
 
 def remove_files(workspace: Path, paths: list[str], *, reason: str, source: str = "owner", force_dangling: bool = False,
@@ -114,9 +160,26 @@ def remove_files(workspace: Path, paths: list[str], *, reason: str, source: str 
         note = " [dangling references accepted: " + "; ".join(lines) + "]"
     entries = [make_entry(FILES_CATEGORY, item=r, reason=reason.strip() + note, source=source, when=day) for r in relatives]
     target_root = Path(workspace) / REMOVED_DIR / day
-    for relative in relatives:
-        _move(working / relative, target_root / relative, working)
-    add_removals(working, entries)
+    taken = [str(target_root / relative) for relative in relatives if (target_root / relative).exists()]
+    if taken:
+        raise RemoveError(f"{', '.join(taken)} already exists; refusing to overwrite an earlier removal")
+    load_removals(working)  # an unreadable record refuses before anything moves
+    moved: list[str] = []
+    try:
+        for relative in relatives:
+            _move(working / relative, target_root / relative, working)
+            moved.append(relative)
+        add_removals(working, entries)
+    except (OSError, ValueError) as exc:  # half a removal has no record (106.3 A14): put every file back
+        left = []
+        for relative in reversed(moved):
+            try:
+                shutil.move(str(target_root / relative), str(working / relative))
+            except OSError as failure:
+                left.append(f"{target_root / relative} ({failure})")
+        if left:
+            raise RemoveError(f"{exc}; not recorded, and these could not be put back, move them to working/ by hand: {'; '.join(left)}") from exc
+        raise RemoveError(f"{exc}; nothing was removed") from exc
     return entries
 
 

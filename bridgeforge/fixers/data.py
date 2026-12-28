@@ -139,7 +139,8 @@ def _exact_row(weapon: str, data: dict | None, ctx: _Context):
             if twin_data is not None and data is not None and _spec_key(twin_data) != _spec_key(data):
                 continue  # same id, different weapon
             cells = [match[source_header.index(name)].strip() if name in source_header and source_header.index(name) < len(match) else "" for name in ctx.header]
-            return cells, f"{source_csv}" + ("" if twin_data is not None else " (no .wpn there to compare type and size)")
+            # Below the evidence folder only: the note ships, and the full local path is nobody else's business (106.3 A15).
+            return cells, f"{base.name}/{source_csv.relative_to(base).as_posix()}" + ("" if twin_data is not None else " (no .wpn there to compare type and size)")
     return None
 
 
@@ -186,9 +187,11 @@ def _fix_local_weapon_spec_unregistered(root: Path, options: dict) -> list:
         if refused:
             raise _f.FixerError("local-weapon-spec-unregistered: " + "; ".join(refused))
         return []
+    _f._note_left_alone(options, "local-weapon-spec-unregistered", refused)
     body = ctx.text if ctx.text.endswith(("\n", "\r")) or not ctx.text else ctx.text + ctx.newline
     for weapon, cells, source in additions:
-        note = f"# BridgeForge: row for {weapon} from {source}; review"
+        # No comma or quote: the csv writer would quote the cell, and a row starting `"#` is a row for the game (RC8-47).
+        note = re.sub(r'[,"\r\n]', " ", f"# BridgeForge: row for {weapon} from {source}; review")
         body += _csv_line([note] + [""] * (len(ctx.header) - 1), ctx.newline) + _csv_line(cells, ctx.newline)
     return [_f.FileChange(path=ctx.path, before=ctx.raw, after=_f._encode(body, ctx.had_bom))]
 

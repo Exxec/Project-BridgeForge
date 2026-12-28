@@ -2,7 +2,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from bridgeforge.scan.scanner import _parse_json
-from .common import FileChange, FixerError, _decode, _encode, _findings_of
+from .common import FileChange, FixerError, _decode, _encode, _findings_of, _note_left_alone
 
 
 class _ObjectScan:
@@ -221,4 +221,5 @@ def _fix_json_duplicate_key(root: Path, options: dict) -> list[FileChange]:
         changes.append(FileChange(path=path, before=raw, after=_encode(new_text, had_bom)))
     if not changes:
         raise FixerError("Nothing removed: " + "; ".join(left or ["no identical repeat found"]))
+    _note_left_alone(options, "json-duplicate-key", left)
     return changes
