@@ -73,6 +73,10 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   against pinned versions. Nightly, run real exporters and consumers at their current revisions, starting with SPW
   performance and Genome. Record both SHAs and the first incompatible field. Exercise a deliberately broken pair
   and distinguish an inaccessible repository from a passing check.
+  Built 2026-12-28: `bridgeforge contract-check` clones the projects and runs both ends: SPW's own exporter against `spw_bridge.py`, and the gene contract
+  this checkout writes against SPW's and RevenantLib's readers (Project Go and Salvor by their pin; their own CI judges it). Each row names both commits and the
+  first field that does not fit. All five pairs fit today. SPW's real exporter with one field renamed, its version raised or a null written as 0 was named each time. `contracts.yml`
+  runs it nightly and on a pull request that touches a contract; the private projects are INACCESSIBLE there, so only a local run checks them. Tests: `test_contract_check.py`.
   Status: OPEN
 - 108.2 (M) **Interrupt and resume weekly.** Stop disposable runs before, during and after checkpoint writes and
   during worker shutdown. Compare normalized results and output hashes with uninterrupted runs. Check for partial

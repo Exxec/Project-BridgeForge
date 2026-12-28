@@ -1,0 +1,30 @@
+name: Contracts between projects
+
+# ROADMAP-3 108.1: run both ends of each contract at their current commits. The private projects cannot be read here: they are listed
+# as INACCESSIBLE, and `bridgeforge contract-check` on the owner's machine checks them.
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  pull_request:
+    paths:
+      - "docs/contracts/**"
+      - "bridgeforge/genome/**"
+      - "bridgeforge/spw_bridge.py"
+      - "bridgeforge/contract_check.py"
+      - ".github/workflows/contracts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Both ends of each contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bridgeforge
+      - run: python -m bridgeforge contract-check --allow-unchecked
