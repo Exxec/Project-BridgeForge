@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import random
 import sys
 import unittest
@@ -25,7 +26,7 @@ if saved.is_file():
             row = json.loads(line); old[row["key"]] = row["value"]
     saved.write_text("".join(json.dumps(r) + "\n" for r in [{}, *({"key": k, "value": v} for k, v in old.items())]), encoding="utf-8")
 else:
-    saved.write_text("{}\n", encoding="utf-8")
+    saved.write_text(json.dumps({"checkout": sys.argv[3]}) + "\n", encoding="utf-8")
 mods = sorted((root / "In operation").iterdir())
 result = {}
 for n, mod in enumerate(mods, 1):
@@ -50,7 +51,7 @@ saved.unlink()
 class DrillTests(unittest.TestCase):
     def _round(self, stop: str, fault: str = "none") -> str | None:
         with resolved_temp_dir() as root:
-            line = mock.patch.object(drill.Command, "line", lambda _self, _name, folder: [sys.executable, "-c", FAKE, str(folder), fault])
+            line = mock.patch.object(drill.Command, "line", lambda _self, _name, folder: [sys.executable, "-c", FAKE, str(folder), fault, str(drill.REPO)])
             with line, mock.patch.object(drill, "children", return_value=[]):
                 return drill.one_round("finding-stats", stop, Path(root), random.Random(5))
 
@@ -70,6 +71,22 @@ class DrillTests(unittest.TestCase):
     def test_a_file_left_behind_fails(self) -> None:
         with self.assertRaisesRegex(drill.Failure, r"the resumed run left out/x\.tmp"):
             self._round("between", "litter")
+
+    def test_a_failed_round_is_kept_without_this_machines_folders_and_fails_again_when_replayed(self) -> None:
+        with resolved_temp_dir() as root:
+            root = Path(root)
+            line = mock.patch.object(drill.Command, "line", lambda _self, _name, folder: [sys.executable, "-c", FAKE, str(folder), "stale", str(drill.REPO)])
+            with line, mock.patch.object(drill, "children", return_value=[]), self.assertRaisesRegex(drill.Failure, "resumed again: the same failure"):
+                drill.one_round("finding-stats", "changed", root / "round", random.Random(5), root / "kept")
+            saved = json.loads((root / "kept" / "REPRO.json").read_text(encoding="utf-8"))
+            self.assertEqual(("finding-stats", "changed", "the same failure"), (saved["command"], saved["stop"], saved["replayed"]))
+            self.assertIn(saved["changed"], saved["note"])
+            for path in (p for p in (root / "kept").rglob("*") if p.is_file()):
+                for spelled in (str(root), root.as_posix(), drill.in_json(root), str(drill.REPO), drill.in_json(drill.REPO)):
+                    self.assertNotIn(spelled, path.read_text(encoding="utf-8"), path.name)
+            good = mock.patch.object(drill.Command, "line", lambda _self, _name, folder: [sys.executable, "-c", FAKE, str(folder), "none", str(drill.REPO)])
+            with good:
+                self.assertIsNone(drill.replay(root / "kept"))
 
     def test_a_worker_that_outlives_the_kill_fails(self) -> None:
         with mock.patch.object(drill, "children", return_value=[4_000_000]), mock.patch.object(drill, "WORKERS_GONE_IN", 0.0), \

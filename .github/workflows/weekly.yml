@@ -35,4 +35,11 @@ jobs:
       - uses: ./.github/actions/setup-bridgeforge
         with:
           install: '".[archives]" "setuptools>=68"'
-      - run: python tests/run_interrupted.py --rounds 3
+      - run: python tests/run_interrupted.py --rounds 3 --keep failed-rounds
+      # Invented mods only, with this machine's folders taken out: safe to publish.
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: failed-rounds
+          path: failed-rounds
+          if-no-files-found: ignore

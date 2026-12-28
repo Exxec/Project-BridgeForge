@@ -89,6 +89,10 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
 - 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
   hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data
   before sharing a report.
+  Built 2026-12-28 for 108.2's drill, the only weekly job that makes its own failures so far: `--keep` saves the half-finished state of a failed round (eight small
+  invented mods), the command, commit, versions and hashes, with this machine's folders taken out, resumes the copy at once and records whether it
+  fails the same way; `--replay` does it again later. The weekly workflow uploads it. Proved on the real `done-audit` fault. 108.3's corpus runs will
+  need the same for private mods, kept locally. Tests: `test_run_interrupted.py`.
   Status: OPEN
 - 108.5 (S) **Reconcile the board and report health.** After merges run `roadmap-board --gh` and flag discrepancies.
   Weekly group failures, missing runs, stale evidence and manual decisions by repository, with links to reproductions.

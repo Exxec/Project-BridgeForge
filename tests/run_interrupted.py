@@ -1,6 +1,7 @@
 """Kill long commands at chosen moments and resume them: the result must be the one of a run nobody interrupted (ROADMAP-3 108.2).
 
-    python tests/run_interrupted.py [--seed N] [--command done-audit] [--rounds 2]
+    python tests/run_interrupted.py [--seed N] [--command done-audit] [--rounds 2] [--keep DIR]
+    python tests/run_interrupted.py --replay DIR/1-done-audit-torn
 
 Each round makes its own small collection of invented mods, starts the real command with worker processes, and kills it (no warning,
 no clean-up) at one of these stop points:
@@ -14,7 +15,8 @@ no clean-up) at one of these stop points:
 It checks that no worker outlives the kill, that the resumed run reuses every whole record of an unchanged mod and no other, and that
 every file it leaves (the results too) equals what a clean run over the same content leaves, so no half-written file stays behind.
 A failure prints the seed, the stop point and the difference. The weekly workflow runs it with a new seed; the seed repeats the choices,
-not the timing of the workers. Exit code 1 when a round fails, or when the command was never caught running.
+not the timing of the workers. So `--keep` saves the half-finished state of a failed round (108.4), with the round's folder and the
+checkout written as <ROOT> and <REPO>, and resumes that copy once: REPRO.json says whether it fails the same way. Exit code 1 when a round fails, or when the command was never caught running.
 """
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import random
 import re
 import shutil
@@ -186,8 +189,78 @@ def finish(line: list[str]) -> str:
     return done.stderr
 
 
-def one_round(name: str, stop: str, base: Path, rng: random.Random) -> str | None:
-    """What was reused, or None when the command finished before it could be killed."""
+def redacted(text: str, root: Path) -> str:
+    """`text` without this machine's folders, however a path is written in it."""
+    for folder, word in ((root, "<ROOT>"), (REPO, "<REPO>"), (Path.home(), "<HOME>")):
+        for spelled in sorted({str(folder), json.dumps(str(folder))[1:-1], folder.as_posix()}, key=len, reverse=True):
+            text = text.replace(spelled, word)
+    return text
+
+
+def copy_state(source: Path, target: Path, words: dict[str, str]) -> None:
+    """The tree with its file times, and each word replaced in the files the command itself wrote (a checkpoint names its folders)."""
+    shutil.copytree(source, target)
+    for path in [*target.glob("Done/*.*"), *target.glob("out/*")]:
+        data = path.read_bytes()
+        for old, new in words.items():
+            data = data.replace(old.encode(), new.encode())
+        path.write_bytes(data)
+
+
+def in_json(root: Path) -> str:
+    return json.dumps(str(root))[1:-1]
+
+
+def commit() -> str:
+    done = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+    return done.stdout.strip() if done.returncode == 0 else "unknown"
+
+
+def keep_failure(state: Path, folder: Path, facts: dict) -> str:
+    """Write REPRO.json beside the saved state, and say whether resuming a copy of it fails the same way."""
+    facts = {**facts, "commit": commit(), "python": platform.python_version(), "system": platform.system(),
+             "replay": f"python tests/run_interrupted.py --replay {folder.name}",
+             "sha256": {path: hashlib.sha256(text.encode()).hexdigest() for path, text in tree(state).items()}}
+    (folder / "REPRO.json").write_text(json.dumps(facts, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    again = replay(folder)
+    facts["replayed"] = "the same failure" if again == facts["failure"] else f"another failure: {again}" if again else "no failure"
+    (folder / "REPRO.json").write_text(json.dumps(facts, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return facts["replayed"]
+
+
+def replay(folder: Path) -> str | None:
+    """Resume a saved state again: its failure, or None when the round holds now."""
+    facts = json.loads((folder / "REPRO.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+        base = Path(temp).resolve()
+        copy_state(folder / "state", base / "resumed", {"<ROOT>": in_json(base / "resumed"), "<REPO>": in_json(REPO)})
+        make_collection(base / "cleaned")
+        if facts["changed"]:
+            change_mod(base / "cleaned", facts["changed"])
+        try:
+            resume_and_compare(facts["command"], base, set(facts["kept"]))
+        except Failure as failure:
+            return str(failure)
+    return None
+
+
+def resume_and_compare(name: str, base: Path, kept: set[str]) -> int:
+    """Finish the interrupted run and a clean one; the number of records reused. Failure when they differ."""
+    resumed, clean = base / "resumed", base / "cleaned"
+    try:
+        reused = set(FROM_CHECKPOINT.findall(finish(COMMANDS[name].line(name, resumed))))
+        finish(COMMANDS[name].line(name, clean))
+    except Failure as failure:
+        raise Failure(redacted(redacted(str(failure), resumed), clean)) from None
+    if difference := first_difference(tree(clean), tree(resumed)):
+        raise Failure(difference)
+    if reused != kept:
+        raise Failure(f"reused {sorted(reused)}, expected {sorted(kept)}")
+    return len(reused)
+
+
+def one_round(name: str, stop: str, base: Path, rng: random.Random, keep: Path | None = None) -> str | None:
+    """What was reused, or None when the command finished before it could be killed. `keep`: where a failed round is saved."""
     command = COMMANDS[name]
     resumed, clean = base / "resumed", base / "cleaned"
     make_collection(resumed)
@@ -202,22 +275,26 @@ def one_round(name: str, stop: str, base: Path, rng: random.Random) -> str | Non
         note += f", cut at byte {cut_last_record(checkpoint, rng)}"
     kept = set(records(checkpoint))
     make_collection(clean)
+    changed = None
     if stop == "changed":
         changed = rng.choice(sorted(kept))
         for root in (resumed, clean):
             change_mod(root, changed)
         kept.discard(changed)
         note += f", {changed} changed"
-    reused = set(FROM_CHECKPOINT.findall(finish(command.line(name, resumed))))
-    finish(command.line(name, clean))
-    if difference := first_difference(tree(clean), tree(resumed)):
-        raise Failure(f"{note}: {difference}")
-    if reused != kept:
-        raise Failure(f"{note}: reused {sorted(reused)}, expected {sorted(kept)}")
-    return f"{note}, {len(reused)} reused"
+    copy_state(resumed, base / "state", {in_json(resumed): "<ROOT>", in_json(REPO): "<REPO>"})
+    try:
+        return f"{note}, {resume_and_compare(name, base, kept)} reused"
+    except Failure as failure:
+        if keep is None:
+            raise Failure(f"{note}: {failure}") from None
+        keep.mkdir(parents=True)
+        shutil.copytree(base / "state", keep / "state")
+        replayed = keep_failure(keep / "state", keep, {"command": name, "stop": stop, "note": note, "changed": changed, "kept": sorted(kept), "failure": str(failure)})
+        raise Failure(f"{note}: {failure}. Kept in {keep.name}; resumed again: {replayed}") from None
 
 
-def drill(names: list[str], rounds: int, seed: int, base: Path) -> int:
+def drill(names: list[str], rounds: int, seed: int, base: Path, keep: Path | None = None) -> int:
     failures = 0
     plan = [(name, stop, number) for name in names for number in range(rounds) for stop in STOP_POINTS]
     for index, (name, stop, number) in enumerate(plan, 1):
@@ -226,7 +303,7 @@ def drill(names: list[str], rounds: int, seed: int, base: Path) -> int:
         try:
             for attempt in range(TRIES):
                 folder = base / f"{index}-{attempt}"
-                outcome = one_round(name, stop, folder, rng)
+                outcome = one_round(name, stop, folder, rng, keep / f"{index}-{name}-{stop}" if keep else None)
                 shutil.rmtree(folder, ignore_errors=True)
                 if outcome:
                     break
@@ -246,11 +323,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=None, help="repeat a run's choices (default: a new seed, printed)")
     parser.add_argument("--command", action="append", choices=sorted(COMMANDS))
     parser.add_argument("--rounds", type=int, default=1, help="rounds per stop point")
+    parser.add_argument("--keep", type=Path, metavar="DIR", help="save each failed round here, in a new folder, and resume it once more")
+    parser.add_argument("--replay", type=Path, metavar="ROUND", help="only resume a saved round again")
     args = parser.parse_args(argv)
+    if args.replay:
+        saved = json.loads((args.replay / "REPRO.json").read_text(encoding="utf-8"))["commit"]
+        if saved != commit():
+            print(f"saved at commit {saved}; this is {commit()}, so the checkpoint may start afresh")
+        failure = replay(args.replay)
+        print(failure or "the round holds")
+        return 1 if failure else 0
+    if args.keep and args.keep.exists() and any(args.keep.iterdir()):
+        parser.error(f"{args.keep} is not empty")
     seed = args.seed if args.seed is not None else random.SystemRandom().randrange(10**9)
     print(f"seed {seed}", flush=True)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        return drill(args.command or sorted(COMMANDS), args.rounds, seed, Path(folder).resolve())
+        return drill(args.command or sorted(COMMANDS), args.rounds, seed, Path(folder).resolve(), args.keep)
 
 
 if __name__ == "__main__":
