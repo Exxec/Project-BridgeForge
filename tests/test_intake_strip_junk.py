@@ -7,6 +7,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from bridgeforge.content_parity import named_in_archive
 from bridgeforge.intake import intake_archive
 from tests.support import resolved_temp_dir
 
@@ -52,6 +53,37 @@ class StripJunkTests(unittest.TestCase):
         self.assertIn("archive-junk-member", message)
         self.assertIn("ship.png~", message)
         self.assertIn("--strip-junk", message)
+
+    def test_a_copy_the_mod_names_is_kept(self) -> None:
+        """Terraformers' sounds.json plays techno_rave_1(1).ogg; without it the game stops at start-up (104.57)."""
+        with resolved_temp_dir() as root:
+            archive = _archive(root)
+            with zipfile.ZipFile(archive, "a") as output:
+                output.writestr("Mod-1.0/data/config/sounds.json", '{"a":[{"file":"sounds/rave_1(1).ogg"}]} # desktop.ini')
+                output.writestr("Mod-1.0/sounds/rave_1(1).ogg", b"used")
+                output.writestr("Mod-1.0/sounds/rave_2(1).ogg", b"unused")
+            repo = root / "repo"
+            repo.mkdir()
+            result = intake_archive(archive, repo, strip_junk=True)
+            manifest = json.loads((Path(result["destination"]) / "reports" / "intake.json").read_text(encoding="utf-8"))
+            sounds = sorted(p.name for p in (Path(result["working"]) / "sounds").iterdir())
+        self.assertEqual(sounds, ["rave_1(1).ogg"])
+        self.assertEqual(manifest["stripped_members"], sorted([*JUNK, "Mod-1.0/sounds/rave_2(1).ogg"]))
+
+    def test_a_readme_keeps_no_junk_and_a_corrupt_member_does_not_stop_the_look(self) -> None:
+        # Review of PR 405: zlib.error reached the user as a traceback.
+        with resolved_temp_dir() as root:
+            path = root / "m.zip"
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as output:
+                output.writestr("bad.json", "abc" * 500)
+                output.writestr("readme.txt", "ignore a.json~ please")
+                output.writestr("b.csv", "id\nb.json~\n")
+            data = bytearray(path.read_bytes())
+            start = 30 + len("bad.json")
+            data[start:start + 4] = b"\xff" * 4
+            path.write_bytes(data)
+            with zipfile.ZipFile(path) as archive:
+                self.assertEqual(named_in_archive(archive, ["a.json~", "b.json~"]), {"b.json~"})
 
     def test_an_existing_clean_copy_is_never_overwritten(self) -> None:
         with resolved_temp_dir() as root:

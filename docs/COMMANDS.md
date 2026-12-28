@@ -2028,6 +2028,7 @@ rebuild the jar classes whose src/ files changed (agent or fixer edits) into the
 | `--jdk` JDK | - | - |
 | `--allow-removed` ALLOW_REMOVED | repeatable | a member whose removal is intended beyond the fields hullmod-instance-state packets list (those are allowed automatically); repeatable |
 | `--apply` | - | patch the jar (backup in scratch/jar-patch-<date>/) and record the built sources |
+| `--confirm-built` | - | build nothing: for each edited source called not rebuilt, prove that the jar already holds exactly what it compiles to, and with --apply record it as built (ROADMAP-3 104.33) |
 | `--json` | - | - |
 
 ## jar-packets

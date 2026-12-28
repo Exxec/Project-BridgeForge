@@ -7,6 +7,7 @@ import com.bridgeforge.probe.ProbeLog;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.combat.ShipHullSpecAPI;
 import com.fs.starfarer.api.fleet.FleetGoal;
+import com.fs.starfarer.api.fleet.FleetMemberAPI;
 import com.fs.starfarer.api.fleet.FleetMemberType;
 import com.fs.starfarer.api.mission.FleetSide;
 import com.fs.starfarer.api.mission.MissionDefinitionAPI;
@@ -73,6 +74,8 @@ public class MissionDefinition implements MissionDefinitionPlugin {
         int deployedB = 0;
         int movingA = 0; // ships that are not stations
         int movingB = 0;
+        int[] warships = new int[2];  // by side: ships the deployment window's All button takes
+        int[] fitting = new int[2];   // of those, the ones that fit any side's deployment limit
         // The game compiles this loose file with Janino, which ignores generics: a for-each over
         // Map.Entry<String, String> reads as Object -> String and fails to compile (live bug
         // PRB-MISSION-02). Use a raw iterator with explicit casts, like vanilla loose scripts.
@@ -95,7 +98,12 @@ public class MissionDefinition implements MissionDefinitionPlugin {
                 continue;
             }
             try {
-                api.addToFleet(side, variantId, FleetMemberType.SHIP, hullId, false);
+                FleetMemberAPI member = api.addToFleet(side, variantId, FleetMemberType.SHIP, hullId, false);
+                if (isWarship(member)) {
+                    int at = side == FleetSide.PLAYER ? 0 : 1;
+                    warships[at]++;
+                    fitting[at] += member.getDeploymentPointsCost() <= SMALLEST_LIMIT ? 1 : 0;
+                }
                 if (side == FleetSide.PLAYER) {
                     deployedA++;
                     movingA += isStation(hullId) ? 0 : 1;
@@ -117,11 +125,15 @@ public class MissionDefinition implements MissionDefinitionPlugin {
         // 0.3.13: a side of stations only is filled too. RC10MS-20261224-G20 and RC10MS2-20261225-G20 (Scrapyard Armories): the
         // player's one ship in round 2 was a star fortress, the deployment window kept Deploy greyed out with it selected, and
         // the battle never began (ROADMAP-3 93.69). In round 1 a smaller station deployed beside other ships.
-        if (movingA == 0) {
-            fillSide(api, FleetSide.PLAYER, fillerCount(deployedB), deployedA == 0 ? NO_SHIP : ONLY_STATIONS);
+        // 0.3.17 (104.54): so is a side whose warships all cost more than its deployment limit. The window's All button takes no
+        // civilian ship while a warship is unselected, and no ship dearer than the points left (javap of RC10's ui.impl.M), so
+        // it selected nothing for Finis Star (265 of 194 points) beside three tankers and freighters, and the battle never began
+        // (RC10X-20261226-R1G18). Once it runs, the combat plugin spawns what stayed in reserve.
+        if (movingA == 0 || (warships[0] > 0 && fitting[0] == 0)) {
+            fillSide(api, FleetSide.PLAYER, fillerCount(deployedB), deployedA == 0 ? NO_SHIP : movingA == 0 ? ONLY_STATIONS : NONE_FITS);
         }
-        if (movingB == 0) {
-            fillSide(api, FleetSide.ENEMY, fillerCount(deployedA), deployedB == 0 ? NO_SHIP : ONLY_STATIONS);
+        if (movingB == 0 || (warships[1] > 0 && fitting[1] == 0)) {
+            fillSide(api, FleetSide.ENEMY, fillerCount(deployedA), deployedB == 0 ? NO_SHIP : movingB == 0 ? ONLY_STATIONS : NONE_FITS);
         }
 
         float width = 16000f;
@@ -137,6 +149,15 @@ public class MissionDefinition implements MissionDefinitionPlugin {
 
     private static final String NO_SHIP = "the target mod had none for this side";
     private static final String ONLY_STATIONS = "the target mod had only stations for this side";
+    private static final String NONE_FITS = "no warship of the target mod fits this side's deployment limit";
+    // The smaller side's share of the default battle size of 400 is never below 40% (160 of 400 in RC10X-20261226-R1G2).
+    private static final float SMALLEST_LIMIT = 160f;
+
+    /** The deployment window's own test: not civilian, or civilian with the COMBAT hint. */
+    private static boolean isWarship(FleetMemberAPI member) {
+        return member != null && member.getVariant() != null
+                && (!member.getVariant().isCivilian() || member.getVariant().isCombat());
+    }
 
     private static boolean isStation(String planned) {
         int mark = planned.indexOf(ProbeConfig.LOADOUT); // 0.3.15: "<hull> as <variant>"

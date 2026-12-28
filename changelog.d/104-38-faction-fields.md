@@ -1,0 +1,1 @@
+- New check `faction-required-field-missing`: a faction without a field the game requires (`logo`, `displayNameWithArticle` and four more) stops it at start-up (104.38).

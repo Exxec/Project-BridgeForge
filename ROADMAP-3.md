@@ -542,13 +542,173 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   add-on (2026-12-25), whose jar had been built from that source a minute before.
   **Fixed 2026-12-25.** The class parser records the methods the compiler marked synthetic and the check skips them; a real method only the jar
   has is still reported. Tests: `tests/test_signature_rewrites.py` `BundledSourceStaleTests`.
-  Status: PR #403
+  Status: DONE 2026-12-26 (#403)
 - 104.30 **A special item with no `order` stops the game, and no check said so.** Our own Exotica add-on had that column blank and died with a
   Fatal dialog before the main menu (DIAG-SSX1-20261225; RC8-84). **Built 2026-12-26:** `special-item-number-missing` reports a row whose
   `order` or `stack size` is not a number, or whose `base price` is text. The independent review found that Python's csv module and the game
   split a quoted or space-padded row differently, which gave false alarms and missed real ones, so `game_csv.loader_rows` now ports the game's
   parser. Tests: `tests/test_special_item_numbers.py`.
-  Status: PR #403
+  Status: DONE 2026-12-26 (#403)
+- 104.31 **A mission list that repeats the game's own missions was called broken.** Hegemony Expeditionary Auxiliary lists 14 of them beside its own;
+  `mission-required-file-missing` said each would be a Fatal. **Fixed 2026-12-26:** with the core given, a mission whose folder the core has is
+  fine. Test: `tests/test_mission_files.py`.
+  Status: PR #405
+- 104.32 **Nothing checked the pictures in `planets.json`.** Firestorm Federation names four textures the game has since renamed and stopped before
+  the main menu (RC10UNC-20261226-G1). **Built 2026-12-26:** `asset-reference-missing` reads every picture a `planets.json` entry names. Test:
+  `tests/test_rc8_variant_and_asset_checks.py`.
+  Status: PR #405
+- 104.33 **`jar-source-not-rebuilt` called jars unbuilt that already held the edit.** Jars patched in 2026-10 predate the record `src-to-jar` keeps
+  (92.25), so their sources were reported for good. **Built 2026-12-26:** `src-to-jar --confirm-built` compiles each such source by itself against
+  the target and, when it gives exactly the classes in the working jar, `--apply` records it; the jar is never written. On the first four mods
+  13 of 15 sources matched, one is comments only, and the last showed why the proof is needed: Gensoukyou Daze's jar holds five place names in
+  English that its source still had in Chinese, which a rebuild would have undone. An edit that was taken back (ICE) is no longer called unbuilt
+  either, unless it had been built. Since the review of PR #405 (2026-12-28) every class of the source is compared, a second top-level one too, and
+  a comments-only source is refused while the jar holds its class; the 121 recorded sources were checked again and stand. Tests:
+  `tests/test_src_to_jar.py`.
+  Status: PR #405
+- 104.34 **A star type the code only compares with was called undefined.** AI War asks `getTypeId().equals("star_dark")` and makes no such star, yet
+  got a critical finding. **Fixed 2026-12-26:** `star-type-undefined` skips a name that is only an operand of `equals`. Test:
+  `tests/test_false_positives_92.py`.
+  Status: PR #405
+- 104.35 **`hullmod-instance-state` reported scripts the game never runs.** Kingdom of Terra's jar was fixed in an earlier pass, but the author's
+  loose `data/hullmods` copies stayed as they were and 13 of them were reported for good; a rebuild from them would have undone the fix.
+  **Fixed 2026-12-26, corrected 2026-12-28 (review of PR #405):** a field is dropped when the jar's class lacks it, or holds a plain value the
+  jar never writes after construction. An array or object is still reported: nine of Kingdom of Terra's jar classes share theirs (harmless there,
+  they are refilled each frame, and accepted by the owner on 2026-12-26). Tests: `tests/test_hullmod_state_jar.py`.
+  Status: PR #405
+- 104.36 **The New Game fallback went round a mod's own menu.** Unofficial New Game Plus opens a menu whose first option returns to it, and the
+  fallback clicked that option until its 12 pages ran out (RC10UNB-20261226-G2). **Built 2026-12-26:** a page answered before gets its next
+  option. The run's saved pictures are recognised as the same page. Tests: `tests/test_new_game_generic.py`.
+  Status: PR #405
+- 104.37 **A commented-out lookup was reported as a live one.** Kingdom of Terra stopped at `hard-coded-campaign-system-reference` for a
+  `getStarSystem("Garghool")` that is only in a comment. **Built 2026-12-26:** the system and entity lookup checks read the source with
+  its comments blanked. Tests: `tests/test_campaign_lookup_guard_fixer.py`.
+  Status: PR #405
+- 104.38 **A faction without a logo passed every check and stopped the game.** Antediluvians and Cobalt Arms crashed RC10 before the main
+  menu (RC10M-20261226-G1, -G2), and four more queued mods had the same gap; all six also lacked `displayNameWithArticle`, which the
+  loader requires too (RC8-85). **Built 2026-12-26:** `faction-required-field-missing` names the required fields a mod's own faction
+  lacks; a file merged with the game's or a dependency's is left alone. Tests: `tests/test_faction_fields.py`.
+  Status: PR #405
+- 104.39 **A place looked up by a name the game no longer uses.** Gekelonians asked Corvus for "Corvus I" (`getEntityByName`), which RC10 calls
+  Asharu; its station then orbited null and New Game was a Fatal (RC10M-20261226-G3). Wanted: a check that a literal `getEntityByName` name is
+  given by the game's or the mod's own generators, with the old Corvus names mapped (Corvus I is Asharu, II Jangala, III Barad).
+  Status: OPEN
+- 104.40 **A mod that restyles the game's planets failed for the game's own systems.** Obvious Neutron redraws `star_neutron`; the probe counted
+  it as the mod's type, reported the game's 12 neutron stars as leaked, and the summary line left the whole group UNCLEAR
+  (RC10M-20261226-G5). **Built 2026-12-26:** a config built for a rig leaves out the types the rig's core has. Until then the four mods
+  concerned carry the lines in `probe_accepted.json`. Tests: `tests/test_campaign_layout.py`.
+  Status: PR #405
+- 104.41 **Four more start-up and New Game crashes that every check passed** (live runs of 2026-12-26). Each needs a check that names the id:
+  - (a) a fleet role naming a loadout nobody defines: Thule Legacy and AI War list `kite_Interceptor`, which RC10 calls
+    `kite_hegemony_Interceptor` though its file is still `kite_Interceptor.variant` (G8). Read `variantId`, never the file name.
+  - (b) a sprite asked for by literal category and key that no `settings.json` has: `misc/rings1` in five mods (G7, Scion Collective).
+  - (c) a `.wpn` without an `id` at a path neither the game nor a declared dependency has: Dakkaholics restyles Iron Shell's
+    `eis_dualrailgun` (G9).
+  - (d) `legacy-market-condition` looks for the old id and `addCondition` in one class; AI War and Thule Legacy keep the list in the system's
+    class and the call in a helper (G10), and `Conditions.SPACEPORT` still compiles.
+  Status: OPEN
+- 104.42 **A Fatal at New Game costs a live run about ten minutes.** The harness waits for the campaign while the game shows its Fatal dialog
+  (G3 and G7: 480 s each). It records the dialog in `<TESTID>.windows.txt` as it appears, so it can end the run there. On 2026-12-26 a
+  helper script outside the harness did this by stopping the rig's own java.exe.
+  Status: OPEN
+- 104.43 **The New Game walker clicks an option where its text stands.** Tore Up Plenty asks for a flagship and a frigate in text
+  dialogs of its own (RC10M-20261226-G20, 2026-12-26). "Frigates (A-R)" ends at x 0.34 and the walker clicked at 0.40, so ten clicks
+  missed it. A planet drifting behind the dialog made each miss look like a new page, so the next position was never tried, and the run
+  ended LIVE_STUCK after 12 pages. `screen_read.option_texts` now finds the option lines by their colour, (170, 222, 255), and the walker
+  clicks each line's own centre, judges a dialog by its options alone, gives a dialog that comes back its next option, and stops after
+  two rounds. The limit is 20 pages. Checked on that run's twelve screenshots and on RC10UNB-20261226-G2's. Tests:
+  `tests/test_new_game_generic.py` (a short option with a drifting planet, a returning dialog, option positions).
+  Status: PR #405
+- 104.44 **The New Game fallback pressed Cancel beside a green Confirm.** Unofficial New Game Plus's "Start Inheriting" dialog has a story-point
+  button, which the game draws green, next to a teal Cancel. The button finder knows teal only, so every confirmation was cancelled until the 12
+  pages ran out (RC10M-20261226-G22). **Fixed 2026-12-26:** a green button left of the teal one, in the same row, is the confirm. Page 4 of that run
+  now reads as Confirm. Live-proven by RC10X-20261226-POLARIS and -ICE2. Tests: `tests/test_new_game_generic.py`.
+  Status: PR #405
+- 104.45 **A missing hull mod in a variant is a crash, not a silent loss.** The scan called it medium and "dropped silently" (RC8-08). HullMods
+  Expansion's three variants with `swp_shieldbypass` passed the scan as accepted and stopped a new game with a Fatal when a fleet got one
+  (RC10P-20261226-G2, RC8-86). **Fixed 2026-12-26:** `content-reference-unresolved` is critical for hull mods too and says why. Tests:
+  `tests/test_batch_lessons.py`.
+  Status: PR #405
+- 104.46 **The probe expected an item the author commented out.** A `special_items.csv` row starting with `#` does not exist for the game (RC8-47),
+  but the probe config listed its id, so Disassemble Reassemble failed on `dara_pirate_package` (RC10P-20261226-G3). **Fixed 2026-12-26:** such rows
+  are skipped. Tests: `tests/test_probe_config.py`.
+  Status: NEEDS-LIVE (Disassemble Reassemble passes on RC10)
+- 104.47 **A mission's ship names behind a random picker were not read.** `mission-variant-not-defined` read names written in `addToFleet` only.
+  Vayra's bearsfruit adds three SEEKER variants to a picker and passes the pick; SEEKER 0.6 has none of them, so the mission could stop the game.
+  **Fixed 2026-12-26:** the check follows `P.add("id")` through `v = P.pick()` or `P.pick()` into `addToFleet`. Tests:
+  `tests/test_mission_variant_not_defined.py`.
+  Status: PR #405
+- 104.48 **A weapon that names a sound the game no longer has can stop the game when it is used.** Antediluvians passed loading and
+  the campaign, then a NullPointerException in `createBeam` ended the battle (RC10P-20261226-G8): `reflectorbeam` names
+  `beam_medium_loop`, which RC10's sounds.json lacks. Gekelonians' `repeater` did the same with its charge-up sound (G12), which the
+  first version of the check, beams only, missed. **Built 2026-12-26:** `weapon-fire-sound-undefined` (critical), RC8-87: both sounds of
+  a beam, a gun's `fireSoundOne`, a missile's `fireSoundTwo` (javap). A gun's `fireSoundTwo` is checked by the game: it is only silent.
+  Tests: `tests/test_fire_sounds.py`.
+  Status: PR #405
+- 104.49 **A faction whose ships are in no fleet role builds empty fleets, and only a live run said so.** Vacuum, Antediluvians and
+  Batavia each spent a run on it (RC10M-20261226-G23, RC10P-20261226-G8 and G9). **Built 2026-12-26:** `faction-ships-without-role`
+  (REVIEW with a fleet list of its own, else a note), RC8-88. A sweep of the open workspaces found the same gap in Cobalt Arms,
+  Gekelonians and Qualljom before their runs. Tests: `tests/test_faction_roles.py`.
+  Status: PR #405
+- 104.50 **A clean run read UNCLEAR because Fast Rendering cannot build a mod's spawn points by itself.** Its script store calls
+  `newInstance` on every script; one whose constructor takes arguments, or an abstract class, logs "Error while initializing plugin [X]: X"
+  (javap, 2026-12-26). The mod builds its own later. Owner 2026-12-26: "yes", harmless for every mod. **Fixed 2026-12-26:** that exact
+  line, the class name as its only message, is known noise; any other failure of the same script stays the mod's error. Tests:
+  `tests/test_log_triage.py`.
+  Status: PR #405
+- 104.51 **Removed market conditions in a mod's economy files were not reported.** Firestorm Federation stopped at New Game with "Market
+  condition [orbital_station] not found" (RC10P-20261226-G11); `legacy-market-condition` read scripts and jars only. **Fixed 2026-12-26:**
+  it also reads `startingConditions` in the files `economy.json` lists. A sweep found one more, Scion Collective, before its run. Tests:
+  `tests/test_legacy_market_conditions.py`.
+  Status: PR #405
+- 104.52 **The probe built a mod's empty blueprint template and reported it broken.** Tiandong's `tiandong_retrofit_fighter_bp` is a
+  `single_bp` row with no plugin params: the game only makes it for a given wing, so its null wing said nothing about the mod
+  (RC10P-20261226-G14). **Fixed 2026-12-26:** such rows are left out of the probe config. Tests: `tests/test_probe_config.py`.
+  Status: PR #405
+- 104.53 **New Game Plus's refused online list kept clean runs from being recorded.** With Unofficial New Game Plus on, every start logs a
+  401 answer to its request for rule pick counts, and the mod says itself that it does not matter (RC10V-20261226-G2, RC10Q-20261226-G1 and
+  G2). Owner 2026-12-26: "yes to all", harmless for every mod. **Fixed 2026-12-26:** that message with a 401 answer is known noise; another
+  answer or another message still counts. Tests: `tests/test_log_triage.py`.
+  Status: PR #405
+- 104.54 **A battle never began when no warship fitted the deployment limit.** RC10X-20261226-R1G18 (Maelstrom Sylphon) stopped at round 1 with
+  the deployment window open and nothing selected: Finis Star costs 265 of 194 points and the side's other three ships are tankers and
+  freighters. javap of RC10's `ui.impl.M`: All takes no civilian ship while a warship is unselected, and no ship dearer than the points left.
+  **Fixed 2026-12-27, probe 0.3.17:** a side with warships of which none costs 160 points or less (40% of a battle size of 400, the smaller
+  side's least share) gets the vanilla filler ships; the combat plugin then spawns what stayed in reserve. Tests: `tests/test_mission_files.py`.
+  Status: PR #405
+- 104.55 **An archive note called any `original/` "the download as received".** Vacuum has no author's original; its comparison copy is our own
+  early build (owner 2026-12-27: "Yes", labelled). **Fixed 2026-12-27:** when `original/PROVENANCE.txt` exists, the note quotes it under
+  "What changed from the comparison copy". Used for Vacuum's archive the same day. Tests: `tests/test_archive.py`.
+  Status: PR #405
+- 104.56 **An empty test patrol was blamed on a faction that only lacks imported ships.** Magellan Plus 1.3's Skytigers failed
+  `faction-fleet-gen` (RC10X-20261226-R1G30), as 1.5a's had (accepted 2026-11-27 with "cause not found"). Cause: the probe's patrol has no
+  market, so `Misc.getShipPickMode` returns IMPORTED; `Faction.getBaseValidEntries` (javap of RC10, 2026-12-27) then draws only on
+  `shipsWhenImporting`, which names the parent faction's ships and none the Skytigers know. Their shop passes PRIORITY_THEN_ALL
+  (`SkytigersShipMarket.java:181`). **Built 2026-12-27, probe 0.3.18:** an empty patrol is tried again with PRIORITY_THEN_ALL; ships there
+  give WARN with the cause, none gives FAIL as before.
+  Live-proven by RC10X-20261226-R2G7: 29 ships for the Skytigers, WARN, and Magellan Plus is archived.
+  Status: PR #405
+- 104.57 **Our intake dropped two sounds a mod plays, and a group acceptance hid it.** Terraformers 20260116.1 stopped at start-up:
+  `Fatal: Resource [sounds/TFsquatter/techno_rave_1(1).ogg] not found` (RC10X-20261226-R1G35). `--strip-junk` had taken the `(1)` files for
+  duplicate downloads although `sounds.json` names two of them. The scan reported it as `asset-reference-missing`, the id missing sprites have, and
+  it was accepted on 2026-12-26 with a group about pictures. **Built 2026-12-27:** intake and `archive-preflight` keep a junk-named file that a data or
+  source file of the archive names; a file missing from `sounds.json` (music apart), `settings.json` graphics or `planets.json` is now
+  `startup-asset-missing` (MANUAL). Of 65 readable intake reports 14 had removals, and only this mod named a removed file. The two sounds are back in the workspace and
+  the acceptance is withdrawn. Tests: `tests/test_intake_strip_junk.py`, `tests/test_rc8_variant_and_asset_checks.py`.
+  Terraformers starts and is archived (RC10X-20261226-R2G9 and -TERRA3).
+  Status: PR #405
+- 104.58 **A station's map icon was clicked as a confirm button.** ICE with Unofficial New Game Plus was LIVE_STUCK (RC10X-20261226-ICE): the New Game
+  walker took a teal station icon behind UNGP's menu, 0.02 of the window wide, for the confirm, on every visit. A button is 0.077 wide. **Built
+  2026-12-27:** `screen_read.confirm_button` asks for a fill of at least `CONFIRM_MIN_WIDTH` (0.035) in one of the band's rows. Of 219 saved New Game
+  screens only ICE's eight wrong clicks and one Windows error box read differently. Live-proven by RC10X-20261226-POLARIS and -ICE2, 8 pages each.
+  Tests: `tests/test_new_game_generic.py`.
+  Status: PR #405
+- 104.59 **A hint over a Nexerelin campaign stalled a run, and nothing showed it.** Terraformers with Nexerelin was LIVE_STUCK twice
+  (RC10X-20261226-TERRA, -TERRA2): the campaign was up, but the game's own hint "Your fleet does not have enough personnel to fully crew all of your
+  ships" paused it, and the generic walker is off for Nexerelin. **Built 2026-12-27:** a New Game stall leaves `<TESTID>.new-game-stuck.png`, and the
+  walker answers a dialog over a Nexerelin campaign once the probe has logged `campaign-armed`; Nexerelin's own pages are left to its own flow.
+  Live-proven by RC10X-20261226-TERRA3. Tests: `tests/test_live_run.py`, `tests/test_new_game_generic.py`.
+  Status: PR #405
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
@@ -766,7 +926,10 @@ the library mods (a desktop app, run by the owner).
     three sizes share the script whose load-time error was in question. RC10-CTB5-20261226, the mod as shipped, is LIVE_DONE with 12 of 12 extra
     loadouts, and FAILs only `market-supply` for `ctb_ore` and `ctb_rare_ore`: `ctb_refining` demands them from the first day, while the author's
     `CTBBlueHouse2` supplies from a storage that starts empty and launches its greenhouse after 100 days. Whether the ore ever arrives is not known.
-  Status: NEEDS-OWNER (accept CTB's two ore-supply lines as authored, then record and archive it; WH Content archived 2026-12-19)
+  - **CTB 0.5.8a recorded and archived 2026-12-26** from RC10-CTB5-20261226 (owner 2026-12-26: "yes accept earlier recommendations."). The two
+    ore-supply lines are accepted as authored. The harpoon script's load-time line is known noise in `log_triage` now, for exactly that message:
+    the script is built before there is a battle, and it fired in one without a fault. Test: `tests/test_log_triage.py`.
+  Status: DONE 2026-12-26 (#404)
 - 100.9 **Rule commands that cannot resolve** (owner 2026-12-18: "yes"). A `rules.csv` row whose script column calls a
   command no loaded jar provides is a Fatal at load (CTB1: `Command [Nex_RebellionActions] not found`). The game resolves
   commands while it loads rules, before any mod code runs, so an `isModEnabled` guard cannot cover them. A scan check names
@@ -2195,7 +2358,11 @@ order then continue live testing followed by more roadmap work based on your rec
       caught the J28 stall: its loading took seconds.
   **2026-12-25:** (g) closed (owner: "close the second check"): every live run since December has been on Test1. (i)'s step is in
   `docs/LOCAL_HANDOFF.md`, first section; Test1 has no route to White_Legion.
-  Status: NEEDS-LIVE (one revive dry run on White_Legion for (i); everything else is merged or closed)
+  **2026-12-26, (i) proved on White_Legion** (df97bce3, core 0.98.5a-RC9; run and reported by a session there). A revive dry run on
+  `United-Aurora-Federation-0.8.4c1` ended UNATTENDED_DONE with no packets. The same scan with `In operation` alone as provider gave the
+  four `jar-linkage-unresolved` findings (`data/groundbattles/uaf_*`, no Nexerelin); with `_rig-0985a/mods` added it gave none.
+  The dry run's reports are on Test1 in `bridgeforge-state/wl-98.23-uaf-revive-20261226/`; the comparison scan is recorded only here.
+  Status: DONE 2026-12-26 (#404)
 
 **97. The S series' remaining work, re-queued without gates (owner 2026-11-17: "Park S4. Stop treating S2 and S3 as gates.
 Check S series implementation plan and if applicable add remaining items to roadmap queue").**

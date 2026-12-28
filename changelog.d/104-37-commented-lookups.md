@@ -1,0 +1,1 @@
+- Fixed: `hard-coded-campaign-system-reference` and `hard-coded-campaign-entity-reference` no longer report a lookup that is commented out (104.37).

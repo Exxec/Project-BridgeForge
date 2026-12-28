@@ -1,0 +1,1 @@
+- Fixed: `hullmod-instance-state` no longer reports a script whose class in the mod's jar, the one that runs, is already free of shared state (104.35).

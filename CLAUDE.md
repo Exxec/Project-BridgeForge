@@ -90,7 +90,7 @@ progress rather than waiting blind.
   (erased to Object). The game runs with `-noverify`, so the harness does too. 47 of 48 mods the old pattern
   flagged compile clean.
 - RC8 content behaviour, live-proven 2026-09-27: a variant naming a missing weapon is a Fatal dialog at New
-  Game; a missing hull mod in a variant is dropped silently. A Fatal dialog never reaches the redirected log:
+  Game; a missing hull mod in a variant is a Fatal once a fleet gets that variant (RC8-86, 2026-12-26). A Fatal dialog never reaches the redirected log:
   `bf-test.ps1` records dialog text in `<TESTID>.windows.txt`, and `log-triage` reads it.
 - `bf-test launch` logs only the session it starts; a player relaunch logs only to the rig's `starsector.log`.
 - Rebuild or patch a jar only with the JDK `jar` tool (or `patch-jar-class`): a jar rewritten with .NET `ZipArchive` Update mode loaded no class at all in RC8 (every class fell back to loose-script compile; Station Augments 2026-10-11).

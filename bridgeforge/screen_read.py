@@ -221,12 +221,47 @@ def mission_list_shown(bitmap: Bitmap, fills: tuple[tuple[int, int, int], ...] =
     return all(button(fx) for pair in MISSION_BUTTONS for fx in pair) and not button(MISSION_BUTTON_GAP)
 
 
+# The game draws a confirm button that spends story points green, (45, 65, 35), beside a teal Cancel: page 4 of RC10M-20261226-G22.
+STORY_BUTTON_FILL = (45, 65, 35)
+STORY_BUTTON_REACH = 0.20  # how far left of Cancel it is looked for, as a share of the window's width
+STORY_BUTTON_MIN_WIDTH = 0.04
+
+
+def _story_button_left_of(bitmap: Bitmap, left: int, y: int) -> float | None:
+    """The centre column of a green story-point button in row y, left of the teal button that starts at column `left` (104.44)."""
+    first = max(0, left - int(bitmap.width * STORY_BUTTON_REACH))
+    flags = [all(abs(a - b) <= FILL_TOLERANCE for a, b in zip(bitmap.pixel(x, y), STORY_BUTTON_FILL)) for x in range(first, left)]
+    found = bands(flags, int(bitmap.width * STORY_BUTTON_MIN_WIDTH), max(1, bitmap.width // 60))
+    return first + (found[-1][0] + found[-1][1]) / 2 if found else None
+
+
+# A confirm button is 0.077 of the window wide (UNGP's Confirm and Cancel, RC10X-20261226-ICE at 2560x1440). In the same run a station's
+# teal map icon behind UNGP's menu, 0.02 wide, was clicked as one on every visit, and the New Game flow never left the menu (104.58).
+CONFIRM_MIN_WIDTH = 0.035
+
+
+def _fill_width(bitmap: Bitmap, x: int, y: int) -> int:
+    """How many pixels of button fill lie side by side in row y around column x."""
+    left = right = x
+    while left > 0 and is_button_fill(*bitmap.pixel(left - 1, y)):
+        left -= 1
+    while right < bitmap.width - 1 and is_button_fill(*bitmap.pixel(right + 1, y)):
+        right += 1
+    return right - left + 1
+
+
+def _is_wide(bitmap: Bitmap, x: int, start: int, end: int) -> bool:
+    """Whether the fill in column x, rows start to end, is as wide as a button. Text cuts a button's middle rows, not all of them."""
+    least = bitmap.width * CONFIRM_MIN_WIDTH
+    return any(_fill_width(bitmap, x, y) >= least for y in range(start, end + 1) if is_button_fill(*bitmap.pixel(x, y)))
+
+
 def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
     """The lowest teal button in the lower right of the window, centred, as client fractions; None when there is none.
 
     New Game pages that carry a confirm button (Nexerelin's Select, a total conversion's own screens) put it right of the dialog and
     low; the lowest fill wins because the page's Go back / Select pair stacks upward. Looks only at fills, so a text-only page
-    gives None (ROADMAP item 73 G1)."""
+    gives None (ROADMAP item 73 G1), and a narrow fill is an icon, not a button (104.58). A green story-point button left of it is the confirm, and the teal one is Cancel (104.44)."""
     top, bottom = int(bitmap.height * 0.50), int(bitmap.height * 0.95)
     best: tuple[int, int] | None = None
     best_y = -1
@@ -235,7 +270,7 @@ def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
         flags = [is_button_fill(*bitmap.pixel(x, y)) for y in range(top, bottom)]
         for start, end in bands(flags, max(4, bitmap.height // 240), 3):
             centre = (start + end) // 2 + top
-            if centre > best_y:
+            if centre > best_y and _is_wide(bitmap, x, start + top, end + top):
                 best, best_y = (x, centre), centre
     if best is None:
         return None
@@ -245,7 +280,33 @@ def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
         left -= 1
     while right < bitmap.width - 1 and is_button_fill(*bitmap.pixel(right + 1, y)):
         right += 1
-    return (left + right) / 2 / bitmap.width, y / bitmap.height
+    story = _story_button_left_of(bitmap, left, y)
+    return (story if story is not None else (left + right) / 2) / bitmap.width, y / bitmap.height
+
+
+# A text dialog's options are drawn in one light blue: (170, 222, 255) in RC10M-20261226-G20's pages at 1920x1440, with
+# antialiased edges. Their numbers are yellow and the question is white. Nothing else in that part of the screen has the colour.
+OPTION_TEXT = (170, 222, 255)
+OPTION_TEXT_TOLERANCE = 45
+OPTION_AREA = (0.26, 0.60, 0.60, 0.90)  # x0, y0, x1, y1: below the line under the question
+
+
+def option_texts(bitmap: Bitmap) -> list[tuple[float, float]]:
+    """The centre of each option line of a text dialog, top to bottom; [] on a page that lists no options (ROADMAP-3 104.43)."""
+    x0, y0, x1, y1 = OPTION_AREA
+    columns = range(int(x0 * bitmap.width), int(x1 * bitmap.width), max(1, bitmap.width // 960))
+    lines: list[list[int]] = []  # [first y, last y, first x, last x] of each run of screen rows holding text
+    for y in range(int(y0 * bitmap.height), int(y1 * bitmap.height)):
+        lit = [x for x in columns if sum(abs(a - b) for a, b in zip(bitmap.pixel(x, y), OPTION_TEXT)) <= OPTION_TEXT_TOLERANCE]
+        if not lit:
+            continue
+        if lines and y - lines[-1][1] <= 1:
+            line = lines[-1]
+            lines[-1] = [line[0], y, min(line[2], lit[0]), max(line[3], lit[-1])]
+        else:
+            lines.append([y, y, lit[0], lit[-1]])
+    return [(round((left + right) / 2 / bitmap.width, 3), round((top + bottom) / 2 / bitmap.height, 3))
+            for top, bottom, left, right in lines if bottom - top >= max(1, bitmap.height // 240)]
 
 
 def page_fingerprint(bitmap: Bitmap, columns: int = 24, rows: int = 18) -> tuple[tuple[int, int, int], ...]:

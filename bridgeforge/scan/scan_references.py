@@ -349,20 +349,21 @@ def _scan_unresolved_content_references(root: Path, result: ScanResult, vanilla_
     explanation = "The mod's hulls, skins or variants use hull mods, wings, weapons or hulls that neither the mod nor vanilla defines. They must come from another mod, which then has to be installed (and declared in mod_info.json), or the specs fail to load." + (" The mod declares dependencies that may provide them; confirm." if declares else " The mod declares no dependency.")
     # Live RC8 evidence (P15 item 18, 2026-09-27): a variant naming a missing weapon stopped the game at
     # New Game with "Fatal: Weapon spec [...] not found!" (PRB-CID-FAIL-20260927); a missing hull mod was
-    # dropped without a log line and the built variant no longer listed it (CID-FAIL2-20260927).
+    # dropped without a log line and the built variant no longer listed it (CID-FAIL2-20260927). Not so for a fleet: RC10 built a
+    # fleet member from a stock variant naming one and stopped with a Fatal (RC10P-20261226-G2; RC8-86, ROADMAP-3 104.45).
     kinds = {kind for kind, _ident, _files in unresolved}
     if "weapon" in kinds:
         explanation += " A missing weapon in a variant stops RC8 with a Fatal dialog at New Game (live run, 2026-09-27)."
     if "hullmod" in kinds:
-        explanation += " A missing hull mod in a variant is dropped silently by RC8, so the ship loses its effect with no error (live run, 2026-09-27)."
+        explanation += " A missing hull mod in a variant stops RC10 with \"Fatal: Hullmod <id> not found!\" when a fleet gets that variant, which depends on the random fleets of a new game (live run, 2026-12-26)."
     if any_known:
         explanation += " At least one of these ids is a known vanilla-content removal with a catalogued successor (see the evidence below, and `dependency_successors.json`) - this is not just 'defined nowhere'."
     result.add(
         id="content-reference-unresolved",
         category="dependencies",
-        # Severity from the live consequence (P15 item 22.3): weapon -> New Game fatal; hull mods alone ->
-        # dropped silently; wings/hulls not yet observed live, so they keep "high".
-        severity="critical" if "weapon" in kinds else ("medium" if kinds == {"hullmod"} else "high"),
+        # Severity from the live consequence (P15 item 22.3): a missing weapon or hull mod is a
+        # Fatal; wings/hulls not yet observed live, so they keep "high".
+        severity="critical" if kinds & {"weapon", "hullmod"} else "high",
         classification="REVIEW" if declares else "MANUAL",
         confidence="HIGH",
         explanation=explanation,
@@ -509,7 +510,8 @@ def _asset_exists(candidate: str, root: Path, vanilla_core: Path | None) -> bool
     return False
 
 
-def _report_asset_reference_missing(result: ScanResult, root: Path, vanilla_core: Path | None, file: str, field: str, candidate: str) -> None:
+def _report_asset_reference_missing(result: ScanResult, root: Path, vanilla_core: Path | None, file: str, field: str, candidate: str,
+                                    *, startup: bool = False) -> None:
     if _asset_exists(candidate, root, vanilla_core):
         return
     # RC8 resolves graphics and sounds across every enabled mod: a declared dependency's file is found (34.25,
@@ -526,6 +528,20 @@ def _report_asset_reference_missing(result: ScanResult, root: Path, vanilla_core
             explanation=f"'{field}' references '{candidate}', which is not present in this mod. No --vanilla-core was supplied, so BridgeForge cannot tell this apart from a legitimate vanilla asset path.",
             file=file,
             evidence=[f"field:{field}", f"path:{candidate}", "no vanilla core supplied"],
+        )
+        return
+    if startup:
+        # 104.57: an id of its own, so that accepting missing pictures as a group cannot also accept a start-up crash. It did
+        # for Terraformers' two sounds (RC10X-20261226-R1G35: Fatal before the main menu).
+        result.add(
+            id="startup-asset-missing",
+            category="assets",
+            severity="high",
+            classification="MANUAL",
+            confidence="DETERMINISTIC",
+            explanation=f"'{field}' references '{candidate}', which exists in neither this mod nor the supplied vanilla core. The game loads it at start-up and stops there with a Fatal dialog.",
+            file=file,
+            evidence=[f"field:{field}", f"path:{candidate}"],
         )
         return
     result.add(
@@ -554,6 +570,9 @@ def _walk_sounds_json_files(node: object) -> list[tuple[str, str | None]]:
         for item in node:
             found.extend(_walk_sounds_json_files(item))
     return found
+
+
+_IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif")
 
 
 def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: Path | None) -> None:
@@ -590,14 +609,27 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
         data = _load_lenient_json_file(sounds_path)
         if isinstance(data, dict):
             relative = _relative(root, sounds_path)
-            for file_value, source_value in _walk_sounds_json_files(data):
+            # Music is streamed when played: no start-up crash seen. A file that is music and an effect too is loaded at start-up.
+            effects = _walk_sounds_json_files({key: value for key, value in data.items() if key != "music"})
+            loaded = set(effects)
+            for file_value, source_value in [*effects, *(use for use in _walk_sounds_json_files(data.get("music")) if use not in loaded)]:
                 if source_value and not source_value.lower().endswith((".bin", ".zip", ".jar")):
                     candidate = f"{source_value.rstrip('/')}/{file_value.lstrip('/')}"
                 elif source_value:
                     continue  # Packed inside a binary/archive container; not independently verifiable.
                 else:
                     candidate = file_value
-                _report_asset_reference_missing(result, root, vanilla_core, relative, "sounds.json:file", candidate)
+                _report_asset_reference_missing(result, root, vanilla_core, relative, "sounds.json:file", candidate,
+                                                startup=(file_value, source_value) in loaded)
+
+    # planets.json textures are loaded at startup too, and a missing one is a Fatal there (104.32, RC10UNC-20261226-G1:
+    # Firestorm Federation named cruor.jpg, a texture later versions of the game renamed).
+    planets_path = root / "data" / "config" / "planets.json"
+    planets = _load_lenient_json_file(planets_path) if planets_path.is_file() else None
+    for planet, entry in planets.items() if isinstance(planets, dict) else ():
+        for key, value in entry.items() if isinstance(entry, dict) else ():
+            if isinstance(value, str) and value.strip().lower().endswith(_IMAGE_SUFFIXES):
+                _report_asset_reference_missing(result, root, vanilla_core, _relative(root, planets_path), f"planets.json:{planet}.{key}", value.strip(), startup=True)
 
     # settings.json "graphics": {category: {key: path}} is loaded at startup; a missing file is a Fatal before the
     # main menu (GRP-9, 2026-09-28: Maelstrom Superweapons Arsenal Older Version registered sw_shields256.png, the
@@ -612,5 +644,5 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
                 if not isinstance(entries, dict):
                     continue
                 for key, value in entries.items():
-                    if isinstance(value, str) and value.strip().lower().endswith((".png", ".jpg", ".jpeg", ".gif")):
-                        _report_asset_reference_missing(result, root, vanilla_core, relative, f"settings.json:graphics.{category}.{key}", value.strip())
+                    if isinstance(value, str) and value.strip().lower().endswith(_IMAGE_SUFFIXES):
+                        _report_asset_reference_missing(result, root, vanilla_core, relative, f"settings.json:graphics.{category}.{key}", value.strip(), startup=True)

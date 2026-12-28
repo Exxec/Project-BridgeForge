@@ -54,6 +54,22 @@ class FalsePositiveTests(unittest.TestCase):
         self.assertIn("star_purple_ghost", joined)  # an undefined star type is still caught
         self.assertNotIn("star_federation", joined)
 
+    def test_a_star_type_the_code_only_compares_with_is_not_undefined(self) -> None:
+        # ROADMAP-3 104.34: AI War's AIW_SystemGenUtils.getDensity.
+        with resolved_temp_dir() as root:
+            mod, core = root / "mod", root / "core"
+            _write(core / "data" / "config" / "planets.json", '{"star_yellow": {}}')
+            _write(mod / "mod_info.json", INFO)
+            _write(mod / "data" / "scripts" / "Gen.java",
+                   'class Gen { void g(Object p, Object s) {\n'
+                   '  if (p.getTypeId().equals("star_dark") || "star_dim".equals(p.getTypeId())) s.x();\n'
+                   '  if (p.getTypeId().equals("star_old")) s.initStar("y", "star_old", 500f, 100f);\n'
+                   '} }\n')
+            joined = " ".join(_evidence(mod, core, "star-type-undefined"))
+        self.assertIn("star_old", joined)  # compared with and also made
+        self.assertNotIn("star_dark", joined)
+        self.assertNotIn("star_dim", joined)
+
     def test_a_cp1252_byte_does_not_hide_every_description(self) -> None:
         # Scrapyard Armories: one 0x92 apostrophe (line 57) and ~34 described hulls read as undescribed.
         with resolved_temp_dir() as root:

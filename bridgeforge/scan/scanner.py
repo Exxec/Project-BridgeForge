@@ -9,6 +9,8 @@ from pathlib import PurePosixPath
 
 from ..analysis_reuse import reuse_within
 from .scan_once import one_scan
+from .scan_fire_sounds import _scan_fire_sounds
+from .scan_faction_roles import _scan_faction_roles
 from .scan_sounds import _scan_sound_files
 from ..models import ScanResult, TargetProfile
 from .scan_common import (  # noqa: F401
@@ -409,6 +411,7 @@ from .scan_references import (  # noqa: F401
     _scan_asset_reference_missing,
 )
 from .scan_commander_skills import _scan_faction_skills
+from .scan_faction_fields import _scan_faction_fields
 from .scan_drone_variants import _scan_drone_variants
 from .scan_special_items import _scan_special_item_numbers
 from .scan_unbuilt_modules import _scan_unbuilt_modules
@@ -600,8 +603,11 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
     _scan_legacy_market_conditions(root, result)
     _scan_unregistered_skill_set(root, result, vanilla_root)
     _scan_faction_skills(root, result, vanilla_root, provider_roots)
+    _scan_faction_fields(root, result, vanilla_root, provider_roots)
     _scan_drone_variants(root, result, vanilla_root, provider_roots)
     _scan_unbuilt_modules(root, result, vanilla_root, provider_roots)
+    _scan_fire_sounds(root, result, vanilla_root, provider_roots)
+    _scan_faction_roles(root, result, vanilla_root, provider_roots)
     _scan_special_item_numbers(root, result)
     _scan_player_faction(root, result, vanilla_root)
     _scan_csv_slash_quote(root, result)

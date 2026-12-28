@@ -1,0 +1,1 @@
+- `mission-variant-not-defined` also reads ship names a mission passes through a random picker (104.47).

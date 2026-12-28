@@ -1,0 +1,1 @@
+- Fixed: the New Game fallback of a live run no longer goes round a mod's own menu; a page that comes back gets its next option (104.36).

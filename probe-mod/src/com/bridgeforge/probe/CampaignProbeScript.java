@@ -507,7 +507,13 @@ public class CampaignProbeScript implements EveryFrameScript {
                         break;
                     }
                 }
-                if (members == 0) {
+                int priorityMembers = members == 0 ? membersInPriorityMode(factionId) : 0;
+                if (priorityMembers > 0) {
+                    ProbeLog.emit("faction-fleet-gen", ProbeLog.STATUS_WARN, factionId, priorityMembers
+                            + " member(s) when the faction's own ships are asked for, none as imports: its shipsWhenImporting"
+                            + " list names no ship it knows, so a fleet without a market of this faction is empty unless"
+                            + " the mod sets the ship pick mode");
+                } else if (members == 0) {
                     ProbeLog.emit("faction-fleet-gen", ProbeLog.STATUS_FAIL, factionId,
                             "FleetFactoryV3 built an empty " + FleetTypes.PATROL_MEDIUM + " at 60 to 480 points (doctrine or known ships unusable)");
                     diagnoseEmptyFleet(generated, factionId);
@@ -521,6 +527,26 @@ public class CampaignProbeScript implements EveryFrameScript {
                         "FleetFactoryV3.createFleet threw " + t.getClass().getName() + ": " + t.getMessage());
             }
         }
+    }
+
+    /**
+     * 0.3.18: the test patrol has no market, and Misc.getShipPickMode then returns IMPORTED, which draws only on ships in the
+     * faction's shipsWhenImporting (Faction.getBaseValidEntries, javap of RC10, 2026-12-27) and never falls back to its other
+     * ships. Magellan Plus 1.3's Skytigers list the parent faction's ships there and none of their own, so they were empty in
+     * every test although their shop asks for PRIORITY_THEN_ALL and is stocked.
+     */
+    private int membersInPriorityMode(String factionId) {
+        FleetParamsV3 params = new FleetParamsV3();
+        params.factionId = factionId;
+        params.fleetType = FleetTypes.PATROL_MEDIUM;
+        params.combatPts = 480f;
+        params.quality = 1f;
+        params.qualityOverride = Float.valueOf(1f);
+        params.ignoreMarketFleetSizeMult = Boolean.TRUE;
+        params.modeOverride = FactionAPI.ShipPickMode.PRIORITY_THEN_ALL;
+        params.random = new java.util.Random(1L);
+        CampaignFleetAPI fleet = FleetFactoryV3.createFleet(params);
+        return fleet == null ? 0 : fleet.getFleetData().getNumMembers();
     }
 
     /**

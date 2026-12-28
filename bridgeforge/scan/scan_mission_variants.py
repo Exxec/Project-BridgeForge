@@ -11,6 +11,7 @@ variants of each root's mods, and only runs when something is missing.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from ..models import ScanResult
@@ -73,6 +74,25 @@ def providers_of(missing: set[str], provider_roots: list[Path], exclude: Path) -
     return named
 
 
+_PICKED_MEMBER = re.compile(r"\baddToFleet\s*\(\s*FleetSide\.(?:PLAYER|ENEMY)\s*,\s*(\w+)(\s*\.\s*pick(?:AndRemove)?\s*\(\s*\))?\s*,\s*FleetMemberType\.(SHIP|FIGHTER_WING)")
+_PICKED_VALUE = re.compile(r"\b(\w+)\s*=\s*(\w+)\s*\.\s*pick(?:AndRemove)?\s*\(\s*\)")
+_ADDED_NAME = re.compile(r"\b(\w+)\s*\.\s*add\s*\(\s*\"([^\"]+)\"\s*[,)]")
+
+
+def _fleet_references(text: str) -> set[tuple[str, str]]:
+    """(id, member type) of every fleet member the mission names, in the call or through a random picker: `flags.add("x"); flag =
+    flags.pick(); api.addToFleet(ENEMY, flag, SHIP)`. Vayra's Sector named three SEEKER variants only that way (104.47)."""
+    found = set(MISSION_FLEET_REFERENCE_PATTERN.findall(text))
+    pickers: dict[str, set[str]] = {}
+    for value, picker in _PICKED_VALUE.findall(text):
+        pickers.setdefault(value, set()).add(picker)
+    added = _ADDED_NAME.findall(text)
+    for name, picks_here, member_type in _PICKED_MEMBER.findall(text):
+        sources = {name} if picks_here else pickers.get(name, set())
+        found |= {(ident, member_type) for picker, ident in added if picker in sources}
+    return found
+
+
 def mission_fleet_references(root: Path) -> dict[str, dict]:
     """{id: {'type': 'SHIP'|'FIGHTER_WING', 'files': [...], 'guarded': bool}} over the mod's MissionDefinition sources."""
     found: dict[str, dict] = {}
@@ -82,8 +102,8 @@ def mission_fleet_references(root: Path) -> dict[str, dict]:
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
-        everything = set(MISSION_FLEET_REFERENCE_PATTERN.findall(text))
-        unguarded = set(MISSION_FLEET_REFERENCE_PATTERN.findall(_blank_mod_guarded_blocks(text)))
+        everything = _fleet_references(text)
+        unguarded = _fleet_references(_blank_mod_guarded_blocks(text))
         for name, member_type in everything:
             entry = found.setdefault(name, {"type": member_type, "files": [], "guarded": True, "tests_mods": False})
             entry["tests_mods"] = entry["tests_mods"] or "isModEnabled" in text

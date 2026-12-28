@@ -465,31 +465,27 @@ def _content_variants(mod_root: Path, deployable_hulls: list[str]) -> dict[str, 
 def _content_special_items(mod_root: Path) -> list[str]:
     """Special item ids the mod defines in data/campaign/special_items.csv (P15 item 22.7): the probe
     looks each spec up and builds a cargo stack of it, which instantiates the item's plugin class."""
-    import csv
-    import io
-
+    # `_csv_ids` skips the rows the game skips: Disassemble Reassemble's '#Pirate Conversion Blueprint Package' was reported as
+    # a missing item (RC10P-20261226-G3).
     path = mod_root / "data" / "campaign" / "special_items.csv"
-    if not path.is_file():
-        return []
-    rows = csv.DictReader(io.StringIO(path.read_text(encoding="utf-8-sig", errors="replace")))
-    ids = {(row.get("id") or "").strip() for row in rows}
+    ids = _csv_ids(path) - _blueprint_templates(path)
     # A row copying a vanilla item (Aivon Republic's special_items.csv repeats fighter_bp, ship_bp ... 2026-10-05) is
     # vanilla's item: a blueprint needs its wing/ship id as data, so building it empty threw a false FAIL.
     vanilla = _vanilla_special_items()
-    return sorted(item for item in ids if item and not item.startswith("#") and item not in vanilla)
+    return sorted(ids - vanilla)
+
+
+def _blueprint_templates(path: Path) -> set[str]:
+    """The rows that are one blueprint's empty template: tag `single_bp`, no plugin params. The game never makes one without the hull,
+    weapon or wing it is for; built empty, Tiandong's fighter template threw on its null wing (RC10P-20261226-G14, a false FAIL)."""
+    return {(row.get("id") or "").strip() for row in _read_csv_rows(path) or []
+            if "single_bp" in {tag.strip() for tag in (row.get("tags") or "").split(",")} and not (row.get("plugin params") or "").strip()}
 
 
 def _vanilla_special_items() -> set[str]:
-    import csv
-    import io
-
     from bridgeforge.bytecode.java_toolchain import REPO_ROOT
 
-    path = REPO_ROOT / "In operation" / "_rig" / "starsector-core" / "data" / "campaign" / "special_items.csv"
-    if not path.is_file():
-        return set()
-    rows = csv.DictReader(io.StringIO(path.read_text(encoding="utf-8-sig", errors="replace")))
-    return {(row.get("id") or "").strip() for row in rows if (row.get("id") or "").strip()}
+    return _csv_ids(REPO_ROOT / "In operation" / "_rig" / "starsector-core" / "data" / "campaign" / "special_items.csv")
 
 
 def _csv_ids(path: Path) -> set[str]:
@@ -578,6 +574,7 @@ def build_probe_config(
     combat_cap_per_side: int = DEFAULT_COMBAT_CAP_PER_SIDE,
     setups: list[str] | None = None,
     profile: dict[str, object] | None = None,
+    vanilla_core: Path | None = None,
 ) -> dict[str, object]:
     """Build the bf_probe_config payload from a mod's scanner/dossier-style inventory.
 
@@ -586,7 +583,8 @@ def build_probe_config(
     written through verbatim; the probe mod applies each once per save via the public API.
     `profile` (roadmap P3c-1, from parse_profile/load_profile) contributes its own setups merged
     in after `setups`, in order, plus the `apply` mode ('once-per-save' by default, or
-    'every-load' when the profile says so).
+    'every-load' when the profile says so). With `vanilla_core`, a planet or star type the game itself has is not counted as
+    the mod's: a mod that restyles it does not add it, and the game places it in its own systems (104.40).
     """
     mod_root = _mod_root(mod_dir)
     mod_info_path = mod_root / "mod_info.json"
@@ -616,7 +614,8 @@ def build_probe_config(
     from bridgeforge.live.live_content_parity import expected_content
 
     mod_systems, unreached_systems = mod_systems_by_reach(mod_root)
-    body_types = mod_body_types(mod_root)
+    game_types = mod_body_types(Path(vanilla_core)) if vanilla_core is not None else {}
+    body_types = {type_id: facts for type_id, facts in mod_body_types(mod_root).items() if type_id not in game_types}
     return {
         "schema_version": 1,
         "target_mod_id": target_mod_id,
@@ -702,6 +701,7 @@ def write_probe_config(
         combat_cap_per_side=combat_cap_per_side,
         setups=setups,
         profile=profile,
+        vanilla_core=runtime_dir / "starsector-core",
     )
 
     scenario_info = _apply_scenario(mod_dir, runtime_dir, config, dry_run)

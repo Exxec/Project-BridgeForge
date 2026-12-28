@@ -57,6 +57,14 @@ class CampaignLookupGuardTests(unittest.TestCase):
         self.assertLess(text.index("system == null"), text.index('getEntityById("nomios")'))
         self.assertEqual(after, {"hard-coded-campaign-system-reference": "SAFE", "hard-coded-campaign-entity-reference": "SAFE"})
 
+    def test_a_commented_out_lookup_is_not_reported_and_a_live_one_beside_it_is(self) -> None:
+        # Kingdom of Terra's KTModPlugin (2026-12-26; ROADMAP-3 104.37).
+        source = GEN.replace("        nomios.getName();\n", '        // sector.getStarSystem("Garghool");\n        /* system.getEntityById("kt_bigstink"); */\n')
+        with resolved_temp_dir() as root:
+            _mod(root, source)
+            named = {(f.id, f.evidence[0]) for f in scan_mod(root).findings if f.id.startswith("hard-coded-campaign-")}
+        self.assertEqual(named, {("hard-coded-campaign-system-reference", "Arcadia"), ("hard-coded-campaign-entity-reference", "nomios")})
+
     def test_a_crlf_file_with_a_doc_comment_gets_one_guard_after_the_declaration(self) -> None:
         # Scy Nation's SCY_outposts (2026-09-30): CRLF and a class doc comment put the guard inside the comment, five times.
         source = GEN.replace("public class Gen {", "/**\n * @author someone\n */\npublic class Gen {").replace("\n", "\r\n")

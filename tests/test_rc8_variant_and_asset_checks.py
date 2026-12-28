@@ -457,6 +457,18 @@ class AssetReferenceMissingTests(unittest.TestCase):
             result = scan_mod(root, vanilla_core=vanilla_root)
             self.assertEqual(_findings(result, "asset-reference-missing"), [])
 
+    def test_a_planet_texture_that_is_gone_fires_and_one_vanilla_has_does_not(self) -> None:
+        # ROADMAP-3 104.32: Firestorm Federation named cruor.jpg, a Fatal before the main menu (RC10UNC-20261226-G1).
+        with tempfile.TemporaryDirectory() as directory:
+            root, vanilla_root = Path(directory) / "mod", Path(directory) / "vanilla-core"
+            _write(vanilla_root / "graphics" / "planets" / "arid.jpg", "fake")
+            _write_json(root / "data" / "config" / "planets.json", {
+                "em_arid": {"name": "Arid", "texture": "graphics/planets/arid.jpg", "tilt": 3},
+                "em_rocky": {"name": "Rocky", "texture": "graphics/planets/cruor.jpg", "icon": "graphics/planets/gone.png"}})
+            hits = _findings(scan_mod(root, vanilla_core=vanilla_root), "startup-asset-missing")
+        self.assertEqual(sorted(e for h in hits for e in h.evidence if e.startswith("field:")),
+                         ["field:planets.json:em_rocky.icon", "field:planets.json:em_rocky.texture"])
+
     def test_wpn_sprite_missing_fires(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -475,9 +487,29 @@ class AssetReferenceMissingTests(unittest.TestCase):
             vanilla_root.mkdir(parents=True)
             _write_json(root / "data" / "config" / "sounds.json", {"my_sound": [{"file": "sounds/missing.ogg"}]})
             result = scan_mod(root, vanilla_core=vanilla_root)
-            hits = _findings(result, "asset-reference-missing")
+            hits = _findings(result, "startup-asset-missing")
             self.assertEqual(len(hits), 1)
             self.assertIn("path:sounds/missing.ogg", hits[0].evidence)
+
+    def test_a_missing_music_file_is_not_called_a_startup_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root, vanilla_root = Path(directory) / "mod", Path(directory) / "core"
+            vanilla_root.mkdir()
+            _write_json(root / "mod_info.json", {"id": "demo", "gameVersion": "0.98a-RC8"})
+            _write_json(root / "data" / "config" / "sounds.json", {"music": {"theme": [{"file": "sounds/song.ogg"}]}})
+            result = scan_mod(root, vanilla_core=vanilla_root)
+        self.assertEqual(_findings(result, "startup-asset-missing"), [])
+        self.assertEqual(len(_findings(result, "asset-reference-missing")), 1)
+
+    def test_a_missing_file_that_is_music_and_an_effect_is_a_startup_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root, vanilla_root = Path(directory) / "mod", Path(directory) / "core"
+            vanilla_root.mkdir()
+            song = [{"file": "sounds/song.ogg"}]
+            _write_json(root / "data" / "config" / "sounds.json", {"music": {"theme": song}, "sting": song})
+            result = scan_mod(root, vanilla_core=vanilla_root)
+        self.assertEqual(len(_findings(result, "startup-asset-missing")), 1)
+        self.assertEqual(_findings(result, "asset-reference-missing"), [])
 
     def test_sounds_json_present_file_does_not_fire(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

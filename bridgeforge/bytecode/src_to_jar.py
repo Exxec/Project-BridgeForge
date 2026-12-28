@@ -20,7 +20,7 @@ import re
 import subprocess
 import tempfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from bridgeforge.bytecode.jar_patch import JarPatchError, _package_path, patch_jar_classes, shipped_release
 from bridgeforge.bytecode.java_toolchain import find_jdk, run_javac
@@ -183,6 +183,22 @@ def _class_entries(jar: Path, class_stem: str) -> dict[str, bytes]:
                 and javap_class_name(n) is not None}
 
 
+def _classes_of_source(jar: Path, package: str, file_name: str, made: set[str]) -> dict[str, bytes]:
+    """The jar's classes named in `made`, and those of the package that name `file_name` as their source file: a class may be compiled
+    from a file of another name. A class that cannot be read stops the proof: it may be one of them."""
+    from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
+    from bridgeforge.zipsafe import javap_class_name
+
+    text = file_name.encode("utf-8")
+    source_constant = b"\x01" + len(text).to_bytes(2, "big") + text  # the class file's own spelling of its SourceFile attribute
+    unread: list[str] = []
+    found = {name: data for _jar, name, data in iter_class_files_in_jars([jar], unread, skipped_entries=unread)
+             if javap_class_name(name) is not None and (name in made or (name.rpartition("/")[0] == package and source_constant in data))}
+    if unread:
+        raise SrcToJarError(f"Cannot read every class of the jar, so nothing is proved: {'; '.join(unread[:3])}")
+    return found
+
+
 def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, reference_core: Path, source_root: str = "src",
                         extra_classpath: list[Path] | None = None, reference_jar: Path | None = None,
                         jdk: Path | None = None) -> list[str]:
@@ -192,33 +208,46 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
     workspace = Path(workspace).resolve()
     jar = Path(reference_jar) if reference_jar else workspace / "working" / jar_rel
     orig = original_root(workspace)
-    jdk_info = find_jdk(jdk)
-    if jdk_info is None:
-        raise SrcToJarError("No JDK found (checked --jdk, In operation/_rig/jdk-*, JAVA_HOME, PATH).")
+    jdk_info = _jdk(jdk)
     sources = [orig / source_root / rel for rel in rels if orig and (orig / source_root / rel).is_file()]
     if not sources:
         return []  # only new sources: nothing shipped to reproduce
-    classpath = os.pathsep.join([*(str(j) for j in sorted(Path(reference_core).glob("*.jar"))), *(str(j) for j in extra_classpath or []), str(jar)])
+    return _reproduction_problems(jar, sources, Path(reference_core), extra_classpath, jdk_info)
+
+
+def _jdk(jdk: Path | None):
+    found = find_jdk(jdk)
+    if found is None:
+        raise SrcToJarError("No JDK found (checked --jdk, In operation/_rig/jdk-*, JAVA_HOME, PATH).")
+    return found
+
+
+def _reproduction_problems(jar: Path, sources: list[Path], core: Path, extra_classpath: list[Path] | None, jdk_info, *,
+                           what: str = "original", core_name: str = "reference", complete: bool = False) -> list[str]:
+    """Why these sources, compiled against `core`, do not give the jar's own classes (empty: they do). `complete` (one source): every
+    class the source makes is compared, a second top-level class too, and one the jar lacks counts."""
+    classpath = os.pathsep.join([*(str(j) for j in sorted(core.glob("*.jar"))), *(str(j) for j in extra_classpath or []), str(jar)])
     problems = []
     with tempfile.TemporaryDirectory(prefix="bf-src2jar-") as tmp:
         out = Path(tmp) / "ref"
         run = run_javac(jdk_info.javac, classpath, sources, out, release=shipped_release(jar, sources))
         if not run.success:
-            return [f"original source does not compile against the reference core: {e.get('file', '')}:{e.get('line', '')} "
+            return [f"{what} source does not compile against the {core_name} core: {e.get('file', '')}:{e.get('line', '')} "
                     f"{e.get('message', '')}" for e in run.errors[:5]] or [
                         # An empty list would mean "proved": a jar built from other source was patched this way (2026-12-23).
-                        f"original source does not compile against the reference core: {run.why}"]
+                        f"{what} source does not compile against the {core_name} core: {run.why}"]
         for source in sources:
             package = _package_path(source)
             stem = f"{package}/{source.stem}" if package else source.stem
-            shipped = _class_entries(jar, stem)
+            made = {p.relative_to(out).as_posix() for p in out.rglob("*.class")} if complete else set()
+            shipped = _class_entries(jar, stem) | (_classes_of_source(jar, package, source.name, made) if complete else {})
             if f"{stem}.class" not in shipped:
                 problems.append(f"{stem}.class: not in {jar.name}")
                 continue
             for name, data in shipped.items():
                 built = out / name
                 if not built.is_file():
-                    problems.append(f"{name}: in the jar but not produced by the original source")
+                    problems.append(f"{name}: in the jar but not produced by the {what} source")
                     continue
                 shipped_file = Path(tmp) / "shipped" / name
                 if not shipped_file.resolve().is_relative_to(Path(tmp).resolve()):  # 93.48; _class_entries already refuses
@@ -227,8 +256,53 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
                 shipped_file.parent.mkdir(parents=True, exist_ok=True)
                 shipped_file.write_bytes(data)
                 if _javap_text(jdk_info.javap, built) != _javap_text(jdk_info.javap, shipped_file):
-                    problems.append(f"{name}: the original source does not reproduce the jar class")
+                    problems.append(f"{name}: the {what} source does not reproduce the jar class")
+            problems += [f"{name}: made by the {what} source but not in the jar" for name in sorted(made - set(shipped))]
     return problems
+
+
+def _declares_nothing(source: Path) -> bool:
+    """Whether the file is comments only, so that no class can come of it."""
+    from bridgeforge.scan.scan_javatext import _blank_java_comments
+
+    return not _blank_java_comments(source.read_text(encoding="utf-8", errors="replace")).strip()
+
+
+def confirm_built(workspace: Path, jar_rel: str, *, vanilla_core: Path, source_root: str = "src",
+                  extra_classpath: list[Path] | None = None, jdk: Path | None = None, apply: bool = False) -> dict:
+    """Record the edited sources the jar already holds (ROADMAP-3 104.33). Jars patched before the ledger existed (2026-10)
+    were called not rebuilt for good. A source counts only when it compiles, by itself, to exactly the classes in the working
+    jar; the jar is never written. Any other source stays reported, with the difference."""
+    workspace = Path(workspace).expanduser().resolve()
+    working = workspace / "working"
+    jar = working / jar_rel
+    if not jar.is_file():
+        raise SrcToJarError(f"{jar} is not a file.")
+    jdk_info = _jdk(jdk)
+    confirmed, different = [], {}
+    for rel in unbuilt_sources(working):
+        if not rel.startswith(f"{source_root}/"):
+            different[rel] = [f"not under {source_root}/"]
+            continue
+        if _declares_nothing(working / rel):  # Neutrino Nostalgia Edition's VanillaWeaponAI: every line a comment
+            stem = PurePosixPath(rel).relative_to(source_root).with_suffix("")
+            package = "" if stem.parent == PurePosixPath(".") else stem.parent.as_posix()
+            left = sorted({*_class_entries(jar, stem.as_posix()), *_classes_of_source(jar, package, f"{stem.name}.java", set())})
+            if left:
+                different[rel] = [f"{name}: in the jar, but the current source is comments only" for name in left]
+            else:
+                confirmed.append(rel)
+            continue
+        problems = _reproduction_problems(jar, [working / rel], Path(vanilla_core), extra_classpath, jdk_info, what="current", core_name="target",
+                                          complete=True)
+        if problems:
+            different[rel] = problems
+        else:
+            confirmed.append(rel)
+    if apply and confirmed:
+        _write_ledger(working, {rel: _sha(working / rel) for rel in confirmed})
+    return {"schema_version": 1, "mode": "SRC_TO_JAR_CONFIRM", "workspace": str(workspace), "jar": jar_rel, "apply": apply,
+            "confirmed": confirmed, "different": different, "status": "DIFFERENT" if different else "CONFIRMED" if confirmed else "NOTHING_TO_CONFIRM"}
 
 
 def moved_state_fields(workspace: Path) -> list[str]:
@@ -317,11 +391,16 @@ def unbuilt_sources(working: Path) -> list[str]:
         return []
     ledger = read_ledger(working)
     found = []
+    backups: dict[Path, list[Path]] = {}
     for backup in sorted(working.rglob("*.java.pre-bf-*.bak")):
-        source = backup.with_name(backup.name.split(".pre-bf-", 1)[0])
+        backups.setdefault(backup.with_name(backup.name.split(".pre-bf-", 1)[0]), []).append(backup)
+    for source, before in backups.items():
         if not source.is_file() or source.is_relative_to(working / "data"):
             continue  # loose scripts under data/ are compiled by the game itself
         rel = source.relative_to(working).as_posix()
-        if ledger.get(rel) != _sha(source) and rel not in found:
+        # An edit that was taken back leaves a backup and nothing to build (ICE's SUN_ICE_MissionSalvageAICoreIntel, 104.33). With
+        # several backups the last may equal the source after an earlier edit, so every one of them has to. A source in the ledger was
+        # built since, so there the jar holds the edit and taking it back needs a build.
+        if ledger.get(rel) != _sha(source) and (rel in ledger or any(b.read_bytes() != source.read_bytes() for b in before)):
             found.append(rel)
     return found

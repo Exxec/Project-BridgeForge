@@ -68,6 +68,22 @@ class MissionVariantNotDefinedTests(unittest.TestCase):
             evidence = [e for f in _hits(mod, core, providers) for e in f.evidence]
         self.assertNotIn("SHIP:swp_arbalest_pir", evidence)
 
+    def test_a_name_that_reaches_the_fleet_through_a_picker_is_read(self) -> None:
+        # Vayra's Sector's bearsfruit: flags.add("SKR_guardian_advanced"); flag = flags.pick(); addToFleet(ENEMY, flag, SHIP).
+        mission = MISSION.replace("        if (swp) {", """        flags.add("skr_gone");
+        flags.add("afflictor_Strike", 2f);
+        names.add("not_a_ship");
+        flag = flags.pick();
+        api.addToFleet(FleetSide.ENEMY, flag, FleetMemberType.SHIP, true);
+        api.addToFleet(FleetSide.ENEMY, wings.pick(), FleetMemberType.FIGHTER_WING, false);
+        wings.add("gone_wing");
+        if (swp) {
+            flags.add("swp_guarded");""")
+        with resolved_temp_dir() as base:
+            mod, core, providers = _build(Path(base), mission)
+            names = sorted(e.split(":", 1)[1] for f in _hits(mod, core, providers) for e in f.evidence[:1])
+        self.assertEqual(names, ["condor_FS", "ghost_wing", "gone_wing", "ii_basileus_cs", "skr_gone"])
+
     def test_without_vanilla_core_nothing_is_claimed(self) -> None:
         with resolved_temp_dir() as base:
             mod, _, providers = _build(Path(base))

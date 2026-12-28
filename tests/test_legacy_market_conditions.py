@@ -69,6 +69,33 @@ class LegacyMarketConditionTests(unittest.TestCase):
             hits = _hits(mod)
         self.assertEqual(hits, [])
 
+    def test_a_listed_market_file_with_removed_conditions_is_manual_and_an_unlisted_one_is_not_read(self) -> None:
+        # ROADMAP-3 104.51: Firestorm Federation's procella_ignifera.json, a Fatal at New Game (RC10P-20261226-G11).
+        with tempfile.TemporaryDirectory() as directory:
+            mod = _mod(Path(directory))
+            econ = mod / "data" / "campaign" / "econ"
+            econ.mkdir(parents=True)
+            (econ / "economy.json").write_text('{"starSystems":["a.json","ported.json",],}', encoding="utf-8")
+            (econ / "a.json").write_text('{"markets":[{"startingConditions":[\n#"ore_complex",\n"spaceport","population_5",]},]}', encoding="utf-8")
+            (econ / "ported.json").write_text('{"markets":[{"startingConditions":["population_3"],"industries":["spaceport"]}]}', encoding="utf-8")
+            (econ / "unlisted.json").write_text('{"markets":[{"startingConditions":["military_base"]}]}', encoding="utf-8")
+            hits = _hits(mod)
+        self.assertEqual([(hit.classification, hit.file, hit.evidence) for hit in hits],
+                         [("MANUAL", "data/campaign/econ/a.json", ["data/campaign/econ/a.json: spaceport"])])
+
+    def test_a_malformed_economy_is_skipped_and_nothing_outside_the_mod_is_read(self) -> None:
+        # Review of PR 405: each of these stopped the whole scan or read a file outside the mod.
+        with tempfile.TemporaryDirectory() as directory:
+            mod = _mod(Path(directory))
+            econ = mod / "data" / "campaign" / "econ"
+            econ.mkdir(parents=True)
+            outside = Path(directory).resolve() / "outside.json"
+            outside.write_text('{"markets":[{"startingConditions":["spaceport"]}]}', encoding="utf-8")
+            up = "../" * (len(econ.relative_to(directory).parts)) + "outside.json"
+            (econ / "a.json").write_text('{"markets":[{"startingConditions":5},7]}', encoding="utf-8")
+            (econ / "economy.json").write_text(json.dumps({"starSystems": ["a.json", str(outside), up, 3]}), encoding="utf-8")
+            self.assertEqual(_hits(mod), [])
+
 
 if __name__ == "__main__":
     unittest.main()

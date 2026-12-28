@@ -1,0 +1,1 @@
+- **Pearson Exotronics** 0.8.0: revived for 0.98.5a-RC10 and archived (live validated)

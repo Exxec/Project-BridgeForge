@@ -34,6 +34,19 @@ class MissionRequiredFilesTests(unittest.TestCase):
             self.assertIn("missing:mission_text.txt", findings[0].evidence)
             self.assertEqual(findings[0].classification, "MANUAL")
 
+    def test_a_listed_mission_of_the_game_needs_no_folder_in_the_mod(self) -> None:
+        # ROADMAP-3 104.31: Hegemony Expeditionary Auxiliary's list repeats 14 of the game's missions beside its own.
+        with tempfile.TemporaryDirectory() as directory:
+            root, core = Path(directory) / "mod", Path(directory) / "core"
+            root.mkdir()
+            (core / "data" / "missions" / "ambush").mkdir(parents=True)
+            _mission_mod(root, {"descriptor.json": "{}", "MissionDefinition.java": "class X {}", "mission_text.txt": "text"})
+            (root / "data" / "missions" / "mission_list.csv").write_text("mission,\nambush,\ngone,\nfx_mission,\n", encoding="utf-8")
+            found = [f.evidence[0] for f in scan_mod(root, TargetProfile(), vanilla_core=core).findings if f.id == "mission-required-file-missing"]
+            unknown = [f.evidence[0] for f in _findings(root)]
+        self.assertEqual(found, ["mission:gone"])
+        self.assertEqual(unknown, ["mission:ambush", "mission:gone"])  # without the game's files nothing is excused
+
     def test_declared_icon_must_exist(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = _mission_mod(Path(directory), {
@@ -88,7 +101,12 @@ class MissionRequiredFilesTests(unittest.TestCase):
         self.assertIn("fillSide(api, FleetSide.PLAYER, fillerCount(deployedB)", source)
         self.assertIn("fillSide(api, FleetSide.ENEMY, fillerCount(deployedA)", source)
         # RC10MS2-20261225-G20: a side whose only ship was a star fortress could not be deployed, so stations do not count (93.69).
-        for line in ("if (movingA == 0)", "if (movingB == 0)", "movingA += isStation(hullId) ? 0 : 1", "movingB += isStation(hullId) ? 0 : 1"):
+        for line in ("if (movingA == 0 || (warships[0] > 0 && fitting[0] == 0))", "if (movingB == 0 || (warships[1] > 0 && fitting[1] == 0))",
+                     "movingA += isStation(hullId) ? 0 : 1", "movingB += isStation(hullId) ? 0 : 1"):
+            self.assertIn(line, source)
+        # RC10X-20261226-R1G18: a 265-point warship beside civilian ships fits no limit, and All selects nothing (104.54).
+        for line in ("!member.getVariant().isCivilian() || member.getVariant().isCombat()", "SMALLEST_LIMIT = 160f",
+                     "fitting[at] += member.getDeploymentPointsCost() <= SMALLEST_LIMIT ? 1 : 0"):
             self.assertIn(line, source)
         self.assertIn('"combat-filler"', source)
 

@@ -1,0 +1,1 @@
+- The probe no longer builds a mod's empty blueprint template, which the game never does (104.52).

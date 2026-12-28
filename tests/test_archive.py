@@ -60,6 +60,20 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn("READY_FOR_LIVE_TEST", note)
         self.assertTrue(still_there)
 
+    def test_a_comparison_copy_that_is_not_the_authors_download_is_labelled(self) -> None:
+        # Vacuum (2026-12-27): only our own early build was kept, and the note called original/ "the download as received".
+        with resolved_temp_dir() as root:
+            ws = _workspace(root)
+            (ws / "original" / "PROVENANCE.txt").write_text("This is NOT the author's original.\nIt is our early build.\n", encoding="utf-8")
+            policy = root / "policy.json"
+            shutil.copy2(REPO_POLICY, policy)
+            record_policy_decision("bf_fixture_radar", local_only=True, reason="author unreachable", policy_path=policy)
+            archive_mod(ws, root / "Done", policy_path=policy, today="2026-12-27")
+            note = (root / "Done" / "Radar" / "ARCHIVE_NOTE.md").read_text(encoding="utf-8")
+        self.assertIn("## What changed from the comparison copy\n\nThis is NOT the author's original. It is our early build.\n", note)
+        self.assertIn("see `original/PROVENANCE.txt`", note)
+        self.assertNotIn("the download as received", note)
+
     def test_the_note_and_changelog_name_the_build_the_mod_was_revived_for(self) -> None:
         # 96.5 A1: every note said "Revival for Starsector 0.98a-RC8" and every changelog line "revived for RC8", also for
         # the mods revived against 0.98.5a-RC7 on 2026-11-17.

@@ -57,6 +57,7 @@ MENU_LOADED = "Reading save data from"
 # Fresh rigs have no save descriptors to enumerate; actual playback also confirms the menu.
 MENU_READY = re.compile(re.escape(MENU_LOADED) + "|" + MAIN_MENU_RE.pattern)
 CAMPAIGN_END = "probe|INFO|campaign|END"
+CAMPAIGN_ARMED = "|campaign-armed|"
 COMBAT_START = "probe|INFO|combat|START"
 COMBAT_END = "probe|INFO|combat|END"
 # The probe logs 'combat START' about 2.5 s after the game defines the mission for a battle (G2B-LIVE-0985a-20261117), well inside
@@ -273,7 +274,7 @@ def new_game(hands: Hands, flow: str = "default") -> None:
         hands.sleep(pause)
 
 
-def generic_new_game(hands: Hands, done: Callable[[], bool], shots_dir: Path | None = None, max_pages: int = 12) -> list:
+def generic_new_game(hands: Hands, done: Callable[[], bool], shots_dir: Path | None = None) -> list:
     """The generic fallback (ROADMAP item 73 G1): continue from the New Game page that is up, reading the screen page by page
     (new_game_generic.run_pages). One screenshot per page goes to `shots_dir`. Returns the page steps, empty when the screen cannot
     be read. Used after a fixed flow did not reach the campaign; the default, Ironclads and Nexerelin flows stay first."""
@@ -282,11 +283,8 @@ def generic_new_game(hands: Hands, done: Callable[[], bool], shots_dir: Path | N
     if not hands.geometry:
         return []
 
-    def capture():
-        return _screen(hands)
-
     hands.front()
-    return run_pages(lambda fx, fy: (hands.front(), hands.click(fx, fy)), hands.sleep, capture, done, max_pages, shots_dir=shots_dir)
+    return run_pages(lambda fx, fy: (hands.front(), hands.click(fx, fy)), hands.sleep, lambda: _screen(hands), done, shots_dir=shots_dir)
 
 
 def _leave_campaign(hands: Hands) -> None:
@@ -547,18 +545,20 @@ def _drive(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_time
     flow = new_game_flow_for(_log_text(log))
     new_game(hands, flow)
     # A fixed flow that stops on a page of a mod's own is given NEW_GAME_GRACE seconds, then the generic screen-reading flow continues
-    # from that page (G1). Nexerelin's flow already reads the screen, and a run without a readable screen has nothing to fall back on.
-    grace = min(new_game_grace, campaign_timeout) if (generic_fallback and hands.geometry and flow != "nexerelin") else campaign_timeout
+    # from that page (G1), if the screen can be read. Nexerelin's own pages are not, only a dialog over its campaign (104.59, TERRA2's crew hint).
+    grace = min(new_game_grace, campaign_timeout) if generic_fallback and hands.geometry else campaign_timeout
     reached = wait_for(log, CAMPAIGN_END, grace, hands)
-    fallback_ran = False
-    if not reached and grace < campaign_timeout:
-        fallback_ran = True
+    time_left = not reached and grace < campaign_timeout
+    fallback_ran = time_left and (flow != "nexerelin" or CAMPAIGN_ARMED in _log_text(log))
+    if fallback_ran:
         steps = generic_new_game(hands, lambda: CAMPAIGN_END in _log_text(log), Path(f"{log}.newgame"))
         result.stages.append(f"new-game-generic({len(steps)} pages)")
+    if time_left:
         reached = wait_for(log, CAMPAIGN_END, campaign_timeout - grace, hands)
     if not reached:
-        tail = "; the generic New Game flow was tried and did not reach the campaign" if fallback_ran else ""
-        return stuck("new-game", "no 'campaign END' probe line: a screen did not take the click, generation failed, or the probe is not enabled" + tail)
+        shot = _capture(hands, log, "new-game-stuck")  # 104.59: RC10X-20261226-TERRA's campaign stood still, and nothing showed why
+        return stuck("new-game", "no 'campaign END' probe line: a screen did not take the click, generation failed, or the probe is not enabled"
+                     + ("; the generic New Game flow was tried and did not reach the campaign" if fallback_ran else "") + (f"; screenshot {shot}" if shot else ""))
     result.stages.append("campaign")
     if save_reload:  # the probe fingerprints and saves at day N; the reload is a second launch (save_reload_run)
         if not wait_for(log, FINGERPRINT_SAVED, campaign_timeout, hands):

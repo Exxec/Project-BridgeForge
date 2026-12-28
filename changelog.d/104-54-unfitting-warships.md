@@ -1,0 +1,1 @@
+- Probe 0.3.17: a side whose warships all cost more than its deployment limit gets vanilla ships too, so the battle starts (104.54).

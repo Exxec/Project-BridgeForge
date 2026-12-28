@@ -63,6 +63,17 @@ KNOWN_NOISE = (
     ("Arma Armatura counter-shield init", re.compile(re.escape(
         "Error while initializing plugin [data.scripts.weapons.armaa_counterShieldScript]: data.scripts.weapons.armaa_counterShieldScript")),
      "Logged when Arma Armatura is a staged provider (RC10RV-G19-0985a-20261219, G30R2). Owner 2026-12-20: harmless."),
+    # Owner 2026-12-26 ("yes", for every mod; ROADMAP-3 104.50). The message is the exception's: an InstantiationException's is the class
+    # name alone. A class that cannot be loaded fails earlier, and one whose own code fails names something else.
+    ("Script the store cannot build by itself", re.compile(r"Error while initializing plugin \[([\w.$]+)\]: \1\s*$"),
+     "Fast Rendering's ScriptStore.loadModClasses calls newInstance on every script (javap, 2026-12-26); a spawn point whose constructor takes arguments, or an abstract class, cannot be built that way. The mod builds its own later: Cobalt Arms' fleets were in the sector (RC10P-20261226-G10)."),
+    # Owner 2026-12-26 ("yes to all", for every mod; ROADMAP-3 104.53). Only the 401 answer to this one request.
+    ("New Game Plus online rule list", re.compile(r"Error loading rules' pick times, but it doesn't matter\.\.\.\s*\njava\.io\.IOException: Server returned HTTP response code: 401 "),
+     "Unofficial New Game Plus asks its web address how often each rule is picked; the server answers 401 and the mod carries on (RC10V-20261226-G2, and in other mods' runs with it enabled)."),
+    ("CJY's Toy Box harpoon gun init", re.compile(re.escape(
+        'Error while initializing plugin [data.scripts.weapons.CTBHarpoonGunEffect]: Cannot invoke '
+        '"com.fs.starfarer.api.combat.CombatEngineAPI.getElapsedInLastFrame()"')),
+     "Built at load, when there is no combat engine; in battle the script ran and the hook fired without a fault (CTBHOOK-20261225-hook). Owner 2026-12-18: judge it by that run."),
     ("Vanilla lightmortar_fighter row", re.compile(r"Weapon \[lightmortar_fighter\] from weapon_data\.csv not found in store"), "RC8's own weapon_data.csv keeps a '#'-named Light Mortar (Fighter) row with no .wpn file; logged every run, no effect."),
 )
 

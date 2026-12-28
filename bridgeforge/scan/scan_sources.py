@@ -160,10 +160,12 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                 evidence=["modifyPercent(..., 1f - value * 0.01f)"],
             )
         if active_source:
-            for system_name in HARDCODED_SYSTEM_LOOKUP_PATTERN.findall(text):
+            # A commented-out lookup never runs (Kingdom of Terra's KTModPlugin, 2026-12-26; ROADMAP-3 104.37).
+            code = _blank_java_comments(text)
+            for system_name in HARDCODED_SYSTEM_LOOKUP_PATTERN.findall(code):
                 # Zorg18's spawner and Flu-X's plugin both null-check the lookup (2026-09-14): a guarded
                 # lookup already survives a missing system, so it isn't a review item.
-                guarded = _system_lookup_null_guarded(_blank_java_comments(text), system_name)
+                guarded = _system_lookup_null_guarded(code, system_name)
                 result.add(
                     id="hard-coded-campaign-system-reference",
                     category="campaign",
@@ -174,8 +176,8 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                     file=relative,
                     evidence=[system_name] + (["null-guarded"] if guarded else []),
                 )
-            for entity_id in HARDCODED_ENTITY_LOOKUP_PATTERN.findall(text):
-                guarded = _lookup_null_guarded(_blank_java_comments(text), "getEntityById", entity_id)
+            for entity_id in HARDCODED_ENTITY_LOOKUP_PATTERN.findall(code):
+                guarded = _lookup_null_guarded(code, "getEntityById", entity_id)
                 result.add(
                     id="hard-coded-campaign-entity-reference",
                     category="campaign",
@@ -224,7 +226,7 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
     _scan_jar_interface_methods(root, result, vanilla_core, provider_roots)
     _scan_core_campaign_plugin_reregistered(root, result)
     _scan_system_generation_unguarded(root, result)
-    _scan_mission_required_files(root, result)
+    _scan_mission_required_files(root, result, vanilla_core)
     _scan_loose_script_janino_risk(root, result, provider_roots)
     _scan_dependency_version_major(root, result, provider_roots)
     _scan_aotd_toolbox_version(root, result, provider_roots)

@@ -1,0 +1,1 @@
+- **(portraits)(fantasy) Hugin the insane pack** 1.1: revived for 0.98.5a-RC10 and archived (live validated)

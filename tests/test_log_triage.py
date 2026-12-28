@@ -280,12 +280,35 @@ class OwnerRuledStartupNoiseTests(unittest.TestCase):
                          _STORE + "[data.scripts.weapons.armaa_counterShieldScript]: data.scripts.weapons.armaa_counterShieldScript")
         self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (0, 2))
 
+    def test_the_toy_box_harpoon_built_without_a_combat_engine_is_noise(self) -> None:
+        # ROADMAP-3 100.8: RC10-CTB5-20261226. Another failure of the same script is still the mod's error.
+        harpoon = _STORE + "[data.scripts.weapons.CTBHarpoonGunEffect]: "
+        counts = _counts(harpoon + 'Cannot invoke "com.fs.starfarer.api.combat.CombatEngineAPI.getElapsedInLastFrame()" because the return '
+                         'value of "com.fs.starfarer.api.Global.getCombatEngine()" is null',
+                         harpoon + 'Cannot invoke "com.fs.starfarer.api.combat.ShipAPI.getId()" because "ship" is null')
+        self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (1, 1))
+
+    def test_a_script_the_store_cannot_build_by_itself_is_noise_for_every_mod(self) -> None:
+        # ROADMAP-3 104.50: RC10P-20261226-G10. The same class failing for another reason, or outside the store, is the mod's error.
+        spawn = "data.scripts.world.CAPSCOSpawnPoint"
+        counts = _counts(_STORE + f"[{spawn}]: {spawn}", _STORE + f'[{spawn}]: Cannot invoke "Object.toString()" because "x" is null',
+                         f"50000 [main] ERROR {spawn}  - java.lang.InstantiationException: {spawn}")
+        self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (2, 1))
+
+    def test_new_game_plus_online_list_refusal_is_noise(self) -> None:
+        # ROADMAP-3 104.53: RC10V-20261226-G2. Another answer, or another message with the same answer, still counts.
+        head = "12687 [Thread-18] WARN  data.scripts.campaign.specialist.rules.UNGP_RulesManager  - "
+        known = "Error loading rules' pick times, but it doesn't matter..."
+        answer = "\njava.io.IOException: Server returned HTTP response code: {} for URL: https://example.invalid/list.txt"
+        self.assertEqual(_counts(head + known + answer.format(401))["KNOWN-NOISE"], 1)
+        self.assertEqual(_counts(head + known + answer.format(500), head + "Error loading rules" + answer.format(401))["KNOWN-NOISE"], 0)
+
     def test_other_plugin_init_errors_stay_mod_errors(self) -> None:
         counts = _counts(_STORE + "[data.scripts.submarkets.AS_FuelSiphonSubmarket]: Cannot invoke "
                          '"com.fs.starfarer.api.campaign.CargoAPI.addSpecial()" because "cargo" is null',
                          _STORE + '[data.scripts.shipsystems.example.dl_OtherSystem]: Cannot read field "maxDeployedDrones" '
                          'because "<local1>" is null',
-                         _STORE + "[data.scripts.weapons.armaa_otherScript]: data.scripts.weapons.armaa_otherScript")
+                         _STORE + "[data.scripts.weapons.armaa_otherScript]: data.scripts.weapons.armaa_otherScriptHelper")
         self.assertEqual((counts["MOD-ERROR"], counts["KNOWN-NOISE"]), (3, 0))
 
     def test_a_factory_null_outside_plugin_init_stays_a_mod_error(self) -> None:

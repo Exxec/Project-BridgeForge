@@ -728,7 +728,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
         action = sync_working_copy(working, mods_dir / member["workspace"])
         if action:
             copied.append({"workspace": member["workspace"], "action": action})
-        configs.append(build_probe_config(working))
+        configs.append(build_probe_config(working, vanilla_core=rig / "starsector-core"))
         installed[member["mod_id"]] = member["workspace"]
         scenario = _stage_member_scenario(working, mods_dir / member["workspace"], member["workspace"])
         if scenario:
