@@ -747,7 +747,8 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   copy): 15 of its 151 have no proper copy anywhere, so no rule separates them from a class that is really lost; planet types the game has were already left out (104.40); a class the script sandbox refuses would also fail in play, so it stays
   a FAIL (Pearson's JOML). Tests: `tests/test_probe_config.py`, `tests/test_campaign_layout.py`, `tests/test_live_trust.py`, `tests/test_jar_patch.py`,
   `tests/test_rc8_data_class_and_hardcoded_checks.py`, `tests/test_live_queue.py`.
-  Status: NEEDS-LIVE (a run with probe 0.3.19; built in #408)
+  Live 2026-12-28: RC10Y-20261228-TYRADOR (probe 0.3.19) ran with no FAIL line; `tsc_nauvis` in the generated system Beta Sayyadina is a WARN.
+  Status: DONE 2026-12-28 (#408)
 - 104.62 **More from the same list** (owner 2026-12-28: "continue with the smaller ideas while the checks run"). **Built 2026-12-28:**
   `faction-doctrine-not-read`: the game builds a faction's doctrine from `factionDoctrine` alone (RC8-92). Of 374 working copies 11 mods have a faction
   with the old `doctrine` block; The Nomads' has today's keys, so its author's values are ignored. The other ten are 0.8 blocks and only a note. The
