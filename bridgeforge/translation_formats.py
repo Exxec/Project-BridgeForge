@@ -15,7 +15,8 @@ import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from bridgeforge.scan.scanner import _blank_java_comments
+from bridgeforge.campaign_layout import _constant_pool
+from bridgeforge.scan.scanner import _blank_java_comments, _parse_class_file
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
 CJK = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
@@ -296,31 +297,83 @@ def _aligned_reference_constants(own_jar: Path, ref_jar: Path, class_name: str, 
     return ref_table
 
 
-def _rewrite_class_strings(data: bytes, replacements: dict[int, str]) -> bytes:
+def _name_constants(data: bytes) -> set[int]:
+    """The Utf8 entries that name something: a class, a member, a descriptor. A string literal of the same text shares its
+    entry, so rewriting it in place renames the member too. (Debug tables and annotations may use an entry as well; nothing links
+    by those.)"""
+    read = _constant_pool(data)
+    if read is None:
+        raise ValueError("the class file's constant pool cannot be read")
+    pool, i = read
+    names: set[int] = set()
+    for entry in pool.values():
+        if entry[0] in (7, 12, 16, 19, 20):  # Class, NameAndType, MethodType, Module, Package
+            names.update(entry[1:])
+
+    def u2(at: int) -> int:
+        return int.from_bytes(data[at:at + 2], "big")
+
+    i += 6  # access flags, this class, super class
+    i += 2 + 2 * u2(i)
+    for _table in ("fields", "methods"):
+        members, i = u2(i), i + 2
+        for _member in range(members):
+            names |= {u2(i + 2), u2(i + 4)}
+            attributes, i = u2(i + 6), i + 8
+            for _attribute in range(attributes):
+                i += 6 + int.from_bytes(data[i + 2:i + 6], "big")
+    return names
+
+
+def _translate_class_strings(data: bytes, replacements: dict[int, str]) -> bytes:
+    """`_rewrite_class_strings` for string literals only: a literal sharing its entry with a name gets an entry of its own, so
+    the field, method or class keeps its name (106.3 A5: other classes then failed with NoSuchFieldError)."""
+    return _rewrite_class_strings(data, replacements, frozenset(_name_constants(data) & replacements.keys()))
+
+
+def _names_an_enum_constant(data: bytes, value: str) -> bool:
+    """`value` is the name of a constant of this enum: its string is what `valueOf` and `name()` go by, so it is no text to translate."""
+    info = _parse_class_file(data)
+    return info is not None and info.super_class == "java/lang/Enum" and any(name == value for name, *_rest in info.fields or [])
+
+
+def _rewrite_class_strings(data: bytes, replacements: dict[int, str], apart: frozenset[int] = frozenset()) -> bytes:
+    """The class with those Utf8 entries replaced. An entry in `apart` keeps its text: its string literals are pointed at a new
+    entry at the end of the pool, where no other index moves."""
     count = int.from_bytes(data[8:10], "big")
-    out = bytearray(data[:10])
+    moved = {index: count + offset for offset, index in enumerate(sorted(apart))}
+    if count + len(moved) > 0xFFFF:
+        raise TranslationError("the class has no room for more constants")
+    out = bytearray(data[:8] + (count + len(moved)).to_bytes(2, "big"))
     i, idx = 10, 1
     while idx < count:
         tag = data[i]
         if tag == 1:
             ln = int.from_bytes(data[i + 1:i + 3], "big")
-            if idx in replacements:
-                enc = _mutf8_encode(replacements[idx])
-                if len(enc) > 0xFFFF:
-                    raise TranslationError(f"constant #{idx} is too long after translation")
-                out += b"\x01" + len(enc).to_bytes(2, "big") + enc
+            if idx in replacements and idx not in moved:
+                out += _utf8_entry(idx, replacements[idx])
             else:
                 out += data[i:i + 3 + ln]
             i += 3 + ln
         else:
             size = _CP_SIZES[tag]
-            out += data[i:i + size]
+            target = int.from_bytes(data[i + 1:i + 3], "big") if tag == 8 else 0
+            out += b"\x08" + moved[target].to_bytes(2, "big") if target in moved else data[i:i + size]
             i += size
             if tag in (5, 6):
                 idx += 1
         idx += 1
+    for index in sorted(moved):
+        out += _utf8_entry(index, replacements[index])
     out += data[i:]
     return bytes(out)
+
+
+def _utf8_entry(index: int, value: str) -> bytes:
+    encoded = _mutf8_encode(value)
+    if len(encoded) > 0xFFFF:
+        raise TranslationError(f"constant #{index} is too long after translation")
+    return b"\x01" + len(encoded).to_bytes(2, "big") + encoded
 
 
 def _units(mod_dir: Path, rel: str, path: Path):

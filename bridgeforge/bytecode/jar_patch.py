@@ -12,7 +12,7 @@ What it does:
 - Compares each class with the shipped one: members (reusing rebuild-jar's class-file diff) and, with javap, the
   multiset of method calls and the number of null checks. String-concatenation and logging calls are listed apart,
   since compilers build concatenation differently.
-- Installs only with install=True. A removed member refuses unless `allow_removed` names it, as when a hull-mod
+- Installs only with install=True. A removed member (one overload too: `foo(LA;)V`) refuses unless `allow_removed` names it, as when a hull-mod
   field moves to per-ship custom data. The old jar and the old sources go to scratch/jar-patch-<date>/, and each
   edited source is copied back to the source tree it came from when `source_root` is given.
 """
@@ -30,7 +30,7 @@ from pathlib import Path
 
 from bridgeforge.safeio import verify_written
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
-from bridgeforge.rebuild_jar import _diff_class, _parse_class
+from bridgeforge.rebuild_jar import _diff_class, _parse_class, _ParsedClass
 from bridgeforge.scan.scan_classfile import _parse_class_file, sandbox_forbidden
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
@@ -87,6 +87,27 @@ def shipped_release(jar_path: Path, sources: list[Path]) -> str | None:
             if entry in names:
                 return class_release(read_limited(archive, archive.getinfo(entry), MAX_CLASS_BYTES))
     return None
+
+
+_COMPILER_MADE = ("lambda$", "access$", "$$$reportNull$$$")
+_ACC_PRIVATE, _ACC_BRIDGE, _ACC_SYNTHETIC = 0x0002, 0x0040, 0x1000
+
+
+def _changed_descriptors(old: _ParsedClass, new: _ParsedClass, settled: set[str]) -> list[str]:
+    """Members whose name stays while this descriptor goes, as `foo(LA;)V`: a class calling the old one gets
+    NoSuchMethodError, and comparing names alone let it through (106.3 A10). Left out: a private member (only its own nest,
+    compiled with it, can reach it) and what the compiler makes (a synthetic constructor for a private one, which javac 11+ no
+    longer writes); a bridge method stays in, since outside callers do reach it. `settled` holds names already judged."""
+    changed = []
+    for kept, members in ((new.methods, old.methods), (new.fields, old.fields)):
+        for key, member in members.items():
+            name, descriptor = key
+            made = member.access_flags & _ACC_SYNTHETIC and not member.access_flags & _ACC_BRIDGE
+            label = f"{name}{'' if descriptor.startswith('(') else ':'}{descriptor}"
+            if key in kept or name in settled or label in settled or made or member.access_flags & _ACC_PRIVATE or name.startswith(_COMPILER_MADE):
+                continue
+            changed.append(label)
+    return sorted(changed)
 
 
 def _read_named(jar_path: Path, names) -> dict[str, bytes]:
@@ -171,6 +192,10 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
             result["classes"].append(entry)
             continue
         old_parsed, new_parsed = _parse_class(old), _parse_class(data)
+        if old_parsed is None or new_parsed is None:
+            refusals.append(f"{name}: the {'shipped' if old_parsed is None else 'new'} class cannot be read, so its members cannot be compared")
+            result["classes"].append(entry)
+            continue
         diff = _diff_class(name, old_parsed, new_parsed) or {}
         # Compare raw member names: the diff's labels join name and descriptor ("checkF").
         gone = ({key[0] for key in old_parsed.methods} - {key[0] for key in new_parsed.methods}) | \
@@ -178,7 +203,8 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
         # $$$reportNull$$$N is IntelliJ's @NotNull instrumentation, generated per class; javac does not emit it, so a
         # recompiled class always loses it (Exotica 2.1.1-RC3 ExoticaTechHM$1/$2, 2026-10-26). Like lambda$/access$,
         # it is compiler-made, never called from outside the class.
-        removed = sorted(member for member in gone if member not in allowed and not member.startswith(("lambda$", "access$", "$$$reportNull$$$")))
+        removed = sorted(member for member in gone if member not in allowed and not member.startswith(_COMPILER_MADE))
+        removed += _changed_descriptors(old_parsed, new_parsed, gone | allowed)
         if removed:
             refusals.append(f"{name}: removed {', '.join(removed)} (name them in allow_removed if intended)")
         # The class header must not change. Epta's seven_defensefunnels says `extends BaseHullMod` with `import ...combat.*`; another
