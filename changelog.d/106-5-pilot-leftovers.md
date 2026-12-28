@@ -1,0 +1,1 @@
+- A live run that is killed no longer leaves the owner's launcher resolution, fullscreen and tutorial settings changed: the next run or `rig-reset --apply` gives them back (106.5). `boot-test` and `prepare-test` click Play instead of waiting at the launcher, and an unreadable jar or unchecked bounties are named.

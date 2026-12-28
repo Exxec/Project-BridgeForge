@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from bridgeforge.scan.scanner import _load_lenient_json_file
@@ -26,7 +27,10 @@ def bounty_ids(mod_root: Path) -> list[str]:
     data = _load_lenient_json_file(Path(mod_root) / BOUNTY_FILE) if (Path(mod_root) / BOUNTY_FILE).is_file() else None
     if not isinstance(data, dict):
         return []
-    return sorted(key for key, value in data.items() if isinstance(value, dict))[:MAX_BOUNTIES]
+    found = sorted(key for key, value in data.items() if isinstance(value, dict))
+    if len(found) > MAX_BOUNTIES:
+        print(f"bounties: the probe checks {MAX_BOUNTIES} of {mod_root}'s {len(found)}; not checked: {', '.join(found[MAX_BOUNTIES:])}", file=sys.stderr)
+    return found[:MAX_BOUNTIES]
 
 
 def bounty_required_mods(mod_root: Path) -> dict[str, list[str]]:

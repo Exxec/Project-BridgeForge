@@ -123,7 +123,7 @@ class RunningGameDirectTests(unittest.TestCase):
                 calls["recording_at_stop"] = calls.get("recording")
                 return real_stop(*args, **kwargs)
 
-            def pin(values=None):
+            def pin(values=None, kept=None):
                 calls["pinned"].append(values)
                 return mock.MagicMock()
 

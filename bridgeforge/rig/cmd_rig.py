@@ -434,7 +434,7 @@ def _run_boot_test(args: argparse.Namespace) -> int:
                     print(f"    reason: {row['reason']}")
         return 0 if result.get("verdict") == "PASS" else 1
     try:
-        result = boot_test_module.run_boot_test(args.runtime_dir, args.mods, timeout=args.timeout, log_name=args.log_name, keep_mods=args.keep_mods, natural_exit=args.natural_exit)
+        result = boot_test_module.run_boot_test(args.runtime_dir, args.mods, timeout=args.timeout, log_name=args.log_name, keep_mods=args.keep_mods, auto_click=True, natural_exit=args.natural_exit)
     except ValueError as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2

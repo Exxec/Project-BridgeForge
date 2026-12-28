@@ -1,6 +1,8 @@
 """ROADMAP-3 106.2: the faults the review of live/, rig/ and probe/ found. Each test fails on the code as it was."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import shutil
 import unittest
@@ -9,9 +11,12 @@ from unittest import mock
 from bridgeforge.live.live_ledger import last_runs, read_runs
 from bridgeforge.live.live_run import _mission_ids
 from bridgeforge.live.live_trust import archive_gate, live_status
-from bridgeforge.probe.probe_config import PROFILE_FILE, build_probe_config, retire_profile
+from bridgeforge.probe.probe_config import PROFILE_FILE, _hull_inventory, build_probe_config, retire_profile
+from bridgeforge.probe.class_sweep import class_sweep
+from bridgeforge.probe.probe_expectations import BOUNTY_FILE, MAX_BOUNTIES, bounty_ids
 from bridgeforge.probe.probe_record import group_report
 from bridgeforge.regress import _attention, _judge_row
+from bridgeforge.rig import rig_prefs
 from bridgeforge.rig.rig_doctor import _check_real_install_saves_untouched
 from bridgeforge.rig.rig_reset import apply_reset, plan_reset
 from bridgeforge.run_manifest import ManifestError, _milestones, prepare_run
@@ -180,6 +185,72 @@ class RigTests(unittest.TestCase):
             with launch.released_on_error(self.root, "T", self.root / "x.bat"):
                 pass
         release.assert_called_once()
+
+
+
+class LeftoverTests(unittest.TestCase):
+    """106.5: what the pilot left."""
+
+    def setUp(self) -> None:
+        self.root = self.enterContext(resolved_temp_dir())
+        self.kept = rig_prefs.kept_file(self.root)
+        self.store: dict[str, str] = {"resolution": "2048x1152"}
+        self.enterContext(mock.patch.object(rig_prefs, "pref_names", return_value=[]))
+        self.enterContext(mock.patch.object(rig_prefs, "read_prefs", side_effect=lambda names: {n: self.store.get(n) for n in names}))
+        self.enterContext(mock.patch.object(rig_prefs, "write_prefs", side_effect=self._write))
+
+    def _write(self, values: dict[str, str | None]) -> None:
+        self.store = {k: v for k, v in {**self.store, **values}.items() if v is not None}
+
+    def _killed_run(self) -> None:
+        run = rig_prefs.pinned_launcher_prefs(rig_prefs.LIVE_PINNED, self.kept)
+        run.__enter__()
+        content = self.kept.read_bytes()
+        run.__exit__(None, None, None)  # close the generator, then put back what a killed process leaves
+        self.kept.write_bytes(content)
+        self.store = dict(rig_prefs.LIVE_PINNED)
+
+    def test_the_next_run_gives_back_what_a_killed_one_left_pinned(self) -> None:
+        self._killed_run()
+        with rig_prefs.pinned_launcher_prefs(rig_prefs.LIVE_PINNED, self.kept):
+            self.assertEqual(rig_prefs.LIVE_PINNED, self.store)
+        self.assertEqual(({"resolution": "2048x1152"}, False), (self.store, self.kept.exists()))
+
+    def test_a_value_the_owner_set_since_is_kept(self) -> None:
+        self._killed_run()
+        self.store["resolution"] = "2560x1440"
+        rig_prefs.restore_leftover(self.kept)
+        self.assertEqual({"resolution": "2560x1440"}, self.store)
+
+    def test_rig_reset_gives_them_back_too(self) -> None:
+        (self.root / "fixture").mkdir()
+        fixture = _Fixture(self.root / "fixture", [OK])
+        self._killed_run()
+        shutil.copy2(self.kept, rig_prefs.kept_file(fixture.rig))
+        apply_reset(fixture.rig, plan_reset(fixture.rig))
+        self.assertEqual(({"resolution": "2048x1152"}, False), (self.store, rig_prefs.kept_file(fixture.rig).exists()))
+
+    def test_an_unreadable_jar_and_dropped_bounties_are_named(self) -> None:
+        (self.root / "mod_info.json").write_text('{"id": "m", "jars": ["jars/m.jar"]}', encoding="utf-8")
+        (self.root / "jars").mkdir()
+        (self.root / "jars" / "m.jar").write_bytes(b"not a jar")
+        bounties = self.root / BOUNTY_FILE
+        bounties.parent.mkdir(parents=True)
+        bounties.write_text(json.dumps({f"b{n:02}": {} for n in range(MAX_BOUNTIES + 1)}), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual([], class_sweep(self.root))
+            self.assertEqual(MAX_BOUNTIES, len(bounty_ids(self.root)))
+        self.assertIn("m.jar cannot be read", said.getvalue())
+        self.assertIn("not checked: b20", said.getvalue())
+
+    def test_a_fighter_in_a_subfolder_is_not_planned_as_a_ship(self) -> None:
+        hulls = self.root / "data" / "hulls"
+        (hulls / "fighters").mkdir(parents=True)
+        (hulls / "ship_data.csv").write_text("name,id,hints\nF,f_hull,\nS,s_hull,\n", encoding="utf-8")
+        (hulls / "fighters" / "f.ship").write_text('{"hullId": "f_hull", "hullSize": "FIGHTER"}', encoding="utf-8")
+        (hulls / "fighters" / "s.ship").write_text('{"hullId": "s_hull", "hullSize": "FIGHTER"}', encoding="utf-8")
+        (hulls / "s.ship").write_text('{"hullId": "s_hull", "hullSize": "CRUISER"}', encoding="utf-8")
+        self.assertEqual(["s_hull"], _hull_inventory(self.root))
 
 
 if __name__ == "__main__":

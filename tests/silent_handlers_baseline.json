@@ -366,9 +366,6 @@
     "previous_build.py": {
       "silent": 2
     },
-    "probe/class_sweep.py": {
-      "silent": 1
-    },
     "probe/probe_config.py": {
       "silent": 3
     },

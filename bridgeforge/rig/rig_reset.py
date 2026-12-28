@@ -16,6 +16,7 @@ from datetime import date
 from pathlib import Path
 
 from bridgeforge.boot_test import _is_link
+from bridgeforge.rig.rig_prefs import kept_file, restore_leftover
 from bridgeforge.run_manifest import refuse_if_owned
 from bridgeforge.safeio import atomic_write_text, safe_unlink
 
@@ -36,6 +37,8 @@ def plan_reset(rig: Path, keep_days: float = DEFAULT_KEEP_DAYS, now: float | Non
         actions.append({"action": "restore-enabled-mods", "from": backup.name, "to": enabled.name})
     for stale in sorted(common.glob("bf_probe_combat_round*")) if common.is_dir() else []:
         actions.append({"action": "remove-probe-state", "path": stale.name})
+    if kept_file(rig).is_file():
+        actions.append({"action": "restore-launcher-prefs", "path": kept_file(rig).name})
     if saves.is_dir():
         for folder in sorted(p for p in saves.iterdir() if p.is_dir() and p.name.startswith("save_")):
             age = (now - folder.stat().st_mtime) / 86400.0
@@ -55,6 +58,8 @@ def apply_reset(rig: Path, plan: dict) -> list[str]:
             atomic_write_text(mods / "enabled_mods.json", (mods / BACKUP_NAME).read_text(encoding="utf-8"), newline="")
         elif step["action"] == "remove-probe-state":
             safe_unlink(common / step["path"], [common])
+        elif step["action"] == "restore-launcher-prefs":
+            restore_leftover(kept_file(rig))
         elif step["action"] == "archive-save":
             destination.mkdir(parents=True, exist_ok=True)
             shutil.move(str(saves / step["path"]), str(destination / step["path"]))

@@ -57,7 +57,7 @@ Reviewed at f8c31a88, 2026-12-28, by one fresh read-only agent.
 | 4 | K8 | a FAIL line no member owns changed no verdict, and `regress` did not name it | fixed in `regress`; the record already stopped on it |
 | 5 | K4 | a content-parity (or gene-expression) stage that threw read as a pass | fixed: UNCLEAR. A log with no parity line at all still reads NOT_OBSERVED |
 | 6 | K8 | a later FAIL of the same files left the older PASS current | fixed: `CONTRADICTED` until they pass again |
-| 7 | K3 | a killed harness leaves the owner's launcher values pinned | open, 106.5 |
+| 7 | K3 | a killed harness leaves the owner's launcher values pinned | fixed in 106.5: kept on disk while the run lasts |
 | 8 | K6 | `probe-group install` and `rig-up` kept a leftover probe profile, which replaces the setups | fixed: `retire_profile` |
 | 9 | K4 | the saves check compared one install with another's baseline | fixed: SKIPPED, and says so |
 | 10 | K6 | vanilla rows came from a fixed `_rig` folder | fixed: the core the probe runs on |
@@ -65,7 +65,7 @@ Reviewed at f8c31a88, 2026-12-28, by one fresh read-only agent.
 | 12 | order | the ledger ordered one day's runs by name | fixed: by time |
 | 13 | K3 | the rig stayed owned when reading the launcher values failed | fixed |
 | minor | K7, K6 | `#` rows counted in the mission list; `rig-reset` did not ask who owns the rig | fixed |
-| minor | - | a `.ship` in a subfolder | open, 106.5 |
+| minor | - | a `.ship` in a subfolder | fixed in 106.5 |
 
 Found while fixing 3: the summary line `content-ids|all-content` belonged to no one, so one member's bad id stopped every other member's record. Fixed.
 

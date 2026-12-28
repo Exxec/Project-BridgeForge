@@ -1,6 +1,7 @@
 """The classes the probe loads in the running game (ROADMAP 46a)."""
 from __future__ import annotations
 
+import sys
 import zipfile
 from pathlib import Path
 
@@ -16,6 +17,6 @@ def class_sweep(mod_root: Path) -> list[str]:
         try:
             with zipfile.ZipFile(jar) as archive:
                 names |= {n[:-6].replace("/", ".") for n in archive.namelist() if n.endswith(".class") and "$" not in n}
-        except (OSError, zipfile.BadZipFile):
-            continue
+        except (OSError, zipfile.BadZipFile) as exc:
+            print(f"class-sweep: {jar} cannot be read, so none of its classes is checked: {exc}", file=sys.stderr)
     return sorted(names)

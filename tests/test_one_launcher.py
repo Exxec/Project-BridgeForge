@@ -1,6 +1,8 @@
 """ROADMAP-3 79.7: `boot-test` and `probe-group live` start the game through the same launch function."""
 from __future__ import annotations
 
+import contextlib
+import io
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -55,9 +57,9 @@ class OneLauncherTests(unittest.TestCase):
                 with live_run.running_game(rig, "ONE-1"):
                     pass
             start.assert_called_once()
-            from bridgeforge.rig.rig_prefs import LIVE_PINNED
+            from bridgeforge.rig.rig_prefs import LIVE_PINNED, kept_file
 
-            pin.assert_called_once_with(LIVE_PINNED)  # ROADMAP-3 93.28: New Game's "Skip it" needs canSkipTutorial
+            pin.assert_called_once_with(LIVE_PINNED, kept_file(rig.resolve()))  # 93.28: New Game's "Skip it" needs canSkipTutorial; 106.5: kept on disk
             self.assertEqual(start.call_args.args[1], rig / "run-j25-direct.bat")
             self.assertEqual(start.call_args.args[2], rig / "logs" / "ONE-1.stdout.log")
             # 100.12: the JVM's fatal-error file goes to the run's logs, through the game process's environment only.
@@ -167,6 +169,17 @@ class InteractiveTests(unittest.TestCase):
         script = (Path(__file__).resolve().parent.parent / "tools" / "bf-test.ps1").read_text(encoding="utf-8")
         self.assertIn("[switch]$Interactive", script)
         self.assertIn('"--interactive"', script)
+
+
+class BootTestClicksTests(unittest.TestCase):
+    def test_every_boot_command_clicks_the_launcher(self) -> None:
+        """106.5: `boot-test` waited at the launcher window until they timed out."""
+        from bridgeforge import cli
+
+        with resolved_temp_dir() as root, mock.patch("bridgeforge.boot_test.run_boot_test", return_value={"status": "PASS"}) as boot, \
+                contextlib.redirect_stdout(io.StringIO()):
+            cli.main(["boot-test", str(root), "--mods", "m", "--json"])
+        self.assertTrue(boot.call_args.kwargs["auto_click"])
 
 
 if __name__ == "__main__":

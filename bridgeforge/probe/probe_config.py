@@ -277,9 +277,11 @@ def _render_profile_text(profile: dict[str, object]) -> str:
 
 
 def _hull_sizes(mod_root: Path) -> dict[str, str]:
-    """hullId -> hullSize from every data/hulls/*.ship file (keyed by the declared hullId, not the file name)."""
+    """hullId -> hullSize from every .ship file (keyed by the declared hullId, not the file name). Also those in subfolders, so a fighter
+    there is not planned as a ship (106.5); a file directly in data/hulls wins over a copy below it."""
     sizes: dict[str, str] = {}
-    for path in sorted((mod_root / "data" / "hulls").glob("*.ship")):
+    hulls = mod_root / "data" / "hulls"
+    for path in sorted(hulls.rglob("*.ship"), key=lambda p: (p.parent == hulls, p)):
         data = _load_lenient_json_file(path)
         if isinstance(data, dict) and isinstance(data.get("hullId"), str) and isinstance(data.get("hullSize"), str):
             sizes[data["hullId"]] = data["hullSize"].strip().upper()

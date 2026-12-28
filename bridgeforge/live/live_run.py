@@ -690,12 +690,12 @@ def running_game(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", 
     from bridgeforge.graceful_exit import clear_done
 
     clear_done(rig)
-    from bridgeforge.rig.rig_prefs import LIVE_PINNED, pinned_launcher_prefs
+    from bridgeforge.rig.rig_prefs import LIVE_PINNED, kept_file, pinned_launcher_prefs
 
     # The click fractions' window and canSkipTutorial (93.28); the owner's values come back afterwards. 95.4: a direct start
     # pins its own resolution, skips the launcher and places the window instead of clicking Play.
     pinned = direct.pinned_prefs(LIVE_PINNED) if direct is not None else LIVE_PINNED
-    prefs = pinned_launcher_prefs(pinned) if pin_prefs else contextlib.nullcontext()
+    prefs = pinned_launcher_prefs(pinned, kept_file(rig)) if pin_prefs else contextlib.nullcontext()
     from .jvm_crash import launch_env
 
     with launch.released_on_error(rig, test_id, bat):  # 106.2: listing the owner's values may raise
