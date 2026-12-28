@@ -20,7 +20,7 @@ import re
 import subprocess
 import tempfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from bridgeforge.bytecode.jar_patch import JarPatchError, _package_path, patch_jar_classes, shipped_release
 from bridgeforge.bytecode.java_toolchain import find_jdk, run_javac
@@ -183,6 +183,24 @@ def _class_entries(jar: Path, class_stem: str) -> dict[str, bytes]:
                 and javap_class_name(n) is not None}
 
 
+def _classes_of_source(jar: Path, package: str, file_name: str, made: set[str]) -> dict[str, bytes]:
+    """The jar's classes named in `made`, and those of the package that name `file_name` as their source file: a class may be compiled
+    from a file of another name."""
+    from bridgeforge.zipsafe import MAX_CLASS_BYTES, javap_class_name, read_limited
+
+    text = file_name.encode("utf-8")
+    source_constant = b"\x01" + len(text).to_bytes(2, "big") + text  # the class file's own spelling of its SourceFile attribute
+    found = {}
+    with zipfile.ZipFile(jar) as archive:
+        for name in archive.namelist():
+            if not name.endswith(".class") or javap_class_name(name) is None or (name not in made and name.rpartition("/")[0] != package):
+                continue
+            data = read_limited(archive, name, MAX_CLASS_BYTES)
+            if name in made or source_constant in data:
+                found[name] = data
+    return found
+
+
 def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, reference_core: Path, source_root: str = "src",
                         extra_classpath: list[Path] | None = None, reference_jar: Path | None = None,
                         jdk: Path | None = None) -> list[str]:
@@ -208,8 +226,8 @@ def _jdk(jdk: Path | None):
 
 def _reproduction_problems(jar: Path, sources: list[Path], core: Path, extra_classpath: list[Path] | None, jdk_info, *,
                            what: str = "original", core_name: str = "reference", complete: bool = False) -> list[str]:
-    """Why these sources, compiled against `core`, do not give the jar's own classes (empty: they do). `complete`: an inner class
-    the source makes and the jar lacks counts too."""
+    """Why these sources, compiled against `core`, do not give the jar's own classes (empty: they do). `complete` (one source): every
+    class the source makes is compared, a second top-level class too, and one the jar lacks counts."""
     classpath = os.pathsep.join([*(str(j) for j in sorted(core.glob("*.jar"))), *(str(j) for j in extra_classpath or []), str(jar)])
     problems = []
     with tempfile.TemporaryDirectory(prefix="bf-src2jar-") as tmp:
@@ -223,7 +241,8 @@ def _reproduction_problems(jar: Path, sources: list[Path], core: Path, extra_cla
         for source in sources:
             package = _package_path(source)
             stem = f"{package}/{source.stem}" if package else source.stem
-            shipped = _class_entries(jar, stem)
+            made = {p.relative_to(out).as_posix() for p in out.rglob("*.class")} if complete else set()
+            shipped = _class_entries(jar, stem) | (_classes_of_source(jar, package, source.name, made) if complete else {})
             if f"{stem}.class" not in shipped:
                 problems.append(f"{stem}.class: not in {jar.name}")
                 continue
@@ -240,8 +259,7 @@ def _reproduction_problems(jar: Path, sources: list[Path], core: Path, extra_cla
                 shipped_file.write_bytes(data)
                 if _javap_text(jdk_info.javap, built) != _javap_text(jdk_info.javap, shipped_file):
                     problems.append(f"{name}: the {what} source does not reproduce the jar class")
-            made = {p.relative_to(out).as_posix() for p in (out / stem).parent.glob(f"{source.stem}$*.class")}
-            problems += [] if not complete else [f"{name}: made by the {what} source but not in the jar" for name in sorted(made - set(shipped))]
+            problems += [f"{name}: made by the {what} source but not in the jar" for name in sorted(made - set(shipped))]
     return problems
 
 
@@ -269,7 +287,13 @@ def confirm_built(workspace: Path, jar_rel: str, *, vanilla_core: Path, source_r
             different[rel] = [f"not under {source_root}/"]
             continue
         if _declares_nothing(working / rel):  # Neutrino Nostalgia Edition's VanillaWeaponAI: every line a comment
-            confirmed.append(rel)
+            stem = PurePosixPath(rel).relative_to(source_root).with_suffix("")
+            package = "" if stem.parent == PurePosixPath(".") else stem.parent.as_posix()
+            left = sorted({*_class_entries(jar, stem.as_posix()), *_classes_of_source(jar, package, f"{stem.name}.java", set())})
+            if left:
+                different[rel] = [f"{name}: in the jar, but the current source is comments only" for name in left]
+            else:
+                confirmed.append(rel)
             continue
         problems = _reproduction_problems(jar, [working / rel], Path(vanilla_core), extra_classpath, jdk_info, what="current", core_name="target",
                                           complete=True)
@@ -377,7 +401,8 @@ def unbuilt_sources(working: Path) -> list[str]:
             continue  # loose scripts under data/ are compiled by the game itself
         rel = source.relative_to(working).as_posix()
         # An edit that was taken back leaves a backup and nothing to build (ICE's SUN_ICE_MissionSalvageAICoreIntel, 104.33). With
-        # several backups the last may equal the source after an earlier edit, so every one of them has to.
-        if ledger.get(rel) != _sha(source) and any(b.read_bytes() != source.read_bytes() for b in before):
+        # several backups the last may equal the source after an earlier edit, so every one of them has to. A source in the ledger was
+        # built since, so there the jar holds the edit and taking it back needs a build.
+        if ledger.get(rel) != _sha(source) and (rel in ledger or any(b.read_bytes() != source.read_bytes() for b in before)):
             found.append(rel)
     return found

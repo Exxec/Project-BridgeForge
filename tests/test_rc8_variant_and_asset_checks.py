@@ -501,6 +501,16 @@ class AssetReferenceMissingTests(unittest.TestCase):
         self.assertEqual(_findings(result, "startup-asset-missing"), [])
         self.assertEqual(len(_findings(result, "asset-reference-missing")), 1)
 
+    def test_a_missing_file_that_is_music_and_an_effect_is_a_startup_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root, vanilla_root = Path(directory) / "mod", Path(directory) / "core"
+            vanilla_root.mkdir()
+            song = [{"file": "sounds/song.ogg"}]
+            _write_json(root / "data" / "config" / "sounds.json", {"music": {"theme": song}, "sting": song})
+            result = scan_mod(root, vanilla_core=vanilla_root)
+        self.assertEqual(len(_findings(result, "startup-asset-missing")), 1)
+        self.assertEqual(_findings(result, "asset-reference-missing"), [])
+
     def test_sounds_json_present_file_does_not_fire(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

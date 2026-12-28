@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 from ..models import ScanResult
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file
 from .scan_common import CAMPAIGN_ENTITY_CREATION_PATTERN, CAMPAIGN_SYSTEM_CREATION_PATTERN, _relative
 from .scan_javatext import _blank_java_comments, _method_body_with_helpers
@@ -522,6 +522,10 @@ LEGACY_MARKET_CONDITIONS = {
 }
 
 
+def _list(value: object) -> list:
+    return value if isinstance(value, list) else []
+
+
 def _market_file_conditions(root: Path, legacy: set[str]) -> dict[str, set[str]]:
     """{economy file: the removed conditions its markets start with}, for the files the mod's economy.json lists: the game reads no
     others (Hiigaran Descendants ships an unlisted polaris.json with military_base and started; 104.51)."""
@@ -529,12 +533,14 @@ def _market_file_conditions(root: Path, legacy: set[str]) -> dict[str, set[str]]
     economy = _load_lenient_json_file(econ / "economy.json") if (econ / "economy.json").is_file() else None
     listed = economy.get("starSystems") if isinstance(economy, dict) else None
     hits: dict[str, set[str]] = {}
-    for name in listed if isinstance(listed, list) else []:
-        path = econ / name if isinstance(name, str) else econ
+    for name in _list(listed):
+        if not isinstance(name, str) or PureWindowsPath(name).anchor or ".." in PureWindowsPath(name).parts:
+            continue  # a mod's own text: never a file outside it
+        path = econ / name
         system = _load_lenient_json_file(path) if path.is_file() else None
         markets = system.get("markets") if isinstance(system, dict) else None
-        found = {cid for market in (markets if isinstance(markets, list) else []) if isinstance(market, dict)
-                 for cid in (market.get("startingConditions") or []) if isinstance(cid, str) and cid in legacy}
+        found = {cid for market in _list(markets) if isinstance(market, dict)
+                 for cid in _list(market.get("startingConditions")) if isinstance(cid, str) and cid in legacy}
         if found:
             hits[_relative(root, path)] = found
     return hits

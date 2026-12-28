@@ -17,8 +17,8 @@ FIXED = "package data.hullmods; public class Neck extends com.fs.starfarer.api.c
 
 
 class JarDecidesTests(unittest.TestCase):
-    def _files(self, jar_text: str | None) -> list[str]:
-        """The files the check names for a mod whose loose script is SHARED and whose jar holds `jar_text` compiled."""
+    def _files(self, jar_text: str | None, source: str = SHARED) -> list[str]:
+        """The files the check names for a mod whose loose script is `source` and whose jar holds `jar_text` compiled."""
         javac = javac_path()
         if javac is None:
             self.skipTest("no javac")
@@ -26,7 +26,7 @@ class JarDecidesTests(unittest.TestCase):
             root = Path(directory)
             mod = root / "mod"
             write_text(mod / "mod_info.json", '{"id":"kt","jars":["jars/kt.jar"]}')
-            write_text(mod / "data/hullmods/Neck.java", SHARED)
+            write_text(mod / "data/hullmods/Neck.java", source)
             if jar_text is not None:
                 write_text(root / "src/BaseHullMod.java", BASE)
                 write_text(root / "src/Neck.java", jar_text)
@@ -44,6 +44,16 @@ class JarDecidesTests(unittest.TestCase):
 
     def test_a_script_the_jar_has_wrong_too_keeps_its_source_finding(self) -> None:
         self.assertIn("data/hullmods/Neck.java", self._files(SHARED))
+
+    def test_an_array_the_jar_shares_too_is_reported_though_the_jar_check_cannot_see_it(self) -> None:
+        # Review of PR 405: Kingdom of Terra's KT_Biter fills `skull[0]` per ship; the field itself is never assigned again.
+        source = SHARED.replace("float timer = 0f", "float[] seen = new float[1]").replace("timer +=", "seen[0] +=")
+        self.assertEqual(self._files(source, source), ["data/hullmods/Neck.java"])
+        self.assertEqual(self._files(FIXED, source), [])
+
+    def test_a_plain_value_the_jar_only_sets_once_is_not_shared_state(self) -> None:
+        once = SHARED.replace("        timer += amount;\n", "        amount += timer;\n")
+        self.assertEqual(self._files(once), [])
 
 
 if __name__ == "__main__":

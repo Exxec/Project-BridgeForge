@@ -170,6 +170,11 @@ def _scan_saved_object_holds_market_ref(root: Path, result: ScanResult) -> None:
             file=hit["file"], evidence=[f"class:{hit['class']}", f"saved:{hit['how']}", *[f"field:{field}" for field in hit["fields"]]])
 
 
+# Field types that change only by assignment: the primitives, String and the boxed values.
+_VALUE_DESCRIPTORS = frozenset({*"ZBCSIJFD", *(f"Ljava/lang/{name};" for name in (
+    "String", "Boolean", "Byte", "Character", "Short", "Integer", "Long", "Float", "Double"))})
+
+
 def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     """Hull mods are single shared instances: mutable instance fields leak state between ships (SEEKER-DEATH-01).
 
@@ -218,21 +223,23 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     names_by_owner: dict[str, set[str]] = {}
     for owner, name in writes:
         names_by_owner.setdefault(owner, set()).add(name)
-    # A class in the mod's jar is what runs, whatever its source or a loose copy of it says: Kingdom of Terra's jar was fixed while the
-    # author's loose data/hullmods scripts stayed, and 13 of them were reported for good (104.35). A class the jar has wrong too keeps its
-    # source finding: that is the file to edit.
-    clean_in_jar = {info.this_class for _jar, _member, info in classes}
+    # A class in the mod's jar is what runs, whatever its source or a loose copy of it says: Kingdom of Terra's jar was partly fixed while
+    # the author's loose data/hullmods scripts stayed (104.35). So a source's field is dropped when the jar's class lacks it or holds a plain
+    # value nothing in the jar writes after construction. An array or object keeps its finding: it changes through its contents.
+    shared_in_jar: dict[str, set[str]] = {}
     for jar, member, info in classes:
         if info.super_class not in _HULLMOD_BASES:
             continue
         written_names = {name for owner, names in names_by_owner.items() if descends_from(owner, info.this_class) for name in names}
+        shared_in_jar.setdefault(info.this_class, set()).update(
+            name for name, descriptor, is_static, is_final in info.fields
+            if not is_static and not is_final and (walk_failed or name in written_names or descriptor not in _VALUE_DESCRIPTORS))
         mutable = sorted(
             name for name, descriptor, is_static, is_final in info.fields
             if not is_static and not is_final and not _looks_like_constant(name) and not descriptor.startswith("Ljava/util/")
             and (walk_failed or name in written_names)
         )
         if mutable:
-            clean_in_jar.discard(info.this_class)
             result.add(id="hullmod-instance-state", category="scripts", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=explanation, file=f"{_relative(root, jar)}!{member}", evidence=[f"field:{name}" for name in mutable])
     for source in sorted(root.rglob("*.java")):
         if any(part in NON_MOD_JAR_DIRS or part.startswith("src-decompiled") for part in source.relative_to(root).parts):
@@ -244,9 +251,8 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
         class_match = re.search(r"\bclass\s+(\w+)\s+extends\s+BaseHullMod\b[^{]*\{", text)
         if not class_match:
             continue
-        package = re.search(r"^\s*package\s+([\w.]+)\s*;", text, re.M)
-        if (f"{package.group(1).replace('.', '/')}/" if package else "") + class_match.group(1) in clean_in_jar:
-            continue
+        package = re.search(r"^[ \t]*package\s+([\w.]+)\s*;", text, re.M)
+        jar_fields = shared_in_jar.get((f"{package.group(1).replace('.', '/')}/" if package else "") + class_match.group(1))
         # Only fields declared at class-body depth 1 (not locals inside methods).
         body = text[class_match.end():]
         depth, top_level = 1, []
@@ -283,7 +289,7 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
             initialised = 1 if re.search(rf"[\w>\]]\s+{n}\s*=(?!=)", declarations) else 0
             return writes > initialised
 
-        mutable = [name for name in mutable if written(name)]
+        mutable = [name for name in mutable if written(name) and (jar_fields is None or name in jar_fields)]
         if mutable:
             result.add(id="hullmod-instance-state", category="scripts", severity="medium", classification="REVIEW", confidence="HEURISTIC", explanation=explanation, file=_relative(root, source), evidence=[f"field:{name}" for name in mutable])
 

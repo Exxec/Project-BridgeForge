@@ -562,7 +562,9 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   the target and, when it gives exactly the classes in the working jar, `--apply` records it; the jar is never written. On the first four mods
   13 of 15 sources matched, one is comments only, and the last showed why the proof is needed: Gensoukyou Daze's jar holds five place names in
   English that its source still had in Chinese, which a rebuild would have undone. An edit that was taken back (ICE) is no longer called unbuilt
-  either. Tests: `tests/test_src_to_jar.py`.
+  either, unless it had been built. Since the review of PR #405 (2026-12-28) every class of the source is compared, a second top-level one too, and
+  a comments-only source is refused while the jar holds its class; the 121 recorded sources were checked again and stand. Tests:
+  `tests/test_src_to_jar.py`.
   Status: PR #405
 - 104.34 **A star type the code only compares with was called undefined.** AI War asks `getTypeId().equals("star_dark")` and makes no such star, yet
   got a critical finding. **Fixed 2026-12-26:** `star-type-undefined` skips a name that is only an operand of `equals`. Test:
@@ -570,8 +572,9 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Status: PR #405
 - 104.35 **`hullmod-instance-state` reported scripts the game never runs.** Kingdom of Terra's jar was fixed in an earlier pass, but the author's
   loose `data/hullmods` copies stayed as they were and 13 of them were reported for good; a rebuild from them would have undone the fix.
-  **Fixed 2026-12-26:** a script whose class the jar holds without shared state is skipped; one the jar has wrong too is still reported. Tests:
-  `tests/test_hullmod_state_jar.py`.
+  **Fixed 2026-12-26, corrected 2026-12-28 (review of PR #405):** a field is dropped when the jar's class lacks it, or holds a plain value the
+  jar never writes after construction. An array or object is still reported: nine of Kingdom of Terra's jar classes share theirs (harmless there,
+  they are refilled each frame, and accepted by the owner on 2026-12-26). Tests: `tests/test_hullmod_state_jar.py`.
   Status: PR #405
 - 104.36 **The New Game fallback went round a mod's own menu.** Unofficial New Game Plus opens a menu whose first option returns to it, and the
   fallback clicked that option until its 12 pages ran out (RC10UNB-20261226-G2). **Built 2026-12-26:** a page answered before gets its next

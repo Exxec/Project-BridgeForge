@@ -609,8 +609,10 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
         data = _load_lenient_json_file(sounds_path)
         if isinstance(data, dict):
             relative = _relative(root, sounds_path)
-            music = set(_walk_sounds_json_files(data.get("music")))  # streamed when played: no start-up crash seen
-            for file_value, source_value in _walk_sounds_json_files(data):
+            # Music is streamed when played: no start-up crash seen. A file that is music and an effect too is loaded at start-up.
+            effects = _walk_sounds_json_files({key: value for key, value in data.items() if key != "music"})
+            loaded = set(effects)
+            for file_value, source_value in [*effects, *(use for use in _walk_sounds_json_files(data.get("music")) if use not in loaded)]:
                 if source_value and not source_value.lower().endswith((".bin", ".zip", ".jar")):
                     candidate = f"{source_value.rstrip('/')}/{file_value.lstrip('/')}"
                 elif source_value:
@@ -618,7 +620,7 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
                 else:
                     candidate = file_value
                 _report_asset_reference_missing(result, root, vanilla_core, relative, "sounds.json:file", candidate,
-                                                startup=(file_value, source_value) not in music)
+                                                startup=(file_value, source_value) in loaded)
 
     # planets.json textures are loaded at startup too, and a missing one is a Fatal there (104.32, RC10UNC-20261226-G1:
     # Firestorm Federation named cruor.jpg, a texture later versions of the game renamed).

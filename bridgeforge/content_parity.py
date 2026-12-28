@@ -19,10 +19,12 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import io
+import lzma
 import re
 import tempfile
 import time
 import zipfile
+import zlib
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterator
@@ -68,7 +70,7 @@ def _is_work_file(relative: str) -> bool:
     return any(fnmatch.fnmatchcase(name, pattern) for pattern in NEVER_LOADED_GLOBS)
 
 
-_NAMING_SUFFIXES = (".json", ".csv", ".java", ".ship", ".wpn", ".proj", ".variant", ".skin", ".faction", ".system", ".txt")
+_NAMING_SUFFIXES = (".json", ".csv", ".java", ".ship", ".wpn", ".proj", ".variant", ".skin", ".faction", ".system")  # not .txt: a readme only talks about a file
 
 
 def named_in_archive(archive: zipfile.ZipFile, names: list[str]) -> set[str]:
@@ -83,7 +85,7 @@ def named_in_archive(archive: zipfile.ZipFile, names: list[str]) -> set[str]:
             continue
         try:
             text = read_limited(archive, info).decode("utf-8", errors="replace")
-        except (ZipEntryTooLarge, zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError):
+        except (ZipEntryTooLarge, zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError, zlib.error, lzma.LZMAError):
             continue  # unreadable here: extraction reports it, and the file stays listed as junk
         found.update(name for name, base in wanted.items() if name not in found and base in text)
     return found

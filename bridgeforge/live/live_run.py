@@ -274,7 +274,7 @@ def new_game(hands: Hands, flow: str = "default") -> None:
         hands.sleep(pause)
 
 
-def generic_new_game(hands: Hands, done: Callable[[], bool], shots_dir: Path | None = None, max_pages: int = 12) -> list:
+def generic_new_game(hands: Hands, done: Callable[[], bool], shots_dir: Path | None = None) -> list:
     """The generic fallback (ROADMAP item 73 G1): continue from the New Game page that is up, reading the screen page by page
     (new_game_generic.run_pages). One screenshot per page goes to `shots_dir`. Returns the page steps, empty when the screen cannot
     be read. Used after a fixed flow did not reach the campaign; the default, Ironclads and Nexerelin flows stay first."""
@@ -284,7 +284,7 @@ def generic_new_game(hands: Hands, done: Callable[[], bool], shots_dir: Path | N
         return []
 
     hands.front()
-    return run_pages(lambda fx, fy: (hands.front(), hands.click(fx, fy)), hands.sleep, lambda: _screen(hands), done, max_pages, shots_dir=shots_dir)
+    return run_pages(lambda fx, fy: (hands.front(), hands.click(fx, fy)), hands.sleep, lambda: _screen(hands), done, shots_dir=shots_dir)
 
 
 def _leave_campaign(hands: Hands) -> None:

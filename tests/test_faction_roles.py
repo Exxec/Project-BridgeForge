@@ -72,6 +72,15 @@ class FactionRoleTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             self.assertEqual(self._found(self._case(root, OWN)[0], None), [])
 
+    def test_a_role_names_the_variants_id_not_its_file(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, core = self._case(root, OWN, {"combatLarge": {"java_line": 10}})
+            path = mod / "data" / "variants" / "java_std.variant"
+            _write(path, json.dumps({"variantId": "java_line", "hullId": "java"}))
+            by_id = self._found(mod, core)
+            self._roles(mod, {"combatLarge": {"java_std": 10}})
+            self.assertEqual((by_id, len(self._found(mod, core))), ([], 1))
+
 
 if __name__ == "__main__":
     unittest.main()

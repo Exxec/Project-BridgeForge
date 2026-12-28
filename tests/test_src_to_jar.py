@@ -188,11 +188,45 @@ class SrcToJarTests(unittest.TestCase):
             source.with_name("Spawner.java.pre-bf-escalation-y--2.bak").write_text(FIXED, encoding="utf-8")
             self.assertEqual(unbuilt_sources(ws / "working"), ["src/data/scripts/Spawner.java"])
 
-    def test_a_source_of_comments_only_has_nothing_to_build(self) -> None:
+    def test_a_source_of_comments_only_has_nothing_to_build_unless_the_jar_holds_its_class(self) -> None:
         with resolved_temp_dir() as root:
             ws = self._patched_before_the_ledger(root, ORIGINAL)
             (ws / "working" / "src" / "data" / "scripts" / "Spawner.java").write_text("// package data;\n/* class Spawner {} */\n", encoding="utf-8")
-            self.assertEqual(confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core")["status"], "CONFIRMED")
+            held = confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core", apply=True)
+            with zipfile.ZipFile(ws / "working" / "jars" / "mod.jar", "w") as archive:
+                archive.writestr("data/scripts/Other.class", b"x")
+            gone = confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core")
+        self.assertEqual((held["status"], held["confirmed"]), ("DIFFERENT", []))
+        self.assertEqual(gone["status"], "CONFIRMED")
+
+    def test_a_second_top_level_class_the_jar_has_differently_is_not_confirmed(self) -> None:
+        # Review of PR 405: only Spawner.class and Spawner$*.class were compared.
+        def helper(value: int) -> str:
+            return FIXED.rstrip() + f"\nclass Helper {{ static int v() {{ return {value}; }} }}\n"
+
+        for shipped, source, reason in ((helper(1), helper(2), "does not reproduce the jar class"),
+                                        (helper(1), FIXED, "in the jar but not produced"), (helper(1), helper(1), "")):
+            with resolved_temp_dir() as root, self.subTest(reason):
+                ws = self._workspace(root)
+                self._agent_edit(ws, fixed=source)
+                self._compile(root, shipped, "17")
+                built = next(root.rglob("Helper.class")).parent
+                with zipfile.ZipFile(ws / "working" / "jars" / "mod.jar", "w") as archive:
+                    for name in ("Spawner", "Helper"):
+                        archive.write(built / f"{name}.class", f"data/scripts/{name}.class")
+                result = confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core", apply=True)
+                self.assertEqual(result["status"], "DIFFERENT" if reason else "CONFIRMED", result)
+                self.assertIn(reason, " ".join(result["different"].get("src/data/scripts/Spawner.java", [])))
+
+    def test_an_edit_taken_back_after_it_was_built_is_unbuilt(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            self._agent_edit(ws, fixed=ORIGINAL)
+            ledger = ws / "working" / "reports" / "src-to-jar.json"
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            rel = "src/data/scripts/Spawner.java"
+            with mock.patch("bridgeforge.bytecode.src_to_jar.read_ledger", return_value={rel: "the edited source's hash"}):
+                self.assertEqual(unbuilt_sources(ws / "working"), [rel])
 
     def test_an_inner_class_the_jar_lacks_or_a_source_that_does_not_compile_is_not_confirmed(self) -> None:
         for text, reason in ((FIXED.rstrip().removesuffix("}") + " static class Extra {} }", "made by the current source but not in the jar"),

@@ -372,6 +372,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_library_import_only` | `(root: Path, result: ScanResult, slash_prefixes: tuple[str, ...] \| list[str]) -> list[str]` | Source files that mention a library although the shipped jar never references it. |
 | `_library_presence_probed` | `(root: Path, library: str) -> bool` | A source file or jar class probes for this library by class name (loadClass/Class.forName). |
 | `_library_used_beyond_imports` | `(text: str, dotted_needles: list[str]) -> bool` | True when a source uses a library: a fully qualified reference outside its import lines, or a simple name it imports from the library appearing in the code. A wildcard import of the library counts as use (its names cannot be told). |
+| `_list` | `(value: object) -> list` | - |
 | `_load` | `(path: Path) -> dict` | The file's object, or {}. A stray non-UTF-8 byte (`data-file-not-utf8`) does not hide it. |
 | `_load_lenient_json_file` | `(path: Path) -> object \| None` | Read a Starsector-legacy JSON file (# comments, trailing commas) or return None. |
 | `_load_rc8_vanilla_loose_script_classes` | `() -> frozenset[str]` | RC8's loose vanilla scripts (all 116: hull mods, ship systems, missions, world generation). |
@@ -392,6 +393,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_mod_info_declares_dependency` | `(result: ScanResult, dependency_id: str) -> bool` | - |
 | `_mod_items` | `(root: Path, key: str) -> tuple[set[str], set[str]]` | (ids, tags) of the mod's own hulls, weapons or wings for one known-list key. |
 | `_mod_personality_ids` | `(root: Path) -> set[str]` | Ids the mod adds itself: data/characters/personalities.csv merges into vanilla's by id (Vacuum does this). |
+| `_named_id` | `(path: Path) -> str` | The file's `variantId` by a quick look, so that only the wanted ones of the game's thousands are parsed. |
 | `_names` | `(value: object) -> set[str]` | - |
 | `_names` | `(value: object) -> set[str]` | - |
 | `_nexerelin_custom_start_classes` | `(root: Path) -> set[str]` | Classes named by "className" in data/config/exerelin/customStarts.json (loaded only by Nexerelin). |
@@ -473,7 +475,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_vanilla_faction_ids` | `(vanilla_core: Path) -> set[str]` | The core's faction ids, read once per core per process (ROADMAP-3 96.5 P7). Each caller gets its own set: the rules check adds the mod's factions to it. |
 | `_vanilla_lists_packages` | `(vanilla_core: Path) -> bool` | True when the core's settings.json lists `ruleCommandPackages` (every real core does). |
 | `_vanilla_loose_script_fqns` | `(vanilla_core: Path) -> frozenset[str]` | Read once per core per process (96.5 P7); see `_loose_script_fqns`. |
-| `_variant_hulls` | `(sources: Iterable[Path], wanted: set[str]) -> set[str]` | The hulls of the wanted variants, later sources first: a mod's file replaces the game's of the same name. |
+| `_variant_hulls` | `(sources: Iterable[Path], wanted: set[str]) -> set[str]` | The hulls of the wanted variants, a mod's after the game's. A variant is its `variantId`, not its file name: RC10's kite_Interceptor.variant is `kite_hegemony_Interceptor` (104.41). |
 | `_version_major_of` | `(version) -> str` | - |
 | `_version_series` | `(version: str) -> str` | '0.98a-RC8' -> '0.98', '0.9.1a' -> '0.9.1', '0.98.x' -> '0.98'. |
 | `_version_tuple` | `(text: object) -> tuple[int, ...]` | Leading numeric dotted part of a version string: `1.0.14-spp13` -> (1, 0, 14); no digits -> (). |

@@ -1,6 +1,7 @@
 """A faction whose known ships are in no fleet role, so the game builds it empty fleets (ROADMAP-3 104.49, RC8-88)."""
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -15,6 +16,9 @@ FACTIONS = Path("data", "world", "factions")
 ROLES = FACTIONS / "default_ship_roles.json"
 # The roles a combat fleet draws from; each of the game's combat roles falls back only to others of these.
 COMBAT_ROLES = ("combat", "fastAttack", "escort", "carrier", "phase")
+
+
+_VARIANT_ID = re.compile(r'variantId"?\s*:\s*"?([^",\s}]+)')
 
 
 def _json(path: Path) -> dict:
@@ -34,15 +38,25 @@ def _role_variants(roles: dict) -> set[str]:
     return {variant for role, block in roles.items() if role.startswith(COMBAT_ROLES) for variant in _table(block)}
 
 
+def _named_id(path: Path) -> str:
+    """The file's `variantId` by a quick look, so that only the wanted ones of the game's thousands are parsed."""
+    try:
+        found = _VARIANT_ID.search(path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return ""
+    return found.group(1) if found else ""
+
+
 def _variant_hulls(sources: Iterable[Path], wanted: set[str]) -> set[str]:
-    """The hulls of the wanted variants, later sources first: a mod's file replaces the game's of the same name."""
+    """The hulls of the wanted variants, a mod's after the game's. A variant is its `variantId`, not its file name: RC10's
+    kite_Interceptor.variant is `kite_hegemony_Interceptor` (104.41)."""
     hulls: dict[str, str] = {}
     for source in sources:
         for path in (source / "data" / "variants").rglob("*.variant"):
-            if path.stem in wanted:
-                hull = _json(path).get("hullId")
-                if isinstance(hull, str):
-                    hulls[path.stem] = hull
+            data = _json(path) if path.stem in wanted or _named_id(path) in wanted else {}
+            ident, hull = data.get("variantId", path.stem), data.get("hullId")
+            if isinstance(ident, str) and ident in wanted and isinstance(hull, str):
+                hulls[ident] = hull
     return set(hulls.values())
 
 
