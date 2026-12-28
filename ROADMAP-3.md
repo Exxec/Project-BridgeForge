@@ -14,7 +14,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   validated an unbound run; one member's bad content id stopped the others' record; a thrown content-parity check read as a pass; a later FAIL of the
   same files left the PASS standing; a leftover probe profile replaced a group's setups; and smaller ones. All verdicts and numbers:
   `docs/WHOLE_REPO_REVIEW_LOG.md`. Tests: `test_review_pilot_106_2.py`. The owner decides on 106.3.
-  Status: NEEDS-OWNER (whether, and how fast, to go on with 106.3)
+  Status: PR #412
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.

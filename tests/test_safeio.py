@@ -94,5 +94,33 @@ class GuardedDeleteTests(unittest.TestCase):
             self.assertTrue(os.path.isdir(root / "d"))
 
 
+
+class HeldFileTests(unittest.TestCase):
+    """A file another program holds for a moment (WinError 32, three suite runs of 2026-12-28)."""
+
+    def _write(self, refusals: int) -> tuple[bool, list[str], int]:
+        real, calls = safeio.os.replace, []
+
+        def held(source, target):
+            calls.append(target)
+            if len(calls) <= refusals:
+                raise PermissionError(13, "held by another process")
+            return real(source, target)
+
+        with resolved_temp_dir() as root, mock.patch.object(safeio.os, "replace", held), mock.patch.object(safeio.time, "sleep"):
+            (root / "a.txt").write_text("old", encoding="utf-8")
+            try:
+                safeio.atomic_write_text(root / "a.txt", "new")
+            except PermissionError:
+                pass
+            return (root / "a.txt").read_text(encoding="utf-8") == "new", sorted(p.name for p in root.iterdir()), len(calls)
+
+    def test_a_file_held_for_a_moment_is_written(self) -> None:
+        self.assertEqual((True, ["a.txt"], 3), self._write(refusals=2))
+
+    def test_a_file_that_stays_held_raises_and_leaves_the_old_one(self) -> None:
+        self.assertEqual((False, ["a.txt"], len(safeio.REPLACE_WAITS) + 1), self._write(refusals=99))
+
+
 if __name__ == "__main__":
     unittest.main()

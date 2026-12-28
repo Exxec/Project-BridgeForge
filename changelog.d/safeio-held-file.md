@@ -1,0 +1,1 @@
+- A report or state file another program holds for a moment (a virus scanner) is written after a short wait instead of failing with "used by another process".

@@ -536,7 +536,8 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                                 process_exit_code=exit_code, process_exit_observed=exit_observed,
                                 scenario=scenario_blocks or None, exercised=exercised or None)
 
-    recorded, passed, skipped, archived = [], [], [], []
+    recorded, skipped, archived = [], [], []
+    passed: list[tuple[str, Path]] = []
     carry, stopped, left_out, others = None, None, {}, None
     bound = evidence["status"] == "ACCEPTABLE"
     unfought = report["combat_rounds"]["missing"] if bound and "combat" in evidence["expected_milestones"] else []
