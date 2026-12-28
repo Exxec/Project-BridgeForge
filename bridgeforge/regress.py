@@ -84,9 +84,12 @@ def run_regression(queue: Path, rig: Path, out: Path, *, bat: str | None = None,
         for index, group in enumerate(groups, 1):
             names = [m["workspace"] for m in group["members"]]
             key = _group_key(names)
-            shipped = [shipped_hash(queue / name / "working") for name in sorted(names)]
+            try:
+                shipped = [shipped_hash(queue / name / "working") for name in sorted(names)]
+            except OSError:  # nothing is lost: the group is played, and its install says which mod cannot be read
+                shipped = None
             saved = checkpoint.get(key)
-            if saved is not None and saved.get("shipped") == shipped:  # a mod changed since that group was played is played again
+            if saved is not None and shipped is not None and saved.get("shipped") == shipped:  # a mod changed since that group was played is played again
                 rows.append(saved)
                 if not quiet:
                     report(index, len(groups), f"group {group['group']}", saved["summary"], None)

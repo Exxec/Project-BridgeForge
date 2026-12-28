@@ -125,6 +125,8 @@ class RegressionTests(unittest.TestCase):
 
             self.assertEqual(resume(), ["G2"])
             self.assertEqual(resume(harness="two"), ["G1", "G2"])
+            with mock.patch("bridgeforge.live.live_trust.shipped_hash", side_effect=OSError("unreadable")):
+                self.assertEqual(resume(), ["G1", "G2"])
             hulls = queue / "A" / "working" / "data" / "hulls" / "ship_data.csv"
             self.assertEqual(resume(change=lambda: hulls.write_text("id,hints\nhull_mod_a,X\n", encoding="utf-8")), ["G1", "G2"])
 
