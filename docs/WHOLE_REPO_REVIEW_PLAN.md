@@ -1,7 +1,7 @@
 # Whole-repository review plan (ROADMAP-3 item 106)
 
 Owner, 2026-12-25: "setup a plan to review entire repo for issues like this once all major roadmap items are done."
-Queued first on 2026-12-26. The inventory and pilot are pending. Track the three reported failures in ROADMAP-3 item 107.
+Queued first on 2026-12-26. The inventory (106.1) and the pilot (106.2) are done, 2026-12-28: see the log. Track the three reported failures in ROADMAP-3 item 107.
 
 ## Why
 

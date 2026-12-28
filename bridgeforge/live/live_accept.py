@@ -32,6 +32,11 @@ class AcceptError(ValueError):
     """The run does not qualify, or the report already records this test id."""
 
 
+def records_run(report_text: str, test_id: str, heading: str = "## Live run") -> bool:
+    """Whether the report already has this run's own section. The whole id: "GRP-A2" is not "GRP-A" (106.2)."""
+    return re.search(rf"^{re.escape(heading)} {re.escape(test_id)}(?=\s|$)", report_text, re.MULTILINE) is not None
+
+
 def bound_evidence(rig: Path | None, test_id: str, log: Path, mods_dir: Path | None) -> tuple[dict, dict]:
     """(evidence, manifest) from the shared evaluator for a standalone acceptance, or AcceptError: no rig, no manifest, no acceptance."""
     from bridgeforge.run_manifest import ManifestError, evaluate_run, read_manifest
@@ -123,7 +128,7 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
 
     heading = f"## Live run {test_id}"
     existing = report_path.read_text(encoding="utf-8").rstrip() if report_path.is_file() else f"# Revival report: {workspace.name}"
-    if heading in existing:
+    if records_run(existing, test_id):
         raise AcceptError(f"{report_path.name} already records {test_id}.")
 
     if not record_only:

@@ -10,6 +10,7 @@ when used, so a test that replaces them there replaces them for every caller.
 """
 from __future__ import annotations
 
+import contextlib
 import re
 import subprocess
 import time
@@ -66,6 +67,16 @@ def prepare_manifest(rig: Path, test_id: str, kind: str, *, targets: list[str], 
     from .run_manifest import prepare_run
 
     return prepare_run(rig, test_id, kind, targets=targets, expected=expected, scenario=scenario, launcher=bat)
+
+
+@contextlib.contextmanager
+def released_on_error(rig: Path, test_id: str, bat: Path):
+    """Give the rig back when a step before the game's start raises: it must not stay owned by a run that never began."""
+    try:
+        yield
+    except BaseException:
+        release_manifest(rig, test_id, bat)
+        raise
 
 
 def release_manifest(rig: Path, test_id: str, bat: Path) -> None:

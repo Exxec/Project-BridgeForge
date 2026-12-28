@@ -190,6 +190,9 @@ def _attention(rows: list[dict]) -> list[dict]:
             found.append({"group": row["group"], "members": members if isinstance(members, list) else sorted(members or {}),
                           "why": row["summary"]})
             continue
+        if row.get("unattributed") and all(verdict == "PASS" for verdict in members.values()):
+            # 106.2: a throwing submarket or a missing planet type names no member, so every member passed and nobody was told.
+            found.append({"group": row["group"], "members": sorted(members), "why": "FAIL lines no member owns", "detail": row["unattributed"][:5]})
         for mod, verdict in members.items():
             if verdict != "PASS":
                 found.append({"group": row["group"], "mod": mod, "why": verdict,

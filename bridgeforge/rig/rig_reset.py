@@ -16,6 +16,7 @@ from datetime import date
 from pathlib import Path
 
 from bridgeforge.boot_test import _is_link
+from bridgeforge.run_manifest import refuse_if_owned
 from bridgeforge.safeio import atomic_write_text, safe_unlink
 
 BACKUP_NAME = "enabled_mods.json.pre-bftest.bak"
@@ -45,6 +46,7 @@ def plan_reset(rig: Path, keep_days: float = DEFAULT_KEEP_DAYS, now: float | Non
 
 def apply_reset(rig: Path, plan: dict) -> list[str]:
     rig = Path(rig).expanduser().resolve()
+    refuse_if_owned(rig, "rig-reset --apply")  # 106.2: as rig-up and install do
     mods, saves, common = rig / "mods", rig / "saves", rig / "saves" / "common"
     done: list[str] = []
     destination = saves / f"_archived-{date.today().isoformat()}"

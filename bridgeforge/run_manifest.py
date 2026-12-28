@@ -53,7 +53,9 @@ KIND_CAPABILITY = {
 }
 _RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 _CONTENT_IDS = re.compile(r"BF-PROBE\|[^|]*\|content-ids\|[^|]*\|all-content\|")
-_COMBAT = re.compile(r"BF-PROBE\|[^|]*\|combat-round\|")
+# 106.2: a battle that was fought, start and end. `combat-round` is written when the game defines the mission, before any battle
+# (and again after each one), so a run stuck on the mission list read as having shown combat.
+_COMBAT = re.compile(r"BF-PROBE\|[^|]*\|probe\|INFO\|combat\|START.*?BF-PROBE\|[^|]*\|probe\|INFO\|combat\|END", re.DOTALL)
 # A quoted command is java*.exe, or (a POSIX launcher) a path whose last part is exactly java/javaw; the Ubuntu CI fixtures
 # bind <jdk>/bin/java, which the .exe-only pattern never matched, so every bound case refused there (2026-10-26).
 _JAVA_EXE = re.compile(r'"([^"\r\n]*java\w*\.exe|[^"\r\n]*[\\/]javaw?)"|(?<!\S)([^\s"\']*java\w*\.exe)(?=\s|$)', re.IGNORECASE)

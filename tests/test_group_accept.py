@@ -75,7 +75,7 @@ class AcceptRecordTests(unittest.TestCase):
             fx.record()
             report_a = fx.report("A")
         self.assertIn("## Live probe run GRP-A (group run, 0.98.5a-RC7 rig)", report_a)
-        self.assertIn("The run started a New Game, played one in-game day and the probe combat mission.", report_a)
+        self.assertIn("The log shows: main menu, campaign load, content ids.", report_a)  # 106.2: only what the log holds
         self.assertNotIn("Owner ran", report_a)
 
     def test_accept_needs_a_note(self) -> None:

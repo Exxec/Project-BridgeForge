@@ -340,7 +340,7 @@ def _mission_ids(mod_path: str) -> list[str]:
         lines = csv_path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
-    return [row.split(",", 1)[0].strip() for row in lines[1:] if row.strip(" ,\t")]
+    return [row.split(",", 1)[0].strip() for row in lines[1:] if row.strip(" ,\t") and not row.lstrip().startswith("#")]  # the game skips those
 
 
 def _mission_rows(mod_path: str) -> int:
@@ -692,14 +692,14 @@ def running_game(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", 
     clear_done(rig)
     from bridgeforge.rig.rig_prefs import LIVE_PINNED, pinned_launcher_prefs
 
-    # The window the click fractions were measured in, and canSkipTutorial for New Game's "Skip it" (ROADMAP-3 93.28); the
-    # owner's own values come back afterwards.
-    # 95.4: a direct start pins its own resolution, skips the launcher and places the window instead of clicking Play.
+    # The click fractions' window and canSkipTutorial (93.28); the owner's values come back afterwards. 95.4: a direct start
+    # pins its own resolution, skips the launcher and places the window instead of clicking Play.
     pinned = direct.pinned_prefs(LIVE_PINNED) if direct is not None else LIVE_PINNED
     prefs = pinned_launcher_prefs(pinned) if pin_prefs else contextlib.nullcontext()
-    prefs.__enter__()
     from .jvm_crash import launch_env
 
+    with launch.released_on_error(rig, test_id, bat):  # 106.2: listing the owner's values may raise
+        prefs.__enter__()
     try:
         # 100.12: the JVM's fatal-error file goes to logs/<TESTID>.hs_err_pid<pid>.log, not into the core (the game install).
         process = launch.start_game(rig, bat, log, err, env=launch_env(test_id, direct.env() if direct is not None else None))

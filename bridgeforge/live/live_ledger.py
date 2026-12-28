@@ -26,6 +26,14 @@ def _load(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _written_at(path: Path) -> str:
+    """When the file was written, in `recorded_at`'s form: two runs of one day are ordered by time, never by name (106.2: G10's FAIL
+    sorted before G2's PASS, so --attention hid it)."""
+    from datetime import datetime, timezone
+
+    return datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")
+
+
 def read_runs(queue: Path) -> list[dict]:
     """One row per (run, mod): {"source", "test_id", "date", "mod", "workspace", "version", "verdict"}, oldest first."""
     queue = Path(queue)
@@ -35,7 +43,7 @@ def read_runs(queue: Path) -> list[dict]:
         if not data or not isinstance(data.get("members"), list):
             continue
         for member in data["members"]:
-            rows.append({"source": "record", "test_id": data.get("test_id") or path.stem, "date": data.get("date") or "",
+            rows.append({"source": "record", "test_id": data.get("test_id") or path.stem, "date": data.get("date") or "", "at": data.get("recorded_at") or _written_at(path),
                          "mod": member.get("mod_id"), "workspace": member.get("workspace"), "version": _version(member.get("version")),
                          "verdict": member.get("verdict")})
     for path in sorted((queue / "_regress").glob("*.json")):
@@ -46,9 +54,9 @@ def read_runs(queue: Path) -> list[dict]:
             members = group.get("members")
             if isinstance(members, dict):
                 for mod, verdict in members.items():
-                    rows.append({"source": "regress", "test_id": group.get("test_id") or "", "date": data.get("date") or "",
+                    rows.append({"source": "regress", "test_id": group.get("test_id") or "", "date": data.get("date") or "", "at": _written_at(path),
                                  "mod": mod, "workspace": None, "version": None, "verdict": verdict})
-    return sorted(rows, key=lambda r: (r["date"], r["test_id"]))
+    return sorted(rows, key=lambda r: (r["date"], r["at"], r["test_id"]))
 
 
 def last_runs(rows: list[dict]) -> dict[str, dict]:

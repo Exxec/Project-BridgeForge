@@ -225,7 +225,8 @@ CONTENT_KINDS = ("hulls", "variants", "wings", "items", "factions", "commodities
 # checkMissionFleets); the other two count their own check's lines.
 SUMMARY_ITEMS = {("market-supply", "commodities"): ("market-supply", ()),
                  ("mission-fleets", "all-missions"): ("content-ids", ("mission-variant:", "mission-wing:")),
-                 ("class-sweep", "all-classes"): ("class-sweep", ())}
+                 ("class-sweep", "all-classes"): ("class-sweep", ()),
+                 ("content-ids", "all-content"): ("content-ids", ("variant:", "wing:", "item:"))}  # 106.2: one member's bad id stopped every other member's record
 SUMMARY_LINES = frozenset(SUMMARY_ITEMS)
 
 
@@ -332,7 +333,8 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
         if match["check"] == "combat-filler" and match["status"] == "INFO":
             if match["subject"] not in filler_sides:
                 filler_sides.append(match["subject"])  # ROADMAP P15 31.13: vanilla ships stood in for a side
-        if match["check"] in ("content-parity", "campaign-perf", "gene-expression"):
+        if match["check"] in ("content-parity", "campaign-perf", "gene-expression") and match["subject"] != match["check"]:
+            # A subject equal to the check is the whole stage having thrown (CampaignProbeScript.runCheck): nothing was compared (106.2).
             continue  # judged by live_content_parity / campaign_perf below, per mod; a gene's checks by genome/expression.py
         if match["status"] != "FAIL":
             continue
@@ -481,8 +483,8 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
     text = Path(log).read_text(encoding="utf-8", errors="replace")
     version = (re.search(r"BF-PROBE\|(\d+\.\d+\.\d+)\|", text) or [None, "?"])[1]
     workspaces = _workspaces_by_mod_id(queue, Path(rig) / "mods")
-    # ROADMAP 36.6: one run record joining inputs and outputs, written before any archive so the gate (36.11)
-    # sees this run's shipped hashes.
+    # ROADMAP 36.6: one run record joining inputs and outputs (`write_record` below).
+    from bridgeforge.live.live_accept import records_run
     from bridgeforge.live.live_trust import archive_gate, auto_explain_shipped, save_made_with, write_run_record
     from bridgeforge.rig.rig_up import read_rig_state
     from bridgeforge.log_triage import triage_log
@@ -521,26 +523,36 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
 
     exercised = parse_exercised(text)
     hollow = hollow_mods(exercised, sorted(report["members"]))
-    run_record = write_run_record(queue, test_id, tested, triage=triage_log(log, mods_dir=Path(rig) / "mods"),
-                                  verdicts={m: v["verdict"] for m, v in report["members"].items()}, probe_config=config,
-                                  core_baseline=_repo_root() / DEFAULT_CORE_BASELINE_RELATIVE, today=today,
-                                  save_made_with=run_save_made_with(Path(rig), text, save_made_with), rig_state=read_rig_state(Path(rig)),
-                                  evidence=evidence, manifest=manifest, campaign_perf=report.get("campaign_perf"),
-                                  process_exit_code=exit_code, process_exit_observed=exit_observed,
-                                  scenario=scenario_blocks or None, exercised=exercised or None)
-    recorded, skipped, archived = [], [], []
+
+    def write_record(refused_members) -> dict:
+        """Written once what is accepted is known: a PASS in this record opens the archive gate, so a member the record stops on or
+        leaves out must not get one (106.2)."""
+        verdicts = {m: NOT_ACCEPTED if m in refused_members and v["verdict"] == "PASS" else v["verdict"] for m, v in report["members"].items()}
+        return write_run_record(queue, test_id, tested, triage=triage_log(log, mods_dir=Path(rig) / "mods"),
+                                verdicts=verdicts, probe_config=config,
+                                core_baseline=_repo_root() / DEFAULT_CORE_BASELINE_RELATIVE, today=today,
+                                save_made_with=run_save_made_with(Path(rig), text, save_made_with), rig_state=read_rig_state(Path(rig)),
+                                evidence=evidence, manifest=manifest, campaign_perf=report.get("campaign_perf"),
+                                process_exit_code=exit_code, process_exit_observed=exit_observed,
+                                scenario=scenario_blocks or None, exercised=exercised or None)
+
+    recorded, passed, skipped, archived = [], [], [], []
     carry, stopped, left_out, others = None, None, {}, None
-    if accept and evidence["status"] != "ACCEPTABLE":
+    bound = evidence["status"] == "ACCEPTABLE"
+    unfought = report["combat_rounds"]["missing"] if bound and "combat" in evidence["expected_milestones"] else []
+    if unfought or (accept and not bound):
+        run_record = write_record(report["members"])
         return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
                 "recorded": [], "archived": [], "skipped": [], "run_record": str(Path(queue) / "_live" / f"{test_id}.json"),
-                "stopped": {"why": "the run is not bound to its staged inputs", "evidence_status": evidence["status"],
+                "stopped": {"why": f"the probe's battle never started for round(s) {', '.join(map(str, unfought))}" if unfought
+                            else "the run is not bound to its staged inputs", "evidence_status": evidence["status"],
                             "problems": evidence["problems"] + [f"{m}: {p}" for m, v in sorted(evidence["members"].items()) for p in v["problems"]]}, "left_out": [],
                 "known_noise": run_record["known_noise"], "snapshot": None}
-    if accept:
+    if accept or bound:
         # G5: record through live_accept.accept_run, carrying probe FAIL lines an earlier acceptance of the same mod version covers.
         from bridgeforge.group_accept import assess_group, context_of, split_uncovered, sweep_artefact_keys
 
-        if not (note or "").strip():
+        if accept and not (note or "").strip():
             raise ProbeGroupError("--accept needs --note: say what was run and seen (it is written into each report).")
         set_aside = sweep_artefact_keys(log)  # 104.14: module-info only
         set_aside |= {f"bounty|{item['bounty']}" for item in report.get("conditional_bounties") or []}  # 104.17
@@ -555,6 +567,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                 stopped = {"why": "findings no earlier acceptance of the same mod version covers, and no single member owns",
                            "uncovered_probe_fail": split["unattributed_keys"] or carry["uncovered_keys"],
                            "uncovered_caught_exceptions": split["unattributed_caught"] or carry["uncovered_caught"]}
+                run_record = write_record(report["members"])
                 return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_RECORD", "test_id": test_id, "probe_version": version,
                         "recorded": [], "archived": [], "skipped": [], "stopped": stopped, "left_out": [],
                         "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": None}
@@ -562,6 +575,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             names = [workspaces[m].name for m in sorted(left_out)]
             others = {"members": names, "keys": split["others_keys"], "caught": int(carry["caught"]) - split["kept_caught"]}
             carry = {**carry, "reason": split["reason"]}
+    refused_ids = set(left_out)
     for mod_id, verdict in sorted(report["members"].items()):
         workspace = workspaces.get(mod_id)
         if mod_id in left_out:
@@ -579,27 +593,28 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             from bridgeforge.live.live_accept import AcceptError, accept_run
 
             try:
-                if f"## Live run {test_id}" not in body:
+                if not records_run(body, test_id):
                     accept_run(workspace, log, test_id=test_id, note=note or "", mods_dir=Path(rig) / "mods",
                                accept_findings=carry["reason"] if carry else None, today=today, write_record=False,
                                rig=rig, evidence=evidence, manifest=manifest, others=others, set_aside=set_aside)
             except AcceptError as exc:  # any other refusal stops the group here; members already recorded stay recorded
                 stopped = {"why": str(exc), "workspace": workspace.name}
+                refused_ids = set(report["members"]) - {m for m, _ in passed}
                 skipped.append({"mod_id": mod_id, "verdict": "PASS", "workspace": workspace.name, "archive": f"accept refused: {exc}"})
                 break
-        elif f"## Live probe run {test_id}" not in body:
+        elif not records_run(body, test_id, "## Live probe run"):
             from bridgeforge.game_version import rig_label
 
             # 96.5 A1: the heading named every rig "RC8 rig", and the body credited the owner with runs the harness played.
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(body + f"\n\n## Live probe run {test_id} (group run, {rig_label(rig, core=(manifest or {}).get('rig_core'))})\n\n`bridgeforge probe-group report`: **PASS** "
                             f"(probe {version}: content-ids ran, no FAIL line for this mod; group triage FATAL={report['fatal']}, "
-                            f"MOD-ERROR={report['mod_errors']}). The run started a New Game, played one in-game day and the probe combat "
-                            "mission.\n\nLIVE_VALIDATED\n",
+                            f"MOD-ERROR={report['mod_errors']}). {_what_ran(evidence, bound)}",
                             encoding="utf-8")
         recorded.append(workspace.name)
-        if not archive:
-            continue
+        passed.append((mod_id, workspace))
+    run_record = write_record(refused_ids)  # before any archive: its gate (36.11) reads this run's shipped hashes
+    for mod_id, workspace in passed if archive else []:
         apply_standing_licence(mod_id, _mod_info(workspace / "working").get("name"), live_date=today, policy_path=policy_path)
         done = Path(done_dir or Path(queue).parent / "Done")
         auto_explain_shipped(workspace)
@@ -626,6 +641,18 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             "left_out": [{"mod_id": m, "workspace": workspaces[m].name, **left_out[m]} for m in sorted(left_out)],
             "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": snapshot_note,
             "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow)}
+
+
+NOT_ACCEPTED = "NOT_ACCEPTED"  # a member that passed the report and that the record refused: neither a PASS nor a FAIL of its files
+
+
+def _what_ran(evidence: dict, bound: bool) -> str:
+    """The plain record's closing lines: only what the log shows, and LIVE_VALIDATED only for a run bound to its staged files (106.2: every
+    plain record said a New Game, a day and the combat mission were played, whatever the log held)."""
+    if not bound:
+        return "Not a validation: the run is not bound to its staged inputs (" + ("; ".join(evidence["problems"][:3]) or evidence["status"]) + ").\n"
+    shown = [name.replace("_", " ") for name, seen in evidence["milestones"].items() if seen]
+    return f"The log shows: {', '.join(shown) or 'no milestone'}.\n\nLIVE_VALIDATED\n"
 
 
 # Load-time failures the game logs from CombatMain before any menu (saved rig logs, 2026-10-05/06): Metelson's rules.csv

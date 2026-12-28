@@ -8,10 +8,21 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Tests: `test_review_suspects.py`.
   Status: DONE 2026-12-28 (#411)
 - 106.2 (M) **Pilot on `live/`, `rig/` and `probe/`.** Measures tokens, confirmed faults and false alarms; the owner then decides on the rest.
-  Status: OPEN
+  Done 2026-12-28 on f8c31a88: one read-only reviewer read all 41 files in about 6 minutes for 295,000 tokens and reported 13 faults and three
+  minor ones; ten of the 13 were outside the places 106.1 lists. No current pass of the 268 archived mods with a run record was touched by them.
+  Fixed: a battle only defined counted as fought; a stopped `record --accept` still wrote the PASS the archive gate reads; a plain record
+  validated an unbound run; one member's bad content id stopped the others' record; a thrown content-parity check read as a pass; a later FAIL of the
+  same files left the PASS standing; a leftover probe profile replaced a group's setups; and smaller ones. All verdicts and numbers:
+  `docs/WHOLE_REPO_REVIEW_LOG.md`. Tests: `test_review_pilot_106_2.py`. The owner decides on 106.3.
+  Status: NEEDS-OWNER (whether, and how fast, to go on with 106.3)
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
+  Status: OPEN
+- 106.5 (S) **What the pilot left.** (a) A harness killed during a run leaves the owner's launcher values pinned: keep them on disk (never the
+  licence key) and give a leftover back at the next start. (b) `class_sweep` skips an unreadable jar without a word. (c) `boot-test` on the command line does
+  not click Play. (d) Whether the game loads a `.ship` in a subfolder: `probe_config` does not look there. (e) MagicLib bounties past the 20th are
+  dropped without a word.
   Status: OPEN
 
 

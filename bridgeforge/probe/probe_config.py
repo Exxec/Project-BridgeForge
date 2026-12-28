@@ -445,7 +445,7 @@ def _content_variants(mod_root: Path, deployable_hulls: list[str]) -> dict[str, 
     return {"ship": sorted(ship), "other": sorted(other - ship)}
 
 
-def _content_special_items(mod_root: Path) -> list[str]:
+def _content_special_items(mod_root: Path, vanilla_core: Path | None = None) -> list[str]:
     """Special item ids the mod defines in data/campaign/special_items.csv (P15 item 22.7): the probe
     looks each spec up and builds a cargo stack of it, which instantiates the item's plugin class."""
     # `_csv_ids` skips the rows the game skips: Disassemble Reassemble's '#Pirate Conversion Blueprint Package' was reported as
@@ -454,7 +454,7 @@ def _content_special_items(mod_root: Path) -> list[str]:
     ids = _csv_ids(path) - _blueprint_templates(path)
     # A row copying a vanilla item (Aivon Republic's special_items.csv repeats fighter_bp, ship_bp ... 2026-10-05) is
     # vanilla's item: a blueprint needs its wing/ship id as data, so building it empty threw a false FAIL.
-    vanilla = _vanilla_special_items()
+    vanilla = _vanilla_ids(vanilla_core, "special_items.csv")
     return sorted(ids - vanilla)
 
 
@@ -465,10 +465,13 @@ def _blueprint_templates(path: Path) -> set[str]:
             if "single_bp" in {tag.strip() for tag in (row.get("tags") or "").split(",")} and not (row.get("plugin params") or "").strip()}
 
 
-def _vanilla_special_items() -> set[str]:
+def _vanilla_ids(vanilla_core: Path | None, name: str) -> set[str]:
+    """The ids of the game's own data/campaign/<name>: of the core the probe will run on when it is known, else of the first rig (106.2:
+    a machine without `_rig`, or one on another build, took the wrong rows or none)."""
     from bridgeforge.bytecode.java_toolchain import REPO_ROOT
 
-    return _csv_ids(REPO_ROOT / "In operation" / "_rig" / "starsector-core" / "data" / "campaign" / "special_items.csv")
+    core = Path(vanilla_core) if vanilla_core is not None else REPO_ROOT / "In operation" / "_rig" / "starsector-core"
+    return _csv_ids(core / "data" / "campaign" / name)
 
 
 def _csv_ids(path: Path) -> set[str]:
@@ -485,12 +488,10 @@ def _csv_ids(path: Path) -> set[str]:
             for i in [(row.get("id") or "").strip()] if i and not i.startswith("#")}
 
 
-def _mod_commodities(mod_root: Path) -> list[str]:
+def _mod_commodities(mod_root: Path, vanilla_core: Path | None = None) -> list[str]:
     """Commodity ids the mod adds in data/campaign/commodities.csv, minus vanilla's (probe 0.2.25 market-supply): the probe
     reports where each is supplied and demanded, and FAILs demand with no supply (DNEEP food with AoTD, 2026-10-11)."""
-    from bridgeforge.bytecode.java_toolchain import REPO_ROOT
-
-    vanilla = _csv_ids(REPO_ROOT / "In operation" / "_rig" / "starsector-core" / "data" / "campaign" / "commodities.csv")
+    vanilla = _vanilla_ids(vanilla_core, "commodities.csv")
     return sorted(_csv_ids(mod_root / "data" / "campaign" / "commodities.csv") - vanilla)
 
 
@@ -616,7 +617,7 @@ def build_probe_config(
         "patched_factions": _mod_patched_faction_ids(mod_root),
         "content_variants": _content_variants(mod_root, deployable),
         "content_ship_hulls": _content_ship_hulls(mod_root, deployable),  # skins too: the substitution check (review of #217)
-        "content_special_items": _content_special_items(mod_root),
+        "content_special_items": _content_special_items(mod_root, vanilla_core),
         "mod_systems": mod_systems,
         # systems only unreachable jar code creates (EPTA's retired Alicerce): not expected in the sector; for the report
         "mod_systems_unreached": unreached_systems,
@@ -632,7 +633,7 @@ def build_probe_config(
         "content_wings": sorted(_wing_ids_set(mod_root / "data" / "hulls" / "wing_data.csv")),
         "mission_fleets": _mission_fleet_refs(mod_root),
         "class_sweep": class_sweep(mod_root),
-        "mod_commodities": _mod_commodities(mod_root),
+        "mod_commodities": _mod_commodities(mod_root, vanilla_core),
         "expect_supply": [],
         "campaign_interval_days": campaign_interval_days,
         "combat_seconds": combat_seconds,
@@ -719,11 +720,7 @@ def write_probe_config(
         marker_path.write_text("rig\n", encoding="utf-8")
     if profile is not None:
         profile_path.write_text(_render_profile_text(profile), encoding="utf-8")
-    elif profile_path.is_file():
-        # The probe lets a rig profile REPLACE the config's setups, so a profile left over from an
-        # earlier run would silently override this run's --setup list. Retire it (kept, not deleted).
-        retired = profile_path.with_name(PROFILE_FILE + ".prev")
-        profile_path.replace(retired)
+    elif (retired := retire_profile(common_dir)) is not None:
         result["retired_profile"] = str(retired)
     result["written"] = True
 
@@ -732,6 +729,19 @@ def write_probe_config(
         result["installed"] = True
 
     return result
+
+
+def retire_profile(common_dir: Path) -> Path | None:
+    """Move a leftover rig profile to `<name>.prev` (kept, not deleted) and return that path; None when there was none.
+
+    The probe lets a rig profile REPLACE the config's setups, so one left over from an earlier run would silently override this
+    run's. Every command that writes a config calls this (106.2: `probe-group install` and `rig-up` did not)."""
+    profile = Path(common_dir) / PROFILE_FILE
+    if not profile.is_file():
+        return None
+    retired = profile.with_name(PROFILE_FILE + ".prev")
+    profile.replace(retired)
+    return retired
 
 
 def _apply_scenario(mod_dir: Path, runtime_dir: Path, config: dict[str, object], dry_run: bool) -> dict[str, object] | None:
