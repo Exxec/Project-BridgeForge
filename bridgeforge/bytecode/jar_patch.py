@@ -93,17 +93,21 @@ _COMPILER_MADE = ("lambda$", "access$", "$$$reportNull$$$")
 _ACC_PRIVATE, _ACC_BRIDGE, _ACC_SYNTHETIC = 0x0002, 0x0040, 0x1000
 
 
-def _changed_descriptors(old: _ParsedClass, new: _ParsedClass, settled: set[str]) -> list[str]:
+def _changed_descriptors(class_name: str, old: _ParsedClass, new: _ParsedClass, settled: set[str]) -> list[str]:
     """Members whose name stays while this descriptor goes, as `foo(LA;)V`: a class calling the old one gets
     NoSuchMethodError, and comparing names alone let it through (106.3 A10). Left out: a private member (only its own nest,
-    compiled with it, can reach it) and what the compiler makes (a synthetic constructor for a private one, which javac 11+ no
+    compiled with it, can reach it), a constructor of an anonymous or local class (it grows with the locals the body
+    uses) and what the compiler makes (a synthetic constructor for a private one, which javac 11+ no
     longer writes); a bridge method stays in, since outside callers do reach it. `settled` holds names already judged."""
     changed = []
+    local = re.search(r"\$\d", class_name) is not None  # A$1, A$1L: named after their number, never by other source
     for kept, members in ((new.methods, old.methods), (new.fields, old.fields)):
         for key, member in members.items():
             name, descriptor = key
             made = member.access_flags & _ACC_SYNTHETIC and not member.access_flags & _ACC_BRIDGE
             label = f"{name}{'' if descriptor.startswith('(') else ':'}{descriptor}"
+            if local and name == "<init>":
+                continue
             if key in kept or name in settled or label in settled or made or member.access_flags & _ACC_PRIVATE or name.startswith(_COMPILER_MADE):
                 continue
             changed.append(label)
@@ -204,7 +208,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
         # recompiled class always loses it (Exotica 2.1.1-RC3 ExoticaTechHM$1/$2, 2026-10-26). Like lambda$/access$,
         # it is compiler-made, never called from outside the class.
         removed = sorted(member for member in gone if member not in allowed and not member.startswith(_COMPILER_MADE))
-        removed += _changed_descriptors(old_parsed, new_parsed, gone | allowed)
+        removed += _changed_descriptors(name, old_parsed, new_parsed, gone | allowed)
         if removed:
             refusals.append(f"{name}: removed {', '.join(removed)} (name them in allow_removed if intended)")
         # The class header must not change. Epta's seven_defensefunnels says `extends BaseHullMod` with `import ...combat.*`; another

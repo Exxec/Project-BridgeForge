@@ -104,9 +104,12 @@ def _declared_types(name: str, text: str, after: str = r"[=;,)]") -> set[str]:
 
 
 def _on_an_economy(text: str, at: int) -> bool:
-    """Whether the call whose `.` is at `at` can be EconomyAPI's: on `getEconomy()`, a cast to EconomyAPI, or a variable or
-    method the file declares as one or does not declare. A mod's own `registry.addMarket(m)` is left alone (106.3 A13)."""
+    """Whether the call whose `.` is at `at` can be EconomyAPI's. Only a receiver that is positively something else is not: one
+    this file declares, casts or constructs as another type, `this`, or a class name (a mod's own `registry.addMarket(m)`,
+    106.3 A13). What the file does not say, an inherited field or another class's method, counts as an economy."""
     before = text[:at].rstrip()
+    while before.endswith("]") and "[" in before:  # an array's element: judge the array
+        before = before[:before.rindex("[")].rstrip()
     if before.endswith(")"):
         depth = 0
         for index in range(len(before) - 1, -1, -1):
@@ -114,16 +117,23 @@ def _on_an_economy(text: str, at: int) -> bool:
             if depth == 0:
                 break
         else:
+            return True
+        name, after = re.search(r"([A-Za-z_$][\w$]*)\s*$", before[:index]), r"\("
+        if name is None:
+            cast = re.match(r"\(\s*\(\s*([\w$.]+)\s*\)\s*[\w$(]", before[index:])
+            return cast.group(1).rsplit(".", 1)[-1] == "EconomyAPI" if cast else _on_an_economy(text, len(before) - 1)
+        if re.search(r"\bnew\s+[\w$.\s]*$", before[:name.start()]):
             return False
-        method = re.search(r"([A-Za-z_$][\w$]*)\s*$", before[:index])
-        if method is None:
-            return "EconomyAPI" in before[index:]
-        return method.group(1) == "getEconomy" or _declared_types(method.group(1), text, r"\(") == {"EconomyAPI"}
-    name = re.search(r"([A-Za-z_$][\w$]*)$", before)
-    if name is None or name.group(1) in ("this", "super"):
-        return False
-    types = _declared_types(name.group(1), text, r"[=;,):]")
-    return types == {"EconomyAPI"} or (not types and not name.group(1)[0].isupper())  # `Registry.addMarket(m)` is a class's own
+    else:
+        name, after = re.search(r"([A-Za-z_$][\w$]*)$", before), r"[=;,):]"
+        if name is None:
+            return True
+        if name.group(1) in ("this", "super") or (name.group(1)[0].isupper() and not name.group(1).isupper()):
+            return False  # `Registry.addMarket(m)` is a class's own; `ECON` is a constant
+    if re.search(r"(?<!\bthis)\s*\.\s*$", before[:name.start()]):
+        return True  # another object's member: this file's declarations do not say what it is
+    types = _declared_types(name.group(1), text, after)
+    return not types or bool(types & {"EconomyAPI", "var"})
 
 
 # Rules whose old and RC8 forms take the same argument count, told apart by the source around the call (item 104.8).

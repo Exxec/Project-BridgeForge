@@ -1,4 +1,5 @@
 from __future__ import annotations
+import contextlib
 import difflib
 from pathlib import Path
 from ..build_tag import _NAME_PATTERN as _NAME_PATTERN, _STRING_LITERAL as _STRING_LITERAL, _find_top_level_key as _find_top_level_key, _string_literal_to_text as _string_literal_to_text, _structural_depths as _structural_depths, _text_to_string_literal as _text_to_string_literal
@@ -223,10 +224,14 @@ def apply_fix(plan: FixPlan) -> list[dict[str, object]]:
     call RevenantLib, its dependency never declared; 106.3 A9)."""
     applied: list[dict[str, object]] = []
     begun: list[tuple[FileChange, Path | None]] = []
+    new_folders = {folder for change in plan.changes for folder in change.path.parents if not folder.exists()}
     try:
         _write_changes(plan, applied, begun)
     except BaseException as exc:
         left = _put_back(begun)
+        for folder in sorted(new_folders, key=lambda path: len(path.parts), reverse=True):
+            with contextlib.suppress(OSError):  # not made, or not empty: something is in it, so it stays
+                folder.rmdir()
         if not isinstance(exc, OSError):
             raise
         state = f"could not be put back, restore them from their .pre-bf-fix backups: {'; '.join(left)}" if left else "every file was put back as it was"

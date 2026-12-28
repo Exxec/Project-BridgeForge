@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import shutil
 import unittest
 import zipfile
 from pathlib import Path
@@ -12,7 +13,7 @@ from unittest import mock
 
 from bridgeforge.conversion_checks import vanilla_row_overrides
 from bridgeforge.cli import main
-from bridgeforge.fixers import FixerError, apply_fix, compute_fix
+from bridgeforge.fixers import FileChange, FixPlan, FixerError, apply_fix, compute_fix
 from bridgeforge.game_csv import loader_rows
 from bridgeforge.hand_remove import RemoveError, find_references, remove_files
 from bridgeforge.strip_plan import vendor_copy
@@ -147,6 +148,22 @@ class NamedChineseEncodingTests(unittest.TestCase):
         with self.assertRaisesRegex(FixerError, "line 3 can be read as UTF-8 and as gbk"):
             self._run("a,护卫舰\n".encode() + "b,护卫舰\n".encode("gbk") + "c,模\n".encode("gbk"), "gbk")
 
+    def test_a_line_of_both_encodings_is_refused(self) -> None:
+        for mark in ("’", "…", "舰"):
+            with self.subTest(mark), self.assertRaisesRegex(FixerError, f"line 2 seems to hold text in gbk and the UTF-8 character '{mark}'"):
+                self._run("a,模型\nb,It".encode("gbk") + mark.encode() + "s ok 红队\n".encode("gbk"), "gbk")
+
+    def test_gbk_text_that_holds_valid_utf8_bytes_by_accident_is_converted(self) -> None:
+        text = "id,text\na,请输入一个数字；这个数字代表您对这个密钥的信任\nb,不是真正的错误，请按回车键继续\nc,浩瀚兵团\n"  # the bytes of 瀚兵 begin with UTF-8's 嫱
+        self.assertRegex(text.encode("gbk"), rb"[\xe1-\xef][\x80-\xbf]{2}")
+        self.assertEqual(self._run(text.encode("gbk"), "gbk"), text)
+
+    def test_a_line_readable_both_ways_is_named(self) -> None:
+        raw = "a,模型\n".encode("gbk") + "b,Café\n".encode()
+        _, notes = _fixed("data-file-not-utf8", {self.TIPS: raw}, self.TIPS, {"encodings": {self.TIPS: "gbk"}})
+        self.assertEqual(len(notes), 1)
+        self.assertIn("line 2 ('b,Café')", notes[0])
+
 
 class NewColumnTests(unittest.TestCase):
     """A7 and A8."""
@@ -176,6 +193,16 @@ class NewColumnTests(unittest.TestCase):
     def test_a_stray_quote_is_refused(self) -> None:
         with self.assertRaisesRegex(FixerError, "stray quote"):
             _fixed("csv-missing-design-type-column", {SHIPS: 'name,id\n12" gun,a\nB,b\n'}, SHIPS, {"blank_design_type": True})
+
+    def test_a_row_with_an_unpaired_quote_is_refused_wherever_it_stands(self) -> None:
+        wings = "data/hulls/wing_data.csv"
+        for finding, name, table, options in (
+                ("carrier-bays-proposal", SHIPS, 'name,id,z\n15" Carrier,c,2\n', {"hulls": ["c=2"]}),
+                ("wing-data-missing-role-desc-column", wings, 'id,variant\na_wing,5" v\n', {}),
+                ("csv-missing-design-type-column", SHIPS, 'name,id\nB,b\n5" gun,g', {"blank_design_type": True}),
+                ("wing-op-cost-blank", wings, 'id,variant,op cost\na_wing,v,\nb_wing,5" v,3', {"proposals": {"a_wing": 4}})):
+            with self.subTest(finding), self.assertRaisesRegex(FixerError, "stray quote"):
+                _fixed(finding, {name: table}, name, options)
 
     def test_wing_costs_are_placed_by_record(self) -> None:
         wings = "data/hulls/wing_data.csv"
@@ -214,6 +241,25 @@ class AllOrNothingTests(unittest.TestCase):
             self.assertEqual(after, before)  # no half fix, and no backup without a change
             apply_fix(compute_fix(mod, "removed-api-call", {}))
             self.assertIn("revenantlib", (mod / "mod_info.json").read_text(encoding="utf-8"))
+
+
+class NewFolderRollbackTests(unittest.TestCase):
+    """A9: what a failed write made goes too."""
+
+    def test_a_folder_the_fix_made_is_removed_again(self) -> None:
+        with resolved_temp_dir() as root:
+            (root / "old").mkdir()
+            changes = [FileChange(path=root / name, before=b"", after=b"x", existed_before=False) for name in ("old/new/deep/a.txt", "old/b.txt")]
+            real_write = Path.write_bytes
+
+            def refusing(self: Path, data: bytes) -> int:
+                if self.name == "b.txt":
+                    raise PermissionError(13, "read-only", str(self))
+                return real_write(self, data)
+
+            with mock.patch.object(Path, "write_bytes", refusing), self.assertRaisesRegex(FixerError, "put back"):
+                apply_fix(FixPlan(finding_id="demo", mod_root=root, changes=changes))
+            self.assertEqual([p.name for p in root.rglob("*")], ["old"])
 
 
 class VanillaRowOverrideTests(unittest.TestCase):
@@ -291,6 +337,23 @@ class RemoveTests(unittest.TestCase):
                 self._remove(ws)
             self._assert_nothing_moved(ws)
 
+    def test_a_file_that_cannot_be_put_back_is_named_and_the_rest_return(self) -> None:
+        with resolved_temp_dir() as ws:
+            self._workspace(ws)
+            real_move = shutil.move
+
+            def refusing(source: str, destination: str) -> object:
+                if source.endswith("second_hull.ship"):
+                    raise PermissionError(13, "in use", source)
+                return real_move(source, destination)
+
+            with mock.patch("bridgeforge.hand_remove.add_removals", side_effect=PermissionError("record locked")), \
+                    mock.patch("bridgeforge.hand_remove.shutil.move", refusing), \
+                    self.assertRaisesRegex(RemoveError, "record locked; not recorded, .*second_hull.ship") as raised:
+                self._remove(ws)
+            self.assertNotIn("first_hull", str(raised.exception))
+            self.assertEqual([p.name for p in (ws / "working/data/hulls").iterdir()], ["first_hull.ship"])
+
 
 class RemoveJarReferenceTests(unittest.TestCase):
     """A14: a file only compiled code names."""
@@ -321,6 +384,34 @@ class RemoveJarReferenceTests(unittest.TestCase):
             hits = find_references(root, ["graphics/fx/glow.png", "data/scripts/Used.java", "data/scripts/Held.java", "data/hulls/other.ship"])
         main = ["jars/mod.jar!mod/Main.class"]
         self.assertEqual(hits, {"graphics/fx/glow.png": main, "data/scripts/Used.java": main})  # Held: the jar's own class runs
+
+    def _hits(self, classes: dict[str, list[str]], removed: list[str]) -> set[str]:
+        with resolved_temp_dir() as root:
+            _write(root / "mod_info.json", INFO[:-1] + ',"jars":["jars/mod.jar"]}')
+            (root / "jars").mkdir()
+            with zipfile.ZipFile(root / "jars/mod.jar", "w") as jar:
+                for name, strings in classes.items():
+                    jar.writestr(f"{name}.class", self._class(name, strings, []))
+            return set(find_references(root, removed))
+
+    def test_the_source_of_a_class_in_the_jar_is_free_to_go(self) -> None:
+        classes = {"com/x/Foo": ["Foo", "com.x.Foo"], "com/x/Main": ["com.x.Foo", "data.scripts.Loose"]}
+        removed = ["src/com/x/Foo.java", "data/com/x/Foo.java", "data/scripts/Loose.java"]
+        # Below data/ a script is its own class (data.com.x.Foo), not the source of com.x.Foo.
+        self.assertEqual(self._hits(classes, removed), {"data/com/x/Foo.java", "data/scripts/Loose.java"})
+
+    def test_a_word_in_a_message_is_no_reference_but_a_name_is(self) -> None:
+        said = {"mod/A": ["see readme or notes. icon", "old_icon.png"]}
+        self.assertEqual(self._hits(said, ["docs/readme.txt", "notes.txt", "graphics/ui/icon.png"]), set())
+        files = {"graphics/ui/icon.png": ["icon", "graphics/ui/icon", "ui: icon.png", "a,graphics/ui/icon.png,b"]}
+        for removed, strings in files.items():
+            for string in strings:
+                with self.subTest(string):
+                    self.assertEqual(self._hits({"mod/A": [string]}, [removed]), {removed})
+
+    def test_a_class_without_the_name_is_not_parsed(self) -> None:
+        with mock.patch("bridgeforge.scan.scan_classfile._parse_class_file", side_effect=AssertionError("parsed")):
+            self.assertEqual(self._hits({"mod/A": ["other"]}, ["graphics/ui/icon.png"]), set())
 
 
 class SmallerDamageTests(unittest.TestCase):

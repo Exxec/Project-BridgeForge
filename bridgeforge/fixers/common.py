@@ -210,7 +210,7 @@ def _csv_record_texts(text: str, path: Path) -> list[str]:
         counted = sum(1 for row in csv.reader(io.StringIO(text, newline="")) if row)
     except csv.Error as exc:
         raise FixerError(f"{path}: not readable as CSV ({exc}); edit it by hand.") from exc
-    if counted != sum(1 for record in records if record.strip("\r\n")):
+    if counted != sum(1 for record in records if record.strip("\r\n")) or any(record.count('"') % 2 for record in records):
         raise FixerError(f"{path} has a stray quote, so its rows cannot be told apart safely; correct the quote or edit it by hand.")
     return records
 
@@ -231,7 +231,10 @@ def _raw_csv_spans(record: str) -> list[tuple[int, int]]:
 def _with_new_cells(content: str, width: int, cells: list[str]) -> str:
     """One record (no line ending) with `cells`, already quoted, put right after its `width` header cells. A short row is padded
     first; what a long row holds past the header stays past the header, so nothing is lost and nothing lands in a new column
-    (106.3 A7: a row with trailing commas got its fighter bays two columns too far)."""
+    (106.3 A7: a row with trailing commas got its fighter bays two columns too far). A row with an unpaired quote is refused: the
+    game and this reading would not agree where the cells are."""
+    if content.count('"') % 2:
+        raise FixerError(f"The row {content[:60]!r} has a stray quote, so its cells cannot be told apart safely; correct the quote or edit it by hand.")
     spans = _raw_csv_spans(content)
     addition = "".join("," + cell for cell in cells)
     if len(spans) <= width:

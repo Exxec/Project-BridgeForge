@@ -7,6 +7,7 @@ import subprocess
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.bytecode.jar_patch import patch_jar_classes
 from bridgeforge.fixers import apply_fix, compute_fix
@@ -75,8 +76,8 @@ class TranslatedClassTests(unittest.TestCase):
     OWNER = ('package mod; public class Owner { public static int 红队 = 7; public static int 蓝队() { return 5; }\n'
              'public static String text() { return "红队" + a("蓝队") + a("绿队"); } static String a(String s) { return s; } }\n')
     USER = "package mod; public class User { public static void main(String[] x) { System.out.println(Owner.红队 + Owner.蓝队()); } }\n"
-    SIDE = 'package mod; public enum Side { 红队, 蓝队; public static String text() { return "绿队"; } }\n'
-    WORDS = {"红队": "Red Team", "蓝队": "Blue Team", "绿队": "Green Team"}
+    SIDE = 'package mod; public enum Side { 甲队, 乙队; public static String text() { return "绿队"; } }\n'
+    WORDS = {"红队": "Red Team", "蓝队": "Blue Team", "绿队": "Green Team", "甲队": "Side A", "乙队": "Side B"}
 
     def _translated(self, root: Path) -> dict:
         _jar(root / "mod/jars/mod.jar", _compile(self, root, {"Owner.java": self.OWNER, "User.java": self.USER, "Side.java": self.SIDE}))
@@ -107,9 +108,49 @@ class TranslatedClassTests(unittest.TestCase):
             with zipfile.ZipFile(root / "out/jars/mod.jar") as archive:
                 side = _parse_class_file(archive.read("mod/Side.class"))
         assert side is not None
-        self.assertEqual({s for s in side.string_constants if not s.isascii() or s == "Green Team"}, {"红队", "蓝队", "Green Team"})
+        self.assertEqual({s for s in side.string_constants if not s.isascii() or s == "Green Team"}, {"甲队", "乙队", "Green Team"})
         self.assertEqual(len([p for p in result["problems"] if "mod/Side" in p and "enum constant" in p]), 2)
         self.assertEqual(result["status"], "PARTIAL")
+
+    def test_a_string_the_enum_is_looked_up_by_stays_in_every_class_script_and_source(self) -> None:
+        # Translated in the calling class only, valueOf("Side A") threw IllegalArgumentException.
+        user = ('package mod; public class User { static String t = "绿队"; public static void main(String[] x) {\n'
+                '  System.out.println(Side.valueOf("甲队").ordinal() + ":" + Side.valueOf("乙队").ordinal()); } }\n')
+        side = 'package mod; public enum Side { 甲队("绿队"), 乙队("绿队"); Side(String s) { } static Side first() { return valueOf("甲队"); } }\n'
+        with resolved_temp_dir() as root:
+            classes = _compile(self, root, {"User.java": user, "Side.java": side})
+            for name in ("User", "Side"):  # one jar each: the enum is found across jars
+                with zipfile.ZipFile(root / f"{name}.jar", "w") as jar:
+                    jar.write(classes / f"mod/{name}.class", f"mod/{name}.class")
+                (root / "mod/jars").mkdir(parents=True, exist_ok=True)
+                (root / f"{name}.jar").replace(root / f"mod/jars/{name}.jar")
+            _write(root / "mod/mod_info.json", INFO % ',"jars":["jars/User.jar","jars/Side.jar"]')
+            _write(root / "mod/src/mod/Side.java", side)
+            _write(root / "mod" / SETTINGS, '{"side":"乙队","text":"绿队"}')
+            document = export_translation(root / "mod")
+            document["glossary"] = self.WORDS
+            result = apply_translation(root / "mod", document, root / "out")
+            self.assertEqual((root / "out" / SETTINGS).read_text(encoding="utf-8"), '{"side":"乙队","text":"Green Team"}')
+            self.assertEqual((root / "out/src/mod/Side.java").read_text(encoding="utf-8"), side.replace("绿队", "Green Team"))
+            java = Path(str(javac_path())).with_name("java.exe" if os.name == "nt" else "java")
+            path = os.pathsep.join(str(root / f"out/jars/{name}.jar") for name in ("User", "Side"))
+            ran = subprocess.run([str(java), "-cp", path, "mod.User"], capture_output=True, text=True, check=False)
+            self.assertEqual((ran.returncode, ran.stdout.strip()), (0, "0:1"), ran.stderr)
+        for place in ("jars/User.jar!mod/User", "jars/Side.jar!mod/Side", SETTINGS):
+            self.assertTrue([p for p in result["problems"] if place in p and "enum constant (mod/Side)" in p], place)
+
+    def test_a_class_the_jar_refused_keeps_its_source(self) -> None:
+        source = 'package mod;\npublic class Text { String a = "绿队"; }\n'
+        with resolved_temp_dir() as root:
+            _jar(root / "mod/jars/mod.jar", _compile(self, root, {"Text.java": source}))
+            _write(root / "mod/mod_info.json", INFO % ',"jars":["jars/mod.jar"]')
+            _write(root / "mod/src/mod/Text.java", source)
+            document = export_translation(root / "mod")
+            document["glossary"] = self.WORDS
+            with mock.patch("bridgeforge.translation._translate_class_strings", return_value=b"no class"):
+                result = apply_translation(root / "mod", document, root / "out")
+            self.assertEqual((root / "out/src/mod/Text.java").read_text(encoding="utf-8"), source)
+        self.assertIn("would not parse", result["problems"][0])
 
     def test_a_jar_source_keeps_its_line_ends(self) -> None:
         # A15: the mirrored source went through text mode, which wrote CRLF on Windows.
@@ -159,6 +200,16 @@ class RemovedOverloadTests(unittest.TestCase):
 
     def test_a_private_members_new_descriptor_passes(self) -> None:
         self.assertTrue(self._patch(self.BASE.replace("own(String a)", "own(int a)"))["installed"])
+
+    def test_an_anonymous_or_local_class_may_use_another_local(self) -> None:
+        base = ("package mod; public class Tool { public static class Named { public Named(int a) { } }\n"
+                "  Runnable go(final String s) { class L { void f() { } } new L().f(); return new Runnable() { public void run() { } }; } }\n")
+        self.BASE = base
+        edited = base.replace("void f() { }", "void f() { s.length(); }").replace("void run() { }", "void run() { s.length(); }")
+        result = self._patch(edited)
+        self.assertTrue(result.get("installed"), result.get("refusals"))
+        refused = self._patch(base.replace("Named(int a)", "Named(long a)"))
+        self.assertIn("removed <init>(I)V", refused["refusals"][0])
 
 
 def _java_fix(finding: str, body: str, evidence: list[str]) -> str:
@@ -226,8 +277,12 @@ class JavaEditTests(unittest.TestCase):
 
     def test_add_market_is_rewritten_on_an_economy_only(self) -> None:
         rewritten = {"Global.getSector().getEconomy()": "", "((EconomyAPI) thing)": "", "econ": "EconomyAPI econ = x;", "inherited": "",
-                     "ECON": "static final EconomyAPI ECON = x;", "eco()": "EconomyAPI eco() { return x; }"}
-        kept = {"myRegistry": "Registry myRegistry = new Registry();", "Registry": "", "this": "", "getRegistry()": "", "r": "for (Registry r : all) { }"}
+                     "ECON": "static final EconomyAPI ECON = x;", "eco()": "EconomyAPI eco() { return x; }",
+                     "EconUtil.economy()": "", "getEco()": "", "(Global.getSector().getEconomy())": "", "e": "void f() { var e = x.getEconomy(); }",
+                     "Holder.ECON": "", "INHERITED": "", "econ2": "void a(Exception econ2) { } void b(EconomyAPI econ2) { }",
+                     "other.markets": "Registry markets = x;", "economies[0]": "EconomyAPI[] economies = x;"}
+        kept = {"myRegistry": "Registry myRegistry = new Registry();", "Registry": "", "this": "", "getRegistry()": "Registry getRegistry() { return x; }",
+                "((Registry) thing)": "", "new Registry()": "", "this.reg": "Registry reg = x;", "regs[i]": "Registry[] regs = x;", "r": "for (Registry r : all) { }"}
         for receivers, changes in ((rewritten, 1), (kept, 0)):
             for receiver, declaration in receivers.items():
                 with self.subTest(receiver):

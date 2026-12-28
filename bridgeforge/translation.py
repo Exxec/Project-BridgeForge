@@ -29,13 +29,14 @@ from pathlib import Path
 
 from .safeio import atomic_write_bytes, verify_written
 from bridgeforge.scan.scan_json_load import comment_load_problems
+from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
 from bridgeforge.scan.scanner import _blank_java_comments, _loaded_mod_jars, _parse_class_file, _parse_json
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 # Reading and rewriting each file format lives in translation_formats (96.5 A6); TranslationError is this module's error.
 from .translation_formats import (_JAVA_STRING, MAX_TRANSLATION_BYTES, TranslationError, _aligned_reference_constants,
                                   _class_string_constants, _csv_cells, _csv_quote, _csv_row_keys, _csv_shape,
-                                  _decode_java_string, _encode_java_string, _has_cjk, _is_text_line_file, _jsonlike_strings,
-                                  _lookup_path, _names_an_enum_constant, _text_line_units, _translate_class_strings,
+                                  _decode_java_string, _encode_java_string, _enum_constant_names, _has_cjk, _is_text_line_file, _jsonlike_strings,
+                                  _lookup_path, _text_line_units, _translate_class_strings,
                                   _translation_csv_text, _translation_text, _units)
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
 
@@ -337,6 +338,7 @@ def _apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = Non
     if changed_sources:
         raise TranslationError(f"source files changed since export (re-export first): {changed_sources[:5]}")
     by_file, problems = _resolved(document)
+    by_file = _without_enum_names(mod_dir, by_file, problems)
     target = mod_dir
     if out_dir is not None:
         target = Path(out_dir).expanduser().resolve()
@@ -351,11 +353,12 @@ def _apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = Non
             if path.is_file() and not os.access(path, os.W_OK):
                 path.chmod(path.stat().st_mode | stat.S_IWRITE)
     applied: Counter = Counter()
+    in_jars: list[dict] = []
     for rel, entries in sorted(by_file.items()):
         path = target / rel
         kind = next(iter(entries.values()))["kind"]
         if kind == "jar":
-            _apply_jar(path, entries, applied, problems)
+            in_jars += _apply_jar(path, entries, applied, problems)
         elif kind == "class":
             _apply_class(path, entries, applied, problems)
         elif kind == "text-line":
@@ -366,7 +369,7 @@ def _apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = Non
             _apply_jsonlike(path, rel, entries, applied, problems)
         elif kind == "java":
             _apply_java(path, rel, entries, applied, problems)
-    _mirror_jar_strings_to_sources(target, by_file, applied)
+    _mirror_jar_strings_to_sources(target, in_jars, applied)
     total = sum(1 for e in document["entries"])
     remaining = check_translation(target)["leftover_count"]
     return {
@@ -382,8 +385,30 @@ def _apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = Non
     }
 
 
-def _mirror_jar_strings_to_sources(target: Path, by_file: dict, applied: Counter) -> None:
-    """Give a jar class's shipped source the same translated literals the jar got. Eridani Combine's 18 jar strings were
+def _without_enum_names(mod_dir: Path, by_file: dict[str, dict], problems: list[str]) -> dict[str, dict]:
+    """`by_file` without the strings that are the name of an enum constant in any of the mod's classes. The constant keeps its
+    name, and `valueOf` or a comparison with `name()` may get the string from another class, a script or a data file, so it
+    stays everywhere: translated in one class only, `E.valueOf("Red Team")` threw IllegalArgumentException (106.3 A5)."""
+    classes = [data for _jar, _name, data in iter_class_files_in_jars(_loaded_mod_jars(mod_dir))]
+    classes += [(mod_dir / rel).read_bytes() for rel, entries in by_file.items() if any(e["kind"] == "class" for e in entries.values())]
+    enums: dict[str, set[str]] = defaultdict(set)
+    for data in classes:
+        for name, enum in _enum_constant_names(data):
+            enums[name].add(enum)
+    kept: dict[str, dict] = {}
+    for rel, entries in by_file.items():
+        for key, entry in entries.items():
+            if entry["source"] in enums:
+                problems.append(f"{key}: {entry['source']!r} is the name of an enum constant ({', '.join(sorted(enums[entry['source']]))}) "
+                                "that the mod may look up by name; left unchanged here and everywhere else")
+        remaining = {key: entry for key, entry in entries.items() if entry["source"] not in enums}
+        if remaining:
+            kept[rel] = remaining
+    return kept
+
+
+def _mirror_jar_strings_to_sources(target: Path, in_jars: list[dict], applied: Counter) -> None:
+    """`in_jars`: the entries the jars took (a refused one stays in the source too, 106.3 A5). Give a jar class's shipped source the same translated literals the jar got. Eridani Combine's 18 jar strings were
     translated while src/ kept the Chinese, so a later src-to-jar rebuild would have reverted them (ROADMAP-3 item 92.33,
     2026-11-16). Only an exact Java literal of the source string, in `<any source root>/<class path>.java`, is replaced."""
     sources: dict[str, list[Path]] = defaultdict(list)
@@ -392,14 +417,11 @@ def _mirror_jar_strings_to_sources(target: Path, by_file: dict, applied: Counter
         if not rel.startswith("data/"):  # loose scripts under data/ are translated as java units already
             sources[path.stem].append(path)
     pairs: dict[Path, list[tuple[str, str]]] = defaultdict(list)
-    for entries in by_file.values():
-        for entry in entries.values():
-            if entry.get("kind") != "jar" or not entry.get("translation"):
-                continue
-            class_path = entry["context"]["class"].split("$", 1)[0]
-            for path in sources.get(class_path.rsplit("/", 1)[-1], []):
-                if path.with_suffix("").as_posix().endswith("/" + class_path):
-                    pairs[path].append((entry["source"], entry["translation"]))
+    for entry in in_jars:
+        class_path = entry["context"]["class"].split("$", 1)[0]
+        for path in sources.get(class_path.rsplit("/", 1)[-1], []):
+            if path.with_suffix("").as_posix().endswith("/" + class_path):
+                pairs[path].append((entry["source"], entry["translation"]))
     def raw_literal(value: str) -> str:  # the literal as a source file usually holds it: characters as they are
         return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r") + '"'
 
@@ -446,7 +468,6 @@ def _apply_csv(path: Path, rel: str, entries: dict, applied: Counter, problems: 
     applied["csv"] += len(edits)
 
 
-_ENUM_NAME = "it is the name of an enum constant, which the mod's code looks up by; left unchanged (translate it in the source)"
 
 
 def _with_edits(text: str, edits: list[tuple[int, int, str]]) -> str:
@@ -553,12 +574,13 @@ def _fresh_entry(info: zipfile.ZipInfo) -> zipfile.ZipInfo:
     return fresh
 
 
-def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> None:
+def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> list[dict]:
+    """Returns the entries the jar took."""
     by_class: dict[str, dict[int, dict]] = defaultdict(dict)
     for entry in entries.values():
         by_class[entry["context"]["class"]][int(entry["context"]["cp_index"])] = entry
     tmp = path.parent / (path.name + ".translate.tmp")
-    count = 0
+    taken: list[dict] = []
     with zipfile.ZipFile(path) as src, zipfile.ZipFile(tmp, "w") as dst:
         for info in src.infolist():
             data = read_limited(src, info)
@@ -570,9 +592,6 @@ def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> N
                     if strings.get(index) != entry["source"]:
                         problems.append(f"{entry['id']}: constant differs in the jar")
                         continue
-                    if _names_an_enum_constant(data, entry["source"]):
-                        problems.append(f"{entry['id']}: {_ENUM_NAME}")
-                        continue
                     replacements[index] = entry["translation"]
                 if replacements:
                     new = _translate_class_strings(data, replacements)
@@ -580,7 +599,7 @@ def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> N
                         problems.append(f"{info.filename}: class would not parse; left untouched")
                     else:
                         data = new
-                        count += len(replacements)
+                        taken += [wanted[index] for index in replacements]
             dst.writestr(_fresh_entry(info), data, compress_type=info.compress_type)
     with zipfile.ZipFile(tmp) as check:
         for info in check.infolist():
@@ -599,7 +618,8 @@ def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> N
                 raise TranslationError(f"{path} stayed locked; the translated jar is at {tmp}") from None
             time.sleep(1.0)
     verify_written(path, expected)
-    applied["jar"] += count
+    applied["jar"] += len(taken)
+    return taken
 
 
 def _apply_class(path: Path, entries: dict, applied: Counter, problems: list) -> None:
@@ -616,9 +636,6 @@ def _apply_class(path: Path, entries: dict, applied: Counter, problems: list) ->
         index = int(entry["context"]["cp_index"])
         if strings.get(index) != entry["source"]:
             problems.append(f"{entry['id']}: constant differs in the class")
-            continue
-        if _names_an_enum_constant(data, entry["source"]):
-            problems.append(f"{entry['id']}: {_ENUM_NAME}")
             continue
         replacements[index] = entry["translation"]
     if not replacements:

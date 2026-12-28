@@ -331,10 +331,12 @@ def _translate_class_strings(data: bytes, replacements: dict[int, str]) -> bytes
     return _rewrite_class_strings(data, replacements, frozenset(_name_constants(data) & replacements.keys()))
 
 
-def _names_an_enum_constant(data: bytes, value: str) -> bool:
-    """`value` is the name of a constant of this enum: its string is what `valueOf` and `name()` go by, so it is no text to translate."""
+def _enum_constant_names(data: bytes) -> list[tuple[str, str]]:
+    """(constant name, enum class) when this class is an enum: its names are what `valueOf` and `name()` go by."""
     info = _parse_class_file(data)
-    return info is not None and info.super_class == "java/lang/Enum" and any(name == value for name, *_rest in info.fields or [])
+    if info is None or info.super_class != "java/lang/Enum":
+        return []
+    return [(name, info.this_class) for name, descriptor, *_flags in info.fields or [] if descriptor == f"L{info.this_class};"]
 
 
 def _rewrite_class_strings(data: bytes, replacements: dict[int, str], apart: frozenset[int] = frozenset()) -> bytes:
