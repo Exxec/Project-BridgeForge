@@ -765,7 +765,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   names the mods a member's last pass had enabled and this install leaves out, with the options that add them. The Nomads' run RC10Y-20261228-NOMADS
   lacked Console Commands and LunaLib, so its two console commands failed the class sweep and the run was repeated. Only runs that tested the mod
   alone are compared. Test: `tests/test_last_pass_mods.py` `test_names_the_mods_the_last_pass_had`.
-  Status: PR #410
+  Status: DONE 2026-12-28 (#410)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
