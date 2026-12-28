@@ -1,0 +1,1 @@
+- **The Nomads** 1.4.11-rc2+bf.3: The fleet doctrine the author wrote (ship mix, quality, officers) is used again: the game reads it only under the name factionDoctrine. Its fighter_doctrine commander skill, which no longer exists, is left out.

@@ -747,7 +747,8 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   copy): 15 of its 151 have no proper copy anywhere, so no rule separates them from a class that is really lost; planet types the game has were already left out (104.40); a class the script sandbox refuses would also fail in play, so it stays
   a FAIL (Pearson's JOML). Tests: `tests/test_probe_config.py`, `tests/test_campaign_layout.py`, `tests/test_live_trust.py`, `tests/test_jar_patch.py`,
   `tests/test_rc8_data_class_and_hardcoded_checks.py`, `tests/test_live_queue.py`.
-  Status: NEEDS-LIVE (a run with probe 0.3.19; built in #408)
+  Live 2026-12-28: RC10Y-20261228-TYRADOR (probe 0.3.19) ran with no FAIL line; `tsc_nauvis` in the generated system Beta Sayyadina is a WARN.
+  Status: DONE 2026-12-28 (#408)
 - 104.62 **More from the same list** (owner 2026-12-28: "continue with the smaller ideas while the checks run"). **Built 2026-12-28:**
   `faction-doctrine-not-read`: the game builds a faction's doctrine from `factionDoctrine` alone (RC8-92). Of 374 working copies 11 mods have a faction
   with the old `doctrine` block; The Nomads' has today's keys, so its author's values are ignored. The other ten are 0.8 blocks and only a note. The
@@ -759,7 +760,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   the tests that hold a limit over every module (module size, silent handlers, duplicated functions, unsafe writes, paths, fixer exports, import
   boundaries), side by side with its other steps. #406 and #408 passed it and then failed in CI on one of these. Test: `tests/test_ci_setup.py`
   `test_the_pr_script_runs_the_tests_that_hold_a_limit`.
-  Status: PR #409
+  Status: DONE 2026-12-28 (#409)
+- 104.64 **The mods the last pass had** (owner 2026-12-28: "continue roadmap work while the live tests run"). **Built 2026-12-28:** `probe-group install`
+  names the mods a member's last pass had enabled and this install leaves out, with the options that add them. The Nomads' run RC10Y-20261228-NOMADS
+  lacked Console Commands and LunaLib, so its two console commands failed the class sweep and the run was repeated. Only runs that tested the mod
+  alone are compared. Test: `tests/test_last_pass_mods.py` `test_names_the_mods_the_last_pass_had`.
+  Status: PR #410
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
