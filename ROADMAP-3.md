@@ -16,6 +16,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   `docs/WHOLE_REPO_REVIEW_LOG.md`. Tests: `test_review_pilot_106_2.py`. The owner decides on 106.3.
   Status: DONE 2026-12-28 (#412)
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
+  Approved by the owner 2026-12-28 ("Yes to both earlier questions"): one area at a time, the code that changes mod files first.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Status: OPEN
@@ -103,7 +104,7 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   failed or unloadable test and an empty run fail; a skipped test is named; the summary says real rendering is not tested, and `docs/BACKENDS.md` there
   says how to qualify it on the GPU machine. Proved with a deliberately failing test (SpriteForge #5, closed: red on both systems). No branch
   rule was set, so a red check shows but does not by itself stop a merge.
-  Status: NEEDS-OWNER (merge SpriteForge #4)
+  Status: DONE 2026-12-28 (SpriteForge #4)
 
 **109. Investigate missing combat evidence (2026-12-26).** First feature after the reliability work. Build on 93.10.
 - 109.1 (M) **Plan a targeted follow-up battle.** Translate the changed weapon, system or variant into required events.
