@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from .progress import Checkpoint, report
+from .safeio import atomic_write_text
 from bridgeforge.file_hash import sha256_file as sha256_of  # 96.5 A10
 
 IN_GIT, IRREPLACEABLE, REGENERABLE, GAME_FILES = "in-git", "gitignored-irreplaceable", "regenerable", "game-files"
@@ -291,7 +292,7 @@ def relocate(root: Path, old: str, new: str, apply: bool = False) -> dict:
         if "starsector-core" in path.relative_to(root).parts or is_link(path):
             continue  # game files and links are never touched
         try:
-            original = path.read_bytes().decode("utf-8-sig") if path.suffix == ".json" else path.read_text(encoding="utf-8")
+            original = path.read_bytes().decode("utf-8")  # line ends and any byte order mark stay as they are (106.3 B17)
         except (OSError, UnicodeDecodeError) as exc:
             changes.append({"file": rel, "replacements": 0, "applied": False, "note": f"unreadable: {exc}"})
             continue
@@ -303,7 +304,7 @@ def relocate(root: Path, old: str, new: str, apply: bool = False) -> dict:
             backup = path.with_name(path.name + BACKUP_SUFFIX)
             if not backup.exists():
                 shutil.copy2(path, backup)  # keep the first original if run again
-            path.write_text(rewritten, encoding="utf-8", newline="")
+            atomic_write_text(path, rewritten, newline="")
             change["applied"], change["backup"] = True, backup.name
         changes.append(change)
     notes = []

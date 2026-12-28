@@ -22,12 +22,20 @@ _DATE = re.compile(r"^## (\d{4}-\d{2}-\d{2})\s*$")
 
 def _parse(text: str) -> dict[str, list[str]]:
     sections: dict[str, list[str]] = {}
-    current = None
+    current: list[str] | None = None
+    blank = False
     for line in text.splitlines():
         found = _DATE.match(line)
         if found:
-            current = sections.setdefault(found.group(1), [])
+            current, blank = sections.setdefault(found.group(1), []), False
         elif current is not None and line.startswith("- "):
+            current.append(line)
+            blank = False
+        elif current:  # the later lines of an entry belong to it: the next assemble dropped them (106.3 B17)
+            if line.strip():
+                current[-1] += ("\n\n" if blank else "\n") + line
+            blank = not line.strip()
+        elif current is not None and line.strip():  # words under a date before its first entry
             current.append(line)
     return sections
 
@@ -97,9 +105,10 @@ def add_entry(mod: str, text: str, *, version: str | None = None, day: str | Non
 
 
 def assemble(path: Path | None = None, *, dry_run: bool = False) -> list[str]:
-    """Fold the pending fragments into the file and delete them; the fragment names folded, in order."""
+    """Fold the pending fragments into the file and delete them; the fragment names folded, in order. A fragment that is not a
+    `- ` entry is not in the file afterwards, so it stays where it is (106.3 B17)."""
     path = Path(path or DEFAULT_PATH)
-    fragments = pending_fragments(path)
+    fragments = [fragment for fragment in pending_fragments(path) if fragment.read_text(encoding="utf-8").strip().startswith("- ")]
     if fragments and not dry_run:
         atomic_write_text(path, merged_text(path), newline="")
         for fragment in fragments:

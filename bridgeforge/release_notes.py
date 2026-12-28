@@ -129,4 +129,6 @@ def run_cli(args: argparse.Namespace) -> int:
             print(f"  {name}")
         for folder, names in folded.items():
             print(f"{verb} {len(names)} {folder} fragment(s)")
+        for left in sorted({p.name for p in record_fragments(root)["mod-changelog.d"]} - set(folded["mod-changelog.d"])):
+            print(f"  left in mod-changelog.d/, not a `- ` entry: {left}")
     return 0
