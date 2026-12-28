@@ -125,3 +125,10 @@ made-up mod; "code" means it follows from the lines. The verdict column is fille
 
 **Not looked at:** `shadow_triage`, `vendor_plan`, `linkage`, `obf_plan`, `obf_rewrite` beyond the lines needed, the Java helper sources, the
 catalogue half of `target_bump.py`, and K9. The listed places have no verdict each.
+
+**Did they damage a mod we rely on?** Read-only comparison of 374 workspaces with their originals, 2026-12-28. No mod shows the mark of A1, A6, A7, A8,
+A10 (119 patch records), A11, A15 or B4. A2: 28 procgen tables were changed or added, all in vanilla's column order, no row too long. A3: 27 tables miss an id the original had; none
+is a glued row or a vanilla row that is commented out. A5: 112 rebuilt or patched jars, no translated member name lost. B1: one mod (Vacuum, whose three
+sources are ours). B2: 34 mods accept a finding that lists several ids; the live content and class checks look each id up on their own, so a missing one
+would have failed the run. B3: twelve workspaces have several mods in `original/`; only their archive notes are affected. Not checked: A4, A9, A12-A14 (each
+stops with an error, or a scan, compile or start shows it), B5 (no record says which jars it rebuilt), B6 (the raw folders are gone).
