@@ -30,7 +30,7 @@ class JarDecidesTests(unittest.TestCase):
             if jar_text is not None:
                 write_text(root / "src/BaseHullMod.java", BASE)
                 write_text(root / "src/Neck.java", jar_text)
-                subprocess.run([javac, "-d", str(root / "out"), str(root / "src/BaseHullMod.java"), str(root / "src/Neck.java")], check=True)
+                subprocess.run([javac, "-encoding", "UTF-8", "-d", str(root / "out"), str(root / "src/BaseHullMod.java"), str(root / "src/Neck.java")], check=True)
                 (mod / "jars").mkdir()
                 with zipfile.ZipFile(mod / "jars/kt.jar", "w") as archive:
                     archive.write(root / "out/data/hullmods/Neck.class", "data/hullmods/Neck.class")
