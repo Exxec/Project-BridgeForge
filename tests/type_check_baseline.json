@@ -114,7 +114,7 @@
     "bridgeforge/local_kit.py": 1,
     "bridgeforge/localization_coverage.py": 2,
     "bridgeforge/locks.py": 2,
-    "bridgeforge/log_triage.py": 18,
+    "bridgeforge/log_triage.py": 16,
     "bridgeforge/merge_plan.py": 5,
     "bridgeforge/migrate.py": 2,
     "bridgeforge/mod_info_version.py": 1,

@@ -561,8 +561,12 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
         problems.append("no completion record for this manifest (the run was not released, or the record is for another manifest)")
     elif completed.get("drift"):
         problems.append("staged inputs drifted during the run: " + "; ".join(completed["drift"][:5]))
+    from .game_version import launched_build
     from .live.live_variants import refusal_for
 
+    recorded, launched = (manifest.get("core") or {}).get("build"), launched_build(log)
+    if recorded and launched and recorded != launched:
+        problems.append(f"the log is of a game of build {launched}, the manifest of {recorded}")
     comparison = refusal_for(manifest.get("compared_builds"))
     if comparison:
         problems.append(comparison)
@@ -598,7 +602,7 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
         problems.append("the manifest names no target")
     status = "ACCEPTABLE" if not problems and any(m["ok"] for m in members.values()) else "REFUSED"
     return {"schema_version": 1, "mode": "RUN_EVIDENCE", "status": status, "run_id": manifest["run_id"], "manifest_id": manifest["manifest_id"],
-            "kind": manifest["kind"], "game_build": (manifest.get("core") or {}).get("build") or "NOT_RECORDED", "log": log_info, "milestones": milestones, "manifest_echo": echo, "fingerprint": fingerprint, "expected_milestones": manifest["expected_milestones"],
+            "kind": manifest["kind"], "game_build": launched or recorded or "NOT_RECORDED", "log": log_info, "milestones": milestones, "manifest_echo": echo, "fingerprint": fingerprint, "expected_milestones": manifest["expected_milestones"],
             "problems": problems, "members": members}
 
 
@@ -614,21 +618,36 @@ def summary_for_record(manifest: dict) -> dict:
             "expected_milestones": manifest["expected_milestones"]}
 
 
+def build_of_run(logs: Path, run_id: object, manifest_id: object) -> str | None:
+    """The build the log of a run names, for a record that does not name it itself (before 106.3). The manifest beside the log must be the
+    recorded one: another run may have used the id since. Never what the core's folder holds today (RC9 was installed over RC7 in one)."""
+    from .game_version import launched_build
+
+    if not run_id or not manifest_id:
+        return None
+    try:
+        manifest = json.loads((Path(logs) / f"{run_id}{MANIFEST_SUFFIX}").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None  # no manifest to read: the caller says "not recorded"
+    if not isinstance(manifest, dict) or manifest.get("manifest_id") != manifest_id:
+        return None
+    return launched_build(Path(logs) / Path(str(manifest.get("log") or f"{run_id}.stdout.log")).name)
+
+
 def _core_drift(rig: Path, summary: dict) -> list[str]:
-    """How the rig's game core differs from the one a recorded run used. A summary from before 106.3 names no core; the run's own manifest
-    still names its folder (`rig_core`). The same folder counts as the same core; what was installed over it since cannot be told."""
+    """How the rig's game core differs from the one a recorded run used. A summary from before 106.3 names no core; the run's own log still
+    names the build. Jars changed within one build cannot be told for such a run."""
+    from .game_version import core_game_version
+
     core = Path(rig) / "starsector-core"
     if summary.get("core"):
         change = _core_change(summary["core"], core_identity(core))
         return [f"the game core changed since the last run ({change})"] if change else []
-    try:
-        manifest = read_manifest(rig, str(summary.get("run_id") or ""))
-    except ManifestError:
-        manifest = {}
-    folder = manifest.get("rig_core") if manifest.get("manifest_id") == summary.get("manifest_id") else None
-    if not folder:
+    build = build_of_run(Path(rig) / "logs", summary.get("run_id"), summary.get("manifest_id"))
+    if build is None:
         return ["the game core of the last run was not recorded"]
-    return [] if Path(folder) == core.resolve() else [f"the game core changed since the last run ({Path(folder).parent.name} -> {core.resolve().parent.name})"]
+    now = core_game_version(core)
+    return [] if now == build else [f"the game core changed since the last run ({build} -> {now or 'build not read'})"]
 
 
 @_rig_hash_cache

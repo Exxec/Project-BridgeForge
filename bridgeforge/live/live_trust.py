@@ -155,7 +155,7 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
         append_record(workspace / "reports" / RUN_LOG, {
             "test_id": test_id, "date": record["date"], "verdict": member["verdict"], "shipped_sha256": member["shipped_sha256"],
             "version": member["version"], "provenance": member["provenance"], "manifest_id": record["manifest_id"],
-            **({"game_build": build} if (build := ((manifest or {}).get("core") or {}).get("build")) else {}),
+            **_build_line(evidence, manifest),
             **({"staged_additions": member["staged_additions"]} if "staged_additions" in member else {})})
     return record
 
@@ -171,20 +171,21 @@ def _tested_version(run: dict) -> str | None:
 
 
 def tested_build(workspace: Path, run: dict) -> str | None:
-    """The game build a recorded run used, or None when it cannot be told. A run from before 106.3 does not name it, but its manifest in
-    a rig of the same queue names the core's folder; the build is the one that folder's jar names now (as `rig_label` reads it)."""
+    """The game build a recorded run used, or None when it cannot be told. A run from before 106.3 does not name it, but its log in a rig
+    of the same queue does (`build_of_run`)."""
     if run.get("game_build"):
         return str(run["game_build"])
-    from bridgeforge.game_version import core_game_version
+    from bridgeforge.run_manifest import build_of_run
 
-    for path in sorted(Path(workspace).parent.glob("_rig*/logs")) if run.get("manifest_id") else []:
-        try:
-            manifest = json.loads((path / f"{run.get('test_id')}.manifest.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(manifest, dict) and manifest.get("manifest_id") == run["manifest_id"] and manifest.get("rig_core"):
-            return core_game_version(Path(manifest["rig_core"]))
-    return None
+    logs = sorted(Path(workspace).parent.glob("_rig*/logs")) if run.get("manifest_id") else []
+    return next((build for folder in logs if (build := build_of_run(folder, run.get("test_id"), run["manifest_id"]))), None)
+
+
+def _build_line(evidence: dict | None, manifest: dict | None) -> dict[str, str]:
+    """{"game_build": ...} for a run's line: what its log named (`evaluate_run`), else what the manifest recorded before launch."""
+    said = (evidence or {}).get("game_build")
+    build = said if said and said != "NOT_RECORDED" else ((manifest or {}).get("core") or {}).get("build")
+    return {"game_build": build} if build else {}
 
 
 def live_status(workspace: Path) -> dict:

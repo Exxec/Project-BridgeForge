@@ -48,7 +48,7 @@ class LogTriageTests(unittest.TestCase):
         self.assertEqual(result["counts"]["FATAL"], 1)
         self.assertEqual((result["fatal"][0]["line"], result["fatal"][0]["source"]), (None, "T1.stderr.log:2"))
 
-    def test_stderr_chatter_and_another_threads_exception_are_not_fatal(self) -> None:
+    def test_stderr_chatter_is_nothing_and_another_threads_exception_is_not_fatal(self) -> None:
         stderr = "[StarsectorPrepatcher] [INFO] APPLIED x\nException in thread \"Thread-9\" java.net.SocketException: closed\n\tat a.B.c(B.java:1)\n"
         result = _triage("", stderr=stderr)
         self.assertEqual((result["counts"]["FATAL"], result["counts"]["OTHER"]), (0, 1))
@@ -110,20 +110,6 @@ class GameCoreTests(unittest.TestCase):
             self.assertEqual(evaluate_run(rig, manifest, log)["status"], "REFUSED")
             self.assertEqual(environment_drift(rig, summary), ["the game core changed since the last run (0.98.5a-RC9 -> 0.98.5a-RC10)"])
 
-    def test_a_record_from_before_the_core_was_kept_falls_back_to_its_manifest(self) -> None:
-        with resolved_temp_dir() as root:
-            rig, _, core = self._run(root)
-            old = {key: value for key, value in summary_for_record(read_manifest(rig, "R-1")).items() if key not in ("core", "rig_core")}
-            self.assertEqual(environment_drift(rig, old), [])
-            other = root / "RC10" / "starsector-core"
-            other.mkdir(parents=True)
-            from bridgeforge import run_manifest
-            from unittest import mock
-
-            with mock.patch.object(run_manifest, "read_manifest", return_value={"manifest_id": old["manifest_id"], "rig_core": str(other)}):
-                self.assertIn("the game core changed since the last run (RC10 -> ", environment_drift(rig, old)[0])
-            self.assertEqual(environment_drift(rig, {**old, "run_id": "GONE"}), ["the game core of the last run was not recorded"])
-
     def test_an_old_manifest_says_not_recorded_and_is_judged_as_before(self) -> None:
         with resolved_temp_dir() as root:
             rig, log, _ = self._run(root)
@@ -144,9 +130,6 @@ class GameCoreTests(unittest.TestCase):
             path = queue / "A" / "reports" / "live_runs.jsonl"
             path.write_text(json.dumps({key: value for key, value in json.loads(path.read_text(encoding="utf-8")).items() if key != "game_build"}) + "\n", encoding="utf-8")
             self.assertEqual(live_status(queue / "A")["game_build"], "not recorded")
-            (queue / "_rig" / "logs").mkdir(parents=True)  # an older record: the run's manifest in a rig of the queue still names the core
-            (queue / "_rig" / "logs" / "R-1.manifest.json").write_bytes((rig / "logs" / "R-1.manifest.json").read_bytes())
-            self.assertEqual(live_status(queue / "A")["game_build"], "0.98.5a-RC9")
 
 
 class RegressVerdictTests(unittest.TestCase):

@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 import sys
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import takewhile
 from pathlib import Path
 from typing import Any
@@ -39,8 +39,8 @@ FATAL_PATTERNS = (
     ("ClassCastException", re.compile(r"ClassCastException")),
     ("XStream conversion error", re.compile(r"CannotResolveClassException|com\.thoughtworks\.xstream\.[\w.]*ConversionException")),
     # 106.3: every other java.lang Error (NoSuchFieldError, IllegalAccessError, IncompatibleClassChangeError, ExceptionInInitializerError,
-    # VerifyError, OutOfMemoryError ...): the class or the JVM is broken, not the data. Only OTHER before, which stops no verdict.
-    ("Java error", re.compile(r"\bjava\.lang\.[A-Z]\w*Error\b")),
+    # VerifyError, OutOfMemoryError ..., java.lang.Error itself): the class or the JVM is broken, not the data. Only OTHER before, which stops no verdict.
+    ("Java error", re.compile(r"\bjava\.lang\.(?:[A-Z]\w*)?Error\b")),
 )
 
 # Known-benign noise observed across a week of live RC8 testing; each carries a one-line reason
@@ -119,6 +119,7 @@ class _Event:
     logger: str
     head_message: str
     frames: list[str] = field(default_factory=list)
+    source: str | None = None  # the file it is in, when that is not the log itself
 
     @property
     def haystack(self) -> str:
@@ -139,6 +140,13 @@ UNCAUGHT = "UNCAUGHT"
 _UNCAUGHT_RE = re.compile(r'^Exception(?:: (?P<cls>\S+) thrown from the UncaughtExceptionHandler)? in thread "(?P<thread>[^"]*)"\s*(?P<message>.*)$')
 
 
+def _game_threads(lines: list[str]) -> frozenset[str]:
+    """The threads the game itself runs in: `main`, and every one that wrote a line of a `com.fs.starfarer` class. The game loop is `Thread-<N>`
+    without Fast Rendering and `main` with it; its loaders have threads of their own (91 rig logs, 2026-12-29)."""
+    matches = (LINE_RE.match(line) for line in lines)
+    return frozenset({"main", *(match["thread"] for match in matches if match is not None and match["logger"].startswith("com.fs.starfarer."))})
+
+
 def _uncaught_event(line_no: int, line: str) -> _Event | None:
     match = _UNCAUGHT_RE.match(line)
     return None if match is None else _Event(line_no, UNCAUGHT, match["thread"], match["message"] or match["cls"] or "")
@@ -156,7 +164,7 @@ def _first_mod_frame(event: _Event, mod_prefixes: tuple[str, ...]) -> str | None
     return None
 
 
-def _classify_event(event: _Event, mod_prefixes: tuple[str, ...]) -> dict[str, object]:
+def _classify_event(event: _Event, mod_prefixes: tuple[str, ...], game_threads: frozenset[str] = frozenset({"main"})) -> dict[str, object]:
     # Fatal patterns first: the haystack also holds the unprefixed lines after the head line, so a noise rule matched
     # first would hide a Fatal printed right after a line it knows (104.13 review; vanilla's factory-null submarket
     # line is in every RC10 run).
@@ -168,8 +176,9 @@ def _classify_event(event: _Event, mod_prefixes: tuple[str, ...]) -> dict[str, o
     # The logger/level live outside `haystack`, so check them directly.
     if event.level == "ERROR" and event.logger.endswith("combat.CombatMain") and _EXCEPTION_HEAD_RE.match(event.head_message):
         return {"category": "FATAL", "matched_rule": "Combat loop exception"}
-    if event.level == UNCAUGHT and event.logger == "main":
-        return {"category": "FATAL", "matched_rule": "Uncaught exception in the main thread"}
+    if event.level == UNCAUGHT and event.logger in game_threads:
+        where = "main thread" if event.logger == "main" else f"game's thread {event.logger}"
+        return {"category": "FATAL", "matched_rule": f"Uncaught exception in the {where}"}
     for label, pattern, reason in KNOWN_NOISE:
         if pattern.search(event.head):
             return {"category": "KNOWN-NOISE", "known_noise_rule": label, "reason": reason}
@@ -413,6 +422,18 @@ def _summarize_attribution(entries: list[dict[str, object]]) -> dict[str, object
     }
 
 
+def _exception_of(event: _Event) -> tuple[str, str] | None:
+    """(class, message) of the exception an event logs, or None. One the JVM reported is an exception whatever its class is called."""
+    for line in (*event.frames[:2], event.head_message):
+        match = _EXCEPTION_HEAD_RE.match(line)
+        if match is not None:
+            return match["cls"], match["msg"]
+    if event.level != UNCAUGHT:
+        return None
+    name, _, message = event.head_message.partition(":")
+    return name.strip() or "(no class named)", message.strip()
+
+
 def _caught_exceptions(events: list[_Event], categories: list[str], owner_index: dict[str, str] | None) -> dict[str, object]:
     """Group the logged-but-survived exceptions (ROADMAP item 4 of the 2026-10-06 ideas).
 
@@ -422,28 +443,26 @@ def _caught_exceptions(events: list[_Event], categories: list[str], owner_index:
     (exception class, first stack frame) so a repeating error is one line with a count, not hundreds. The owning mod of the
     nearest mod frame is given when `owner_index` is known; the mod whose DATA caused the exception is often not on the
     stack at all, so `suspect` is where the code threw (in the first event), not necessarily the cause. `involved` holds the mods on
-    the stack of any event of the group: one core method can throw for two mods' calls (106.3).
+    the stack of any event of the group: one core method can throw for two mods' calls (106.3). An exception that ended a thread which is not
+    the game's own is listed here too: the game went on without that thread, and whether it matters is for a person to say.
     """
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     for event, category in zip(events, categories):
-        if category in ("FATAL", "KNOWN-NOISE") or event.level == UNCAUGHT:
+        if category in ("FATAL", "KNOWN-NOISE"):
             continue
-        exception_line = None
-        for line in (*event.frames[:2], event.head_message):
-            if _EXCEPTION_HEAD_RE.match(line):
-                exception_line = line
-                break
-        if exception_line is None:
+        named = _exception_of(event)
+        if named is None:
             continue
-        match = _EXCEPTION_HEAD_RE.match(exception_line)
+        exception, message = named
         first_frame = next((line.strip() for line in event.frames if _STACK_FRAME_RE.match(line)), "")
-        key = (match.group("cls"), first_frame)
+        key = (exception, first_frame)
         group = groups.get(key)
         if group is None:
             group = {
-                "exception": match.group("cls"), "message": match.group("msg")[:200], "first_frame": first_frame,
+                "exception": exception, "message": message[:200], "first_frame": first_frame,
                 "logger": event.logger, "context": event.head_message[:200], "count": 0,
                 "first_line": event.line_no, "last_line": event.line_no,
+                **({"source": event.source} if event.source else {}),  # the lines are that file's
             }
             if owner_index is not None:
                 group.update({k: v for k, v in _attribute_event(event, owner_index).items() if k in ("suspect", "involved")})
@@ -497,13 +516,14 @@ def _dialog_fatals(windows_log: Path) -> list[dict[str, object]]:
     return _dialogs(windows_log)[0]
 
 
-def _stderr_events(log: Path) -> tuple[Path | None, list[_Event]]:
-    """The uncaught exceptions in the run's `<TESTID>.stderr.log`. Everything else there is JVM warnings and other programs' chatter."""
+def _stderr_events(log: Path) -> list[_Event]:
+    """The uncaught exceptions in the run's `<TESTID>.stderr.log`. The rest is not read: JVM warnings, Prepatcher's lines, and stack traces
+    code printed itself after catching the exception (10 NullPointerExceptions of CTBBlueHouse.apply in the rig's logs, 2026-12-29)."""
     path = _file_beside(log, ".stderr.log")
     if path is None:
-        return None, []
+        return []
     events = _iter_events_and_milestones(path.read_text(encoding="utf-8", errors="replace").splitlines())[0]
-    return path, [event for event in events if event.level == UNCAUGHT]
+    return [replace(event, source=path.name) for event in events if event.level == UNCAUGHT]
 
 
 SESSION_START = "StarfarerLauncher  - Starting Starsector"
@@ -583,19 +603,18 @@ def triage_log(log_path: Path, mod_prefixes: list[str] | None = None, mods_dir: 
         sessions = {"requested": last_sessions, "found": min(last_sessions, len(starts)), "first_line": first + 1}
         lines = lines[first:]
     events, milestones, shadow_symptoms, probe_entries = _iter_events_and_milestones(lines)
-    stderr_log, stderr_events = _stderr_events(path)
-    from_stderr = {id(event) for event in stderr_events}
-    events += stderr_events
+    game_threads = _game_threads(lines)
+    events += _stderr_events(path)
     classified: dict[str, list[dict[str, object]]] = {"FATAL": [], "MOD-ERROR": [], "KNOWN-NOISE": [], "OTHER": []}
     event_categories: list[str] = []
     for event in events:
-        outcome = _classify_event(event, prefixes)
+        outcome = _classify_event(event, prefixes, game_threads)
         category = outcome.pop("category")
         event_categories.append(category)
         entry: dict[str, object] = {"line": event.line_no, "level": event.level, "logger": event.logger, "message": event.head_message}
         entry.update(outcome)
-        if id(event) in from_stderr and stderr_log is not None:
-            entry.update(line=None, source=f"{stderr_log.name}:{event.line_no}")
+        if event.source:
+            entry.update(line=None, source=f"{event.source}:{event.line_no}")
         if category in ("FATAL", "MOD-ERROR"):
             entry["top_mod_frame"] = _first_mod_frame(event, prefixes)
         if owner_index is not None and category in ("FATAL", "MOD-ERROR", "OTHER"):
