@@ -247,3 +247,25 @@ the fix); "safe to remove" did not name enabled mods that need the mod, and stoo
 **Measured on real files.** 359 sources of 25 mods compiled and compared with their jars: 320 the same, 10 really different (Mirfak: the jar was translated, its source was not), 11 do not compile, 18 honest
 ones refused (Arkships and RotcesRats, built with Eclipse's compiler; use `patch-jar-class` there). Six real saves keep or improve their verdict; Nexerelin's false "will fail" is gone.
 **Limits.** Removed or transient fields are not checked, and the answers say so. A CSV broken after a good header is not noticed. A process killed between the two renames of a restore leaves the old save under its `.replaced-` name.
+
+## Phase 3, area 5: the gene bank and compositions
+
+Reviewed 2026-12-29 at ff5677b0 by two fresh read-only agents: `genome/` rename, edit, insertion, compose and collisions (H), and closure, proofs, bank and impact (G). Shown on made-up mods.
+
+| # | Kind | Fault | Verdict |
+|---|---|---|---|
+| G1 | K8 | an old fault in the donor hides a new hole in the carrier, and isolation passes | fixed: whole id lists, matched exactly (`isolation.py`) |
+| G2, G3 | K4 | the closure loses classes and content, and `missing` stays empty | fixed: a reference the donor answers and the carrier does not is listed as missing |
+| G4 | K4 | the verdict ignores what the gene itself lists as missing | fixed: FAIL, or a separate "the donor lacks these too" |
+| G5 | stale, K4 | a boot proof can pass on other files than the static proof checked | fixed: the work copy is hashed at staging and at evaluation |
+| G6 | K1, K4 | `gene impact` says CLEAN when what the gene needs from the game is gone | fixed (`vanilla_needs.py`) |
+| G7, G10 | stale | evidence does not name its game; a resumed bank rebuild keeps old records | fixed (`made_against.py`, checkpoint heads) |
+| G8, G9 | K4, K2 | texts from `strings.json` are not carried or mentioned; a library used through a wildcard import is no need | fixed |
+| G11 | K4 | "no dependents" although a donor jar class uses the gene | fixed |
+| H1 | K4, K7 | weapon and projectile files under `data/shipsystems/` do not exist for the genome code | fixed: one list of spec folders |
+| H2 | K7, stale | the gene takes a class from a jar the game never loads | fixed |
+| H3 | K4 | `gene collisions` exits 0 on real collisions, four causes | fixed, report schema 6 |
+| H4 | K7 | a gene edit can comment out a hull's row and still pass | fixed: refused |
+| H5, H6 | K7, K2 | the wrong description when two types share an id; subtraction removes a neighbour's setting | fixed |
+
+**Did they happen?** Read-only over the 10 stored compositions and 415 bank records: no edit comments out a row, all 245 vanilla needs exist on RC10, no record misses a part, and pilots P1-P4 still pass.
