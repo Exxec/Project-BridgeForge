@@ -323,7 +323,7 @@ class ScanCompileCheckProviderRootsTests(unittest.TestCase):
                 "package data.scripts;\npublic class Titan { void f() { undefinedThing(); } }", encoding="utf-8")
             (mod / "data" / "scripts" / "Own.java").write_text("package data.scripts;\npublic class Own {}", encoding="utf-8")
             result = compile_loose_scripts(mod, provider_roots=[providers])
-        self.assertEqual(result["status"], "PASS", result["errors"])
+        self.assertEqual(result["status"], "JAVAC_ONLY", result["errors"])
         self.assertEqual(result["error_count"], 0)
         self.assertEqual(len(result["shadowed_file_errors"]), 1)
         self.assertEqual([(e["file"], e["class"], e["dependency"]) for e in result["shadowed_by_dependency"]],
