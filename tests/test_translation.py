@@ -419,7 +419,7 @@ class ReindexFormatSlotsTests(unittest.TestCase):
 class JarEntryFlagTests(unittest.TestCase):
     def test_a_rewritten_entry_starts_from_clear_flags_and_leaves_the_source_alone(self) -> None:
         # CPython 3.15.2 keeps a passed ZipInfo's flag_bits when writing; earlier versions reset them (CI, 2026-12-17).
-        from bridgeforge.translation import _fresh_entry
+        from bridgeforge.translation_apply import _fresh_entry
 
         source = zipfile.ZipInfo("Fixture.class", (2026, 1, 1, 0, 0, 0))
         source.flag_bits = 0x808

@@ -71,7 +71,7 @@
       "silent": 5
     },
     "carry_records.py": {
-      "silent": 2
+      "silent": 1
     },
     "check_impact.py": {
       "silent": 1
@@ -89,7 +89,7 @@
       "silent": 1
     },
     "conversion_checks.py": {
-      "silent": 4
+      "silent": 3
     },
     "copy_drift.py": {
       "silent": 1
@@ -313,7 +313,7 @@
       "silent": 2
     },
     "log_triage.py": {
-      "silent": 6
+      "silent": 5
     },
     "lookup.py": {
       "silent": 1
@@ -328,9 +328,6 @@
       "silent": 1
     },
     "migrate.py": {
-      "silent": 2
-    },
-    "mods_compat.py": {
       "silent": 2
     },
     "move_machine.py": {
@@ -527,7 +524,7 @@
       "silent": 5
     },
     "scan/scan_port.py": {
-      "silent": 3
+      "silent": 2
     },
     "scan/scan_registry.py": {
       "silent": 1
@@ -581,7 +578,7 @@
       "silent": 1
     },
     "translation.py": {
-      "silent": 5
+      "silent": 3
     },
     "translation_formats.py": {
       "silent": 1
@@ -590,7 +587,7 @@
       "silent": 1
     },
     "value_proposals.py": {
-      "silent": 3
+      "silent": 2
     },
     "window_watch.py": {
       "broad": 1,

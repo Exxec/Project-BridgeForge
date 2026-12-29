@@ -22,6 +22,7 @@ import statistics
 from pathlib import Path
 
 from . import safeio
+from .game_csv import loader_table, text_of
 from .models import ScanResult, TargetProfile
 
 SHEET_COLUMNS = ("kind", "target", "file", "proposed", "basis", "comparison", "input_sha256", "approved")
@@ -50,15 +51,19 @@ def _round_half_up(value: float) -> int:
 
 
 def _read_rows(path: Path) -> list[dict[str, str]]:
+    """The table's rows, or none when there is no such table. One that cannot be read is an error: "0 row(s)" reads as nothing to do (106.3)."""
     if not path.is_file():
         return []
     try:
-        text = path.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError):
-        return []
+        text = path.read_bytes().decode("utf-8-sig")
+    except OSError as exc:
+        raise ValueProposalError(f"cannot read {path}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise ValueProposalError(f"{path} is not UTF-8 ({exc}); convert it first (`fix --finding data-file-not-utf8`).") from exc
+    table = loader_table(text)
     rows = []
-    for row in csv.DictReader(io.StringIO(text)):
-        cleaned = {str(k).strip().lower(): (v or "").strip() for k, v in row.items() if k}
+    for row in table.rows:
+        cleaned = {column.lower(): text_of(row.cells.get(column, "")).strip() for column in table.columns if column}
         if cleaned.get("id") and not cleaned["id"].startswith("#"):
             rows.append(cleaned)
     return rows

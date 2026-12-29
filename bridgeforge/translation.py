@@ -15,29 +15,26 @@ re-verifies CSV structure, JSON-like parsing and class-file parsing afterwards.
 
 from __future__ import annotations
 
-import copy
-import csv
 import json
 import os
 import re
 import shutil
 import stat
-import time
 import zipfile
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
-from .safeio import atomic_write_bytes, verify_written
-from bridgeforge.scan.scan_json_load import comment_load_problems
+from .game_csv import loader_rows, text_of
+from .safeio import safe_rmtree
 from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
-from bridgeforge.scan.scanner import _blank_java_comments, _loaded_mod_jars, _parse_class_file, _parse_json
-from bridgeforge.zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
-# Reading and rewriting each file format lives in translation_formats (96.5 A6); TranslationError is this module's error.
-from .translation_formats import (_JAVA_STRING, MAX_TRANSLATION_BYTES, TranslationError, _aligned_reference_constants,
-                                  _class_string_constants, _csv_cells, _csv_quote, _csv_row_keys, _csv_shape,
-                                  _decode_java_string, _encode_java_string, _enum_constant_names, _has_cjk, _is_text_line_file, _jsonlike_strings,
-                                  _lookup_path, _text_line_units, _translate_class_strings,
-                                  _translation_csv_text, _translation_text, _units)
+from bridgeforge.scan.scanner import _loaded_mod_jars, _parse_class_file, _parse_json
+from bridgeforge.zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
+# Reading each file format lives in translation_formats (96.5 A6) and writing it in translation_apply; TranslationError is this module's error.
+from .translation_apply import plan_files, write_files
+from .translation_formats import (MAX_TRANSLATION_BYTES, NOT_UTF8, TranslationError, _aligned_reference_constants, _class_string_constants,
+                                  _csv_cells, _csv_row_keys, _enum_constant_names, _has_cjk, _lookup_path, _translation_csv_text, _units)
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
 
 SCHEMA_VERSION = 1
@@ -71,8 +68,40 @@ def _mod_id(mod_dir: Path) -> str:
 
 # ---- export --------------------------------------------------------------------------------------
 
+def _jar_units(rel: str, path: Path, unread: list[str]) -> Iterator[dict]:
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if not name.endswith(".class") or name.rsplit("/", 1)[-1].startswith("._"):  # the latter: macOS's notes on a file
+                continue
+            try:
+                strings = _strings_of(read_limited(archive, name, MAX_CLASS_BYTES))
+            except (*ENTRY_ERRORS, ValueError) as exc:
+                # The Chinese Nightcross jar had entries with bad CRCs; report, don't abort.
+                unread.append(f"{rel}!{name}: {exc}")
+                continue
+            for index, value in strings.items():
+                if _has_cjk(value):
+                    yield {"id": f"jar:{rel}!{name[:-6]}#{index}", "file": rel, "kind": "jar", "context": {"class": name[:-6], "cp_index": index}, "source": value}
 
-def export_translation(mod_dir: Path) -> dict[str, object]:
+
+def _class_units(rel: str, path: Path, _unread: list[str]) -> Iterator[dict]:
+    if path.stat().st_size > MAX_TRANSLATION_BYTES:
+        raise OSError("Class exceeds size limit")
+    for index, value in _strings_of(path.read_bytes()).items():
+        if _has_cjk(value):
+            yield {"id": f"class:{rel}#{index}", "file": rel, "kind": "class", "context": {"cp_index": index}, "source": value}
+
+
+def _strings_of(data: bytes) -> dict[int, str]:
+    try:
+        if _parse_class_file(data) is not None:
+            return _class_string_constants(data)
+    except (IndexError, KeyError) as exc:
+        raise ValueError(f"Invalid class file ({exc!r})") from exc
+    raise ValueError("Invalid class file")
+
+
+def export_translation(mod_dir: Path) -> dict[str, Any]:
     """Collect every non-English (CJK) player-visible string with a stable id; never writes the mod."""
     mod_dir = Path(mod_dir).expanduser().resolve()
     mod_id = _mod_id(mod_dir)
@@ -85,42 +114,16 @@ def export_translation(mod_dir: Path) -> dict[str, object]:
         if _is_excluded(rel_path):
             continue
         rel = rel_path.as_posix()
-        found = []
-        if path.suffix.lower() == ".jar" and path.resolve() in jars:
-            with zipfile.ZipFile(path) as archive:
-                for name in archive.namelist():
-                    if not name.endswith(".class"):
-                        continue
-                    try:
-                        data = read_limited(archive, name, MAX_CLASS_BYTES)
-                    except (zipfile.BadZipFile, OSError) as exc:
-                        # The Chinese Nightcross jar had entries with bad CRCs; report, don't abort.
-                        unreadable.append(f"{rel}!{name}: {exc}")
-                        continue
-                    if _parse_class_file(data) is None:
-                        continue
-                    for index, value in _class_string_constants(data).items():
-                        if _has_cjk(value):
-                            found.append({"id": f"jar:{rel}!{name[:-6]}#{index}", "file": rel, "kind": "jar", "context": {"class": name[:-6], "cp_index": index}, "source": value})
-        elif path.suffix.lower() == ".class":
-            try:
-                if path.stat().st_size > MAX_TRANSLATION_BYTES:
-                    raise OSError("Class exceeds size limit")
-                data = path.read_bytes()
-                if _parse_class_file(data) is None:
-                    raise ValueError("Invalid class file")
-                for index, value in _class_string_constants(data).items():
-                    if _has_cjk(value):
-                        found.append({"id": f"class:{rel}#{index}", "file": rel, "kind": "class", "context": {"cp_index": index}, "source": value})
-            except (OSError, ValueError, IndexError, KeyError) as exc:
-                unreadable.append(f"{rel}: {exc}")
-        else:
-            try:
-                found = list(_units(mod_dir, rel, path))
-            except (OSError, UnicodeDecodeError) as exc:
-                found = []
-                if path.suffix.lower() == ".txt" and _is_text_line_file(rel):
-                    unreadable.append(f"{rel}: {exc}")
+        if path.suffix.lower() == ".jar" and path.resolve() not in jars:
+            continue
+        read = {".jar": _jar_units, ".class": _class_units}.get(path.suffix.lower(), _units)
+        found: list[dict] = []
+        try:
+            found.extend(read(rel, path, unreadable))
+        except UnicodeDecodeError:
+            unreadable.append(f"{rel}: {NOT_UTF8}")
+        except (OSError, ValueError, zipfile.BadZipFile) as exc:
+            unreadable.append(f"{rel}: {exc}")
         if found:
             hashes[rel] = _sha256(path)
             entries.extend(found)
@@ -187,6 +190,7 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
     json_cache: dict[str, object] = {}
     jar_cache: dict[tuple, dict | None] = {}
     filled = 0
+    unreadable: set[str] = set()
     learned: dict[str, set[str]] = defaultdict(set)
     for entry in document["entries"]:
         if entry["translation"] or entry["kind"] not in ("csv", "json", "jar"):
@@ -203,13 +207,17 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
             english = table.get(int(entry["context"]["cp_index"])) if table else None
         elif entry["kind"] == "csv":
             if entry["file"] not in csv_cache:
-                text, _, _ = _translation_csv_text(ref_path.read_bytes())
-                cells = list(_csv_cells(text))
+                try:
+                    text, _, _ = _translation_csv_text(ref_path.read_bytes())
+                except UnicodeDecodeError:  # counted: nothing of this file is used
+                    unreadable.add(entry["file"])
+                    text = ""
+                cells = list(_csv_cells(text, entry["file"]))
                 header, keys = _csv_row_keys(cells)
                 table: dict[tuple, str] = {}
                 for row, col, s, e, value, q in cells:
                     if row and col < len(header):
-                        table[(keys.get(row), header[col])] = value
+                        table[(keys.get(row), header[col])] = text_of(value)
                 csv_cache[entry["file"]] = table
             english = csv_cache[entry["file"]].get((entry["context"]["row"], entry["context"]["column"]))
         else:
@@ -235,7 +243,7 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
             entry["translation"] = next(iter(learned[entry["source"]]))
             entry["provenance"] = "reference-same-text"
             spread += 1
-    return {"filled": filled, "spread": spread}
+    return {"filled": filled, "spread": spread, **({"unreadable_files": len(unreadable)} if unreadable else {})}
 
 
 # ---- apply ---------------------------------------------------------------------------------------
@@ -339,50 +347,49 @@ def _apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = Non
         raise TranslationError(f"source files changed since export (re-export first): {changed_sources[:5]}")
     by_file, problems = _resolved(document)
     by_file = _without_enum_names(mod_dir, by_file, problems)
-    target = mod_dir
-    if out_dir is not None:
-        target = Path(out_dir).expanduser().resolve()
-        if target.exists():
-            raise TranslationError(f"{target} already exists; choose a new output folder")
-        if target == mod_dir or mod_dir in target.parents:
-            raise TranslationError("the output folder must not be inside the source mod")
-        shutil.copytree(mod_dir, target)
-        # copytree keeps the read-only attribute, and Mirfak's source has read-only files: writing the
-        # translation into our own copy then failed half-way (2026-09-14). The source is left as it is.
-        for path in sorted(target.rglob("*")):
-            if path.is_file() and not os.access(path, os.W_OK):
-                path.chmod(path.stat().st_mode | stat.S_IWRITE)
+    target = mod_dir if out_dir is None else Path(out_dir).expanduser().resolve()
+    if out_dir is not None and target.exists():
+        raise TranslationError(f"{target} already exists; choose a new output folder")
+    if out_dir is not None and mod_dir in target.parents:
+        raise TranslationError("the output folder must not be inside the source mod")
     applied: Counter = Counter()
-    in_jars: list[dict] = []
-    for rel, entries in sorted(by_file.items()):
-        path = target / rel
-        kind = next(iter(entries.values()))["kind"]
-        if kind == "jar":
-            in_jars += _apply_jar(path, entries, applied, problems)
-        elif kind == "class":
-            _apply_class(path, entries, applied, problems)
-        elif kind == "text-line":
-            _apply_text_lines(path, rel, entries, applied, problems)
-        elif kind == "csv":
-            _apply_csv(path, rel, entries, applied, problems)
-        elif kind in ("json", "json-key"):
-            _apply_jsonlike(path, rel, entries, applied, problems)
-        elif kind == "java":
-            _apply_java(path, rel, entries, applied, problems)
-    _mirror_jar_strings_to_sources(target, in_jars, applied)
+    reencoded: list[str] = []
+    # Every file's new bytes before the first write: a file that could not be read stopped the command with half the mod translated,
+    # and the next try said the sources had changed (106.3 A8).
+    planned = plan_files(mod_dir, by_file, applied, problems, reencoded)
+    try:
+        if out_dir is not None:
+            _copy_mod(mod_dir, target)
+        write_files(target, planned)
+    except OSError:
+        if out_dir is not None:
+            safe_rmtree(target, [target.parent])
+        raise
     total = sum(1 for e in document["entries"])
-    remaining = check_translation(target)["leftover_count"]
+    check = check_translation(target)
+    remaining, unreadable = check["leftover_count"], check["unreadable"]
     return {
         "schema_version": SCHEMA_VERSION,
         "mode": "TRANSLATION_APPLY",
-        "status": "OK" if not problems and remaining == 0 else ("PARTIAL" if sum(applied.values()) else "FAIL"),
+        "status": "OK" if not problems and remaining == 0 and not unreadable else ("PARTIAL" if sum(applied.values()) else "FAIL"),
         "target": str(target),
         "entries": total,
         "applied": dict(applied),
         "problems": problems,
         "format_slots_reindexed": document.get("_reindexed", []),
         "leftover_cjk_units": remaining,
+        "unreadable": unreadable,
+        "reencoded_as_utf8": reencoded,
     }
+
+
+def _copy_mod(mod_dir: Path, target: Path) -> None:
+    shutil.copytree(mod_dir, target)
+    # copytree keeps the read-only attribute, and Mirfak's source has read-only files: writing the
+    # translation into our own copy then failed half-way (2026-09-14). The source is left as it is.
+    for path in sorted(target.rglob("*")):
+        if path.is_file() and not os.access(path, os.W_OK):
+            path.chmod(path.stat().st_mode | stat.S_IWRITE)
 
 
 def _without_enum_names(mod_dir: Path, by_file: dict[str, dict], problems: list[str]) -> dict[str, dict]:
@@ -405,283 +412,6 @@ def _without_enum_names(mod_dir: Path, by_file: dict[str, dict], problems: list[
         if remaining:
             kept[rel] = remaining
     return kept
-
-
-def _mirror_jar_strings_to_sources(target: Path, in_jars: list[dict], applied: Counter) -> None:
-    """`in_jars`: the entries the jars took (a refused one stays in the source too, 106.3 A5). Give a jar class's shipped source the same translated literals the jar got. Eridani Combine's 18 jar strings were
-    translated while src/ kept the Chinese, so a later src-to-jar rebuild would have reverted them (ROADMAP-3 item 92.33,
-    2026-11-16). Only an exact Java literal of the source string, in `<any source root>/<class path>.java`, is replaced."""
-    sources: dict[str, list[Path]] = defaultdict(list)
-    for path in sorted(target.rglob("*.java")):
-        rel = path.relative_to(target).as_posix()
-        if not rel.startswith("data/"):  # loose scripts under data/ are translated as java units already
-            sources[path.stem].append(path)
-    pairs: dict[Path, list[tuple[str, str]]] = defaultdict(list)
-    for entry in in_jars:
-        class_path = entry["context"]["class"].split("$", 1)[0]
-        for path in sources.get(class_path.rsplit("/", 1)[-1], []):
-            if path.with_suffix("").as_posix().endswith("/" + class_path):
-                pairs[path].append((entry["source"], entry["translation"]))
-    def raw_literal(value: str) -> str:  # the literal as a source file usually holds it: characters as they are
-        return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r") + '"'
-
-    for path, replacements in pairs.items():
-        try:
-            text = path.read_bytes().decode("utf-8")  # bytes both ways: text mode turned an LF source into CRLF (106.3 A15)
-        except (OSError, UnicodeDecodeError):
-            continue
-        new = text
-        for source, translation in replacements:
-            for literal in {raw_literal(source), _encode_java_string(source)}:
-                new = new.replace(literal, raw_literal(translation))
-        if new != text:
-            atomic_write_bytes(path, new.encode("utf-8"))
-            applied["jar-source"] += 1
-
-
-def _apply_csv(path: Path, rel: str, entries: dict, applied: Counter, problems: list) -> None:
-    raw = path.read_bytes()
-    text, encoding, bom = _translation_csv_text(raw)
-    cells = list(_csv_cells(text))
-    header, keys = _csv_row_keys(cells)
-    edits = []
-    for row, col, s, e, value, quoted in cells:
-        if not row:
-            continue
-        column = header[col] if col < len(header) else f"#{col}"
-        entry = entries.get(f"csv:{rel}#{keys.get(row, row)}:{column}")
-        if entry is None:
-            continue
-        if entry["source"] != value:
-            problems.append(f"{entry['id']}: source text differs in the file")
-            continue
-        edits.append((s, e, _csv_quote(entry["translation"], quoted)))
-    new = text
-    for s, e, replacement in sorted(edits, reverse=True):
-        new = new[:s] + replacement + new[e:]
-    if _csv_shape(new) != _csv_shape(text):
-        problems.append(f"{rel}: CSV structure would change; file left untouched")
-        return
-    data = (b"\xef\xbb\xbf" if bom else b"") + new.encode(encoding)
-    path.write_bytes(data)
-    verify_written(path, data)
-    applied["csv"] += len(edits)
-
-
-
-
-def _with_edits(text: str, edits: list[tuple[int, int, str]]) -> str:
-    for s, e, replacement in sorted(edits, reverse=True):
-        text = text[:s] + replacement + text[e:]
-    return text
-
-
-def _without_misread_hashes(text: str, edits: list[tuple[int, int, str]], rel: str, problems: list) -> list[tuple[int, int, str]]:
-    """`edits` without those on a line the game would then cut at a `#`: its comment pass counts every `"`, escaped or not, so
-    `The \\"#1\\" fan` ends there and the file does not load (RC8-74). An edit never adds or removes a line."""
-    def misread(candidate: str) -> set[int]:
-        return {line for lines in comment_load_problems(candidate).values() for line in lines}
-
-    worse = misread(_with_edits(text, edits)) - misread(text)
-    if not worse:
-        return edits
-    # The game deletes a CR and counts lines by LF alone, as comment_load_problems does.
-    kept = [edit for edit in edits if text.count("\n", 0, edit[0]) + 1 not in worse]
-    problems.extend(f"{rel}: line {line}: the game would read a '#' in the translation as a comment; reword it without double quotes before "
-                    "the '#'; left unchanged" for line in sorted(worse))
-    return kept
-
-
-def _apply_jsonlike(path: Path, rel: str, entries: dict, applied: Counter, problems: list) -> None:
-    text = path.read_bytes().decode("utf-8-sig")
-    had_bom = path.read_bytes().startswith(b"\xef\xbb\xbf")
-    tokens = list(_jsonlike_strings(text))
-    # Keys per object, so a translated key never duplicates a sibling. Blackrock's CN settings.json
-    # has both "黑石船坞" and "Blackrock" in designTypeColors; org.json may reject a duplicate key.
-    siblings: dict[tuple, set[str]] = defaultdict(set)
-    for s, e, value, jpath, is_key in tokens:
-        if is_key:
-            siblings[tuple(jpath[:-1])].add(value)
-    edits, ordinal = [], 0
-    for s, e, value, jpath, is_key in tokens:
-        if not _has_cjk(value):
-            continue
-        entry = entries.get(f"json:{rel}@{ordinal}")
-        ordinal += 1
-        if entry is None:
-            continue
-        if entry["source"] != value:
-            problems.append(f"{entry['id']}: source text differs in the file")
-            continue
-        if is_key and entry["translation"] in siblings[tuple(jpath[:-1])]:
-            problems.append(f"{entry['id']}: key {entry['translation']!r} already exists in the same object; left unchanged to avoid a duplicate key")
-            continue
-        if is_key:  # two keys translated alike would repeat it, a Fatal at startup (106.3 A4)
-            siblings[tuple(jpath[:-1])].add(entry["translation"])
-        edits.append((s, e, json.dumps(entry["translation"], ensure_ascii=False)))
-    edits = _without_misread_hashes(text, edits, rel, problems)
-    new = _with_edits(text, edits)
-    try:
-        _parse_json(text)
-        parsed_before = True
-    except json.JSONDecodeError:
-        parsed_before = False
-    if parsed_before:
-        try:
-            _parse_json(new)
-        except json.JSONDecodeError:
-            problems.append(f"{rel}: would no longer parse; file left untouched")
-            return
-    data = (b"\xef\xbb\xbf" if had_bom else b"") + new.encode("utf-8")
-    path.write_bytes(data)
-    verify_written(path, data)
-    applied["json"] += len(edits)
-
-
-def _apply_java(path: Path, rel: str, entries: dict, applied: Counter, problems: list) -> None:
-    original = path.read_bytes().decode("utf-8")
-    blanked = _blank_java_comments(original)
-    edits, ordinal = [], 0
-    for m in _JAVA_STRING.finditer(blanked):
-        value = _decode_java_string(m.group(0))
-        if not _has_cjk(value):
-            continue
-        entry = entries.get(f"java:{rel}@{ordinal}")
-        ordinal += 1
-        if entry is None:
-            continue
-        if entry["source"] != value:
-            problems.append(f"{entry['id']}: source text differs in the file")
-            continue
-        edits.append((m.start(), m.end(), _encode_java_string(entry["translation"])))
-    new = original
-    for s, e, replacement in sorted(edits, reverse=True):
-        new = new[:s] + replacement + new[e:]
-    data = new.encode("utf-8")
-    path.write_bytes(data)
-    verify_written(path, data)
-    applied["java"] += len(edits)
-
-
-def _fresh_entry(info: zipfile.ZipInfo) -> zipfile.ZipInfo:
-    """A copy of `info` with the general-purpose flags cleared, so the written jar does not depend on the Python version.
-
-    CPython up to 3.15.1 reset `flag_bits` when writing an entry; 3.15.2 (CI, 2026-12-17) keeps the source's, so a jar
-    whose entries carry the UTF-8 name flag (0x800) came out with different header bytes. zipfile sets 0x800 itself for
-    a name that needs it."""
-    fresh = copy.copy(info)
-    fresh.flag_bits = 0
-    return fresh
-
-
-def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> list[dict]:
-    """Returns the entries the jar took."""
-    by_class: dict[str, dict[int, dict]] = defaultdict(dict)
-    for entry in entries.values():
-        by_class[entry["context"]["class"]][int(entry["context"]["cp_index"])] = entry
-    tmp = path.parent / (path.name + ".translate.tmp")
-    taken: list[dict] = []
-    with zipfile.ZipFile(path) as src, zipfile.ZipFile(tmp, "w") as dst:
-        for info in src.infolist():
-            if is_signature_file(info.filename):
-                continue
-            data = read_limited(src, info)
-            wanted = by_class.get(info.filename[:-6]) if info.filename.endswith(".class") else None
-            if wanted:
-                strings = _class_string_constants(data)
-                replacements = {}
-                for index, entry in wanted.items():
-                    if strings.get(index) != entry["source"]:
-                        problems.append(f"{entry['id']}: constant differs in the jar")
-                        continue
-                    replacements[index] = entry["translation"]
-                if replacements:
-                    new = _translate_class_strings(data, replacements)
-                    if _parse_class_file(new) is None:
-                        problems.append(f"{info.filename}: class would not parse; left untouched")
-                    else:
-                        data = new
-                        taken += [wanted[index] for index in replacements]
-            dst.writestr(_fresh_entry(info), data, compress_type=info.compress_type)
-    with zipfile.ZipFile(tmp) as check:
-        for info in check.infolist():
-            data = read_limited(check, info)  # CRC verified on read
-            if info.filename.endswith(".class") and _parse_class_file(data) is None:
-                raise TranslationError(f"{info.filename} does not parse after rewriting")
-    # A freshly copied jar is often held briefly by antivirus or an indexer on Windows (seen on
-    # Nightcross and Blackrock): retry the swap for a few seconds before giving up.
-    expected = tmp.read_bytes()
-    for attempt in range(8):
-        try:
-            tmp.replace(path)
-            break
-        except PermissionError:
-            if attempt == 7:
-                raise TranslationError(f"{path} stayed locked; the translated jar is at {tmp}") from None
-            time.sleep(1.0)
-    verify_written(path, expected)
-    applied["jar"] += len(taken)
-    return taken
-
-
-def _apply_class(path: Path, entries: dict, applied: Counter, problems: list) -> None:
-    try:
-        if path.stat().st_size > MAX_TRANSLATION_BYTES:
-            raise OSError("Class exceeds size limit")
-        data = path.read_bytes()
-        strings = _class_string_constants(data) if _parse_class_file(data) is not None else {}
-    except (OSError, ValueError, IndexError, KeyError) as exc:
-        problems.append(f"{path.name}: could not read class: {exc}")
-        return
-    replacements = {}
-    for entry in entries.values():
-        index = int(entry["context"]["cp_index"])
-        if strings.get(index) != entry["source"]:
-            problems.append(f"{entry['id']}: constant differs in the class")
-            continue
-        replacements[index] = entry["translation"]
-    if not replacements:
-        return
-    new = _translate_class_strings(data, replacements)
-    if _parse_class_file(new) is None:
-        problems.append(f"{path.name}: class would not parse; file left untouched")
-        return
-    data = new
-    path.write_bytes(data)
-    verify_written(path, data)
-    applied["class"] += len(replacements)
-
-
-def _apply_text_lines(path: Path, rel: str, entries: dict, applied: Counter, problems: list) -> None:
-    raw = path.read_bytes()
-    if len(raw) > MAX_TRANSLATION_BYTES:
-        problems.append(f"{rel}: text exceeds size limit; file left untouched")
-        return
-    try:
-        text, encoding, bom = _translation_text(raw, path)
-    except (UnicodeDecodeError, LookupError) as exc:
-        problems.append(f"{rel}: could not decode text: {exc}")
-        return
-    edits = []
-    for line, start, end, value in _text_line_units(rel, text):
-        entry = entries.get(f"text:{rel}@{line}")
-        if entry is None:
-            continue
-        if entry["source"] != value:
-            problems.append(f"{entry['id']}: source text differs in the file")
-            continue
-        translated = entry["translation"]
-        if "\r" in translated or "\n" in translated:
-            problems.append(f"{entry['id']}: text-line translations cannot contain line breaks; file left untouched")
-            return
-        edits.append((start, end, translated))
-    new = text
-    for start, end, translated in sorted(edits, reverse=True):
-        new = new[:start] + translated + new[end:]
-    data = (b"\xef\xbb\xbf" if bom else b"") + new.encode(encoding)
-    path.write_bytes(data)
-    verify_written(path, data)
-    applied["text"] += len(edits)
 
 
 # ---- Project Go translation-memory export ----------------------------------------------------------
@@ -727,10 +457,12 @@ def export_project_go_tm(document: dict, context: str = "") -> dict[str, object]
 
 # ---- check ---------------------------------------------------------------------------------------
 
-def check_translation(mod_dir: Path) -> dict[str, object]:
-    """Leftover CJK units, plus designTypeColors keys that no tech/manufacturer value uses (and vice versa)."""
+def check_translation(mod_dir: Path) -> dict[str, Any]:
+    """Leftover CJK units, what could not be read (never OK: nothing is known about it, 106.3 A2), and designTypeColors keys that no
+    tech/manufacturer value uses (and vice versa)."""
     mod_dir = Path(mod_dir).expanduser().resolve()
-    leftover = export_translation(mod_dir)["entries"]
+    document = export_translation(mod_dir)
+    leftover, unreadable = document["entries"], document["unreadable"]
     by_file = Counter(entry["file"] for entry in leftover)
     keys: set[str] = set()
     settings = mod_dir / "data" / "config" / "settings.json"
@@ -745,17 +477,17 @@ def check_translation(mod_dir: Path) -> dict[str, object]:
     for rel in ("data/hulls/ship_data.csv", "data/weapons/weapon_data.csv", "data/hullmods/hull_mods.csv", "data/campaign/special_items.csv"):
         path = mod_dir / rel
         if path.is_file():
-            with path.open(encoding="utf-8-sig", newline="", errors="replace") as handle:
-                for row in csv.DictReader(handle):
-                    value = (row.get("tech/manufacturer") or "").strip()
-                    if value and not value.startswith("#"):
-                        manufacturers.add(value)
+            for row in loader_rows(path.read_bytes().decode("utf-8-sig", errors="replace")):
+                value = text_of(row.get("tech/manufacturer", "")).strip()
+                if value and not value.startswith("#"):
+                    manufacturers.add(value)
     return {
         "schema_version": SCHEMA_VERSION,
         "mode": "TRANSLATION_CHECK",
-        "status": "OK" if not leftover and not (keys and (keys - manufacturers)) else "ATTENTION",
+        "status": "OK" if not leftover and not unreadable and not (keys and (keys - manufacturers)) else "ATTENTION",
         "leftover_count": len(leftover),
         "leftover_by_file": dict(by_file.most_common()),
+        "unreadable": unreadable,
         "design_type_keys_unused": sorted(keys - manufacturers),
         "manufacturers_without_design_color": sorted(manufacturers - keys) if keys else [],
     }

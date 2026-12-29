@@ -12,8 +12,8 @@ from unittest import mock
 from bridgeforge.fixers import FileChange, FixerError, FixPlan, apply_fix
 from bridgeforge.bytecode.jar_batch import _copy_back_sources
 from bridgeforge.archive_intake import stage_zip_archive
-from bridgeforge.safeio import WriteVerificationError, verify_removed, verify_written
-from bridgeforge.translation import _apply_java
+from bridgeforge.safeio import WriteVerificationError, atomic_write_bytes, verify_removed, verify_written
+from bridgeforge.translation_apply import plan_files, write_files
 import zipfile
 
 
@@ -90,21 +90,25 @@ class WriterVerificationTests(unittest.TestCase):
             backup = source.with_name("Foo.java.pre-bf-port-interfaces.bak")
             self.assertEqual(backup.read_bytes(), b"old\n")
 
-    def test_translation_java_write_raises_when_short(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "Foo.java"
-            source.write_text('class Foo { String s = "中文"; }', encoding="utf-8")
-            entries = {"java:Foo.java@0": {"id": "T1", "kind": "java", "source": "中文", "translation": "hello"}}
-            with _drop_last_byte_for("Foo.java"), self.assertRaises(WriteVerificationError):
-                _apply_java(source, "Foo.java", entries, Counter(), [])
+    def test_a_short_translation_write_is_refused_and_put_back(self) -> None:
+        def short(path: Path, data: bytes) -> Path:
+            return atomic_write_bytes(path, data[:-1] if data == b"new two" else data)
 
-    def test_translation_java_write_passes_when_complete(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "a.java").write_bytes(b"old one")
+            (root / "b.java").write_bytes(b"old two")
+            with mock.patch("bridgeforge.translation_apply.atomic_write_bytes", short), self.assertRaisesRegex(OSError, "every file is as it was"):
+                write_files(root, {"a.java": b"new one", "b.java": b"new two"})
+            self.assertEqual([(root / name).read_bytes() for name in ("a.java", "b.java")], [b"old one", b"old two"])
+
+    def test_a_complete_translation_write_passes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "Foo.java"
             source.write_text('class Foo { String s = "中文"; }', encoding="utf-8")
-            entries = {"java:Foo.java@0": {"id": "T1", "kind": "java", "source": "中文", "translation": "hello"}}
+            entries = {"java:Foo.java@0": {"id": "T1", "file": "Foo.java", "kind": "java", "source": "中文", "translation": "hello"}}
             applied: Counter = Counter()
-            _apply_java(source, "Foo.java", entries, applied, [])
+            write_files(Path(directory), plan_files(Path(directory), {"Foo.java": entries}, applied, [], []))
             self.assertEqual(applied["java"], 1)
             self.assertIn('"hello"', source.read_text(encoding="utf-8"))
 

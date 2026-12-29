@@ -46,10 +46,10 @@
       "scan/scan_jarchecks.py::_scan_retired_vanilla_class_copy",
       "scan/scan_jars.py::_scan_open_jar",
       "scan/scan_missions.py::_scan_mission_required_files",
-      "scan/scan_port.py::_classes",
+      "scan/scan_port.py::class_places",
       "substitutes.py::provider_for",
       "system_reachability.py::jar_classes",
-      "translation.py::export_translation"
+      "translation.py::_jar_units"
     ],
     "mod-info-read": [
       "archive.py::_archive_mod",
@@ -83,7 +83,6 @@
       "descriptions_draft.py::_mod_id",
       "descriptions_draft.py::draft_workspace",
       "done_audit.py::packaging_problems",
-      "dropped_sweep.py::check_workspace",
       "env_check.py::enabled_mods_needing_prepatcher",
       "escalation/escalation_policy.py::_scope_check",
       "fixers/conversion.py::_fix_conversion_faction_names_missing_content",
@@ -156,7 +155,6 @@
       "genome/gene.py::_version_text",
       "graphicslib_compat.py::scan_graphicslib_compat",
       "live/live_trust.py::save_made_with",
-      "mass_test.py::collect_targets",
       "master_log.py::_version_shown",
       "save/save_reader.py::_parse_spec",
       "scan/scan_libraries.py::toolbox_version_gaps",

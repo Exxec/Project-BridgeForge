@@ -7,7 +7,10 @@ working copy was +bf.2, as for Arkgneisis, Megastructures Tab and Slightly Bette
 
 - STALE: the queue workspace's shipped files differ from the archived copy (a fix that never reached Done/).
 - crash-class findings in the archived copy, scanned with the vanilla core and the queue's provider sources, that
-  the mod's baseline does not accept: the ids in CRASH_CLASS plus every MANUAL / UNKNOWN finding.
+  the mod's baseline does not accept: the ids in CRASH_CLASS, every MANUAL / UNKNOWN finding and every REVIEW finding of high
+  or critical severity. A hand-kept list alone called a mod CLEAN whose class lacks a method the game calls
+  (`jar-interface-method-missing`; review 106.3 area 7, 2026-12-29). The other unaccepted findings are counted beside the status.
+- NO_CORE instead of CLEAN when no core was given: the checks against the game did not run, so nothing found is not clean.
 
 Read-only. Writes Done/DONE_AUDIT.json and .md; progress per mod and a checkpoint (DONE_AUDIT.partial.jsonl).
 
@@ -25,6 +28,7 @@ from . import corpus_coverage as cov
 from .file_hash import tree_state
 from .progress import Checkpoint, report
 from .report_status import closed_archive_status
+from .targets import core_identity
 from bridgeforge.zipsafe import entry_sha256, read_limited
 
 CRASH_CLASS = frozenset({
@@ -34,6 +38,8 @@ CRASH_CLASS = frozenset({
     "spawned-ship-captain-personality-risk", "removed-api-call", "procgen-call-argument-suspect", "settings-key-missing", "faction-known-tag-unmatched",
     "rule-command-not-provided",  # a Fatal at load (RC8-71); REVIEW when a known provider is undeclared, so not MANUAL
 })
+GRAVE = frozenset({"critical", "high"})
+NO_CORE = "NO_CORE"  # nothing found, but no core was given to check against
 # Compatibility risks (owner question 2026-10-04, AoTD): reported per archive, not counted as findings.
 COMPAT_CLASS = frozenset({"industry-plugin-override", "new-game-plugin-override", "temporary-market-fleet-source"})
 RESULT_JSON, RESULT_MD, CHECKPOINT = "DONE_AUDIT.json", "DONE_AUDIT.md", "DONE_AUDIT.partial.jsonl"
@@ -179,6 +185,25 @@ def _audit_with_state(folder: Path, queue: Path, *rest) -> dict:
     return {**audit_one(folder, queue, *rest), "state": state}
 
 
+def _is_hit(data: dict) -> bool:
+    """Whether an unaccepted finding keeps an archive from CLEAN. What the owner accepted for every mod is no hit by its severity."""
+    from .standing_acceptance import accepts
+
+    if data["id"] in CRASH_CLASS or data["classification"] in ("MANUAL", "UNKNOWN"):
+        return True
+    return data["classification"] == "REVIEW" and data["severity"] in GRAVE and not accepts(data)
+
+
+def _status(stale: bool | None, packaging: list, hits: list, behind: str | None, vanilla_core: Path | None) -> str:
+    if stale:
+        return "STALE"
+    if packaging:
+        return "PACKAGING"
+    if hits:
+        return "FINDINGS"
+    return "STATUS_BEHIND" if behind else "CLEAN" if vanilla_core is not None else NO_CORE
+
+
 def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_roots: list[Path], all_findings: bool = False) -> dict:
     from .baseline import is_accepted, mod_baseline_keys
     from bridgeforge.scan.scanner import scan_mod
@@ -191,7 +216,7 @@ def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_ro
     if working.is_dir():
         stale = _casefold_hash(working) != _casefold_hash(root)
     accepted = mod_baseline_keys(root) | (mod_baseline_keys(working) if working.is_dir() else set())
-    hits, compat, every = [], [], []
+    hits, compat, every, others = [], [], [], 0
     for finding in scan_mod(root, vanilla_core=vanilla_core, provider_roots=provider_roots or None).findings:
         data = asdict(finding)
         covered = is_accepted(data, accepted)
@@ -203,15 +228,16 @@ def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_ro
         if data["id"] in COMPAT_CLASS:
             compat.append({"id": data["id"], "file": data.get("file"), "evidence": (data.get("evidence") or [])[:1]})
             continue
-        if data["id"] in CRASH_CLASS or data["classification"] in ("MANUAL", "UNKNOWN"):
+        if _is_hit(data):
             hits.append({"id": data["id"], "classification": data["classification"], "file": data.get("file"),
                          "evidence": (data.get("evidence") or [])[:3]})
+        else:
+            others += 1
     # The zip rule describes `archive`'s layout; a flat folder was not made by `archive` and has no zip beside its mod folder.
     packaging = [] if root == Path(folder) else _packaging(folder, root)
     behind = status_behind_live_record(folder, working)
-    status = "STALE" if stale else ("PACKAGING" if packaging else ("FINDINGS" if hits else ("STATUS_BEHIND" if behind else "CLEAN")))
-    record = {"mod": folder.name, "status": status, "stale": stale, "status_behind": behind, "packaging": packaging, "findings": hits,
-              "compat": compat}
+    record = {"mod": folder.name, "status": _status(stale, packaging, hits, behind, vanilla_core), "stale": stale, "status_behind": behind,
+              "packaging": packaging, "findings": hits, "other_findings": others, "compat": compat}
     if all_findings:
         record["all_findings"] = every
     return record
@@ -241,6 +267,16 @@ def status_behind_live_record(folder: Path, working: Path) -> str | None:
     return f"archive note says {match.group(1)}, live record {live.get('test_id')} ({live.get('date')}) is current"
 
 
+def _others(record: dict) -> str:
+    return f", {record['other_findings']} other unaccepted finding(s)" if record.get("other_findings") else ""
+
+
+def _core_line(core: dict | None) -> str:
+    if core is None:
+        return "Checked without a game core: linkage, vanilla ids and compile checks did not run. Give `--vanilla-core @target`."
+    return f"Checked against {core['build'] or 'a core that reports no build'} (`{core['core']}`)."
+
+
 def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet: bool = False, all_findings: bool = False,
                jobs: int = 1) -> dict:
     from .parallel import side_by_side
@@ -251,16 +287,16 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
     providers = [p for p in (queue_rig_mods(queue, vanilla_core), queue, *outside_provider_sources(queue)) if p and p.is_dir()]
     every = [p for p in sorted(done.iterdir()) if p.is_dir()]
     folders = sorted(p for p in every if not p.name.startswith("_"))
-    code = code_identity()
+    code, core = code_identity(), core_identity(vanilla_core)
     header = {"done": str(done), "queue": str(queue), "vanilla_core": str(vanilla_core) if vanilla_core else None,
-              "all_findings": all_findings, "code": code}
+              "all_findings": all_findings, "code": code, "core": core}
     with Checkpoint(done / CHECKPOINT, header) as checkpoint:
         by_name: dict[str, dict] = {}
 
         def finished(record: dict, seconds: float | None) -> None:
             by_name[record["mod"]] = {key: value for key, value in record.items() if key != "state"}  # the checkpoint's own mark
             if not quiet:
-                detail = record["status"] + (f" ({len(record['findings'])} finding(s))" if record["findings"] else "")
+                detail = record["status"] + (f" ({len(record['findings'])} finding(s))" if record["findings"] else "") + _others(record)
                 report(len(by_name), len(folders), record["mod"], detail, seconds)
 
         pending = []
@@ -286,14 +322,18 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
             counts[record["status"]] = counts.get(record["status"], 0) + 1
         covered = coverage(records, len(every) - len(folders))
         result = {"schema_version": 1, "mode": "DONE_AUDIT", "done": str(done), "queue": str(queue), "counts": counts, "mods": records,
-                  "all_findings": all_findings, "code": code, "coverage": covered}
+                  "all_findings": all_findings, "code": code, "core": core, "coverage": covered}
         (done / RESULT_JSON).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         lines = ["# Done/ audit", "", "Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())), "",
-                 cov.line(covered), ""]
+                 _core_line(core), "", cov.line(covered), ""]
+        quiet_ones = [r for r in records if r.get("other_findings") and r["status"] in ("CLEAN", NO_CORE) and not r.get("compat")]
+        if quiet_ones:
+            lines += ["Nothing here blocks these, but they have other unaccepted findings (`--all-findings` lists them): "
+                      + ", ".join(f"{r['mod']} {r['other_findings']}" for r in quiet_ones) + ".", ""]
         for record in records:
-            if record["status"] == "CLEAN" and not record.get("compat"):
+            if record["status"] in ("CLEAN", NO_CORE) and not record.get("compat"):
                 continue
-            lines.append(f"## {record['mod']}: {record['status']}")
+            lines.append(f"## {record['mod']}: {record['status']}{_others(record)}")
             if record.get("closed"):
                 lines.append("- closed by the owner (`close`): listed, not audited")
             if record["stale"]:

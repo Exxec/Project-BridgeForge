@@ -7,7 +7,6 @@ import os
 import subprocess
 import unittest
 import zipfile
-from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -35,7 +34,7 @@ from bridgeforge.bytecode.src_to_jar import confirm_built, prove_authoritative, 
 from bridgeforge.escalation.escalation import EscalationError, _patch_into_jars
 from bridgeforge.progress import Checkpoint
 from bridgeforge.rebuild_jar import _package_jar, rebuild_jar
-from bridgeforge.translation import _apply_jar
+from bridgeforge.translation_apply import _apply_jar
 from bridgeforge.translation_formats import _class_string_constants
 from tests.support import javac_path, project_jdk_major, resolved_temp_dir
 from tests.support import write_text as _write
@@ -583,7 +582,9 @@ class AccessTests(_WithBench):
         index = next(number for number, value in _class_string_constants(classes["p/A.class"]).items() if value == "Zhongwen")
         entry = {"id": "1", "source": "Zhongwen", "translation": "English", "context": {"class": "p/A", "cp_index": index}}
         problems: list[str] = []
-        self.assertEqual((_apply_jar(signed, {"1": entry}, Counter(), problems), problems), ([entry], []))
+        data, taken = _apply_jar(signed, {"1": entry}, problems)
+        signed.write_bytes(data)
+        self.assertEqual((taken, problems), ([entry], []))
         self.assertEqual(set(_entries(signed)), {"p/A.class"})
 
 

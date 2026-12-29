@@ -99,6 +99,8 @@ def add_parser(subcommands) -> None:
 
 
 def run_cli(args: argparse.Namespace) -> int:
+    from .mod_changelog import unusable_fragments
+
     root = Path(args.root)
     if args.check or not args.action:
         names = [p.name for p in pending_fragments(root)]
@@ -113,6 +115,8 @@ def run_cli(args: argparse.Namespace) -> int:
                 print(f"{len(pending)} pending {folder} fragment(s)")
                 for name in pending:
                     print(f"  {folder}/{name}")
+            for left in unusable_fragments(root / "MOD_CHANGELOG.md"):
+                print(f"  not a dated `- ` entry, so no reader shows it: mod-changelog.d/{left.name}")
         return 1 if (names or any(records.values())) and args.check else 0
     try:
         moved = assemble(root, args.version, args.dry_run)
@@ -129,6 +133,6 @@ def run_cli(args: argparse.Namespace) -> int:
             print(f"  {name}")
         for folder, names in folded.items():
             print(f"{verb} {len(names)} {folder} fragment(s)")
-        for left in sorted({p.name for p in record_fragments(root)["mod-changelog.d"]} - set(folded["mod-changelog.d"])):
-            print(f"  left in mod-changelog.d/, not a `- ` entry: {left}")
+        for left in unusable_fragments(root / "MOD_CHANGELOG.md"):
+            print(f"  left in mod-changelog.d/, not a dated `- ` entry: {left.name}")
     return 0

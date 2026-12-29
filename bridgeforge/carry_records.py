@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import date
@@ -47,6 +48,7 @@ PROBE_ACCEPTED = Path("working") / "reports" / "probe_accepted.json"
 SHIPPED_CHANGES = Path("reports") / "SHIPPED_CHANGES.json"
 WHY = "every file it names is byte-identical (sha256) in both working copies"
 WHOLE = "the whole shipped copy"
+SHOWN_ENTRY = 100  # characters of an unusable entry shown in its left-behind row
 SHOWN_CHANGED = 5  # changed files named per left-behind record
 
 
@@ -54,14 +56,25 @@ def _is_link(path: Path) -> bool:
     return path.is_symlink() or bool(getattr(os.path, "isjunction", lambda _p: False)(path))
 
 
-def file_state(ws: Path, name: str) -> str | None:
-    """SHA-256 of `ws/working/<name>` (None when absent, "folder" for a folder). A jar member (`jars/x.jar!pkg/A.class`, as
-    baseline keys and the ledger name them) is the jar's state. Raises ValueError for a name that leaves the working copy,
+def _named_path(ws: Path, name: str) -> Path:
+    """The file or folder `name` means in the working copy. A jar member (`jars/x.jar!pkg/A.class`, as baseline keys and the ledger name
+    them) means its jar: the name is cut at a `!` only where the part before it is a file, since `data/!hulls/x.ship` is a path of its own
+    and was read as the folder `data/` (106.3). Raises ValueError for a name that leaves the working copy,
     through `..` or through a link: the old workspace is untrusted input (review 2026-12-17)."""
     base = Path(os.path.realpath(ws / "working"))
-    path = Path(os.path.realpath(base / name.split("!", 1)[0]))
+    cuts = [name[:mark.start()] for mark in re.finditer("!", name)]
+    path = base / name
+    if not path.exists():
+        path = next((base / cut for cut in cuts if cut and (base / cut).is_file()), path)
+    path = Path(os.path.realpath(path))
     if os.path.commonpath([str(path), str(base)]) != str(base):
         raise ValueError(name)
+    return path
+
+
+def file_state(ws: Path, name: str) -> str | None:
+    """SHA-256 of what `name` means in `ws/working` (None when absent, "folder" for a folder); ValueError as `_named_path`."""
+    path = _named_path(ws, name)
     if path.is_file():
         return sha256_file(path)
     return "folder" if path.exists() else None
@@ -102,7 +115,7 @@ class _Files:
             except ValueError:
                 out.append(f"{name} (outside the workspace)")
                 continue
-            if before != after:
+            if before != after or (before == "folder" and not _same_tree(_named_path(self.old, name), _named_path(self.new, name))):
                 out.append(name)
             elif before is None and absent_leaves:
                 out.append(f"{name} (file absent)")
@@ -132,11 +145,33 @@ def _row(kind: str, subject: str, names: list[str] | None, files: _Files, payloa
 
 
 def _read_json(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    """The record's object, {} when there is no such file. One that is there and cannot be read raises ValueError: taken for empty, the
+    new workspace's own acceptances were overwritten, and the old one's were "0 left behind" (106.3)."""
+    if not path.is_file():
         return {}
-    return data if isinstance(data, dict) else {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{path} cannot be read ({exc}); mend it first, nothing was carried") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} holds no JSON object; mend it first, nothing was carried")
+    return data
+
+
+def _entries(path: Path, key: str) -> list:
+    """The list under `key` of a record; ValueError when something else stands there."""
+    value = _read_json(path).get(key) or []
+    if not isinstance(value, list):
+        raise ValueError(f"{path}: `{key}` is no list; mend it first, nothing was carried")
+    return value
+
+
+def _patched_jar(record: Path) -> str:
+    """The jar a PATCH-*.json names; "" when it names none or cannot be read, and its folder is then listed as left behind."""
+    try:
+        return str(_read_json(record).get("jar") or "").replace("\\", "/")
+    except ValueError:
+        return ""  # said by the row
 
 
 def _strip_note(entry: dict) -> dict:
@@ -151,11 +186,18 @@ def _names(value: object) -> list[str] | None:
     return _strings(value) or None
 
 
+def _shown(entry: object) -> str:
+    """A record entry nobody can use, short enough to find it by."""
+    return json.dumps(entry, ensure_ascii=False)[:SHOWN_ENTRY]
+
+
 def _plan_probe(old: Path, new: Path, files: _Files) -> list[dict]:
-    have = {(e.get("check"), e.get("subject")) for e in _read_json(new / PROBE_ACCEPTED).get("accepted") or [] if isinstance(e, dict)}
+    have = {(e.get("check"), e.get("subject")) for e in _entries(new / PROBE_ACCEPTED, "accepted") if isinstance(e, dict)}
     rows = []
-    for entry in _read_json(old / PROBE_ACCEPTED).get("accepted") or []:
-        if isinstance(entry, dict) and entry.get("check") and entry.get("subject"):
+    for entry in _entries(old / PROBE_ACCEPTED, "accepted"):
+        if not isinstance(entry, dict) or not entry.get("check") or not entry.get("subject"):
+            rows.append(_row("probe-acceptance", _shown(entry), [], files, blocked="the entry names no check and subject, so it accepts nothing"))
+        else:
             rows.append(_row("probe-acceptance", f"{entry['check']}|{entry['subject']}", _names(entry.get("files")), files, entry,
                              present=(entry["check"], entry["subject"]) in have, absent_leaves=True))
     return rows
@@ -193,7 +235,7 @@ def _plan_copies(old: Path, new: Path, files: _Files) -> list[dict]:
     scratch = old / "scratch"
     folders = [] if not scratch.is_dir() or _is_link(scratch) else sorted(p for p in scratch.glob("jar-patch-*") if p.is_dir() and not _is_link(p))
     for folder in folders:
-        jars = [str(_read_json(r).get("jar") or "").replace("\\", "/") for r in sorted(folder.glob("PATCH-*.json"))]
+        jars = [_patched_jar(r) for r in sorted(folder.glob("PATCH-*.json"))]
         relative = f"scratch/{folder.name}"
         if not all(jars) or not jars:
             rows.append(_row("jar-patch", relative, [], files, blocked="no PATCH-*.json in it names a jar"))
@@ -261,19 +303,28 @@ def _plan_history(old: Path, new: Path, files: _Files) -> list[dict]:
         kind = "revive-applied" if section == "revive_applied" else "ledger"
         subject = str(entry.get("finding") if kind == "revive-applied" else entry.get("packet") or entry.get("finding"))
         rows.append(_row(kind, subject, names, files, (section, entry), present=identity in have))
+    unread = read_records(old / "reports" / "escalations" / "ledger.jsonl").unreadable
+    if unread:
+        rows.append(_row("ledger", "ledger.jsonl", [], files, blocked=f"{unread} line(s) of it cannot be read"))
     return rows
 
 
 def _plan_shipped(old: Path, new: Path, files: _Files) -> list[dict]:
     data, have = _read_json(old / SHIPPED_CHANGES), _read_json(new / SHIPPED_CHANGES)
     rows = []
-    for relative, entry in (data.get("files") or {}).items():
-        if isinstance(entry, dict):
-            rows.append(_row("shipped-change", relative, [relative], files, ("files", relative, entry),
-                             present=relative in (have.get("files") or {})))
+    listed, known = data.get("files") or {}, have.get("files") or {}
+    for where, value in ((old, listed), (new, known)):
+        if not isinstance(value, dict):
+            raise ValueError(f"{where / SHIPPED_CHANGES}: `files` is no object; mend it first, nothing was carried")
+    for relative, entry in listed.items():
+        blocked = None if isinstance(entry, dict) else "the entry is no object with a reason, so nothing reads it"
+        rows.append(_row("shipped-change", relative, [relative], files, ("files", relative, entry), present=relative in known, blocked=blocked))
     for waiver in ("live", "baseline"):
-        if isinstance(data.get(waiver), dict):
-            rows.append(_row("shipped-change", waiver, None, files, (waiver, None, data[waiver]), present=waiver in have))
+        given = data.get(waiver)
+        entry = {"reason": given.strip()} if isinstance(given, str) and given.strip() else given  # the archive gate takes a plain text too
+        if entry:
+            blocked = None if isinstance(entry, dict) else "the waiver is neither a text nor an object"
+            rows.append(_row("shipped-change", waiver, None, files, (waiver, None, entry), present=waiver in have, blocked=blocked))
     return rows
 
 
@@ -374,7 +425,10 @@ def carried_changes(workspace: Path) -> dict[str, str]:
     A path is excused only while its file still has the hash recorded at carry time: an entry says why a file differed then,
     not why it differs after a later edit (review 2026-12-17)."""
     workspace = Path(workspace)
-    data = _read_json(workspace / "reports" / CARRIED_RECORDS)
+    try:
+        data = _read_json(workspace / "reports" / CARRIED_RECORDS)
+    except ValueError:
+        return {}  # excuses nothing: the audit then lists every file the record spoke for
     found: dict[str, str] = {}
     for section in ("revive_applied", "ledger_applied"):
         for entry in data.get(section) or []:

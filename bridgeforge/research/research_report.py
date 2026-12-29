@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..lookup import default_discovery_dir
 from .research_atlas import ATLAS_BUILD, case_migrations, database_implementers, database_status, tree_concepts
+from ..content_folders import Gap
 from .research_case import baseline_gaps, content_parity_for, dropped, locate_peer, locate_trees, removals
 from .research_runs import gates_for, live_records
 from .research_changelog import tree_changelog_quotes
@@ -159,11 +160,11 @@ def _unread_inputs(analysis: dict[str, dict]) -> list[dict]:
     return out
 
 
-def _baseline_input(trees: dict[str, dict], base_id: str | None, gaps: dict[str, frozenset[str]]) -> list[dict]:
+def _baseline_input(trees: dict[str, dict], base_id: str | None, gaps: dict[str, Gap]) -> list[dict]:
     """Which tree the changes are judged from, and what was taken from another original because that tree lacks it."""
     if base_id is None:
         return []
-    partial = "; ".join(f"it lacks {', '.join(sorted(folders))}, taken from {tree_id} ({trees[tree_id]['rel']})" for tree_id, folders in gaps.items())
+    partial = "; ".join(f"it lacks {', '.join(gap.names)}, taken from {tree_id} ({trees[tree_id]['rel']})" for tree_id, gap in gaps.items())
     return [{"name": "baseline", "status": "PRESENT", "path": str(trees[base_id]["path"]), "command": "", "note": f"{base_id} ({trees[base_id]['rel']})" + (f" is partial: {partial}" if partial else "")}]
 
 
@@ -239,7 +240,7 @@ def build_report(feature: str, case: Path, question: str, *, atlas_db: Path, rep
     concepts = {tid: merge(a["atlas"], a["dseries"]) for tid, a in analysis.items()}
     labels = {tid: t["label"] for tid, t in trees.items()}
     base_id = baseline_label(concepts, labels)
-    gaps = baseline_gaps(trees, base_id)
+    gaps = baseline_gaps(workspace, trees, base_id)
     inputs += _baseline_input(trees, base_id, gaps)
     matrix = compare(concepts, labels, peers["shown"], removal["entries"], removal["all"], frozenset(tid for tid, a in analysis.items() if any(u["content"] for u in a["unread"])),
                      gaps, lambda keys: name_places(trees["working"]["path"], keys))

@@ -165,7 +165,7 @@ class QueueCommandTests(unittest.TestCase):
             self.assertEqual([r["workspace"] for r in data["rows"]], ["ATDD", "Pack", "Explained", "Clean"])
             self.assertEqual(data["rows"][0]["verdict"], "DROPS_UNEXPLAINED")
             self.assertEqual(data["rows"][0]["unexplained"], 4)
-            self.assertEqual(data["verdicts"], {"DROPS_UNEXPLAINED": 1, "UNDETERMINED": 1, "EXPLAINED": 1, "CLEAN": 1})
+            self.assertEqual(data["verdicts"], {"DROPS_UNEXPLAINED": 1, "UNDETERMINED": 1, "REVIEW": 0, "EXPLAINED": 1, "CLEAN": 1})
             self.assertIn("[4/4]", err.getvalue())
             self.assertFalse((out / "DROPPED_FEATURES.partial.jsonl").exists())
             text = (out / "DROPPED_FEATURES.md").read_text(encoding="utf-8")

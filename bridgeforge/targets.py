@@ -48,6 +48,24 @@ def core_fingerprint(core: Path) -> dict[str, str]:
     return {name: _sha256(Path(core) / name) for name in FINGERPRINT_JARS if (Path(core) / name).is_file()}
 
 
+def core_identity(core: Path | None) -> dict | None:
+    """{"core", "build", "fingerprint"} of the core a result was made against, None without one: a result names its core, so two
+    of them can be told apart (review 106.3 area 7)."""
+    if core is None:
+        return None
+    return {"core": str(core), "build": core_game_version(core), "fingerprint": core_fingerprint(core)}
+
+
+def cores_differ(first: dict | None, second: dict | None) -> str | None:
+    """Text when two results name different cores, or one names none; None when they are the same build with the same jars."""
+    if first is None and second is None:
+        return None
+    if first and second and (first.get("build"), first.get("fingerprint")) == (second.get("build"), second.get("fingerprint")):
+        return None
+    was, now = ((side.get("build") or side.get("core") if side else "no core") for side in (first, second))
+    return f"{was} -> {now}" if was != now else f"two different cores that both report {was}"
+
+
 def mod_game_versions(build: str) -> list[str]:
     """`0.98.5a-RC3` -> ["0.98.5a", "0.98.5a-RC3"]; the build plus its release name without the RC."""
     known = KNOWN_MOD_GAME_VERSIONS.get(build)
@@ -110,6 +128,24 @@ def set_target(state: Path, core: Path, *, status: str | None = None, previous: 
     return target
 
 
+def _same_as_recorded(state: Path, target: dict, core: Path) -> None:
+    """Refuse a core that is no longer the build it was recorded as: RC9 was installed over RC7 on White_Legion, and every command
+    given `@target` would have answered for the wrong build (106.3 area 7). An entry without a fingerprint (made by hand, or older)
+    leaves the build string to compare; when the core gives none either, nothing contradicts the record."""
+    again = "run `bridgeforge target set CORE` again."
+    recorded = (load_build(state, target["build"]) or {}).get("core_fingerprint")
+    if recorded:
+        now = core_fingerprint(core)
+        changed = sorted(name for name in set(recorded) | set(now) if recorded.get(name) != now.get(name))
+        if changed:
+            raise TargetError(f"the target core {core} is not the {target['build']} that was recorded: {', '.join(changed)} changed "
+                              f"(it now reports {core_game_version(core) or 'no build'}); {again}")
+        return
+    reported = core_game_version(core)
+    if reported and reported != target["build"]:
+        raise TargetError(f"the target core {core} now reports {reported}, not {target['build']}; {again}")
+
+
 def target_core(state: Path) -> Path:
     target = load_target(state)
     if not target:
@@ -117,6 +153,7 @@ def target_core(state: Path) -> Path:
     core = Path(target["core"])
     if not (core / "starfarer.api.jar").is_file():
         raise TargetError(f"the target core {core} is gone; run `bridgeforge target set CORE` again.")
+    _same_as_recorded(state, target, core)
     return core
 
 

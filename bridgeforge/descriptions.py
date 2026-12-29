@@ -17,11 +17,13 @@ from .safeio import atomic_write_text, safe_rmtree
 
 import csv
 import io
+import os
 import re
 import shutil
 from pathlib import Path
 
 from .copy_drift import _collect
+from .game_csv import loader_rows, loader_table
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 SHEET_FILE = "DESCRIPTIONS_NEEDED.csv"
@@ -29,8 +31,9 @@ CREDITS_FILE = "BRIDGEFORGE_CREDITS.txt"
 ORIGINAL_BACKUP = "descriptions.csv.pre-bf-crafted"
 # RC8 starsector-core/data/strings/descriptions.csv header (read 2026-09-29).
 VANILLA_DESCRIPTIONS_HEADER = "id,type,text1,text2,text3,text4,text5,notes"
-# An optional fourth column names the row's source (`descriptions draft`): version/sibling rows are the author's own text.
-_ROW = re.compile(r"\|\s*`([^`]+)`\s*\|\s*([A-Z_]+)\s*\|\s*(.+?)\s*(?:\|\s*((?:version|sibling|crafted)(?::[^|]*)?)\s*)?\|\s*$")
+# An optional fourth column names the row's source (`descriptions draft`): version/sibling rows are the author's own text, and
+# the file they stand in follows in backquotes. A sheet written before 2026-12-29 names no file.
+_ROW = re.compile(r"\|\s*`([^`]+)`\s*\|\s*([A-Z_]+)\s*\|\s*(.+?)\s*(?:\|\s*((?:version|sibling|crafted)(?::[^|`]*)?)\s*(?:`([^|`]+)`)?\s*)?\|\s*$")
 
 
 class DescriptionsError(ValueError):
@@ -112,8 +115,7 @@ def _records(text: str) -> list[tuple[tuple[str, str] | None, str, bool]]:
 
 def _index(path: Path) -> dict[str, dict]:
     try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            return {r.get("id", ""): r for r in csv.DictReader(handle)}
+        return {r.get("id", ""): r for r in loader_rows(path.read_bytes().decode("utf-8-sig", errors="replace"))}
     except OSError:
         return {}
 
@@ -161,6 +163,12 @@ def parse_draft_sources(path: Path) -> dict[tuple[str, str], str | None]:
     return {(m.group(1), m.group(2)): (m.group(4).strip() if m.group(4) else None) for line in Path(path).read_text(encoding="utf-8").splitlines() if (m := _ROW.match(line))}
 
 
+def _source_files(path: Path) -> dict[tuple[str, str], Path]:
+    """{(id, TYPE): the descriptions.csv a version or sibling row was found in}, for the rows that name one, also one now called `crafted`."""
+    return {(m.group(1), m.group(2)): Path(m.group(5).strip()) for line in Path(path).read_text(encoding="utf-8").splitlines()
+            if (m := _ROW.match(line)) and m.group(5)}
+
+
 def stray_columns(path: Path) -> list[str]:
     """The rows whose text holds a `|`: a column `_ROW` does not know (a note, a misspelt source), which would go into the codex text."""
     return [f"{cid} {kind}: {text}" for cid, kind, text in parse_draft(path) if "|" in text]
@@ -192,50 +200,102 @@ def _crafted_from_credits(working: Path) -> list[tuple[str, str]]:
     return [(m.group(2), m.group(1)) for line in path.read_text(encoding="utf-8").splitlines() if (m := re.match(r"- (\S+)\s+(\S+)$", line))]
 
 
+def _unrepeated(rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """The draft's rows, a row written twice alike once. Two rows of one id and type stop the game at start-up (RC8-97), and which of
+    two texts is meant is for a person to say."""
+    unique = list(dict.fromkeys(rows))
+    keys = [(cid, kind) for cid, kind, _text in unique]
+    twice = sorted({f"{cid} {kind}" for cid, kind in keys if keys.count((cid, kind)) > 1})
+    if twice:
+        raise DescriptionsError(f"the draft has more than one text for {', '.join(twice[:10])}; keep one row of each.")
+    return unique
+
+
+def _copied_cells(file: Path, cid: str, kind: str, preview: str, header: list[str]) -> dict[str, str]:
+    """The author's whole row from `file`. The sheet shows its first text on one line; writing that lost the paragraphs, and a ship
+    system's short line, which stands in text3 (106.3 A6)."""
+    from .descriptions_draft import _clean_text
+    from .sibling_assets import _read_rows, lost_character
+
+    found = [row for row in _read_rows(file) if row.get("id") == cid and row.get("type", "").upper() == kind]
+    if not found:
+        raise DescriptionsError(f"{cid} {kind}: {file} no longer has this row; write a new draft.")
+    row = found[0]
+    if _clean_text(row.get("text1", "")) != preview:
+        raise DescriptionsError(f"{cid} {kind}: the text in the draft is not the one in {file}. A copied row is taken whole from that file: "
+                                "write a new draft, or put `crafted` in the source column to use the text as you changed it.")
+    if lost_character(row):
+        raise DescriptionsError(f"{cid} {kind}: the row in {file} holds a lost character (U+FFFD); convert that file first.")
+    lacking = [column for column, value in row.items() if value and column != "notes" and column not in header]
+    if lacking:
+        raise DescriptionsError(f"{cid} {kind}: the row fills {', '.join(lacking)}, which this mod's descriptions.csv has no column for.")
+    return row
+
+
+def _unchanged_from_author(file: Path, cid: str, kind: str, text: str) -> bool:
+    """A row called `crafted` that still holds the author's text, by the file named behind it: it is the author's, and credited so."""
+    from .descriptions_draft import _clean_text
+    from .sibling_assets import _read_rows
+
+    return any(row.get("id") == cid and row.get("type", "").upper() == kind and _clean_text(row.get("text1", "")) == text for row in _read_rows(file))
+
+
+def _read_target(target: Path) -> tuple[bytes, str]:
+    """descriptions.csv as it is. A mod with none (8 of 62 on 2026-09-29, e.g. OMEGAslaught) gets vanilla's own header: RC8 merges
+    mods' descriptions.csv by id. The author's version is then that header-only file, exactly what the author shipped: no descriptions."""
+    raw = target.read_bytes() if target.is_file() else (VANILLA_DESCRIPTIONS_HEADER + os.linesep).encode()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise DescriptionsError(f"{target} is not UTF-8 ({exc}); convert it first (`fix --finding data-file-not-utf8`).") from exc
+    open_quote = loader_table(text).open_quote
+    if open_quote is not None:
+        raise DescriptionsError(f"{target}: a quote is still open at the end (the last one is on line {open_quote}), and the game would not read a row "
+                                "after it; close it first.")
+    return raw, text
+
+
 def apply_draft(workspace: Path, draft: Path) -> dict:
     workspace = Path(workspace).expanduser().resolve()
     working = workspace / "working"
     target = working / "data" / "strings" / "descriptions.csv"
-    rows = parse_draft(draft)
+    rows = _unrepeated(parse_draft(draft))
     if not rows:
         raise DescriptionsError(f"{draft} has no `| \\`id\\` | TYPE | text |` rows.")
     stray = stray_columns(draft)
     if stray:
         raise DescriptionsError(f"{draft}: a fourth column must be `crafted`, `version: <Mod>` or `sibling: <Mod>`, and a text has no `|`: " + "; ".join(stray[:10]))
+    raw, text = _read_target(target)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    header = next(csv.reader(io.StringIO(text)))
+    columns = [column.strip() for column in header]
+    # Keyed by id AND type: Junk Pirates' drone ids are both a hull (SHIP row) and a ship system (2026-09-29).
+    existing = {(row.get("id", "").strip(), row.get("type", "").strip().upper()) for row in loader_rows(text)}
+    sources, files = parse_draft_sources(draft), _source_files(draft)
+    texts = {(cid, kind): body for cid, kind, body in rows}
+    called_crafted = {key for key in files if (sources.get(key) or "").startswith("crafted")}
+    unchanged = {key for key in called_crafted if _unchanged_from_author(files[key], *key, texts[key])}
+    files = {key: file for key, file in files.items() if key not in called_crafted or key in unchanged}
+    new = {(cid, kind): _copied_cells(files[cid, kind], cid, kind, body, columns) if (cid, kind) in files else {"id": cid, "type": kind, "text1": body}
+           for cid, kind, body in rows if (cid, kind) not in existing}
+    out = io.StringIO()
+    csv.writer(out, lineterminator=newline).writerows([cells.get(column, "") for column in columns] for cells in new.values())
+    # Nothing was written up to here: a refused row leaves the mod as it was.
     if not target.is_file():
-        # A mod with no descriptions.csv (8 of 62 on 2026-09-29, e.g. OMEGAslaught): RC8 merges mods'
-        # descriptions.csv by id, so start one with vanilla's own header. The author's version is then that
-        # header-only file, exactly what the author shipped: no descriptions.
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(VANILLA_DESCRIPTIONS_HEADER + "\n", encoding="utf-8")
+        target.write_bytes(raw)
     backup = workspace / "scratch" / ORIGINAL_BACKUP
     if not backup.exists():
         backup.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(target, backup)
-    raw = target.read_bytes()
-    text = raw.decode("utf-8-sig")
-    newline = "\r\n" if "\r\n" in text else "\n"
-    header = next(csv.reader(io.StringIO(text)))
-    # Keyed by id AND type: Junk Pirates' drone ids are both a hull (SHIP row) and a ship system (2026-09-29).
-    type_col = header.index("type") if "type" in header else 1
-    existing = {(r[0], r[type_col].strip().upper() if len(r) > type_col else "") for r in csv.reader(io.StringIO(text)) if r}
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator=newline)
-    added = []
-    for cid, kind, body in rows:
-        if (cid, kind) in existing:
-            continue
-        row = [""] * len(header)
-        row[header.index("id")], row[header.index("type")], row[header.index("text1")] = cid, kind, body
-        writer.writerow(row)
-        added.append((cid, kind))
     joined = text + ("" if text.endswith(("\n", "\r\n")) else newline) + out.getvalue()
     target.write_bytes((b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b"") + joined.encode("utf-8"))
     crafted = _crafted_from_credits(working)
-    sources = parse_draft_sources(draft)
     # A row copied from another version or a sibling mod (draft source column) is the author's text, not crafted.
-    crafted += [item for item in added if item not in crafted and (sources.get(item) or "crafted").startswith("crafted")]
+    crafted += [item for item in new if item not in crafted and item not in unchanged and (sources.get(item) or "crafted").startswith("crafted")]
     _credits(working, crafted)
     alt = rebuild_original_descriptions_copy(workspace)
-    return {"added": [cid for cid, _ in added], "skipped_existing": [cid for cid, kind, _ in rows if (cid, kind) in existing],
+    return {"added": [cid for cid, _ in new], "skipped_existing": [cid for cid, kind, _ in rows if (cid, kind) in existing],
+            "first_text_only": [cid for cid, kind in new if (cid, kind) not in files and (sources.get((cid, kind)) or "crafted")[:7] != "crafted"],
+            "unchanged_from_author": [cid for cid, kind in new if (cid, kind) in unchanged],
             "credits": str(working / CREDITS_FILE), "alternative": str(alt)}

@@ -239,7 +239,7 @@ def change_hypotheses(ledger: Ledger, compare: dict, removal_ids: dict[str, str]
     for tree_id, folders in compare["baseline_gaps"].items():
         borrowed = sum(tree_id in row["judged_from"] for row in compare["rows"])
         ledger.claim("changes", f"the baseline ({compare['baseline']}) is partial: it lacks {_names(folders)}, which the {tree_id} tree has; what stands there ({borrowed} concept(s)) was judged from {tree_id}",
-                     STATIC, [f"{tree_id}:{folder}/" for folder in folders[:MAX_NAMES]], "baseline")
+                     STATIC, [f"{tree_id}:{folder}" for folder in folders[:MAX_NAMES]], "baseline")
     for change, text in CHANGE_TEXTS:
         if groups.get(change):
             _change_claim(ledger, change, text, groups[change], compare, removal_ids, gates)

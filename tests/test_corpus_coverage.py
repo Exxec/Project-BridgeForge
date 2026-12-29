@@ -197,7 +197,7 @@ class RetargetCoverageTests(unittest.TestCase):
             state = root / "state"
             set_target(state, _core(root, "new", "0.98.5a-RC3"))
             impact = root / "TARGET_IMPACT.json"
-            impact.write_text(json.dumps({"records": [
+            impact.write_text(json.dumps({"old_core_build": "0.98a-RC8", "new_core_build": "0.98.5a-RC3", "records": [
                 {"mod": "q/A/working", "path": str(_mod(root / "A" / "working")), "verdict": "CLEAN"},
                 {"mod": "q/B/working", "path": str(_mod(root / "B" / "working")), "verdict": "BREAKS"}]}), encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
@@ -217,7 +217,7 @@ class RetargetCoverageTests(unittest.TestCase):
             state = root / "state"
             set_target(state, _core(root, "new", "0.98.5a-RC3"))
             impact = root / "TARGET_IMPACT.json"
-            impact.write_text(json.dumps({"records": [
+            impact.write_text(json.dumps({"old_core_build": "0.98a-RC8", "new_core_build": "0.98.5a-RC3", "records": [
                 {"mod": "q/A/working", "path": str(_mod(root / "A" / "working")), "verdict": "CLEAN"}]}), encoding="utf-8")
             with mock.patch.object(target_bump, "apply_retarget", side_effect=ValueError("locked")), \
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:

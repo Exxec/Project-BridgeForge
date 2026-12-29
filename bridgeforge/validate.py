@@ -57,19 +57,25 @@ def _compile_validation(workspace: Path, working: Path) -> dict:
         except ValueError:
             continue
     missing_sources = sorted(active_sources - compiled_sources)
+    compiled_at = compile_result_path.stat().st_mtime_ns
+    edited = sorted(source for source in active_sources if (working / source).stat().st_mtime_ns > compiled_at)
     if not compile_result.get("success"):
         status = "FAILED"
     elif missing_sources:
         status = "PARTIAL"
+    elif edited:
+        status = "STALE"  # the compile was of other text (106.3)
     else:
         status = "PASS"
+    reasons = {"PARTIAL": "Successful compilation did not include every active Java source file.",
+               "STALE": f"{len(edited)} source file(s) changed after the recorded compile ({', '.join(edited[:3])}); compile again."}
     return {
         "status": status,
         "result_path": str(compile_result_path),
         "active_source_count": len(active_sources),
         "compiled_source_count": len(compiled_sources),
         "missing_sources": missing_sources,
-        "reason": "Successful compilation did not include every active Java source file." if status == "PARTIAL" else None,
+        "reason": reasons.get(status),
     }
 
 
@@ -95,7 +101,7 @@ def validate_workspace(workspace: Path, target: TargetProfile) -> dict:
     }
     (workspace / "validation.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report = ["# Bridgeforge validation report", "", f"- Original reference integrity: {result['reference_integrity']['status']}", f"- Structural validation: {structural['status']}", f"- Compile validation: {result['compile_validation']['status']}", f"- Compile source coverage: {compile_validation['compiled_source_count']}/{compile_validation['active_source_count']}", f"- Runtime validation: {result['runtime_validation']['status']}", ""]
-    if compile_validation["status"] in {"REQUIRED_NOT_RUN", "UNAVAILABLE", "PARTIAL"}:
+    if compile_validation["status"] in {"REQUIRED_NOT_RUN", "UNAVAILABLE", "PARTIAL", "STALE"}:
         report.extend(["## Compile-evidence gap", "", compile_validation["reason"] or "Compile validation is incomplete.", ""])
     report.extend(["Runtime validation was not performed; this report does not claim the mod loads or behaves correctly.", ""])
     (workspace / "VALIDATION_REPORT.md").write_text("\n".join(report), encoding="utf-8")

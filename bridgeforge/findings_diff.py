@@ -22,6 +22,7 @@ from collections import Counter
 from pathlib import Path
 
 from bridgeforge.report_status import CLOSED_STATUSES
+from bridgeforge.targets import cores_differ
 
 # done-audit's statuses for an archive it did not scan; a record it marks `closed` is skipped whatever its status says.
 NOT_AUDITED = frozenset({"ERROR", "NO_MOD_ROOT", *CLOSED_STATUSES})
@@ -62,7 +63,7 @@ def _rows(path: Path, data) -> tuple[list[tuple[str, object, str | None]], dict]
             skipped = status if status in NOT_AUDITED or record.get("closed") else None
             rows.append((record["mod"], record.get("all_findings" if every else "findings") or [], skipped))
         kind = "done-audit --all-findings" if every else "done-audit (crash-class, MANUAL and UNKNOWN findings only)"
-        return rows, {"kind": kind, "filtered": not every, "code": data.get("code")}
+        return rows, {"kind": kind, "filtered": not every, "code": data.get("code"), **({"core": data["core"]} if "core" in data else {})}
     if isinstance(data, dict) and all(isinstance(value, list) for value in data.values()):
         return [(name, value, None) for name, value in data.items()], {"kind": "archive map", "filtered": False, "code": None}
     raise FindingsFileError(f"{path} is neither done-audit's DONE_AUDIT.json nor a map of archive to findings")
@@ -102,6 +103,14 @@ def _same_code(first: dict | None, second: dict | None) -> bool:
     return bool(first and second and first.get("head") and first == second)
 
 
+def _core_change(before: dict, after: dict) -> str | None:
+    """How the two runs' cores differ. done-audit names its core since 2026-12-29; for an older file it is "not recorded"."""
+    audits = [meta for meta in (before, after) if meta["kind"].startswith("done-audit")]
+    if any("core" not in meta for meta in audits):
+        return "not recorded in " + " and ".join(side for side, meta in (("before", before), ("after", after)) if meta in audits and "core" not in meta)
+    return cores_differ(before["core"], after["core"]) if len(audits) == 2 else None
+
+
 def diff(before_path: Path, after_path: Path, ids: set[str] | None = None) -> dict:
     """Per archive, the findings `after` dropped and the ones it added (counted), with totals and what each input is."""
     before, before_skipped, before_meta = load(before_path, ids)
@@ -118,6 +127,7 @@ def diff(before_path: Path, after_path: Path, ids: set[str] | None = None) -> di
         "mode": "FINDINGS_DIFF", "before": str(before_path), "after": str(after_path), "ids": sorted(ids) if ids else None,
         "inputs": {side: {"kind": meta["kind"], "filtered": meta["filtered"], "code": meta["code"]}
                    for side, meta in (("before", before_meta), ("after", after_meta))},
+        "core_change": _core_change(before_meta, after_meta),
         "same_code": _same_code(before_meta["code"], after_meta["code"]),
         "unknown_ids": sorted((ids or set()) - before_meta["ids_seen"] - after_meta["ids_seen"]),
         "archives_compared": len(compared),
@@ -141,6 +151,9 @@ def problems(result: dict) -> list[str]:
         filtered = any(meta["filtered"] for meta in result["inputs"].values())
         found.append(f"no finding with id {', '.join(result['unknown_ids'])} in either input: a typo, or "
                      + ("an id done-audit keeps only with --all-findings" if filtered else "an id neither run found"))
+    if result["core_change"] and not result["core_change"].startswith("not recorded"):
+        found.append(f"the two runs used different cores ({result['core_change']}): what was dropped or added may come from the game, "
+                     "not from the change to the code. Run both against one core")
     if not result["archives_compared"]:
         found.append("no archive is in both inputs")
     return found
@@ -163,6 +176,8 @@ def render(result: dict) -> str:
     if any(meta["filtered"] for meta in result["inputs"].values()):
         lines.append("Only crash-class, MANUAL and UNKNOWN findings the baseline does not accept are compared: run done-audit "
                      "with --all-findings to compare every check.")
+    if str(result["core_change"]).startswith("not recorded"):
+        lines.append(f"The core is {result['core_change']}: whether both runs used one game build is not known.")
     for change in result["changes"]:
         lines.append(f"\n{change['archive']}: -{len(change['dropped'])} +{len(change['appeared'])}")
         for sign, keys in (("-", change["dropped"]), ("+", change["appeared"])):

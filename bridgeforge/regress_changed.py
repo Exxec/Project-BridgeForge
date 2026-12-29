@@ -117,6 +117,7 @@ SHARED_CODE = {
     "bridgeforge/scan/scan_common.py": "holds names the checks share",
     "bridgeforge/scan/scan_game_version.py": "reads the core's version",
     "bridgeforge/scan/scan_javatext.py": "reads Java source",
+    "bridgeforge/scan/scan_json_load.py": "blanks the comments of mod_info.json when a fixer adds to its replace list",
     "bridgeforge/scan/scan_mission_classes.py": "reads the missions a mod ships in a jar",
     "bridgeforge/scan/scan_spec_files.py": "lists the spec files the game reads",
     "bridgeforge/scan/scanner.py": "reads mod_info and other loose JSON",
@@ -194,7 +195,8 @@ def last_manifest_summary(queue: Path, workspace: Path) -> dict | None:
         if any(m.get("workspace") == workspace.name and m.get("provenance") == "BOUND" for m in record.get("members") or []):
             if newest is None or str(record.get("recorded_at", "")) >= str(newest.get("recorded_at", "")):
                 newest = record
-    return newest["manifest"] if newest else None
+    # A summary from before 106.3 does not name its run, whose manifest says which game core it used.
+    return {"run_id": newest.get("test_id"), **newest["manifest"]} if newest else None
 
 
 def select_workspaces(queue: Path, changed: list[str], validated: list[Path] | None = None, rig: Path | None = None) -> dict[str, str]:
@@ -282,10 +284,13 @@ def _archive_verdicts(queue: Path, rig: Path, result: dict, chosen: dict[str, st
     now: dict[str, str] = {}
     for row in result.get("groups", []):
         members = row.get("members")
+        # 106.3: a member that failed nothing did not pass in a group that stopped half-way, or whose log holds a FAIL no member owns
+        # (regress._attention says the same). A FAIL of its own stands either way.
+        unclear = row.get("live", {}).get("verdict") != "LIVE_DONE" or bool(row.get("unattributed"))
         if isinstance(members, dict):
             for mod, verdict in members.items():
                 if mod in owners:
-                    now[owners[mod]] = str(verdict)
+                    now[owners[mod]] = "UNCLEAR" if unclear and verdict == "PASS" else str(verdict)
         else:  # the group never reached a verdict: every member is NOT_RUN
             for name in members or []:
                 now.setdefault(name, "NOT_RUN")

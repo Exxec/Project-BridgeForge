@@ -31,6 +31,10 @@ RESULT_JSON, RESULT_MD, CHECKPOINT = "MODS_COMPAT.json", "MODS_COMPAT.md", "MODS
 _NEW_GAME_KEYS = ("newGameSectorProcGen", "newGameCreationEntryPoint")
 
 
+class ModsCompatError(ValueError):
+    """The core or the mods folder is not one: without the game's own hooks every mod reads as having no conflict."""
+
+
 def _vanilla_industries(core: Path) -> dict[str, str]:
     path = core / "data" / "campaign" / "industries.csv"
     if not path.is_file():
@@ -50,6 +54,7 @@ def mod_hooks(mod: Path, vanilla_industries: dict[str, str], vanilla_scripts: se
     info = _load_lenient_json_file(mod / "mod_info.json") if (mod / "mod_info.json").is_file() else None
     info = info if isinstance(info, dict) else {}
     hooks: list[list[str]] = []
+    unread: list[str] = []
     industries = mod / "data" / "campaign" / "industries.csv"
     if industries.is_file():
         try:
@@ -57,8 +62,8 @@ def mod_hooks(mod: Path, vanilla_industries: dict[str, str], vanilla_scripts: se
                 industry, plugin = (row.get("id") or "").strip(), (row.get("plugin") or "").strip()
                 if industry in vanilla_industries and plugin and plugin != vanilla_industries[industry]:
                     hooks.append(["industry-plugin", industry, f"industries.csv: {plugin.split('.')[-1]}"])
-        except csv.Error:
-            pass
+        except csv.Error as exc:
+            unread.append(f"data/campaign/industries.csv: {exc}")
     for jar in _loaded_mod_jars(mod):
         try:
             with zipfile.ZipFile(jar) as archive:
@@ -73,8 +78,8 @@ def mod_hooks(mod: Path, vanilla_industries: dict[str, str], vanilla_scripts: se
                     for industry in vanilla_industries:
                         if industry and industry.encode() in data:
                             hooks.append(["industry-plugin", industry, f"possible: {name} calls setPluginClass and names it"])
-        except (OSError, zipfile.BadZipFile):
-            continue
+        except (OSError, zipfile.BadZipFile) as exc:
+            unread.append(f"{jar.relative_to(mod).as_posix()}: {exc}")
     settings = mod / "data" / "config" / "settings.json"
     spec = _load_lenient_json_file(settings) if settings.is_file() else None
     plugins = spec.get("plugins") if isinstance(spec, dict) else None
@@ -89,11 +94,16 @@ def mod_hooks(mod: Path, vanilla_industries: dict[str, str], vanilla_scripts: se
         if rel in vanilla_scripts:
             hooks.append(["script-shadow", rel, source.relative_to(mod).as_posix()])
     unique = sorted({tuple(h) for h in hooks})
-    return {"mod": mod.name, "id": info.get("id"), "hooks": [list(h) for h in unique]}
+    return {"mod": mod.name, "id": info.get("id"), "hooks": [list(h) for h in unique],
+            **({"unread": unread} if unread else {})}
 
 
 def mods_compat(mods_dir: Path, vanilla_core: Path, output: Path, quiet: bool = False) -> dict:
     mods_dir, output = Path(mods_dir).resolve(), Path(output).resolve()
+    if not (Path(vanilla_core) / "data" / "campaign" / "industries.csv").is_file():
+        raise ModsCompatError(f"{vanilla_core} is not a starsector-core folder (no data/campaign/industries.csv)")
+    if not mods_dir.is_dir():
+        raise ModsCompatError(f"{mods_dir} is not a folder")
     output.mkdir(parents=True, exist_ok=True)
     folders = sorted(p for p in mods_dir.iterdir() if p.is_dir() and (p / "mod_info.json").is_file())
     vanilla_industries, vanilla_scripts = _vanilla_industries(vanilla_core), _vanilla_scripts(vanilla_core)
@@ -123,6 +133,9 @@ def mods_compat(mods_dir: Path, vanilla_core: Path, output: Path, quiet: bool = 
         (output / RESULT_JSON).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         lines = ["# Mods compatibility: hooks only one mod can own", "",
                  f"{len(records)} mod(s) in {mods_dir}; {len(conflicts)} hook(s) claimed by two or more.", ""]
+        unread = [f"{r['mod']} ({why})" for r in records for why in [*r.get("unread", []), *([r["error"]] if r.get("error") else [])]]
+        if unread:
+            lines += [f"Could not be read, so their hooks are not all known: {'; '.join(unread)}.", ""]
         for kind in ("industry-plugin", "new-game-plugin", "replace", "script-shadow"):
             rows = [c for c in conflicts if c["kind"] == kind]
             if not rows:
