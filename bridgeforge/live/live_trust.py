@@ -270,6 +270,8 @@ def comparison_root(workspace: Path) -> Path | None:
 
 def _recorded_changes(workspace: Path) -> dict[str, str]:
     """{relative path or jar: how it was changed} from every record BridgeForge keeps."""
+    from bridgeforge.explain_proofs import patched_jar
+
     workspace = Path(workspace)
     working = workspace / "working"
     found: dict[str, str] = {}
@@ -285,13 +287,10 @@ def _recorded_changes(workspace: Path) -> dict[str, str]:
         tag = rest.split(".bak", 1)[0]
         if target and not tag.startswith(("fix-", "crafted")) and (working / target).is_file():
             found.setdefault(target, f"tool edit {tag} (backup {backup.name})")
-    for record in sorted((workspace / "scratch").glob("jar-patch-*/PATCH-*.json")):
-        try:
-            data = json.loads(record.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if data.get("jar"):
-            found.setdefault(str(data["jar"]).replace("\\", "/"), f"patch-jar-class {record.parent.name}")
+    for jar in sorted(working.rglob("*.jar")) if any((workspace / "scratch").glob("jar-patch-*/PATCH-*.json")) else []:
+        relative = jar.relative_to(working).as_posix()
+        if relative not in found and (patched := patched_jar(workspace, relative, jar)):
+            found[relative] = f"patch-jar-class {patched[0]} ({patched[1]})"  # held against the jar that is there now (106.3 C4)
     revive = workspace / "reports" / "revive" / "REVIVE.json"
     if revive.is_file():
         try:
@@ -344,6 +343,8 @@ def audit_shipped(workspace: Path) -> dict:
     root = original_root(workspace)
     if root is None:
         return {"status": "UNKNOWN", "reason": "no single original/ mod root to compare with", "unexplained": []}
+    from bridgeforge.explain_proofs import NOT_PROVEN
+
     shipped = shipped_files(workspace / "working")
     before = shipped_files(root)
     recorded = _recorded_changes(workspace)
@@ -361,12 +362,15 @@ def audit_shipped(workspace: Path) -> dict:
         rows.append({"file": relative, "kind": kind, "explained_by": why})
         if why is None:
             unexplained.append(relative)
-    return {"status": "FAIL" if unexplained else "PASS", "original_root": str(root), "differences": rows, "unexplained": unexplained}
+    return {"status": "FAIL" if unexplained else "PASS", "original_root": str(root), "differences": rows, "unexplained": unexplained,
+            "not_proven_by_content": [row["file"] for row in rows if NOT_PROVEN in str(row["explained_by"])]}
 
 
-def explain_shipped(workspace: Path, files: list[str], reason: str, today: str | None = None, live: bool = False) -> Path:
+def explain_shipped(workspace: Path, files: list[str], reason: str, today: str | None = None, live: bool = False,
+                    bound: dict[str, str] | None = None) -> Path:
     """Record why shipped files differ from original/ (`audit-explain`), in reports/SHIPPED_CHANGES.json. With
-    `live`, record why the mod may be archived without a CURRENT live result (a pre-2026-10-04 validation)."""
+    `live`, record why the mod may be archived without a CURRENT live result (a pre-2026-10-04 validation). `bound`: {file: SHA-256}
+    for those the reason explains only while they keep those bytes (`_still_bound`)."""
     if not reason.strip():
         raise ValueError("an explanation needs a reason.")
     if not files and not live:
@@ -380,7 +384,8 @@ def explain_shipped(workspace: Path, files: list[str], reason: str, today: str |
         data["live"] = {"reason": reason.strip(), "date": today or date.today().isoformat()}
     for relative in files:
         # strip: a list read from a CRLF file left "\r" on every key, so none matched (SEEKER, 2026-10-05)
-        data["files"][relative.strip().replace("\\", "/")] ={"reason": reason.strip(), "date": today or date.today().isoformat()}
+        data["files"][relative.strip().replace("\\", "/")] = {"reason": reason.strip(), "date": today or date.today().isoformat(),
+                                                              **({"sha256": bound[relative]} if bound and relative in bound else {})}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path
@@ -546,7 +551,7 @@ def auto_explain_shipped(workspace: Path, today: str | None = None) -> dict[str,
     - descriptions: the descriptions.csv `descriptions apply` wrote (saved author file, credits, rows only added);
     - moved aside: a file gone from working/ with a byte-identical copy in scratch/work-files, translator-workspace or removed-src;
     - copied: a file recorded in reports/COPIES.json (vendor-copy, sibling-pack fixer) whose bytes and source still match;
-    - patched jar: a jar named by a scratch/jar-patch-* or anchor-fix record.
+    - patched jar: a jar named by a scratch/jar-patch-* or anchor-fix record, and not another jar since.
     The copy-only archive steps (zip original extracted, translation records copied) run first."""
     from bridgeforge import explain_proofs as proofs
 
@@ -559,7 +564,6 @@ def auto_explain_shipped(workspace: Path, today: str | None = None) -> dict[str,
     working = workspace / "working"
     scratch = workspace / "scratch"
     kept_names = {p.name for p in scratch.rglob("*") if p.is_file()} if scratch.is_dir() else set()
-    patched_jars = proofs.patched_jar_names(workspace)
     translated = (workspace / "reports" / "translation").is_dir() and any((workspace / "reports" / "translation").glob("*.json"))
     groups: dict[str, list[str]] = {}
     for relative in audit["unexplained"]:
@@ -574,8 +578,8 @@ def auto_explain_shipped(workspace: Path, today: str | None = None) -> dict[str,
             reason = proofs.copied_rows_proof(workspace, relative, before, after)
         elif not before.is_file() and after.is_file() and proofs.copy_proof(workspace, relative, after):
             reason = proofs.copy_proof(workspace, relative, after)
-        elif relative.lower().endswith(".jar") and after.is_file() and Path(relative).name in patched_jars:
-            reason = f"jar patched in place; the old jar and sources are kept in scratch/{patched_jars[Path(relative).name]}/"
+        elif relative.lower().endswith(".jar") and (patched := proofs.patched_jar(workspace, relative, after, auto=True)):
+            reason = f"jar patched in place; the old jar and sources are kept in scratch/{patched[0]}/ ({patched[1]})"
         elif before.is_file() and after.is_file():
             if suffix == ".csv" and _only_rows_added(before, after):
                 reason = "CSV rows added (the header and every original row are unchanged)"
@@ -595,7 +599,8 @@ def auto_explain_shipped(workspace: Path, today: str | None = None) -> dict[str,
         if reason:
             groups.setdefault(reason, []).append(relative)
     for reason, files in groups.items():
-        explain_shipped(workspace, files, "auto-explained: " + reason, today)
+        jars = [name for name in files if name.lower().endswith(".jar")]  # bound to its bytes: another jar put there later is not explained
+        explain_shipped(workspace, files, "auto-explained: " + reason, today, bound={name: _sha256(working / name) for name in jars if (working / name).is_file()})
     return groups
 
 

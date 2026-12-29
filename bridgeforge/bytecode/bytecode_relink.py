@@ -136,7 +136,7 @@ def relink_jar_classes(workspace: Path, jar_rel: str, problems: dict[str, list[d
     if not apply:
         row["state"] = "WOULD_RELINK" if not row["refused"] else "PARTIAL"
         return row
-    _backup, kept = install_jar_classes(ws, jar_path, new_classes)
+    _backup, kept = install_jar_classes(ws, jar_path, new_classes, by="relink")
     row["backup"] = str(kept)
     left = {e for e in unresolved_references([jar_path], vanilla_core, providers) if e.partition("!")[2] in new_classes}
     row["state"] = "RELINKED" if not left and not row["refused"] else "PARTIAL"

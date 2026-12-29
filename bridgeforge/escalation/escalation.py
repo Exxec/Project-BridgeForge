@@ -42,6 +42,7 @@ from bridgeforge.agent_command import agent_environment, find_program, kill_tree
 from bridgeforge.escalation import attempt_state
 from bridgeforge.escalation.attempt_state import read_json
 from bridgeforge.escalation.new_damage import added_damage, in_words
+from bridgeforge.explain_proofs import record_install
 from bridgeforge.file_hash import sha256_file_or_none
 from bridgeforge.revive import _now, append_ledger, render_packet
 from bridgeforge.safeio import atomic_write_text
@@ -693,6 +694,7 @@ def _install_rebuilt(workspace: Path, packet: dict, rebuilt: dict) -> dict:
     moved.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(target), str(moved))
     shutil.copy2(rebuilt["new_jar"], target)
+    record_install(workspace, target, f"escalation {packet['id']}")
     with (workspace / "scratch" / "MOVES.log").open("a", encoding="utf-8") as handle:
         handle.write(f"{date.today().isoformat()} moved working/{rebuilt['jar']} -> {moved.relative_to(workspace / 'scratch').as_posix()} "
                      f"(escalation {packet['id']}: jar rebuilt from the verified attempt, {rebuilt['status']})\n")

@@ -174,6 +174,10 @@ def vendor_copy(kind: str, ident: str, from_provider: Path, to_mod: Path, policy
     if not apply:
         return result
 
+    from .explain_proofs import workspace_of_working, writable_ledger
+
+    if copy_plan and (workspace := workspace_of_working(to_mod)) is not None:
+        writable_ledger(workspace)  # a damaged COPIES.json stops the copy before anything is written (106.3 C13)
     for entry in copy_plan:
         target_path = Path(entry["target"])
         target_path.parent.mkdir(parents=True, exist_ok=True)
