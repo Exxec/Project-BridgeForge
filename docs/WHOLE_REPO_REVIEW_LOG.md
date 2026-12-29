@@ -76,3 +76,59 @@ FAIL line other than accepted content-parity ones, or a later FAIL. Nothing need
 **Not looked at:** `save_reload_run.py`, `mass_test.py`, `java_matrix.py`, `prepare_test.py`, `bf-test.ps1`; K9 (whether the area's tests fail without
 their fix); the probe's Java beyond the lines that were needed. The 316 listed places were read with the files, but only the fault places have a
 written verdict each.
+
+## Phase 3, area 1: the code that writes to mods
+
+Reviewed at 15f33a40, 2026-12-28, by two fresh read-only agents. The owner approved going on the same day. "Shown" means the reviewer ran it on a
+made-up mod; "code" means it follows from the lines. The verdict column is filled in as each one is checked and fixed.
+
+| Measure | 1a: fixers and other rewriters | 1b: workspace life cycle |
+|---|---|---|
+| Cost | 368,000 tokens, about 5 minutes | 232,000 tokens, about 7 minutes |
+| Faults reported | 16 groups | 16, and 8 smaller |
+
+| # | Kind | Fault | Basis | Verdict |
+|---|---|---|---|---|
+| A1 | K7 | `conversion.py`: the `supplies/day` conversion writes `#"Old Ship"` as `"#""Old Ship"""`, so a commented-out hull loads; cells past the header are dropped | shown | fixed: each record keeps its own text, `#` rows are untouched, extra cells stay, hulls left blank are named |
+| A2 | K7 | `procgen.py`: the added row is in vanilla's column order, not the mod's | shown | fixed: the row is placed by the mod's own header and line ends; a table with no usable header is refused, a missing column is named |
+| A3 | K7 | `strip_plan.py`: `vendor-copy` of a hull mod row uses the provider's column order and can glue it to the last row | shown | fixed: the row is placed by the target's header after a complete last line; a header-only table is kept; left-out values are listed in the dry run too |
+| A4 | order | `translation.py`: two keys translated alike give a repeated JSON key; a quoted `#` in a translation is not refused | shown | fixed: the second key, and an edit on a line the game would cut at `#`, are left unchanged and reported |
+| A5 | K2 | `translation_formats.py`: translating a jar string also renames a field, method or class that shares the constant | shown | fixed: a string that shares its constant with a name gets a constant of its own; a string that is the name of an enum constant in any of the mod's classes is left as it is in every class, script and data file and reported; the source gets only what the jar took |
+| A6 | K7 | `encoding.py`: with `gbk` named, bytes that happen to be valid UTF-8 are kept as wrong characters | shown | fixed for `gbk` and `gb18030`: read whole, UTF-8 lines of a mixed file kept, an undecidable line and a line of both encodings refused, a line readable both ways named; `shift_jis` left: an existing test wants valid UTF-8 kept inside a line |
+| A7 | K7 | `carrier_bays.py`, `csv_data.py`: a value for a new column goes past the header when the row has trailing commas | shown | fixed: a new cell goes right after the header's last column, in the sister fixers too (`wing_data.py`, `wing_costs.py`); a row with an unpaired quote is refused |
+| A8 | K7 | `csv_data.py`, `wing_costs.py`: a line-by-line edit cuts a cell that spans lines | shown | fixed: both work on whole records; a stray quote is refused. The design type is now matched on the `id` column, not on the first |
+| A9 | order | `fixers/__init__.py`: files are written one by one; a failed write leaves half a fix that a second run calls done | shown | fixed: when a write fails every file is put back, new folders go, and the command says so |
+| A10 | K2 | `jar_patch.py`: a removed overload is not refused, only names are compared | code | fixed: a member whose descriptor went is refused unless named in `allow_removed`; private and compiler-made members and the constructors of anonymous and local classes are left out |
+| A11 | K6 | `csv_data.py`: `csv-vanilla-row-override` also removes a row the finding never listed | shown | fixed: the fixer removes the listed rows only; both use the raw first character (RC8-47) |
+| A12 | K4 | `conversion.py`: a dependency version is changed in a comment and reported as done | shown | fixed: comments are not searched, and the result is read back |
+| A13 | K2 | `runtime.py`, `interfaces.py`, `removed_api.py`, `signature_rewrites.py`: Java edits that break the file or touch another receiver | shown | fixed: all four (`addMarket` is left alone only on a receiver that is positively no economy), and the braces of `missing-custom-ui-button-pressed-callback` and `spawned-ship-captain-personality-risk` |
+| A14 | order | `hand_remove.py`: files can be moved with no record; references inside jars are not checked | part shown | fixed: destinations and the record are checked first, a failure puts the files back or names those it could not, and class uses and strings in loaded jars that hold the path, the file name or exactly the id count as references |
+| A15 | K2 | smaller: spaces before quotes in a text, line endings of a Java source, a local path written into `weapon_data.csv` | part shown | fixed: all three; the evidence note also holds no comma, which would have made its comment row a real one |
+| A16 | K6 | most fixers do not say which files they left alone | code | fixed: the named fixers use the 104.10 notes, as do `dependency-version-major-mismatch`, `local-weapon-spec-unregistered` and the `supplies/day` conversion |
+| B1 | K4 | `src_to_jar.py`: a source with no original is skipped by the proof, and the proof passes | shown | |
+| B2 | K8 | `baseline.py`: an accepted finding that lists several ids hides later ids; `done_audit` and `revive` read keys without the version stamp | shown | |
+| B3 | K6 | `archive.py`, `src_to_jar.py`, `supersession.py`: in a pack the first mod is taken as the original, not the one with the same id | shown | |
+| B4 | root | `rebuild_jar.py`: `--install` can write to `working/working/` or `working/original/` and says installed | shown | |
+| B5 | K4 | `rebuild_jar.py`: a class the sources lack is copied in before the comparison, so it passes | shown | |
+| B6 | K4 | `intake.py`: a raw zip is reused when only the file names match | shown | |
+| B7 | stale | `state_snapshot.py`: after one failed file the next snapshot skips a new archive | shown | |
+| B8 | stale | `state_snapshot.py`: deletions are never recorded, so a restore mixes old and new | shown | |
+| B9 | K6 | `cmd_archive.py`: `archive --json` takes no snapshot | code | |
+| B10 | stale | `revive_queue.py`, `done_audit.py`: a resumed run accepts a result for another core, or for an archive replaced since | shown | |
+| B11 | order | `revise.py`, `workspace_tools.py`: a failed run still raises the version | shown | |
+| B12 | K6 | `revise.py`: the previous archive is missed when its folder has another name | shown | |
+| B13 | K4 | `revision_renames.py`: an unshipped old jar hides a removed class from the save check | shown | |
+| B14 | order | `revise.py`: resuming `finalize` can record the wrong zip | shown | |
+| B15 | K7 | `copy_drift.py`: a jar named in another case is shipped twice; a commented-out `jars` line is read | shown | |
+| B16 | loud | `done_audit.py`: one broken zip ends the audit | shown | |
+| B17 | small | `move_machine.py` line endings; `mod_changelog.py` loses lines on assemble; `descriptions.py` line ends and an old author-only copy; `explain_proofs.py` half an extraction; `build.py` old classes; records not archived; `migrate.py` line endings and BOM | mostly shown | |
+
+**Not looked at:** `shadow_triage`, `vendor_plan`, `linkage`, `obf_plan`, `obf_rewrite` beyond the lines needed, the Java helper sources, the
+catalogue half of `target_bump.py`, and K9. The listed places have no verdict each.
+
+**Did they damage a mod we rely on?** Read-only comparison of 374 workspaces with their originals, 2026-12-28. No mod shows the mark of A1, A6, A7, A8,
+A10 (119 patch records), A11, A15 or B4. A2: 28 procgen tables were changed or added, all in vanilla's column order, no row too long. A3: 27 tables miss an id the original had; none
+is a glued row or a vanilla row that is commented out. A5: 112 rebuilt or patched jars, no translated member name lost. B1: one mod (Vacuum, whose three
+sources are ours). B2: 34 mods accept a finding that lists several ids; the live content and class checks look each id up on their own, so a missing one
+would have failed the run. B3: twelve workspaces have several mods in `original/`; only their archive notes are affected. Not checked: A4, A9, A12-A14 (each
+stops with an error, or a scan, compile or start shows it), B5 (no record says which jars it rebuilt), B6 (the raw folders are gone).

@@ -2,7 +2,7 @@ from __future__ import annotations
 import csv
 import io
 from pathlib import Path
-from .common import FileChange, FixerError, _decode, _encode, _findings_of, _format_csv_row, _line_field_spans
+from .common import FileChange, FixerError, _decode, _encode, _findings_of, _format_csv_row, _line_field_spans, _note_left_alone
 
 
 # ---------------------------------------------------------------------------
@@ -78,14 +78,24 @@ def _fix_procgen_row_missing(root: Path, finding_id: str, options: dict) -> list
     if mod_path.is_file():
         raw = mod_path.read_bytes()
         text, had_bom = _decode(raw)
-        existing_ids = set()
-        for row in csv.reader(io.StringIO(text)):
-            if row and row[0].strip() and not row[0].strip().startswith("#"):
-                existing_ids.add(row[0].strip())
+        newline = "\r\n" if "\r\n" in text else "\n"
+        rows = list(csv.reader(io.StringIO(text, newline="")))
+        own_header = [cell.strip() for cell in rows[0]] if rows else []
+        if text.strip() and ("id" not in own_header or not set(freq_columns) & set(own_header)):
+            raise FixerError(f"{mod_path}: its first line has no id and {'/'.join(freq_columns)} column, so the row cannot be placed; add it by hand.")
+        id_at = own_header.index("id") if own_header else 0
+        existing_ids = {row[id_at].strip() for row in rows[1:] if len(row) > id_at and not row[0].startswith("#")}
         if type_id in existing_ids:
             raise FixerError(f"{mod_path} already has a row with id '{type_id}'.")
-        prefix = "" if (not text or text.endswith(("\n", "\r"))) else "\n"
-        new_text = text + prefix + _format_csv_row(new_row) + "\n"
+        if text.strip():
+            # In the mod's own column order: a row in vanilla's order put the type's weight in another column (106.3 A2).
+            values = dict(zip(normalized_header, new_row, strict=False))
+            left_out = [name for name, value in values.items() if value.strip() and name not in own_header]
+            _note_left_alone(options, finding_id, [f"{csv_name}: the mod's table has no column for vanilla's {', '.join(left_out)}"] if left_out else [])
+            prefix = "" if text.endswith(("\n", "\r")) else newline
+            new_text = text + prefix + _format_csv_row([values.get(name, "") for name in own_header]) + newline
+        else:
+            new_text = _format_csv_row(header) + newline + _format_csv_row(new_row) + newline
         existed_before = True
     else:
         raw = b""

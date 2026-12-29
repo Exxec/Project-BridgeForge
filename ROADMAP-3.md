@@ -16,6 +16,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   `docs/WHOLE_REPO_REVIEW_LOG.md`. Tests: `test_review_pilot_106_2.py`. The owner decides on 106.3.
   Status: DONE 2026-12-28 (#412)
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
+  Approved by the owner 2026-12-28 ("Yes to both earlier questions"): one area at a time, the code that changes mod files first.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Status: OPEN
@@ -72,11 +73,19 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   against pinned versions. Nightly, run real exporters and consumers at their current revisions, starting with SPW
   performance and Genome. Record both SHAs and the first incompatible field. Exercise a deliberately broken pair
   and distinguish an inaccessible repository from a passing check.
-  Status: OPEN
+  Built 2026-12-28: `bridgeforge contract-check` clones the projects and runs both ends: SPW's own exporter against `spw_bridge.py`, and the gene contract
+  this checkout writes against SPW's and RevenantLib's readers (Project Go and Salvor by their pin; their own CI judges it). Each row names both commits and the
+  first field that does not fit. All five pairs fit today. SPW's real exporter with one field renamed, its version raised or a null written as 0 was named each time. `contracts.yml`
+  runs it nightly and on a pull request that touches a contract; the private projects are INACCESSIBLE there, so only a local run checks them. Tests: `test_contract_check.py`.
+  Status: PR #415
 - 108.2 (M) **Interrupt and resume weekly.** Stop disposable runs before, during and after checkpoint writes and
   during worker shutdown. Compare normalized results and output hashes with uninterrupted runs. Check for partial
   writes, orphan workers and repeated work. Include changed inputs from 107.1 and log the seed and stop point.
-  Status: OPEN
+  Built 2026-12-28: `tests/run_interrupted.py` kills `done-audit` and `finding-stats --scan`, with their workers, at five stop points over invented mods and
+  compares every file with a clean run's; the weekly workflow runs it with a new seed. Reading `Checkpoint` for it found three faults, now fixed: the
+  record after a cut one was lost at the next interruption, a cut inside a character ended the resume, and a record holding U+2028 was never
+  reused. The drill also shows `done-audit` reusing the result of an archive changed since (106.3 B10). Tests: `test_run_interrupted.py`, `test_progress.py`.
+  Status: PR #415
 - 108.3 (M) **Measure cost and revisit problem mods.** Weekly, compare cold and resumed wall time, peak memory and
   repeated tasks on the same host and corpus. Establish variance before setting alerts. Overnight, use 107.2 to select
   historical cases affected by code changes. Compare with the last bound verdict and explain every skip.
@@ -84,22 +93,33 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
 - 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
   hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data
   before sharing a report.
-  Status: OPEN
+  Built 2026-12-28 for 108.2's drill, the only weekly job that makes its own failures so far: `--keep` saves the half-finished state of a failed round (eight small
+  invented mods), the command, commit, versions and hashes, with this machine's folders taken out, resumes the copy at once and records whether it
+  fails the same way; `--replay` does it again later. The weekly workflow uploads it. Proved on the real `done-audit` fault. 108.3's corpus runs will
+  need the same for private mods, kept locally. Tests: `test_run_interrupted.py`.
+  Status: PR #415
 - 108.5 (S) **Reconcile the board and report health.** After merges run `roadmap-board --gh` and flag discrepancies.
   Weekly group failures, missing runs, stale evidence and manual decisions by repository, with links to reproductions.
   Test with a merged PR still listed as open and an unavailable runner.
-  Status: OPEN
+  Built 2026-12-28: `bridgeforge suite-health` reads the seven projects' main branches and names failed, waiting and switched-off workflows, a weekly or daily
+  clock that has stopped, a repository that cannot be read (never "healthy"), and where the roadmap and the pull requests disagree. Its first run
+  called VoidSmith's portable release failed from a run by hand of 2026-08-29; later version tags had passed, so it reads tags too. Evidence age and reproductions wait for 108.3 and 108.4. Tests: `test_suite_health.py`.
+  Status: PR #415
 - 108.6 (S) **Reconcile Salvor pin checks by commit.** For Salvor PR #29 the dispatched run succeeded while the
   PR event required action on the same SHA. Show both outcomes, flag missing checks, link the required action
   and reject a green run from an older commit. Never bypass required approvals.
   Built 2026-12-28: `bridgeforge pr-runs PR --repo OWNER/NAME` lists every run of the head commit by workflow and event, links one that waits for
   approval and names a run the head lacks; an older commit's green run never counts. It approves nothing. On #29 it shows the dispatched CI
   green and the PR's own waiting, as on every pin since 2026-12-19. Tests: `test_pr_runs.py`.
-  Status: PR #414
+  Status: DONE 2026-12-28 (#414)
 - 108.7 (M) **Run SpriteForge tests without a GPU in CI.** Discover the CPU suite on each PR using synthetic
   inputs. Qualify GPU features separately on a suitable local runner. Expose skipped cases and prove a failed
   CPU test blocks the check even when the GPU is unavailable.
-  Status: OPEN
+  Built 2026-12-28 in SpriteForge #4: the whole suite (197 tests, Pillow only, none skipped) on Windows and Linux plus lint, on every pull request. A
+  failed or unloadable test and an empty run fail; a skipped test is named; the summary says real rendering is not tested, and `docs/BACKENDS.md` there
+  says how to qualify it on the GPU machine. Proved with a deliberately failing test (SpriteForge #5, closed: red on both systems). No branch
+  rule was set, so a red check shows but does not by itself stop a merge.
+  Status: DONE 2026-12-28 (SpriteForge #4)
 
 **109. Investigate missing combat evidence (2026-12-26).** First feature after the reliability work. Build on 93.10.
 - 109.1 (M) **Plan a targeted follow-up battle.** Translate the changed weapon, system or variant into required events.
@@ -155,6 +175,16 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 110.8 (M) **Compare game APIs with RevenantLib.** Diff exported signatures across builds and use 111.1 to
   identify affected consumers. Run supported adapters against the build matrix. Demonstrate a removed method,
   an unchanged consumer and a missing build with distinct outcomes.
+  Status: OPEN
+- 110.9 (L) **Learn balance from played battles, with VoidSmith.** Owner, 2026-12-28: "I'd like to combine this with void Smith so it can 'learn' to
+  balance things somewhat." BridgeForge plays, VoidSmith judges (it does not simulate combat). First subject: Exotica's Missile Haywire.
+  (a) BridgeForge writes each played balance table as a versioned record: subject, build, settings, scenario, samples, what was measured.
+  (b) A person writes the target for a scenario and, after playing, a verdict (too weak, right, too strong). (c) VoidSmith fits how each number moves the
+  outcome, says how sure it is, proposes values that meet the targets and names the next battle that would tell the most. (d) Verdicts carry over to the
+  next exotic as a starting guess. It only proposes: VoidSmith's rule "heuristics are never tuned automatically" stays, and records naming real mods stay
+  under its untracked `generated/`. Every result gets a rating: weak, balanced, strong, overtuned (owner: "Too strong but not impossible"), and anything
+  above that is stated as beyond overtuned, never hidden. The owner agreed to the first goal: a Normal Missile Haywire turns about a third of a 30-missile
+  salvo and at most a tenth of 100. The thresholds are first guesses, moved by the verdicts. Test: on invented data with a known answer it finds the value; with too few samples it says so instead of guessing.
   Status: OPEN
 
 **111. Map changes to affected projects.** Use the seven-project scope in 107.

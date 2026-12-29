@@ -2,7 +2,7 @@ from __future__ import annotations
 import csv
 import io
 from pathlib import Path
-from .common import FileChange, FixerError, _decode, _encode, _field_value, _line_field_spans, _split_terminator
+from .common import FileChange, FixerError, _decode, _encode, _field_value, _line_field_spans, _split_terminator, _with_new_cells
 
 
 # ---------------------------------------------------------------------------
@@ -39,7 +39,5 @@ def _fix_wing_data_missing_role_desc_column(root: Path, options: dict) -> list[F
         if not content.strip():
             edited_lines.append(line)
             continue
-        present = len(_line_field_spans(content))
-        # Pad a short row first so the blank lands in the new column, not an earlier one.
-        edited_lines.append(content + "," * max(0, width - present) + "," + term)
+        edited_lines.append(_with_new_cells(content, width, [""]) + term)
     return [FileChange(path=path, before=raw, after=_encode("".join(edited_lines), had_bom))]
