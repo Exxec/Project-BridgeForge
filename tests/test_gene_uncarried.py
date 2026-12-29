@@ -6,11 +6,12 @@ import subprocess
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.class_uses import ClassNames, used_by_source
 from bridgeforge.genome.class_members import uncarried_classes
 from bridgeforge.genome.dependents import graded
-from bridgeforge.genome.gene import describe
+from bridgeforge.genome.gene import _one_per_file, describe
 from bridgeforge.vendor_plan import vendor_plan
 from tests.support import javac_path, resolved_temp_dir, write_text as _write
 
@@ -309,6 +310,16 @@ class ContentClosureTests(unittest.TestCase):
             one = (mod / "graphics/gun.png").samefile(mod / "graphics/Gun.png")
             sprites = [p for p in _paths(describe(mod, "weapon:gun", vanilla_core=_core(root))) if p.startswith("graphics/")]
         self.assertEqual(len(sprites), 1 if one else 2)
+
+    def test_two_files_whose_names_differ_in_case_are_two_members(self) -> None:
+        """An all-lowercase name is its own folded name: the second file took the first one's place, seen only on Linux."""
+        with resolved_temp_dir() as root:
+            for name in ("Gun.png", "gun.png", "GUN.png"):
+                _write(root / name, name)
+            members = [{"what": "file", "path": name} for name in ("Gun.png", "gun.png", "GUN.png", "Gun.png")]
+            with mock.patch.object(Path, "samefile", lambda one, other: str(one) == str(other)):
+                kept = _one_per_file(root, members)
+            self.assertEqual([m["path"] for m in kept], ["Gun.png", "gun.png", "GUN.png"])
 
     def test_json_entries_bring_their_files_and_classes(self) -> None:
         files = {**_hullmod("data.hullmods.M"), "graphics/p.jpg": "x", "graphics/e.png": "x",
