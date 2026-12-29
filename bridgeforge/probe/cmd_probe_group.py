@@ -191,7 +191,6 @@ def add_parser(subcommands) -> None:
     group_followup.add_argument("--run", action="store_true", help="play the planned battles on the rig, each as its own live run <TESTID>-F1, -F2, ..., until every "
                                 "open item was seen, a run crashes or fails, or a limit is reached; the rig must still hold what TESTID ran with; records nothing")
     group_followup.add_argument("--minutes", type=float, default=45.0, help="with --run: start no further battle after this many minutes (default 45)")
-    group_followup.add_argument("--bat", help=BAT_HELP)
     _add_direct_args(group_followup)
     group_followup.add_argument("--other-build", metavar="REASON", help="with --run: the rig's core is not the target build, on purpose; say why")
     group_followup.add_argument("--rig", type=Path)
@@ -318,6 +317,8 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group live`: its result, or an exit code when it stops early."""
     from bridgeforge.live.input_recorder import describe as describe_desktop
     from bridgeforge.live.prepatcher_log import describe as describe_prepatcher
+    from bridgeforge.live.rig_config import give_back_config
+    from bridgeforge.run_manifest import refuse_if_owned
     if args.interactive:
         print("Starting the game: play, then close it; nothing is clicked for you after the launcher's Play button.", file=sys.stderr)
     else:
@@ -328,6 +329,8 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
         return 2
     try:
         direct = _direct_from(args)
+        refuse_if_owned(rig, "a live run")
+        give_back_config(rig)  # a killed follow-up battle's
     except ValueError as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
@@ -612,10 +615,10 @@ def _run_followup(args: argparse.Namespace, rig: Path) -> int:
     from bridgeforge.probe.battle_retry import SEEN, report_lines, report_path, retry
 
     direct = _direct_from(args)
-    report = retry(args.workspace, rig, args.test_id, lambda run_id: live_run(rig, run_id, bat_name=args.bat, scenario="probe-group followup", direct=direct),
+    report = retry(args.workspace, rig, args.test_id, lambda run_id, bat: live_run(rig, run_id, bat_name=bat, scenario="probe-group followup", direct=direct),
                    seed=args.seed, attempts=args.attempts, minutes=args.minutes, said=lambda line: print(line, file=sys.stderr, flush=True))
-    print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else "\n".join([*report_lines(report), f"Report: {report_path(rig, args.test_id)}"]))
-    return 0 if report["stop"] == SEEN else 1
+    print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else "\n".join([*report_lines(report), f"Report: {report_path(rig, args.test_id, report['workspace'])}"]))
+    return 0 if report["stop"] == SEEN and not report["person"] else 1
 
 
 def _probe_followup(args: argparse.Namespace, _queue: Path, rig: Path) -> dict | int:

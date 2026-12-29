@@ -1,0 +1,1 @@
+- **VoidTec [BF r3]** 0.2.2-0.98a-revival-r13+bf.3: The random choice of an augment called a method the game does not have (WeightedRandomPicker.add with a whole number), which would stop it with an error; the class is compiled against the game again.

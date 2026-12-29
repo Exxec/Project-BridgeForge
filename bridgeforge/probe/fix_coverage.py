@@ -515,8 +515,23 @@ def fix_coverage(workspace: Path, rig: Path, test_id: str) -> dict:
         raise FixCoverageError(f"no log {log}")
     result = coverage(workspace, log.read_text(encoding="utf-8", errors="replace"), config)
     result["test_id"] = test_id
-    result["warning"] = _not_the_run(workspace, run_manifest.read_manifest(rig, test_id))
+    manifest = run_manifest.read_manifest(rig, test_id)
+    result["warning"] = _not_the_run(workspace, manifest) or not_staged(workspace, rig, manifest)
     return result
+
+
+def not_staged(workspace: Path, rig: Path, manifest: dict) -> str | None:
+    """Why the files the rig played are not the working copy the manifest names, or None. The manifest hashes that copy at launch: one edited after
+    the install has the new files' hash beside the old files' run. The probe mission's row, which the installer adds, is no difference (104.22)."""
+    from .probe_mission_row import hash_with_probe_row
+
+    working = Path(workspace) / "working"
+    mod_id = _mod_id(working)
+    staged = {entry["id"]: entry["staged_sha256"] for entry in manifest["enabled"]}
+    candidate = manifest["targets"][mod_id]["candidate_sha256"]
+    if staged.get(mod_id) == candidate or ("bridgeforge_probe" in staged and staged.get(mod_id) == hash_with_probe_row(rig, working)):
+        return None
+    return "the files on the rig were not this working copy's; install it again and play the usual run"
 
 
 def _not_the_run(workspace: Path, manifest: dict) -> str | None:

@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .fix_coverage import FOUGHT, USED, FixCoverageError, _Log, _mod_id, _Ships, coverage
 from .fix_coverage import _not_the_run as not_the_run
+from .fix_coverage import not_staged
 
 START, END, FIRE, DEPLOY = "start", "end", "fire", "deploy"
 DONE, STARTED_ONLY, NOT_SEEN = "DONE", "STARTED_ONLY", "NOT_SEEN"
@@ -111,11 +112,14 @@ def plan(workspace: Path, log_text: str, config: dict, *, seed: int = 1, attempt
     carried = {loadout: _carries(ships, *loadout) for loadout in [*planned, *others]}
     targets: dict[tuple[str, str], dict] = {}
     human: list[dict] = []
+    items: list[dict] = []
     for row in found["items"]:
         if row["text_only"]:
             continue
         item = f"{row['kind']} {row['id']}"
         reach = _reach(row["kind"], row["id"], ships)
+        # `shown`: this log shows the change itself, not only what runs it (never so for an inner class, or a class a weapon names).
+        items.append({"item": item, "reach": [list(pair) for pair in reach], "shown": row["evidence"] in (FOUGHT, USED), "why": row["why"]})
         if not reach:
             human.append({"item": item, "why": _why_not(row["kind"], row["id"])})
         for kind, ident in reach:
@@ -152,7 +156,7 @@ def plan(workspace: Path, log_text: str, config: dict, *, seed: int = 1, attempt
             battles.append(battle)
     state = "PLANNED" if battles else "NEEDS_HUMAN" if human else "COMPLETE"
     return {"schema_version": 1, "mode": "BATTLE_FOLLOWUP", "workspace": Path(workspace).name, "state": state, "attempt_limit": attempts,
-            "targets": [target for _key, target in sorted(targets.items())], "human": human, "attempts": battles}
+            "targets": [target for _key, target in sorted(targets.items())], "items": items, "human": human, "attempts": battles}
 
 
 def followup(workspace: Path, rig: Path, test_id: str, *, seed: int = 1, attempts: int = ATTEMPTS) -> dict:
@@ -165,7 +169,8 @@ def followup(workspace: Path, rig: Path, test_id: str, *, seed: int = 1, attempt
     if not _mod_id(workspace / "working"):
         raise FixCoverageError(f"{workspace} has no working copy with a mod id")
     data = run_manifest.run_inputs(rig, test_id)["config"]
-    if changed := not_the_run(workspace, run_manifest.read_manifest(rig, test_id)):
+    manifest = run_manifest.read_manifest(rig, test_id)
+    if changed := not_the_run(workspace, manifest) or not_staged(workspace, rig, manifest):
         raise FixCoverageError(f"{test_id}: {changed}; play the usual run first")
     log = rig / "logs" / f"{test_id}.stdout.log"
     if not log.is_file():

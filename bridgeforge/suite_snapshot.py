@@ -28,12 +28,14 @@ from .merge_plan import PlanError, _gh_json
 from .merge_train import Runner, subprocess_runner
 from .pr_runs import PAGE, _key, outcome
 from .safeio import atomic_write_json
-from .suite_graph import BRIDGEFORGE, REVENANTLIB, SUITE, _git, _short
+from .suite_graph import BRIDGEFORGE, GO, REVENANTLIB, SUITE, VOIDSMITH, _git, _short
 
 KNOWN_GOOD, NOT_KNOWN_GOOD = "KNOWN_GOOD", "NOT_KNOWN_GOOD"
 FAILED, STALE, MISSING = "FAILED", "STALE", "MISSING"
 DEPENDENCY_FILES = re.compile(r"(^|/)(uv\.lock|pyproject\.toml|requirements[^/]*\.txt|gradle\.lockfile|libs\.versions\.toml|gradle-wrapper\.properties|build\.gradle(\.kts)?)$")
 OUR_JAR = "working/jars/RevenantLib.jar"
+TEST_WORKFLOW = {VOIDSMITH: "tests", GO: "build"}  # every other project's is called CI; a pin or release job that passed says nothing about the tests
+FULL_RUNS = {BRIDGEFORGE: {"push", "workflow_dispatch"}}  # its CI skips the tests of a pull request that changes only documents (96.5 C3)
 COST_COMMANDS = ("done-audit", "finding-stats")
 
 Reason = dict[str, str]
@@ -82,7 +84,7 @@ def judge_project(repo: str, row: dict) -> list[Reason]:
     for run in row["ci"]["runs"]:
         if run["outcome"] != "GREEN":
             found.append(reason(FAILED if run["outcome"] == "FAILED" else MISSING, about, f"{run['workflow']} ({run['event']}) is {run['outcome']}: {run['url']}"))
-    if not any(run["conclusion"] == "success" for run in row["ci"]["runs"]):
+    if not any(run["conclusion"] == "success" and run["workflow"] == TEST_WORKFLOW.get(repo, "CI") and run["event"] in FULL_RUNS.get(repo, {run["event"]}) for run in row["ci"]["runs"]):
         found.append(reason(MISSING, about, f"no test run passed for commit {row['commit'][:8]}"))
     return found
 
@@ -115,8 +117,8 @@ def judge_links(rows: list[dict], folders: dict[str, Path | None], edges: tuple[
 
 
 def judge_contracts(rows: list[dict]) -> list[Reason]:
-    # A consumer whose reader is not run here is judged by its pin (the links) and by its own test run.
-    kinds = {contract_check.BROKEN: FAILED, contract_check.INACCESSIBLE: MISSING}
+    # NOT_RUN: a consumer whose reader is not run here holds another contract than this one, so nothing has judged the pair.
+    kinds = {contract_check.BROKEN: FAILED, contract_check.INACCESSIBLE: MISSING, contract_check.NOT_RUN: MISSING}
     return [reason(kinds[row["outcome"]], f"{row['contract']} in {_short(row['repo'])}", row["detail"]) for row in rows if row["outcome"] in kinds]
 
 
@@ -168,6 +170,9 @@ def judge_game(row: dict, our_jar: str | None) -> list[Reason]:
         found.append(reason(MISSING, "rig", "the Java version its launcher starts is not known"))
     if row["build"] and row["rig_core_files"] != row["core_files"]:
         found.append(reason(STALE, "rig", f"its game files are not those of the target build {row['build']}"))
+    copies = [name for name in row["libraries"] if name.lower().startswith("revenantlib")]
+    if len(copies) > 1:
+        found.append(reason(STALE, "RevenantLib", f"the rig holds {len(copies)} copies, and the game may load either: {', '.join(copies)}"))
     held = {digest for name, library in row["libraries"].items() if name.lower().startswith("revenantlib") for digest in library["jars"].values()}
     if not held or not our_jar:
         found.append(reason(MISSING, "RevenantLib", "the jar on the rig and the one in its repository could not be compared"))
