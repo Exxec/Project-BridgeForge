@@ -1,0 +1,1 @@
+- The identity of BridgeForge's own source, which a case qualification checks several times, is computed about four times faster; its value is unchanged.

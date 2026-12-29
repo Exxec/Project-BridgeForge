@@ -141,6 +141,26 @@ class CaseIdentityTests(unittest.TestCase):
             with patch.object(identity, 'sha256_file', side_effect=hash_then_change), self.assertRaisesRegex(ValueError, 'changed while hashing'):
                 identity.file_digest(target)
 
+    def test_many_files_are_hashed_and_refused_as_one_would_be(self):
+        with resolved_temp_dir() as root:
+            for name in ('a.txt', 'sub/b.txt', 'sub/deep/c.txt'):
+                (root / 'own' / name).parent.mkdir(parents=True, exist_ok=True); (root / 'own' / name).write_text(name)
+            own = root / 'own'; paths = sorted(path for path in own.rglob('*') if path.is_file())
+            self.assertEqual(identity.files_digest(own, paths), {path: identity.file_digest(path) for path in paths})
+            real_hash = identity.sha256_file
+            def hash_then_change(path):
+                result = real_hash(path); path.write_bytes(b'longer changed data'); return result
+            with patch.object(identity, 'sha256_file', side_effect=hash_then_change), self.assertRaisesRegex(ValueError, 'changed while hashing'):
+                identity.files_digest(own, paths)
+            with self.assertRaisesRegex(ValueError, 'Not under'):
+                identity.files_digest(own / 'sub', paths)
+            (root / 'other').mkdir(); (root / 'other' / 'd.txt').write_text('d'); link_dir(root / 'other', own / 'sub' / 'linked')
+            with self.assertRaisesRegex(ValueError, 'refuses symlink'):
+                identity.files_digest(own, [*paths, own / 'sub' / 'linked' / 'd.txt'])
+            link_dir(own, root / 'way')
+            with self.assertRaisesRegex(ValueError, 'refuses symlink'):
+                identity.files_digest(root / 'way', [root / 'way' / 'a.txt'])
+
     def test_malformed_and_tampered_records_refuse(self):
         with resolved_temp_dir() as root:
             view, inputs = fixture(root)
