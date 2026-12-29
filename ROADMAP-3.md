@@ -17,6 +17,9 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Status: DONE 2026-12-28 (#412)
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
   Approved by the owner 2026-12-28 ("Yes to both earlier questions"): one area at a time, the code that changes mod files first.
+  Area 1 done 2026-12-28, the code that rewrites mods (A1-A16, #415) and the workspace life cycle (B1-B17, #416): 33 groups of faults, 32 fixed, each set of fixes
+  reviewed again (20 more findings, fixed). No archived mod shows a fault that could be looked for. Open: B2, an accepted finding that lists several ids remembers only the
+  first (34 mods hold one); measure over `Done/`, then the owner decides. Next area: `escalation/` and the agent commands.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Status: OPEN
@@ -84,7 +87,7 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   Built 2026-12-28: `tests/run_interrupted.py` kills `done-audit` and `finding-stats --scan`, with their workers, at five stop points over invented mods and
   compares every file with a clean run's; the weekly workflow runs it with a new seed. Reading `Checkpoint` for it found three faults, now fixed: the
   record after a cut one was lost at the next interruption, a cut inside a character ended the resume, and a record holding U+2028 was never
-  reused. The drill also shows `done-audit` reusing the result of an archive changed since (106.3 B10). Tests: `test_run_interrupted.py`, `test_progress.py`.
+  reused. The drill also showed `done-audit` reusing the result of an archive changed since (106.3 B10, fixed in #416). Tests: `test_run_interrupted.py`, `test_progress.py`.
   Status: DONE 2026-12-28 (#415)
 - 108.3 (M) **Measure cost and revisit problem mods.** Weekly, compare cold and resumed wall time, peak memory and
   repeated tasks on the same host and corpus. Establish variance before setting alerts. Overnight, use 107.2 to select
