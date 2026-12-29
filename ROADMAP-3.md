@@ -278,7 +278,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   libraries) and compares; a file that differs under the same version or commit is SUBSTITUTED. `restore` shows what it would do, and with `--apply` makes seven new clones; it refuses a folder that holds
   anything or lies in a checkout, and lists the game, Java and libraries that differ, which it never copies. The contracts are checked with the BridgeForge that runs the command, so an exact repeat
   is `verify` from the restored copy. Tests: `test_suite_restore.py`. Open: `bisect` is 112.1.
-  Status: OPEN
+  Status: PR #425
 
 **114. Find gaps in tests and type checking.**
 - 114.1 (M) **Map tests to behavior.** Inventory commands, error paths and integration boundaries. Distinguish
