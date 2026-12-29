@@ -272,7 +272,7 @@ class Bank:
         return problems
 
     def _record_problems(self, records: dict[str, dict]) -> list[str]:
-        """A record not filed under its id, a missing manifest or blob, and a current record's needed gene with no current
+        """A record not filed under its id, a missing manifest or blob, members or donor needs that are not its manifest's (106.3), and a current record's needed gene with no current
         record from the same source and build that is not recorded as refused."""
         problems, current = [], self.current_ids()
         for rid, record in records.items():
@@ -282,6 +282,8 @@ class Bank:
                     problems.append(f"record {rid[:12]} is not filed under its manifest, source and build")
                 if not (self.root / "manifests" / manifest[:2] / f"{manifest}.json").is_file():
                     problems.append(f"record {rid[:12]}: its manifest is missing")
+                else:
+                    problems += self._against_manifest(rid, record)
                 for path, digest in {**record["members"], **record["donor"]}.items():
                     if not (self.root / "blobs" / digest[:2] / digest).is_file():
                         problems.append(f"record {rid[:12]}: blob of {path} is missing")
@@ -296,6 +298,36 @@ class Bank:
             except (KeyError, TypeError, AttributeError):
                 problems.append(f"record {rid[:12]} is malformed")
         return problems
+
+    def _against_manifest(self, rid: str, record: dict) -> list[str]:
+        """Where a record's own copy of the member and donor lists differs from its manifest: `lineage` and ROOT read the record's."""
+        gene = self.manifest(record)
+        if gene is None:
+            return [f"record {rid[:12]}: its manifest cannot be read"]
+        problems = []
+        if record["members"] != {m["path"]: m["sha256"] for m in gene["members"]}:
+            problems.append(f"record {rid[:12]} ({record['anchor']}): its members are not its manifest's")
+        if set(record["donor"]) != set(gene["needs"].get("donor") or []):
+            problems.append(f"record {rid[:12]} ({record['anchor']}): its donor needs are not its manifest's")
+        return problems
+
+    def manifest(self, record: dict) -> dict | None:
+        """The gene manifest a record names, or None when it cannot be read."""
+        digest = str(record.get("manifest") or "")
+        try:
+            gene = json.loads((self.root / "manifests" / digest[:2] / f"{digest}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # the callers say so: `verify` as a problem, `missing_count` as None
+            return None
+        return gene if isinstance(gene, dict) else None
+
+    def missing_count(self, record: dict) -> int | None:
+        """How many parts the gene itself lists as missing (106.3), read from the manifest so that records banked before say it too."""
+        gene = self.manifest(record)
+        return None if gene is None else len((gene.get("unknowns") or {}).get("missing") or [])
+
+    def unreadable_current(self) -> list[str]:
+        """The current record ids whose file is gone or cannot be read."""
+        return sorted(self.current_ids() - set(self.records()))
 
     def refusals(self) -> list[dict]:
         """The entries.json rows whose anchor describe refused, with the reason (94.G3 slice 2b)."""
@@ -404,7 +436,8 @@ def put(source: Path, anchor: str, vanilla_core: Path, *, folder: str = "working
     root = target.finish()
     if checkpoint.is_file():
         checkpoint.unlink()  # the walk's checkpoint goes only once the records and the ROOT are on disk
-    return {"anchor": anchor, "build": build, "stored": len(rids), "refused": refused, "anchor_refused": refused.get(anchor),
+    missing = {need: gene["unknowns"]["missing"] for need, gene in genes.items() if gene["unknowns"]["missing"]}
+    return {"anchor": anchor, "build": build, "stored": len(rids), "missing": missing, "refused": refused, "anchor_refused": refused.get(anchor),
             "retired": retired, "root": root}
 
 
@@ -415,9 +448,11 @@ def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False
     import time
 
     from bridgeforge.game_version import core_game_version
+    from bridgeforge.genome.gene_set import fingerprint
     from bridgeforge.mod_files import ModRootError, workspace_or_mod_root
     from bridgeforge.paths import data_root
     from bridgeforge.progress import Checkpoint, report
+    from bridgeforge.scan.scan_registry import scanner_identity
 
     target = Bank(bank)
     target.check_folder()
@@ -437,17 +472,22 @@ def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False
             missing.append(entry["path"])
     if missing:
         raise BankError(f"{len(missing)} source(s) are not on this machine: {', '.join(sorted(set(missing)))}")
-    head = {"command": "gene bank rebuild", "sources": _sha(_canonical_bytes(sources)), "build": build}
+    # 106.3: a resumed rebuild skipped finished sources by name alone, so one edited, or described by older code, kept its old records
+    # and the bank verified clean. The head now holds the code and the core's files, each finished entry its source's.
+    head = {"command": "gene bank rebuild", "sources": _sha(_canonical_bytes(sources)), "build": build, "checks": scanner_identity(),
+            "core": fingerprint(Path(vanilla_core))}
     held = {_entry_key(row) for row in target.entries() if row.get("records")}  # rows that held records before this run
     with Checkpoint(target.root / REBUILD_CHECKPOINT, head) as checkpoint:
         for number, entry in enumerate(sources, 1):
             key = "|".join(str(entry[k]) for k in _ENTRY_KEYS)
-            if checkpoint.get(key):
+            source = Path(base or data_root()) / entry["path"]
+            now = fingerprint(source)  # before the put: an edit during it is caught by the next run
+            if (checkpoint.get(key) or {}).get("source") == now:
                 continue
             started = time.monotonic()
-            result = put(Path(base or data_root()) / entry["path"], entry["anchor"], Path(vanilla_core), folder=entry["folder"],
+            result = put(source, entry["anchor"], Path(vanilla_core), folder=entry["folder"],
                          bank=target.root, quiet=quiet, base=base, record_refusal=True)
-            checkpoint.add(key, {"stored": result["stored"]})
+            checkpoint.add(key, {"stored": result["stored"], "source": now})
             if not quiet:
                 detail = (f"refused: {result['anchor_refused']}" if result["anchor_refused"]
                           else f"{result['stored']} gene(s)") + f" from {entry['path']}"
@@ -525,7 +565,17 @@ def _print_list(target: Bank, args) -> None:
         if all(getattr(args, key) in (None, str(record.get(key))) for key in ("kind", "anchor", "build", "licence")):
             state = "" if rid in current else " history"
             print(f"{rid[:12]} {record['anchor']} {record['source']['mod_id']} {record['source']['mod_version']} "
-                  f"{record['source']['folder']} {record['build']} {record['licence']}{state}")
+                  f"{record['source']['folder']} {record['build']} {record['licence']}{state}{_missing_words(target, record)}")
+
+
+def _missing_words(target: Bank, record: dict) -> str:
+    count = target.missing_count(record)
+    return " (its manifest cannot be read)" if count is None else f" missing parts: {count}" if count else ""
+
+
+def _missing_total(target: Bank) -> int:
+    records = target.records()
+    return sum(1 for rid in target.current_ids() if rid in records and target.missing_count(records[rid]))
 
 
 def run_bank_cli(args) -> int:
@@ -555,6 +605,8 @@ def run_bank_cli(args) -> int:
             result = put(args.mod, args.anchor, args.vanilla_core, folder=args.folder, bank=args.bank, quiet=args.quiet)
             print(f"stored {result['stored']} gene(s) under build {result['build']}; refused needs: {len(result['refused'])}; "
                   f"no longer current: {len(result['retired'])}; ROOT {result['root']}")
+            for anchor, parts in sorted(result["missing"].items()):
+                print(f"  {anchor} lacks {len(parts)} part(s): {'; '.join(parts[:5])}")
             return 0
         if args.bank_command == "rebuild":
             result = rebuild(args.vanilla_core, bank=args.bank, quiet=args.quiet)
@@ -567,14 +619,18 @@ def run_bank_cli(args) -> int:
             return 1 if result["problems"] or result["newly_refused"] else 0
         target = Bank(args.bank)
         if args.bank_command == "verify":
-            problems = target.verify()
+            problems, lacking = target.verify(), _missing_total(target)
             print(f"{target.root}: {len(target.current_ids())} current record(s) of {len(target.records())}, "
-                  f"{len(target.refusals())} refused source line(s), {len(problems)} problem(s)")
+                  f"{len(target.refusals())} refused source line(s), {len(problems)} problem(s)"
+                  + (f"; {lacking} gene(s) list missing parts (see `gene bank list`)" if lacking else ""))
             for problem in problems:
                 print(f"  {problem}")
             return 1 if problems else 0
         _print_list(target, args)
-        return 0
+        unreadable = target.unreadable_current()
+        for rid in unreadable:  # 106.3: such a record was left out of the list with exit code 0
+            print(f"bridgeforge: current record {rid[:12]} is missing or unreadable; run `gene bank verify`", file=sys.stderr)
+        return 1 if unreadable else 0
     except (BankError, GeneError, VendorPlanError, OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2

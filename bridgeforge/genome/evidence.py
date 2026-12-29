@@ -20,7 +20,9 @@ core below is required; a producer may add fields.
 
 An input's path is relative to the folder the evidence was made from (a mod or workspace), in posix form: the repository
 is public, and like `gene.json` the header names no machine path. `check` recomputes each input's SHA-256 under a root
-the reader gives, so stale evidence (an input changed since) is caught.
+the reader gives, so stale evidence (an input changed since) is caught. `build.game_version` is the mod's own, as in
+gene.json; which game core and libraries the evidence was made against is `made_against` (`genome/made_against.py`, 106.3),
+which `check` compares when it is given a core or mods folders.
 """
 from __future__ import annotations
 
@@ -132,9 +134,13 @@ def validate(evidence: object) -> list[str]:
     return problems
 
 
-def check(evidence: dict, gene: dict, root: Path | None = None) -> list[str]:
+def check(evidence: dict, gene: dict, root: Path | None = None, *, core: Path | None = None,
+          provider_roots: list[Path] | None = None) -> list[str]:
     """What makes `evidence` not evidence about `gene` as it stands: a malformed header, another gene, a gene schema other
-    than the manifest's, or (with `root`) an input that changed since or is gone."""
+    than the manifest's, (with `root`) no inputs, or an input that changed since or is gone, or (with `core` or `provider_roots`)
+    another game core or library than it was made against."""
+    from bridgeforge.genome import made_against
+
     problems = validate(evidence)
     if problems:
         return problems
@@ -143,13 +149,15 @@ def check(evidence: dict, gene: dict, root: Path | None = None) -> list[str]:
     if evidence["gene"]["schema_version"] != gene.get("schema_version"):
         problems.append(f"the evidence names gene schema {evidence['gene']['schema_version']}, the manifest is {gene.get('schema_version')}")
     if root is not None:
+        if not evidence["inputs"] and evidence["verdict"] != "NOT_RUN":  # 106.3: an empty list compared clean with any folder
+            problems.append("the evidence names no inputs, so nothing shows which files it was made from")
         for row in evidence["inputs"]:
             path = Path(root) / row["path"]
             if not path.is_file():
                 problems.append(f"input {row['path']} is gone")
             elif _sha256(path) != row["sha256"]:
                 problems.append(f"input {row['path']} changed since the evidence was made")
-    return problems
+    return problems + made_against.problems(evidence.get(made_against.FIELD), core, provider_roots)
 
 
 __all__ = ["EVIDENCE", "EVIDENCE_SCHEMA_VERSION", "GENE_SCHEMA_VERSION", "REQUIRED_KEYS", "VERDICTS", "WITHDRAWN_GENE_VERSIONS",

@@ -11,7 +11,7 @@ from bridgeforge.cli import main
 from bridgeforge.genome.evidence import check
 from bridgeforge.genome.proof import ProofError, classify_isolation, classify_subtraction, cut_csv_row, cut_json_key, prove
 from bridgeforge.models import Finding
-from tests.support import resolved_temp_dir, write_text as _write
+from tests.support import resolved_temp_dir, stub_core, write_text as _write
 
 GENE = {"provides": ["hullmod:tank_mod"], "needs": {"vanilla": ["commodity:food"], "mods": []},
         "members": [{"what": "csv-row", "path": "data/hullmods/hull_mods.csv [tank_mod]"},
@@ -93,6 +93,13 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(new["verdict"], "FAIL")
 
 
+def _core(root):
+    """A made-up core: prove needs one since 106.3 (without it no content reference is judged)."""
+    core = stub_core(root / "core")
+    _write(core / "data" / "hullmods" / "hull_mods.csv", "name,id\n")
+    return core
+
+
 def _mod(root):
     mod = root / "mod"
     _write(mod / "mod_info.json", json.dumps({"id": "tankmod", "name": "Tank Mod", "version": "1.0", "gameVersion": "0.98.5a-RC7"}))
@@ -110,7 +117,7 @@ class ProveTests(unittest.TestCase):
             mod = _mod(root)
             before = {p.relative_to(mod).as_posix(): p.read_bytes() for p in mod.rglob("*") if p.is_file()}
             out = root / "proofs"
-            result = prove(mod, "hullmod:tank_mod", out)
+            result = prove(mod, "hullmod:tank_mod", out, vanilla_core=_core(root))
             self.assertEqual(result["verdicts"], {"subtraction-proof": "PASS", "isolation-proof": "PASS"})
             gene = json.loads((out / "gene.json").read_text(encoding="utf-8"))
             for kind in ("subtraction-proof", "isolation-proof"):
@@ -125,7 +132,7 @@ class ProveTests(unittest.TestCase):
             self.assertEqual({p.relative_to(mod).as_posix(): p.read_bytes() for p in mod.rglob("*") if p.is_file()}, before)
             self.assertEqual(json.loads((out / "isolation-proof.json").read_text(encoding="utf-8"))["unresolved_in_carrier"], [])
             with self.assertRaises(ProofError):
-                prove(mod, "hullmod:tank_mod", out)  # never into a folder that holds something
+                prove(mod, "hullmod:tank_mod", out, vanilla_core=_core(root))  # never into a folder that holds something
 
     def test_a_carrier_that_lacks_what_the_gene_provides_fails_isolation(self) -> None:
         # Slice 15: the scan alone did not see a knock-out (slice 12), so a single gene's carrier is checked too.
@@ -141,7 +148,7 @@ class ProveTests(unittest.TestCase):
             return made
 
         with resolved_temp_dir() as root, mock.patch.object(proof, "build_carrier", side_effect=without_the_row):
-            result = prove(_mod(root), "hullmod:tank_mod", root / "proofs")
+            result = prove(_mod(root), "hullmod:tank_mod", root / "proofs", vanilla_core=_core(root))
             made = json.loads((root / "proofs" / "isolation-proof.json").read_text(encoding="utf-8"))
         self.assertEqual(result["verdicts"]["isolation-proof"], "FAIL")
         self.assertEqual([u["anchor"] for u in made["unresolved_in_carrier"]], ["hullmod:tank_mod"])
@@ -159,14 +166,14 @@ class ProveTests(unittest.TestCase):
             return {**gene, "needs": {**gene["needs"], "genes": ["hullmod:other_mod"]}}
 
         with resolved_temp_dir() as root, mock.patch.object(proof, "describe", side_effect=needing_another):
-            result = prove(_mod(root), "hullmod:tank_mod", root / "proofs")
+            result = prove(_mod(root), "hullmod:tank_mod", root / "proofs", vanilla_core=_core(root))
         self.assertEqual(result["verdicts"]["isolation-proof"], "PASS")
 
     def test_the_cli_reports_the_verdicts(self) -> None:
         with resolved_temp_dir() as root:
             mod = _mod(root)
             with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
-                code = main(["gene", "prove", str(mod), "hullmod:tank_mod", "--out", str(root / "p")])
+                code = main(["gene", "prove", str(mod), "hullmod:tank_mod", "--out", str(root / "p"), "--vanilla-core", str(_core(root))])
         self.assertEqual(code, 0)
         self.assertIn("subtraction-proof: PASS (static half; boot half NOT_RUN)", out.getvalue())
 

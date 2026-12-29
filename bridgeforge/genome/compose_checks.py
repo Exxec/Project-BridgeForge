@@ -104,7 +104,7 @@ def prove(mod: Path, genes: list[dict], core: Path, provider_roots: list[Path], 
     """({check: what is wrong}, the findings excused as a donor's own)."""
     from bridgeforge.genome.carrier_load import dependency_folders, load_gaps
     from bridgeforge.genome.gene_set import unresolved_in_carrier
-    from bridgeforge.genome.proof import CARRIER_FILES, _id_named, _references
+    from bridgeforge.genome.isolation import CARRIER_FILES, UNRESOLVED, id_named, references
     from bridgeforge.mod_files import read_mod_info
     from bridgeforge.models import TargetProfile
     from bridgeforge.scan.scanner import scan_mod
@@ -112,18 +112,21 @@ def prove(mod: Path, genes: list[dict], core: Path, provider_roots: list[Path], 
     known = {p for g in genes for p in g["provides"]} | {v for g in genes for v in g["needs"]["vanilla"]}
     theirs: dict[tuple[str, str], set[str]] = {}
     for donor in donors:
-        for key, lines in _references(scan_mod(donor, TargetProfile(), core)).items():
-            theirs.setdefault(key, set()).update(lines)
+        for key, items in references(scan_mod(donor, TargetProfile(), core)).items.items():
+            theirs.setdefault(key, set()).update(items)
     failures, inherited = [], []
-    for (finding, file), lines in sorted(_references(scan_mod(mod, TargetProfile(), core)).items()):
+    ours = references(scan_mod(mod, TargetProfile(), core))
+    for (finding, file), items in sorted(ours.items.items()):
         if file in CARRIER_FILES:
             continue
-        items = {line for line in lines if not line.startswith("count:")}  # a count differs with every other line; the items tell
-        for line in sorted(items or lines):
+        # The whole list of unresolved ids is compared, not the first 25, and "(2 file(s))" against "(1 file(s))" is the same id
+        # (106.3). A count differs with every other line; the items tell. "... 3 more" is excused only by the same line.
+        named = {shape: line for shape, line in items.items() if not shape.startswith("count:")} or items
+        for shape, line in sorted(named.items()) or [(finding, finding)]:
             row = {"finding": finding, "file": file, "reference": line}
-            if line in theirs.get((finding, file), ()):
+            if shape in theirs.get((finding, file), ()) or (not items and (finding, file) in theirs):
                 inherited.append(row)
-            elif finding != "content-reference-unresolved" or not any(_id_named(line, ident) for ident in known):
+            elif finding != UNRESOLVED or not (shape in known if ours.full_ids else any(id_named(line, ident) for ident in known)):
                 failures.append(row)
     wanted = sorted({m for g in genes for m in g["needs"]["mods"]})
     folders = dependency_folders(provider_roots, wanted)
