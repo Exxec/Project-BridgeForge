@@ -149,7 +149,7 @@ class CompiledClassesTests(unittest.TestCase):
             _write(classes / "Deleted.class", "old")
             _write(classes / "notes.txt", "not a class")
             _write(root / "build-profile.json", json.dumps({"jdk": {"javac": javac}, "classes_directory": str(classes),
-                                                            "command_preview": ["javac", "-d", str(classes), str(source)]}))
+                                                            "command_preview": ["javac", "-encoding", "UTF-8", "-d", str(classes), str(source)]}))
             self.assertTrue(run_compile(root)["success"])
             manifest = package_compiled_jar(root, "x.jar")
             with zipfile.ZipFile(manifest["output"]) as jar:

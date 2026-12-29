@@ -138,7 +138,7 @@ class RebuildJarTests(unittest.TestCase):
         sources = [build / "A.java", *(build / f"{index}" / "More.java" for index in range(len(more)))]
         for path, text in zip(sources, [self.SOURCE, *more]):
             _write(path, text)
-        done = subprocess.run([self.javac, "--release", "8", "-nowarn", "-d", str(build / "out"), *map(str, sources)], capture_output=True, text=True, check=False)
+        done = subprocess.run([self.javac, "-encoding", "UTF-8", "--release", "8", "-nowarn", "-d", str(build / "out"), *map(str, sources)], capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 0, done.stderr)
         classes = {p.relative_to(build / "out").as_posix(): p.read_bytes() for p in (build / "out").rglob("*.class")}
         for side in ("original/M", "working"):
