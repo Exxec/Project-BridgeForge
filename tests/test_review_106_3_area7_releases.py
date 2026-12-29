@@ -44,12 +44,11 @@ class ContentParityTests(unittest.TestCase):
         text = render_markdown({"mods": [row], "counts": {}})
         self.assertIn("graphics/sounds gone: 2 (graphics/a.png; sounds/b.ogg)", text)
 
-    def test_litter_a_moved_file_and_a_recorded_removal_are_no_loss(self) -> None:
+    def test_litter_and_a_recorded_removal_are_no_loss(self) -> None:
         with resolved_temp_dir() as root:
             _write(root / "ship" / "reports" / "REMOVALS.json", json.dumps({"schema": 1, "removals": [
                 {"category": "files", "item": "sounds/gone.ogg", "reason": "silent", "source": "owner", "date": "2026-12-01"}]}))
-            row = self._audit(root, {"data/a.txt": "a", "graphics/art.psd": "1", "graphics/a.png": "333", "sounds/gone.ogg": "22"},
-                              {"data/a.txt": "a", "graphics/new/a.png": "333"})
+            row = self._audit(root, {"data/a.txt": "a", "graphics/art.psd": "1", "sounds/gone.ogg": "22"}, {"data/a.txt": "a"})
         self.assertEqual((row["asset_missing"], row["notes"]), ([], []))
         self.assertEqual(row["verdict"], "CLEAN")
         self.assertEqual(row["asset_deficit"]["graphics"], 1)

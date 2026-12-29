@@ -150,10 +150,15 @@ def load_gates(repo: Path) -> dict:
     return data
 
 
+# What denies the state right after it: "not yet passed", "didn't pass", "no longer passes", "failed to pass".
+_DENIED = re.compile(r"(?:\b(?:not|no|never|cannot|without)|n['\u2019]t|\b(?:failed|fails|yet) to)(?: (?:yet|been|be|ever|fully|quite|longer|a|an|any|the))* $")
+
+
 def _state_matches(line: str, state: str) -> bool:
-    text = re.sub(r"[_\s]+", " ", line).lower()
+    """Whether the line states `state` as a word of its own at least once without denying it (Markdown marks are not read)."""
+    text = re.sub(r"[_\s]+", " ", re.sub(r"[*`]", "", line)).lower()
     word = re.sub(r"[_\s]+", " ", state).lower()
-    return re.search(rf"(?<!not )(?<!no )(?<!\w){re.escape(word)}(?:ed|es|s)?(?!\w)", text) is not None
+    return any(not _DENIED.search(text[:found.start()]) for found in re.finditer(rf"(?<!\w){re.escape(word)}(?:ed|es|s)?(?!\w)", text))
 
 
 def lint_gates(repo: Path, data: dict) -> list[str]:

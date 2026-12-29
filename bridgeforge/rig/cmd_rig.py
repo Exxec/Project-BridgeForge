@@ -278,7 +278,7 @@ def _run_log_triage(args: argparse.Namespace) -> int:
             print(f"Caught exceptions (logged, game carried on): {caught['total_events']} event(s), {caught['distinct']} distinct")
             for group in caught["groups"][:10]:
                 owner = f" [{group['suspect']}]" if group.get("suspect") else ""
-                print(f"  x{group['count']} {group['exception']}{owner} lines {group['first_line']}-{group['last_line']}: {group['first_frame'] or group['message']}")
+                print(f"  x{group['count']} {group['exception']}{owner} {group['source'] + ' ' if group.get('source') else ''}lines {group['first_line']}-{group['last_line']}: {group['first_frame'] or group['message']}")
         for symptom in result["vanilla_shadowing_symptoms"]:
             print(f"Vanilla-shadowing symptom line {symptom['line']}: ship system [{symptom['ship_system']}] from {symptom['csv']}")
         attribution = result.get("attribution")
@@ -390,7 +390,7 @@ def _run_java_matrix(args: argparse.Namespace) -> int:
                 providers.setdefault(target["id"], Path(target["folder"]))
             result = mt.run_mass(args.rig, targets, variants, providers, args.output, screen=not args.no_screen, skip_baseline_validated=not args.retest_baseline, repeats=args.repeats, timeout=args.timeout, parallel=args.parallel, ledger=args.ledger, skip_known=args.skip_known, quiet=args.quiet, limit=args.limit, bundle=args.bundle, left_out=left_out)
             print(json.dumps(result, indent=2) if args.json else "Mass test: " + ", ".join(f"{k}={v}" for k, v in sorted(result["counts"].items())) + f". {mt.coverage_line(result)} See {args.output / 'MASS_TEST.md'}")
-            return 0 if not any(k in result["counts"] for k in ("ENVIRONMENT_SENSITIVE", "FLAKY")) else 1
+            return 0 if not any(k in result["counts"] for k in ("ENVIRONMENT_SENSITIVE", "FLAKY", *mt.UNTESTED)) else 1
         if getattr(args, "preset", None) == "compare":
             args.java, args.launcher = [25, 28], None
             args.parallel = args.parallel or 3

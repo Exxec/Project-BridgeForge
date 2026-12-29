@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 from bridgeforge.bytecode import java_matrix
+from .boot_test import LAUNCH_NO_PROCESS
 from .file_hash import tree_state
 from .game_version import core_game_version
 from .mod_info_version import version_text
@@ -52,9 +53,12 @@ def survey(done_dir: Path, only: list[str] | None = None) -> tuple[list[dict], l
     `done_audit.archived_root` reads it), its id, version, status and dependencies. Left out: {name, reason} of every archive or part of
     one this does not test (106.3: 188 flat archives were passed over without a word)."""
     targets: list[dict] = []
-    left_out = [{"name": name, "reason": "no such archive"} for name in only or [] if not (Path(done_dir) / name).is_dir()]
-    for archive in sorted(p for p in Path(done_dir).iterdir() if p.is_dir()):
-        if only and archive.name not in only:
+    archives = sorted(p for p in Path(done_dir).iterdir() if p.is_dir())
+    wanted, present = {name.casefold() for name in only or []}, {p.name.casefold() for p in archives}
+    left_out = [{"name": name, "reason": "a folder of set-aside archives, not a mod" if name.casefold() in present else "no such archive"}
+                for name in only or [] if name.casefold() not in present or name.startswith("_")]
+    for archive in archives:
+        if wanted and archive.name.casefold() not in wanted:
             continue
         if archive.name.startswith("_"):
             # Done/_previous, _replaced-<date> and _wrong-archive-<date> hold set-aside archives, not a mod: the first mass run
@@ -62,7 +66,7 @@ def survey(done_dir: Path, only: list[str] | None = None) -> tuple[list[dict], l
             continue
         shipped = [c for c in sorted(archive.iterdir()) if c.is_dir() and c.name not in NON_SHIPPED and (c / "mod_info.json").is_file()]
         if (archive / "mod_info.json").is_file():
-            shipped.append(archive)
+            shipped.insert(0, archive)  # the mod itself; a mod folder inside it is an extra it carries
         if not shipped:
             left_out.append({"name": archive.name, "reason": "no mod_info.json"})
             continue
@@ -120,18 +124,32 @@ def pick_screen_variants(variants: list[dict]) -> tuple[dict, dict]:
     return min(direct, key=lambda v: v["major"]), max(fr, key=lambda v: v["major"])
 
 
+NEVER_STARTED = ("REFUSED", LAUNCH_NO_PROCESS)  # no game ran, so such a boot says nothing about the mod
+UNTESTED = ("REFUSED", "NOT_RUN")
+
+
+def _never_started(variant: dict) -> bool:
+    return bool(variant["statuses"]) and all(status in NEVER_STARTED for status in variant["statuses"])
+
+
+def _rate(variant: dict) -> float | None:
+    """The pass rate over the boots in which a game ran."""
+    ran = [status for status in variant["statuses"] if status not in NEVER_STARTED]
+    if len(ran) == len(variant["statuses"]):
+        return variant["pass_rate"]
+    return sum(status == "PASS" for status in ran) / len(ran) if ran else None
+
+
 def classify(matrix: list[dict]) -> str:
-    """ALL_PASS | ALL_FAIL | ENVIRONMENT_SENSITIVE | FLAKY, from per-variant pass rates (assumed passes count); REFUSED or NOT_RUN when a
-    variant that should have booted did not. A KNOWN_FAIL variant has no vote, as in `java_matrix._verdict`: it is the launcher that is
-    known to fail there, whatever the mod."""
+    """ALL_PASS | ALL_FAIL | ENVIRONMENT_SENSITIVE | FLAKY, from per-variant pass rates (assumed passes count). A variant that failed decides
+    first; with none, REFUSED or NOT_RUN when a variant that should have booted did not. A KNOWN_FAIL variant has no vote, as in
+    `java_matrix._verdict`: it is the launcher that is known to fail there, whatever the mod."""
     matrix = [m for m in matrix if m["statuses"] != ["KNOWN_FAIL"]]
-    if any(m["statuses"] and all(status == "REFUSED" for status in m["statuses"]) for m in matrix):
-        return "REFUSED"
-    rates = [m["pass_rate"] for m in matrix]
-    if not rates or None in rates:
-        return "NOT_RUN"
+    rates = [rate for m in matrix if (rate := _rate(m)) is not None]
     if all(r == 1.0 for r in rates):
-        return "ALL_PASS"
+        if len(rates) == len(matrix) and rates:
+            return "ALL_PASS"
+        return "REFUSED" if any(_never_started(m) for m in matrix) else "NOT_RUN"
     if all(r == 0.0 for r in rates):
         return "ALL_FAIL"
     if any(0.0 < r < 1.0 for r in rates):
@@ -344,12 +362,16 @@ def render_markdown(result: dict) -> str:
     lines += [f"- **{m['name']}** {m['version']}: failed on {', '.join(k for k, v in (m.get('lunalib_retry') or {}).items())} without LunaLib" for m in needs_luna] or ["None."]
     lines += ["", "## Failing everywhere (the mod itself)", ""]
     failing = [m for m in result["mods"] if m["verdict"] == "ALL_FAIL"]
-    lines += [f"- {m['name']} {m['version']}" for m in failing] or ["None."]
+    for m in failing:
+        never = [x["id"] for x in m["matrix"] if _never_started(x)]
+        lines.append(f"- {m['name']} {m['version']}" + (f" (never started on {', '.join(never)})" if never else ""))
+    if not failing:
+        lines.append("None.")
     missing = [m for m in result["mods"] if m["verdict"] == "SKIPPED_MISSING_DEPENDENCY"]
     lines += ["", "## Not tested: dependency not found", ""]
     lines += [f"- {m['name']}: {', '.join(m['missing'])}" for m in missing] or ["None."]
     lines += ["", "## Not tested: refused or never booted", ""]
-    lines += [f"- {m['name']}: {m['verdict']}" for m in result["mods"] if m["verdict"] in ("REFUSED", "NOT_RUN")] or ["None."]
+    lines += [f"- {m['name']}: {m['verdict']}" for m in result["mods"] if m["verdict"] in UNTESTED] or ["None."]
     lines += ["", "## Left out of this test", ""]
     lines += [f"- {m['name']}: {m['reason']}" for m in result.get("left_out") or []] or ["None."]
     return "\n".join(lines) + "\n"
