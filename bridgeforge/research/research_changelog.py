@@ -32,7 +32,7 @@ def _candidates(root: Path) -> list[Path]:
             continue
         if path.suffix.lower() in TEXT_EXTENSIONS and (CHANGELOG_NAME.match(path.name) or README_NAME.match(path.name)):
             found.append(path)
-    return found[:MAX_FILES_PER_TREE * 3]
+    return found
 
 
 def _read_lines(path: Path) -> list[str] | None:
@@ -54,42 +54,53 @@ def _section_start(lines: list[str], whole_file: bool) -> int | None:
     return None
 
 
-def _quote_lines(lines: list[str], start: int, matcher: Matcher, rel: str, tree_id: str, kind: str) -> list[dict]:
+def _quote_lines(lines: list[str], start: int, matcher: Matcher, rel: str, tree_id: str, kind: str) -> tuple[list[dict], int]:
+    """(the first few quotes per term, how many lines name a term at all)."""
     version = None
     shown: dict[str, int] = {}
     quotes = []
+    matching = 0
     for index in range(start, len(lines)):
         line = lines[index]
         heading = VERSION_HEADING.match(line)
         if heading and len(line.strip()) <= 70:
             version = heading.group(1)
-        for term in matcher.text_hits(line):
+        terms = matcher.text_hits(line)
+        matching += bool(terms)
+        for term in terms:
             shown[term] = shown.get(term, 0) + 1
             if shown[term] <= MAX_LINES_PER_TERM_FILE:
                 quotes.append({"tree": tree_id, "term": term, "file": rel, "line": index + 1, "version": version, "kind": kind,
                                "text": line.strip()[:LINE_TEXT_LIMIT], "label": AUTHOR_CLAIM})
-    return quotes
+    return quotes, matching
 
 
-def changelog_files(root: Path) -> list[dict]:
-    """`[{"file", "kind"}]` for the changelog files and README changelog sections under `root` (kind: `file` or `readme-section`)."""
-    out = []
+def changelog_files(root: Path) -> tuple[list[dict], list[str]]:
+    """(`[{"file", "kind"}]` for the changelog files and README changelog sections under `root` (kind: `file` or `readme-section`), the ones not read)."""
+    out: list[dict] = []
+    unread: list[str] = []
     for path in _candidates(root):
+        rel = path.relative_to(root).as_posix()
         lines = _read_lines(path)
-        if lines is None:
+        if lines is None or len(out) == MAX_FILES_PER_TREE:
+            unread.append(rel)
             continue
         whole = bool(CHANGELOG_NAME.match(path.name))
         if _section_start(lines, whole) is not None:
-            out.append({"file": path.relative_to(root).as_posix(), "kind": "file" if whole else "readme-section", "lines": len(lines)})
-    return out[:MAX_FILES_PER_TREE]
+            out.append({"file": rel, "kind": "file" if whole else "readme-section", "lines": len(lines)})
+    return out, unread
 
 
 def tree_changelog_quotes(root: Path, tree_id: str, matcher: Matcher) -> dict:
-    """`{"files": [...], "quotes": [...]}` for one tree: every quoted line is an AUTHOR CLAIM with its version heading when one was found."""
-    files = changelog_files(root)
+    """`{"files": [...], "quotes": [...], "unread": [...]}` for one tree: every quoted line is an AUTHOR CLAIM with its version heading when one was
+    found; a file's `matching_lines` counts them all (106.3 B14)."""
+    files, unread = changelog_files(root)
     quotes: list[dict] = []
+    out = []
     for entry in files:
         lines = _read_lines(root / entry["file"]) or []
         start = _section_start(lines, entry["kind"] == "file") or 0
-        quotes += _quote_lines(lines, start, matcher, entry["file"], tree_id, entry["kind"])
-    return {"files": [{"tree": tree_id, **e} for e in files], "quotes": quotes}
+        found, matching = _quote_lines(lines, start, matcher, entry["file"], tree_id, entry["kind"])
+        quotes += found
+        out.append({"tree": tree_id, **entry, "matching_lines": matching})
+    return {"files": out, "quotes": quotes, "unread": unread}

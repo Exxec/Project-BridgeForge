@@ -38,7 +38,6 @@
       "provider_renamed_ids.py::used_ids_by_kind",
       "rebuild_jar.py::_classes_from_jar",
       "research/research_decompile.py::_extract",
-      "research/research_search.py::_jar_hits",
       "save/save_class_index.py::_entry_names",
       "scan/scan_classfile.py::iter_class_files_in_jars",
       "scan/scan_jarchecks.py::_api_jar_class_info",
