@@ -11,6 +11,7 @@ from pathlib import Path
 
 from bridgeforge.atlas.atlas import connect
 from bridgeforge.cli import main
+from bridgeforge.research.research_atlas import database_implementers
 from bridgeforge.research.research_reconcile import Concept
 from bridgeforge.research.research_reconcile import reconcile
 from bridgeforge.research.research_render import render_markdown
@@ -267,6 +268,16 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(_sha(db), atlas_before)
             with closing(sqlite3.connect(db)) as conn:
                 self.assertEqual(conn.execute("SELECT name FROM sqlite_master WHERE name = 'census'").fetchall(), [])
+
+    def test_a_mod_the_atlas_found_gone_is_no_implementer(self) -> None:
+        with resolved_temp_dir() as root:
+            db = make_atlas(root, (("peermod", "2.0", "Crusade_rule"), ("gonemod", "1.0", "Crusade_rule")))
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.execute("INSERT INTO gone_mods VALUES ('gonemod', '1.0', '2026-12-29')")
+            self.assertEqual([m["mod"] for m in database_implementers(db, Matcher(("Crusade",)))["shown"]], ["peermod"])
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.execute("DROP TABLE gone_mods")  # an older layout has no such table
+            self.assertEqual(len(database_implementers(db, Matcher(("Crusade",)))["shown"]), 2)
 
     def test_output_is_deterministic(self) -> None:
         with resolved_temp_dir() as root:
