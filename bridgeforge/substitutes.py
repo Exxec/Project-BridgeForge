@@ -551,6 +551,21 @@ def dependency_substitutes(mod_dir: Path, provider_roots: list[Path], *, vanilla
 GRAPH_NO_WORKSPACE = cov.Reason("no working/mod_info.json (not a workspace)", cov.UNREAD)  # ROADMAP-3 104.1
 
 
+def _graph_checkpoint(queue_root: Path, provider_roots: list[Path], vanilla_core: Path | None, index_path: Path | None, policy_path: Path | None,
+                      write_reports: bool) -> dict:
+    """The checkpoint's header: every input that is the same for all mods. What the providers hold is one: a provider that changed between two runs
+    changes the answer for each mod that needs it (106.3)."""
+    import hashlib
+
+    def stamp(path: Path | None) -> list | None:
+        return [str(path), path.stat().st_mtime_ns] if path and path.exists() else None
+
+    held = json.dumps([_serialize_provider(provider) for provider in provider_index(provider_roots)], sort_keys=True)
+    return {"checkpoint": 2, "queue": str(queue_root), "providers": [str(Path(r).resolve()) for r in provider_roots],  # 2: each record keeps its mod's state
+            "providers_hold": hashlib.sha256(held.encode("utf-8", "surrogatepass")).hexdigest(), "vanilla_core": str(vanilla_core) if vanilla_core else None,
+            "index": stamp(index_path), "policy": stamp(policy_path), "write_reports": write_reports}
+
+
 def dependency_graph(queue_root: Path, provider_roots: list[Path], *, vanilla_core: Path | None = None,
                      index_path: Path | None = None, policy_path: Path | None = None, write_reports: bool = False, now=None,
                      checkpoint: Path | None = None, progress=None) -> dict:
@@ -571,28 +586,24 @@ def dependency_graph(queue_root: Path, provider_roots: list[Path], *, vanilla_co
     mods = []
     import time
 
+    from .file_hash import tree_state
     from .progress import Checkpoint
 
-    def _stamp(path: Path | None) -> list | None:
-        return [str(path), path.stat().st_mtime_ns] if path and path.exists() else None
-
-    header = {"checkpoint": SCHEMA_VERSION, "queue": str(queue_root), "providers": [str(Path(r).resolve()) for r in provider_roots],
-              "vanilla_core": str(vanilla_core) if vanilla_core else None, "index": _stamp(index_path),
-              "policy": _stamp(policy_path), "write_reports": write_reports}
-    saved = Checkpoint(checkpoint, header)
+    saved = Checkpoint(checkpoint, _graph_checkpoint(queue_root, provider_roots, vanilla_core, index_path, policy_path, write_reports) if checkpoint else {})
     try:
         results = []
         for number, working in enumerate(workspaces, 1):
             started = time.monotonic()
-            report = saved.get(working.parent.name)
-            resumed = report is not None
+            kept, state = saved.get(working.parent.name), tree_state(working) if checkpoint else ""
+            resumed = kept is not None and kept["state"] == state
+            report = kept["report"] if kept is not None and resumed else None
             if report is None:
                 report = dependency_substitutes(working, provider_roots, vanilla_core=vanilla_core, ops=queue_root,
                                                 policy_path=policy_path, index_path=index_path)
                 if write_reports:
                     write_dependency_report(report, working, now)
                 report = {key: report[key] for key in ("mod_id", "strategy", "provider_set", "uncovered")}
-                saved.add(working.parent.name, report)
+                saved.add(working.parent.name, {"state": state, "report": report})
             if progress:
                 progress(number, len(workspaces), working.parent.name, report, None if resumed else time.monotonic() - started)
             results.append((working, report))

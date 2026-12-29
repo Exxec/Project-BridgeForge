@@ -46,7 +46,7 @@
       "scan/scan_jarchecks.py::_scan_retired_vanilla_class_copy",
       "scan/scan_jars.py::_scan_open_jar",
       "scan/scan_missions.py::_scan_mission_required_files",
-      "scan/scan_port.py::_classes",
+      "scan/scan_port.py::class_places",
       "substitutes.py::provider_for",
       "system_reachability.py::jar_classes",
       "translation.py::export_translation"

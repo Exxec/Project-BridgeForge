@@ -28,7 +28,7 @@ import zipfile
 from pathlib import Path
 
 from ..models import ScanResult
-from .scan_classfile import NON_MOD_JAR_DIRS
+from .scan_classfile import NON_MOD_JAR_DIRS, _loaded_mod_jars
 from .scan_common import MAX_JAR_ENTRIES
 from .scan_json import _load_lenient_json_file
 
@@ -72,8 +72,11 @@ def _skipped(relative: Path) -> bool:
     return any(part in NON_MOD_JAR_DIRS or part.startswith("src-decompiled") for part in relative.parts)
 
 
-def _classes(tree: Path) -> set[str]:
-    names: set[str] = set()
+def class_places(tree: Path, unread: list[str] | None = None) -> dict[str, set[str]]:
+    """{class: the sources and jars below `tree` that hold it}. `unread` takes each jar the game loads whose classes cannot be listed, and why."""
+    names: dict[str, set[str]] = {}
+    loaded = {jar.resolve() for jar in _loaded_mod_jars(tree)}
+    unread = [] if unread is None else unread
     for source in sorted(tree.rglob("*.java")):
         if _skipped(source.relative_to(tree)):
             continue
@@ -82,18 +85,22 @@ def _classes(tree: Path) -> set[str]:
         except OSError:
             continue
         match = _PACKAGE.search(text)
-        names.add((match.group(1) + "." if match else "") + source.stem)
+        names.setdefault((match.group(1) + "." if match else "") + source.stem, set()).add(source.relative_to(tree).as_posix())
     for jar in sorted(tree.rglob("*.jar")):
         if _skipped(jar.relative_to(tree)):
             continue
         try:
             with zipfile.ZipFile(jar) as archive:
                 entries = archive.namelist()
-        except (OSError, zipfile.BadZipFile):
+        except (OSError, zipfile.BadZipFile) as exc:
+            unread += [f"{jar.relative_to(tree).as_posix()}: {exc}"] if jar.resolve() in loaded else []
             continue
         if len(entries) > MAX_JAR_ENTRIES:
+            unread += [f"{jar.relative_to(tree).as_posix()}: over {MAX_JAR_ENTRIES} entries"] if jar.resolve() in loaded else []
             continue
-        names.update(e[:-6].replace("/", ".") for e in entries if e.endswith(".class") and "$" not in e and not e.endswith("module-info.class"))
+        for entry in entries:
+            if entry.endswith(".class") and "$" not in entry and not entry.endswith("module-info.class"):
+                names.setdefault(entry[:-6].replace("/", "."), set()).add(jar.relative_to(tree).as_posix())
     return names
 
 
@@ -134,15 +141,17 @@ def _settings(tree: Path) -> set[str]:
     return keys
 
 
-def describe_tree(tree: Path) -> dict[str, set[str]]:
-    return {"classes": _classes(tree), "events.json": _events(tree), "reports.csv": _reports(tree),
+def describe_tree(tree: Path, unread: list[str] | None = None) -> dict[str, set[str]]:
+    return {"classes": set(class_places(tree, unread)), "events.json": _events(tree), "reports.csv": _reports(tree),
             "settings": _settings(tree), "rules.csv": _triggers(tree)}
 
 
-def dropped_features(old: Path, new: Path) -> dict[str, list[str]]:
-    """Per category, what `old` has that `new` lacks (sorted); empty categories are left out."""
-    before, after = describe_tree(old), describe_tree(new)
-    return {name: sorted(before[name] - after[name]) for name in CATEGORIES if before[name] - after[name]}
+def dropped_features(old: Path, new: Path, unread: list[str] | None = None) -> dict[str, list[str]]:
+    """Per category, what `old` has that `new` lacks (sorted); empty categories are left out. With `unread` given, a jar of `new` that cannot
+    be listed is named there and the classes are left out: which of them are gone cannot be told. Without it they count as lost."""
+    after = describe_tree(new, unread)
+    before = describe_tree(old)
+    return {name: sorted(before[name] - after[name]) for name in CATEGORIES if before[name] - after[name] and not (name == "classes" and unread)}
 
 
 def _class_lines(names: list[str]) -> list[str]:
@@ -161,7 +170,8 @@ def _scan_port_dropped_feature(root: Path, result: ScanResult) -> None:
     if old is None or old.resolve() == Path(root).resolve():
         return
     old_version, onto = str(record.get("old_version") or "the older version"), str(record.get("onto") or "the newer code")
-    for category, items in dropped_features(old, Path(root)).items():
+    # With a jar that cannot be opened nothing is said of classes: `unreadable-jar` names the jar (106.3).
+    for category, items in dropped_features(old, Path(root), []).items():
         lines = _class_lines(items) if category == "classes" else items
         shown = [f"{category}: {line}" for line in lines[:MAX_ITEMS_SHOWN]]
         if len(lines) > MAX_ITEMS_SHOWN:

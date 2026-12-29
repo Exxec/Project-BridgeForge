@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from ..dropped_sweep import check_workspace, mod_id, mod_roots, select_old_tree
+from ..content_folders import folder_gaps
 from ..content_parity import RESULT_JSON, pick_zip
 from bridgeforge.live.live_trust import comparison_root
 from ..removals import REMOVALS_FILE, RemovalsError, load_removals
@@ -51,24 +52,13 @@ def locate_trees(workspace: Path) -> tuple[list[dict], dict | None]:
     return list(out.values()), _left_out_input(original, left_out, why)
 
 
-def _content_folders(root: Path) -> set[str]:
-    """The folders of a mod that hold files, two deep below `data/`: `jars`, `data/hulls`. Lower case."""
-    tops = [p for p in sorted(root.iterdir()) if p.is_dir() and p.name.lower() not in ("data", "reports", ".git")]
-    data = root / "data"
-    folders = tops + ([p for p in sorted(data.iterdir()) if p.is_dir()] if data.is_dir() else [])
-    return {p.relative_to(root).as_posix().lower() for p in folders if any(f.is_file() for f in p.rglob("*"))}
-
-
 def baseline_gaps(trees: dict[str, dict], base_id: str | None) -> dict[str, frozenset[str]]:
     """{another original of this mod: the content folders it has and the baseline lacks}. A port's old tree may hold its code only: a ship is not "added"
     because that tree has no `data/hulls` (106.3)."""
     if base_id is None:
         return {}
-    lacking = {tree_id: _content_folders(tree["path"]) for tree_id, tree in trees.items() if tree["label"] == "original" and tree_id != base_id}
-    if not lacking:
-        return {}
-    held = _content_folders(trees[base_id]["path"])
-    return {tree_id: frozenset(folders - held) for tree_id, folders in lacking.items() if folders - held}
+    others = {tree["path"]: tree_id for tree_id, tree in trees.items() if tree["label"] == "original" and tree_id != base_id}
+    return {others[path]: folders for path, folders in folder_gaps(trees[base_id]["path"], list(others)).items()}
 
 
 def _left_out_input(original: Path, left_out: list[Path], why: str) -> dict | None:

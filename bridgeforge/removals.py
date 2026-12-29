@@ -96,6 +96,18 @@ def split_explained(dropped: dict[str, list[str]], removals: list[dict]) -> dict
     return result
 
 
+def explain_classes_by_files(split: dict[str, dict[str, list[str]]], places: dict[str, set[str]], removals: list[dict]) -> dict[str, dict[str, list[str]]]:
+    """`split` with each lost class explained whose every file in the old tree a `files` record covers (`remove data/scripts/Gone.java` writes
+    one, and the class was still called unexplained, 106.3). `places` is `scan_port.class_places` of the old tree."""
+    entry = split.get("classes")
+    if entry is None:
+        return split
+    recorded = {name for name in entry["unexplained"] if (files := places.get(name))
+                and all(any(covers(r, FILES_CATEGORY, file) for r in removals) for file in files)}
+    return {**split, "classes": {"unexplained": [name for name in entry["unexplained"] if name not in recorded],
+                                 "explained": sorted([*entry["explained"], *recorded])}}
+
+
 def add_removals(working: Path, entries: list[dict]) -> Path:
     """Record `entries` (validated; duplicates of an existing entry skipped) in the workspace's REMOVALS.json."""
     existing = load_removals(working)

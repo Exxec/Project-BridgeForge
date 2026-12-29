@@ -3,7 +3,13 @@
 Read-only. The old tree is chosen so a multi-mod pack is never compared as a whole (the 2026-10-19 sweep showed one Yunru part
 "dropping" the other eight): `PORT_SOURCE.json`'s `old_tree`; else the `original/` mod root whose `mod_info.json` id equals the
 working copy's; else the only mod root in `original/`; else UNDETERMINED. Drops covered by `reports/REMOVALS.json` count as
-explained. Verdicts: DROPS_UNEXPLAINED, UNDETERMINED, EXPLAINED, CLEAN (listed in that order, worst first).
+explained.
+
+A port's old tree may hold only the files the port replaced. The content folders it lacks are then judged from the same mod in `original/`;
+with none there, a sweep that finds nothing is UNDETERMINED, as is one in which a jar could not be read (106.3).
+
+Verdicts: DROPS_UNEXPLAINED, UNDETERMINED, REVIEW (only files the game also has are gone, `sounds.json` or a faction file), EXPLAINED,
+CLEAN (listed in that order, worst first).
 """
 from __future__ import annotations
 
@@ -14,14 +20,17 @@ import sys
 import time
 from pathlib import Path
 
+from .content_folders import content_folder, folder_gaps
+from .file_hash import tree_state
 from .progress import Checkpoint, report
-from .file_drops import split_dropped_files
-from .removals import CATEGORIES, RemovalsError, load_removals, split_explained
+from .file_drops import lost_overlays, split_dropped_files
+from .removals import CATEGORIES, FILES_CATEGORY, RemovalsError, explain_classes_by_files, load_removals, split_explained
 from .safeio import atomic_write_json, atomic_write_text
 from bridgeforge.scan.scan_json import _load_lenient_json_file
-from bridgeforge.scan.scan_port import dropped_features, load_port_source, resolve_old_tree
+from bridgeforge.scan.scan_port import class_places, dropped_features, load_port_source, resolve_old_tree
 
-VERDICTS = ("DROPS_UNEXPLAINED", "UNDETERMINED", "EXPLAINED", "CLEAN")
+VERDICTS = ("DROPS_UNEXPLAINED", "UNDETERMINED", "REVIEW", "EXPLAINED", "CLEAN")
+CATEGORY_FOLDERS = {"events.json": "data/campaign", "reports.csv": "data/campaign", "rules.csv": "data/campaign", "settings": "data/config"}
 SEARCH_DEPTH = 4
 CHECKPOINT_NAME = "DROPPED_FEATURES.partial.jsonl"
 SHOWN_PER_CATEGORY = 12
@@ -89,11 +98,70 @@ def _relative(path: Path, base: Path) -> str:
         return str(path)
 
 
+def _completion(workspace: Path, choice: dict) -> tuple[dict[Path, frozenset[str]], str]:
+    """({an original of this mod: the content folders the port's old tree lacks and it has}, why the old tree may still not be the whole past)."""
+    tree, original = choice["tree"], workspace / "original"
+    if choice["origin"] != "PORT_SOURCE.json":
+        return {}, ""
+    roots = [root for root in (mod_roots(original) if original.is_dir() else []) if root.resolve() != tree.resolve()]
+    wanted = mod_id(workspace / "working" / "mod_info.json")
+    same = [root for root in roots if wanted and mod_id(root / "mod_info.json") == wanted] or (roots if len(roots) == 1 else [])
+    if same or (tree / "mod_info.json").is_file():
+        return folder_gaps(tree, same), ""
+    return {}, "the port's old tree is part of a mod (it has no mod_info.json), and original/ holds no copy of the mod to complete it from"
+
+
+def _compare(old: Path, working: Path, core: Path | None, folders: frozenset[str] | None = None) -> dict:
+    """What `old` had that `working` lacks: `{"dropped", "places", "junk", "overlays", "unread"}`; with `folders`, of those content folders only."""
+    unread: list[str] = []
+    old_unread: list[str] = []
+    dropped = dropped_features(old, working, unread)
+    places = class_places(old, old_unread)
+    gone = set(places) - set(class_places(working)) if unread else set(dropped.get("classes", ()))
+    unread = unread if gone else []  # a jar that cannot be read hides nothing when every class the old tree has is there without it
+    files, junk = split_dropped_files(old, working, core, gone)
+    dropped = {**dropped, **({FILES_CATEGORY: files} if files else {})}
+    overlays = lost_overlays(old, working, core)
+    if folders is not None:
+        def within(category: str, item: str) -> bool:
+            if category == "classes":
+                return any(content_folder(file) in folders for file in places[item])
+            return CATEGORY_FOLDERS.get(category, content_folder(item)) in folders
+
+        dropped = {category: kept for category, items in dropped.items() if (kept := [item for item in items if within(category, item)])}
+        junk, overlays = ([file for file in found if content_folder(file) in folders] for found in (junk, overlays))
+    return {"dropped": dropped, "places": places, "junk": junk, "overlays": overlays,
+            "unread": [f"working/{jar}" for jar in unread] + [f"{old.name}/{jar}" for jar in old_unread]}
+
+
+def _merged(parts: list[dict]) -> dict:
+    """The comparisons with the old tree and with what completes it, as one."""
+    dropped: dict[str, list[str]] = {}
+    places: dict[str, set[str]] = {}
+    for part in parts:
+        for category, items in part["dropped"].items():
+            dropped[category] = sorted({*dropped.get(category, ()), *items})
+        for name, files in part["places"].items():
+            places[name] = places.get(name, set()) | files
+    return {"dropped": dropped, "places": places, **{key: sorted({item for part in parts for item in part[key]}) for key in ("junk", "overlays", "unread")}}
+
+
+def _verdict(row: dict) -> str:
+    if row["unexplained"]:
+        return "DROPS_UNEXPLAINED"
+    if row["reason"]:
+        return "UNDETERMINED"
+    if row["overlays"]["unexplained"]:
+        return "REVIEW"
+    return "EXPLAINED" if row["total"] else "CLEAN"
+
+
 def check_workspace(workspace: Path, vanilla_core: Path | None = None, *, auto_core: bool = False) -> dict:
     """The dropped-feature record of one workspace; reads only."""
     working = workspace / "working"
-    row: dict = {"workspace": workspace.name, "verdict": "UNDETERMINED", "old_tree": None, "origin": "", "reason": "",
-                 "dropped": {}, "files_core": "skipped", "junk_dropped": [], "total": 0, "explained": 0, "unexplained": 0, "removals_error": ""}
+    row: dict = {"workspace": workspace.name, "verdict": "UNDETERMINED", "old_tree": None, "origin": "", "reason": "", "completed_from": {},
+                 "dropped": {}, "files_core": "skipped", "junk_dropped": [], "overlays": {"unexplained": [], "explained": []}, "unread_jars": [],
+                 "total": 0, "explained": 0, "unexplained": 0, "removals_error": ""}
     choice = select_old_tree(workspace)
     if choice["tree"] is None:
         row["reason"] = choice["reason"]
@@ -110,18 +178,26 @@ def check_workspace(workspace: Path, vanilla_core: Path | None = None, *, auto_c
         info = _load_lenient_json_file(working / "mod_info.json")
         core = reference_core_for_game_version(info.get("gameVersion") if isinstance(info, dict) else None)
     row["files_core"] = "checked" if core is not None else "skipped"
-    dropped = dropped_features(choice["tree"], working)
-    files, junk = split_dropped_files(choice["tree"], working, core, set(dropped.get("classes", ())))
-    row["junk_dropped"] = junk
-    if files:
-        dropped["files"] = files
-    split = split_explained(dropped, removals)
+    gaps, partial = _completion(workspace, choice)
+    row["completed_from"] = {_relative(root, workspace): sorted(folders) for root, folders in gaps.items()}
+    found = _merged([_compare(choice["tree"], working, core), *(_compare(root, working, core, folders) for root, folders in gaps.items())])
+    row["junk_dropped"] = found["junk"]
+    row["overlays"] = split_explained({FILES_CATEGORY: found["overlays"]}, removals)[FILES_CATEGORY]
+    split = explain_classes_by_files(split_explained(found["dropped"], removals), found["places"], removals)
     row["dropped"] = split
     row["explained"] = sum(len(v["explained"]) for v in split.values())
     row["unexplained"] = sum(len(v["unexplained"]) for v in split.values())
     row["total"] = row["explained"] + row["unexplained"]
-    row["verdict"] = "DROPS_UNEXPLAINED" if row["unexplained"] else ("EXPLAINED" if row["total"] else "CLEAN")
+    row["unread_jars"] = found["unread"]
+    row["reason"] = "; ".join([*([partial] if partial else []), *(f"classes not compared, a jar cannot be read: {jar}" for jar in found["unread"])])
+    row["verdict"] = _verdict(row)
     return row
+
+
+def _state(workspace: Path) -> str:
+    """What a row was computed from: every file of the working copy, of original/ and of the old tree. A resumed sweep repeats a row only for it."""
+    tree = select_old_tree(workspace)["tree"]
+    return tree_state(workspace / "working", workspace / "original", *([tree] if tree is not None else []))
 
 
 def discover(queue: Path) -> list[Path]:
@@ -135,21 +211,22 @@ def sort_rows(rows: list[dict]) -> list[dict]:
 def sweep_queue(queue: Path, *, checkpoint: Path | None = None, quiet: bool = False, vanilla_core: Path | None = None,
                 auto_core: bool = False) -> dict:
     workspaces = discover(queue)
-    header = {"checkpoint": 1, "queue": str(queue.resolve()), "workspaces": [w.name for w in workspaces]}
+    header = {"checkpoint": 2, "queue": str(queue.resolve()), "workspaces": [w.name for w in workspaces],  # 2: each row keeps the state it was made from
+              "vanilla_core": str(Path(vanilla_core).resolve()) if vanilla_core else None, "auto_core": auto_core}
     rows: list[dict] = []
     with Checkpoint(checkpoint, header) as saved:
         for index, workspace in enumerate(workspaces, 1):
-            started, row = time.monotonic(), saved.get(workspace.name)
-            resumed = row is not None
-            if row is None:
-                row = check_workspace(workspace, vanilla_core, auto_core=auto_core)
-                saved.add(workspace.name, row)
+            started, kept, state = time.monotonic(), saved.get(workspace.name), _state(workspace)
+            resumed = kept is not None and kept["state"] == state
+            row = kept["row"] if kept is not None and resumed else check_workspace(workspace, vanilla_core, auto_core=auto_core)
+            if not resumed:
+                saved.add(workspace.name, {"state": state, "row": row})
             rows.append(row)
             if not quiet:
                 if row["verdict"] == "UNDETERMINED":
                     detail = f"UNDETERMINED ({row['reason']})"
                 else:
-                    detail = f"{row['verdict']}, {row['unexplained']} unexplained of {row['total']}"
+                    detail = f"{row['verdict']}, {row['unexplained']} unexplained of {row['total']}" + (f"; {row['reason']}" if row["reason"] else "")
                 report(index, len(workspaces), workspace.name, detail, None if resumed else time.monotonic() - started)
     counts = {v: sum(1 for r in rows if r["verdict"] == v) for v in VERDICTS}
     return {"schema": 1, "queue": str(queue), "workspaces": len(rows), "verdicts": counts, "rows": sort_rows(rows)}
@@ -167,9 +244,15 @@ def _item_lines(category: str, entry: dict) -> list[str]:
 
 def render_row(row: dict) -> list[str]:
     head = f"{row['verdict']}  {row['workspace']}"
-    if row["verdict"] == "UNDETERMINED":
+    if row["old_tree"] is None:
         return [f"{head}: {row['reason']}"]
     lines = [f"{head}: old tree {row['old_tree']} ({row['origin']}); {row['unexplained']} unexplained, {row['explained']} explained of {row['total']}"]
+    if row["reason"]:
+        lines.append(f"- NOT CHECKED WHOLE: {row['reason']}")
+    lines += [f"- the old tree lacks {', '.join(folders)}: judged from {root}" for root, folders in row["completed_from"].items()]
+    if row["overlays"]["unexplained"]:
+        lines.append("- gone, but the game has its own file there, so what this mod added or changed in it is gone: "
+                     + ", ".join(row["overlays"]["unexplained"][:SHOWN_PER_CATEGORY]) + (", ..." if len(row["overlays"]["unexplained"]) > SHOWN_PER_CATEGORY else ""))
     if row["removals_error"]:
         lines.append(f"- REMOVALS.json refused, nothing counted as explained: {row['removals_error']}")
     if row.get("files_core") == "skipped" and "files" in row["dropped"]:

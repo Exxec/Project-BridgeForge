@@ -57,7 +57,8 @@ def pre_archive_checks(workspace: Path) -> dict:
     if sweep["verdict"] == "DROPS_UNEXPLAINED":
         problems.append("dropped features no REMOVALS.json entry explains: " + "; ".join(_sweep_findings(sweep)))
     elif sweep["verdict"] == "UNDETERMINED":
-        warnings.append(f"dropped-feature sweep undetermined: {sweep['reason']}")
+        damaged = [jar for jar in sweep["unread_jars"] if jar.startswith("working/")]  # what ships; the old tree's own damage is no reason to refuse
+        (problems if damaged else warnings).append(f"dropped-feature sweep undetermined: {sweep['reason']}")
     parity = audit_shipped(workspace / "working", workspace / "original", name=workspace.name, removals_dirs=[workspace / "working"])
     if parity["verdict"] == "LOSS_SUSPECTED":
         problems.append("content parity against original/: " + "; ".join(_parity_findings(parity)))

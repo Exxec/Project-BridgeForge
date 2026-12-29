@@ -1,15 +1,19 @@
 """File-level drops for `dropped-features` (ROADMAP 77.19 extension): files under `data/` the older tree had and `working/` lacks.
 
-Not counted as drops: a path that exists in the vanilla core (the mod only overrode it; skipped, and reported as such, when no
-core is given) and a `.java` source whose class ships in one of the working copy's jars (the source moved into the jar).
+Not counted as drops: a path that exists in the vanilla core and is not a table (the mod overrode or added to the game's file: `lost_overlays`
+names those; without a core nothing is left out, and that is said) and a `.java` source whose class ships in one of the jars the game loads
+(the source moved into the jar). A table (`descriptions.csv`) only adds rows to the game's, so its loss is one, as content parity has it.
 """
 from __future__ import annotations
 
+import filecmp
 import fnmatch
 import os
 import re
 import zipfile
 from pathlib import Path
+
+from bridgeforge.scan.scan_classfile import _loaded_mod_jars
 
 DATA = "data"
 _PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.M)
@@ -36,16 +40,15 @@ def _data_files(tree: Path) -> list[str]:
 
 
 def shipped_classes(working: Path) -> set[str]:
-    """Slash-separated class paths (`pkg/Name.class`) inside every jar below `working/`."""
+    """Slash-separated class paths (`pkg/Name.class`) inside the jars the game loads: one mod_info.json does not name counts for nothing
+    (RC8-99). In a mod that names none, every jar outside build folders, as in the scanner's checks."""
     classes: set[str] = set()
-    for current, _dirs, files in os.walk(working):
-        for name in files:
-            if name.lower().endswith(".jar"):
-                try:
-                    with zipfile.ZipFile(Path(current) / name) as jar:
-                        classes.update(n for n in jar.namelist() if n.endswith(".class"))
-                except (OSError, zipfile.BadZipFile):
-                    continue
+    for path in _loaded_mod_jars(Path(working)):
+        try:
+            with zipfile.ZipFile(path) as jar:
+                classes.update(n for n in jar.namelist() if n.endswith(".class"))
+        except (OSError, zipfile.BadZipFile):
+            continue
     return classes
 
 
@@ -80,7 +83,7 @@ def split_dropped_files(old: Path, working: Path, vanilla_core: Path | None = No
     for relative in _data_files(old):
         if relative.casefold() in present:
             continue
-        if vanilla_core is not None and (Path(vanilla_core) / relative).is_file():
+        if vanilla_core is not None and not relative.lower().endswith(".csv") and (Path(vanilla_core) / relative).is_file():
             continue
         if is_junk_file(relative):
             junk.append(relative)
@@ -93,6 +96,17 @@ def split_dropped_files(old: Path, working: Path, vanilla_core: Path | None = No
             continue
         dropped.append(relative)
     return dropped, junk
+
+
+def lost_overlays(old: Path, working: Path, vanilla_core: Path | None) -> list[str]:
+    """The files of `old` that `working` lacks and the game has too, tables aside: a sounds.json or a faction file that added to the game's or
+    replaced it. A byte-for-byte copy of the game's file did neither. The game still has its own, so it may have gone on purpose; it is said."""
+    if vanilla_core is None:
+        return []
+    present = {path.casefold() for path in _data_files(working)}
+    return [relative for relative in _data_files(old)
+            if relative.casefold() not in present and not relative.lower().endswith(".csv") and not is_junk_file(relative)
+            and (Path(vanilla_core) / relative).is_file() and not filecmp.cmp(Path(old) / relative, Path(vanilla_core) / relative, shallow=False)]
 
 
 def dropped_files(old: Path, working: Path, vanilla_core: Path | None = None,

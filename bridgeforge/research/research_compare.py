@@ -15,6 +15,7 @@ import fnmatch
 from collections import Counter
 from typing import Callable
 
+from ..content_folders import content_folder
 from .research_reconcile import Concept, container
 from .research_terms import STATIC, concept_key
 
@@ -47,16 +48,9 @@ def baseline_label(trees: dict[str, dict[str, Concept]], labels: dict[str, str])
     return None
 
 
-def _folder(file: str) -> str:
-    """The content folder of a file as `research_case.baseline_gaps` names them: `data/hulls`, `jars`; "" for a file beside them."""
-    parts = file.lower().split("/")
-    depth = 2 if parts[0] == "data" else 1
-    return "/".join(parts[:depth]) if len(parts) > depth else ""
-
-
 def _within(concept: Concept, folders: frozenset[str]) -> Concept | None:
     """What the concept is in these folders alone; None when it is not in them."""
-    files = {file for file in concept.files if _folder(file) in folders}
+    files = {file for file in concept.files if content_folder(file) in folders}
     if not files:
         return None
     defines = {text: where & files for text, where in concept.defines.items() if where & files}
