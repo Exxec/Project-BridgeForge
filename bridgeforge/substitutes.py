@@ -17,7 +17,6 @@ Read-only: it never edits a mod.
 
 from __future__ import annotations
 
-import csv
 import json
 import re
 import zipfile
@@ -28,6 +27,7 @@ from pathlib import Path
 from bridgeforge.scan.scan_once import once_per_scan
 from bridgeforge.scan.scanner import _base_game_version, _load_lenient_json_file
 from . import corpus_coverage as cov
+from .game_csv import game_ids as _csv_ids
 from .revival_audit import _completion_statuses
 
 SCHEMA_VERSION = 1
@@ -51,14 +51,6 @@ class Provider:
     provides: dict[str, set[str]] = field(default_factory=lambda: {kind: set() for kind in KINDS})
     total_conversion: bool = False
     version: str = ""  # ROADMAP P14 item 6/2: the mod's own declared version, for the persistent provider-index cache
-
-
-def _csv_ids(path: Path) -> set[str]:
-    try:
-        with path.open(encoding="utf-8-sig", errors="replace", newline="") as handle:
-            return {(row.get("id") or "").strip() for row in csv.DictReader(handle) if (row.get("id") or "").strip() and not (row.get("id") or "").strip().startswith("#")}
-    except OSError:
-        return set()
 
 
 def data_ids(data: Path) -> dict[str, set[str]]:

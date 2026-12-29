@@ -150,14 +150,14 @@ class AuditScriptsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             mod_dir = Path(directory) / "mod"
             write_mod_info(mod_dir, mod_id="samplemod")
-            write_mod_class_jar(mod_dir, ["data.scripts.samplemod.NoFuelDriftScript"])
+            write_mod_class_jar(mod_dir, ["data.scripts.samplemod.SampleDriftScript"])
             save_dir = Path(directory) / "save"
             xml = (
                 SAVE_HEADER
                 + '<holderEntity z="2">\n'
                 + '<scripts z="3">\n'
-                + '<NoFuelDriftScript z="4"></NoFuelDriftScript>\n'
-                + '<NoFuelDriftScript z="5"></NoFuelDriftScript>\n'
+                + '<SampleDriftScript z="4"></SampleDriftScript>\n'
+                + '<SampleDriftScript z="5"></SampleDriftScript>\n'
                 + "</scripts>\n"
                 + "</holderEntity>\n"
                 + SAVE_FOOTER
@@ -169,7 +169,7 @@ class AuditScriptsTests(unittest.TestCase):
             self.assertEqual(result["status"], "DUPLICATES_FOUND")
             self.assertEqual(len(result["duplicates"]), 1)
             dup = result["duplicates"][0]
-            self.assertEqual(dup["class"], "data.scripts.samplemod.NoFuelDriftScript")
+            self.assertEqual(dup["class"], "data.scripts.samplemod.SampleDriftScript")
             self.assertEqual(dup["count"], 2)
             self.assertIn("holderEntity", dup["holder"])
 
@@ -177,11 +177,11 @@ class AuditScriptsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             mod_dir = Path(directory) / "mod"
             write_mod_info(mod_dir, mod_id="samplemod")
-            write_mod_class_jar(mod_dir, ["data.scripts.samplemod.NoFuelDriftScript"])
+            write_mod_class_jar(mod_dir, ["data.scripts.samplemod.SampleDriftScript"])
             save_dir = Path(directory) / "save"
             xml = (
                 SAVE_HEADER
-                + '<scripts z="3">\n<NoFuelDriftScript z="4"></NoFuelDriftScript>\n</scripts>\n'
+                + '<scripts z="3">\n<SampleDriftScript z="4"></SampleDriftScript>\n</scripts>\n'
                 + SAVE_FOOTER
             )
             write_text(save_dir / "campaign.xml", xml)
@@ -268,7 +268,8 @@ class SaveProvenanceTests(unittest.TestCase):
             result = save_provenance(save_dir, mod_dirs=[mod_dir])
 
             self.assertEqual(result["comparisons"], [])
-            self.assertEqual(result["status"], "CURRENT")
+            self.assertEqual(result["status"], "UNKNOWN")  # 106.3 S14: nothing was compared
+            self.assertIn("nothing was compared", result["reasons"][0])
 
 
 if __name__ == "__main__":

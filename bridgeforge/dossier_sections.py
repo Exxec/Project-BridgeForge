@@ -225,6 +225,8 @@ def _runtime_footprint_artifact(root: Path, save: Path | None, vanilla_core: Pat
             "referenced_class_count": compat["referenced"]["count"],
             "missing": compat["missing"],
             "ambiguous": compat["ambiguous"],
+            "limitations": compat["limitations"][:MAX_LIST_ITEMS],
+            "notes": compat["notes"],
         }
     except Exception as exc:  # a save-tooling failure must never break the whole dossier
         result["classes"] = {"available": False, "reason": str(exc)}

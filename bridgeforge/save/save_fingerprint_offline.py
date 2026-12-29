@@ -57,12 +57,21 @@ def fnv64(text: str) -> str:
 
 
 def _f32(value: float) -> float:
-    return struct.unpack("<f", struct.pack("<f", value))[0]
+    try:
+        return struct.unpack("<f", struct.pack("<f", value))[0]
+    except OverflowError:  # beyond float32: Java's float product is infinite
+        return math.copysign(math.inf, value)
+
+
+def _java_int(value: float) -> int:
+    """Java's float to int conversion: NaN is 0, anything outside int is its nearest end."""
+    return 0 if math.isnan(value) else int(max(-(2.0 ** 31), min(2.0 ** 31 - 1, value)))
 
 
 def hundredths(value: float) -> str:
     """Java `String.valueOf(Math.round(value * 100f))` for a float: float32 product, round half up."""
-    return str(math.floor(_f32(_f32(value) * _f32(100.0)) + 0.5))
+    product = _f32(_f32(value) * 100.0)
+    return str(_java_int(math.floor(product + 0.5) if math.isfinite(product) else product))
 
 
 def _java_sorted(lines: list[str]) -> list[str]:
@@ -85,7 +94,7 @@ def _markets_line(market: dict) -> str:
 def _cargo_line(cargo: dict) -> str:
     stacks = cargo["stacks"]
     return (f"mC={hundredths(cargo['mC'])};mF={hundredths(cargo['mF'])};mP={hundredths(cargo['mP'])};spaceUsed={hundredths(cargo['sU'])}"
-            f";fuel={hundredths(stacks.get('fuel', 0.0))};crew={int(stacks.get('crew', 0.0))};supplies={hundredths(stacks.get('supplies', 0.0))}")
+            f";fuel={hundredths(stacks.get('fuel', 0.0))};crew={_java_int(stacks.get('crew', 0.0))};supplies={hundredths(stacks.get('supplies', 0.0))}")
 
 
 def _market_child(open_market: tuple[int, dict], el, depth: int) -> None:
@@ -97,17 +106,36 @@ def _market_child(open_market: tuple[int, dict], el, depth: int) -> None:
         if el.tag == "isPlanetConditionMarketOnly":
             record["pcmo"] = el.text.strip() == "true"
     elif depth == base + 2 and len(el.path) >= 2:
-        parent = el.path[-2]
-        if parent == "conditions" and el.tag == "MCon" and el.attrs.get("i"):
-            record["cond"].append(el.attrs["i"])
-        elif parent == "industries" and el.attrs.get("id"):
-            record["ind"].append(el.attrs["id"])
-        elif parent == "submarkets" and el.tag == "Submarket" and el.attrs.get("s"):
-            record["sub"].append(el.attrs["s"])
+        key, name = _MARKET_LISTS.get(el.path[-2], ("", ""))
+        if key and el.attrs.get(name):
+            record[key].append(el.attrs[name])
+        elif key and el.attrs.get("ref"):
+            record["refs"].append((key, el.attrs["ref"]))
 
 
-def _scan(campaign_xml: Path) -> tuple[list[dict], list[str], dict[str, dict], str | None]:
-    """One streaming pass: market definitions, the economy's market list (z values), fleet cargos by fleet z, the player fleet z."""
+# A market's lists: the record's key, and the attribute each entry keeps its id in. An entry the save wrote before, in another place, is
+# only a `ref` here (14 conditions, 11 industries and a submarket of a real 0.98.5a save).
+_MARKET_LISTS = {"conditions": ("cond", "i"), "industries": ("ind", "id"), "submarkets": ("sub", "s")}
+
+
+def _resolve_refs(markets: list[dict], by_z: dict[str, dict[str, str]]) -> int:
+    """Adds the entries written as `ref` to their market; returns how many could not be resolved."""
+    unresolved = 0
+    for market in markets:
+        for key, ref in market["refs"]:
+            name = next(attr for kept, attr in _MARKET_LISTS.values() if kept == key)
+            value = by_z.get(ref, {}).get(name)
+            if value:
+                market[key].append(value)
+            else:
+                unresolved += 1
+    return unresolved
+
+
+def _scan(campaign_xml: Path) -> tuple[list[dict], list[str], dict[str, dict], str | None, int]:
+    """One streaming pass: market definitions, the economy's market list (z values), fleet cargos by fleet z, the player fleet z, and
+    how many entries of the markets' lists could not be resolved."""
+    by_z: dict[str, dict[str, str]] = {}  # the elements a market's list may refer to: those that keep an id in an attribute
     defs: dict[str, dict] = {}
     listed: list[str] = []
     cargos: dict[str, dict] = {}
@@ -125,12 +153,14 @@ def _scan(campaign_xml: Path) -> tuple[list[dict], list[str], dict[str, dict], s
         if open_cargo and depth <= open_cargo[0]:
             open_cargo = None
         z = el.attrs.get("z")
+        if z and ("i" in el.attrs or "id" in el.attrs or "s" in el.attrs):
+            by_z[z] = el.attrs
         if el.tag == "playerFleet":
             player_z = z or el.attrs.get("ref") or player_z
         if depth >= 3 and el.tag == "Market" and el.path[-2] == "markets" and el.path[-3] == "econ":
             listed.append(z or el.attrs.get("ref", ""))
         if z and (el.tag == "Market" or el.attrs.get("cl") == "Market"):
-            record = {"z": z, "id": "", "faction": "", "size": "", "cond": [], "ind": [], "sub": [], "pcmo": False}
+            record = {"z": z, "id": "", "faction": "", "size": "", "cond": [], "ind": [], "sub": [], "refs": [], "pcmo": False}
             defs[z] = record
             open_markets.append((depth, record))
             if len(defs) > MAX_MARKETS:
@@ -153,7 +183,8 @@ def _scan(campaign_xml: Path) -> tuple[list[dict], list[str], dict[str, dict], s
                 stacks = open_cargo[1]["stacks"]
                 stacks[name] = _f32(stacks.get(name, 0.0) + stack_size)
             stack_size = None
-    return list(defs.values()), listed, cargos, player_z
+    markets = list(defs.values())
+    return markets, listed, cargos, player_z, _resolve_refs(markets, by_z)
 
 
 def _validate(save_dir: Path) -> Path:
@@ -185,10 +216,12 @@ def offline_fingerprint(save: Path | str) -> dict:
     """The offline fingerprint of a save folder: per-section digest, or the reason a section is not comparable offline."""
     save_dir = resolve_save_dir(save)
     campaign = _validate(save_dir)
-    markets, listed, cargos, player_z = _scan(campaign)
+    markets, listed, cargos, player_z, unresolved = _scan(campaign)
     by_z = {market["z"]: market for market in markets}
     chosen = [by_z[z] for z in listed if z in by_z] if listed else [m for m in markets if not m["pcmo"]]
-    sections: dict[str, dict] = {"markets": _section([_markets_line(m) for m in chosen])}
+    unresolved += sum(1 for z in listed if z not in by_z)
+    sections: dict[str, dict] = {"markets": _section([_markets_line(m) for m in chosen]) if not unresolved else
+                                 {"comparable": False, "reason": f"{unresolved} reference(s) of the market list could not be resolved in the save"}}
     player_cargo = cargos.get(player_z or "")
     sections["cargo"] = (_section([_cargo_line(player_cargo)]) if player_cargo
                          else {"comparable": False, "reason": "no player fleet cargo found in the save"})
@@ -228,6 +261,8 @@ def _compare(left: dict, theirs: dict[str, str | None]) -> dict[str, str]:
         mine = left["sections"][name]
         if not mine.get("comparable") or not theirs.get(name):
             result[name] = "not-comparable"
+        elif not mine.get("count") and mine["fnv"] == theirs[name]:
+            result[name] = "not-comparable"  # nothing on either side: no market was compared (106.3 S15)
         else:
             result[name] = "equal" if mine["fnv"] == theirs[name] else "differ"
     return result

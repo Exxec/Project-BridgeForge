@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.save.save_content_compat import check_save_content, removal_safety
-from tests.save_fixtures import write_mod_data, write_mod_info, write_text
+from tests.save_fixtures import only_mod_of, write_mod_data, write_mod_info, write_text
 
 SAVE_HEADER = '<?xml version="1.0" ?>\n<CampaignEngine z="1">\n'
 SAVE_FOOTER = "</CampaignEngine>\n"
@@ -47,8 +47,10 @@ class CheckSaveContentTests(unittest.TestCase):
             xml = SAVE_HEADER + "<knownShips><st>samplemod_removedhull</st></knownShips>\n" + SAVE_FOOTER
             write_text(save_dir / "campaign.xml", xml)
 
-            result = check_save_content(save_dir, mod_dir)
+            alone = check_save_content(save_dir, mod_dir)  # the prefix can be another mod's (106.3)
+            result = check_save_content(save_dir, mod_dir, **only_mod_of(save_dir, "samplemod"))
 
+            self.assertEqual((alone["status"], alone["missing"], alone["open_ids"]), ("REVIEW", [], ["samplemod_removedhull"]))
             self.assertEqual(result["status"], "WILL_FAIL")
             self.assertEqual(result["missing"][0]["id"], "samplemod_removedhull")
 
@@ -105,7 +107,7 @@ class RemovalSafetyTests(unittest.TestCase):
             save_dir = Path(directory) / "save"
             write_text(save_dir / "campaign.xml", SAVE_HEADER + "<unrelated>text</unrelated>\n" + SAVE_FOOTER)
 
-            result = removal_safety(save_dir, mod_dir)
+            result = removal_safety(save_dir, mod_dir, **only_mod_of(save_dir, "samplemod"))
 
             self.assertEqual(result["status"], "SAFE_TO_REMOVE")
             self.assertEqual(result["reasons"], [])
@@ -136,7 +138,7 @@ class RemovalSafetyTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "UNSAFE")
             self.assertEqual(len(result["memory_keys"]), 1)
-            self.assertTrue(any("memory key" in reason for reason in result["reasons"]))
+            self.assertTrue(any("memory or persistent data key" in reason for reason in result["reasons"]))
 
 
 if __name__ == "__main__":

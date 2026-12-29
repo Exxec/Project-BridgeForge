@@ -55,6 +55,9 @@
     "bytecode/helper_cache.py": {
       "silent": 1
     },
+    "bytecode/jar_batch.py": {
+      "silent": 1
+    },
     "bytecode/jar_patch.py": {
       "silent": 1
     },
@@ -404,7 +407,7 @@
       "silent": 2
     },
     "release.py": {
-      "silent": 2
+      "silent": 1
     },
     "report.py": {
       "silent": 1
@@ -461,13 +464,7 @@
       "silent": 3
     },
     "save/save_compat.py": {
-      "silent": 6
-    },
-    "save/save_content_compat.py": {
-      "silent": 3
-    },
-    "save/save_doctor.py": {
-      "silent": 3
+      "silent": 2
     },
     "save/save_fingerprint_offline.py": {
       "silent": 2
@@ -578,7 +575,7 @@
       "silent": 1
     },
     "substitutes.py": {
-      "silent": 6
+      "silent": 5
     },
     "supersession.py": {
       "silent": 2

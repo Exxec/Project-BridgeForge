@@ -24,7 +24,7 @@ def _physical(path: Path):
 def promote_mod(mod: str, repo_root: Path, *, original: Path, baseline: Path,
                 behavior_diff: Path, behavior_risks: Path, behavior_unknowns: Path,
                 expected_changes: Path | None = None, vanilla_core: Path | None = None,
-                rig: Path | None = None, corpus_dir: Path | None = None,
+                rig: Path | None = None, corpus_dir: Path | None = None, mods_dir: Path | None = None,
                 policy: Path | None = None, apply: bool = False) -> dict[str, object]:
     repo = repo_root.expanduser().resolve()
     folder = operation_root(repo) / _folder_name(mod)
@@ -97,7 +97,7 @@ def promote_mod(mod: str, repo_root: Path, *, original: Path, baseline: Path,
         if path.exists() and path not in prior:
             raise ValueError(f"promotion would overwrite unrelated content: {path}")
     options = dict(original=original, baseline=baseline, vanilla_core=vanilla_core, rig=rig,
-                   corpus_dir=corpus_dir, policy_path=policy, behavior_diff_path=behavior_diff,
+                   corpus_dir=corpus_dir, mods_dir=mods_dir, policy_path=policy, behavior_diff_path=behavior_diff,
                    behavior_risks_path=behavior_risks, behavior_unknowns_path=behavior_unknowns,
                    expected_changes_path=expected_changes, require_behavior_evidence=True)
     release = release_mod(working, out_dir=folder / "scratch" / "promotion-dry-run", **options)
