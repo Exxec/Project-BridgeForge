@@ -4,6 +4,10 @@ Every agent attempt keeps a full copy of the mod in `scratch/escalations/<packet
 workspace was 2.1 GB, 1.7 GB of it 33 such copies. Once the ledger records an attempt's outcome, the copy has served its
 purpose. Pruning keeps the prompt, note, agent output and START_TREE.json, saves each file the attempt changed (the
 ledger's `changed` list, checked against START_TREE.json) under `attempt-N/changed/`, then deletes only `working/`.
+
+Kept whole: an attempt without a finished outcome, one that is VERIFIED and not applied yet (`escalation apply` needs its copy), and
+everything while an escalation run holds the workspace's RUN.lock: attempts are numbered from 1 again on every run, so an old ledger line may
+name the folder an agent is working in (ROADMAP-3 106.3 C11).
 """
 from __future__ import annotations
 
@@ -12,24 +16,10 @@ import json
 import shutil
 from pathlib import Path
 
+from bridgeforge.escalation import attempt_state
 from bridgeforge.safeio import atomic_write_json, safe_rmtree
 
 TERMINAL = {"APPLIED", "FAILED", "REJECTED", "VERIFIED", "REFUSED", "ACCEPTED"}
-
-
-def _ledger(workspace: Path) -> dict[tuple[str, int], dict]:
-    entries: dict[tuple[str, int], dict] = {}
-    path = workspace / "reports" / "escalations" / "ledger.jsonl"
-    if not path.is_file():
-        return entries
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(entry, dict) and entry.get("packet") and isinstance(entry.get("attempt"), int):
-            entries[(entry["packet"], entry["attempt"])] = entry
-    return entries
 
 
 def _size(folder: Path) -> int:
@@ -53,34 +43,54 @@ def _changed(attempt: Path, entry: dict) -> list[str]:
     return sorted(n for n in names if (working / n).is_file())
 
 
+def _kept_because(attempt: Path, entry: dict | None) -> str | None:
+    """Why this attempt's copy must stay, or None when it has served its purpose."""
+    ended = attempt_state.folder_outcome(attempt)
+    if entry is None or str(entry.get("outcome")) not in TERMINAL or (ended is not None and ended.get("outcome") is None):
+        return "no finished outcome in the ledger"
+    if attempt_state.why_not_applicable(entry, attempt) is None:
+        return "verified and not applied yet: `bridgeforge escalation apply` needs this copy"
+    if ended is not None and entry["outcome"] not in ("VERIFIED", "APPLIED") and ended.get("outcome") == "VERIFIED":
+        return "verified, but the ledger does not say so yet"  # a --jobs run stopped before its ledger line
+    return None
+
+
+def _prune_one(attempt: Path, entry: dict, scratch: Path, apply: bool) -> dict:
+    working = attempt / "working"
+    size, changed = _size(working), _changed(attempt, entry)
+    ended = (attempt_state.folder_outcome(attempt) or entry)["outcome"]
+    if apply:
+        for rel in changed:
+            target = attempt / "changed" / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(working / rel, target)
+        atomic_write_json(attempt / "PRUNED.json", {"schema_version": 1, "outcome": ended, "bytes_freed": size, "changed_kept": changed})
+        safe_rmtree(working, [scratch])
+    return {"outcome": ended, "bytes": size, "changed_kept": changed, "state": "PRUNED" if apply else "WOULD_PRUNE"}
+
+
+def _attempts(root: Path) -> list[tuple[Path, int]]:
+    found = [(working.parent, working.parent.name.removeprefix("attempt-")) for working in sorted(root.glob("*/attempt-*/working"))]
+    return [(attempt, int(number)) for attempt, number in found if number.isdecimal()]
+
+
 def prune_sandboxes(workspace: Path, *, apply: bool = False) -> dict:
+    from bridgeforge.escalation.escalation import EscalationError, run_lock
+
     workspace = Path(workspace).expanduser().resolve()
     scratch = workspace / "scratch"
     root = scratch / "escalations"
-    ledger = _ledger(workspace)
-    rows, freed = [], 0
-    for working in sorted(root.glob("*/attempt-*/working")) if root.is_dir() else []:
-        attempt = working.parent
-        packet = attempt.parent.name
+    rows: list[dict] = []
+    if root.is_dir():
         try:
-            number = int(attempt.name.split("-", 1)[1])
-        except (IndexError, ValueError):
-            continue
-        entry = ledger.get((packet, number))
-        if entry is None or str(entry.get("outcome")) not in TERMINAL:
-            rows.append({"packet": packet, "attempt": number, "state": "KEPT", "reason": "no finished outcome in the ledger"})
-            continue
-        size = _size(working)
-        changed = _changed(attempt, entry)
-        row = {"packet": packet, "attempt": number, "outcome": entry["outcome"], "bytes": size, "changed_kept": changed}
-        if apply:
-            for rel in changed:
-                target = attempt / "changed" / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(working / rel, target)
-            atomic_write_json(attempt / "PRUNED.json", {"schema_version": 1, "outcome": entry["outcome"], "bytes_freed": size,
-                                                        "changed_kept": changed})
-            safe_rmtree(working, [scratch])
-        rows.append({**row, "state": "PRUNED" if apply else "WOULD_PRUNE"})
-        freed += size
+            with run_lock(workspace):
+                ledger, _unreadable = attempt_state.ledger_attempts(workspace)
+                for attempt, number in _attempts(root):
+                    entry = ledger.get((attempt.parent.name, number))
+                    why = _kept_because(attempt, entry)
+                    rows.append({"packet": attempt.parent.name, "attempt": number,
+                                 **({"state": "KEPT", "reason": why} if why or entry is None else _prune_one(attempt, entry, scratch, apply))})
+        except EscalationError as exc:  # a run in progress
+            rows = [{"packet": attempt.parent.name, "attempt": number, "state": "KEPT", "reason": str(exc)} for attempt, number in _attempts(root)]
+    freed = sum(row.get("bytes", 0) for row in rows)
     return {"schema_version": 1, "workspace": str(workspace), "apply": apply, "bytes_freed": freed, "attempts": rows}

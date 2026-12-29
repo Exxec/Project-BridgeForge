@@ -27,7 +27,7 @@ def read_records(path: Path | str) -> Records:
             continue
         try:
             record = json.loads(line)
-        except ValueError:
+        except ValueError:  # counted below
             record = None
         if isinstance(record, dict):
             records.append(record)

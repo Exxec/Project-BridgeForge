@@ -33,10 +33,11 @@ from .revive_build import BytecodeUnavailable, declared_build, deferring_stamp, 
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
 from .revive_jars import approved_rebuilds, could_not_run, partial_refusals, refusal
 from .jar_backed import jars_of_sources, packet_lines as jar_backed_lines
+from .escalation.new_damage import trimmed
 from .previous_build import annotate_packets, compare as compare_previous, packet_lines, packet_summary
 from .revive_version import _declared_game_version, _reference_comparison, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
-from .standing_acceptance import accepted_records, accepts
+from .standing_acceptance import accepted_records, accepts, blocks_when_new
 from bridgeforge.file_hash import sha256_file_or_none as _sha256  # 96.5 A10
 from bridgeforge.rig.queue_rig import queue_rig_mods
 
@@ -151,11 +152,13 @@ def _target_profile(target: str | None):
 
 
 def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, reference_core: Path | None = None,
-          keep: dict | None = None, extra_providers: list[Path] | None = None, provider_roots: list[Path] | None = None) -> list[dict]:
+          keep: dict | None = None, extra_providers: list[Path] | None = None, provider_roots: list[Path] | None = None,
+          record_settings: bool = True) -> list[dict]:
     """Scan findings minus the ones the mod's own baseline accepts (working/reports/baseline*.json):
     an accepted finding is never fixed, packeted or counted against the mod. `keep` receives the whole scan result
     (`keep["result"]`) and its provider roots, so revive can register the very scan it decided on (ROADMAP-3 96.5 P3).
-    `provider_roots`: the exact folders to resolve libraries in (`packet_provider_roots`), instead of working them out."""
+    `provider_roots`: the exact folders to resolve libraries in (`packet_provider_roots`), instead of working them out.
+    `record_settings=False`: the copy is an agent's, whose settings.json changes nobody accepted (106.3 C9)."""
     from .baseline import finding_dict_baseline_key, mod_baseline_keys
     from bridgeforge.scan.scanner import scan_mod
 
@@ -166,7 +169,8 @@ def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, r
     if keep is not None:
         keep.update(result=result, provider_roots=providers)
     findings = [asdict(f) for f in result.findings]
-    _record_settings_baseline(working, findings)
+    if record_settings:
+        _record_settings_baseline(working, findings)
     # An accepted source finding covers the jar class compiled from it (100.8); open ones pair up in build_packets.
     accepted_sources = [f for f in findings if finding_dict_baseline_key(f) in accepted]
     return drop_covered_jar_findings([f for f in findings if finding_dict_baseline_key(f) not in accepted], sources=accepted_sources)
@@ -473,6 +477,7 @@ def build_packets(workspace: Path, findings: list[dict], pending_fixes: list[dic
                   options_for=None, imports_for=None) -> list[dict]:
     working = workspace / "working"
     baseline = sorted({"|".join(finding_key(f)) for f in findings})
+    listed = trimmed([f for f in findings if blocks_when_new(f["id"])])  # what `escalation verify` compares with (106.3 C3)
     packets = []
     fixer_state = {item["finding"]: item for item in pending_fixes}
     groups: dict[tuple[str, str], list[dict]] = {}
@@ -502,7 +507,7 @@ def build_packets(workspace: Path, findings: list[dict], pending_fixes: list[dic
             "workspace": str(workspace), "finding": finding_id, "tier": tier, "kind": kind, "file": file or None,
             "findings": group, "allowed_files": files if kind == "agent" else [],
             "file_sha256": {name: _sha256(working / name) for name in files},
-            "baseline_keys": baseline, "vanilla_core": str(vanilla_core) if vanilla_core else None,
+            "baseline_keys": baseline, "baseline_findings": listed, "vanilla_core": str(vanilla_core) if vanilla_core else None,
             "hint": HINTS.get(finding_id), "fixer": fix,
             "verify": f'bridgeforge escalation verify "{workspace}" {packet_id(finding_id, file)}',
             "excerpts": {name: _excerpt(working / name, [e for f in group for e in f.get("evidence") or []]) for name in files} if kind == "agent" else {},
@@ -713,6 +718,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
 
     packets = build_packets(workspace, findings, pending, vanilla_core=vanilla_core, now=now, options_for=options_for, imports_for=imports_for)
     for packet in packets:
+        packet["target"] = target  # and which version it was scanned for
         packet["provider_roots"] = [str(root) for root in last.get("provider_roots") or []]  # what verifying it must resolve against
         if packet.get("jar_sources"):  # what a rebuild of the jar needs, as this run knew it (93.15)
             packet.update(reference_core=str(reference_core) if reference_core else None, libs=[str(lib) for lib in libs or []])

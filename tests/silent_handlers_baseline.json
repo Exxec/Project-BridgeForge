@@ -141,7 +141,7 @@
       "silent": 2
     },
     "escalation/escalation.py": {
-      "silent": 4
+      "silent": 3
     },
     "escalation/escalation_policy.py": {
       "silent": 1
@@ -159,7 +159,7 @@
       "silent": 1
     },
     "escalation/prune.py": {
-      "silent": 3
+      "silent": 1
     },
     "explain_proofs.py": {
       "silent": 6
