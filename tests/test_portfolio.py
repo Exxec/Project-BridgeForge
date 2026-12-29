@@ -297,9 +297,10 @@ class OwnedProcessTests(unittest.TestCase):
     def test_owned_child_tree_is_terminated(self):
         with resolved_temp_dir() as root:
             env = dict(os.environ)
-            script = "import subprocess,sys,time;from pathlib import Path;child=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);Path('child.pid').write_text(str(child.pid));time.sleep(60)"
+            script = "import subprocess,sys,time;from pathlib import Path;child=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);Path('child.tmp').write_text(str(child.pid));Path('child.tmp').rename('child.pid');time.sleep(60)"
             process = AnalysisProcess([sys.executable, '-c', script], folder=root, env=env)
             try:
+                # The child renames the finished file: a file that only exists may still be empty (full suite in 20 parts, 2026-12-29).
                 until = time.monotonic() + 10
                 while not (root / 'child.pid').exists() and time.monotonic() < until:
                     time.sleep(.02)
