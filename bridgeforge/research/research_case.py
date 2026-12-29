@@ -53,9 +53,9 @@ def locate_trees(workspace: Path) -> tuple[list[dict], dict | None]:
 
 def _content_folders(root: Path) -> set[str]:
     """The folders of a mod that hold files, two deep below `data/`: `jars`, `data/hulls`. Lower case."""
-    tops = [p for p in root.iterdir() if p.is_dir() and p.name.lower() not in ("data", "reports", ".git")]
+    tops = [p for p in sorted(root.iterdir()) if p.is_dir() and p.name.lower() not in ("data", "reports", ".git")]
     data = root / "data"
-    folders = tops + ([p for p in data.iterdir() if p.is_dir()] if data.is_dir() else [])
+    folders = tops + ([p for p in sorted(data.iterdir()) if p.is_dir()] if data.is_dir() else [])
     return {p.relative_to(root).as_posix().lower() for p in folders if any(f.is_file() for f in p.rglob("*"))}
 
 

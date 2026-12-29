@@ -253,7 +253,8 @@ class HashTests(unittest.TestCase):
 
     def test_the_digest_covers_every_module_the_extractors_import(self) -> None:
         package = Path(bridgeforge.__file__).parent
-        no_facts = {"progress.py", "targets.py", "source_paths.py", "parallel.py"}  # none of them reads a mod
+        # None of them reads a mod: version_order.py only picks the newest copy when the atlas is asked, from versions already stored.
+        no_facts = {"progress.py", "targets.py", "source_paths.py", "parallel.py", "version_order.py"}
         readers = ("atlas", "atlas_census", "atlas_census_libs", "atlas_census_save", "atlas_class_names", "atlas_classfile", "atlas_code",
                    "atlas_constants", "atlas_data", "atlas_jar", "atlas_links", "atlas_registrations")
         found = set()

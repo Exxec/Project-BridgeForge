@@ -242,7 +242,10 @@ class AgentEndTests(unittest.TestCase):
                 names = [packet_id("json-empty-array-element", f"data/config/{name}.json") for name in ("b", "c", "d")]
                 calls = root / "calls.txt"
                 body = ("import json, time\nname = json.loads(Path(os.environ['BF_PACKET']).read_text(encoding='utf-8'))['file']\n"
-                        f"with open({str(calls)!r}, 'a') as calls: calls.write(name + ' ')\n"
+                        # c waits until b has started: on a slow machine its limit ended the run before b's agent began.
+                        f"seen = Path({str(calls)!r})\n"
+                        "while name.endswith('c.json') and not (seen.is_file() and 'b.json' in seen.read_text()): time.sleep(0.05)\n"
+                        "with seen.open('a') as calls: calls.write(name + ' ')\n"
                         "if name.endswith('c.json'): print(\"You've hit your session limit\"); sys.exit(1)\n"
                         f"if name.endswith('b.json'): time.sleep({0 if jobs == 1 else 8})\n"
                         "Path(name).write_text(Path(name).read_text(encoding='utf-8').replace('255,,0', '255,0'), encoding='utf-8')\n"

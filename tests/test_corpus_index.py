@@ -196,7 +196,8 @@ class SkippedForGoodTests(unittest.TestCase):
         self.assertEqual([call.args[1] for call in read.call_args_list], ["Old.7z"])
 
     def test_an_unreadable_file_is_tried_again_by_another_reader_or_after_an_io_error(self):
-        with resolved_temp_dir() as root:
+        # Without py7zr here: with it (CI on Ubuntu) the empty Old.7z is a second unreadable file.
+        with resolved_temp_dir() as root, mock.patch.dict("sys.modules", {"py7zr": None}):
             downloads, db = _archive(root), root / "index.sqlite"
             (downloads / "Rebal.zip").write_bytes(b"not a zip")
             build_index(downloads, db)
