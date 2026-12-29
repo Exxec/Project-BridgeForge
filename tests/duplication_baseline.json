@@ -49,7 +49,7 @@
       "scan/scan_port.py::class_places",
       "substitutes.py::provider_for",
       "system_reachability.py::jar_classes",
-      "translation.py::export_translation"
+      "translation.py::_jar_units"
     ],
     "mod-info-read": [
       "archive.py::_archive_mod",

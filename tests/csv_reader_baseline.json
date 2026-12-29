@@ -3,7 +3,7 @@
   "campaign_layout.py": 1,
   "cross_mod.py": 1,
   "data_diff.py": 1,
-  "descriptions.py": 4,
+  "descriptions.py": 2,
   "escalation/escalation_sheet.py": 1,
   "explain_proofs.py": 2,
   "fixers/carrier_bays.py": 2,
@@ -26,12 +26,10 @@
   "scan/scan_json.py": 3,
   "scan/scan_port.py": 1,
   "scan/scan_settings.py": 1,
-  "sibling_assets.py": 3,
+  "sibling_assets.py": 2,
   "strip_plan.py": 1,
   "supersession.py": 1,
   "target_impact.py": 3,
-  "translation.py": 1,
-  "translation_formats.py": 1,
-  "value_proposals.py": 2,
+  "value_proposals.py": 1,
   "vendor_plan.py": 1
 }

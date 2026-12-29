@@ -6,16 +6,16 @@ holds the export, prefill, apply and check workflows over them.
 """
 from __future__ import annotations
 
-import csv
-import io
 import json
 import re
 import unicodedata
 import zipfile
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 
 from bridgeforge.campaign_layout import _constant_pool
+from bridgeforge.game_csv import loader_records, loader_table, text_of
 from bridgeforge.scan.scanner import _blank_java_comments, _parse_class_file
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
@@ -40,52 +40,50 @@ def _translation_csv_text(raw: bytes) -> tuple[str, str, bool]:
     try:
         return raw.decode("utf-8-sig"), "utf-8", bom
     except UnicodeDecodeError:
-        if bom:
+        if bom or not _is_chinese_gb18030(raw):
             raise
         return raw.decode("gb18030"), "gb18030", False
 
 
-def _csv_cells(text: str):
-    """Yield (row, col, start, end, value, quoted) for every cell, with raw spans."""
-    i, n, row, col = 0, len(text), 0, 0
-    while True:
-        start = i
-        quoted = i < n and text[i] == '"'
-        if quoted:
-            i += 1
-            buf: list[str] = []
-            while i < n:
-                if text[i] == '"':
-                    if i + 1 < n and text[i + 1] == '"':
-                        buf.append('"')
-                        i += 2
-                        continue
-                    i += 1
-                    break
-                buf.append(text[i])
-                i += 1
-            while i < n and text[i] not in ",\r\n":
-                buf.append(text[i])
-                i += 1
-            value = "".join(buf)
-        else:
-            j = i
-            while j < n and text[j] not in ",\r\n":
-                j += 1
-            value = text[i:j]
-            i = j
-        yield row, col, start, i, value, quoted
-        if i >= n:
-            return
-        if text[i] == ",":
-            col += 1
-            i += 1
-        else:
-            i += 2 if text[i:i + 2] == "\r\n" else 1
-            row += 1
-            col = 0
-            if i >= n:
-                return
+_CJK_RUN = re.compile(f"{CJK.pattern}{{2}}")
+
+
+def _is_chinese_gb18030(raw: bytes) -> bool:
+    """Whether the bytes are Chinese text and not a Western file that happens to decode: `It\\x92s` gives one rare character, and
+    the whole table was then saved with wrong ones. Chinese text has characters side by side, and most of what is not ASCII in it is
+    in the common set, GB2312."""
+    try:
+        text = raw.decode("gb18030")
+    except UnicodeDecodeError:  # the answer; the caller raises its own error
+        return False
+    other = [char for char in text if ord(char) > 0x7F]
+    common = "".join(other).encode("gb2312", errors="ignore").decode("gb2312")
+    return bool(_CJK_RUN.search(text)) and 2 * len(common) > len(other)
+
+
+def _is_rules(name: str) -> bool:
+    return name.replace("\\", "/").rsplit("/", 1)[-1].lower() == "rules.csv"
+
+
+def _csv_cells(text: str, name: str = ""):
+    """Yield (row, col, start, end, value, quoted) for every cell as the game reads it, with raw spans; `name` is the file's name.
+    Row 0 is the header, whose cells carry no span. A cell ended at its first inner quote before, where the game goes on: applying
+    `"the "small" ship, LTD made"` left half a cell behind, and the game then read no row of the table (RC8-39, 106.3 A1)."""
+    columns, records = loader_records(text, rules=_is_rules(name))
+    for col, column in enumerate(columns):
+        yield 0, col, 0, 0, column, False
+    for row, record in enumerate(records, 1):
+        for col, (value, start, end) in enumerate(record.cells):
+            yield row, col, start, end, value, text[start:start + 1] == '"'
+
+
+def _csv_commented(text: str, cells: list[tuple], header: list[str]) -> set[int]:
+    """Rows with no player text: those the game drops, whose line starts with `#` (RC8-47), and a table's own notes, whose id does
+    (FSF's rules.csv "#..." rows came back blank from the agent and blocked the whole mod, 2026-10-04). A name in quotes that
+    starts with `#` is a real row."""
+    id_col = header.index("id") if "id" in header else None
+    return {row for row, col, start, _end, value, _quoted in cells
+            if row and (col == 0 and text[start:start + 1] == "#" or col == id_col and value.lstrip().startswith("#"))}
 
 
 def _csv_row_keys(cells: list[tuple]) -> tuple[list[str], dict[int, str]]:
@@ -100,22 +98,25 @@ def _csv_row_keys(cells: list[tuple]) -> tuple[list[str], dict[int, str]]:
     for row in sorted(by_row):
         if row == 0:
             continue
-        base = by_row[row].get(id_col, "").strip() or f"row{row}"
-        if type_col is not None and by_row[row].get(type_col, "").strip():
-            base += "/" + by_row[row][type_col].strip()
+        base, kind = (text_of(by_row[row].get(column, "")).strip() if column is not None else "" for column in (id_col, type_col))
+        base = base or f"row{row}"
+        if kind:
+            base += "/" + kind
         seen[base] += 1
         keys[row] = base if seen[base] == 1 else f"{base}~{seen[base]}"
     return header, keys
 
 
 def _csv_quote(value: str, was_quoted: bool) -> str:
-    if was_quoted or any(c in value for c in ',"\r\n') or value != value.strip():
+    if was_quoted or any(c in value for c in ',"\r\n') or value != value.strip() or value.startswith("#"):
         return '"' + value.replace('"', '""') + '"'
     return value
 
 
-def _csv_shape(text: str) -> list[int]:
-    return [len(r) for r in csv.reader(io.StringIO(text.lstrip("﻿")))]
+def _csv_shape(text: str, name: str = "") -> tuple[list[str], list[list[tuple[str, bool]]], bool]:
+    """What a translation must not change in the table the game builds: its columns, its rows with their filled cells, an open quote."""
+    table = loader_table(text, rules=_is_rules(name))
+    return table.columns, [[(column, bool(value)) for column, value in row.cells.items()] for row in table.rows], table.open_quote is not None
 
 
 # ---- JSON-like -----------------------------------------------------------------------------------
@@ -135,7 +136,7 @@ def _decode_jsonlike_string(token: str) -> str:
         inner = token[1:-1].replace("\\'", "'").replace('"', '\\"')
         token = f'"{inner}"'
     try:
-        return json.loads(token)
+        return json.loads(token, strict=False)  # a raw tab is no reason to keep the escapes beside it as text (106.3)
     except json.JSONDecodeError:
         return token[1:-1]
 
@@ -192,7 +193,12 @@ def _lookup_path(data: object, path: tuple) -> object:
 
 # ---- loose Java ----------------------------------------------------------------------------------
 
-_JAVA_STRING = re.compile(r'"(?:\\.|[^"\\\n])*"')
+_JAVA_LITERAL = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'""")
+
+
+def _java_strings(text: str) -> Iterator[re.Match[str]]:
+    """The string literals of comment-free Java text. The character `'"'` opens none: it hid the string after it (106.3)."""
+    return (match for match in _JAVA_LITERAL.finditer(text) if match.group().startswith('"'))
 
 
 def _decode_java_string(token: str) -> str:
@@ -378,30 +384,29 @@ def _utf8_entry(index: int, value: str) -> bytes:
     return b"\x01" + len(encoded).to_bytes(2, "big") + encoded
 
 
-def _units(mod_dir: Path, rel: str, path: Path):
+def _units(rel: str, path: Path, unread: list[str]) -> Iterator[dict]:
+    """The file's units with Chinese text. What could not be read is named in `unread`: a file that is not valid UTF-8 gave no unit
+    and no word, and `translate-check` then called the mod done (106.3 A2)."""
     suffix = path.suffix.lower()
     if suffix == ".csv":
-        text, _, _ = _translation_csv_text(path.read_bytes())
-        cells = list(_csv_cells(text))
-        header, keys = _csv_row_keys(cells)
-        # A row whose first cell starts with '#' is a comment the game skips: never player text (FSF's rules.csv
-        # "#通用的舰队招呼" rows came back blank from the agent and blocked the whole mod, 2026-10-04).
-        commented = {row for row, col, s, e, value, q in cells if col == 0 and value.lstrip().startswith("#")}
-        for row, col, s, e, value, q in cells:
-            if row and row not in commented and _has_cjk(value):
-                column = header[col] if col < len(header) else f"#{col}"
-                yield {"id": f"csv:{rel}#{keys.get(row, row)}:{column}", "file": rel, "kind": "csv", "context": {"row": keys.get(row), "column": column}, "source": value}
+        yield from _csv_units(rel, path, unread)
     elif suffix in JSONLIKE_SUFFIXES or rel == "mod_info.json":
-        text = path.read_bytes().decode("utf-8-sig", errors="replace")
+        raw = path.read_bytes()
+        text = raw.decode("utf-8-sig", errors="replace")  # the bytes that are not UTF-8 come out as U+FFFD, as the game reads them
+        if _comments_keep(raw, java=False) is None:
+            unread.append(f"{rel}: {NOT_UTF8}")
         ordinal = 0
-        for s, e, value, jpath, is_key in _jsonlike_strings(text):
+        for _start, _end, value, jpath, is_key in _jsonlike_strings(text):
             if _has_cjk(value):
                 yield {"id": f"json:{rel}@{ordinal}", "file": rel, "kind": "json-key" if is_key else "json", "context": {"path": list(jpath)}, "source": value}
                 ordinal += 1
     elif suffix == ".java":
-        text = _blank_java_comments(path.read_text(encoding="utf-8", errors="replace"))
+        raw = path.read_bytes()
+        text = _blank_java_comments(raw.decode("utf-8-sig", errors="replace"))
+        if _comments_keep(raw, java=True) is None:
+            unread.append(f"{rel}: {NOT_UTF8}")
         ordinal = 0
-        for m in _JAVA_STRING.finditer(text):
+        for m in _java_strings(text):
             value = _decode_java_string(m.group(0))
             if _has_cjk(value):
                 yield {"id": f"java:{rel}@{ordinal}", "file": rel, "kind": "java", "context": {"line": text.count("\n", 0, m.start()) + 1}, "source": value}
@@ -411,9 +416,45 @@ def _units(mod_dir: Path, rel: str, path: Path):
             raise OSError("Text exceeds size limit")
         raw = path.read_bytes()
         text, _, _ = _translation_text(raw, path)
-        for line, start, end, value in _text_line_units(rel, text):
+        for line, _start, _end, value in _text_line_units(rel, text):
             if _has_cjk(value):
                 yield {"id": f"text:{rel}@{line}", "file": rel, "kind": "text-line", "context": {"line": line}, "source": value}
+
+
+NOT_UTF8 = "it is not valid UTF-8, so text in it may be missing here; `fix --finding data-file-not-utf8` can convert a data file"
+
+
+_BAD_BYTE = re.compile("[\udc80-\udcff]")
+
+
+def _comments_keep(raw: bytes, java: bool) -> str | None:
+    """The text, or None when a byte outside its comments is not UTF-8. A bad byte in a comment is kept as it is: encode the text
+    with `surrogateescape` too. Such a file was exported without a word and refused at apply."""
+    text = raw.decode("utf-8-sig", errors="surrogateescape")
+    if not _BAD_BYTE.search(text):
+        return text
+    if java:
+        return None if _BAD_BYTE.search(_blank_java_comments(text)) else text
+    return None if any(m.lastgroup != "comment" and _BAD_BYTE.search(m.group()) for m in _JSONLIKE_TOKEN.finditer(text)) else text
+
+
+def _csv_units(rel: str, path: Path, unread: list[str]) -> Iterator[dict]:
+    text, _, _ = _translation_csv_text(path.read_bytes())
+    if rel.lower().startswith("data/") and "\n" not in text and "\r" in text.strip():
+        unread.append(f"{rel}: its lines end in a carriage return alone, so the game reads no row of it; save it with normal line ends")
+    open_quote = loader_table(text, rules=_is_rules(rel)).open_quote if rel.lower().startswith("data/") else None
+    if open_quote is not None:
+        unread.append(f"{rel}: a quote is still open at the end (the last one is on line {open_quote}), so the game cannot read this table; "
+                      "close it, then export again")
+    if not _has_cjk(text):
+        return
+    cells = list(_csv_cells(text, rel))
+    header, keys = _csv_row_keys(cells)
+    commented = _csv_commented(text, cells, header)
+    for row, col, _start, _end, value, _quoted in cells:
+        if row and row not in commented and _has_cjk(value):
+            column = header[col] if col < len(header) else f"#{col}"
+            yield {"id": f"csv:{rel}#{keys.get(row, row)}:{column}", "file": rel, "kind": "csv", "context": {"row": keys.get(row), "column": column}, "source": value}
 
 
 def _is_text_line_file(rel: str) -> bool:
@@ -434,7 +475,7 @@ def _translation_text(raw: bytes, path: Path) -> tuple[str, str, bool]:
     try:
         return raw.decode("utf-8-sig"), "utf-8", bom
     except UnicodeDecodeError:
-        if path.suffix.lower() != ".txt" or bom:
+        if path.suffix.lower() != ".txt" or bom or not _is_chinese_gb18030(raw):
             raise
         return raw.decode("gb18030"), "gb18030", False
 

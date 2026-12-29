@@ -107,7 +107,9 @@ def translate_batch(mod_dir: Path, *, translator: Callable[[Path], str], work_di
     todo = [e for e in document["entries"] if not (e.get("translation") or "").strip()]
     chunks = [todo[i:i + chunk] for i in range(0, len(todo), chunk)]
     fingerprint = hashlib.sha256(json.dumps(document["file_hashes"], sort_keys=True).encode("utf-8")).hexdigest()
-    header = {"mod": str(mod_dir), "file_hashes": fingerprint, "chunk": chunk, "todo": len(todo)}
+    # The texts too: a run from before a cell was read whole had a translation of its first half under the same id (106.3).
+    sources = hashlib.sha256(json.dumps([[e["id"], e["source"]] for e in todo]).encode("utf-8")).hexdigest()
+    header = {"mod": str(mod_dir), "file_hashes": fingerprint, "sources": sources, "chunk": chunk, "todo": len(todo)}
     glossary = dict(document.get("glossary") or {})
     filled: dict[str, str] = {}
     failed: dict[int, list[str]] = {}
