@@ -43,6 +43,7 @@ from ..version_order import NEWER, OLDER, SAME, UNCLEAR, compare_releases, game_
 from ..zipsafe import ENTRY_ERRORS, read_limited
 
 ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar")
+NESTED_SUFFIXES = (*ARCHIVE_SUFFIXES, ".tar", ".tgz", ".gz", ".bz2", ".xz")  # inside an archive nothing is opened, whatever its kind
 MAX_INFO_BYTES = 1024 * 1024  # a mod_info.json or .version file is a few hundred bytes
 SKIPPED_DIRS = frozenset({".git", "graphics", "sounds", "jars", "data"})
 SEVEN_ZIP_TIMEOUT = 120
@@ -292,7 +293,7 @@ def _not_looked_at(path: Path, kind: str, entries: list[tuple[str, int]], chosen
     refused = [name for name in infos if name not in {info for info, _version in chosen}]
     rows = [Copy(source=f"{path} :: {name}", kind=kind, status="unreadable: mod_info.json over the size cap, or an unsafe member path")
             for name in refused]
-    nested = sum(name.lower().endswith(ARCHIVE_SUFFIXES) for name in names)
+    nested = sum(name.lower().endswith(NESTED_SUFFIXES) for name in names)
     if nested:
         rows.append(Copy(source=str(path), kind=kind, status=f"{'' if infos else 'no mod_info.json; '}{nested} archive(s) inside it not opened"))
     elif not infos:
@@ -317,9 +318,25 @@ def scan_archive(path: Path) -> list[Copy]:
     return copies + _not_looked_at(path, kind, entries, chosen)
 
 
+def read_from_archive(path: Path, wanted: list[str]) -> dict[str, bytes]:
+    """The members named in `wanted` (letter case ignored) that the archive holds, by the name asked for. ArchiveNotRead when the
+    archive, or one of these members, cannot be read whole."""
+    entries, fetch = _BACKENDS[path.suffix.lower()](path)
+    held = {name.replace("\\", "/").lower(): (name.replace("\\", "/"), size) for name, size in entries}
+    found = {name: held[name.lower()] for name in wanted if name.lower() in held}
+    data = fetch(sorted(member for member, size in found.values() if size <= MAX_INFO_BYTES and _safe_member(member)))
+    result = {}
+    for name, (member, _size) in found.items():
+        content = data.get(member, ArchiveNotRead("over the size cap, or an unsafe member path"))
+        if not isinstance(content, bytes) or len(content) > MAX_INFO_BYTES:
+            raise ArchiveNotRead(f"{member}: {content if isinstance(content, ArchiveNotRead) else 'over the size cap'}")
+        result[name] = content
+    return result
+
+
 # ---------------------------------------------------------------- scan driver
 
-def _archive_key(path: Path) -> str:
+def archive_key(path: Path) -> str:
     stat = path.stat()
     return f"{path}|{stat.st_size}|{stat.st_mtime_ns}"
 
@@ -338,7 +355,7 @@ def scan_roots(roots: list[Path], checkpoint: progress.Checkpoint | None = None,
             raise ValueError(f"{root} is not a folder or a .zip/.7z/.rar file")
     archives = sorted(set(archives))
     for index, archive in enumerate(archives, 1):
-        key = _archive_key(archive)
+        key = archive_key(archive)
         saved = checkpoint.get(key) if checkpoint else None
         started = time.monotonic()
         found = [Copy(**item) for item in saved["copies"]] if saved else scan_archive(archive)
@@ -377,18 +394,16 @@ def revival_ids(repo_root: Path) -> frozenset[str]:
 
 
 def _releases_in_folders(copies: list[Copy]) -> list[Copy]:
-    """One folder copy per author's release, by mod version. Of several copies of one release the one naming the oldest game
-    stands for it: a modpack edits `gameVersion` upwards to make an old mod load."""
-    declared = sorted((c for c in copies if c.folder), key=lambda c: (game_version_key(c.gameVersion) or (99, ""), c.source))
-    by_version: dict[str, Copy] = {}
-    for copy in declared:
-        by_version.setdefault(copy.version or "?", copy)
-    ordered: list[Copy] = []
-    for version in versions_of(list(by_version.values())):
-        copy = by_version[version]
-        if not ordered or compare_releases(ordered[-1].version, "", version, "") != SAME:  # "1.0" and "1.0.0" are one release
-            ordered.append(copy)
-    return ordered
+    """One folder copy per author's release, by mod version ("1.0" and "1.0.0" are one). Of several copies of a release the one
+    naming the oldest game stands for it: a modpack edits `gameVersion` upwards to make an old mod load."""
+    releases: list[list[Copy]] = []
+    for version in versions_of([c for c in copies if c.folder]):
+        same_text = [c for c in copies if c.folder and (c.version or "?") == version]
+        if releases and compare_releases(releases[-1][0].version, "", version, "") == SAME:
+            releases[-1] += same_text
+        else:
+            releases.append(same_text)
+    return [min(release, key=lambda c: (game_version_key(c.gameVersion) or (99, ""), c.source)) for release in releases]
 
 
 def build_pairs(groups: dict[str, list[Copy]]) -> tuple[list[dict], list[dict], list[dict]]:

@@ -32,7 +32,7 @@ TEXT_SUFFIXES = frozenset({
     ".txt", ".md", ".ini", ".xml", ".log", ".properties", ".kt", ".groovy", ".cfg", ".data", ".shader", ".frag", ".vert",
     ".version",
 })
-FIRST_TEXT_SUFFIXES = TEXT_SUFFIXES - {".version"}  # what an index without a `text_suffixes` record read as text (before 106.3)
+FIRST_TEXT_SUFFIXES = TEXT_SUFFIXES - {".version"}  # what a source without a `readers` row was read with (before 106.3)
 # Never read. .7z is read when the optional py7zr is installed (see _index_7z); it stays listed here so a
 # .7z nested inside another archive is still reported rather than silently ignored.
 UNINDEXED_ARCHIVES = frozenset({".7z", ".rar", ".tar", ".gz", ".bz2", ".xz"})
@@ -54,6 +54,7 @@ def _connect(db: Path) -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS sources (path TEXT PRIMARY KEY, size INTEGER, mtime_ns INTEGER);
         CREATE TABLE IF NOT EXISTS files (location TEXT PRIMARY KEY, source TEXT, size INTEGER);
         CREATE TABLE IF NOT EXISTS skipped (location TEXT PRIMARY KEY, source TEXT, reason TEXT);
+        CREATE TABLE IF NOT EXISTS readers (source TEXT PRIMARY KEY, reader TEXT, text_suffixes TEXT);
         CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE IF NOT EXISTS content_rows (row INTEGER PRIMARY KEY, source TEXT);
         CREATE INDEX IF NOT EXISTS content_rows_source ON content_rows(source);
@@ -93,6 +94,7 @@ def _forget(connection: sqlite3.Connection, source: str) -> None:
     connection.execute("DELETE FROM content_rows WHERE source = ?", (source,))
     connection.execute("DELETE FROM files WHERE source = ?", (source,))
     connection.execute("DELETE FROM skipped WHERE source = ?", (source,))
+    connection.execute("DELETE FROM readers WHERE source = ?", (source,))
     connection.execute("DELETE FROM sources WHERE path = ?", (source,))
 
 
@@ -203,20 +205,25 @@ def _reader() -> str:
     return f"1; Python {sys.version_info.major}.{sys.version_info.minor}; py7zr {_py7zr_version()}"
 
 
+def _suffix_text() -> str:
+    return " ".join(sorted(TEXT_SUFFIXES))
+
+
 def _worth_retrying(connection: sqlite3.Connection, max_bytes: int) -> set[str]:
     """Unchanged sources holding something this build may read and an earlier one did not. Before 106.3 a skipped file stayed
-    skipped for good: installing py7zr, as the skip text advises, changed nothing."""
-    meta = dict(connection.execute("SELECT key, value FROM meta").fetchall())
-    reader_changed, seven_zip = meta.get("reader") != _reader(), _py7zr_version() is not None
+    skipped for good: installing py7zr, as the skip text advises, changed nothing. What read a source is kept per source, so an
+    interrupted build keeps this work too."""
+    readers = {row[0]: (row[1], row[2]) for row in connection.execute("SELECT source, reader, text_suffixes FROM readers")}
+    current, today, seven_zip = _reader(), _suffix_text(), _py7zr_version() is not None
     retry = set()
     for source, reason in connection.execute("SELECT source, reason FROM skipped"):
         limit = reason.removeprefix("larger than ").removesuffix(" bytes")
         if ((limit.isdigit() and int(limit) < max_bytes) or (seven_zip and reason.startswith(".7z archives are not read"))
-                or (reason.startswith("unreadable: ") and (reader_changed or "[Errno" in reason))):  # [Errno 13]: in use, that time
+                or (reason.startswith("unreadable: ") and (readers.get(source, ("", ""))[0] != current or "[Errno" in reason))):  # [Errno 13]: in use, that time
             retry.add(source)
-    before = frozenset(meta["text_suffixes"].split()) if "text_suffixes" in meta else FIRST_TEXT_SUFFIXES
-    for suffix in sorted(TEXT_SUFFIXES - before):
-        retry.update(row[0] for row in connection.execute("SELECT DISTINCT source FROM files WHERE location LIKE ?", (f"%{suffix}",)))
+    for suffix in sorted(TEXT_SUFFIXES - FIRST_TEXT_SUFFIXES):
+        named = connection.execute("SELECT DISTINCT source FROM files WHERE location LIKE ?", (f"%{suffix}",))
+        retry.update(row[0] for row in named if readers.get(row[0], ("", ""))[1] != today)
     return retry
 
 
@@ -231,8 +238,6 @@ def _open_index(root: Path, db: Path) -> sqlite3.Connection:
         previous_schema = connection.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
         if previous_schema and int(previous_schema[0]) < SCHEMA_VERSION and connection.execute("SELECT 1 FROM content LIMIT 1").fetchone():
             raise CorpusIndexError(f"{db} was built by an older corpus-index (schema {previous_schema[0]}) that cannot be updated quickly; delete it or use another --db and build again.")
-        if not previous_root:  # a new index reads all of today's suffixes from the start
-            connection.execute("INSERT OR REPLACE INTO meta VALUES ('text_suffixes', ?)", (" ".join(sorted(TEXT_SUFFIXES)),))
         connection.execute("INSERT OR REPLACE INTO meta VALUES ('root', ?)", (str(root),))
         connection.execute("INSERT OR REPLACE INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
         connection.commit()
@@ -293,6 +298,7 @@ def build_index(root: Path, db: Path, max_bytes: int = DEFAULT_MAX_BYTES, progre
                 _forget(connection, source)
             _index_source(connection, source, path, stat.st_size, max_bytes)
             connection.execute("INSERT INTO sources VALUES (?, ?, ?)", (source, stat.st_size, stat.st_mtime_ns))
+            connection.execute("INSERT OR REPLACE INTO readers VALUES (?, ?, ?)", (source, _reader(), _suffix_text()))
             connection.commit()  # one source at a time: an interrupted build resumes from here
             stats["reindexed"] += 1
             if progress:
@@ -300,8 +306,6 @@ def build_index(root: Path, db: Path, max_bytes: int = DEFAULT_MAX_BYTES, progre
         for source in set(known) - seen:
             _forget(connection, source)
             stats["forgotten"] += 1
-        # Last: only a build that ended has retried everything these two records call for.
-        connection.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)", [("reader", _reader()), ("text_suffixes", " ".join(sorted(TEXT_SUFFIXES)))])
         connection.commit()
         return {**_coverage(connection), **stats, "db": str(db), "root": str(root)}
     finally:

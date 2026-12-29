@@ -22,7 +22,7 @@ class ModVersionTests(unittest.TestCase):
         self.assert_ascending("1.0a", "1.0a.2", "1.0.b")
 
     def test_a_padded_part_is_a_decimal_place(self) -> None:
-        self.assert_ascending("1.0", "1.01", "1.07", "1.1", "1.10")
+        self.assert_ascending("1.0", "1.01", "1.07", "1.1", "1.2", "1.15.1")
         self.assert_ascending("2025-03-29", "2025-07-06", "2025-07-06b", "2025-10-01")
 
     def test_pre_releases_come_before_their_release(self) -> None:
@@ -32,8 +32,7 @@ class ModVersionTests(unittest.TestCase):
         self.assert_ascending("1.86", "1.87-RC3", "1.87-RC4.8", "1.87")
 
     def test_the_same_release_written_differently(self) -> None:
-        for a, b in (("1", "1.0.0"), ("v1.2", "1.2"), ("v. 8.5", "8.5"), ("1.0.3 release", "1.0.3"), ("1.0", "1.0+bf.2"), ("2.1.b", "2.1b"),
-                     ("tupac fan club", "Tupac fan club")):
+        for a, b in (("1", "1.0.0"), ("v1.2", "1.2"), ("v. 8.5", "8.5"), ("1.0.3 release", "1.0.3"), ("1.0", "1.0+bf.2"), ("2.1.b", "2.1b")):
             with self.subTest(a=a, b=b):
                 self.assertEqual(compare_releases(a, "", b, ""), SAME)
 
@@ -45,12 +44,60 @@ class ModVersionTests(unittest.TestCase):
         self.assertFalse(has_number("tupac fan club"))
         self.assertLess(mod_version_key("tupac fan club"), mod_version_key("0.0"))
 
+    def test_no_version_is_not_the_same_version(self) -> None:
+        for text in ("unversioned", "final", "tupac fan club"):
+            with self.subTest(text=text):
+                self.assertEqual(compare_releases(text, "0.95.1a", text, "0.98a"), OLDER)  # the game says it
+                self.assertEqual(compare_releases(text, "0.98a", text, "0.98a"), UNCLEAR if text == "unversioned" else SAME)
+                self.assertEqual(compare_releases(text, "", text, "0.98a"), UNCLEAR)
+
+    def assert_two_readings(self, a: str, b: str) -> None:
+        """No game version settles it: a modpack may have edited it."""
+        for a_game, b_game in (("0.98a", "0.98a"), ("0.95a", "0.98a"), ("0.98a", "0.95a")):
+            with self.subTest(a=a, b=b, a_game=a_game):
+                self.assertEqual(compare_releases(a, a_game, b, b_game), UNCLEAR)
+
+    def test_a_decimal_or_a_count(self) -> None:
+        self.assert_two_readings("1.2", "1.15")
+        self.assert_two_readings("0.11 Alpha test", "0.4 Alpha test")
+        self.assert_two_readings("1.1", "1.10")
+        self.assert_ascending("1.9", "1.10", "1.11")
+        self.assert_ascending("1.2.0", "1.15.0")  # three parts are counts
+        self.assert_ascending("1.15", "2.2")
+
+    def test_b2_beside_the_plain_release_may_be_a_beta(self) -> None:
+        self.assert_two_readings("1.0", "1.0b2")
+        self.assert_two_readings("1.0-RC1", "1.0b2")
+        self.assert_ascending("0.9.5b2", "0.9.5b4", "0.9.6")
+        self.assert_ascending("1.0", "1.0b", "1.0c2")
+
+    def test_bare_dates(self) -> None:
+        self.assert_ascending("02.04.2023", "15.05.2023")
+        self.assert_ascending("15.03.2023", "02.04.2023")  # both have the form, and the first is day-first for certain
+        self.assertEqual(compare_releases("02.04.2023", "", "03.15.2023", ""), OLDER)  # month-first for certain: February, then March
+        self.assert_ascending("pre-alpha 15.03.2023", "20260116", "20260116.1")
+        self.assert_ascending("15.03.2023", "2023-06-10")
+        self.assert_two_readings("02.04.2023", "2023-06-10")  # alone, it could be February
+        self.assert_two_readings("05-01-2024", "04-02-2024")
+        self.assert_ascending("05-01-2023", "04-02-2024")  # either way
+
+    def test_a_date_beside_a_number_names_no_order(self) -> None:
+        self.assertEqual(compare_releases("2021.12.25", "0.98a", "4.0.6", "0.98a"), UNCLEAR)
+        self.assertEqual(compare_releases("2021.12.25", "0.95.1a", "4.0.6", "0.98a"), OLDER)
+
+    def test_a_game_version_written_before_the_mod_version(self) -> None:
+        self.assertEqual(compare_releases("0.95.1a-2.0", "0.95.1a-RC6", "1.9", "0.98a"), UNCLEAR)
+        self.assertEqual(compare_releases("0.95.1-2.6.0", "0.95.1a", "0.98-2.7.0", "0.98a"), OLDER)
+        self.assertEqual(compare_releases("0.95.1a-2.0", "0.98a", "1.9", "0.98a"), UNCLEAR)  # an edited gameVersion
+        self.assertEqual(compare_releases("0.95.1a-2.0", "0.98a", "0.95.1a-2.1", "0.98a"), OLDER)
+
     def test_numbers_after_the_same_words_do_order(self) -> None:
         self.assert_ascending("0.95.1-1.1", "0.95.1-2.5.9", "0.95.1-2.6.0")
         self.assert_ascending("0.9 C-4-2", "0.9 C-4-2-1", "0.9 C-4-3 bugfixed - EN1.1")
 
     def test_our_own_builds(self) -> None:
-        self.assertEqual([is_our_build(v) for v in ("1.0+bf.2", "0.2.2-0.98a-revival-r13", "1.0b")], [True, True, False])
+        self.assertEqual([is_our_build(v) for v in ("1.0+bf.2", "0.2.2-0.98a-revival-r13", "1.0b", "2.0 Revival", "2.0-Revival")],
+                         [True, True, False, False, False])
 
 
 class GameVersionTests(unittest.TestCase):

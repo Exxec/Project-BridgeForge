@@ -11,9 +11,16 @@ import re
 from itertools import zip_longest
 
 OLDER, SAME, NEWER, UNCLEAR = "OLDER", "SAME", "NEWER", "UNCLEAR"
+# Within this module: the versions can be read both ways round (1.2 and 1.15). The game version does not settle that, for it may be
+# a modpack's edit; it does settle UNCLEAR, where the texts name no order at all.
+_TWO_READINGS = "TWO_READINGS"
 
 _BF_SUFFIX = re.compile(r"\+bf[.\w]*$", re.IGNORECASE)
-_DATE = re.compile(r"\b(\d{4})[-_](\d{2})[-_](\d{2})")
+_OUR_EARLY_BUILD = re.compile(r"-0\.\d+[\w.-]*-revival(?:-r\d+)?$")
+_DATE = re.compile(r"(?<![\d.])((?:19|20)\d\d)([-_.]?)(0\d|1[0-2])\2([0-3]\d)(?!\d)")  # 2025-07-06, 20260116
+_BARE_DATE = re.compile(r"(?<![\d.])(\d{1,2})([-_./])(\d{1,2})\2((?:19|20)\d\d)(?!\d)")  # 15.03.2023, or 03/15/2023
+_MONTHS = 12
+_GAME_PREFIX = re.compile(r"\s*v?(0\.\d+(?:\.\d+)?)(a?)(?:-?RC\d+)?[-_ ]+v?(?=\d)", re.IGNORECASE)  # "0.95.1a-2.0"
 _NUMBERS = re.compile(r"\d+(?:\.\d+)*")
 # Runs of digits and of letters, a capital starting a new word: "fHijacked" is f and Hijacked, "BETA" and "SSS" stay whole.
 _TOKEN = re.compile(r"\d+|[A-Z]{2,}(?![a-z])|[A-Z]?[a-z]+|[^\W\d_]")
@@ -26,8 +33,9 @@ _NO_NUMBER = ((-1, 0),)
 
 
 def is_our_build(version: str) -> bool:
-    """A BridgeForge build, never an author's release: `+bf.N`, or an early build's "0.2.2-0.98a-revival-r13"."""
-    return _BF_SUFFIX.search(str(version).strip()) is not None or "revival" in str(version).lower()
+    """A BridgeForge build, never an author's release: `+bf.N`, or an early build's "0.2.2-0.98a-revival-r13". An author
+    may call a release "2.0 Revival"."""
+    return any(pattern.search(str(version).strip()) for pattern in (_BF_SUFFIX, _OUR_EARLY_BUILD))
 
 
 def _number(text: str) -> tuple[int, int]:
@@ -47,9 +55,23 @@ def _is_letter(word: str, before: str) -> bool:
     return (not before or before in "0123456789.") and word.isascii() and (len(word) <= 2 or len(set(word)) == 1)
 
 
-def _read(version: str) -> tuple[tuple, tuple, tuple]:
+def _date_readings(date: re.Match) -> set[bool]:
+    """The ways a bare date can be read, as `month_first`: 15.03.2023 one way, 02.04.2023 both."""
+    first, second = int(date.group(1)), int(date.group(3))
+    return {month_first for month_first, month in ((False, second), (True, first)) if 1 <= month <= _MONTHS}
+
+
+def _year_first(date: re.Match, month_first: bool) -> str:
+    first, second = date.group(1).zfill(2), date.group(3).zfill(2)
+    readings = _date_readings(date)
+    month_first = month_first if month_first in readings else True in readings
+    return f"{date.group(4)}.{first}.{second}" if month_first else f"{date.group(4)}.{second}.{first}"
+
+
+def _read(version: str, month_first: bool = False) -> tuple[tuple, tuple, tuple]:
     """(numbers, the parts after them, the rest): the first two have a known order, a word in the rest ("Gramada") has none."""
-    text = _DATE.sub(r"\1.\2.\3", _BF_SUFFIX.sub("", str(version).strip()))
+    text = _DATE.sub(r"\1.\3.\4", _BF_SUFFIX.sub("", str(version).strip()))
+    text = _BARE_DATE.sub(lambda date: _year_first(date, month_first), text)
     main = _NUMBERS.search(text)
     if main is None:
         return _NO_NUMBER, (_END,), tuple((1, (0, 0), w.lower()) for w in _TOKEN.findall(text))
@@ -95,12 +117,60 @@ def _compare(a, b) -> str:
     return SAME if a == b else OLDER if a < b else NEWER
 
 
+def _compare_dates(a: str, b: str) -> str | None:
+    """The order of two texts of which one or both hold a bare date, or _TWO_READINGS; None when an ordinary comparison will do."""
+    a_date, b_date = _BARE_DATE.search(a), _BARE_DATE.search(b)
+    if a_date is None and b_date is None:
+        return None
+    if a_date is None or b_date is None:
+        return _TWO_READINGS if any(date and len(_date_readings(date)) != 1 for date in (a_date, b_date)) else None
+    common = _date_readings(a_date) & _date_readings(b_date)
+    if not common:
+        return None  # 15.03.2023 and 03.15.2023: each can be read in one way only
+    orders = {month_first: _compare(_read(a, month_first), _read(b, month_first)) for month_first in common}
+    if "." in (a_date.group(2), b_date.group(2)):  # with dots the day comes first; 05-01-2024 is written both ways
+        return orders.get(False, orders.get(True))
+    return next(iter(orders.values())) if len(set(orders.values())) == 1 else _TWO_READINGS
+
+
+def _is_date(read: tuple) -> bool:
+    return len(read[0]) >= 3 and 1990 <= read[0][0][0] <= 2099
+
+
+def _decimal_or_count(a: str, b: str) -> bool:
+    """1.2 and 1.15: 15 follows 2, or .15 comes before .2. Only two-part versions of one major version can be read both ways, and
+    the plain next number (1.9, 1.10) is a count."""
+    parts = [found.group().split(".") if (found := _NUMBERS.search(text)) else [] for text in (a, b)]
+    if [len(one) for one in parts] != [2, 2] or int(parts[0][0]) != int(parts[1][0]):
+        return False
+    low, high = sorted((one[1] for one in parts), key=int)
+    if low.startswith("0") or high.startswith("0") or int(high) <= int(low) + 1:
+        return False
+    return low.rstrip("0") >= high.rstrip("0")
+
+
+def _maybe_beta(read: tuple, other: tuple) -> bool:
+    """1.0b2 beside 1.0 or 1.0-RC1: beta 2 of it, or a later fix. Beside 1.0a or 1.0b4 the letters order."""
+    first, against = read[1][0], other[1][0]
+    return first[0] == 1 and first[2] in ("a", "b") and bool(first[3]) and against[0] != 1
+
+
 def _compare_mod_versions(a: str, b: str) -> str:
+    a, b = _BF_SUFFIX.sub("", str(a).strip()), _BF_SUFFIX.sub("", str(b).strip())
     a_key, b_key = _read(a), _read(b)
-    if a_key == b_key:
-        return SAME if str(a).strip() else UNCLEAR
     if _NO_NUMBER in (a_key[0], b_key[0]):
+        return UNCLEAR  # "final" beside "final", or no version at all: nothing says it is the same release
+    if a.lower() == b.lower():
+        return SAME
+    by_date = _compare_dates(a, b)
+    if by_date is not None:
+        return by_date
+    if a_key == b_key:
+        return SAME
+    if _is_date(a_key) != _is_date(b_key):
         return UNCLEAR
+    if _decimal_or_count(a, b) or (a_key[0] == b_key[0] and (_maybe_beta(a_key, b_key) or _maybe_beta(b_key, a_key))):
+        return _TWO_READINGS
     if a_key[:2] == b_key[:2]:  # only the rest differs: "0.9 C-4-2" and "0.9 C-4-3" have an order, "2.5" and "2.5 Gramada" none
         differing = [pair for pair in zip_longest(a_key[2], b_key[2]) if pair[0] != pair[1]]
         compared = differing if None in differing[0] else differing[:1]  # a longer rest must go on in numbers alone
@@ -109,14 +179,35 @@ def _compare_mod_versions(a: str, b: str) -> str:
     return _compare(a_key, b_key)
 
 
+def _compare_without_game(a_version: str, a_game: str, b_version: str, b_game: str) -> str:
+    """The mod versions' order, a game version written before one ("0.95.1a-2.0") left out. A prefix that names another game than
+    the copy declares could be either."""
+    texts, games = [str(a_version), str(b_version)], [game_version_key(a_game), game_version_key(b_game)]
+    found = [_GAME_PREFIX.match(text) for text in texts]
+    prefixes = [game_version_key(match.group(1)) if match else None for match in found]
+    if prefixes[0] != prefixes[1]:
+        for own, match in enumerate(found):
+            if match and prefixes[own] == games[own]:
+                texts[own] = texts[own][match.end():]
+            elif match and (match.group(2) or prefixes[own] == games[1 - own]):
+                return _TWO_READINGS
+    elif found[0] and found[1]:
+        texts = [text[match.end():] for text, match in zip(texts, found) if match]
+    return _compare_mod_versions(*texts)
+
+
 def compare_releases(a_version: str, a_game: str, b_version: str, b_game: str) -> str:
     """How release a stands to release b: OLDER, SAME, NEWER or UNCLEAR.
 
     The game version orders first; where both declare the same one, or one declares none, the mod version decides. UNCLEAR when
     the two orders disagree (a modpack edited `gameVersion`, or the author restarted the numbering), or when neither knows. The
     same mod version is the same release, whatever game version a copy of it declares."""
-    by_mod = _compare_mod_versions(a_version, b_version)
+    by_mod = _compare_without_game(a_version, a_game, b_version, b_game)
+    if by_mod == _TWO_READINGS:
+        return UNCLEAR
     a_key, b_key = game_version_key(a_game), game_version_key(b_game)
+    if a_key is not None and a_key == b_key and str(a_version).strip().lower() == str(b_version).strip().lower() not in ("", "unversioned"):
+        return SAME  # "tupac fan club" twice for one game: two copies of one download
     if a_key is None or b_key is None or a_key == b_key or by_mod == SAME:
         return by_mod
     by_game = _compare(a_key, b_key)

@@ -164,6 +164,69 @@ class OrderTests(unittest.TestCase):
         self.assertIn("keeps 2 of our 2", record["note"])
 
 
+class NotComparedTests(unittest.TestCase):
+    """Review 6R 1: SEEKER 0.6.6 in an archive read plain SUPERSEDED, for its content was never looked at."""
+
+    def judged(self, root: Path, theirs: list[str] | None, corrupt: bool = False, inner: str = "S/") -> tuple[dict, str]:
+        queue, downloads = root / "q", root / "dl"
+        _workspace(queue, "Seeker", "seeker", "0.2")
+        _ships(queue / "Seeker" / "original" / "Seeker", [f"art_{n}" for n in range(10)])
+        downloads.mkdir()
+        with zipfile.ZipFile(downloads / "s!1.zip", "w") as archive:
+            archive.writestr(inner + "mod_info.json", json.dumps({"id": "seeker", "version": "0.6.6", "gameVersion": "0.98a"}))
+            if theirs is not None:
+                archive.writestr(inner + "data/hulls/ship_data.csv", "name,id\n" + "".join(f"S,{i}\n" for i in theirs))
+        if corrupt:
+            path = downloads / "s!1.zip"
+            path.write_bytes(path.read_bytes().replace(b"name,id\n", b"NAME,id\n"))  # its CRC no longer fits
+        _index(root / "i.sqlite", downloads, [("s!1.zip!S/mod_info.json", "s!1.zip")], [])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            main(["supersession", str(queue), "--corpus-index", str(root / "i.sqlite"), "--quiet"])
+        (record,) = json.loads((queue / RESULT_FILE).read_text(encoding="utf-8"))["mods"]
+        return record, out.getvalue()
+
+    def test_a_copy_in_an_archive_is_compared(self) -> None:
+        for theirs, inner, verdict in ((["art_0", "new"], "S/", "NEWER_DIFFERENT"), ([f"art_{n}" for n in range(9)], "S/", "SUPERSEDED"),
+                                       ([f"art_{n}" for n in range(9)], "", "SUPERSEDED"), (None, "S/", "NEWER_DIFFERENT")):
+            with self.subTest(theirs=theirs, inner=inner), resolved_temp_dir() as root:
+                self.assertEqual(self.judged(root, theirs, inner=inner)[0]["verdict"], verdict)
+
+    def test_content_that_cannot_be_read_asks_a_person(self) -> None:
+        with resolved_temp_dir() as root:
+            record, out = self.judged(root, ["art_0"], corrupt=True)
+        self.assertEqual(record["verdict"], "NEWER_NOT_COMPARED")
+        self.assertIn("content not compared", out)
+        self.assertIn("a person decides", out)
+
+    def test_a_mod_without_content_says_so_beside_the_verdict(self) -> None:
+        with resolved_temp_dir() as root:
+            _workspace(root / "q", "Util", "util", "1.0")
+            _mod(root / "ref" / "Util", "util", "2.0", "0.98a")
+            (record,) = find_superseded(root / "q", [root / "ref"], quiet=True)["mods"]
+        self.assertEqual((record["verdict"], record["note"]), ("SUPERSEDED", "content not compared (ours lists no ships, weapons or hull mods)"))
+
+
+class OursTests(unittest.TestCase):
+    def test_an_id_with_a_blank_matches(self) -> None:
+        with resolved_temp_dir() as root:
+            _workspace(root / "q", "M", "foo ", "1.0")
+            _mod(root / "ref" / "M", "foo ", "2.0", "0.98a", "Another Name")
+            (record,) = find_superseded(root / "q", [root / "ref"], quiet=True)["mods"]
+        self.assertEqual(record["verdict"], "SUPERSEDED")
+
+    def test_our_own_unreadable_mod_info_is_not_no_match(self) -> None:
+        with resolved_temp_dir() as root:
+            _workspace(root / "q", "M", "m", "1.0")
+            for path in (root / "q").rglob("mod_info.json"):
+                path.write_text("{{{ broken", encoding="utf-8")
+            (root / "ref").mkdir()
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                main(["supersession", str(root / "q"), "--against", str(root / "ref"), "--quiet"])
+        self.assertIn("OURS_NOT_READ    M: our mod_info.json is unreadable", out.getvalue())
+
+
 def _index(db: Path, root: Path, files: list[tuple[str, str]], skipped: list[tuple[str, str, str]]) -> None:
     connection = sqlite3.connect(db)
     with connection:
@@ -250,6 +313,29 @@ class CoverageTests(unittest.TestCase):
 
 
 class ResumeTests(unittest.TestCase):
+    def test_archives_read_before_an_interruption_are_not_read_again(self) -> None:
+        with resolved_temp_dir() as root:
+            queue, downloads = root / "q", root / "dl"
+            _workspace(queue, "M", "a", "1.0")
+            downloads.mkdir()
+            for name in ("a", "b"):
+                with zipfile.ZipFile(downloads / f"{name}.zip", "w") as archive:
+                    archive.writestr("M/mod_info.json", json.dumps({"id": name, "version": "2.0", "gameVersion": "0.98a"}))
+            (downloads / "c.zip").write_bytes(b"broken")
+            _index(root / "i.sqlite", downloads, [(f"{n}.zip!M/mod_info.json", f"{n}.zip") for n in "abc"], [])
+
+            def read(stop: bool) -> list[str]:
+                with mock.patch.object(supersession, "scan_archive", wraps=supersession.scan_archive) as scan, \
+                        mock.patch.object(supersession, "judge", side_effect=KeyboardInterrupt if stop else supersession.judge):
+                    with contextlib.suppress(KeyboardInterrupt):
+                        find_superseded(queue, [], quiet=True, corpus_index=root / "i.sqlite")
+                return [call.args[0].name for call in scan.call_args_list]
+
+            self.assertEqual(read(stop=True), ["a.zip", "b.zip", "c.zip"])
+            (downloads / "b.zip").write_bytes((downloads / "b.zip").read_bytes() + b" ")  # changed since
+            self.assertEqual(read(stop=False), ["b.zip", "c.zip"])  # and what could not be read is tried again
+            self.assertEqual([p.name for p in queue.iterdir() if "partial" in p.name], [])
+
     def test_a_changed_workspace_or_reference_is_judged_again(self) -> None:
         # 106.3 B7: the checkpoint named paths only.
         class Stop(Exception):

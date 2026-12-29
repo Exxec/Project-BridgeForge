@@ -300,6 +300,7 @@ class ResumeTests(unittest.TestCase):
                 "nothing": lambda: None,
                 "mod": lambda: (alpha / "new.ship").write_text("{broken", encoding="utf-8"),
                 "status": lambda: (alpha.parent / "reports" / "REVIVAL_REPORT.md").write_text("IN_PROGRESS\n", encoding="utf-8"),
+                "settings baseline": lambda: (alpha.parent / "SETTINGS_BASELINE.json").write_text("{}", encoding="utf-8"),
                 "core": lambda: (core / "extra.jar").write_bytes(b"x"),
             }
             for change, apply in changes.items():

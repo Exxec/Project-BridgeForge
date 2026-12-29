@@ -577,9 +577,6 @@
     "substitutes.py": {
       "silent": 5
     },
-    "supersession.py": {
-      "silent": 1
-    },
     "system_reachability.py": {
       "silent": 3
     },

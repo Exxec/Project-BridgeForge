@@ -201,27 +201,32 @@ class SkippedForGoodTests(unittest.TestCase):
             (downloads / "Rebal.zip").write_bytes(b"not a zip")
             build_index(downloads, db)
             self.assertEqual(build_index(downloads, db)["reindexed"], 0)
-            self.meta(db, "UPDATE meta SET value = 'older' WHERE key = 'reader'")
+            self.meta(db, "UPDATE readers SET reader = 'older'")
             self.assertEqual(build_index(downloads, db)["reindexed"], 1)
             self.assertEqual(build_index(downloads, db)["reindexed"], 0)
             self.meta(db, "UPDATE skipped SET reason = 'unreadable: [Errno 13] Permission denied' WHERE source = 'Rebal.zip'")
             self.assertEqual(build_index(downloads, db)["reindexed"], 1)
 
-    def test_an_interrupted_build_does_not_count_as_the_retry(self):
+    def test_an_interrupted_build_keeps_its_retries(self):
+        # Review 6R 4: on an index from before 106.3 every archive with a .version file was read again after each interruption.
         class Stop(Exception):
             pass
 
-        def stop(*_args):
-            raise Stop
+        def stop_at_two(done, *_args):
+            if done == 2:
+                raise Stop
 
         with resolved_temp_dir() as root:
-            downloads, db = _archive(root), root / "index.sqlite"
-            (downloads / "Rebal.zip").write_bytes(b"not a zip")
-            build_index(downloads, db)
-            self.meta(db, "UPDATE meta SET value = 'older' WHERE key = 'reader'")
+            db = root / "i.sqlite"
+            for number in range(5):
+                with zipfile.ZipFile(_write(root / "dl" / f"m{number}.zip", b""), "w") as archive:
+                    archive.writestr("M/x.version", "{}")
+            build_index(root / "dl", db)
+            self.meta(db, "DELETE FROM readers")
             with self.assertRaises(Stop):
-                build_index(downloads, db, progress=stop)
-            self.assertEqual(build_index(downloads, db)["reindexed"], 1)
+                build_index(root / "dl", db, progress=stop_at_two)
+            self.assertEqual(build_index(root / "dl", db)["reindexed"], 3)
+            self.assertEqual(build_index(root / "dl", db)["reindexed"], 0)
 
     def test_one_damaged_entry_leaves_the_rest_of_the_zip(self):
         with resolved_temp_dir() as root:
@@ -246,7 +251,7 @@ class SkippedForGoodTests(unittest.TestCase):
             first = build_index(root / "dl", db)
             self.assertEqual(len(search_index(db, "4242")["content_hits"]), 1)
             self.assertEqual(first["files_by_name_only"], 1)
-            for sql in ("DELETE FROM content", "DELETE FROM content_rows", "DELETE FROM meta WHERE key = 'text_suffixes'"):
+            for sql in ("DELETE FROM content", "DELETE FROM content_rows", "DELETE FROM readers"):
                 self.meta(db, sql)  # as an index made before `.version` counted as text
             self.assertEqual(search_index(db, "4242")["content_hits"], [])
             self.assertEqual(build_index(root / "dl", db)["reindexed"], 1)

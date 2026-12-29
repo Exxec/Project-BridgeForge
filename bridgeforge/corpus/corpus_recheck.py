@@ -104,10 +104,15 @@ def _scan_rows(rows: list[dict], core: Path | None, saved, progress, jobs: int) 
     `.ship` files added after an interruption gave "0 findings (from checkpoint)" (106.3 B7). A failed scan is not saved."""
     from ..genome.gene_set import fingerprint
     from ..parallel import side_by_side
+    from ..scan.scan_common import SETTINGS_BASELINE_FILE
+
+    def beside(copy: str) -> str | None:  # the one record a scan reads outside the working copy
+        path = Path(copy).parent / SETTINGS_BASELINE_FILE
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
 
     # By working copy: one folder name can be in `In operation/` and in `Done/`, and once per release there.
     declared = {row["working"]: (row.get("declared_completion_status"), row.get("declared_completion_status_confidence")) for row in rows}
-    inputs = {copy: [fingerprint(Path(copy)), *status] for copy, status in declared.items()}
+    inputs = {copy: [fingerprint(Path(copy)), beside(copy), *status] for copy, status in declared.items()}
     by_copy = {copy: record["result"] for copy in inputs if (record := saved.get(copy)) is not None and record["inputs"] == inputs[copy]}
     if progress:
         for number, record in enumerate(by_copy.values(), 1):

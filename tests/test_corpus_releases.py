@@ -118,7 +118,7 @@ class ScanTests(unittest.TestCase):
             with zipfile.ZipFile(root / "pack.zip", "w") as archive:
                 archive.writestr("Alpha/mod_info.json", '{"id": "alpha", "version": "1"}')
                 archive.writestr("Alpha/jars/alpha.jar", b"PK")  # a mod's own jar is no nested download
-                archive.writestr("extra/Beta.7z", b"7z")
+                archive.writestr("extra/Beta.tar", b"tar")
             with zipfile.ZipFile(root / "plain.zip", "w") as archive:
                 archive.writestr("readme.txt", "x")
             copies = cr.scan_roots([root])
@@ -126,6 +126,27 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(statuses, {("outer.zip", "no mod_info.json; 1 archive(s) inside it not opened"),
                                     ("pack.zip", "1 archive(s) inside it not opened"), ("plain.zip", cr.NO_INFO)})
         self.assertEqual(cr.summary(copies)["unread"], 2)  # plain.zip was read whole: it is no mod
+
+    def test_a_run_interrupted_under_another_version_of_the_reader_starts_over(self):
+        with resolved_temp_dir() as root:
+            (root / "dl").mkdir()
+            with zipfile.ZipFile(root / "dl" / "a.zip", "w") as archive:
+                archive.writestr("A/mod_info.json", '{"id": "a", "version": "1"}')
+            for identity, reads in (("one", 1), ("one", 0), ("two", 1)):
+                with mock.patch.object(cr, "scanner_identity", return_value=identity), mock.patch.object(cr, "scan_archive", wraps=cr.scan_archive) as read, \
+                        mock.patch.object(cr, "write_outputs", side_effect=ValueError("stopped")):
+                    self.assertEqual(run(root / "dl", "--write", root / "out", "--quiet")[0], 2)
+                self.assertEqual(read.call_count, reads, identity)
+
+    def test_members_are_read_by_name_whatever_their_case(self):
+        with resolved_temp_dir() as root:
+            with zipfile.ZipFile(root / "a.zip", "w") as archive:
+                archive.writestr("M/Data/Hulls/ship_data.csv", "id")
+                archive.writestr("M/big.csv", b"x" * (cr.MAX_INFO_BYTES + 1))
+            wanted = "M/data/hulls/ship_data.csv"
+            self.assertEqual(cr.read_from_archive(root / "a.zip", [wanted, "M/none.csv"]), {wanted: b"id"})
+            with self.assertRaisesRegex(cr.ArchiveNotRead, "size cap"):
+                cr.read_from_archive(root / "a.zip", ["M/big.csv"])
 
     def test_a_corrupt_member_loses_itself_only(self):
         with resolved_temp_dir() as root:
@@ -186,6 +207,17 @@ class PairOrderTests(unittest.TestCase):
     def test_the_copy_with_the_oldest_game_stands_for_a_release(self):
         pairs, _, unclear = self.pairs(("1.0", "0.98a"), ("1.0", "0.95a"), ("2.0", "0.96a"))  # the first is a modpack's edited copy
         self.assertEqual(([p["old"] for p in pairs], unclear), (["F1"], []))
+
+        # Also when the copies write the release differently.
+        pairs, _, unclear = self.pairs(("1.0", "0.98a"), ("1.0.0", "0.95a"), ("1.1", "0.95.1a"))
+        self.assertEqual(([(p["label"], p["old"]) for p in pairs], unclear), ([("m 1.0.0 -> 1.1", "F1")], []))
+
+    def test_the_game_turns_a_pair_round_when_the_words_name_no_order(self):
+        (pair,), _, _ = self.pairs(("2.5 Gramada", "0.95.1a"), ("2.5", "0.98a"))
+        self.assertEqual((pair["label"], pair["old"], pair["new"]), ("m 2.5 Gramada -> 2.5", "F0", "F1"))
+
+    def test_an_authors_revival_is_paired(self):
+        self.assertEqual([p["label"] for p in self.pairs(("1.0", "0.95a"), ("2.0 Revival", "0.98a"))[0]], ["m 1.0 -> 2.0 Revival"])
 
     def test_our_own_build_is_not_an_authors_release(self):
         self.assertEqual(self.pairs(("1.0", "0.95a"), ("1.0+bf.2", "0.98a")), ([], [], []))

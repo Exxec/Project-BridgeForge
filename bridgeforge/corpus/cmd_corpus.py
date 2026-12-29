@@ -186,11 +186,13 @@ def _run_supersession(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
     for record in result["mods"]:
-        if record["verdict"] in ("SUPERSEDED", "SAME_RELEASE", "NEWER_ELSEWHERE", "NEWER_DIFFERENT", "UNCLEAR"):
+        if record["verdict"] == "OURS_NOT_READ":
+            print(f"{record['verdict']:16} {record['workspace']}: {record['note']}")
+        if record["verdict"] in ("SUPERSEDED", "SAME_RELEASE", "NEWER_ELSEWHERE", "NEWER_DIFFERENT", "NEWER_NOT_COMPARED", "UNCLEAR"):
             ref = record["reference"]
             renamed = f" [named '{ref['name']}' there]" if ref.get("name") and ref["name"].strip().lower() != record["name"].strip().lower() else ""
             print(f"{record['verdict']:16} {record['workspace']}: ours {record['version']}, theirs {ref['version']} ({ref['game_version'] or 'no gameVersion'}) at {ref['path']}{renamed}")
-            if record["verdict"] in ("NEWER_DIFFERENT", "UNCLEAR"):
+            if record.get("note"):
                 print(f"                 {record['note']}")
     print("Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())))
     for item in result["not_read"][:NOT_READ_SHOWN]:
