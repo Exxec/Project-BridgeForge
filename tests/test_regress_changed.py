@@ -10,7 +10,7 @@ from unittest import mock
 
 from bridgeforge import regress_changed
 from bridgeforge.live.live_trust import shipped_hash
-from bridgeforge.regress_changed import RegressChangedError, run_changed, select_workspaces
+from bridgeforge.regress_changed import RegressChangedError, decide_workspaces, run_changed, select_workspaces
 from tests.support import link_dir, resolved_temp_dir
 from tests.support import write_text as _write
 from tests.test_regress import _workspace
@@ -46,7 +46,7 @@ def _record_pass(queue: Path, name: str, verdict: str = "PASS") -> None:
 
 def _git_stub(paths: list[str]):
     def run(args: list[str], cwd: Path) -> str:
-        return "\n".join(paths) if args[0] == "diff" else "abc123\n"
+        return "\n".join(paths) if args[0] == "diff" else "" if args[0] == "ls-files" else "abc123\n"
     return run
 
 
@@ -109,6 +109,8 @@ class ChangedPathTests(unittest.TestCase):
             source.rename(root / "elsewhere.py")
             git("add", "-A")
             self.assertEqual(regress_changed.changed_paths(root, commit), ["bridgeforge/live/x.py", "elsewhere.py"])
+            (root / "n\u00e9w.py").write_text("", encoding="utf-8")  # not yet added to git, and a name git would quote
+            self.assertIn("n\u00e9w.py", regress_changed.changed_paths(root, commit))
 
     def test_an_option_like_commit_is_refused(self) -> None:
         with self.assertRaises(RegressChangedError):
@@ -129,6 +131,23 @@ class SelectionTests(unittest.TestCase):
             chosen = select_workspaces(queue, ["README.md"])
         self.assertEqual(list(chosen), ["B"])
         self.assertIn("STALE", chosen["B"])
+
+    def test_every_validated_workspace_is_chosen_or_skipped_with_a_reason(self) -> None:
+        with resolved_temp_dir() as root:
+            queue = root / "q"
+            for name in ("A", "B", "C"):
+                _workspace(queue, name, f"mod_{name}", "LIVE_VALIDATED")
+                _record_pass(queue, name)
+            _write(queue / "B" / "working" / "data" / "hulls" / "ship_data.csv", "id,hints\nchanged,\n")
+            summary = {"providers": {}}
+            with mock.patch.object(regress_changed, "last_manifest_summary", lambda _queue, ws: summary if ws.name == "C" else None), \
+                    mock.patch("bridgeforge.run_manifest.environment_drift", return_value=[]):
+                chosen, skipped = decide_workspaces(queue, ["README.md"], rig=root / "rig")
+            bare = decide_workspaces(queue, ["README.md"])[1]
+        self.assertEqual((sorted(chosen), sorted(skipped)), (["B"], ["A", "C"]))
+        self.assertIn("recorded no environment to compare", skipped["A"])
+        self.assertIn("files and environment are unchanged", skipped["C"])
+        self.assertIn("the environment was not compared", bare["C"])
 
     def test_a_change_to_the_live_run_module_alone_reruns_every_validated_workspace(self) -> None:
         with resolved_temp_dir() as root:
@@ -191,6 +210,7 @@ class RunChangedTests(unittest.TestCase):
                                  runner=self._runner({}, seen))
         self.assertEqual(seen, [])
         self.assertEqual(result["selected"], {})
+        self.assertEqual(sorted(result["skipped"]), ["A", "B"])
         self.assertEqual(result["groups"], [])
 
     def test_a_regression_writes_a_hold_that_blocks_the_next_run_until_cleared(self) -> None:

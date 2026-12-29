@@ -103,6 +103,12 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
 - 108.3 (M) **Measure cost and revisit problem mods.** Weekly, compare cold and resumed wall time, peak memory and
   repeated tasks on the same host and corpus. Establish variance before setting alerts. Overnight, use 107.2 to select
   historical cases affected by code changes. Compare with the last bound verdict and explain every skip.
+  Built 2026-12-29: `tests/run_cost.py` measures `done-audit` and `finding-stats` from nothing and after a stop half-way: seconds, the highest memory of the command
+  with its workers, and mods done twice. A figure is judged only against at least five earlier rows of the same machine, Python, workers and mods (the
+  median plus four spreads, at least a fifth above it); repeated work is always a fault. Real mods are measured on a fixed copy made once (`--make-corpus`), never on `Done/`.
+  `probe-group regress --changed-since` already chose by changed code and compared with the last verdict; it now also gives the reason for
+  every workspace it leaves out. Tests: `test_run_cost.py`, `test_regress_changed.py`.
+  Open: the fixed copy, its first history and a weekly start on this machine, then the overnight rerun.
   Status: OPEN
 - 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
   hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data
@@ -216,11 +222,23 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 111.1 (M) **Build a dependency graph.** Record producers, consumers, pins, shared fixtures, game APIs and owning
   tests. Check VoidSmith and SpriteForge pins when their integrations start. Detect cycles, unknown edges and
   stale pins. Compare the graph with the existing Genome sister check and Salvor pin workflow.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge suite-graph` holds the links between the seven projects (`EDGES` in `suite_graph.py`: files on both sides, the consumer's tests, its pin),
+  clones the projects and names a stale pin, a file or test that is gone, an import, workflow checkout or pin file nobody recorded, a cycle of pinned commits
+  and a project it could not read. `--affected PROJECT` lists who is downstream, with tests, without a network. A test holds it to `contract-check`'s consumers. VoidSmith
+  and SpriteForge use no other project yet, and it will say when they do. First find: Salvor's table of industry fields existed for RC7 only, so on RC10 it would have refused
+  such a replacement; it has the RC10 table since 2026-12-29 (Salvor #35). Not seen by it: a format written again by hand on the other side, unless it is recorded. Tests: `test_suite_graph.py`.
+  Status: PR #423
 - 111.2 (M) **Select tests and invalidate affected evidence.** On each commit trace direct and transitive consumers,
   run targeted tests and contract checks, and explain selections. Expand coverage when impact is unknown. After
   merges propagate changes to downstream queues, invalidate affected evidence and run 108.5. Prove a changed
   fixture reaches an indirect consumer without invalidating an unrelated result.
+  First part built 2026-12-29: `suite-graph --changed-since COMMIT`, or `--project NAME --changed PATH...`, follows a change along 111.1's links, also through
+  another project, by what the Python files really import. It names the tests to run with the way there and the reason, and says why each other link is spared. A deleted module, a
+  data file beside the code, a file that does not parse and a project that could not be read all count as reached. Real trial: the 97 files of 106.3's area 6 reach one
+  link (Salvor's save reader) and spare eleven. The proof asked for is `test_a_changed_fixture_reaches_an_indirect_consumer_and_not_an_unrelated_one`. Tests: `test_suite_impact.py`.
+  Independent review, same day, fixed: it spared Salvor's build of the in-game probe (`-m bridgeforge build-probe-mod`, now a link of its own), a consumer that could not be
+  read, the modules only Salvor's tests import, Go's writer of the coverage manifest, and any path not spelled as git spells it. With those links, area 6 reaches two, both in Salvor.
+  Open: running the selected tests in the other checkouts, binding evidence to the content it was made from so that only affected results lapse, propagation after a merge, and 108.5.
   Status: OPEN
 
 **112. Isolate reproducible failures.** Use 108.4 replay inputs and a qualified 113 baseline.

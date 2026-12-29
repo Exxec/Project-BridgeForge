@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -143,14 +144,14 @@ def changed_paths(repo_root: Path, commit: str, git: Callable[[list[str], Path],
     try:
         run(["rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"], repo_root)
         # --no-renames: a file moved out of the harness would otherwise be listed under its new name only
-        out = run(["diff", "--name-only", "--no-renames", commit, "--"], repo_root)
+        out = run(["diff", "--name-only", "--no-renames", "-z", commit, "--"], repo_root) + "\0" + run(["ls-files", "-z", "--others", "--exclude-standard"], repo_root)
     except (OSError, subprocess.CalledProcessError) as exc:
         raise RegressChangedError(f"cannot diff against {commit!r}: {exc}") from exc
-    return sorted({line.strip().replace("\\", "/") for line in out.splitlines() if line.strip()})
+    return sorted({line.strip().replace("\\", "/") for line in re.split("[\0\n]", out) if line.strip()})
 
 
 def _git(args: list[str], cwd: Path) -> str:
-    return subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, check=True, timeout=120).stdout
+    return subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=120).stdout
 
 
 def probe_or_harness_changes(paths: list[str]) -> list[str]:
@@ -197,14 +198,20 @@ def last_manifest_summary(queue: Path, workspace: Path) -> dict | None:
 
 
 def select_workspaces(queue: Path, changed: list[str], validated: list[Path] | None = None, rig: Path | None = None) -> dict[str, str]:
-    """{workspace name: why it reruns} for the validated workspaces; the others are left out. Besides git and the shipped hash,
-    a workspace reruns when the providers, probe config or launcher files of its last bound run differ from the rig now (R1)."""
+    """{workspace name: why it reruns} for the validated workspaces that do."""
+    return decide_workspaces(queue, changed, validated, rig)[0]
+
+
+def decide_workspaces(queue: Path, changed: list[str], validated: list[Path] | None = None, rig: Path | None = None) -> tuple[dict[str, str], dict[str, str]]:
+    """({workspace: why it reruns}, {workspace: why it is skipped}); every validated workspace is in one of the two (108.3). Besides git and
+    the shipped hash, a workspace reruns when the providers, probe config or launcher files of its last bound run differ from the rig now (R1)."""
     from bridgeforge.live.live_trust import live_status
     from .regress import validated_workspaces
     from .run_manifest import environment_drift
 
     harness = probe_or_harness_changes(changed)
     chosen: dict[str, str] = {}
+    skipped: dict[str, str] = {}
     for workspace in validated if validated is not None else validated_workspaces(queue):
         if harness:
             chosen[workspace.name] = f"probe/harness changed ({harness[0]}" + (f" and {len(harness) - 1} more" if len(harness) > 1 else "") + ")"
@@ -216,12 +223,16 @@ def select_workspaces(queue: Path, changed: list[str], validated: list[Path] | N
             chosen[workspace.name] = f"{why.get(status, 'no recorded run hash')} ({status})"
             continue
         summary = last_manifest_summary(queue, workspace) if rig is not None else None
-        if summary is None:
-            continue  # a legacy run has no recorded environment to compare; git and the shipped hash are all there is
+        if summary is None:  # a legacy run has no recorded environment to compare; git and the shipped hash are all there is
+            skipped[workspace.name] = "no probe or harness file is among the changes, and its shipped files are unchanged since its last PASS run; " + (
+                "that run recorded no environment to compare" if rig is not None else "the environment was not compared")
+            continue
         drift = environment_drift(rig, summary)
         if drift:
             chosen[workspace.name] = "environment changed since the last bound run (" + "; ".join(drift[:3]) + ")"
-    return chosen
+        else:
+            skipped[workspace.name] = "no probe or harness file is among the changes, and its shipped files and environment are unchanged since its last PASS run"
+    return chosen, skipped
 
 
 def hold_path(queue: Path) -> Path:
@@ -243,7 +254,7 @@ def run_changed(queue: Path, rig: Path, out: Path, commit: str, *, repo_root: Pa
             raise RegressChangedError(f"a regression hold is in place ({hold}); look at it, then rerun with --clear-hold")
         hold.unlink()
     changed = changed_paths(repo_root, commit, git)
-    chosen = select_workspaces(queue, changed, rig=rig)
+    chosen, skipped = decide_workspaces(queue, changed, rig=rig)
     previous = {name: last_recorded_verdict(queue / name) for name in chosen}
     if runner is None:
         from .regress import run_regression as runner
@@ -253,7 +264,7 @@ def run_changed(queue: Path, rig: Path, out: Path, commit: str, *, repo_root: Pa
         result = {"mode": "PROBE_GROUP_REGRESS", "date": f"{date.today():%Y-%m-%d}", "groups": [], "unplaced": [], "attention": []}
     archives = _archive_verdicts(queue, rig, result, chosen, previous)
     result = {**result, "mode": "PROBE_GROUP_REGRESS_CHANGED", "since": commit, "changed_paths": len(changed),
-              "selected": chosen, "archives": archives,
+              "selected": chosen, "skipped": skipped, "archives": archives,
               "changed_verdicts": {name: row for name, row in archives.items() if row["changed"]}}
     if any(row["regression"] for row in archives.values()):
         atomic_write_json(hold, {"since": commit, "date": result.get("date"), "regressions": sorted(n for n, r in archives.items() if r["regression"]),
