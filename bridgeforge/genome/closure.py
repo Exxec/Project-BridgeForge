@@ -266,14 +266,49 @@ def ids_named_by_code(root: Path, members: list[dict], vanilla_core: Path | None
     return sorted({f"{kind}:{value}" for value in literals for kind in KINDS if any(index.defines(kind, value) for index in indexes)})
 
 
+_WILDCARD_IMPORT = re.compile(r"\bimport\s+(?:static\s+)?([a-z_]\w*(?:\.[a-z_]\w*)*)\.\*\s*;")
+UNCLEAR = "?"  # a library that cannot be named
+
+
+def _wildcard_library(root: Path, package: str, text: str) -> str | None:
+    """The library a wildcard import reaches into; None for the engine, the JDK and the mod's own package; UNCLEAR for a package
+    nobody here knows. `import org.magiclib.util.*;` named no class, so a gene using MagicLib did not need it (106.3)."""
+    from bridgeforge.atlas.atlas_census_libs import library_of
+
+    if package == "data.scripts.util" and re.search(r"\bMagic[A-Z]\w*", text):
+        return "MagicLib"  # its package before 0.46, which many mods use for their own classes too
+    library = library_of(f"{package.replace('.', '/')}/X")
+    if library is None or not library.startswith("pkg:"):
+        return library
+    folder = f"{package.replace('.', '/')}/"
+    own = (Path(root) / folder).is_dir() or any(entry.startswith(folder) for entry in _mod_entries(Path(root)))
+    return None if own or package.startswith("data.scripts") else UNCLEAR
+
+
+def _mod_entries(root: Path) -> list[str]:
+    from bridgeforge.genome.class_members import _loaded_classes
+
+    return list(_loaded_classes(root))
+
+
+def _library_strings(root: Path, members: list[dict]) -> set[str]:
+    """The libraries whose classes the gene's rows and specs name (a hull mod's `script`, a weapon's `onHitEffect`)."""
+    from bridgeforge.atlas.atlas_census_libs import library_of
+    from bridgeforge.genome.combat_needs import _entry_strings, spec_strings
+
+    values = _entry_strings(root, [m for m in members if m["what"] == "csv-row"]) | spec_strings(root, members)
+    named = {library_of(value.replace(".", "/")) for value in (v.strip() for v in values) if re.fullmatch(r"[A-Za-z_]\w*(?:\.[\w$]+)+", value)}
+    return {library for library in named if library and not library.startswith("pkg:")}
+
+
 def libraries_used(root: Path, members: list[dict]) -> set[str]:
-    """Library names (atlas_census_libs) the gene's code references: imports and qualified names of loose scripts, the
-    class references of jar classes."""
+    """Library names (atlas_census_libs) the gene references: imports and qualified names of loose scripts, the class
+    references of jar classes, and the classes its data names. `UNCLEAR` stands for a package that cannot be told."""
     from bridgeforge.atlas.atlas_census_libs import library_of
     from bridgeforge.scan.scan_classfile import _parse_class_file
     from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
-    used: set[str] = set()
+    used: set[str] = _library_strings(Path(root), members)
     for member in members:
         if member["what"] == "file" and member["path"].endswith(".java"):
             text = (Path(root) / member["path"]).read_text(encoding="utf-8-sig", errors="replace")
@@ -281,6 +316,7 @@ def libraries_used(root: Path, members: list[dict]) -> set[str]:
                 library = library_of(name.replace(".", "/"))
                 if library and not library.startswith("pkg:"):
                     used.add(library)
+            used |= {library for package in _WILDCARD_IMPORT.findall(text) if (library := _wildcard_library(Path(root), package, text))}
         elif member["what"] == "jar-class":
             jar, _, entry = member["path"].partition("!")
             try:
@@ -298,32 +334,43 @@ def libraries_used(root: Path, members: list[dict]) -> set[str]:
 def mods_needed(root: Path, members: list[dict], declared: list[str]) -> list[str]:
     """The declared dependencies a gene needs: a known library only when the gene's code references it (P2, 2026-11-19: a
     carrier declaring MagicLib for a plugin that never calls it was a finding); an unknown one is kept, as it cannot be
-    shown unused."""
+    shown unused, and all are kept when the code imports a package nobody can name."""
     from bridgeforge.atlas.atlas_census_libs import DECLARED_ID_LIBRARY
 
     used = libraries_used(root, members)
+    if UNCLEAR in used:
+        return sorted(declared)
     return sorted(mod for mod in declared if DECLARED_ID_LIBRARY.get(mod.lower()) is None or DECLARED_ID_LIBRARY[mod.lower()] in used)
 
 
 def extend(root: Path, members: list[dict], vanilla_core: Path | None, closure_needles: list[str]) -> dict:
     """What the G2 rules add to a closure: {"members": [...], "vanilla": [...], "missing": [...], "suspects": [...],
-    "settings_suspect_resolved": bool}. `members` are the gene's members so far (file and jar-class ones are read)."""
+    "donor": [...]}. `members` are the gene's members so far (file and jar-class ones are read)."""
+    from bridgeforge.genome.game_texts import text_needs, texts_read_by_class, texts_read_by_source
     from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
     root = Path(root)
     keys, sources = set(), []
+    pairs, computed = set(), []  # the texts of strings.json (106.3)
     for member in members:
         if member["what"] == "file" and member["path"].endswith(".java"):
             text = (root / member["path"]).read_text(encoding="utf-8-sig", errors="replace")
             sources.append(text)
             keys |= keys_read_by_source(text)
+            read, more = texts_read_by_source(text, dict(_CONSTANT.findall(text)))
         elif member["what"] == "jar-class":
             jar, _, entry = member["path"].partition("!")
             try:
                 with zipfile.ZipFile(root / jar) as archive:
-                    keys |= keys_read_by_class(read_limited(archive, entry, MAX_CLASS_BYTES))
+                    data = read_limited(archive, entry, MAX_CLASS_BYTES)
             except (OSError, KeyError, zipfile.BadZipFile, ValueError):
                 continue
+            keys |= keys_read_by_class(data)
+            read, more = texts_read_by_class(data)
+        else:
+            continue
+        pairs |= read
+        computed += [member["path"]] if more else []
     mod_settings = _settings(root)
     core_settings = _settings(Path(vanilla_core)) if vanilla_core else {}
     added, vanilla, missing = [], [], []
@@ -349,7 +396,9 @@ def extend(root: Path, members: list[dict], vanilla_core: Path | None, closure_n
     suspects = [{"path": f"{SETTINGS_FILE}#{pointer(key)}", "mentions": [n for n in closure_needles if n in key],
                  "reason": "settings key that mentions a closure id but no member script reads: decide whether it is part of the piece"}
                 for key in sorted(mentioned)]
-    return {"members": added, "vanilla": sorted(set(vanilla)), "missing": missing, "suspects": suspects}
+    texts = text_needs(root, pairs, computed, code_literals(root, members) if computed else set(), vanilla_core)
+    return {"members": added, "vanilla": sorted({*vanilla, *texts["vanilla"]}), "missing": missing + texts["missing"],
+            "suspects": suspects + texts["suspects"], "donor": texts["donor"]}
 
 
 __all__ = ["GETTERS", "SETTINGS_FILE", "code_literals", "code_mentions", "extend", "ids_named_by_code", "keys_read_by_class", "keys_read_by_source", "mention_findings", "mention_suspects", "pointer", "value_sha256"]

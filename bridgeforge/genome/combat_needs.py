@@ -71,6 +71,12 @@ def _entry_strings(root: Path, members: list[dict]) -> set[str]:
     return found
 
 
+def spec_strings(root: Path, members: list[dict]) -> set[str]:
+    """The strings of the gene's weapon, projectile, hull, variant and system files."""
+    return {s for m in members if m["what"] == "file" and m["path"].lower().endswith(_SPEC_SUFFIXES)
+            for s in strings(_json_object(Path(root) / m["path"]))}
+
+
 def donor_needs(root: Path, members: list[dict], vanilla_core: Path | None) -> dict[str, list[str]]:
     """{"donor": member paths, "missing": [...]}: the engine styles and sounds the gene uses that the mod defines (and the
     files those entries name that the mod has and the core lacks), and the keyed ones nothing defines. Without the core only
@@ -145,4 +151,4 @@ def _played_ids(carrier: Path) -> dict[str, str]:
 
 
 __all__ = ["ENGINE_ENUM", "ENGINE_STYLES", "SOUNDS", "SOUND_SINKS", "combat_gaps", "donor_needs", "engine_style_ids",
-           "style_sound_ids", "strings"]
+           "spec_strings", "style_sound_ids", "strings"]
