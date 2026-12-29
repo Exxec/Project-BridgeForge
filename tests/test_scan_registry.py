@@ -4,6 +4,7 @@ import io
 import json
 import os
 import unittest
+import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -12,7 +13,7 @@ import bridgeforge.finding_stats as fs
 from bridgeforge.scan import scan_registry as reg
 from bridgeforge.cli import main
 from bridgeforge.finding_stats import finding_stats
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 MOD_INFO = '{"id": "%s", "name": "%s", "version": "1.0", "gameVersion": "0.98a-RC8"}'
 
@@ -86,6 +87,45 @@ class FingerprintTests(unittest.TestCase):
             result = reg.assess(workspace)
         self.assertEqual(result["state"], "STALE")
         self.assertIn("dependencies", result["detail"])
+
+    def test_a_record_the_scan_reads_outside_its_inputs_makes_it_stale(self):
+        for relative in ("working/reports/PORT_SOURCE.json", "SETTINGS_BASELINE.json"):
+            with self.subTest(relative), resolved_temp_dir() as root:
+                workspace = _workspace(root, "Mod")
+                _scan(workspace)
+                self.assertEqual(reg.assess(workspace)["state"], "CURRENT")
+                (workspace / relative).parent.mkdir(exist_ok=True)
+                (workspace / relative).write_text("{}", encoding="utf-8")
+                result = reg.assess(workspace)
+                self.assertEqual(result["state"], "STALE")
+                self.assertIn("records", result["detail"])
+
+    def test_the_classes_of_other_mods_beside_the_core_are_an_input_of_a_mod_with_a_jar(self):
+        def jar(path: Path, name: str) -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr(f"{name}.class", b"")
+
+        with resolved_temp_dir() as root:
+            context = {"vanilla_core": stub_core(root / "rig" / "starsector-core")}
+            other = root / "rig" / "mods" / "Other"
+            jar(other / "o.jar", "o/A")
+            (other / "mod_info.json").write_text('{"id": "other", "jars": ["o.jar"]}', encoding="utf-8")
+            data_only = _workspace(root, "Plain") / "working"
+            coded = _workspace(root, "Coded", '{"id": "coded", "jars": ["c.jar"]}') / "working"
+            jar(coded / "c.jar", "c/A")
+            before = [reg.fingerprint(mod, context)["parts"] for mod in (data_only, coded)]
+            jar(other / "o.jar", "o/B")
+            after = [reg.fingerprint(mod, context)["parts"] for mod in (data_only, coded)]
+        self.assertEqual([reg._differing(a, b) for a, b in zip(before, after, strict=True)], [[], ["providers"]])
+
+    def test_javacs_version_is_read_from_where_it_prints_it(self):
+        ran = mock.Mock(stdout="javac 25.0.4\n", stderr="")
+        with mock.patch.object(reg.subprocess, "run", return_value=ran):
+            self.assertEqual(reg._javac_version(Path("javac")), "javac 25.0.4")
+        ran.stdout, ran.stderr = "", "javac 1.8.0_512\n"
+        with mock.patch.object(reg.subprocess, "run", return_value=ran):
+            self.assertEqual(reg._javac_version(Path("javac")), "javac 1.8.0_512")
 
     def test_a_changed_check_or_option_or_target_changes_the_fingerprint(self):
         with resolved_temp_dir() as root:
