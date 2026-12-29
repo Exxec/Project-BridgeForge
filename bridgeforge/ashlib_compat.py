@@ -9,7 +9,7 @@ def scan_ashlib_compat(root: Path, result) -> None:
     imports = sorted({fact["value"] for fact in result.source_facts if fact["kind"] == "import" and fact["value"].startswith("ashlib.")})
     if imports:
         result.add(id="ashlib-api-usage", category="ashlib-compatibility", severity="info", classification="SAFE", confidence="DETERMINISTIC", explanation="AST import evidence shows direct AshLib API use. The verified public AshLib legacy-to-2.2.3 history documents additive features and fixes, but no removed/deprecated API replacement contract; BridgeForge therefore makes no source-migration suggestion.", evidence=imports)
-    for version_file in root.rglob("ashlib.version"):
+    for version_file in sorted(root.rglob("ashlib.version")):
         relative = version_file.relative_to(root).as_posix()
         try:
             marker = json.loads(version_file.read_text(encoding="utf-8", errors="replace"))

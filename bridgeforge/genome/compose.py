@@ -156,7 +156,7 @@ def _join_table(source: Path, target: Path, relative: str) -> None:
 
 def _join(part: Path, dest: Path, partial: set[str]) -> None:
     """Copy one part into the joined mod. `partial`: files the genes hold only a row or a key of, which are joined by content."""
-    present = {p.relative_to(dest).as_posix().lower(): p for p in dest.rglob("*") if p.is_file()}
+    present = {p.relative_to(dest).as_posix().lower(): p for p in sorted(dest.rglob("*")) if p.is_file()}
     for source in sorted(p for p in part.rglob("*") if p.is_file()):
         relative = source.relative_to(part).as_posix()
         if relative == "mod_info.json":

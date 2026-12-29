@@ -83,7 +83,7 @@ def _fix_data_file_not_utf8(root: Path, options: dict) -> list[FileChange]:
     from bridgeforge.scan.scanner import _PLAYER_TEXT_SUFFIXES
 
     data = root / "data"
-    paths = [root / "mod_info.json"] + ([p for p in data.rglob("*") if p.suffix.lower() in _PLAYER_TEXT_SUFFIXES] if data.is_dir() else [])
+    paths = [root / "mod_info.json"] + ([p for p in sorted(data.rglob("*")) if p.suffix.lower() in _PLAYER_TEXT_SUFFIXES] if data.is_dir() else [])
     paths += mission_briefings(root)
     changes, refused = [], []
     named_encodings = dict(options.get("encodings") or {})

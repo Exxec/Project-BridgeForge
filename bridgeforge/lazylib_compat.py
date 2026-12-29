@@ -27,7 +27,7 @@ def scan_lazylib_compat(root: Path, result) -> None:
     for file, imported in imports:
         if imported == "org.lazywizard.lazylib.campaign.orbits.KeplerOrbit":
             result.add(id="lazylib-kepler-orbit-removed", category="lazylib-compatibility", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="KeplerOrbit is removed in LazyLib 3.0 with no documented replacement. Preserve intent through manual design and runtime validation; no migration is inferred.", file=file, evidence=[imported])
-    for version_file in root.rglob("lazylib.version"):
+    for version_file in sorted(root.rglob("lazylib.version")):
         value = version_file.read_text(encoding="utf-8", errors="replace").strip()
         if value:
             result.add(id="lazylib-version-evidence", category="dependencies", severity="info", classification="SAFE", confidence="DETERMINISTIC", explanation="A local LazyLib version marker was found; it is evidence for dependency review, not permission to rewrite source.", file=version_file.relative_to(root).as_posix(), evidence=[value])

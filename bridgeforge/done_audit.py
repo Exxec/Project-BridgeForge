@@ -61,7 +61,7 @@ def archived_root(folder: Path) -> Path | None:
     """The mod folder inside Done/<Mod>/ (beside original/ and workspace/, as `archive` writes it), or Done/<Mod>/ itself when
     mod_info.json sits at its top (a flat folder: 188 of 354 in the owner's Done/, 2026-12-18, ROADMAP-3 100.19). None when
     there is no mod_info.json, or more than one candidate (a top-level one and a nested one, or two nested)."""
-    candidates = [p for p in Path(folder).iterdir() if p.is_dir() and p.name not in ("original", "workspace")
+    candidates = [p for p in sorted(Path(folder).iterdir()) if p.is_dir() and p.name not in ("original", "workspace")
                   and (p / "mod_info.json").is_file()]
     if (Path(folder) / "mod_info.json").is_file():
         candidates.append(Path(folder))
@@ -249,7 +249,7 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
 
     done, queue = Path(done).resolve(), Path(queue).resolve()
     providers = [p for p in (queue_rig_mods(queue, vanilla_core), queue, *outside_provider_sources(queue)) if p and p.is_dir()]
-    every = [p for p in done.iterdir() if p.is_dir()]
+    every = [p for p in sorted(done.iterdir()) if p.is_dir()]
     folders = sorted(p for p in every if not p.name.startswith("_"))
     code = code_identity()
     header = {"done": str(done), "queue": str(queue), "vanilla_core": str(vanilla_core) if vanilla_core else None,

@@ -118,7 +118,7 @@ def _staged(manifest: dict, mod_id: str) -> str | None:
 def _earlier_runs(rig: Path, manifest: dict, build: str | None, mod_id: str) -> list[Run]:
     """The other runs of the same files of `mod_id` (its working copy and what the rig held) on the same build, newest first."""
     same, found = manifest["targets"][mod_id]["candidate_sha256"], []
-    for path in (rig / "logs").glob("*.manifest.json"):
+    for path in sorted((rig / "logs").glob("*.manifest.json")):
         run_id = path.name[:-len(".manifest.json")]
         if run_id == manifest["run_id"] or not (rig / "logs" / f"{run_id}.stdout.log").is_file():
             continue

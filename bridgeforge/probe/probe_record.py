@@ -405,7 +405,7 @@ def _workspaces_by_mod_id(queue: Path, mods_dir: Path | None = None) -> dict[str
     compared = staged_for(Path(mods_dir).parent) if mods_dir is not None else {}  # 88.4: a build's folder stands for its workspace
     in_rig: dict[str, set[str]] = {}
     if mods_dir is not None and Path(mods_dir).is_dir():
-        for folder in Path(mods_dir).iterdir():
+        for folder in sorted(Path(mods_dir).iterdir()):
             mod_id = _mod_info(folder).get("id") if folder.is_dir() else None
             if isinstance(mod_id, str):
                 in_rig.setdefault(mod_id, set()).add(compared.get(folder.name, folder.name))

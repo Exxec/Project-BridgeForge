@@ -41,7 +41,7 @@ class ContentDiffError(ValueError):
 def _variant_ids(core: Path) -> set[str]:
     ids: set[str] = set()
     root = core / "data" / "variants"
-    for path in root.rglob("*.variant") if root.is_dir() else []:
+    for path in sorted(root.rglob("*.variant")) if root.is_dir() else []:
         data = _load_lenient_json_file(path)
         declared = data.get("variantId") if isinstance(data, dict) else None
         ids.add(declared.strip() if isinstance(declared, str) and declared.strip() else path.stem)

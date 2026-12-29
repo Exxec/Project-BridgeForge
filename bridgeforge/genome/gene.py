@@ -262,7 +262,7 @@ def _other_style_users(root: Path, style: str, own: set[str]) -> int:
 
     hulls = Path(root) / "data" / "hulls"
     count = 0
-    for path in [*hulls.rglob("*.ship"), *hulls.rglob("*.skin")] if hulls.is_dir() else []:
+    for path in [*sorted(hulls.rglob("*.ship")), *sorted(hulls.rglob("*.skin"))] if hulls.is_dir() else []:
         if path.relative_to(root).as_posix() in own:
             continue
         data = _load_lenient_json_file(path)

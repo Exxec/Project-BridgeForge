@@ -148,7 +148,7 @@ def _verify_archive(path: Path, folder_name: str, candidate: dict, inventory: di
     shipped = tree_files(path / folder_name)
     if shipped != candidate['content']['payload']['files']:
         raise OperationError('Archive payload differs from tested candidate')
-    zips = list(path.glob(folder_name + '-*.zip'))
+    zips = sorted(path.glob(folder_name + '-*.zip'))
     zips = [item for item in zips if not item.name.endswith('-original-descriptions.zip')]
     if len(zips) != 1:
         raise OperationError('Expected exactly one main archive zip')

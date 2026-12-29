@@ -467,7 +467,7 @@ def rename_classes(mod: Path, out: Path, vanilla_core: Path, pairs: dict[str, st
         raise RenameError("name at least one class to rename")
     if out.exists() or any(out.is_relative_to(root) for root in (mod, core.parent)) or any((p / "mod_info.json").exists() for p in out.parents):
         raise RenameError(f"{out} exists, or lies inside a mod or the game's folder: name a new folder")
-    linked = next((p for p in [mod, *mod.rglob("*")] if is_link(p)), None)
+    linked = next((p for p in [mod, *sorted(mod.rglob("*"))] if is_link(p)), None)
     if linked is not None:
         raise RenameError(f"{linked} is a link; a copy could not be told from what it leads to")
     out.parent.mkdir(parents=True, exist_ok=True)

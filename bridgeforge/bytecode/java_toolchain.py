@@ -212,7 +212,7 @@ def _folders_by_id_cached(key: tuple[tuple[str, int], ...]) -> tuple[tuple[str, 
         if (root / "mod_info.json").is_file():
             candidates = [root]
         else:
-            children = [p for p in root.iterdir() if p.is_dir()]
+            children = [p for p in sorted(root.iterdir()) if p.is_dir()]
             candidates = children + [p / "working" for p in children if (p / "working" / "mod_info.json").is_file()]
         for folder in candidates:
             info = _load_lenient_json_file(folder / "mod_info.json") if (folder / "mod_info.json").is_file() else None

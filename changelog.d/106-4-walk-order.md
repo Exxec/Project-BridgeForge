@@ -1,0 +1,1 @@
+- Every command that walks a folder sorts it, so results no longer depend on the order the disk lists files in.

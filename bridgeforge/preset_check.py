@@ -51,12 +51,12 @@ def _referenced_libraries(folder: Path) -> set[str]:
     found: set[str] = set()
     needles = {library: [prefix.encode() for prefix in prefixes] + [prefix.replace("/", ".").encode() for prefix in prefixes] for library, prefixes in LIBRARY_PACKAGES.items()}
     blobs = []
-    for source in folder.rglob("*.java"):
+    for source in sorted(folder.rglob("*.java")):
         try:
             blobs.append(source.read_bytes())
         except OSError:
             continue
-    for jar in folder.rglob("*.jar"):
+    for jar in sorted(folder.rglob("*.jar")):
         try:
             with zipfile.ZipFile(jar) as archive:
                 blobs.extend(data for item in archive.infolist()

@@ -466,7 +466,7 @@ def _remove_attempts(workspace: Path, packet_id: str, *, keep: int | None) -> No
     """A new run starts clean: attempts left by an earlier run (a stopped batch's attempt-2 beside this run's attempt-1) made the review
     sheet show the stale one, while apply took this run's (Hegemony Expeditionary, 2026-10-02). Only the verified attempt still waiting to be
     applied stays, until a new one is VERIFIED: a run that fails or meets a usage limit used to cost it."""
-    for folder in (workspace / "scratch" / "escalations" / packet_id).glob("attempt-*"):
+    for folder in sorted((workspace / "scratch" / "escalations" / packet_id).glob("attempt-*")):
         if folder.name != f"attempt-{keep}":
             _remove_tree(folder)
 
@@ -558,7 +558,7 @@ def _lost_with_their_source(without_source: list[str], before: Path, after: Path
     from bridgeforge.bytecode.jar_patch import _package_path
 
     declared: set[tuple[str, str]] = set()
-    for source in before.rglob("*.java"):
+    for source in sorted(before.rglob("*.java")):
         now = after / source.relative_to(before)
         if now.is_file() and now.read_bytes() == source.read_bytes():
             continue

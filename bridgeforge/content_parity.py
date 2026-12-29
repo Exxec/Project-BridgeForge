@@ -144,7 +144,7 @@ def open_tree(path: Path) -> Iterator[Tree]:
     """Open a folder or a zip. A zip with extraction hazards or over archive_intake's limits raises ValueError."""
     path = Path(path)
     if path.is_dir():
-        sizes = {p.relative_to(path).as_posix(): p.stat().st_size for p in path.rglob("*") if p.is_file()}
+        sizes = {p.relative_to(path).as_posix(): p.stat().st_size for p in sorted(path.rglob("*")) if p.is_file()}
         yield Tree(sizes, lambda n: (path / n).read_bytes(), directory=path)
         return
     hazards = sorted(f["id"] for f in inspect_zip_archive(path)["findings"] if f["id"] in READ_HAZARDS)
@@ -333,7 +333,7 @@ def _audit_tree(row: dict, tree: Tree, original_base: Path | None, vanilla_core:
 
 def pick_zip(folder: Path) -> tuple[Path | None, str]:
     """The mod's zip in a Done/ folder: the newest plain one (a -with-readme copy only when nothing else), plus a note."""
-    zips = list(Path(folder).glob("*.zip"))
+    zips = sorted(Path(folder).glob("*.zip"))
     plain = [z for z in zips if "-with-readme" not in z.name and "backup" not in z.name.lower()]
     pool = plain or zips
     if not pool:

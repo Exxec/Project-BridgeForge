@@ -130,7 +130,7 @@ def repair_decompile(source: Path, errors: list[dict]) -> bool:
 
 
 def _source_for(ws: Path, working: Path, jar_rel: str, outer: str, java: Path | None) -> tuple[Path | None, bool]:
-    source = next((p for p in working.rglob(Path(outer).name + ".java") if p.as_posix().endswith(outer + ".java")), None)
+    source = next((p for p in sorted(working.rglob(Path(outer).name + ".java")) if p.as_posix().endswith(outer + ".java")), None)
     if source is not None:
         return source, False
     decompiler = find_decompiler(ws)

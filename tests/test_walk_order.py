@@ -1,10 +1,10 @@
 """A file system lists a folder in its own order: NTFS by name, ext4 by hash. A scan that takes that order gives another report on
-another machine, and another answer where only the first find counts (CI on Ubuntu, 2026-12-29). ROADMAP-3 106.3."""
+another machine, and another answer where only the first find counts (CI on Ubuntu, 2026-12-29). ROADMAP-3 106.3, 106.4."""
 import ast
 import unittest
 from pathlib import Path
 
-SCAN = Path(__file__).resolve().parent.parent / "bridgeforge" / "scan"
+PACKAGE = Path(__file__).resolve().parent.parent / "bridgeforge"
 WALKS = {"rglob", "glob", "iterdir"}
 ORDER_FREE = {"sorted", "set", "frozenset", "any", "all", "bool", "len", "sum", "min", "max"}
 
@@ -33,6 +33,6 @@ class WalkOrderTests(unittest.TestCase):
             with self.subTest(source):
                 self.assertEqual(len(unsorted_walks(source)), count)
 
-    def test_the_scanner_sorts_every_walk(self) -> None:
-        found = [f"{path.name}:{call.lineno}" for path in sorted(SCAN.glob("*.py")) for call in unsorted_walks(path.read_text(encoding="utf-8"))]
+    def test_the_package_sorts_every_walk(self) -> None:
+        found = [f"{path.relative_to(PACKAGE).as_posix()}:{call.lineno}" for path in sorted(PACKAGE.rglob("*.py")) for call in unsorted_walks(path.read_text(encoding="utf-8"))]
         self.assertEqual(found, [], "wrap the walk in sorted()")

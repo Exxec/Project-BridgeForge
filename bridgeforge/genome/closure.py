@@ -173,7 +173,7 @@ def lookup_only(root: Path) -> frozenset[str]:
         return tuple((str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in sorted(Path(x).resolve() for x in paths))
 
     root = Path(root).resolve()
-    return _lookup_only_cached(stats(_loaded_mod_jars(root)), stats(root.rglob("*.java")))
+    return _lookup_only_cached(stats(_loaded_mod_jars(root)), stats(sorted(root.rglob("*.java"))))
 
 
 def code_literals(root: Path, members: list[dict]) -> set[str]:

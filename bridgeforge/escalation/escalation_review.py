@@ -97,7 +97,7 @@ def review_attempt(workspace: Path, packet_id: str, *, gate: bool = False, befor
     working, sandbox = Path(workspace) / "working", attempt / "working"
     start = json.loads((attempt / "START_TREE.json").read_text(encoding="utf-8")) if (attempt / "START_TREE.json").is_file() else {}
     now = {p.relative_to(sandbox).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-           for p in sandbox.rglob("*") if p.is_file() and ".pre-bf-" not in p.name} if sandbox.is_dir() else {}
+           for p in sorted(sandbox.rglob("*")) if p.is_file() and ".pre-bf-" not in p.name} if sandbox.is_dir() else {}
     changed = sorted(k for k in set(start) | set(now) if start.get(k) != now.get(k)) if start else []
     diffs, flags = {}, set()
     for name in changed:

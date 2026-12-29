@@ -69,7 +69,7 @@ def data_ids(data: Path) -> dict[str, set[str]]:
     found["weapon"] |= _csv_ids(data / "weapons" / "weapon_data.csv")
     found["wing"] |= _csv_ids(data / "hulls" / "wing_data.csv")
     for pattern, kind, key in (("*.wpn", "weapon", "id"), ("*.ship", "hull", "hullId"), ("*.skin", "hull", "skinHullId")):
-        for path in data.rglob(pattern) if data.is_dir() else []:
+        for path in sorted(data.rglob(pattern)) if data.is_dir() else []:
             spec = _load_lenient_json_file(path)
             if isinstance(spec, dict) and isinstance(spec.get(key), str):
                 found[kind].add(spec[key])
@@ -94,13 +94,13 @@ def provider_for(folder: Path, *, contents: bool = True) -> Provider | None:
     data = folder / "data"
     for kind, ids in data_ids(data).items():
         provider.provides[kind] |= ids
-    for jar in folder.rglob("*.jar"):
+    for jar in sorted(folder.rglob("*.jar")):
         try:
             with zipfile.ZipFile(jar) as archive:
                 provider.provides["class"] |= {name[:-6].replace("/", ".") for name in archive.namelist() if name.endswith(".class")}
         except (OSError, zipfile.BadZipFile):
             continue
-    for source in data.rglob("*.java") if data.is_dir() else []:
+    for source in sorted(data.rglob("*.java")) if data.is_dir() else []:
         try:
             package = re.search(r"(?m)^\s*package\s+([\w.]+)\s*;", source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
@@ -129,7 +129,7 @@ def _mod_folders(roots: Iterable[Path]) -> Iterator[tuple[Path, Path]]:
         if (root / "mod_info.json").is_file():
             candidates = [root]
         else:
-            children = [p for p in root.iterdir() if p.is_dir()]
+            children = [p for p in sorted(root.iterdir()) if p.is_dir()]
             candidates = children + [p / "working" for p in children if (p / "working" / "mod_info.json").is_file()]
         for folder in candidates:
             resolved = folder.resolve()
@@ -382,7 +382,7 @@ def _declared_status(workspace: Path, working: Path) -> str | None:
 
 def _workspace_state(ops: Path, mod_id: str) -> dict | None:
     """Revival state of a dependency that is itself a workspace here (REVIVAL_REPORT status, MANUAL count)."""
-    for info in list(ops.glob("*/working/mod_info.json")):
+    for info in sorted(ops.glob("*/working/mod_info.json")):
         data = _load_lenient_json_file(info)
         if isinstance(data, dict) and data.get("id") == mod_id:
             workspace = info.parent.parent

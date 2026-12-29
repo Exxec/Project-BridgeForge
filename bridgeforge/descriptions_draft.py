@@ -135,7 +135,7 @@ def _facts(working: Path, mod_info: dict) -> Callable[[str, str], dict]:
         from bridgeforge.scan.scanner import _load_lenient_json_file
 
         folder, suffix = {"hull": ("hulls", ".ship"), "weapon": ("weapons", ".wpn"), "ship-system": ("shipsystems", ".system")}[kind]
-        path = next((working / "data" / folder).rglob(f"{cid}{suffix}"), None) if (working / "data" / folder).is_dir() else None
+        path = next(iter(sorted((working / "data" / folder).rglob(f"{cid}{suffix}"))), None) if (working / "data" / folder).is_dir() else None
         data = _load_lenient_json_file(path) if path is not None else None
         if not isinstance(data, dict):
             return {}

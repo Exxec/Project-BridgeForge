@@ -84,7 +84,7 @@ def mod_hooks(mod: Path, vanilla_industries: dict[str, str], vanilla_scripts: se
     for entry in info.get("replace") or [] if isinstance(info.get("replace"), list) else []:
         if isinstance(entry, str):
             hooks.append(["replace", entry.replace("\\", "/").lower(), entry])
-    for source in (mod / "data").rglob("*.java") if (mod / "data").is_dir() else []:
+    for source in sorted((mod / "data").rglob("*.java")) if (mod / "data").is_dir() else []:
         rel = source.relative_to(mod).as_posix().lower()
         if rel in vanilla_scripts:
             hooks.append(["script-shadow", rel, source.relative_to(mod).as_posix()])

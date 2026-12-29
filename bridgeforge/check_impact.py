@@ -18,7 +18,7 @@ SCHEMA_VERSION = 1
 
 def _before(workspace: Path, finding_id: str) -> int:
     count = 0
-    for path in (workspace / "reports" / "escalations").glob(f"{finding_id}--*.json"):
+    for path in sorted((workspace / "reports" / "escalations").glob(f"{finding_id}--*.json")):
         try:
             count += len(json.loads(path.read_text(encoding="utf-8")).get("findings") or [])
         except (OSError, ValueError):

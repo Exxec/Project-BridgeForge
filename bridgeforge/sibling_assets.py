@@ -40,7 +40,7 @@ def sibling_roots(workspace: Path) -> list[Path]:
         candidates = [other / "working", other / "original"]
         for base in (other / "original", other / "original" / "extracted"):
             if base.is_dir():
-                candidates += [p for p in base.iterdir() if p.is_dir()]
+                candidates += [p for p in sorted(base.iterdir()) if p.is_dir()]
         roots += [p for p in candidates if (p / "mod_info.json").is_file()]
     return roots
 

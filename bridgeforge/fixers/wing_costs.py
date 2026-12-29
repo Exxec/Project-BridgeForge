@@ -61,11 +61,11 @@ def _fix_wing_op_cost_blank(root: Path, options: dict) -> list[FileChange]:
     else:
         flagged = {e.split(":", 1)[1] for f in _findings_of(root, options, "wing-op-cost-blank") for e in f.evidence if e.startswith("wing:")}
     used: set[str] = set()
-    for spec_path in (root / "data" / "variants").rglob("*.variant") if (root / "data" / "variants").is_dir() else []:
+    for spec_path in sorted((root / "data" / "variants").rglob("*.variant")) if (root / "data" / "variants").is_dir() else []:
         spec = _load_lenient_json_file(spec_path)
         if isinstance(spec, dict):
             used |= {w for w in spec.get("wings") or [] if isinstance(w, str)}
-    factions = " ".join(p.read_text(encoding="utf-8", errors="replace") for p in (root / "data/world/factions").glob("*.faction")) \
+    factions = " ".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((root / "data/world/factions").glob("*.faction"))) \
         if (root / "data/world/factions").is_dir() else ""
     targets = set(flagged) if proposals is not None else {w for w in flagged if w in used or f'"{w}"' in factions}
     if not targets:

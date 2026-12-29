@@ -528,7 +528,7 @@ def write_dossier(
     _refuse_protected_output(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    for stale in output_dir.glob("dossier.part-*"):
+    for stale in sorted(output_dir.glob("dossier.part-*")):
         if stale.is_file():
             stale.unlink()
 

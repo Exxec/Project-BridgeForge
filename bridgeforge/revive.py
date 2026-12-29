@@ -649,7 +649,7 @@ def render_packet(packet: dict) -> str:
 def _write_packets(workspace: Path, packets: list[dict]) -> Path:
     folder = workspace / "reports" / "escalations"
     folder.mkdir(parents=True, exist_ok=True)
-    for old in list(folder.glob("*.json")) + list(folder.glob("*.md")):
+    for old in sorted(folder.glob("*.json")) + sorted(folder.glob("*.md")):
         old.unlink()  # packets are regenerated each run; the ledger (jsonl) is history and stays
     for packet in packets:
         (folder / f"{packet['id']}.json").write_text(json.dumps(packet, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

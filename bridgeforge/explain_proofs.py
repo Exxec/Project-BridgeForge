@@ -66,7 +66,7 @@ def kept_elsewhere(workspace: Path, relative: str, original: Path) -> str | None
         if not base.is_dir():
             continue
         direct = base / relative
-        candidates = [direct] if direct.is_file() else [p for p in base.rglob(Path(relative).name) if p.is_file()]
+        candidates = [direct] if direct.is_file() else [p for p in sorted(base.rglob(Path(relative).name)) if p.is_file()]
         for candidate in candidates:
             try:
                 if sha256(candidate) == wanted:
@@ -188,7 +188,7 @@ def patched_jar_names(workspace: Path) -> dict[str, str]:
     scratch = Path(workspace) / "scratch"
     if not scratch.is_dir():
         return found
-    records = list(scratch.glob("jar-patch-*/*.json")) + list(scratch.glob("*anchor-fix*/*.json"))
+    records = sorted(scratch.glob("jar-patch-*/*.json")) + sorted(scratch.glob("*anchor-fix*/*.json"))
     for record in records:
         try:
             data = json.loads(record.read_text(encoding="utf-8"))

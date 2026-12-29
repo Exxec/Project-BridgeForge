@@ -85,8 +85,8 @@ def entry_names(root: Path, mod_info: dict, known: set[str] = frozenset()) -> se
     if isinstance(plugin, str):
         names.add(plugin.strip())
     data = root / "data"
-    files = [p for p in data.rglob("*") if p.is_file() and p.suffix.lower() in _DATA_SUFFIXES] if data.is_dir() else []
-    sources = [p for p in root.rglob("*.java") if loadable_source(root, p)]
+    files = [p for p in sorted(data.rglob("*")) if p.is_file() and p.suffix.lower() in _DATA_SUFFIXES] if data.is_dir() else []
+    sources = [p for p in sorted(root.rglob("*.java")) if loadable_source(root, p)]
     for path in files + sources:
         try:
             if path.stat().st_size > _MAX_DATA_BYTES:

@@ -39,7 +39,7 @@ def _csv_ids(path: Path) -> set[str]:
 def _variant_hulls(*roots: Path) -> dict[str, str]:
     found: dict[str, str] = {}
     for base in roots:
-        for path in (Path(base) / "data" / "variants").rglob("*.variant"):
+        for path in sorted((Path(base) / "data" / "variants").rglob("*.variant")):
             data = _load_lenient_json_file(path)
             if isinstance(data, dict) and isinstance(data.get("variantId"), str) and isinstance(data.get("hullId"), str):
                 found[data["variantId"]] = data["hullId"]

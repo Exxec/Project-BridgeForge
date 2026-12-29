@@ -49,7 +49,7 @@ def engine_identity() -> str:
     root = Path(__file__).resolve().parent
     paths = set(python_sources(root))
     for suffix in ('*.json', '*.java', '*.jar', '*.txt'):
-        paths.update(root.rglob(suffix))
+        paths.update(sorted(root.rglob(suffix)))
     return digest({path.relative_to(root).as_posix(): file_digest(path) for path in sorted(paths) if '__pycache__' not in path.parts})
 
 
@@ -331,7 +331,7 @@ def qualify_case(store: CaseStore, case_id: str, candidate_id: str, *, run_compi
                 dimensions['source_authority'] = result('FAIL', 'Declared jar is absent, unsafe or not a jar')
                 return finish()
         jars, loose = _loaded_mod_jars(view.working), discover_loose_scripts(view.working)
-        if jars and list(view.working.rglob('*.java')) and (decision or {}).get('runtime_authority') != 'packaged-bytes':
+        if jars and sorted(view.working.rglob('*.java')) and (decision or {}).get('runtime_authority') != 'packaged-bytes':
             dimensions['source_authority'] = result('INCOMPLETE', 'Mixed jar/source authority needs an explicit packaged-byte decision')
         else:
             dimensions['source_authority'] = result('PASS', 'Runtime authority is packaged bytes' if jars else 'Runtime authority is current data/loose sources', jars=[str(path) for path in jars])

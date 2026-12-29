@@ -151,8 +151,8 @@ def _json_paths(path: Path) -> list[str] | str:
 
 def state_json_files(root: Path) -> list[Path]:
     state = root / "bridgeforge-state"
-    found = [p for p in state.glob("*.json") if p.is_file()] if state.is_dir() else []
-    found += [p for p in (state / "reference-rigs").glob("*.json")] if (state / "reference-rigs").is_dir() else []
+    found = [p for p in sorted(state.glob("*.json")) if p.is_file()] if state.is_dir() else []
+    found += [p for p in sorted((state / "reference-rigs").glob("*.json"))] if (state / "reference-rigs").is_dir() else []
     return sorted(found)
 
 
