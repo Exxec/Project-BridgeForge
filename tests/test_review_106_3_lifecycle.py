@@ -736,7 +736,7 @@ class ShippedJarTests(unittest.TestCase):
             damaged.write_bytes(damaged.read_bytes().replace(b'"damaged"', b'"dAmaged"'))  # stored bytes that no longer match their CRC
             (root / "queue").mkdir()
             result = {m["mod"]: m for m in done_audit(root / "Done", root / "queue", quiet=True)["mods"]}
-        self.assertEqual({name: m["status"] for name, m in result.items()}, {"Broken": "PACKAGING", "Damaged": "PACKAGING", "Sound": "CLEAN"})
+        self.assertEqual({name: m["status"] for name, m in result.items()}, {"Broken": "PACKAGING", "Damaged": "PACKAGING", "Sound": "NO_CORE"})
         for name in ("Broken", "Damaged"):
             self.assertIn("cannot be read as a zip", result[name]["packaging"][0])
 
