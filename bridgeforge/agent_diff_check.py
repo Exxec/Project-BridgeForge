@@ -26,17 +26,23 @@ def _git(repo: Path, *args: str) -> str:
 def check(repo: Path, branch: str, base: str = "main") -> dict:
     repo = Path(repo)
     merge_base = _git(repo, "merge-base", base, branch).strip()
-    deleted = [line.split("\t", 1)[1] for line in _git(repo, "diff", "--name-status", "--diff-filter=D", f"{merge_base}..{branch}").splitlines()
+    deleted = [line.split("\t", 1)[1] for line in _git(repo, "diff", "-M", "--name-status", "--diff-filter=D", f"{merge_base}..{branch}").splitlines()
                if "\t" in line]
     shrunk = []
-    for line in _git(repo, "diff", "--numstat", "--diff-filter=M", f"{merge_base}..{branch}").splitlines():
-        parts = line.split("\t")
-        if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit():
+    # With -z a renamed file is "added<TAB>removed<TAB>", its old name and its new name: one that was also cut is named too (106.3).
+    fields = iter(_git(repo, "diff", "-M", "-z", "--numstat", "--diff-filter=MR", f"{merge_base}..{branch}").split("\0"))
+    for field in fields:
+        parts = field.split("\t")
+        if len(parts) != 3:
+            continue
+        old, path = (parts[2], parts[2]) if parts[2] else (next(fields), next(fields))
+        if not parts[0].isdigit() or not parts[1].isdigit():
             continue  # binary files show '-'
-        added, removed, path = int(parts[0]), int(parts[1]), parts[2]
-        before = _git(repo, "show", f"{merge_base}:{path}").count("\n")
+        added, removed = int(parts[0]), int(parts[1])
+        before = _git(repo, "show", f"{merge_base}:{old}").count("\n")
         if removed >= SHRINK_MIN_LINES and before and removed / before > SHRINK_FRACTION:
-            shrunk.append({"path": path, "lines_before": before, "removed": removed, "added": added, "share_removed": round(removed / before, 2)})
+            shrunk.append({"path": path if path == old else f"{old} -> {path}", "lines_before": before, "removed": removed, "added": added,
+                           "share_removed": round(removed / before, 2)})
     return {"branch": branch, "base": base, "merge_base": merge_base, "deleted": deleted, "shrunk": sorted(shrunk, key=lambda s: -s["share_removed"])}
 
 

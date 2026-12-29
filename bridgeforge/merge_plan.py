@@ -60,12 +60,15 @@ def _gh_json(runner: Runner, command: list[str]):
 
 
 def ci_state(rollup: list[dict]) -> tuple[str, list[str]]:
-    """('green'|'pending'|'red', sorted failing check names). A re-run check counts by its latest run; no checks is pending."""
-    latest: dict[str, dict] = {}
+    """('green'|'pending'|'red', sorted failing check names). A re-run check counts by its latest run; no checks is pending. Two
+    workflows may each have a job of one name: they are two checks, and both names then say which workflow (106.3)."""
+    latest: dict[tuple[str, str], dict] = {}
     for check in sorted(rollup or [], key=lambda c: str(c.get("startedAt") or "")):
-        latest[str(check.get("name") or check.get("context") or "?")] = check
+        latest[str(check.get("workflowName") or ""), str(check.get("name") or check.get("context") or "?")] = check
+    jobs = [job for _workflow, job in latest]
     failing, pending = [], not latest
-    for name, check in latest.items():
+    for (workflow, job), check in latest.items():
+        name = f"{workflow} / {job}" if workflow and jobs.count(job) > 1 else job
         if check.get("__typename") == "StatusContext":
             state = check.get("state")
             verdict = "green" if state == "SUCCESS" else "red" if state in ("FAILURE", "ERROR") else "pending"

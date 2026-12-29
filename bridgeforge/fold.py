@@ -30,6 +30,7 @@ with unchanged inputs is a no-op.
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 from bridgeforge.scan.scanner import _load_lenient_json_file
@@ -102,16 +103,18 @@ def _append_provenance_section(
     licence_evidence: str,
     relative_files: list[str],
     manifest: dict[str, str],
+    added: bool = False,
 ) -> None:
     origin_name = _origin_folder_name(source_root)
     under = f"original/{origin_name}/"
+    taken = "files added to an earlier fold of this mod, unmodified" if added else "the entire source tree, unmodified"
     lines = [
-        f"## Origin: {origin_name}",
+        f"## Origin: {origin_name}" + (f" (files added {date.today().isoformat()})" if added else ""),
         "",
         f"- **Source path:** `{source_root}` (mod id `{metadata['id']}`, version `{metadata['version']}`, "
         f"`gameVersion \"{metadata['game_version']}\"`, author `{metadata['author']}`)",
         f"- **Licence status:** {licence_evidence}. Not a redistribution judgement -- see `release_policy.json`.",
-        f"- **Content taken:** the entire source tree, unmodified ({len(relative_files)} file(s)) -- every id "
+        f"- **Content taken:** {taken} ({len(relative_files)} file(s)) -- every id "
         "and class name kept exactly as the original mod defines it, so existing dependents keep resolving "
         "them unchanged. Curating what RevenantLib's own working copy actually uses from this (the traced "
         "closure) is the coordinator's next step, not `bridgeforge fold`'s.",
@@ -255,7 +258,8 @@ def fold(
 
     provenance_path = target_root / "reports" / "PROVENANCE.md"
     origin_heading = f"## Origin: {_origin_folder_name(source_root)}"
-    provenance_exists_already = provenance_path.is_file() and origin_heading in provenance_path.read_text(encoding="utf-8", errors="replace")
+    # The whole line: `## Origin: Vacuum` also stands inside `## Origin: Vacuum-Lib` (106.3).
+    provenance_exists_already = provenance_path.is_file() and origin_heading in map(str.rstrip, provenance_path.read_text(encoding="utf-8", errors="replace").splitlines())
 
     successors_exists_already = any(
         entry.get("kind") == FOLD_KIND and str(entry.get("match")) == metadata["id"] for entry in load_successors(successors_file)
@@ -269,7 +273,7 @@ def fold(
     if dry_run:
         result["status"] = "OK"
         result["message"] = "dry run: nothing written."
-        result["would_write_provenance"] = not provenance_exists_already
+        result["would_write_provenance"] = bool(not provenance_exists_already or files_copied)
         result["would_write_successors_entry"] = not successors_exists_already
         return result
 
@@ -280,6 +284,9 @@ def fold(
 
     if not provenance_exists_already:
         _append_provenance_section(provenance_path, source_root, metadata, str(result["licence_evidence"]), relative_files, manifest)
+        result["provenance_written"] = True
+    elif files_copied:  # a later fold with --overwrite: the first section does not name these (106.3)
+        _append_provenance_section(provenance_path, source_root, metadata, str(result["licence_evidence"]), files_copied, manifest, added=True)
         result["provenance_written"] = True
 
     if not successors_exists_already:
