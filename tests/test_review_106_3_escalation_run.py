@@ -153,6 +153,15 @@ class ApplyTests(unittest.TestCase):
             _write(_ledger_path(workspace), "".join(json.dumps(e) + "\n" for e in (*_ledger(workspace), recorded)))
             self.assertEqual([row["state"] for row in prune_sandboxes(workspace, apply=True)["attempts"]], ["PRUNED", "KEPT"])
 
+    def test_an_attempt_from_before_the_applied_one_does_not_wait(self) -> None:
+        with resolved_temp_dir() as root:
+            workspace = _revived(root)
+            run_packet(workspace, AGENT_PACKET, _agent(root, AGENT_FIX))
+            self.assertEqual(attempt_state.waiting_attempt(workspace, AGENT_PACKET), 1)
+            applied = {**_ledger(workspace)[0], "attempt": 2, "outcome": "APPLIED"}
+            _write(_ledger_path(workspace), "".join(json.dumps(e) + "\n" for e in (*_ledger(workspace), applied)))
+            self.assertIsNone(attempt_state.waiting_attempt(workspace, AGENT_PACKET))
+
     def test_an_attempt_that_never_finished_is_not_applied(self) -> None:
         with resolved_temp_dir() as root:
             workspace = _revived(root)
@@ -250,6 +259,7 @@ class AgentEndTests(unittest.TestCase):
     def test_a_mods_own_words_about_a_limit_do_not_end_the_run(self) -> None:
         for body in ("print('the ship system usage limit is 3', flush=True)\nimport time\ntime.sleep(60)\n",
                      "print('the ship system usage limit is 3')\nsys.exit(1)\n",
+                     "print('I did not fix the text about the usage limit reached by a ship system')\nsys.exit(1)\n",
                      "print('the hull mod has a usage limit. ' * 30)\nprint('usage limit reached')\nsys.exit(1)\n"):
             with self.subTest(body), resolved_temp_dir() as root:
                 workspace = _revived(root)
