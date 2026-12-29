@@ -189,7 +189,8 @@ class RefusalTests(InsertionCase):
         # Two files declaring one id are two definitions of it; describe reads the first by name, so the proof cannot tell.
         cases = {"data/variants/don_wolf.variant": ("variantId", "data/variants/sub/other.variant", "variantId"),
                  "data/hulls/don.skin": ("skinHullId", "data/hulls/other.ship", "hullId"),
-                 "data/weapons/proj/don.proj": ("id", "data/weapons/other.proj", "id")}
+                 "data/weapons/proj/don.proj": ("id", "data/shipsystems/proj/other.proj", "id"),  # a hull system's shots (RC8-100, 106.3)
+                 "data/weapons/don.wpn": ("id", "data/shipsystems/wpn/other.wpn", "id")}
         bank = Bank(self.bank)
         self.bank_it()
         for path, (key, taken, taken_key) in cases.items():
@@ -202,6 +203,13 @@ class RefusalTests(InsertionCase):
                 self.assertEqual(insertion.occupied(self.host, members, specs, jars=False), [])
                 _write(self.host / taken, json.dumps({taken_key: "don_spec"}))
                 self.assertIn("the id don_spec", insertion.occupied(self.host, members, specs, jars=False)[0])
+
+    def test_a_file_the_game_never_lists_declares_no_id(self) -> None:
+        for spare in ("data/weapons/proj/old/a.proj", "data/weapons/b.proj", "data/variants/a/b/c.variant"):
+            _write(self.host / spare, json.dumps({"id": "spare", "variantId": "spare"}))
+        _write(self.host / "data/weapons/proj/a.proj", json.dumps({"id": "real"}))
+        self.assertEqual(insertion._declared_ids(self.host, ".proj"), {"real"})
+        self.assertEqual(insertion._declared_ids(self.host, ".variant"), set())
 
     def test_an_edited_manifest_is_refused(self) -> None:
         gene = self.bank_it()
