@@ -101,6 +101,8 @@ class GoneModTests(unittest.TestCase):
             self.assertEqual((stats["gone"], [entry["kept"] for entry in stats["unreadable_folders"]]), (0, [["a 1.0"]]))
             self.assertIn("mod_info.json is not readable JSON", err.getvalue())
             self.assertEqual(sorted(id_data(atlas.connect(db), "h1")["mods"]), ["a", "b"])
+            write(mod / "mod_info.json", "{}")  # no id: it does not name another mod
+            self.assertEqual(build(root)[1]["gone"], 0)
             write(mod / "mod_info.json", good.replace('"a"', '"other"', 1))  # readable, and another mod
             self.assertEqual(build(root)[1]["gone_mods"], [f"a 1.0 ({mod})"])
             (root / "mods" / "b" / "mod_info.json").unlink()
