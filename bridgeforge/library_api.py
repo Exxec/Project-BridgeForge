@@ -100,6 +100,19 @@ def inventory_library_api(jar: Path, library_id: str | None = None, library_vers
     return {"schema_version": 2, "mode": "READ_ONLY_LIBRARY_CLASS_INVENTORY", "jar": jar.name, "sha256": digest.hexdigest(), "identity": {"library_id": library_id or "UNKNOWN", "version": version or "UNKNOWN", "version_source": "EXPLICIT" if library_version else "MANIFEST_UNVERIFIED" if manifest_version else "UNKNOWN"}, "class_count": len(classes), "classes": classes, "method_symbol_status": method_symbol_status, "method_symbols": method_symbols}
 
 
+def _imported_class(name: str, available: set[str]) -> str:
+    """The class of the inventory an import needs: an inventory lists outer classes only, and `import a.B.Inner` or `import static
+    a.B.method` names something in one of them. Whether the outer class has that member is not known here."""
+    parts = name.split(".")
+    for end in range(len(parts), 1, -1):
+        outer = ".".join(parts[:end])
+        if outer in available:
+            return outer
+        if not parts[end - 2][:1].isupper():  # what stands above is a package
+            break
+    return name
+
+
 def match_library_imports(mod_directory: Path, inventory: dict, target: TargetProfile) -> dict:
     result = scan_mod(mod_directory, target)
     classes = inventory.get("classes")
@@ -116,7 +129,7 @@ def match_library_imports(mod_directory: Path, inventory: dict, target: TargetPr
     namespace = ".".join(shared)
     packages = sorted({".".join(parts[:-1]) for parts in class_parts if len(parts) > 1})
     imports = [item for item in result.imports if not item.endswith(".*") and any(item.startswith(package + ".") for package in packages)]
-    missing = sorted(item for item in imports if item not in available)
+    missing = sorted(item for item in imports if _imported_class(item, available) not in available)
     uncertainty = []
     wildcard_imports = []
     reflective_files = []
@@ -168,7 +181,7 @@ def check_dependency_apis(mod_directory: Path, inventories: list[dict], target: 
             continue
         inventory = matching[0]
         available = _inventory_classes(inventory)
-        missing = sorted(import_name for import_name in imports if import_name not in available)
+        missing = sorted(import_name for import_name in imports if _imported_class(import_name, available) not in available)
         method_checks = _check_imported_method_names(result, imports, inventory)
         checks.append({"dependency": dependency, "declared": bool(item.get("declared")), "imports": imports, "status": "IMPORT_CLASSES_PRESENT" if not missing else "MISSING_IMPORTED_CLASSES", "inventory_identity": inventory.get("identity", {}), "inventory_sha256": inventory.get("sha256"), "missing_imports": missing, "method_checks": method_checks})
     configured = result.migration_context.get("configured_class_integrity", {})

@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+from bridgeforge.safeio import atomic_write_json
 from bridgeforge.scan.scanner import _parse_json
 
 DEFAULT_LABEL = "BF"
@@ -15,7 +16,8 @@ class BuildTagError(ValueError):
 
 
 def _find_mod_info(mod_dir: Path) -> Path:
-    """Locate mod_info.json at `mod_dir` itself or a child/grandchild directory (depth <= 2)."""
+    """Locate mod_info.json at `mod_dir` itself or a child/grandchild directory (depth <= 2). Of a workspace's folders `working/` comes
+    first: `original` sorts before it, and the author's file was the one that got the tag (106.3 C1)."""
     root = Path(mod_dir).expanduser().resolve()
     if not root.is_dir():
         raise BuildTagError(f"{root} is not an existing directory.")
@@ -27,7 +29,7 @@ def _find_mod_info(mod_dir: Path) -> Path:
         next_frontier: list[Path] = []
         for parent in frontier:
             try:
-                children = sorted(child for child in parent.iterdir() if child.is_dir())
+                children = sorted((child for child in parent.iterdir() if child.is_dir()), key=lambda child: (child.name != "working", child))
             except OSError:
                 continue
             for child in children:
@@ -37,6 +39,14 @@ def _find_mod_info(mod_dir: Path) -> Path:
                 next_frontier.append(child)
         frontier = next_frontier
     raise BuildTagError(f"No mod_info.json found under {root} (searched to depth 2).")
+
+
+def _revived_mod_info(mod_dir: Path) -> Path:
+    """`_find_mod_info` for a build tag or its manifest, which are about the working copy, never the author's original."""
+    found = _find_mod_info(mod_dir)
+    if any(part.lower() == "original" for part in found.parts[:-1]):
+        raise BuildTagError(f"{found} lies under original/, the author's copy, which is never edited or recorded as a build; name the working copy.")
+    return found
 
 
 _STRING_LITERAL = r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
@@ -274,27 +284,50 @@ def record_build_manifest(
     build: int,
     *,
     manifests_dir: Path | None = None,
+    replace: bool = True,
 ) -> dict[str, object]:
     """Write `<manifests_dir>/<mod-id>/r<build>.json`: a per-tag hash manifest for `test_plan`'s diff.
 
     Always written outside the mod folder (default `<repo>/bridgeforge-state/build-manifests/`, or a
     caller-given `manifests_dir`), so it is never packaged with the mod.
-    """
-    mod_info_path = _find_mod_info(mod_dir)
+
+    A manifest of the same tag with other files (an edit since, or another workspace of this mod id) is kept beside the new one as
+    `r<build>.earlier-<n>.json` and named under `earlier`; with `replace=False` it is refused (106.3 C14)."""
+    mod_info_path = _revived_mod_info(mod_dir)
     mod_id = _mod_id_for_manifest(mod_info_path)
     target_dir = Path(manifests_dir).expanduser().resolve() if manifests_dir is not None else default_manifests_dir()
     target_dir = target_dir / (mod_id or "unknown-mod")
     target_dir.mkdir(parents=True, exist_ok=True)
+    files = compute_working_copy_hashes(mod_info_path.parent)
     manifest = {
         "schema_version": 1,
         "mod_id": mod_id,
         "mod_dir": str(mod_info_path.parent),
         "build": build,
-        "files": compute_working_copy_hashes(mod_info_path.parent),
+        "files": files,
     }
     manifest_path = target_dir / f"r{build}.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return {"path": manifest_path, "mod_id": mod_id, "build": build, "file_count": len(manifest["files"])}
+    earlier = _set_aside(manifest_path, files, replace) if manifest_path.is_file() else None
+    atomic_write_json(manifest_path, manifest, sort_keys=True)
+    return {"path": manifest_path, "earlier": earlier, "mod_id": mod_id, "build": build, "file_count": len(files)}
+
+
+def _set_aside(manifest_path: Path, files: dict[str, str], replace: bool) -> Path | None:
+    """Move an existing manifest of other files than `files` out of the way, or refuse to; None when it recorded the same files."""
+    try:
+        held = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # a damaged one is set aside like one of other files
+        held = None
+    held = held if isinstance(held, dict) else {}
+    if held.get("files") == files:
+        return None
+    if not replace:
+        raise BuildTagError(f"{manifest_path} already records other files for this tag, of {held.get('mod_dir') or 'an unknown folder'}: with it gone, test-plan "
+                            "would no longer show what changed since. Tag a new build, or pass --replace-manifest (the earlier one is then kept beside it).")
+    number = 1
+    while (aside := manifest_path.with_name(f"{manifest_path.stem}.earlier-{number}.json")).exists():
+        number += 1
+    return manifest_path.replace(aside)
 
 
 def _current_build(mod_info_path: Path, label: str = DEFAULT_LABEL) -> int:
@@ -316,6 +349,7 @@ def record_current_manifest(
     mod_dir: Path,
     *,
     manifests_dir: Path | None = None,
+    replace: bool = True,
 ) -> dict[str, object]:
     """Record a hash manifest for the CURRENT build number, without bumping or writing mod_info.json.
 
@@ -324,9 +358,9 @@ def record_current_manifest(
     since_tag="r0")` (or `--since r0` on the CLI) can diff a working copy against this manifest even
     before the mod has ever been tagged.
     """
-    mod_info_path = _find_mod_info(mod_dir)
+    mod_info_path = _revived_mod_info(mod_dir)
     build = _current_build(mod_info_path)
-    return record_build_manifest(mod_dir, build, manifests_dir=manifests_dir)
+    return record_build_manifest(mod_dir, build, manifests_dir=manifests_dir, replace=replace)
 
 
 def apply_build_tag(
@@ -338,7 +372,7 @@ def apply_build_tag(
     manifests_dir: Path | None = None,
     record_manifest: bool = False,
 ) -> dict[str, object]:
-    """Compute the build tag and, unless `dry_run`, write it back to mod_info.json.
+    """Compute the build tag and, unless `dry_run`, write it back to mod_info.json. Never one under original/.
 
     Pass `record_manifest=True` (roadmap P5) to also record a per-tag working-copy hash manifest
     via `record_build_manifest`, stored outside the mod folder -- see `default_manifests_dir`. It
@@ -347,12 +381,14 @@ def apply_build_tag(
     mod_info.json unless it explicitly opts in; wire `record_manifest=True` wherever a caller wants
     `test_plan.plan_tests` to have a manifest to diff against.
     """
-    result = build_tag(mod_dir, label=label, set_value=set_value)
+    result = build_tag(_revived_mod_info(mod_dir).parent, label=label, set_value=set_value)
     new_bytes = result.pop("_new_bytes")
     if not dry_run:
         Path(result["mod_info"]).write_bytes(new_bytes)
         if record_manifest:
             manifest_info = record_build_manifest(mod_dir, result["build"], manifests_dir=manifests_dir)
+            if manifest_info["earlier"]:
+                result["manifest_earlier"] = str(manifest_info["earlier"])
             result["manifest_path"] = str(manifest_info["path"])
             result["manifest_file_count"] = manifest_info["file_count"]
     return result

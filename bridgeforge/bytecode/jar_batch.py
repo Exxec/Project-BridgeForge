@@ -356,6 +356,15 @@ def _queue_header(mode: str, queue: Path, vanilla_core: Path, apply: bool) -> di
     return {"mode": mode, "apply": apply, "queue": str(queue), "core": str(core), "core_build": core_game_version(core)}
 
 
+def batch_exit(rows: list[dict]) -> int:
+    """The exit code of a `relink`, `port-interfaces` or `patch-jar-sources` answer: 1 when a workspace could not be done or a jar was
+    refused (106.3), unless another route did that jar. What a dry run would do, and what waits for a person, is 0."""
+    done = ("PATCHED", "READY")
+    jars = [jar for row in rows for jar in row.get("jars") or [] if not jar.get("superseded_by")]
+    refused = any(jar.get("state") == "NOT_PATCHED" or ("errors" in jar and jar.get("state") not in done) for jar in jars)
+    return 1 if refused or any(row.get("state") == "ERROR" or row.get("error") for row in rows) or any(jar.get("state") == "SOURCE_NOT_FAITHFUL" for jar in jars) else 0
+
+
 def _or_error(ws: Path, work: Callable[[], dict]) -> dict:
     """The workspace's row, or one that says why it could not be made: one mod's unreadable file must not stop the queue. Never kept
     in the checkpoint."""

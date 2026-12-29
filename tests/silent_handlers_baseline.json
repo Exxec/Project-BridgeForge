@@ -294,7 +294,7 @@
       "silent": 3
     },
     "live/live_trust.py": {
-      "silent": 9
+      "silent": 8
     },
     "live/main_menu.py": {
       "broad": 2,
@@ -328,9 +328,6 @@
       "silent": 1
     },
     "migrate.py": {
-      "silent": 2
-    },
-    "mods_compat.py": {
       "silent": 2
     },
     "move_machine.py": {

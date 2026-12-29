@@ -18,7 +18,7 @@
     "bridgeforge/behavior_obligations.py": 1,
     "bridgeforge/behavior_observations.py": 3,
     "bridgeforge/boot_test.py": 1,
-    "bridgeforge/build_tag.py": 5,
+    "bridgeforge/build_tag.py": 4,
     "bridgeforge/bytecode/bytecode_diff.py": 5,
     "bridgeforge/bytecode/bytecode_relink.py": 1,
     "bridgeforge/bytecode/bytecode_rules.py": 8,

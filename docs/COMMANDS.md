@@ -1367,7 +1367,8 @@ append-only copy of Done/, bridgeforge-state/, every In operation/*/working and 
 | Argument | Notes | Help |
 |---|---|---|
 | `--to` TO | required | destination folder, outside every source |
-| `--root` ROOT | default . | repo root (default: current folder) |
+| `--root` ROOT | default current directory | the folder holding Done/, bridgeforge-state/ and In operation/ (default: BridgeForge's data folder) |
+| `--new-root` | - | go on although the last snapshot in --to was of another folder, or this one has no Done/ and the snapshot does |
 | `--claude-home` CLAUDE_HOME | - | Claude config folder holding projects/ (default: ~/.claude) |
 | `--quiet` | - | no per-source progress lines on stderr |
 | `--json` | - | - |
@@ -3709,6 +3710,7 @@ iterate a visible build tag in a revived mod's mod_info.json name/version, surgi
 | `--dry-run` | - | print the proposed change without writing mod_info.json |
 | `--no-manifest` | - | don't record the per-tag file hash manifest that test-plan diffs against |
 | `--record-only` | - | record the manifest for the CURRENT build (r0 if untagged) without bumping or writing mod_info.json |
+| `--replace-manifest` | - | with --record-only: replace a manifest of this build that records other files (it is kept beside the new one) |
 | `--manifests-dir` MANIFESTS_DIR | - | where build manifests go (default: <repo>/bridgeforge-state/build-manifests; never inside the mod) |
 | `--json` | - | - |
 

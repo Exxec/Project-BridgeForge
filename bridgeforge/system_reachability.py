@@ -22,7 +22,7 @@ import zipfile
 from collections import deque
 from pathlib import Path
 
-from bridgeforge.scan.scanner import _loaded_mod_jars
+from bridgeforge.scan.scanner import _load_lenient_json_file, _loaded_mod_jars
 from bridgeforge.zipsafe import read_class
 
 _DOTTED = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+")
@@ -97,6 +97,10 @@ def entry_names(root: Path, mod_info: dict, known: set[str] = frozenset()) -> se
         names.update(_DOTTED.findall(text))
         if path.suffix == ".java" and known:
             names.update(_source_class_names(text, set(known)))
+    settings = _load_lenient_json_file(root / "data" / "config" / "settings.json")
+    packages = settings.get("ruleCommandPackages") if isinstance(settings, dict) else None
+    if isinstance(packages, list):  # rules.csv names a command by its simple name, looked up in these as in the game's own packages
+        names |= {name for name in known if name.rpartition(".")[0] in packages}
     return names
 
 
