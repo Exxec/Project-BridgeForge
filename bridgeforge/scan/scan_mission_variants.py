@@ -49,7 +49,7 @@ def _mod_folders(provider_roots: list[Path], exclude: Path) -> list[tuple[str, P
         base = Path(base)
         if not base.is_dir():
             continue
-        candidates = [base] if (base / "mod_info.json").is_file() else [p for p in base.iterdir() if p.is_dir()]
+        candidates = [base] if (base / "mod_info.json").is_file() else [p for p in sorted(base.iterdir()) if p.is_dir()]
         for candidate in candidates:
             folder = candidate / "working" if (candidate / "working" / "mod_info.json").is_file() else candidate
             info = _load_lenient_json_file(folder / "mod_info.json")

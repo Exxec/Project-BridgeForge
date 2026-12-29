@@ -569,7 +569,7 @@ def _root_file_unreferenced(root: Path, file: str) -> bool:
     if "/" in file.replace("\\", "/") or file.lower() == "mod_info.json":
         return False
     needle = file.encode("utf-8")
-    for path in Path(root).rglob("*"):
+    for path in sorted(Path(root).rglob("*")):
         if not path.is_file() or path.parent == Path(root) or path.suffix.lower() not in (".java", ".jar", ".json", ".csv", ".kt"):
             continue
         try:

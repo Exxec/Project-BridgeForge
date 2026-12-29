@@ -249,7 +249,7 @@ def _scan_campaign_identifier_context(root: Path, result: ScanResult) -> None:
     local_entities: set[str] = set()
     created_in: dict[str, set[str]] = {}
     entities_in: dict[str, set[str]] = {}
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         if "disabled_files" in source.relative_to(root).parts:
             continue
         try:
@@ -463,7 +463,7 @@ _TERRAIN_GRID_LITERAL_PATTERN = re.compile(r"(?:[/%]\s*(\d{2,4})\b)|(?:\[\s*(\d{
 
 def _scan_hardcoded_hyperspace_coordinates(root: Path, result: ScanResult) -> None:
     """A hyperspace-touching class hard-coding >=3 literal coordinate pairs (e.g. a stale pre-rework layout)."""
-    for path in root.rglob("*.java"):
+    for path in sorted(root.rglob("*.java")):
         if "disabled_files" in path.relative_to(root).parts:
             continue
         try:
@@ -498,7 +498,7 @@ def _scan_hardcoded_hyperspace_coordinates(root: Path, result: ScanResult) -> No
 
 def _scan_hardcoded_terrain_grid_size(root: Path, result: ScanResult) -> None:
     """Code that indexes/divides a getTiles() terrain grid by a hard-coded literal grid size or mask."""
-    for path in root.rglob("*.java"):
+    for path in sorted(root.rglob("*.java")):
         if "disabled_files" in path.relative_to(root).parts:
             continue
         try:

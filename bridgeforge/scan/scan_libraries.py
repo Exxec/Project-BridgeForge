@@ -21,7 +21,7 @@ def _scan_metadata(root: Path, result: ScanResult) -> None:
     path = root / "mod_info.json"
     if not path.exists():
         result.add(id="missing-mod-info", category="metadata", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="mod_info.json was not found at the mod root.")
-        nested_roots = [child.name for child in root.iterdir() if child.is_dir() and (child / "mod_info.json").is_file()]
+        nested_roots = [child.name for child in sorted(root.iterdir()) if child.is_dir() and (child / "mod_info.json").is_file()]
         if len(nested_roots) == 1:
             result.add(id="wrapper-directory-layout", category="metadata", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation="A single nested directory contains mod_info.json. Select that directory after extracting the release archive; Bridgeforge will not implicitly change the input root.", evidence=nested_roots)
         return
@@ -446,7 +446,7 @@ def _library_presence_probed(root: Path, library: str) -> bool:
     markers = LIBRARY_PROBE_MARKERS.get(library, ())
     if not markers:
         return False
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         if "disabled_files" in source.relative_to(root).parts:
             continue
         try:

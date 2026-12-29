@@ -17,9 +17,9 @@ def specs_in(folder: Path, suffix: str) -> list[Path]:
     """The files of this kind the game reads when it lists `folder`, in a fixed order."""
     if not folder.is_dir():
         return []
-    found = [path for path in folder.glob(f"*{suffix}") if path.is_file()]
+    found = [path for path in sorted(folder.glob(f"*{suffix}")) if path.is_file()]
     if suffix in ONE_LEVEL_DOWN:
-        found += [path for path in folder.glob(f"*/*{suffix}") if path.is_file() and not path.parent.name.startswith(".")]
+        found += [path for path in sorted(folder.glob(f"*/*{suffix}")) if path.is_file() and not path.parent.name.startswith(".")]
     return sorted(found)
 
 

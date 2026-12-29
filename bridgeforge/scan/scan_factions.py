@@ -98,13 +98,13 @@ def _faction_market_evidence(root: Path, faction_id: str) -> str:
     """'found' when the faction owns or configures a market, 'none' when sources rule it out, else 'unknown'."""
     quoted = f'"{faction_id}"'
     econ = root / "data" / "campaign" / "econ"
-    for path in econ.rglob("*.json") if econ.is_dir() else []:
+    for path in sorted(econ.rglob("*.json")) if econ.is_dir() else []:
         data = _load_lenient_json_file(path)
         if isinstance(data, dict) and data.get("faction") == faction_id:
             return "found"
     if (root / "data" / "config" / "exerelinFactionConfig" / f"{faction_id}.json").is_file():
         return "found"
-    sources = [path for path in root.rglob("*.java") if "disabled_files" not in path.relative_to(root).parts]
+    sources = [path for path in sorted(root.rglob("*.java")) if "disabled_files" not in path.relative_to(root).parts]
     for path in sources:
         try:
             text = _blank_java_comments(path.read_text(encoding="utf-8", errors="replace"))

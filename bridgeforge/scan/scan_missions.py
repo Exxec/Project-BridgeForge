@@ -152,8 +152,8 @@ def _scan_mission_local_fleet_references(root: Path, result: ScanResult, vanilla
     ships = variants | {f"{hull}_Hull" for hull in hulls | set(skins)}
     wings = _wing_ids_set(root / "data" / "hulls" / "wing_data.csv")
     mission_sources = {
-        * (root / "src").glob("data/missions/*/MissionDefinition.java"),
-        * (root / "data").glob("missions/*/MissionDefinition.java"),
+        * sorted((root / "src").glob("data/missions/*/MissionDefinition.java")),
+        * sorted((root / "data").glob("missions/*/MissionDefinition.java")),
     }
     named: list[tuple[str, str, str]] = []  # file, member id, SHIP or FIGHTER_WING
     for source in sorted(mission_sources):

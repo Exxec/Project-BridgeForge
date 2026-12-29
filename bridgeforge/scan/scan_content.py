@@ -35,7 +35,7 @@ def _read_as_the_game(path: Path, newline: str | None = None) -> tuple[str, Unic
 
 
 def _scan_json_assets(root: Path, result: ScanResult) -> None:
-    for path in root.rglob("*.json"):
+    for path in sorted(root.rglob("*.json")):
         if path.name == "mod_info.json":
             continue
         try:
@@ -69,7 +69,7 @@ def _scan_spec_files(root: Path, result: ScanResult) -> None:
     file no parser gets through, which every other check passes over in silence. Their other tolerances are routine and checked
     elsewhere. A .faction that does not parse is `faction-file-unparsed`; outside data/ the game reads none of them."""
     for suffix in ("*.faction", "*.ship", "*.skin", "*.variant", "*.wpn", "*.proj", "*.system"):
-        for path in root.rglob(suffix):
+        for path in sorted(root.rglob(suffix)):
             try:
                 text = path.read_text(encoding="utf-8-sig", errors="replace")
             except OSError:
@@ -86,7 +86,7 @@ def _scan_spec_files(root: Path, result: ScanResult) -> None:
 
 
 def _scan_csv_assets(root: Path, result: ScanResult) -> None:
-    for path in root.rglob("*.csv"):
+    for path in sorted(root.rglob("*.csv")):
         try:
             text, error = _read_as_the_game(path, newline="")
             if error is not None:
@@ -322,7 +322,7 @@ def _scan_content_graph(root: Path, result: ScanResult) -> None:
 def _source_class_index(root: Path) -> dict[str, str]:
     """{class: its source}. When a class has two, the one under data/ is given, since the game compiles that one."""
     names: dict[str, str] = {}
-    for path in root.rglob("*.java"):
+    for path in sorted(root.rglob("*.java")):
         if "disabled_files" in path.relative_to(root).parts:
             continue
         try:
@@ -342,7 +342,7 @@ def _source_class_index(root: Path) -> dict[str, str]:
 def _scan_configured_class_integrity(root: Path, result: ScanResult) -> None:
     local_classes = _source_class_index(root)
     references: set[str] = set()
-    for path in root.rglob("*"):
+    for path in sorted(root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in {".csv", ".json", ".faction", ".ship", ".variant", ".system"}:
             continue
         try:
@@ -425,7 +425,7 @@ def _scan_star_type_undefined(root: Path, result: ScanResult, vanilla_core: Path
     if not defined:
         return
     used: dict[str, list[str]] = {}
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         try:
             text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -472,7 +472,7 @@ def _scan_procgen_rows(root: Path, result: ScanResult, vanilla_core: Path | None
     campaign_ids_used: dict[str, list[str]] = {}
     mission_ids_used: set[str] = set()
     jar_present = bool(list(root.rglob("*.jar")))
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         try:
             text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -553,7 +553,7 @@ def _faction_ids(faction_dir: str, _stamp: int | None) -> frozenset[str]:
     folder = Path(faction_dir)
     if not folder.is_dir():
         return frozenset()
-    for path in folder.glob("*.faction"):
+    for path in sorted(folder.glob("*.faction")):
         data = _load_lenient_json_file(path)
         if isinstance(data, dict):
             faction_id = data.get("id")
@@ -607,7 +607,7 @@ def _scan_rules_condition_defects(root: Path, result: ScanResult, vanilla_core: 
     if vanilla_core is None or not faction_refs:
         return
     known = _vanilla_faction_ids(vanilla_core)
-    for path in (root / "data" / "world" / "factions").glob("*.faction"):
+    for path in sorted((root / "data" / "world" / "factions").glob("*.faction")):
         data = _load_lenient_json_file(path)
         known.add(data["id"] if isinstance(data, dict) and isinstance(data.get("id"), str) else path.stem)
     unknown = sorted({f"rule:{rule_id} -> {faction}" for rule_id, faction in faction_refs if faction not in known})

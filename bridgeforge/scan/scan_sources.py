@@ -34,7 +34,7 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
     imports: set[str] = set()
     import_locations: dict[str, tuple[str, int | None]] = {}
     content_owners: dict[str, list[str]] = {}
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         relative = _relative(root, source)
         try:
             raw_bytes = source.read_bytes()

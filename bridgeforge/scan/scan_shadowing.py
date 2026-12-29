@@ -102,7 +102,7 @@ def _scan_vanilla_path_shadowing(root: Path, result: ScanResult, vanilla_core: P
     total_conversion = isinstance(mod_info, dict) and mod_info.get("totalConversion") is True
     shadowed: dict[str, list[tuple[Path, Path]]] = {}
     identical: list[str] = []
-    for path in data_root.rglob("*"):
+    for path in sorted(data_root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in SHADOW_PATH_EXTENSIONS:
             continue
         relative = path.relative_to(root)

@@ -297,7 +297,7 @@ def _scan_procgen_call_arguments(root: Path, result: ScanResult) -> None:
             continue
         for line, method, problems in source_suspects(text):
             add(_relative(root, source), f"line:{line}", method, problems)
-    jars = [p for p in root.rglob("*.jar") if "disabled_files" not in p.relative_to(root).parts]
+    jars = [p for p in sorted(root.rglob("*.jar")) if "disabled_files" not in p.relative_to(root).parts]
     if not jars:
         return
     if not _JDK_FOR_PROCGEN:

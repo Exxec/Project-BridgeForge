@@ -299,7 +299,7 @@ def _scan_settings_keys_missing(root: Path, result: ScanResult, vanilla_core: Pa
             runs_as = loose_script_class(_relative(root, source), text)
             if runs_as is not None and runs_as not in result.compiled_class_names:
                 written |= source_writes(text)
-    jars = [p for p in root.rglob("*.jar") if "disabled_files" not in p.relative_to(root).parts]
+    jars = [p for p in sorted(root.rglob("*.jar")) if "disabled_files" not in p.relative_to(root).parts]
     if jars:
         if not _JDK_FOR_PROCGEN:
             from bridgeforge.bytecode.java_toolchain import find_jdk

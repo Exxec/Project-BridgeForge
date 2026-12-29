@@ -74,7 +74,7 @@ def _skipped(relative: Path) -> bool:
 
 def _classes(tree: Path) -> set[str]:
     names: set[str] = set()
-    for source in tree.rglob("*.java"):
+    for source in sorted(tree.rglob("*.java")):
         if _skipped(source.relative_to(tree)):
             continue
         try:
@@ -83,7 +83,7 @@ def _classes(tree: Path) -> set[str]:
             continue
         match = _PACKAGE.search(text)
         names.add((match.group(1) + "." if match else "") + source.stem)
-    for jar in tree.rglob("*.jar"):
+    for jar in sorted(tree.rglob("*.jar")):
         if _skipped(jar.relative_to(tree)):
             continue
         try:

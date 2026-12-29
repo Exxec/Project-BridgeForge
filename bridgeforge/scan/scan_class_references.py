@@ -76,7 +76,7 @@ def _spec_references(root: Path) -> list[Reference]:
     # .skill files name their effect classes under effectGroups[].effects[].script (Ironclads' ordnance_expert.skill named
     # data.characters.skills.scripts.OrdnanceExpertEffect1, a 0.7.2 vanilla loose script RC8 no longer has: Fatal
     # 'Error loading [...]' at startup, GRP10L-20261005).
-    for skill in root.rglob("*.skill"):
+    for skill in sorted(root.rglob("*.skill")):
         if "disabled_files" in skill.relative_to(root).parts:
             continue
         spec = _load_lenient_json_file(skill)

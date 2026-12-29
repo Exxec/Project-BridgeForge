@@ -271,7 +271,7 @@ def _loose_script_fqns(key: tuple) -> frozenset[str]:
     if not data_root.is_dir():
         return frozenset()
     fqns: set[str] = set()
-    for path in data_root.rglob("*.java"):
+    for path in sorted(data_root.rglob("*.java")):
         relative = path.relative_to(vanilla_core)
         path_fqn = ".".join(relative.with_suffix("").parts)
         try:

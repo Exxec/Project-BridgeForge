@@ -1,0 +1,1 @@
+- The scanner sorts every folder it walks, so a report lists the same findings in the same order on Windows and Linux.

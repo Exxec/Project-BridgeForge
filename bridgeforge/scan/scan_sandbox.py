@@ -302,7 +302,7 @@ def _unreached_library_classes(root: Path) -> set[str]:
 def _library_names_in_sources(root: Path, classes: set[str]) -> set[str]:
     """Library classes the mod's own sources name; `import org.joml.*;` names the whole package. The library's own sources do not count."""
     found: set[str] = set()
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace")).replace(".", "/")
         package = re.search(r"(?m)^\s*package\s+([\w/]+)", text)
         if package and _library_of(package.group(1) + "/"):

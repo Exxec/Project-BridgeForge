@@ -117,8 +117,8 @@ def _uses(root: Path) -> tuple[dict[Use, set[str]], set[str], set[str]]:
 def _names_in_files(source: Path, names: set[str]) -> set[str]:
     """Those of `names` that a data file or a world script of `source` holds as a whole string or CSV cell."""
     data = source / "data"
-    files = [path for path in data.rglob("*") if path.suffix in _NAMING_FILES] if data.is_dir() else []
-    scripts = list((data / "scripts" / "world").rglob("*.java"))
+    files = [path for path in sorted(data.rglob("*")) if path.suffix in _NAMING_FILES] if data.is_dir() else []
+    scripts = sorted((data / "scripts" / "world").rglob("*.java"))
     found: set[str] = set()
     for path in [*files, *scripts]:
         text = _PLACE_LOOKUP.sub("", _blank_java_comments(_read(path))) if path.suffix == ".java" else _read(path)

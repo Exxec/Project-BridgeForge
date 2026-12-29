@@ -209,3 +209,6 @@ conditions and special items are not checked. `obfuscated_members` skips the mod
 
 **After the second review**, the same 374 workspaces again (6f830a5f): no scan failed, the false alarms are gone, and the summed scan time is 5,543 s against 6,894 s before the review. Nothing new
 was called broken except one severity: a utility mod's bundled library (Fast Engine Rendering's JOML) is medium, since a mod that needs it may load it.
+
+**Found by CI, not by the reviewers:** 37 folder walks in `scan/` took the file system's own order, so two machines could list a mod's findings in another order, and a check that keeps the first
+find could keep another one. All are sorted; `tests/test_walk_order.py` fails on a new one in `scan/`. The other packages are still to be looked at (106.4, kind "order").
