@@ -22,7 +22,8 @@ from bridgeforge.renamed_ids import find_renamed
 from bridgeforge.scan.scan_port import _scan_port_dropped_feature
 from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
-from tests.test_review_106_3_content import CORE, FACTION, HEAD, INFO, ForwardingTests
+from tests import test_review_106_3_content
+from tests.test_review_106_3_content import CORE, FACTION, HEAD, INFO
 
 LISTED = INFO[:-1] + ',"jars":["jars/m.jar"]}'
 
@@ -286,16 +287,16 @@ class NestedClassTests(unittest.TestCase):
     NESTED = "  static class Inner {\n    @Override\n    public void b(int n) {}\n  }\n"
 
     def test_a_nested_classs_method_is_not_the_classs_own(self) -> None:
-        source = ForwardingTests()._class(more=self.NESTED)
+        source = test_review_106_3_content.ForwardingTests()._class(more=self.NESTED)
         self.assertEqual([name for name, _d in missing_forwards(source, CORE)[0]["missing"]], ["a", "b"])
         text, count = add_forwards(source, CORE, "RC10")
         self.assertEqual((count, text.count("@Override")), (2, 1))
         base = HEAD + f"abstract class Base {{\n  public void a() {{}}\n{self.NESTED}}}\n"
-        self.assertEqual([name for name, _d in missing_forwards(ForwardingTests()._class("extends Base "), CORE, {"Base": base}.get)[0]["missing"]], ["b"])
+        self.assertEqual([name for name, _d in missing_forwards(test_review_106_3_content.ForwardingTests()._class("extends Base "), CORE, {"Base": base}.get)[0]["missing"]], ["b"])
 
     def test_a_nested_class_keeps_its_override(self) -> None:
         other = "  static class Inner extends Thing {\n    @Override\n    public void gone() {}\n  }\n  @Override\n  public void gone() {}\n"
-        text, _count = add_forwards(ForwardingTests()._class(more=other), CORE, "RC10")
+        text, _count = add_forwards(test_review_106_3_content.ForwardingTests()._class(more=other), CORE, "RC10")
         self.assertEqual(text.count("@Override"), 1)
         self.assertIn("@Override", text.partition("class Inner")[2].partition("  }")[0])
 

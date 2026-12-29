@@ -24,7 +24,7 @@ from bridgeforge.strip_plan import vendor_copy
 from bridgeforge.test_plan import TestPlanError, plan_tests
 from bridgeforge.vendor_plan import copy_plan, vendor_plan
 from tests.support import resolved_temp_dir, write_text as _write
-from tests.test_suite_health import HealthTests, _run
+from tests import test_suite_health
 
 INFO = '{"id":"m","name":"M","version":"1.0"}'
 
@@ -267,10 +267,10 @@ class ManifestTests(unittest.TestCase):
 class ChecksTests(unittest.TestCase):
     def test_a_clocks_run_at_the_newest_commit_does_not_stand_for_the_push_checks(self) -> None:
         head, old = "d" * 40, "a" * 40
-        clock = [_run(sha=old), _run("schedule", sha=head)]
-        self.assertEqual("LOOK", HealthTests()._health(head=head, runs=clock)["verdict"])
-        by_hand = [_run(day="2026-12-20", sha=old), _run("workflow_dispatch", day="2026-12-27", sha=head), _run("schedule", sha=head)]
-        self.assertEqual("HEALTHY", HealthTests()._health(head=head, runs=by_hand)["verdict"])  # the clock's later run decides, the one by hand still ran
+        clock = [test_suite_health._run(sha=old), test_suite_health._run("schedule", sha=head)]
+        self.assertEqual("LOOK", test_suite_health.HealthTests()._health(head=head, runs=clock)["verdict"])
+        by_hand = [test_suite_health._run(day="2026-12-20", sha=old), test_suite_health._run("workflow_dispatch", day="2026-12-27", sha=head), test_suite_health._run("schedule", sha=head)]
+        self.assertEqual("HEALTHY", test_suite_health.HealthTests()._health(head=head, runs=by_hand)["verdict"])  # the clock's later run decides, the one by hand still ran
 
     def test_two_runs_of_one_workflow_on_a_commit_are_two_checks(self) -> None:
         def check(run: int, conclusion: str, at: str) -> dict:

@@ -28,7 +28,8 @@ from bridgeforge.system_reachability import entry_names
 from bridgeforge.vendor_plan import copy_plan, vendor_plan
 from tests import test_contract_check, test_local_kit
 from tests.support import resolved_temp_dir, write_text as _write
-from tests.test_suite_health import HealthTests, _run
+from tests import test_suite_health
+from tests.test_suite_health import _run
 
 INFO = '{"id":"m","name":"M","version":"1.0","jars":["jars/M.jar"]}'
 
@@ -417,7 +418,7 @@ class MergeChecksTests(unittest.TestCase):
         self.assertEqual((result["deleted"], [(row["path"], row["removed"]) for row in result["shrunk"]]), ([], [("a.py -> b.py", 85)]))
 
     def test_checks_of_an_older_commit_are_not_healthy(self) -> None:
-        helper = HealthTests()
+        helper = test_suite_health.HealthTests()
         behind = helper._health(head="d" * 40)
         self.assertEqual("LOOK", behind["verdict"])
         self.assertIn("the last run was for aaaaaaaa", behind["repos"][0]["rows"][-1]["why"])

@@ -30,14 +30,15 @@ from tests import test_behavior_comparison as compared
 from tests import test_release as releases
 from tests.save_fixtures import build_class_file
 from tests.support import resolved_temp_dir, write_text as _write
-from tests.test_case_qualification import BoundLiveQualificationTests, fixture
+from tests import test_case_qualification
+from tests.test_case_qualification import fixture
 
 RECIPE = "mod-info-game-version-inexact"
 
 
 class CaseTargetTests(unittest.TestCase):
     def _qualify(self, root, core_build, launched=None):
-        store, case, candidate, _view, rig, manifest = BoundLiveQualificationTests().prepare(root, core_build=core_build)
+        store, case, candidate, _view, rig, manifest = test_case_qualification.BoundLiveQualificationTests().prepare(root, core_build=core_build)
         if launched:
             log = Path(manifest["log"])
             log.write_text(f"1 [main] INFO  com.fs.starfarer.StarfarerLauncher  - Starting Starsector {launched} launcher\n" + log.read_text())
