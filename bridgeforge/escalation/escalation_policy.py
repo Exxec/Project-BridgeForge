@@ -33,6 +33,7 @@ import subprocess
 from pathlib import Path
 
 from bridgeforge import __version__
+from bridgeforge.escalation.new_damage import added_damage
 from bridgeforge.safeio import atomic_write_json
 from bridgeforge.file_hash import sha256_file_or_none as _sha  # 96.5 A10
 
@@ -99,10 +100,29 @@ def load_policy(workspace: Path) -> tuple[dict | None, str | None]:
     return (data if isinstance(data, dict) and isinstance(data.get("approved"), dict) else None), _sha(path)
 
 
-def _finding_keys(findings: list[dict]) -> set[tuple[str, str, str]]:
+def _open(findings: list[dict]) -> list[dict]:
     from bridgeforge.revive import _informational
 
-    return {(f["id"], f.get("file") or "", (f.get("evidence") or [""])[0]) for f in findings if not _informational(f)}
+    return [f for f in findings if not _informational(f)]
+
+
+def _finding_keys(findings: list[dict]) -> set[tuple[str, str, str]]:
+    """What a scan found, for its hash and the delta: every evidence item, not the first alone (106.3 C3)."""
+    return {(f["id"], f.get("file") or "", "\n".join(map(str, f.get("evidence") or []))) for f in _open(findings)}
+
+
+def _attempt_check(attempt_dir: Path) -> dict | None:
+    """How `escalation run` ended the attempt: only a VERIFIED one qualifies, however good its files look (106.3 C2). None for an attempt
+    from before that was recorded."""
+    from bridgeforge.escalation.attempt_state import folder_outcome
+
+    ended = folder_outcome(attempt_dir)
+    if ended is None:
+        return None
+    outcome, reasons = ended.get("outcome"), "; ".join(ended.get("reasons") or [])
+    if outcome in ("VERIFIED", "APPLIED"):
+        return _check("attempt", PASS, outcome)
+    return _check("attempt", FAIL if outcome else INCOMPLETE, f"the attempt ended {outcome or 'UNFINISHED'}: {reasons}")
 
 
 def _is_code(name: str) -> bool:
@@ -167,21 +187,23 @@ def _regression_check(packet: dict, sandbox: Path, changed: list[str], policy: d
                   outputs=hashlib.sha256(out.encode("utf-8")).hexdigest(), evidence=out.splitlines()[-5:])
 
 
-def _compile_check(changed: list[str], before: list[dict], after: list[dict], vanilla: Path | None, tool: dict) -> dict:
+def _compile_check(changed: list[str], before: list[dict], after: list[dict], vanilla: Path | None, tool: dict,
+                   jar_sources: dict | None = None) -> dict:
     code = [n for n in changed if _is_code(n)]
     if not code:
         return _check("compile", NOT_APPLICABLE, "no code file changed (" + ", ".join(sorted({Path(n).suffix or n for n in changed})) + "): nothing to compile", tool=tool)
-    shadow = [n for n in code if n.replace("\\", "/").startswith(("src/", "jars/src/", "jar/src/")) or "!" in n]
+    shadow = [n for n in code if n.replace("\\", "/").startswith(("src/", "jars/src/", "jar/src/")) or "!" in n or n in (jar_sources or {})]
     if shadow:
         return _check("compile", INCOMPLETE, "jar source or packaged class edited: the packaged bytes are not rebuilt and checked here", tool=tool, evidence=shadow)
     if vanilla is None:
         return _check("compile", INCOMPLETE, "code changed and the packet has no vanilla core, so the compile check did not run", tool=tool)
     if any(f["id"] in COMPILE_SKIPPED_IDS for f in after):
         return _check("compile", INCOMPLETE, "the compile check was skipped (a compiler or dependency was unavailable)", tool=tool)
-    keys = lambda fs: {(f["id"], f.get("file") or "", (f.get("evidence") or [""])[0]) for f in fs if f["id"] in COMPILE_ERROR_IDS}  # noqa: E731
-    b, a = keys(before), keys(after)
-    if a - b:
-        return _check("compile", FAIL, f"{len(a - b)} new compile error(s)", tool=tool, outputs=_digest(sorted(a)), evidence=sorted(f"{i}|{f}" for i, f, _ in a - b)[:5])
+    old, new = ([f for f in side if f["id"] in COMPILE_ERROR_IDS] for side in (before, after))
+    worse = added_damage(old, new)
+    b, a = ({(f["id"], f.get("file") or "", str(f.get("evidence"))) for f in side if not f.get("accepted")} for side in (old, new))
+    if worse:
+        return _check("compile", FAIL, f"new compile errors in {len(worse)} file(s)", tool=tool, outputs=_digest(sorted(a)), evidence=[f"{d['id']}|{d['file']}" for d in worse[:5]])
     if a:
         return _check("compile", INCOMPLETE, f"{len(a)} pre-existing compile error(s) remain; they need bounded handling, not a waiver", tool=tool, outputs=_digest(sorted(a)))
     return _check("compile", PASS, f"compile errors {len(b)} -> 0 under the same tool", tool=tool, inputs=_digest(sorted(b)), outputs=_digest([]))
@@ -194,19 +216,31 @@ def bindings(workspace: Path, packet_name: str, sandbox: Path, changed: list[str
             "attempt": {n: _sha(sandbox / n) for n in changed}, "working": {n: _sha(workspace / "working" / n) for n in changed}}
 
 
+def _new_findings_check(damage: list[dict], after: list[dict], tool: dict, before_keys: set, after_keys: set) -> dict:
+    """No finding is new, and none that was there got worse. A tier of `none` does not excuse a new MANUAL/UNKNOWN finding, and a standing
+    acceptance keeps the author's findings, not one the attempt introduces (98.23 l review)."""
+    from bridgeforge.automation import tier_for
+    from bridgeforge.standing_acceptance import acceptance_for
+
+    excluded = {(f["id"], f.get("file") or "") for f in after if f.get("classification") in EXCLUDED_CLASSIFICATIONS}
+    blocking = [d for d in damage if tier_for(d["id"]) != "none" or acceptance_for(d["id"]) or (d["id"], d["file"]) in excluded]
+    said = ", ".join(f"{d['id']} ({tier_for(d['id'])})" + ("" if d["new"] else f" got worse: {'; '.join(d['worse'][:3])}") for d in blocking[:5])
+    return _check("no-new-findings", FAIL if blocking else PASS, f"new: {said}" if blocking else "none", tool=tool,
+                  inputs=_digest(sorted(before_keys)), outputs=_digest(sorted(after_keys)))
+
+
 def evaluate_attempt(packet: dict | None, workspace: Path, sandbox: Path, changed: list[str], flags: list[str],
                      diffs: dict[str, list[str]], *, before: list[dict] | None = None) -> dict:
-    """Every gate for one attempt. `before` is a `revive._scan` of working/ (pass it to scan once)."""
+    """Every gate for one attempt, over all findings, accepted ones too: an acceptance does not cover what the agent added. It is compared with the scan its own start was given; `before`, a `revive._scan` of working/ (pass it to
+    scan once), stands in for an attempt from before that was kept."""
     if packet is None:
         c = _check("packet", FAIL, "the packet file is gone (revive regenerates packets)")
         return _result([c], None, None)
     if not sandbox.is_dir() or not changed:
         c = _check("attempt", FAIL, "the attempt changed nothing" if sandbox.is_dir() else "the attempt folder has no working copy")
         return _result([c], None, None)
-    from bridgeforge.automation import tier_for
+    from bridgeforge.escalation.attempt_state import scan_packet_tree, start_findings
     from bridgeforge.escalation.escalation import verify
-    from bridgeforge.revive import _informational, _scan, packet_provider_roots
-    from bridgeforge.standing_acceptance import acceptance_for
 
     workspace = Path(workspace)
     policy, policy_sha = load_policy(workspace)
@@ -219,10 +253,12 @@ def evaluate_attempt(packet: dict | None, workspace: Path, sandbox: Path, change
     outside = [n for n in changed if n not in packet["allowed_files"]]
     checks.append(_check("allowed-files", FAIL if outside else PASS, ("outside allowed_files: " + ", ".join(outside)) if outside else "all inside allowed_files",
                          inputs=input_hash, outputs=output_hash))
+    ended = _attempt_check(sandbox.parent)
+    checks += [ended] if ended else []
     try:
-        roots = packet_provider_roots(packet)
-        after = _scan(sandbox, vanilla, provider_roots=roots)
-        before = before if before is not None else _scan(workspace / "working", vanilla, provider_roots=roots)
+        after = scan_packet_tree(packet, sandbox)
+        started = start_findings(sandbox)
+        before = started if started is not None else before if before is not None else scan_packet_tree(packet, workspace / "working")
         check = verify(packet, sandbox, scanned=after)
     except Exception as exc:  # noqa: BLE001 - a scanner or parser failure must read as INCOMPLETE, never as a pass
         checks.append(_check("scan", INCOMPLETE, f"the scan failed: {type(exc).__name__}: {exc}", tool=tool))
@@ -232,23 +268,17 @@ def evaluate_attempt(packet: dict | None, workspace: Path, sandbox: Path, change
                          inputs=output_hash, outputs=_digest(sorted(_finding_keys(after)))))
     before_keys, after_keys = _finding_keys(before), _finding_keys(after)
     targets = set(packet.get("merged") or [packet["finding"]])
-    remaining = [k for k in after_keys if k[0] in targets and (not packet.get("file") or k[1] == packet["file"])]
+    remaining = [f for f in _open(after) if f["id"] in targets and not f.get("accepted") and (not packet.get("file") or (f.get("file") or "") == packet["file"])]
     checks.append(_check("finding-gone", FAIL if remaining else PASS, f"{len(remaining)} remain" if remaining else "gone", tool=tool))
-    fresh = after_keys - before_keys
-    by_id = {f["id"]: f for f in after if not _informational(f)}
-    # A tier of `none`, or a SAFE classification, does not excuse a MANUAL/UNKNOWN finding that is new.
-    # A standing acceptance keeps the author's findings, not one the attempt introduces (98.23 l review).
-    blocking = [k for k in sorted(fresh) if tier_for(k[0]) != "none" or acceptance_for(k[0])
-                or (by_id.get(k[0]) or {}).get("classification") in EXCLUDED_CLASSIFICATIONS]
-    checks.append(_check("no-new-findings", FAIL if blocking else PASS, ("new: " + ", ".join(f"{i} ({tier_for(i)})" for i, _, _ in blocking[:5])) if blocking else "none",
-                         tool=tool, inputs=_digest(sorted(before_keys)), outputs=_digest(sorted(after_keys))))
-    checks.append(_compile_check(changed, before, after, vanilla, tool))
+    damage = added_damage(before, _open(after))
+    checks.append(_new_findings_check(damage, after, tool, before_keys, after_keys))
+    checks.append(_compile_check(changed, before, after, vanilla, tool, packet.get("jar_sources")))
     checks.append(_regression_check(packet, sandbox, changed, policy))
     added = sum(1 for lines in diffs.values() for line in lines if line.startswith("+") and not line.startswith("+++"))
     removed = sum(1 for lines in diffs.values() for line in lines if line.startswith("-") and not line.startswith("---"))
     checks.append(_check("review-flags", FAIL if flags else PASS, ("flags: " + ", ".join(flags)) if flags else "no flag fired (a regex signal, not proof)", signal=True))
     checks.append(_check("deletions", PASS if removed <= added + DELETION_SLACK else FAIL, f"{removed} deleted, {added} added (limit added + {DELETION_SLACK}; a signal, not proof)", signal=True))
-    delta = {"removed": [list(k[:2]) for k in sorted(before_keys - after_keys)], "added": [list(k[:2]) for k in sorted(fresh)]}
+    delta = {"removed": [list(k[:2]) for k in sorted(before_keys - after_keys)], "added": [[d["id"], d["file"]] for d in damage]}
     stats = {"checked": vanilla is not None, "errors_before": sum(1 for f in before if f["id"] in COMPILE_ERROR_IDS),
              "errors_after": sum(1 for f in after if f["id"] in COMPILE_ERROR_IDS)}
     result = _result(checks, bindings(workspace, packet["id"], sandbox, changed), delta)

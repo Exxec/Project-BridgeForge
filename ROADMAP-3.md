@@ -18,8 +18,10 @@ passed; much of the older code never had such a review. Plan, with the nine kind
 - 106.3 (L) **The other areas, highest risk first.** After the owner approves the pilot results and pace, one fresh read-only agent per area; every verdict goes in a log.
   Approved by the owner 2026-12-28 ("Yes to both earlier questions"): one area at a time, the code that changes mod files first.
   Area 1 done 2026-12-28, the code that rewrites mods (A1-A16, #415) and the workspace life cycle (B1-B17, #416): 33 groups of faults, 32 fixed, each set of fixes
-  reviewed again (20 more findings, fixed). No archived mod shows a fault that could be looked for. Open: B2, an accepted finding that lists several ids remembers only the
-  first (34 mods hold one); measure over `Done/`, then the owner decides. Next area: `escalation/` and the agent commands.
+  reviewed again (20 more findings, fixed). No archived mod shows a fault that could be looked for. B2, an accepted finding that lists several ids remembers only the
+  first: fixed 2026-12-28 as the owner chose ("Yes to both"): new acceptances record everything, the 2,925 old ones keep working and are counted as not fully recorded.
+  Area 2 done 2026-12-28, `escalation/` and the agent commands: 12 groups, all fixed (C1-C12); the two costliest never happened in the real ledgers. Next: the areas left in
+  `docs/WHOLE_REPO_REVIEW_PLAN.md`.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Status: OPEN
@@ -188,6 +190,14 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   under its untracked `generated/`. Every result gets a rating: weak, balanced, strong, overtuned (owner: "Too strong but not impossible"), and anything
   above that is stated as beyond overtuned, never hidden. The owner agreed to the first goal: a Normal Missile Haywire turns about a third of a 30-missile
   salvo and at most a tenth of 100. The thresholds are first guesses, moved by the verdicts. Test: on invented data with a known answer it finds the value; with too few samples it says so instead of guessing.
+  (a) built 2026-12-28: `balance-record LOG... --targets FILE` turns the `BALANCE` lines of one or more played runs of the same game and mod build into a
+  versioned record under `bridgeforge-state/balance/`, each setting rated from the target file; a target nobody played gives no rating, fewer than three
+  battles is said, and different builds are refused. The first record (EXORENDER-12, 48 battles) gives the ratings worked out by hand. Tests: `test_balance_record.py`.
+  Open: the person's verdicts (b), VoidSmith's side (c) and the carry-over (d).
+  (e) Added 2026-12-28, for later (owner: "we may have to set voidsmith to produce scenarios to test via bridgeforge then adjust balance based on that"): VoidSmith writes the
+  battles to play as a versioned scenario file (setup, settings to try, repeats, what to measure, and why this battle tells the most); BridgeForge checks the file, refuses
+  what its test mod cannot stage, plays it behind the usual idle gate and returns a balance record; VoidSmith proposes the next values. A person approves every change of numbers, and a
+  round stops at a set number of battles. Needs (c) first, and one test mod that reads its battles from a file instead of compiled Java.
   Status: OPEN
 
 **111. Map changes to affected projects.** Use the seven-project scope in 107.

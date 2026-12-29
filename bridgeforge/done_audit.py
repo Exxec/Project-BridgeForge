@@ -180,7 +180,7 @@ def _audit_with_state(folder: Path, queue: Path, *rest) -> dict:
 
 
 def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_roots: list[Path], all_findings: bool = False) -> dict:
-    from .baseline import finding_dict_baseline_key, mod_baseline_keys
+    from .baseline import is_accepted, mod_baseline_keys
     from bridgeforge.scan.scanner import scan_mod
 
     root = archived_root(folder)
@@ -194,11 +194,11 @@ def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_ro
     hits, compat, every = [], [], []
     for finding in scan_mod(root, vanilla_core=vanilla_core, provider_roots=provider_roots or None).findings:
         data = asdict(finding)
-        is_accepted = finding_dict_baseline_key(data) in accepted
+        covered = is_accepted(data, accepted)
         if all_findings:
             every.append({"id": data["id"], "classification": data["classification"], "file": data.get("file"),
-                          "evidence": (data.get("evidence") or [])[:3], "accepted": is_accepted})
-        if is_accepted:
+                          "evidence": (data.get("evidence") or [])[:3], "accepted": covered})
+        if covered:
             continue
         if data["id"] in COMPAT_CLASS:
             compat.append({"id": data["id"], "file": data.get("file"), "evidence": (data.get("evidence") or [])[:1]})

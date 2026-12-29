@@ -13,7 +13,7 @@ import json
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
 
-from bridgeforge.baseline import finding_dict_baseline_key, mod_baseline_keys
+from bridgeforge.baseline import is_accepted, mod_baseline_keys
 from bridgeforge.escalation.escalation_precedent import invalid_ids, load_log, load_rulings, predicate_hash, predicate_problem, question_predicate, question_shape
 from bridgeforge.report_status import is_closed
 from bridgeforge.safeio import atomic_write_text
@@ -68,7 +68,7 @@ def _workspace_blockers(workspace: Path) -> dict | None:
         if not packet or packet.get("tier") != "decision":
             continue
         for finding in packet.get("findings") or []:
-            if finding_dict_baseline_key(finding) not in accepted:
+            if not is_accepted(finding, accepted):
                 buckets[finding["id"]].append(finding)
     other = any(p.get("tier") != "decision" for p in revive.get("packets") or [])
     return {"buckets": dict(buckets), "other": other}

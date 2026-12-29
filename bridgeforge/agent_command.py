@@ -22,6 +22,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 AGENT_TOOLS = ("Read", "Edit", "Write", "Grep", "Glob")
@@ -64,8 +65,74 @@ def kill_tree(process: subprocess.Popen) -> None:
     try:
         process.kill()
         process.wait(timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        pass  # already gone, or beyond our reach: nothing more can be done from here
+    except (OSError, subprocess.SubprocessError):  # already gone, or beyond our reach: nothing more can be done from here
+        pass
+
+
+class _Family:
+    """Everything an agent starts, also what outlives it: a Windows job object that ends its processes when it is closed, elsewhere the
+    agent's own process group. Only descendants of the agent are ever in it, so ending it cannot reach another program."""
+
+    def __init__(self, process: subprocess.Popen) -> None:
+        self._group, self._job = process.pid, None
+        if os.name != "nt":
+            return
+        import psutil
+
+        from .portfolio_process import _WindowsJob
+
+        try:
+            self._job = _WindowsJob()
+            self._job.assign(process.pid)
+            for child in psutil.Process(process.pid).children(recursive=True):  # started before the assignment
+                self._job.assign(child.pid)
+        except (OSError, psutil.Error):  # the agent ended before it could be put in the job; kill_tree still covers a timeout
+            pass
+
+    def end(self) -> None:
+        try:
+            if self._job is not None:
+                self._job.close()
+            elif sys.platform != "win32":
+                os.killpg(self._group, signal.SIGKILL)
+        except OSError:  # nothing is left in the group
+            pass
+
+
+class AgentTimeout(RuntimeError):
+    """The agent was stopped at its timeout. Whatever it wrote is unfinished; `output` is what it had said."""
+
+    def __init__(self, seconds: float, output: str) -> None:
+        super().__init__(f"the agent did not finish within {seconds:g}s and was stopped, with everything it had started")
+        self.output = output
+
+
+def run_text_agent(command: list[str] | str, prompt: str, folder: Path, timeout: float) -> str:
+    """Run an agent in `folder` with `prompt` on its stdin; returns what it printed (its errors too), or raises AgentTimeout.
+
+    Its output goes to a file, not a pipe: `subprocess.run(capture_output=True, timeout=...)` ends only the shell, then waits for the
+    pipe that the agent under it still holds, so a 2 s timeout returned after the agent's own 25 s (ROADMAP-3 106.3 C8). What it
+    started and left running is ended too: it could go on writing in the folder after its answer was read."""
+    with tempfile.TemporaryFile() as said, tempfile.TemporaryFile() as asked:
+        asked.write(prompt.encode("utf-8"))
+        asked.seek(0)
+        process = subprocess.Popen(command, shell=True, cwd=folder, stdin=asked, stdout=said, stderr=subprocess.STDOUT,  # noqa: S602 - the operator's own --agent
+                                   env=agent_environment(), start_new_session=os.name != "nt")
+        family = _Family(process)
+        try:
+            process.wait(timeout=timeout)
+            finished = True
+        except subprocess.TimeoutExpired:  # raised as AgentTimeout below, with what the agent had said
+            finished = False
+        finally:
+            if process.poll() is None:  # the timeout, or Ctrl+C: nothing the agent started may go on writing
+                kill_tree(process)
+            family.end()
+        said.seek(0)
+        output = said.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
+    if not finished:
+        raise AgentTimeout(timeout, output)
+    return output
 
 
 START_CHECK_SECONDS = 30

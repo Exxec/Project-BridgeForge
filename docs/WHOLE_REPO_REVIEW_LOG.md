@@ -106,7 +106,7 @@ made-up mod; "code" means it follows from the lines. The verdict column is fille
 | A15 | K2 | smaller: spaces before quotes in a text, line endings of a Java source, a local path written into `weapon_data.csv` | part shown | fixed: all three; the evidence note also holds no comma, which would have made its comment row a real one |
 | A16 | K6 | most fixers do not say which files they left alone | code | fixed: the named fixers use the 104.10 notes, as do `dependency-version-major-mismatch`, `local-weapon-spec-unregistered` and the `supplies/day` conversion |
 | B1 | K4 | `src_to_jar.py`: a source with no original is skipped by the proof, and the proof passes | shown | fixed: a source original/ lacks refuses the build and is named |
-| B2 | K8 | `baseline.py`: an accepted finding that lists several ids hides later ids; `done_audit` and `revive` read keys without the version stamp | shown | left: an old key names one id, and no record says which later ids were accepted with it; the owner decides how it is read (options in the PR) |
+| B2 | K8 | `baseline.py`: an accepted finding that lists several ids hides later ids; `done_audit` and `revive` read keys without the version stamp | shown | fixed 2026-12-28, as the owner chose: a new acceptance records everything the finding names, and an item added later or a count that rose reopens it; an old one keeps working and `baseline-audit` counts it as not fully recorded. `done_audit` and `revive` read the key and its details together |
 | B3 | K6 | `archive.py`, `src_to_jar.py`, `supersession.py`: in a pack the first mod is taken as the original, not the one with the same id | shown | fixed: one lookup (`live_trust.comparison_root`), by id in a pack; no match means nothing is compared; `rebuild-jar` refuses a jar several folders of original/ hold when none is this mod's |
 | B4 | root | `rebuild_jar.py`: `--install` can write to `working/working/` or `working/original/` and says installed | shown | fixed: the place inside the mod is worked out from every spelling; a jar outside the mod is not installed |
 | B5 | K4 | `rebuild_jar.py`: a class the sources lack is copied in before the comparison, so it passes | shown | fixed: such classes are named and make the result REVIEW, which is not installed, unless `--keep-class` names them (a bundled library); compiler-made ones do not count; each run compiles into its own folder; `escalation apply --rebuild-jar` refuses a class whose source the attempt removed |
@@ -132,3 +132,29 @@ is a glued row or a vanilla row that is commented out. A5: 112 rebuilt or patche
 sources are ours). B2: 34 mods accept a finding that lists several ids; the live content and class checks look each id up on their own, so a missing one
 would have failed the run. B3: twelve workspaces have several mods in `original/`; only their archive notes are affected. Not checked: A4, A9, A12-A14 (each
 stops with an error, or a scan, compile or start shows it), B5 (no record says which jars it rebuilt), B6 (the raw folders are gone).
+
+## Phase 3, area 2: escalation and the agent commands
+
+Reviewed 2026-12-28 at fbf55664 by a fresh read-only agent; `escalation/`, `shadow_triage`, `group_accept`, `translate_batch`, `descriptions_draft`, `recipe_trial` and what they call.
+
+| # | Kind | Fault | Basis | Verdict |
+|---|---|---|---|---|
+| C1 | stale | `escalation apply` takes an attempt by an old VERIFIED line of the same number, also when the newest one FAILED, and without the run lock | shown | fixed: the attempt's own newest result decides and the folder must agree; the lock is taken |
+| C2 | K4 | an agent that timed out or exited with an error is VERIFIED | shown | fixed: FAILED with the exit code or timeout as the reason; its files stay |
+| C3 | K2 | `escalation verify` and the gate miss new damage inside a finding that is one per mod | shown | fixed: scans are compared item by item, with counts and classification |
+| C4 | stale | a decision sheet accepts findings the owner was never asked about | shown | fixed: the sheet holds what was asked, and a changed question is refused by name; an older sheet needs writing again for `accept` |
+| C5 | K7, K3, order | rulings and revocations lost: lines holding U+0085 or U+2028, a line after a torn one, a revocation that cannot be finished, a renamed workspace skipped, the same ruling twice in a day | shown | fixed: one reader and writer (`jsonl_log.py`) with a check against new ones; a revocation finishes on a rerun and names what it did not reach |
+| C6 | order | `escalation run --apply` overwrites an edit made to the same file meanwhile | shown | fixed: measured against the start; the attempt stays verified and unapplied |
+| C7 | K2 | a group acceptance carries another member's exception to a new version, by count | shown | fixed: the exceptions themselves are recorded and compared |
+| C8 | K6 | `translate-batch` and `descriptions draft` hang past their timeout, then end in a traceback | shown | fixed: one runner that ends the whole process tree |
+| C9 | K6 | an attempt is scanned without the workspace's settings baseline | shown | fixed |
+| C10 | K4 | `escalation sheet --apply` says applied when it was not | shown | fixed: each mod not reached is named, and the exit code is 1 |
+| C11 | order | `escalation prune --apply` deletes verified work that was not applied, and ignores a live run | shown | fixed |
+| C12 | small | jar sources outside `src/`; `approve-fixer` drops other policy keys; revoked fixers as precedent; `shadow-triage` partial record; a usage limit as FAILED attempts | mostly shown | fixed: all five |
+
+**Second review.** Two fresh agents reviewed the fixes and B2: 17 more findings, all fixed except the limit below. The costliest: an acceptance without details hid new damage an agent made, and
+the edit was applied; an acceptance missed `count:43` turning 60, one more faulty line, REVIEW turning MANUAL and a removed null check; a revocation cleaned a copy and called itself done;
+one member's record covered another's exception when no mod was on the stack. **Limit:** a list a check cuts short is compared as far as it was shown, with the number of hidden items.
+
+**Did they happen?** Read-only over the real records, 2026-12-28: 337 of 339 escalation ledgers (two are locked) and all 28 rulings. C1: no failed attempt was applied. C2: no accepted
+attempt has an exit code other than 0; 22 older ones do not record it. C5: no line is unreadable, and nothing was ever revoked. Not measured: C3, C4, C7 (61 reports carry an acceptance).

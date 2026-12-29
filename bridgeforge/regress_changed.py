@@ -21,6 +21,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
+from .jsonl_log import read_records
 from .safeio import atomic_write_json
 
 # Paths (relative to the repository root, forward slashes) whose change can alter any archive's live verdict. The three packages
@@ -92,6 +93,7 @@ SHARED_CODE = {
     "bridgeforge/game_version.py": "compares version texts",
     "bridgeforge/genome/boot.py": "judges gene boots, which record no archive",
     "bridgeforge/intake.py": "reads a mod's id",
+    "bridgeforge/jsonl_log.py": "reads and adds to record files",
     "bridgeforge/linkage.py": "reads class files",
     "bridgeforge/locks.py": "keeps two runs apart; never changes one",
     "bridgeforge/mass_test.py": "a command of its own beside the rig commands",
@@ -166,18 +168,11 @@ def harness_digest(repo_root: Path) -> str:
 
 def last_recorded_verdict(workspace: Path) -> str | None:
     """The verdict of the workspace's newest run in reports/live_runs.jsonl, or None."""
-    log = Path(workspace) / "reports" / "live_runs.jsonl"
-    last = None
     try:
-        lines = log.read_text(encoding="utf-8").splitlines()
+        runs = read_records(Path(workspace) / "reports" / "live_runs.jsonl").records
     except OSError:
         return None
-    for line in lines:
-        try:
-            last = json.loads(line).get("verdict") or last
-        except ValueError:
-            continue
-    return last
+    return next((run["verdict"] for run in reversed(runs) if run.get("verdict")), None)
 
 
 def last_manifest_summary(queue: Path, workspace: Path) -> dict | None:
@@ -211,7 +206,9 @@ def select_workspaces(queue: Path, changed: list[str], validated: list[Path] | N
             continue
         status = live_status(workspace)["status"]
         if status != "CURRENT":
-            chosen[workspace.name] = f"shipped files changed since the last PASS run ({status})" if status == "STALE" else f"no recorded run hash ({status})"
+            why = {"STALE": "shipped files changed since the last PASS run", "CONTRADICTED": "the same files failed after the last PASS run",
+                   "UNREADABLE": "a line of the run log after the last PASS run cannot be read"}
+            chosen[workspace.name] = f"{why.get(status, 'no recorded run hash')} ({status})"
             continue
         summary = last_manifest_summary(queue, workspace) if rig is not None else None
         if summary is None:

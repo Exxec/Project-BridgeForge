@@ -28,7 +28,7 @@ import re
 from datetime import date
 from pathlib import Path
 
-from .baseline import finding_baseline_key, mod_baseline_keys
+from .baseline import finding_baseline_key, is_accepted, mod_baseline_keys
 from .compile_check import compile_loose_scripts
 from .mod_files import read_mod_info
 from .models import TargetProfile
@@ -65,8 +65,8 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
     # Findings the mod's own baseline accepts (working/reports/baseline*.json) don't block the draft,
     # as corpus-recheck and revive treat them; the report lists them in their own section instead.
     accepted_keys = mod_baseline_keys(root)
-    accepted = [finding for finding in result.findings if finding_baseline_key(finding) in accepted_keys]
-    findings = [finding for finding in result.findings if finding_baseline_key(finding) not in accepted_keys]
+    accepted = [finding for finding in result.findings if is_accepted(finding, accepted_keys)]
+    findings = [finding for finding in result.findings if not is_accepted(finding, accepted_keys)]
     by_classification: dict[str, int] = {}
     for finding in findings:
         by_classification[finding.classification] = by_classification.get(finding.classification, 0) + 1

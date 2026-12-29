@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import tests.support  # noqa: F401  installs the registry guard when this module runs alone (96.5 C4)
-from bridgeforge.agent_command import agent_environment, DEFAULT_AGENT, find_program, starts, TEXT_AGENT
+from bridgeforge.agent_command import agent_environment, AgentTimeout, DEFAULT_AGENT, find_program, run_text_agent, starts, TEXT_AGENT
 from bridgeforge.cli import build_parser
 from bridgeforge.descriptions_draft import agent_crafter
 from bridgeforge.escalation.escalation import resolve_agent_command
@@ -169,6 +169,52 @@ class PlantedProgramTests(unittest.TestCase):
         env = agent_environment({"BF_NOTE": "n"})
         self.assertEqual((env["NoDefaultCurrentDirectoryInExePath"], env["BF_NOTE"]), ("1", "n"))
         self.assertIn(str(Path(sys.executable).anchor), env["PATH"])
+
+
+class TimeoutTests(unittest.TestCase):
+    """106.3 C8: with captured pipes a 2 s timeout returned when the agent's own child ended, 25 s later, and nothing was stopped."""
+
+    CHILD = "import sys, time\nfor _ in range(300):\n    open(sys.argv[1], 'a').write('x')\n    time.sleep(0.1)\n"
+    AGENT = "import subprocess, sys\nprint('started', flush=True)\nsubprocess.run([sys.executable, sys.argv[1], sys.argv[2]])\n"
+
+    def test_an_agent_is_stopped_at_its_timeout_with_what_it_started(self) -> None:
+        for make in (agent_translator, agent_crafter):
+            with self.subTest(make=make.__name__), resolved_temp_dir() as root:
+                child, agent, pulse, chunk = root / "child.py", root / "agent.py", root / "pulse.txt", root / "chunk0001.json"
+                child.write_text(self.CHILD, encoding="utf-8")
+                agent.write_text(self.AGENT, encoding="utf-8")
+                chunk.write_text("{}", encoding="utf-8")
+                started = time.monotonic()
+                with self.assertRaisesRegex(AgentTimeout, "did not finish within 4s") as stopped:
+                    make(f'"{sys.executable}" "{agent}" "{child}" "{pulse}"', timeout=4)(chunk)
+                self.assertLess(time.monotonic() - started, 20)
+                self.assertIn("started", stopped.exception.output)
+                time.sleep(0.5)
+                beats = pulse.read_text(encoding="utf-8") if pulse.is_file() else ""
+                time.sleep(1)
+                self.assertEqual(beats, pulse.read_text(encoding="utf-8") if pulse.is_file() else "")
+
+    def test_what_an_agent_leaves_running_is_stopped_when_it_ends(self) -> None:
+        with resolved_temp_dir() as root:
+            child, agent, pulse = root / "child.py", root / "agent.py", root / "pulse.txt"
+            child.write_text(self.CHILD, encoding="utf-8")
+            agent.write_text("import pathlib, subprocess, sys, time\nsubprocess.Popen([sys.executable, sys.argv[1], sys.argv[2]])\n"
+                             "while not pathlib.Path(sys.argv[2]).is_file():\n    time.sleep(0.05)\nprint('done')\n", encoding="utf-8")
+            said = run_text_agent(f'"{sys.executable}" "{agent}" "{child}" "{pulse}"', "", root, 60)
+            time.sleep(0.5)
+            beats = pulse.read_text(encoding="utf-8")
+            time.sleep(1)
+            self.assertEqual(beats, pulse.read_text(encoding="utf-8"))
+        self.assertEqual("done", said.strip())
+
+    def test_an_agent_that_ends_in_time_gives_what_it_printed_and_gets_the_prompt(self) -> None:
+        with resolved_temp_dir() as root:
+            agent, chunk = root / "agent.py", root / "chunk0001.json"
+            agent.write_text("import sys\nprint(sys.stdin.read()[:300])\nprint('to stderr', file=sys.stderr)\n", encoding="utf-8")
+            chunk.write_text("{}", encoding="utf-8")
+            said = agent_translator(f'"{sys.executable}" "{agent}"', timeout=60)(chunk)
+        self.assertIn("Edit ONLY the file chunk0001.json", said)
+        self.assertIn("to stderr", said)
 
 
 if __name__ == "__main__":

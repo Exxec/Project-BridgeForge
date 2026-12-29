@@ -8,7 +8,8 @@ working copy (`in_place`), and `check_translation` on the result.
 
 A chunk is accepted only when every entry is filled, no CJK is left, the placeholders (%s, %d, $variables...) match
 the source exactly as `apply_translation` counts them, and no entry was added, removed, reordered or had its source
-changed. A rejected chunk is retried once, then reported; nothing is applied until every chunk is accepted.
+changed. A rejected chunk is retried once, then reported (one whose agent was stopped at its timeout is reported at once); nothing
+is applied until every chunk is accepted.
 Accepted chunks go to a checkpoint (`<work>/translate-batch.partial.jsonl`), so a rerun redoes only what is missing;
 a usage-limit message stops the run at once. Each chunk's glossary is merged and handed to the next, so a name is
 translated the same way across files.
@@ -18,11 +19,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import subprocess
 import time
 from pathlib import Path
 from typing import Callable
 
+from .agent_command import AgentTimeout
 from .progress import Checkpoint, report
 from .safeio import atomic_write_text
 from .translation_memory import load_memory, prefill_from_memory, update_memory
@@ -73,15 +74,13 @@ def review_table(document: dict) -> str:
 def agent_translator(agent: str, timeout: int = 1500) -> Callable[[Path], str]:
     """A translator that runs `agent` (agent_command.TEXT_AGENT by default) in the chunk's folder with the
     prompt on stdin; returns its output for the usage-limit check."""
-    from bridgeforge.agent_command import agent_environment
+    from bridgeforge.agent_command import run_text_agent
     from bridgeforge.escalation.escalation import resolve_agent_command
 
     command = resolve_agent_command(agent)
 
     def run(chunk_file: Path) -> str:
-        done = subprocess.run(command, shell=True, input=PROMPT.format(file=chunk_file.name), cwd=chunk_file.parent,  # noqa: S602 - the operator's own --agent
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=agent_environment())
-        return (done.stdout or "") + (done.stderr or "")
+        return run_text_agent(command, PROMPT.format(file=chunk_file.name), chunk_file.parent, timeout)
     return run
 
 
@@ -124,10 +123,16 @@ def translate_batch(mod_dir: Path, *, translator: Callable[[Path], str], work_di
                 continue
             chunk_file = work_dir / f"{key}.json"
             problems: list[str] = []
+            timed_out = ""
             for attempt in (1, 2):
                 chunk_file.write_text(json.dumps({"instructions": document.get("instructions"), "glossary": glossary,
                                                   "entries": entries}, ensure_ascii=False, indent=2), encoding="utf-8")
-                output = translator(chunk_file)
+                try:
+                    output = translator(chunk_file)
+                except AgentTimeout as exc:  # its chunk file is unfinished work, and a second try would wait as long again
+                    atomic_write_text(work_dir / f"{key}.agent.txt", exc.output)
+                    problems = [timed_out := str(exc)]
+                    break
                 (work_dir / f"{key}.agent.txt").write_text(output or "", encoding="utf-8")
                 if LIMIT_PATTERN.search(output or ""):
                     stopped = f"usage limit at {key}"
@@ -147,9 +152,9 @@ def translate_batch(mod_dir: Path, *, translator: Callable[[Path], str], work_di
             if stopped:
                 break
             if problems:
-                failed[number] = problems[:5]
+                failed[number] = [timed_out] if timed_out else [f"rejected twice: {problems[0]}", *problems[1:5]]
             if not quiet:
-                report(number, len(chunks), key, "ACCEPTED" if not problems else f"REJECTED ({len(problems)} problem(s))",
+                report(number, len(chunks), key, "ACCEPTED" if not problems else "TIMED OUT" if timed_out else f"REJECTED ({len(problems)} problem(s))",
                        time.perf_counter() - started)
         result = {"schema_version": 1, "mode": "TRANSLATE_BATCH", "mod": str(mod_dir), "entries": len(document["entries"]),
                   "prefilled": prefilled, "chunks": len(chunks), "translated": len(filled), "failed_chunks": failed,

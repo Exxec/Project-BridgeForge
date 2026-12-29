@@ -16,7 +16,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .baseline import accept_findings, finding_baseline_key, mod_baseline_path, normalised
+from .baseline import AcceptedKeys, accept_findings, finding_baseline_key, mod_baseline_path, new_details, normalised
 from .baseline_audit import key_versions, mod_version
 from .models import Finding
 from .safeio import atomic_write_text
@@ -47,6 +47,11 @@ def select_findings(findings: list[Finding], selectors: list[str]) -> dict[str, 
     return matches
 
 
+def _chosen(findings: list[Finding], selectors: list[str]) -> list[Finding]:
+    """The findings themselves, not only their keys: two findings can share a key, and only the one chosen is accepted."""
+    return [finding for finding in findings if any(select_findings([finding], [selector])[selector] for selector in selectors)]
+
+
 def _append_review(review: Path, today: str, selectors: list[str], reason: str, added: list[str]) -> None:
     old = review.read_text(encoding="utf-8").rstrip() if review.is_file() else "# Escalation review"
     names = ", ".join(sorted({parse_selector(s)[0] for s in selectors}))
@@ -70,14 +75,17 @@ def accept_selected(workspace: Path, selectors: list[str], reason: str, findings
     selected = sorted({key for keys in matches.values() for key in keys})
     working = Path(workspace) / "working"
     path = mod_baseline_path(working) or working / "reports" / "baseline.json"
-    held = key_versions(normalised(json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}))
-    current = {key for key, version in held.items() if version == mod_version(working)}
+    payload = normalised(json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {})
+    held, recorded = key_versions(payload), AcceptedKeys(payload["findings"], payload.get("details"))
+    grown = {finding_baseline_key(finding) for finding in findings if new_details(finding, recorded)}
+    # Accepted at this version with everything it names: a key accepted before details were kept is written again, in full (106.3 B2)
+    current = {key for key, version in held.items() if version == mod_version(working) and key in recorded.details and key not in grown}
     added = [key for key in selected if key not in current]
     result = {"workspace": str(workspace), "baseline": str(path), "selected": selected, "added": added,
               "renewed": [key for key in added if key in held], "already_accepted": [key for key in selected if key in current], "date": today or date.today().isoformat()}
     if not added or dry_run:
         return result
-    accept_findings(working, added, reason)
+    accept_findings(working, added, reason, _chosen(findings, selectors))
     _append_review(Path(workspace) / REVIEW_RELATIVE, result["date"], selectors, reason, added)
     return result
 

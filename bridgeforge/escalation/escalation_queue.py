@@ -12,9 +12,12 @@ import json
 import time
 from pathlib import Path
 
-from bridgeforge.escalation.escalation_precedent import predicate_hash, question_shape, ruling_id
+from bridgeforge.baseline import finding_dict_baseline_key, load_baseline_keys, mod_baseline_path
+from bridgeforge.escalation.escalation_precedent import RULINGS_FILE, load_log, predicate_hash, question_shape, ruling_id
+from bridgeforge.jsonl_log import append_record
 from bridgeforge.progress import Checkpoint, report
 from bridgeforge.report_status import is_closed
+from bridgeforge.safeio import atomic_write_json
 
 SCHEMA_VERSION = 1
 RESULT_JSON = "ESCALATIONS_BY_FINDING.json"
@@ -82,20 +85,93 @@ def render(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _approve_fixer(policy: Path, fixer: str, reason: str, today: str) -> dict:
+    """AUTOMATION_POLICY.json's content with this fixer approved; every other key of the file stays."""
+    from bridgeforge.fixers import SUPPORTED_FINDINGS
+
+    if fixer not in SUPPORTED_FINDINGS:
+        raise ValueError(f"{fixer} has no fixer to approve; use accept.")
+    try:
+        data = json.loads(policy.read_bytes().decode("utf-8-sig")) if policy.is_file() else {}
+    except ValueError as exc:
+        raise ValueError(f"{policy} cannot be read ({exc}); mend it, then give the ruling again.") from exc
+    approved = data.get("approved_fixers", {}) if isinstance(data, dict) else None
+    if not isinstance(approved, dict):
+        raise ValueError(f"{policy} is not a policy: it needs an object with an `approved_fixers` object. Mend it, then give the ruling again.")
+    return {**data, "approved_fixers": {**approved, fixer: {"reason": reason, "recorded_on": today}}}
+
+
+def _findings_to_accept(queue: Path, finding_id: str, only_mods: set[str] | None, shape: str | None, only_keys: dict[str, list[str]] | None) -> dict[str, list[dict]]:
+    """{mod: the packet findings to accept} over the ESCALATED mods. A baseline that cannot be read refuses the ruling before anything is
+    written: the mods before it would hold keys that no ruling line could take back."""
+    found = {}
+    for workspace in sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_") and not is_closed(p)):
+        record = _workspace_packets(workspace)
+        if not record or record["status"] != "ESCALATED" or (only_mods is not None and workspace.name not in only_mods):
+            continue
+        named = []
+        for path in (workspace / "reports" / "escalations").glob("*--*.json"):
+            packet = json.loads(path.read_text(encoding="utf-8"))
+            if finding_id in (packet.get("merged") or [packet.get("finding") or path.name.split("--", 1)[0]]):
+                named += [f for f in packet.get("findings") or []
+                          if f.get("id") == finding_id and (shape is None or question_shape(f.get("explanation") or "") == shape)]
+        if only_keys is not None:
+            asked = set(only_keys.get(workspace.name) or [])
+            named = [f for f in named if finding_dict_baseline_key(f) in asked]
+        if named:
+            baseline = mod_baseline_path(workspace / "working")
+            try:
+                if baseline is not None:
+                    load_baseline_keys(baseline)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"{workspace.name}: {baseline} cannot be read ({exc}); mend it, then give the ruling again. Nothing was accepted.") from exc
+            found[workspace.name] = named
+    return found
+
+
+class RulingIncomplete(ValueError):
+    """The ruling is in the log, but not every baseline (or the policy file) could be written. `entry`: the ruling; `accepted`: the mods
+    that hold its keys now."""
+
+    def __init__(self, entry: dict, accepted: list[str], failed: dict[str, str]) -> None:
+        reached = f"accepted in {', '.join(accepted)}" if accepted else "it changed nothing yet"
+        super().__init__(f"ruling {entry['id']} is in {RULINGS_FILE} and {reached}, but NOT in {'; '.join(f'{place} ({why})' for place, why in failed.items())}. "
+                         "Close the program that holds the file, then give the same answer again.")
+        self.entry, self.accepted, self.failed = entry, accepted, failed
+
+
+def _nothing_to_accept(queue: Path, finding_id: str, only_mods: set[str] | None) -> ValueError:
+    where = f"{', '.join(sorted(only_mods))} in {queue}" if only_mods else str(queue)
+    return ValueError(f"no ESCALATED mod that is still open has a {finding_id} finding like that ({where}); nothing was accepted or logged. "
+                      f"See `bridgeforge escalation queue \"{queue}\"` for the open ones.")
+
+
+def _with_free_id(queue: Path, entry: dict) -> dict:
+    """The entry with its `id`. The same ruling given again on the same day (after a revocation, say) is a ruling of its own: `repeat`
+    keeps their ids apart, or the new one would count as revoked and could never be revoked itself (ROADMAP-3 106.3)."""
+    taken = {row.get("id") for row in load_log(queue)}
+    repeat, named = 1, {**entry, "id": ruling_id(entry)}
+    while named["id"] in taken:
+        repeat += 1
+        numbered = {**entry, "repeat": repeat}
+        named = {**numbered, "id": ruling_id(numbered)}
+    return named
+
+
 def rule(queue: Path, finding_id: str, *, accept: bool = False, approve_fixer: bool = False, reason: str, policy: Path | None = None,
          today: str | None = None, only_mods: set[str] | None = None, shape: str | None = None,
-         predicate: dict | None = None, intent: str | None = None, derived_from: list[str] | None = None) -> dict:
+         predicate: dict | None = None, intent: str | None = None, derived_from: list[str] | None = None,
+         only_keys: dict[str, list[str]] | None = None) -> dict:
     """Record one owner ruling for a finding id across the queue (ROADMAP P15 31.12), instead of rulings typed into
     chat and applied by hand. `accept`: add the finding's packet entries to every ESCALATED mod's accepted-findings
     baseline, with the reason in ESCALATION_RULINGS.jsonl. `approve_fixer`: add the fixer to AUTOMATION_POLICY.json's
     standing approvals (revive then applies it). `only_mods` / `shape` (decision sheet, item 73 C1) narrow an `accept` to
-    the named workspaces and to findings whose explanation has that question shape. `predicate` / `intent` (item 73 R4) make
-    the ruling reusable as a standing source; `derived_from` marks a standing application of earlier rulings (never a source
-    itself). A ruling without a complete predicate is precedent only."""
+    the named workspaces and to findings whose explanation has that question shape; `only_keys` ({mod: keys}) to exactly the
+    findings that were asked about. `predicate` / `intent` (item 73 R4) make the ruling reusable as a standing source;
+    `derived_from` marks a standing application of earlier rulings (never a source itself). A ruling without a complete
+    predicate is precedent only. The ruling is logged before a baseline or the policy changes, as a revocation is.
+    An `accept` that reaches no mod is refused and not logged; a file that cannot be written raises RulingIncomplete at the end."""
     from datetime import date
-
-    from bridgeforge.baseline import accept_findings
-    from bridgeforge.fixers import SUPPORTED_FINDINGS
 
     if accept == approve_fixer:
         raise ValueError("choose exactly one of accept or approve_fixer.")
@@ -103,48 +179,44 @@ def rule(queue: Path, finding_id: str, *, accept: bool = False, approve_fixer: b
         raise ValueError("a ruling needs a reason.")
     queue = Path(queue).expanduser().resolve()
     today = today or date.today().isoformat()
-    touched = []
-    baseline_keys: dict[str, list[str]] = {}
-    if approve_fixer:
-        if finding_id not in SUPPORTED_FINDINGS:
-            raise ValueError(f"{finding_id} has no fixer to approve; use accept.")
-        policy = Path(policy or queue / "AUTOMATION_POLICY.json")
-        data = json.loads(policy.read_text(encoding="utf-8")) if policy.is_file() else {"approved_fixers": {}}
-        data.setdefault("approved_fixers", {})[finding_id] = {"reason": reason, "recorded_on": today}
-        body = "{\n  \"approved_fixers\": {\n" + ",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in data["approved_fixers"].items()) + "\n  }\n}\n"
-        policy.write_text(body, encoding="utf-8")
-    else:
-        for workspace in sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_") and not is_closed(p)):
-            record = _workspace_packets(workspace)
-            if not record or record["status"] != "ESCALATED" or (only_mods is not None and workspace.name not in only_mods):
-                continue
-            keys = []
-            for path in (workspace / "reports" / "escalations").glob("*--*.json"):
-                packet = json.loads(path.read_text(encoding="utf-8"))
-                if finding_id not in (packet.get("merged") or [packet.get("finding") or path.name.split("--", 1)[0]]):
-                    continue
-                for finding in packet.get("findings") or []:
-                    if finding.get("id") != finding_id or (shape is not None and question_shape(finding.get("explanation") or "") != shape):
-                        continue
-                    evidence = finding.get("evidence") or []
-                    keys.append(f"{finding.get('id')}|{finding.get('file') or ''}|{evidence[0] if evidence else ''}")
-            if keys:
-                accept_findings(workspace / "working", keys, reason)  # the reason becomes precedent (escalation_precedent)
-                touched.append(workspace.name)
-                baseline_keys[workspace.name] = sorted(set(keys))
-    entry = {"date": today, "finding": finding_id, "ruling": "accept" if accept else "approve-fixer", "reason": reason, "mods": touched}
+    policy = Path(policy or queue / "AUTOMATION_POLICY.json")
+    approved = _approve_fixer(policy, finding_id, reason, today) if approve_fixer else None
+    named = _findings_to_accept(queue, finding_id, only_mods, shape, only_keys) if accept else {}
+    if accept and not named:
+        raise _nothing_to_accept(queue, finding_id, only_mods)
+    baseline_keys = {mod: sorted({finding_dict_baseline_key(f) for f in found}) for mod, found in named.items()}
+    entry = {"date": today, "finding": finding_id, "ruling": "accept" if accept else "approve-fixer", "reason": reason, "mods": list(baseline_keys)}
     if shape is not None:
         entry["shape"] = shape
     if baseline_keys:
-        entry["baseline_keys"] = baseline_keys  # so a revocation can take exactly these back out (escalation_precedent.revoke_ruling)
+        entry["baseline_keys"] = baseline_keys  # so a revocation can take exactly these back out (escalation_revoke.revoke_ruling)
     if predicate is not None:
         entry.update({"predicate": predicate, "predicate_hash": predicate_hash(predicate), "intent": intent or ""})
     if derived_from:
         entry["derived_from"] = sorted(derived_from)  # a standing application: valid only while every source ruling is
-    entry["id"] = ruling_id(entry)
-    with (queue / "ESCALATION_RULINGS.jsonl").open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    entry = _with_free_id(queue, entry)
+    append_record(queue / RULINGS_FILE, entry)
+    _carry_out(queue, entry, named, policy, approved)
     return entry
+
+
+def _carry_out(queue: Path, entry: dict, named: dict[str, list[dict]], policy: Path, approved: dict | None) -> None:
+    """Write what a logged ruling decided into the baselines and the policy; every file that cannot be written is named at the end."""
+    from bridgeforge.baseline import accept_findings
+
+    failed: dict[str, str] = {}
+    if approved is not None:
+        try:
+            atomic_write_json(policy, approved)
+        except OSError as exc:
+            failed[policy.name] = str(exc)
+    for mod, findings in named.items():
+        try:
+            accept_findings(queue / mod / "working", entry["baseline_keys"][mod], entry["reason"], findings)  # the reason becomes precedent (escalation_precedent)
+        except (OSError, ValueError) as exc:
+            failed[mod] = str(exc)
+    if failed:
+        raise RulingIncomplete(entry, [mod for mod in named if mod not in failed], failed)
 
 
 def accept_in_mod(workspace: Path, selectors: list[str], reason: str, today: str | None = None) -> dict:
@@ -162,6 +234,7 @@ def accept_in_mod(workspace: Path, selectors: list[str], reason: str, today: str
     today = today or date.today().isoformat()
     parsed = [(s.split(":", 1) + [""])[:2] for s in selectors]
     keys: list[str] = []
+    named: list[dict] = []
     matched = {s: 0 for s in selectors}
     for path in sorted((workspace / "reports" / "escalations").glob("*--*.json")):
         packet = json.loads(path.read_text(encoding="utf-8"))
@@ -172,11 +245,12 @@ def accept_in_mod(workspace: Path, selectors: list[str], reason: str, today: str
                     key = f"{finding.get('id')}|{finding.get('file') or ''}|{evidence[0] if evidence else ''}"
                     if key not in keys:
                         keys.append(key)
+                    named.append(finding)
                     matched[selector] += 1
     missing = [s for s, n in matched.items() if not n]
     if missing:
         raise ValueError(f"no packet finding matches: {', '.join(missing)} (see `bridgeforge escalation list`).")
-    baseline = accept_findings(workspace / "working", keys)
+    baseline = accept_findings(workspace / "working", keys, findings=named)
     review = workspace / "reports" / "ESCALATION_REVIEW.md"
     old = review.read_text(encoding="utf-8").rstrip() if review.is_file() else "# Escalation review"
     ids = ", ".join(sorted({finding_id for finding_id, _ in parsed}))

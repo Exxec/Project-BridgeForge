@@ -36,9 +36,6 @@
     "auto_open.py": {
       "silent": 1
     },
-    "baseline.py": {
-      "silent": 1
-    },
     "baseline_stats.py": {
       "silent": 1
     },
@@ -77,7 +74,7 @@
       "silent": 5
     },
     "carry_records.py": {
-      "silent": 3
+      "silent": 2
     },
     "check_impact.py": {
       "silent": 1
@@ -141,7 +138,7 @@
       "silent": 2
     },
     "escalation/escalation.py": {
-      "silent": 4
+      "silent": 3
     },
     "escalation/escalation_policy.py": {
       "silent": 1
@@ -150,7 +147,7 @@
       "silent": 1
     },
     "escalation/escalation_review.py": {
-      "silent": 4
+      "silent": 2
     },
     "escalation/escalation_sheet.py": {
       "silent": 2
@@ -159,7 +156,7 @@
       "silent": 1
     },
     "escalation/prune.py": {
-      "silent": 3
+      "silent": 1
     },
     "explain_proofs.py": {
       "silent": 6
@@ -168,7 +165,7 @@
       "silent": 2
     },
     "finding_stats.py": {
-      "silent": 3
+      "silent": 1
     },
     "fixers/__init__.py": {
       "silent": 1
@@ -256,7 +253,7 @@
       "silent": 2
     },
     "group_accept.py": {
-      "silent": 5
+      "silent": 4
     },
     "hand_remove.py": {
       "silent": 2
@@ -303,7 +300,7 @@
       "silent": 4
     },
     "live/live_trust.py": {
-      "silent": 11
+      "silent": 9
     },
     "live/main_menu.py": {
       "broad": 2,
@@ -331,7 +328,7 @@
       "silent": 1
     },
     "master_log.py": {
-      "silent": 2
+      "silent": 1
     },
     "merge_train.py": {
       "silent": 1
@@ -364,7 +361,7 @@
       "silent": 2
     },
     "previous_build.py": {
-      "silent": 2
+      "silent": 1
     },
     "probe/probe_config.py": {
       "silent": 3
@@ -407,7 +404,7 @@
       "silent": 1
     },
     "regress_changed.py": {
-      "silent": 3
+      "silent": 2
     },
     "release.py": {
       "silent": 2
@@ -566,7 +563,7 @@
       "silent": 6
     },
     "shadow_triage.py": {
-      "silent": 3
+      "silent": 2
     },
     "sibling_assets.py": {
       "silent": 1
@@ -618,7 +615,7 @@
       "silent": 1
     },
     "workspace_tools.py": {
-      "silent": 2
+      "silent": 1
     },
     "zipsafe.py": {
       "silent": 1

@@ -9,10 +9,10 @@ workspace/REVIVAL_REPORT.md (the version headlines). The dated timeline is the r
 from __future__ import annotations
 
 import csv
-import json
 import re
 from pathlib import Path
 
+from bridgeforge.jsonl_log import read_records
 from bridgeforge.scan.scan_json import _load_lenient_json_file
 
 DASH = "-"
@@ -72,11 +72,7 @@ def _headlines(folder: Path) -> list[str]:
 def _live_record(operation: Path, folder_name: str) -> tuple[str, str]:
     """(date, test id) of the last PASS in In operation/<folder>/reports/live_runs.jsonl, or ('', '')."""
     last = ("", "")
-    for line in _read(operation / folder_name / "reports" / "live_runs.jsonl").splitlines():
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
+    for entry in read_records(operation / folder_name / "reports" / "live_runs.jsonl").records:
         if entry.get("verdict") == "PASS":
             last = (str(entry.get("date", "")), str(entry.get("test_id", "")))
     return last

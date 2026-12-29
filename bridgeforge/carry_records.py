@@ -39,6 +39,7 @@ from pathlib import Path
 from .baseline import mod_baseline_path, normalised, stable_key
 from .baseline_audit import key_versions, mod_version
 from .file_hash import sha256_file
+from .jsonl_log import read_records
 from .safeio import atomic_write_bytes, atomic_write_json, atomic_write_text
 
 CARRIED_RECORDS = "CARRIED_RECORDS.json"
@@ -237,14 +238,8 @@ def _history_entries(old: Path) -> list[tuple[str, dict]]:
     """REVIVE `applied` entries, APPLIED ledger lines, and what an earlier carry put in the old reports/CARRIED_RECORDS.json."""
     found = [("revive_applied", e) for e in _read_json(old / "reports" / "revive" / "REVIVE.json").get("applied") or []
              if isinstance(e, dict)]
-    ledger = old / "reports" / "escalations" / "ledger.jsonl"
-    for line in ledger.read_text(encoding="utf-8").splitlines() if ledger.is_file() else []:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(entry, dict) and entry.get("outcome") == "APPLIED":
-            found.append(("ledger_applied", entry))
+    found += [("ledger_applied", entry) for entry in read_records(old / "reports" / "escalations" / "ledger.jsonl").records
+              if entry.get("outcome") == "APPLIED"]
     earlier = _read_json(old / "reports" / CARRIED_RECORDS)
     for section in ("revive_applied", "ledger_applied"):
         found += [(section, e) for e in earlier.get(section) or [] if isinstance(e, dict)]
@@ -334,6 +329,8 @@ def _apply_baseline(keys: list[str], old: Path, new: Path, note: dict) -> None:
     keys = sorted({stable_key(key) for key in keys} - set(payload["findings"]))
     payload["findings"] = sorted([*payload["findings"], *keys])
     for key in keys:
+        if key in (source.get("details") or {}):
+            payload.setdefault("details", {})[key] = source["details"][key]
         if reasons.get(key):
             payload.setdefault("reasons", {}).setdefault(key, reasons[key])
         if versions.get(key) != stamped:  # its own version, or none: under the new baseline's stamp it would read as accepted then

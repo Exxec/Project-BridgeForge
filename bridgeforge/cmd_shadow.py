@@ -36,12 +36,17 @@ def run_cli(args: argparse.Namespace) -> int:
     if reference is None:
         print("bridgeforge: no reference core: pass --reference-core (no registered rig matches the mod's gameVersion).", file=sys.stderr)
         return 2
-    try:
-        recorded = [st.record_ruling(root, args.vanilla_core, reference, rel, reason=args.reason, rulings_file=args.rulings) for rel in args.approve]
-        recorded += [st.record_ruling(root, args.vanilla_core, reference, rel, reason=args.reason, revoke=True, rulings_file=args.rulings) for rel in args.revoke]
-    except (ValueError, OSError) as exc:
-        print(f"bridgeforge: {exc}", file=sys.stderr)
-        return 2
+    recorded: list[dict] = []
+    asked = [(rel, False) for rel in args.approve] + [(rel, True) for rel in args.revoke]
+    for rel, revoke in asked:
+        try:
+            recorded.append(st.record_ruling(root, args.vanilla_core, reference, rel, reason=args.reason, revoke=revoke, rulings_file=args.rulings))
+        except (ValueError, OSError) as exc:
+            print(f"bridgeforge: {exc}", file=sys.stderr)
+            if len(asked) > 1:
+                done = ", ".join(f"{entry['ruling']} {entry['file']}" for entry in recorded) or "none"
+                print(f"Recorded before this one: {done}. Not recorded: {', '.join(name for name, _ in asked[len(recorded):])}.", file=sys.stderr)
+            return 2
     result = st.triage(root, args.vanilla_core, reference, st.read_rulings(args.rulings or st.rulings_path_for(root)))
     if args.json:
         print(json.dumps({**result, "recorded": recorded}, indent=2, ensure_ascii=False))

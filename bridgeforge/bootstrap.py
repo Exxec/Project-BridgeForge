@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .baseline import finding_baseline_key
+from .baseline import details_by_key, finding_baseline_key
 from .build_tag import record_current_manifest
 from bridgeforge.scan.scanner import scan_mod
 
@@ -20,10 +20,10 @@ def default_baselines_dir() -> Path:
     return _repo_root() / "bridgeforge-state" / "baselines"
 
 
-def _write_baseline_file(path: Path, keys: list[str]) -> None:
+def _write_baseline_file(path: Path, keys: list[str], details: dict[str, dict]) -> None:
     # Same format `scan --write-baseline` writes in cli.py: {"findings": [...]}, sorted, indented.
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"findings": keys}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(json.dumps({"findings": keys, "details": details}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def bootstrap_mods(
@@ -68,7 +68,7 @@ def bootstrap_mods(
         if baseline_path.is_file() and not overwrite:
             baseline_written = False
         else:
-            _write_baseline_file(baseline_path, keys)
+            _write_baseline_file(baseline_path, keys, details_by_key(scan_result.findings))
 
         manifest_info = record_current_manifest(mod_dir, manifests_dir=manifests_dir)
 

@@ -21,7 +21,7 @@ from typing import Callable
 
 from bridgeforge.automation import TIERS_PATH, tier_for
 from bridgeforge.standing_acceptance import acceptance_for
-from bridgeforge.escalation.escalation_precedent import STANDING_THRESHOLD, invalid_ids, load_log, person_only
+from bridgeforge.escalation.escalation_precedent import STANDING_THRESHOLD, invalid_ids, load_log, person_only, withdrawn_approvals
 from bridgeforge.fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix
 from bridgeforge.progress import Checkpoint, report as report_progress
 from bridgeforge.revive import DEFAULT_TARGET, _fix_options, load_policy
@@ -204,13 +204,13 @@ def trial_case(case: dict, *, core: Path | None, scan: Scan = scan_findings) -> 
 
 
 def _revoked_fixers(queue: Path | None) -> set[str]:
-    """Fixers whose newest approve-fixer ruling no longer stands."""
+    """Fixers whose newest approve-fixer ruling no longer stands, whether it was revoked by id or by the fixer's name."""
     if queue is None:
         return set()
     log = load_log(queue)
-    bad = invalid_ids(log)
-    latest = {r["finding"]: r for r in log if r.get("ruling") == "approve-fixer" and r.get("finding") and r.get("id")}
-    return {finding for finding, ruling in latest.items() if ruling["id"] in bad}
+    latest = {r["finding"]: r for r in log if r.get("ruling") == "approve-fixer" and r.get("finding")}
+    withdrawn = withdrawn_approvals(log, invalid_ids(log))
+    return {finding for finding, ruling in latest.items() if any(ruling is gone for gone in withdrawn)}
 
 
 def gate(cases: list[dict], approved: set[str], revoked: set[str]) -> list[dict]:

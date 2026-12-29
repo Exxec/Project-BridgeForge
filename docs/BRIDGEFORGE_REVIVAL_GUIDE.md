@@ -366,12 +366,17 @@ The default agent is Claude Code with file tools only, confined to the copy, and
 without them runs hooks a mod ships (tested 2026-12-22, ROADMAP-3 105.3).
 
 The agent works in a copy under `scratch/escalations/`. BridgeForge rejects edits outside the
-packet's files, rescans the copy, and keeps the change only if the finding is gone and nothing new
-appeared. Kept changes are REVIEW: they still need the live test. Every attempt is logged in
+packet's files, rescans the copy, and keeps the change only if the agent ended properly (no timeout, exit code 0), the
+finding is gone and nothing got worse than before it started: no new finding, and nothing more inside one that was there,
+even one you accepted: an acceptance covers what the mod had, not what an agent adds.
+A file you edit in `working/` meanwhile is never overwritten: the attempt stays VERIFIED and unapplied, and the command exits 1. An
+agent's usage limit ends the run; give the same command again later. A verified attempt you have not applied stays until a new run has verified
+another (the new run's attempts are numbered after it), so `escalation apply` can still take it. Kept changes are REVIEW: they still need the live test. Every attempt is logged in
 `reports/escalations/ledger.jsonl`. `--auto-accept` is not enabled: it refuses and names its prerequisites (item 75 R1, R2, R4).
 `escalation review WORKSPACE` writes the review sheet, including a report-only ELIGIBLE / NOT ELIGIBLE verdict.
 A `claude` missing from PATH resolves to the binary bundled with the VS Code extension. `escalation prune WORKSPACE
-[--apply]` drops the mod copy inside each finished attempt and keeps the prompt, note, output and changed files.
+[--apply]` drops the mod copy inside each finished attempt and keeps the prompt, note, output and changed files. The newest verified attempt
+keeps its copy until `escalation apply` has used it.
 
 The owner's rulings: `escalation accept WORKSPACE FINDING_ID[:FILE_PART] --reason "..."` accepts a mod's packet findings as
 authored (into its baseline; the reason goes to `reports/ESCALATION_REVIEW.md`), and `baseline-accept-finding WORKSPACE
@@ -727,6 +732,11 @@ python -m bridgeforge finding-stats --promotion <dir>     # which verified agent
 question, with earlier rulings as precedent; answer the rows and run `escalation sheet --apply SHEET.csv`. An untouched
 suggestion is not an answer unless `confirm=yes`. A standing ruling for other mods needs a versioned semantic predicate and
 three agreeing rulings from independent mods; `escalation revoke` withdraws one together with everything derived from it.
+An `accept` reaches a mod only while the finding the sheet asked about is unchanged; every mod an answer did not reach is named and
+the exit code is 1. A revocation names each mod it could not reach (exit code 1) and the same command goes on with those;
+`--renamed OLD=NEW` says where a renamed workspace is (refused while OLD still exists). A workspace no ruling names that holds the
+same acceptance, a copy for example, is named too and keeps the exit code at 1; `--also NAME` takes the acceptance out of it, also
+after the revocation is finished. Archives in `Done/` that still hold it are named, never changed.
 `substitution-proposals WORKSPACE --vanilla-core $core --write FILE.json` proposes replacements for unresolved content ids
 (`approved: false` until a person edits it). `value-proposals WORKSPACE --write SHEET.csv`, then `--apply SHEET.csv`
 (`--dry-run` prints the diffs), fills blank wing op costs and carrier bay counts from comparable rows once a person sets

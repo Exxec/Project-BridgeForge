@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import io
 import json
+import shutil
 import unittest
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
@@ -81,6 +82,7 @@ class ParallelPacketTests(unittest.TestCase):
             for jobs in (1, 2):
                 with contextlib.redirect_stderr(io.StringIO()):
                     cmd_revive.run_packets(_args(workspace, agent, jobs=jobs), [AGENT_PACKET, OTHER_PACKET])
+                shutil.rmtree(workspace / "scratch")  # else the second run counts on from the verified attempts that wait
             entries = [{k: v for k, v in e.items() if k != "at"} for e in _ledger(workspace)]
         self.assertEqual(len(entries), 4)
         self.assertEqual(sorted(entries[:2], key=lambda e: e["packet"]), sorted(entries[2:], key=lambda e: e["packet"]))

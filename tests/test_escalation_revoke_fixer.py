@@ -12,7 +12,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from bridgeforge.cli import main
-from bridgeforge.escalation.escalation_precedent import RULINGS_FILE, load_log, revoke_fixer_approval
+from bridgeforge.escalation.escalation_precedent import RULINGS_FILE, load_log
+from bridgeforge.escalation.escalation_revoke import revoke_fixer_approval
 from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
 

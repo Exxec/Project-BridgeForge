@@ -77,11 +77,10 @@
       "write_text": 2
     },
     "escalation/escalation.py": {
-      "rmtree": 2,
-      "write_text": 5
+      "rmtree": 2
     },
     "escalation/escalation_queue.py": {
-      "write_text": 4
+      "write_text": 3
     },
     "explain_proofs.py": {
       "write_text": 1

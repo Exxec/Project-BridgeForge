@@ -5,6 +5,7 @@ import sys
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.bytecode.jar_audit import _resolve_jar_classes
 from bridgeforge.scan.scanner import _load_lenient_json_file, _loaded_mod_jars
@@ -396,9 +397,10 @@ def _caught_exceptions(events: list[_Event], categories: list[str], owner_index:
     star system. Events classified FATAL or KNOWN-NOISE are left to their own sections. The rest are grouped by
     (exception class, first stack frame) so a repeating error is one line with a count, not hundreds. The owning mod of the
     nearest mod frame is given when `owner_index` is known; the mod whose DATA caused the exception is often not on the
-    stack at all, so `suspect` is where the code threw, not necessarily the cause.
+    stack at all, so `suspect` is where the code threw (in the first event), not necessarily the cause. `involved` holds the mods on
+    the stack of any event of the group: one core method can throw for two mods' calls (106.3).
     """
-    groups: dict[tuple[str, str], dict[str, object]] = {}
+    groups: dict[tuple[str, str], dict[str, Any]] = {}
     for event, category in zip(events, categories):
         if category in ("FATAL", "KNOWN-NOISE"):
             continue
@@ -422,6 +424,8 @@ def _caught_exceptions(events: list[_Event], categories: list[str], owner_index:
             if owner_index is not None:
                 group.update({k: v for k, v in _attribute_event(event, owner_index).items() if k in ("suspect", "involved")})
             groups[key] = group
+        elif owner_index is not None:
+            group["involved"] = sorted({*group["involved"], *_attribute_event(event, owner_index)["involved"]})
         group["count"] += 1
         group["last_line"] = event.line_no
     ordered = sorted(groups.values(), key=lambda g: (-g["count"], g["first_line"]))

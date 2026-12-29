@@ -1,0 +1,1 @@
+- Accepting a finding now records everything it names, not only the first item: a missing id added later, or a count that rises, brings the finding back and says what is new. Older acceptances keep working; `baseline-audit` says how many are not fully recorded (ROADMAP-3 106.3 B2).

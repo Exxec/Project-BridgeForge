@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 
+from bridgeforge.jsonl_log import read_records
 from bridgeforge.safeio import atomic_write_text
 
 FLAGS = (
@@ -132,13 +133,8 @@ def review_attempt(workspace: Path, packet_id: str, *, gate: bool = False, befor
 
 
 def _outcomes(workspace: Path) -> dict[str, str]:
-    ledger = Path(workspace) / "reports" / "escalations" / "ledger.jsonl"
     found: dict[str, str] = {}
-    for line in _read(ledger):
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
+    for entry in read_records(Path(workspace) / "reports" / "escalations" / "ledger.jsonl").records:
         if entry.get("runner") == "agent" and entry.get("packet"):
             found[entry["packet"]] = entry.get("outcome", "")
     return found
@@ -146,15 +142,7 @@ def _outcomes(workspace: Path) -> dict[str, str]:
 
 def _auto_accepted(workspace: Path) -> set[str]:
     ledger = Path(workspace) / "reports" / "escalations" / "ledger.jsonl"
-    found = set()
-    for line in _read(ledger):
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if entry.get("auto_accepted") and entry.get("packet"):
-            found.add(entry["packet"])
-    return found
+    return {entry["packet"] for entry in read_records(ledger).records if entry.get("auto_accepted") and entry.get("packet")}
 
 
 def _verdict(review: dict) -> str:
@@ -185,9 +173,10 @@ def _gate_lines(gate: dict) -> list[str]:
 
 
 def review_sheet(workspace: Path, *, write: bool = True, gate: bool = True) -> dict:
+    from bridgeforge.escalation.attempt_state import scan_packet_tree, waiting_attempt
     from bridgeforge.escalation.escalation import EscalationError, load_packet
     from bridgeforge.escalation.escalation_policy import evaluate_attempt
-    from bridgeforge.revive import _scan, packet_provider_roots
+    from bridgeforge.revive import packet_provider_roots
 
     workspace = Path(workspace).expanduser().resolve()
     outcomes, accepted = _outcomes(workspace), _auto_accepted(workspace)
@@ -197,6 +186,7 @@ def review_sheet(workspace: Path, *, write: bool = True, gate: bool = True) -> d
     for review in reviews:
         review["outcome"] = outcomes.get(review["packet"], "")
         review["auto_accepted"] = review["packet"] in accepted
+        review["waiting"] = waiting_attempt(workspace, review["packet"])
         if not gate or review["outcome"] == "APPLIED":
             continue
         try:
@@ -206,9 +196,9 @@ def review_sheet(workspace: Path, *, write: bool = True, gate: bool = True) -> d
         before = None
         if packet is not None and review["changed"]:
             core, roots = packet.get("vanilla_core"), packet_provider_roots(packet)
-            key = (core, tuple(roots or ()))
+            key = (core, tuple(roots or ()), packet.get("target"))
             if key not in before_cache:
-                before_cache[key] = _scan(workspace / "working", Path(core) if core else None, provider_roots=roots)
+                before_cache[key] = scan_packet_tree(packet, workspace / "working")
             before = before_cache[key]
         review["gate"] = evaluate_attempt(packet, workspace, workspace / "scratch" / "escalations" / review["packet"] / review["attempt"] / "working",
                                       review["changed"], review["flags"], review["diffs"], before=before)
@@ -218,6 +208,8 @@ def review_sheet(workspace: Path, *, write: bool = True, gate: bool = True) -> d
         lines += [f"## {r['packet']} ({r['attempt']}, {r['outcome'] or 'no ledger entry'})", "", f"Verdict: **{_verdict(r)}**", "",
                   "Flags: " + (", ".join(r["flags"]) if r["flags"] else "none"), "",
                   "Changed: " + (", ".join(r["changed"]) if r["changed"] else "nothing"), ""]
+        if r["waiting"] is not None and r["attempt"] != f"attempt-{r['waiting']}":
+            lines += [f"Attempt {r['waiting']} of an earlier run is VERIFIED and not applied; `escalation apply` takes that one.", ""]
         if r.get("gate"):
             lines += _gate_lines(r["gate"])
         if r["note"]:
