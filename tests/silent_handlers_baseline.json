@@ -506,7 +506,7 @@
       "silent": 1
     },
     "scan/scan_content.py": {
-      "silent": 11
+      "silent": 10
     },
     "scan/scan_data_rules.py": {
       "silent": 6
@@ -527,7 +527,7 @@
       "silent": 10
     },
     "scan/scan_json.py": {
-      "silent": 7
+      "silent": 6
     },
     "scan/scan_libraries.py": {
       "silent": 6
@@ -539,7 +539,7 @@
       "silent": 1
     },
     "scan/scan_missions.py": {
-      "silent": 6
+      "silent": 5
     },
     "scan/scan_port.py": {
       "silent": 3

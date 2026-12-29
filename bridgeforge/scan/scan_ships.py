@@ -8,7 +8,7 @@ from pathlib import Path
 from .scan_classfile import _iter_jar_class_files, _parse_class_file
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
-from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
+from .scan_json import _csv_header, _csv_rows_by_id, _load_lenient_json_file, _read_csv_rows_lenient
 from .scan_once import once_per_scan
 
 
@@ -86,15 +86,11 @@ HULL_MOD_COST_COLUMN_BY_SIZE = {
 
 
 def _csv_id_index(mod_path: Path, vanilla_path: Path | None) -> dict[str, dict[str, str]]:
-    """Merge a mod CSV's 'id'-keyed rows over the matching vanilla CSV (vanilla first, mod wins)."""
+    """Merge a mod CSV's 'id'-keyed rows, those the game keeps, over the matching vanilla CSV (vanilla first, mod wins)."""
     index: dict[str, dict[str, str]] = {}
     for path in (vanilla_path, mod_path):
-        if path is None or not path.is_file():
-            continue
-        for row in _read_csv_rows(path) or []:
-            row_id = (row.get("id") or "").strip()
-            if row_id and not row_id.startswith("#"):
-                index[row_id] = row
+        if path is not None and path.is_file():
+            index.update(_csv_rows_by_id(path))
     return index
 
 

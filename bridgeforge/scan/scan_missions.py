@@ -1,10 +1,10 @@
 """Mission folder checks: required files, fleet references and variant assets."""
 from __future__ import annotations
 
-import csv
 import json
 import re
 import zipfile
+from ..game_csv import loader_rows
 from ..models import ScanResult
 from pathlib import Path
 from .scan_campaign import _declared_spec_ids
@@ -29,11 +29,12 @@ def _scan_mission_required_files(root: Path, result: ScanResult, vanilla_core: P
     if not mission_list.is_file():
         return
     try:
-        with mission_list.open("r", encoding="utf-8-sig", newline="") as handle:
-            rows = list(csv.reader(handle))
-    except (OSError, csv.Error, UnicodeDecodeError):
+        rows = loader_rows(mission_list.read_bytes().decode("utf-8-sig", errors="replace"))
+    except OSError:
         return
-    mission_ids = [row[0].strip() for row in rows[1:] if row and row[0].strip() and not row[0].strip().startswith("#")]
+    # The game takes the `mission` column, wherever it is, and passes over an id that starts with `#` even in quotes
+    # (RC10 SpecStore, javap 2026-12-28).
+    mission_ids = [ident for row in rows if (ident := row.get("mission", "").strip()) and not ident.startswith("#")]
     # Many mods compile MissionDefinition into their jar instead of shipping the loose .java (SEEKER's
     # missions ran live that way), so a compiled data/missions/<id>/MissionDefinition.class counts.
     compiled_entries: set[str] = set()
@@ -145,17 +146,7 @@ def _scan_mission_local_fleet_references(root: Path, result: ScanResult, vanilla
     # `*_pirate_raider` missions, found 2026-09-20: real, art-backed, campaign-wired content, not
     # a gap). Built lazily below, only if a local variant actually needs checking.
     skins: dict[str, str] | None = None
-    wing_data = root / "data" / "hulls" / "wing_data.csv"
-    wings: set[str] = set()
-    if wing_data.is_file():
-        try:
-            with wing_data.open("r", encoding="utf-8-sig", newline="") as handle:
-                for row in csv.DictReader(handle):
-                    wing_id = row.get("id")
-                    if wing_id:
-                        wings.add(wing_id)
-        except (OSError, csv.Error, UnicodeDecodeError):
-            return
+    wings = _wing_ids_set(root / "data" / "hulls" / "wing_data.csv")
     mission_sources = {
         * (root / "src").glob("data/missions/*/MissionDefinition.java"),
         * (root / "data").glob("missions/*/MissionDefinition.java"),
@@ -199,8 +190,8 @@ def _scan_mission_variant_assets(
 ) -> None:
     path = root / "data" / "variants" / f"{variant_id}.variant"
     try:
-        data, _ = _parse_json(path.read_text(encoding="utf-8-sig"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        data, _ = _parse_json(path.read_text(encoding="utf-8-sig", errors="replace"))
+    except (OSError, json.JSONDecodeError):
         return
     if not isinstance(data, dict):
         return

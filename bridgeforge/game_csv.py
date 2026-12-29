@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import NamedTuple
 
 
 def lines(text: str) -> list[str]:
@@ -55,36 +57,56 @@ def _header(line: str) -> list[str]:
 _JAVA_TRIM = "".join(map(chr, range(0x21)))  # what String.trim takes off
 
 
-def loader_rows(text: str) -> list[dict[str, str]]:
-    """The rows exactly as the game's parser builds them, where `game_rows` gives Python's reading of the same rows.
+_CURLY_QUOTES = re.compile("[\u201c\u201d]+")
+_TOKENS = re.compile(r'""|["\n,]')
+
+
+class LoaderRow(NamedTuple):
+    cells: dict[str, str]
+    line: int  # the file line the row starts on
+
+
+class LoaderTable(NamedTuple):
+    columns: list[str]
+    rows: list[LoaderRow]
+    open_quote: int | None  # the line of the last quote, when it is still open at the end of the file: the game throws
+
+
+def loader_table(text: str, *, rules: bool = False) -> LoaderTable:
+    """The table exactly as the game's parser builds it, where `game_rows` gives Python's reading of the same rows.
 
     Ported from `com.fs.starfarer.loading.void.super(String)` (0.98.5a-RC10, javap 2026-12-26). It differs from the csv module:
     a quote opens or closes quoting anywhere in a cell, `""` is one quote inside or outside quotes, header cells are trimmed,
-    and a short row has no key for the cells it does not reach. SpecStore turns curly quotes into straight ones before it.
-    A quote left open is an exception in the game; here the row it is in is left out."""
-    text = text.replace("“", '"').replace("”", '"').replace("\r\n", "\n")
-    head, newline, body = text.partition("\n")
-    if not newline or not body:
-        return []
+    and a short row has no key for the cells it does not reach. LoadingUtils takes every \\r out first. Curly quotes become
+    straight ones for rules.csv only (`rules`): its loader alone sets the flag for that (RC8-93, javap 2026-12-28)."""
+    text = _CURLY_QUOTES.sub('"', text) if rules else text
+    head, newline, body = text.replace("\r", "").partition("\n")
+    if not newline:
+        return LoaderTable([], [], None)
     columns, body = _header(head), body + "\n"
-    rows: list[dict[str, str]] = []
+    rows: list[LoaderRow] = []
     cells: list[str] = []
     cell: list[str] = []
-    quoted, start, at = False, 0, 0
-    while at < len(body):
-        char = body[at]
-        if char == '"' and body[at + 1:at + 2] == '"':
-            cell.append(char)
-            at += 1
-        elif char == '"':
-            quoted = not quoted
-        elif char in ",\n" and not quoted:
-            cells, cell = [*cells, "".join(cell)], []
-            if char == "\n":
-                if at > start and body[start] != "#":
-                    rows.append(dict(zip(columns, cells, strict=False)))
-                cells, start = [], at + 1
+    quoted, start, at, line, start_line, quote_line = False, 0, 0, 2, 2, 2
+    for token in _TOKENS.finditer(body):
+        cell.append(body[at:token.start()])
+        at, mark = token.end(), token.group()
+        if mark == '""':
+            cell.append('"')
+        elif mark == '"':
+            quoted, quote_line = not quoted, line
+        elif quoted:
+            cell.append(mark)
         else:
-            cell.append(char)
-        at += 1
-    return rows
+            cells, cell = [*cells, "".join(cell)], []
+            if mark == "\n":
+                if token.start() > start and body[start] != "#":
+                    rows.append(LoaderRow(dict(zip(columns, cells, strict=False)), start_line))
+                cells, start, start_line = [], at, line + 1
+        line += mark == "\n"
+    return LoaderTable(columns, rows, quote_line if quoted else None)
+
+
+def loader_rows(text: str) -> list[dict[str, str]]:
+    """The rows of `loader_table`. A row whose quote is left open is left out, with everything after it."""
+    return [row.cells for row in loader_table(text).rows]

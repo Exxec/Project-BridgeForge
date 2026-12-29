@@ -94,9 +94,16 @@ class PlayerFactionGapTests(unittest.TestCase):
     def test_a_file_that_cannot_be_read_gives_no_finding_here(self) -> None:
         with resolved_temp_dir() as root:
             mod, core = self._mod(root, replaces=True, settings={"maxPersonBounties": 6})
-            (mod / PLAYER).write_bytes(b'{"displayName":"\x92s"}')
-            (mod / SETTINGS).write_bytes(b'{"x":"\x92", "maxPersonBounties":6}')
+            (mod / PLAYER).write_bytes(b'{"displayName":"\x92s"')
+            (mod / SETTINGS).write_bytes(b'{"x":"\x92", "maxPersonBounties":')
             self.assertEqual(self._found(mod, core), {})
+
+    def test_a_byte_that_is_not_utf8_does_not_hide_the_fault(self) -> None:
+        # The game replaces such a byte and reads on (RC8-63), so the missing portraits still stop it.
+        with resolved_temp_dir() as root:
+            mod, core = self._mod(root, replaces=True)
+            (mod / PLAYER).write_bytes(b'{"displayName":"\x92s"}')
+            self.assertIn(CRASH, self._found(mod, core))
 
     def test_portraits_the_game_already_offers_are_not_reported(self) -> None:
         with resolved_temp_dir() as root:

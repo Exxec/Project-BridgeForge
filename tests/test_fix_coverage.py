@@ -104,12 +104,14 @@ class ChangedItemsTests(CoverageFixture):
         with resolved_temp_dir() as root:
             ws = self.workspace(root)
             for tree, weapon in ((ws / "original" / "M", b"w_a"), (ws / "working", b"w_b")):
-                (tree / "data" / "variants" / "odd.variant").write_bytes(b'{"variantId":"odd","displayName":"\xe9","x":"' + weapon + b'"}')
+                (tree / "data" / "variants" / "odd.variant").write_bytes(b'{"variantId":"odd","displayName":"\xe9","x":"' + weapon + b'"')
+                (tree / "data" / "variants" / "accent.variant").write_bytes(b'{"variantId":"accent","displayName":"\xe9","x":"' + weapon + b'"}')
             path = ws / "working" / "data" / "variants" / "a_Std.variant"
             path.write_text(path.read_text(encoding="utf-8").replace("{", "{ ", 1), encoding="utf-8")
             result = coverage(ws, RAN, CONFIG)
         rows = {row["id"]: row for row in result["items"]}
         self.assertEqual(rows["odd"]["what"], ["a file BridgeForge cannot read, so what changed is not known"])
+        self.assertEqual(rows["accent"]["what"], ["x"])  # a byte that is not UTF-8 does not stop the game or this reader
         self.assertEqual(rows["a_Std"]["what"], ["written differently, same values"])  # it may be a repair the game needed
         self.assertEqual([rows[i]["text_only"] for i in ("odd", "a_Std")], [False, False])
 

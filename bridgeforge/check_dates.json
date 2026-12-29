@@ -106,6 +106,10 @@
    "date": "2026-09-14",
    "commit": "0512260a"
   },
+  "csv-duplicate-key": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "csv-encoding-unverified": {
    "date": "2026-08-31",
    "commit": "7157aaa1"
@@ -122,9 +126,21 @@
    "date": "2026-09-11",
    "commit": "d6372d32"
   },
+  "csv-quote-left-open": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "csv-required-number-missing": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "csv-row-extra-columns": {
    "date": "2026-09-09",
    "commit": "5de24ac5"
+  },
+  "csv-row-without-key": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "csv-slash-quote-escape": {
    "date": "2026-09-29",
@@ -790,6 +806,10 @@
    "date": "2026-11-23",
    "commit": "416e46dd"
   },
+  "ship-system-without-row": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "shippable-work-file": {
    "date": "2026-09-14",
    "commit": "966297c2"
@@ -944,6 +964,10 @@
   },
   "weapon-fire-sound-undefined": {
    "date": "2026-12-27",
+   "commit": null
+  },
+  "weapon-projectile-undefined": {
+   "date": "2026-12-28",
    "commit": null
   },
   "weapon-spec-without-id": {

@@ -129,7 +129,7 @@
       "run_manifest.py::_staged_entries",
       "scan/scan_classfile.py::_loaded_mod_jars",
       "scan/scan_compile.py::dependency_version_major_conflicts",
-      "scan/scan_content.py::_scan_assets",
+      "scan/scan_content.py::_scan_json_assets",
       "scan/scan_data_rules.py::_scan_mod_info_triage_banner",
       "scan/scan_libraries.py::_scan_metadata",
       "scan/scan_libraries.py::_scan_undeclared_library_dependency",
