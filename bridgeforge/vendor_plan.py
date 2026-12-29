@@ -26,6 +26,7 @@ from bridgeforge.scan.scan_spec_files import spec_files
 from bridgeforge.scan.scanner import _load_lenient_json_file, _parse_class_file, _read_csv_rows_lenient, iter_class_files_in_jars
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
 from bridgeforge.game_csv import game_rows
+from bridgeforge.safeio import atomic_write_bytes
 from bridgeforge.phase_sprites import VANILLA_PHASE_SYSTEMS, phase_systems
 from bridgeforge.vendor_closure import DESCRIPTIONS, Closure, jar_label
 
@@ -247,6 +248,30 @@ def _mentions(root: Path, source: _Index, closure: Closure) -> tuple[list[dict],
     return suspects, used_by
 
 
+def _shared_entries(root: Path, closure: Closure, vanilla_core: Path | None, target: Path | None) -> list[str]:
+    """What the piece needs from the provider's sounds.json, engine_styles.json and hull_styles.json, one MISSING line each: a plan
+    copies whole files and CSV rows, never one entry of a shared file. Without them the game stops (RC8-49, RC8-52, RC8-53, RC8-87;
+    106.3 C5). A gene carries these itself (`genome/gene.py`)."""
+    from bridgeforge.genome.combat_needs import donor_needs
+    from bridgeforge.scan.scan_hull_needs import HULL_STYLES, _json_object
+
+    # donor_needs opens a jar class by its jar's path in the mod, which a plan for RevenantLib shortens: its code is looked at by a person
+    members = [entry for entry in closure.include.values() if entry["what"] != "jar-class"]
+    needs = donor_needs(root, members, vanilla_core)
+    wanted = [entry.partition("#/")[::2] for entry in needs["donor"] if "#/" in entry]
+    provided = _json_object(root / HULL_STYLES)
+    known = _json_object(Path(vanilla_core) / HULL_STYLES) if vanilla_core else {}
+    hulls = [_json_object(root / m["path"]) for m in members if m["what"] == "file" and m["path"].lower().endswith((".ship", ".skin"))]
+    wanted += [(HULL_STYLES, style) for style in sorted({str(spec.get("style")) for spec in hulls}) if style in provided and style not in known]
+    held = {file: _json_object(target / file) for file, _key in wanted} if target else {}
+    lines = []
+    for file, pointer in wanted:
+        key = pointer.replace("~1", "/").replace("~0", "~")
+        if key not in held.get(file, {}):
+            lines.append(f"{file} [{key}]: the provider defines it in this shared file: copy the entry, and the files it names, by hand")
+    return lines + (needs["missing"] if vanilla_core else [])
+
+
 def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, vanilla_core: Path | None = None,
                 policy_path: Path | None = None, classes: list[str] | None = None, loaded: bool = False) -> dict:
     """`classes` (dotted names) also seed the closure: a combat-plugin gene starts from its class (ROADMAP-3 94.G2 schema 4).
@@ -278,7 +303,7 @@ def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, v
         "requested": [f"{kind}:{ident}" for kind, ident in requested], "target": str(target_root) if target_root else None,
         "closure_ids": sorted(f"{kind}:{ident}" for kind, ident in closure.ids),
         "include": sorted(closure.include.values(), key=lambda entry: (entry["what"], entry["path"])),
-        "suspects": suspects + closure.suspects, "used_by": used_by, "missing": closure.missing,
+        "suspects": suspects + closure.suspects, "used_by": used_by, "missing": closure.missing + ([] if loaded else _shared_entries(root, closure, vanilla_core, target_root)),
         "provided_by_vanilla": sorted(set(closure.from_vanilla)),
         "already_in_target": sorted(set(already)), "target_collisions": sorted(collisions, key=lambda entry: entry["path"]),
         "licence": revival_licence(mod_id, mod_name, policy_path),
@@ -319,28 +344,39 @@ _CSV_ROW = re.compile(r"^(?P<table>.+?\.csv) \[(?P<id>.+)\]$")
 
 
 
-def _append_rows(table: Path, header: list[str], rows: list[dict[str, str]]) -> list[str]:
-    """Append rows to a CSV under its own header (creating it with `header` if absent); returns the
-    source columns the target header has no room for."""
+def _with_rows(table: Path, header: list[str], rows: list[dict[str, str]]) -> tuple[bytes, list[str]]:
+    """(the CSV with the rows added under its own header, or under `header` when it is absent; the source columns the target header
+    has no room for). Nothing is written, and what the table holds stays byte for byte, also where it is not UTF-8."""
     import csv
     import io
 
-    existing_header = next(csv.reader(io.StringIO(table.read_text(encoding="utf-8-sig"))), []) if table.is_file() else []
+    raw = table.read_bytes() if table.is_file() else b""
+    existing_header = next(csv.reader(io.StringIO(raw.decode("utf-8-sig", errors="replace"))), [])
     columns = existing_header or header
-    table.parent.mkdir(parents=True, exist_ok=True)
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
     if not existing_header:
         writer.writeheader()
     for row in rows:
         writer.writerow({column: row.get(column, "") for column in columns})
-    prefix = ""
-    if table.is_file():
-        raw = table.read_bytes()
-        prefix = "" if not raw or raw.endswith(b"\n") else "\n"  # never glue a row onto the last line
-    with table.open("a", encoding="utf-8", newline="") as handle:
-        handle.write(prefix + buffer.getvalue())
-    return sorted({column for row in rows for column in row} - set(columns) - {None})
+    prefix = b"" if not raw or raw.endswith(b"\n") else b"\n"  # never glue a row onto the last line
+    return raw + prefix + buffer.getvalue().encode("utf-8"), sorted({column for row in rows for column in row} - set(columns) - {None})
+
+
+def _write_all(target: Path, new: dict[str, bytes]) -> None:
+    """Every file of `new`, or none: when one cannot be written, those before it are put back (106.3 C6)."""
+    before = {name: (target / name).read_bytes() if (target / name).is_file() else None for name in new}
+    try:
+        for name, data in new.items():
+            (target / name).parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_bytes(target / name, data)
+    except OSError:
+        for name, old in before.items():
+            if old is None:
+                (target / name).unlink(missing_ok=True)
+            elif (target / name).read_bytes() != old:
+                atomic_write_bytes(target / name, old)
+        raise
 
 
 def copy_plan(plan: dict, to_mod: Path, *, apply: bool = False, allow_partial: bool = False, policy_path: Path | None = None) -> dict:
@@ -410,18 +446,20 @@ def copy_plan(plan: dict, to_mod: Path, *, apply: bool = False, allow_partial: b
               "provenance": [{"path": name, "sha256": _sha256(provider / name)} for name in files],
               "note": "Record the provenance (source path, licence status, SHA-256 per file) in the target's PROVENANCE.md, as every RevenantLib fold does."}
     if apply:
-        dropped = {}
-        for name in files:
-            (target / name).parent.mkdir(parents=True, exist_ok=True)
-            (target / name).write_bytes((provider / name).read_bytes())
+        from .explain_proofs import workspace_of_working, writable_ledger
         from .strip_plan import _record_vendored
 
-        _record_vendored(target, [(name, provider / name) for name in files], "vendor-copy --plan")
+        workspace = workspace_of_working(target)
+        if workspace is not None and files:
+            writable_ledger(workspace)  # a damaged COPIES.json stops the copy before anything is written
+        dropped, new = {}, {name: (provider / name).read_bytes() for name in files}
         for table, rows in rows_by_table.items():
             header = list(next(iter(_read_csv_rows_lenient(provider / table) or [{}])).keys())
-            lost = _append_rows(target / table, header, rows)
+            new[table], lost = _with_rows(target / table, header, rows)
             if lost:
                 dropped[table] = lost
+        _write_all(target, new)
+        _record_vendored(target, [(name, provider / name) for name in files], "vendor-copy --plan")
         if dropped:
             result["dropped_csv_columns"] = dropped
     return result
