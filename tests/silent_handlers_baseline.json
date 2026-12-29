@@ -412,22 +412,16 @@
     "report.py": {
       "silent": 1
     },
-    "research/research_case.py": {
-      "silent": 1
-    },
     "research/research_changelog.py": {
       "silent": 1
     },
     "research/research_decompile.py": {
-      "silent": 2
+      "silent": 1
     },
     "research/research_dseries.py": {
       "silent": 3
     },
     "research/research_methods.py": {
-      "silent": 2
-    },
-    "research/research_search.py": {
       "silent": 2
     },
     "revise.py": {

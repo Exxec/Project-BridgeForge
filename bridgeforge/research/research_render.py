@@ -19,6 +19,14 @@ def _table(headers: list[str], rows: list[list[object]]) -> list[str]:
     return lines + [""]
 
 
+def _capped(headers: list[str], rows: list[list[object]], limit: int, what: str) -> list[str]:
+    """A table of the first `limit` rows that says how many it leaves out."""
+    lines = _table(headers, rows[:limit])
+    if len(rows) > limit:
+        lines[-1:] = ["", f"... {len(rows) - limit} more {what} in the JSON", ""]
+    return lines
+
+
 def _claims(report: dict, section: str, empty: str = "- (no claim)") -> list[str]:
     return [f"- [{c['label']}] {c['text']}  (evidence: {'; '.join(c['evidence'][:3]) or 'none'}) `{c['id']}`" for c in report["claims"] if c["section"] == section] or [empty]
 
@@ -58,8 +66,7 @@ def _reconciliation(report: dict) -> list[str]:
         for row in result["rows"]:
             if row["category"] != "both-agree":
                 rows.append([tree_id, row["concept"], row["category"], "; ".join(row["reasons"]) or "-", ", ".join((row["atlas"] or row["dseries"])["locations"][:1])])
-    lines += _table(["tree", "concept", "category", "why", "location"], rows[:MAX_ROWS])
-    return lines
+    return lines + _capped(["tree", "concept", "category", "why", "location"], rows, MAX_ROWS, "disagreement(s)")
 
 
 def _jar_classes(report: dict) -> list[str]:
@@ -87,10 +94,15 @@ def _decompiled(report: dict) -> list[str]:
         if not item["excerpt"]["lines"]:
             lines += [f"- {head}: no source ({item['log'] or item['status']})", ""]
             continue
-        what = f"{item['excerpt']['methods']} method(s) naming a term" if item["excerpt"]["kind"] == "methods" else "no method names a term, class header only"
+        what = f"{item['excerpt']['methods']} method(s) naming a term{_first_of(item['excerpt'])}" if item["excerpt"]["kind"] == "methods" else "no method names a term, class header only"
         lines += [f"- {head}: {what}", "", "```java"] + [f"{number:>5}  {text}" for number, text in item["excerpt"]["lines"]] + ["```", ""]
         lines += _bytecode_links(item["excerpt"].get("bytecode", []))
     return lines
+
+
+def _first_of(excerpt: dict) -> str:
+    shown = len(excerpt["bytecode"])
+    return f", the first {shown} shown" if shown < excerpt["methods"] else ""
 
 
 def _bytecode_links(links: list[dict]) -> list[str]:
@@ -139,8 +151,11 @@ def _summary(report: dict) -> list[str]:
     validated = [g["id"] for g in report["gates"] if g["label"] == "VALIDATED"]
     lines.append(f"- [VALIDATED] {', '.join(validated) if validated else 'nothing: no gate naming the feature or the mod is PASS with evidence'}.")
     lines.append("- Atlas vs D-series: " + ", ".join(f"{n} {rec['counts'][n]}" for n in CATEGORIES) + ".")
-    quotes = report["changelogs"]["quotes"]
-    lines.append(f"- [AUTHOR CLAIM] {len(quotes)} author changelog line(s) name the feature in {len({(q['tree'], q['file']) for q in quotes})} file(s); hints, not evidence.")
+    naming = [f["matching_lines"] for f in report["changelogs"]["files"] if f["matching_lines"]]
+    lines.append(f"- [AUTHOR CLAIM] {sum(naming)} author changelog line(s) name the feature in {len(naming)} file(s); hints, not evidence.")
+    unread = [t for t in report["trees"] if t["unread"]]
+    if unread:
+        lines.append("- unknown: not every file was read (" + ", ".join(f"{t['id']} {len(t['unread'])}" for t in unread) + "), so nothing is called absent from those trees; section 8 names the files.")
     lines.append(f"- [STATIC] readable code: {report['decompiled']['status']}" + (f", {report['decompiled']['decompiled_classes']} class version(s)" if report["decompiled"]["status"] == "DONE" else "") + ".")
     lines.append(f"- {len(report['hypotheses'])} hypothesis(es) unproven, {len(report['unknowns'])} unknown(s) listed with their tests below.")
     return lines
@@ -157,7 +172,9 @@ def render_markdown(report: dict) -> str:
     out += _concept_table(report)
     peers = report["peers"]["shown"]
     out += [f"Other Atlas-indexed mods naming the feature ({report['peers']['mods_with_any']} in all, STATIC):", ""]
-    out += _table(["mod", "version", "terms", "rows", "kinds", "example"], [[p["mod"], p["version"], ", ".join(p["terms"]), p["rows"], ", ".join(f"{k} {v}" for k, v in p["kinds"].items()), p["examples"][0] if p["examples"] else ""] for p in peers[:15]])
+    if report["peers"]["not_shown"]:
+        out += [f"The peer counts of this report cover the first {len(peers)} of them; {report['peers']['not_shown']} more are only counted.", ""]
+    out += _capped(["mod", "version", "terms", "rows", "kinds", "example"], [[p["mod"], p["version"], ", ".join(p["terms"]), p["rows"], ", ".join(f"{k} {v}" for k, v in p["kinds"].items()), p["examples"][0] if p["examples"] else ""] for p in peers], 15, "mod(s)")
     out += _jar_classes(report) + _decompiled(report)
     out += ["## 3. Supported similarities and differences", ""]
     out += _claims(report, "changes") + _claims(report, "migrations", "- no Atlas migration pair names the feature (STATIC)") + [""]
@@ -180,7 +197,7 @@ def stdout_summary(report: dict, written: list[str]) -> str:
              f"  trees: {', '.join(t['id'] for t in report['trees'])}",
              "  reconciliation: " + ", ".join(f"{n} {rec['counts'][n]}" for n in CATEGORIES) + (f" (incomplete: {', '.join(rec['missing'])})" if rec["missing"] else ""),
              "  changes (baseline -> working): " + (", ".join(f"{k} {v}" for k, v in comp["change_counts"].items()) or "none"),
-             f"  jar classes {len(report['jar_classes'])}, readable {report['decompiled']['status']}, changelog lines {len(report['changelogs']['quotes'])}",
+             f"  jar classes {len(report['jar_classes'])}, readable {report['decompiled']['status']}, changelog lines {sum(f['matching_lines'] for f in report['changelogs']['files'])}",
              f"  claims {len(report['claims'])}, hypotheses {len(report['hypotheses'])}, unknowns {len(report['unknowns'])}, peers {report['peers']['mods_with_any']}",
              "  missing inputs: " + (", ".join(i["name"] for i in report["inputs"] if i["status"] == "MISSING") or "none")]
     return "\n".join(lines + [f"  wrote {path}" for path in written])

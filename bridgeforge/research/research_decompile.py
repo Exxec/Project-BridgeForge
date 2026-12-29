@@ -20,7 +20,7 @@ from bridgeforge.bytecode.java_toolchain import find_jdk
 from .research_methods import MethodMap, jar_method_index, parse_line_pairs, resolve_methods, write_map
 from .research_terms import STATIC, Matcher
 from ..safeio import atomic_write_bytes, atomic_write_json
-from ..zipsafe import MAX_CLASS_BYTES, read_limited
+from ..zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
 from bridgeforge.file_hash import sha256_file as jar_sha256  # 96.5 A10
 
 DEFAULT_MAX_CLASSES = 12
@@ -139,18 +139,25 @@ def _safe_entry(name: str, suffix: str = ".class") -> bool:
     return name.endswith(suffix) and not path.is_absolute() and ".." not in path.parts and ":" not in name
 
 
-def _extract(jar: Path, outers: list[str], target: Path) -> list[str]:
-    """Write each outer class and its `$` inner classes from `jar` under `target`; returns the entry names written."""
-    written = []
+def _extract(jar: Path, outers: list[str], target: Path) -> tuple[list[str], dict[str, str]]:
+    """Write each outer class and its `$` inner classes from `jar` under `target`; returns the entry names written and, per outer class, why one of its entries
+    was not: one damaged entry ended the whole report (106.3 B8)."""
+    written: list[str] = []
+    damaged: dict[str, str] = {}
     wanted = tuple(outers)
     with zipfile.ZipFile(jar) as archive:
         for info in archive.infolist():
             name = info.filename
             if not _safe_entry(name) or not any(name == f"{o}.class" or name.startswith(f"{o}$") for o in wanted):
                 continue
-            atomic_write_bytes(target / name, read_limited(archive, info, MAX_CLASS_BYTES))
+            try:
+                data = read_limited(archive, info, MAX_CLASS_BYTES)
+            except ENTRY_ERRORS as exc:
+                damaged[outer_name(name)] = f"{name} cannot be read ({type(exc).__name__}: {exc})"
+                continue
+            atomic_write_bytes(target / name, data)
             written.append(name)
-    return written
+    return written, damaged
 
 
 def _is_method_start(code: str) -> bool:
@@ -173,10 +180,11 @@ def method_spans(lines: list[str]) -> list[tuple[int, int]]:
 
 
 def excerpt(source: str, matcher: Matcher, method_map: MethodMap | None = None) -> dict:
-    """The methods naming a feature term (each bounded), else the class header; `lines` are `(number, text)` pairs of the decompiled file.
+    """The first methods naming a feature term (each bounded; `methods` counts them all), else the class header; `lines` are `(number, text)` pairs of the decompiled file.
     `bytecode` gives each quoted method its bytecode identity(ies) from the method map (82.8), or `[]` = unmapped, never a guess."""
     lines = source.splitlines()
-    chosen = [(a, b) for a, b in method_spans(lines) if any(matcher.text_hits(lines[i]) for i in range(a, b + 1))][:MAX_EXCERPT_METHODS]
+    naming = [(a, b) for a, b in method_spans(lines) if any(matcher.text_hits(lines[i]) for i in range(a, b + 1))]
+    chosen = naming[:MAX_EXCERPT_METHODS]
     shown: list[tuple[int, str]] = []
     if chosen:
         for a, b in chosen:
@@ -185,7 +193,7 @@ def excerpt(source: str, matcher: Matcher, method_map: MethodMap | None = None) 
             if b - a + 1 > MAX_METHOD_LINES:
                 shown.append((block[-1] + 2, f"    // ... {b - a + 1 - MAX_METHOD_LINES} more line(s) of this method not shown"))
         links = [{"decompiled_lines": [a + 1, b + 1], "identities": method_map.identities_for_range(a + 1, b + 1) if method_map else []} for a, b in chosen]
-        return {"kind": "methods", "methods": len(chosen), "lines": shown, "bytecode": links}
+        return {"kind": "methods", "methods": len(naming), "lines": shown, "bytecode": links}
     declared = next((i for i, line in enumerate(lines) if re.search(r"\b(?:class|interface|enum)\s+\w+", line)), 0)
     shown = [(i + 1, lines[i]) for i in range(declared, min(len(lines), declared + MAX_HEADER_LINES))]
     return {"kind": "header", "methods": 0, "lines": shown, "bytecode": []}
@@ -196,7 +204,7 @@ def _locate(trees: dict[str, dict], location: str) -> Path | None:
     return trees[tree_id]["path"] / jar_rel if tree_id in trees else None
 
 
-def _link_methods(folder: Path, outer: str, index: dict[str, list[dict]] | None, index_note: str) -> None:
+def _link_methods(folder: Path, outer: str, index: dict[str, list[dict]] | None, index_note: str, vineflower: str) -> None:
     """Write the method map beside `<outer>.java` (82.8): bytecode method identity -> decompiled line range, from Vineflower's pairs and the line tables."""
     lines_file = folder / f"{outer}.lines.json"
     try:
@@ -208,50 +216,52 @@ def _link_methods(folder: Path, outer: str, index: dict[str, list[dict]] | None,
     for class_name, details in sorted((index or {}).items()):
         if class_name == outer or class_name.startswith(f"{outer}$"):
             rows += resolve_methods(class_name, details, pairs, spans)
-    write_map(folder, outer, pairs, rows, index_note if index is None else "ok")
+    write_map(folder, outer, pairs, rows, index_note if index is None else "ok", vineflower)
 
 
-def _cache_valid(meta_path: Path, toolchain: Toolchain) -> bool:
-    try:
-        return json.loads(meta_path.read_text(encoding="utf-8")).get("vineflower") == toolchain.vineflower_version
-    except (OSError, ValueError):
-        return False
+def _decompile_missing(jar: Path, outers: list[str], folder: Path, toolchain: Toolchain, runner) -> dict[str, dict]:
+    """Run Vineflower for `outers` into `folder`. What an earlier version left there goes first, or its text would pass for the new one's."""
+    out: dict[str, dict] = {}
+    with tempfile.TemporaryDirectory(prefix="bf-research-classes-") as scratch:
+        written, damaged = _extract(jar, outers, Path(scratch))
+        present = {outer_name(name) for name in written}
+        for outer in outers:
+            if outer not in present:
+                out[outer] = {"status": "FAILED" if outer in damaged else "NOT_IN_JAR", "path": None, "log": damaged.get(outer, ""), "map": None}
+            for stale in (f"{outer}.java", f"{outer}.lines.json", f"{outer}.methods.json"):
+                (folder / stale).unlink(missing_ok=True)
+        if not present:
+            return out
+        folder.mkdir(parents=True, exist_ok=True)
+        code, log = runner(toolchain, Path(scratch), folder)
+    for outer in outers:
+        target = folder / f"{outer}.java"
+        if outer in present:
+            made = target.is_file()
+            out[outer] = {"status": "DECOMPILED" if made else "FAILED", "path": target if made else None, "map": None,
+                          "log": damaged.get(outer, "") if made else f"exit {code}: {log.strip()[-200:]}"}
+    return out
 
 
 def decompile_jar_classes(jar: Path, sha: str, outers: list[str], cache: Path, toolchain: Toolchain, runner, indexer=None) -> dict[str, dict]:
-    """Per outer class: {"status": CACHED|DECOMPILED|FAILED|NOT_IN_JAR, "path", "log"}; only classes not already cached are run."""
+    """Per outer class: {"status": CACHED|DECOMPILED|FAILED|NOT_IN_JAR, "path", "log", "map"}. A cached class is one this Vineflower version made (each
+    class's own map says which did; the jar's `meta.json` spoke for all of them); a map made without the bytecode helper is made again."""
     folder = cache / sha
-    meta_path = folder / "meta.json"
-    fresh_cache = _cache_valid(meta_path, toolchain)
-    out: dict[str, dict] = {}
-    todo = []
-    for outer in outers:
-        target = folder / f"{outer}.java"
-        if fresh_cache and target.is_file() and (folder / f"{outer}.methods.json").is_file():
-            out[outer] = {"status": "CACHED", "path": target, "log": "", "map": MethodMap.load(folder, outer)}
-        else:
-            todo.append(outer)
+    maps = {outer: MethodMap.load(folder, outer) for outer in outers}
+    cached = {outer: found for outer, found in maps.items() if found and found.vineflower == toolchain.vineflower_version and (folder / f"{outer}.java").is_file()}
+    out: dict[str, dict] = {outer: {"status": "CACHED", "path": folder / f"{outer}.java", "log": "", "map": found} for outer, found in cached.items()}
+    todo = [outer for outer in outers if outer not in cached]
     if todo:
-        with tempfile.TemporaryDirectory(prefix="bf-research-classes-") as scratch:
-            written = _extract(jar, todo, Path(scratch))
-            present = {outer_name(n) for n in written}
-            for outer in todo:
-                if outer not in present:
-                    out[outer] = {"status": "NOT_IN_JAR", "path": None, "log": "", "map": None}
-            runnable = [o for o in todo if o in present]
-            if runnable:
-                folder.mkdir(parents=True, exist_ok=True)
-                code, log = runner(toolchain, Path(scratch), folder)
-                index, index_note = (indexer or jar_method_index)(jar)
-                for outer in runnable:
-                    target = folder / f"{outer}.java"
-                    ok = target.is_file()
-                    if ok:
-                        _link_methods(folder, outer, index, index_note)
-                    out[outer] = {"status": "DECOMPILED" if ok else "FAILED", "path": target if ok else None, "log": "" if ok else f"exit {code}: {log.strip()[-200:]}",
-                                  "map": MethodMap.load(folder, outer) if ok else None}
-                atomic_write_json(meta_path, {"schema_version": 1, "jar_sha256": sha, "vineflower": toolchain.vineflower_version, "jdk": toolchain.jdk,
-                                              "label": STATIC, "note": "derived reading aid; the bytecode stays authoritative"})
+        out |= _decompile_missing(jar, todo, folder, toolchain, runner)
+    unlinked = [outer for outer, info in out.items() if info["path"] and (info["map"] is None or info["map"].index != "ok")]
+    if unlinked:
+        index, note = (indexer or jar_method_index)(jar)
+        for outer in unlinked:
+            _link_methods(folder, outer, index, note, toolchain.vineflower_version)
+            out[outer]["map"] = MethodMap.load(folder, outer)
+    if todo and folder.is_dir():
+        atomic_write_json(folder / "meta.json", {"schema_version": 1, "jar_sha256": sha, "vineflower": toolchain.vineflower_version, "jdk": toolchain.jdk,
+                                                 "label": STATIC, "note": "derived reading aid; the bytecode stays authoritative"})
     return out
 
 

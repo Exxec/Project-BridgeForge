@@ -8,7 +8,7 @@ The recursive Python inventory contains **334 files**: 186 at package root and 1
 
 | Package | Python files | Responsibility |
 |---|---:|---|
-| `bridgeforge/research/` | 16 | Evidence retrieval, research inputs and research command handlers. |
+| `bridgeforge/research/` | 18 | Evidence retrieval, research inputs and research command handlers. |
 | `bridgeforge/atlas/` | 18 | Atlas database, extraction, census, matching and reports. |
 | `bridgeforge/corpus/` | 7 | Corpus indexing, release inventory and corpus command handlers. |
 | `bridgeforge/escalation/` | 9 | Packets, agents, sheets, rules and escalation decisions. |

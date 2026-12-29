@@ -6,6 +6,7 @@ import io
 import json
 import sqlite3
 import unittest
+import zipfile
 from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -56,15 +57,16 @@ def make_workspace(root: Path, with_discovery: bool = True) -> Path:
     _write(work / "reports" / "REMOVALS.json", json.dumps({"schema": 1, "removals": [
         {"category": "classes", "item": "data.scripts.OldCrusade", "reason": "Re-created for RC8 as jars/New.jar", "source": "owner", "date": "2026-10-20"}]}))
     (work / "jars").mkdir(parents=True, exist_ok=True)
-    (work / "jars" / "New.jar").write_bytes(b"PK")
+    with zipfile.ZipFile(work / "jars" / "New.jar", "w"):
+        pass  # an empty jar: one that cannot be opened would make every absence unproven (106.3 B8)
     if with_discovery:
         write_saved_dseries(ws, work)
     return ws
 
 
 def write_saved_dseries(ws: Path, work: Path) -> None:
-    rules, other, extra = (work / "data/campaign/rules.csv"), work / "data/other.json", work / "data/extra.json"
-    nodes = [{"id": f"file:{p.relative_to(work).as_posix()}", "kind": "data", "path": p.relative_to(work).as_posix(), "sha256": _sha(p), "size": p.stat().st_size} for p in (rules, other, extra)]
+    """A saved graph of `work` as it is now: every file of the kinds archaeology reads, since a file it does not know makes it stale (106.3 B12)."""
+    nodes = [{"id": f"file:{p.relative_to(work).as_posix()}", "kind": "data", "path": p.relative_to(work).as_posix(), "sha256": _sha(p), "size": p.stat().st_size} for p in sorted(work.rglob("*")) if p.suffix in (".csv", ".json", ".java", ".jar")]
     nodes += [{"id": f"symbol:{name}", "kind": "symbol", "value": name} for name in ("Crusade_rule", "Crusade_diff", "Crusade_dseries")]
     edges = [{"source": "file:data/campaign/rules.csv", "target": "symbol:Crusade_rule", "relation": "data-reference", "evidence": "id"},
              {"source": "file:data/other.json", "target": "symbol:Crusade_diff", "relation": "data-reference", "evidence": "ref"},

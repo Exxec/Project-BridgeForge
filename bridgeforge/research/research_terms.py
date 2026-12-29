@@ -2,7 +2,8 @@
 
 A FEATURE is one or more search terms separated by commas: class names, rule ids, csv ids, strings. `*` matches any run of
 identifier characters (`player_*`). A term with a file extension (`commands.csv`) also names a file: it matches that file's name
-and, for the data readers, the ids that file defines or references. Matching is case-insensitive substring matching.
+and, for the data readers, the ids that file defines or references. Matching is case-insensitive substring matching. A `.` or `/` between two
+names matches either: a source and a csv say `data.hullmods.Other`, a jar and its class bytes `data/hullmods/Other` (106.3 B9).
 
 Evidence labels (82 guiding rule: nothing is upgraded on the way through):
   AUTHOR CLAIM  a line of a changelog or readme the mod's author wrote; weaker than STATIC: what the author says changed, a hint to confirm
@@ -19,6 +20,7 @@ from typing import Iterable
 
 AUTHOR_CLAIM, STATIC, OBSERVED, VALIDATED = "AUTHOR CLAIM", "STATIC", "OBSERVED", "VALIDATED"
 LABEL_ORDER = (AUTHOR_CLAIM, STATIC, OBSERVED, VALIDATED)
+FILE_EXTENSIONS = frozenset("png jpg jpeg ogg wav csv json java class ship wpn variant skin faction ini txt jar system md kt".split())
 _FILE_TERM = re.compile(r"\.[A-Za-z0-9]{2,5}\Z")
 
 
@@ -37,11 +39,19 @@ def is_file_term(term: str) -> bool:
     return bool(_FILE_TERM.search(term))
 
 
+def _file_extension(term: str) -> str:
+    """`.csv` of `commands.csv`, else "". A class named System or Faction is no file: extensions are written in lower case."""
+    stem, _, extension = term.rpartition(".")
+    return f".{extension}" if stem and extension in FILE_EXTENSIONS else ""
+
+
 def term_pattern(term: str) -> re.Pattern[str]:
     """Plain terms are substrings; a term with `*` must start at the beginning of an identifier (`player_*` skips `battle_player_x`)."""
-    parts = [re.escape(part) for part in term.split("*")]
+    extension = _file_extension(term)
+    stem = term.removesuffix(extension)
+    parts = ["[./]".join(re.escape(name) for name in re.split(r"[./]", part)) for part in stem.split("*")]
     anchor = r"(?<!\w)" if "*" in term else ""
-    return re.compile(anchor + r"\w*".join(parts), re.IGNORECASE)
+    return re.compile(anchor + r"\w*".join(parts) + re.escape(extension), re.IGNORECASE)
 
 
 class Matcher:
@@ -60,6 +70,11 @@ class Matcher:
         base = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
         return [term for term in self.terms if is_file_term(term) and "*" not in term and term.lower() == base]
 
+    def path_hits(self, path: str) -> list[str]:
+        """Terms with a separator (`data.scripts.Foo`, `scripts/Foo`) that occur in the whole path; a plain term is only looked for in the
+        file's name, or every file of a folder `crusade/` would count."""
+        return [term for term, pattern in self._patterns.items() if re.search(r"[./]", term.removesuffix(_file_extension(term))) and pattern.search(path)]
+
     def text_hits(self, text: str) -> list[str]:
         return self.name_hits(text)
 
@@ -68,9 +83,6 @@ class Matcher:
         for name in names:
             found.update(dict.fromkeys(self.name_hits(name)))
         return list(found)
-
-
-FILE_EXTENSIONS = frozenset("png jpg jpeg ogg wav csv json java class ship wpn variant skin faction ini txt jar system md kt".split())
 
 
 def concept_key(name: str) -> str:

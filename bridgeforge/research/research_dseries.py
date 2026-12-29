@@ -11,17 +11,19 @@ import json
 import tempfile
 from pathlib import Path
 
-from ..behavior_discovery import DiscoveryError, build_archaeology, build_behavior_model
+from ..behavior_discovery import DISCOVERY_SUFFIXES, DiscoveryError, build_archaeology, build_behavior_model
 from ..lookup import _sha256, default_discovery_dir
-from .research_reconcile import Concept
+from .research_reconcile import Concept, is_tool_output
 from ..safeio import atomic_write_json
 from .research_terms import FILE_EXTENSIONS, STATIC, Matcher, concept_key
 
 MAX_ITEMS = 40
-ARTIFACTS = ("behavior.json", "hypotheses.json", "unknowns.json", "risks.json")
+ARTIFACTS = {"behavior.json": "behaviors", "hypotheses.json": "hypotheses", "unknowns.json": "unknowns", "risks.json": "risks"}
 
 
 def _saved_graph(tree: Path, discovery: Path | None) -> dict | None:
+    """The saved graph while it describes this tree: every file as it was read, and no file added since (106.3 B12). The tree's own `reports/`
+    is what our tools write after a graph; a new file there is not mod content."""
     saved = discovery / "archaeology" / "architecture.json" if discovery else None
     if not saved or not saved.is_file():
         return None
@@ -29,8 +31,11 @@ def _saved_graph(tree: Path, discovery: Path | None) -> dict | None:
         graph = json.loads(saved.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    files = [n for n in graph.get("nodes", []) if n.get("path") and n.get("sha256")]
-    return graph if files and all(_sha256(tree / n["path"]) == n["sha256"] for n in files) else None
+    files = {str(n["path"]): n["sha256"] for n in graph.get("nodes", []) if n.get("path") and n.get("sha256")}
+    now = {p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file() and p.suffix.lower() in DISCOVERY_SUFFIXES}
+    if not files or any(name not in files and not is_tool_output(name) for name in now):
+        return None
+    return graph if all(_sha256(tree / name) == digest for name, digest in files.items()) else None
 
 
 def load_graph(tree: Path, build: bool) -> tuple[dict | None, dict]:
@@ -40,7 +45,7 @@ def load_graph(tree: Path, build: bool) -> tuple[dict | None, dict]:
     record = {"name": "archaeology", "tree": tree.name, "command": command}
     graph = _saved_graph(tree, discovery)
     if graph is not None:
-        return graph, {**record, "status": "PRESENT", "path": str(discovery / "archaeology" / "architecture.json"), "note": "saved graph, file hashes match"}
+        return graph, {**record, "status": "PRESENT", "path": str(discovery / "archaeology" / "architecture.json"), "note": "saved graph, file list and hashes match"}
     if not build:
         return None, {**record, "status": "MISSING", "path": "", "note": "no fresh saved graph; --no-build chosen, so nothing was built"}
     try:
@@ -88,20 +93,19 @@ def graph_concepts(graph: dict, matcher: Matcher) -> dict[str, Concept]:
     return {key: concept for key, concept in out.items() if concept.names}
 
 
+def _saved_model(discovery: Path) -> dict | None:
+    try:
+        loaded = {key: json.loads((discovery / file).read_text(encoding="utf-8")).get(key, []) for file, key in ARTIFACTS.items()}
+    except (OSError, ValueError, AttributeError):
+        return None
+    return loaded
+
+
 def behavior_model(graph: dict, discovery: Path | None) -> tuple[dict | None, dict]:
-    """(behaviors/risks/hypotheses/unknowns, input record): the saved files when all exist, else derived in memory from `graph`."""
-    command = "python -m bridgeforge behavior-map <architecture.json> --output <discovery>"
-    saved = {name: discovery / name for name in ARTIFACTS if discovery and (discovery / name).is_file()}
-    record = {"name": "behavior-map+hypotheses", "command": command}
-    if len(saved) == len(ARTIFACTS):
-        try:
-            loaded = {n.removesuffix(".json"): json.loads(p.read_text(encoding="utf-8")) for n, p in saved.items()}
-        except (OSError, ValueError):
-            loaded = None
-        if loaded:
-            model = {"behaviors": loaded["behavior"].get("behaviors", []), "risks": loaded["risks"].get("risks", []),
-                     "hypotheses": loaded["hypotheses"].get("hypotheses", []), "unknowns": loaded["unknowns"].get("unknowns", [])}
-            return model, {**record, "status": "PRESENT", "path": str(discovery), "note": "saved files"}
+    """(behaviors/risks/hypotheses/unknowns, input record), derived in memory from `graph`. The saved files are used instead (a person may have marked a
+    behaviour as seen in a run) when they hold the same behaviours; pass `discovery` only with the saved graph beside them, never with one just
+    built because the mod changed (106.3 B12)."""
+    record = {"name": "behavior-map+hypotheses", "command": "python -m bridgeforge behavior-map <architecture.json> --output <discovery>"}
     try:
         with tempfile.TemporaryDirectory(prefix="bf-research-") as scratch:
             path = Path(scratch) / "architecture.json"
@@ -109,8 +113,15 @@ def behavior_model(graph: dict, discovery: Path | None) -> tuple[dict | None, di
             built = build_behavior_model(path)
     except (DiscoveryError, OSError) as exc:
         return None, {**record, "status": "MISSING", "path": "", "note": f"could not derive: {exc}"}
-    model = {k: built[k] for k in ("behaviors", "risks", "hypotheses", "unknowns")}
-    return model, {**record, "status": "BUILT_IN_MEMORY", "path": "", "note": "derived in memory from the graph (deterministic, no write)"}
+    saved = _saved_model(discovery) if discovery else None
+    if discovery and saved is not None and _ids(saved) == _ids(built):
+        return saved, {**record, "status": "PRESENT", "path": str(discovery), "note": "saved files, the behaviours the saved graph gives"}
+    note = "derived in memory from the graph (deterministic, no write)" + ("; the saved files hold other behaviours and were not used" if saved is not None else "")
+    return {k: built[k] for k in ARTIFACTS.values()}, {**record, "status": "BUILT_IN_MEMORY", "path": "", "note": note}
+
+
+def _ids(model: dict) -> set[str]:
+    return {str(item.get("id")) for item in model["behaviors"]}
 
 
 def scoped_behaviors(model: dict, matcher: Matcher) -> dict:

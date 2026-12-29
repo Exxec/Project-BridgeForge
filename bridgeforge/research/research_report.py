@@ -6,11 +6,13 @@ locations), hypotheses and unknowns with the test that would settle each. Never 
 """
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 from ..lookup import default_discovery_dir
 from .research_atlas import ATLAS_BUILD, case_migrations, database_implementers, database_status, tree_concepts
-from .research_case import content_parity_for, dropped, gates_for, live_records, locate_peer, locate_trees, removals
+from .research_case import content_parity_for, dropped, locate_peer, locate_trees, removals
+from .research_runs import gates_for, live_records
 from .research_changelog import tree_changelog_quotes
 from .research_decompile import DEFAULT_MAX_CLASSES, HOW_TO_GET, decompile_report_classes, jar_class_rows
 from .research_claims import Ledger, change_hypotheses, changelog_claims, decompiled_claims, feature_claims, gate_claims, live_claims, parity_claims, removal_claims
@@ -45,11 +47,11 @@ def _tree_ids(trees: list[dict]) -> dict[str, dict]:
 def _analyze_tree(tree: dict, matcher: Matcher, build: bool) -> dict:
     """Search, Atlas extraction and archaeology for one tree; D-series failures become a missing side, not an error."""
     path = tree["path"]
-    hits = search_tree(path, matcher)
+    found = search_tree(path, matcher)
     atlas = tree_concepts(path, matcher)
     graph, graph_input = load_graph(path, build)
     dseries = graph_concepts(graph, matcher) if graph is not None else None
-    return {"hits": hits, "term_summary": summarize(hits), "atlas": atlas, "dseries": dseries, "graph": graph, "graph_input": graph_input}
+    return {"hits": found.hits, "hits_total": sum(found.counts.values()), "unread": found.unread, "term_summary": summarize(found), "atlas": atlas, "dseries": dseries, "graph": graph, "graph_input": graph_input}
 
 
 def _reconciliation(analysis: dict[str, dict]) -> dict:
@@ -94,7 +96,7 @@ def _dseries_section(trees: dict[str, dict], analysis: dict[str, dict], matcher:
         return inputs, None, {"baselines": [], "diffs": []}
     discovery = default_discovery_dir(trees["working"]["path"])
     graph = analysis["working"]["graph"]
-    model, model_input = behavior_model(graph, discovery) if graph is not None else (None, {**missing, "command": "python -m bridgeforge behavior-map <architecture.json> --output <discovery>", "note": "no archaeology graph for working/"})
+    model, model_input = behavior_model(graph, discovery if analysis["working"]["graph_input"]["status"] == "PRESENT" else None) if graph is not None else (None, {**missing, "command": "python -m bridgeforge behavior-map <architecture.json> --output <discovery>", "note": "no archaeology graph for working/"})
     runtime, runtime_inputs = baselines_and_diffs(discovery, matcher)
     return inputs + [model_input] + runtime_inputs, (scoped_behaviors(model, matcher) if model else None), runtime
 
@@ -103,9 +105,13 @@ def _atlas_section(trees: dict[str, dict], atlas_db: Path, matcher: Matcher) -> 
     """(inputs, database peers, migration rules for baseline -> working)."""
     status = database_status(atlas_db)
     inputs = [status]
-    peers = {"mods_with_any": 0, "shown": []}
+    peers: dict = {"mods_with_any": 0, "not_shown": 0, "shown": []}
     if status["status"] == "PRESENT":
-        peers = database_implementers(atlas_db, matcher, tuple(str(t["path"]) for t in trees.values()))
+        try:
+            peers = database_implementers(atlas_db, matcher, tuple(str(t["path"]) for t in trees.values()))
+        except sqlite3.Error as exc:  # tables of another layout
+            status = inputs[0] = {**status, "status": "MISSING", "census": False, "note": f"the database cannot be queried ({exc}): rebuild it"}
+    if status["status"] == "PRESENT":
         if not status["census"]:
             inputs.append({"name": "atlas-census", "status": "MISSING", "path": status["path"], "command": ATLAS_BUILD, "note": "the database has no census table, so API usage of other mods is not compared"})
     baseline = next((t for t in ("old-tree", "original") if t in trees), None)
@@ -122,7 +128,7 @@ def _atlas_section(trees: dict[str, dict], atlas_db: Path, matcher: Matcher) -> 
 
 def _fill_ledger(ledger: Ledger, parts: dict) -> None:
     feature_claims(ledger, parts["tree_rows"])
-    ids = removal_claims(ledger, parts["removal"], parts["drop"])
+    ids = removal_claims(ledger, parts["removal"], parts["drop"], any(t["label"] == "working" and t["unread"] for t in parts["tree_rows"]))
     parity_claims(ledger, parts["parity"])
     live_claims(ledger, parts["live"])
     gate_claims(ledger, parts["gate"]["gates"])
@@ -141,12 +147,23 @@ def _fill_ledger(ledger: Ledger, parts: dict) -> None:
             ledger.unknown(f"{item['name']} is missing for this case: {item['note']}", {"kind": "command", "gates": [], "commands": [item["command"]], "proposed": None}, [])
 
 
+def _unread_inputs(analysis: dict[str, dict]) -> list[dict]:
+    """One input per tree that was not read whole: what it seems to lack may be in there (106.3 B8)."""
+    out = []
+    for tree_id, item in analysis.items():
+        if item["unread"]:
+            named = "; ".join(f"{u['file']} ({u['why']})" for u in item["unread"][:5]) + (" ..." if len(item["unread"]) > 5 else "")
+            out.append({"name": f"unread files ({tree_id})", "status": "MISSING", "path": "", "note": f"{len(item['unread'])} file(s) or jar entries were not read: {named}",
+                        "command": "open the named files by hand, or replace a damaged jar with an intact copy, then run the report again"})
+    return out
+
+
 def _peer_trees(peers: tuple[Path, ...], workspace: Path) -> list[dict]:
     found = []
     for peer in peers:
         tree = locate_peer(peer)
         if tree is None:
-            raise ResearchError(f"--peer {peer} holds no working/ or original/ folder and no mod_info.json")
+            raise ResearchError(f"--peer {peer} holds no working/ or original/ folder and no mod_info.json, or several mods and no working copy that tells which")
         if Path(peer).expanduser().resolve() == workspace:
             raise ResearchError(f"--peer {peer} is the case itself")
         found.append(tree)
@@ -176,13 +193,16 @@ def _decompile_input(section: dict, requested: bool) -> dict:
 
 
 def _changelog_section(trees: dict[str, dict], matcher: Matcher) -> tuple[dict, dict]:
-    files, quotes = [], []
+    files, quotes, unread = [], [], []
     for tree_id, tree in trees.items():
         found = tree_changelog_quotes(tree["path"], tree_id, matcher)
         files += found["files"]
         quotes += found["quotes"]
-    note = f"{len(files)} changelog file(s)/section(s) in {len({f['tree'] for f in files})} tree(s); {len(quotes)} line(s) name the feature (AUTHOR CLAIM, a hint to confirm in code)" if files else "no changelog file or README changelog section in any tree"
-    return {"label": AUTHOR_CLAIM, "files": files, "quotes": quotes}, {"name": "author-changelogs", "status": "PRESENT" if files else "NONE_FOUND", "path": "", "command": "", "note": note}
+        unread += [f"{tree_id}:{name}" for name in found["unread"]]
+    note = f"{len(files)} changelog file(s)/section(s) in {len({f['tree'] for f in files})} tree(s); {sum(f["matching_lines"] for f in files)} line(s) name the feature (AUTHOR CLAIM, a hint to confirm in code)" if files else "no changelog file or README changelog section in any tree"
+    if unread:
+        note += f"; not read: {', '.join(unread[:5])}" + (" ..." if len(unread) > 5 else "")
+    return {"label": AUTHOR_CLAIM, "files": files, "unread": unread, "quotes": quotes}, {"name": "author-changelogs", "status": "PRESENT" if files else "NONE_FOUND", "path": "", "command": "", "note": note}
 
 
 def build_report(feature: str, case: Path, question: str, *, atlas_db: Path, repo: Path | None = None, build: bool = True, peer_workspaces: tuple[Path, ...] = (),
@@ -191,7 +211,8 @@ def build_report(feature: str, case: Path, question: str, *, atlas_db: Path, rep
     if max_classes < 1:
         raise ResearchError("--max-classes must be at least 1")
     matcher = Matcher(terms)
-    trees = _tree_ids(locate_trees(workspace) + _peer_trees(peer_workspaces, workspace))
+    own_trees, left_out = locate_trees(workspace)
+    trees = _tree_ids(own_trees + _peer_trees(peer_workspaces, workspace))
     cache = _check_cache(cache_dir, trees, workspace)
     if not trees:
         raise ResearchError(f"{workspace} holds no mod tree to search")
@@ -200,21 +221,23 @@ def build_report(feature: str, case: Path, question: str, *, atlas_db: Path, rep
     a_inputs, peers, migrations = _atlas_section(trees, atlas_db, matcher)
     mod_ids = _mod_ids(trees)
     removal, drop, parity = removals(workspace, matcher), dropped(workspace, matcher), content_parity_for(workspace, matcher)
-    live, gate = live_records(workspace, mod_ids, matcher), gates_for(repo or _find_repo(Path.cwd()), matcher, mod_ids)
+    live = live_records(workspace, mod_ids, matcher)
+    gate = gates_for(repo or _find_repo(Path.cwd()), matcher, mod_ids, workspace.parent.parent, live["runs"])
     changelogs, changelog_input = _changelog_section(trees, matcher)
     jar_classes = jar_class_rows(trees, analysis)
     decompiled = decompile_report_classes(trees, jar_classes, matcher, cache, max_classes, workspace.parent.parent) if decompile else {"status": "SKIPPED", "classes": [], "label": STATIC}
-    inputs = d_inputs + a_inputs + [changelog_input, _decompile_input(decompiled, decompile), removal["input"], drop["input"], parity["input"], live["input"], gate["input"]]
+    inputs = d_inputs + a_inputs + _unread_inputs(analysis) + ([left_out] if left_out else []) + [changelog_input, _decompile_input(decompiled, decompile), removal["input"], drop["input"], parity["input"], live["input"], gate["input"]]
     concepts = {tid: merge(a["atlas"], a["dseries"]) for tid, a in analysis.items()}
-    matrix = compare(concepts, {tid: t["label"] for tid, t in trees.items()}, peers["shown"], removal["entries"])
-    tree_rows = [{"id": tid, "label": t["label"], "rel": t["rel"], "terms": list(terms), "term_summary": analysis[tid]["term_summary"]} for tid, t in trees.items()]
+    matrix = compare(concepts, {tid: t["label"] for tid, t in trees.items()}, peers["shown"], removal["entries"], removal["all"],
+                     frozenset(tid for tid, a in analysis.items() if any(u["content"] for u in a["unread"])))
+    tree_rows = [{"id": tid, "label": t["label"], "rel": t["rel"], "terms": list(terms), "term_summary": analysis[tid]["term_summary"], "unread": analysis[tid]["unread"]} for tid, t in trees.items()]
     reconciliation = _reconciliation(analysis)
     ledger = Ledger()
     _fill_ledger(ledger, {"tree_rows": tree_rows, "removal": removal, "drop": drop, "parity": parity, "live": live, "gate": gate, "reconciliation": reconciliation,
                           "behaviors": behaviors, "migrations": migrations, "matrix": matrix, "inputs": inputs, "changelogs": changelogs, "decompiled": decompiled})
     return {"schema_version": SCHEMA_VERSION, "tool": TOOL, "read_only": True, "feature": list(terms), "question": question.strip(), "case": {"workspace": workspace.name, "mod_ids": sorted(mod_ids)},
             "trees": [{k: v for k, v in t.items() if k != "path"} for t in tree_rows], "peer_workspaces": sorted(t["rel"] for t in trees.values() if t["label"] == "peer"), "inputs": sorted(inputs, key=lambda i: (i["name"], i["status"])),
-            "search": {tid: {"hits": a["hits"][:200], "hits_total": len(a["hits"])} for tid, a in analysis.items()},
+            "search": {tid: {"hits": a["hits"][:200], "hits_total": a["hits_total"]} for tid, a in analysis.items()},
             "jar_classes": jar_classes, "decompiled": decompiled, "changelogs": changelogs, "reconciliation": reconciliation, "peers": peers, "comparison": matrix, "migrations": migrations,
             "dseries": {"behaviors": behaviors, **runtime}, "removals": removal["entries"], "dropped_features": {"verdict": drop["verdict"], "items": drop["items"]}, "content_parity": parity["row"],
             "live_records": live["runs"], "gates": gate["gates"], "claims": ledger.claims, "hypotheses": ledger.hypotheses, "unknowns": ledger.unknowns}
