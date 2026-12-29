@@ -11,7 +11,9 @@ cleans a workspace, on a finished revocation too. `Done/` is never edited: an ar
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import date
+from functools import partial
 from pathlib import Path
 
 from bridgeforge.baseline import mod_baseline_path, normalised, remove_findings, stable_key
@@ -88,7 +90,7 @@ def _held_elsewhere(queue: Path, log: list[dict], rulings: list[dict], skip: set
         keys = [key for key in payload.get("findings") or [] if key in revoked and key not in held]
         if keys:
             now = {key: str(reasons.get(key) or "no reason recorded") for key in keys}
-            own = _mod_id(path.parents[1]) if workspace else None
+            own = _mod_id(path.parents[1]) if workspace and path else None
             same = any((own is not None and ids[mod] == own) or (ids[mod] is None and now[key] in revoked[key]["reasons"]) or (not workspace and mod == Path(shown).name)
                        for key in keys for mod in revoked[key]["mods"])
             found.append({"place": shown, "archive": not workspace, "copy": same,
@@ -181,7 +183,11 @@ def _affected(log: list[dict], target_id: str) -> list[dict]:
 def _undo(queue: Path, log: list[dict], ruling: dict, renamed: dict[str, str], unsure: bool, finished: set[str], record) -> tuple[list[dict], list[str]]:
     """Undo one ruling wherever `finished` does not name yet, and `record` each place done; (what was not reached, what stays)."""
     bad = invalid_ids(log)
-    steps = {mod: lambda mod=mod: _one_mod(queue, mod, ruling, _still_held(log, bad, mod, renamed.get(mod, mod)), renamed, unsure) for mod in ruling["keys"]}
+
+    def in_mod(mod: str) -> list[str]:
+        return _one_mod(queue, mod, ruling, _still_held(log, bad, mod, renamed.get(mod, mod)), renamed, unsure)
+
+    steps: dict[str, Callable[[], list[str]]] = {mod: partial(in_mod, mod) for mod in ruling["keys"]}
     if ruling["ruling"] == "approve-fixer":
         steps[POLICY_FILE] = lambda: _drop_approval(queue, log, bad, ruling, unsure)
     outstanding, kept = [], []
@@ -266,7 +272,8 @@ def revoke_ruling(queue: Path, target_id: str, reason: str, today: str | None = 
     def record(account: dict) -> None:
         append_record(queue / RULINGS_FILE, {"date": today, "revocation_of": target_id, **account})
 
-    outstanding, kept, not_recorded = [], list(earlier["kept"]), []
+    outstanding: list[dict] = []
+    kept, not_recorded = list(earlier["kept"]), []
     for ruling in affected:
         missed, stays = _undo(queue, log, ruling, renamed, unsure, earlier["done"].get(ruling["id"], set()), record)
         outstanding, kept = [*outstanding, *missed], [*kept, *stays]

@@ -93,7 +93,7 @@ class _Family:
         try:
             if self._job is not None:
                 self._job.close()
-            elif os.name != "nt":
+            elif sys.platform != "win32":
                 os.killpg(self._group, signal.SIGKILL)
         except OSError:  # nothing is left in the group
             pass

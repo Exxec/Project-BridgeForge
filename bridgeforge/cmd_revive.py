@@ -429,9 +429,9 @@ def _run_escalation(args: argparse.Namespace) -> int:
                     print(f"  note: {note}")
                 for item in result["written"]:
                     print(f"  {item['path']}" + (f" (backup {item['backup']})" if item.get("backup") else ""))
-                kept = (result["rebuilt_jar"] or {}).get("classes_without_source") or []
-                if kept:
-                    print(f"  {len(kept)} class(es) of the jar have no source and keep their old bytes: {', '.join(kept[:10])}")
+                uncovered = (result["rebuilt_jar"] or {}).get("classes_without_source") or []
+                if uncovered:
+                    print(f"  {len(uncovered)} class(es) of the jar have no source and keep their old bytes: {', '.join(uncovered[:10])}")
             return 0
         from bridgeforge.escalation.escalation import jar_only
 

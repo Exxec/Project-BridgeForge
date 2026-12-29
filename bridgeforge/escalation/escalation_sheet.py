@@ -272,7 +272,7 @@ def _apply_accept(queue: Path, row: dict, reason: str, today: str | None, rule, 
             continue
         if question is None and _is_accepted(queue / mod, row["finding"], shape):
             outcome["already"].append({"group": group, "mod": mod})
-        elif why := _why_unused(queue, mod, row, question, asked):
+        elif (why := _why_unused(queue, mod, row, question, asked)) is not None or question is None:
             outcome["unused"].append({"group": group, "mod": mod, "why": why})
         else:
             # No intent: still recorded and applied, but never a standing source, so one ruling serves every mod.

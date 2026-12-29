@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.corpus.corpus_releases import version_text  # an object version joined (100.6)
 from bridgeforge.jsonl_log import append_record
@@ -104,7 +105,7 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
             problems.append(f"soak INCOMPLETE: {soak['reason']}")
     findings: list[str] = []
     probe_fail = triage["probe"]["counts_by_status"].get("FAIL", 0)
-    caught = triage["caught_exceptions"]
+    caught: Any = triage["caught_exceptions"]
     # `set_aside` (104.14): probe-loader artefact keys the group report set aside need no reason.
     keys, own_caught = [key for key in probe_fail_keys(log) if key not in set_aside], caught
     if others is None:
