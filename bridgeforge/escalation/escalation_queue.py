@@ -129,6 +129,23 @@ def _findings_to_accept(queue: Path, finding_id: str, only_mods: set[str] | None
     return found
 
 
+class RulingIncomplete(ValueError):
+    """The ruling is in the log, but not every baseline (or the policy file) could be written. `entry`: the ruling; `accepted`: the mods
+    that hold its keys now."""
+
+    def __init__(self, entry: dict, accepted: list[str], failed: dict[str, str]) -> None:
+        reached = f"accepted in {', '.join(accepted)}" if accepted else "it changed nothing yet"
+        super().__init__(f"ruling {entry['id']} is in {RULINGS_FILE} and {reached}, but NOT in {'; '.join(f'{place} ({why})' for place, why in failed.items())}. "
+                         "Close the program that holds the file, then give the same answer again.")
+        self.entry, self.accepted, self.failed = entry, accepted, failed
+
+
+def _nothing_to_accept(queue: Path, finding_id: str, only_mods: set[str] | None) -> ValueError:
+    where = f"{', '.join(sorted(only_mods))} in {queue}" if only_mods else str(queue)
+    return ValueError(f"no ESCALATED mod that is still open has a {finding_id} finding like that ({where}); nothing was accepted or logged. "
+                      f"See `bridgeforge escalation queue \"{queue}\"` for the open ones.")
+
+
 def _with_free_id(queue: Path, entry: dict) -> dict:
     """The entry with its `id`. The same ruling given again on the same day (after a revocation, say) is a ruling of its own: `repeat`
     keeps their ids apart, or the new one would count as revoked and could never be revoked itself (ROADMAP-3 106.3)."""
@@ -152,10 +169,9 @@ def rule(queue: Path, finding_id: str, *, accept: bool = False, approve_fixer: b
     the named workspaces and to findings whose explanation has that question shape; `only_keys` ({mod: keys}) to exactly the
     findings that were asked about. `predicate` / `intent` (item 73 R4) make the ruling reusable as a standing source;
     `derived_from` marks a standing application of earlier rulings (never a source itself). A ruling without a complete
-    predicate is precedent only. The ruling is logged before a baseline or the policy changes, as a revocation is."""
+    predicate is precedent only. The ruling is logged before a baseline or the policy changes, as a revocation is.
+    An `accept` that reaches no mod is refused and not logged; a file that cannot be written raises RulingIncomplete at the end."""
     from datetime import date
-
-    from bridgeforge.baseline import accept_findings
 
     if accept == approve_fixer:
         raise ValueError("choose exactly one of accept or approve_fixer.")
@@ -166,6 +182,8 @@ def rule(queue: Path, finding_id: str, *, accept: bool = False, approve_fixer: b
     policy = Path(policy or queue / "AUTOMATION_POLICY.json")
     approved = _approve_fixer(policy, finding_id, reason, today) if approve_fixer else None
     named = _findings_to_accept(queue, finding_id, only_mods, shape, only_keys) if accept else {}
+    if accept and not named:
+        raise _nothing_to_accept(queue, finding_id, only_mods)
     baseline_keys = {mod: sorted({finding_dict_baseline_key(f) for f in found}) for mod, found in named.items()}
     entry = {"date": today, "finding": finding_id, "ruling": "accept" if accept else "approve-fixer", "reason": reason, "mods": list(baseline_keys)}
     if shape is not None:
@@ -178,11 +196,27 @@ def rule(queue: Path, finding_id: str, *, accept: bool = False, approve_fixer: b
         entry["derived_from"] = sorted(derived_from)  # a standing application: valid only while every source ruling is
     entry = _with_free_id(queue, entry)
     append_record(queue / RULINGS_FILE, entry)
-    if approved is not None:
-        atomic_write_json(policy, approved)
-    for mod, keys in baseline_keys.items():
-        accept_findings(queue / mod / "working", keys, reason, named[mod])  # the reason becomes precedent (escalation_precedent)
+    _carry_out(queue, entry, named, policy, approved)
     return entry
+
+
+def _carry_out(queue: Path, entry: dict, named: dict[str, list[dict]], policy: Path, approved: dict | None) -> None:
+    """Write what a logged ruling decided into the baselines and the policy; every file that cannot be written is named at the end."""
+    from bridgeforge.baseline import accept_findings
+
+    failed: dict[str, str] = {}
+    if approved is not None:
+        try:
+            atomic_write_json(policy, approved)
+        except OSError as exc:
+            failed[policy.name] = str(exc)
+    for mod, findings in named.items():
+        try:
+            accept_findings(queue / mod / "working", entry["baseline_keys"][mod], entry["reason"], findings)  # the reason becomes precedent (escalation_precedent)
+        except (OSError, ValueError) as exc:
+            failed[mod] = str(exc)
+    if failed:
+        raise RulingIncomplete(entry, [mod for mod in named if mod not in failed], failed)
 
 
 def accept_in_mod(workspace: Path, selectors: list[str], reason: str, today: str | None = None) -> dict:

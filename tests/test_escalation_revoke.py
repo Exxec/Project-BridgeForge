@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.baseline import accept_findings, mod_baseline_keys
 from bridgeforge.cli import main
-from bridgeforge.escalation import escalation_precedent
+from bridgeforge.escalation import escalation_precedent, escalation_revoke
 from bridgeforge.escalation.escalation_precedent import RULINGS_FILE, load_log, precedents, standing_answer
 from bridgeforge.escalation.escalation_queue import rule
-from bridgeforge.escalation.escalation_revoke import revoke_ruling
+from bridgeforge.escalation.escalation_revoke import revocation_text, revoke_ruling
 from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
 from tests.test_escalation_sheet import FINDING, _explanation, _workspace
@@ -93,7 +95,7 @@ class RevocationTests(unittest.TestCase):
             ruling = rule(queue, FINDING, accept=True, reason="as authored")
             (queue / "A").rename(queue / "A-r2")
             first = revoke_ruling(queue, ruling["id"], "wrong")
-            self.assertEqual((["A"], ["A-r2"]), ([item["mod"] for item in first["outstanding"]], first["also_accepted_in"]))
+            self.assertEqual((["A"], ["A-r2"]), ([item["mod"] for item in first["outstanding"]], [place["place"] for place in first["also_accepted_in"]]))
             self.assertEqual({_key("A")}, _accepted(queue, "A-r2"))  # named, not guessed at
             with self.assertRaisesRegex(ValueError, "A-r9"):
                 revoke_ruling(queue, ruling["id"], "wrong", renamed={"A": "A-r9"})
@@ -109,7 +111,9 @@ class RevocationTests(unittest.TestCase):
             accept_findings(queue / "Other" / "working", [_key("A")], "a reason of its own")
             before = archived.read_bytes()
             result = revoke_ruling(queue, ruling["id"], "wrong")
-            self.assertEqual([str(root / "Done" / "A Mod")], result["also_accepted_in"])
+            self.assertEqual([("Other", False, ["a reason of its own"]), (str(root / "Done" / "A Mod"), True, [])],
+                             [(p["place"], p["archive"], p["other_reasons"]) for p in result["also_accepted_in"]])
+            self.assertIn("for another reason (a reason of its own)", revocation_text(result))
             self.assertEqual((before, []), (archived.read_bytes(), result["outstanding"]))
 
     def test_the_same_ruling_given_again_the_same_day_stands_and_can_be_revoked(self) -> None:
@@ -151,7 +155,143 @@ class RevocationTests(unittest.TestCase):
                 self.assertEqual(2, main([*command, "--renamed", "A"]))
 
 
+class CopyTests(unittest.TestCase):
+    """The review of 106.3: a copy of a mod keeps the acceptance, and nothing said so or could take it back."""
+
+    def _copied(self, root: Path) -> tuple[Path, str, list[str]]:
+        queue = _queue(root, "A")
+        ident = rule(queue, FINDING, accept=True, reason="as authored")["id"]
+        shutil.copytree(queue / "A", queue / "A-r2")
+        return queue, ident, ["escalation", "revoke", str(queue), ident, "--reason", "wrong"]
+
+    def _run(self, command: list[str]) -> tuple[int, str]:
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(out):
+            return main(command), out.getvalue()
+
+    def test_renamed_is_refused_while_the_old_workspace_exists_or_when_no_ruling_names_it(self) -> None:
+        with resolved_temp_dir() as root:
+            queue, _, command = self._copied(root)
+            code, text = self._run([*command, "--renamed", "A=A-r2"])
+            self.assertEqual(2, code)
+            self.assertRegex(text, "A still exists.*--also")
+            code, text = self._run([*command, "--renamed", "a2=A-r2"])
+            self.assertEqual(2, code)
+            self.assertIn("a2", text)
+            self.assertEqual([], [row for row in load_log(queue) if row.get("revokes")])  # refused before anything was written
+
+    def test_a_copy_is_named_with_exit_1_and_cleaned_with_also_on_a_finished_revocation(self) -> None:
+        with resolved_temp_dir() as root:
+            queue, _, command = self._copied(root)
+            code, text = self._run(command)
+            self.assertEqual((1, set(), {_key("A")}), (code, _accepted(queue, "A"), _accepted(queue, "A-r2")))
+            self.assertIn("--also", text)
+            self.assertEqual(2, self._run([*command, "--also", "A-r3"])[0])
+            code, text = self._run([*command, "--also", "A-r2"])
+            self.assertEqual((0, set()), (code, _accepted(queue, "A-r2")))
+            self.assertRegex(text, "A-r2: 1 ")
+            self.assertEqual(2, self._run(command)[0])  # nothing left
+
+    def test_a_copy_that_cannot_be_changed_is_outstanding_until_it_can(self) -> None:
+        with resolved_temp_dir() as root:
+            queue, _, command = self._copied(root)
+            good = _baseline(queue, "A-r2").read_bytes()
+            _baseline(queue, "A-r2").write_bytes(b"{")
+            code, text = self._run([*command, "--also", "A-r2"])
+            self.assertEqual(1, code)
+            self.assertIn("STILL ACCEPTED, A-r2", text)
+            _baseline(queue, "A-r2").write_bytes(good)
+            self.assertEqual((0, set()), (self._run(command)[0], _accepted(queue, "A-r2")))
+
+    def test_renamed_for_a_mod_an_earlier_run_did_already_points_to_also(self) -> None:
+        with resolved_temp_dir() as root:
+            queue = _queue(root, "A", "B")
+            ident = rule(queue, FINDING, accept=True, reason="as authored")["id"]
+            _write(_baseline(queue, "B"), "{")
+            revoke_ruling(queue, ident, "wrong")
+            (queue / "A").rename(queue / "A-r2")
+            accept_findings(queue / "A-r2" / "working", [_key("A")], "as authored")
+            with self.assertRaisesRegex(ValueError, "--also"):
+                revoke_ruling(queue, ident, "wrong", renamed={"A": "A-r2"})
+
+    def test_a_copy_keeps_what_another_ruling_accepts_in_its_original(self) -> None:
+        with resolved_temp_dir() as root:
+            queue, ident, _ = self._copied(root)
+            rule(queue, FINDING, accept=True, reason="two", only_mods={"A"})
+            result = revoke_ruling(queue, ident, "wrong", also=["A-r2"])
+            self.assertEqual(({_key("A")}, {_key("A")}, []), (_accepted(queue, "A"), _accepted(queue, "A-r2"), result["also_accepted_in"]))
+
+    def test_a_kept_key_says_what_stays_with_it(self) -> None:
+        with resolved_temp_dir() as root:
+            queue = _queue(root, "A")
+            first = rule(queue, FINDING, accept=True, reason="one")
+            second = rule(queue, FINDING, accept=True, reason="two")
+            text = revocation_text(revoke_ruling(queue, first["id"], "wrong"))
+            self.assertRegex(text, f"by ruling {second['id']}.*only the revoked ruling accepted")
+
+
+class CutOffRevocationTests(unittest.TestCase):
+    def test_a_run_cut_off_before_or_after_a_mod_ends_as_an_uninterrupted_one(self) -> None:
+        real = escalation_revoke._take_back
+        for cut_at in (1, 2):
+            with self.subTest(cut_at=cut_at), resolved_temp_dir() as root:
+                queue = _queue(root, "A", "B")
+                for mod in "AB":
+                    accept_findings(queue / mod / "working", [_key(mod)], "older reason")
+                ident = rule(queue, FINDING, accept=True, reason="as authored")["id"]
+                calls = []
+
+                def cut(*args, calls=calls, cut_at=cut_at):
+                    calls.append(args)
+                    if len(calls) == cut_at:
+                        raise KeyboardInterrupt
+                    return real(*args)
+
+                with mock.patch.object(escalation_revoke, "_take_back", cut), self.assertRaises(KeyboardInterrupt):
+                    revoke_ruling(queue, ident, "wrong")
+                if cut_at == 2:
+                    accept_findings(queue / "A" / "working", [_key("A")], "asked again, and yes")  # A was done
+                result = revoke_ruling(queue, ident, "wrong")
+                self.assertEqual((set(), []), (_accepted(queue, "B"), result["outstanding"]))
+                self.assertEqual({_key("A")} if cut_at == 2 else set(), _accepted(queue, "A"))
+
+
 class RuleOrderTests(unittest.TestCase):
+    def test_an_accept_that_reaches_no_mod_is_not_logged_and_fails(self) -> None:
+        with resolved_temp_dir() as root:
+            queue = _queue(root, "A")
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(2, main(["escalation", "rule", "no-such-finding", str(queue), "--accept", "--reason", "r"]))
+            self.assertIn("no-such-finding", err.getvalue())
+            self.assertEqual([], load_log(queue))
+
+    def test_a_baseline_that_cannot_be_written_is_named_with_the_mods_that_hold_the_key(self) -> None:
+        from bridgeforge import baseline
+
+        real = baseline.accept_findings
+
+        def locked(working, *args, **kwargs):
+            if working.parent.name == "B":
+                raise PermissionError("Access is denied")
+            return real(working, *args, **kwargs)
+
+        with resolved_temp_dir() as root:
+            queue = _queue(root, "A", "B", "C")
+            err = io.StringIO()
+            with mock.patch.object(baseline, "accept_findings", locked), redirect_stderr(err):
+                self.assertEqual(2, main(["escalation", "rule", FINDING, str(queue), "--accept", "--reason", "r"]))
+            self.assertRegex(err.getvalue(), "accepted in A, C.*NOT in B.*Access is denied")
+            self.assertEqual([1, 0, 1], [len(_accepted(queue, mod)) for mod in "ABC"])
+
+    def test_a_baseline_of_an_odd_shape_is_read_as_empty(self) -> None:
+        for text in ("[]", '{"findings": null}'):
+            with self.subTest(text), resolved_temp_dir() as root:
+                queue = _queue(root, "A")
+                _write(_baseline(queue, "A"), text)
+                rule(queue, FINDING, accept=True, reason="r")
+                self.assertEqual({_key("A")}, _accepted(queue, "A"))
+
     def test_an_unreadable_baseline_refuses_the_ruling_before_any_mod_is_changed(self) -> None:
         with resolved_temp_dir() as root:
             queue = _queue(root, "A", "B")
