@@ -132,3 +132,25 @@ is a glued row or a vanilla row that is commented out. A5: 112 rebuilt or patche
 sources are ours). B2: 34 mods accept a finding that lists several ids; the live content and class checks look each id up on their own, so a missing one
 would have failed the run. B3: twelve workspaces have several mods in `original/`; only their archive notes are affected. Not checked: A4, A9, A12-A14 (each
 stops with an error, or a scan, compile or start shows it), B5 (no record says which jars it rebuilt), B6 (the raw folders are gone).
+
+## Phase 3, area 2: escalation and the agent commands
+
+Reviewed 2026-12-28 at fbf55664 by a fresh read-only agent; `escalation/`, `shadow_triage`, `group_accept`, `translate_batch`, `descriptions_draft`, `recipe_trial` and what they call.
+
+| # | Kind | Fault | Basis | Verdict |
+|---|---|---|---|---|
+| C1 | stale | `escalation apply` takes an attempt by an old VERIFIED line of the same number, also when the newest one FAILED, and without the run lock | shown | fixed: the attempt's own newest result decides and the folder must agree; the lock is taken |
+| C2 | K4 | an agent that timed out or exited with an error is VERIFIED | shown | fixed: FAILED with the exit code or timeout as the reason; its files stay |
+| C3 | K2 | `escalation verify` and the gate miss new damage inside a finding that is one per mod | shown | fixed: scans are compared item by item, with counts and classification |
+| C4 | stale | a decision sheet accepts findings the owner was never asked about | shown | fixed: the sheet holds what was asked, and a changed question is refused by name; an older sheet needs writing again for `accept` |
+| C5 | K7, K3, order | rulings and revocations lost: lines holding U+0085 or U+2028, a line after a torn one, a revocation that cannot be finished, a renamed workspace skipped, the same ruling twice in a day | shown | fixed: one reader and writer (`jsonl_log.py`) with a check against new ones; a revocation finishes on a rerun and names what it did not reach |
+| C6 | order | `escalation run --apply` overwrites an edit made to the same file meanwhile | shown | fixed: measured against the start; the attempt stays verified and unapplied |
+| C7 | K2 | a group acceptance carries another member's exception to a new version, by count | shown | fixed: the exceptions themselves are recorded and compared |
+| C8 | K6 | `translate-batch` and `descriptions draft` hang past their timeout, then end in a traceback | shown | fixed: one runner that ends the whole process tree |
+| C9 | K6 | an attempt is scanned without the workspace's settings baseline | shown | fixed |
+| C10 | K4 | `escalation sheet --apply` says applied when it was not | shown | fixed: each mod not reached is named, and the exit code is 1 |
+| C11 | order | `escalation prune --apply` deletes verified work that was not applied, and ignores a live run | shown | fixed |
+| C12 | small | jar sources outside `src/`; `approve-fixer` drops other policy keys; revoked fixers as precedent; `shadow-triage` partial record; a usage limit as FAILED attempts | mostly shown | fixed: all five |
+
+**Did they happen?** Read-only over the real records, 2026-12-28: 337 of 339 escalation ledgers (two are locked) and all 28 rulings. C1: no failed attempt was applied. C2: no accepted
+attempt has an exit code other than 0; 22 older ones do not record it. C5: no line is unreadable, and nothing was ever revoked. Not measured: C3, C4, C7 (61 reports carry an acceptance).
