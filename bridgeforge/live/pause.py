@@ -100,8 +100,11 @@ def add_parser(subcommands) -> None:
     actions.add_parser("status", help="say whether live testing is paused")
     hours = actions.add_parser("free-hours", help="the hours in which a run needs a minute without input, not ten (local time; ROADMAP-3 129.3)")
     hours.add_argument("hours", nargs="?", metavar="HH:MM-HH:MM|off", help="set them, or take them away; without it: show them")
+    hold = actions.add_parser("hold", help="keep every waiting run waiting, for example while something is archived; `hold off` ends it")
+    hold.add_argument("state", nargs="?", choices=("on", "off"), default="on")
+    actions.add_parser("go-now", help="15 seconds without input are enough until somebody touches the computer (on the owner's word)")
     wait = actions.add_parser("wait", help="wait until nobody uses this computer: exit 0 when a run may start, 3 when not in time, 4 when paused")
-    wait.add_argument("--checks", type=int, default=12, metavar="N", help="how often to look (default 12)")
+    wait.add_argument("--checks", type=int, default=12, metavar="N", help="how many times --every it waits at most (default 12)")
     wait.add_argument("--every", type=float, default=300, metavar="SECONDS", help="at most this long between two looks (default 300)")
     queue = actions.add_parser("run-queue", help="play live runs of any kind one after another, each behind the idle gate: exit 0 when all passed (ROADMAP-3 128.3)")
     queue.add_argument("plan", type=Path, help="JSON: {\"runs\": [{\"id\", \"command\": [words], \"minutes\", \"after\": [ids], \"put_back\": [words], \"when_passed\": [words]}]}")
@@ -157,6 +160,11 @@ def run_cli(args: argparse.Namespace) -> int:
         return _free_hours(args.hours)
     elif args.live_action == "run-queue":
         return _run_queue(args)
+    elif args.live_action in ("hold", "go-now"):
+        from bridgeforge.live.idle_gate import HOLD_NAME, SKIP_NAME, set_marker
+        holds = args.live_action == "hold"
+        set_marker(HOLD_NAME if holds else SKIP_NAME, not holds or args.state == "on")
+        print(("Waiting runs are held." if args.state == "on" else "No longer held.") if holds else "Runs may start after 15 quiet seconds.")
     elif args.live_action == "wait":
         from bridgeforge.live.idle_gate import wait
         return wait(args.checks, args.every, say=lambda line: print(line, flush=True))

@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from bridgeforge.probe.probe_config import ProbeConfigError
+from bridgeforge.probe.strict_exit import add_strict, finish
 from bridgeforge.rig.default_launcher import launcher_for
 from bridgeforge.safeio import atomic_write_text
 from bridgeforge.save.save_fingerprint import reload_next_step
@@ -65,7 +66,6 @@ def add_parser(subcommands) -> None:
     group_install.add_argument("--keep-saves", action="store_true", help="leave the rig's earlier game saves in place (by default they move to <rig>/_saves-moved/<time>/ so every run starts the same way; ROADMAP-3 93.50)")
     group_install.add_argument("--also-enable", action="append", default=[], metavar="MOD_OR_SET", help="also enable this mod id (with its dependencies) or named set (aotd: Vaults of Knowledge, Toolbox fork, Prepatcher, BMO, Ashlib); repeatable; every id must be in the rig or in --libs-from")
     group_install.add_argument("--libs-from", type=Path, metavar="MODS_FOLDER", help="copy the libraries the group needs and the rig lacks from this mods folder, by id, highest version first; without it a missing library stops the install (ROADMAP-3 93.5)")
-    group_install.add_argument("--without-last-pass-mods", action="store_true", help="do not enable the mods a member's last pass had besides its own dependencies (ROADMAP-3 129.5)")
     group_install.add_argument("--save-after-checks", action="store_true", help="the probe saves the game once after the day-1 checks, so the save can be read and reloaded (probe 0.2.26)")
     group_install.add_argument("--save-reload-after-days", type=int, default=0, metavar="N", help="opt in to the save-and-reload fingerprint stage: at in-game day N the probe logs a fingerprint, saves, and stores it; `live --save-reload` then reloads that save (next probe version)")
     group_install.add_argument("--save-reload-note", default="", help="free text recorded with the fingerprint (slot or scenario note)")
@@ -157,6 +157,8 @@ def add_parser(subcommands) -> None:
     group_regress.add_argument("--rig", type=Path)
     group_regress.add_argument("--queue", type=Path)
     group_regress.add_argument("--json", action="store_true")
+    for command in (group_install, group_queue):
+        command.add_argument("--without-last-pass-mods", action="store_true", help="do not enable the mods a member's last pass had besides its own dependencies (ROADMAP-3 129.5)")
     group_duel = group_sub.add_parser("duel", help="after `install` of the mod that owns the hulls: play the rig-only duel missions (SEEKER's Bone-Breaker against Betelgeuse, and two vanilla Onslaughts as the baseline) unattended and report the frame cost of a destruction; leave the mouse and keyboard alone")
     group_duel.add_argument("test_id", help="log name: writes <rig>/logs/<TESTID>.stdout.log")
     group_duel.add_argument("--bat", default="run-j25-direct.bat")
@@ -189,6 +191,7 @@ def add_parser(subcommands) -> None:
     group_followup.add_argument("--queue", type=Path)
     group_followup.add_argument("--json", action="store_true")
     group_report_cmd = group_sub.add_parser("report", help="per-mod verdicts for a group's run log")
+    add_strict(group_report_cmd, group_queue, group_regress)
     group_report_cmd.add_argument("log", type=Path, help="the run's stdout log (bf-test launch) or the rig's starsector.log")
     group_report_cmd.add_argument("--rig", type=Path)
     group_report_cmd.add_argument("--queue", type=Path)
@@ -235,7 +238,7 @@ def _probe_plan(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
 
 def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group install`: its result, or an exit code when it stops early."""
-    from bridgeforge.probe.last_pass_mods import left_out_lines
+    from bridgeforge.probe.last_pass_mods import left_out_lines, repeated_lines
     from bridgeforge.probe.probe_config import NO_ICON
     from bridgeforge.probe.probe_group import install_group
     from bridgeforge.rig.rig_libraries import library_lines
@@ -263,9 +266,7 @@ def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | i
         for item in result["copied"]:
             print(f"  {item['workspace']}: {item['action']}")
         print(f"  enabled_mods.json -> {result['enabled_mods']}")
-        for item in result["as_in_last_pass"]:
-            print(f"  {item['workspace']}: also enabled as in its last pass, {item['test_id']}: {', '.join(item['mods'])} (--without-last-pass-mods leaves them out)")
-        for line in left_out_lines(queue, result["members"], rig, result["enabled_mods"]):
+        for line in [*repeated_lines(result["as_in_last_pass"]), *left_out_lines(queue, result["members"], rig, result["enabled_mods"])]:
             print(line)
         for folder in result.get("probe_mission_added", []):
             print(f"  added the probe mission to {folder}'s mission list (it replaces the list; RC8 would hide the probe)")
@@ -413,7 +414,7 @@ def _probe_live_queue(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
     result = live_queue(plan, queue, rig, out, groups=groups, archive=args.archive, refresh=args.refresh, note=args.note,
                         test_prefix=args.test_prefix or (f"AB-{_date.today():%Y%m%d}" if args.variant else None), bat=args.bat,
                         also_enable=args.also_enable, quiet=args.quiet, direct=direct,
-                        libs_from=args.libs_from)
+                        libs_from=args.libs_from, repeat_last_pass=not args.without_last_pass_mods)
     if not args.json:
         print(f"{len(result['groups'])} group(s) run; summary {out}")
         for row in result["attention"]:
@@ -789,12 +790,7 @@ def _run_probe_group(args: argparse.Namespace) -> int:
     except (ProbeGroupError, ProbeConfigError, OSError, ValueError, StopIteration) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
-    if isinstance(outcome, int):
-        return outcome
-    result = outcome
-    if args.json:
-        print(json.dumps(result, indent=2, ensure_ascii=False))
-    return 1 if args.probe_group_command == "record" and (result.get("stopped") or result.get("left_out")) else 0
+    return outcome if isinstance(outcome, int) else finish(args, outcome)
 
 
 def run_cli(args: argparse.Namespace) -> int:

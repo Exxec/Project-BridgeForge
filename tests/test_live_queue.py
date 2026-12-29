@@ -241,13 +241,14 @@ class LiveQueueTests(unittest.TestCase):
         from bridgeforge.probe.cmd_probe_group import _probe_live_queue
         stopped = f"group 2 {INTERRUPTED_LINE}"
         args = SimpleNamespace(out=Path("lq.json"), refresh=False, archive=True, plan=Path("plan.json"), group=None, note=None,
-                               test_prefix="LQ", bat=None, also_enable=[], quiet=True, json=False, libs_from=Path(__file__).parent, variant=[])
+                               test_prefix="LQ", bat=None, also_enable=[], quiet=True, json=False, libs_from=Path(__file__).parent, variant=[], without_last_pass_mods=True)
         out = io.StringIO()
         with mock.patch("bridgeforge.live_queue.live_queue", return_value={"groups": [], "attention": [], "stopped": stopped}) as ran, \
                 redirect_stdout(out), redirect_stderr(io.StringIO()):
             _probe_live_queue(args, Path("queue"), Path("rig"))
         self.assertIn(f"STOPPED: {stopped}", out.getvalue())
         self.assertEqual(ran.call_args.kwargs["libs_from"], Path(__file__).parent)
+        self.assertFalse(ran.call_args.kwargs["repeat_last_pass"])
 
     def test_a_wrong_library_folder_stops_the_command_before_any_group(self) -> None:
         from bridgeforge.probe.cmd_probe_group import _probe_live_queue

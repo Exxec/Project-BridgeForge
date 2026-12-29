@@ -5,8 +5,9 @@ import json
 import unittest
 from pathlib import Path
 
-from bridgeforge.probe.last_pass_mods import left_out, left_out_lines
-from bridgeforge.probe.probe_group import install_group
+from bridgeforge import live_queue, regress
+from bridgeforge.probe.last_pass_mods import left_out, left_out_lines, told
+from bridgeforge.probe.probe_group import ProbeGroupError, install_group
 from tests.support import link_dir, resolved_temp_dir
 from tests.support import write_text as _write
 
@@ -68,6 +69,22 @@ class RepeatTests(unittest.TestCase):
             self.assertEqual(self._install(root, repeat_last_pass=False)["enabled_mods"], ["lw_lazylib", "nomads", "bridgeforge_probe"])
         with resolved_temp_dir() as root:
             self.assertEqual(self._install(root, no_lunalib=True)["enabled_mods"], ["lw_lazylib", "nomads", "lw_console", "bridgeforge_probe"])
+
+    def test_a_library_that_only_a_repeated_mod_needs_is_explained(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "libs" / "gone_mod" / "mod_info.json", json.dumps({"id": "gone_mod", "dependencies": [{"id": "nowhere"}]}))
+            with self.assertRaisesRegex(ProbeGroupError, "(?s)nowhere.*gone_mod.*--without-last-pass-mods"):
+                self._install(root, libs_from=root / "libs")
+
+    def test_a_queue_says_what_was_added_and_what_is_missing(self) -> None:
+        with resolved_temp_dir() as root:
+            lines = told(root / "q", root / "rig", self._install(root))
+        self.assertIn("also enabled as in its last pass, OLD: lw_console, lunalib", lines[0])
+        self.assertIn("also had gone_mod", lines[1])
+        self.assertEqual(told(root, root, None), [])
+        row = {"live": {"verdict": "LIVE_STUCK", "stage": "menu"}, "last_pass_mods": lines}
+        for summary in (live_queue._summary, regress._summary):
+            self.assertIn("lw_console", summary(row))
 
     def test_what_was_asked_for_is_not_named_again(self) -> None:
         with resolved_temp_dir() as root:

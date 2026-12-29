@@ -448,7 +448,8 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
   any kind in order, each behind the idle gate, checked before the next one, the rig put back, passes recorded and archived where the owner's standing word covers them, and a resume after a stop.
   Test: a failed run stops what depends on it and nothing else; a pause stops all.
   Built 2026-12-29: `bridgeforge live run-queue PLAN --write FILE` (`live/run_queue.py`): a run is any command with an id; exit code 0 is a pass. The rig is put back after each run, never under an open game; `--record` runs a
-  pass's record step; an interrupted run is played again, a failed one is not. Tests: `test_run_queue.py`. Not done: `live-queue` itself behind the gate for each group; the first real evening's queue.
+  pass's record step; an interrupted run is played again, a failed one is not. After review: each step is written down first, so a queue that died does what it owes; what a run started ends with it; `report`, `live-queue`
+  and `regress` have `--strict`, because they end with 0 also for a FAIL. Tests: `test_run_queue.py`. Not done: `live-queue` itself behind the gate for each group; the first real evening's queue.
   Status: NEEDS-LIVE (the first evening's queue on Test1)
 - 128.4 (M) **Build RevenantLib against the target and list who uses what.** Compile it against the target core, correct its game version, and keep a table of revived mods by the classes and methods they call, so
   that a change names the mods to test again. The owning change is made in RevenantLib. Uses 110.8 and 111.1. Test: a removed method names its callers.
@@ -463,8 +464,8 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   Status: OPEN
 - 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always
   wins and input still stops the queue. The gate moves from a personal skill into BridgeForge, with tests. Test: both edges of the window, input inside it, a pause inside it.
-  Built 2026-12-29: `bridgeforge live free-hours HH:MM-HH:MM` and `live wait` (`live/idle_gate.py`): 60 s in the hours, 600 s outside, never while a game or Java runs or the idle time is unknown; `live-hold` and
-  `live-skip-idle` work as they did in the skill's script. Tests: `test_idle_gate.py`. Open: `live-queue` calls it itself (128.3).
+  Built 2026-12-29: `bridgeforge live free-hours HH:MM-HH:MM` and `live wait` (`live/idle_gate.py`): 60 s in the hours, 600 s outside, never while a game or Java runs or the idle time is unknown; `live hold`
+  and `live go-now` replace the two files the skill's script read. Tests: `test_idle_gate.py`. Open: `live-queue` calls it itself (128.3).
   Status: PR #431
 - 129.4 (S) **Merge green pull requests of SPW, SpriteForge and VoidSmith without asking.** Salvor has had this since 2026-12-29; BridgeForge's are merged as needed. It needs the owner's word for each of the three.
   Status: NEEDS-OWNER (a yes to merging these three projects' pull requests once their checks pass)
