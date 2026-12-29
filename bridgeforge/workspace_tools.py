@@ -21,6 +21,7 @@ from typing import Iterator
 
 from bridgeforge.build_tag import DEFAULT_LABEL, build_tag
 from bridgeforge.file_hash import sha256_file
+from bridgeforge.jsonl_log import read_records
 from bridgeforge.mod_files import read_mod_info
 from bridgeforge.mod_info_version import VersionFormError, version_of, with_version
 from bridgeforge.safeio import atomic_write_bytes, atomic_write_json, atomic_write_text
@@ -265,11 +266,7 @@ def _auto_accepted_since(queue: Path, since: str) -> list[dict]:
     """Escalation attempts applied without a person (`escalation run --auto-accept`, ROADMAP 73 E2), from each ledger."""
     found = []
     for ledger in sorted(Path(queue).glob("*/reports/escalations/ledger.jsonl")):
-        for line in ledger.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                entry = json.loads(line)
-            except ValueError:
-                continue
+        for entry in read_records(ledger).records:
             if entry.get("auto_accepted") and str(entry.get("at", ""))[:10] >= since:
                 found.append({"workspace": ledger.parents[2].name, "packet": entry.get("packet"), "finding": entry.get("finding"),
                               "at": entry.get("at"), "changed": entry.get("changed") or [], "checks": entry.get("auto_accept_checks") or {}})

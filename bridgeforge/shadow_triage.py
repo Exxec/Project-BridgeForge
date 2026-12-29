@@ -25,6 +25,7 @@ from pathlib import Path
 
 from bridgeforge.scan.scan_common import SHADOW_PATH_EXTENSIONS
 from bridgeforge.file_hash import sha256_file as _sha  # 96.5 A10
+from bridgeforge.jsonl_log import append_record, read_records
 
 MAX_DIFF_LINES = 15
 REMOVED_SHADOW_FOLDER = "removed-shadow"
@@ -90,18 +91,9 @@ def _value_diff(old: Path, new: Path) -> list[str]:
 
 def read_rulings(path: Path) -> list[dict]:
     try:
-        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        return read_records(path).records
     except OSError:
         return []
-    entries = []
-    for line in lines:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(entry, dict):
-            entries.append(entry)
-    return entries
 
 
 def approval_state(rulings: list[dict], mod: str, relative: str, hashes: dict[str, str]) -> str:
@@ -165,8 +157,7 @@ def record_ruling(root: Path, vanilla_core: Path, reference_core: Path, relative
     entry = {"date": today or date.today().isoformat(), "finding": FINDING_ID, "ruling": REVOKE if revoke else APPROVE, "reason": reason.strip(),
              "mods": [result["mod"]], "file": relative, "sha256": found["hashes"]}
     path = Path(rulings_file) if rulings_file else rulings_path_for(root)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    append_record(path, entry)
     return entry
 
 

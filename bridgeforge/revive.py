@@ -33,6 +33,7 @@ from .revive_build import BytecodeUnavailable, declared_build, deferring_stamp, 
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
 from .revive_jars import approved_rebuilds, could_not_run, partial_refusals, refusal
 from .jar_backed import jars_of_sources, packet_lines as jar_backed_lines
+from .jsonl_log import append_record
 from .previous_build import annotate_packets, compare as compare_previous, packet_lines, packet_summary
 from .revive_version import _declared_game_version, _reference_comparison, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
@@ -90,8 +91,8 @@ def load_policy(path: Path | None) -> dict:
     if path is None or not path.is_file():
         return {"approved_fixers": {}}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        data = json.loads(path.read_bytes().decode("utf-8-sig"))
+    except ValueError as exc:
         raise ReviveError(f"{path}: {exc}") from exc
     return {"approved_fixers": dict(data.get("approved_fixers") or {})}
 
@@ -643,10 +644,7 @@ def _write_packets(workspace: Path, packets: list[dict]) -> Path:
 
 
 def append_ledger(workspace: Path, entry: dict, now=None) -> None:
-    ledger = workspace / "reports" / "escalations" / "ledger.jsonl"
-    ledger.parent.mkdir(parents=True, exist_ok=True)
-    with ledger.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps({"at": _now(now), **entry}, ensure_ascii=False) + "\n")
+    append_record(workspace / "reports" / "escalations" / "ledger.jsonl", {"at": _now(now), **entry})
 
 
 def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | None = None, policy_path: Path | None = None,

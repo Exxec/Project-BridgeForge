@@ -34,6 +34,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .baseline import finding_dict_baseline_key
+from .jsonl_log import read_records
 
 INTRODUCED, CHANGED, PRE_EXISTING, UNKNOWN = "INTRODUCED", "CHANGED", "PRE_EXISTING", "UNKNOWN"
 TARGET = "TARGET"  # a packet with at least one finding the target build introduces or changes
@@ -112,15 +113,9 @@ def last_validation(workspace: Path) -> dict | None:
     """`{"date", "test_id", "source"}` of the mod's newest live validation, or None when none is recorded."""
     workspace = Path(workspace)
     found = []
-    log = workspace / "reports" / "live_runs.jsonl"
-    if log.is_file():
-        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                run = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(run, dict) and run.get("verdict") == "PASS" and run.get("date"):
-                found.append((str(run["date"]), str(run.get("test_id") or ""), "reports/live_runs.jsonl"))
+    for run in read_records(workspace / "reports" / "live_runs.jsonl").records:
+        if run.get("verdict") == "PASS" and run.get("date"):
+            found.append((str(run["date"]), str(run.get("test_id") or ""), "reports/live_runs.jsonl"))
     for name in _REPORTS:
         report = workspace / "working" / "reports" / name
         text = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""

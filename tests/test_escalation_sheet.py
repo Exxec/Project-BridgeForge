@@ -243,7 +243,7 @@ class StandingRulingTests(unittest.TestCase):
         self.assertTrue(any("conflicting rulings" in r for r in verdict["reasons"]))
 
     def test_a_revoked_or_expired_ruling_no_longer_counts(self) -> None:
-        from bridgeforge.escalation.escalation_precedent import revoke_ruling
+        from bridgeforge.escalation.escalation_revoke import revoke_ruling
 
         with resolved_temp_dir() as queue:
             first = _source(queue, ["S1"])
@@ -291,7 +291,8 @@ class StandingRulingTests(unittest.TestCase):
         self.assertFalse(fixer["eligible"])
 
     def test_apply_uses_standing_for_open_mods_logs_sources_and_revocation_propagates(self) -> None:
-        from bridgeforge.escalation.escalation_precedent import load_log, revoke_ruling
+        from bridgeforge.escalation.escalation_precedent import load_log
+        from bridgeforge.escalation.escalation_revoke import revoke_ruling
 
         with resolved_temp_dir() as queue:
             sources = [_source(queue, [mod]) for mod in ("S1", "S2", "S3")]
@@ -366,7 +367,7 @@ class PacketPrecedentTests(unittest.TestCase):
         self.assertNotIn("precedent", agent)
 
     def test_packet_shows_predicate_precedent_only_and_revoked_status(self) -> None:
-        from bridgeforge.escalation.escalation_precedent import revoke_ruling
+        from bridgeforge.escalation.escalation_revoke import revoke_ruling
         from bridgeforge.revive import attach_precedent, render_packet
 
         with resolved_temp_dir() as queue:
