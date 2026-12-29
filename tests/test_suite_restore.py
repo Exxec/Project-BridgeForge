@@ -49,6 +49,12 @@ class CompareTests(unittest.TestCase):
             with self.subTest(about=about):
                 self.assertEqual([(kind, name.replace("Project-", ""), now) for kind, name, now in self._rows(edit)], [(SUBSTITUTED, about, "x")])
 
+    def test_without_a_known_version_a_changed_file_is_only_changed(self) -> None:
+        before, after = _record({}), _record({})
+        for record, jar in ((before, "x"), (after, "y")):
+            record["game"]["libraries"]["MagicLib"] = {"version": None, "jars": {"jars/MagicLib.jar": jar}}
+        self.assertEqual([row["kind"] for row in compare(before, after)], [CHANGED])
+
     def test_a_new_version_explains_its_files(self) -> None:
         def update(record: dict) -> None:
             record["game"]["libraries"]["MagicLib"] = {"version": "1.5.7", "jars": {"jars/MagicLib.jar": "x"}}
@@ -120,6 +126,15 @@ class RestoreTests(unittest.TestCase):
             wrong = restore(record, root / "new", self._fetch)
         self.assertEqual(sorted(wrong), sorted([SALVOR, REVENANTLIB, BRIDGEFORGE]))
         self.assertEqual((wrong[REVENANTLIB], wrong[BRIDGEFORGE]), ("not the recorded file: gone.txt, uv.lock", "the record holds no commit"))
+
+    def test_a_clone_left_on_another_commit_is_named(self) -> None:
+        def fetch(repo: str, _commit: str, folder: Path) -> None:
+            self._fetch(repo, suite_graph.commit_of(self.root / "origin" / repo.rpartition("/")[2]), folder)
+
+        with resolved_temp_dir() as root:
+            wrong = restore(_record(self.commits, self.lock), root / "new", fetch)
+        self.assertEqual(sorted(wrong), sorted(SUITE))
+        self.assertTrue(all(why.startswith("it is at commit ") for why in wrong.values()))
 
     def test_a_commit_that_is_no_commit_reaches_no_command(self) -> None:
         with resolved_temp_dir() as root, self.assertRaises(Inaccessible):
