@@ -58,7 +58,7 @@ def _crashed(result: Any, log: Path) -> str | None:
         return "the game's Java crashed"
     if not log.is_file():
         return None
-    fatal = triage_log(log)["fatal"]
+    fatal: Any = triage_log(log)["fatal"]
     return f"{len(fatal)} Fatal line(s), the first: {str(fatal[0].get('message') or '')[:200]}" if fatal else None
 
 

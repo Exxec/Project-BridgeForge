@@ -13,7 +13,7 @@ def _config(rig: Path) -> dict:
 
     try:
         config = json.loads((Path(rig) / CONFIG_RELATIVE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # no config, or one the probe cannot read either: it then runs on its own defaults, and so do the waits
         return {}
     return config if isinstance(config, dict) else {}
 

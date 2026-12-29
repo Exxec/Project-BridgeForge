@@ -12,7 +12,6 @@ The owner must leave the mouse and keyboard alone while it runs (about three min
 from __future__ import annotations
 
 import contextlib
-import json
 import re
 import time
 from dataclasses import dataclass, field
