@@ -182,6 +182,15 @@ def add_parser(subcommands) -> None:
     group_coverage.add_argument("--rig", type=Path)
     group_coverage.add_argument("--queue", type=Path)
     group_coverage.add_argument("--json", action="store_true")
+    group_followup = group_sub.add_parser("followup", help="plan the next battles for the changed weapons, systems and ships a live run did not show working: "
+                                          "which ships, how long, why, and what only a person can check; launches nothing (ROADMAP-3 109.1)")
+    group_followup.add_argument("workspace", type=Path)
+    group_followup.add_argument("test_id", help="a run of this mod on the rig")
+    group_followup.add_argument("--seed", type=int, default=1, help="chooses the other ships of each battle (default 1); the game's own AI has no seed")
+    group_followup.add_argument("--attempts", type=int, default=3, help="the most battles to plan (default 3)")
+    group_followup.add_argument("--rig", type=Path)
+    group_followup.add_argument("--queue", type=Path)
+    group_followup.add_argument("--json", action="store_true")
     group_report_cmd = group_sub.add_parser("report", help="per-mod verdicts for a group's run log")
     group_report_cmd.add_argument("log", type=Path, help="the run's stdout log (bf-test launch) or the rig's starsector.log")
     group_report_cmd.add_argument("--rig", type=Path)
@@ -592,6 +601,20 @@ def _probe_class_rule(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
     return 1 if result["unowned"] or any(mod["left"] for mod in result["mods"]) else 0
 
 
+def _probe_followup(args: argparse.Namespace, _queue: Path, rig: Path) -> dict | int:
+    """`probe-group followup`: the plan."""
+    from bridgeforge.probe.battle_followup import followup, plan_lines
+
+    try:
+        result = followup(args.workspace, rig, args.test_id, seed=args.seed, attempts=args.attempts)
+    except (OSError, ValueError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
+    if not args.json:
+        print("\n".join(plan_lines(result)))
+    return result
+
+
 def _probe_fix_coverage(args: argparse.Namespace, _queue: Path, rig: Path) -> dict | int:
     """`probe-group fix-coverage`: its result."""
     from bridgeforge.probe.fix_coverage import coverage_lines, fix_coverage
@@ -688,6 +711,7 @@ _SUB_COMMANDS = {
     "live": _probe_live,
     "live-queue": _probe_live_queue,
     "fix-coverage": _probe_fix_coverage,
+    "followup": _probe_followup,
     "regress": _probe_regress,
     "duel": _probe_duel,
     "smoke": _probe_smoke,

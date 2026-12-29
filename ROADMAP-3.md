@@ -145,6 +145,10 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
 - 109.1 (M) **Plan a targeted follow-up battle.** Translate the changed weapon, system or variant into required events.
   Replay the FSF ExtendPack evidence from 93.10. Leave the completed system alone, seek completion for the one that
   started and seek activation for the unused one. Emit the scenario, reason, seed and retry limit before launching.
+  Built 2026-12-29: `probe-group followup WORKSPACE TESTID` reads a run's evidence (93.10), turns each changed system, weapon, ship and class into the events that would show it and
+  plans up to three different battles for what is missing: which ships and loadouts, how long, the reason and a fingerprint. On FSF ExtendPack's real run (RC10USE-20261225-G8)
+  `aEP_WeaponResetCL` is left alone, `XL` needs its end (on `aEP_fga_xiliu`) and `ZL` its start and end (on `aEP_cru_zhongliu`). Six hull mod classes and a campaign class go to a person: no
+  battle log shows them. The seed picks the other ships only: the game's own AI has none, so a plan can play out differently. It launches nothing (109.2). Tests: `test_battle_followup.py`.
   Status: OPEN
 - 109.2 (M) **Run bounded retries and hand off gaps.** Run only on an eligible isolated rig, recheck binding and
   coverage after each attempt and stop on success, crash, repeated scenario or exhausted time/attempt budget.
