@@ -131,9 +131,6 @@
       "broad": 2,
       "silent": 2
     },
-    "env_check.py": {
-      "silent": 2
-    },
     "escalation/escalation.py": {
       "silent": 3
     },
@@ -202,7 +199,7 @@
       "silent": 1
     },
     "game_version.py": {
-      "silent": 2
+      "silent": 1
     },
     "genome/alleles.py": {
       "silent": 1

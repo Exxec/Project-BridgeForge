@@ -12,7 +12,7 @@ import zipfile
 from functools import lru_cache
 from pathlib import Path
 
-from .zipsafe import MAX_CLASS_BYTES, read_limited
+from .zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
 
 _VERSION = re.compile(rb"\b(0\.\d+(?:\.\d+)*a)-RC(\d+)\b")
 
@@ -33,13 +33,13 @@ def _from_jar(jar: str, _mtime: int) -> str | None:
 
 
 def core_game_version(vanilla_core: Path | None) -> str | None:
-    """"0.98.5a-RC3" for that core; None when the folder has no readable starfarer_obf.jar."""
+    """"0.98.5a-RC3" for that core; None when the folder has no starfarer_obf.jar that can be read to the end."""
     if vanilla_core is None:
         return None
     jar = Path(vanilla_core) / "starfarer_obf.jar"
     try:
         return _from_jar(str(jar.resolve()), jar.stat().st_mtime_ns)
-    except (OSError, zipfile.BadZipFile):
+    except ENTRY_ERRORS:  # a damaged entry raises zlib.error, not BadZipFile
         return None
 
 
