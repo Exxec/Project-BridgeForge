@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import textwrap
 from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from pathlib import Path
@@ -246,7 +247,7 @@ def _apply_janino_outcome(root: Path, result: ScanResult, janino: dict) -> None:
             explanation=("The game's own compiler (Janino) did not check all of this mod's loose scripts, so whether the game compiles them is "
                          f"unknown even where javac accepts them: {janino.get('reason') or 'no reason given'}."),
             evidence=[f"checked:{janino.get('checked', 0)}", f"failed:{len(failures)}",
-                      *(f"not-loaded:{rel}: {why}"[:300] for rel, why in sorted(not_loaded.items()))],
+                      *(f"not-loaded:{rel}: {textwrap.shorten(why, 260, placeholder=' ...')}" for rel, why in sorted(not_loaded.items()))],
         )
     if never_loaded:
         in_jar = set(janino.get("never_loaded_in_jar") or [])
