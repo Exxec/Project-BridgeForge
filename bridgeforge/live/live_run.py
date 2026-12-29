@@ -12,7 +12,6 @@ The owner must leave the mouse and keyboard alone while it runs (about three min
 from __future__ import annotations
 
 import contextlib
-import json
 import re
 import time
 from dataclasses import dataclass, field
@@ -24,6 +23,7 @@ from bridgeforge.launch import EXIT_POLL_SECONDS, GameRefused, LaunchNoProcess, 
 from bridgeforge.live.deploy_retry import deploy_again
 from bridgeforge.live.window_gone import (GameNotInFront, GameWindowGone, checked_front,  # noqa: F401  (re-exported: 93.50, 98.12)
                                           detail as window_gone_detail, stop_on_fatal)
+from bridgeforge.live.rig_config import battle_extra, probe_saves_after_checks  # noqa: F401  (re-exported: tests)
 from bridgeforge.live.run_evidence import NOTHING_STARTED, with_evidence  # noqa: F401  (re-exported: save_reload_run and tests, 100.10)
 from bridgeforge.live.main_menu import (MENU_CHECK_READS, MenuMisread, _main_menu_shown, _menu_buttons,  # noqa: F401
                                       click_menu, menu_point, mission_list_up, read_screen, themed_button_fills)  # (re-exported: save_reload_run, duel_run and tests import them from here)
@@ -91,6 +91,7 @@ class Hands:
     capture: Callable[[Path], bool] | None = None  # a screenshot of the game window to this path; True once written
     flush: Callable[[], None] | None = None  # recording's: front() taps no action followed, as one last entry (100.10)
     button_fills: tuple = ()  # the enabled UI themes' main-menu button fills (main_menu.themed_button_fills, 104.12)
+    battle_extra: float = 0.0  # seconds the probe's battle lasts beyond the usual 60 (rig_config.battle_extra, 109.2)
 
 
 @dataclass
@@ -159,7 +160,8 @@ def recording(hands: Hands, log: Path, actions: list[dict]) -> Hands:
         hands.scroll(*args)
 
     return Hands(click=click, key=key, scroll=scroll, sleep=hands.sleep, alive=hands.alive, front=checked_front(front, note),
-                 geometry=hands.geometry, capture=hands.capture, flush=flush, button_fills=hands.button_fills)
+                 geometry=hands.geometry, capture=hands.capture, flush=flush, button_fills=hands.button_fills,
+                 battle_extra=hands.battle_extra)
 
 
 def _log_text(log: Path) -> str:
@@ -435,9 +437,9 @@ COMBAT_ROUND_SECONDS = 75.0  # about 60 s once unpaused (3,596 frames at 17 ms),
 COMBAT_UNPAUSE_TRIES = 3
 
 
-def combat_wait() -> float:
-    """How long to wait for 'combat END': the last unpause retry plus a whole round."""
-    return (COMBAT_UNPAUSE_TRIES - 1) * COMBAT_UNPAUSE_RETRY + COMBAT_ROUND_SECONDS
+def combat_wait(extra: float = 0.0) -> float:
+    """How long to wait for 'combat END': the last unpause retry plus a whole round; each `extra` seconds longer for a longer battle."""
+    return (COMBAT_UNPAUSE_TRIES - 1) * (COMBAT_UNPAUSE_RETRY + extra) + COMBAT_ROUND_SECONDS + extra
 
 
 def wait_for_combat_end(log: Path, hands: Hands, timeout: float, since: int, round_no: int = 1) -> bool:
@@ -445,7 +447,7 @@ def wait_for_combat_end(log: Path, hands: Hands, timeout: float, since: int, rou
     and clicks Deploy again first when the probe has named no ship (93.69), keeping a picture of the screen as it was."""
     remaining, attempt = timeout, 0
     while True:
-        step = min(COMBAT_UNPAUSE_RETRY, remaining)
+        step = min(COMBAT_UNPAUSE_RETRY + hands.battle_extra, remaining)
         if wait_for(log, COMBAT_END, step, hands, since=since):
             return True
         remaining -= step
@@ -508,7 +510,7 @@ def drive(log: Path, hands: Hands, menu_timeout: float = 240, campaign_timeout: 
     A game window that vanishes mid-run ends it as LIVE_STUCK at the stage in progress, with the log's last lines (93.50:
     SR7-LIVE-0985a-20261117 raised "the game window is gone" from New Game's click and gave no verdict)."""
     if combat_timeout is None:
-        combat_timeout = combat_wait()  # read at call time, so the retry and round constants decide it (93.62)
+        combat_timeout = combat_wait(hands.battle_extra)  # read at call time, so the retry and round constants decide it (93.62)
     result = LiveResult("LIVE_STUCK", log=str(log))
     hands = recording(hands, log, result.actions)
     at = ["main-menu"]  # the stage in progress, for a vanished window
@@ -644,7 +646,8 @@ def real_hands(rig: Path, launcher_pid: int | None = None) -> Hands:
     return Hands(click=lambda fx, fy: game_click.click_fraction(geometry(), fx, fy), key=game_click.press_key,
                  scroll=lambda fx, fy, n: game_click.scroll(geometry(), fx, fy, n),
                  alive=lambda: bool(pids()), front=front, geometry=geometry,
-                 capture=lambda path: game_click.capture_client(geometry(), path), button_fills=themed_button_fills(rig))
+                 capture=lambda path: game_click.capture_client(geometry(), path), button_fills=themed_button_fills(rig),
+                 battle_extra=battle_extra(rig))
 
 
 # What a unattended live run must show in its log to count (ROADMAP item 75 R1); `drive` ends LIVE_DONE after a combat round.
@@ -744,17 +747,6 @@ def running_game(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", 
         finally:
             prefs.__exit__(None, None, None)
             launch.release_manifest(rig, test_id, bat)
-
-
-def probe_saves_after_checks(rig: Path) -> bool:
-    """Whether the rig's installed probe config asks the probe to save after its first checks (`--save-after-checks`)."""
-    from bridgeforge.run_manifest import CONFIG_RELATIVE
-
-    try:
-        config = json.loads((Path(rig) / CONFIG_RELATIVE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return isinstance(config, dict) and config.get("save_after_checks") is True
 
 
 def live_run(rig: Path, test_id: str, bat_name: str | None = None, menu_timeout: float = 240,

@@ -1,0 +1,1 @@
+- `probe-group followup WORKSPACE TESTID` plans the next battles for the changed systems, weapons and ships a live run did not show working, with the reason for each, and lists what only a person can check; it launches nothing (item 109.1).
