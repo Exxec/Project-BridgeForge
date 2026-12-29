@@ -251,7 +251,7 @@ def _render(workspace: Path, rows: list[dict], unresolved: list[dict]) -> str:
     lines = [f"# Description drafts: {workspace.name}", "",
              "Review each row, edit the text, delete rows you do not want, then run `bridgeforge descriptions apply`.",
              "A `version` or `sibling` row is copied whole, all texts and paragraphs, from the file it names; the text here only shows",
-             "how it starts. To use your own wording instead, change its source to `crafted`.",
+             "how it starts. To use your own wording instead, change its source to `crafted`; the file name may stay.",
              "Source: `version` = copied from another version of this mod, `sibling` = copied from a sibling mod,",
              "`crafted` = written by an agent from this mod's data (credited as crafted, never the author's text).", "",
              "| ID | Type | Text | Source |", "| --- | --- | --- | --- |"]

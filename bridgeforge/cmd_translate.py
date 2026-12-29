@@ -345,6 +345,8 @@ def _run_descriptions(args: argparse.Namespace) -> int:
             print(f"Added {len(result['added'])} row(s); already present: {len(result['skipped_existing'])}.")
             if result["first_text_only"]:
                 print(f"First text only, on one line, for {', '.join(result['first_text_only'])}: this draft names no file to copy the row from. Write a new draft to copy it whole.")
+            if result["unchanged_from_author"]:
+                print(f"Called crafted, but still the author's text, so copied whole and credited to the author: {', '.join(result['unchanged_from_author'])}")
             print(f"Credits: {result['credits']}")
             print(f"Original-descriptions copy: {result['alternative']}")
     except (DescriptionsError, OSError) as exc:

@@ -26,14 +26,14 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from .game_csv import loader_rows
+from .game_csv import loader_rows, text_of
 from .safeio import safe_rmtree
 from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
 from bridgeforge.scan.scanner import _loaded_mod_jars, _parse_class_file, _parse_json
 from bridgeforge.zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
 # Reading each file format lives in translation_formats (96.5 A6) and writing it in translation_apply; TranslationError is this module's error.
 from .translation_apply import plan_files, write_files
-from .translation_formats import (MAX_TRANSLATION_BYTES, TranslationError, _aligned_reference_constants, _class_string_constants,
+from .translation_formats import (MAX_TRANSLATION_BYTES, NOT_UTF8, TranslationError, _aligned_reference_constants, _class_string_constants,
                                   _csv_cells, _csv_row_keys, _enum_constant_names, _has_cjk, _lookup_path, _translation_csv_text, _units)
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
 
@@ -120,6 +120,8 @@ def export_translation(mod_dir: Path) -> dict[str, Any]:
         found: list[dict] = []
         try:
             found.extend(read(rel, path, unreadable))
+        except UnicodeDecodeError:
+            unreadable.append(f"{rel}: {NOT_UTF8}")
         except (OSError, ValueError, zipfile.BadZipFile) as exc:
             unreadable.append(f"{rel}: {exc}")
         if found:
@@ -188,6 +190,7 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
     json_cache: dict[str, object] = {}
     jar_cache: dict[tuple, dict | None] = {}
     filled = 0
+    unreadable: set[str] = set()
     learned: dict[str, set[str]] = defaultdict(set)
     for entry in document["entries"]:
         if entry["translation"] or entry["kind"] not in ("csv", "json", "jar"):
@@ -204,13 +207,17 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
             english = table.get(int(entry["context"]["cp_index"])) if table else None
         elif entry["kind"] == "csv":
             if entry["file"] not in csv_cache:
-                text, _, _ = _translation_csv_text(ref_path.read_bytes())
+                try:
+                    text, _, _ = _translation_csv_text(ref_path.read_bytes())
+                except UnicodeDecodeError:  # counted: nothing of this file is used
+                    unreadable.add(entry["file"])
+                    text = ""
                 cells = list(_csv_cells(text, entry["file"]))
                 header, keys = _csv_row_keys(cells)
                 table: dict[tuple, str] = {}
                 for row, col, s, e, value, q in cells:
                     if row and col < len(header):
-                        table[(keys.get(row), header[col])] = value
+                        table[(keys.get(row), header[col])] = text_of(value)
                 csv_cache[entry["file"]] = table
             english = csv_cache[entry["file"]].get((entry["context"]["row"], entry["context"]["column"]))
         else:
@@ -236,7 +243,7 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
             entry["translation"] = next(iter(learned[entry["source"]]))
             entry["provenance"] = "reference-same-text"
             spread += 1
-    return {"filled": filled, "spread": spread}
+    return {"filled": filled, "spread": spread, **({"unreadable_files": len(unreadable)} if unreadable else {})}
 
 
 # ---- apply ---------------------------------------------------------------------------------------
@@ -471,7 +478,7 @@ def check_translation(mod_dir: Path) -> dict[str, Any]:
         path = mod_dir / rel
         if path.is_file():
             for row in loader_rows(path.read_bytes().decode("utf-8-sig", errors="replace")):
-                value = row.get("tech/manufacturer", "").strip()
+                value = text_of(row.get("tech/manufacturer", "")).strip()
                 if value and not value.startswith("#"):
                     manufacturers.add(value)
     return {

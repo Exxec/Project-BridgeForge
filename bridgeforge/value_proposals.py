@@ -22,7 +22,7 @@ import statistics
 from pathlib import Path
 
 from . import safeio
-from .game_csv import loader_table
+from .game_csv import loader_table, text_of
 from .models import ScanResult, TargetProfile
 
 SHEET_COLUMNS = ("kind", "target", "file", "proposed", "basis", "comparison", "input_sha256", "approved")
@@ -63,7 +63,7 @@ def _read_rows(path: Path) -> list[dict[str, str]]:
     table = loader_table(text)
     rows = []
     for row in table.rows:
-        cleaned = {column.lower(): row.cells.get(column, "").strip() for column in table.columns if column}
+        cleaned = {column.lower(): text_of(row.cells.get(column, "")).strip() for column in table.columns if column}
         if cleaned.get("id") and not cleaned["id"].startswith("#"):
             rows.append(cleaned)
     return rows

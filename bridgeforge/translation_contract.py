@@ -28,6 +28,16 @@ def _contained(root: Path, name: str) -> Path:
     return path
 
 
+def _take_quote_marks_out(entry: dict, current: dict, glossary: dict) -> None:
+    """An export made before the cells were read as the game reads them has quote marks in a source that the game drops. The file is
+    the same (its hash was checked) and so are the words, so the entry takes today's source; one such cell refused a whole export (106.3)."""
+    stored, now = entry.get("source"), current["source"]
+    if current["kind"] != "csv" or not isinstance(stored, str) or stored == now or stored.replace('"', "") != now.replace('"', ""):
+        return
+    entry["translation"] = entry.get("translation") or glossary.get(stored, "")
+    entry["source"] = now
+
+
 def prepare_document(root: Path, document: dict, current: dict) -> tuple[dict, list[str], bool]:
     """Check identities against rediscovery and propagate only complete, consistent declared groups."""
     if type(document.get("schema_version")) is not int or document["schema_version"] != 1:
@@ -60,6 +70,8 @@ def prepare_document(root: Path, document: dict, current: dict) -> tuple[dict, l
             raise ValueError("Invalid or duplicate translation identity")
         seen.add(entry["id"])
         source_entry = actual.get(entry["id"])
+        if source_entry is not None:
+            _take_quote_marks_out(entry, source_entry, glossary)
         if source_entry is None or any(entry.get(field) != source_entry[field] for field in ("file", "kind", "source", "context")):
             raise ValueError(f"Protected entry field differs: {entry['id']}")
         if entry["kind"] not in KINDS or entry["file"] not in hashes or not isinstance(entry.get("translation"), str):

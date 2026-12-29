@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from bridgeforge.campaign_layout import _constant_pool
-from bridgeforge.game_csv import loader_records, loader_table
+from bridgeforge.game_csv import loader_records, loader_table, text_of
 from bridgeforge.scan.scanner import _blank_java_comments, _parse_class_file
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
@@ -40,9 +40,25 @@ def _translation_csv_text(raw: bytes) -> tuple[str, str, bool]:
     try:
         return raw.decode("utf-8-sig"), "utf-8", bom
     except UnicodeDecodeError:
-        if bom:
+        if bom or not _is_chinese_gb18030(raw):
             raise
         return raw.decode("gb18030"), "gb18030", False
+
+
+_CJK_RUN = re.compile(f"{CJK.pattern}{{2}}")
+
+
+def _is_chinese_gb18030(raw: bytes) -> bool:
+    """Whether the bytes are Chinese text and not a Western file that happens to decode: `It\\x92s` gives one rare character, and
+    the whole table was then saved with wrong ones. Chinese text has characters side by side, and most of what is not ASCII in it is
+    in the common set, GB2312."""
+    try:
+        text = raw.decode("gb18030")
+    except UnicodeDecodeError:  # the answer; the caller raises its own error
+        return False
+    other = [char for char in text if ord(char) > 0x7F]
+    common = "".join(other).encode("gb2312", errors="ignore").decode("gb2312")
+    return bool(_CJK_RUN.search(text)) and 2 * len(common) > len(other)
 
 
 def _is_rules(name: str) -> bool:
@@ -82,10 +98,9 @@ def _csv_row_keys(cells: list[tuple]) -> tuple[list[str], dict[int, str]]:
     for row in sorted(by_row):
         if row == 0:
             continue
-        # An empty quoted cell is one quote mark to the game; stored exports name its row as a blank one.
-        base, kind = (by_row[row].get(column, "").strip() if column is not None else "" for column in (id_col, type_col))
-        base = base if base not in ("", '"') else f"row{row}"
-        if kind not in ("", '"'):
+        base, kind = (text_of(by_row[row].get(column, "")).strip() if column is not None else "" for column in (id_col, type_col))
+        base = base or f"row{row}"
+        if kind:
             base += "/" + kind
         seen[base] += 1
         keys[row] = base if seen[base] == 1 else f"{base}~{seen[base]}"
@@ -376,19 +391,20 @@ def _units(rel: str, path: Path, unread: list[str]) -> Iterator[dict]:
     if suffix == ".csv":
         yield from _csv_units(rel, path, unread)
     elif suffix in JSONLIKE_SUFFIXES or rel == "mod_info.json":
-        text, valid = _utf8_or_replaced(path.read_bytes())
-        if not valid and any(m.lastgroup != "comment" and "\ufffd" in m.group() for m in _JSONLIKE_TOKEN.finditer(text)):
-            unread.append(f"{rel}: {_NOT_UTF8}")
+        raw = path.read_bytes()
+        text = raw.decode("utf-8-sig", errors="replace")  # the bytes that are not UTF-8 come out as U+FFFD, as the game reads them
+        if _comments_keep(raw, java=False) is None:
+            unread.append(f"{rel}: {NOT_UTF8}")
         ordinal = 0
         for _start, _end, value, jpath, is_key in _jsonlike_strings(text):
             if _has_cjk(value):
                 yield {"id": f"json:{rel}@{ordinal}", "file": rel, "kind": "json-key" if is_key else "json", "context": {"path": list(jpath)}, "source": value}
                 ordinal += 1
     elif suffix == ".java":
-        text, valid = _utf8_or_replaced(path.read_bytes())
-        text = _blank_java_comments(text)
-        if not valid and "\ufffd" in text:
-            unread.append(f"{rel}: {_NOT_UTF8}")
+        raw = path.read_bytes()
+        text = _blank_java_comments(raw.decode("utf-8-sig", errors="replace"))
+        if _comments_keep(raw, java=True) is None:
+            unread.append(f"{rel}: {NOT_UTF8}")
         ordinal = 0
         for m in _java_strings(text):
             value = _decode_java_string(m.group(0))
@@ -405,19 +421,27 @@ def _units(rel: str, path: Path, unread: list[str]) -> Iterator[dict]:
                 yield {"id": f"text:{rel}@{line}", "file": rel, "kind": "text-line", "context": {"line": line}, "source": value}
 
 
-_NOT_UTF8 = "it is not valid UTF-8, so text in it may be missing here; `fix --finding data-file-not-utf8` can convert a data file"
+NOT_UTF8 = "it is not valid UTF-8, so text in it may be missing here; `fix --finding data-file-not-utf8` can convert a data file"
 
 
-def _utf8_or_replaced(raw: bytes) -> tuple[str, bool]:
-    """(the text, whether it is valid UTF-8); the bytes that are not come out as U+FFFD, as the game reads them."""
-    try:
-        return raw.decode("utf-8-sig"), True
-    except UnicodeDecodeError:
-        return raw.decode("utf-8-sig", errors="replace"), False
+_BAD_BYTE = re.compile("[\udc80-\udcff]")
+
+
+def _comments_keep(raw: bytes, java: bool) -> str | None:
+    """The text, or None when a byte outside its comments is not UTF-8. A bad byte in a comment is kept as it is: encode the text
+    with `surrogateescape` too. Such a file was exported without a word and refused at apply."""
+    text = raw.decode("utf-8-sig", errors="surrogateescape")
+    if not _BAD_BYTE.search(text):
+        return text
+    if java:
+        return None if _BAD_BYTE.search(_blank_java_comments(text)) else text
+    return None if any(m.lastgroup != "comment" and _BAD_BYTE.search(m.group()) for m in _JSONLIKE_TOKEN.finditer(text)) else text
 
 
 def _csv_units(rel: str, path: Path, unread: list[str]) -> Iterator[dict]:
     text, _, _ = _translation_csv_text(path.read_bytes())
+    if rel.lower().startswith("data/") and "\n" not in text and "\r" in text.strip():
+        unread.append(f"{rel}: its lines end in a carriage return alone, so the game reads no row of it; save it with normal line ends")
     open_quote = loader_table(text, rules=_is_rules(rel)).open_quote if rel.lower().startswith("data/") else None
     if open_quote is not None:
         unread.append(f"{rel}: a quote is still open at the end (the last one is on line {open_quote}), so the game cannot read this table; "
@@ -451,7 +475,7 @@ def _translation_text(raw: bytes, path: Path) -> tuple[str, str, bool]:
     try:
         return raw.decode("utf-8-sig"), "utf-8", bom
     except UnicodeDecodeError:
-        if path.suffix.lower() != ".txt" or bom:
+        if path.suffix.lower() != ".txt" or bom or not _is_chinese_gb18030(raw):
             raise
         return raw.decode("gb18030"), "gb18030", False
 

@@ -13,7 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .safeio import atomic_write_bytes, verify_written
-from .translation_formats import (MAX_TRANSLATION_BYTES, TranslationError, _class_string_constants, _csv_cells, _csv_quote, _csv_row_keys,
+from .translation_formats import (MAX_TRANSLATION_BYTES, TranslationError, _comments_keep, _class_string_constants, _csv_cells, _csv_quote, _csv_row_keys,
                                   _csv_shape, _decode_java_string, _encode_java_string, _has_cjk, _is_rules, _java_strings, _jsonlike_strings,
                                   _text_line_units, _translate_class_strings, _translation_csv_text, _translation_text)
 from bridgeforge.scan.scan_json_load import comment_load_problems
@@ -178,7 +178,10 @@ def _without_misread_hashes(text: str, edits: list[tuple[int, int, str]], rel: s
 
 
 def _apply_jsonlike(raw: bytes, rel: str, entries: dict, applied: Counter, problems: list) -> bytes | None:
-    text = raw.decode("utf-8-sig")
+    text = _comments_keep(raw, java=False)
+    if text is None:
+        problems.append(f"{rel}: not valid UTF-8; file left untouched")
+        return None
     tokens = list(_jsonlike_strings(text))
     # Keys per object, so a translated key never duplicates a sibling. Blackrock's CN settings.json
     # has both "黑石船坞" and "Blackrock" in designTypeColors; org.json may reject a duplicate key.
@@ -217,11 +220,14 @@ def _apply_jsonlike(raw: bytes, rel: str, entries: dict, applied: Counter, probl
             problems.append(f"{rel}: would no longer parse; file left untouched")
             return None
     applied["json"] += len(edits)
-    return (_BOM if raw.startswith(_BOM) else b"") + new.encode("utf-8")
+    return (_BOM if raw.startswith(_BOM) else b"") + new.encode("utf-8", errors="surrogateescape")
 
 
 def _apply_java(raw: bytes, rel: str, entries: dict, applied: Counter, problems: list) -> bytes | None:
-    original = raw.decode("utf-8")
+    original = _comments_keep(raw, java=True)
+    if original is None:
+        problems.append(f"{rel}: not valid UTF-8; file left untouched")
+        return None
     blanked = _blank_java_comments(original)
     edits, ordinal = [], 0
     for m in _java_strings(blanked):
@@ -237,7 +243,7 @@ def _apply_java(raw: bytes, rel: str, entries: dict, applied: Counter, problems:
             continue
         edits.append((m.start(), m.end(), _encode_java_string(entry["translation"])))
     applied["java"] += len(edits)
-    return _with_edits(original, edits).encode("utf-8")
+    return (_BOM if raw.startswith(_BOM) else b"") + _with_edits(original, edits).encode("utf-8", errors="surrogateescape")
 
 
 def _fresh_entry(info: zipfile.ZipInfo) -> zipfile.ZipInfo:

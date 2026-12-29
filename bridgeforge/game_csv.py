@@ -160,6 +160,12 @@ def _records_of(text: str, tokens: re.Pattern[str]) -> Iterator[LoaderRecord]:
         yield LoaderRecord([*cells, ("".join(pieces)[:-1], cell_start, len(text))], start_line, False, quote_line)
 
 
+def text_of(value: str) -> str:
+    """The cell's text, blank when it is one quote mark alone. The game reads `""` as that mark, and so does `loader_table`; a
+    spreadsheet writes it for an empty cell, so whoever looks for text, or copies it, wants none (106.3)."""
+    return "" if value.strip() == '"' else value
+
+
 def loader_rows(text: str) -> list[dict[str, str]]:
     """The rows of `loader_table`. A row whose quote is left open is left out, with everything after it."""
     return [row.cells for row in loader_table(text).rows]

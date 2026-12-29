@@ -20,7 +20,7 @@ import io
 import sys
 from pathlib import Path
 
-from .game_csv import loader_table
+from .game_csv import loader_table, text_of
 from .explain_proofs import record_copied_rows, record_copies, sha256
 
 SCHEMA_VERSION = 1
@@ -81,7 +81,7 @@ def _read_rows(path: Path) -> list[dict[str, str]]:
         table = loader_table(path.read_bytes().decode("utf-8-sig", errors="replace"))
     except OSError:
         return []
-    return [{column: row.cells.get(column, "").strip() for column in table.columns} for row in table.rows]
+    return [{column: text_of(row.cells.get(column, "")).strip() for column in table.columns} for row in table.rows]
 
 
 def lost_character(row: dict[str, str]) -> bool:
@@ -97,9 +97,10 @@ def _find_description(cid: str, kind: str, roots: list[Path]) -> dict:
                 variants.append((row, str(root / DESCRIPTIONS_RELATIVE)))
     if not variants:
         return {"status": "MISSING"}
-    damaged = [source for row, source in variants if lost_character(row)]
-    if damaged:
-        return {"status": "DAMAGED", "source": damaged[0]}
+    sound = [(row, source) for row, source in variants if not lost_character(row)]
+    if not sound:
+        return {"status": "DAMAGED", "source": variants[0][1]}
+    variants = sound  # an original is never edited, so its damaged row stays beside the repaired one in working/
     distinct = {tuple(sorted(row.items())) for row, _ in variants}
     return {"status": "FOUND" if len(distinct) == 1 else "CONFLICT", "row": variants[0][0], "source": variants[0][1],
             "variants": len(distinct)}
@@ -191,9 +192,12 @@ def fix_sibling_assets(workspace: Path, vanilla_core: Path | None = None, *, app
         return result
     if rows and target_csv.is_file():
         try:
-            target_csv.read_bytes().decode("utf-8-sig")
+            open_quote = loader_table(target_csv.read_bytes().decode("utf-8-sig")).open_quote
         except UnicodeDecodeError as exc:
             raise SiblingAssetsError(f"{target_csv} is not UTF-8 ({exc}); convert it first. Nothing was copied.") from exc
+        if open_quote is not None:
+            raise SiblingAssetsError(f"{target_csv}: a quote is still open at the end (the last one is on line {open_quote}), and the game would "
+                                     "not read a row after it; close it first. Nothing was copied.")
     for entry in copies:
         destination = working / entry["path"]
         destination.parent.mkdir(parents=True, exist_ok=True)
