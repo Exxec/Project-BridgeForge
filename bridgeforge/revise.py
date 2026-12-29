@@ -28,6 +28,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from .archive_checks import check_reason
+from .jsonl_log import read_records
 from .mod_files import read_mod_info
 from .mod_info_version import VersionFormError, stored_version, version_of
 from .safeio import atomic_write_json
@@ -213,10 +214,12 @@ def _bound_run(workspace: Path, journal: dict, test_id: str) -> dict:
 
     log = workspace / "reports" / RUN_LOG
     try:
-        lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    except (OSError, ValueError) as exc:
+        runs = read_records(log)
+    except OSError as exc:
         raise ReviseError(f"no readable run log {log}: {exc}") from exc
-    mine = [r for r in lines if r.get("test_id") == test_id]
+    if runs.unreadable:  # one of them may be this very run, or a later failure of it
+        raise ReviseError(f"{workspace.name}: {runs.unreadable} line(s) of {log} cannot be read; mend or remove them, then run this again")
+    mine = [r for r in runs.records if r.get("test_id") == test_id]
     if not mine:
         raise ReviseError(f"no run {test_id} is recorded for {workspace.name}; accept the run first (`probe-group record --accept` or `accept`)")
     line = mine[-1]

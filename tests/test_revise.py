@@ -308,5 +308,18 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(result["steps"]["archive"]["reconciled"])
 
 
+class UnreadableRunLogTests(unittest.TestCase):
+    def test_a_run_log_line_that_cannot_be_read_stops_the_revision_and_is_named(self) -> None:
+        # 106.3 C5: the line may be this very run, or a later failure of it.
+        from bridgeforge.revise import _bound_run
+
+        with resolved_temp_dir() as root:
+            log = root / "A" / "reports" / "live_runs.jsonl"
+            log.parent.mkdir(parents=True)
+            log.write_text('{"test_id": "T1", "verdict": "PASS"}\n{"test_id": "T1", "verd', encoding="utf-8")
+            with self.assertRaisesRegex(ReviseError, "A: 1 line.*live_runs.jsonl cannot be read"):
+                _bound_run(root / "A", {}, "T1")
+
+
 if __name__ == "__main__":
     unittest.main()

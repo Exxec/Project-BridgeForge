@@ -22,11 +22,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import subprocess
 import time
 from pathlib import Path
 from typing import Callable
 
+from .agent_command import AgentTimeout
 from .progress import Checkpoint, report
 from .safeio import atomic_write_text
 
@@ -59,15 +59,13 @@ Crafter = Callable[[Path], str]
 
 def agent_crafter(agent: str, timeout: int = 1500) -> Crafter:
     """A crafter that runs `agent` (agent_command.TEXT_AGENT by default) in the chunk's folder with PROMPT on stdin."""
-    from bridgeforge.agent_command import agent_environment
+    from bridgeforge.agent_command import run_text_agent
     from bridgeforge.escalation.escalation import resolve_agent_command
 
     command = resolve_agent_command(agent)
 
     def run(chunk_file: Path) -> str:
-        done = subprocess.run(command, shell=True, input=PROMPT.format(file=chunk_file.name), cwd=chunk_file.parent,  # noqa: S602 - the operator's own --agent
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=agent_environment())
-        return (done.stdout or "") + (done.stderr or "")
+        return run_text_agent(command, PROMPT.format(file=chunk_file.name), chunk_file.parent, timeout)
     return run
 
 
@@ -206,7 +204,12 @@ def craft(entries: list[dict], crafter: Crafter, work_dir: Path, *, chunk: int =
         payload = {"instructions": PROMPT.format(file=chunk_file.name),
                    "entries": [{"id": e["id"], "type": e["type"], "facts": e["facts"], "text": ""} for e in part]}
         atomic_write_text(chunk_file, json.dumps(payload, ensure_ascii=False, indent=2))
-        output = crafter(chunk_file)
+        try:
+            output = crafter(chunk_file)
+        except AgentTimeout as exc:
+            atomic_write_text(work_dir / f"craft{number:03d}.agent.txt", exc.output)
+            rejected.update({f"{e['id']}|{e['type']}": str(exc) for e in part})
+            continue
         atomic_write_text(work_dir / f"craft{number:03d}.agent.txt", output or "")
         try:
             returned = json.loads(chunk_file.read_text(encoding="utf-8")).get("entries") or []

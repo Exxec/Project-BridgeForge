@@ -16,6 +16,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
+from .jsonl_log import read_records
 from .progress import Checkpoint, report
 from .safeio import atomic_write_text
 
@@ -145,7 +146,7 @@ def rejudge(queue: Path, rig: Path, source: Path, out: Path) -> dict:
     queue, rig = Path(queue).expanduser().resolve(), Path(rig).expanduser().resolve()
     source = Path(source)
     if source.suffix == ".jsonl":
-        rows = [json.loads(line)["value"] for line in source.read_text(encoding="utf-8").splitlines()[1:] if line.strip()]
+        rows = [record["value"] for record in read_records(source).records[1:]]  # the first is the checkpoint's header
     else:
         rows = json.loads(source.read_text(encoding="utf-8"))["groups"]
     owners = _workspaces_by_mod_id(queue, rig / "mods")

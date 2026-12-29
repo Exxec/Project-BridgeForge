@@ -192,6 +192,10 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   versioned record under `bridgeforge-state/balance/`, each setting rated from the target file; a target nobody played gives no rating, fewer than three
   battles is said, and different builds are refused. The first record (EXORENDER-12, 48 battles) gives the ratings worked out by hand. Tests: `test_balance_record.py`.
   Open: the person's verdicts (b), VoidSmith's side (c) and the carry-over (d).
+  (e) Added 2026-12-28, for later (owner: "we may have to set voidsmith to produce scenarios to test via bridgeforge then adjust balance based on that"): VoidSmith writes the
+  battles to play as a versioned scenario file (setup, settings to try, repeats, what to measure, and why this battle tells the most); BridgeForge checks the file, refuses
+  what its test mod cannot stage, plays it behind the usual idle gate and returns a balance record; VoidSmith proposes the next values. A person approves every change of numbers, and a
+  round stops at a set number of battles. Needs (c) first, and one test mod that reads its battles from a file instead of compiled Java.
   Status: OPEN
 
 **111. Map changes to affected projects.** Use the seven-project scope in 107.

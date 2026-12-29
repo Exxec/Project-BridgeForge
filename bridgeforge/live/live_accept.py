@@ -16,14 +16,13 @@ Refuses a test id already recorded in the report. Never touches the original log
 """
 from __future__ import annotations
 
-import json
 import re
 from datetime import date
 from pathlib import Path
 
 from bridgeforge.corpus.corpus_releases import version_text  # an object version joined (100.6)
+from bridgeforge.jsonl_log import append_record
 from bridgeforge.live.live_trust import write_run_record
-from bridgeforge.safeio import atomic_write_text
 from bridgeforge.log_triage import triage_log
 from bridgeforge.soak_report import soak_report
 
@@ -67,7 +66,7 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
     `<rig>/logs/<test id>.manifest.json`, and `run_manifest.evaluate_run` must show this workspace's mod bound to the run.
     A group caller passes the `evidence` and `manifest` it already evaluated for the whole group.
 
-    `others` ({"members", "keys", "caught"}): findings of group members left out of this record (ROADMAP-3 98.23 m). They
+    `others` ({"members", "keys", "caught", "caught_ids"}): findings of group members left out of this record (ROADMAP-3 98.23 m). They
     are not this workspace's: they need no reason here, the report names them as not accepted, and they are never remembered
     as accepted for this mod."""
     workspace = Path(workspace).expanduser().resolve()
@@ -116,7 +115,9 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
     else:
         not_mine = set(others.get("keys") or [])
         keys = [key for key in keys if key not in not_mine]
-        own_caught = {**caught, "distinct": max(int(caught["distinct"]) - int(others.get("caught") or 0), 0)}
+        theirs = set(others.get("caught_ids") or [])
+        own_caught = {**caught, "distinct": max(int(caught["distinct"]) - int(others.get("caught") or 0), 0),
+                      "groups": [group for group in caught.get("groups") or [] if caught_id(group) not in theirs]}
         if keys:
             findings.append(f"{len(keys)} distinct probe FAIL line(s) not of the members left out")
         if own_caught["distinct"]:
@@ -185,13 +186,19 @@ def probe_fail_keys(log: Path | str) -> list[str]:
     return sorted({f"{m['check']}|{m['subject']}" for m in map(_PROBE_FAIL.search, text.splitlines()) if m})
 
 
+def caught_id(group: dict) -> str:
+    """What a distinct caught exception is (a `log_triage` group): its class, the frame it was thrown in, or its message when the log
+    has no frame, and the mods on its stack."""
+    where = str(group.get("first_frame") or "").strip() or f"no frame: {group.get('message') or ''}"
+    return f"{group.get('exception')} | {where} | {', '.join(sorted(group.get('involved') or [])) or 'no mod'}"
+
+
 def remember_accepted(workspace: Path, test_id: str, keys: list[str], caught: dict, reason: str, today: str, context: dict | None = None) -> None:
     """Append what the owner accepted for this mod version, so `probe-group record --accept` can carry it to a later run of the same version."""
     from bridgeforge.scan.scanner import _load_lenient_json_file
 
     info = _load_lenient_json_file(workspace / "working" / "mod_info.json")
-    entry = {"test_id": test_id, "date": today, "version": version_text(info.get("version")) if isinstance(info, dict) else "",
-             "keys": keys, "caught_distinct": int(caught.get("distinct") or 0), "reason": reason.strip(), "context": context}
-    path = workspace / "reports" / ACCEPTED_LOG
-    previous = path.read_text(encoding="utf-8") if path.is_file() else ""
-    atomic_write_text(path, previous + json.dumps(entry, ensure_ascii=False) + "\n")
+    append_record(workspace / "reports" / ACCEPTED_LOG, {
+        "test_id": test_id, "date": today, "version": version_text(info.get("version")) if isinstance(info, dict) else "",
+        "keys": keys, "caught_distinct": int(caught.get("distinct") or 0), "caught": sorted({caught_id(g) for g in caught.get("groups") or []}),
+        "reason": reason.strip(), "context": context})

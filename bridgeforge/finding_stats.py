@@ -23,6 +23,7 @@ from pathlib import Path
 from . import corpus_coverage as cov
 from .automation import ACTIONABLE, TIER_ORDER, bucket, tier_descriptions, tier_for
 from .baseline import AcceptedKeys, is_accepted, mod_baseline_keys
+from .jsonl_log import read_records
 from .progress import Checkpoint
 from bridgeforge.scan.scan_registry import REGISTRY_NAME, STATES
 
@@ -130,14 +131,9 @@ def _accepted_keys(workspace: Path) -> AcceptedKeys:
 
 def read_ledger(workspace: Path) -> list[dict]:
     ledger = workspace / "reports" / "escalations" / "ledger.jsonl"
-    if not ledger.is_file():
-        return []
-    entries = []
-    for line in ledger.read_text(encoding="utf-8").splitlines():
-        try:
-            entries.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
+    entries, unreadable = read_records(ledger)
+    if unreadable:
+        ledger.read_text(encoding="utf-8")  # a ledger that is not UTF-8 raises: that workspace is named, not counted without it (104.1)
     return entries
 
 

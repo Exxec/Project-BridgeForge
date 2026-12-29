@@ -9,6 +9,7 @@ from bridgeforge import baseline
 from bridgeforge.baseline import AcceptedKeys, accept_findings, details_by_key, finding_baseline_key, is_accepted, mod_baseline_keys, new_details, remove_findings, split_by_baseline
 from bridgeforge.baseline_accept_finding import accept_selected
 from bridgeforge.baseline_audit import audit_workspace
+from bridgeforge.escalation.escalation_queue import accept_in_mod
 from bridgeforge.models import Finding
 from tests.support import resolved_temp_dir, write_text as _write
 
@@ -75,6 +76,13 @@ class FullAcceptanceTests(unittest.TestCase):
             accept_findings(ws / "working", [finding_baseline_key(one)], REASON, [one])
             self.assertEqual((True, False), (is_accepted(one, self.accepted(ws)), is_accepted(two, self.accepted(ws))))
 
+    def test_escalation_accept_records_everything_the_packet_names(self):
+        with resolved_temp_dir() as root:
+            ws, one = self.workspace(root), asdict(refs("hull:a", "weapon:b"))
+            _write(ws / "reports" / "escalations" / "content-reference-unresolved--mod.json", json.dumps({"finding": one["id"], "findings": [one]}))
+            accept_in_mod(ws, [one["id"]], REASON)
+            self.assertEqual((True, False), (is_accepted(one, self.accepted(ws)), is_accepted(refs("hull:a", "weapon:b", "weapon:c"), self.accepted(ws))))
+
     def test_the_union_of_two_baselines_covers_what_either_covers(self):
         one, two, key = refs("hull:a", "hull:b"), refs("hull:a", "hull:c"), "content-reference-unresolved||hull:a"
         full, other, old = AcceptedKeys({key}, details_by_key([one])), AcceptedKeys({key}, details_by_key([two])), AcceptedKeys({key})
@@ -93,7 +101,7 @@ class FullAcceptanceTests(unittest.TestCase):
             self.assertTrue(is_accepted(refs("hull:a", "hull:b"), self.accepted(ws)))
 
     def test_no_code_asks_the_key_alone(self):
-        asks = re.compile(r"baseline_key\([^()]*\)\s+(?:not\s+)?in\s")
+        asks = re.compile(r"baseline_key\([^()]*\)\s+(?:not\s+)?in\s(?!asked\b)")  # `asked`: the keys of one question, not an acceptance
         found = [f"{path.name}: {line.strip()}" for path in Path(baseline.__file__).parent.rglob("*.py") for line in path.read_text(encoding="utf-8").splitlines()
                  if asks.search(line) and path.name != "previous_build.py"]  # there two scans are compared, not an acceptance
         self.assertEqual([], found)

@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+from .escalation.new_damage import evidence_items
 from .models import Finding
 
 
@@ -47,22 +48,16 @@ def normalised(payload: object) -> dict:
 
 
 _NOTES = frozenset({"guard:present", "ownership: defined-locally", "null-guarded", "created-in-same-file", "nothing-reads-lists"})  # a check saying why a finding matters less
-_LINE_WORD = re.compile(r"\bline \d+", re.IGNORECASE)
-_COUNT = re.compile(r"(?<=: )\d+$|(?<=^\.\.\. )\d+(?= more)|(?<=\()\d+(?= file\(s\)\)$)")  # `rules.csv: 106`, `... 12 more`, `hull:x (3 file(s))`
 
 
 def finding_details(finding: Finding | dict) -> dict[str, int]:
     """Everything a finding names, each item with its count (0 when it has none), as an acceptance records it (106.3 B2). Line
-    numbers are left out, and so are the notes a check adds to say that the finding matters less."""
+    numbers are left out, and so are the notes a check adds to say that the finding matters less. The items are read as the escalation gates read them, so both agree on what is new."""
     evidence = finding.get("evidence") if isinstance(finding, dict) else finding.evidence
     details: dict[str, int] = {}
-    for item in evidence or []:
-        text = _LINE_WORD.sub("line #", stable_evidence(str(item)))
-        if text in _NOTES:
-            continue
-        count = _COUNT.search(text)
-        name = _COUNT.sub("#", text) if count else text
-        details[name] = max(details.get(name, 0), int(count[0]) if count else 0)
+    for item, count in evidence_items([stable_evidence(str(item)) for item in evidence or []]):
+        if item not in _NOTES:
+            details[item] = max(details.get(item, 0), count)
     return details
 
 

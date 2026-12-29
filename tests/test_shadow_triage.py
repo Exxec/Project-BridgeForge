@@ -69,6 +69,22 @@ class ShadowTriageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 record_ruling(working, rc8, reference, FLARE, reason="x")
 
+    def test_a_refused_path_after_a_recorded_one_says_what_was_recorded(self) -> None:
+        import contextlib
+        import io
+
+        from bridgeforge.cli import main
+
+        with resolved_temp_dir() as root:
+            working, rc8, reference, workspace = _layout(root)
+            said = io.StringIO()
+            with contextlib.redirect_stderr(said):
+                code = main(["shadow-triage", str(workspace), "--vanilla-core", str(rc8), "--reference-core", str(reference), "--reason", "old copy",
+                             "--approve", DAMPER, "--approve", "data/none.system"])
+            recorded = [entry["file"] for entry in read_rulings(root / "ESCALATION_RULINGS.jsonl")]
+        self.assertEqual((2, [DAMPER]), (code, recorded))
+        self.assertIn(f"Recorded before this one: approve-shadow-removal {DAMPER}. Not recorded: data/none.system.", said.getvalue())
+
     def test_stale_approval_is_refused(self) -> None:
         with resolved_temp_dir() as root:
             working, rc8, reference, _ = _layout(root)

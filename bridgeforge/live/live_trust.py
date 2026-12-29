@@ -22,6 +22,7 @@ import re
 from datetime import date
 from pathlib import Path
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
+from bridgeforge.jsonl_log import append_record, read_records
 from bridgeforge.corpus.corpus_releases import version_text  # an object version joined, as the game shows it (100.6)
 
 LIVE_DIR = "_live"
@@ -151,13 +152,10 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
         record["exercised"] = exercised
     (live_dir / f"{test_id}.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for workspace, member in zip(workspaces, members):
-        log = workspace / "reports" / RUN_LOG
-        log.parent.mkdir(parents=True, exist_ok=True)
-        with log.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"test_id": test_id, "date": record["date"], "verdict": member["verdict"],
-                                     "shipped_sha256": member["shipped_sha256"], "version": member["version"],
-                                     "provenance": member["provenance"], "manifest_id": record["manifest_id"],
-                                     **({"staged_additions": member["staged_additions"]} if "staged_additions" in member else {})}) + "\n")
+        append_record(workspace / "reports" / RUN_LOG, {
+            "test_id": test_id, "date": record["date"], "verdict": member["verdict"], "shipped_sha256": member["shipped_sha256"],
+            "version": member["version"], "provenance": member["provenance"], "manifest_id": record["manifest_id"],
+            **({"staged_additions": member["staged_additions"]} if "staged_additions" in member else {})})
     return record
 
 
@@ -176,14 +174,7 @@ def live_status(workspace: Path) -> dict:
     CONTRADICTED: the same files failed in a later run. UNKNOWN_BUILD: the report says LIVE_VALIDATED but no run record holds a hash (runs before 2026-10-04).
     NOT_TESTED: neither."""
     workspace = Path(workspace)
-    runs = []
-    log = workspace / "reports" / RUN_LOG
-    if log.is_file():
-        for line in log.read_text(encoding="utf-8").splitlines():
-            try:
-                runs.append(json.loads(line))
-            except ValueError:
-                continue
+    runs = read_records(workspace / "reports" / RUN_LOG).records
     passes = [r for r in runs if r.get("verdict") == "PASS" and r.get("shipped_sha256")]
     # R1: a record written since manifests exist says its provenance. BOUND is bound to staged inputs; an explicit UNKNOWN was
     # accepted without a manifest and is never CURRENT. A line with no provenance key is a legacy run: readable, provenance UNKNOWN.
@@ -285,22 +276,16 @@ def _recorded_changes(workspace: Path) -> dict[str, str]:
                     found.setdefault(str(relative).replace("\\", "/"), f"revive {applied.get('finding')}")
         except (OSError, ValueError):
             pass
-    ledger = workspace / "reports" / "escalations" / "ledger.jsonl"
-    if ledger.is_file():
-        for line in ledger.read_text(encoding="utf-8").splitlines():
-            try:
-                entry = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(entry, dict) or entry.get("outcome") != "APPLIED":
-                continue
-            # An agent packet names one "file"; a fixer run names its "files" (93.44: Bultach's star_gen_data.csv, added by the
-            # procgen-star-row-missing fixer, stayed unexplained because only "file" was read).
-            names = [entry["file"]] if entry.get("file") else []
-            names += [name for name in entry.get("files") or [] if isinstance(name, str)]
-            why = f"escalation {entry['packet']}" if entry.get("packet") else f"fixer {entry.get('finding')} (escalation ledger)"
-            for name in names:
-                found.setdefault(str(name).split("!", 1)[0], why)
+    for entry in read_records(workspace / "reports" / "escalations" / "ledger.jsonl").records:
+        if entry.get("outcome") != "APPLIED":
+            continue
+        # An agent packet names one "file"; a fixer run names its "files" (93.44: Bultach's star_gen_data.csv, added by the
+        # procgen-star-row-missing fixer, stayed unexplained because only "file" was read).
+        names = [entry["file"]] if entry.get("file") else []
+        names += [name for name in entry.get("files") or [] if isinstance(name, str)]
+        why = f"escalation {entry['packet']}" if entry.get("packet") else f"fixer {entry.get('finding')} (escalation ledger)"
+        for name in names:
+            found.setdefault(str(name).split("!", 1)[0], why)
     # REVIVE.json and ledger entries carried from an earlier workspace of the mod (carry-records, ROADMAP-3 98.23 d)
     from bridgeforge.carry_records import carried_changes
 

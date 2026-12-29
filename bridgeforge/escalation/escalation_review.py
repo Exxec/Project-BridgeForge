@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 
+from bridgeforge.jsonl_log import read_records
 from bridgeforge.safeio import atomic_write_text
 
 FLAGS = (
@@ -132,13 +133,8 @@ def review_attempt(workspace: Path, packet_id: str, *, gate: bool = False, befor
 
 
 def _outcomes(workspace: Path) -> dict[str, str]:
-    ledger = Path(workspace) / "reports" / "escalations" / "ledger.jsonl"
     found: dict[str, str] = {}
-    for line in _read(ledger):
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
+    for entry in read_records(Path(workspace) / "reports" / "escalations" / "ledger.jsonl").records:
         if entry.get("runner") == "agent" and entry.get("packet"):
             found[entry["packet"]] = entry.get("outcome", "")
     return found
@@ -146,15 +142,7 @@ def _outcomes(workspace: Path) -> dict[str, str]:
 
 def _auto_accepted(workspace: Path) -> set[str]:
     ledger = Path(workspace) / "reports" / "escalations" / "ledger.jsonl"
-    found = set()
-    for line in _read(ledger):
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if entry.get("auto_accepted") and entry.get("packet"):
-            found.add(entry["packet"])
-    return found
+    return {entry["packet"] for entry in read_records(ledger).records if entry.get("auto_accepted") and entry.get("packet")}
 
 
 def _verdict(review: dict) -> str:

@@ -31,7 +31,7 @@ def trimmed(findings: list[dict]) -> list[dict]:
     return [{field: finding.get(field) for field in KEPT_FIELDS} for finding in findings]
 
 
-def _items(evidence: list) -> list[tuple[str, int]]:
+def evidence_items(evidence: list) -> list[tuple[str, int]]:
     """(text without line numbers and count, that count or 0) of each evidence item; "(2 file(s): a, b)" gives one item per file too."""
     items = []
     for raw in evidence:
@@ -57,7 +57,7 @@ def _by_key(findings: list[dict]) -> dict[tuple[str, str], list[dict]]:
 def _counts(findings: list[dict]) -> dict[str, list[int]]:
     found: dict[str, list[int]] = defaultdict(list)
     for finding in findings:
-        for shape, count in _items(finding.get("evidence") or []):
+        for shape, count in evidence_items(finding.get("evidence") or []):
             found[shape].append(count)
     return found
 

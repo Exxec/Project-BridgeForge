@@ -22,6 +22,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 AGENT_TOOLS = ("Read", "Edit", "Write", "Grep", "Glob")
@@ -66,6 +67,39 @@ def kill_tree(process: subprocess.Popen) -> None:
         process.wait(timeout=30)
     except (OSError, subprocess.SubprocessError):
         pass  # already gone, or beyond our reach: nothing more can be done from here
+
+
+class AgentTimeout(RuntimeError):
+    """The agent was stopped at its timeout. Whatever it wrote is unfinished; `output` is what it had said."""
+
+    def __init__(self, seconds: float, output: str) -> None:
+        super().__init__(f"the agent did not finish within {seconds:g}s and was stopped, with everything it had started")
+        self.output = output
+
+
+def run_text_agent(command: list[str] | str, prompt: str, folder: Path, timeout: float) -> str:
+    """Run an agent in `folder` with `prompt` on its stdin; returns what it printed (its errors too), or raises AgentTimeout.
+
+    Its output goes to a file, not a pipe: `subprocess.run(capture_output=True, timeout=...)` ends only the shell, then waits for the
+    pipe that the agent under it still holds, so a 2 s timeout returned after the agent's own 25 s (ROADMAP-3 106.3 C8)."""
+    with tempfile.TemporaryFile() as said, tempfile.TemporaryFile() as asked:
+        asked.write(prompt.encode("utf-8"))
+        asked.seek(0)
+        process = subprocess.Popen(command, shell=True, cwd=folder, stdin=asked, stdout=said, stderr=subprocess.STDOUT,  # noqa: S602 - the operator's own --agent
+                                   env=agent_environment(), start_new_session=os.name != "nt")
+        try:
+            process.wait(timeout=timeout)
+            finished = True
+        except subprocess.TimeoutExpired:
+            finished = False
+        finally:
+            if process.poll() is None:  # the timeout, or Ctrl+C: nothing the agent started may go on writing
+                kill_tree(process)
+        said.seek(0)
+        output = said.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
+    if not finished:
+        raise AgentTimeout(timeout, output)
+    return output
 
 
 START_CHECK_SECONDS = 30

@@ -18,6 +18,8 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
+from bridgeforge.jsonl_log import read_records
+
 RULINGS_FILE = "ESCALATION_RULINGS.jsonl"
 STANDING_THRESHOLD = 3
 PACKET_PRECEDENT_LIMIT = 5
@@ -40,22 +42,19 @@ def question_shape(explanation: str) -> str:
 
 def load_log(queue: Path) -> list[dict]:
     """Every line of ESCALATION_RULINGS.jsonl: rulings, and revocations (`{"revokes": id, ...}`)."""
-    path = Path(queue) / RULINGS_FILE
-    if not path.is_file():
-        return []
-    rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue  # a cut-short last line; the file is append-only
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
+    return read_records(Path(queue) / RULINGS_FILE).records
 
 
 def load_rulings(queue: Path) -> list[dict]:
     return [row for row in load_log(queue) if row.get("finding") and row.get("ruling")]
+
+
+def withdrawn_approvals(log: list[dict], bad: set[str]) -> list[dict]:
+    """The approve-fixer rulings that no longer stand: revoked by id, or followed by a `revokes_fixer` line for their fixer. The
+    second kind often has no id (`escalation revoke --fixer`), so `invalid_ids` cannot name it (ROADMAP-3 106.3)."""
+    last = {row["revokes_fixer"]: number for number, row in enumerate(log) if row.get("revokes_fixer")}
+    return [row for number, row in enumerate(log) if row.get("ruling") == "approve-fixer"
+            and (row.get("id") in bad or number < last.get(row.get("finding"), -1))]
 
 
 # --- Versioned semantic predicates (ROADMAP item 73 R4) -------------------------------------------------------------
@@ -173,78 +172,6 @@ def standing_eligibility(queue: Path, findings: list[dict], mod: str, operation:
     return result
 
 
-def revoke_ruling(queue: Path, target_id: str, reason: str, today: str | None = None) -> dict:
-    """Withdraw one ruling. Every standing application derived from it (transitively) falls with it, and the accepted-finding
-    keys any of them put into mod baselines are taken back out; a revoked fixer approval leaves AUTOMATION_POLICY.json."""
-    from bridgeforge.baseline import remove_findings
-    from bridgeforge.safeio import atomic_write_text
-
-    queue = Path(queue)
-    if not reason.strip():
-        raise ValueError("a revocation needs a reason.")
-    log = load_log(queue)
-    rulings = {r["id"]: r for r in log if r.get("id") and r.get("ruling")}
-    if target_id not in rulings:
-        raise ValueError(f"no ruling with id {target_id} in {RULINGS_FILE}.")
-    before = invalid_ids(log)
-    if target_id in before:
-        raise ValueError(f"ruling {target_id} is already invalid.")
-    entry = {"date": today or date.today().isoformat(), "revokes": target_id, "reason": reason}
-    after = invalid_ids([*log, entry])
-    with (queue / RULINGS_FILE).open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    newly = sorted(after - before)
-    for ident in newly:
-        ruling = rulings.get(ident) or {}
-        for mod, keys in (ruling.get("baseline_keys") or {}).items():
-            remove_findings(queue / mod / "working", keys)
-        if ruling.get("ruling") == "approve-fixer":
-            policy = queue / "AUTOMATION_POLICY.json"
-            if policy.is_file():
-                data = json.loads(policy.read_text(encoding="utf-8"))
-                (data.get("approved_fixers") or {}).pop(ruling["finding"], None)
-                atomic_write_text(policy, json.dumps(data, indent=2) + "\n")
-    return {"revoked": target_id, "invalidated": newly}
-
-
-def revoke_fixer_approval(queue: Path, fixer: str, reason: str, today: str | None = None) -> dict:
-    """Withdraw a fixer approval recorded before rulings had ids (ROADMAP-3 98.23 h), as the 2026-11-27 script did on Test1.
-
-    The fixer leaves AUTOMATION_POLICY.json (the old file is kept first as `AUTOMATION_POLICY.json.<date>.bak`, a free name),
-    and one dated `{"revokes_fixer": fixer, "reason": ...}` line is appended to ESCALATION_RULINGS.jsonl. Refused without a
-    reason, when the fixer has no standing approval, and when a standing approve-fixer ruling with an id covers it: that one
-    is revoked by its id, so whatever derives from it falls too."""
-    from bridgeforge.safeio import atomic_write_bytes, atomic_write_text
-
-    queue = Path(queue)
-    if not reason.strip():
-        raise ValueError("a revocation needs a reason.")
-    policy_path = queue / "AUTOMATION_POLICY.json"
-    raw = policy_path.read_bytes() if policy_path.is_file() else b""
-    data = json.loads(raw.decode("utf-8-sig")) if raw else {}
-    approved = data.get("approved_fixers") if isinstance(data, dict) else None
-    if not isinstance(approved, dict) or fixer not in approved:
-        raise ValueError(f"fixer {fixer} has no standing approval in {policy_path}.")
-    log = load_log(queue)
-    bad = invalid_ids(log, today)
-    with_id = [r["id"] for r in log if r.get("ruling") == "approve-fixer" and r.get("finding") == fixer and r.get("id")
-               and r["id"] not in bad]
-    if with_id:
-        raise ValueError(f"fixer {fixer} is approved by ruling {', '.join(with_id)}; revoke it by id.")
-    day = today or date.today().isoformat()
-    backup, n = queue / f"AUTOMATION_POLICY.json.{day}.bak", 2
-    while backup.exists():
-        backup, n = queue / f"AUTOMATION_POLICY.json.{day}-{n}.bak", n + 1
-    atomic_write_bytes(backup, raw)
-    # The log line before the policy changes, as revoke_ruling does: a failed policy write leaves the revocation on record.
-    entry = {"date": day, "revokes_fixer": fixer, "reason": reason}
-    with (queue / RULINGS_FILE).open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    remaining = {key: value for key, value in approved.items() if key != fixer}
-    atomic_write_text(policy_path, json.dumps({**data, "approved_fixers": remaining}, indent=2, ensure_ascii=False) + "\n")
-    return {"revoked_fixer": fixer, "backup": str(backup), "entry": entry}
-
-
 def baseline_precedents(queue: Path, finding_id: str, *, exclude: str | None = None) -> list[dict]:
     """Reasons recorded in workspace baselines for keys of `finding_id`, one precedent per mod and reason."""
     from bridgeforge.baseline import mod_baseline_path
@@ -274,10 +201,11 @@ def precedents(queue: Path, finding_id: str, *, exclude: str | None = None) -> l
     text, the mod listed in the ruling) is the same answer, not a second one."""
     log = load_log(queue)
     bad = invalid_ids(log)
+    withdrawn = withdrawn_approvals(log, bad)
     # Standing applications (derived_from) are logged but are not precedent: counting them would let a rule reinforce itself.
     rulings = [{"source": "ruling", "finding": finding_id, "answer": r["ruling"], "reason": r.get("reason") or "",
                 "date": r.get("date"), "mods": list(r.get("mods") or []), "id": r.get("id"), "intent": r.get("intent") or "",
-                "predicate": r.get("predicate"), "predicate_hash": r.get("predicate_hash"), "revoked": r.get("id") in bad,
+                "predicate": r.get("predicate"), "predicate_hash": r.get("predicate_hash"), "revoked": r.get("id") in bad or any(r is gone for gone in withdrawn),
                 "predicate_problem": predicate_problem(r)}
                for r in log if r.get("ruling") and r.get("finding") == finding_id and not r.get("derived_from")]
     covered = {(mod, entry["reason"]) for entry in rulings for mod in entry["mods"]}
