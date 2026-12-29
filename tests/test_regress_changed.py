@@ -10,7 +10,7 @@ from unittest import mock
 
 from bridgeforge import regress_changed
 from bridgeforge.live.live_trust import shipped_hash
-from bridgeforge.regress_changed import RegressChangedError, run_changed, select_workspaces
+from bridgeforge.regress_changed import RegressChangedError, decide_workspaces, run_changed, select_workspaces
 from tests.support import link_dir, resolved_temp_dir
 from tests.support import write_text as _write
 from tests.test_regress import _workspace
@@ -130,6 +130,23 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(list(chosen), ["B"])
         self.assertIn("STALE", chosen["B"])
 
+    def test_every_validated_workspace_is_chosen_or_skipped_with_a_reason(self) -> None:
+        with resolved_temp_dir() as root:
+            queue = root / "q"
+            for name in ("A", "B", "C"):
+                _workspace(queue, name, f"mod_{name}", "LIVE_VALIDATED")
+                _record_pass(queue, name)
+            _write(queue / "B" / "working" / "data" / "hulls" / "ship_data.csv", "id,hints\nchanged,\n")
+            summary = {"providers": {}}
+            with mock.patch.object(regress_changed, "last_manifest_summary", lambda _queue, ws: summary if ws.name == "C" else None), \
+                    mock.patch("bridgeforge.run_manifest.environment_drift", return_value=[]):
+                chosen, skipped = decide_workspaces(queue, ["README.md"], rig=root / "rig")
+            bare = decide_workspaces(queue, ["README.md"])[1]
+        self.assertEqual((sorted(chosen), sorted(skipped)), (["B"], ["A", "C"]))
+        self.assertIn("recorded no environment to compare", skipped["A"])
+        self.assertIn("its environment are unchanged", skipped["C"])
+        self.assertIn("the environment was not compared", bare["C"])
+
     def test_a_change_to_the_live_run_module_alone_reruns_every_validated_workspace(self) -> None:
         with resolved_temp_dir() as root:
             queue = root / "q"
@@ -191,6 +208,7 @@ class RunChangedTests(unittest.TestCase):
                                  runner=self._runner({}, seen))
         self.assertEqual(seen, [])
         self.assertEqual(result["selected"], {})
+        self.assertEqual(sorted(result["skipped"]), ["A", "B"])
         self.assertEqual(result["groups"], [])
 
     def test_a_regression_writes_a_hold_that_blocks_the_next_run_until_cleared(self) -> None:

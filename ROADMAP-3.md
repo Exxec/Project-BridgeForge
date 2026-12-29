@@ -103,6 +103,12 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
 - 108.3 (M) **Measure cost and revisit problem mods.** Weekly, compare cold and resumed wall time, peak memory and
   repeated tasks on the same host and corpus. Establish variance before setting alerts. Overnight, use 107.2 to select
   historical cases affected by code changes. Compare with the last bound verdict and explain every skip.
+  Built 2026-12-29: `tests/run_cost.py` measures `done-audit` and `finding-stats` from nothing and after a stop half-way: seconds, the highest memory of the command
+  with its workers, and mods done twice. A figure is judged only against at least five earlier rows of the same machine, Python, workers and mods (the
+  median plus four spreads, at least a fifth above it); repeated work is always a fault. Real mods are measured on a fixed copy made once (`--make-corpus`), never on `Done/`.
+  `probe-group regress --changed-since` already chose by changed code and compared with the last verdict; it now also gives the reason for
+  every workspace it leaves out. Tests: `test_run_cost.py`, `test_regress_changed.py`.
+  Open: the fixed copy, its first history and a weekly start on this machine, then the overnight rerun.
   Status: OPEN
 - 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
   hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data

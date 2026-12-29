@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 from bridgeforge.probe.probe_config import ProbeConfigError
@@ -442,6 +443,8 @@ def _probe_regress(args: argparse.Namespace, queue: Path, rig: Path) -> dict | i
             raise ProbeGroupError(str(exc)) from exc
         if not args.json:
             print(f"{len(result['selected'])} workspace(s) rerun, {len(result['changed_verdicts'])} verdict(s) changed; summary {out}")
+            for why, count in Counter(result["skipped"].values()).most_common():
+                print(f"  {count} skipped: {why}")
             for name, row in result["changed_verdicts"].items():
                 print(f"  {name}: {row['previous']} -> {row['verdict']} ({row['why']})")
             if result.get("hold"):
