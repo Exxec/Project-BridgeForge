@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.capacity_run import CAPACITY_MOD_ID, check_rules, install_capacity_mod, parse_capacity_log
-from tests.support import resolved_temp_dir
+from tests.support import link_dir, resolved_temp_dir
 
 SAMPLE = Path(__file__).with_name("capacity_sample_log.txt")
 
@@ -33,9 +33,11 @@ class CapacityRuleTests(unittest.TestCase):
 
 class InstallTests(unittest.TestCase):
     def test_install_copies_the_mod_and_enables_it_once(self) -> None:
-        with resolved_temp_dir() as rig:
-            (rig / "starsector-core").mkdir()
-            (rig / "mods").mkdir()
+        with resolved_temp_dir() as base:
+            rig = base / "rig"
+            (base / "core").mkdir()
+            (rig / "mods").mkdir(parents=True)
+            link_dir(base / "core", rig / "starsector-core")
             (rig / "mods" / "enabled_mods.json").write_text(json.dumps({"enabledMods": ["a"]}), encoding="utf-8")
             install_capacity_mod(rig)
             install_capacity_mod(rig)

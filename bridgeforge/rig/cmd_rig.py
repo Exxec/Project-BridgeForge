@@ -13,7 +13,7 @@ from bridgeforge.dossier import DEFAULT_CONTEXT_LINES, DEFAULT_MAX_KB, DossierEr
 from bridgeforge.live.live_accept import accept_run, AcceptError
 from bridgeforge.locks import who_locks
 from bridgeforge.log_triage import triage_log, unknown_dialog_lines
-from bridgeforge.prepare_test import prepare_test, PrepareTestError
+from bridgeforge.prepare_test import prepare_test, prepared, PrepareTestError
 from bridgeforge.probe.probe_config import load_profile, ProbeConfigError, write_probe_config
 from bridgeforge.probe.probe_mod_build import build_probe_mod, install_release, ProbeModBuildError
 from bridgeforge.reference_rigs import ReferenceRigError, write_reference_rig_manifest
@@ -334,12 +334,14 @@ def _run_prepare_test(args: argparse.Namespace) -> int:
             print(f"Synced {len(result.get('synced_files', []))} file(s).")
             for extra in result.get("extra_in_deployed", []):
                 print(f"EXTRA-IN-DEPLOYED (not touched): {extra}")
+        if "mod_ids" in result:
+            print(f"Mod ids: {result['mod_ids']}")
         if "bump" in result:
             print(f"Bumped build tag: {result['bump']['old_name']} -> {result['bump']['new_name']}")
         if "boot_test" in result:
             boot_result = result["boot_test"]
             print(f"Boot test: {boot_result.get('status')} {boot_result.get('reason', '')}".rstrip())
-    return 0 if result["status"] in {"PASS", "SAME_FOLDER"} else 1
+    return 0 if prepared(result, boot_asked=args.boot is not None) else 1
 
 
 def _run_env_check(args: argparse.Namespace) -> int:

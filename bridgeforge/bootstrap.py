@@ -26,6 +26,19 @@ def _write_baseline_file(path: Path, keys: list[str], details: dict[str, dict]) 
     path.write_text(json.dumps({"findings": keys, "details": details}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _refuse_shared_ids(mod_dirs: list[Path]) -> None:
+    """Baselines and manifests are named by mod id: of two folders with one id, the second kept the first's baseline and replaced
+    its manifest (106.3). Refused before anything is written."""
+    from .mod_files import read_mod_info
+
+    folders: dict[str, Path] = {}
+    for mod_dir in mod_dirs:
+        folder = Path(mod_dir).expanduser().resolve()
+        label = str((read_mod_info(folder) or {}).get("id") or folder.name)
+        if folders.setdefault(label.casefold(), folder) != folder:
+            raise ValueError(f"{folders[label.casefold()]} and {folder} both have the mod id {label}; bootstrap one of them. Nothing was written.")
+
+
 def bootstrap_mods(
     mod_dirs: list[Path],
     *,
@@ -50,6 +63,7 @@ def bootstrap_mods(
     vanilla_root = Path(vanilla_core).expanduser().resolve()
     baselines_root = Path(baselines_dir).expanduser().resolve() if baselines_dir is not None else default_baselines_dir()
 
+    _refuse_shared_ids(mod_dirs)
     summary: dict[str, object] = {}
     for mod_dir in mod_dirs:
         scan_result = scan_mod(Path(mod_dir), vanilla_core=vanilla_root)

@@ -134,13 +134,17 @@ def stop_game(rig: Path, test_id: str, process, *, record_exit: bool = False, aw
 
     `record_exit` (natural exit): when `await_exit`, wait up to `exit_wait` seconds for the game to quit by itself and write
     <rig>/logs/<TESTID>.exit.json (NATURAL with the code, else KILLED); a run that did not finish records KILLED.
-    `graceful` (without `record_exit`): a finished run (`await_exit`) closes the game through the probe's done marker first."""
+    `graceful` (without `record_exit`): a finished run (`await_exit`) closes the game through the probe's done marker first.
+    A stop that observes nothing drops the record an earlier run of the same id left: `record --observe-exit` read that run's
+    NATURAL 0 for this one (106.3)."""
     from . import boot_test
-    from .exit_observation import KILLED, write_exit_observation
+    from .exit_observation import KILLED, observation_path, write_exit_observation
+    from .safeio import safe_unlink
 
     def java_left() -> bool:
         return bool(boot_test._running_java_under(rig))
 
+    nothing_observed = False
     if record_exit:
         observed, code = KILLED, None
         if await_exit:
@@ -154,6 +158,8 @@ def stop_game(rig: Path, test_id: str, process, *, record_exit: bool = False, aw
                                         pids=lambda: {j["pid"] for j in boot_test._running_java_under(rig) if isinstance(j.get("pid"), int)} | descendant_pids(process.pid),
                                         java_left=java_left)
         write_exit_observation(rig, test_id, observed, code)
+    else:
+        nothing_observed = True
     for java in boot_test._running_java_under(rig):
         if isinstance(java.get("pid"), int):
             boot_test._terminate_tree(java["pid"])
@@ -165,3 +171,5 @@ def stop_game(rig: Path, test_id: str, process, *, record_exit: bool = False, aw
         pass
     if watcher is not None:
         watcher.stop()
+    if nothing_observed:  # last: a file that cannot be deleted must not leave the game running
+        safe_unlink(observation_path(rig, test_id), [Path(rig) / "logs"])

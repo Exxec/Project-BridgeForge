@@ -12,13 +12,12 @@ Check the log:  raid_run.check_raid_log(parse_raid_log(text)).
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
 from bridgeforge.probe.probe_mod_build import ProbeModBuildError, _core_classpath, _find_javac, _janino_check, _run_javac
-from .safeio import atomic_write_text, safe_rmtree
 from .paths import checkout_root
+from .rig_guard import enabled_mods, place_test_mod, writable_rig
 
 RAID_MOD_ID = "bf_raid"
 RAID_SOURCE = checkout_root() / "probe-mod" / "raid-mod" / RAID_MOD_ID
@@ -27,6 +26,9 @@ RAID_CLASSES = ("data.scripts.bfraid.BfRaidPlugin", "data.scripts.bfraid.BfRaidS
 NEXERELIN_JAR_RELATIVE = Path("jars") / "ExerelinCore.jar"
 LOG_TAG = "BF-RAID|"
 END_STATES = ("raid-end", "raid-timeout", "error", "idle")
+# The outcomes Nexerelin itself calls cancelled (javap of 0.12.3's OffensiveFleetIntel$OffensiveOutcome.isCancelled, 2026-12-29); "null" is
+# no outcome.
+CALLED_OFF = frozenset({"MARKET_NO_LONGER_EXISTS", "NOT_ENOUGH_REACHED", "NO_LONGER_HOSTILE", "RETREAT_BEFORE_ACTION", "OTHER", "null"})
 
 
 def raid_config(target_market: str, from_market: str = "", attacker_faction: str = "", fleet_points: float = 120.0,
@@ -43,24 +45,11 @@ def raid_config(target_market: str, from_market: str = "", attacker_faction: str
 def install_raid_mod(rig: Path | str, target_market: str, from_market: str = "", attacker_faction: str = "", source: Path = RAID_SOURCE,
                      **options: object) -> Path:
     """Copy the raid mod into the rig's mods folder, write its config, and enable it beside what is enabled. Nexerelin must be enabled too."""
-    rig = Path(rig)
-    if not (rig / "starsector-core").exists():
-        raise ValueError(f"{rig} is not a rig")
     config = raid_config(target_market, from_market, attacker_faction, **options)  # type: ignore[arg-type]
-    target = rig / "mods" / "bf-raid"
-    if target.exists():
-        safe_rmtree(target, [rig / "mods"])
-    shutil.copytree(source, target)
-    atomic_write_text(target / RAID_CONFIG_RELATIVE, json.dumps(config, indent=1))
-    enabled_path = rig / "mods" / "enabled_mods.json"
-    data = json.loads(enabled_path.read_text(encoding="utf-8")) if enabled_path.is_file() else {}
-    enabled = [m for m in data.get("enabledMods", []) if isinstance(m, str)]
-    if "nexerelin" not in enabled:
+    root = writable_rig(rig, "installing the raid mod")
+    if "nexerelin" not in enabled_mods(root):
         raise ValueError("Nexerelin is not enabled in the rig; the raid mod needs it (enable the group first)")
-    if RAID_MOD_ID not in enabled:
-        enabled.append(RAID_MOD_ID)
-    atomic_write_text(enabled_path, json.dumps({"enabledMods": enabled}))
-    return target
+    return place_test_mod(root, source, "bf-raid", RAID_MOD_ID, {RAID_CONFIG_RELATIVE: json.dumps(config, indent=1)})
 
 
 def parse_raid_log(text: str) -> list[dict[str, str]]:
@@ -82,24 +71,38 @@ def parse_raid_log(text: str) -> list[dict[str, str]]:
 
 
 def check_raid_log(rows: list[dict[str, str]]) -> tuple[str, str]:
-    """(verdict, reason): RAID_OBSERVED when a raid started and ended, RAID_STARTED when it started but did not end in the run,
-    RAID_NOT_STARTED with the mod's own reason otherwise. A raid that ended with an error is RAID_NOT_STARTED."""
+    """(verdict, reason): RAID_OBSERVED when a raid started and was played out, won or lost; RAID_CALLED_OFF when it ended
+    cancelled (CALLED_OFF) or with no outcome; RAID_STARTED when it started but did not end in the run, or the mod logged an error
+    after the start; RAID_NOT_STARTED with the mod's own reason otherwise."""
     start = next((r for r in rows if r["event"] == "raid-start"), None)
     if start is None:
         why = next((r.get("detail", r["event"]) for r in rows if r["event"] in ("error", "idle")), "no BF-RAID line in the log")
         return "RAID_NOT_STARTED", why
     end = next((r for r in rows if r["event"] in ("raid-end", "raid-timeout")), None)
+    error = next((r for r in rows[rows.index(start):] if r["event"] == "error"), None)
+    if error is not None:
+        return "RAID_STARTED", f"raid on {start.get('target', '?')} started, then the mod logged an error: {error.get('detail', 'no detail')}"
     if end is None:
         return "RAID_STARTED", f"raid on {start.get('target', '?')} started and the log stops before it ended"
     if end["event"] == "raid-timeout":
         return "RAID_STARTED", f"raid on {start.get('target', '?')} did not end within the mod's maxDays (outcome {end.get('outcome', '?')})"
-    return "RAID_OBSERVED", f"raid on {start.get('target', '?')} ended: {end.get('outcome', '?')} after {end.get('days', '?')} days"
+    outcome = end.get("outcome", "null")
+    verdict = "RAID_CALLED_OFF" if outcome in CALLED_OFF else "RAID_OBSERVED"
+    return verdict, f"raid on {start.get('target', '?')} ended: {outcome} after {end.get('days', '?')} days"
 
 
 def nexerelin_jar(mods_dir: Path | str) -> Path | None:
-    """The newest Nexerelin jar under a mods folder (read-only use as a compile classpath entry), or None."""
-    found = sorted(Path(mods_dir).glob("Nexerelin*/" + NEXERELIN_JAR_RELATIVE.as_posix()))
-    return found[-1] if found else None
+    """The newest Nexerelin jar under a mods folder (read-only use as a compile classpath entry), or None. Newest by the version its
+    mod_info.json gives, else by the folder's name: as text, 0.9.6 came after 0.12.2d."""
+    from .atlas.atlas import version_key
+    from .corpus.corpus_releases import version_text
+    from .mod_files import read_mod_info
+
+    def version(jar: Path) -> tuple:
+        folder = jar.parent.parent
+        return version_key(version_text((read_mod_info(folder) or {}).get("version")) or folder.name)
+
+    return max(Path(mods_dir).glob("Nexerelin*/" + NEXERELIN_JAR_RELATIVE.as_posix()), key=version, default=None)
 
 
 def check_raid_mod(jdk_dir: Path | str, core_dir: Path | str, nexerelin: Path | str, work_dir: Path, source: Path = RAID_SOURCE) -> dict[str, object]:
