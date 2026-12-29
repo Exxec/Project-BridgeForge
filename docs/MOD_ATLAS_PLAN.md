@@ -108,8 +108,11 @@ Phases 1-3 can be built and tested in a cloud session. Phases 4-6 need local arc
   (`REVIEW`).
 - **Size:** about 400 mods × tens of thousands of facts fits SQLite easily. javap over every jar is the slow step, so it
   is cached by jar hash.
-- **Ordering:** a conflict often depends on load order (alphabetical by folder in RC8). The index records order where
-  it matters (DUP-DEFINE: who wins).
+- **Ordering:** a conflict often depends on load order. The game sorts mods by their *name*, not by folder (RC8-68), so
+  DUP-DEFINE names the last mod by name as the likely winner. "Likely": which row wins was not seen in a run.
+- **What could not be read** (a table, JSON file, jar or class) is kept as an `unreadable` fact, and every answer names it
+  (`atlas_unread.py`): no fact from such a file means "not checked", not "not there".
+- **What is gone:** a build marks the mods missing from the places it walked (`gone_mods`) and stops answering from them.
 
 ## Owner decisions (2026-10-11)
 
