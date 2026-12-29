@@ -132,6 +132,7 @@ def add_parser(subcommands) -> None:
     rig_doctor_cmd.add_argument("runtime_dir", type=Path)
     rig_doctor_cmd.add_argument("--working", action="append", default=[], metavar="ID=PATH", help="working copy for a mod id (adds to/overrides the defaults); repeatable")
     rig_doctor_cmd.add_argument("--no-default-working", action="store_true", help="don't use the project's known working-copy mapping")
+    rig_doctor_cmd.add_argument("--all-mods", action="store_true", help="compare every mod in the rig with its working copy, not only the enabled ones (minutes on a full rig)")
     rig_doctor_cmd.add_argument("--real-install", type=Path, help="real Starsector install, to confirm its saves are untouched (read-only)")
     rig_doctor_cmd.add_argument("--write-saves-baseline", action="store_true", help="record the real install's saves listing as the baseline (the only write)")
     rig_doctor_cmd.add_argument("--core-baseline", type=Path, help="core hash baseline (default bridgeforge-state/rig-core-baseline.json)")
@@ -586,11 +587,11 @@ def _run_rig_doctor(args: argparse.Namespace) -> int:
     use_defaults = not (args.no_default_working or args.reference_manifest)
     working: dict[str, Path] = dict(default_working_copies(data_root())) if use_defaults else {}
     if use_defaults:
-        # Defaults cover every project mod, but each rig holds only some (Vacuum has its own rig), so
-        # compare only the ones installed in THIS rig. Explicit --working entries are never filtered.
-        from bridgeforge.rig.rig_doctor import _mods_by_id
-        installed = _mods_by_id(Path(args.runtime_dir) / "mods") if (Path(args.runtime_dir) / "mods").is_dir() else {}
-        working = {mod_id: path for mod_id, path in working.items() if mod_id in installed}
+        # Defaults cover every project mod, but each rig holds only some (Vacuum has its own rig). Explicit --working entries are never filtered.
+        from bridgeforge.rig.rig_doctor import copies_to_compare
+        working, not_enabled = copies_to_compare(Path(args.runtime_dir) / "mods", working, args.all_mods)
+        if not_enabled:
+            print(f"{not_enabled} mod(s) in the rig that are not enabled were not compared with their working copies (--all-mods compares them).", file=sys.stderr)
     for item in args.working:
         mod_id, sep, path = item.partition("=")
         if not sep or not mod_id or not path:

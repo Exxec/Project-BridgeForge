@@ -1,0 +1,1 @@
+- `rig-doctor` compares only the enabled mods with their working copies and says how many it left out; `--all-mods` compares every mod in the rig, which took over five minutes on a full one (ROADMAP-3 129.9).

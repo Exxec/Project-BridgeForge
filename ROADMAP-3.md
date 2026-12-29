@@ -484,7 +484,9 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   Status: OPEN
 - 129.9 (S) **Find out why `rig-doctor` takes over five minutes.** It ran into post-run's 300 s limit on 2026-12-29. Measure each check first; remember hashes of unchanged files only if hashing is the cause. Test: a
   changed file is still found.
-  Status: OPEN
+  Found and fixed 2026-12-29: it hashed all 268 mods in the rig that have a working copy (75,000 files a side). It now compares the enabled ones and says how many it left out; `--all-mods` compares all. Tests:
+  `test_rig_doctor.py`. `path_locks` took 42 s beside a full test suite; not measured on a quiet machine.
+  Status: PR #433
 - 129.10 (M) **Use both PCs.** White_Legion plays live runs while Test1 runs suites, or the other way round, with results synced to Test1's `Done/`. Needs White_Legion's rig checked first. Test: the same run is never
   launched on both.
   Status: OPEN

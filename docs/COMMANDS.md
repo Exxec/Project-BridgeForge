@@ -2775,6 +2775,7 @@ pre-flight checks for a test rig: isolation, running game, probe install, enable
 | `runtime_dir` | - | - |
 | `--working` ID=PATH | repeatable | working copy for a mod id (adds to/overrides the defaults); repeatable |
 | `--no-default-working` | - | don't use the project's known working-copy mapping |
+| `--all-mods` | - | compare every mod in the rig with its working copy, not only the enabled ones (minutes on a full rig) |
 | `--real-install` REAL_INSTALL | - | real Starsector install, to confirm its saves are untouched (read-only) |
 | `--write-saves-baseline` | - | record the real install's saves listing as the baseline (the only write) |
 | `--core-baseline` CORE_BASELINE | - | core hash baseline (default bridgeforge-state/rig-core-baseline.json) |
