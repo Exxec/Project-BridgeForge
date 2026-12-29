@@ -21,8 +21,8 @@ from . import corpus_coverage as cov
 from .game_version import core_game_version
 from .progress import report
 from .safeio import atomic_write_bytes, atomic_write_json, atomic_write_text
-from .targets import (STATUSES, TargetError, build_dir, core_build, load_target, record_build, registry, set_target,
-                      state_dir)
+from .targets import (KNOWN_MOD_GAME_VERSIONS, STATUSES, TargetError, build_dir, core_build, load_target, mod_game_versions,
+                      record_build, registry, set_target, state_dir)
 
 ACTIVE = ("BREAKS", "RELINK", "REVIEW")
 UNREAD_VERDICT = "UNREADABLE"  # target_impact's: a jar could not be read, so nothing is known
@@ -156,6 +156,25 @@ def _same_build(impact: dict, build: str) -> None:
                       f"not {build}; run `bridgeforge target-impact OLD_CORE CORE_OF_{build} --write DIR` and pass its TARGET_IMPACT.json with --impact.")
 
 
+def _other_start(impact: dict, declared: object) -> str | None:
+    """Why a workspace's own build is not the one the impact compared from, else None. CLEAN from RC9 to RC10 says nothing about a
+    mod still on RC8 (review of 106.3 area 7). An impact from before 106.3 has its old core read now; one it cannot read is no pass."""
+    old = impact.get("old_core_build") or (core_game_version(Path(impact["old_core"])) if impact.get("old_core") else None)
+    if not old:
+        return "the impact does not say which build it compared from, and its old core cannot be read now: run target-impact again"
+    if isinstance(declared, str) and declared in mod_game_versions(old):
+        return None
+    named = declared if isinstance(declared, str) and declared else "no gameVersion"
+    return f"the workspace declares {named}, the impact compared from {old}: run target-impact from the workspace's own build"
+
+
+def _release_only(impact: dict, declared: object) -> dict:
+    """A note for a workspace that names a release without its RC: `0.98.5a` is RC7, RC9 and RC10. `0.98a` is only RC8."""
+    if not isinstance(declared, str) or "-RC" in declared or any(declared in names for names in KNOWN_MOD_GAME_VERSIONS.values()):
+        return {}
+    return {"assumed": f"it declares only {declared}: taken for {impact.get('old_core_build') or 'the build the impact compared from'}"}
+
+
 def _changed_since_impact(record: dict, folder: Path) -> bool:
     """Whether the mod's files are no longer the ones checked; an unreadable file counts as changed."""
     from .target_impact_inputs import mod_inputs
@@ -183,15 +202,21 @@ def retarget_plan(impact: dict, build: str) -> list[dict]:
             rows.append({"mod": record["mod"], "action": "skip", "why": f"{record['verdict']}: fix first (target-impact steps)",
                          "reason": NOT_CLEAN})
             continue
-        info = _load_lenient_json_file(folder / "mod_info.json") or {}
-        if info.get("gameVersion") == build:
+        info = _load_lenient_json_file(folder / "mod_info.json")
+        declared = info.get("gameVersion") if isinstance(info, dict) else None
+        if declared == build:
             rows.append({"mod": record["mod"], "action": "skip", "why": f"already {build}", "reason": ALREADY_ON_BUILD})
+            continue
+        elsewhere = _other_start(impact, declared)
+        if elsewhere:
+            rows.append({"mod": record["mod"], "action": "skip", "why": elsewhere, "reason": OTHER_START})
             continue
         if _changed_since_impact(record, folder):
             rows.append({"mod": record["mod"], "action": "skip", "why": "changed since target-impact checked it: run target-impact again",
                          "reason": CHANGED_SINCE})
             continue
-        rows.append({"mod": record["mod"], "action": "retarget", "workspace": str(folder.parent), "from": info.get("gameVersion"),
+        rows.append({"mod": record["mod"], "action": "retarget", "workspace": str(folder.parent), "from": declared,
+                     **_release_only(impact, declared),
                      **({} if "mod_files" in record else {"note": FILES_NOT_RECORDED})})
     return rows
 
@@ -200,6 +225,7 @@ def retarget_plan(impact: dict, build: str) -> list[dict]:
 NOT_WORKSPACE = cov.Reason("an archive, not a workspace (archives move with archive --refresh)", cov.BY_RULE)
 NOT_CLEAN = cov.Reason("not CLEAN on the new build (fix first)", cov.BY_RULE)
 CHANGED_SINCE = cov.Reason("changed since target-impact checked it", cov.BY_RULE)
+OTHER_START = cov.Reason("on another build than the one the impact compared from", cov.BY_RULE)
 ALREADY_ON_BUILD = cov.Reason("already on the target build", cov.BY_RULE)
 RETARGET_FAILED = cov.Reason("retarget failed", cov.UNREAD)
 
@@ -429,7 +455,8 @@ def _run_retarget(args, state: Path) -> int:
         print(json.dumps(rows, indent=2))
     else:
         for r in rows:
-            print(f"{r['action']:9} {r['mod']}" + (f"  ({r['why']})" if r.get("why") else f"  {r.get('from')} -> {target['build']}"))
+            print(f"{r['action']:9} {r['mod']}" + (f"  ({r['why']})" if r.get("why") else f"  {r.get('from')} -> {target['build']}")
+                  + (f"  [{r['assumed']}]" if r.get("assumed") else ""))
         unrecorded = sum(1 for r in todo if r.get("note"))
         if unrecorded:
             print(f"{unrecorded} of them: {FILES_NOT_RECORDED}. Run target-impact again to be sure.")

@@ -50,6 +50,12 @@ def _declared_jars_of_mods(vanilla_core: Path, provider_roots: tuple[Path, ...])
     return found
 
 
+_MISFIT_TEXT = ("This class uses game classes, methods or fields that the target core has, but not in the way it uses them; the words in "
+                "brackets say what differs. It fails with an IncompatibleClassChangeError, IllegalAccessError or InstantiationError, when "
+                "that code runs or, for a superclass, interface or final method, when the class loads. Port the use by hand, then "
+                "recompile the class (`bridgeforge jar-packets`, then `patch-jar-class`); `relink` may not settle it.")
+
+
 def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
     """jar-linkage-unresolved: a declared jar calls a game method or field RC8 does not have (bridgeforge/linkage.py).
     Too Much Information's beginTable(...)V (RC8 returns UIPanelAPI) is a NoSuchMethodError the first time the tooltip
@@ -95,9 +101,11 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
         problems = [p for p in all_problems if not any(p is q for q, _ in fixable)]
         if not problems:
             continue
-        relink = all(p.get("return_type_only") for p in problems)
-        shown = [reference_text(p) + (f" (RC8: {', '.join(p['candidates'])})" if p.get("candidates") else "")
-                    + {"class": " [class missing]", "supertype": " [supertype missing]"}.get(p["kind"], "") for p in problems]
+        missing = [p for p in problems if not p.get("misfit")]  # the rest is there, but does not fit: a sentence of its own
+        relink = bool(missing) and all(p.get("return_type_only") for p in missing)
+        shown = [reference_text(p) if p.get("misfit") else
+                 reference_text(p) + (f" (RC8: {', '.join(p['candidates'])})" if p.get("candidates") else "")
+                 + {"class": " [class missing]", "supertype": " [supertype missing]"}.get(p["kind"], "") for p in problems]
         result.add(
             id="jar-linkage-unresolved",
             category="bytecode",
@@ -109,7 +117,8 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
                          "(`bridgeforge jar-packets`, then `patch-jar-class`)." if relink else
                          "This class references game classes, methods or fields RC8 does not have (a NoSuchMethodError, "
                          "NoSuchFieldError or NoClassDefFoundError when that code runs). The RC8 candidates are listed; "
-                         "port the call, then recompile the class (`bridgeforge jar-packets`, then `patch-jar-class`)."),
+                         "port the call, then recompile the class (`bridgeforge jar-packets`, then `patch-jar-class`)." if missing else
+                         _MISFIT_TEXT) + (f" {_MISFIT_TEXT}" if missing and len(missing) < len(problems) else ""),
             file=f"{jar_rel}!{member}",
             evidence=first_items(shown, 12),
         )

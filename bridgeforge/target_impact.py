@@ -481,6 +481,17 @@ def gated_fixers(folder: Path, record: dict, new_core: Path) -> list[str]:
     return fixers
 
 
+def _linkage_line(problem: dict) -> str:
+    """One linkage problem as a report line. A misfit is in the new core, so neither "lacks" nor a candidate is said of it."""
+    verb = "extends or implements" if problem["kind"] == "supertype" else "uses" if problem.get("misfit") else "calls"
+    line = f"- jar `{problem['class']}` {verb} `{_short(_member(problem))}`"
+    if problem.get("misfit"):
+        return line
+    return (line + (", which the new core lacks" if problem["kind"] == "supertype" else "")
+            + (f" (new core: {', '.join(_short(c) for c in problem['candidates'])})" if problem.get("candidates") else "")
+            + (" [return type only]" if problem.get("return_type_only") else ""))
+
+
 def _member(problem: dict) -> str:
     from .linkage import reference_text
 
@@ -603,10 +614,7 @@ def render(result: dict) -> str:
             continue
         lines.append(f"### {r['mod']} ({r['id']} {r['version']}): {r['verdict']}")
         lines += [f"- jar `{u['jar']}` could not be read: {u['error']}" for u in r.get("unreadable_jars") or []]
-        lines += [(f"- jar `{p['class']}` extends or implements `{_short(_member(p))}`, which the new core lacks" if p["kind"] == "supertype"
-                   else f"- jar `{p['class']}` calls `{_short(_member(p))}`")
-                  + (f" (new core: {', '.join(_short(c) for c in p['candidates'])})" if p.get("candidates") else "")
-                  + (" [return type only]" if p.get("return_type_only") else "") for p in r["linkage"]]
+        lines += [_linkage_line(p) for p in r["linkage"]]
         lines += [f"- jar `{i['class']}` lacks {', '.join('`' + _short(m.replace('/', '.')) + '`' for m in i['methods'])}" for i in r["interfaces"]]
         lines += [f"- source `{s['file']}:{s['line']}` uses the old `{s['call']}(...)` (fixer: `rc8-signature-changed` with the new core)" for s in r["sources"]]
         lines += [f"- {d['kind']}: `{d['detail']}`" for d in r.get("data", [])]

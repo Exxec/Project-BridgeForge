@@ -14,10 +14,11 @@ This is the method in the 2026-09-08 linkage measurement, as a check:
 - A call to an inherited game member on `this` names the mod's own class as its owner (javac writes `gone()` in a class
   extending BaseHullMod as `Mine.gone()V`). It is walked through the mod's classes into the core, and reported when that
   hierarchy ends there without the member (`inherited_from` names the game class; review 106.3 area 3, 2026-12-28).
-- Check that a member which resolves still fits how the class uses it: static or not, open to the mod, class or interface
-  (`linkage_fit`; review 106.3 area 7, 2026-12-29).
+- Check that a member which resolves still fits how the class uses it: static or not, final or not, open to the mod, class or
+  interface (`linkage_fit`; review 106.3 area 7, 2026-12-29).
 - A class the core defines is the core's: the mod's own copy of it never loads (RC8-107), so it neither supplies a member
-  nor has its own references judged.
+  nor has its own references judged. Nor has a nested class only the copy holds (`HistorianBackstory$1` in Salvage Everything's
+  bundled API), unless a class that can load uses it (`_never_used`).
 - Check each mod class's own superclass and interfaces too: a game-package supertype the core lacks is a
   NoClassDefFoundError when the class loads, and the class may name none of its members. Station Augments' shield-AI
   wrapper implements the obfuscated `combat/ai/F`, which 0.98.5a-RC9 renamed to `G`. No reference reached the checks,
@@ -64,8 +65,10 @@ class ClassInfo:
     package_members: set[tuple[str, str, str]] = field(default_factory=set)  # no access flag: open to its own package only
     protected_members: set[tuple[str, str, str]] = field(default_factory=set)
     static_fields: set[tuple[str, str]] = field(default_factory=set)
+    final_members: set[tuple[str, str, str]] = field(default_factory=set)
     # How the class uses its references, kept only when asked for (`parse_class(data, uses=True)`), for `linkage_fit`:
     pool: dict[tuple[str, str, str, str], list[tuple[int, int]]] = field(default_factory=dict)  # reference -> (pool tag, index)
+    pool_classes: dict[str, list[int]] = field(default_factory=dict)  # class name -> its pool indexes
     handles: list[tuple[int, int]] = field(default_factory=list)  # (kind, pool index) of each method handle
     data: bytes | None = field(default=None, repr=False)
 
@@ -75,6 +78,8 @@ class ClassInfo:
             self.abstract_methods.add((name, descriptor))
         if flags & 0x0008:  # ACC_STATIC
             (self.static_fields if kind == "field" else self.static_methods).add((name, descriptor))
+        if flags & 0x0010:  # ACC_FINAL
+            self.final_members.add((kind, name, descriptor))
         if flags & 0x0002:  # ACC_PRIVATE
             self.private_members.add((kind, name, descriptor))
         elif flags & 0x0004:  # ACC_PROTECTED
@@ -155,6 +160,8 @@ def parse_class(data: bytes, uses: bool = False) -> ClassInfo | None:
                 info.pool.setdefault(ref, []).append((tag, at))
         if uses:
             info.handles, info.data = handles, data
+            for at in classes:
+                info.pool_classes.setdefault(class_name(at), []).append(at)
         return info
     except (struct.error, IndexError):
         return None
@@ -234,7 +241,9 @@ def core_index(vanilla_core: str) -> dict[str, ClassInfo]:
 
 
 def _resolve(core: Mapping[str, ClassInfo], owner: str, kind: str, name: str, descriptor: str) -> bool | None:
-    """True if found, False if the whole hierarchy is in the core and it is not there, None if the hierarchy leaves it.
+    """True if found, False if it is not there, None if the hierarchy leaves the core for a class that could declare it. A JDK
+    class cannot declare a member that names a game type (`_jdk_may_supply`): every game enum extends java/lang/Enum, and a removed
+    constant was never reported (106.3 area 7).
 
     A constructor is not inherited: it resolves on the owner alone. Walking up to Object.<init>()V called every removed
     no-argument constructor resolved (0.98.5a-RC3's ShipAIConfig(), Polaris Prime, 2026-11-15)."""
@@ -249,7 +258,7 @@ def _resolve(core: Mapping[str, ClassInfo], owner: str, kind: str, name: str, de
         seen.add(current)
         info = core.get(current)
         if info is None:
-            left_core = True
+            left_core = left_core or not current.startswith("java/") or _jdk_may_supply(current, name, descriptor)
             continue
         if (name, descriptor) in (info.fields if kind == "field" else info.methods):
             return True
@@ -270,7 +279,7 @@ _JDK_INTERFACE_METHODS: dict[str, frozenset[str]] = {
 
 
 def _jdk_may_supply(interface: str, name: str, descriptor: str) -> bool:
-    """Could this JDK interface declare the member? Not when the descriptor names a game type, nor when its names are known."""
+    """Could this JDK class or interface declare the member? Not when the descriptor names a game type, nor when its names are known."""
     if "Lcom/fs/" in descriptor:
         return False
     known = _JDK_INTERFACE_METHODS.get(interface)
@@ -284,15 +293,15 @@ def _inherited_problem(world: Mapping[str, ClassInfo], core: dict[str, ClassInfo
     if name == "<init>":
         return None
     seen: set[str] = set()
-    stack, game, jdk = [(owner, False)], [], []
+    stack, game, jdk = [owner], [], []
     while stack:
-        current, as_interface = stack.pop()
+        current = stack.pop()
         if current in seen:
             continue
         seen.add(current)
         info = world.get(current)
         if info is None:
-            if not (as_interface and current.startswith("java/")):
+            if not current.startswith("java/"):
                 return None
             jdk.append(current)
             continue
@@ -301,7 +310,7 @@ def _inherited_problem(world: Mapping[str, ClassInfo], core: dict[str, ClassInfo
         if current in core and current != "java/lang/Object":
             game.append(current)
         # The superclass is walked first, so the game class named is the one the mod's class extends.
-        stack += [(c, True) for c in reversed(info.interfaces)] + ([(info.super_name, False)] if info.super_name else [])
+        stack += [*reversed(info.interfaces), *([info.super_name] if info.super_name else [])]
     if not game or any(_jdk_may_supply(interface, name, descriptor) for interface in jdk):
         return None
     candidates = list(dict.fromkeys(c for ancestor in game for c in _same_name(core, ancestor, kind, name)))
@@ -336,8 +345,8 @@ def reference_text(problem: dict, descriptor: bool = True) -> str:
     own class inherits also names the game class it came from."""
     owner = problem["owner"].replace("/", ".")
     misfit = f" [{problem['misfit']}]" if problem.get("misfit") else ""
-    if problem["kind"] == "supertype":
-        return owner
+    if problem["kind"] == "supertype" or not problem["name"]:
+        return owner + misfit
     with_descriptor = descriptor and problem["kind"] != "class"
     return f"{owner}.{problem['name']}{problem['descriptor'] if with_descriptor else ''}" + (
         f" inherited from {problem['inherited_from'].replace('/', '.')}" if problem.get("inherited_from") else "") + misfit
@@ -360,10 +369,29 @@ def _misfit(fit: Fit, ref: tuple[str, str, str, str]) -> list[dict]:
     return [{**_member_problem(ref, [ref[3]] if recompile else []), "return_type_only": False, "misfit": why}]
 
 
+def _class_misfits(fit: Fit) -> list[dict]:
+    return [{"kind": kind, "owner": owner, "name": name, "descriptor": descriptor, "candidates": [], "return_type_only": False, "misfit": why}
+            for (kind, owner, name, descriptor), why in fit.class_problems()]
+
+
+def _never_used(mod_classes: Mapping[str, ClassInfo], core: Mapping[str, ClassInfo]) -> set[str]:
+    """Nested classes of a copied game class that the game's own version does not have, and that no class that can load calls or extends.
+    The game loads its own outer class, which does not know them, so their code never runs: 29 false problems in Salvage Everything,
+    which bundles an older API (review of 106.3 area 7, 2026-12-29)."""
+    left = {name for name in mod_classes if "$" in name and name.split("$", 1)[0] in core}
+    todo = [name for name in mod_classes if name not in left] if left else []
+    while todo:
+        info = mod_classes[todo.pop()]
+        reached = {owner for _kind, owner, _name, _descriptor in info.refs} | {info.super_name, *info.interfaces}
+        todo += [name for name in reached & left if name]
+        left -= reached
+    return left
+
+
 def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: list[Path] | None = None) -> dict[str, list[dict]]:
     """{jar-relative class entry: [unresolved reference, ...]} for the mod's jars against the core. Kinds: `field`,
-    `method`, `class` (the owner is missing) and `supertype` (a game-package superclass or interface is missing). A `field` or
-    `method` with `misfit` is there, but cannot be used as the class uses it."""
+    `method`, `class` (the owner is missing) and `supertype` (a game-package superclass or interface is missing). One with
+    `misfit` is there, but cannot be used as the class uses it."""
     core = core_index(str(Path(vanilla_core).resolve()))
     if not core:
         return {}
@@ -384,7 +412,10 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
         provided |= _class_names(jar) - core.keys()
     world = ChainMap(core, declared)  # a class the core defines is the core's
     result: dict[str, list[dict]] = {}
+    unused = _never_used({name: info for name, (_jar, info) in mod_classes.items()}, core)
     for class_name, (jar, info) in sorted(mod_classes.items()):
+        if class_name in unused:
+            continue
         problems, inherited, misfits = [], [], []
         fit = Fit(world, core, info)
         for ref in sorted(info.refs):
@@ -411,7 +442,7 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
                      for supertype in (info.super_name, *info.interfaces)
                      if supertype and supertype.startswith("com/fs/") and supertype not in provided and supertype not in core
                      and supertype not in missing_classes]
-        problems += misfits  # last, for the same reason
+        problems += misfits + _class_misfits(fit)  # last, for the same reason
         if problems:
             result[f"{jar.name}!{class_name}.class"] = problems
     return result
@@ -441,7 +472,10 @@ def missing_interface_methods(mod_jars: list[Path], vanilla_core: Path, extra_ja
         return core.get(name) or (mod[name][1] if name in mod else None)
 
     result: dict[str, list[str]] = {}
+    unused = _never_used({name: info for name, (_jar, info) in mod.items()}, core)
     for name, (jar, info) in sorted(mod.items()):
+        if name in unused:
+            continue
         if info.access & (0x0200 | 0x0400):  # interface or abstract class: not instantiated itself
             continue
         implemented: set[tuple[str, str]] = set()

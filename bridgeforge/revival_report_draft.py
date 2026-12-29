@@ -6,7 +6,8 @@ or `release`'s `audit_revival` gate can even run (it requires both files to exis
 prose by hand for a mod that already has nothing left to review is pure friction - the content is
 entirely derivable from a scan plus a compile-check.
 
-This only ever drafts for a mod that is *actually* clean: any MANUAL finding or a compile FAIL
+This only ever drafts for a mod that is *actually* clean: any MANUAL finding, a compile FAIL or a
+compile that was not performed (no JDK: run it again with one)
 blocks the draft outright (`status: BLOCKED`), same refusal shape as the fixers' `FixerError` -
 never fabricate a PASS. SAVE COMPATIBILITY CHECK and LIVE STARSECTOR TEST are not mechanically
 checkable at all, so they are always recorded as not performed and the drafted completion status
@@ -29,7 +30,7 @@ from datetime import date
 from pathlib import Path
 
 from .baseline import finding_baseline_key, is_accepted, mod_baseline_keys
-from .compile_check import JAVAC_ONLY, compile_loose_scripts
+from .compile_check import JAVAC_ONLY, compile_loose_scripts, discover_loose_scripts
 from .mod_files import read_mod_info
 from .models import TargetProfile
 from .report_status import SETTLED_STATUSES, last_status
@@ -45,14 +46,11 @@ _VALIDATION_LABELS_NOT_MECHANICALLY_CHECKABLE = (
 
 
 def _compile_texts(result: dict, build: str | None) -> tuple[str, str]:
-    """The COMPILE and API SIGNATURE CHECK entries, from what ran. Without a JDK both said "PASS (0 errors, 0 loose script(s)
-    compiled)", and a script only Janino rejects was a PASS where Janino had not run (review 106.3 area 7, 2026-12-29)."""
+    """The COMPILE and API SIGNATURE CHECK entries, from what ran. A script only Janino rejects was a PASS where Janino had not run
+    (review 106.3 area 7, 2026-12-29). A compile that never ran has no entry: it blocks the draft."""
     core, count = build or "the given core", len(result.get("files") or [])
-    if result["status"] == "UNAVAILABLE":
-        text = f"NOT PERFORMED ({result.get('reason') or 'no reason given'})"
-        return text, text
     if not count:
-        text = "PASS (the mod has no loose script to compile)"
+        text = f"PASS (no loose script to be compiled against {core})"
         return text, text
     passed = f"PASS ({result['error_count']} errors, {count} loose script(s) compiled against {core})"
     if result["status"] == JAVAC_ONLY:
@@ -107,8 +105,9 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
         compile_result = compile_loose_scripts(root, vanilla_core=vanilla_core, provider_roots=provider_roots)
         if compile_result["status"] == "FAIL":
             blocking.append(f"compile: {compile_result['error_count']} javac error(s) (run `compile-check` for detail)")
-        elif compile_result["status"] == "UNAVAILABLE" and compile_result.get("javac_returncode"):
-            blocking.append(f"compile: {compile_result['reason']}")  # javac ran and failed; without a JDK it never ran
+        elif compile_result["status"] == "UNAVAILABLE" and discover_loose_scripts(root):
+            # Nothing was compiled, with or without a JDK, and the queues would take READY_FOR_LIVE_TEST for a compiled mod.
+            blocking.append(f"compile: not performed ({compile_result.get('reason') or 'no reason given'})")
     else:
         blocking.append("no --vanilla-core given: compile status cannot be established")
 

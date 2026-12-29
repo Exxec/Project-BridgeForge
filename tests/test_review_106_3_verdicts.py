@@ -93,7 +93,7 @@ class MemberFitTests(_NeedsJavac):
         self.assertEqual({r["signature"]: (r["was"], r["now"]) for r in rows},
                          {"float cost()": ("public", "public static"), "void all()": ("public static", "public"),
                           "void shut()": ("public", "protected"), "int size": ("public", "public static"), "int count": ("public static", "public")})
-        self.assertEqual([r["was"] for r in diff["changed_classes"]["com.fs.starfarer.api.Kind"]["modifiers_changed"] if r["kind"] == "class"], ["class"])
+        self.assertEqual([r["was"] for r in diff["changed_classes"]["com.fs.starfarer.api.Kind"]["modifiers_changed"] if r["kind"] == "class"], ["public class"])
         self.assertEqual(changed["com/fs/starfarer/api/Api"], {"cost", "all", "size", "count", "hidden", "inner", "shut"})
 
 
@@ -236,22 +236,32 @@ class CompileVerdictTests(_NeedsJavac):
                 found = check.janino_compile(Path(self.javac), core, mod, [mod / "data" / "scripts" / "L.java"], "", root, timeout=5)
         self.assertEqual((found["status"], found["reason"]), ("UNAVAILABLE", "Janino did not finish within 5 s"))
 
-    def test_without_a_jdk_the_report_says_not_performed(self) -> None:
+    def test_without_a_jdk_no_report_is_drafted(self) -> None:
+        """It ended READY_FOR_LIVE_TEST, which the live-test queue takes for a compiled mod."""
         with resolved_temp_dir() as root:
             mod, core = self._mod(root, "package data.scripts; public class L { int x = \"no\"; }\n")
             with mock.patch("bridgeforge.compile_check.find_jdk", return_value=None):
-                report = self._draft(mod, core, found=[("loose-script-compile-unavailable", "UNKNOWN")])
-        self.assertEqual(report["status"], "OK")
-        self.assertIn("COMPILE — NOT PERFORMED (No JDK found", report["report_text"])
-        self.assertIn("API SIGNATURE CHECK — NOT PERFORMED", report["report_text"])
+                report = self._draft(mod, core)
+                (mod / "data" / "scripts" / "L.java").unlink()
+                jar_only = self._draft(mod, core)
+        self.assertEqual(report["status"], "BLOCKED")
+        self.assertEqual(len(report["blocking"]), 1)
+        self.assertIn("compile: not performed (No JDK found", report["blocking"][0])
+        self.assertNotIn("report_text", report)
+        self.assertEqual(jar_only["status"], "OK")  # nothing to compile, so nothing was left out
+        self.assertIn("COMPILE — PASS (no loose script to be compiled against the given core)", jar_only["report_text"])
+
+    def test_what_could_not_be_checked_is_listed(self) -> None:
+        with resolved_temp_dir() as root:
+            report = self._draft(*self._mod(root, None), found=[("loose-script-compile-unavailable", "UNKNOWN")])
         self.assertIn("STATIC VALIDATION — PARTIAL (0 MANUAL findings; 1 UNKNOWN", report["report_text"])
         self.assertIn("- [loose-script-compile-unavailable] `a` — why", report["report_text"])
-        self.assertNotIn("- [x] COMPILE", report["plan_text"])
+        self.assertNotIn("- [x] STATIC VALIDATION", report["plan_text"])
 
     def test_a_mod_without_scripts_still_passes(self) -> None:
         with resolved_temp_dir() as root:
             report = self._draft(*self._mod(root, None))
-        self.assertIn("COMPILE — PASS (the mod has no loose script to compile)", report["report_text"])
+        self.assertIn("COMPILE — PASS (no loose script to be compiled against the given core)", report["report_text"])
         self.assertIn("STATIC VALIDATION — PASS (0 MANUAL findings; 0 REVIEW", report["report_text"])
         self.assertIn("- [x] COMPILE", report["plan_text"])
 
@@ -286,7 +296,8 @@ class TargetStateTests(unittest.TestCase):
             for impact in ({"new_core_build": "0.98.5a-RC9"}, {"new_core": str(rc9)}, {"new_core": str(root / "gone")}, {}):
                 with self.assertRaisesRegex(TargetError, "made against"):
                     retarget_plan({**impact, "records": records}, "0.98.5a-RC10")
-            older = retarget_plan({"new_core": str(rc9), "records": records}, "0.98.5a-RC9")  # an impact from before: read from the core
+            rc8 = _core(root, "rc8", "0.98a-RC8")
+            older = retarget_plan({"old_core": str(rc8), "new_core": str(rc9), "records": records}, "0.98.5a-RC9")  # an impact from before: read from the core
         self.assertEqual(older[0]["action"], "retarget")
         self.assertIn("does not record the mod's files", older[0]["note"])
 
@@ -295,14 +306,14 @@ class TargetStateTests(unittest.TestCase):
         from tests.test_target_bump import _core, _mod
 
         with resolved_temp_dir() as root:
-            old, new = _core(root, "old", "0.98.5a-RC9"), _core(root, "new", "0.98.5a-RC10")
+            old, new = _core(root, "old", "0.98a-RC8"), _core(root, "new", "0.98.5a-RC10")
             working = _mod(root / "queue" / "A" / "working")
             impact = target_impact([root / "queue"], old, new)
             _write(working / "reports" / "NOTE.md", "a report is not the mod")
             planned = retarget_plan(impact, "0.98.5a-RC10")
             _write(working / "data" / "scripts" / "New.java", "class New {}")
             again = retarget_plan(impact, "0.98.5a-RC10")
-        self.assertEqual((impact["old_core_build"], impact["new_core_build"]), ("0.98.5a-RC9", "0.98.5a-RC10"))
+        self.assertEqual((impact["old_core_build"], impact["new_core_build"]), ("0.98a-RC8", "0.98.5a-RC10"))
         self.assertEqual((planned[0]["action"], planned[0].get("note")), ("retarget", None))
         self.assertEqual(again[0]["action"], "skip")
         self.assertIn("changed since target-impact", again[0]["why"])

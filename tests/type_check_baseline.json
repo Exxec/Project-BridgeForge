@@ -200,7 +200,6 @@
     "bridgeforge/substitutes.py": 5,
     "bridgeforge/supersession.py": 2,
     "bridgeforge/system_reachability.py": 1,
-    "bridgeforge/target_bump.py": 2,
     "bridgeforge/target_delta.py": 1,
     "bridgeforge/test_plan.py": 3,
     "bridgeforge/translate_batch.py": 4,
