@@ -6,6 +6,8 @@ alone is compared: in a shared run nothing says which member an extra mod was en
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from bridgeforge.master_log import _live_record
@@ -28,10 +30,13 @@ def left_out(workspace: Path, rig: Path, enabled: list[str]) -> tuple[str, list[
 NOT_REPEATED = ("bridgeforge_probe", "speedUp", "starsector_prepatcher")
 
 
-def repeat(group: dict, queue: Path, rig: Path, asked: list[str], available: set[str], without: set[str]) -> list[dict]:
+def repeat(group: dict, queue: Path, rig: Path, asked: list[str], libs_from: Path | None, without: set[str]) -> list[dict]:
     """What to enable besides `asked` so that each member runs as in its last pass (129.5): {workspace, test_id, mods} for every member
     with something to add. Only mods the rig (or the libraries folder) has; one that is gone stays a warning of `left_out_lines`."""
+    from bridgeforge.probe.probe_group import rig_mod_ids
+
     out = []
+    available = {*rig_mod_ids(Path(rig) / "mods"), *(rig_mod_ids(libs_from) if libs_from and Path(libs_from).is_dir() else ())}
     members = {member["mod_id"] for member in group["members"]}
     for member in group["members"]:
         test_id, missing = left_out(Path(queue) / member["workspace"], rig, [*asked, *members, *member.get("dependencies", [])])
@@ -53,3 +58,25 @@ def left_out_lines(queue: Path, members: list[str], rig: Path, enabled: list[str
     return [f"  WARN {member}: its last pass, {test_id}, also had {', '.join(missing)}; add "
             + " ".join(f"--also-enable {mod_id}" for mod_id in missing) + " to test it the same way"
             for member, (test_id, missing) in found.items() if missing]
+
+
+@contextmanager
+def explained(repeated: list[dict]) -> Iterator[None]:
+    """A refusal while mods are repeated may be about one of them, so it says which they are and how to do without."""
+    from bridgeforge.probe.probe_group import ProbeGroupError
+
+    try:
+        yield
+    except ProbeGroupError as exc:
+        if not repeated:
+            raise
+        raise ProbeGroupError("\n".join([str(exc), *repeated_lines(repeated)])) from exc
+
+
+def told(queue: Path, rig: Path, installed: object) -> list[str]:
+    """Both kinds of lines for what an install answered, for a queue's summary; a stand-in install in a test may answer nothing."""
+    if not isinstance(installed, dict):
+        return []
+    lines = [*repeated_lines(installed.get("as_in_last_pass") or []),
+             *left_out_lines(queue, installed.get("members") or [], rig, installed.get("enabled_mods") or [])]
+    return [line.strip() for line in lines]

@@ -461,8 +461,8 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   Status: OPEN
 - 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always
   wins and input still stops the queue. The gate moves from a personal skill into BridgeForge, with tests. Test: both edges of the window, input inside it, a pause inside it.
-  Built 2026-12-29: `bridgeforge live free-hours HH:MM-HH:MM` and `live wait` (`live/idle_gate.py`): 60 s in the hours, 600 s outside, never while a game or Java runs or the idle time is unknown; `live-hold` and
-  `live-skip-idle` work as they did in the skill's script. Tests: `test_idle_gate.py`. Open: `live-queue` calls it itself (128.3).
+  Built 2026-12-29: `bridgeforge live free-hours HH:MM-HH:MM` and `live wait` (`live/idle_gate.py`): 60 s in the hours, 600 s outside, never while a game or Java runs or the idle time is unknown; `live hold`
+  and `live go-now` replace the two files the skill's script read. Tests: `test_idle_gate.py`. Open: `live-queue` calls it itself (128.3).
   Status: PR #431
 - 129.4 (S) **Merge green pull requests of SPW, SpriteForge and VoidSmith without asking.** Salvor has had this since 2026-12-29; BridgeForge's are merged as needed. It needs the owner's word for each of the three.
   Status: NEEDS-OWNER (a yes to merging these three projects' pull requests once their checks pass)

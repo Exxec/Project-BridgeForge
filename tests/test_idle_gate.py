@@ -35,7 +35,7 @@ class _Computer:
         self.elapsed += seconds
 
     def wait(self, folder: Path, checks: int = 3, **changes) -> int:
-        options = {"folder": folder, "hours_state": folder, "now": self.now, "quiet": self.quiet, "running": lambda: False,
+        options = {"folder": folder, "now": self.now, "quiet": self.quiet, "running": lambda: False,
                    "paused": lambda: None, "sleep": self.sleep, "say": self.said.append, **changes}
         return wait(checks, 300, **options)
 
@@ -121,6 +121,40 @@ class WaitTests(unittest.TestCase):
         with resolved_temp_dir() as folder:
             self.assertEqual(_Computer("14:00", idle=9999).wait(folder, running=lambda: True), NOT_IDLE)
             self.assertEqual(_Computer("14:00", idle=9999).wait(folder, quiet=lambda: None), NOT_IDLE)
+
+    def test_a_short_wait_looks_more_often_and_not_for_a_shorter_time(self) -> None:
+        for name in (None, idle_gate.SKIP_NAME):
+            with self.subTest(marker=name), resolved_temp_dir() as folder:
+                write_hours("00:00-06:00", state=folder)
+                if name:
+                    idle_gate.set_marker(name, True, folder=folder)
+                computer = _Computer("01:00", idle=9999)
+                self.assertEqual(computer.wait(folder, checks=12, running=lambda c=computer: c.elapsed < 900), READY)
+                self.assertGreaterEqual(computer.elapsed, 900)
+                self.assertEqual(_Computer("01:00", idle=9999).wait(folder, checks=12, running=lambda: True), NOT_IDLE)
+
+    def test_who_is_here_is_asked_after_the_list_of_programs(self) -> None:
+        with resolved_temp_dir() as folder:
+            computer = _Computer("14:00", idle=600, touched_after=30)
+
+            def slow_list() -> bool:
+                computer.elapsed += 40
+                return False
+
+            self.assertEqual(computer.wait(folder, checks=1, running=slow_list), NOT_IDLE)
+            paused_meanwhile = _Computer("14:00", idle=9999)
+            self.assertEqual(paused_meanwhile.wait(folder, checks=1, running=lambda: bool(paused_meanwhile.sleep(1)),
+                                                   paused=lambda: "paused" if paused_meanwhile.elapsed else None), PAUSED)
+
+    def test_input_is_unknown_outside_the_session_at_the_screen(self) -> None:
+        with mock.patch.object(idle_gate.sys, "platform", "win32"), mock.patch.object(idle_gate, "_at_the_screen", return_value=False):
+            self.assertIsNone(idle_gate.quiet_seconds())
+
+    def test_the_command_puts_and_takes_away_both_markers(self) -> None:
+        with resolved_temp_dir() as state, mock.patch.object(idle_gate, "machine_dir", return_value=state):
+            for words, name, there in ((["hold"], idle_gate.HOLD_NAME, True), (["hold", "off"], idle_gate.HOLD_NAME, False), (["go-now"], idle_gate.SKIP_NAME, True)):
+                self.assertEqual(_cli(*words)[0], 0)
+                self.assertEqual((state / name).exists(), there, words)
 
     def test_a_hold_uses_up_no_check(self) -> None:
         with resolved_temp_dir() as folder:

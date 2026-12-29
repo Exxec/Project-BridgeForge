@@ -5,12 +5,14 @@ that wait is not needed (2026-12-29: "Easiest time would be 12 AM to 6 AM CST.")
 still keeps a run from starting under somebody's hands. The hours are this machine's local time and belong to this machine, like the
 pause flag. Until 2026-12-29 the wait was a shell script in one session's personal folder, without a test.
 
-Two files in `bridgeforge-state/` steer it: `live-hold` (a session is recording or archiving: wait, without using up a check) and
-`live-skip-idle` (the owner said go now: 15 seconds are enough until somebody touches the computer, then the file is removed).
+Two files beside the pause flag steer it, so every checkout on this machine sees them: `live-hold` (`live hold`: a session is recording
+or archiving, so wait, without using up time) and `live-skip-idle` (`live go-now`: the owner said go, so 15 seconds are enough until
+somebody touches the computer, then the file is removed).
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -21,7 +23,6 @@ from datetime import time as clock_time
 from pathlib import Path
 
 from bridgeforge.live.pause import machine_dir, refusal
-from bridgeforge.paths import data_root
 from bridgeforge.safeio import atomic_write_json
 
 HOURS_FILE_NAME = "live-free-hours.json"
@@ -84,9 +85,20 @@ def needed_seconds(now: datetime, window: Window | None, skip: bool) -> int:
     return FREE_HOURS_QUIET_SECONDS if window and inside(window, now.time()) else QUIET_SECONDS
 
 
+def _at_the_screen() -> bool:
+    """This program runs in the session of the person at the screen. Windows counts input per session, so over SSH nobody ever seems
+    to touch the computer."""
+    import ctypes
+
+    kernel32, own = ctypes.WinDLL("kernel32"), ctypes.c_uint32()
+    kernel32.WTSGetActiveConsoleSessionId.restype = ctypes.c_uint32
+    kernel32.ProcessIdToSessionId.argtypes = [ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]
+    return bool(kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(own))) and own.value == kernel32.WTSGetActiveConsoleSessionId()
+
+
 def quiet_seconds() -> float | None:
     """Seconds since the last key or mouse input; None when Windows does not say, which never lets a run start."""
-    if sys.platform != "win32":
+    if sys.platform != "win32" or not _at_the_screen():
         return None
     from bridgeforge.live.input_recorder import _User32
 
@@ -105,32 +117,49 @@ def game_running() -> bool:
     return listed.returncode != 0 or not names or not names.isdisjoint(GAME_PROGRAMS)
 
 
-def wait(checks: int, every: float, *, folder: Path | None = None, hours_state: Path | None = None, now: Callable[[], datetime] = datetime.now,
+def set_marker(name: str, on: bool, *, folder: Path | None = None) -> None:
+    """Put or take away `live-hold` or `live-skip-idle`."""
+    path = (folder if folder is not None else machine_dir()) / name
+    if on:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    else:
+        path.unlink(missing_ok=True)
+
+
+def _wait_for_hold(hold: Path, paused: Callable[[], str | None], sleep: Callable[[float], None], say: Callable[[str], None]) -> None:
+    if hold.exists():
+        say(f"held: {hold} is there; `bridgeforge live hold off` takes it away")
+    while hold.exists() and paused() is None:
+        sleep(HOLD_POLL_SECONDS)
+
+
+def wait(checks: int, every: float, *, folder: Path | None = None, now: Callable[[], datetime] = datetime.now,
          quiet: Callable[[], float | None] = quiet_seconds, running: Callable[[], bool] = game_running,
          paused: Callable[[], str | None] = refusal, sleep: Callable[[float], None] = time.sleep, say: Callable[[str], None] = print) -> int:
-    """Look up to `checks` times, `every` seconds apart: READY, NOT_IDLE or PAUSED. Everything is read again at each check, so a pause,
-    a hold or new hours count at once."""
-    folder = folder if folder is not None else data_root() / "bridgeforge-state"
-    skip_file = folder / SKIP_NAME
-    for check in range(1, checks + 1):
-        while (folder / HOLD_NAME).exists() and paused() is None:
-            sleep(HOLD_POLL_SECONDS)
-        stopped = paused()
+    """READY, NOT_IDLE or PAUSED. It waits as long as `checks` looks `every` seconds apart take, and looks more often when less quiet
+    is needed. Everything is read again at each look, so a pause, a hold or new hours count at once."""
+    folder = folder if folder is not None else machine_dir()
+    skip_file, left = folder / SKIP_NAME, (checks - 1) * every
+    while True:
+        _wait_for_hold(folder / HOLD_NAME, paused, sleep, say)
+        window, problem = read_hours(state=folder)
+        if problem:
+            say(f"WARN {problem}")
+        busy, idle, stopped = running(), quiet(), paused()  # the list of programs can take a while: who is here is asked after it
         if stopped:
             say(stopped)
             return PAUSED
-        idle, busy = quiet(), running()
-        window, problem = read_hours(state=hours_state)
-        if problem:
-            say(f"WARN {problem}")
         if skip_file.exists() and not busy and idle is not None and idle < SKIP_QUIET_SECONDS:
             skip_file.unlink(missing_ok=True)  # with no game running, that input is a person
             say("the computer is in use again: the usual wait is back")
         needed = needed_seconds(now(), window, skip_file.exists())
-        say(f"{now():%H:%M:%S} check {check}/{checks}: quiet for {'?' if idle is None else round(idle)} of {needed} s{', a game or Java runs' if busy else ''}")
+        say(f"{now():%H:%M:%S} quiet for {'?' if idle is None else round(idle)} of {needed} s{', a game or Java runs' if busy else ''}")
         if idle is not None and idle >= needed and not busy:
             return READY
-        if check < checks:
-            sleep(min(every, SHORT_POLL_SECONDS) if needed == SKIP_QUIET_SECONDS else min(every, needed))
-    say("the computer was not free: nothing was started")
-    return NOT_IDLE
+        if left <= 0:
+            say("the computer was not free: nothing was started")
+            return NOT_IDLE
+        pause = min(every, left, SHORT_POLL_SECONDS if needed == SKIP_QUIET_SECONDS else needed)
+        sleep(pause)
+        left -= pause
