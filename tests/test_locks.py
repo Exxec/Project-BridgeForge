@@ -171,6 +171,16 @@ class ProcessPathBranchTests(unittest.TestCase):
         self.assertEqual(found, [])
         self.assertIn("psutil unavailable", limitations[0])
 
+    def test_a_handle_table_psutil_cannot_read_is_a_limitation(self):
+        # Test1, 2026-12-28: a search over the whole disk held 7.5 million handles, and the check ended with a traceback.
+        with resolved_temp_dir() as root:
+            process = _FakeProcess(1, str(root))
+            process.open_files = unittest.mock.Mock(side_effect=RuntimeError("buffer too big"))
+            with patch.dict(sys.modules, {"psutil": _fake_psutil([process])}):
+                found, limitations = _process_paths(root)
+        self.assertEqual([item["sources"] for item in found], [["cwd"]])
+        self.assertEqual(limitations, ["open files could not be read (buffer too big); absence of results is not proof of no locks"])
+
     def test_denied_queries_are_counted_and_watchers_flagged(self):
         with resolved_temp_dir() as root:
             outside = str(root.parent)

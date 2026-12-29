@@ -112,6 +112,7 @@ SHARED_CODE = {
     "bridgeforge/revenantlib_contract.py": "checks RevenantLib",
     "bridgeforge/safeio.py": "writes and deletes files",
     "bridgeforge/scan/scan_classfile.py": "reads class files",
+    "bridgeforge/scan/scan_common.py": "holds names the checks share",
     "bridgeforge/scan/scan_game_version.py": "reads the core's version",
     "bridgeforge/scan/scan_javatext.py": "reads Java source",
     "bridgeforge/scan/scan_mission_classes.py": "reads the missions a mod ships in a jar",

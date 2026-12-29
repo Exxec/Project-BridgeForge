@@ -20,8 +20,10 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 1 done 2026-12-28, the code that rewrites mods (A1-A16, #415) and the workspace life cycle (B1-B17, #416): 33 groups of faults, 32 fixed, each set of fixes
   reviewed again (20 more findings, fixed). No archived mod shows a fault that could be looked for. B2, an accepted finding that lists several ids remembers only the
   first: fixed 2026-12-28 as the owner chose ("Yes to both"): new acceptances record everything, the 2,925 old ones keep working and are counted as not fully recorded.
-  Area 2 done 2026-12-28, `escalation/` and the agent commands: 12 groups, all fixed (C1-C12); the two costliest never happened in the real ledgers. Next: the areas left in
-  `docs/WHOLE_REPO_REVIEW_PLAN.md`.
+  Area 2 done 2026-12-28, `escalation/` and the agent commands: 12 groups, all fixed (C1-C12); the two costliest never happened in the real ledgers.
+  Area 3 done 2026-12-28, the scanner: 28 groups (D1-D17, E1-E11), all fixed, and 20 more from the second review. A comparison over 374 workspaces found missions in jars that name
+  ships nothing defines in three archived mods; they are repaired and wait for their live test. Left: one rig boot to settle whether `shiproles-wing-id` is a fault at all (E11).
+  Next: `save/` and `bytecode/`, then the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md`.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Status: OPEN

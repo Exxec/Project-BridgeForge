@@ -193,3 +193,19 @@ Reviewed 2026-12-28 at 0aeb6292 by two fresh read-only agents, one for jars and 
 | E9 | K8 | faction files laid over a dependency's faction are skipped | shown | fixed |
 | E10 | K6 | a wing's variant, a module's variant, a hull's system and several images are checked by nobody | shown | fixed (RC8-95, RC8-96), as REVIEW |
 | E11 | K6 | false alarms: a mission naming `<hull>_Hull`; a dependency's skins and hulls | shown | fixed; whether `shiproles-wing-id` is a real fault at all needs one rig boot |
+
+**Second review.** Two fresh agents reviewed the fixes, 2026-12-28: 20 more faults (11 in jars and Java, 9 in data files), all fixed. The costliest were made by the first fixes: an old
+game method an abstract class passes on was hidden, the `buttonPressed` fixer could replace a working inherited handler, `patch-jar-class` refused classes that had shipped with a refused name,
+one file that is not UTF-8 stopped the comma fix for all, and spec files were read from folders the game never lists (RC8-100). Twelve fixes had no test that noticed their removal; each has one now.
+
+**Did they happen?** Read-only over 374 workspaces, the scanner before (0aeb6292) against the one after the first fixes. Real: compiled missions of five mods name ships nothing defines, a Fatal when
+the mission is started, which no live run had seen because the probe read only missions with a source: Arkgneisis, Zorg18, KIND STRANGER Disassemble Reassemble (archived), Yuri Expedition and the old
+Exigency copy (not archived). The probe reads them now. Four kinds of false alarm came out of the same comparison and are fixed: a skin of a game hull, one class in two jars, a class of a library's
+own type, an entity the game leaves out. The refused-class list over Done/ (459 copies, 37,580 classes, 305 jars): only bundled libraries hold classes the old list missed; 18 archives hold
+classes it wrongly refused.
+
+**Limits.** A subclass in a jar without source is not seen by the contract check. A quote opened in one row and closed in a later one swallows the rows between without a finding. Icons of submarkets,
+conditions and special items are not checked. `obfuscated_members` skips the mod's own classes. The start-up faults of RC8-94 to RC8-97 are read from the game's code, not seen in a run.
+
+**After the second review**, the same 374 workspaces again (6f830a5f): no scan failed, the false alarms are gone, and the summed scan time is 5,543 s against 6,894 s before the review. Nothing new
+was called broken except one severity: a utility mod's bundled library (Fast Engine Rendering's JOML) is medium, since a mod that needs it may load it.
