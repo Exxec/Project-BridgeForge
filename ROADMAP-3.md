@@ -225,6 +225,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   played it said to `bridgeforge-state/balance/VERDICTS.jsonl`, beside the rating, and says when the two disagree (then the thresholds are the likely error). A setting nobody
   played is refused; without RECORD it lists the newest verdicts. It moves no threshold. Tests: `test_balance_verdict.py`.
   Open: VoidSmith's side (c) and the carry-over (d).
+  Moved up by the owner on 2026-12-29: (c) comes before 110.1 to 110.8, because the Missile Haywire marks supply its first real records.
   (e) Added 2026-12-28, for later (owner: "we may have to set voidsmith to produce scenarios to test via bridgeforge then adjust balance based on that"): VoidSmith writes the
   battles to play as a versioned scenario file (setup, settings to try, repeats, what to measure, and why this battle tells the most); BridgeForge checks the file, refuses
   what its test mod cannot stage, plays it behind the usual idle gate and returns a balance record; VoidSmith proposes the next values. A person approves every change of numbers, and a
@@ -432,6 +433,23 @@ or failed case against the owning project's tools.
 - 127.2 (M) **Coordinate periodic jobs.** Combine nightly investigations, weekly worktree, skill, dependency and
   mutation audits, and monthly recovery, coverage and architecture reviews with 108 and 118. Dry-run the calendar,
   check resource conflicts and produce one health report. Enable only approved schedules.
+  Status: OPEN
+
+**128. Suggestions the owner approved on 2026-12-29.** Asked for "roadmap additions, skills, automation, enhancements" for every project except Exotica; of fifteen
+proposals the owner took the five recommended first ("Yes they sound good"). The fifth, moving 110.9 (c) up, is noted at the end.
+- 128.1 (S) **Say which project lags behind the target build.** On 2026-12-29 no file in VoidSmith, Project Go, RevenantLib or SpriteForge named RC10, and RevenantLib's `mod_info.json` said
+  RC3. Extend `suite-health` with the build each project was last checked against, read from a file the project keeps, and flag one that is older than `target export` says or that says nothing.
+  Test: a project on the target, one behind it, one without the file.
+  Status: OPEN
+- 128.2 (M) **Let the test battle read its scenarios from a file.** The duel and exotic test mods are compiled Java, so every new battle is a build. One test mod reads ships, missiles, settings, steps and
+  what to measure from a versioned file, and refuses what it cannot stage. 110.9 (e) needs it. Test: the same battle from the file and from Java gives the same result.
+  Status: OPEN
+- 128.3 (M) **One queue for every kind of live run.** `probe-group live-queue` plays the groups of one plan. Reloads, duels, exotic battles and diagnoses are chained by hand-written scripts. Extend it: runs of
+  any kind in order, each behind the idle gate, checked before the next one, the rig put back, passes recorded and archived where the owner's standing word covers them, and a resume after a stop.
+  Test: a failed run stops what depends on it and nothing else; a pause stops all.
+  Status: OPEN
+- 128.4 (M) **Build RevenantLib against the target and list who uses what.** Compile it against the target core, correct its game version, and keep a table of revived mods by the classes and methods they call, so
+  that a change names the mods to test again. The owning change is made in RevenantLib. Uses 110.8 and 111.1. Test: a removed method names its callers.
   Status: OPEN
 
 **105. Code-health ratchets from the 2026-12-20 overall review (owner 2026-12-20: "yes add the five quick fixes to the roadmap").**
