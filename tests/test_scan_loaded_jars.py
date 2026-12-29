@@ -1,4 +1,4 @@
-"""What the game loads (mod_info.json's "jars" array only, RC8-94), damaged jars, and the core a scan compares with (ROADMAP-3 106.3)."""
+"""What the game loads (mod_info.json's "jars" array only, RC8-99), damaged jars, and the core a scan compares with (ROADMAP-3 106.3)."""
 from __future__ import annotations
 
 import io

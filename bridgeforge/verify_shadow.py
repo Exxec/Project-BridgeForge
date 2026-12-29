@@ -54,7 +54,7 @@ def _jars(target: Path) -> list[Path]:
     if target.is_file():
         return [target]
     if (target / "mod_info.json").is_file():
-        return game_loaded_jars(target)  # a jar mod_info.json does not list shadows nothing (RC8-94)
+        return game_loaded_jars(target)  # a jar mod_info.json does not list shadows nothing (RC8-99)
     return sorted(target.rglob("*.jar"))
 
 

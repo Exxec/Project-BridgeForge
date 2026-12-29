@@ -1,4 +1,4 @@
-"""What the game's script class loader refuses (RC8-93; ROADMAP-3 106.3)."""
+"""What the game's script class loader refuses (RC8-98; ROADMAP-3 106.3)."""
 from __future__ import annotations
 
 import subprocess

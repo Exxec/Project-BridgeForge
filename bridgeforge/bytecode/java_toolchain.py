@@ -151,7 +151,7 @@ def _has_control_character(text: str) -> bool:
 
 def _mod_jars(folder: Path, loaded_only: bool = False) -> list[Path]:
     """Jars one mod folder ships: its own mod_info.json "jars" list, else every jar under it. `loaded_only`: just the listed ones,
-    which are all the game loads (RC8-94), unless mod_info.json cannot be read.
+    which are all the game loads (RC8-99), unless mod_info.json cannot be read.
 
     A path holding a control character is left out (ROADMAP-3 93.46). The entry "x\\n-proc:full\\n-Afoo=/../jars/lib.jar" passed
     is_file() on Windows, because the ".." cancels the line-break component, and its line breaks split javac's argument file:

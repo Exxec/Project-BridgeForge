@@ -1,4 +1,4 @@
-"""What the game's script class loader refuses, in one place (docs/RC8_BEHAVIOUR.md RC8-40, RC8-93; ROADMAP-3 106.3).
+"""What the game's script class loader refuses, in one place (docs/RC8_BEHAVIOUR.md RC8-40, RC8-98; ROADMAP-3 106.3).
 
 Every mod class, from a jar or a loose script, resolves the classes it names through the game's `ScriptClassLoader`. Its
 `loadClass` throws SecurityException for some names, the first time code naming one runs. `game_refuses` copies that method's
@@ -17,7 +17,7 @@ from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
 from .scan_once import once_per_scan
 
-# javap of RC10 com.fs.starfarer.loading.scripts.ScriptClassLoader.loadClass, 2026-12-28 (RC8-93): a name starting with one of
+# javap of RC10 com.fs.starfarer.loading.scripts.ScriptClassLoader.loadClass, 2026-12-28 (RC8-98): a name starting with one of
 # these prefixes is refused unless it equals one of the names below it. "java.nio.file.File" is a prefix of Files, FileSystem and
 # FileVisitor, but not of Path or Paths.
 _REFUSED_PREFIXES: dict[str, frozenset[str]] = {
@@ -182,7 +182,7 @@ def _sandbox_sources(root: Path) -> Iterator[Path]:
 _EXPLANATION = (
     "The game's script class loader throws SecurityException(\"File access and reflection are not allowed to scripts\") the first "
     "time this class's code that names one of these classes runs. It refuses java.io except a short list of streams and readers, "
-    "java.nio.file.File*, java.lang.reflect except four names, javax.script and java.util.prefs (RC8-93). This is lazy (it can "
+    "java.nio.file.File*, java.lang.reflect except four names, javax.script and java.util.prefs (RC8-98). This is lazy (it can "
     "surface mid-combat), so a clean boot does not prove the class is safe. Remove the use, or use a class the game allows, before "
     "runtime testing."
 )
@@ -209,7 +209,7 @@ def _scan_script_sandbox_forbidden_api(root: Path, result: ScanResult) -> None:
                    evidence=[f"class:{name.replace('/', '.')}", *[f"forbidden:{item.replace('/', '.')}" for item in forbidden]])
     for (jar, library), names in sorted(idle.items()):
         result.add(id="sandbox-forbidden-in-unused-library", category="bytecode", severity="info", classification="REVIEW", confidence="HIGH",
-                   explanation=(f"This jar bundles {library} classes that name classes the game's script class loader refuses (RC8-93), but "
+                   explanation=(f"This jar bundles {library} classes that name classes the game's script class loader refuses (RC8-98), but "
                                 "no class of the mod reaches them, directly or through the library, so the game never loads them. The "
                                 "probe's class sweep loads every class and reports them as refused all the same."),
                    file=_relative(root, jar), evidence=[f"library:{library}", f"class-count:{len(names)}", *[n.replace("/", ".") for n in sorted(names)[:10]]])
