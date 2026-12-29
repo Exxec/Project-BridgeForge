@@ -174,13 +174,19 @@ def add_parser(subcommands) -> None:
     parser.add_argument("--build", metavar="COMMAND", help="run once per commit before the test; a failure here is no answer about the fault")
     parser.add_argument("--match", metavar="REGEX", help="what the output of this failure holds; a run that fails without it counts as another failure")
     parser.add_argument("--with", dest="record", type=Path, metavar="RECORD", help="the suite-snapshot record that fixes the other projects")
-    parser.add_argument("--from", dest="source", type=Path, metavar="FOLDER", help="clone this checkout of the project instead of fetching it from GitHub")
+    parser.add_argument("--from", dest="source", type=Path, metavar="FOLDER", help="clone this checkout of the project instead of fetching it from GitHub; a branch name then means its own local "
+                        "branch, so name the two commits by id")
     parser.add_argument("--repeat", type=int, default=REPEAT, help=f"runs per commit (default {REPEAT})")
     parser.add_argument("--runs", type=int, default=RUNS, help=f"runs this call may start in all (default {RUNS}); the same call again goes on")
     parser.add_argument("--minutes", type=float, default=MINUTES, help=f"stop one run after this long (default {MINUTES:.0f})")
     parser.add_argument("--to", type=Path, metavar="DIR", help="where the result goes (default: bridgeforge-state/suite-bisect)")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--quiet", action="store_true", help="no line per tested commit")
+
+
+def expected_tests(commits: int) -> int:
+    """How many of `commits` a search tests when each answer is clear, at the most: both ends, then half of the rest each time."""
+    return 2 + (commits - 2).bit_length()
 
 
 def _remembering(test: Test, saved: Checkpoint, total: int, quiet: bool) -> Test:
@@ -198,7 +204,7 @@ def _remembering(test: Test, saved: Checkpoint, total: int, quiet: bool) -> Test
             saved.add(commit, row)
             seconds = time.monotonic() - began
         if not quiet:
-            report(done, total, commit[:12], row["outcome"], seconds)
+            report(done, max(done, total), commit[:12], row["outcome"], seconds)
         return row
 
     return remembered
@@ -230,7 +236,7 @@ def _bisect(args: argparse.Namespace, work: Path, out: Path) -> dict:
     name = f"{args.project}-{commits[-1][:12]}-{hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:8]}"
     test = tester(source, work, command, build=build, match=match, repeat=args.repeat, seconds=args.minutes * 60)
     with Checkpoint(out / f"{name}.partial.jsonl", asked) as saved:
-        result = {"schema_version": 1, **asked, **search(commits, _remembering(test, saved, len(commits), args.quiet), runs=args.runs, repeat=args.repeat)}
+        result = {"schema_version": 1, **asked, **search(commits, _remembering(test, saved, expected_tests(len(commits)), args.quiet), runs=args.runs, repeat=args.repeat)}
         result["subjects"] = {commit: _git(source, "log", "-1", "--format=%s", commit) or "" for commit in {*(row["commit"] for row in result["range"]), result["last_good"]} - {None}}
         result["written"] = str(atomic_write_json(out / f"{name}.json", result, indent=2))
         if result["stop"] != BUDGET:
@@ -253,4 +259,4 @@ def run_cli(args: argparse.Namespace) -> int:
     return 0 if result["stop"] == FOUND else 1
 
 
-__all__ = ["BisectError", "filled", "judge", "line_between", "render", "search", "tester"]
+__all__ = ["BisectError", "expected_tests", "filled", "judge", "line_between", "render", "search", "tester"]

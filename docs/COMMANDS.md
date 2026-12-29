@@ -3924,7 +3924,7 @@ find the commit of one suite project that first broke a command, testing its mai
 | `--build` COMMAND | - | run once per commit before the test; a failure here is no answer about the fault |
 | `--match` REGEX | - | what the output of this failure holds; a run that fails without it counts as another failure |
 | `--with` RECORD | - | the suite-snapshot record that fixes the other projects |
-| `--from` FOLDER | - | clone this checkout of the project instead of fetching it from GitHub |
+| `--from` FOLDER | - | clone this checkout of the project instead of fetching it from GitHub; a branch name then means its own local branch, so name the two commits by id |
 | `--repeat` REPEAT | default 2 | runs per commit (default 2) |
 | `--runs` RUNS | default 40 | runs this call may start in all (default 40); the same call again goes on |
 | `--minutes` MINUTES | default 30.0 | stop one run after this long (default 30) |

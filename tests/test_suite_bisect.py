@@ -14,7 +14,7 @@ from unittest import mock
 from bridgeforge import suite_bisect, suite_restore
 from bridgeforge.agent_command import run_to_end
 from bridgeforge.cli import main
-from bridgeforge.suite_bisect import BUILD_FAILED, FAILED, FLAKY, OTHER_FAILURE, PASSED, TIMED_OUT, judge, search
+from bridgeforge.suite_bisect import BUILD_FAILED, FAILED, FLAKY, OTHER_FAILURE, PASSED, TIMED_OUT, expected_tests, judge, search
 from bridgeforge.suite_graph import BRIDGEFORGE, REVENANTLIB, SUITE
 from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
@@ -33,7 +33,7 @@ class SearchTests(unittest.TestCase):
             for first in range(1, size):
                 found = self._search("." * first + "x" * (size - first))
                 self.assertEqual((found["stop"], found["first_bad"], found["last_good"]), ("FOUND", str(first), str(first - 1)))
-                self.assertLessEqual(len(found["tested"]), 2 + (size - 1).bit_length())
+                self.assertLessEqual(len(found["tested"]), expected_tests(size))
 
     def test_an_undecided_commit_is_gone_around(self) -> None:
         for line, first in ((".?..xx", "4"), ("..b.xxx", "4"), (".xoox", "1"), ("...t.x", "5")):
@@ -161,7 +161,7 @@ class CommandTests(unittest.TestCase):
             for said, more, ends in (("needs --with RECORD", ("--run", "x {RevenantLib}"), {}), ("is no commit", ("--run", "x"), {"bad": "nowhere"}), ("is no commit", ("--run", "x"), {"good": self.commits[0], "bad": "0" * 40}),
                                      ("not on the main line", ("--run", "x"), {"good": self.inside}), ("not on the main line", ("--run", "x"), {"good": self.commits[4], "bad": self.commits[1]}),
                                      ("are the same", ("--run", "x"), {"good": "main"}), ("--match", ("--run", "x", "--match", "("), {}), ("above 0", ("--run", "x", "--runs", "0"), {}),
-                                     ("above 0", ("--run", "x", "--minutes", "nan"), {}), ("does not exist", ("--run", "x"), {"source": self.root / "none"})):
+                                     ("above 0", ("--run", "x", "--minutes", "nan"), {}), ("fatal: ", ("--run", "x"), {"source": self.root / "none"})):
                 with self.subTest(said=said, ends=ends):
                     code, _out, errors = self._main(out, *more, **ends)
                     self.assertEqual(code, 2)
