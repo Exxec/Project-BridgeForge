@@ -64,7 +64,8 @@ def _replaced(text: str, departure: dict) -> str:
 
 
 def _defines(relative: str, text: str) -> object:
-    """What a file defines by name: a table's columns and ids, a JSON object's keys and own id, a script's package and classes."""
+    """What a file defines by name: a table's columns and ids, a JSON object's keys and own id, a script's package and classes. A row
+    whose line starts with `#` does not exist for the game (RC8-47), so whether it does is part of what the table defines (106.3)."""
     from bridgeforge import game_csv
     from bridgeforge.genome.compose_checks import PACKAGE, table_key
     from bridgeforge.genome.insertion import _SPECS
@@ -75,9 +76,9 @@ def _defines(relative: str, text: str) -> object:
         return PACKAGE.findall(text), re.findall(r"\bclass\s+(\w+)", text)
     try:
         if suffix == ".csv":
-            rows = [cells for cells, *_ in game_csv.records(text.lstrip("\ufeff"))]
-            header = [cell.strip() for cell in rows[0]]
-            return header, [(len(row), row[header.index(table_key(relative))].strip()) for row in rows[1:]]
+            rows = [(cells, commented) for cells, _first, _end, commented in game_csv.records(text.lstrip("\ufeff"))]
+            header = [cell.strip() for cell in rows[0][0]]
+            return header, [(len(row), row[header.index(table_key(relative))].strip(), commented) for row, commented in rows[1:]]
         data = _parse_json(text.lstrip("\ufeff"))[0]
     except (ValueError, IndexError, csv.Error) as exc:
         raise EditError(f"{relative} cannot be read with the edit made: {exc}") from exc

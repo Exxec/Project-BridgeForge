@@ -262,6 +262,73 @@ class JoinTests(unittest.TestCase):
 
 
 
+class SpecFileTests(unittest.TestCase):
+    """106.3: ids from spec files as the game lists them, and vanilla in every join."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        stack = contextlib.ExitStack()
+        cls.addClassCleanup(stack.close)
+        root = stack.enter_context(resolved_temp_dir())
+        make_vanilla(root, {"data/variants/v_file.variant": '{"variantId": "van_var"}'})
+        make_mod(root / "mods", "hosta", {
+            "data/weapons/proj/other.proj": '{"id": "x_shot"}', "data/shipsystems/proj/f.proj": '{"id": "x_flare"}',
+            "data/variants/file_a.variant": '{"variantId": "x_var"}', "data/variants/pack/file_b.variant": '{"variantId": "van_var"}',
+            "data/variants/a/b/deep.variant": '{"variantId": "x_deep"}', "data/hulls/skins/pack/s.skin": '{"skinHullId": "x_skin"}'})
+        make_mod(root / "mods", "hostb")
+        cls.db = build_atlas(root)[0]
+
+    def _run(self, provides: list[str], files: dict[str, str] | None = None, *, host: str | None = None, db: Path | None = None,
+             settings: tuple[str, ...] = (), store: bool = True) -> tuple[int, dict[str, dict]]:
+        with resolved_temp_dir() as root:
+            members = [{"what": "file", "path": path, "sha256": _sha(text.encode())} for path, text in (files or {}).items()]
+            for member, text in zip(members, (files or {}).values(), strict=True):
+                if store:
+                    _write(root / "Genes" / "blobs" / member["sha256"][:2] / member["sha256"], text)
+            members += [{"what": "json-entry", "path": f"data/config/settings.json#/{key}", "sha256": "0" * 64} for key in settings]
+            bank = _hand_bank(root, "donor", provides[0], provides, members)
+            code, text = _cli(provides[0], bank, db or self.db, host=host)
+        return code, _by_id(json.loads(text))
+
+    def test_a_projectile_id_is_joined_wherever_the_game_reads_the_file(self) -> None:
+        for ident in ("x_shot", "x_flare"):
+            code, rows = self._run(["weapon:x"], {f"data/weapons/proj/{ident}.proj": f'{{"id": "{ident}"}}'})
+            self.assertEqual((code, [(c["mod"], c["relation"]) for c in rows[f"projectile:{ident}"]["collisions"]]), (1, [("hosta", "defines")]))
+        code, rows = self._run(["weapon:x"], {"data/weapons/proj/n.proj": '{"id": "x_new"}'})
+        self.assertEqual((code, rows["projectile:x_new"]["checked"]), (0, True))
+
+    def test_a_spec_file_missing_from_the_bank_is_not_checked(self) -> None:
+        code, rows = self._run(["weapon:x"], {"data/weapons/proj/n.proj": '{"id": "x_new"}'}, store=False)
+        self.assertEqual((code, rows["spec-file:data/weapons/proj/n.proj"]["checked"]), (3, False))
+
+    def test_a_variant_goes_by_its_variant_id_and_a_skin_one_folder_down_counts(self) -> None:
+        _, rows = self._run(["variant:x_var", "hull:x_skin", "variant:file_a", "variant:x_deep"])
+        self.assertEqual({i: [c["mod"] for c in r["collisions"]] for i, r in rows.items()},
+                         {"variant:x_var": ["hosta"], "hull:x_skin": ["hosta"], "variant:file_a": [], "variant:x_deep": []})
+        with contextlib.closing(sqlite3.connect(self.db)) as conn:  # `overrides` compares the same ids
+            self.assertEqual(conn.execute("SELECT mod, id FROM facts WHERE kind = 'variant' AND action = 'overrides'").fetchall(), [("hosta", "van_var")])
+
+    def test_vanilla_is_joined_against_one_named_host_too(self) -> None:
+        for host in ("hostb", None):
+            code, rows = self._run(["hull:wolf"], host=host, settings=("maxShips",))
+            self.assertEqual((code, [[c["mod"] for c in rows[i]["collisions"]] for i in ("hull:wolf", "setting:maxShips")]), (1, [["vanilla"]] * 2), host)
+        self.assertEqual(self._run(["hull:x_new"], host="hostb")[0], 0)
+
+    def test_an_older_atlas_or_one_without_vanilla_lists_its_hits_but_checks_nothing_off(self) -> None:
+        with resolved_temp_dir() as root:
+            for number, (sql, reason) in enumerate((("DELETE FROM facts WHERE id = 'spec-ids-1'", "3 indexed mod(s) were indexed before variants"),
+                                                    ("DELETE FROM mods WHERE id = 'vanilla'", "holds no vanilla core"))):
+                db = root / f"{number}.sqlite"
+                db.write_bytes(self.db.read_bytes())
+                with contextlib.closing(sqlite3.connect(db)) as conn:
+                    conn.execute(sql)
+                    conn.commit()
+                _, rows = self._run(["variant:x_var", "wing:x"], db=db)
+                self.assertEqual((rows["variant:x_var"]["checked"], [c["mod"] for c in rows["variant:x_var"]["collisions"]]), (False, ["hosta"]))
+                self.assertIn(reason, rows["variant:x_var"]["reason"])
+                self.assertEqual(rows["wing:x"]["checked"], number == 0)  # an old atlas still answers for a table's ids
+
+
 class StaleAtlasTests(unittest.TestCase):
     def test_an_atlas_built_before_the_registration_facts_leaves_them_not_checked_rather_than_clean(self) -> None:
         with resolved_temp_dir() as root:
@@ -281,8 +348,9 @@ class StaleAtlasTests(unittest.TestCase):
             other_host = collisions("combat-plugin:x_plug", db=db, bank=bank, host="hostc")
         self.assertEqual(fresh["counts"]["not_checked"], 0)
         rows = _by_id(stale)
-        self.assertEqual([rows[i]["checked"] for i in sorted(rows)], [False, False, True, False, False])
-        self.assertEqual(rows["hull:x_hull"]["collisions"][0]["mod"], "hostc")  # the slice-1 kinds are still joined
+        self.assertEqual([rows[i]["checked"] for i in sorted(rows)], [False, False, False, False, False])
+        self.assertEqual(rows["hull:x_hull"]["collisions"][0]["mod"], "hostc")  # joined, but hostd's skins are not known (106.3)
+        self.assertIn("were indexed before variants, skins and projectiles", rows["hull:x_hull"]["reason"])
         self.assertIn("1 indexed mod(s) were indexed before these facts (hostd); rebuild the atlas", rows["star-system:X"]["reason"])
         self.assertEqual(other_host["counts"]["not_checked"], 0)  # hostc itself carries the marker
 

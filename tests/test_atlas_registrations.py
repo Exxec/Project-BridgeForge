@@ -10,7 +10,7 @@ from bridgeforge.atlas import atlas
 from bridgeforge.atlas.atlas_data import DATA_KINDS, extract_data_facts
 from bridgeforge.atlas.atlas_jar import extract_jar
 from bridgeforge.atlas.atlas_rules import _verdict
-from bridgeforge.atlas.atlas_registrations import (INDEX_MARKER_ID, INDEX_MARKER_KIND, REGISTRATION_KINDS, indexed_setting_path,
+from bridgeforge.atlas.atlas_registrations import (INDEX_MARKER_ID, INDEX_MARKER_KIND, REGISTRATION_KINDS, SPEC_MARKER_ID, indexed_setting_path,
                                                    pointer_token)
 from bridgeforge.genome.closure import pointer
 from tests.support import resolved_temp_dir, write_text as _write
@@ -148,7 +148,7 @@ class MarkerTests(unittest.TestCase):
             core = root / "starsector-core"
             _write(core / "data" / "config" / "settings.json", "{}")
             marks = [[(f.kind, f.id) for f in atlas.index_mod(path)[0] if f.kind == INDEX_MARKER_KIND] for path in (mod, core)]
-        self.assertEqual(marks, [[(INDEX_MARKER_KIND, INDEX_MARKER_ID)]] * 2)
+        self.assertEqual(marks, [[(INDEX_MARKER_KIND, INDEX_MARKER_ID), (INDEX_MARKER_KIND, SPEC_MARKER_ID)]] * 2)
         self.assertEqual(REGISTRATION_KINDS & DATA_KINDS, frozenset())  # rule_dup_define and `overrides` read DATA_KINDS
 
     def test_a_computed_star_system_name_is_not_counted_as_a_dynamic_id_lookup_in_the_atlas_verdict(self) -> None:

@@ -323,9 +323,16 @@ class ResumeTests(unittest.TestCase):
             with mock.patch.object(alleles, "scan_root", lambda r, a, p: scanned.append(r) or real(r, a, p)):
                 plan(done, bank=_bank(root / "b2", anchors=[*ANCHORS, "weapon:gun_new"]), quiet=True, base=root,
                      checkpoint_path=checkpoint)
-        rows = {r["path"]: r for r in grown["roots"]}
+            rows = {r["path"]: r for r in grown["roots"]}
+            self.assertEqual(scanned, [refreshed])
+            scanned.clear()  # an edit that leaves mod_info.json alone (106.3)
+            _write(refreshed / "data/weapons/gun_new.wpn", json.dumps({"id": "gun_new"}))
+            with mock.patch.object(alleles, "scan_root", lambda r, a, p: scanned.append(r) or real(r, a, p)):
+                edited = plan(done, bank=_bank(root / "b2", anchors=[*ANCHORS, "weapon:gun_new"]), quiet=True, base=root,
+                              checkpoint_path=checkpoint)
         self.assertIn("weapon:gun_new", rows["Done/Mod-A/Mod-A"]["defines"])
         self.assertEqual(scanned, [refreshed])
+        self.assertIn("weapon:gun_new", {r["path"]: r for r in edited["roots"]}["Done/_replaced-2026-11-01/Mod-A/Mod-A"]["defines"])
 
     def test_a_root_that_failed_is_scanned_again_on_resume(self) -> None:
         from bridgeforge.genome import alleles
