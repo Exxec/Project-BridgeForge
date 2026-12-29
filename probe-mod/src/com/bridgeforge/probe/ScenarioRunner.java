@@ -1,5 +1,6 @@
 package com.bridgeforge.probe;
 
+import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignClockAPI;
@@ -25,16 +26,19 @@ import java.util.List;
  * in-game day since it started, which is how BridgeForge's expectation evaluator measures {@code within_days}.
  *
  * It is a separate transient script so it never disturbs CampaignProbeScript. After a save and reload the mutating
- * steps are NOT repeated (a sector memory flag records the first run); only log_player_modules runs again, so a
+ * steps are NOT repeated (sector memory holds how many steps are done, 0.3.20, so the rest still run); only log_player_modules runs again, so a
  * before/after comparison is possible.
  */
 public class ScenarioRunner implements EveryFrameScript {
 
+    // Written by 0.3.19 and older before the first step ran, so a save made during a wait lost the steps after it.
     private static final String DONE_FLAG = "$bf_probe_scenario_ran";
+    private static final String STEPS_DONE = "$bf_probe_scenario_steps_done";
 
     private boolean done = false;
     private boolean loaded = false;
     private boolean replay = false;
+    private int stepsDoneBefore = 0;
     private final List<JSONObject> steps = new ArrayList<JSONObject>();
     private int index = 0;
     private boolean started = false;
@@ -79,8 +83,10 @@ public class ScenarioRunner implements EveryFrameScript {
         if (!started) {
             started = true;
             startTimestamp = clock.getTimestamp();
-            replay = Global.getSector().getMemoryWithoutUpdate().getBoolean(DONE_FLAG);
-            Global.getSector().getMemoryWithoutUpdate().set(DONE_FLAG, true);
+            MemoryAPI memory = Global.getSector().getMemoryWithoutUpdate();
+            stepsDoneBefore = memory.contains(STEPS_DONE) ? memory.getInt(STEPS_DONE) : memory.getBoolean(DONE_FLAG) ? steps.size() : 0;
+            replay = memory.contains(STEPS_DONE) || memory.getBoolean(DONE_FLAG);
+            memory.set(STEPS_DONE, stepsDoneBefore);
             emitClock(0);
             lastClockDay = 0;
         }
@@ -132,11 +138,11 @@ public class ScenarioRunner implements EveryFrameScript {
                 }
                 waiting = false;
                 ProbeLog.emit("scenario", ProbeLog.STATUS_INFO, "step=" + name, "result=done");
-                index++;
+                stepDone();
                 continue;
             }
             runOne(name, step);
-            index++;
+            stepDone();
         }
         // The script stays alive after the last step: its clock lines are what within_days expectations measure by.
         if (!finishedLogged) {
@@ -145,20 +151,25 @@ public class ScenarioRunner implements EveryFrameScript {
         }
     }
 
+    private void stepDone() {
+        index++;
+        if (index > stepsDoneBefore) {
+            Global.getSector().getMemoryWithoutUpdate().set(STEPS_DONE, index);
+        }
+    }
+
     private void runOne(String name, JSONObject step) {
         String label = "step=" + name;
         boolean readOnly = "log_player_modules".equals(name);
-        if (replay && !readOnly) {
+        if (index < stepsDoneBefore && !readOnly) {
             ProbeLog.emit("scenario", ProbeLog.STATUS_INFO, label, "result=skipped-after-reload");
             return;
         }
         try {
             if ("damage_player_module".equals(name)) {
-                String result = changeModule(step, false);
-                ProbeLog.emit("scenario", ProbeLog.STATUS_INFO, label, result);
+                emitChange(label, changeModule(step, false));
             } else if ("destroy_player_module".equals(name)) {
-                String result = changeModule(step, true);
-                ProbeLog.emit("scenario", ProbeLog.STATUS_INFO, label, result);
+                emitChange(label, changeModule(step, true));
             } else if ("log_player_modules".equals(name)) {
                 logModules(step.optString("member_hull_id", ""));
             } else {
@@ -167,6 +178,10 @@ public class ScenarioRunner implements EveryFrameScript {
         } catch (Throwable t) {
             ProbeLog.emit("scenario", ProbeLog.STATUS_WARN, label, "result=error " + t);
         }
+    }
+
+    private static void emitChange(String label, String result) {
+        ProbeLog.emit("scenario", result.startsWith("result=ok") ? ProbeLog.STATUS_INFO : ProbeLog.STATUS_WARN, label, result);
     }
 
     private static List<FleetMemberAPI> playerMembers(String hullId) {
@@ -191,7 +206,8 @@ public class ScenarioRunner implements EveryFrameScript {
         if (members.isEmpty()) {
             return "result=no-member hull=" + hullId;
         }
-        StringBuilder result = new StringBuilder("result=ok");
+        StringBuilder result = new StringBuilder();
+        int changed = 0;
         for (FleetMemberAPI member : members) {
             FleetMemberStatusAPI status = member.getStatus();
             if (moduleIndex < 1 || moduleIndex >= status.getNumStatuses()) {
@@ -206,12 +222,14 @@ public class ScenarioRunner implements EveryFrameScript {
             } else {
                 status.setHullFraction(moduleIndex, (float) step.optDouble("hull_fraction", 1.0));
             }
+            changed++;
             result.append(" hull=").append(hullId).append(" module=").append(moduleIndex)
                     .append(" hullFraction=").append(status.getHullFraction(moduleIndex))
                     .append(" detached=").append(status.isDetached(moduleIndex))
                     .append(" permaDetached=").append(status.isPermaDetached(moduleIndex));
         }
-        return result.toString();
+        // "ok" only when every ship named was changed (106.3 area 8): an index no ship has was "ok" and an expectation on it passed.
+        return (changed == members.size() ? "result=ok" : changed == 0 ? "result=out-of-range" : "result=partly-out-of-range") + result;
     }
 
     private static void logModules(String hullId) {

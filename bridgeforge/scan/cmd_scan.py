@@ -294,10 +294,14 @@ def _run_compile_check(args: argparse.Namespace) -> int:
             shadowed_files = sorted({str(Path(error["file"]).relative_to(mod_root)).replace("\\", "/") for error in shadowed})
             print(f"  {len(shadowed)} error(s) in {len(shadowed_files)} jar-shadowed loose script(s) not counted above (the game loads the jar's class instead): {', '.join(shadowed_files[:5])}")
         janino = result.get("janino") or {}
-        if janino.get("status") in ("PASS", "FAIL"):
+        if janino.get("status") in ("PASS", "FAIL", "NOT_LOADED"):
             print(f"  Janino (RC8's runtime compiler): {janino['status']} ({janino.get('checked', 0)} script(s) compiled)")
             for rel, message in sorted((janino.get("failures") or {}).items()):
                 print(f"  JANINO FAIL {rel}: {message[:300]}")
+            for rel, why in sorted((janino.get("not_loaded") or {}).items()):
+                print(f"  JANINO COULD NOT LOAD {rel}: {why[:300]} (neither accepted nor rejected; usually a library that was not given)")
+            for rel in janino.get("never_loaded") or []:
+                print(f"  NEVER LOADED {rel}: its package does not match its folder and nothing in the mod asks for it")
         elif janino.get("reason"):
             print(f"  Janino not run: {janino['reason']}")
         for warning in result.get("janino_gap_warnings", [])[:10]:

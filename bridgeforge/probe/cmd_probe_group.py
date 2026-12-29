@@ -18,9 +18,15 @@ BAT_HELP = ("rig launcher to start (default: the rig's Fast Rendering + Prepatch
 
 def reload_next_step(rig: Path, test_id: str, block: dict | None) -> str:
     """The hint after a save-reload run (93.63: it named `run-manifest evaluate`, which does not exist). A lone `systems` diff is the
-    reload shape RC8-41 records with a nearly vanilla mod set, so the hint names it; any other diff is left to the reader."""
+    reload shape RC8-41 records with a nearly vanilla mod set, so the hint names it for a probe older than 0.3.20; a newer one leaves out
+    what the game itself changes (RC8-109), so its diff is a loss and the hint names the systems."""
     line = f'  Next: bridgeforge run-manifest check "{rig}" {test_id}-reload --json (milestones.reload_after_save, fingerprint block).'
-    if block and not block.get("equal") and block.get("diff_sections") == ["systems"]:
+    systems = (block or {}).get("systems_differing") or []
+    if systems:
+        line += "\n  Not the game's own change around a save (RC8-109): " + "; ".join(
+            f"{row['system']} lost {row['custom_lost']}, gained {row['custom_added']}" for row in systems[:5])
+        line += f"; and {len(systems) - 5} more" if len(systems) > 5 else ""
+    elif block and not block.get("equal") and block.get("diff_sections") == ["systems"]:
         line += ("\n  Only 'systems' differs: compare the WARN diff line with RC8-41 in docs/RC8_BEHAVIOUR.md (one system with fewer"
                  " entities after any reload).")
     return line
@@ -487,7 +493,7 @@ def _probe_duel(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
         print(f"played: {', '.join(result['played']) or 'none'}" + (f"; PROBLEM: {result['problem']}" if result["problem"] else ""))
         for label, row in result["summary"].items():
             print(f"  {label}: fight lasted {row['fight_game_seconds']} game s / {row['fight_real_seconds']} real s before the first kill; avg frame {row['avg_ms_before']} ms before the first destruction, {row['avg_ms_after']} ms after; worst frame {row['worst_frame_ms']} ms "
-                  f"(worst in the 4 s after a destruction {row['worst_after_destruction_ms']} ms); peak hulks {row['peak_hulks']}, ships {row['peak_ships']}, projectiles {row['peak_projectiles']}")
+                  f"(worst after a destruction {row['worst_after_destruction_ms']} ms); peak hulks {row['peak_hulks']}, ships {row['peak_ships']}, projectiles {row['peak_projectiles']}")
         print(f"  log {result['log']}")
     if result["problem"]:
         if args.json:
@@ -588,6 +594,8 @@ def _probe_record(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
             print(f"  not recorded: {item['mod_id']} ({item['verdict']}) {item.get('archive', '')}")
         for item in result.get("warnings", []):
             print(f"  WARN {item}")
+        if result.get("exercised_note"):
+            print(f"  Note: {result['exercised_note']}")
         if args.accept:
             from bridgeforge.archive_checks import archive_offer
 

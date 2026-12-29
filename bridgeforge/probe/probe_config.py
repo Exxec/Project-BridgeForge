@@ -530,6 +530,11 @@ def _mod_faction_ids(mod_root: Path) -> list[str]:
     return sorted(ids)
 
 
+# The two vanilla faction files whose name is not the faction's id (every data/world/factions/*.faction of RC10 read, 2026-12-29;
+# RC8-111). A patch is found by its file's name, so about 40 mods that patch one of them never had that fleet built.
+_VANILLA_FACTION_IDS = {"persean_league": "persean", "remnants": "remnant"}
+
+
 def _mod_patched_faction_ids(mod_root: Path) -> list[str]:
     """Factions the mod patches rather than declares: a .faction file with no "id", named after the faction it
     merges into (Amogus-Shipyards' hegemony.faction adds its ships to the Hegemony, GRP-8 2026-09-28). The probe
@@ -541,7 +546,7 @@ def _mod_patched_faction_ids(mod_root: Path) -> list[str]:
         except (OSError, ValueError):
             continue
         if isinstance(data, dict) and not data.get("id"):
-            ids.add(path.stem)
+            ids.add(_VANILLA_FACTION_IDS.get(path.stem, path.stem))
     return sorted(ids)
 
 

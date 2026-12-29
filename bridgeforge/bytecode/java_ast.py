@@ -87,7 +87,8 @@ def _memo_key(root: Path, sources: list[Path]) -> str:
 
 
 def analyze_sources(root: Path) -> list[dict[str, object]]:
-    """The AST facts of every .java file under `root`; a repeat of the same sources returns copies of the last result."""
+    """The AST facts of every .java file under `root`; a repeat of the same sources returns copies of the last result. A file with a
+    `syntax_error` fact was only partly parsed, so its other facts may be incomplete."""
     root = root.resolve()
     sources = sorted(root.rglob("*.java"))
     if not sources:
@@ -121,7 +122,8 @@ def _analyze(root: Path, sources: list[Path]) -> list[dict[str, object]]:
     relative_of: dict[str, str] = {}
     for raw in completed.stdout.splitlines():
         kind, file_value, line, position, value = raw.split("\t", 4)
-        fact_kind = {"I": "import", "M": "method_invocation", "D": "method_declaration", "C": "call_edge", "V": "variable_declaration"}.get(kind)
+        fact_kind = {"I": "import", "M": "method_invocation", "D": "method_declaration", "C": "call_edge", "V": "variable_declaration",
+                     "E": "syntax_error"}.get(kind)
         if fact_kind is None:
             raise AstUnavailable(f"Java AST helper emitted an unknown fact type: {kind}")
         relative = relative_of.get(file_value)

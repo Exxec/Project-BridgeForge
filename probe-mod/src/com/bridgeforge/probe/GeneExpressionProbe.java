@@ -1,5 +1,6 @@
 package com.bridgeforge.probe;
 
+import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.CargoAPI;
@@ -18,6 +19,7 @@ import com.fs.starfarer.api.loading.VariantSource;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +44,7 @@ import java.util.Map;
 final class GeneExpressionProbe {
 
     private static final String CARRIER_VARIANT = "wolf_CS";  // in the filler fleet too (MissionDefinition)
+    private static final String SHIPS_KEY = "$bf_probe_gene_ships";  // the ids of the test ships in this save
     private static final float CARGO_AMOUNT = 100f;
     private static final float CHANGED = 0.01f;
     private static final int FLEETS = 40;
@@ -76,10 +79,31 @@ final class GeneExpressionProbe {
         if (watchers.isEmpty()) {
             return;
         }
+        // 0.3.20: the save holds what an earlier load of it was given, and each load added the cargo and a ship again.
+        MemoryAPI memory = Global.getSector().getMemoryWithoutUpdate();
+        boolean before = memory.contains(SHIPS_KEY);
+        removeEarlierShips(memory.getString(SHIPS_KEY));
+        memory.set(SHIPS_KEY, "");
         CargoAPI cargo = Global.getSector().getPlayerFleet().getCargo();
         for (String id : watchers.keySet()) {
-            cargo.addCommodity(id, CARGO_AMOUNT);
+            float add = before ? Math.max(0f, CARGO_AMOUNT - cargo.getCommodityQuantity(id)) : CARGO_AMOUNT;
+            if (add > 0f) {
+                cargo.addCommodity(id, add);
+            }
             gifts.put(id, cargo.getCommodityQuantity(id));
+        }
+    }
+
+    private static void removeEarlierShips(String ids) {
+        if (ids == null || ids.length() == 0) {
+            return;
+        }
+        List<String> old = Arrays.asList(ids.split(","));
+        CampaignFleetAPI fleet = Global.getSector().getPlayerFleet();
+        for (FleetMemberAPI member : fleet.getFleetData().getMembersListCopy()) {
+            if (old.contains(member.getId())) {
+                fleet.getFleetData().removeFleetMember(member);
+            }
         }
     }
 
@@ -124,6 +148,9 @@ final class GeneExpressionProbe {
         }
         FleetMemberAPI member = Global.getFactory().createFleetMember(FleetMemberType.SHIP, variant);
         fleet.getFleetData().addFleetMember(member);
+        MemoryAPI memory = Global.getSector().getMemoryWithoutUpdate();
+        String ids = memory.getString(SHIPS_KEY);
+        memory.set(SHIPS_KEY, (ids == null || ids.length() == 0 ? "" : ids + ",") + member.getId());
         Fitted one = new Fitted(check, member);
         for (String commodity : GeneChecks.strings(check, "cargo")) {
             one.controlled.put(commodity, gifts.get(commodity));

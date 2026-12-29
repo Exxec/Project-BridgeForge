@@ -83,7 +83,7 @@
       "silent": 6
     },
     "compile_check.py": {
-      "silent": 2
+      "silent": 1
     },
     "content_parity.py": {
       "silent": 1

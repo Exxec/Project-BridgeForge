@@ -303,7 +303,7 @@ public class CampaignProbeScript implements EveryFrameScript {
         });
         runCheck("hullmod-descriptions", new Runnable() {
             public void run() {
-                checkHullModDescriptions();
+                HullModDescriptionProbe.run();
             }
         });
         runCheck("market-supply", new Runnable() {
@@ -415,17 +415,19 @@ public class CampaignProbeScript implements EveryFrameScript {
             int fighters = faction.getKnownFighters().size();
             // 0.2.12: a mod faction knowing only vanilla hulls (Exigency's knownShips [exigency_bp, base_bp] with no
             // hull tagged exigency_bp, 2026-10-04) has ships > 0 but none of its own: count the mod's own.
-            if (config.factions.contains(factionId) && targetModDefinesHulls()) {
+            // 0.3.20: the mod that has the faction, not the config's name, which in a group run is no mod's id.
+            String owner = config.factions.contains(factionId) ? ProbeExercised.ownerOf("factions", factionId) : null;
+            if (owner != null && modDefinesHulls(owner)) {
                 int own = 0;
                 for (String hullId : faction.getKnownShips()) {
                     ShipHullSpecAPI hull = Global.getSettings().getHullSpec(hullId);
-                    if (hull != null && hull.getSourceMod() != null && config.targetModId.equals(hull.getSourceMod().getId())) {
+                    if (hull != null && hull.getSourceMod() != null && owner.equals(hull.getSourceMod().getId())) {
                         own++;
                     }
                 }
                 if (own == 0) {
                     ProbeLog.emit("faction-known-lists", ProbeLog.STATUS_WARN, factionId,
-                            "knows none of " + config.targetModId + "'s own ships (knownShips=" + ships + ")");
+                            "knows none of " + owner + "'s own ships (knownShips=" + ships + ")");
                 }
             }
             if (ships == 0 || weapons == 0) {
@@ -463,6 +465,7 @@ public class CampaignProbeScript implements EveryFrameScript {
         for (String factionId : toBuild) {
             FactionAPI generated = Global.getSector().getFaction(factionId);
             if (generated == null) {
+                emitFactionNotLoaded(factionId);
                 continue;
             }
             if (generated.getKnownShips().isEmpty()) {
@@ -508,6 +511,9 @@ public class CampaignProbeScript implements EveryFrameScript {
                     }
                 }
                 int priorityMembers = members == 0 ? membersInPriorityMode(factionId) : 0;
+                if (members > 0 || priorityMembers > 0) {
+                    ProbeExercised.answered("fleets", factionId);
+                }
                 if (priorityMembers > 0) {
                     ProbeLog.emit("faction-fleet-gen", ProbeLog.STATUS_WARN, factionId, priorityMembers
                             + " member(s) when the faction's own ships are asked for, none as imports: its shipsWhenImporting"
@@ -527,6 +533,18 @@ public class CampaignProbeScript implements EveryFrameScript {
                         "FleetFactoryV3.createFleet threw " + t.getClass().getName() + ": " + t.getMessage());
             }
         }
+    }
+
+    /**
+     * 0.3.20 (106.3 area 8): a configured faction the sector lacks had no line at all, and was counted as tested. A mod's own
+     * faction is a warning: its .faction file is there and data/world/factions/factions.csv may not name it. A faction the mod
+     * only patches is information: 57 of 361 passing runs had one, and each belongs to a mod that was not enabled, or is unused.
+     */
+    private void emitFactionNotLoaded(String factionId) {
+        boolean own = config.factions.contains(factionId);
+        ProbeLog.emit("faction-fleet-gen", own ? ProbeLog.STATUS_WARN : ProbeLog.STATUS_INFO, factionId, own
+                ? "not checked: the mod has this faction's file but the faction is not in the sector (is it in factions.csv?)"
+                : "not checked: the mod patches this faction, which is not in the sector (no enabled mod adds it)");
     }
 
     /**
@@ -667,6 +685,7 @@ public class CampaignProbeScript implements EveryFrameScript {
                             "updateCargoPrePlayerInteraction threw " + t.getClass().getName() + ": " + t.getMessage());
                     continue;
                 }
+                ProbeExercised.answered("submarkets", market.getId() + "/" + submarket.getSpecId());
                 boolean relevantKind = plugin.isOpenMarket() || plugin.isMilitaryMarket() || plugin.isBlackMarket();
                 if (!nonVanilla || !relevantKind) {
                     continue;
@@ -822,16 +841,16 @@ public class CampaignProbeScript implements EveryFrameScript {
             if (problem == null) {
                 problem = hullProblem(variantId, config.contentShipHulls.get(variantId));
             }
-            failed += reportContent("variant", variantId, problem);
+            failed += reportContent("variant", "hulls_built", variantId, problem);
         }
         for (String variantId : config.contentOtherVariants) {
-            failed += reportContent("variant", variantId, variantProblem(variantId, false));
+            failed += reportContent("variant", "variants_resolved", variantId, variantProblem(variantId, false));
         }
         for (String wingId : config.contentWings) {
-            failed += reportContent("wing", wingId, wingProblem(wingId));
+            failed += reportContent("wing", "wings_resolved", wingId, wingProblem(wingId));
         }
         for (String itemId : config.contentSpecialItems) {
-            failed += reportContent("item", itemId, specialItemProblem(itemId));
+            failed += reportContent("item", "items", itemId, specialItemProblem(itemId));
         }
         int total = config.contentShipVariants.size() + config.contentOtherVariants.size() + config.contentWings.size()
                 + config.contentSpecialItems.size();
@@ -839,19 +858,21 @@ public class CampaignProbeScript implements EveryFrameScript {
                 "checked=" + total + " failed=" + failed + " ship-variants built=" + config.contentShipVariants.size());
     }
 
-    private Boolean targetDefinesHulls;
+    private final java.util.Map<String, Boolean> definesHulls = new java.util.HashMap<String, Boolean>();
 
-    private boolean targetModDefinesHulls() {
-        if (targetDefinesHulls == null) {
-            targetDefinesHulls = Boolean.FALSE;
+    private boolean modDefinesHulls(String modId) {
+        Boolean known = definesHulls.get(modId);
+        if (known == null) {
+            known = Boolean.FALSE;
             for (ShipHullSpecAPI hull : Global.getSettings().getAllShipHullSpecs()) {
-                if (hull.getSourceMod() != null && config.targetModId.equals(hull.getSourceMod().getId())) {
-                    targetDefinesHulls = Boolean.TRUE;
+                if (hull.getSourceMod() != null && modId.equals(hull.getSourceMod().getId())) {
+                    known = Boolean.TRUE;
                     break;
                 }
             }
+            definesHulls.put(modId, known);
         }
-        return targetDefinesHulls;
+        return known;
     }
 
     // ---- 0.2.12 sweeps (ROADMAP 46) ----------------------------------------------------
@@ -861,10 +882,10 @@ public class CampaignProbeScript implements EveryFrameScript {
     private void checkMissionFleets() {
         int failed = 0;
         for (String variantId : config.missionShips) {
-            failed += reportContent("mission-variant", variantId, Global.getSettings().doesVariantExist(variantId) ? null : "doesVariantExist=false");
+            failed += reportContent("mission-variant", "missions", variantId, Global.getSettings().doesVariantExist(variantId) ? null : "doesVariantExist=false");
         }
         for (String wingId : config.missionWings) {
-            failed += reportContent("mission-wing", wingId, wingProblem(wingId));
+            failed += reportContent("mission-wing", "missions", wingId, wingProblem(wingId));
         }
         ProbeLog.emit("mission-fleets", failed == 0 ? ProbeLog.STATUS_OK : ProbeLog.STATUS_FAIL, "all-missions",
                 "checked=" + (config.missionShips.size() + config.missionWings.size()) + " failed=" + failed);
@@ -879,6 +900,7 @@ public class CampaignProbeScript implements EveryFrameScript {
         for (String name : config.classSweep) {
             try {
                 loader.loadClass(name);
+                ProbeExercised.answered("classes", name);
             } catch (Throwable t) {
                 failed++;
                 ProbeLog.emit("class-sweep", ProbeLog.STATUS_FAIL, name, t.getClass().getName() + ": " + t.getMessage());
@@ -886,34 +908,6 @@ public class CampaignProbeScript implements EveryFrameScript {
         }
         ProbeLog.emit("class-sweep", failed == 0 ? ProbeLog.STATUS_OK : ProbeLog.STATUS_FAIL, "all-classes",
                 "loaded=" + (config.classSweep.size() - failed) + " failed=" + failed);
-    }
-
-    /** Ask every hull mod the target mod defines for its description parameters at each hull size, the code a
-     *  refit tooltip runs (RogueSynth's tooltip threw NoSuchMethodError only when shown). A full tooltip needs the UI. */
-    private void checkHullModDescriptions() {
-        int checked = 0;
-        int failed = 0;
-        for (HullModSpecAPI spec : Global.getSettings().getAllHullModSpecs()) {
-            if (spec.getSourceMod() == null || !config.targetModId.equals(spec.getSourceMod().getId())) {
-                continue;
-            }
-            checked++;
-            try {
-                if (spec.getEffect() != null) {
-                    for (ShipAPI.HullSize size : new ShipAPI.HullSize[] {ShipAPI.HullSize.FRIGATE, ShipAPI.HullSize.DESTROYER,
-                            ShipAPI.HullSize.CRUISER, ShipAPI.HullSize.CAPITAL_SHIP}) {
-                        for (int i = 0; i < 4; i++) {
-                            spec.getEffect().getDescriptionParam(i, size);
-                        }
-                    }
-                }
-            } catch (Throwable t) {
-                failed++;
-                ProbeLog.emit("hullmod-descriptions", ProbeLog.STATUS_FAIL, spec.getId(), t.getClass().getName() + ": " + t.getMessage());
-            }
-        }
-        ProbeLog.emit("hullmod-descriptions", failed == 0 ? ProbeLog.STATUS_OK : ProbeLog.STATUS_FAIL, "all-hullmods",
-                "checked=" + checked + " failed=" + failed);
     }
 
     // ---- 0.2.25: does anything supply the mod's commodities? ------------------------------------------
@@ -931,6 +925,8 @@ public class CampaignProbeScript implements EveryFrameScript {
             int at = expectation.indexOf('@');
             if (at > 0) {
                 commodities.add(expectation.substring(0, at));
+            } else {
+                ProbeLog.emit("market-supply", ProbeLog.STATUS_WARN, expectation, "not checked: an expectation is commodity@industry");
             }
         }
         if (commodities.isEmpty()) {
@@ -1088,8 +1084,9 @@ public class CampaignProbeScript implements EveryFrameScript {
         return value == null ? 0 : value;
     }
 
-    private static int reportContent(String kind, String id, String problem) {
+    private static int reportContent(String kind, String stage, String id, String problem) {
         if (problem == null) {
+            ProbeExercised.answered(stage, id);
             return 0;
         }
         ProbeLog.emit("content-ids", ProbeLog.STATUS_FAIL, kind + ":" + id, problem);
@@ -1239,6 +1236,10 @@ public class CampaignProbeScript implements EveryFrameScript {
     // weight must stay in those systems (FAIL otherwise), and one with a weight is reported with where it went.
     // API (javap, RC8 starfarer.api.jar, 2026-09-27): SectorAPI.getStarSystem(String)/getStarSystems(),
     // LocationAPI.getPlanets(), PlanetAPI.getTypeId(), StarSystemAPI.getBaseName().
+    private static boolean nexerelinEnabled() {
+        return Global.getSettings().getModManager().isModEnabled("nexerelin");
+    }
+
     /** A random sector (Nexerelin's non-Corvus mode) has no vanilla Corvus system. Public API only: the script sandbox
      *  forbids reflection, so Nexerelin's SectorManager.getCorvusMode() cannot be called (0.2.10). */
     private static boolean nexerelinRandomSector() {
@@ -1273,7 +1274,9 @@ public class CampaignProbeScript implements EveryFrameScript {
                 if (nexerelinRandomSector()) {
                     // 0.2.10: in Nexerelin's random sector a mod may skip its own systems by design (Exigency skips
                     // Tasserus unless SectorManager.getCorvusMode(), EXI-SOLO 2026-09-28).
-                    ProbeLog.emit("campaign-layout", ProbeLog.STATUS_WARN, "system:" + name, "not in the sector; Nexerelin random-sector mode, where mods may skip their systems");
+                    ProbeLog.emit("campaign-layout", ProbeLog.STATUS_WARN, "system:" + name, nexerelinEnabled()
+                            ? "not in the sector; Nexerelin random-sector mode, where mods may skip their systems"
+                            : "not in the sector, which has no Corvus: another mod replaced the vanilla sector, and this one may not add its systems to it");
                 } else {
                     ProbeLog.emit("campaign-layout", ProbeLog.STATUS_FAIL, "system:" + name, "the mod creates this system but it is not in the sector");
                     missing++;

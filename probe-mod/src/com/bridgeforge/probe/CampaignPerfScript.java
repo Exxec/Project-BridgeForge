@@ -14,7 +14,9 @@ import java.util.Arrays;
  *
  * A frame is the wall-clock gap between two consecutive {@code advance(amount)} calls of this script ({@code System.nanoTime()};
  * {@code amount} is campaign seconds and says nothing about how long a frame took). The script does not run while the game is
- * paused, so a gap over {@link #PAUSE_GAP_MS} is a pause or a dialog and is counted in {@code gaps}, not as a frame. Days come from
+ * paused, so a gap over {@link #PAUSE_GAP_MS} is a pause, a dialog, a save or a freeze, which cannot be told apart from here. It is
+ * counted in {@code gaps}, not as a frame, and since 0.3.20 the longest one is given ({@code longest_gap_ms}) and a day of nothing
+ * else has its line too, with frames=0: a mod that froze the game for 5 s a day read as smooth. Days come from
  * the campaign clock like the other probe stages. Optional config {@code campaign_perf_p95_ms} (default 0 = off): a day whose p95
  * exceeds it is logged as WARN instead of INFO.
  *
@@ -34,6 +36,7 @@ public class CampaignPerfScript implements EveryFrameScript {
     private int sampleCount = 0;
     private int frames = 0;
     private int gaps = 0;
+    private double longestGap = 0.0;
     private double sum = 0.0;
     private double max = 0.0;
     private double slowP95Ms = -1.0;
@@ -64,6 +67,7 @@ public class CampaignPerfScript implements EveryFrameScript {
         lastNanos = now;
         if (gapMs > PAUSE_GAP_MS) {
             gaps++;
+            longestGap = Math.max(longestGap, gapMs);
         } else {
             record(gapMs);
         }
@@ -92,14 +96,12 @@ public class CampaignPerfScript implements EveryFrameScript {
         sampleCount = 0;
         frames = 0;
         gaps = 0;
+        longestGap = 0.0;
         sum = 0.0;
         max = 0.0;
     }
 
     private void report(int day) {
-        if (frames == 0) {
-            return;
-        }
         double[] sorted = Arrays.copyOf(samples, sampleCount);
         Arrays.sort(sorted);
         double p95 = sorted.length == 0 ? 0.0 : sorted[Math.min(sorted.length - 1, (int) Math.ceil(sorted.length * 0.95) - 1)];
@@ -116,8 +118,8 @@ public class CampaignPerfScript implements EveryFrameScript {
         }
         boolean slow = slowP95Ms > 0.0 && p95 > slowP95Ms;
         ProbeLog.emit("campaign-perf", slow ? ProbeLog.STATUS_WARN : ProbeLog.STATUS_INFO, "day=" + day,
-                "frames=" + frames + ",mean_ms=" + format(sum / frames) + ",p95_ms=" + format(p95) + ",max_ms=" + format(max)
-                + ",gaps=" + gaps + ",fleets_here=" + here + ",fleets_busiest=" + busiest + ",busiest=" + busiestName);
+                "frames=" + frames + ",mean_ms=" + format(frames == 0 ? 0.0 : sum / frames) + ",p95_ms=" + format(p95) + ",max_ms=" + format(max)
+                + ",gaps=" + gaps + ",longest_gap_ms=" + format(longestGap) + ",fleets_here=" + here + ",fleets_busiest=" + busiest + ",busiest=" + busiestName);
     }
 
     private static String format(double value) {

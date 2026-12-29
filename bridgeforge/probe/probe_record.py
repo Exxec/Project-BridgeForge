@@ -519,7 +519,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
         raise ProbeGroupError(refused)
     evidence = evaluate_run(Path(rig), manifest, Path(log), mods_dir=Path(rig) / "mods",
                             member_verdicts={m: v["verdict"] for m, v in report["members"].items()})
-    from bridgeforge.exercised import hollow_mods, hollow_warnings, parse_exercised
+    from bridgeforge.exercised import hollow_mods, hollow_warnings, parse_exercised, tally_note
 
     exercised = parse_exercised(text)
     hollow = hollow_mods(exercised, sorted(report["members"]))
@@ -642,7 +642,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             "recorded": recorded, "archived": archived, "skipped": skipped, "stopped": stopped,
             "left_out": [{"mod_id": m, "workspace": workspaces[m].name, **left_out[m]} for m in sorted(left_out)],
             "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": snapshot_note,
-            "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow)}
+            "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow), "exercised_note": tally_note(text)}
 
 
 NOT_ACCEPTED = "NOT_ACCEPTED"  # a member that passed the report and that the record refused: neither a PASS nor a FAIL of its files

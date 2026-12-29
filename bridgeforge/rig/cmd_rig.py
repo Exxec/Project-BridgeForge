@@ -503,6 +503,8 @@ def _run_build_probe_mod(args: argparse.Namespace) -> int:
         print(f"Jar: {result['jar']} ({result['class_count']} classes)")
         print(f"Mission source compiles: {result['mission_compiles']}")
         print(f"Bounty check (loose, MagicLib): {result.get('bounty_check')}")
+        if result.get("mission_janino") == "NOT_LOADED":  # the game's compiler gave no verdict (106.3 area 8)
+            print(f"Mission not judged by Janino: {result.get('mission_janino_error')}")
         if result.get("mission_error"):
             print(f"Mission compile error: {result['mission_error']}")
         if "release" in result:
