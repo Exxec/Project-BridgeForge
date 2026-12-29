@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -97,6 +98,25 @@ def add_parser(subcommands) -> None:
     stop.add_argument("--reason", default="", help="why, in the owner's words")
     actions.add_parser("resume", help="clear the pause flag")
     actions.add_parser("status", help="say whether live testing is paused")
+    hours = actions.add_parser("free-hours", help="the hours in which a run needs a minute without input, not ten (local time; ROADMAP-3 129.3)")
+    hours.add_argument("hours", nargs="?", metavar="HH:MM-HH:MM|off", help="set them, or take them away; without it: show them")
+    wait = actions.add_parser("wait", help="wait until nobody uses this computer: exit 0 when a run may start, 3 when not in time, 4 when paused")
+    wait.add_argument("--checks", type=int, default=12, metavar="N", help="how often to look (default 12)")
+    wait.add_argument("--every", type=float, default=300, metavar="SECONDS", help="at most this long between two looks (default 300)")
+
+
+def _free_hours(hours: str | None) -> int:
+    from bridgeforge.live.idle_gate import read_hours, write_hours
+
+    if hours is not None:
+        try:
+            write_hours(None if hours.lower() == "off" else hours)
+        except ValueError as exc:
+            print(f"bridgeforge: {exc}", file=sys.stderr)
+            return 2
+    window, problem = read_hours()
+    print(problem or (f"Free hours: {window[0]:%H:%M} to {window[1]:%H:%M}, local time" if window else "No free hours: a run always waits ten minutes."))
+    return 1 if problem else 0
 
 
 def run_cli(args: argparse.Namespace) -> int:
@@ -105,6 +125,11 @@ def run_cli(args: argparse.Namespace) -> int:
         print(f"Live testing paused at {record['paused_at']}: {record['reason']}")
     elif args.live_action == "resume":
         print("Live testing resumed." if resume() else "Live testing was not paused.")
+    elif args.live_action == "free-hours":
+        return _free_hours(args.hours)
+    elif args.live_action == "wait":
+        from bridgeforge.live.idle_gate import wait
+        return wait(args.checks, args.every, say=lambda line: print(line, flush=True))
     else:
         record = paused()
         # `is not None`: a flag holding `{}` still pauses (refusal() refuses it), so status must say so too (review)

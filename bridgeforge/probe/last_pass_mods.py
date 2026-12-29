@@ -24,6 +24,23 @@ def left_out(workspace: Path, rig: Path, enabled: list[str]) -> tuple[str, list[
     return (test_id, missing) if missing else ("", [])
 
 
+# Not repeated: the probe and SpeedUp are always enabled, and Prepatcher only works with a launcher that starts its agent.
+NOT_REPEATED = ("bridgeforge_probe", "speedUp", "starsector_prepatcher")
+
+
+def repeat(group: dict, queue: Path, rig: Path, asked: list[str], available: set[str], without: set[str]) -> list[dict]:
+    """What to enable besides `asked` so that each member runs as in its last pass (129.5): {workspace, test_id, mods} for every member
+    with something to add. Only mods the rig (or the libraries folder) has; one that is gone stays a warning of `left_out_lines`."""
+    out = []
+    members = {member["mod_id"] for member in group["members"]}
+    for member in group["members"]:
+        test_id, missing = left_out(Path(queue) / member["workspace"], rig, [*asked, *members, *member.get("dependencies", [])])
+        mods = [mod_id for mod_id in missing if mod_id in available and mod_id not in without and mod_id not in NOT_REPEATED]
+        if mods:
+            out.append({"workspace": member["workspace"], "test_id": test_id, "mods": mods})
+    return out
+
+
 def left_out_lines(queue: Path, members: list[str], rig: Path, enabled: list[str]) -> list[str]:
     """The lines `probe-group install` prints, one per member with a mod left out."""
     found = {member: left_out(Path(queue) / member, rig, enabled) for member in members}
