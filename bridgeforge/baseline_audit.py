@@ -9,6 +9,8 @@ The file format stays `{"findings": [...]}` with optional extra keys, so every r
     "stamp":   {"version": "V18+bf.8", "date": "2026-10-12"}
     "reasons": {"<finding key>": "why this was accepted"}
     "accepted_at": {"<finding key>": "V18+bf.8"}   a key accepted at another version than the stamp's (95.17)
+    "details": {"<finding key>": {"<item>": 0}}    everything the finding named when it was accepted, with its count; a key without
+                                                   an entry was accepted before 2026-12-28 and covers whatever it lists (106.3 B2)
 A stamp also records the `reason` it was given and the `previous_version`, and `stamp_history` lists every stamp, oldest
 first, the current one last (ROADMAP-3 104.7).
 """
@@ -20,7 +22,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .baseline import mod_baseline_path, normalised
+from .baseline import merged_details, mod_baseline_path, normalised
 from .safeio import atomic_write_text
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -88,18 +90,35 @@ def _stale_keys(payload: dict, version: str) -> list[str] | None:
     return None if None in versions.values() else sorted(key for key, at in versions.items() if at != version)
 
 
-def stamp_keys(path: Path, working: Path, keys: set[str], reason: str | None = None) -> dict:
+def _record_details(payload: dict, details: dict[str, dict[str, int]], current: set[str]) -> set[str]:
+    """Add what the accepted findings name to the baseline; returns the keys that were already accepted at this version and cover more now."""
+    held, grown = dict(payload.get("details") or {}), set()
+    for key, named in details.items():
+        before = held.get(key)
+        held[key] = merged_details(before or {}, named)
+        if before is not None and held[key] != before and key in current:
+            grown.add(key)
+    if held:
+        payload["details"] = held
+    return grown
+
+
+def stamp_keys(path: Path, working: Path, keys: set[str], reason: str | None = None, details: dict[str, dict[str, int]] | None = None) -> dict:
     """Accept `keys` (in their `stable_key` form) at the mod's current version, adding those the baseline lacks. The baseline is
-    stamped as a whole only when every other key is current too; else the stamp stays and `keys` get their own version."""
+    stamped as a whole only when every other key is current too; else the stamp stays and `keys` get their own version.
+    `details`: what each accepted finding names (`baseline.details_by_key`)."""
     payload, version = _load(path) if path.is_file() else normalised({}), mod_version(working)
     before = key_versions(payload)
     others = {**payload, "findings": [key for key in payload["findings"] if key not in keys]}
     payload["findings"] = sorted({*payload["findings"], *keys})
+    grown = _record_details(payload, details or {}, {key for key, at in before.items() if at == version})
     if reason:
         reasons = payload.setdefault("reasons", {})
         for key in keys:
             if before.get(key) != version or not reasons.get(key):  # a key that is current keeps the reason it was accepted for
                 reasons[key] = reason
+            elif key in grown and reason not in reasons[key]:  # the same finding names more now: both reasons hold
+                reasons[key] = f"{reasons[key]} | later items: {reason}"
     whole = _stale_keys(others, version) == []
     if not whole:
         payload["accepted_at"] = {**(payload.get("accepted_at") or {}), **{key: version for key in keys}}
@@ -120,7 +139,7 @@ def audit_workspace(workspace: Path) -> dict:
     working = Path(workspace) / "working"
     path = mod_baseline_path(working) if working.is_dir() else None
     row = {"workspace": Path(workspace).name, "baseline": str(path) if path else None, "status": "NO_BASELINE", "entries": 0,
-           "without_reason": 0, "stale_entries": 0, "stamped_version": None, "current_version": mod_version(working) if working.is_dir() else ""}
+           "without_reason": 0, "not_fully_recorded": 0, "stale_entries": 0, "stamped_version": None, "current_version": mod_version(working) if working.is_dir() else ""}
     if path is None:
         return row
     try:
@@ -131,6 +150,7 @@ def audit_workspace(workspace: Path) -> dict:
     findings = payload["findings"]
     row["entries"] = len(findings)
     row["without_reason"] = sum(1 for key in findings if not (payload.get("reasons") or {}).get(key))
+    row["not_fully_recorded"] = sum(1 for key in findings if key not in (payload.get("details") or {}))
     stamp, stale = payload.get("stamp"), _stale_keys(payload, mod_version(working))
     if not isinstance(stamp, dict) or "version" not in stamp or stale is None:
         row["status"] = "UNSTAMPED"
@@ -191,6 +211,9 @@ def run_cli(args: argparse.Namespace) -> int:
                 print(json.dumps({"summary": counts, "rows": shown}, indent=2))
             else:
                 print("Baselines: " + ", ".join(f"{n} {s}" for s, n in counts.items()))
+                old = sum(row["not_fully_recorded"] for row in rows)
+                if old:
+                    print(f"{old} of {sum(row['entries'] for row in rows)} accepted finding(s) are not fully recorded (accepted before 2026-12-28): an item added to one later is not reported")
                 for row in shown:
                     if row["status"] in ("STALE_VERSION", "UNSTAMPED") or args.only:
                         print(f"  {row['status']:<13} {row['workspace']}: {row['entries']} entr(ies), {row['without_reason']} without a reason"

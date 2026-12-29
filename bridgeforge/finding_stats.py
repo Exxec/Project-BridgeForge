@@ -22,7 +22,7 @@ from pathlib import Path
 
 from . import corpus_coverage as cov
 from .automation import ACTIONABLE, TIER_ORDER, bucket, tier_descriptions, tier_for
-from .baseline import finding_dict_baseline_key, mod_baseline_keys
+from .baseline import AcceptedKeys, is_accepted, mod_baseline_keys
 from .progress import Checkpoint
 from bridgeforge.scan.scan_registry import REGISTRY_NAME, STATES
 
@@ -114,7 +114,7 @@ def _mod_dir(workspace: Path) -> Path:
     return _archived_copy(workspace) or workspace / "working"
 
 
-def _accepted_keys(workspace: Path) -> set[str]:
+def _accepted_keys(workspace: Path) -> AcceptedKeys:
     """The working copy's baseline, or an archive's `workspace/baseline.json` (what `archive` copied there)."""
     keys = mod_baseline_keys(workspace / "working")
     archived = workspace / "workspace" / "baseline.json"
@@ -124,7 +124,7 @@ def _accepted_keys(workspace: Path) -> set[str]:
         try:
             keys = load_baseline_keys(archived)
         except (OSError, ValueError):
-            keys = set()
+            keys = AcceptedKeys()
     return keys
 
 
@@ -231,8 +231,8 @@ def _workspace_record(workspace: Path, scan: bool, vanilla_core: Path | None, *,
                 "freshness": {"state": "INCOMPLETE", "detail": str(exc)}}
     key = _key(assessment)
     accepted_keys = _accepted_keys(workspace)
-    accepted = sum(1 for f in findings if finding_dict_baseline_key(f) in accepted_keys)
-    findings = [f for f in findings if finding_dict_baseline_key(f) not in accepted_keys]
+    accepted = sum(1 for f in findings if is_accepted(f, accepted_keys))
+    findings = [f for f in findings if not is_accepted(f, accepted_keys)]
     ids = Counter(f.get("id", "?") for f in findings)
     tiers = {finding_id: tier_for(finding_id) for finding_id in ids}
     report = assessment.get("report")

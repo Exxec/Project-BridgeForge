@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from ..parallel import add_jobs_argument, jobs_of
-from ..baseline import finding_baseline_key, load_baseline_keys, split_by_baseline
+from ..baseline import details_by_key, finding_baseline_key, load_baseline_keys, split_by_baseline
 from ..build_inputs import build_input_manifest, write_build_input_manifest
 from ..copy_drift import compare_copies
 from ..integration_scenarios import suggest_integration_scenarios
@@ -174,7 +174,7 @@ def _run_scan(args: argparse.Namespace) -> int:
     if args.write_baseline:
         keys = sorted({finding_baseline_key(finding) for finding in result.findings})
         args.write_baseline.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(args.write_baseline, json.dumps({"findings": keys}, indent=2, sort_keys=True) + "\n")
+        atomic_write_text(args.write_baseline, json.dumps({"findings": keys, "details": details_by_key(result.findings)}, indent=2, sort_keys=True) + "\n")
         from ..baseline_audit import stamp_baseline
 
         stamp_baseline(args.write_baseline, args.mod_directory)  # accepted at this version, today (ROADMAP 70 H1.5)

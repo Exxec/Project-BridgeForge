@@ -118,7 +118,7 @@ def rule(queue: Path, finding_id: str, *, accept: bool = False, approve_fixer: b
             record = _workspace_packets(workspace)
             if not record or record["status"] != "ESCALATED" or (only_mods is not None and workspace.name not in only_mods):
                 continue
-            keys = []
+            keys, named = [], []
             for path in (workspace / "reports" / "escalations").glob("*--*.json"):
                 packet = json.loads(path.read_text(encoding="utf-8"))
                 if finding_id not in (packet.get("merged") or [packet.get("finding") or path.name.split("--", 1)[0]]):
@@ -128,8 +128,9 @@ def rule(queue: Path, finding_id: str, *, accept: bool = False, approve_fixer: b
                         continue
                     evidence = finding.get("evidence") or []
                     keys.append(f"{finding.get('id')}|{finding.get('file') or ''}|{evidence[0] if evidence else ''}")
+                    named.append(finding)
             if keys:
-                accept_findings(workspace / "working", keys, reason)  # the reason becomes precedent (escalation_precedent)
+                accept_findings(workspace / "working", keys, reason, named)  # the reason becomes precedent (escalation_precedent)
                 touched.append(workspace.name)
                 baseline_keys[workspace.name] = sorted(set(keys))
     entry = {"date": today, "finding": finding_id, "ruling": "accept" if accept else "approve-fixer", "reason": reason, "mods": touched}

@@ -243,7 +243,10 @@ def _accept(workspace: Path, question: dict, keys: list[str], reason: str) -> No
     if marker not in old:
         lines = "\n".join(f"- `{key}`" for key in keys)
         atomic_write_text(review, f"{old}\n\n## {date.today().isoformat()}: {question['finding']} accepted as authored\n{marker}\n\n{reason}\n\n{lines}\n")
-    accept_findings(workspace / "working", keys, reason)
+    from .escalation.escalation_sheet import _open_decisions
+
+    named = [f for d in _open_decisions(workspace, every_question=True) if d["finding"] == question["finding"] for f in d["findings"]]
+    accept_findings(workspace / "working", keys, reason, named)
 
 
 def _apply_to_mod(batch: dict, mod: str) -> tuple[list[dict], list[dict]]:

@@ -25,7 +25,7 @@ from collections import Counter
 from pathlib import Path
 
 from .automation import tier_for
-from .baseline import finding_dict_baseline_key, mod_baseline_keys, mod_baseline_path
+from .baseline import is_accepted, mod_baseline_keys, mod_baseline_path
 from .finding_stats import read_ledger
 from .progress import Checkpoint, report
 from .report_status import is_closed
@@ -57,7 +57,7 @@ def open_auto_findings(workspace: Path, report: Path | None) -> list[dict]:
     data = json.loads(Path(report).read_text(encoding="utf-8-sig"))
     findings = list(data.get("findings", data) if isinstance(data, dict) else data)
     accepted = mod_baseline_keys(workspace / "working")
-    return [f for f in findings if tier_for(f.get("id", "?")) == "auto" and finding_dict_baseline_key(f) not in accepted
+    return [f for f in findings if tier_for(f.get("id", "?")) == "auto" and not is_accepted(f, accepted)
             and not _informational(f)]
 
 

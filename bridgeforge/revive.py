@@ -156,7 +156,7 @@ def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, r
     an accepted finding is never fixed, packeted or counted against the mod. `keep` receives the whole scan result
     (`keep["result"]`) and its provider roots, so revive can register the very scan it decided on (ROADMAP-3 96.5 P3).
     `provider_roots`: the exact folders to resolve libraries in (`packet_provider_roots`), instead of working them out."""
-    from .baseline import finding_dict_baseline_key, mod_baseline_keys
+    from .baseline import is_accepted, mod_baseline_keys, new_details
     from bridgeforge.scan.scanner import scan_mod
 
     accepted = mod_baseline_keys(working)
@@ -168,8 +168,13 @@ def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, r
     findings = [asdict(f) for f in result.findings]
     _record_settings_baseline(working, findings)
     # An accepted source finding covers the jar class compiled from it (100.8); open ones pair up in build_packets.
-    accepted_sources = [f for f in findings if finding_dict_baseline_key(f) in accepted]
-    return drop_covered_jar_findings([f for f in findings if finding_dict_baseline_key(f) not in accepted], sources=accepted_sources)
+    accepted_sources = [f for f in findings if is_accepted(f, accepted)]
+    opened = [f for f in findings if not is_accepted(f, accepted)]
+    for finding in opened:
+        later = new_details(finding, accepted)
+        if later:
+            finding["new_since_accepted"] = later  # why an accepted finding is back (106.3 B2)
+    return drop_covered_jar_findings(opened, sources=accepted_sources)
 
 
 def _record_settings_baseline(working: Path, findings: list[dict]) -> None:
@@ -589,6 +594,8 @@ def render_packet(packet: dict) -> str:
         if finding.get("file"):
             lines.append(f"- `{finding['file']}`")
         lines += [f"  - {item}" for item in (finding.get("evidence") or [])[:30]]
+        if finding.get("new_since_accepted"):
+            lines += ["  - accepted before, but this is new since then: " + "; ".join(finding["new_since_accepted"][:30])]
     if packet.get("hint"):
         lines += ["", "## Where to look", "", packet["hint"]]
     fix = packet.get("fixer")

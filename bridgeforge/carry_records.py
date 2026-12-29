@@ -334,6 +334,8 @@ def _apply_baseline(keys: list[str], old: Path, new: Path, note: dict) -> None:
     keys = sorted({stable_key(key) for key in keys} - set(payload["findings"]))
     payload["findings"] = sorted([*payload["findings"], *keys])
     for key in keys:
+        if key in (source.get("details") or {}):
+            payload.setdefault("details", {})[key] = source["details"][key]
         if reasons.get(key):
             payload.setdefault("reasons", {}).setdefault(key, reasons[key])
         if versions.get(key) != stamped:  # its own version, or none: under the new baseline's stamp it would read as accepted then

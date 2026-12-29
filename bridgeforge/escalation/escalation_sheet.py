@@ -25,7 +25,7 @@ import json
 import time
 from pathlib import Path
 
-from bridgeforge.baseline import finding_dict_baseline_key, mod_baseline_keys
+from bridgeforge.baseline import finding_dict_baseline_key, is_accepted, mod_baseline_keys
 from bridgeforge.previous_build import GROUP_ORDER, TARGET, UNKNOWN, group_of, newer_text, phrase
 from bridgeforge.escalation.escalation_precedent import precedents, question_predicate, question_shape, standing_answer, standing_eligibility
 from bridgeforge.progress import Checkpoint, report
@@ -66,7 +66,7 @@ def _open_decisions(workspace: Path, every_question: bool = False) -> list[dict]
         if packet.get("tier") != "decision" and not (every_question and packet.get("kind") == "owner"):
             continue
         for finding in packet.get("findings") or []:
-            if finding_dict_baseline_key(finding) in accepted:
+            if is_accepted(finding, accepted):
                 continue
             shape = question_shape(finding.get("explanation") or "")
             entry = found.setdefault((finding["id"], shape), {"finding": finding["id"], "shape": shape, "tier": packet.get("tier"), "findings": [], "previous": [], "check_newer": []})
