@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from ..safeio import safe_rmtree
-
 import json
+import os
 import re
 import shutil
 import time
 from pathlib import Path
 
+from ..safeio import UnsafePathError, _replace, atomic_write_json, safe_rmtree
 from ..boot_test import _is_link, _running_java_under
 from bridgeforge.file_hash import file_hashes as _hash_tree  # 96.5 A10
 
@@ -24,7 +24,7 @@ SNAPSHOTS_DIR_NAME = "save_snapshots"
 MANIFEST_FILE = "manifest.json"
 COMMON_SAVE_NAME = "common"
 
-_TAG_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
+_TAG_RE = re.compile(r"^[A-Za-z0-9_\-][A-Za-z0-9_.\-]*$")  # no leading dot: such a folder is one this module is still writing
 _MOD_SPEC_BLOCK_RE = re.compile(r"<spec\b[^>]*>(?P<body>.*?)</spec>", re.DOTALL)
 _MOD_NAME_RE = re.compile(r"<name>(?P<name>[^<]*)</name>")
 _MOD_ID_RE = re.compile(r"<id>(?P<id>[^<]*)</id>")
@@ -64,6 +64,21 @@ def _snapshots_root(runtime_dir: Path) -> Path:
     return runtime_dir / SNAPSHOTS_DIR_NAME
 
 
+def _discard(path: Path, root: Path) -> bool:
+    """Deletes a folder this module made; False when it could not (something holds it open)."""
+    try:
+        safe_rmtree(path, [root])
+    except (OSError, UnsafePathError):
+        # The answer is the report: a restore then says where the old save was left.
+        return False
+    return True
+
+
+def _verified_copy(source: Path, dest: Path, hashes: dict[str, str]) -> None:
+    """Copies a save folder and compares the copy with `hashes`, the source's: a copy cut short must not pass for the save."""
+    shutil.copytree(source, dest)
+    if _hash_tree(dest) != hashes:
+        raise SaveSnapshotError(f"the copy of {source} is not the same as its source; nothing was changed")
 
 
 def _extract_bf_build_tags(descriptor_path: Path) -> dict[str, str]:
@@ -103,7 +118,8 @@ def snapshot_tag(runtime_dir: Path, save_name: str, tag: str) -> dict[str, objec
     """Copy <runtime_dir>/saves/<save_name>/ into <runtime_dir>/save_snapshots/<tag>/<save_name>/.
 
     Writes a manifest.json alongside the copy: tag, source save, any BF-style build tags found in the
-    copied descriptor.xml, a created timestamp, and a sha256 per file. Refuses unless
+    copied descriptor.xml, a created timestamp, and a sha256 per file of the source, which the copy is compared with. The
+    snapshot is built beside its place and appears there only when complete. Refuses unless
     runtime_dir/starsector-core is a junction/symlink, refuses if a rig java.exe is already running
     (it may be mid-write to the very save being copied), and refuses save_name == "common" (the
     probe's own config folder, never a save) or an already-used tag.
@@ -123,21 +139,24 @@ def snapshot_tag(runtime_dir: Path, save_name: str, tag: str) -> dict[str, objec
     if snapshot_root.exists():
         raise SaveSnapshotError(f"{snapshot_root} already exists; choose a different tag.")
 
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(source, dest)
-
-    hashes = _hash_tree(dest)
-    bf_build_tags = _extract_bf_build_tags(dest / "descriptor.xml")
     manifest: dict[str, object] = {
         "schema_version": 1,
         "tag": tag,
         "source_save": save_name,
-        "bf_build_tags": bf_build_tags,
+        "bf_build_tags": _extract_bf_build_tags(source / "descriptor.xml"),
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "hashes": hashes,
+        "hashes": _hash_tree(source),
     }
+    building = snapshot_root.with_name(f".{tag}.partial-{os.getpid()}")
+    try:
+        building.mkdir(parents=True)
+        _verified_copy(source, building / save_name, manifest["hashes"])  # type: ignore[arg-type]
+        atomic_write_json(building / MANIFEST_FILE, manifest, sort_keys=True)
+        _replace(str(building), snapshot_root)
+    except (OSError, SaveSnapshotError) as exc:
+        _discard(building, _snapshots_root(runtime_dir))
+        raise SaveSnapshotError(f"snapshot {tag!r} was not made: {exc}") from exc
     manifest_path = snapshot_root / MANIFEST_FILE
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
 
     return {
         "schema_version": 1,
@@ -158,7 +177,7 @@ def snapshot_list(runtime_dir: Path) -> list[dict[str, object]]:
     if not root.is_dir():
         return []
     results: list[dict[str, object]] = []
-    for child in sorted(p for p in root.iterdir() if p.is_dir()):
+    for child in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")):
         manifest_path = child / MANIFEST_FILE
         manifest: dict[str, object] | None = None
         if manifest_path.is_file():
@@ -168,6 +187,37 @@ def snapshot_list(runtime_dir: Path) -> list[dict[str, object]]:
                 manifest = None
         results.append({"tag": child.name, "path": str(child), "manifest": manifest})
     return results
+
+
+def _checked_hashes(manifest: dict, manifest_path: Path, save_dir: Path) -> dict[str, str]:
+    """The manifest's hashes, after comparing the snapshot with them."""
+    hashes = manifest.get("hashes")
+    if not isinstance(hashes, dict) or not hashes:
+        raise SaveSnapshotError(f"{manifest_path} has no file hashes, so the snapshot cannot be checked; nothing was restored.")
+    found = _hash_tree(save_dir)
+    if found != hashes:
+        changed = sorted(name for name in {*hashes, *found} if hashes.get(name) != found.get(name))
+        raise SaveSnapshotError(f"{save_dir} is not what was tagged ({', '.join(changed[:5])}); nothing was restored.")
+    return hashes
+
+
+def _swap_in(copy: Path, dest: Path) -> str | None:
+    """Puts the finished `copy` at `dest`. A save already there is moved aside first and put back when the swap fails; it is deleted
+    only afterwards. Returns the path of the old save when it could not be deleted."""
+    if not dest.exists():
+        _replace(str(copy), dest)
+        return None
+    aside = dest.with_name(f".{dest.name}.replaced-{os.getpid()}")
+    _replace(str(dest), aside)
+    try:
+        _replace(str(copy), dest)
+    except OSError as exc:
+        try:
+            _replace(str(aside), dest)
+        except OSError as again:
+            raise SaveSnapshotError(f"the swap failed ({exc}) and the save could not be put back: it is whole at {aside}; move it back by hand") from again
+        raise
+    return None if _discard(aside, dest.parent) else str(aside)
 
 
 def snapshot_restore(
@@ -180,7 +230,8 @@ def snapshot_restore(
     """Copy a tagged snapshot's save folder back into <runtime_dir>/saves/<as_name or source_save>/.
 
     Never overwrites an existing save unless replace=True, and never touches saves/common (refused as
-    both a snapshot source and a restore destination name). Refuses unless
+    both a snapshot source and a restore destination name). The snapshot is checked against its manifest's hashes, copied beside the
+    save, and only then swapped with it: a restore that fails leaves the save as it was. Refuses unless
     runtime_dir/starsector-core is a junction/symlink, and refuses if a rig java.exe is already
     running.
     """
@@ -213,10 +264,15 @@ def snapshot_restore(
     if dest.exists() and not replace:
         raise SaveSnapshotError(f"{dest} already exists; pass replace=True (--replace) to overwrite it.")
 
-    if dest.exists():
-        safe_rmtree(dest, [_saves_dir(runtime_dir)])
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(snapshot_save_dir, dest)
+    hashes = _checked_hashes(manifest, manifest_path, snapshot_save_dir)
+    copy = dest.with_name(f".{dest_name}.restoring-{os.getpid()}")
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        _verified_copy(snapshot_save_dir, copy, hashes)
+        left = _swap_in(copy, dest)
+    except (OSError, SaveSnapshotError) as exc:
+        _discard(copy, dest.parent)
+        raise SaveSnapshotError(f"snapshot {tag!r} was not restored; no save was deleted: {exc}") from exc
 
     return {
         "schema_version": 1,
@@ -226,4 +282,5 @@ def snapshot_restore(
         "source_save": source_save,
         "restored_to": str(dest),
         "replaced": replace,
+        "old_save_left_at": left,
     }

@@ -612,12 +612,12 @@ It sorts the log into **FATAL**, **MOD-ERROR** (with the mod's own stack frame),
 
 ```powershell
 python -m bridgeforge jar-audit "<rebuilt.jar>" --original "<original.jar | archive.zip | *.bak>"
-python -m bridgeforge save-compat "<rig save dir or campaign.xml>" "<mod_dir>" [--vanilla-core $core]
+python -m bridgeforge save-compat "<rig save dir or campaign.xml>" "<mod_dir>" [--vanilla-core $core] [--mods "<mods folder>"]
 python -m bridgeforge save-compat "<save>" "<mod_dir>" --compare-old "<old jar or mod>" --compare-new "<new jar or mod>"
 ```
 
 - **jar-audit** compares a rebuilt jar with the original: class counts, removed classes, library or vanilla classes that slipped in (this is how Exigency's 40 stray GraphicsLib classes were found), and any use of reflection or file APIs.
-- **save-compat** answers "will this build load this save?": `LOADS`, `WILL_FAIL` (lists the missing classes) or `UNKNOWN`. Run it before handing anyone a rebuilt jar.
+- **save-compat** answers "will this build load this save?": `LOADS`, `WILL_FAIL` (lists the missing classes), `LOADS_WITH_LIMITATIONS` (this mod's classes are there, but the save names others that nothing given here provides; it lists them, and `--mods` with the save's mods folder settles most) or `UNKNOWN` (the save names no class of this mod). Only class names are checked, not fields. Run it before handing anyone a rebuilt jar.
 
 ## 9. Test alongside other mods: compat sets (P4)
 

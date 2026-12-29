@@ -60,6 +60,7 @@ def redacted_summary(
             {
                 "mod_id": compat.get("mod_id"),
                 "class_compat_status": compat["status"],
+                "class_names_without_provider": len(compat["limitations"]),
                 "class_missing": sorted(entry["reference"] for entry in compat["missing"]),
                 "content_compat_status": content["status"],
                 "content_missing": sorted(entry["id"] for entry in content["missing"]),

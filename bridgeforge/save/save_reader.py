@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import html
 import io
 import lzma
 import re
@@ -321,6 +322,8 @@ def parse_descriptor(save: Path | str) -> dict[str, object]:
             ref = spec.get("ref")
             if ref and ref in specs_by_z:
                 enabled_mods.append(specs_by_z[ref])
+            elif spec.find("id") is not None:  # written in place: XStream refers back only to what it has written before
+                enabled_mods.append(_parse_spec(spec))
 
     return {
         "save_dir": str(resolve_save_dir(save)),
@@ -345,6 +348,21 @@ _TAG_PATTERN = re.compile(
 _ATTR_PATTERN = re.compile(r'([\w:.\-]+)="([^"]*)"')
 
 
+_XSTREAM_ESCAPE = re.compile(r"_([_-])")
+
+
+def _decode_element_name(name: str) -> str:
+    """XStream's XmlFriendlyNameCoder writes `_` as `__` and `$` as `_-` in element names (not in attribute values): Epta's
+    `industries_and_buildings.seven_proelefsi_industry` is saved as `industries__and__buildings.seven__proelefsi__industry`, and
+    reading it literally made save-doctor call the save WILL_LIKELY_FAIL (EPTA213-20261013)."""
+    return _XSTREAM_ESCAPE.sub(lambda m: "_" if m.group(1) == "_" else "$", name) if "_" in name else name
+
+
+def _attributes(text: str) -> dict[str, str]:
+    found = dict(_ATTR_PATTERN.findall(text))
+    return {name: html.unescape(value) for name, value in found.items()} if "&" in text else found
+
+
 def iter_elements(campaign_xml: Path | str) -> Iterator[Element]:
     """Stream `campaign.xml` one line at a time, yielding an `Element` per tag.
 
@@ -353,7 +371,8 @@ def iter_elements(campaign_xml: Path | str) -> Iterator[Element]:
     was confirmed. A leaf line like `<loitering>true</loitering>` yields one `Element` with
     `.text == "true"`; a structural line like `<ExipiratedAvestaMovement z="891">` yields an
     `Element` with `.text is None`, and its scalar children follow as later elements one level
-    deeper in `.path`.
+    deeper in `.path`. Names, attribute values and text are given as the game had them: XStream's `__` and `_-` and XML's
+    entities are undone here, once, so an id or a class with `_`, `$` or `&` in it matches (106.3 S6).
     """
     campaign_xml = Path(campaign_xml)
     stack: list[str] = []
@@ -365,20 +384,21 @@ def iter_elements(campaign_xml: Path | str) -> Iterator[Element]:
                 if skip_next:
                     skip_next = False
                     continue
-                closing, name, attrs_str, self_closing = match.groups()
+                closing, raw_name, attrs_str, self_closing = match.groups()
+                name = _decode_element_name(raw_name)
                 if closing:
                     if stack and stack[-1] == name:
                         stack.pop()
                     continue
-                attrs = dict(_ATTR_PATTERN.findall(attrs_str))
+                attrs = _attributes(attrs_str) if attrs_str else {}
                 if self_closing:
                     yield Element(name, attrs, None, tuple(stack) + (name,))
                     continue
                 text = None
                 if index + 1 < len(matches):
                     next_closing, next_name = matches[index + 1].group(1), matches[index + 1].group(2)
-                    if next_closing and next_name == name:
-                        text = line[match.end():matches[index + 1].start()]
+                    if next_closing and next_name == raw_name:
+                        text = html.unescape(line[match.end():matches[index + 1].start()])
                         skip_next = True
                 path = tuple(stack) + (name,)
                 if text is None:

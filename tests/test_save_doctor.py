@@ -111,8 +111,9 @@ class SaveDoctorTests(unittest.TestCase):
                     '<faction.Other z="4"></faction.Other>')
             save = _save(root, [("lords", "1.0")], body)
             result = diagnose(save, root / "mods")
-        # The aliases resolve, and so does their package: faction.Other is not reported either, as for a mod's own package.
-        self.assertEqual(result["verdict"], "NO_KNOWN_PROBLEM", result["problems"])
+        # The aliases resolve; faction.Other is a name of the same package that this version of the mod does not register.
+        self.assertEqual([(p["class"], p["classes"], p["owners"]) for p in result["problems"]],
+                         [("CLASS_MISSING", ["faction.Other"], ["lords"])])
 
     def test_classes_of_a_mods_loose_scripts_resolve(self) -> None:
         """The game compiles loose .java scripts at load: Emergent Threats' data/scripts/vice/listeners read as

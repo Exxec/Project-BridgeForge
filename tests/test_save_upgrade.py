@@ -28,10 +28,12 @@ def _evidence(case: str = "missing-colonies", kind: str = "serialization") -> di
     observed = {"unrelated_state_unchanged": True, **{k: (c["min"] + 0 if isinstance(c, dict) else c) for k, c in CASES[case].items()}}
     rows = [
         {"stage": "preconditions", "save_out_hash": H["orig"], "original_hash_after": H["orig"], "evidence_kind": "proxy"},
-        {"stage": "load_old_with_new", "candidate_hash": NEW, "save_in_hash": H["orig"], "save_out_hash": H["orig"]},
+        {"stage": "load_old_with_new", "candidate_hash": NEW, "save_in_hash": H["orig"], "save_out_hash": H["orig"],
+         "observations": {"campaign_loaded": True}},
         {"stage": "migration_check", "candidate_hash": NEW, "save_in_hash": H["orig"], "save_out_hash": H["orig"], "observations": observed},
         {"stage": "save_slot", "candidate_hash": NEW, "save_in_hash": H["orig"], "save_out_hash": H["out1"], "slot": "zorg_new"},
-        {"stage": "reload_saved", "candidate_hash": NEW, "save_in_hash": H["out1"], "save_out_hash": H["out1"]},
+        {"stage": "reload_saved", "candidate_hash": NEW, "save_in_hash": H["out1"], "save_out_hash": H["out1"],
+         "observations": {"campaign_loaded": True}},
         {"stage": "repeat_idempotence", "candidate_hash": NEW, "save_in_hash": H["out1"], "save_out_hash": H["out2"],
          "state_hash_before": H["state"], "state_hash_after": H["state"], "observations": {"migration_applied": False}},
     ]
@@ -130,6 +132,24 @@ class EvaluateTests(unittest.TestCase):
         evidence = _evidence()
         evidence["stages"][5]["observations"]["migration_applied"] = True
         self.assertEqual(evaluate_upgrade(_spec(), evidence)["status"], "FAIL")
+
+    def test_hashes_and_observations_that_were_never_taken_do_not_verify(self) -> None:
+        """106.3 S8: two absent state hashes are equal, and an empty stage carried the label `serialization`: both were VERIFIED."""
+        cases = {
+            "no state hashes": (5, lambda s: (s.pop("state_hash_before"), s.pop("state_hash_after")), "no sha256 before and after"),
+            "state hashes that are not hashes": (5, lambda s: s.update(state_hash_before="x", state_hash_after="x"), "no sha256 before and after"),
+            "repeat without observations": (5, lambda s: s.pop("observations"), "whether the migration applied again was not recorded"),
+            "empty load": (1, lambda s: s.pop("observations"), "load_old_with_new: no observation"),
+            "empty reload": (4, lambda s: s.pop("observations"), "reload_saved: no observation"),
+            "a load that failed": (1, lambda s: s.update(observations={"campaign_loaded": False}), "load_old_with_new: no observation"),
+        }
+        for label, (stage, mutate, wanted) in cases.items():
+            with self.subTest(label):
+                evidence = _evidence()
+                mutate(evidence["stages"][stage])
+                result = evaluate_upgrade(_spec(), evidence)
+                self.assertEqual(result["status"], "FAIL")
+                self.assertIn(wanted, " ".join(result["failures"]))
 
     def test_run_identity_is_required_and_must_name_the_new_candidate(self) -> None:
         evidence = _evidence()

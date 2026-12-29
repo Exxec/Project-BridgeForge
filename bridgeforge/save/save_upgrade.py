@@ -41,6 +41,8 @@ STAGES: dict[str, tuple[str, str]] = {
     "repeat_idempotence": (SERIALIZATION, "a second load and save changes nothing"),
 }
 STAGE_ORDER = tuple(STAGES)
+# The two stages that only load must record something seen: the label `evidence_kind: serialization` alone shows nothing (106.3 S8).
+LOAD_STAGES = ("load_old_with_new", "reload_saved")
 ALWAYS_REQUIRED = {"unrelated_state_unchanged": True}
 
 # case -> what migration_check must observe (scenarios._condition_holds conditions)
@@ -113,7 +115,9 @@ def plan_upgrade(spec: object) -> dict:
     spec = validate_spec(spec)
     required = {**ALWAYS_REQUIRED, **CASES[spec["case"]]}
     stages = [{"seq": number, "stage": name, "evidence_kind": kind, "shows": shows,
-               **({"required_observations": required} if name == "migration_check" else {})}
+               **({"required_observations": required} if name == "migration_check" else {}),
+               **({"required_observations": {"campaign_loaded": True}} if name in LOAD_STAGES else {}),
+               **({"required_observations": {"migration_applied": False}} if name == "repeat_idempotence" else {})}
               for number, (name, (kind, shows)) in enumerate(STAGES.items(), 1)]
     return {"schema_version": SCHEMA_VERSION, "mode": "SAVE_UPGRADE_PLAN", "case": spec["case"], "subject_mod": spec["subject_mod"],
             "old_version": spec["old_candidate"]["version"], "new_version": spec["new_candidate"]["version"],
@@ -142,20 +146,40 @@ def _stage_problems(stage: dict, spec: dict, previous_out: str | None) -> list[s
             problems.append(f"{name}: the saved result has no sha256")
         elif out in (identity["original_hash"], identity["copy_hash"]):
             problems.append(f"{name}: the saved result is byte-identical to the original save, so it was not written by this run")
-    if name == "repeat_idempotence" and stage.get("state_hash_before") != stage.get("state_hash_after"):
-        problems.append("repeat_idempotence: the second pass changed the campaign state")
+    if name == "repeat_idempotence":
+        problems += _repeat_problems(stage)
     return problems
 
 
-def _observation_failures(stage: dict, spec: dict, repeat: dict | None) -> list[str]:
+def _repeat_problems(stage: dict) -> list[str]:
+    """The second pass shows nothing changed only by two state hashes that were really taken and a recorded `migration_applied`: two
+    absent hashes are equal as well, and passed (106.3 S8)."""
+    before, after = stage.get("state_hash_before"), stage.get("state_hash_after")
+    problems = []
+    if not all(isinstance(value, str) and SHA256_RE.match(value) for value in (before, after)):
+        problems.append("repeat_idempotence: the campaign state has no sha256 before and after the second pass")
+    elif before != after:
+        problems.append("repeat_idempotence: the second pass changed the campaign state")
+    observed = stage.get("observations")
+    applied = observed.get("migration_applied") if isinstance(observed, dict) else None
+    if applied is not False:
+        problems.append("repeat_idempotence: the migration applied again on the second pass" if applied else
+                        "repeat_idempotence: whether the migration applied again was not recorded (observations.migration_applied)")
+    return problems
+
+
+def _load_observed(stage: dict) -> bool:
+    observed = stage.get("observations")
+    return isinstance(observed, dict) and bool(observed) and observed.get("campaign_loaded", True) is True
+
+
+def _observation_failures(stage: dict, spec: dict) -> list[str]:
     observed = stage.get("observations")
     if not isinstance(observed, dict):
         return ["migration_check: no observations recorded"]
     required = {**ALWAYS_REQUIRED, **CASES[spec["case"]]}
     failures = [f"migration_check: {key} expected {condition!r}, observed {observed.get(key)!r}"
                 for key, condition in required.items() if key not in observed or not _condition_holds(observed[key], condition)]
-    if repeat and (repeat.get("observations") or {}).get("migration_applied") not in (False, None):
-        failures.append("repeat_idempotence: the migration applied again on the second pass")
     return failures
 
 
@@ -237,9 +261,11 @@ def evaluate_upgrade(spec: object, evidence: object, run_identity: object = None
         previous_out = stage.get("save_out_hash", previous_out)
         if name == "reload_saved" and judged["counted"] and not judged["failures"]:
             continue  # an observed, equal, bound fingerprint compare shows the saved campaign reloads with its state intact
+        if name in LOAD_STAGES and stage.get("evidence_kind") == SERIALIZATION and not _load_observed(stage):
+            result["failures"].append(f"{name}: no observation shows that the campaign loaded")
         if stage.get("evidence_kind") != SERIALIZATION and STAGES[name][0] == SERIALIZATION:
             result["proxy_stages"].append(name)
-    result["failures"] += _observation_failures(by_name["migration_check"], spec, by_name["repeat_idempotence"])
+    result["failures"] += _observation_failures(by_name["migration_check"], spec)
     status = "FAIL" if result["failures"] else "PROXY_ONLY" if result["proxy_stages"] else "VERIFIED"
     return {**result, "status": status}
 

@@ -9,9 +9,13 @@ class, what it found and how recoverable that class usually is:
   otherwise its content must be removed from a copy (Salvor stage 2).
 - CLASS_UNRESOLVED: a class the save serializes is in no installed mod's jars nor the game's, and its package belongs
   to no installed mod: XStream will fail to load it. Same remedy.
+- CLASS_MISSING: a class nobody provides although an enabled mod (or the game) has its package or registers its name: usually a
+  class an update dropped. The entries must not simply be removed; the version of the mod that has the class loads the save.
 - VERSION_CHANGED: an installed mod's version differs from the one the save was made with; usually fine, the usual
   suspect when it is not.
 - NON_FINITE: a NaN or Infinity number in the save (a mod bug wrote it; RingBand orbits are the known case).
+- NON_FINITE_FIELD: the same in an attribute or as part of a vector (`<orbit ca="NaN">`, `<loc>NaN|NaN</loc>`), with its place. For
+  review, not blocking: what the game does with it on loading is not known, and a healthy save can hold `op="Infinity"`.
 - MEMORY_CYCLE (opt-in, `--cycles`): a PCMarket nested in a Memory that refers back to that open Memory, the shape behind a
   `PlanetConditionMarket.readResolve` NullPointerException (Station Augments, RC8-31; see save_cycles). It needs only campaign.xml:
   without descriptor.xml the mod-list checks are skipped and said so. `--break-cycle --out COPY` writes a repaired COPY.
@@ -25,15 +29,23 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .save_compat import ModClassIndex, SaveCompatError, _package_of, _scan_save_tokens
-from .save_reader import SaveTruncatedError, campaign_xml_path, open_campaign, open_campaign_text, parse_descriptor
 from bridgeforge.scan.scanner import _load_lenient_json_file
+
+from .save_aliases import GAME_PACKAGES
+from .save_class_index import MISSING, OPEN, ClassProviders, _package_of
+from .save_compat import _tokens_with_counts, _vanilla_lookup, class_indexes
+from .save_ids import faction_file_ids
+from .save_reader import (
+    SaveTruncatedError, _attributes, campaign_xml_path, open_campaign, open_campaign_text, parse_descriptor, resolve_save_dir,
+)
 
 SCHEMA_VERSION = 1
 RECOVERY = {
     "TRUNCATED": "low: the file is incomplete; use an older save or a backup",
     "MOD_MISSING": "high: reinstall the mod, or remove its content from a copy (Salvor stage 2)",
     "CLASS_UNRESOLVED": "high: reinstall the mod that provides it, or remove those entries from a copy",
+    "CLASS_MISSING": "medium: install the version of that mod the save was made with; the installed one no longer has the class",
+    "NON_FINITE_FIELD": "informational: whether the game accepts it on loading is not known; look here if the save fails",
     "NON_FINITE": "high for the file (reset the value on a copy); fix the mod bug that wrote it too",
     "MEMORY_CYCLE": "medium: replace the inner memory reference with an empty memory on a copy (save-doctor --break-cycle --out COPY); then fix the mod that stores the entity (RC8-31)",
     "VERSION_CHANGED": "informational: check this mod first if the save fails",
@@ -109,32 +121,11 @@ def _defined_content(vanilla_core: Path, enabled_folders: list[Path]) -> dict[st
     return defined
 
 
-def _faction_file_ids(directory: Path) -> set[str]:
-    """Ids of every .faction file under `directory`, subfolders included: factions.csv may list a path one folder down
-    (Roider Union 2.3.1: data/world/factions/roider_mining/roider_dust.faction)."""
-    ids: set[str] = set()
-    if not directory.is_dir():
-        return ids
-    for path in sorted(directory.rglob("*.faction")):
-        try:
-            data = _load_lenient_json_file(path)
-        except (ValueError, OSError):
-            continue
-        if isinstance(data, dict) and isinstance(data.get("id"), str):
-            ids.add(data["id"])
-    return ids
-
-
 def _defined_factions(vanilla_core: Path, enabled_folders: list[Path]) -> set[str]:
-    defined = _faction_file_ids(Path(vanilla_core) / "data" / "world" / "factions")
+    defined = faction_file_ids(Path(vanilla_core) / "data" / "world" / "factions")
     for folder in enabled_folders:
-        defined |= _faction_file_ids(folder / "data" / "world" / "factions")
+        defined |= faction_file_ids(folder / "data" / "world" / "factions")
     return defined
-_JAVA_KEYWORDS = frozenset(
-    "abstract assert boolean break byte case catch char class const continue default do double else enum extends final "
-    "finally float for goto if implements import instanceof int interface long native new null package private "
-    "protected public return short static strictfp super switch synchronized this throw throws transient try void "
-    "volatile while".split())
 
 
 def installed_mods(mods_dir: Path) -> dict[str, dict]:
@@ -167,18 +158,53 @@ def _truncated(campaign_xml: Path) -> bool:
     return not root or not tail.endswith(f"</{root.group(1)}>")
 
 
-def diagnose(save: Path, mods_dir: Path, vanilla_core: Path | None = None, cycles: bool = False) -> dict:
-    campaign_xml = campaign_xml_path(save)
-    skipped = []
-    if (Path(save) / "descriptor.xml").is_file():
-        descriptor = parse_descriptor(save)
-    else:
-        descriptor = {"save_dir": str(save)}  # campaign.xml alone (a save sent without its descriptor): no mod-list checks
-        skipped.append("descriptor.xml is missing: the enabled-mod list, MOD_MISSING and VERSION_CHANGED checks were skipped")
-    installed = installed_mods(mods_dir)
-    problems: list[dict] = []
+BLOCKING = ("TRUNCATED", "MOD_MISSING", "CLASS_UNRESOLVED", "CLASS_MISSING", "NON_FINITE", "MEMORY_CYCLE", "FACTION_UNDEFINED",
+            "FACTION_LIST_UNDEFINED")
+MAX_PLACES = 10
 
-    enabled = descriptor.get("enabled_mods") or []
+
+class _NonFinite:
+    """NaN and Infinity, fed line by line: `lines` counts the lines with such a leaf, `fields` the attributes and vector parts."""
+
+    _VALUES = frozenset({"NaN", "Infinity", "-Infinity"})
+    _NAMES = frozenset({"sN", "n", "dN"})  # a ship's, entity's or variant's display name: text a player types
+    _TAG = re.compile(r"<([\w.\-]+)((?:\s+[\w:.\-]+=\"[^\"]*\")*)\s*/?>([^<]*)")
+
+    def __init__(self) -> None:
+        self.lines = self.fields = 0
+        self.line_places: list[int] = []
+        self.places: list[dict] = []
+
+    def feed(self, number: int, line: str) -> None:
+        if "NaN" not in line and "Infinity" not in line:
+            return
+        if _NON_FINITE.search(line):
+            self.lines += 1
+            if len(self.line_places) < MAX_PLACES:
+                self.line_places.append(number)
+        for tag, attrs, text in self._TAG.findall(line):
+            for name, value in _attributes(attrs).items():
+                if name not in self._NAMES and not self._VALUES.isdisjoint(value.split("|")):
+                    self._field(number, tag, name, value)
+            if "|" in text and not self._VALUES.isdisjoint(part.strip() for part in text.split("|")):
+                self._field(number, tag, None, text.strip())
+
+    def _field(self, number: int, tag: str, name: str | None, value: str) -> None:
+        self.fields += 1
+        if len(self.places) < MAX_PLACES:
+            self.places.append({"line": number, "element": tag, "attribute": name, "value": value[:80]})
+
+    def problems(self) -> list[dict]:
+        found: list[dict] = []
+        if self.lines:
+            found.append({"class": "NON_FINITE", "lines": self.lines, "places": self.line_places})
+        if self.fields:
+            found.append({"class": "NON_FINITE_FIELD", "severity": "REVIEW", "count": self.fields, "places": self.places})
+        return found
+
+
+def _mod_problems(enabled: list[dict], installed: dict[str, dict]) -> list[dict]:
+    problems = []
     for mod in enabled:
         mod_id = str(mod.get("id") or "")
         if mod_id not in installed:
@@ -186,85 +212,108 @@ def diagnose(save: Path, mods_dir: Path, vanilla_core: Path | None = None, cycle
         elif installed[mod_id]["version"] != str(mod.get("version") or ""):
             problems.append({"class": "VERSION_CHANGED", "mod": mod_id, "save_version": mod.get("version"),
                              "installed_version": installed[mod_id]["version"]})
+    return problems
 
+
+def _class_problems(campaign_xml: Path, providers: ClassProviders, unreadable: list[str], skipped: list[str]) -> list[dict]:
+    """CLASS_UNRESOLVED and CLASS_MISSING, one per package."""
+    found: dict[tuple[str, str], dict] = {}
+    short: list[str] = []
+    for token, (times, sample_path) in _tokens_with_counts(campaign_xml).items():
+        judged = providers.judge(token)
+        if judged.kind not in (MISSING, OPEN):
+            continue
+        package = _package_of(token.replace("_-", "$"))
+        if judged.kind == OPEN and (not package or token.startswith(GAME_PACKAGES)):
+            short.append(token)
+            continue
+        kind, owners, reason = "CLASS_UNRESOLVED", [], ""
+        if judged.kind == MISSING:
+            kind, owners, reason = "CLASS_MISSING", list(judged.owners), judged.reason
+        elif unreadable:  # whose class it is cannot be told, so it is not one that could simply be removed
+            kind, owners, reason = "CLASS_MISSING", unreadable, "nobody provides this class, but not every enabled mod could be read"
+        item = found.setdefault((kind, package), {"occurrences": 0, "classes": set(), "owners": owners, "reason": reason, "sample_path": sample_path})
+        item["occurrences"] += times
+        item["classes"].add(token)
+    if short and providers.vanilla is not None:
+        skipped.append(f"{len(short)} name(s) look like classes but no mod or game class has them, and a field can be named so too: " + ", ".join(sorted(short)[:8]))
+    problems = []
+    for (kind, package), item in sorted(found.items(), key=lambda kv: (-kv[1]["occurrences"], kv[0])):
+        classes = sorted(item["classes"])
+        row = {"class": kind, "package": package, "occurrences": item["occurrences"], "examples": classes[:3], "classes": classes,
+               "sample_path": item["sample_path"]}
+        problems.append(row if kind == "CLASS_UNRESOLVED" else {**row, "owners": item["owners"], "reason": item["reason"]})
+    return problems
+
+
+def _faction_problems(factions: _FactionIds, vanilla_core: Path, folders: list[Path]) -> list[dict]:
+    problems: list[dict] = [{"class": "FACTION_UNDEFINED", "faction": faction}
+                            for faction in sorted(factions.ids - _defined_factions(vanilla_core, folders))]
+    defined = _defined_content(vanilla_core, folders) if factions.lists else {}
+    for faction, lists in sorted(factions.lists.items()):
+        for name, values in sorted(lists.items()):
+            kind = FACTION_LISTS[name]
+            missing = sorted(set(values) - defined[kind])
+            if missing:
+                row = {"class": "FACTION_LIST_UNDEFINED", "faction": faction, "list": name, "kind": kind, "ids": missing}
+                problems.append(row if kind == "hull" else {**row, "note": "seen to stop the load for hulls only (RC8-43); expected for this kind"})
+    return problems
+
+
+def _cycle_problems(save: Path) -> list[dict]:
+    from .save_cycles import scan_cycles
+
+    found, rate = scan_cycles(save)
+    # The base rate keeps a diagnosis honest: the same shape (a condition market sharing its memory) is normal in most colonies.
+    base_rate = (f"{len(found)} cycle(s) among {rate['pcmarkets']} condition market(s); "
+                 f"{rate['pcmarkets_sharing_a_memory']} of them share a memory with another element, which is normal on its own")
+    return [{"class": "MEMORY_CYCLE", **cycle, "base_rate": base_rate} for cycle in found]
+
+
+def _content_problems(campaign_xml: Path, folders: dict[str, Path], vanilla_core: Path | None, skipped: list[str]) -> list[dict]:
+    """The problems found by reading a complete campaign.xml: classes, factions, numbers."""
+    unread: list[str] = []
+    indexes = class_indexes(folders, unread)
+    skipped += unread
+    skipped += [f"{mod_id}: {note}" for mod_id, index in indexes.items() for note in index.notes]
+    providers = ClassProviders(indexes, _vanilla_lookup(vanilla_core, skipped))
+    classes = _class_problems(campaign_xml, providers, sorted(set(folders) - set(indexes)), skipped)
+    factions, numbers = _FactionIds(), _NonFinite()
+    with open_campaign_text(campaign_xml) as handle:
+        for number, line in enumerate(handle, 1):
+            numbers.feed(number, line)
+            factions.feed(line)
+    if vanilla_core is None:
+        skipped.append("no vanilla core given: the FACTION_UNDEFINED and FACTION_LIST_UNDEFINED checks were skipped, and classes of the game were not looked up")
+        return [*classes, *numbers.problems()]
+    return [*_faction_problems(factions, Path(vanilla_core), list(folders.values())), *classes, *numbers.problems()]
+
+
+def diagnose(save: Path, mods_dir: Path, vanilla_core: Path | None = None, cycles: bool = False) -> dict:
+    campaign_xml = campaign_xml_path(save)
+    save_dir = resolve_save_dir(save)
+    skipped: list[str] = []
+    installed = installed_mods(mods_dir)
+    if (save_dir / "descriptor.xml").is_file():
+        descriptor = parse_descriptor(save_dir)
+        wanted = [str(mod.get("id") or "") for mod in descriptor["enabled_mods"]]  # type: ignore[attr-defined]
+    else:
+        descriptor = {"save_dir": str(save)}  # campaign.xml alone (a save sent without its descriptor): no mod-list checks
+        wanted = sorted(installed)
+        skipped.append("descriptor.xml is missing: the enabled-mod list, MOD_MISSING and VERSION_CHANGED checks were skipped, "
+                       "and every installed mod was taken as enabled")
+    enabled: list[dict] = descriptor.get("enabled_mods") or []  # type: ignore[assignment]
+    problems = _mod_problems(enabled, installed)
     truncated = _truncated(campaign_xml)
     if truncated:
         problems.append({"class": "TRUNCATED", "file": str(campaign_xml)})
-
-    indexes = []
-    for mod in enabled:
-        entry = installed.get(str(mod.get("id") or ""))
-        if entry:
-            try:
-                indexes.append(ModClassIndex(entry["folder"]))
-            except SaveCompatError:
-                pass
-    vanilla = None
-    if vanilla_core is not None:
-        try:
-            vanilla = ModClassIndex(Path(vanilla_core))
-        except SaveCompatError:
-            vanilla = None
-    unresolved: dict[str, dict] = {}
-    non_finite = 0
-    if not truncated:
-        for token, _is_class_attr, sample_path in _scan_save_tokens(campaign_xml):
-            if "." not in token and "_-" not in token and "$" not in token:
-                continue  # bare names are XStream aliases or fields; only dotted class names are judged
-            if re.fullmatch(r"[A-Z]+", token.split(".", 1)[0]):
-                # `WSR.V`: a dotted XStream alias the game registers (no WSR class exists), not a package. Only an
-                # all-capitals first part: a mod's package may start with a capital (Jaydee8652.JaydeePiracy, 2026-11-17).
-                continue
-            if token.split(".", 1)[0] in _JAVA_KEYWORDS:
-                continue  # `if.new`, `super.Object`: the game's obfuscator names classes and fields with keywords
-            if any(index.resolve(token) for index in indexes) or (vanilla is not None and vanilla.resolve(token)):
-                continue
-            package = _package_of(token.replace("_-", "$"))
-            if any(index.owns_package(package) for index in indexes) or (vanilla is not None and vanilla.owns_package(package)):
-                continue  # a package someone installed owns: not this check's question (save-compat's)
-            if package.startswith(("java.", "javax.", "com.fs.", "org.lwjgl.", "org.json.")) or not package:
-                continue
-            item = unresolved.setdefault(package, {"occurrences": 0, "examples": set(), "classes": set(), "sample_path": sample_path})
-            item["occurrences"] += 1
-            item["classes"].add(token)
-            if len(item["examples"]) < 3:
-                item["examples"].add(token)
-        factions = _FactionIds()
-        with open_campaign_text(campaign_xml) as handle:
-            for line in handle:
-                if _NON_FINITE.search(line):
-                    non_finite += 1
-                factions.feed(line)
-        if vanilla_core is None:
-            skipped.append("no vanilla core given: the FACTION_UNDEFINED and FACTION_LIST_UNDEFINED checks were skipped")
-        else:
-            folders = [installed[str(mod.get("id") or "")]["folder"] for mod in enabled if str(mod.get("id") or "") in installed]
-            for faction in sorted(factions.ids - _defined_factions(Path(vanilla_core), folders)):
-                problems.append({"class": "FACTION_UNDEFINED", "faction": faction})
-            defined = _defined_content(Path(vanilla_core), folders) if factions.lists else {}
-            for faction, lists in sorted(factions.lists.items()):
-                for name, values in sorted(lists.items()):
-                    kind = FACTION_LISTS[name]
-                    missing = sorted(set(values) - defined[kind])
-                    if missing:
-                        problems.append({"class": "FACTION_LIST_UNDEFINED", "faction": faction, "list": name, "kind": kind, "ids": missing})
-    for package, item in sorted(unresolved.items(), key=lambda kv: -kv[1]["occurrences"]):
-        problems.append({"class": "CLASS_UNRESOLVED", "package": package, "occurrences": item["occurrences"],
-                         "examples": sorted(item["examples"]), "classes": sorted(item["classes"]), "sample_path": item["sample_path"]})
-    if non_finite:
-        problems.append({"class": "NON_FINITE", "lines": non_finite})
-
-    if cycles and not truncated:
-        from .save_cycles import scan_cycles
-
-        found, rate = scan_cycles(save)
-        for cycle in found:
-            # The base rate keeps a diagnosis honest: the same shape (a condition market sharing its memory) is normal in most colonies.
-            problems.append({"class": "MEMORY_CYCLE", **cycle, "base_rate": f"{len(found)} cycle(s) among {rate['pcmarkets']} condition market(s); "
-                             f"{rate['pcmarkets_sharing_a_memory']} of them share a memory with another element, which is normal on its own"})
-    blocking = [p for p in problems if p["class"] in ("TRUNCATED", "MOD_MISSING", "CLASS_UNRESOLVED", "NON_FINITE", "MEMORY_CYCLE",
-                                                       "FACTION_UNDEFINED", "FACTION_LIST_UNDEFINED")]
-    verdict = "TRUNCATED" if truncated else ("WILL_LIKELY_FAIL" if blocking else "NO_KNOWN_PROBLEM")
+    else:
+        folders = {mod_id: installed[mod_id]["folder"] for mod_id in wanted if mod_id in installed}
+        problems += _content_problems(campaign_xml, folders, vanilla_core, skipped)
+        if cycles:
+            problems += _cycle_problems(save)
+    blocked = any(problem["class"] in BLOCKING for problem in problems)
+    verdict = "TRUNCATED" if truncated else "WILL_LIKELY_FAIL" if blocked else "NO_KNOWN_PROBLEM"
     return {"schema_version": SCHEMA_VERSION, "mode": "READ_ONLY_SAVE_DOCTOR", "save": str(descriptor.get("save_dir")),
             "character": descriptor.get("character_name"), "game_version": descriptor.get("game_version"),
             "save_date": descriptor.get("save_date"), "mods_dir": str(mods_dir), "enabled_mods": len(enabled),

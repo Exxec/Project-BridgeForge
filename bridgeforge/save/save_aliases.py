@@ -1,0 +1,198 @@
+"""The short names the game writes into a save, in one table (ROADMAP-3 106.3, S1, S4, S6, S10), and those a mod registers.
+
+XStream writes a registered alias instead of a class name, and a registered attribute alias instead of a field name. The game
+registers 613 class aliases and 1,211 attribute aliases in two places, `com.fs.starfarer.campaign.save.CampaignGameManager` and
+`com.fs.starfarer.api.impl.campaign.CoreLifecyclePluginImpl.configureXStream` (javap of 0.98.5a-RC10, RC9, RC7 and 0.98a-RC8, 2026-12-29;
+the four sets are the same; RC8-101). No other class of the core calls `XStream.alias`.
+"""
+from __future__ import annotations
+
+import struct
+import zipfile
+from pathlib import Path
+
+# Every name the game registers with XStream.alias. In a save such a name is the game's own class, also when a mod has a class
+# with the same simple name (`data.scripts.Market` is written in full unless its plugin registers an alias).
+GAME_ALIASES = frozenset("""
+    ADat AI AMdl AbandonedStation AbilitySlot AbilitySlots AbilityUseData AccidentContext AccidentManager ActionIndicator AddedStream AdminData
+    AggregateBountyData AnalyzeEntityIntelCreator AnalyzeEntityMissionIntel Animation AptitudeLevel AssignmentModulePlugin AsteroidBeltParams
+    AsteroidBeltTerrainPlugin AsteroidFieldParams AsteroidFieldTerrainPlugin AsteroidImpact Astrd AuroraRenderer AvailableOfficer BBox
+    BEI-EventStageData BHM-DefeatTriggerAdded BHM-ImportanceData BHM-MakeNonStoryCriticalAction BHM-SetFleetFlagAction BHM-StageData BHM-VS
+    BackgroundAndStars BarEventManager BaseAnimation BaseAssignmentAI BaseBountyData BaseCampaignEntity BaseCustomBounty BaseCustomEntityPlugin
+    BaseEventIntel BaseEventPlugin BaseGenericPlugin BaseHazardCondition BaseHubMission BaseHubMissionCreator BaseIntelPlugin BaseLocation
+    BaseMarketConditionPlugin BaseMissionHub BaseMissionIntel BaseRingTerrain BaseRouteFleetManager BaseSubmarketPlugin BaseTerrain Battle
+    BlackMarketPlugin BlendMode BlueprintSpecialData BreadcrumbIntel BreadcrumbIntelV2 BreadcrumbSpecialData BuffManager CABTState CCEnt CESState
+    CIStack COMkt COrbt COrbtPD COrbtWS CQD CREvent CRLPSBuff CRRecoveryBuff CShiftData CShiftData2 CaEnLa CampaignClock CampaignEngine
+    CampaignEventManager CampaignEventTarget CampaignFleetAI CampaignFleetMemberView CampaignFleetView CampaignFloatingText CampaignHelpManager
+    CampaignOrbitalStation CampaignPingSpec CampaignShipEngineGlow CampaignTerrain CampaignTutorialScript CampaignTutorialStage CargoAPI CargoData
+    CargoItemType CargoManifestSpecialData CargoPodsEntityPlugin CargoPodsIntel CargoPodsResponse CellStateTracker CharacterStats CircularFleetOrbit
+    CircularOrbitWithSpin Classifier CollectionItemView CollectionView CollectionViewDelegate ColorShifter ColorShifter2 CombatTaskType
+    CombatViewport CommDirectory CommDirectoryEntry CommMessage CommRelayEP CommSnifferIntel CommodityData CommodityStats ConPt ContactIntel
+    Contrail ContrailEngine ContrailWidthMode CoreBuildObjectiveTypePicker CoreCampaignPluginImpl CoreDiscoverEntityPlugin
+    CoreEventProbabilityManager CoreScript CoronaParams CoronalTapParticleScript CorruptPLClerkSuppliesBarEvent
+    CorruptPLClerkSuppliesBarEventCreator CottageIndustry CrewComposition Cryorevival Cryosanctum CryosleeperEntityPlugin CryosleeperIntel DDOv
+    DFInfl DFInflP DGRow DNO DebrisFieldParams DebrisFieldTerrainPlugin DecivIntel DecivTracker Decivilized DelayedActionScript
+    DelayedFleetEncounter DeliveryBarEvent DeliveryBarEventCreator DeliveryFailureConsequences DeliveryMissionIntel DemandValueTracker
+    DerSpecialType DerelictShipData DerelictShipEntityPlugin DiktatLobsterBarEvent DiktatLobsterBarEventCreator DisposableAggroAssignmentAI
+    DisposableFleetManager DisposableHostileActivityFleetManager DisposableLuddicPathFleetManager DisposablePirateFleetManager Dissident
+    DistressCallAbility DistressCallIntel DistressCallNormalAssignmentAI DistressCallOutcome DistressCallPirateAmbushAssignmentAI
+    DistressCallPirateAmbushTrapAssignmentAI DistressCallResponseAssignmentAI DistressCallResponsePirateAssignmentAI DistressResponseData
+    DomainSurveyDerelictSpecial DomainSurveyDerelictSpecialData DonationOfferCreator DrDat DynamicParticleGroup DynamicRing DynamicStats EB EC ERDat
+    ESlotData EconWorkParams Economy EconomyFleetAssignmentAI EconomyFleetRouteManager EmB EmBAI EnabledModData EncounterManager EventHorizonPlugin
+    EventProbability ExSalv FADat FCI-RepChangeData FDNode FJA FMRelation FMStatus FMmbr FParams FUtil Faction FactionCommissionIntel
+    FactionHostilityEvent FactionHostilityIntel FactionHostilityManager FactionHostilityPairKey FactionTradeRepData Fader Fader.State Farming
+    FastIterationClassifier FieldRepairsScript FighterBlueprintOfferCreator FighterWingFormation FighterWingSpec Flare FlareManager FleetData
+    FleetMemberPick FleetMemberStatus FleetMemberType FlickerUtil Flt FoodShortage FoodShortageEvent FormationType FreeMarket Frontier
+    FuelProduction FullName GAAtTheGates GATransverseJump GLListToken GSDat GSPing GScan GalatiaMarketScript GalatianAcademyStipend GateData
+    GateEntityPlugin GateIntel Gender GenericMissionManager GenericPluginManager GenericTextureParticle GoDA GoDAAI GroundDefenses
+    HasslePlayerScript Headquarters HeavyIndustry HegemonyInspectionManager HelpDialogStatus HistorianBarEvent HistorianBarEventCreator
+    HistorianData HostileActivityEventIntel HubMissionBarEventWrapper HubMissionWithTriggers HullSize HullVariantSpec Hydroponics HyperStormBoost
+    HypershuntIntel Hyperspace HyperspaceTerrainPlugin HyperspaceTopographyEventIntel IDt IPReactionScript ITracker IUtil ImportantPeople InPA
+    InPAAI InteractionDialogImageVisual InvestigationEventGoodRepWithOther InvestigationEventSmugglingV2 JDst JP.CoronaData JP.RingData
+    JumpDestination JumpPlan JumpPoint LMod LargeRefugeePopulation LayeredRenderable LayeredRenderer LightIndustry LionsGuardHQ
+    LocalResourcesSubmarketPlugin LocationToken Lp LuddicCraftBarEvent LuddicCraftBarEventCreator LuddicFarmerBarEvent LuddicFarmerBarEventCreator
+    LuddicMajority LuddicPathBaseBarEvent LuddicPathBaseIntel LuddicPathBaseManager LuddicPathCells LuddicPathCellsIntel LuddicShrineIntel MCQ MCon
+    MExp MFAI MPFD MReq MS.StatMod MStat MStatWTM MagneticFieldParams MagneticFieldTerrainPlugin ManagedFleetData MapFilterData Market
+    MarketDecivData MarketDemand MarketDemandData MaxBurnBuff Memory MercAssignmentAIV2 MercFleetManagerV2 MercsOnTheRunBarEvent
+    MercsOnTheRunBarEventCreator MessageClickAction MessagePara MessageSection MilRespP MilRespScr MilitaryBase MilitarySubmarketPlugin Mining
+    MiscFleetRouteManager MissionAvailability MissionBoard MissionCompletionRep MissionFleetAutoDespawn MissionResult MissionTrigger
+    ModAndPluginData ModDependency ModularFleetAIAPI MonthlyReport MonthlyReportNodeTooltipCreator MultiFrameTask MutableValue NESpawnData NGW NMdl
+    NTP NavBuoyEP NavigationModulePlugin NearbyEventsEvent NoFuelDriftScript OSGRec ObjectRepository OfficerData OfficerManagerEvent
+    OpenMarketPlugin OptionalFleetData OrbitalBurns OrbitalStation OrganizedCrime Outpost PCMarket PKDefenderPluginImpl PLStatCargo PLStatColonies
+    PLStatCredits PLStatCrew PLStatFleet PLStatFuel PLStatLevel PLStatMarines PLStatSupplies PLTextEntry PPBuff PSDiff PTDFS Pair ParticleController
+    PatrolAssignmentAI PatrolAssignmentAIV4 PatrolFleetData PatrolFleetManager PatrolFleetManagerV2 PeakPerformanceBuff PerShipData Person
+    PersonBountyIntel PersonBountyManager PersonData PersonImportance PersonLocation PersonalFleetHoracioCaden PersonalFleetOxanaHyder
+    PirateActivity PirateActivityIntel PirateBaseIntel PirateBaseManager PirateBaseRumorBarEvent PlanetSpec PlanetaryShield
+    PlanetaryShieldBarEventCreator PlayerCharacterData PlayerFleetPersonnelTracker PlayerRelatedPirateBaseManager PlayerTradeDataForSubmarket
+    PlayerTradeProfitabilityData PlaythroughLog Plnt Population PopulationAndInfrastructure PortsideBarData PriceCalculator PriceUpdate
+    ProcgenUsedNames ProcurementMissionCreator ProcurementMissionIntel ProductionReportIntel PulsarBeamTerrainPlugin PunExData
+    PunitiveExpeditionManager QuartermasterCargoSwapBarEvent QuartermasterCargoSwapBarEventCreator RAT RFICGen RSA RSICGen RSprite
+    RadioChatterParams RadioChatterTerrainPlugin RaidIntel Random ReachEconomy RecentUnrest RecentUnrestEvent Refining RegionalCapital Relationship
+    RelationshipTarget RemnantAssignmentAI RemnantNexusIntel RemnantSeededFleetManager RemnantStationFleetManager RepTrackerEvent
+    ReputationChangeData ResourceDepositsMC RingBand RingParams RingSystemTerrainPlugin RogueMinerMiscFleetManager RouteData RouteFleetAssignmentAI
+    RouteFleetSpawner RouteManager RtSeg RuinsFleetRouteManager RuralPolity SBonus SCEPlugin SCInd SDSpecialType SFMdl SLvl SMMdl SModRec SSeg
+    SalvageDefenderModificationPluginImpl SalvorsTallyIntel SaveGameData SaveNagScript SavedHintData SavedVariantData ScA ScavengerFleetAssignmentAI
+    ScientistAICoreBarEvent ScientistAICoreBarEventCreator ScientistAICoreIntel SeBA SeBAAI SeededFleet SeededFleetManager SensorArrayEP
+    SensorContactIndicator SensorContactIndicatorManager SharedData ShipBlueprintOfferCreator ShipCondition ShipQuality ShipRecoverySpecialData
+    ShipSalesData ShipStatus ShipbreakingCenter ShippingDisruption SimUpdateIntel SleeperPodsSpecialData SleeperSpecialType SlipParams SlipTP2
+    SlipstreamManager-StreamData SmoothMovementModule[] Smuggling SmugglingScanScript SourceBasedFleetManager SpID Spaceport SpecBarEventCreator
+    SpecialItemOfferCreator Sprite Sstm StageConnection StarCoronaAkaMainyuTerrainPlugin StarCoronaTerrainPlugin StealthMinefields StoragePlugin
+    StrategicModule StrategicModulePlugin SuBA SuBAAI Submarket SurveyDataSpecialData SurveyPlanetIntelCreator SurveyPlanetMissionIntel SystemBounty
+    SystemBountyIntel SystemBountyManager TI TTr TacticalModule TacticalModulePlugin TechMining TemporaryStatMod TimeoutTracker
+    TopographicDataSpecialData TowCable TowCableBuff TrA TrAI TradeCenter TradeCenter2 TradeDisruption TradeFleetDepartureIntel TradeInfoUpdateEvent
+    TransactionLineItem TransmitterTrapSpecialData TriTachLoanBarEvent TriTachLoanBarEventCreator TriTachLoanIncentiveScript
+    TriTachMajorLoanBarEvent TriTachMajorLoanBarEventCreator TriggerFleetAssignmentAI TutorialLeashAssignmentAI TutorialMissionIntel
+    TutorialMissionStage UFHLOrbt UFSLOrbt UpdateFromHyperspaceLocation UpdateFromSystemLocationOrbit UrbanizedPolity VShiftData VShiftData2
+    ValueHistory ValueShifter ValueShifter2 VarArray VarRes VarSet VariantSource ViceDemand WGSpec WRPck WSR.V WTMTSM WarSimScript
+    WarningBeaconEntityPlugin WarningBeaconIntel WarpingSpriteRenderer Waystation WeaponBlueprintOffer WeaponBlueprintOfferCreator WeaponGroupType
+    WorldArid WorldBarrenMarginal WorldDesert WorldIce WorldJungle WorldTerran WorldTundra WorldTwilight WorldUninhabitable WorldWater WormholeIntel
+    ZigFIDConfig ZigLeashAssignmentAI bp com.fs.starfarer.campaign.fleet.RepairTracker$CREvent e f-a fp i-a ip l-h-m oR st v2f
+""".split())
+
+# The attributes that hold a class name: `class` is written `cl` (aliasSystemAttribute); `defined-in` (AbstractReflectionConverter, a
+# field two classes of one hierarchy declare), `enum-type` (EnumSetConverter, EnumMapConverter) and `resolves-to` keep their names, and
+# XStream calls mapper.realClass on each (javap of RC10's xstream-1.4.10.jar, 2026-12-29; RC8-102).
+CLASS_ATTRIBUTES = ("cl", "class", "defined-in", "enum-type", "resolves-to")
+
+# Lists of scripts and listeners: BaseLocation.scripts is saved as `scr`, BaseCampaignEntity.scripts as `sc`; the sector's own
+# fields keep their names.
+SCRIPT_CONTAINERS = frozenset({"scripts", "scr", "sc", "listeners", "listenersWithTimeout"})
+
+# Names of packages that belong to the game or to Java, never to a mod.
+GAME_PACKAGES = ("java.", "javax.", "com.fs.", "org.lwjgl.", "org.json.", "org.apache.log4j.", "com.thoughtworks.xstream.")
+_JAVA_KEYWORDS = frozenset(
+    "abstract assert boolean break byte case catch char class const continue default do double else enum extends final "
+    "finally float for goto if implements import instanceof int interface long native new null package private "
+    "protected public return short static strictfp super switch synchronized this throw throws transient try void "
+    "volatile while".split())
+
+
+def is_obfuscated_name(token: str) -> bool:
+    """`if.new`, `super.Object`: the game's obfuscator names packages, classes and fields with Java keywords, a mod cannot."""
+    return token.split(".", 1)[0] in _JAVA_KEYWORDS
+
+
+class PluginAliases:
+    """What a mod's plugin registers with XStream: `paired` is alias -> class (dotted, `$` for an inner class); `unpaired` holds
+    names it loads in that code whose class could not be read beside them (an array, a loop)."""
+
+    __slots__ = ("paired", "unpaired")
+
+    def __init__(self, paired: dict[str, str] | None = None, unpaired: set[str] | None = None) -> None:
+        self.paired, self.unpaired = paired or {}, unpaired or set()
+
+
+_XSTREAM = "com/thoughtworks/xstream/XStream"
+_MAX_METHODS = 2_000
+_TAKES_NAME_AND_CLASS = "Ljava/lang/String;Ljava/lang/Class;"
+_Constant = tuple[str, str]  # ("S", a string), ("C", an internal class name) or ("?", "")
+
+
+def _methods(entries: dict[str, Path], owner: str) -> list:
+    """The method bodies of one of the mod's classes, or none when it cannot be read."""
+    from bridgeforge.atlas.atlas_classfile import ClassFormatError, iter_method_code
+    from bridgeforge.zipsafe import read_class
+
+    jar = entries.get(owner + ".class")
+    if jar is None:
+        return []
+    try:
+        with zipfile.ZipFile(jar) as archive:
+            data = read_class(archive, owner + ".class")
+        return iter_method_code(data) if data else []
+    except (OSError, zipfile.BadZipFile, KeyError, ClassFormatError):
+        # The game cannot load a damaged class either, so it registers no name. A damaged jar was refused when it was indexed.
+        return []
+
+
+def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, Path]) -> list[tuple[str, str]]:
+    """Adds the aliases one method registers; returns the mod's own (class, method) it hands the XStream object to."""
+    from bridgeforge.atlas.atlas_classfile import _ALOAD, _ASTORE, _INVOKES, _LDC, _LDC_W, instructions
+
+    pushed: list[_Constant] = []
+    local: dict[int | None, _Constant] = {}
+    calls = []
+    for _pc, op, arg in instructions(code):
+        if op in (_LDC, _LDC_W):
+            text, name = pool.string(arg), pool.class_name(arg)
+            pushed.append(("S", text) if text is not None else ("C", name) if name else ("?", ""))
+        elif op == _ASTORE and pushed:
+            local[arg] = kept = pushed.pop()  # Kotlin keeps the class in a local first
+            aliases.unpaired |= {kept[1]} if kept[0] == "S" else set()
+        elif op == _ALOAD:
+            pushed.append(local.get(arg, ("?", "")))
+        elif op in _INVOKES:
+            owner, name, descriptor = pool.member(arg)
+            strings = [i for i, (kind, _value) in enumerate(pushed) if kind == "S"]
+            at = strings[-1] if strings else -1
+            if _TAKES_NAME_AND_CLASS in descriptor and at >= 0 and at + 1 < len(pushed) and pushed[at + 1][0] == "C":
+                aliases.paired[pushed[at][1]] = pushed[at + 1][1].replace("/", ".")
+            elif owner != _XSTREAM or name not in ("aliasAttribute", "aliasField", "omitField", "useAttributeFor", "addImplicitCollection"):
+                aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
+            if _XSTREAM in descriptor and owner + ".class" in entries:
+                calls.append((owner, name))
+            pushed = []
+    aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
+    return calls
+
+
+def plugin_aliases(plugin: str, entries: dict[str, Path]) -> PluginAliases:
+    """The aliases the class `plugin` (dotted) registers in configureXStream, and in every method of the mod it hands the XStream
+    object to: Nexerelin does it in XStreamConfig, Roider Union in one method per class (javap 2026-12-29)."""
+    aliases = PluginAliases()
+    queue = [(plugin.replace(".", "/"), "configureXStream")]
+    seen: set[tuple[str, str]] = set()
+    while queue and len(seen) < _MAX_METHODS:
+        owner, wanted = target = queue.pop()
+        if target in seen:
+            continue
+        seen.add(target)
+        for _owner, name, code, pool, _params in _methods(entries, owner):
+            if name != wanted:
+                continue
+            try:
+                queue += _read_method(code, pool, aliases, entries)
+            except (struct.error, IndexError, KeyError):  # truncated code: what was read before it stands
+                continue
+    aliases.unpaired -= set(aliases.paired) | GAME_ALIASES
+    return aliases
