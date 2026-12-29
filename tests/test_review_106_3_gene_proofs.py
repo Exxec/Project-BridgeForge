@@ -113,7 +113,7 @@ class InheritedTests(unittest.TestCase):
                               unresolved={"hullmod": {"lib": ["a"]}, "weapon": {"hole": ["a"]}})}
         with resolved_temp_dir() as root, mock.patch("bridgeforge.scan.scanner.scan_mod", side_effect=lambda folder, *_: scans[folder.name]), \
                 mock.patch("bridgeforge.genome.carrier_load.load_gaps", return_value=[]):
-            proof, inherited = prove_composed(root / "mod", genes, root, [], [root / "donor"])
+            proof, inherited, _undecided = prove_composed(root / "mod", genes, root, [], [root / "donor"])
         self.assertEqual([f["reference"] for f in proof["failures"]], ["weapon:hole (1 file(s))"])
         self.assertEqual([i["reference"] for i in inherited], ["hullmod:lib (1 file(s))"])
 
@@ -294,7 +294,7 @@ class WorkCopyTests(unittest.TestCase):
             rig, _ = boot_run(root, proof, "subtraction", "SUB-1", [MENU], providers={"lw_lazylib": []})
             result = evaluate(proof, "subtraction", rig, "SUB-1")
         self.assertEqual((result["verdict"], result["work_copy"]), ("PASS", "the one the static half scanned"))
-        self.assertEqual([p["id"] for p in result["made_against"]["providers"]], ["lw_lazylib"])
+        self.assertEqual([p["id"] for p in result["made_against"]["other_mods"]], ["lw_lazylib"])  # the gene does not need it
         self.assertEqual(len(result["made_against"]["core_sha256"]), 64)
         self.assertTrue(result["cores"].startswith("NOTE: the static half was made against core 0.98.5a-RC9"))
 

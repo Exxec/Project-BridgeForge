@@ -5,9 +5,12 @@ import argparse
 import sys
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from bridgeforge.vendor_plan import VendorPlanError
 
 from .gene import CLOSABLE_KINDS, GeneError, describe, dumps
+
+UNDECIDED_SHOWN = 10
 
 
 def add_parser(subcommands) -> None:
@@ -159,8 +162,8 @@ def _run_evidence(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
-    from .isolation import stated_of
-    from .made_against import FIELD, in_words
+    from .isolation import stated_of, undecided_words
+    from .made_against import FIELD, checks_words, in_words
 
     try:
         problems = check(made, gene if isinstance(gene, dict) else {}, args.root, core=args.vanilla_core, provider_roots=args.provider_root)
@@ -172,9 +175,9 @@ def _run_evidence(args: argparse.Namespace) -> int:
     if not problems:
         rehashed = f", {len(made['inputs'])} input(s) re-hashed" if args.root else ", inputs not re-hashed (no --root)"
         isolation = made["kind"] in ("isolation-proof", "set-isolation-proof") and "composition" not in made
-        verdict = stated_of(made, [gene]) if isolation else made["verdict"]
+        verdict = stated_of(made, [gene]) if isolation else f"{made['verdict']}{undecided_words(made)}"
         compared = "compared" if args.vanilla_core else "not compared (no --vanilla-core)"
-        print(f"OK {made['kind']} {verdict} about gene {made['gene']['identity'][:16]}{rehashed}; {in_words(made.get(FIELD))}, {compared}")
+        print(f"OK {made['kind']} {verdict} about gene {made['gene']['identity'][:16]}{rehashed}; {in_words(made.get(FIELD))}, {compared}{checks_words(made.get(FIELD))}")
     return 1 if problems else 0
 
 
@@ -191,6 +194,12 @@ def _run_census(args: argparse.Namespace) -> int:
     return finish(result["coverage"], limit(args))
 
 
+def _print_undecided(rows: list[dict]) -> None:
+    """Shown, not failed: nothing says they are faults, and a person may look."""
+    for line in first_items([f"  not compared: {row['finding']} {row['file']}: {row['reference']}" for row in rows], UNDECIDED_SHOWN):
+        print(line)
+
+
 def _run_prove(args: argparse.Namespace) -> int:
     from .proof import ProofError, prove
 
@@ -201,6 +210,7 @@ def _run_prove(args: argparse.Namespace) -> int:
         return 2
     for kind, stated in result["stated"].items():
         print(f"{kind}: {stated} (static half; boot half NOT_RUN)")
+    _print_undecided(result["undecided"])
     print(f"gene {result['gene'][:16]}; evidence in {result['out']}")
     return 0 if all(v == "PASS" for v in result["verdicts"].values()) else 1
 
@@ -218,6 +228,7 @@ def _run_prove_set(args: argparse.Namespace) -> int:
     print(f"set-isolation-proof: {result['stated']} (static half; boot half NOT_RUN): {result['carried']} gene(s) carried, "
           f"{result['refused']} refused, {result['failures']} unresolved reference(s), "
           f"{result['unresolved']} anchor(s) the carrier does not define, {result['load_gaps']} load gap(s), {result['missing']} part(s) the genes list as missing")
+    _print_undecided(result["undecided"])
     print(f"gene {result['gene'][:16]}; evidence in {result['out']}")
     return 0 if result["verdict"] == "PASS" else 1
 

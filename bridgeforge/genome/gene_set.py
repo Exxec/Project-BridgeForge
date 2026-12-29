@@ -39,8 +39,8 @@ from pathlib import Path
 from bridgeforge.genome.carrier_plugin import CarrierPluginRefused
 from bridgeforge.genome.evidence import header
 from bridgeforge.genome.gene import GeneError, describe, dumps
-from bridgeforge.genome.isolation import classify_isolation, judge_missing, missing_parts
-from bridgeforge.genome.proof import ProofError, build_carrier, work_tree
+from bridgeforge.genome.isolation import classify_isolation, from_libraries, judge_missing, missing_parts
+from bridgeforge.genome.proof import ProofError, build_carrier, with_libraries, work_tree
 from bridgeforge.licence_ledger import member_file
 from bridgeforge.progress import Checkpoint, report
 from bridgeforge.safeio import atomic_write_text
@@ -257,7 +257,8 @@ def _merged(genes: dict[str, dict]) -> list[dict]:
     return merged
 
 
-def _judge_set(root: Path, carrier: Path, genes: dict[str, dict], refused: dict[str, str], core: Path, deps: list[Path]) -> dict:
+def _judge_set(root: Path, carrier: Path, genes: dict[str, dict], refused: dict[str, str], core: Path, deps: list[Path],
+               libraries: dict[str, str] | None = None) -> dict:
     """The isolation half: the scan, the anchors the carrier must define, the load gaps, the refusals and the missing parts."""
     from bridgeforge.genome.carrier_load import load_gaps
     from bridgeforge.models import TargetProfile
@@ -273,7 +274,7 @@ def _judge_set(root: Path, carrier: Path, genes: dict[str, dict], refused: dict[
     if refused or unresolved or gaps:
         isolation["verdict"] = "FAIL"
     return judge_missing({"refused": [{"anchor": a, "reason": refused[a]} for a in sorted(refused)], "unresolved_in_carrier": unresolved,
-                          "load_gaps": gaps, **isolation}, missing_parts(root, list(genes.values()), carrier))
+                          "load_gaps": gaps, **isolation}, missing_parts(root, list(genes.values()), carrier, libraries))
 
 
 def _write_set(out: Path, anchor: str, genes: dict[str, dict], proof: dict) -> None:
@@ -304,12 +305,14 @@ def prove_set(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None, q
     merged = _merged(genes)
     root, work = _mod_root(mod), out / "work"
     carrier_gene, made_by = _carrier_gene(anchor, genes, merged)
+    libraries = from_libraries(root, list(genes.values()), roots)
+    carrier_gene = with_libraries(carrier_gene, libraries)
     try:
         plugin = build_carrier(root, carrier_gene, work / "carrier", vanilla_core=core, work=work)
     except CarrierPluginRefused as refusal:
         raise ProofError(f"the carrier cannot make the star system's registered call: {refusal}") from refusal
     tree, mods = work_tree(work / "carrier"), carrier_gene["needs"]["mods"]
-    judged = _judge_set(root, work / "carrier", genes, refused, core, dependency_folders(roots, mods))
+    judged = _judge_set(root, work / "carrier", genes, refused, core, dependency_folders(roots, mods), libraries)
     buckets, not_carried = suspect_buckets(genes)
     inputs = [("member", path) for path in sorted({member_file(m["path"]) for m in merged})]
     inputs += [("need", path) for path in sorted({member_file(p) for p in carrier_gene["needs"]["donor"]} - {i[1] for i in inputs})]
@@ -326,7 +329,7 @@ def prove_set(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None, q
         checkpoint_path.unlink()  # the checkpoint goes only once the full result is on disk
     return {"gene": genes[anchor]["identity"], "carried": len(genes), "refused": len(refused), "failures": len(judged["failures"]),
             "unresolved": len(judged["unresolved_in_carrier"]), "load_gaps": len(judged["load_gaps"]),
-            "missing": len(judged["missing_parts"]), "verdict": judged["verdict"], "stated": judged["stated"], "out": str(out)}
+            "missing": len(judged["missing_parts"]), "undecided": judged["undecided"], "verdict": judged["verdict"], "stated": judged["stated"], "out": str(out)}
 
 
 __all__ = ["SET_PROOF", "merge_members", "prove_set", "registrations_not_made", "set_identity", "suspect_buckets",

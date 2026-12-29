@@ -188,7 +188,7 @@ class ComposeTests(unittest.TestCase):
 
         with resolved_temp_dir() as root, mock.patch("bridgeforge.scan.scanner.scan_mod", scan):
             _write(root / "mod/mod_info.json", {"id": "m"})
-            proof, inherited = prove(root / "mod", [], _core(root), [], [root / "donor"])
+            proof, inherited, _undecided = prove(root / "mod", [], _core(root), [], [root / "donor"])
             self.assertEqual(([r["reference"] for r in proof["failures"]], [r["reference"] for r in inherited]), (["Tanks.java"], ["Extra.java"]))
 
     def test_a_path_out_of_the_mod_is_refused(self) -> None:
