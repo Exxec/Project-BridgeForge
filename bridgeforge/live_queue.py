@@ -53,6 +53,10 @@ def _baseline_warnings(queue: Path, members: list[str]) -> list[str]:
 
 
 def _summary(row: dict) -> str:
+    return "; ".join([_result_text(row), *(row.get("last_pass_mods") or [])])
+
+
+def _result_text(row: dict) -> str:
     if row.get("error"):
         return f"ERROR {row['error']}"
     live = row.get("live") or {}
@@ -72,7 +76,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                refresh: bool = False, note: str = "", test_prefix: str | None = None, bat: str | None = None,
                also_enable: list[str] | None = None, quiet: bool = False, play: Callable | None = None,
                install: Callable | None = None, judge: Callable | None = None, record: Callable | None = None,
-               direct=None, libs_from: Path | None = None) -> dict:
+               direct=None, libs_from: Path | None = None, repeat_last_pass: bool = True) -> dict:
     """Run the plan's groups (all, or the numbers in `groups`) and write the summary to `out`. `play`, `install`, `judge` and
     `record` default to live_run, install_group, group_report and record_group (tests pass stand-ins)."""
     from bridgeforge.probe.probe_group import install_group
@@ -89,7 +93,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
         play = functools.partial(live_run, direct=direct) if direct is not None else live_run
     extras = enable_for(rig, bat, also_enable)
     install = install or (lambda plan, n: install_group(plan, n, queue, rig, stage=True, save_after_checks=True,
-                                                        also_enable=extras, libs_from=libs_from))
+                                                        also_enable=extras, libs_from=libs_from, repeat_last_pass=repeat_last_pass))
     judge = judge or (lambda log, config: group_report(log, config, mods_dir=rig / "mods",
                                                        accepted=accepted_probe_findings(queue, rig / "mods")))
     record = record or (lambda log, config, test_id: record_group(log, config, queue, rig, test_id=test_id, archive=True,
@@ -127,7 +131,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                 row["live"] = {"verdict": "LIVE_STUCK", "stage": "refused", "detail": refused, "log": None}
             else:
                 try:
-                    _run_group(row, plan, group["group"], rig, test_id, bat, archive, play, install, judge, record)
+                    _run_group(row, plan, group["group"], queue, rig, test_id, bat, archive, play, install, judge, record)
                 except Exception as exc:  # one broken group never stops the queue; it is never recorded
                     row["error"] = f"{type(exc).__name__}: {exc}"
             row["summary"] = _summary(row)
@@ -202,10 +206,14 @@ def _needs_a_look(row: dict, archive: bool) -> bool:
     return archive and (bool(row.get("record_stopped")) or len(row.get("archived") or []) < len(verdicts))
 
 
-def _run_group(row: dict, plan: dict, number: int, rig: Path, test_id: str, bat: str | None, archive: bool,
+def _run_group(row: dict, plan: dict, number: int, queue: Path, rig: Path, test_id: str, bat: str | None, archive: bool,
                play: Callable, install: Callable, judge: Callable, record: Callable) -> None:
     """Install, play and judge one group into `row`; record it only after LIVE_DONE, and only with `archive`."""
-    install(plan, number)
+    from .probe.last_pass_mods import told
+
+    mods = told(queue, rig, install(plan, number))  # 129.5: what was enabled besides the plan, and what the last pass had and this run has not
+    if mods:
+        row["last_pass_mods"] = mods
     live = play(rig, test_id, bat_name=bat) if bat else play(rig, test_id)
     row["live"] = {"verdict": live.verdict, "stage": live.stage, "detail": live.detail, "log": live.log,
                    "prepatcher": getattr(live, "prepatcher", None), "desktop": getattr(live, "desktop", None),  # 98.18; a stubbed play may return an older shape
@@ -217,6 +225,8 @@ def _run_group(row: dict, plan: dict, number: int, rig: Path, test_id: str, bat:
     config = json.loads((rig / CONFIG_RELATIVE).read_text(encoding="utf-8"))
     verdicts = judge(Path(live.log), config)
     row["verdicts"] = {mod: v.get("verdict") for mod, v in verdicts["members"].items()}
+    if verdicts.get("unattributed"):
+        row["unattributed"] = verdicts["unattributed"]
     if "variant" in row:
         from .live.live_variants import comparison_facts
 

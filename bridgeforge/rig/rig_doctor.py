@@ -294,6 +294,22 @@ def _check_revenantlib_contract(runtime_dir: Path) -> dict[str, object]:
     return _check("revenantlib_contract", "PASS", f"{folder}: all {len(result['contract'])} bf.* methods the fixers call are present.")
 
 
+def copies_to_compare(mods_dir: Path, copies: dict[str, Path], all_mods: bool) -> tuple[dict[str, Path], int]:
+    """(the working copies of the mods a run would load, how many mods in the rig are left out as not enabled).
+
+    On 2026-12-29 the rig held 268 mods with a working copy, about 75,000 files a side, and hashing them all ran past the five minutes
+    `post_run.py` gives rig-doctor (129.9). Only an enabled mod can change a run, and an install syncs what it enables. A list that
+    cannot be read leaves nothing out."""
+    installed = _mods_by_id(mods_dir) if mods_dir.is_dir() else {}
+    here = {mod_id: path for mod_id, path in copies.items() if mod_id in installed}
+    data = _load_lenient_json_file(mods_dir / "enabled_mods.json") if (mods_dir / "enabled_mods.json").is_file() else None
+    enabled = data.get("enabledMods") if isinstance(data, dict) else None
+    if all_mods or not isinstance(enabled, list):
+        return here, 0
+    chosen = {mod_id: path for mod_id, path in here.items() if mod_id in {str(item) for item in enabled}}
+    return chosen, len(here) - len(chosen)
+
+
 def _check_working_copy_drift(runtime_dir: Path, working_copies: dict[str, Path]) -> dict[str, object]:
     if not working_copies:
         return _check("working_copy_drift", "SKIPPED", "No working_copies provided.")

@@ -449,7 +449,10 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
 - 128.3 (M) **One queue for every kind of live run.** `probe-group live-queue` plays the groups of one plan. Reloads, duels, exotic battles and diagnoses are chained by hand-written scripts. Extend it: runs of
   any kind in order, each behind the idle gate, checked before the next one, the rig put back, passes recorded and archived where the owner's standing word covers them, and a resume after a stop.
   Test: a failed run stops what depends on it and nothing else; a pause stops all.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge live run-queue PLAN --write FILE` (`live/run_queue.py`): a run is any command with an id; exit code 0 is a pass. The rig is put back after each run, never under an open game; `--record` runs a
+  pass's record step; an interrupted run is played again, a failed one is not. After review: each step is written down first, so a queue that died does what it owes; what a run started ends with it; `report`, `live-queue`
+  and `regress` have `--strict`, because they end with 0 also for a FAIL. Tests: `test_run_queue.py`. Not done: `live-queue` itself behind the gate for each group; the first real evening's queue.
+  Status: NEEDS-LIVE (the first evening's queue on Test1)
 - 128.4 (M) **Build RevenantLib against the target and list who uses what.** Compile it against the target core, correct its game version, and keep a table of revived mods by the classes and methods they call, so
   that a change names the mods to test again. The owning change is made in RevenantLib. Uses 110.8 and 111.1. Test: a removed method names its callers.
   Status: OPEN
@@ -463,14 +466,18 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   Status: OPEN
 - 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always
   wins and input still stops the queue. The gate moves from a personal skill into BridgeForge, with tests. Test: both edges of the window, input inside it, a pause inside it.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge live free-hours HH:MM-HH:MM` and `live wait` (`live/idle_gate.py`): 60 s in the hours, 600 s outside, never while a game or Java runs or the idle time is unknown; `live hold`
+  and `live go-now` replace the two files the skill's script read. Tests: `test_idle_gate.py`. Open: `live-queue` calls it itself (128.3).
+  Status: PR #431
 - 129.4 (S) **Merge green pull requests of SPW, SpriteForge and VoidSmith without asking.** Salvor has had this since 2026-12-29; BridgeForge's are merged as needed. It needs the owner's word for each of the three.
   Status: NEEDS-OWNER (a yes to merging these three projects' pull requests once their checks pass)
 - 129.5 (S) **Repeat the setup of the last pass.** 104.64 only warns: on 2026-12-29 Void-Tec's run lacked Console Commands and had to be played again. `probe-group install` enables what the last pass had, says so, and
   `--without-last-pass-mods` leaves it out. A mod the rig no longer has is named and not guessed. Test: enabled, left out on request, missing from the rig.
-  Status: OPEN
+  Built 2026-12-29 in `last_pass_mods.repeat`, for `install`, `live-queue` and `regress`; Prepatcher is not repeated, because it needs its own launcher. Tests: `test_last_pass_mods.py`.
+  Status: PR #431
 - 129.6 (M) **Finish a run without a person.** After a run: judge it, record and archive a pass under the owner's standing word (never a comparison, gene, composition, experiment or `DIAG-` run), and bring back only what
   needs a decision. Test: a pass, a pass with an open finding, a crash, a `DIAG-` run.
+  Found 2026-12-29: `probe-group live-queue --archive` already judges, records and archives a plan's groups. What is left is every other kind of run, which comes with 128.3.
   Status: OPEN
 - 129.7 (S) **Morning report.** One page: what ran overnight, what passed, what was archived, what needs the owner. Built on `suite-health` and the live ledger. Test: a night with a crash and an interrupted run.
   Status: OPEN
@@ -479,7 +486,9 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   Status: OPEN
 - 129.9 (S) **Find out why `rig-doctor` takes over five minutes.** It ran into post-run's 300 s limit on 2026-12-29. Measure each check first; remember hashes of unchanged files only if hashing is the cause. Test: a
   changed file is still found.
-  Status: OPEN
+  Found and fixed 2026-12-29: it hashed all 268 mods in the rig that have a working copy (75,000 files a side). It now compares the enabled ones and says how many it left out; `--all-mods` compares all. Tests:
+  `test_rig_doctor.py`. `path_locks` took 42 s beside a full test suite; not measured on a quiet machine.
+  Status: PR #433
 - 129.10 (M) **Use both PCs.** White_Legion plays live runs while Test1 runs suites, or the other way round, with results synced to Test1's `Done/`. Needs White_Legion's rig checked first. Test: the same run is never
   launched on both.
   Status: OPEN

@@ -283,7 +283,7 @@ class ResultTests(unittest.TestCase):
         summary = {"verdict": "CLEAN"}
         row: dict = {}
         live = SimpleNamespace(verdict="LIVE_STUCK", stage="main-menu", detail="d", log=None, prepatcher=summary)
-        live_queue._run_group(row, {}, 1, Path("rig"), "T1", None, False, play=lambda _rig, _id: live,
+        live_queue._run_group(row, {}, 1, Path("queue"), Path("rig"), "T1", None, False, play=lambda _rig, _id: live,
                               install=lambda _plan, _n: None, judge=None, record=None)
         self.assertEqual(row["live"]["prepatcher"], summary)
 

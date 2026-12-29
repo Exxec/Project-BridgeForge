@@ -12,6 +12,7 @@ from tests.support import link_dir, resolved_temp_dir
 from bridgeforge.rig.rig_doctor import (
     _check_revenantlib_contract,
     _check_path_locks,
+    copies_to_compare,
     default_working_copies,
     rig_doctor,
 )
@@ -396,6 +397,44 @@ class WorkingCopyDriftCheckTests(unittest.TestCase):
                 result = rig_doctor(rig, working_copies={"ghost_id": working})
             check = next(c for c in result["checks"] if c["name"] == "working_copy_drift")
             self.assertEqual(check["status"], "FAIL")
+
+    def test_only_enabled_mods_are_compared_unless_all_are_asked_for(self) -> None:
+        with resolved_temp_dir() as root:
+            mods = root / "mods"
+            copies = {mod_id: root / mod_id for mod_id in ("on", "off", "elsewhere")}
+            for mod_id in ("on", "off"):
+                _make_mod(mods, mod_id, mod_id)
+            self.assertEqual(copies_to_compare(mods, copies, False), ({"on": copies["on"], "off": copies["off"]}, 0))  # no list yet
+            _write_json(mods / "enabled_mods.json", {"enabledMods": ["on", "elsewhere"]})
+            self.assertEqual(copies_to_compare(mods, copies, False), ({"on": copies["on"]}, 1))
+            self.assertEqual(copies_to_compare(mods, copies, True), ({"on": copies["on"], "off": copies["off"]}, 0))
+            (mods / "enabled_mods.json").write_text("{", encoding="utf-8")
+            self.assertEqual(copies_to_compare(mods, copies, False)[1], 0)  # an unreadable list leaves nothing out
+
+    def test_the_command_finds_a_changed_file_of_an_enabled_mod_and_says_what_it_left_out(self) -> None:
+        import argparse
+        import contextlib
+        import io
+
+        from bridgeforge.rig import cmd_rig
+
+        with resolved_temp_dir() as root:
+            for mod_id in ("on", "off"):
+                _make_mod(root / "rig" / "mods", mod_id, mod_id)
+                (_make_mod(root / "working", mod_id, mod_id) / "data" / "file.txt").write_text("changed", encoding="utf-8")
+            _write_json(root / "rig" / "mods" / "enabled_mods.json", {"enabledMods": ["on"]})
+            parser = argparse.ArgumentParser()
+            cmd_rig.add_parser(parser.add_subparsers(dest="command"))
+            copies = {mod_id: root / "working" / mod_id for mod_id in ("on", "off")}
+            for words, found, left_out in (([], ["on: WARN"], "1 mod(s) in the rig"), (["--all-mods"], ["on: WARN", "off: WARN"], "")):
+                out, err = io.StringIO(), io.StringIO()
+                with _patch_repo_root(root), mock.patch.object(cmd_rig, "default_working_copies", return_value=copies), \
+                        mock.patch("bridgeforge.rig.rig_doctor._running_java_under", return_value=[]), \
+                        mock.patch("bridgeforge.rig.rig_doctor.who_locks", return_value={"processes": [], "limitations": []}), \
+                        contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    cmd_rig.run_cli(parser.parse_args(["rig-doctor", str(root / "rig"), *words]))
+                self.assertEqual([name for name in ("on: WARN", "off: WARN") if name in out.getvalue()], found)
+                self.assertIn(left_out, err.getvalue())
 
     def test_pass_when_rig_folder_is_a_link_to_working_copy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

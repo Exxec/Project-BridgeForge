@@ -59,6 +59,7 @@ def run_regression(queue: Path, rig: Path, out: Path, *, bat: str | None = None,
     `play`, `install` and `judge` default to live_run, install_group and group_report (tests pass stand-ins)."""
     from bridgeforge.live.live_trust import shipped_hash
     from bridgeforge.paths import checkout_root
+    from bridgeforge.probe.last_pass_mods import told
     from bridgeforge.probe.probe_group import install_group, plan_groups
     from bridgeforge.probe.probe_record import accepted_probe_findings, group_report
     from bridgeforge.regress_changed import harness_digest
@@ -99,7 +100,9 @@ def run_regression(queue: Path, rig: Path, out: Path, *, bat: str | None = None,
             test_id = f"{prefix}-G{group['group']}"
             row: dict = {"group": group["group"], "members": names, "test_id": test_id, "shipped": shipped}
             try:
-                install(plan, group["group"])
+                mods = told(queue, rig, install(plan, group["group"]))
+                if mods:
+                    row["last_pass_mods"] = mods
                 live = play(rig, test_id, bat_name=bat) if bat else play(rig, test_id)
                 row["live"] = {"verdict": live.verdict, "stage": live.stage, "detail": live.detail, "rounds": live.rounds}
                 config = json.loads((rig / "saves" / "common" / "bf_probe_config.data").read_text(encoding="utf-8"))
@@ -169,6 +172,10 @@ def rejudge(queue: Path, rig: Path, source: Path, out: Path) -> dict:
     return result
 
 def _summary(row: dict) -> str:
+    return "; ".join([_result_text(row), *(row.get("last_pass_mods") or [])])
+
+
+def _result_text(row: dict) -> str:
     if "error" in row:
         return f"ERROR {row['error'][:120]}"
     live = row.get("live", {})

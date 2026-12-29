@@ -682,7 +682,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
                   stage: bool = False, with_lunalib: bool = False, setups: list[str] | None = None,
                   expect_supply: list[str] | None = None, save_after_checks: bool = False, no_lunalib: bool = False,
                   also_enable: list[str] | None = None, save_reload_after_days: int = 0, save_reload_note: str = "",
-                  keep_saves: bool = False, libs_from: Path | None = None) -> dict:
+                  keep_saves: bool = False, libs_from: Path | None = None, repeat_last_pass: bool = True) -> dict:
     """Copy/sync members into the rig, write the merged config, set enabled_mods.json. A group whose members
     need providers from the queue installs only with `stage` (`--stage-providers`), which copies and verifies them.
     `setups` (probe setup specs) and `expect_supply` ("commodity@industry") go into the merged config (probe 0.2.25).
@@ -697,8 +697,8 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     _refuse_non_rig(rig)
     _refuse_running_game(rig)
     from bridgeforge.rig.rig_libraries import copy_libraries, group_libraries
+    from bridgeforge.probe.last_pass_mods import explained, repeat
     from bridgeforge.run_manifest import ManifestError, refuse_if_owned
-
     try:
         refuse_if_owned(rig, "install")  # R1: a prepared run owns the staged files until it is released
     except ManifestError as exc:
@@ -711,8 +711,11 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
         names = ", ".join(sorted({f"{p['mod_id']} ({p['workspace']})" for p in needed}))
         raise ProbeGroupError(f"group {group_number} needs providers staged into the rig: {names}. Rerun with --stage-providers.")
     prepare_rig(group, rig)  # 88.4: undo an earlier comparison of builds, then set aside what this group compares
-    libraries = group_libraries(group, needed, queue, rig / "mods", also_enable or [], libs_from,
-                                False if no_lunalib else True if with_lunalib else None, install_probe)
+    repeated = repeat(group, queue, rig, also_enable_ids(also_enable or []), libs_from, {LUNALIB_ID} if no_lunalib else set()) if repeat_last_pass else []  # 129.5
+    also_enable = [*(also_enable or []), *(mod_id for item in repeated for mod_id in item["mods"])]
+    with explained(repeated):
+        libraries = group_libraries(group, needed, queue, rig / "mods", also_enable, libs_from,
+                                    False if no_lunalib else True if with_lunalib else None, install_probe)
     try:
         copy_libraries(libraries, rig / "mods")
     except ValueError as exc:
@@ -767,7 +770,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
         for mod_id in [*needed, member["mod_id"]]:
             if mod_id not in enabled:
                 enabled.append(mod_id)
-    extras = expand_also_enable(also_enable or [], rig_mod_ids(mods_dir))
+    extras = expand_also_enable(also_enable, rig_mod_ids(mods_dir))
     if extras:
         needed_extra, _ = dependency_closure(mods_dir, extras)
         for mod_id in [*needed_extra, *extras]:
@@ -786,7 +789,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
         shutil.copy2(enabled_path, backup)
     atomic_write_text(enabled_path, json.dumps({"enabledMods": enabled}))
     return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_INSTALL", "group": group_number,
-            "members": [m["workspace"] for m in group["members"]], "copied": copied, "staged_providers": staged, "libraries": libraries, "enabled_mods": enabled,
+            "members": [m["workspace"] for m in group["members"]], "copied": copied, "staged_providers": staged, "libraries": libraries, "enabled_mods": enabled, "as_in_last_pass": repeated,
             "dependency_version_conflicts": dependency_version_conflicts(mods_dir, enabled),
             "moved_aside": moved_aside, "saves_aside": saves_aside, "incomplete_providers": incomplete_provider_copies(rig, enabled),
             "scenarios": [{k: v for k, v in s.items() if k != "scenario"} for s in scenarios],

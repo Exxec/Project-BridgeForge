@@ -67,6 +67,8 @@ PROBE_HARNESS_PREFIXES = (
 )
 # Files of those packages that take no part in playing or judging a run, with what they do instead.
 NOT_HARNESS = {
+    "bridgeforge/live/idle_gate.py": "decides when a run may start; never changes one",
+    "bridgeforge/live/run_queue.py": "starts other commands in order; never changes one",
     "bridgeforge/live/live_ledger.py": "lists recorded runs",
     "bridgeforge/live/pause.py": "refuses to start a run; never changes one",
     "bridgeforge/probe/fix_coverage.py": "reports on a finished run",
