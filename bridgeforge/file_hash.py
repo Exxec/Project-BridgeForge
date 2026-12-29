@@ -6,6 +6,8 @@ read it whole, some returned None for a missing file. All give the same digest, 
 - `sha256_file(path)`: the hex digest, read in 1 MiB blocks (a jar or a save can be large).
 - `sha256_file_or_none(path)`: the same, or None when `path` is not a file.
 - `file_hashes(root)`: {posix path relative to root: digest} for every file under root, in sorted order.
+- `tree_state(root, ...)`: one digest of the names, sizes and times of the files, read without opening them. It says whether a
+  result written before an interruption still speaks of the same files (106.3 B7, B10).
 
 Hashes with another shape stay where they are: provenance and scan_registry fold a tree into one digest that is stored
 on disk; revival_audit hashes an open stream in upper case; content_diff, runtime and working_tree build other digests;
@@ -24,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
+from stat import S_ISREG
 from typing import Iterator
 
 CHUNK = 1024 * 1024
@@ -48,6 +51,22 @@ def sha256_file_or_none(path: Path | str) -> str | None:
 def file_hashes(root: Path) -> dict[str, str]:
     """{posix path relative to `root`: SHA-256} for every file under `root`, sorted by path."""
     return {path.relative_to(root).as_posix(): sha256_file(path) for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+def tree_state(*roots: Path) -> str:
+    """A digest over (path, size, modification time) of every file under each root; an absent root counts as absent."""
+    digest = hashlib.sha256()
+    for root in map(Path, roots):
+        digest.update(b"root\n" if root.is_dir() else b"absent\n")
+        for path in sorted(root.rglob("*")) if root.is_dir() else []:
+            try:
+                stat = path.stat()
+            except OSError as exc:  # locked or gone since the listing: another state than a readable file's
+                digest.update(f"{path.relative_to(root).as_posix()}\0{type(exc).__name__}\n".encode("utf-8", "surrogatepass"))
+                continue
+            if S_ISREG(stat.st_mode):
+                digest.update(f"{path.relative_to(root).as_posix()}\0{stat.st_size}\0{stat.st_mtime_ns}\n".encode("utf-8", "surrogatepass"))
+    return digest.hexdigest()
 
 
 class HashCache:

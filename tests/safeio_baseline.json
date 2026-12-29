@@ -65,7 +65,7 @@
       "write_text": 2
     },
     "descriptions.py": {
-      "write_text": 2
+      "write_text": 1
     },
     "done_audit.py": {
       "write_text": 2
@@ -111,13 +111,13 @@
       "write_text": 1
     },
     "migrate.py": {
-      "write_text": 5
+      "write_text": 4
     },
     "mods_compat.py": {
       "write_text": 2
     },
     "move_machine.py": {
-      "write_text": 3
+      "write_text": 2
     },
     "novelty.py": {
       "write_text": 1

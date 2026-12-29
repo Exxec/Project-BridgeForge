@@ -22,6 +22,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import corpus_coverage as cov
+from .file_hash import tree_state
 from .progress import Checkpoint, report
 from .report_status import closed_archive_status
 from bridgeforge.zipsafe import entry_sha256, read_limited
@@ -134,6 +135,17 @@ def packaging_problems(folder: Path, root: Path) -> list[str]:
     return problems
 
 
+def _packaging(folder: Path, root: Path) -> list[str]:
+    """`packaging_problems`, with a broken zip as one of them: it ended the audit of every archive after it (106.3 B16)."""
+    import zipfile
+    import zlib
+
+    try:
+        return packaging_problems(folder, root)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
+        return [f"the mod's zip cannot be read as a zip: {exc}"]
+
+
 def code_identity() -> dict:
     """{"checkout", "head"}: the source tree this code was imported from and its git HEAD (None outside git)."""
     import subprocess
@@ -154,6 +166,17 @@ def audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_roo
         return _audit_one(folder, queue, vanilla_core, provider_roots, all_findings)
     except OSError as exc:  # a folder another process holds open (Windows 'Access is denied'): report, go on
         return {"mod": folder.name, "status": "ERROR", "stale": None, "findings": [], "error": str(exc)[:300]}
+
+
+def _archive_state(folder: Path, queue: Path) -> str:
+    return tree_state(folder, queue / folder.name / "working", queue / folder.name / "reports")
+
+
+def _audit_with_state(folder: Path, queue: Path, *rest) -> dict:
+    """`audit_one` with the state of what it read, taken before it: an archive or workspace changed after that is audited again by a
+    resumed run (106.3 B10). Read here, not for every folder first, which walked all of Done/ before the first progress line."""
+    state = _archive_state(folder, queue)
+    return {**audit_one(folder, queue, *rest), "state": state}
 
 
 def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_roots: list[Path], all_findings: bool = False) -> dict:
@@ -184,7 +207,7 @@ def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_ro
             hits.append({"id": data["id"], "classification": data["classification"], "file": data.get("file"),
                          "evidence": (data.get("evidence") or [])[:3]})
     # The zip rule describes `archive`'s layout; a flat folder was not made by `archive` and has no zip beside its mod folder.
-    packaging = [] if root == Path(folder) else packaging_problems(folder, root)
+    packaging = [] if root == Path(folder) else _packaging(folder, root)
     behind = status_behind_live_record(folder, working)
     status = "STALE" if stale else ("PACKAGING" if packaging else ("FINDINGS" if hits else ("STATUS_BEHIND" if behind else "CLEAN")))
     record = {"mod": folder.name, "status": status, "stale": stale, "status_behind": behind, "packaging": packaging, "findings": hits,
@@ -235,7 +258,7 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
         by_name: dict[str, dict] = {}
 
         def finished(record: dict, seconds: float | None) -> None:
-            by_name[record["mod"]] = record
+            by_name[record["mod"]] = {key: value for key, value in record.items() if key != "state"}  # the checkpoint's own mark
             if not quiet:
                 detail = record["status"] + (f" ({len(record['findings'])} finding(s))" if record["findings"] else "")
                 report(len(by_name), len(folders), record["mod"], detail, seconds)
@@ -250,11 +273,11 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
                 record = {"mod": folder.name, "status": closed, "stale": None, "findings": [], "closed": True}
                 checkpoint.add(folder.name, record)
                 finished(record, 0.0)
-            elif cached is not None and not cached.get("closed"):
+            elif cached is not None and not cached.get("closed") and cached.get("state") == _archive_state(folder, queue):
                 finished(cached, None)
             else:
                 pending.append((folder.name, (folder, queue, vanilla_core, providers, all_findings)))
-        for name, record, seconds in side_by_side(audit_one, pending, jobs):
+        for name, record, seconds in side_by_side(_audit_with_state, pending, jobs):
             checkpoint.add(name, record)
             finished(record, seconds)
         records = [by_name[folder.name] for folder in folders]

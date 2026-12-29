@@ -222,6 +222,8 @@ def _run_archive(args: argparse.Namespace) -> int:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     result["auto_explained"] = prepared["auto_explained"]
+    from .state_snapshot import snapshot_after_archive
+    result["snapshot"] = snapshot_after_archive(args.done or REPO_ROOT / "Done")  # with --json too: it took none (106.3 B9)
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
@@ -235,10 +237,8 @@ def _run_archive(args: argparse.Namespace) -> int:
             print(f"  WARN {warning}")
         if result["allowed_unexplained"]:
             print(f"  Archived past its checks with --allow-unexplained: {'; '.join(result['allowed_unexplained']['problems'])}")
-        from .state_snapshot import snapshot_after_archive
-        note = snapshot_after_archive(args.done or REPO_ROOT / "Done")
-        if note:
-            print(f"  {note}")
+        if result["snapshot"]:
+            print(f"  {result['snapshot']}")
         print(f"  Note: {result['note']}. The workspace is untouched; remove it yourself once the archive is checked.")
     return 0
 

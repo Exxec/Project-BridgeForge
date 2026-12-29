@@ -11,6 +11,7 @@ import json
 import time
 from pathlib import Path
 
+from .game_version import core_game_version
 from .progress import Checkpoint, report
 from .report_status import is_closed
 
@@ -54,7 +55,10 @@ def revive_queue(queue: Path, *, only_status: set[str] | None = None, never_revi
     queue = Path(queue).expanduser().resolve()
     workspaces = [w for w in select_workspaces(queue, only_status, never_revived) if only_names is None or w.name in only_names]
     header = {"schema_version": SCHEMA_VERSION, "queue": str(queue), "only_status": sorted(only_status or ()),
-              "never_revived": never_revived, "apply": apply, "label": label, "workspaces": [w.name for w in workspaces]}
+              "never_revived": never_revived, "apply": apply, "label": label, "workspaces": [w.name for w in workspaces],
+              # A result for one core says nothing about another: a run interrupted on RC9 and resumed on RC10 kept RC9's (106.3 B10).
+              "vanilla_core": str(Path(vanilla_core).expanduser().resolve()) if vanilla_core else None,
+              "core_version": core_game_version(vanilla_core), "draft_report": draft_report}
     if restart and (queue / CHECKPOINT_FILE).is_file():
         (queue / CHECKPOINT_FILE).unlink()
     records = []

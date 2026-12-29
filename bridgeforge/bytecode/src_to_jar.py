@@ -37,12 +37,10 @@ class SrcToJarError(ValueError):
 
 
 def original_root(workspace: Path) -> Path | None:
-    """The author's mod folder under original/ (intake: original/extracted/<Mod>/; older layout: original/<Mod>/)."""
-    for pattern in ("extracted/*/mod_info.json", "*/mod_info.json", "*/*/mod_info.json"):
-        found = sorted((Path(workspace) / "original").glob(pattern))
-        if found:
-            return found[0].parent
-    return None
+    """The author's copy of this mod: in a pack, the folder with the working copy's id, never just the first one (106.3 B3)."""
+    from bridgeforge.live.live_trust import comparison_root
+
+    return comparison_root(workspace)
 
 
 def changed_sources(workspace: Path, source_root: str = "src") -> list[str]:
@@ -222,15 +220,19 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
                         jdk: Path | None = None) -> list[str]:
     """Problems (empty = authoritative): each original source must reproduce the shipped jar's class(es) exactly when
     compiled against the reference core at the shipped release. `reference_jar`: the pre-patch jar, when the working jar
-    already holds an earlier patch of the same class."""
+    already holds an earlier patch of the same class. A source original/ does not hold is a problem of its own: the caller
+    names only sources whose class the jar has, and nothing shows that class came from it (a decompiled one, 106.3 B1)."""
     workspace = Path(workspace).resolve()
     jar = Path(reference_jar) if reference_jar else workspace / "working" / jar_rel
     orig = original_root(workspace)
-    jdk_info = _jdk(jdk)
-    sources = [orig / source_root / rel for rel in rels if orig and (orig / source_root / rel).is_file()]
-    if not sources:
-        return []  # only new sources: nothing shipped to reproduce
-    return _reproduction_problems(jar, sources, Path(reference_core), extra_classpath, jdk_info)
+    sources = {rel: orig / source_root / rel for rel in rels} if orig else {}
+    unproven = [rel for rel in rels if rel not in sources or not sources[rel].is_file()]
+    if unproven:
+        return [f"{source_root}/{rel}: original/ holds no such source of the author's, so nothing shows the jar's class came from it; "
+                "compare the two and use patch-jar-class for this class" for rel in unproven]
+    if not rels:
+        return []
+    return _reproduction_problems(jar, list(sources.values()), Path(reference_core), extra_classpath, _jdk(jdk))
 
 
 def _jdk(jdk: Path | None):

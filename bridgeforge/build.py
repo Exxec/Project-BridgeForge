@@ -13,6 +13,7 @@ from pathlib import Path
 from .library_registry import LibraryRegistryEntry
 from .models import TargetProfile
 from bridgeforge.bytecode.java_toolchain import javac_argument_line
+from .safeio import safe_unlink
 from bridgeforge.scan.scanner import scan_mod
 from .starsector_install import inventory_starsector_install
 from .workspace import resolve_inside, workspace_paths
@@ -217,6 +218,9 @@ def run_compile(workspace: Path) -> dict:
         command.insert(1, "-proc:none")  # a profile written before 93.46
     lines = [javac_argument_line(argument) for argument in command[1:]]  # refuses a line break (ROADMAP-3 93.46)
     classes.mkdir(parents=True, exist_ok=True)
+    if classes == workspace / "build" / "classes":  # the folder `package_compiled_jar` packs: a deleted source's class stayed in it (106.3 B17)
+        for old in sorted(classes.rglob("*.class")):
+            safe_unlink(old, [classes])
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".javac", delete=False) as handle:
         handle.writelines(lines)
         argument_file = Path(handle.name)
