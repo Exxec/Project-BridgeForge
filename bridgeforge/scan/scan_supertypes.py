@@ -35,6 +35,29 @@ def _simple_names(text: str) -> tuple[str, ...]:
     return tuple(name.strip().rpartition(".")[2] for name in text.split(",") if name.strip())
 
 
+def own_members(one: SourceType) -> str:
+    """The text directly in the type's own body: its fields and method headers, not a method's body nor a nested type's."""
+    depth, kept = 1, []
+    for char in one.text[one.body:]:
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        if depth == 0:
+            break
+        kept.append(char if depth == 1 else " ")
+    return "".join(kept)
+
+
+def unseen_superclass(one: SourceType, types: Mapping[str, list[SourceType]]) -> str | None:
+    """The first class up the `extends` chain whose source the mod does not hold, or None when the chain ends in the mod."""
+    seen: set[str] = set()
+    while one.name not in seen and len(one.supertypes) > len(one.interfaces):
+        seen.add(one.name)
+        parent = one.supertypes[0]
+        if parent not in types:
+            return parent
+        one = types[parent][0]
+    return None
+
+
 def types_in(text: str) -> list[SourceType]:
     """Every named type one source declares, in order; `text` may still have its comments."""
     blank = _blank_java_comments(text, strings=True)

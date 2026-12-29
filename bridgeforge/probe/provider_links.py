@@ -30,10 +30,11 @@ OWNER_IN_CORE = "owner also defined by the game core"
 
 def declared_jars(folder: Path) -> list[Path]:
     """The jars a mod's mod_info.json declares that exist: what the game loads."""
+    from bridgeforge.mod_files import jar_files
     from bridgeforge.probe.probe_group import _mod_info
 
     info = _mod_info(Path(folder))
-    return [Path(folder) / j for j in info.get("jars") or [] if isinstance(j, str) and (Path(folder) / j).is_file()]
+    return jar_files(folder, info)
 
 
 def enabled_rig_mods(rig: Path) -> dict[str, Path]:

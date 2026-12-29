@@ -172,7 +172,6 @@ from .scan_sources import (  # noqa: F401
     REMOVED_API_CALLS,
     _scan_removed_api_calls,
     _scan_source_build_dependencies,
-    _custom_ui_plugins_missing_button_callback,
 )
 from .scan_missions import (  # noqa: F401
     MISSION_REQUIRED_FILES,

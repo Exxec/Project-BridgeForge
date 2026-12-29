@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from ..mod_files import jar_entries
 from ..models import ScanResult
 from pathlib import Path
 from .scan_classfile import _iter_jar_class_files, _parse_class_file, mod_jar_class_names
@@ -62,13 +63,7 @@ def _scan_mod_info_jar_missing(root: Path, result: ScanResult) -> None:
     dialog, a silent skip, or something else has not been confirmed in game, so this is reported as
     a launch blocker to verify, not a confirmed crash.
     """
-    declared = result.metadata.get("jars")
-    if not isinstance(declared, list):
-        return
-    missing = sorted(
-        entry for entry in declared
-        if isinstance(entry, str) and entry.strip() and not (root / entry).is_file()
-    )
+    missing = sorted(entry for entry in jar_entries(result.metadata) if entry.strip() and not (root / entry).is_file())
     if missing:
         result.add(
             id="mod-info-jar-missing",

@@ -21,6 +21,7 @@ from bridgeforge.safeio import verify_written
 from bridgeforge.bytecode.jar_patch import _decompiled_tree, _only_return_type_relinks, find_decompiler, patch_jar_classes
 from bridgeforge.bytecode.java_toolchain import find_jdk
 from bridgeforge.linkage import reference_text, unresolved_references
+from bridgeforge.mod_files import jar_entries, jar_files
 from bridgeforge.report_status import is_closed
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -41,7 +42,7 @@ def rig_providers(rig_mods: Path, exclude_id: str | None) -> list[Path]:
     for info_path in sorted(Path(rig_mods).glob("*/mod_info.json")) if Path(rig_mods).is_dir() else []:
         info = _load_lenient_json_file(info_path) or {}
         if isinstance(info, dict) and info.get("id") != exclude_id:
-            found += [info_path.parent / j for j in info.get("jars") or [] if isinstance(j, str) and (info_path.parent / j).is_file()]
+            found += jar_files(info_path.parent, info)
     return found
 
 
@@ -143,7 +144,7 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
     ws = Path(workspace).expanduser().resolve()
     working = ws / "working"
     info = _info(working)
-    jars = [working / j for j in info.get("jars") or [] if isinstance(j, str) and (working / j).is_file()]
+    jars = jar_files(working, info)
     providers = rig_providers(Path(vanilla_core).resolve().parent / "mods", info.get("id"))
     problems = unresolved_references(jars, vanilla_core, providers)
     result = {"workspace": ws.name, "jars": [], "missing_source": [], "state": "CLEAN" if not problems else None}
@@ -389,7 +390,7 @@ def port_interfaces(workspace: Path, vanilla_core: Path, *, apply: bool = False)
     ws = Path(workspace).expanduser().resolve()
     working = ws / "working"
     info = _info(working)
-    jars = [working / j for j in info.get("jars") or [] if isinstance(j, str) and (working / j).is_file()]
+    jars = jar_files(working, info)
     providers = rig_providers(Path(vanilla_core).resolve().parent / "mods", info.get("id"))
     missing = missing_interface_methods(jars, vanilla_core, providers)
     jdk = find_jdk(None)
@@ -502,7 +503,7 @@ def patch_jar_sources(workspace: Path, vanilla_core: Path, *, apply: bool = Fals
     ws = Path(workspace).expanduser().resolve()
     working = ws / "working"
     info = _info(working)
-    jars = [j for j in info.get("jars") or [] if isinstance(j, str) and (working / j).is_file()]
+    jars = [j for j in jar_entries(info) if (working / j).is_file()]
     edited: dict[Path, Path] = {}
     for root in JAR_SOURCE_ROOTS:
         for backup in sorted((working / root).rglob("*.java.pre-bf-*"), key=lambda p: p.stat().st_mtime) if (working / root).is_dir() else []:

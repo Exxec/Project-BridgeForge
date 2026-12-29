@@ -12,11 +12,6 @@ from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 # carried 40 GraphicsLib classes (190 vs. the original's 165) before this was caught.
 LIBRARY_PACKAGE_PREFIXES = ("org/dark/", "org/lazywizard/", "org/magiclib/", "lunalib/", "exerelin/", "org/json/")
 
-# RC8's script sandbox throws SecurityException at class-load time for reflection, File, or NIO use;
-# a class referencing these needs manual review, not an automatic catch of ReflectiveOperationException
-# or IOException (neither of those symbols share these prefixes).
-REFLECTION_SYMBOL_PREFIXES = ("java/lang/reflect/", "java/io/File", "java/nio/file/")
-
 _CONSTANT_UTF8 = 1
 _CONSTANT_INTEGER = 3
 _CONSTANT_FLOAT = 4
@@ -181,6 +176,8 @@ def _package_of(class_entry_name: str) -> str:
 
 def audit_jar(rebuilt_path: Path, original_path: Path) -> dict[str, object]:
     """Compare a rebuilt mod jar with its ORIGINAL; never writes either input."""
+    from ..scan.scan_sandbox import sandbox_forbidden  # the scan package reads this module
+
     rebuilt_path = Path(rebuilt_path).expanduser().resolve()
     if not rebuilt_path.is_file():
         raise ValueError(f"{rebuilt_path} is not an existing file.")
@@ -209,7 +206,7 @@ def audit_jar(rebuilt_path: Path, original_path: Path) -> dict[str, object]:
         except ClassFileError as exc:
             parse_errors.append({"class": name, "error": str(exc)})
             continue
-        flagged = sorted(symbol for symbol in referenced_class_names(entries) if any(symbol.startswith(prefix) for prefix in REFLECTION_SYMBOL_PREFIXES))
+        flagged = sandbox_forbidden(referenced_class_names(entries), rebuilt_classes[name])
         if flagged:
             reflection_findings.append({"class": name, "referenced_symbols": flagged})
 
@@ -241,7 +238,7 @@ def audit_jar(rebuilt_path: Path, original_path: Path) -> dict[str, object]:
                 "class": finding["class"],
                 "referenced_symbols": finding["referenced_symbols"],
                 "classification": "MANUAL",
-                "reason": "RC8 script sandbox throws SecurityException at load for reflection/File/NIO API use; requires manual review.",
+                "reason": "The game's script class loader refuses these classes with a SecurityException when code naming one runs (RC8-98); requires manual review.",
             }
             for finding in reflection_findings
         ],

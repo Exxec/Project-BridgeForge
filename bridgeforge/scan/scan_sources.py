@@ -16,7 +16,7 @@ from .scan_common import EXTERNAL_CAMPAIGN_MEMORY_PREFIXES, EXTERNAL_MOD_API_PAC
 from .scan_compile import _scan_dependency_version_major, _scan_loose_script_janino_risk
 from .scan_factions import _scan_faction_trait_weight_legacy_personality_ids, _scan_personality_ids
 from .scan_fleets import _external_memory_keys_harmless, _scan_bare_market_fleet_source, _scan_legacy_event_report
-from .scan_interface_contracts import _custom_ui_plugins_missing_button_callback, _scan_interface_contracts  # noqa: F401
+from .scan_interface_contracts import _scan_interface_contracts
 from .scan_jarchecks import LEGACY_VANILLA_CLASSES, VANILLA_LOOSE_SCRIPT_CLASSES, _console_command_classes, _scan_jar_interface_methods, _scan_jar_linkage
 from .scan_javatext import _blank_java_comments, _extract_call_arguments_text, _split_call_arguments
 from .scan_libraries import _local_class_names, _mod_info_declares_dependency, _scan_aotd_toolbox_version, _sources_mentioning

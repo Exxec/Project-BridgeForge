@@ -274,8 +274,10 @@ def _call_argument_count(text: str, index: int) -> int:
 
 _MOD_GUARD_VARIABLE = re.compile(r"\bboolean\s+(\w+)\s*=([^;]*\bisModEnabled\s*\([^;]*);")
 _IF_BLOCK = re.compile(r"\bif\s*\(([^{};]*)\)\s*\{")
-_ENABLED_CALL = re.compile(r"[\w.()\s]*\bisModEnabled\s*\([^()]*\)")
+_ENABLED_CALL = re.compile(r"[\w.()\s]*\bisModEnabled\s*\((?:[^()]|\([^()]*\))*\)")
 _BOOLEAN_COMPARISON = re.compile(r"(.*?)([!=])=\s*(true|false)", re.S)
+_REVERSED_COMPARISON = re.compile(r"(true|false)\s*([!=])=(.*)", re.S)
+_BOOLEAN_CHOICE = re.compile(r"(.*?)\?\s*(true|false)\s*:\s*(true|false)", re.S)
 
 
 def _split_operator(condition: str, operator: str) -> list[str]:
@@ -295,6 +297,9 @@ def _split_operator(condition: str, operator: str) -> list[str]:
 def _needs_other_mod(condition: str, value: bool, variables: dict[str, set[bool]]) -> bool:
     """True when `condition` can be `value` only with another mod enabled. `variables`: {name: the values of it that need one}."""
     condition = condition.strip()
+    if choice := _BOOLEAN_CHOICE.fullmatch(condition):  # `x ? true : false` is x, `x ? false : true` its opposite
+        asked = value == (choice.group(2) == "true")
+        return choice.group(2) != choice.group(3) and _needs_other_mod(choice.group(1), asked, variables)
     for operator, all_needed in (("||", value), ("&&", not value)):
         terms = _split_operator(condition, operator)
         if len(terms) > 1:
@@ -303,6 +308,9 @@ def _needs_other_mod(condition: str, value: bool, variables: dict[str, set[bool]
     if comparison := _BOOLEAN_COMPARISON.fullmatch(condition):
         same = (comparison.group(2) == "=") == (comparison.group(3) == "true")
         return _needs_other_mod(comparison.group(1), value == same, variables)
+    if comparison := _REVERSED_COMPARISON.fullmatch(condition):
+        same = (comparison.group(2) == "=") == (comparison.group(1) == "true")
+        return _needs_other_mod(comparison.group(3), value == same, variables)
     if condition.startswith("!"):
         return _needs_other_mod(condition[1:], not value, variables)
     if condition.startswith("(") and condition.endswith(")") and _closes_at_end(condition):

@@ -326,7 +326,7 @@ def qualify_case(store: CaseStore, case_id: str, candidate_id: str, *, run_compi
         for name in declared_jars:
             if not isinstance(name, str):
                 raise ValueError('Invalid declared jar path')
-            path = _physical(view.working / name)
+            path = _physical(view.working / name.lstrip('/\\'))
             if not path.is_relative_to(view.working) or not path.is_file() or path.suffix.lower() != '.jar':
                 dimensions['source_authority'] = result('FAIL', 'Declared jar is absent, unsafe or not a jar')
                 return finish()

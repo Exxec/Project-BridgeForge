@@ -274,8 +274,8 @@ class LibraryUserTests(unittest.TestCase):
         self.assertIn("guard:present", found[0].evidence)  # so `fix` leaves the decision to a person
 
     def test_a_class_of_the_librarys_own_type_is_the_librarys_unless_the_game_is_told_of_it(self) -> None:
-        plugin = "package data; public class Plugin extends Base { } class Base extends org.lazywizard.lazylib.MathUtils { }"
-        named = {"nothing": {}, "a table": {"data/hullmods/hull_mods.csv": "name,id,script\nA,a,data.Plugin\n"},
+        plugin = "package data.scripts.rulecmd; public class Plugin extends Base { } class Base extends org.lazywizard.lazylib.MathUtils { }"
+        named = {"nothing": {}, "a table": {"data/hullmods/hull_mods.csv": "name,id,script\nA,a,data.scripts.rulecmd.Plugin\n"},
                  "a rule": {"data/campaign/rules.csv": "id,trigger,conditions,script\na,t,,Plugin x\n"}}
         for how, data in named.items():
             with self.subTest(how):
