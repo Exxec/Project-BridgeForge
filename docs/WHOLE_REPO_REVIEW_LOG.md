@@ -269,3 +269,11 @@ Reviewed 2026-12-29 at ff5677b0 by two fresh read-only agents: `genome/` rename,
 | H5, H6 | K7, K2 | the wrong description when two types share an id; subtraction removes a neighbour's setting | fixed |
 
 **Did they happen?** Read-only over the 10 stored compositions and 415 bank records: no edit comments out a row, all 245 vanilla needs exist on RC10, no record misses a part, and pilots P1-P4 still pass.
+
+**Second review.** Two fresh agents reviewed the fixes: 13 more faults, all fixed. Made by the fixes: isolation failed when a check had cut its list without saying so (one helper, `cut_list.py`, now names what is
+left out in 24 scan files), and boot evidence went stale when an unrelated mod changed. There before: subtraction failed over a donor part that rightly uses the gene; a changed copy of a vanilla hull without its own row was
+dropped; parts shared with the donor were taken without a word; entity `baseId` and two weapon effect fields were not followed.
+
+**Measured on real files.** 55 genes of six mods: isolation PASS on all, before and after; subtraction FAIL on 40 before and 24 after, each of the 24 a real shared class, projectile or picture. 36 genes of three other donors kept
+their members and identity through the second round of closure fixes.
+**Limits.** Stored proofs keep their old verdict until they are proved again. The atlas needs one full build before collision reports are made again. Nothing here was seen in a live run.
