@@ -88,13 +88,18 @@ class RecordingTests(unittest.TestCase):
             asked.append(1)
             return {42}
 
+        enough = threading.Event()  # not a fixed time: a busy machine wrote 3 rows in what was meant for 15 (2026-12-29)
+
         def take(game: set[int]):
             seen.append(game)
+            if len(seen) > 7:
+                enough.set()
             return 100, 90, 3, 4, "game"
 
         with resolved_temp_dir() as folder, mock.patch.object(threading, "excepthook") as hook:
             path = folder / "T.stdout.log.input.csv"
-            written = self._record(path, pids, take, seconds=0.15)
+            with rec.recording(path, pids, interval=0.01, take=take) as written:
+                self.assertTrue(enough.wait(30))
             self.assertEqual(_alive(), [])
             lines = path.read_text(encoding="ascii").splitlines()
         hook.assert_not_called()

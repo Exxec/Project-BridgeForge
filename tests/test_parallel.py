@@ -180,8 +180,8 @@ class HelperBuildTests(unittest.TestCase):
                     result = done_audit(root / "Done", root / "queue", quiet=True, all_findings=True, jobs=8)
                 self.assertTrue(list(empty.rglob("BridgeforgeAst.class")))
                 self.assertEqual(list(empty.rglob(".build-*")), [])
-                ids = {finding["id"] for mod in result["mods"] for finding in mod["all_findings"]}
-                self.assertNotIn("source-ast-unavailable", ids)
+                broken = [finding for mod in result["mods"] for finding in mod["all_findings"] if finding["id"] == "source-ast-unavailable"]
+                self.assertEqual(broken, [])
 
     def test_a_finished_class_is_left_alone_and_a_failed_compile_leaves_no_marker(self) -> None:
         with resolved_temp_dir() as root:

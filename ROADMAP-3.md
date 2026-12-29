@@ -240,6 +240,8 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   another project, by what the Python files really import. It names the tests to run with the way there and the reason, and says why each other link is spared. A deleted module, a
   data file beside the code, a file that does not parse and a project that could not be read all count as reached. Real trial: the 97 files of 106.3's area 6 reach one
   link (Salvor's save reader) and spare eleven. The proof asked for is `test_a_changed_fixture_reaches_an_indirect_consumer_and_not_an_unrelated_one`. Tests: `test_suite_impact.py`.
+  Independent review, same day, fixed: it spared Salvor's build of the in-game probe (`-m bridgeforge build-probe-mod`, now a link of its own), a consumer that could not be
+  read, the modules only Salvor's tests import, Go's writer of the coverage manifest, and any path not spelled as git spells it. With those links, area 6 reaches two, both in Salvor.
   Open: running the selected tests in the other checkouts, binding evidence to the content it was made from so that only affected results lapse, propagation after a merge, and 108.5.
   Status: OPEN
 

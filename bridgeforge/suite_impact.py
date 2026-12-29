@@ -1,13 +1,15 @@
 """Which other projects a change can reach, and why each of the others is spared (ROADMAP-3 111.2, first part).
 
 It follows the links `suite_graph.EDGES` records. A change reaches a link when it touches a file the link names, a module the named
-Python files import (directly or through others; for a consumer that imports the producer's code, the modules it really imports), or a data file beside them, whose readers cannot be told from imports. A deleted module
-and a project that could not be read count as reached: not knowing never spares a consumer. From a consumer it goes on only when the files
+Python files import (directly or through others; for a consumer that imports the producer's code, also the modules its code and tests really import), or a data
+file beside them, whose readers cannot be told from imports. A deleted module and a project that could not be read, on either side, count as reached: not knowing never
+spares a consumer. It cannot see a command started by name (`-m bridgeforge ...`) or code that is not Python: such a use needs a link of its own in `EDGES`. From a consumer it goes on only when the files
 that use the link lead into what that consumer itself hands on. Every link is reported once, reached or spared, with the reason.
 """
 from __future__ import annotations
 
 import ast
+import posixpath
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
@@ -18,7 +20,9 @@ Behind = Callable[[Path, tuple[str, ...]], dict[str, str]]
 
 
 def _under(path: str, names: tuple[str, ...]) -> str | None:
-    return next((name for name in names if path == name or path.startswith(name.rstrip("/") + "/")), None)
+    """The name that is the path, holds it or lies in it: a changed path, and what one link hands to the next, may be a folder."""
+    path = path.rstrip("/")
+    return next((name for name in names if path == name.rstrip("/") or path.startswith(name.rstrip("/") + "/") or name.startswith(path + "/")), None)
 
 
 def _modules(folder: Path) -> dict[str, str]:
@@ -47,9 +51,10 @@ def _imports(folder: Path, name: str) -> set[str]:
 
 
 def taken_from(producer: Path, consumer: Path) -> tuple[str, ...]:
-    """The producer's files that the consumer's own code (not its tests) imports."""
+    """The producer's files that the consumer's code and tests import."""
     modules, own = _modules(producer), _modules(consumer)
-    return tuple(sorted({modules[dotted] for name in own.values() if not name.startswith("tests/") for dotted in _imports(consumer, name) if dotted in modules}))
+    tests = {path.relative_to(consumer).as_posix() for path in sorted((consumer / "tests").rglob("*.py"))}
+    return tuple(sorted({modules[dotted] for name in sorted({*own.values(), *tests}) for dotted in _imports(consumer, name) if dotted in modules}))
 
 
 def code_behind(folder: Path, names: tuple[str, ...]) -> dict[str, str]:
@@ -81,10 +86,12 @@ def reaches(edge: Edge, changed: list[str], folder: Path | None, consumer: Path 
         return "the producer could not be read"
     try:
         used = taken_from(folder, consumer) if edge.pin == COMMIT and consumer is not None else ()
-        behind = behind_of(folder, used or edge.produced)
+        behind = behind_of(folder, tuple(sorted({*used, *edge.produced})))
     except SyntaxError as error:
         return f"{error.filename} cannot be read as Python, so what it imports is not known"
     packages = {name.split("/")[0] for name in behind}
+    if edge.pin == COMMIT and consumer is None and (inside := next((path for path in changed if path.split("/")[0] in packages), None)):
+        return f"{inside}, and the consumer could not be read, so what it imports is not known"
     for path in changed:
         if path in behind:
             return f"{path} (imported by {behind[path]})"
@@ -96,6 +103,30 @@ def reaches(edge: Edge, changed: list[str], folder: Path | None, consumer: Path 
             if not path.endswith(".py"):
                 return f"{path} (a data file beside the code; its readers are not known)"
     return None
+
+
+def in_project(folder: Path | None, names: list[str], tracked: list[str]) -> list[str]:
+    """The names as the project's own paths: a full or `./` path and Windows separators are accepted, and the spelling is git's. Raises ValueError for one outside the
+    project and one it never had where it says: a mistyped path would spare every link."""
+    known: dict[str, str] = {}
+    for file in tracked:
+        parts = file.split("/")
+        known |= {"/".join(parts[:end]).lower(): "/".join(parts[:end]) for end in range(1, len(parts) + 1)}
+    found = []
+    for name in names:
+        path = name.replace("\\", "/")
+        if folder is not None and Path(name).is_absolute():
+            if not Path(name).resolve().is_relative_to(folder.resolve()):
+                raise ValueError(f"{name} is not in {folder}")
+            path = Path(name).resolve().relative_to(folder.resolve()).as_posix()
+        path = posixpath.normpath(path)
+        if path.startswith(("..", "/")) or path == ".":
+            raise ValueError(f"{name} is not a path in the project")
+        if known and (path.lower() not in known) and not ((folder or Path()) / path).exists() and path.split("/")[0].lower() not in known:
+            raise ValueError(f"{name}: the project has no such file or folder")
+        head, _, rest = path.partition("/")
+        found.append(known.get(path.lower()) or known.get(head.lower(), head) + (f"/{rest}" if rest else ""))
+    return found
 
 
 def impact(start: str, changed: list[str], folders: dict[str, Path | None], edges: tuple[Edge, ...]) -> dict:

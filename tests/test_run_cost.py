@@ -11,7 +11,7 @@ from unittest import mock
 
 from bridgeforge.jsonl_log import read_records
 from tests import run_cost, run_interrupted
-from tests.support import resolved_temp_dir, write_text as _write
+from tests.support import link_dir, resolved_temp_dir, write_text as _write
 from tests.test_run_interrupted import FAKE
 
 # The drill's stand-in names only the mods it reused; the real commands print a line for every mod.
@@ -98,10 +98,52 @@ class MeasureTests(unittest.TestCase):
             result = run_cost.run([sys.executable, "-c", f"import subprocess, sys; subprocess.run([sys.executable, '-c', {worker!r}])"], root / "none")
         self.assertGreater(result["peak"], 120 * 2**20)
 
+    def test_work_a_command_does_again_on_purpose_is_no_fault(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "c.jsonl", '{"header": 1}\n{"key": "A", "value": {"closed": true}}\n{"key": "B", "value": {"unscanned": "x"}}\n{"key": "C", "value": {}}\n')
+            self.assertEqual(run_cost.never_reused(root / "c.jsonl"), {"A", "B"})
+
+    def test_a_cold_run_starts_from_nothing_both_times(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "mods/out/FINDING_STATS.old.json", "{}")
+            seen: list[bool] = []
+
+            def run(_line, checkpoint, stop_at=None):
+                seen.append((checkpoint.parent / "FINDING_STATS.old.json").exists())
+                _write(checkpoint.parent / "FINDING_STATS.old.json", "{}")
+                return {"seconds": 1.0, "peak": 1, "text": "[1/1] A: none (0.1s)\n", "killed": False}
+
+            with mock.patch.object(run_cost, "run", run):
+                row = run_cost.measure("finding-stats", root / "mods")
+        self.assertEqual((seen, row["resumed_seconds"]), ([False] * (1 + run_cost.TRIES), None))
+
+    def _session(self, rows: list[dict], accept: bool = False, history: list[dict] | None = None) -> tuple[int, str]:
+        given = [{key: value for key, value in _row(**row).items() if key not in SETUP} | {"mods": 8, "reused": 4} for row in rows]
+        with (resolved_temp_dir() as root, mock.patch.object(run_cost, "measure", side_effect=given), mock.patch.object(run_cost.platform, "node", return_value=SETUP["host"]),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            args = argparse.Namespace(repeat=len(rows), jobs=3, log=None, note="", accept=accept)
+            return run_cost.session(["finding-stats"], root, "c", args), out.getvalue()
+
+    def test_a_lasting_slowdown_stays_an_alert_until_it_is_accepted(self) -> None:
+        code, text = self._session([{}] * 5 + [{"cold_seconds": 20.0}] * 7)
+        self.assertEqual((code, text.count("ALERT")), (1, 7))
+        old = [{**_row(), "alerts": []} for _ in range(5)] + [{**_row(20.0), "alerts": ["slow"], "accepted": True}] + [{**_row(20.0), "alerts": []} for _ in range(4)]
+        self.assertEqual(run_cost.judge(_row(20.5), old)[0], [])
+        self.assertTrue(run_cost.judge(_row(40.0), old)[0])
+
+    def test_the_newest_rows_decide(self) -> None:
+        old = [_row(100.0)] * run_cost.HISTORY + [_row(10.0)] * run_cost.HISTORY
+        self.assertTrue(run_cost.judge(_row(50.0), old)[0])
+
+    def test_a_run_that_could_not_be_stopped_is_not_a_pass(self) -> None:
+        code, text = self._session([{"resumed_seconds": None}])
+        self.assertEqual(code, 2)
+        self.assertIn("NOT MEASURED", text)
+
     def test_each_measurement_is_added_to_the_log(self) -> None:
         row = {key: value for key, value in _row().items() if key not in SETUP} | {"mods": 8, "reused": 4}
         with resolved_temp_dir() as root, mock.patch.object(run_cost, "measure", return_value=row), contextlib.redirect_stdout(io.StringIO()) as out:
-            args = argparse.Namespace(repeat=6, jobs=3, log=root / "log.jsonl", note="why")
+            args = argparse.Namespace(repeat=6, jobs=3, log=root / "log.jsonl", note="why", accept=False)
             self.assertEqual(run_cost.session(["finding-stats"], root, "c", args), 0)
             kept = read_records(root / "log.jsonl").records
         self.assertEqual((len(kept), kept[0]["note"], kept[0]["corpus"]), (6, "why", "c"))
@@ -148,6 +190,17 @@ class CorpusTests(unittest.TestCase):
             self.assertEqual(run_cost.fingerprint(copy), before)
             _write(copy / "Done/M2/new.txt", "x")
             self.assertNotEqual(run_cost.fingerprint(copy), before)
+
+    def test_what_the_commands_do_no_work_for_is_left_out(self) -> None:
+        with resolved_temp_dir() as root:
+            source = self._source(root)
+            _write(source / "In operation/Empty/notes.txt", "x")
+            link_dir(source / "In operation/_rig", source / "Done/M1/core")
+            with mock.patch.object(run_cost, "closed_archive_status", side_effect=lambda folder: "SUPERSEDED" if folder.name == "M3" else None):
+                self.assertEqual(run_cost.make_corpus(source, root / "copy", 99), 6)
+            self.assertEqual(sorted(p.name for p in (root / "copy/Done").iterdir()), ["M0", "M1", "M2", "M4", "M5"])
+            self.assertEqual([p.name for p in (root / "copy/In operation").iterdir()], ["W"])
+            self.assertEqual([p.name for p in (root / "copy/Done/M1").iterdir()], ["mod_info.json"])
 
     def test_a_copy_is_not_made_over_a_folder_or_inside_its_source(self) -> None:
         with resolved_temp_dir() as root, contextlib.redirect_stderr(io.StringIO()) as said:
