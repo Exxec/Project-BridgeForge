@@ -273,7 +273,7 @@ def _judge_set(root: Path, carrier: Path, genes: dict[str, dict], refused: dict[
     if refused or unresolved or gaps:
         isolation["verdict"] = "FAIL"
     return judge_missing({"refused": [{"anchor": a, "reason": refused[a]} for a in sorted(refused)], "unresolved_in_carrier": unresolved,
-                          "load_gaps": gaps, **isolation}, missing_parts(root, list(genes.values())))
+                          "load_gaps": gaps, **isolation}, missing_parts(root, list(genes.values()), carrier))
 
 
 def _write_set(out: Path, anchor: str, genes: dict[str, dict], proof: dict) -> None:

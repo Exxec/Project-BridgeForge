@@ -22,7 +22,6 @@ CARRIER_FILES = ("mod_info.json",)
 CARRIER_FINDINGS = ("declared-library-unreferenced",)
 UNRESOLVED = "content-reference-unresolved"
 NOT_RECORDED = "not recorded"
-_KIND_ID = re.compile(r"^([\w-]+):(.+)$")
 
 
 class Held(NamedTuple):
@@ -92,57 +91,40 @@ def classify_isolation(donor, carrier, gene: dict) -> dict:
             "undecided": undecided}
 
 
-class _Donor:
-    """What the donor itself holds, asked by the first words of a `missing` entry (`weapon:x (why)`, `class a.B (why)`)."""
-
-    def __init__(self, root: Path) -> None:
-        from bridgeforge.genome.campaign import _CampaignIndex
-        from bridgeforge.genome.closure import _settings
-        from bridgeforge.vendor_plan import _Index
-
-        self.root, self.index, self.campaign, self.settings = Path(root), _Index(Path(root)), _CampaignIndex(Path(root)), _settings(root)
-
-    def has(self, entry: str) -> bool | None:
-        """True or False, or None when the entry's form does not say what to look up."""
-        if re.search(r": no [\w.]+ defines it\b", entry):  # a hull style, an engine style or a sound: looked up when it was listed
-            return False
-        if ": defined by a file this tracer does not read" in entry:
-            return True
-        part = entry.split(" (", 1)[0].strip()
-        word, _, rest = part.partition(" ")
-        if word == "class" and rest and " " not in rest:
-            return rest in self.index.jar_classes or rest in self.index.sources
-        if word == "file" and rest or part.startswith("file:"):
-            return self.index.has_file(rest or part[len("file:"):])
-        return self._defines(part)
-
-    def _defines(self, part: str) -> bool | None:
-        from bridgeforge.genome.gene_set import _anchor_missing
-
-        named = _KIND_ID.match(part)
-        if named is None:
-            return None
-        kind, ident = named.groups()
-        if kind == "setting":
-            return ident in self.settings
-        if kind == "projectile":
-            return ident in self.index.proj
-        why = _anchor_missing(self.root, part, self.index, self.campaign)
-        return True if why is None else None if "is not checked" in why else False
+# What describe adds after the name when it looked the part up itself, and what that says about the donor.
+_SAID = ((re.compile(r": no [\w.]+ defines it\b"), "lacks"),  # a hull style, an engine style or a sound
+         (re.compile(r": it has a table row but no \."), "lacks"),  # the row is there, the file the game needs with it is not
+         (re.compile(r": defined by a file this tracer does not read"), "has"))
 
 
-def missing_parts(root: Path, genes: list[dict]) -> list[dict]:
-    """Each part the genes list as missing, with whether the donor holds it: `has`, `lacks` or `unknown`."""
+def part_name(entry: str) -> str:
+    """`weapon:x` of `weapon:x (why)` and of `weapon:x: why`."""
+    return re.split(r" \(|: ", entry, maxsplit=1)[0].strip()
+
+
+def missing_parts(root: Path, genes: list[dict], carrier: Path) -> list[dict]:
+    """Each part the genes list as missing, with whether the donor holds it: `has`, `lacks` or `unknown`. One the built carrier holds
+    after all is `carried`: in a set, a class one gene lacks may be another gene's member."""
+    from bridgeforge.genome.holder import Holder
+
     entries = sorted({str(entry) for gene in genes for entry in (gene.get("unknowns") or {}).get("missing") or []})
     if not entries:
         return []
-    donor = _Donor(root)
-    return [{"part": entry, "donor": {True: "has", False: "lacks", None: "unknown"}[donor.has(entry)]} for entry in entries]
+    donor, built = Holder(root), Holder(carrier)
+
+    def state(entry: str) -> str:
+        said = next((word for pattern, word in _SAID if pattern.search(entry)), None)
+        if said:
+            return said
+        name = part_name(entry)
+        return "carried" if built.has(name) else {True: "has", False: "lacks", None: "unknown"}[donor.has(name)]
+
+    return [{"part": entry, "donor": state(entry)} for entry in entries]
 
 
 def judge_missing(isolation: dict, parts: list[dict]) -> dict:
     """`isolation` with the gene's missing parts in its verdict and in the words that go with it."""
-    ours = [part for part in parts if part["donor"] != "lacks"]
+    ours = [part for part in parts if part["donor"] in ("has", "unknown")]
     judged = {**isolation, "missing_parts": parts, "verdict": "FAIL" if ours else isolation["verdict"]}
     return {**judged, "stated": stated(judged)}
 
@@ -150,10 +132,10 @@ def judge_missing(isolation: dict, parts: list[dict]) -> dict:
 def stated(isolation: dict) -> str:
     """The verdict as it is shown: never a plain PASS while the gene is known not to be whole."""
     parts = isolation.get("missing_parts") or []
-    ours = [part["part"].split(" (", 1)[0] for part in parts if part["donor"] != "lacks"]
+    ours = [part_name(part["part"]) for part in parts if part["donor"] in ("has", "unknown")]
     if isolation["verdict"] != "PASS":
         return isolation["verdict"] + (f", the carrier lacks parts the gene lists as missing: {', '.join(ours)}" if ours else "")
-    lacks = {part["part"].split(" (", 1)[0] for part in parts}
+    lacks = {part_name(part["part"]) for part in parts if part["donor"] == "lacks"}
     lacks |= {ref for row in isolation.get("inherited") or [] if row["finding"] == UNRESOLVED for ref in row["references"]}
     text = "PASS" + (f", the donor lacks these too: {', '.join(sorted(lacks))}" if lacks else "")
     undecided = isolation.get("undecided") or []

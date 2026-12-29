@@ -12,38 +12,15 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
+from bridgeforge.genome.holder import Holder
+
 REMOVED = "vanilla-need-removed"
 
 
-class _Core:
-    def __init__(self, core: Path) -> None:
-        from bridgeforge.genome.campaign import _CampaignIndex
-        from bridgeforge.genome.closure import _settings
-        from bridgeforge.vendor_plan import _Index
-
-        self.core, self.index, self.campaign, self.settings = core, _Index(core), _CampaignIndex(core), _settings(core)
-
-    def has(self, need: str) -> bool | None:
-        """Whether the core defines `need`; None when its form is not one describe writes."""
-        from bridgeforge.genome.gene_set import _anchor_missing
-
-        if need.startswith("file ") or need.startswith("file:"):  # vendor-plan's form and the faction closure's
-            return (self.core / need[len("file "):]).is_file()
-        kind, _, ident = need.partition(":")
-        if kind == "setting":
-            return ident in self.settings
-        if kind == "graphics":
-            return tuple(ident.split("/", 1)) in self.campaign.graphics
-        if not ident:
-            return None
-        why = _anchor_missing(self.core, need, self.index, self.campaign)
-        return True if why is None else None if "is not checked" in why else False
-
-
 @lru_cache(maxsize=4)
-def _read(core: str) -> _Core:
+def _read(core: str) -> Holder:
     """Reading a core takes about three seconds, so a run over a whole bank reads each once."""
-    return _Core(Path(core))
+    return Holder(Path(core))
 
 
 def need_hits(needs: list[str], old_core: Path, new_core: Path) -> tuple[list[dict], list[str]]:

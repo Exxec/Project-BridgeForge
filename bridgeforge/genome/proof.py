@@ -446,7 +446,7 @@ def _judge(root: Path, work: Path, anchor: str, gene: dict, used_by: list[dict],
     if isolation["unresolved_in_carrier"]:
         isolation["verdict"] = "FAIL"
     _add_load_gaps(subtraction, isolation, root, work, core, dependency_folders(roots, gene["needs"]["mods"]))
-    return subtraction, judge_missing(isolation, missing_parts(root, [gene]))
+    return subtraction, judge_missing(isolation, missing_parts(root, [gene], work / "carrier"))
 
 
 def _inputs(gene: dict) -> list[tuple[str, str]]:

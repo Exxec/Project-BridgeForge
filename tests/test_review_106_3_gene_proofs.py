@@ -14,7 +14,7 @@ from bridgeforge.genome import made_against
 from bridgeforge.genome.boot import BootError, evaluate, stage
 from bridgeforge.genome.compose_checks import prove as prove_composed
 from bridgeforge.genome.evidence import check
-from bridgeforge.genome.isolation import classify_isolation, missing_parts, references, stated_of
+from bridgeforge.genome.isolation import classify_isolation, judge_missing, missing_parts, references, stated_of
 from bridgeforge.genome.proof import cut_json_key, prove, subtract, work_tree
 from bridgeforge.models import Finding
 from tests.bound_runs import MENU, make_rig, write_core_build
@@ -155,12 +155,20 @@ class MissingPartTests(unittest.TestCase):
             _write(mod / "data" / "scripts" / "Here.java", "package data.scripts;\npublic class Here { }\n")
             _write(mod / "graphics" / "a.png", "png")
             _write(mod / "data" / "config" / "settings.json", '{"held": 1}')
+            _write(mod / "data" / "strings" / "strings.json", '{"pack": {"tip": "t"}}')
+            _write(root / "carrier" / "data" / "scripts" / "Other.java", "package data.scripts;\npublic class Other { }\n")
             entries = {"class data.scripts.Here (x)": "has", "class data.scripts.Gone (x)": "lacks", "file graphics/a.png (x)": "has",
                        "file graphics/b.png (x)": "lacks", "setting:held (x)": "has", "setting:gone (x)": "lacks", "hullmod:mymod (x)": "has",
                        "commodity:gone (x)": "lacks", "projectile:shot (x)": "lacks", "sound s (hull style X): no sounds.json defines it (RC8-53)": "lacks",
-                       "weapon:w: defined by a file this tracer does not read (x)": "has", "something nobody foresaw": "unknown"}
-            found = {row["part"]: row["donor"] for row in missing_parts(mod, [{"unknowns": {"missing": list(entries)}}])}
+                       "weapon:w: defined by a file this tracer does not read (x)": "has", "something nobody foresaw": "unknown",
+                       "string:pack/tip (x)": "has", "string:pack/gone (x)": "lacks", "class data.scripts.Other (used by a.B; the gene does not hold it)": "carried",
+                       "weapon:v: it has a table row but no .wpn in a folder the game reads (RC8-100)": "lacks"}
+            found = {row["part"]: row["donor"] for row in missing_parts(mod, [{"unknowns": {"missing": list(entries)}}], root / "carrier")}
         self.assertEqual(found, entries)
+
+    def test_a_part_another_gene_of_the_set_carries_is_neither_a_fault_nor_named(self) -> None:
+        judged = judge_missing({"verdict": "PASS"}, [{"part": "class a.B (used by a.C; the gene does not hold it)", "donor": "carried"}])
+        self.assertEqual((judged["verdict"], judged["stated"]), ("PASS", "PASS"))
 
     def test_a_proof_made_before_says_that_missing_parts_are_not_recorded(self) -> None:
         said = stated_of({"verdict": "PASS"}, [{"unknowns": {"missing": ["weapon:x (y)"]}}])
