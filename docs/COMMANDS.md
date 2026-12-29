@@ -3075,7 +3075,6 @@ plan the next battles for the changed weapons, systems and ships a live run did 
 | `--attempts` ATTEMPTS | default 3 | the most battles to plan (default 3) |
 | `--run` | - | play the planned battles on the rig, each as its own live run <TESTID>-F1, -F2, ..., until every open item was seen, a run crashes or fails, or a limit is reached; the rig must still hold what TESTID ran with; records nothing |
 | `--minutes` MINUTES | default 45.0 | with --run: start no further battle after this many minutes (default 45) |
-| `--bat` BAT | - | rig launcher to start (default: the rig's Fast Rendering + Prepatcher launcher when it has one and enables Prepatcher, else run-j25-direct.bat) |
 | `--direct` | - | start the game directly (-DlaunchDirect; needs a stored licence key) and place its window instead of clicking the launcher |
 | `--resolution` WxH | default 1920x1440 | with --direct: the game window's size (default 1920x1440, the size the click points were measured in) |
 | `--client-top` Y | - | with --direct: move the window so its client area starts at screen y Y (-200 keeps the click points above a 1080-pixel taskbar) |

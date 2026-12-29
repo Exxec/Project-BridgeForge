@@ -117,6 +117,51 @@ class PlanTests(Fixture):
             result = plan(self.change(self.fsf(root), Fix="2"), self.LOG, config)
         self.assertTrue(all("h_other" not in battle["variants"] for battle in result["attempts"]))
 
+    def test_a_class_a_weapon_names_must_be_seen_firing_and_a_person_decides_the_rest(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.change(self.fsf(root), Alone="2")
+            for tree in (ws / "original/M", ws / "working"):
+                _write(tree / "data/weapons/w_a.wpn", '{"id": "w_a", "onHitEffect": "p.Alone"}')
+            open_run = plan(ws, self.LOG, self.CONFIG)
+            fired = plan(ws, self.LOG + _line("combat-weapons", "INFO", "combat", "w_a"), self.CONFIG)
+        self.assertEqual([(t["kind"], t["id"], t["needs"], t["ships"]) for t in open_run["targets"]], [("weapon", "w_a", ["fire"], ["h_a as a_Std"])])
+        self.assertEqual((fired["state"], [row["item"] for row in fired["human"]]), ("NEEDS_HUMAN", ["class p.Alone"]))
+
+    def test_what_a_fighter_or_a_module_carries_is_aboard_its_ship(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.fsf(root)
+            for tree in (ws / "original/M", ws / "working"):
+                _write(tree / "data/hulls/wing_data.csv", "id,variant,range\nwing_x,fx_Std,1\n")
+                _write(tree / "data/variants/fx_Std.variant", '{"variantId": "fx_Std", "hullId": "h_fx", "weaponGroups": [{"weapons": {"WS1": "w_f"}}]}')
+                _write(tree / "data/variants/mod_Std.variant", '{"variantId": "mod_Std", "hullId": "h_mod", "weaponGroups": [{"weapons": {"WS1": "w_m"}}]}')
+                _write(tree / "data/variants/d_Std.variant", '{"variantId": "d_Std", "hullId": "h_d", "wings": ["wing_x"]}')
+                _write(tree / "data/variants/e_Std.variant", '{"variantId": "e_Std", "hullId": "h_e", "modules": [{"WS9": "mod_Std"}]}')
+            _write(ws / "working/data/weapons/weapon_data.csv", "id,name,range\nw_a,A,100\nw_f,F,5\nw_m,M,5\n")
+            result = plan(ws, self.LOG, self.CONFIG)
+        self.assertEqual({t["id"]: t["ships"] for t in result["targets"]}, {"w_f": ["h_d as d_Std"], "w_m": ["h_e as e_Std"]})
+
+    def test_an_extra_loadout_of_the_first_run_counts_as_deployed(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.fsf(root)
+            for tree in (ws / "original/M", ws / "working"):
+                _write(tree / "data/variants/e_Alt.variant", '{"variantId": "e_Alt", "hullId": "h_e", "weaponGroups": [{"weapons": {"WS1": "w_b"}}]}')
+                _write(tree / "data/variants/e_Odd.variant", '{"variantId": "e_Odd", "hullId": "h_e", "weaponGroups": [{"weapons": {"WS1": "w_b"}}]}')
+            _write(ws / "working/data/weapons/weapon_data.csv", "id,name,range\nw_a,A,100\nw_b,B,5\n")
+            result = plan(ws, self.LOG, {**self.CONFIG, "extra_loadouts": {"e_Alt": "h_e"}})
+        self.assertEqual(result["targets"][0]["ships"], ["h_e as e_Alt"])
+
+    def test_a_changed_text_asks_for_no_battle(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.fsf(root)
+            _write(ws / "working/data/weapons/weapon_data.csv", "id,name,range\nw_a,Another name,100\n")
+            result = plan(ws, RAN, self.CONFIG)
+        self.assertEqual((result["state"], result["targets"], result["items"]), ("COMPLETE", [], []))
+
+    def test_no_battle_is_shorter_than_the_first(self) -> None:
+        with resolved_temp_dir() as root:
+            result = plan(self.change(self.fsf(root), Fix="2"), self.LOG, {**self.CONFIG, "combat_seconds": 400.0}, attempts=1)
+        self.assertEqual(result["attempts"][0]["combat_seconds"], 400)
+
 
 class PersonTests(Fixture):
     def _human(self, ws: Path, log: str | None = None) -> dict[str, str]:
@@ -128,6 +173,14 @@ class PersonTests(Fixture):
     def test_a_class_nothing_runs(self) -> None:
         with resolved_temp_dir() as root:
             self.assertIn("no ship system runs it", self._human(self.change(self.fsf(root), Alone="2"))["class p.Alone"])
+
+    def test_a_class_a_system_names_for_something_else_than_its_effect(self) -> None:
+        """Its AI class: the system can run without it (the player's own ship), so a use shows nothing about it."""
+        with resolved_temp_dir() as root:
+            ws = self.change(self.fsf(root), Alone="2")
+            for tree in (ws / "original/M", ws / "working"):
+                _write(tree / "data/shipsystems/s_a.system", '{"id": "s_a", "statsScript": "p.Fix", "aiScript": "p.Alone"}')
+            self.assertIn("no ship system runs it", self._human(ws)["class p.Alone"])
 
     def test_a_system_too_short_to_see(self) -> None:
         with resolved_temp_dir() as root:
@@ -149,15 +202,17 @@ class PersonTests(Fixture):
 
 
 class CommandTests(Fixture):
-    def _run(self, root: Path, *more: str, drift: str | None = None) -> tuple[int, str, str]:
+    def _run(self, root: Path, *more: str, drift: str | None = None, staged: str | None = None, log: str = "T-1") -> tuple[int, str, str]:
         from bridgeforge import run_manifest
         from bridgeforge.cli import main
 
         ws, rig = self.change(self.fsf(root), Fix="2"), root / "rig"
-        _write(rig / "logs/T-1.stdout.log", self.LOG)
+        (rig / "logs/T-1.stdout.log").unlink(missing_ok=True)
+        _write(rig / f"logs/{log}.stdout.log", self.LOG)
         inputs = {"config": json.dumps(self.CONFIG).encode()}
         with (mock.patch.object(run_manifest, "run_inputs", return_value=inputs), mock.patch.object(run_manifest, "read_manifest", return_value={}),
-              mock.patch.object(battle_followup, "not_the_run", return_value=drift), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as said):
+              mock.patch.object(battle_followup, "not_the_run", return_value=drift), mock.patch.object(battle_followup, "not_staged", return_value=staged),
+              contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as said):
             return main(["probe-group", "followup", str(ws), "T-1", "--rig", str(rig), *more]), out.getvalue(), said.getvalue()
 
     def test_it_prints_the_plan_and_binds_it_to_the_log(self) -> None:
@@ -173,6 +228,13 @@ class CommandTests(Fixture):
             self.assertIn("has changed since the run", said)
             with self.assertRaises(FixCoverageError):
                 battle_followup.followup(root / "Ws", root / "rig", "T-1", attempts=0)
+
+    def test_other_files_on_the_rig_no_log_and_no_mod_are_refused(self) -> None:
+        with resolved_temp_dir() as root:
+            self.assertIn("were not this", self._run(root, staged="the files on the rig were not this working copy's")[2])
+            self.assertIn("no log", self._run(root, log="T-other")[2])
+            with self.assertRaisesRegex(FixCoverageError, "no working copy with a mod id"):
+                battle_followup.followup(root / "nothing", root / "rig", "T-1")
 
 
 if __name__ == "__main__":

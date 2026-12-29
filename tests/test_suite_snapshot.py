@@ -55,6 +55,13 @@ class ProjectTests(unittest.TestCase):
             with self.subTest(runs=runs):
                 self.assertEqual(kinds(suite_snapshot.judge_project("Exxec/SPW", _project(*runs))), wanted)
 
+    def test_a_passed_job_that_runs_no_tests_does_not_count(self) -> None:
+        other = {**RUN, "name": "Pin check"}
+        self.assertEqual(kinds(suite_snapshot.judge_project(SALVOR, _project(other))), [MISSING])
+        self.assertEqual(suite_snapshot.judge_project(SALVOR, _project(RUN, {**other, "id": 2})), [])
+        for repo, name in suite_snapshot.TEST_WORKFLOW.items():
+            self.assertEqual((suite_snapshot.judge_project(repo, _project({**RUN, "name": name})), kinds(suite_snapshot.judge_project(repo, _project(RUN)))), ([], [MISSING]))
+
     def test_a_newer_run_of_the_same_workflow_decides(self) -> None:
         again = {**RUN, "id": 2, "created_at": "2026-12-29T01:00:00Z"}
         self.assertEqual(suite_snapshot.judge_project("Exxec/SPW", _project({**RUN, "conclusion": "failure"}, again)), [])
@@ -105,9 +112,13 @@ class LinkTests(unittest.TestCase):
         for outcome in (suite_graph.OK, suite_graph.UNPINNED):
             self.assertEqual(suite_snapshot.judge_links([{"what": "w", "producer": None, "consumer": SALVOR, "outcome": outcome, "detail": "d"}], {}), [])
 
+    def test_changes_that_cannot_be_listed_leave_the_link_a_reason(self) -> None:
+        with mock.patch.object(suite_snapshot, "_git", return_value=None):
+            self.assertIn("could not be listed", self._behind("bridgeforge/other.py")[0]["why"])
+
     def test_a_broken_or_unread_contract_is_a_reason(self) -> None:
         rows = [{"contract": "c", "repo": SALVOR, "outcome": outcome, "detail": "d"} for outcome in (contract_check.OK, contract_check.NOT_RUN, contract_check.BROKEN, contract_check.INACCESSIBLE)]
-        self.assertEqual(kinds(suite_snapshot.judge_contracts(rows)), [FAILED, MISSING])
+        self.assertEqual(kinds(suite_snapshot.judge_contracts(rows)), [MISSING, FAILED, MISSING])
 
 
 class GameTests(unittest.TestCase):
@@ -120,6 +131,12 @@ class GameTests(unittest.TestCase):
                                     ({"rig_core_files": {"starfarer.api.jar": "2"}}, "j", STALE), ({}, "k", STALE), ({}, None, MISSING), ({"libraries": {}}, "j", MISSING)):
             with self.subTest(change=change, jar=jar):
                 self.assertEqual(kinds(suite_snapshot.judge_game({**self.GOOD, **change}, jar)), [wanted])
+
+    def test_two_copies_of_our_library_are_a_reason(self) -> None:
+        copy_of = self.GOOD["libraries"]["RevenantLib"]
+        found = suite_snapshot.judge_game({**self.GOOD, "libraries": {"RevenantLib (a)": copy_of, "RevenantLib (b)": copy_of}}, "j")
+        self.assertEqual(kinds(found), [STALE])
+        self.assertIn("2 copies", found[0]["why"])
 
     def test_only_libraries_are_listed_with_the_hash_of_every_jar(self) -> None:
         with resolved_temp_dir() as root:
@@ -145,6 +162,9 @@ class CostTests(unittest.TestCase):
         rows = [{"host": "here", "command": name, "commit": COMMIT, "alerts": [], "judged": True} for name in suite_snapshot.COST_COMMANDS]
         self.assertEqual(self._judged(*rows), [])
         self.assertEqual(self._judged(rows[0]), [MISSING])
+        with resolved_temp_dir() as root:
+            _write(root / "log.jsonl", "{not json\n" + "".join(json.dumps(row) + "\n" for row in rows))
+            self.assertEqual(kinds(suite_snapshot.judge_costs(suite_snapshot.costs(root / "log.jsonl", "here"), COMMIT)), [MISSING])
         self.assertEqual(self._judged({**rows[0], "host": "other"}, rows[1]), [MISSING])
         for change, wanted in (({"commit": "d" * 40}, STALE), ({"alerts": ["slower"]}, FAILED), ({"judged": False}, MISSING)):
             self.assertEqual(self._judged(*rows, {**rows[0], **change}), [wanted])
@@ -170,7 +190,8 @@ class SnapshotTests(unittest.TestCase):
 
         def runner(argv, **kwargs):
             commit = argv[-1].partition("head_sha=")[2].partition("&")[0]
-            return _answer([{**run, "head_sha": commit} for run in ([RUN] if runs is None else runs)])(argv, **kwargs)
+            workflow = next((name for repo, name in suite_snapshot.TEST_WORKFLOW.items() if f"/{repo}/" in argv[-1]), "CI")
+            return _answer([{**run, "name": workflow, "head_sha": commit} for run in ([RUN] if runs is None else runs)])(argv, **kwargs)
 
         here = suite_graph.commit_of(root / "Project-BridgeForge")
         rows = [{"host": suite_snapshot.platform.node(), "command": name, "commit": here, "alerts": list(alerts), "judged": True} for name in suite_snapshot.COST_COMMANDS]

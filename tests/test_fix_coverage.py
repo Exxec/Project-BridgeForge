@@ -573,7 +573,8 @@ class CommandTests(CoverageFixture):
             ws, rig = self.workspace(root), root / "rig"
             _write(ws / "working" / "data" / "hulls" / "ship_data.csv", HEAD + "h_a,A,s_a,X\nh_b,B,s_b,\n")
             _write(rig / "logs" / "T.stdout.log", RAN + FOUGHT_A)
-            manifest = {"targets": {"m": {"candidate_sha256": _tree_hash(ws / "working")}}}
+            held = _tree_hash(ws / "working")
+            manifest = {"targets": {"m": {"candidate_sha256": held}}, "enabled": [{"id": "m", "staged_sha256": held}]}
             inputs = {"config": json.dumps(CONFIG).encode("utf-8"), "source": "", "enabled": None}
             with mock.patch("bridgeforge.run_manifest.run_inputs", return_value=inputs), \
                     mock.patch("bridgeforge.run_manifest.read_manifest", return_value=manifest):
