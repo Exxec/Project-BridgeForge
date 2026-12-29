@@ -357,7 +357,7 @@ def _run_escalation(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2) if args.json else revocation_text(result))
         return 1 if result["outstanding"] else 0
     if args.escalation_command == 'sheet':
-        from bridgeforge.escalation.escalation_sheet import SheetError, apply_sheet, write_sheet
+        from bridgeforge.escalation.escalation_sheet import SheetError, applied_text, apply_sheet, write_sheet
         try:
             if args.write:
                 if args.queue is None:
@@ -366,13 +366,12 @@ def _run_escalation(args: argparse.Namespace) -> int:
                 text = f"{result['rows']} question(s) for {result['mods']} mod(s), {result['prefilled']} suggested from precedent, {result['standing']} mod(s) eligible for a standing ruling. Written: {result['sheet']}"
             else:
                 result = apply_sheet(args.apply, args.queue)
-                text = f"Applied {len(result['applied'])}, left open {len(result['skipped'])}, {len(result['errors'])} error(s)." + "".join(
-                    f"\n  {e['group']}: {e['error']}" for e in result["errors"])
+                text = applied_text(result)
         except (SheetError, OSError) as exc:
             print(f"bridgeforge: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else text)
-        return 1 if args.apply and result["errors"] else 0
+        return 1 if args.apply and (result["errors"] or result["unused"]) else 0
     if args.escalation_command == 'review':
         from bridgeforge.escalation.escalation_review import review_sheet
         result = review_sheet(args.workspace)

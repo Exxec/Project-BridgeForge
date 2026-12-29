@@ -727,6 +727,9 @@ python -m bridgeforge finding-stats --promotion <dir>     # which verified agent
 question, with earlier rulings as precedent; answer the rows and run `escalation sheet --apply SHEET.csv`. An untouched
 suggestion is not an answer unless `confirm=yes`. A standing ruling for other mods needs a versioned semantic predicate and
 three agreeing rulings from independent mods; `escalation revoke` withdraws one together with everything derived from it.
+An `accept` reaches a mod only while the finding the sheet asked about is unchanged; every mod an answer did not reach is named and
+the exit code is 1. A revocation names each mod it could not reach (exit code 1) and the same command goes on with those;
+`--renamed OLD=NEW` says where a renamed workspace is. Archives in `Done/` that still hold the acceptance are named, never changed.
 `substitution-proposals WORKSPACE --vanilla-core $core --write FILE.json` proposes replacements for unresolved content ids
 (`approved: false` until a person edits it). `value-proposals WORKSPACE --write SHEET.csv`, then `--apply SHEET.csv`
 (`--dry-run` prints the diffs), fills blank wing op costs and carrier bay counts from comparable rows once a person sets
