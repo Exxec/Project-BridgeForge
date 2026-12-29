@@ -294,16 +294,17 @@ class JarSourceTests(_WithBench):
         self.assertEqual(_source_for(self.bench.ws, working, "jars/m.jar", "scripts/A", None), (working / "data/scripts/A.java", False))
 
 
-    def test_the_rigs_older_copy_of_the_mod_is_not_compiled_against(self) -> None:
+    def test_a_class_only_the_rigs_copy_of_the_mod_has_is_not_compiled_against(self) -> None:
         both = {"p/A.java": "package p; public class A { int f() { return B.n(); } }", "p/B.java": "package p; public class B { static int n() { return 1; } }"}
-        self.bench.ship(both)
-        old = self.bench.build({"p/B.java": "package p; public class B { static long n() { return 1; } }"})
-        rig = self.bench.new.parent / "mods"
-        for ident, status in (("m", "PASS"), ("other", "PASS")):
-            _write(rig / ident / "mod_info.json", json.dumps({**INFO, "id": ident, "jars": ["jars/m.jar"]}))
-            _jar(rig / ident / "jars/m.jar", old if ident == "m" else {})
-            source = self.bench.source("p/A.java", both["p/A.java"])
-            self.assertEqual(patch_jar_classes(self.bench.ws, "jars/m.jar", [source], vanilla_core=self.bench.new)["status"], status)
+        classes = self.bench.ship(both)
+        _jar(self.bench.jar, {"p/A.class": classes["p/A.class"]})  # B is gone from the mod, and the rig's copy still has it
+        source = self.bench.source("p/A.java", both["p/A.java"])
+        copy = self.root / "q" / "_rig" / "mods" / "Copy"
+        _jar(copy / "jars/m.jar", {"p/B.class": classes["p/B.class"]})
+        for ident, compiles in ((INFO["id"], False), ("library", True)):
+            _write(copy / "mod_info.json", json.dumps({**INFO, "id": ident, "jars": ["jars/m.jar"]}))
+            result = patch_jar_classes(self.bench.ws, "jars/m.jar", [source], vanilla_core=self.bench.new)
+            self.assertEqual(result["compile"]["success"], compiles)
 
     def test_two_jars_of_one_name_are_told_apart_by_the_class(self) -> None:
         first = _jar(self.root / "a/m.jar", {"p/A.class": b"x"})
