@@ -1,7 +1,8 @@
 """Mod Atlas storage and build (ROADMAP item 67, phases 1-3): one SQLite index of what every mod defines, reads,
 mutates and hooks, so mods can be judged against each other (`atlas_rules`, `atlas_report`). Plan: docs/MOD_ATLAS_PLAN.md.
 
-Tables: mods(id, version, name, path, hash, folder), gone_mods (the rows a later build no longer found, `atlas_copies`), facts(mod, version, kind, id, action, file, line, evidence,
+Tables: mods(id, version, name, path, hash, folder), gone_mods (the rows a later build no longer found, `atlas_copies`),
+unfinished (the start of a build that has not finished: it re-read mods, but their ids are not resolved), facts(mod, version, kind, id, action, file, line, evidence,
 confidence) and literals (string literals in code that may name an id, resolved after every mod is read).
 A mod is re-read only when its hash (relative path, size and mtime of its data, scripts and jars) changes. `SCHEMA_VERSION` is
 the file's `user_version`: a file of an older layout is refused with "rebuild needed", and the next build brings it up to date.
@@ -27,7 +28,7 @@ from .atlas_copies import ARCHIVES, difference, mark_gone, norm, under
 from .atlas_data import DATA_KINDS, Fact, extract_data_facts
 from .atlas_class_names import vanilla_class_facts
 from .atlas_registrations import vanilla_star_system_facts
-from bridgeforge.scan.scan_classfile import game_loaded_jars
+from bridgeforge.scan.scan_classfile import _loaded_mod_jars, game_loaded_jars
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 VANILLA_ID = "vanilla"
@@ -36,7 +37,7 @@ OLD_RIG_CORE = Path("In operation") / "_rig" / "starsector-core"
 ORIGINAL_SUFFIX = "+original"
 MAX_PREFIX_MATCHES = 40
 MIN_PREFIX_LENGTH = 3
-SCHEMA_VERSION = 2  # 2: gone_mods, and the marker and unreadable facts of 106.3
+SCHEMA_VERSION = 3  # 2: gone_mods, and the marker and unreadable facts of 106.3. 3: unfinished, and runs keep [id, version] pairs
 DEFAULT_DB = Path("reports") / "atlas.sqlite"
 HASHED_SUFFIXES = {".csv", ".json", ".java", ".faction", ".jar", ".variant", ".skin", ".ship", ".wpn", ".proj", ".kt"}
 NEVER_READ_DIRS = {".git", "__pycache__"}
@@ -50,6 +51,7 @@ REFERENCE_KINDS = ("hull", "weapon", "wing", "hullmod", "system", "commodity", "
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS mods (id TEXT, version TEXT, name TEXT, path TEXT, hash TEXT, folder TEXT, PRIMARY KEY (id, version));
 CREATE TABLE IF NOT EXISTS gone_mods (id TEXT, version TEXT, since TEXT, PRIMARY KEY (id, version));
+CREATE TABLE IF NOT EXISTS unfinished (since TEXT);
 CREATE TABLE IF NOT EXISTS facts (mod TEXT, version TEXT, kind TEXT, id TEXT, action TEXT, file TEXT, line INTEGER, evidence TEXT, confidence TEXT);
 CREATE TABLE IF NOT EXISTS literals (mod TEXT, version TEXT, file TEXT, line INTEGER, value TEXT, ctx TEXT);
 CREATE TABLE IF NOT EXISTS census (mod TEXT, version TEXT, area TEXT, kind TEXT, symbol TEXT, count INTEGER, example TEXT);
@@ -58,6 +60,8 @@ CREATE INDEX IF NOT EXISTS census_by_symbol ON census (area, symbol);
 CREATE INDEX IF NOT EXISTS census_by_mod ON census (mod, version);
 CREATE INDEX IF NOT EXISTS facts_by_id ON facts (kind, id);
 CREATE INDEX IF NOT EXISTS facts_by_mod ON facts (mod, version);
+CREATE INDEX IF NOT EXISTS facts_unreadable ON facts (file) WHERE action = 'unreadable';
+CREATE INDEX IF NOT EXISTS census_unreadable ON census (area, symbol) WHERE kind = 'unreadable';
 CREATE INDEX IF NOT EXISTS literals_by_value ON literals (value);
 CREATE INDEX IF NOT EXISTS literals_by_mod ON literals (mod, version);
 """
@@ -71,6 +75,7 @@ class AtlasError(ValueError):
 
 
 def connect(db: Path, create: bool = False) -> sqlite3.Connection:
+    """`create`: for a build. It brings the file to this layout and, in the same write, marks it unfinished; `_finish` clears that."""
     if not create and not db.is_file():
         raise AtlasError(f"no atlas at {db}; run `bridgeforge atlas build` first")
     db.parent.mkdir(parents=True, exist_ok=True)
@@ -81,10 +86,15 @@ def connect(db: Path, create: bool = False) -> sqlite3.Connection:
         if held > SCHEMA_VERSION:
             raise AtlasError(f"{db} was built by a newer bridgeforge (layout {held}, this one knows {SCHEMA_VERSION})")
         if create:
-            conn.executescript(f"BEGIN;{SCHEMA}COMMIT;")  # one write, not one per table
-            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            conn.executescript(f"BEGIN;{SCHEMA}INSERT INTO unfinished SELECT datetime('now') WHERE NOT EXISTS (SELECT 1 FROM unfinished);"
+                               f"PRAGMA user_version = {SCHEMA_VERSION};COMMIT;")
         elif held < SCHEMA_VERSION:
             raise AtlasError(f"{db} has an older layout: {REBUILD}")
+    except sqlite3.OperationalError as exc:
+        conn.close()
+        if exc.sqlite_errorcode & 0xFF not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise AtlasError(f"{db} cannot be opened ({exc})") from exc
+        raise AtlasError(f"{db} is in use by another command, a build perhaps ({exc}); try again when that has finished") from exc
     except sqlite3.DatabaseError as exc:
         conn.close()
         raise AtlasError(f"{db} is not an atlas that can be read ({exc})") from exc
@@ -265,6 +275,9 @@ def index_mod(path: Path, jars: list[Path] | None = None) -> tuple[list[Fact], l
     if _is_vanilla(path):  # vanilla's code is not indexed, but its star systems (94.G5) and class names (slice 3) are
         return facts + vanilla_star_system_facts(path) + vanilla_class_facts(path) + vanilla_constant_facts(path), []
     code = extract_code(path, jars=jars)
+    unlisted = [] if jars is None else [jar.relative_to(path).as_posix() for jar in _loaded_mod_jars(path) if jar not in jars]
+    facts += [Fact("jar", rel, "not-loaded", rel, 0, "mod_info.json does not list it, so the game does not load it (RC8-99); not read", "SAFE")
+              for rel in unlisted]
     return facts + code.facts, code.literals
 
 
@@ -367,6 +380,8 @@ def build_atlas(roots: list[Path], db: Path, quiet: bool = False, originals: lis
         literal_facts = resolve_references(conn)
         stats["facts"] = conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
         stats["literal_facts"] = literal_facts
+        with conn:  # only now is an id read from a mod resolved against all of them
+            conn.execute("DELETE FROM unfinished")
     checkpoint.finish()
     conn.close()
     stats.update(gone=len(gone), gone_mods=gone)
@@ -391,9 +406,18 @@ def _kept_rows(conn, folder: Path) -> list[str]:
 
 
 def _holds(folder: Path, mod_id: str, version: str) -> bool:
-    """Whether `folder` still holds this version of this mod (a vanilla row always counts as held: only another core replaces it)."""
-    ident = mod_identity(folder) if folder.is_dir() else None
-    return mod_id == VANILLA_ID or (ident is not None and ident[:2] == (mod_id, version.removesuffix(ORIGINAL_SUFFIX)))
+    """Whether `folder` still holds this version of this mod, as far as can be told: a mod_info.json that is there and cannot be read
+    does not show that the mod is gone. A vanilla row always counts as held: only another core replaces it."""
+    if mod_id == VANILLA_ID:
+        return True
+    try:
+        os.stat(folder / "mod_info.json")
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    ident = mod_identity(folder)
+    return ident is None or ident[:2] == (mod_id, version.removesuffix(ORIGINAL_SUFFIX))
 
 
 def _duplicate(kept: Path, folder: Path, name: str, stats: dict) -> str:
@@ -434,6 +458,9 @@ def _build_one(conn, checkpoint, item: tuple[Path, bool, str | None], number: in
                 pass
         except OSError as exc:  # unreadable, not "no id"
             say(str(folder), _unreadable(conn, folder, _reason(exc), stats, unreadable), 0.0)
+            return
+        if _kept_rows(conn, folder) and _load_lenient_json_file(folder / "mod_info.json") is None:  # it was read before: damaged, or half written
+            say(str(folder), _unreadable(conn, folder, "mod_info.json is not readable JSON", stats, unreadable), 0.0)
             return
     if ident is None:
         stats["skipped"] += 1
@@ -495,10 +522,9 @@ def latest_mods(conn: sqlite3.Connection) -> list[dict]:
     def rank(version: str) -> tuple:
         return (not version.endswith(ORIGINAL_SUFFIX), version_key(version))  # an indexed original never beats the working copy
 
-    try:
-        gone = {tuple(row) for row in conn.execute("SELECT id, version FROM gone_mods")}
-    except sqlite3.OperationalError as exc:  # opened elsewhere without `connect` (`gene collisions`, read-only)
-        raise AtlasError(f"the atlas has an older layout: {REBUILD}") from exc
+    if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:  # opened without `connect` (`gene collisions`, read-only)
+        raise AtlasError(f"the atlas has an older layout: {REBUILD}")
+    gone = {tuple(row) for row in conn.execute("SELECT id, version FROM gone_mods")}
     for row in conn.execute("SELECT id, version, name, path, folder FROM mods"):
         mod = dict(row)
         if (mod["id"], mod["version"]) in gone:

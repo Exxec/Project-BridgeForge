@@ -157,11 +157,12 @@ def is_resource_fork(entry: str) -> bool:
 
 
 def _unread_classes(jar_rel: str, classes: list) -> list[Fact]:
-    """One fact per jar for the classes that could not be read: what they define, use and register is not known (106.3)."""
+    """One fact per jar for the classes that could not be read: what they use and register is not known (106.3).
+    What they are called is: each entry's name is a class fact of its own (`_dropped`), so the kind `class` stays answered."""
     names = [name for name, _digest, info, _systems in classes if info is None and not is_resource_fork(name)]
     if not names:
         return []
-    return [Fact("class-file", jar_rel, UNREADABLE, jar_rel, 0, f"kinds=class,code | {len(names)} of {len(classes)} class entries could not "
+    return [Fact("class-file", jar_rel, UNREADABLE, jar_rel, 0, f"kinds=code | {len(names)} of {len(classes)} class entries could not "
                  f"be read, e.g. {names[0]}", "UNKNOWN")]
 
 

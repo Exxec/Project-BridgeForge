@@ -42,12 +42,12 @@ def read_pack(conn: sqlite3.Connection, path: Path) -> tuple[list[dict], list[st
 
 
 def _atlas_state(conn: sqlite3.Connection) -> str:
-    """What every answer rests on: the mods as indexed (an id is resolved against all of them), the ones gone, the ingested runs, and the
-    rules' code. A sweep that was interrupted resumes only over the same of all four: it used to compare mod ids alone, and gave
+    """What every answer rests on: the mods as indexed (an id is resolved against all of them), the ones gone, a build cut short, the ingested runs, and the
+    rules' code. A sweep that was interrupted resumes only over the same of them all: it used to compare mod ids alone, and gave
     a changed mod the old answer (106.3)."""
     ensure_schema(conn)
     digest = hashlib.sha256(_extractor_digest().encode())
-    for query in ("SELECT id, version, hash FROM mods ORDER BY id, version", "SELECT * FROM gone_mods ORDER BY id, version",
+    for query in ("SELECT id, version, hash FROM mods ORDER BY id, version", "SELECT * FROM gone_mods ORDER BY id, version", "SELECT * FROM unfinished",
                   "SELECT * FROM runtime ORDER BY rowid", "SELECT * FROM runtime_mods ORDER BY test"):
         for row in conn.execute(query):
             digest.update(repr(tuple(row)).encode("utf-8", "replace"))
@@ -65,13 +65,14 @@ def sweep(conn: sqlite3.Connection, group: str, checkpoint_path: Path | None = N
     subjects = subjects[: limit or None]
     header = {"command": "atlas sweep", "group": group, "family": sorted(family_ids), "subjects": [m["id"] for m in subjects],
               "atlas": _atlas_state(conn)}
+    unread = not_read(conn, with_vanilla(conn, [*subjects, *family]))
     rows: list[dict] = []
     with Checkpoint(checkpoint_path, header) as saved:
         for index, mod in enumerate(subjects, 1):
             row = saved.get(mod["id"])
             started = time.monotonic()
             if row is None:
-                result = forecast(conn, [mod], family)
+                result = forecast(conn, [mod], family, unread=unread)
                 verdict = result["verdicts"][mod["id"]]
                 row = {"mod": mod["id"], "name": mod["name"], "status": verdict["status"], "findings": verdict["findings"],
                        "rules": sorted({f.rule for f in result["findings"]}),
@@ -84,7 +85,7 @@ def sweep(conn: sqlite3.Connection, group: str, checkpoint_path: Path | None = N
             if not quiet:
                 report(index, len(subjects), mod["id"], f"{row['status']} ({row['findings']})", seconds)
         saved.finish()
-    return {"group": group, "family": sorted(family_ids), "rows": rows, "unread": not_read(conn, with_vanilla(conn, [*subjects, *family])),
+    return {"group": group, "family": sorted(family_ids), "rows": rows, "unread": unread,
             "summary": _summary(rows)}
 
 

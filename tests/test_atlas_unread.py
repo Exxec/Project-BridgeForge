@@ -81,7 +81,8 @@ class CodeTests(unittest.TestCase):
         with temp_root() as root:
             conn, db = self._world(root)
             mods = atlas.latest_mods(conn)
-            self.assertEqual(atlas_unread.may_define(conn, mods, {"class"}), ["broken", "cut"])
+            self.assertEqual(atlas_unread.may_define(conn, mods, {"class"}), ["broken"])  # a damaged class still has its entry's name
+            self.assertEqual(atlas_unread.may_define(conn, mods, {"code"}), ["broken", "cut"])
             found = verdicts(conn, "good", "cut", "broken")
             self.assertTrue(found["broken"].startswith("NOT CHECKED WHOLE (jars/x.jar (BadZipFile"), found)
             self.assertIn("1 of 2 class entries could not be read, e.g. m/Use.class", found["cut"])

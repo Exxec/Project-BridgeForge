@@ -485,8 +485,7 @@ def _scan_method(attr: bytes, pool: _Pool, info: ClassInfo, watch: frozenset[str
             elif op == 0xa7:  # goto
                 scan.leave(pc + struct.unpack_from(">h", code, pc + 1)[0])
             elif op in _STORES:
-                scan.pending.clear()
-                scan.others = ()
+                scan.pending.clear()  # `others` need not be: the next call with a string pushed one first
             scan.just_pushed = op in (0x12, 0x13, 0xb2, 0xba) and (len(scan.pending) > held or held == MAX_PENDING)
             pc += _instruction_length(code, pc)
         info.method_calls.append(scan.names)

@@ -306,7 +306,7 @@ def rule_shadow_class(facts: list[AFact]) -> list[Finding]:
             out.append(Finding("ATLAS-SHADOW-CLASS", "MANUAL" if across else "REVIEW", CRASH,
                                f"class {fqcn} exists in {len(group)} places with different content",
                                sorted(_distinct_mods(group)), _sides(group), [fqcn]))
-        elif across and any(len(_distinct_mods(same)) == 1 for same in forms.values()) and not any(len(_distinct_mods(same)) > 1 for same in forms.values()):
+        elif len(forms) == 2 and not _distinct_mods(forms["script"]) & _distinct_mods(forms["jar"]):  # no mod ships both, so nothing links them
             out.append(Finding("ATLAS-SHADOW-CLASS", "REVIEW", CRASH,
                                f"class {fqcn} is a script in one mod and a compiled class in another: whether they are the same is not known",
                                sorted(_distinct_mods(group)), _sides(group), [fqcn]))
@@ -333,9 +333,11 @@ def analyze(conn: sqlite3.Connection, mods: list[dict]) -> tuple[list[Finding], 
 
 # ---------------------------------------------------------------- forecast
 
-def forecast(conn: sqlite3.Connection, subjects: list[dict], against: list[dict] | None = None, predictions: list[dict] | None = None) -> dict:
+def forecast(conn: sqlite3.Connection, subjects: list[dict], against: list[dict] | None = None, predictions: list[dict] | None = None,
+             unread: dict[str, list[dict]] | None = None) -> dict:
     """Run every rule over `subjects` (plus `against`, a family treated as one set) and vanilla. With `against`, keep the
-    findings that join a subject to the family, plus single-mod findings about a subject."""
+    findings that join a subject to the family, plus single-mod findings about a subject. `unread`: `atlas_unread.not_read` of these mods
+    or more, for a caller that asks many times."""
     family = [m for m in (against or []) if m["id"] not in {s["id"] for s in subjects}]
     findings, profiles = analyze(conn, subjects + family)
     names, family_ids = {s["id"] for s in subjects}, {m["id"] for m in family}
@@ -358,7 +360,8 @@ def forecast(conn: sqlite3.Connection, subjects: list[dict], against: list[dict]
         from .atlas_predictions import annotate
 
         annotate(kept, predictions)
-    unread = not_read(conn, with_vanilla(conn, subjects + family))
+    scope = with_vanilla(conn, subjects + family)
+    unread = not_read(conn, scope) if unread is None else {m["id"]: unread[m["id"]] for m in scope if m["id"] in unread}
     verdicts = {s["id"]: _verdict(conn, s, kept, unread) for s in subjects}
     return {"subjects": [s["id"] for s in subjects], "against": sorted(family_ids), "findings": kept,
             "unread": unread, "verdicts": verdicts, "profiles": {m: profiles[m] for m in profiles if m in names}}

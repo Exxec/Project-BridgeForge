@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .atlas import DEFAULT_DB, ORIGINAL_SUFFIX, AtlasError, build_atlas, connect, default_roots, default_vanilla, group_mods, latest_mods, original_roots, resolve_mods
 from .atlas_rules import AFact, build_profile, forecast, load_facts
-from .atlas_unread import lines as unread_lines, not_read
+from .atlas_unread import UNFINISHED, lines as unread_lines, not_read, unfinished
 
 DEFAULT_LIMIT = 25
 CENSUS_COMMANDS = ("version-impact", "api-usage", "save-risk", "libraries")
@@ -39,7 +39,8 @@ def show_data(conn: sqlite3.Connection, mods: list[dict]) -> list[dict]:
     return out
 
 
-def id_data(conn: sqlite3.Connection, ident: str) -> dict:
+def id_data(conn: sqlite3.Connection, ident: str, unread: dict[str, list[dict]] | None = None) -> dict:
+    """`unread`: `atlas_unread.not_read` of the indexed mods, for a caller that asks for many ids."""
     rows = conn.execute("SELECT mod, version, kind, action, file, line, evidence, confidence FROM facts WHERE id = ? "
                         "ORDER BY mod, kind, action, file, line", (ident,)).fetchall()
     current = latest_mods(conn)
@@ -48,7 +49,7 @@ def id_data(conn: sqlite3.Connection, ident: str) -> dict:
     for r in rows:
         if latest.get(r["mod"]) == r["version"]:
             by_mod[r["mod"]].append({k: r[k] for k in ("kind", "action", "file", "line", "evidence", "confidence")})
-    return {"id": ident, "mods": dict(by_mod), "unread": not_read(conn, current)}
+    return {"id": ident, "mods": dict(by_mod), "unread": not_read(conn, current) if unread is None else unread}
 
 
 def diff_data(conn: sqlite3.Connection, mod: dict) -> dict:
@@ -325,6 +326,8 @@ def run_cli(args) -> int:
 
             return run_migrations(args, _emit, lambda text: print(text, file=sys.stderr))
         conn = connect(args.db)
+        if unfinished(conn):
+            print(f"bridgeforge: WARN: {UNFINISHED}", file=sys.stderr)
         if args.atlas_command == "exemplars":
             from .atlas_exemplars import run_exemplars
 

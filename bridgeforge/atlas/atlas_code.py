@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Container
 from pathlib import Path
 from typing import NamedTuple
 
@@ -97,6 +98,8 @@ def _line_of(text: str, offset: int) -> int:
 _PREFIX_RE = re.compile(r'\s*"([A-Za-z0-9_]{1,40})"\s*\+')
 _CONSTREF_RE = re.compile(r"\s*(?:([A-Za-z_]\w*)\s*\.\s*)?([A-Z][A-Z0-9_]*)\s*")
 _STRING_CONSTANT_RE = re.compile(r'\b(?:static\s+final|final\s+static)\s+String\s+(\w+)\s*=\s*"([^"\\\n]*)"')
+_IMPORT_RE = re.compile(r"^\s*import\s+([\w.]+)\s*;", re.MULTILINE)
+_GAME_IDS = "com.fs.starfarer.api.impl.campaign.ids."
 _EVIDENCE_PREFIX = re.compile(r"prefix=(\S+)")
 _EVIDENCE_CONSTREF = re.compile(r"constref=(\w*)\.(\w+)")
 
@@ -131,20 +134,27 @@ def resolve_constants(facts: list[Fact], constants: dict) -> list[Fact]:
     return out
 
 
-def _call_facts(text: str, rel: str) -> list[Fact]:
-    facts, dynamic = [], 0
+def _own_constant_classes(text: str, own: Container[str]) -> set[str]:
+    """The `CONSTANT_CLASSES` names that stand for another class than the game's in this script: it imports that one, or its own
+    package has a script of the name (`own`), which comes before a class of an `import x.*`."""
+    imported = {name.rpartition(".")[2]: name for name in _IMPORT_RE.findall(text)}
+    return {name for name in CONSTANT_CLASSES if (not imported[name].startswith(_GAME_IDS) if name in imported else name in own)}
+
+
+def _call_facts(text: str, rel: str, own: Container[str] = ()) -> list[Fact]:
+    facts, dynamic, others = [], 0, _own_constant_classes(text, own)
     for match in _CALL_RE.finditer(text):
         method, literal, const_class, const_name, other = match.groups()
         kind, action = CALLS[method]
         line = _line_of(text, match.start())
         if literal is not None:
             facts.append(Fact(kind, literal, action, rel, line, f"method={method}", "REVIEW"))
-        elif const_class:
+        elif const_class and const_class not in others:
             facts.append(Fact(kind, const_name.lower(), action, rel, line,
                               f"method={method} via {const_class}.{const_name} (id lower-cased from the constant name)", "REVIEW"))
         elif dynamic < MAX_DYNAMIC_PER_FILE:
             dynamic += 1
-            facts.append(_loose_dynamic(kind, action, rel, line, method, other or ""))
+            facts.append(_loose_dynamic(kind, action, rel, line, method, f"{const_class}.{const_name}" if const_class else other or ""))
     for match in _COLLECTION_RE.finditer(text):
         getter = match.group(1) or match.group(4)
         ident = dict(_COLLECTIONS)[getter]
@@ -209,7 +219,7 @@ def extract_loose_java(root: Path) -> CodeResult:
     facts, literals = [], []
     for path, text in texts.items():
         rel = path.relative_to(root).as_posix()
-        facts += _call_facts(text, rel)
+        facts += _call_facts(text, rel, {other.stem for other in texts if other.parent == path.parent})
         facts += [Fact("hook", _simple(m.group(2)), "registers", rel, _line_of(text, m.start()), f"{m.group(1)}(new {m.group(2)})", "REVIEW")
                   for m in _REGISTER_RE.finditer(text)]
         facts += _loose_class_facts(text, rel, path.stem, scripts, transient)

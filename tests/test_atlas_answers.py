@@ -19,7 +19,7 @@ WEAPONS = "data/weapons/weapon_data.csv"
 IDS = "com/fs/starfarer/api/impl/campaign/ids/"
 GAME = {
     IDS + "Factions.java": "package com.fs.starfarer.api.impl.campaign.ids; public class Factions { public static final String DIKTAT = \"%s\"; }",
-    "com/fs/starfarer/api/MarketAPI.java": "package com.fs.starfarer.api; public interface MarketAPI { void addIndustry(String id); boolean hasCondition(String id); }",
+    "com/fs/starfarer/api/MarketAPI.java": "package com.fs.starfarer.api; public interface MarketAPI { void addIndustry(String id); boolean hasCondition(String id); boolean hasCondition(String note, String id); }",
     "com/fs/starfarer/api/Base.java": "package com.fs.starfarer.api; public class Base { public void keep() {} }",
 }
 
@@ -72,6 +72,16 @@ class CompiledTests(unittest.TestCase):
             self.assertEqual({ident for ident, action in reads(conn, "m", "condition") if action == "reads"}, {"cold", "hot"})
             self.assertTrue([1 for ident, _ in reads(conn, "m", "industry") if ident.startswith("farm")], reads(conn, "m", "industry"))
 
+    def test_a_choice_that_is_another_argument_is_not_the_id(self) -> None:
+        source = ("package m; import com.fs.starfarer.api.*; public class U { void f(MarketAPI m, String x) {"
+                  " m.hasCondition(x.isEmpty() ? \"cold\" : \"hot\", \"other\"); } }")
+        with temp_root() as root:
+            classes = self._core(root)
+            mod = make_mod(root / "mods", "m", {"mod_info.json": json.dumps({"id": "m", "version": "1", "jars": ["m.jar"]})})
+            _jar(_compile(self.javac, root / "own", {"m/U.java": source}, classpath=classes), mod / "m.jar")
+            db, _ = build(root)
+            self.assertEqual({ident for ident, action in reads(atlas.connect(db), "m", "condition") if action == "reads"}, {"other"})
+
     def test_a_game_method_called_on_the_mods_own_class_is_a_use_of_it(self) -> None:
         with temp_root() as root:
             classes = self._core(root)
@@ -82,6 +92,24 @@ class CompiledTests(unittest.TestCase):
             db, _ = build(root)
             data = api_usage(atlas.connect(db), "com.fs.starfarer.api.Base.keep")
             self.assertEqual([m["mod"] for entry in data["shown"] for m in entry["mods"]], ["uses"])
+
+
+class OwnConstantTests(unittest.TestCase):
+    def test_a_mods_own_class_of_that_name_is_not_the_games(self) -> None:
+        call = "class %s { void f() { g.getFaction(Factions.DIKTAT); } }"
+        own = 'class Factions { public static final String DIKTAT = "my_dik"; }'
+        with temp_root() as root:
+            make_vanilla(root)
+            make_mod(root / "mods", "m", {
+                "data/scripts/Factions.java": f"package data.scripts; public {own}",
+                "data/scripts/Near.java": "package data.scripts; " + call % "Near",
+                "data/scripts/sub/Imports.java": "package data.scripts.sub;\nimport data.scripts.Factions;\n" + call % "Imports",
+                "data/scripts/Game.java": "package data.scripts;\nimport com.fs.starfarer.api.impl.campaign.ids.Factions;\n" + call % "Game",
+                "data/scripts/sub/Far.java": "package data.scripts.sub;\nimport com.fs.starfarer.api.impl.campaign.ids.*;\n" + call % "Far"})
+            db, _ = build(root)
+            rows = atlas.connect(db).execute("SELECT id, file FROM facts WHERE mod = 'm' AND kind = 'faction' AND action = 'reads'")
+            self.assertEqual({r["file"].rpartition("/")[2]: r["id"] for r in rows},
+                             {"Near.java": "my_dik", "Imports.java": "my_dik", "Game.java": "diktat", "Far.java": "diktat"})
 
 
 class RuleTests(unittest.TestCase):
@@ -111,6 +139,20 @@ class RuleTests(unittest.TestCase):
             differ = [f.level for f in findings(conn, "loose", "loose2") if f.rule == "ATLAS-SHADOW-CLASS"]
             unknown = [(f.level, "not known" in f.summary) for f in findings(conn, "compiled", "loose2") if f.rule == "ATLAS-SHADOW-CLASS"]
             self.assertEqual((differ, unknown), (["MANUAL"], [("REVIEW", True)]))
+
+    def test_a_compiled_class_against_the_same_script_in_two_mods_is_still_reported(self) -> None:
+        script = {"data/scripts/Z.java": "package data.scripts;\npublic class Z { }\n"}
+        with temp_root() as root:
+            make_vanilla(root)
+            for mod_id, files in (("jar", None), ("ships_both", script)):
+                jar_mod(root / "mods", mod_id, {"data/scripts/Z.class": class_bytes("data/scripts/Z")}, files)
+            for mod_id in ("s1", "s2"):
+                make_mod(root / "mods", mod_id, script)
+            db, _ = build(root)
+            conn = atlas.connect(db)
+            for others, levels in ((["s1"], ["REVIEW"]), (["s1", "s2"], ["REVIEW"]), (["s1", "ships_both"], [])):  # it ships this script and class
+                with self.subTest(others=others):
+                    self.assertEqual([f.level for f in findings(conn, "jar", *others)], levels)
 
     def test_an_id_that_starts_with_a_digit_is_seen_as_a_mention(self) -> None:
         with temp_root() as root:

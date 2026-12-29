@@ -14,8 +14,9 @@ from pathlib import Path
 from unittest import mock
 
 import bridgeforge
-from bridgeforge.atlas import atlas, atlas_sweep
+from bridgeforge.atlas import atlas, atlas_sweep, atlas_unread
 from bridgeforge.atlas.atlas_report import id_data
+from bridgeforge.atlas.atlas_rules import forecast
 from bridgeforge.cli import main
 from tests.test_atlas import build, class_bytes, make_mod, make_vanilla, temp_root, write
 
@@ -87,6 +88,82 @@ class GoneModTests(unittest.TestCase):
         self.assertIn("two 1.0", err.getvalue())
 
 
+    def test_a_mod_info_that_cannot_be_read_does_not_show_that_the_mod_is_gone(self) -> None:
+        with temp_root() as root:
+            mod = make_mod(root / "mods", "a", hull("h1"))
+            make_mod(root / "mods", "b", hull("h1"))
+            db, _ = build(root)
+            good = (mod / "mod_info.json").read_text(encoding="utf-8")
+            write(mod / "mod_info.json", '{"id": "a", ')
+            err = io.StringIO()
+            with redirect_stderr(err):
+                _, stats = build(root, quiet=False)
+            self.assertEqual((stats["gone"], [entry["kept"] for entry in stats["unreadable_folders"]]), (0, [["a 1.0"]]))
+            self.assertIn("mod_info.json is not readable JSON", err.getvalue())
+            self.assertEqual(sorted(id_data(atlas.connect(db), "h1")["mods"]), ["a", "b"])
+            write(mod / "mod_info.json", good.replace('"a"', '"other"', 1))  # readable, and another mod
+            self.assertEqual(build(root)[1]["gone_mods"], [f"a 1.0 ({mod})"])
+            (root / "mods" / "b" / "mod_info.json").unlink()
+            self.assertEqual(build(root)[1]["gone"], 1)
+
+    def test_the_untouched_original_and_vanilla_are_no_gone_mods(self) -> None:
+        with temp_root() as root:
+            work = make_mod(root / "work", "a", hull("new"))
+            original = make_mod(root / "original", "a", hull("old"))
+            core, db = make_vanilla(root), root / "a.sqlite"
+            atlas.build_atlas([core, work], db, True, [original])
+            stats = atlas.build_atlas([work], db, quiet=True, covered=[root])
+            self.assertEqual(stats["gone_mods"], [])
+            shutil.rmtree(core)  # only another core takes vanilla's place
+            shutil.rmtree(original)
+            self.assertEqual(atlas.build_atlas([work], db, quiet=True, covered=[root])["gone_mods"], [f"a 1.0+original ({original})"])
+
+    def test_an_id_only_a_gone_mod_defined_is_no_longer_a_known_id(self) -> None:
+        with temp_root() as root:
+            make_mod(root / "mods", "owner", hull("lost_hull"))
+            make_mod(root / "mods", "user", {"data/scripts/A.java": 'package data.scripts; class A { String a = "lost_hull"; }'})
+            db, _ = build(root)
+            self.assertEqual(list(id_data(atlas.connect(db), "lost_hull")["mods"]), ["owner", "user"])
+            shutil.rmtree(root / "mods" / "owner")
+            build(root)
+            self.assertEqual(id_data(atlas.connect(db), "lost_hull")["mods"], {})
+
+    def test_a_folder_whose_name_starts_with_a_roots_name_is_not_under_it(self) -> None:
+        with temp_root() as root:
+            make_mod(root / "mods", "a", hull("h1"))
+            make_mod(root / "mods2", "b", hull("h2"))
+            db = root / "a.sqlite"
+            atlas.build_atlas([root / "mods", root / "mods2"], db, quiet=True)
+            shutil.rmtree(root / "mods2" / "b")
+            self.assertEqual(atlas.build_atlas([root / "mods"], db, quiet=True)["gone"], 0)
+
+
+class UnfinishedTests(unittest.TestCase):
+    def test_a_build_cut_short_is_said_in_every_answer_until_one_finishes(self) -> None:
+        with temp_root() as root:
+            for name in ("a", "b"):
+                make_mod(root / "mods", name, {**hull(name), "data/scripts/A.java": f'package {name}; class A {{ String a = "wolf"; }}'})
+            make_vanilla(root)
+            db, _ = build(root)
+            whole = forecast(atlas.connect(db), atlas.resolve_mods(atlas.connect(db), ["a"]))["verdicts"]["a"]["status"]
+            self.assertEqual(whole, "no static conflicts found")
+            write(root / "mods/a/data/scripts/A.java", 'package a; class A { String b = "wolf"; }')
+            with mock.patch.object(atlas, "resolve_references", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                build(root)
+            conn = atlas.connect(db)
+            self.assertNotIn("a", id_data(conn, "wolf")["mods"])  # what the warning is for: `a` still names it
+            self.assertIn("did not finish", forecast(conn, atlas.resolve_mods(conn, ["a"]))["verdicts"]["a"]["status"])
+            for command in (["id", "wolf"], ["show", "a"]):
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    self.assertEqual(main(["atlas", *command, "--db", str(db)]), 0)
+                self.assertIn("the last build did not finish", err.getvalue())
+            conn.close()
+            build(root)
+            conn = atlas.connect(db)
+            self.assertEqual((atlas_unread.not_read(conn, atlas.latest_mods(conn)), "a" in id_data(conn, "wolf")["mods"]), ({}, True))
+
+
 class CopyTests(unittest.TestCase):
     def test_a_replaced_archive_is_not_indexed_and_two_differing_copies_are_named(self) -> None:
         with temp_root() as root:
@@ -143,6 +220,18 @@ class LayoutTests(unittest.TestCase):
             write(root / "x.sqlite", "not a database, but long enough to be looked at by sqlite" * 20)
             with self.assertRaisesRegex(atlas.AtlasError, "not an atlas"):
                 atlas.connect(root / "x.sqlite")
+
+
+    def test_a_database_another_command_holds_is_in_use_not_damaged(self) -> None:
+        with temp_root() as root:
+            make_mod(root / "mods", "a")
+            db, _ = build(root)
+            real = sqlite3.connect
+            with closing(sqlite3.connect(db)) as other:
+                other.execute("BEGIN EXCLUSIVE")
+                with mock.patch.object(atlas.sqlite3, "connect", lambda path: real(path, timeout=0.05)), \
+                        self.assertRaisesRegex(atlas.AtlasError, "in use by another command"):
+                    atlas.connect(db)
 
 
 class HashTests(unittest.TestCase):
@@ -212,6 +301,13 @@ class SweepResumeTests(unittest.TestCase):
             with mock.patch.object(atlas_sweep, "forecast", side_effect=real) as again:
                 rows = atlas_sweep.sweep(conn, "aotd", checkpoint, quiet=True)["rows"]
             self.assertEqual((again.call_count, len(rows)), (1, 2))
+            for change in ("INSERT INTO gone_mods VALUES ('x', '1', 'today')", "INSERT INTO runtime VALUES ('T', '1', 'c', 'FAIL', 's', 'd')"):
+                interrupted(conn, checkpoint)
+                with conn:
+                    conn.execute(change)
+                with mock.patch.object(atlas_sweep, "forecast", side_effect=real) as again:
+                    atlas_sweep.sweep(conn, "aotd", checkpoint, quiet=True)
+                self.assertEqual(again.call_count, 2, change)
             interrupted(conn, checkpoint)
             conn.close()
             make_mod(root / "mods", "s1", hull("h1", "Other"))
@@ -223,13 +319,18 @@ class SweepResumeTests(unittest.TestCase):
 class UnlistedJarTests(unittest.TestCase):
     def test_a_jar_mod_info_does_not_name_is_never_loaded_so_it_gives_no_facts(self) -> None:
         with temp_root() as root:
+            make_vanilla(root)
+            caller = class_bytes("a/A", calls=("getSector",))
             for name, jars in (("listed", ["m.jar"]), ("unlisted", None)):
                 mod = make_mod(root / "mods", name, {"mod_info.json": json.dumps({"id": name, "version": "1", **({"jars": jars} if jars else {})})})
                 with zipfile.ZipFile(mod / "m.jar", "w") as jar:
-                    jar.writestr("a/A.class", class_bytes("a/A"))
+                    jar.writestr("a/A.class", caller)
             db, _ = build(root)
             conn = atlas.connect(db)
-            self.assertEqual([r["mod"] for r in conn.execute("SELECT mod FROM facts WHERE kind = 'class'")], ["listed"])
+            self.assertEqual([r["mod"] for r in conn.execute("SELECT mod FROM facts WHERE kind = 'class' AND mod != 'vanilla'")], ["listed"])
+            self.assertEqual({r["mod"] for r in conn.execute("SELECT mod FROM census WHERE area != 'link'")} - {"listed"}, set())
+            (note,) = conn.execute("SELECT mod, id, evidence FROM facts WHERE action = 'not-loaded'").fetchall()
+            self.assertEqual((note["mod"], note["id"]), ("unlisted", "m.jar"))
 
 
 if __name__ == "__main__":

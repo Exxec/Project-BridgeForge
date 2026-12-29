@@ -17,7 +17,7 @@ classes another mod or vanilla defines, by binary name, from the atlas's `class 
 - *Never clean when the atlas cannot answer:* every class row is not checked when a mod in scope, or vanilla, was indexed
   before slice 3 (no `registrations-2` marker), when the atlas holds no vanilla core, or when a donor has no mod id (its own
   classes would then read as collisions, and excluding nothing is no answer). A row is listed but not counted as checked
-  when a mod in scope has a jar the atlas could not open (it may define any class). A loose member whose blob is missing
+  when a mod in scope has a jar the atlas could not open (it may define any class; a class it cannot read still gives its name). A loose member whose blob is missing
   or whose name cannot be read is not checked.
 """
 from __future__ import annotations
@@ -92,11 +92,6 @@ def _same_bytes(members: list[dict], rows: list[dict]) -> bool | None:
     return bool(mine & theirs) if mine and theirs else None
 
 
-def _jar_blind(conn: sqlite3.Connection, keys: set[tuple[str, str]]) -> list[str]:
-    rows = conn.execute("SELECT DISTINCT mod, version FROM facts WHERE kind = 'jar' AND action = 'unreadable'")
-    return sorted({r["mod"] for r in rows if (r["mod"], r["version"]) in keys})
-
-
 def _unanswerable(unmarked: list[str], *, has_vanilla: bool, donor_without_id: bool) -> str | None:
     """Why no class row can be checked, or None."""
     from bridgeforge.genome.collisions import _named
@@ -121,18 +116,17 @@ def _hits(conn: sqlite3.Connection, name: str, members: list[dict], latest: dict
 
 
 def class_rows(conn: sqlite3.Connection, classes: dict[str, list[dict]], unread: list[tuple[str, str]], *, scope: list[dict],
-               allowed, donor_without_id: bool) -> list[dict]:
+               allowed, donor_without_id: bool, not_read: dict[str, list[dict]]) -> list[dict]:
     """One row per top-level class name. `scope` is the mods `collisions` checks; vanilla is added. `allowed(mod)` says
-    whether a mod's facts count (the host filter, or not a donor)."""
+    whether a mod's facts count (the host filter, or not a donor); `not_read`: what the atlas could not read of these mods."""
     from bridgeforge.atlas.atlas import latest_mods
-    from bridgeforge.genome.collisions import _named, _unmarked  # late: collisions imports this module
+    from bridgeforge.genome.collisions import _not_read, _unmarked  # late: collisions imports this module
 
     latest = {m["id"]: m["version"] for m in latest_mods(conn)}
     full = scope + ([{"id": VANILLA, "version": latest[VANILLA]}] if VANILLA in latest and
                     all(m["id"] != VANILLA for m in scope) else [])
     reason = _unanswerable(_unmarked(conn, full), has_vanilla=VANILLA in latest, donor_without_id=donor_without_id)
-    blind = _jar_blind(conn, {(m["id"], m["version"]) for m in full})
-    partial = _named(blind, "have a jar the atlas could not open, so may define any class") if blind else None
+    partial = _not_read(not_read, frozenset({CLASS_KIND}))  # a jar that did not open may define any class
     rows = [{"id": f"{CLASS_KIND}-member:{path}", "checked": False, "reason": why, "collisions": [], "cross_kind": []}
             for path, why in unread]
     for name, members in sorted(classes.items()):
