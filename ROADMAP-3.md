@@ -259,7 +259,8 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-29: `bridgeforge suite-bisect PROJECT GOOD BAD --run COMMAND` tests the main line of one project in checkouts of its own, each deleted again, with the other
   projects at a 113 record's commits (`--with`, `{RevenantLib}` in the command). Both ends are tested first; a commit that does not build, fails in another way (`--match`, exit code),
   is stopped or does not answer the same twice is gone around, and next to the fault the range is reported, never a guess. `--runs` limits a call, and the next call goes on.
-  The seeded case is `test_the_merge_that_brought_the_fault_is_named_and_nothing_else_is_touched`. Tests: `test_suite_bisect.py`.
+  The seeded case is `test_the_merge_that_brought_the_fault_is_named_and_nothing_else_is_touched`. Tests: `test_suite_bisect.py`. Tried on this repository the same day: over 36 merges, it named
+  a9f0166d (#423) as the one that added `suite_graph.py`, which git confirms, after testing 4 commits in 4 minutes.
   Status: PR #427
 - 112.2 (M) **Minimize conflicting mod sets.** Preserve required dependencies and the original failure signature.
   Remove groups, then individual optional mods. Prove the reduced case still fails and removing any remaining
