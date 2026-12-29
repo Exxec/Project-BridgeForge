@@ -27,7 +27,9 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Next: `genome/`, then the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md`.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
-  Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one. Left: K4, K6, K7, K8.
+  Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.
+  Kind K7, 2026-12-29: 70 hand-written CSV reads in 38 modules; `test_csv_reader_ratchet.py` lets the number only shrink, so a new question about what the
+  game sees goes through `game_csv.py`. The JSON half of K7 is left, and K4, K6, K8.
   Status: OPEN
 - 106.5 (S) **What the pilot left.** Built 2026-12-28: (a) a run keeps the owner's pinned launcher values in the rig's `logs/owner_launcher_prefs.json`
   (never the licence key), and the next start or `rig-reset --apply` gives back what a killed run left, except a value the owner has changed since; (b) `class_sweep` names a jar
