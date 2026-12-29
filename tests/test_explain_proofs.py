@@ -297,7 +297,7 @@ class ArchiveStepsTests(unittest.TestCase):
             log = (root / "Done" / "MASTER_LOG.md").read_text(encoding="utf-8")
         self.assertIn("Live-validated 2026-10-11 (test GRP1-20261011)", note)
         self.assertEqual(result["master_log"]["mods"], 1)
-        self.assertIn("2026-10-11 (GRP1-20261011)", log)
+        self.assertIn("2026-10-11 (GRP1-20261011, build not recorded)", log)
 
     def test_untested_mod_note_says_so(self) -> None:
         with resolved_temp_dir() as root:

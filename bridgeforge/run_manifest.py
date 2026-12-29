@@ -609,8 +609,8 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
 def summary_for_record(manifest: dict) -> dict:
     """What a run record keeps of the manifest so later selection can notice dependency, probe and launcher drift (regress --changed-since)."""
     targets = set(manifest["targets"])
-    return {"manifest_id": manifest["manifest_id"], "run_id": manifest.get("run_id"), "kind": manifest["kind"], "scenario": manifest["scenario"],
-            "rig_core": manifest.get("rig_core"), "core": manifest.get("core"),
+    return {"manifest_id": manifest["manifest_id"], "kind": manifest["kind"], "scenario": manifest["scenario"],
+            **{key: manifest[key] for key in ("rig_core", "core") if manifest.get(key)},  # Project Go reads these records too: a run without them keeps the shared shape
             "dependencies": {e["id"]: {"version": e["version"], "staged_sha256": e["staged_sha256"], "folder": e["folder"]}
                              for e in manifest["enabled"] if e["id"] not in targets},
             "launcher_files": manifest["runtime"].get("launcher_files"), "probe_config_sha256": manifest["runtime"].get("probe_config_sha256"),

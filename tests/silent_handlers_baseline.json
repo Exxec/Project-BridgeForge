@@ -330,9 +330,6 @@
     "migrate.py": {
       "silent": 2
     },
-    "mods_compat.py": {
-      "silent": 2
-    },
     "move_machine.py": {
       "silent": 4
     },
