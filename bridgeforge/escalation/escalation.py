@@ -32,6 +32,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -91,11 +94,11 @@ ONLY_KEYS_NOTE = ("this packet was made before 2026-12-28 and does not say what 
 def _damage(packet: dict, working: Path, findings: list[dict]) -> tuple[list[str], list[str], list[str]]:
     """(`id|file` of each new finding, what is worse inside the others, notes on what could not be compared) in `findings`, the open ones of
     `working`, against the scan the attempt around `working` started from, else against what the packet recorded."""
-    findings = [f for f in findings if blocks_when_new(f["id"])]
+    findings = [f for f in findings if blocks_when_new(f["id"])]  # accepted ones too: nobody accepted what the change adds to them
     before = attempt_state.start_findings(working)
     before = before if before is not None else packet.get("baseline_findings")
     if before is None:
-        keys = {f"{f['id']}|{f.get('file') or ''}" for f in findings}
+        keys = {f"{f['id']}|{f.get('file') or ''}" for f in findings if not f.get("accepted")}
         return sorted(keys - set(packet.get("baseline_keys") or [])), [], [ONLY_KEYS_NOTE]
     damage = added_damage(before, findings)
     return [f"{d['id']}|{d['file']}" for d in damage if d["new"]], [in_words(d) for d in damage if not d["new"]], []
@@ -111,7 +114,7 @@ def verify(packet: dict, working: Path, scanned: list[dict] | None = None) -> di
     findings = [f for f in (scanned if scanned is not None else attempt_state.scan_packet_tree(packet, working)) if not _informational(f)]
     target_file = packet.get("file") or ""
     targets = set(packet.get("merged") or [packet["finding"]])
-    remaining = [f for f in findings if f["id"] in targets and (not target_file or (f.get("file") or "") == target_file)]
+    remaining = [f for f in findings if f["id"] in targets and not f.get("accepted") and (not target_file or (f.get("file") or "") == target_file)]
     new, worse, notes = _damage(packet, Path(working), findings)
     reasons = []
     if remaining:
@@ -233,6 +236,30 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
+LOCK_READS, LOCK_READ_PAUSE = 10, 0.1
+
+
+@contextmanager
+def _one_at_a_time(path: Path) -> Iterator[None]:
+    """Hold an operating system lock on `path` for a moment; it ends with the process, however that ends."""
+    with path.open("a+b") as handle:
+        if sys.platform == "win32":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)  # waits up to 10 s, then OSError
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield
+
+
 class run_lock:
     """One escalation run per workspace. Pilots on 2026-09-29 collided: a stopped task left its agent children
     running, a second run started on the same workspace, and Git Bash could not see the Windows processes. A run
@@ -242,17 +269,27 @@ class run_lock:
         self.path = Path(workspace).expanduser().resolve() / "scratch" / "escalations" / RUN_LOCK
 
     def __enter__(self):
-        if self.path.is_file():
-            try:
-                pid = int(self.path.read_text(encoding="utf-8").split()[0])
-            except (ValueError, IndexError, OSError):
-                pid = 0
-            if pid and pid != os.getpid() and _pid_alive(pid):
-                raise EscalationError(f"another escalation run (PID {pid}) is using this workspace; wait for it or stop it "
-                                      f"(PowerShell: Stop-Process -Id {pid}, and its agent children), then remove {self.path} if it stays.")
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(f"{os.getpid()}\n", encoding="utf-8")
+        with _one_at_a_time(self.path.with_name(self.path.name + ".guard")):  # so that two commands do not both find it free
+            if self.path.exists():
+                pid = self._holder()
+                if pid != os.getpid() and _pid_alive(pid):
+                    raise EscalationError(f"another escalation run (PID {pid}) is using this workspace; wait for it or stop it "
+                                          f"(PowerShell: Stop-Process -Id {pid}, and its agent children), then remove {self.path} if it stays.")
+            atomic_write_text(self.path, f"{os.getpid()}\n")
         return self
+
+    def _holder(self) -> int:
+        """The PID in the lock. One that cannot be read is not free: a BridgeForge from before 2026-12-28 may be writing it."""
+        for _ in range(LOCK_READS):
+            try:
+                text = self.path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                text = ""
+            if text.endswith("\n") and text.strip().isdecimal():
+                return int(text)
+            time.sleep(LOCK_READ_PAUSE)
+        raise EscalationError(f"{self.path} does not say which process holds it, so another run may be starting. If no escalation run is going on, delete it.")
 
     def __exit__(self, *exc):
         try:
@@ -292,14 +329,14 @@ class AgentRun(NamedTuple):
         return f"the agent {ended}, so its work may be unfinished; what it changed is kept in the attempt's folder for a person to look at"
 
     def hit_usage_limit(self, changed: list[str]) -> bool:
-        """The agent's own message, not a mod's text about some usage limit: only from one that failed, or did and said next to nothing."""
-        from bridgeforge.translate_batch import LIMIT_PATTERN
-
-        idle = not changed and len(self.output.strip()) < LIMIT_MESSAGE_LENGTH
-        return (self.exit_code != 0 or idle) and bool(LIMIT_PATTERN.search(self.output))
+        """The agent's own message, which is all such an agent prints, from one that failed or changed nothing. An agent that worked may
+        quote a mod's text about some usage limit."""
+        return (self.exit_code != 0 or not changed) and len(self.output.strip()) < LIMIT_MESSAGE_LENGTH and bool(LIMIT_MESSAGE.search(self.output))
 
 
 LIMIT_MESSAGE_LENGTH = 400
+# A line that is the message itself ("You've hit your session limit, resets 3pm", "Claude usage limit reached"), not a sentence about a limit.
+LIMIT_MESSAGE = re.compile(r"(?im)^\W*(?:error:\s*)?(?:you(?:'|\u2019| ha)ve (?:hit|reached) your (?:[\w-]+ ){0,2}limit|(?:claude (?:ai )?)?(?:usage|session|weekly|5-hour) limit (?:has been )?(?:reached|exceeded))")
 
 
 def _start_agent(command: str | list[str], sandbox: Path, prompt: str, env: dict[str, str], timeout: int) -> AgentRun:
@@ -425,6 +462,15 @@ def _packet_to_run(workspace: Path, packet_name: str, auto_accept: bool) -> dict
     return packet
 
 
+def _remove_attempts(workspace: Path, packet_id: str, *, keep: int | None) -> None:
+    """A new run starts clean: attempts left by an earlier run (a stopped batch's attempt-2 beside this run's attempt-1) made the review
+    sheet show the stale one, while apply took this run's (Hegemony Expeditionary, 2026-10-02). Only the verified attempt still waiting to be
+    applied stays, until a new one is VERIFIED: a run that fails or meets a usage limit used to cost it."""
+    for folder in (workspace / "scratch" / "escalations" / packet_id).glob("attempt-*"):
+        if folder.name != f"attempt-{keep}":
+            _remove_tree(folder)
+
+
 def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, apply: bool = False, retries: int = 1,
                timeout: int = 1800, auto_accept: bool = False, now=None, reference_core: Path | None = None,
                libs: list[Path] | None = None, ledger: bool = True) -> dict:
@@ -435,11 +481,9 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
     agent, command = _agent_command(agent)
     attempts: list[dict] = []
     feedback, start = "", None
-    # A new run starts clean: attempts left by an earlier run (a stopped batch's attempt-2 beside this run's attempt-1)
-    # made the review sheet show the stale one, while apply took this run's (Hegemony Expeditionary, 2026-10-02).
-    for stale in (workspace / "scratch" / "escalations" / packet["id"]).glob("attempt-*"):
-        _remove_tree(stale)
-    for number in range(1, retries + 2):
+    kept = attempt_state.waiting_attempt(workspace, packet["id"])
+    _remove_attempts(workspace, packet["id"], keep=kept)
+    for number in range((kept or 0) + 1, (kept or 0) + retries + 2):
         attempt_dir, prompt, start = _prepare_attempt(workspace, packet, number, feedback, start)
         sandbox, note = attempt_dir / "working", attempt_dir / "NOTE.md"
         env = agent_environment({"BF_PACKET": str(packets_dir(workspace) / f"{packet['id']}.json"), "BF_PROMPT": str(sandbox / SANDBOX_PROMPT),
@@ -466,6 +510,8 @@ def run_packet(workspace: Path, packet_name: str, agent: str | list[str], *, app
         if outcome == "VERIFIED" and auto_accept and not apply:
             entry = {**entry, **_auto_accept(workspace, packet, number, attempt_dir, now)}
         attempts.append({**entry, "attempt_dir": str(attempt_dir), "verify": check, **({"not_applied": not_applied} if not_applied else {})})
+        if outcome in ("VERIFIED", "APPLIED") and ledger:  # else the caller has yet to record it, and the next run removes the older one
+            _remove_attempts(workspace, packet["id"], keep=number)
         if outcome in ("VERIFIED", "APPLIED", "REJECTED"):
             break
         feedback = "\n## Previous attempt failed\n\nBridgeForge rejected the last attempt:\n" + "".join(f"- {r}\n" for r in reasons) + "\nStart again from the unchanged files.\n"

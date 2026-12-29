@@ -5,7 +5,7 @@ workspace was 2.1 GB, 1.7 GB of it 33 such copies. Once the ledger records an at
 purpose. Pruning keeps the prompt, note, agent output and START_TREE.json, saves each file the attempt changed (the
 ledger's `changed` list, checked against START_TREE.json) under `attempt-N/changed/`, then deletes only `working/`.
 
-Kept whole: an attempt without a finished outcome, one that is VERIFIED and not applied yet (`escalation apply` needs its copy), and
+Kept whole: an attempt without a finished outcome, the packet's newest VERIFIED one while it is not applied (`escalation apply` needs its copy), and
 everything while an escalation run holds the workspace's RUN.lock: attempts are numbered from 1 again on every run, so an old ledger line may
 name the folder an agent is working in (ROADMAP-3 106.3 C11).
 """
@@ -43,12 +43,12 @@ def _changed(attempt: Path, entry: dict) -> list[str]:
     return sorted(n for n in names if (working / n).is_file())
 
 
-def _kept_because(attempt: Path, entry: dict | None) -> str | None:
+def _kept_because(attempt: Path, entry: dict | None, waiting: bool) -> str | None:
     """Why this attempt's copy must stay, or None when it has served its purpose."""
     ended = attempt_state.folder_outcome(attempt)
     if entry is None or str(entry.get("outcome")) not in TERMINAL or (ended is not None and ended.get("outcome") is None):
         return "no finished outcome in the ledger"
-    if attempt_state.why_not_applicable(entry, attempt) is None:
+    if waiting:
         return "verified and not applied yet: `bridgeforge escalation apply` needs this copy"
     if ended is not None and entry["outcome"] not in ("VERIFIED", "APPLIED") and ended.get("outcome") == "VERIFIED":
         return "verified, but the ledger does not say so yet"  # a --jobs run stopped before its ledger line
@@ -87,7 +87,7 @@ def prune_sandboxes(workspace: Path, *, apply: bool = False) -> dict:
                 ledger, _unreadable = attempt_state.ledger_attempts(workspace)
                 for attempt, number in _attempts(root):
                     entry = ledger.get((attempt.parent.name, number))
-                    why = _kept_because(attempt, entry)
+                    why = _kept_because(attempt, entry, attempt_state.waiting_attempt(workspace, attempt.parent.name) == number)
                     rows.append({"packet": attempt.parent.name, "attempt": number,
                                  **({"state": "KEPT", "reason": why} if why or entry is None else _prune_one(attempt, entry, scratch, apply))})
         except EscalationError as exc:  # a run in progress
