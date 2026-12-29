@@ -557,7 +557,7 @@ def _donor_problem(needs: object) -> list[str]:
 
 
 def validate(gene: object) -> list[str]:
-    """What keeps `gene` from being a schema-2 manifest; empty when it is one. Sister repositories read these files, so
+    """What keeps `gene` from being a manifest of the current schema; empty when it is one. Sister repositories read these files, so
     every field's shape is checked, and malformed input gives problems, never an exception."""
     if not isinstance(gene, dict):
         return ["a manifest is a JSON object"]
