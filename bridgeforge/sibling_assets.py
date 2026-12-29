@@ -20,6 +20,7 @@ import io
 import sys
 from pathlib import Path
 
+from .game_csv import loader_table
 from .explain_proofs import record_copied_rows, record_copies, sha256
 
 SCHEMA_VERSION = 1
@@ -74,15 +75,18 @@ def _find_asset(relative: str, roots: list[Path]) -> dict:
 
 
 def _read_rows(path: Path) -> list[dict[str, str]]:
-    """Rows as {column: cell}, trimmed. Cells past the header (DictReader's None key, a list) and missing cells (None) are not
-    part of the row the game reads: they are left out and read as blank. ROADMAP-3 93.61: `descriptions draft` for Station
-    Augments crashed on a sibling mod's descriptions.csv row with more cells than its header ('list' object has no attribute 'strip')."""
+    """The rows the game reads, as {column: cell}, trimmed. Cells past the header are left out and missing cells are blank (ROADMAP-3
+    93.61: a sibling's row with more cells than its header). A byte that is not UTF-8 comes out as U+FFFD: `lost_character`."""
     try:
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
-        return [{k.strip(): (v.strip() if isinstance(v, str) else "") for k, v in row.items() if isinstance(k, str)}
-                for row in csv.DictReader(io.StringIO(text))]
-    except (OSError, csv.Error):
+        table = loader_table(path.read_bytes().decode("utf-8-sig", errors="replace"))
+    except OSError:
         return []
+    return [{column: row.cells.get(column, "").strip() for column in table.columns} for row in table.rows]
+
+
+def lost_character(row: dict[str, str]) -> bool:
+    """A cell holds U+FFFD: its file is not UTF-8, or was once converted wrongly. Copied, the player reads `It�s fast.` (106.3 A7)."""
+    return any("�" in value for value in row.values())
 
 
 def _find_description(cid: str, kind: str, roots: list[Path]) -> dict:
@@ -93,6 +97,9 @@ def _find_description(cid: str, kind: str, roots: list[Path]) -> dict:
                 variants.append((row, str(root / DESCRIPTIONS_RELATIVE)))
     if not variants:
         return {"status": "MISSING"}
+    damaged = [source for row, source in variants if lost_character(row)]
+    if damaged:
+        return {"status": "DAMAGED", "source": damaged[0]}
     distinct = {tuple(sorted(row.items())) for row, _ in variants}
     return {"status": "FOUND" if len(distinct) == 1 else "CONFLICT", "row": variants[0][0], "source": variants[0][1],
             "variants": len(distinct)}
@@ -169,6 +176,9 @@ def fix_sibling_assets(workspace: Path, vanilla_core: Path | None = None, *, app
             row_unresolved.append({"id": cid, "type": kind, "reason": "no sibling mod has a row"})
         elif found["status"] == "CONFLICT":
             row_refused.append({"id": cid, "type": kind, "reason": f"{found['variants']} different sibling rows; none was chosen"})
+        elif found["status"] == "DAMAGED":
+            row_refused.append({"id": cid, "type": kind, "reason": f"the row in {found['source']} holds a lost character (U+FFFD): that file is not "
+                                                                   "UTF-8 or was converted wrongly; convert it first"})
         elif any(value and column not in header for column, value in found["row"].items()):
             row_refused.append({"id": cid, "type": kind, "reason": "the sibling row fills a column this mod's descriptions.csv lacks"})
         else:
@@ -179,6 +189,11 @@ def fix_sibling_assets(workspace: Path, vanilla_core: Path | None = None, *, app
               "rows_unresolved": row_unresolved}
     if not apply:
         return result
+    if rows and target_csv.is_file():
+        try:
+            target_csv.read_bytes().decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise SiblingAssetsError(f"{target_csv} is not UTF-8 ({exc}); convert it first. Nothing was copied.") from exc
     for entry in copies:
         destination = working / entry["path"]
         destination.parent.mkdir(parents=True, exist_ok=True)

@@ -147,7 +147,7 @@ class TranslatedClassTests(unittest.TestCase):
             _write(root / "mod/src/mod/Text.java", source)
             document = export_translation(root / "mod")
             document["glossary"] = self.WORDS
-            with mock.patch("bridgeforge.translation._translate_class_strings", return_value=b"no class"):
+            with mock.patch("bridgeforge.translation_apply._translate_class_strings", return_value=b"no class"):
                 result = apply_translation(root / "mod", document, root / "out")
             self.assertEqual((root / "out/src/mod/Text.java").read_text(encoding="utf-8"), source)
         self.assertIn("would not parse", result["problems"][0])

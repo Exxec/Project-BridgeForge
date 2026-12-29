@@ -6,10 +6,11 @@ for, in the table `descriptions.parse_draft` reads, from the first source that h
 1. another version of the same mod (a mod root with the same `mod_info.json` id: a sibling workspace's `working/` or
    `original/`, or any folder named with `--version-source`, e.g. `Done/`),
 2. a sibling mod of the same queue (`sibling_assets.sibling_roots`; a row only when every sibling row for that id and
-   type has the same first text),
+   type has the same texts),
 3. a crafted draft written by an agent from the mod's own data (skipped with `--no-crafted`).
 
-Every row names its source in a fourth column (`version: <Mod>`, `sibling: <Mod>`, `crafted`). Only `crafted` rows are
+Every row names its source in a fourth column (`version: <Mod>`, `sibling: <Mod>`, `crafted`), a copied one also its file, from
+which `descriptions apply` takes the whole row. Only `crafted` rows are
 listed as crafted in BRIDGEFORGE_CREDITS.txt by `descriptions apply` (text taken from another copy of the mod is the
 author's own). Nothing here edits the mod: the owner reviews the sheet, then runs `descriptions apply`.
 
@@ -24,7 +25,7 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Callable, NamedTuple
 
 from .agent_command import AgentTimeout
 from .progress import Checkpoint, report
@@ -113,16 +114,34 @@ def _row_text(row: dict[str, str]) -> str:
     return _clean_text(row.get("text1", ""))
 
 
-def _from_roots(cid: str, kind: str, roots: list[Path]) -> tuple[str, str] | None:
-    """(text, owner) when every root that has this id/type agrees on a non-empty text1, else None."""
-    from .sibling_assets import DESCRIPTIONS_RELATIVE, _read_rows
+class _Copy(NamedTuple):
+    text: str  # the first text on one line, for the sheet; `descriptions apply` takes the whole row from `file`
+    owner: str
+    file: Path
 
-    found: dict[str, str] = {}
+
+def _from_roots(cid: str, kind: str, roots: list[Path]) -> _Copy | str | None:
+    """The copy to take when every root that has this id/type agrees on its texts; None when none has it or the first texts differ;
+    or why the copies there are cannot be used, which is for a person: a crafted text would stand in for the author's."""
+    from .sibling_assets import DESCRIPTIONS_RELATIVE, _read_rows, lost_character
+
+    found: dict[tuple[str, ...], _Copy] = {}
+    damaged = None
     for root in roots:
-        for row in _read_rows(root / DESCRIPTIONS_RELATIVE):
-            if row.get("id") == cid and row.get("type", "").upper() == kind and _row_text(row):
-                found.setdefault(_row_text(row), _owner(root))
-    return next(iter(found.items())) if len(found) == 1 else None
+        file = root / DESCRIPTIONS_RELATIVE
+        for row in _read_rows(file):
+            if row.get("id") != cid or row.get("type", "").upper() != kind or not _row_text(row):
+                continue
+            if lost_character(row):
+                damaged = file
+                continue
+            texts = tuple(f"{column} {_clean_text(value)}" for column, value in sorted(row.items()) if column.startswith("text") and value)
+            found.setdefault(texts, _Copy(_row_text(row), _owner(root), file))
+    if len(found) == 1:
+        return next(iter(found.values()))
+    if len({copy.text for copy in found.values()}) == 1:
+        return "copies agree on the first text and differ in the others: " + ", ".join(sorted(str(copy.file) for copy in found.values()))
+    return f"the row in {damaged} holds a lost character (U+FFFD); convert that file first" if damaged is not None and not found else None
 
 
 def _facts(working: Path, mod_info: dict) -> Callable[[str, str], dict]:
@@ -231,10 +250,12 @@ def craft(entries: list[dict], crafter: Crafter, work_dir: Path, *, chunk: int =
 def _render(workspace: Path, rows: list[dict], unresolved: list[dict]) -> str:
     lines = [f"# Description drafts: {workspace.name}", "",
              "Review each row, edit the text, delete rows you do not want, then run `bridgeforge descriptions apply`.",
+             "A `version` or `sibling` row is copied whole, all texts and paragraphs, from the file it names; the text here only shows",
+             "how it starts. To use your own wording instead, change its source to `crafted`.",
              "Source: `version` = copied from another version of this mod, `sibling` = copied from a sibling mod,",
              "`crafted` = written by an agent from this mod's data (credited as crafted, never the author's text).", "",
              "| ID | Type | Text | Source |", "| --- | --- | --- | --- |"]
-    lines += [f"| `{r['id']}` | {r['type']} | {r['text']} | {r['source']} |" for r in rows]
+    lines += [f"| `{r['id']}` | {r['type']} | {r['text']} | {r['source']}{' `' + str(r['file']) + '`' if 'file' in r else ''} |" for r in rows]
     if unresolved:
         lines += ["", "## Unresolved", ""] + [f"- `{u['id']}` {u['type']}: {u['reason']}" for u in unresolved]
     return "\n".join(lines) + "\n"
@@ -258,16 +279,18 @@ def draft_workspace(workspace: Path, *, vanilla_core: Path | None = None, crafte
     kinds = {v: k for k, v in TYPE_FOR_KIND.items()}
     rows: list[dict] = []
     todo: list[dict] = []
+    unusable: list[dict] = []
     facts = _facts(working, mod_info)
     for cid, kind in missing:
         label = kinds.get(kind, kind.lower())
-        hit = _from_roots(cid, kind, same_mod)
-        if hit:
-            rows.append({"id": cid, "type": kind, "text": hit[0], "source": f"version: {hit[1]}"})
+        source, hit = "version", _from_roots(cid, kind, same_mod)
+        if hit is None:
+            source, hit = "sibling", _from_roots(cid, kind, siblings)
+        if isinstance(hit, str):
+            unusable.append({"id": cid, "type": kind, "reason": f"{source}: {hit}"})
             continue
-        hit = _from_roots(cid, kind, siblings)
-        if hit:
-            rows.append({"id": cid, "type": kind, "text": hit[0], "source": f"sibling: {hit[1]}"})
+        if hit is not None:
+            rows.append({"id": cid, "type": kind, "text": hit.text, "source": f"{source}: {hit.owner}", "file": hit.file})
             continue
         todo.append({"id": cid, "type": kind, "facts": facts(cid, label)})
     unresolved: list[dict] = []
@@ -282,6 +305,7 @@ def draft_workspace(workspace: Path, *, vanilla_core: Path | None = None, crafte
     else:
         unresolved = [{"id": e["id"], "type": e["type"], "reason": "no other version or sibling has it; crafting skipped" if crafter is None
                        else "no source"} for e in todo]
+    unresolved = [*unusable, *unresolved]
     path = workspace / DRAFT_RELATIVE
     if rows or unresolved:
         path.parent.mkdir(parents=True, exist_ok=True)

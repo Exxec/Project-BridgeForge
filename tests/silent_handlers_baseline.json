@@ -581,7 +581,7 @@
       "silent": 1
     },
     "translation.py": {
-      "silent": 5
+      "silent": 3
     },
     "translation_formats.py": {
       "silent": 1
@@ -590,7 +590,7 @@
       "silent": 1
     },
     "value_proposals.py": {
-      "silent": 3
+      "silent": 2
     },
     "window_watch.py": {
       "broad": 1,

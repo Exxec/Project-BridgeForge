@@ -64,9 +64,6 @@
     "decompiler.py": {
       "write_text": 2
     },
-    "descriptions.py": {
-      "write_text": 1
-    },
     "done_audit.py": {
       "write_text": 2
     },

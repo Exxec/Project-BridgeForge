@@ -125,8 +125,8 @@ def _run_translate_export(args: argparse.Namespace) -> int:
         return 2
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(document, ensure_ascii=False, indent=1), encoding="utf-8")
-    blank = sum(1 for entry in document["entries"] if not entry["translation"])
-    summary = {"output": str(output), "entries": document["entry_count"], "unique_sources": document["unique_source_count"], "prefill": prefill, "still_blank": blank}
+    blank, unreadable = sum(1 for entry in document["entries"] if not entry["translation"]), document["unreadable"]
+    summary = {"output": str(output), "entries": document["entry_count"], "unique_sources": document["unique_source_count"], "prefill": prefill, "still_blank": blank, "unreadable": unreadable}
     if args.json:
         print(json.dumps(summary, indent=2, ensure_ascii=False))
     else:
@@ -134,7 +134,26 @@ def _run_translate_export(args: argparse.Namespace) -> int:
         print(f"Entries: {document['entry_count']} ({document['unique_source_count']} unique sources); still blank: {blank}")
         for source, stats in prefill.items():
             print(f"Prefill from {source}: {stats}")
+        _print_unreadable(unreadable)
     return 0
+
+
+def _print_unreadable(items: list[str]) -> None:
+    """What the export could not read: its text is in no list, so nothing here says it is translated (106.3 A2)."""
+    if items:
+        print(f"Not read ({len(items)}), so not checked:")
+    for item in items[:20]:
+        print(f"  {item}")
+    if len(items) > 20:
+        print(f"  (+{len(items) - 20} more; --json lists all)")
+
+
+def _print_applied(result: dict) -> None:
+    for problem in result["problems"][:20]:
+        print(f"  problem: {problem}")
+    if result["reencoded_as_utf8"]:
+        print(f"Written as UTF-8 (they were GB18030, which the game cannot read): {', '.join(result['reencoded_as_utf8'])}")
+    _print_unreadable(result["unreadable"])
 
 
 def _run_translate_apply(args: argparse.Namespace) -> int:
@@ -149,8 +168,7 @@ def _run_translate_apply(args: argparse.Namespace) -> int:
     else:
         print(f"Translation apply: {result['status']} -> {result['target']}")
         print(f"Applied: {result['applied']}; leftover non-English units: {result['leftover_cjk_units']}")
-        for problem in result["problems"][:20]:
-            print(f"  problem: {problem}")
+        _print_applied(result)
     return 0 if result["status"] == "OK" else 1
 
 
@@ -186,6 +204,7 @@ def _run_translate_check(args: argparse.Namespace) -> int:
             print(f"  {count:5} {rel}")
         if result["design_type_keys_unused"]:
             print(f"designTypeColors keys no tech/manufacturer uses: {result['design_type_keys_unused']}")
+        _print_unreadable(result["unreadable"])
     return 0 if result["status"] == "OK" else 1
 
 
@@ -324,6 +343,8 @@ def _run_descriptions(args: argparse.Namespace) -> int:
         else:
             result = apply_draft(args.workspace, args.draft)
             print(f"Added {len(result['added'])} row(s); already present: {len(result['skipped_existing'])}.")
+            if result["first_text_only"]:
+                print(f"First text only, on one line, for {', '.join(result['first_text_only'])}: this draft names no file to copy the row from. Write a new draft to copy it whole.")
             print(f"Credits: {result['credits']}")
             print(f"Original-descriptions copy: {result['alternative']}")
     except (DescriptionsError, OSError) as exc:
@@ -357,10 +378,11 @@ def _run_translate_batch(args: argparse.Namespace) -> int:
         for number, problems in result["failed_chunks"].items():
             print(f"  chunk {number} not translated: {'; '.join(problems[:3])}")
         if result["applied"] is not None:
-            print(f"Applied -> {args.out or args.mod_dir}; translate-check {result['check']['status']}, leftover non-English units: {result['check']['leftover_count']}")
+            print(f"Applied ({result['applied']['status']}) -> {args.out or args.mod_dir}; translate-check {result['check']['status']}, leftover non-English units: {result['check']['leftover_count']}")
+            _print_applied(result["applied"])
         elif not result["stopped"]:
             print(f"Not applied: fix the chunks above or rerun the command (work folder {result['work_dir']}).")
-    return 0 if result["applied"] is not None else 1
+    return 0 if result["applied"] is not None and result["applied"]["status"] == "OK" else 1
 
 
 def _run_renamed_ids(args: argparse.Namespace) -> int:

@@ -66,6 +66,16 @@ _JAVA_TRIM = "".join(map(chr, range(0x21)))  # what String.trim takes off
 
 _CURLY_QUOTES = re.compile("[\u201c\u201d]+")
 _TOKENS = re.compile(r'""|["\n,]')
+# The same marks in a file's own text, before every \r is taken out and, in rules.csv, a run of curly quotes became one mark.
+_RAW_TOKENS = re.compile(r'"\r*"|["\n,]')
+_RAW_RULES_TOKENS = re.compile("(?:\"|[\u201c\u201d]++)\r*(?:\"|[\u201c\u201d]++)|[\"\n,]|[\u201c\u201d]++")
+_QUOTE, _PAIR = "quote", "pair"
+_KIND = {",": "end", "\n": "end", '"': _QUOTE, '""': _PAIR}
+
+
+def _kind(mark: str) -> str:
+    """The other pairs have a straight quote or a \\r in them; a run of curly quotes alone is one mark."""
+    return _PAIR if '"' in mark or "\r" in mark else _QUOTE
 
 
 class LoaderRow(NamedTuple):
@@ -79,6 +89,13 @@ class LoaderTable(NamedTuple):
     open_quote: int | None  # the line of the last quote, when it is still open at the end of the file: the game throws
 
 
+class LoaderRecord(NamedTuple):
+    cells: list[tuple[str, int, int]]  # value, and where the cell starts and ends in the text
+    line: int
+    kept: bool  # False for what the game leaves out: a blank record, one starting with '#', one whose quote is never closed
+    open_quote: int | None = None  # the line of that quote, on the record at the end of the file
+
+
 def loader_table(text: str, *, rules: bool = False) -> LoaderTable:
     """The table exactly as the game's parser builds it, where `game_rows` gives Python's reading of the same rows.
 
@@ -86,32 +103,61 @@ def loader_table(text: str, *, rules: bool = False) -> LoaderTable:
     a quote opens or closes quoting anywhere in a cell, `""` is one quote inside or outside quotes, header cells are trimmed,
     and a short row has no key for the cells it does not reach. LoadingUtils takes every \\r out first. Curly quotes become
     straight ones for rules.csv only (`rules`): its loader alone sets the flag for that (RC8-97, javap 2026-12-28)."""
-    text = _CURLY_QUOTES.sub('"', text) if rules else text
-    head, newline, body = text.replace("\r", "").partition("\n")
-    if not newline:
-        return LoaderTable([], [], None)
-    columns, body = _header(head), body + "\n"
-    rows: list[LoaderRow] = []
-    cells: list[str] = []
-    cell: list[str] = []
-    quoted, start, at, line, start_line, quote_line = False, 0, 0, 2, 2, 2
-    for token in _TOKENS.finditer(body):
-        cell.append(body[at:token.start()])
-        at, mark = token.end(), token.group()
-        if mark == '""':
-            cell.append('"')
-        elif mark == '"':
-            quoted, quote_line = not quoted, line
-        elif quoted:
-            cell.append(mark)
-        else:
-            cells, cell = [*cells, "".join(cell)], []
-            if mark == "\n":
-                if token.start() > start and body[start] != "#":
-                    rows.append(LoaderRow(dict(zip(columns, cells, strict=False)), start_line))
+    text = _as_parsed(text, rules)
+    columns, rows, open_quote = _columns(text), [], None
+    for record in _records_of(text, _TOKENS):
+        open_quote = record.open_quote
+        if record.kept:
+            rows.append(LoaderRow({column: cell[0] for column, cell in zip(columns, record.cells, strict=False)}, record.line))
+    return LoaderTable(columns, rows, open_quote)
+
+
+def loader_records(text: str, *, rules: bool = False) -> tuple[list[str], list[LoaderRecord]]:
+    """(columns, every record below the header) by the rules of `loader_table`, with the place of each cell in `text`
+    as the file has it. A value keeps a \\r inside the cell and the curly quotes of rules.csv, which the game takes out."""
+    return _columns(_as_parsed(text, rules)), list(_records_of(text, _RAW_RULES_TOKENS if rules else _RAW_TOKENS))
+
+
+def _as_parsed(text: str, rules: bool) -> str:
+    return (_CURLY_QUOTES.sub('"', text) if rules else text).replace("\r", "")
+
+
+def _columns(text: str) -> list[str]:
+    head, newline, _rest = text.partition("\n")
+    return _header(head) if newline else []
+
+
+def _records_of(text: str, tokens: re.Pattern[str]) -> Iterator[LoaderRecord]:
+    """The records below the header line. A file of one line has none."""
+    if "\n" not in text:
+        return
+    body = text + "\n"
+    cells: list[tuple[str, int, int]] = []
+    pieces: list[str] = []
+    start = cell_start = at = text.index("\n") + 1
+    quoted, line, start_line, quote_line = False, 2, 2, 2
+    for token in tokens.finditer(body, start):
+        stop = token.start()
+        piece, at, mark = body[at:stop], token.end(), token.group()
+        kind = _KIND.get(mark) or _kind(mark)
+        if kind == "end" and not quoted:
+            if mark == "\n" and piece.endswith("\r"):  # the rest of the line break
+                stop -= len(piece) - len(piece.rstrip("\r"))
+                piece = piece.rstrip("\r")
+            cells.append(("".join([*pieces, piece]) if pieces else piece, cell_start, stop))
+            pieces, cell_start = [], at
+            if mark == "\n" and start < len(text):
+                yield LoaderRecord(cells, start_line, stop > start and body[start] != "#" and not (body[start] == "\r" and body[start:stop].lstrip("\r")[:1] == "#"))
                 cells, start, start_line = [], at, line + 1
-        line += mark == "\n"
-    return LoaderTable(columns, rows, quote_line if quoted else None)
+        elif kind == _QUOTE:
+            pieces.append(piece + mark.replace('"', ""))
+            quoted, quote_line = not quoted, line
+        else:
+            pieces.append(piece + (mark if kind == "end" else mark.replace('"', "").replace("\r", "") or '"'))  # one quote mark; curly ones stay
+        if mark == "\n":
+            line += 1
+    if quoted:  # the newline added above is not the file's
+        yield LoaderRecord([*cells, ("".join(pieces)[:-1], cell_start, len(text))], start_line, False, quote_line)
 
 
 def loader_rows(text: str) -> list[dict[str, str]]:
