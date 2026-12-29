@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import os
 import re
 import unittest
 from pathlib import Path
@@ -67,10 +68,12 @@ class SameJdkTests(unittest.TestCase):
 
     def test_the_local_jdk_is_the_one_ci_uses(self) -> None:
         javac = javac_path()
+        in_ci = os.environ.get("CI") == "true"  # GitHub sets it. About 80 tests skip without a JDK, and CI would stay green (106.3 area 9)
+        self.assertFalse(in_ci and javac is None, "no JDK found in CI: every test that compiles Java would be skipped")
         if javac is None:
             self.skipTest("no JDK found")
         major = jdk_major(Path(javac).resolve().parent.parent)
-        if major != project_jdk_major():
+        if major != project_jdk_major() and not in_ci:
             self.skipTest(f"local JDK {major} differs from .java-version {project_jdk_major()}: install that JDK")
         self.assertEqual(major, project_jdk_major())
 

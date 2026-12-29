@@ -1,7 +1,7 @@
 name: Contracts between projects
 
 # ROADMAP-3 108.1: run both ends of each contract at their current commits. The private projects cannot be read here: they are listed
-# as INACCESSIBLE, and `bridgeforge contract-check` on the owner's machine checks them.
+# as INACCESSIBLE, and only the two named below may be (106.3 area 9: any project could go unread and the job stayed green); `bridgeforge contract-check` on the owner's machine checks them.
 on:
   schedule:
     - cron: "41 3 * * *"
@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bridgeforge
-      - run: python -m bridgeforge contract-check --allow-unchecked
+      - run: python -m bridgeforge contract-check --allow-unchecked Exxec/RevenantLib --allow-unchecked Exxec/Project-Salvor

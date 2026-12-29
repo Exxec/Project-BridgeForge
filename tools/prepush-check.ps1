@@ -21,7 +21,12 @@ if($LASTEXITCODE -ne 0){Write-Error 'A REVIVAL_REPORT.md names no known status (
 
 $changed=@()
 git -C $root rev-parse --verify --quiet origin/main *> $null
+# What the run did not see is said in its last line (106.3 area 9: PASS was printed for less than it seemed to mean).
+$limits=@()
 if($LASTEXITCODE -eq 0){ $changed=@(git -C $root diff --name-only origin/main...HEAD) }
+else{ $limits+='no origin/main here: changed files not linted, only the cross-cutting tests run' }
+$uncommitted=@(git -C $root status --porcelain --untracked-files=no)
+if($uncommitted){ $limits+=('{0} uncommitted change(s) were tested with the commit' -f $uncommitted.Count) }
 
 # Git runs hooks with GIT_DIR and friends pointing at this repository; tests that `git init` a temp folder would otherwise
 # re-initialise the real one (set core.bare=true, 2026-10-21). Clear them for the checks below.
@@ -51,3 +56,4 @@ if($testExit -ne 0){Write-Error 'Pre-push tests failed; fix them before pushing.
 $total=$clock.Elapsed.TotalSeconds
 $note=if($total -gt $budgetSeconds){" - over the ${budgetSeconds} s budget"}else{''}
 Write-Host ("Pre-push validation: PASS ({0} test modules; static {1:N0} s, total {2:N0} s{3})" -f $modules.Count, $static, $total, $note)
+foreach($limit in $limits){Write-Host "Pre-push limit: $limit"}

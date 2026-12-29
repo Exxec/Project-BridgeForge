@@ -10,7 +10,7 @@ from pathlib import Path
 
 from bridgeforge.cli import main
 from bridgeforge.strip_plan import vendor_copy
-from tests.support import write_text as _write
+from tests.support import local_data_root, write_text as _write
 
 
 def _core(root: Path) -> Path:
@@ -161,9 +161,9 @@ class VendorCopyTests(unittest.TestCase):
     def test_real_shields_formshield_is_refused_because_rebal_is_local_only(self) -> None:
         # Real corpus check: confirms the licence gate actually reads the real policy for the
         # exact mod/id this whole item's example was written from, not just a synthetic one.
-        real_root = Path("In operation/Xenoargh-Rebal/working")
+        real_root = local_data_root() / "In operation" / "Xenoargh-Rebal" / "working"
         if not real_root.is_dir():
-            self.skipTest("real corpus not present")
+            self.skipTest(f"no {real_root}")
         with tempfile.TemporaryDirectory() as directory:
             result = vendor_copy("hullmod", "shields_formshield", real_root, Path(directory) / "target")
         self.assertEqual(result["status"], "REFUSED")

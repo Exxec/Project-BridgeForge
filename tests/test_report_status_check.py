@@ -19,7 +19,7 @@ def _check_module():
 
 
 def _report(root: Path, name: str, text: str) -> Path:
-    path = root / name / "working" / "reports" / "REVIVAL_REPORT.md"
+    path = root / "In operation" / name / "working" / "reports" / "REVIVAL_REPORT.md"
     path.parent.mkdir(parents=True)
     path.write_bytes(text.encode("utf-8"))
     return path
@@ -42,6 +42,22 @@ class ReportStatusCheckTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             _report(root, "closed", "# Revival report\n\nNOT_REVIVABLE\n")
             self.assertEqual(_check_module().main([str(root)]), 0)
+
+    def test_a_worktree_checks_the_reports_of_the_checkout_it_was_made_from(self) -> None:
+        # 106.3 area 9: every pull request is pushed from a worktree, which has no `In operation/`: the check found nothing and passed.
+        with resolved_temp_dir() as root:
+            main, worktree = root / "main", root / "worktree"
+            _report(main, "none", "# Revival report\n\nno status\n")
+            worktree.mkdir()
+            (worktree / ".git").write_text(f"gitdir: {(main / '.git' / 'worktrees' / 'w').as_posix()}\n", encoding="utf-8")
+            self.assertEqual(_check_module().main([str(worktree)]), 1)
+
+    def test_the_older_workspace_shape_is_checked_too(self) -> None:
+        with resolved_temp_dir() as root:
+            path = root / "In operation" / "old" / "reports" / "REVIVAL_REPORT.md"
+            path.parent.mkdir(parents=True)
+            path.write_text("no status\n", encoding="utf-8")
+            self.assertEqual(_check_module().reports_without_status(root), [path])
 
     def test_the_prepush_script_has_no_status_list_of_its_own(self) -> None:
         script = (ROOT / "tools" / "prepush-check.ps1").read_text(encoding="utf-8")

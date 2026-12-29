@@ -14,6 +14,10 @@ from .safeio import atomic_write_text
 
 NATURAL, KILLED, UNKNOWN = "NATURAL", "KILLED", "UNKNOWN"
 OBSERVATIONS = (NATURAL, KILLED, UNKNOWN)
+# Why a run was KILLED, beside the word itself (106.3 area 9): 368 automated runs in a row recorded a bare KILLED, and nothing said at which
+# step the graceful close had failed. It explains the record; no verdict reads it.
+NOT_FINISHED, NO_MARKER, NO_WINDOW, STILL_UP, JAVA_LEFT = "not-finished", "no-marker", "no-window", "still-up", "java-left"
+KILL_REASONS = (NOT_FINISHED, NO_MARKER, NO_WINDOW, STILL_UP, JAVA_LEFT)
 
 
 class ExitObservationError(ValueError):
@@ -39,13 +43,24 @@ def observed_exit(return_code: int | None, java_left: bool) -> tuple[str, int | 
     return NATURAL, return_code
 
 
+def killed_after_wait(process) -> str:
+    """Why a process that was waited for is KILLED: it is still running, or it left and a java of the rig stayed behind."""
+    return STILL_UP if process.poll() is None else JAVA_LEFT
+
+
 def observation_path(rig: Path, test_id: str) -> Path:
     return Path(rig) / "logs" / f"{test_id}.exit.json"
 
 
-def write_exit_observation(rig: Path, test_id: str, observed: str, code: int | None) -> dict:
+def write_exit_observation(rig: Path, test_id: str, observed: str, code: int | None, reason: str | None = None,
+                           asked: str | None = None) -> dict:
+    """`reason` (one of KILL_REASONS) is kept only with a KILLED exit; files written before it was recorded have none. `asked` names the
+    close request the harness sent (graceful_exit.close_message)."""
     check_observation(observed, code)
-    record = {"process_exit_observed": observed, "process_exit_code": code}
+    if reason is not None and (observed != KILLED or reason not in KILL_REASONS):
+        raise ExitObservationError(f"{reason!r} is no reason for a {observed} exit")
+    record = {"process_exit_observed": observed, "process_exit_code": code, **({"reason": reason} if reason else {}),
+              **({"asked": asked} if asked else {})}
     path = observation_path(rig, test_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps(record, indent=2) + "\n")

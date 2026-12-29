@@ -63,7 +63,7 @@ class SuiteLineTests(unittest.TestCase):
         lines = ["FAIL: test_a (mod.Cls.test_a)", "ERROR: test_b (mod.Cls.test_b)", "Ran 1592 tests in 408.8s", "FAILED (failures=1, errors=1, skipped=3)"]
         counts = parse_unittest_output(lines)
         self.assertEqual((counts["tests"], counts["failures"], counts["errors"], counts["skipped"]), (1592, 1, 1, 3))
-        self.assertEqual(counts["failed_tests"], ["test_a", "test_b"])
+        self.assertEqual(counts["failed_tests"], ["mod.Cls.test_a", "mod.Cls.test_b"])
         self.assertEqual(parse_unittest_output(["Ran 5 tests in 1s", "OK"])["failures"], 0)
 
     def test_the_line_quotes_the_run_and_says_when_code_changed_after_it(self):
@@ -119,6 +119,7 @@ class KnownFailureTests(unittest.TestCase):
         # An empty list is the goal (the last entry, test_locks' child-cwd test, was fixed 2026-10-20).
         entries = load_known_failures(Path(__file__).resolve().parent.parent)
         for entry in entries:
+            self.assertGreaterEqual(entry["test"].count("."), 2, "name the test by its full id: test_module.Class.test_name")
             self.assertTrue(entry.get("reason") and entry.get("added") and entry.get("expires"), entry)
 
     def test_the_suite_line_names_a_known_failure_instead_of_counting_it(self):
@@ -128,3 +129,96 @@ class KnownFailureTests(unittest.TestCase):
             counts = {"tests": 10, "failures": 1, "errors": 0, "skipped": 0, "failed_tests": ["test_env"], "verdict": "FAILED", "known_failures": ["test_env"]}
             save_result(root, snapshot(root), counts, 0)
             self.assertIn("10 tests, OK (skipped=0), 1 known environmental failure(s): test_env", suite_line(root))
+
+    def test_a_known_failure_does_not_excuse_the_same_method_name_elsewhere(self):
+        from bridgeforge.test_guard import apply_known_failures
+
+        lines = ["FAIL: test_x (test_a.Known.test_x)", "ERROR: test_x (test_b.Other.test_x) [case 1]", "Ran 9 tests in 1s", "FAILED (failures=1, errors=1)"]
+        split = apply_known_failures(parse_unittest_output(lines), [{"test": "test_a.Known.test_x", "expires": "2999-01-01"}], "2026-12-29")
+        self.assertEqual((split["expected"], split["unexpected"]), (["test_a.Known.test_x"], ["test_b.Other.test_x"]))
+
+
+class UnfinishedSuiteTests(unittest.TestCase):
+    """106.3 area 9: a suite ended by os._exit(3) was quoted as "None tests, OK", and an unexpected success as OK."""
+
+    def _line(self, body: str) -> tuple[int, str]:
+        import sys
+
+        from bridgeforge import test_guard
+
+        with resolved_temp_dir() as root:
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text("bridgeforge-state/\n", encoding="utf-8")
+            (root / "suite.py").write_text("import os, unittest\nclass T(unittest.TestCase):\n" + body + "\nunittest.main()\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                before = snapshot(root)
+                code, counts = test_guard.run_recorded_suite(root, [sys.executable, "-B", "suite.py", "-v"])
+                save_result(root, before, counts, code)
+            return code, suite_line(root)
+
+    def test_a_suite_that_died_is_not_quoted_as_ok(self):
+        code, line = self._line("    def test_a(self): os._exit(3)")
+        self.assertEqual(code, 3)
+        self.assertIn("DID NOT FINISH (exit code 3", line)
+        self.assertNotIn("OK", line)
+
+    def _guard(self, script: str, body: str, *command: str) -> tuple[int, str]:
+        import sys
+
+        with resolved_temp_dir() as root:
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text("bridgeforge-state/\n__pycache__/\n", encoding="utf-8")
+            (root / script).parent.mkdir(exist_ok=True)
+            (root / script).write_text(body, encoding="utf-8")
+            said = io.StringIO()
+            with contextlib.chdir(root), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
+                return main([*(["--", sys.executable, "-B", *command] if command else [])]), said.getvalue()
+
+    def test_exit_code_0_before_the_last_test_is_a_failure_of_the_full_suite(self):
+        for body, expected in (("os._exit(0)", 1), ("pass", 0)):
+            code, said = self._guard("tests/test_x.py", f"import os, unittest\nclass T(unittest.TestCase):\n    def test_a(self): {body}\n")
+            self.assertEqual((code, "no count of tests" in said), (expected, bool(expected)), said)
+
+    def test_exit_code_0_before_the_last_test_is_a_failure_of_a_shard(self):
+        ending = "import os, pathlib\npathlib.Path(os.environ['BRIDGEFORGE_SUITE_FINISHED']).touch()\n"
+        for body, expected in (("", 1), (ending, 0)):
+            code, said = self._guard("tests/run_partitioned.py", body, "-m", "tests.run_partitioned")
+            self.assertEqual((code, "before its last test" in said), (expected, bool(expected)), said)
+        self.assertEqual(self._guard("other.py", "", "other.py")[0], 0)  # any other command keeps its own exit code
+
+    def test_the_runner_says_that_it_finished(self):
+        import os
+        from unittest import mock
+
+        from bridgeforge.test_guard import FINISHED_ENV
+        from tests import run_partitioned
+
+        with resolved_temp_dir() as root, mock.patch.dict(os.environ, {FINISHED_ENV: str(root / "done")}), \
+                mock.patch.object(run_partitioned.unittest, "TextTestRunner") as runner, contextlib.redirect_stdout(io.StringIO()):
+            runner.return_value.run.return_value.wasSuccessful.return_value = True
+            self.assertEqual(run_partitioned.main(["--modules", "test_progress"]), 0)
+            self.assertTrue((root / "done").is_file())
+            self.assertNotIn(FINISHED_ENV, os.environ)
+
+    def test_a_folder_of_the_owners_that_a_test_made_must_be_removed(self):
+        code, said = self._guard("make.py", "import os\nos.mkdir('Done')\n", "make.py")
+        self.assertEqual(code, 1)
+        self.assertIn("remove it, or the next run finds it there", said)
+
+    def test_an_unexpected_success_is_a_failure(self):
+        code, line = self._line("    @unittest.expectedFailure\n    def test_a(self): pass")
+        self.assertEqual(code, 1)
+        self.assertIn("1 tests, 1 failure(s) (skipped=0) [", line)
+        self.assertIn("T.test_a", line)
+
+    def test_a_passing_suite_is_ok_and_an_exit_code_without_a_failure_is_not(self):
+        self.assertIn("1 tests, OK (skipped=0)", self._line("    def test_a(self): pass")[1])
+        self.assertIn("1 tests, NOT OK (exit code 4)", self._line("    def test_a(self):\n        import atexit; atexit.register(os._exit, 4)")[1])
+
+    def test_an_owners_folder_that_a_test_made_is_noticed(self):
+        with resolved_temp_dir() as root:
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text("Done/\n", encoding="utf-8")
+            before = snapshot(root)
+            (root / "Done").mkdir()
+            self.assertEqual(changed_paths(before, snapshot(root)), ["<Done>"])

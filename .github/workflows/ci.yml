@@ -29,7 +29,7 @@ jobs:
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 2  # a pull request checks out its merge commit; HEAD^1 is the base it merges into
       - id: scope
@@ -48,11 +48,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/ruff-action@v4.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 2  # the board step compares with the base, HEAD^1
+      - uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89  # v4.1.0
         with:
           version: "0.17.5"
           args: check --output-format github
+      # Lint is the job a pull request of documents runs too. Only one that touches the roadmap can make the board stale.
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+        if: github.event_name == 'pull_request'
+      - name: The roadmap board is current
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --name-only --no-renames HEAD^1 HEAD | grep -qxE 'ROADMAP-3\.md|docs/ROADMAP_BOARD\.md|docs/archive/ROADMAP-3-done\.md'; then
+            uv run --no-project --python 3.15 --with "psutil>=5.9" python -m bridgeforge roadmap-board --check
+          else
+            echo "The roadmap did not change."
+          fi
 
   docs:
     name: Documentation tests
@@ -61,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: ./.github/actions/setup-bridgeforge
       - name: Run the tests that read documents
         run: python -m bridgeforge.test_guard -- python -m unittest $(python tools/ci-scope.py --doc-tests)
@@ -73,8 +86,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
       - name: No file gains type errors
         run: python3 tools/type-check.py
 
@@ -85,8 +98,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
       - name: Check uv.lock matches pyproject.toml
         run: uv lock --check
 
@@ -97,8 +110,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: "3.15"
       - name: Audit runtime dependencies for known vulnerabilities
@@ -115,11 +128,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: ./.github/actions/setup-bridgeforge
         with:
           install: 'coverage'
-      - uses: actions/download-artifact@v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: coverage-data-*
           path: ${{ runner.temp }}/coverage-parts
@@ -152,7 +165,7 @@ jobs:
       - name: Documentation-only pull request
         if: needs.scope.outputs.docs_only == 'true'
         run: echo "Only documents changed; the Documentation tests job runs the tests that read them."
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         if: needs.scope.outputs.docs_only != 'true'
       - uses: ./.github/actions/setup-bridgeforge
         if: needs.scope.outputs.docs_only != 'true'
@@ -167,7 +180,7 @@ jobs:
       - name: Run shard ${{ matrix.shard }} of 4
         if: needs.scope.outputs.docs_only != 'true' && matrix.os != 'ubuntu-latest'
         run: python -m bridgeforge.test_guard -- python -m tests.run_partitioned --shard ${{ matrix.shard }}/4 --timings "${{ runner.temp }}/test-timings-${{ matrix.shard }}.json"
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: needs.scope.outputs.docs_only != 'true' && matrix.os == 'ubuntu-latest'
         with:
           name: coverage-data-${{ matrix.shard }}
@@ -182,13 +195,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           repository: Exxec/Project-Go
           ref: main
           path: project-go
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: "3.15"
       - name: Compare shared fixtures byte for byte

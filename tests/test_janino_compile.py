@@ -6,9 +6,9 @@ from pathlib import Path
 
 from bridgeforge.models import ScanResult, TargetProfile
 from bridgeforge.scan.scanner import _apply_janino_outcome
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, target_core_or_why
 
-RC8_CORE = Path("C:/Program Files (x86)/Fractal Softworks/Starsector/starsector-core")
+TARGET_CORE, NO_CORE = target_core_or_why()  # was a fixed RC8 folder: the target is another build, and few machines have RC8 (106.3)
 
 
 def _result_with_risk(*files: str) -> ScanResult:
@@ -51,9 +51,9 @@ class ApplyJaninoOutcomeTests(unittest.TestCase):
         self.assertEqual([f.id for f in result.findings], ["loose-script-janino-risk"])
 
 
-@unittest.skipUnless((RC8_CORE / "janino.jar").is_file(), "needs the RC8 install's janino.jar")
+@unittest.skipUnless(TARGET_CORE, f"needs the target build's janino.jar: {NO_CORE}")
 class RealJaninoTests(unittest.TestCase):
-    def test_rc8_janino_accepts_typed_for_each_but_rejects_lambdas_and_erased_generic_calls(self) -> None:
+    def test_the_games_janino_accepts_typed_for_each_but_rejects_lambdas_and_erased_generic_calls(self) -> None:
         from bridgeforge.compile_check import compile_loose_scripts
 
         with resolved_temp_dir() as root:
@@ -63,7 +63,7 @@ class RealJaninoTests(unittest.TestCase):
             (scripts / "A.java").write_text("package data.scripts;\nimport java.util.*;\npublic class A { public int f(List<String> xs) { int n = 0; for (String s : xs) { n += s.length(); } return n; } }\n", encoding="utf-8")
             (scripts / "B.java").write_text("package data.scripts;\npublic class B { public void f() { Runnable r = () -> {}; } }\n", encoding="utf-8")
             (scripts / "C.java").write_text("package data.scripts;\nimport java.util.*;\npublic class C { public int f(Map<String, List<String>> m) { int n = 0; for (Map.Entry<String, List<String>> e : m.entrySet()) { n += e.getValue().size(); } return n; } }\n", encoding="utf-8")
-            outcome = compile_loose_scripts(root / "m", vanilla_core=RC8_CORE)
+            outcome = compile_loose_scripts(root / "m", vanilla_core=TARGET_CORE)
         if outcome["status"] == "UNAVAILABLE":
             self.skipTest("no JDK")
         janino = outcome["janino"]

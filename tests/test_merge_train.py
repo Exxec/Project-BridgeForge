@@ -10,7 +10,7 @@ from pathlib import Path
 
 from bridgeforge.cli import main
 from bridgeforge.merge_train import (
-    CROSS_CUTTING_TESTS, Result, Train, TrainStop, keep_both_sides, parse_worktrees, test_modules_for,
+    CROSS_CUTTING_TESTS, FINAL_CHECKS, GENERATED_FILES, REGENERATE_STEPS, Result, Train, TrainStop, keep_both_sides, parse_worktrees, test_modules_for,
 )
 from tests.support import resolved_temp_dir
 
@@ -18,8 +18,20 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFLICTED = "# Changelog\n<<<<<<< HEAD\n- main\n=======\n- branch\n>>>>>>> abc (msg)\n"
 
 
+GREEN = Result(0, '[{"name": "Coverage (ubuntu / Python 3.15)", "state": "SUCCESS"}]')
+
+
 class FakeWorld:
-    """Scripted gh/git: `rules` is a list of (regex on the joined command, Result or callable) tried in order."""
+    """Scripted gh/git: `rules` is a list of (regex on the joined command, Result or callable) tried in order, then USUAL. A command neither
+    knows fails the test: the stand-in before this one answered success to anything (106.3 area 9)."""
+
+    USUAL = ((r"^gh pr view \d+ --json state ", Result(0, "OPEN\n")), (r"^gh pr view \d+ --json headRefOid ", Result(0, "abc123\n")),
+             (r"^gh pr checks \d+ --json name,state$", GREEN), (r"^gh pr checks \d+ --watch$", Result(0)),
+             (r"^gh pr merge \d+ --merge --delete-branch --match-head-commit \w+$", Result(0)),
+             (r"^git (fetch origin|rebase origin/main|push --force-with-lease|(checkout --ours|add) -- .+|commit -m .+)$", Result(0)),
+             (r"^git (-c core\.editor=true rebase --continue|diff --name-only (origin/main\.\.\.HEAD|--diff-filter=U)|diff --cached --quiet)$", Result(0)),
+             (r"^git rev-parse HEAD$", Result(0, "abc123\n")),
+             (r"^py -m (unittest .+|tests\.test_cli_golden --write|bridgeforge (docs-index|roadmap-board --write docs/ROADMAP_BOARD\.md))$", Result(0)))
 
     def __init__(self, rules) -> None:
         self.rules, self.calls, self.now = list(rules), [], 0.0
@@ -27,10 +39,10 @@ class FakeWorld:
     def __call__(self, command, cwd=None) -> Result:
         text = " ".join(command)
         self.calls.append(text)
-        for pattern, answer in self.rules:
+        for pattern, answer in (*self.rules, *self.USUAL):
             if re.search(pattern, text):
                 return answer(text) if callable(answer) else answer
-        return Result(0)
+        raise AssertionError(f"no answer for: {text}")
 
     def sleep(self, seconds: float) -> None:
         self.now += seconds
@@ -79,6 +91,39 @@ class MergeTrainTests(unittest.TestCase):
                                "tests.test_from_package", "tests.test_inside_a_test"])
         self.assertEqual(facade, [*CROSS_CUTTING_TESTS, "tests.test_facade"])
 
+    def test_a_test_module_with_a_byte_order_mark_is_read_and_a_broken_one_named(self) -> None:
+        from bridgeforge import merge_train
+
+        with resolved_temp_dir() as tmp:
+            (tmp / "test_bom.py").write_text("from bridgeforge.doctor import diagnose\n", encoding="utf-8-sig")
+            (tmp / "test_broken.py").write_text("this is not python (\n", encoding="utf-8")
+            modules, notes = merge_train.select_test_modules(["bridgeforge/doctor.py", "bridgeforge/lineage.py"], tmp)
+        self.assertEqual(modules, ["tests.test_bom"])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("tests.test_broken could not be read (SyntaxError)", notes[0])
+
+    def test_changed_tests_helpers_tools_and_probe_files_select_tests(self) -> None:
+        from bridgeforge import merge_train
+
+        with resolved_temp_dir() as tmp:
+            for name, text in {"test_foo.py": "", "test_uses.py": "from tests.helper import x\n", "test_tool.py": "run('some-tool.py')\n",
+                               "test_table.py": "read('table.json')\n", "test_probe_mod_build.py": "", "helper.py": ""}.items():
+                (tmp / name).write_text(text, encoding="utf-8")
+            for changed, expected in (("tests/test_foo.py", "test_foo"), ("tests/helper.py", "test_uses"), ("tools/some-tool.py", "test_tool"),
+                                      ("bridgeforge/data/table.json", "test_table"), ("probe-mod/src/com/x/A.java", "test_probe_mod_build")):
+                with self.subTest(changed):
+                    self.assertEqual(merge_train.select_test_modules([changed], tmp), (["tests." + expected], []))
+            self.assertEqual(merge_train.select_test_modules(["tests/test_gone.py", "docs/table.json.md", "tools/other.py"], tmp), ([], []))
+            with mock.patch.object(merge_train, "MAX_IMPORTERS", 0):
+                self.assertIn("tools/some-tool.py: 1 test modules name it", merge_train.select_test_modules(["tools/some-tool.py"], tmp)[1][0])
+
+    def test_no_real_test_module_is_unreadable(self) -> None:
+        from bridgeforge import merge_train
+
+        modules, notes = merge_train.select_test_modules(["bridgeforge/doctor.py"], ROOT / "tests")
+        self.assertEqual(notes, [])
+        self.assertIn("tests.test_pipeline", modules)  # starts with a byte order mark
+
     def test_a_central_modules_importers_are_left_to_ci_with_a_note(self) -> None:
         from bridgeforge import merge_train
 
@@ -118,7 +163,7 @@ class MergeTrainTests(unittest.TestCase):
         self.assertEqual(keep_both_sides(CONFLICTED), "# Changelog\n- main\n- branch\n")
 
     def test_first_pr_merges_after_checks_register_and_pass(self) -> None:
-        polls = iter(["", "", '[{"name":"ci"}]'])
+        polls = iter(["", "", GREEN.stdout, GREEN.stdout])
         world = FakeWorld([(r"gh pr checks 1 --json", lambda _t: Result(0, next(polls)))])
         world.train().go(["1"], {})
         self.assertTrue(world.ran(r"gh pr checks 1 --watch"))
@@ -131,8 +176,60 @@ class MergeTrainTests(unittest.TestCase):
             world.train(timeout=60, poll=15).go(["1"], {})
         self.assertFalse(world.ran("gh pr merge"))
 
+    def test_a_run_whose_last_job_is_not_there_yet_is_waited_for(self) -> None:
+        # GitHub creates the Coverage job about a second after the last shard ends; in between, nothing is pending and every check is green.
+        shard = '{"name": "ubuntu-latest / Python 3.15 / shard 4 of 4", "state": "SUCCESS"}'
+        pending = '{"name": "Coverage (ubuntu / Python 3.15)", "state": "%s"}'
+        lists = iter([f"[{shard}]", f"[{shard}]", f"[{shard}, {pending % 'SKIPPED'}]", GREEN.stdout])
+        world = FakeWorld([(r"gh pr checks 1 --json", lambda _t: Result(0, next(lists)))])
+        world.train(poll=15).go(["1"], {})
+        self.assertEqual(world.now, 30)
+        self.assertEqual(sum("--watch" in c for c in world.calls), 3)
+        self.assertTrue(world.ran("gh pr merge 1 "))
+
+    def test_a_last_job_that_never_passes_stops_the_train(self) -> None:
+        world = FakeWorld([(r"gh pr checks 1 --json", Result(0, '[{"name": "Lint", "state": "SUCCESS"}]'))])
+        with self.assertRaisesRegex(TrainStop, "Coverage .* nor Documentation tests passed"):
+            world.train(timeout=60).go(["1"], {})
+        self.assertFalse(world.ran("gh pr merge"))
+
+    def test_the_last_jobs_are_named_as_the_workflow_names_them(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        script = (ROOT / ".claude" / "skills" / "bridgeforge-pr" / "scripts" / "merge_when_clean.sh").read_text(encoding="utf-8")
+        for name in FINAL_CHECKS:
+            self.assertIn(f"    name: {name}\n", workflow)
+            self.assertIn(name, script)
+
+    def test_the_merge_names_the_commit_whose_checks_were_watched(self) -> None:
+        heads = iter(["first\n", "pushed-later\n"])
+        world = FakeWorld([(r"headRefOid", lambda _t: Result(0, next(heads)))])
+        world.train().go(["1"], {})
+        self.assertTrue(world.ran("gh pr merge 1 .*--match-head-commit first$"))
+        self.assertLess(next(i for i, c in enumerate(world.calls) if "headRefOid" in c), next(i for i, c in enumerate(world.calls) if "--watch" in c))
+        with self.assertRaisesRegex(TrainStop, "head commit could not be read"):
+            FakeWorld([(r"headRefOid", Result(1))]).train().go(["1"], {})
+
+    def test_a_git_step_that_fails_stops_the_train(self) -> None:
+        for failing in (r"^git checkout --ours", r"^git add -- docs/COMMANDS.md$", r"^git add -- tests/cli", r"^git commit"):
+            with self.subTest(failing), resolved_temp_dir() as tmp:
+                (tmp / "tests").mkdir()
+                rebased = iter([Result(1), Result(0)])
+                world = FakeWorld([(failing, Result(1, "", "index.lock exists")), (r"git rebase origin/main", lambda _t: next(rebased)),
+                                   (r"--diff-filter=U", Result(0, "docs/COMMANDS.md\n")), (r"--cached --quiet", Result(1))])
+                with self.assertRaisesRegex(TrainStop, "index.lock exists"):
+                    world.train().go(["1"], {"1": tmp})
+                self.assertFalse(world.ran("push"))
+
+    def test_the_generated_files_are_those_of_the_regeneration_tool(self) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("regen_generated", ROOT / "tools" / "regen-generated.py")
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        self.assertEqual((GENERATED_FILES, REGENERATE_STEPS), (tool.GENERATED, tool.STEPS))
+
     def test_failed_checks_do_not_merge_and_later_prs_do_not_start(self) -> None:
-        world = FakeWorld([(r"gh pr checks 1 --json", Result(0, "[{}]")), (r"gh pr checks 1 --watch", Result(1))])
+        world = FakeWorld([(r"gh pr checks 1 --json", GREEN), (r"gh pr checks 1 --watch", Result(1))])
         with self.assertRaises(TrainStop):
             world.train().go(["1", "2"], {"2": Path("wt2")})
         self.assertFalse(world.ran("gh pr merge"))
@@ -145,7 +242,7 @@ class MergeTrainTests(unittest.TestCase):
             for name in CROSS_CUTTING_TESTS:
                 (tmp / "tests" / (name.split(".")[1] + ".py")).write_text("", encoding="utf-8")
             world = FakeWorld([
-                (r"gh pr checks \d --json", Result(0, "[{}]")),
+                (r"gh pr checks \d --json", GREEN),
                 (r"git diff --name-only origin/main", Result(0, "bridgeforge/foo.py\nCHANGELOG.md\n")),
                 (r"rev-parse HEAD", Result(0, "abc123\n")),
                 (r"headRefOid", Result(0, "abc123\n")),
@@ -160,6 +257,7 @@ class MergeTrainTests(unittest.TestCase):
             (tmp / "tests").mkdir()
             (tmp / "CHANGELOG.md").write_text(CONFLICTED, encoding="utf-8")
             state = {"rebase_continued": False}
+            (tmp / "docs").mkdir()
 
             def continue_(_t):
                 state["rebase_continued"] = True
@@ -167,14 +265,15 @@ class MergeTrainTests(unittest.TestCase):
 
             world = FakeWorld([
                 (r"git rebase origin/main", Result(1)),
-                (r"diff --name-only --diff-filter=U", Result(0, "CHANGELOG.md\ndocs/COMMANDS.md\n")),
+                (r"diff --name-only --diff-filter=U", Result(0, "CHANGELOG.md\ndocs/COMMANDS.md\ndocs/ROADMAP_BOARD.md\n")),
                 (r"rebase --continue", continue_),
                 (r"diff --cached --quiet", Result(1)),
-                (r"gh pr checks \d --json", Result(0, "[{}]")),
+                (r"gh pr checks \d --json", GREEN),
             ])
             world.train().go(["1", "2"], {"2": tmp})
             self.assertEqual((tmp / "CHANGELOG.md").read_text(encoding="utf-8"), "# Changelog\n- main\n- branch\n")
             self.assertTrue(world.ran(r"checkout --ours -- docs/COMMANDS.md"))
+            self.assertTrue(world.ran(r"roadmap-board --write docs/ROADMAP_BOARD.md"))
             self.assertTrue(state["rebase_continued"])
             self.assertTrue(world.ran(r"py -m bridgeforge docs-index"))
             self.assertTrue(world.ran(r"commit -m chore: regenerate"))
@@ -186,7 +285,7 @@ class MergeTrainTests(unittest.TestCase):
             world = FakeWorld([
                 (r"git rebase origin/main", Result(0)),
                 (r"diff --cached --quiet", Result(1)),
-                (r"gh pr checks \d --json", Result(0, "[{}]")),
+                (r"gh pr checks \d --json", GREEN),
             ])
             world.train().go(["1", "2"], {"2": tmp})
             self.assertTrue(world.ran(r"py -m tests.test_cli_golden --write"))
@@ -200,7 +299,7 @@ class MergeTrainTests(unittest.TestCase):
             world = FakeWorld([
                 (r"git rebase origin/main", Result(0)),
                 (r"diff --cached --quiet", Result(0)),
-                (r"gh pr checks \d --json", Result(0, "[{}]")),
+                (r"gh pr checks \d --json", GREEN),
             ])
             world.train().go(["1"], {"1": tmp})
             self.assertTrue(world.ran(r"git rebase origin/main"))
@@ -210,7 +309,7 @@ class MergeTrainTests(unittest.TestCase):
         # #49 was merged by hand mid-train; its rebase left no commits and the train waited for a head that never came.
         world = FakeWorld([
             (r"gh pr view 1 --json state", Result(0, "MERGED\n")),
-            (r"gh pr checks \d --json", Result(0, "[{}]")),
+            (r"gh pr checks \d --json", GREEN),
         ])
         world.train().go(["1", "2"], {"1": Path("wt")})
         self.assertFalse(world.ran(r"git rebase"))
@@ -221,7 +320,7 @@ class MergeTrainTests(unittest.TestCase):
         world = FakeWorld([
             (r"git rebase origin/main", Result(1)),
             (r"diff --name-only --diff-filter=U", Result(0, "CHANGELOG.md\nbridgeforge/x.py\n")),
-            (r"gh pr checks \d --json", Result(0, "[{}]")),
+            (r"gh pr checks \d --json", GREEN),
         ])
         with self.assertRaisesRegex(TrainStop, r"bridgeforge/x\.py"):
             world.train().go(["1", "2"], {"2": Path("wt")})
@@ -230,7 +329,7 @@ class MergeTrainTests(unittest.TestCase):
         self.assertFalse(world.ran("gh pr merge 2"))
 
     def test_failing_tests_stop_before_push(self) -> None:
-        world = FakeWorld([(r"-m unittest", Result(1)), (r"gh pr checks \d --json", Result(0, "[{}]"))])
+        world = FakeWorld([(r"-m unittest", Result(1)), (r"gh pr checks \d --json", GREEN)])
         with self.assertRaisesRegex(TrainStop, "tests failed"):
             world.train().go(["1", "2"], {"2": Path("wt")})
         self.assertFalse(world.ran("push"))

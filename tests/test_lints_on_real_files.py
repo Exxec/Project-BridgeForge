@@ -20,8 +20,8 @@ are checked here directly: well-formed, unique ids, and every `RC8-NN` cited in 
 Baselines that already fail on a stale entry are not repeated here: `roadmap_lint_baseline` (test_roadmap_lint),
 `roadmap_status_baseline` (test_roadmap_status), `safeio_baseline` (test_safeio_ratchet), `duplication_baseline`
 (test_duplication_audit), `untested_checks_baseline` (test_checks_index), `fixers_api_baseline` (exact equality,
-test_fixers_package) and `doc_tests` (test_ci_scope). `known_failures` is empty and names a test as unittest's FAIL line
-does (a bare method name), so there is nothing to resolve. The rest are checked below. Nothing here writes or needs the network.
+test_fixers_package) and `doc_tests` (test_ci_scope). `known_failures` is empty and names a test by its
+full id (test_test_guard checks the form), so there is nothing to resolve. The rest are checked below. Nothing here writes or needs the network.
 """
 from __future__ import annotations
 

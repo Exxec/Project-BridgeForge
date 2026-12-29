@@ -134,31 +134,33 @@ def stop_game(rig: Path, test_id: str, process, *, record_exit: bool = False, aw
     """Observe the exit before anything is killed, then stop the rig's java and the launcher's tree.
 
     `record_exit` (natural exit): when `await_exit`, wait up to `exit_wait` seconds for the game to quit by itself and write
-    <rig>/logs/<TESTID>.exit.json (NATURAL with the code, else KILLED); a run that did not finish records KILLED.
+    <rig>/logs/<TESTID>.exit.json (NATURAL with the code, else KILLED with the reason); a run that did not finish records KILLED.
     `graceful` (without `record_exit`): a finished run (`await_exit`) closes the game through the probe's done marker first.
     A stop that observes nothing drops the record an earlier run of the same id left: `record --observe-exit` read that run's
     NATURAL 0 for this one (106.3)."""
     from . import boot_test
-    from .exit_observation import KILLED, observation_path, write_exit_observation
+    from .exit_observation import KILLED, NO_MARKER, NO_WINDOW, NOT_FINISHED, killed_after_wait, observation_path, write_exit_observation
     from .safeio import safe_unlink
 
     def java_left() -> bool:
         return bool(boot_test._running_java_under(rig))
 
     nothing_observed = False
+    why: str | None
     if record_exit:
-        observed, code = KILLED, None
+        observed, code, why = KILLED, None, NOT_FINISHED
         if await_exit:
             observed, code = settle_exit(process, exit_wait, java_left=java_left)
-        write_exit_observation(rig, test_id, observed, code)
+            why = killed_after_wait(process) if observed == KILLED else None
+        write_exit_observation(rig, test_id, observed, code, why)
     elif graceful and await_exit and manifest_id:
-        from .graceful_exit import graceful_close
+        from .graceful_exit import close_message, graceful_close
         from .launcher_click import descendant_pids
 
-        observed, code = graceful_close(rig, manifest_id, process, settle=settle_exit,
-                                        pids=lambda: {j["pid"] for j in boot_test._running_java_under(rig) if isinstance(j.get("pid"), int)} | descendant_pids(process.pid),
-                                        java_left=java_left)
-        write_exit_observation(rig, test_id, observed, code)
+        observed, code, why = graceful_close(rig, manifest_id, process, settle=settle_exit,
+                                             pids=lambda: {j["pid"] for j in boot_test._running_java_under(rig) if isinstance(j.get("pid"), int)} | descendant_pids(process.pid),
+                                             java_left=java_left)
+        write_exit_observation(rig, test_id, observed, code, why, asked=None if why in (NO_MARKER, NO_WINDOW) else close_message()[0])
     else:
         nothing_observed = True
     for java in boot_test._running_java_under(rig):
