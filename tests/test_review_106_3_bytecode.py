@@ -47,8 +47,26 @@ INFO = {"id": "m", "name": "M", "version": "1", "gameVersion": "0.98.5a"}
 CORE_VERSION = "Starsector 0.98.5a-RC%d"
 
 
+_COMPILED: dict[tuple, dict[str, bytes]] = {}
+
+
+def _content(path: Path) -> tuple:
+    """What a classpath entry holds, whatever its folder or its entries' dates."""
+    if path.is_dir():
+        return tuple((p.relative_to(path).as_posix(), p.read_bytes()) for p in sorted(path.rglob("*")) if p.is_file())
+    return tuple(sorted(_entries(path).items())) if path.is_file() else (str(path),)
+
+
 def _compile(files: dict[str, str], out: Path, *classpath: Path, release: str = "17", encoding: str = "UTF-8") -> dict[str, bytes]:
-    """The classes of made-up sources, {entry: bytes}."""
+    """The classes of made-up sources, {entry: bytes}. The same sources on the same classpath are compiled once per run: every test's two
+    stub cores are the same, and compiling them again took most of this module's eleven minutes (2026-12-29)."""
+    key = (tuple(files.items()), tuple(_content(path) for path in classpath), release, encoding)
+    if key in _COMPILED:
+        for name, data in _COMPILED[key].items():
+            target = out / "classes" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        return dict(_COMPILED[key])
     sources = []
     for name, text in files.items():
         path = out / "src" / name
@@ -60,7 +78,8 @@ def _compile(files: dict[str, str], out: Path, *classpath: Path, release: str = 
                           os.pathsep.join(map(str, classpath)) or ".", "-d", str(out / "classes"), *sources], capture_output=True, text=True, check=False)
     if run.returncode:
         raise AssertionError(run.stderr)
-    return {p.relative_to(out / "classes").as_posix(): p.read_bytes() for p in sorted((out / "classes").rglob("*.class"))}
+    _COMPILED[key] = {p.relative_to(out / "classes").as_posix(): p.read_bytes() for p in sorted((out / "classes").rglob("*.class"))}
+    return dict(_COMPILED[key])
 
 
 def _jar(path: Path, entries: dict[str, bytes]) -> Path:
