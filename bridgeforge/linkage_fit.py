@@ -111,7 +111,7 @@ def _used_opcodes(info: ClassInfo) -> dict[int, set[int]] | None:
                     used.setdefault(operand, set()).add(op)
                 elif op in _CLASS_OPS:
                     used.setdefault(struct.unpack_from(">H", code, pc + 1)[0], set()).add(op)
-    except (ClassFormatError, IndexError, ValueError, struct.error):
+    except (ClassFormatError, IndexError, ValueError, struct.error):  # None tells the caller that nothing is known of this code
         return None
     return used
 
