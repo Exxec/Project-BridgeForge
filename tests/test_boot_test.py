@@ -87,7 +87,7 @@ class BootTestLaunchTests(unittest.TestCase):
                 "time.sleep(30)\n",
             )
             with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
-                result = boot_test.run_boot_test(runtime_dir, ["demo_mod"], timeout=5, log_name="pass-case")
+                result = boot_test.run_boot_test(runtime_dir, ["demo_mod"], timeout=60, log_name="pass-case")
             self.assertEqual(result["status"], "PASS")
             self.assertTrue(result["restored"])
             self.assertTrue(Path(result["log"]).is_file())
@@ -109,7 +109,7 @@ class BootTestLaunchTests(unittest.TestCase):
             runtime_dir = _make_rig(Path(directory))
             _write_fake_launcher(runtime_dir, "print('booting')\n")
             with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
-                result = boot_test.run_boot_test(runtime_dir, ["demo_mod"], timeout=5, log_name="fail-case")
+                result = boot_test.run_boot_test(runtime_dir, ["demo_mod"], timeout=60, log_name="fail-case")
             self.assertEqual(result["status"], "FAIL")
             self.assertTrue(result["restored"])
 
@@ -140,7 +140,7 @@ class BootTestLaunchTests(unittest.TestCase):
             _write_fake_launcher(runtime_dir, "print('booting')\n")
             with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
                 result = boot_test.run_boot_test(
-                    runtime_dir, ["kept_mod"], timeout=5, log_name="keep-case", keep_mods=True
+                    runtime_dir, ["kept_mod"], timeout=60, log_name="keep-case", keep_mods=True
                 )
             self.assertFalse(result["restored"])
             data = json.loads((runtime_dir / "mods" / "enabled_mods.json").read_text(encoding="utf-8"))

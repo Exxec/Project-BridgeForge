@@ -59,6 +59,9 @@ class SearchTests(unittest.TestCase):
         # without `a` alone it passes; with `j` gone as well it fails again
         found = self._minimize(lambda mods: "e" in mods and ("a" in mods or "j" not in mods))
         self.assertEqual((found["stop"], found["mods"]), ("MINIMAL", ["e"]))
+        # here only the round of single mods takes `d` out, and `a` can go in the round after it
+        found = self._minimize(lambda mods: {"b", "c"} <= mods and ("a" in mods or "d" not in mods), ids=list("abcd"))
+        self.assertEqual((found["stop"], found["mods"]), ("MINIMAL", ["b", "c"]))
 
     def test_another_failure_takes_nothing_out_and_leaves_it_open(self) -> None:
         for word in (OTHER_FAILURE, FLAKY):
