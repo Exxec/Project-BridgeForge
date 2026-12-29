@@ -9,7 +9,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 from bridgeforge.atlas import atlas
 from bridgeforge.atlas.atlas_exemplars import FEATURES, exemplars, parse_symbols
-from bridgeforge.atlas.atlas_migrations import Pair, installed_pairs, migrations_text, mine, queue_pairs
+from bridgeforge.atlas.atlas_migrations import Pair, _older, installed_pairs, migrations_text, mine, queue_pairs
 from bridgeforge.cli import main
 from tests.test_atlas import make_mod, make_vanilla, temp_root, build
 from tests.test_atlas_calls import make_jar
@@ -153,6 +153,13 @@ class PairingTests(unittest.TestCase):
             skipped = []
             self.assertEqual(installed_pairs(root / "In operation", root / "mods", skipped), [])
             self.assertIn("the installed copy is older", skipped[0])
+
+    def test_a_test_version_comes_before_its_final_one(self):
+        ordered = ["1.9", "1.10-dev", "1.10-alpha", "1.10 beta 1", "1.10 beta 2", "1.10-RC1", "1.10-rc2", "1.10", "1.10+bf.1", "2.0-RC1", "2.0"]
+        for index, version in enumerate(ordered):
+            self.assertEqual([_older(version, other) for other in ordered], [index < at for at in range(len(ordered))], version)
+        for left, right in (("1", "1.0"), ("1.0", "1.0.0"), ("2.0-RC1", "2.0 rc 1"), ("1.0 archive", "1.0"), ("1.2a", "1.2")):
+            self.assertEqual((_older(left, right), _older(right, left)), (False, False), (left, right))
 
     def test_a_jar_that_cannot_be_read_is_said_with_its_pair(self):
         with temp_root() as root:

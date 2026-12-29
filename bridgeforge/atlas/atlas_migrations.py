@@ -10,6 +10,7 @@ Independent = distinct mod ids, with mods whose mod_info author matches counted 
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import zipfile
 from collections import defaultdict
@@ -224,6 +225,10 @@ def _extract_zip(archive: Path, target: Path) -> None:
             dest.write_bytes(read_limited(z, info))
 
 
+_STAGES = {"dev": 0, "alpha": 1, "beta": 2, "pre": 3, "prerelease": 3, "pre-release": 3, "rc": 3}
+_TEST_VERSION = re.compile(r"(?<![A-Za-z])(?P<stage>dev|alpha|beta|pre-?release|pre|rc)(?![A-Za-z])", re.IGNORECASE)
+
+
 def _identities(folder: Path) -> dict[str, tuple[Path, str]]:
     """{mod id: (its folder, its version)} for each mod in `folder`; the first copy of an id."""
     found: dict[str, tuple[Path, str]] = {}
@@ -234,15 +239,24 @@ def _identities(folder: Path) -> dict[str, tuple[Path, str]]:
     return found
 
 
-def _older(version: str, than: str) -> bool:
-    """Whether `version` is the lower one, by its numbers; trailing zeros say nothing, so "1" is not older than "1.0"."""
+def _order(version: str) -> tuple:
+    """(the numbers, a test version before the final one, its stage, its own numbers). Trailing zeros say nothing."""
     def numbers(text: str) -> tuple[int, ...]:
         found = list(version_key(text)[0])
         while found and not found[-1]:
             found.pop()
         return tuple(found)
 
-    return numbers(version) < numbers(than)
+    stage = _TEST_VERSION.search(version)
+    if stage is None:
+        return numbers(version), 1, 0, ()
+    before, after = numbers(version[:stage.start()]), numbers(version[stage.end():])
+    return (before, 0, _STAGES[stage["stage"].lower()], after) if before else (after, 0, _STAGES[stage["stage"].lower()], ())
+
+
+def _older(version: str, than: str) -> bool:
+    """Whether `version` is the lower one: "1" is not older than "1.0", and "2.0-RC1" comes before "2.0"."""
+    return _order(version) < _order(than)
 
 
 def _same_mods(label: str, old: dict[str, tuple[Path, str]], new: dict[str, tuple[Path, str]], skipped: list[str]) -> list[Pair]:
