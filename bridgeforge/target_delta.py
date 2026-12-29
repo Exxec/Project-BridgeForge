@@ -1,5 +1,6 @@
 """Side-by-side checks between two game builds for `target-impact` (ROADMAP-3 item 91, owner 2026-11-15).
 
+- `changed_members`: members whose name and descriptor stayed while they became static, stopped being so, or were closed.
 - `touches`: the API classes and changed member names a mod uses. CLEAN only says no check failed; a CLEAN mod that calls
   into the 108 classes 0.98.5a changed is riskier than one that does not, so the catalogue orders live tests by it.
 - `id_collisions`: content ids a mod defines that the new vanilla also defines for the first time. A CSV row with the
@@ -12,6 +13,12 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+from .linkage_fit import ACC_INTERFACE
+
+if TYPE_CHECKING:
+    from .linkage import ClassInfo
 
 _IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+)\s*;", re.M)
 _DESCRIPTOR_CLASS = re.compile(r"L([\w/$]+);")
@@ -22,6 +29,18 @@ def _arity(descriptor: str) -> int:
     from .target_impact import _descriptor_arity
 
     return _descriptor_arity(descriptor)
+
+
+def changed_members(before: ClassInfo, after: ClassInfo) -> set[str]:
+    """Names of the members both builds have, under one descriptor, that are static in one only or that `after` closes further
+    (review 106.3 area 7: 0.98.5a made `FleetEncounterContext.getDeployCost` static, and nothing here named it)."""
+    kept_methods, kept_fields = before.methods & after.methods, before.fields & after.fields
+    static = {m for m, _ in (before.static_methods ^ after.static_methods) & kept_methods}
+    static |= {f for f, _ in (before.static_fields ^ after.static_fields) & kept_fields}
+    kept = {("method", *m) for m in kept_methods} | {("field", *f) for f in kept_fields}
+    shut = (after.private_members - before.private_members) | (after.package_members - before.package_members - before.private_members)
+    shut |= after.protected_members - before.protected_members - before.package_members - before.private_members
+    return static | {name for _kind, name, _descriptor in shut & kept}
 
 
 @lru_cache(maxsize=4)
@@ -36,8 +55,8 @@ def changed_api(old_core: str, new_core: str) -> dict:
         if not name.startswith("com/fs/starfarer/api/"):
             continue
         before, after = old[name], new[name]
-        changed = {m for m, _ in before.methods ^ after.methods} | {f for f, _ in before.fields ^ after.fields}
-        if changed:
+        changed = {m for m, _ in before.methods ^ after.methods} | {f for f, _ in before.fields ^ after.fields} | changed_members(before, after)
+        if changed or (before.access ^ after.access) & ACC_INTERFACE:
             classes[name] = frozenset(changed)
         old_method_names = {m for m, _ in before.methods}
         for method, descriptor in after.methods - before.methods:

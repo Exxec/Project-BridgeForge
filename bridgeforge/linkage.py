@@ -14,6 +14,10 @@ This is the method in the 2026-09-08 linkage measurement, as a check:
 - A call to an inherited game member on `this` names the mod's own class as its owner (javac writes `gone()` in a class
   extending BaseHullMod as `Mine.gone()V`). It is walked through the mod's classes into the core, and reported when that
   hierarchy ends there without the member (`inherited_from` names the game class; review 106.3 area 3, 2026-12-28).
+- Check that a member which resolves still fits how the class uses it: static or not, open to the mod, class or interface
+  (`linkage_fit`; review 106.3 area 7, 2026-12-29).
+- A class the core defines is the core's: the mod's own copy of it never loads (RC8-107), so it neither supplies a member
+  nor has its own references judged.
 - Check each mod class's own superclass and interfaces too: a game-package supertype the core lacks is a
   NoClassDefFoundError when the class loads, and the class may name none of its members. Station Augments' shield-AI
   wrapper implements the obfuscated `combat/ai/F`, which 0.98.5a-RC9 renamed to `G`. No reference reached the checks,
@@ -29,6 +33,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
+
+from .linkage_fit import Fit
 
 MAX_LINKAGE_ENTRIES = 1_000_000  # no jar is left out for its size here (Salvage Everything bundles 3000 API classes)
 CORE_JARS = ("starfarer.api.jar", "starfarer_obf.jar", "fs.common_obf.jar", "fs.sound_obf.jar", "json.jar", "log4j-1.2.9.jar",
@@ -55,9 +61,29 @@ class ClassInfo:
     # (kind, name, descriptor) of ACC_PRIVATE fields and methods: another mod's class reading one is an IllegalAccessError
     # (RetroLib 1.1.1's private RetrofitsKeeper.CONVERTORS read by Roider Union 2.3.2, G30 2026-12-19; 95.11).
     private_members: set[tuple[str, str, str]] = field(default_factory=set)
+    package_members: set[tuple[str, str, str]] = field(default_factory=set)  # no access flag: open to its own package only
+    protected_members: set[tuple[str, str, str]] = field(default_factory=set)
+    static_fields: set[tuple[str, str]] = field(default_factory=set)
+    # How the class uses its references, kept only when asked for (`parse_class(data, uses=True)`), for `linkage_fit`:
+    pool: dict[tuple[str, str, str, str], list[tuple[int, int]]] = field(default_factory=dict)  # reference -> (pool tag, index)
+    handles: list[tuple[int, int]] = field(default_factory=list)  # (kind, pool index) of each method handle
+    data: bytes | None = field(default=None, repr=False)
+
+    def add_member(self, kind: str, name: str, descriptor: str, flags: int) -> None:
+        (self.fields if kind == "field" else self.methods).add((name, descriptor))
+        if flags & 0x0400 and kind == "method":  # ACC_ABSTRACT
+            self.abstract_methods.add((name, descriptor))
+        if flags & 0x0008:  # ACC_STATIC
+            (self.static_fields if kind == "field" else self.static_methods).add((name, descriptor))
+        if flags & 0x0002:  # ACC_PRIVATE
+            self.private_members.add((kind, name, descriptor))
+        elif flags & 0x0004:  # ACC_PROTECTED
+            self.protected_members.add((kind, name, descriptor))
+        elif not flags & 0x0001:  # no ACC_PUBLIC either: the package's
+            self.package_members.add((kind, name, descriptor))
 
 
-def parse_class(data: bytes) -> ClassInfo | None:
+def parse_class(data: bytes, uses: bool = False) -> ClassInfo | None:
     if len(data) < 10 or data[:4] != b"\xca\xfe\xba\xbe":
         return None
     try:
@@ -66,7 +92,8 @@ def parse_class(data: bytes) -> ClassInfo | None:
         utf8: dict[int, str] = {}
         classes: dict[int, int] = {}
         nat: dict[int, tuple[int, int]] = {}
-        refs: list[tuple[int, int, int]] = []
+        refs: list[tuple[int, int, int, int]] = []
+        handles: list[tuple[int, int]] = []
         while index < count:
             tag = data[pos]
             pos += 1
@@ -79,7 +106,7 @@ def parse_class(data: bytes) -> ClassInfo | None:
                 pos += 2
             elif tag in (9, 10, 11):
                 owner, name_type = struct.unpack_from(">HH", data, pos)
-                refs.append((tag, owner, name_type))
+                refs.append((tag, owner, name_type, index))
                 pos += 4
             elif tag == 12:
                 nat[index] = struct.unpack_from(">HH", data, pos)
@@ -92,6 +119,7 @@ def parse_class(data: bytes) -> ClassInfo | None:
             elif tag in (8, 16, 19, 20):
                 pos += 2
             elif tag == 15:
+                handles.append(struct.unpack_from(">BH", data, pos))
                 pos += 3
             else:
                 return None
@@ -107,7 +135,7 @@ def parse_class(data: bytes) -> ClassInfo | None:
         interfaces = [class_name(struct.unpack_from(">H", data, pos + 2 * k)[0]) for k in range(interfaces_count)]
         pos += 2 * interfaces_count
         info = ClassInfo(class_name(this_index), class_name(super_index) or None, interfaces, access=access)
-        for members in (info.fields, info.methods):
+        for member_kind in ("field", "method"):
             member_count = struct.unpack_from(">H", data, pos)[0]
             pos += 2
             for _ in range(member_count):
@@ -115,26 +143,24 @@ def parse_class(data: bytes) -> ClassInfo | None:
                 pos += 8
                 for _ in range(attr_count):
                     pos += 6 + struct.unpack_from(">I", data, pos + 2)[0]
-                members.add((utf8.get(name_index, ""), utf8.get(descriptor_index, "")))
-                if members is info.methods and flags & 0x0400:  # ACC_ABSTRACT
-                    info.abstract_methods.add((utf8.get(name_index, ""), utf8.get(descriptor_index, "")))
-                if members is info.methods and flags & 0x0008:  # ACC_STATIC
-                    info.static_methods.add((utf8.get(name_index, ""), utf8.get(descriptor_index, "")))
-                if flags & 0x0002:  # ACC_PRIVATE
-                    info.private_members.add(("field" if members is info.fields else "method", utf8.get(name_index, ""),
-                                              utf8.get(descriptor_index, "")))
-        for tag, owner, name_type in refs:
+                info.add_member(member_kind, utf8.get(name_index, ""), utf8.get(descriptor_index, ""), flags)
+        for tag, owner, name_type, at in refs:
             name_index, descriptor_index = nat.get(name_type, (-1, -1))
             owner_name = class_name(owner)
             if owner_name.startswith("["):
                 continue  # array clone() and the like
-            info.refs.add(("field" if tag == 9 else "method", owner_name, utf8.get(name_index, ""), utf8.get(descriptor_index, "")))
+            ref = ("field" if tag == 9 else "method", owner_name, utf8.get(name_index, ""), utf8.get(descriptor_index, ""))
+            info.refs.add(ref)
+            if uses:
+                info.pool.setdefault(ref, []).append((tag, at))
+        if uses:
+            info.handles, info.data = handles, data
         return info
     except (struct.error, IndexError):
         return None
 
 
-def jar_classes(jar: Path) -> dict[str, ClassInfo]:
+def jar_classes(jar: Path, uses: bool = False) -> dict[str, ClassInfo]:
     """The classes of `jar` by internal name. An entry that cannot be read is left out and the rest of the jar is still read:
     a bad CRC in A.class used to hide every broken call after it (106.3). `jar_read_error` says whether anything was left out."""
     from .scan.scan_classfile import iter_class_files_in_jars
@@ -143,7 +169,7 @@ def jar_classes(jar: Path) -> dict[str, ClassInfo]:
     for _jar, member, data in iter_class_files_in_jars([jar], max_entries=MAX_LINKAGE_ENTRIES):
         if member.startswith("META-INF/"):
             continue  # a multi-release jar's copy for a newer Java version must not replace the normal class
-        info = parse_class(data)
+        info = parse_class(data, uses)
         if info and info.name:
             found[info.name] = info
     return found
@@ -309,11 +335,12 @@ def reference_text(problem: dict, descriptor: bool = True) -> str:
     supertype's class name (callers say whether it is missing or, in a version comparison, newly found). A member the mod's
     own class inherits also names the game class it came from."""
     owner = problem["owner"].replace("/", ".")
+    misfit = f" [{problem['misfit']}]" if problem.get("misfit") else ""
     if problem["kind"] == "supertype":
         return owner
     with_descriptor = descriptor and problem["kind"] != "class"
     return f"{owner}.{problem['name']}{problem['descriptor'] if with_descriptor else ''}" + (
-        f" inherited from {problem['inherited_from'].replace('/', '.')}" if problem.get("inherited_from") else "")
+        f" inherited from {problem['inherited_from'].replace('/', '.')}" if problem.get("inherited_from") else "") + misfit
 
 
 def _with_members_of(info: ClassInfo, copy: ClassInfo) -> ClassInfo:
@@ -323,16 +350,29 @@ def _with_members_of(info: ClassInfo, copy: ClassInfo) -> ClassInfo:
     return replace(info, methods=info.methods | copy.methods, fields=info.fields | copy.fields)
 
 
+def _misfit(fit: Fit, ref: tuple[str, str, str, str]) -> list[dict]:
+    """[the problem] of a reference whose member is there but cannot be used so. Its own descriptor is the candidate when compiling
+    the class again may settle it, so `relink` tries that and judges the result."""
+    found = fit.problem(ref)
+    if found is None:
+        return []
+    why, recompile = found
+    return [{**_member_problem(ref, [ref[3]] if recompile else []), "return_type_only": False, "misfit": why}]
+
+
 def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: list[Path] | None = None) -> dict[str, list[dict]]:
     """{jar-relative class entry: [unresolved reference, ...]} for the mod's jars against the core. Kinds: `field`,
-    `method`, `class` (the owner is missing) and `supertype` (a game-package superclass or interface is missing)."""
+    `method`, `class` (the owner is missing) and `supertype` (a game-package superclass or interface is missing). A `field` or
+    `method` with `misfit` is there, but cannot be used as the class uses it."""
     core = core_index(str(Path(vanilla_core).resolve()))
     if not core:
         return {}
     mod_classes: dict[str, tuple[Path, ClassInfo]] = {}
     declared: dict[str, ClassInfo] = {}  # what a reference to the class may find
     for jar in mod_jars:
-        for class_name, info in jar_classes(jar).items():
+        for class_name, info in jar_classes(jar, uses=True).items():
+            if class_name in core:
+                continue  # the game loads its own (RC8-107): this copy supplies nothing and its code never runs
             mod_classes.setdefault(class_name, (jar, info))
             declared[class_name] = _with_members_of(declared[class_name], info) if class_name in declared else info
     provided = set(mod_classes)
@@ -345,11 +385,14 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
     world = ChainMap(core, declared)  # a class the core defines is the core's
     result: dict[str, list[dict]] = {}
     for class_name, (jar, info) in sorted(mod_classes.items()):
-        problems, inherited = [], []
-        for kind, owner, name, descriptor in sorted(info.refs):
-            if owner in mod_classes and owner not in core:
-                problem = _inherited_problem(world, core, (kind, owner, name, descriptor))
+        problems, inherited, misfits = [], [], []
+        fit = Fit(world, core, info)
+        for ref in sorted(info.refs):
+            kind, owner, name, descriptor = ref
+            if owner in mod_classes:
+                problem = _inherited_problem(world, core, ref)
                 inherited += [problem] if problem else []
+                misfits += [] if problem else _misfit(fit, ref)
                 continue
             if owner in provided or not (owner in core or owner.startswith("com/fs/")):
                 continue
@@ -357,7 +400,9 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
                 problems.append({"kind": "class", "owner": owner, "name": name, "descriptor": descriptor, "candidates": []})
                 continue
             if _resolve(core, owner, kind, name, descriptor) is False:
-                problems.append(_member_problem((kind, owner, name, descriptor), _same_name(core, owner, kind, name)))
+                problems.append(_member_problem(ref, _same_name(core, owner, kind, name)))
+            else:
+                misfits += _misfit(fit, ref)
         # After the references, so a finding's first evidence line (part of an accepted finding's key) stays what it was.
         problems += inherited
         # A missing superclass is already a `class` problem through the constructor's super() call; name each owner once.
@@ -366,6 +411,7 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
                      for supertype in (info.super_name, *info.interfaces)
                      if supertype and supertype.startswith("com/fs/") and supertype not in provided and supertype not in core
                      and supertype not in missing_classes]
+        problems += misfits  # last, for the same reason
         if problems:
             result[f"{jar.name}!{class_name}.class"] = problems
     return result
@@ -385,13 +431,14 @@ def missing_interface_methods(mod_jars: list[Path], vanilla_core: Path, extra_ja
     mod: dict[str, tuple[Path, ClassInfo]] = {}
     for jar in mod_jars:
         for name, info in jar_classes(jar).items():
-            mod.setdefault(name, (jar, info))
+            if name not in core:  # the game loads its own class, never the mod's copy (RC8-107)
+                mod.setdefault(name, (jar, info))
     others = set()
     for jar in extra_jars or []:
         others |= _class_names(jar)
 
     def lookup(name: str) -> ClassInfo | None:
-        return mod[name][1] if name in mod else core.get(name)
+        return core.get(name) or (mod[name][1] if name in mod else None)
 
     result: dict[str, list[str]] = {}
     for name, (jar, info) in sorted(mod.items()):

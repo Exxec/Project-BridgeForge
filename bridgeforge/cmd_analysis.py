@@ -333,6 +333,9 @@ def _run_api_diff(args: argparse.Namespace) -> int:
             for method in entry["methods_removed"]:
                 leads = method["same_signature_elsewhere"] or method["same_name_in_class"]
                 print(f"  - {dotted.rsplit('.', 1)[-1]}.{method['signature'].split(' ', 1)[-1]}" + (f"  -> {', '.join(leads)}" if leads else ""))
+        changed = [(dotted, row) for dotted, entry in result["changed_classes"].items() for row in entry.get("modifiers_changed", [])]
+        for dotted, row in changed[:40]:
+            print(f"  ! same signature, other kind: {dotted.rsplit('.', 1)[-1]}: {row['signature']} was {row['was']}, is {row['now']}")
         for rename in result.get("parameters_renamed", [])[:40]:
             from .api_sources import render_rename
             print(f"  ~ same signature, renamed parameter: {render_rename(rename)}")
