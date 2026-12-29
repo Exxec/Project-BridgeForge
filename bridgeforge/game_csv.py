@@ -78,7 +78,7 @@ def loader_table(text: str, *, rules: bool = False) -> LoaderTable:
     Ported from `com.fs.starfarer.loading.void.super(String)` (0.98.5a-RC10, javap 2026-12-26). It differs from the csv module:
     a quote opens or closes quoting anywhere in a cell, `""` is one quote inside or outside quotes, header cells are trimmed,
     and a short row has no key for the cells it does not reach. LoadingUtils takes every \\r out first. Curly quotes become
-    straight ones for rules.csv only (`rules`): its loader alone sets the flag for that (RC8-93, javap 2026-12-28)."""
+    straight ones for rules.csv only (`rules`): its loader alone sets the flag for that (RC8-97, javap 2026-12-28)."""
     text = _CURLY_QUOTES.sub('"', text) if rules else text
     head, newline, body = text.replace("\r", "").partition("\n")
     if not newline:

@@ -1,6 +1,6 @@
 """Table faults the game stops for at start-up, and spec files that name something no table or file defines (ROADMAP-3 106.3).
 
-Every table below goes through one merge, `LoadingUtils` (RC8-93): it throws for a key repeated in one file and for a row that
+Every table below goes through one merge, `LoadingUtils` (RC8-97): it throws for a key repeated in one file and for a row that
 does not reach a key column, and its parser throws for a quote left open. A row whose keys are all empty is dropped first."""
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ _REQUIRED_NUMBERS = {
     "data/campaign/commodities.csv": ("order", "stack size"),
 }
 _NAMED = 20
-_FROM_CODE = " This was read from the game's code (RC8-93), not seen in a run."
+_FROM_CODE = " This was read from the game's code (RC8-97), not seen in a run."
 
 
 def _capped(evidence: list[str]) -> list[str]:
@@ -98,7 +98,7 @@ def _scan_keys(root: Path, result: ScanResult, path: Path, table: LoaderTable, k
             id="csv-duplicate-key", category="assets", severity="high", classification="REVIEW", confidence="DETERMINISTIC",
             explanation="Two rows of this table have the same key, and the game stops at start-up with a Fatal 'Duplicate key' dialog. "
                         "Keep the row the mod means. Seen in runs for person_names.csv and rules.csv (GRP10B-20261005, "
-                        "GRP10J-20261005); this table goes through the same code (RC8-93).",
+                        "GRP10J-20261005); this table goes through the same code (RC8-97).",
             file=_relative(root, path), evidence=_capped(repeats))
 
 
