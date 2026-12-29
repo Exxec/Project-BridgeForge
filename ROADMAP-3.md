@@ -225,9 +225,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-29: `bridgeforge suite-graph` holds the links between the seven projects (`EDGES` in `suite_graph.py`: files on both sides, the consumer's tests, its pin),
   clones the projects and names a stale pin, a file or test that is gone, an import, workflow checkout or pin file nobody recorded, a cycle of pinned commits
   and a project it could not read. `--affected PROJECT` lists who is downstream, with tests, without a network. A test holds it to `contract-check`'s consumers. VoidSmith
-  and SpriteForge use no other project yet, and it will say when they do. First find: Salvor's table of industry fields exists for RC7 only, so on RC10 it refuses that
-  replacement (`UNKNOWN`), and nothing said so. Not seen by it: a format written again by hand on the other side, unless it is recorded. Tests: `test_suite_graph.py`.
-  Status: OPEN
+  and SpriteForge use no other project yet, and it will say when they do. First find: Salvor's table of industry fields existed for RC7 only, so on RC10 it would have refused
+  such a replacement; it has the RC10 table since 2026-12-29 (Salvor #35). Not seen by it: a format written again by hand on the other side, unless it is recorded. Tests: `test_suite_graph.py`.
+  Status: PR #423
 - 111.2 (M) **Select tests and invalidate affected evidence.** On each commit trace direct and transitive consumers,
   run targeted tests and contract checks, and explain selections. Expand coverage when impact is unknown. After
   merges propagate changes to downstream queues, invalidate affected evidence and run 108.5. Prove a changed
