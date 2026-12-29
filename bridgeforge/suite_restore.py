@@ -81,6 +81,7 @@ def _facts(record: dict) -> dict[tuple[str, ...], Any]:
 
 def _same_version(path: tuple[str, ...], before: dict, after: dict) -> bool:
     """Whether the version or commit that decides this file is known and the same in both records, so the file itself was exchanged."""
+    decided: tuple[str, ...]
     if path[0] == "library" and path[2] == "jar":
         decided = ("library", path[1], "version")
     elif path[1] == "file" or path == ("RevenantLib", "jar"):
