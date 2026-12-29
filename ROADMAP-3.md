@@ -256,11 +256,14 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 112.1 (M) **Bisect regressions across revisions.** Hold the other projects and inputs fixed. Recheck both endpoints
   and search disposable checkouts within a run budget. Identify a seeded first bad commit, distinguish build failures
   and flaky outcomes, and report an unresolved range when evidence is insufficient.
-  Built 2026-12-29: `bridgeforge suite-bisect PROJECT GOOD BAD --run COMMAND` tests the main line of one project in checkouts of its own, each deleted again, with the other
+  Built 2026-12-29: `bridgeforge suite-bisect PROJECT GOOD BAD --run COMMAND` tests the main line of one project in clones of its own, each deleted again, with the other
   projects at a 113 record's commits (`--with`, `{RevenantLib}` in the command). Both ends are tested first; a commit that does not build, fails in another way (`--match`, exit code),
   is stopped or does not answer the same twice is gone around, and next to the fault the range is reported, never a guess. `--runs` limits a call, and the next call goes on.
   The seeded case is `test_the_merge_that_brought_the_fault_is_named_and_nothing_else_is_touched`. Tests: `test_suite_bisect.py`. Tried on this repository the same day: over 36 merges, it named
   a9f0166d (#423) as the one that added `suite_graph.py`, which git confirms, after testing 4 commits in 4 minutes.
+  An independent review the same day made it name wrong commits in three ways: answers kept from a call whose test script was edited since, and files or git settings that one commit's test left in
+  a shared project folder or the shared `.git`. Now every commit gets new clones of all projects, the programs and files named in the command are part of the question, and an answer from an
+  earlier call is seen again before a commit is named (CHANGED otherwise). A `GIT_DIR` of the caller no longer reaches git (it had pruned the caller's own worktrees), and builds count as runs.
   Status: PR #427
 - 112.2 (M) **Minimize conflicting mod sets.** Preserve required dependencies and the original failure signature.
   Remove groups, then individual optional mods. Prove the reduced case still fails and removing any remaining

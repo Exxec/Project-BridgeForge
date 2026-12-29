@@ -120,13 +120,16 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self._main(*more)[2].count("(from checkpoint)"), 3)
         _write(self.mods / "folder beta" / "data" / "new.csv", "a")
         self.assertEqual(self._main(*more)[2].count("(from checkpoint)"), 0)
+        self.assertEqual(self._main(*more)[2].count("(from checkpoint)"), 3)
+        _write(self.root / "check.py", (self.root / "check.py").read_text(encoding="utf-8") + "\n")  # the test itself changed
+        self.assertEqual(self._main(*more)[2].count("(from checkpoint)"), 0)
 
     def test_what_cannot_be_asked_is_refused(self) -> None:
         other = self.root / "other"
         _write(other / "enabled_mods.json", '{"enabledMods": ["alpha"]}')
         for said, more, mods in (("must hold {enabled}", ("--run", "x", "--match", "x"), None), ("needs --match", ("--run", self.run_it), None), ("--match: ", ("--run", self.run_it, "--match", "("), None),
                                  ("names what is not enabled: zeta", ("--run", self.run_it, "--match", "x", "--keep", "zeta"), None), ("above 0", ("--run", self.run_it, "--match", "x", "--runs", "0"), None),
-                                 ("go with --boot", ("--run", self.run_it, "--match", "x", "--bat", "y.bat"), None), ("--match goes with --run", ("--boot", "--match", "x"), None),
+                                 ("--repeat or more", ("--run", self.run_it, "--match", "x", "--repeat", "3", "--runs", "2"), None), ("go with --boot", ("--run", self.run_it, "--match", "x", "--bat", "y.bat"), None), ("--match goes with --run", ("--boot", "--match", "x"), None),
                                  ("not in", ("--run", self.run_it, "--match", "x"), other), ("own mods folder", ("--boot",), other), ("is no folder", ("--boot",), self.root / "none")):
             with self.subTest(said=said):
                 code, _out, errors = self._main(*more, mods=mods)

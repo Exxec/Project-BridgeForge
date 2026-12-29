@@ -25,12 +25,12 @@ import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
-from .agent_command import run_to_end
+from .agent_command import agent_environment, run_to_end
 from .bytecode.java_toolchain import declared_dependencies
 from .mod_files import read_mod_info
 from .progress import Checkpoint
 from .safeio import atomic_write_json
-from .suite_bisect import BUDGET, ENDS, FAILED, KEPT_OUTPUT, PASSED, REPEAT, RUNS, UNRESOLVED, Row, Test, judge, remembering
+from .suite_bisect import BUDGET, ENDS, FAILED, KEPT_OUTPUT, NO_CURRENT_FOLDER, PASSED, REPEAT, RUNS, UNRESOLVED, Row, Test, judge, named_files, remembering
 
 MINIMAL = "MINIMAL"
 MINUTES = 10.0
@@ -119,7 +119,8 @@ class _Spent(Exception):
 
 def tester(run: OneRun, match: re.Pattern | None, repeat: int) -> Test:
     def test(key: str, code: int | str | None) -> Row:
-        mods, exits = json.loads(key), []
+        mods: list[str] = json.loads(key)
+        exits: list[tuple[int | str | None, str]] = []
         while len(exits) < repeat and (not exits or judge(exits, match, code) in (PASSED, FAILED)):
             exits.append(run(mods))
         return {"mods": mods, "outcome": judge(exits, match, code), "runs": len(exits), "exit": exits[0][0], "said": exits[-1][1][-KEPT_OUTPUT:]}
@@ -131,10 +132,11 @@ def by_command(command: str, folder: Path, seconds: float) -> OneRun:
     if ENABLED not in command:
         raise MinimizeError(f"--run must hold {ENABLED}: the path of the enabled_mods.json to use")
     listing = folder / "enabled_mods.json"
+    environment = {name: value for name, value in agent_environment().items() if name.upper() != NO_CURRENT_FOLDER.upper()}  # a script here may be named without its folder
 
     def run(mods: list[str]) -> tuple[int | None, str]:
         atomic_write_json(listing, {"enabledMods": mods})  # each time: the command may have changed it
-        return run_to_end(command.replace(ENABLED, f'"{listing}"'), Path.cwd(), seconds)
+        return run_to_end(command.replace(ENABLED, f'"{listing}"'), Path.cwd(), seconds, env=environment)
     return run
 
 
@@ -236,6 +238,8 @@ def _asked(args: argparse.Namespace, folder: Path) -> tuple[OneRun, re.Pattern |
 
     if args.repeat < 1 or args.runs < 1 or not 0 < args.minutes < float("inf"):
         raise MinimizeError("--repeat, --runs and --minutes must be above 0")
+    if args.runs < args.repeat:
+        raise MinimizeError("--runs must be --repeat or more: no set could be tested")
     direct = _direct_from(args)
     if args.boot:
         if args.match:
@@ -261,7 +265,8 @@ def _minimize(args: argparse.Namespace, work: Path, out: Path) -> dict:
     order, needs, stamps, notes = read_mods(args.mods_dir, args.enabled or args.mods_dir / "enabled_mods.json")
     if unknown := [mod for mod in args.keep if mod not in needs]:
         raise MinimizeError(f"--keep names what is not enabled: {', '.join(unknown)}")
-    asked = {"mods_dir": str(args.mods_dir), "enabled": order, "stamps": stamps, "keep": sorted(set(args.keep)), "run": args.run, "bat": args.bat, "direct": args.direct, "match": args.match,
+    asked = {"mods_dir": str(args.mods_dir), "enabled": order, "stamps": stamps, "keep": sorted(set(args.keep)), "run": args.run,
+             "files": named_files(args.run, Path.cwd()) if args.run else {}, "bat": args.bat, "direct": args.direct, "match": args.match,
              "repeat": args.repeat, "minutes": args.minutes}
     name = f"{len(order)}-mods-{hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:12]}"
     with Checkpoint(out / f"{name}.partial.jsonl", {"asked": name}) as saved:  # the name stands for all of it: a longer mod list is another question
