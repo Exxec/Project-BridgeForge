@@ -117,7 +117,7 @@ def execute(command: list[str], log: Path, seconds: float) -> int | None:
         family = _Family(process)
         try:
             return process.wait(timeout=seconds)
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired:  # None says so: the caller writes "stopped after N minutes" into the row
             return None
         finally:
             if process.poll() is None:
