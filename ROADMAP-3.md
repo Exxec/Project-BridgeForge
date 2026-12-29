@@ -222,6 +222,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 111.1 (M) **Build a dependency graph.** Record producers, consumers, pins, shared fixtures, game APIs and owning
   tests. Check VoidSmith and SpriteForge pins when their integrations start. Detect cycles, unknown edges and
   stale pins. Compare the graph with the existing Genome sister check and Salvor pin workflow.
+  Built 2026-12-29: `bridgeforge suite-graph` holds the links between the seven projects (`EDGES` in `suite_graph.py`: files on both sides, the consumer's tests, its pin),
+  clones the projects and names a stale pin, a file or test that is gone, an import, workflow checkout or pin file nobody recorded, a cycle of pinned commits
+  and a project it could not read. `--affected PROJECT` lists who is downstream, with tests, without a network. A test holds it to `contract-check`'s consumers. VoidSmith
+  and SpriteForge use no other project yet, and it will say when they do. First find: Salvor's table of industry fields exists for RC7 only, so on RC10 it refuses that
+  replacement (`UNKNOWN`), and nothing said so. Not seen by it: a format written again by hand on the other side, unless it is recorded. Tests: `test_suite_graph.py`.
   Status: OPEN
 - 111.2 (M) **Select tests and invalidate affected evidence.** On each commit trace direct and transitive consumers,
   run targeted tests and contract checks, and explain selections. Expand coverage when impact is unknown. After

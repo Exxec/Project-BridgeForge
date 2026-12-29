@@ -70,6 +70,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "pr_runs": ("pr-runs",),
     "suite_health": ("suite-health",),
     "contract_check": ("contract-check",),
+    "suite_graph": ("suite-graph",),
     "balance_record": ("balance-record",),
     "balance_verdict": ("balance-verdict",),
     "cmd_shadow": ("shadow-triage",),
