@@ -21,7 +21,7 @@ def _imported_test_classes(source: str, classes: dict[str, set[str]]) -> list[st
 class ImportedTestClassTests(unittest.TestCase):
     def test_no_module_imports_a_class_that_holds_tests(self):
         sources = {f"tests.{path.stem}": path.read_text(encoding="utf-8-sig") for path in sorted(TESTS.glob("test_*.py"))}
-        classes = {module: {c.name for c in ast.parse(source).body if isinstance(c, ast.ClassDef)
+        classes = {module: {c.name for c in ast.parse(source).body if isinstance(c, ast.ClassDef) and c.bases  # a plain helper class is not collected
                             and any(isinstance(f, ast.FunctionDef) and f.name.startswith("test") for f in c.body)}
                    for module, source in sources.items()}
         found = {module: names for module, source in sources.items() if (names := _imported_test_classes(source, classes))}
