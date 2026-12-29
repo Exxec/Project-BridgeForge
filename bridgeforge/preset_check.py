@@ -2,10 +2,13 @@
 
 Flu-X r3 and Zorg18 r2 dropped LazyLib/MagicLib, yet their presets still enabled them; nothing noticed
 until a person read the file. For each preset this reports:
-- ERROR: the preset's folder has no mod_info.json; its own mod isn't enabled; a dependency its mod
-  declares isn't enabled; an enabled id no installed rig mod has.
+- ERROR: the preset's folder has no mod_info.json; its own mod isn't enabled; a dependency its mod, or
+  any mod it needs or enables, declares isn't enabled (SPARKLE -> SOTF -> four libraries); an enabled id
+  no installed rig mod has.
 - WARNING: an enabled library that no enabled mod declares (a leftover, or an optional library worth a
   comment in the script).
+A script in which no preset line is recognised, or one line that looks like a preset is not, is a FAIL
+that says so: nothing was checked there (106.3).
 Read-only: it never edits the script or the rig.
 """
 
@@ -13,6 +16,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.scan.scanner import _load_lenient_json_file
 from bridgeforge.zipsafe import read_class
@@ -27,6 +31,7 @@ LIBRARY_PACKAGES = {
 }
 LIBRARY_IDS = frozenset(LIBRARY_PACKAGES)
 _PRESET_LINE = re.compile(r'^\s*"(?P<name>[^"]+)"\s*=\s*@\{\s*Folder\s*=\s*"(?P<folder>[^"]+)"\s*;\s*Mods\s*=\s*@\((?P<mods>[^)]*)\)', re.M)
+_PRESET_LIKE = re.compile(r"""^[ \t]*["']?(?P<name>[\w .-]+?)["']?[ \t]*=[ \t]*@\{[^}\n]*\b(?:Folder|Mods)[ \t]*=.*$""", re.M | re.I)
 
 
 def parse_presets(script_text: str) -> dict[str, dict[str, object]]:
@@ -34,6 +39,27 @@ def parse_presets(script_text: str) -> dict[str, dict[str, object]]:
     for match in _PRESET_LINE.finditer(script_text):
         presets[match.group("name")] = {"folder": match.group("folder"), "mods": re.findall(r'"([^"]+)"', match.group("mods"))}
     return presets
+
+
+def unread_presets(script_text: str) -> list[str]:
+    """The lines that set a Folder or Mods and that `parse_presets` does not read."""
+    read = {match.start("name") for match in _PRESET_LINE.finditer(script_text)}
+    return [match.group().strip() for match in _PRESET_LIKE.finditer(script_text) if match.start("name") not in read]
+
+
+def _missing_dependencies(starts: list[str], enabled: list[str], by_id: dict[str, list[str]]) -> list[str]:
+    """One line per declared dependency, however deep, of the preset's own mod and the enabled mods that is not enabled."""
+    errors: list[str] = []
+    pending, seen = list(dict.fromkeys(starts)), set(starts)
+    while pending:
+        mod_id = pending.pop(0)
+        for dep in by_id.get(mod_id, []):
+            if dep not in enabled:
+                errors.append(f"{mod_id!r} declares dependency {dep!r}, which is not enabled")
+            if dep not in seen:
+                seen.add(dep)
+                pending.append(dep)
+    return errors
 
 
 def _dependency_ids(mod_info: dict) -> list[str]:
@@ -81,10 +107,14 @@ def installed_mods(rig_mods: Path) -> tuple[dict[str, list[str]], dict[str, str]
     return by_id, by_folder
 
 
-def check_presets(script: Path, rig_mods: Path | None = None) -> dict[str, object]:
+def check_presets(script: Path, rig_mods: Path | None = None) -> dict[str, Any]:
     script = Path(script).expanduser().resolve()
     rig_mods = Path(rig_mods).expanduser().resolve() if rig_mods else script.parent / "_rig" / "mods"
-    presets = parse_presets(script.read_text(encoding="utf-8-sig", errors="replace"))
+    text = script.read_text(encoding="utf-8-sig", errors="replace")
+    presets, unread = parse_presets(text), unread_presets(text)
+    script_errors = [f"this line looks like a preset and was not read, so it was not checked: {line[:120]}" for line in unread]
+    if not presets:
+        script_errors.append("no preset was read from the script, so nothing was checked")
     by_id, by_folder = installed_mods(rig_mods)
     folder_of = {mod_id: folder for folder, mod_id in by_folder.items()}
     references: dict[str, set[str]] = {}
@@ -107,9 +137,7 @@ def check_presets(script: Path, rig_mods: Path | None = None) -> dict[str, objec
         for mod_id in mods:
             if mod_id not in by_id:
                 errors.append(f"{mod_id!r} is enabled but no rig mod has that id")
-        for dep in by_id.get(own, []) if own else []:
-            if dep not in mods:
-                errors.append(f"{own!r} declares dependency {dep!r}, which is not enabled")
+        errors += _missing_dependencies([*([own] if own else []), *mods], mods, by_id)
         # A library is needed when reached from a non-library enabled mod through declared dependencies,
         # or referenced by one's code. Libraries only other leftover libraries need are leftovers too
         # (Flu-X r3: MagicLib declares LazyLib, but nothing needs MagicLib).
@@ -126,5 +154,5 @@ def check_presets(script: Path, rig_mods: Path | None = None) -> dict[str, objec
             if mod_id in LIBRARY_IDS and mod_id not in needed and mod_id not in used:
                 warnings.append(f"library {mod_id!r} is enabled, but no enabled mod declares it (even indirectly) or references it in code")
         results.append({"preset": name, "folder": preset["folder"], "mod_id": own, "status": "FAIL" if errors else "REVIEW" if warnings else "PASS", "errors": errors, "warnings": warnings})
-    status = "FAIL" if any(r["status"] == "FAIL" for r in results) else "REVIEW" if any(r["status"] == "REVIEW" for r in results) else "PASS"
-    return {"schema_version": SCHEMA_VERSION, "mode": "PRESET_CHECK", "status": status, "script": str(script), "rig_mods": str(rig_mods), "presets": results}
+    status = "FAIL" if script_errors or any(r["status"] == "FAIL" for r in results) else "REVIEW" if any(r["status"] == "REVIEW" for r in results) else "PASS"
+    return {"schema_version": SCHEMA_VERSION, "mode": "PRESET_CHECK", "status": status, "script": str(script), "rig_mods": str(rig_mods), "errors": script_errors, "presets": results}

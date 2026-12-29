@@ -148,7 +148,7 @@ def _fix_conversion_faction_names_missing_content(root: Path, options: dict) -> 
     hits = cc.factions_naming_missing_content(root, vanilla_core)
     if not hits:
         raise FixerError("No faction file lists a hull, fighter or weapon the mod's replaced tables removed.")
-    tables = cc.replaced_table_ids(root)
+    tables = cc.replaced_table_ids(root, vanilla_core)
     replaced = cc.replace_list(root)
     changes, listed, refused = [], [], []
     for name, kinds in sorted(hits.items()):
@@ -163,7 +163,11 @@ def _fix_conversion_faction_names_missing_content(root: Path, options: dict) -> 
                                + ", ".join(f"{sum(len(ids) for k, ids in kinds.items() if k == kind)} {kind}" for kind in sorted(kinds))
                                + " this mod's replaced tables removed: the game checks every id a faction knows when a game loads "
                                "(conversion-faction-names-missing-content).", 110)
-        after, _dropped = cc.faction_copy_without_content(source.read_bytes(), tables, header, hidden)
+        try:
+            after, _dropped = cc.faction_copy_without_content(source.read_bytes(), tables, header, hidden)
+        except ValueError as exc:
+            refused.append(f"{name} ({exc})")
+            continue
         before = mine.read_bytes() if mine.is_file() else b""
         changes.append(FileChange(path=mine, before=before, after=after, existed_before=mine.is_file()))
         if relative.lower() not in replaced:

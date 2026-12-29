@@ -102,7 +102,7 @@ class _Files:
             except ValueError:
                 out.append(f"{name} (outside the workspace)")
                 continue
-            if before != after:
+            if before != after or (before == "folder" and not _same_tree(self.old / "working" / name, self.new / "working" / name)):
                 out.append(name)
             elif before is None and absent_leaves:
                 out.append(f"{name} (file absent)")
@@ -132,11 +132,33 @@ def _row(kind: str, subject: str, names: list[str] | None, files: _Files, payloa
 
 
 def _read_json(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    """The record's object, {} when there is no such file. One that is there and cannot be read raises ValueError: taken for empty, the
+    new workspace's own acceptances were overwritten, and the old one's were "0 left behind" (106.3)."""
+    if not path.is_file():
         return {}
-    return data if isinstance(data, dict) else {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{path} cannot be read ({exc}); mend it first, nothing was carried") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} holds no JSON object; mend it first, nothing was carried")
+    return data
+
+
+def _entries(path: Path, key: str) -> list:
+    """The list under `key` of a record; ValueError when something else stands there."""
+    value = _read_json(path).get(key) or []
+    if not isinstance(value, list):
+        raise ValueError(f"{path}: `{key}` is no list; mend it first, nothing was carried")
+    return value
+
+
+def _patched_jar(record: Path) -> str:
+    """The jar a PATCH-*.json names; "" when it names none or cannot be read, and its folder is then listed as left behind."""
+    try:
+        return str(_read_json(record).get("jar") or "").replace("\\", "/")
+    except ValueError:
+        return ""  # said by the row
 
 
 def _strip_note(entry: dict) -> dict:
@@ -152,9 +174,9 @@ def _names(value: object) -> list[str] | None:
 
 
 def _plan_probe(old: Path, new: Path, files: _Files) -> list[dict]:
-    have = {(e.get("check"), e.get("subject")) for e in _read_json(new / PROBE_ACCEPTED).get("accepted") or [] if isinstance(e, dict)}
+    have = {(e.get("check"), e.get("subject")) for e in _entries(new / PROBE_ACCEPTED, "accepted") if isinstance(e, dict)}
     rows = []
-    for entry in _read_json(old / PROBE_ACCEPTED).get("accepted") or []:
+    for entry in _entries(old / PROBE_ACCEPTED, "accepted"):
         if isinstance(entry, dict) and entry.get("check") and entry.get("subject"):
             rows.append(_row("probe-acceptance", f"{entry['check']}|{entry['subject']}", _names(entry.get("files")), files, entry,
                              present=(entry["check"], entry["subject"]) in have, absent_leaves=True))
@@ -193,7 +215,7 @@ def _plan_copies(old: Path, new: Path, files: _Files) -> list[dict]:
     scratch = old / "scratch"
     folders = [] if not scratch.is_dir() or _is_link(scratch) else sorted(p for p in scratch.glob("jar-patch-*") if p.is_dir() and not _is_link(p))
     for folder in folders:
-        jars = [str(_read_json(r).get("jar") or "").replace("\\", "/") for r in sorted(folder.glob("PATCH-*.json"))]
+        jars = [_patched_jar(r) for r in sorted(folder.glob("PATCH-*.json"))]
         relative = f"scratch/{folder.name}"
         if not all(jars) or not jars:
             rows.append(_row("jar-patch", relative, [], files, blocked="no PATCH-*.json in it names a jar"))
@@ -261,6 +283,9 @@ def _plan_history(old: Path, new: Path, files: _Files) -> list[dict]:
         kind = "revive-applied" if section == "revive_applied" else "ledger"
         subject = str(entry.get("finding") if kind == "revive-applied" else entry.get("packet") or entry.get("finding"))
         rows.append(_row(kind, subject, names, files, (section, entry), present=identity in have))
+    unread = read_records(old / "reports" / "escalations" / "ledger.jsonl").unreadable
+    if unread:
+        rows.append(_row("ledger", "ledger.jsonl", [], files, blocked=f"{unread} line(s) of it cannot be read"))
     return rows
 
 
@@ -272,8 +297,11 @@ def _plan_shipped(old: Path, new: Path, files: _Files) -> list[dict]:
             rows.append(_row("shipped-change", relative, [relative], files, ("files", relative, entry),
                              present=relative in (have.get("files") or {})))
     for waiver in ("live", "baseline"):
-        if isinstance(data.get(waiver), dict):
-            rows.append(_row("shipped-change", waiver, None, files, (waiver, None, data[waiver]), present=waiver in have))
+        given = data.get(waiver)
+        entry = {"reason": given.strip()} if isinstance(given, str) and given.strip() else given  # the archive gate takes a plain text too
+        if entry:
+            blocked = None if isinstance(entry, dict) else "the waiver is neither a text nor an object"
+            rows.append(_row("shipped-change", waiver, None, files, (waiver, None, entry), present=waiver in have, blocked=blocked))
     return rows
 
 
@@ -374,7 +402,10 @@ def carried_changes(workspace: Path) -> dict[str, str]:
     A path is excused only while its file still has the hash recorded at carry time: an entry says why a file differed then,
     not why it differs after a later edit (review 2026-12-17)."""
     workspace = Path(workspace)
-    data = _read_json(workspace / "reports" / CARRIED_RECORDS)
+    try:
+        data = _read_json(workspace / "reports" / CARRIED_RECORDS)
+    except ValueError:
+        return {}  # excuses nothing: the audit then lists every file the record spoke for
     found: dict[str, str] = {}
     for section in ("revive_applied", "ledger_applied"):
         for entry in data.get(section) or []:

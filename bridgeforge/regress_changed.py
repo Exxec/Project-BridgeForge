@@ -116,6 +116,7 @@ SHARED_CODE = {
     "bridgeforge/scan/scan_common.py": "holds names the checks share",
     "bridgeforge/scan/scan_game_version.py": "reads the core's version",
     "bridgeforge/scan/scan_javatext.py": "reads Java source",
+    "bridgeforge/scan/scan_json_load.py": "blanks the comments of mod_info.json when a fixer adds to its replace list",
     "bridgeforge/scan/scan_mission_classes.py": "reads the missions a mod ships in a jar",
     "bridgeforge/scan/scan_spec_files.py": "lists the spec files the game reads",
     "bridgeforge/scan/scanner.py": "reads mod_info and other loose JSON",

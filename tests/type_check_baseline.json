@@ -178,7 +178,7 @@
     "bridgeforge/save/save_reader.py": 1,
     "bridgeforge/save/save_summary.py": 9,
     "bridgeforge/save/save_upgrade.py": 3,
-    "bridgeforge/scan/cmd_scan.py": 5,
+    "bridgeforge/scan/cmd_scan.py": 3,
     "bridgeforge/scan/scan_compile.py": 1,
     "bridgeforge/scan/scan_data_rules.py": 1,
     "bridgeforge/scan/scan_factions.py": 3,

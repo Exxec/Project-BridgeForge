@@ -9,13 +9,13 @@ A mod file cannot remove entries from a vanilla faction, because faction files m
 """
 from __future__ import annotations
 
-import csv
-import io
 import re
 from pathlib import Path
 
 from .cut_list import first_items
-from bridgeforge.scan.scanner import ScanResult, _load_lenient_json_file, _relative
+from .game_csv import game_ids
+from bridgeforge.scan.scan_json_load import blank_comments
+from bridgeforge.scan.scanner import ScanResult, _load_lenient_json_file, _parse_json, _relative, _resolve_hull_id, _skin_index
 
 REPLACED_HULLS = "data/hulls/ship_data.csv"
 FACTION_DIR = Path("data") / "world" / "factions"
@@ -29,12 +29,12 @@ def replace_list(root: Path) -> set[str]:
     return {str(item).replace("\\", "/").lower() for item in entries or [] if isinstance(item, str)}
 
 
-def _csv_ids(path: Path) -> set[str]:
-    try:
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
-    except OSError:
-        return set()
-    return {(row.get("id") or "").strip() for row in csv.DictReader(io.StringIO(text)) if (row.get("id") or "").strip()}
+def _hull_ids(root: Path, vanilla_core: Path | None) -> set[str]:
+    """The hulls the mod's replaced ship_data.csv leaves: its rows, and every skin, the game's or the mod's, that ends at one of them. A skin has
+    no row of its own: a table that kept all of RC10's rows was said to lack `wolf_hegemony` and `enforcer_xiv` (106.3)."""
+    rows = game_ids(root / REPLACED_HULLS)
+    skins = _skin_index(root, vanilla_core)
+    return rows | {skin for skin in skins if _resolve_hull_id(skin, skins) in rows}
 
 
 def _variant_hulls(*roots: Path) -> dict[str, str]:
@@ -75,7 +75,7 @@ def factions_naming_removed_hulls(root: Path, vanilla_core: Path | None) -> dict
     if vanilla_core is None or REPLACED_HULLS not in replaced:
         return {}
     core_data = Path(vanilla_core) / "data"
-    hulls = _csv_ids(root / REPLACED_HULLS)
+    hulls = _hull_ids(root, Path(vanilla_core))
     variant_hull = _variant_hulls(Path(vanilla_core), root)
     result: dict[str, list[str]] = {}
     for vanilla_file in sorted((core_data / "world" / "factions").glob("*.faction")):
@@ -116,10 +116,11 @@ _ARRAY_OPEN = re.compile(r'^\s*"(hulls|fighters|weapons)"\s*:\s*\[\s*$')
 _ARRAY_ITEM = re.compile(r'^\s*"([^"]+)"\s*,?\s*(?:#.*)?$')
 
 
-def replaced_table_ids(root: Path) -> dict[str, set[str]]:
-    """{'hulls'|'fighters'|'weapons': ids the mod's own table holds} for each table the mod replaces."""
-    replaced = replace_list(root)
-    return {kind: _csv_ids(Path(root) / path) for kind, path in REPLACED_TABLES.items() if path in replaced}
+def replaced_table_ids(root: Path, vanilla_core: Path | None = None) -> dict[str, set[str]]:
+    """{'hulls'|'fighters'|'weapons': ids the game finds} for each table the mod replaces: its rows, and for hulls the skins of a kept hull."""
+    root, replaced = Path(root), replace_list(root)
+    return {kind: _hull_ids(root, vanilla_core) if kind == "hulls" else game_ids(root / path)
+            for kind, path in REPLACED_TABLES.items() if path in replaced}
 
 
 def _array_ids(text: str) -> list[tuple[str, str]]:
@@ -136,11 +137,31 @@ def _array_ids(text: str) -> list[tuple[str, str]]:
     return found
 
 
+def _listed_ids(node: object) -> list[tuple[str, str]]:
+    """(kind, id) for each entry of a hulls/fighters/weapons array anywhere in a parsed faction file, however its lines are broken."""
+    found: list[tuple[str, str]] = []
+    for key, value in node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ():
+        if key in REPLACED_TABLES and isinstance(value, list):
+            found += [(key, item) for item in value if isinstance(item, str)]
+        else:
+            found += _listed_ids(value)
+    return found
+
+
+def _faction_ids(text: str) -> list[tuple[str, str]]:
+    """`_listed_ids` of a faction file's text; of one that does not parse, the ids that stand on a line of their own."""
+    try:
+        data, _tolerances = _parse_json(text)
+    except ValueError:
+        return _array_ids(text)
+    return _listed_ids(data)
+
+
 def factions_naming_missing_content(root: Path, vanilla_core: Path | None) -> dict[str, dict[str, list[str]]]:
     """{faction file name: {kind: ids}} for the vanilla factions (the mod's replaced copy where it has one) whose hull,
     fighter or weapon lists name ids the mod's replaced tables lack. Empty unless the mod replaces a table."""
     root = Path(root)
-    tables = replaced_table_ids(root)
+    tables = replaced_table_ids(root, vanilla_core)
     if vanilla_core is None or not tables:
         return {}
     replaced = replace_list(root)
@@ -152,7 +173,7 @@ def factions_naming_missing_content(root: Path, vanilla_core: Path | None) -> di
         except OSError:
             continue
         missing: dict[str, list[str]] = {}
-        for kind, item in _array_ids(text):
+        for kind, item in _faction_ids(text):
             if kind in tables and item not in tables[kind] and item not in missing.setdefault(kind, []):
                 missing[kind].append(item)
         missing = {kind: ids for kind, ids in missing.items() if ids}
@@ -183,7 +204,8 @@ def scan_factions_naming_missing_content(root: Path, result: ScanResult, vanilla
 
 def faction_copy_without_content(source: bytes, tables: dict[str, set[str]], header: list[str], hidden_stub_value: bool | None) -> tuple[bytes, int]:
     """The faction file with every one-per-line hull/fighter/weapon id the replaced tables lack removed, a comment header and
-    a showInIntelTab stub value added as faction_copy_without does. Returns (bytes, ids dropped)."""
+    a showInIntelTab stub value added as faction_copy_without does. Returns (bytes, ids dropped). ValueError when a lacking id is left, because it
+    shares its line with others: such a copy would be listed as repaired and still stop the game."""
     text = source.decode("utf-8-sig")
     newline = "\r\n" if "\r\n" in text else "\n"
     kept, kind, dropped = [], None, 0
@@ -208,7 +230,11 @@ def faction_copy_without_content(source: bytes, tables: dict[str, set[str]], hea
         else:
             added.append('\t"showInIntelTab":' + value + ",")
     kept[insert_at:insert_at] = added
-    return newline.join(kept).encode("utf-8"), dropped
+    copy = newline.join(kept)
+    left = sorted({item for kind, item in _faction_ids(copy) if kind in tables and item not in tables[kind]})
+    if left:
+        raise ValueError(f"not on a line of its own: {', '.join(left[:6])}")
+    return copy.encode("utf-8"), dropped
 
 
 
@@ -449,11 +475,26 @@ def stub_value(root: Path, name: str) -> tuple[bool, bool | None]:
 
 
 def add_replace_entries(text: str, entries: list[str]) -> str:
-    """Append `entries` to mod_info.json's replace array, keeping the file's own text."""
-    match = re.search(r'"replace"\s*:\s*\[', text)
+    """Append `entries` to mod_info.json's replace array, keeping the file's own text. The array is looked for with the comments blanked: an
+    apostrophe in one, or a commented-out `replace`, sent the entries to another place (106.3)."""
+    seen = blank_comments(text)
+    match = re.search(r'"replace"\s*:\s*\[', seen)
     if match is None:
         raise ValueError("no replace array")
-    depth, i, quote = 1, match.end(), ""
+    close = _array_end(seen, match.end())
+    body = seen[match.end():close]
+    existing = {e.lower() for e in re.findall(r'"([^"]+)"', body)}
+    new = [e for e in entries if e.lower() not in existing]
+    if not new:
+        return text
+    separator = "" if not body.strip() or body.rstrip().endswith(",") else ","
+    last = match.end() + len(body.rstrip())  # the comma follows the last value, not a comment behind it
+    return text[:last] + separator + text[last:close].rstrip() + "\n" + "\n".join(f'"{e}",' for e in new) + "\n" + text[close:]
+
+
+def _array_end(text: str, start: int) -> int:
+    """The offset of the `]` that closes the array whose content begins at `start`; the text's last character when nothing closes it."""
+    depth, i, quote = 1, start, ""
     while i < len(text) and depth:
         c = text[i]
         if quote:
@@ -468,15 +509,7 @@ def add_replace_entries(text: str, entries: list[str]) -> str:
         elif c == "]":
             depth -= 1
         i += 1
-    close = i - 1
-    body = text[match.end():close]
-    existing = {e.lower() for e in re.findall(r'"([^"]+)"', body)}
-    new = [e for e in entries if e.lower() not in existing]
-    if not new:
-        return text
-    separator = "" if not body.strip() or body.rstrip().endswith(",") else ","
-    block = separator + "\n" + "\n".join(f'"{e}",' for e in new) + "\n"
-    return text[:close].rstrip() + block + text[close:]
+    return i - 1
 
 
 # ---- vanilla rows in a mod's own data tables -----------------------------------------------------------------------------------

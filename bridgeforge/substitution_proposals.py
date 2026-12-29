@@ -57,6 +57,8 @@ def _rename(kind: str, ident: str, reference_core: Path | None, vanilla_core: Pa
     if reference_core is None:
         return None
     verdict = find_renamed(reference_core, vanilla_core, [f"{kind}:{ident}"])[0]
+    if verdict.get("verdict") == "UNREADABLE_TABLE":
+        raise ProposalError(verdict["why"])
     if verdict.get("verdict") != "RENAMED":
         return None
     new = verdict["renamed_to"][0]
