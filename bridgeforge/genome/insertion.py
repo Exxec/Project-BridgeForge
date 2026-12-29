@@ -27,17 +27,18 @@ import shutil
 import zipfile
 from pathlib import Path
 
+from bridgeforge.scan.scan_spec_files import SPEC_FOLDERS, specs_in
+
 SCHEMA_VERSION = 1
 CREDITS = "BRIDGEFORGE_CREDITS.txt"
 _PLACED = ("file", "csv-row", "json-entry")
 # What the lenient loader allows before a file's opening brace: blanks and whole-line comments.
 _LAUNCHED = re.compile(r"StarfarerLauncher\s+- Starting Starsector (\S+) launcher")
-# Files whose id the game reads from the file, not its name: where they live and the key (`vendor_plan._Index`). Hulls and skins
-# share one set of ids.
-_SPECS = {".wpn": (("data/weapons", "*.wpn", "id"),), ".proj": (("data/weapons", "*.proj", "id"),),
-          ".variant": (("data/variants", "*.variant", "variantId"),), ".system": (("data/shipsystems", "*.system", "id"),),
-          ".ship": (("data/hulls", "*.ship", "hullId"), ("data/hulls", "*.skin", "skinHullId")),
-          ".skin": (("data/hulls", "*.skin", "skinHullId"), ("data/hulls", "*.ship", "hullId"))}
+# Files whose id the game reads from the file, not its name: (the folders it lists for them, their suffix, the id's key). A hull
+# system's guns and shots live under data/shipsystems (RC8-100; 106.3: they were not looked at). Hulls and skins share one set of ids.
+_KEYS = {".wpn": "id", ".proj": "id", ".variant": "variantId", ".system": "id", ".ship": "hullId", ".skin": "skinHullId"}
+_SHARED = {".ship": (".ship", ".skin"), ".skin": (".skin", ".ship")}
+_SPECS = {suffix: tuple((SPEC_FOLDERS[one], one, _KEYS[one]) for one in _SHARED.get(suffix, (suffix,))) for suffix in _KEYS}
 _OPENING = re.compile(r"\A(?:\s|#[^\n]*(?:\n|\Z)|//[^\n]*(?:\n|\Z))*\{")
 
 
@@ -162,9 +163,16 @@ def _row_key(table: str) -> str:
 
 
 def _declared_ids(root: Path, suffix: str) -> set[str]:
-    from bridgeforge.vendor_plan import _specs
+    """The ids declared by the files of this kind the game reads from `root`; a file it never lists declares nothing (RC8-100)."""
+    from bridgeforge.scan.scanner import _load_lenient_json_file
 
-    return {ident for folder, pattern, key in _SPECS[suffix] for ident in _specs(root, folder, pattern, key)}
+    found = set()
+    for folders, one, key in _SPECS[suffix]:
+        for path in (path for folder in folders for path in specs_in(root / folder, one)):
+            data = _load_lenient_json_file(path)
+            ident = data.get(key) if isinstance(data, dict) else None
+            found.add(ident if isinstance(ident, str) and ident else path.stem)
+    return found
 
 
 def spec_ids(bank, members: list[dict]) -> dict[str, tuple[str, str]]:

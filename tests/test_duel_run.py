@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from pathlib import Path
 
 from bridgeforge import duel_run
 from bridgeforge.live.live_run import GameRefused
@@ -117,6 +118,64 @@ class InstallTests(unittest.TestCase):
             problem = duel_run._play_duels(base / "x.log", hands, 14, 1.0, None, [], base, "DUEL-T")
         self.assertIn("mission-list:", problem)
         self.assertEqual(clicks, [])
+
+    def _play_two(self, base: Path, lost_continues: int = 0, lost_plays: int = 0, list_seen=None) -> tuple:
+        """Two duels against a small stand-in for the game: Play starts a battle only from the mission list, Continue leaves the results."""
+        from unittest import mock
+
+        from bridgeforge.live import live_run
+
+        log = base / "DUEL-T.stdout.log"
+        log.write_text("", encoding="utf-8")
+        game = {"screen": "list", "continues": lost_continues, "plays": lost_plays, "battles": 0, "clicks": []}
+
+        def click(fx, fy):
+            game["clicks"].append((fx, fy))
+            if (fx, fy) == live_run.COMBAT_CONTINUE and game["screen"] == "results":
+                game["continues"] -= 1
+                game["screen"] = "results" if game["continues"] >= 0 else "list"
+            elif (fx, fy) == live_run.PLAY_MISSION and game["screen"] == "list":
+                game["plays"] -= 1
+                if game["plays"] < 0:
+                    label = ("one", "two")[game["battles"]]
+                    game["battles"] += 1
+                    with log.open("a", encoding="utf-8") as out:
+                        out.write(f"BF-DUEL|{label}|START|label={label}\nBF-DUEL|{label}|END|t=1\n")
+                    game["screen"] = "results"
+
+        hands = live_run.Hands(click=click, key=lambda v: None, scroll=lambda *a: None, sleep=lambda s: None)
+        seen = list_seen or (lambda _hands: game["screen"] == "list")
+        played: list[str] = []
+        with mock.patch.object(live_run, "click_menu"), mock.patch.object(live_run, "mission_list_up", side_effect=seen), \
+                mock.patch.object(live_run, "mission_list_layout", return_value=(0, 2)), \
+                mock.patch.object(duel_run, "DUEL_MISSIONS", ("one", "two")), mock.patch.object(duel_run, "START_TIMEOUT", 0.05):
+            problem = duel_run._play_duels(log, hands, 14, 0.5, None, played, base, "DUEL-T")
+        return problem, played, game
+
+    def test_a_lost_click_on_continue_is_clicked_again(self) -> None:
+        # 104.65: EXORENDER-15-20261229 clicked Continue once, stayed on the results and waited 900 s for a second battle.
+        with resolved_temp_dir() as base:
+            problem, played, _game = self._play_two(base, lost_continues=1)
+        self.assertEqual((problem, played), (None, ["one", "two"]))
+
+    def test_an_unreadable_screen_still_gets_its_second_continue_before_the_retry(self) -> None:
+        with resolved_temp_dir() as base:
+            problem, played, _game = self._play_two(base, lost_continues=1, list_seen=lambda _hands: None)
+        self.assertEqual((problem, played), (None, ["one", "two"]))
+
+    def test_a_mission_list_that_never_comes_back_stops_the_run_and_says_so(self) -> None:
+        with resolved_temp_dir() as base:
+            problem, played, game = self._play_two(base, lost_continues=99)
+        self.assertIn("two: the mission list did not come back after one", problem)
+        self.assertEqual((played, game["battles"]), (["one"], 1))
+
+    def test_a_battle_that_does_not_start_is_tried_once_more_then_reported(self) -> None:
+        with resolved_temp_dir() as base:
+            self.assertEqual(self._play_two(base, lost_plays=1)[:2], (None, ["one", "two"]))
+        with resolved_temp_dir() as base:
+            problem, played, game = self._play_two(base, lost_plays=9)
+        self.assertIn("one: the battle did not start, also on a second try", problem)
+        self.assertEqual((played, game["plays"]), ([], 7))
 
     def test_a_game_not_in_front_plays_no_duel(self) -> None:
         # 98.12: a game that does not come to the front, also on a second try, gets no click, and the run says why.

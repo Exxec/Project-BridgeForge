@@ -24,10 +24,15 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 3 done 2026-12-28, the scanner: 28 groups (D1-D17, E1-E11), all fixed, and 20 more from the second review. A comparison over 374 workspaces found missions in jars that name
   ships nothing defines in three archived mods; they are repaired and wait for their live test. Left: one rig boot to settle whether `shiproles-wing-id` is a fault at all (E11).
   Area 4 done 2026-12-29, `save/` and `bytecode/`: 29 groups (G1-G12, S1-S17), all fixed, and the second reviews' findings. None of the 188 jar patches on record shows damage.
-  Next: `genome/`, then the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md`.
+  Area 5 done 2026-12-29, `genome/`: 17 groups (G1-G11, H1-H6), all fixed, and 13 more from the second reviews. No stored composition or bank record was affected.
+  Area 6, `atlas/`, `corpus/` and `research/`: reviewed 2026-12-29, 31 faults, fixed on branches and in second review. The version order was by number only, so ten
+  mods were wrongly told no newer version existed; the owner chose four newer ones ("yes copy all four").
+  Next: area 7, the rest of the root, then the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md`.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
-  Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one. Left: K4, K6, K7, K8.
+  Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.
+  Kind K7, 2026-12-29: 70 hand-written CSV reads in 38 modules; `test_csv_reader_ratchet.py` lets the number only shrink, so a new question about what the
+  game sees goes through `game_csv.py`. The JSON half of K7 is left, and K4, K6, K8.
   Status: OPEN
 - 106.5 (S) **What the pilot left.** Built 2026-12-28: (a) a run keeps the owner's pinned launcher values in the rig's `logs/owner_launcher_prefs.json`
   (never the licence key), and the next start or `rig-reset --apply` gives back what a killed run left, except a value the owner has changed since; (b) `class_sweep` names a jar
@@ -1130,6 +1135,22 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   lacked Console Commands and LunaLib, so its two console commands failed the class sweep and the run was repeated. Only runs that tested the mod
   alone are compared. Test: `tests/test_last_pass_mods.py` `test_names_the_mods_the_last_pass_had`.
   Status: DONE 2026-12-28 (#410)
+- 104.65 **The duel driver checks that each battle starts** (owner 2026-12-28: "ok continue roadmap work while the builders and suite run").
+  **Built 2026-12-29:** `probe-group duel` clicked Continue once after a battle and then waited the whole battle time for the next one. In
+  EXORENDER-15-20261229 that click was lost and the run waited out its 900 s. The driver now clicks Continue until the mission list is read on
+  screen (three tries), waits up to 60 s for the next battle's first line, takes a picture and tries once more, then stops and says why. Not yet
+  seen in the game: the next duel or exotic run shows it. Tests: `tests/test_duel_run.py` `test_a_lost_click_on_continue_is_clicked_again`,
+  `test_a_mission_list_that_never_comes_back_stops_the_run_and_says_so`, `test_a_battle_that_does_not_start_is_tried_once_more_then_reported`.
+  Status: PR #421
+- 104.66 **`descriptions draft` stops on a locked neighbour** (found 2026-12-29 on SCY Nation Utility 0.4).
+  One workspace the user may not open (`Wide-Horizons-1.5.1b/original`) ended the draft for any mod in the queue with "Access is denied". It is now
+  named and left out. Tests: `tests/test_descriptions_draft.py` `test_a_workspace_that_cannot_be_listed_is_named_and_left_out`.
+  Status: PR #421
+- 104.67 **`campaign-fleet-reference-missing` reported loadouts the game makes itself** (found 2026-12-29 on Crown Constellation 0.2.0b).
+  The game makes an empty loadout `<hull>_Hull` of every hull and skin (RC8-48); the mission checks knew it, the campaign check did not (kind K6). A
+  `_Hull` name of a hull the mod lacks is still reported. Tests: `tests/test_zorg_campaign_checks.py`
+  `test_the_empty_loadout_of_a_hull_is_known_and_that_of_no_hull_is_not`.
+  Status: PR #421
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

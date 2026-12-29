@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
+from bridgeforge.scan.scan_spec_files import spec_files
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 
@@ -143,15 +144,15 @@ def _settings_facts(root: Path) -> list[Fact]:
     return facts + setting_path_facts(data, text)
 
 
-def _file_id_facts(root: Path, folder: str, pattern: str, kind: str, id_key: str) -> list[Fact]:
-    """One fact per `.ship`/`.wpn` file: the id inside the file (hullId / id), else the file stem."""
-    directory = root / folder
+def _file_id_facts(root: Path, suffix: str, kind: str, id_key: str) -> list[Fact]:
+    """One fact per file of this kind in the folders the game lists (RC8-100): the id inside the file, else the file stem. The game
+    goes by the id inside: vanilla's hoplon_wing flies `hoplon_Escort`, which only khopesh_Bomber.variant declares (RC8-104)."""
     facts = []
-    for path in sorted(directory.glob(pattern)) if directory.is_dir() else []:
+    for path in spec_files(root, suffix):
         data = _load_lenient_json_file(path)
         ident = data.get(id_key) if isinstance(data, dict) else None
         facts.append(Fact(kind, ident if isinstance(ident, str) and ident else path.stem, "defines",
-                          path.relative_to(root).as_posix(), 1, f"{pattern} file", "SAFE"))
+                          path.relative_to(root).as_posix(), 1, f"*{suffix} file", "SAFE"))
     return facts
 
 
@@ -182,16 +183,7 @@ def _folder_facts(root: Path) -> list[Fact]:
     for path in sorted(missions.iterdir()) if missions.is_dir() else []:
         if path.is_dir():
             facts.append(Fact("mission", path.name, "defines", path.relative_to(root).as_posix(), 0, "mission folder", "SAFE"))
-    variants = root / "data" / "variants"
-    for path in sorted(variants.rglob("*.variant")) if variants.is_dir() else []:
-        facts.append(Fact("variant", path.stem, "defines", path.relative_to(root).as_posix(), 0, "variant id = file stem", "SAFE"))
-    skins = root / "data" / "hulls" / "skins"
-    for path in sorted(skins.glob("*.skin")) if skins.is_dir() else []:
-        data = _load_lenient_json_file(path)
-        ident = data.get("skinHullId") if isinstance(data, dict) else None
-        facts.append(Fact("hull", ident if isinstance(ident, str) and ident else path.stem, "defines",
-                          path.relative_to(root).as_posix(), 1, "skin file", "SAFE"))
-    return facts
+    return facts + _file_id_facts(root, ".variant", "variant", "variantId") + _file_id_facts(root, ".skin", "hull", "skinHullId")
 
 
 def extract_data_facts(root: Path) -> list[Fact]:
@@ -202,9 +194,11 @@ def extract_data_facts(root: Path) -> list[Fact]:
     facts.extend(_settings_facts(root))
     facts.extend(_faction_facts(root))
     facts.extend(_folder_facts(root))
-    facts.extend(_file_id_facts(root, "data/hulls", "*.ship", "hull-file", "hullId"))
-    facts.extend(_file_id_facts(root, "data/weapons", "*.wpn", "weapon-file", "id"))
+    facts.extend(_file_id_facts(root, ".ship", "hull-file", "hullId"))
+    facts.extend(_file_id_facts(root, ".wpn", "weapon-file", "id"))
+    # Not in DATA_KINDS, as the other `-file` kinds: no `overrides`, no ATLAS-DUP-DEFINE.
+    facts.extend(_file_id_facts(root, ".proj", "projectile-file", "id"))
     facts.extend(_planet_facts(root))
-    from .atlas_registrations import custom_start_facts, marker
+    from .atlas_registrations import custom_start_facts, marker, spec_marker
 
-    return facts + custom_start_facts(root) + [marker()]
+    return facts + custom_start_facts(root) + [marker(), spec_marker()]

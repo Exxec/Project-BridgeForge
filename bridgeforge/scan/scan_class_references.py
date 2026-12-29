@@ -24,6 +24,9 @@ CLASS_COLUMNS = (
 _ENTITIES = "data/config/custom_entities.json"
 CLASS_KEYS = ((_ENTITIES, "pluginClass"), ("data/config/battle_objectives.json", "effectClass"),
               ("data/campaign/terrain.json", "plugin"), ("data/campaign/events.json", "script"))
+# The fields of a .system, and of a .wpn or .proj, whose classes this check judges; vendor_closure.py follows the same ones.
+SYSTEM_CLASS_FIELDS = ("statsScript", "aiScript")
+SPEC_CLASS_FIELDS = ("onHitEffect", "everyFrameEffect", "onFireEffect")
 Reference = tuple[str, str, str]  # file, field, class
 
 
@@ -68,8 +71,8 @@ def _table_references(root: Path) -> list[Reference]:
 
 def _spec_references(root: Path) -> list[Reference]:
     references: list[Reference] = []
-    groups = ((spec_files(root, ".system"), ("statsScript", "aiScript")),
-              *((spec_files(root, suffix), ("onHitEffect", "everyFrameEffect", "onFireEffect")) for suffix in (".wpn", ".proj")))
+    groups = ((spec_files(root, ".system"), SYSTEM_CLASS_FIELDS),
+              *((spec_files(root, suffix), SPEC_CLASS_FIELDS) for suffix in (".wpn", ".proj")))
     for paths, fields in groups:
         for path in paths:
             references += [(_relative(root, path), field, value) for field, value in _named(_load_lenient_json_file(path), fields)]

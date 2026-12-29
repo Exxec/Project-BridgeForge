@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Set
 from pathlib import Path
 
 PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
@@ -100,33 +101,23 @@ def out_problem(out: Path, core: Path, donors: list[Path]) -> str | None:
     return None
 
 
-def prove(mod: Path, genes: list[dict], core: Path, provider_roots: list[Path], donors: list[Path]) -> tuple[dict[str, list], list[dict]]:
-    """({check: what is wrong}, the findings excused as a donor's own)."""
+def prove(mod: Path, genes: list[dict], core: Path, provider_roots: list[Path], donors: list[Path],
+          libraries: Set[str] = frozenset()) -> tuple[dict[str, list], list[dict], list[dict]]:
+    """({check: what is wrong}, the lines that are a donor's own, the lines nobody can compare as a list was cut short). `libraries`: the
+    mods that hold a part the genes miss, declared by the mod like the genes' own needs."""
     from bridgeforge.genome.carrier_load import dependency_folders, load_gaps
     from bridgeforge.genome.gene_set import unresolved_in_carrier
-    from bridgeforge.genome.proof import CARRIER_FILES, _id_named, _references
+    from bridgeforge.genome.isolation import compare, merged, references
     from bridgeforge.mod_files import read_mod_info
     from bridgeforge.models import TargetProfile
     from bridgeforge.scan.scanner import scan_mod
 
     known = {p for g in genes for p in g["provides"]} | {v for g in genes for v in g["needs"]["vanilla"]}
-    theirs: dict[tuple[str, str], set[str]] = {}
-    for donor in donors:
-        for key, lines in _references(scan_mod(donor, TargetProfile(), core)).items():
-            theirs.setdefault(key, set()).update(lines)
-    failures, inherited = [], []
-    for (finding, file), lines in sorted(_references(scan_mod(mod, TargetProfile(), core)).items()):
-        if file in CARRIER_FILES:
-            continue
-        items = {line for line in lines if not line.startswith("count:")}  # a count differs with every other line; the items tell
-        for line in sorted(items or lines):
-            row = {"finding": finding, "file": file, "reference": line}
-            if line in theirs.get((finding, file), ()):
-                inherited.append(row)
-            elif finding != "content-reference-unresolved" or not any(_id_named(line, ident) for ident in known):
-                failures.append(row)
-    wanted = sorted({m for g in genes for m in g["needs"]["mods"]})
+    theirs = merged([references(scan_mod(donor, TargetProfile(), core)) for donor in donors])
+    found = compare(theirs, references(scan_mod(mod, TargetProfile(), core)), known)
+    inherited = [{name: row[name] for name in ("finding", "file", "reference")} for row in found["inherited"]]
+    wanted = sorted({m for g in genes for m in g["needs"]["mods"]} | set(libraries))
     folders = dependency_folders(provider_roots, wanted)
     held = {(read_mod_info(folder) or {}).get("id") for folder in folders}
-    return {"failures": failures, "load_gaps": load_gaps(mod, core, folders), "unresolved_in_carrier": unresolved_in_carrier(mod, {g["anchors"][0]: g for g in genes}),
-            "dependencies_not_found": [m for m in wanted if m not in held]}, inherited
+    return {"failures": found["failures"], "load_gaps": load_gaps(mod, core, folders), "unresolved_in_carrier": unresolved_in_carrier(mod, {g["anchors"][0]: g for g in genes}),
+            "dependencies_not_found": [m for m in wanted if m not in held]}, inherited, found["undecided"]

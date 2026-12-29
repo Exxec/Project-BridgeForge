@@ -9,7 +9,7 @@ import json
 import unittest
 
 from bridgeforge.genome.carrier_load import HULL_STYLES, files_named, load_gaps
-from bridgeforge.genome.proof import prove
+from bridgeforge.genome.proof import ProofError, prove
 from tests.support import resolved_temp_dir, write_text as _write
 
 STYLE = {"slotCoverSmallTurret": "graphics/covers/small.png", "slotCoverLargeTurret": "graphics/covers/large.png",
@@ -109,18 +109,19 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(isolation["verdict"], "FAIL")
         self.assertEqual([(g["finding"], g["style"]) for g in isolation["load_gaps"]], [("hull-style-undefined", "FX_STYLE")])
 
-    def test_without_a_core_the_check_does_not_run_and_a_vanilla_styled_hull_still_passes(self) -> None:
-        # Review of slice 19: without the core every vanilla style would read as undefined.
+    def test_without_a_core_nothing_is_proved_and_a_vanilla_styled_hull_passes_with_one(self) -> None:
+        # Review of slice 19: without the core every vanilla style would read as undefined. 106.3: nor is any content reference
+        # judged then, and the proof still read PASS, so it is refused.
         with resolved_temp_dir() as root:
             mod = root / "mod"
             _write(mod / "mod_info.json", json.dumps({"id": "demomod", "name": "Demo", "version": "1.0", "gameVersion": "0.98.5a-RC7"}))
             _write(mod / "data" / "hulls" / "ship_data.csv", "name,id\nShip,fx_ship\n")
             _write(mod / "data" / "hulls" / "fx_ship.ship", json.dumps({"hullId": "fx_ship", "style": "LOW_TECH"}))
-            prove(mod, "hull:fx_ship", root / "no-core")
+            with self.assertRaisesRegex(ProofError, "give --vanilla-core"):
+                prove(mod, "hull:fx_ship", root / "no-core")
             prove(mod, "hull:fx_ship", root / "with-core", vanilla_core=_core(root))
-            no_core = json.loads((root / "no-core" / "isolation-proof.json").read_text(encoding="utf-8"))
+            self.assertFalse((root / "no-core").exists())
             with_core = json.loads((root / "with-core" / "isolation-proof.json").read_text(encoding="utf-8"))
-        self.assertTrue(no_core["load_gaps"].startswith("NOT_RUN"))
         self.assertEqual((with_core["load_gaps"], with_core["verdict"]), ([], "PASS"))
 
 

@@ -7,6 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from ..zipsafe import ENTRY_ERRORS, read_limited
 from .scan_classfile import _loaded_mod_jars, _parse_class_file, game_loaded_jars
@@ -118,10 +119,6 @@ def _scan_class_entry(name: str, data: bytes, jar: Path, root: Path, result: Sca
         )
 
 
-def _shown(items: list[str]) -> list[str]:
-    return items[:25] + ([f"... {len(items) - 25} more"] if len(items) > 25 else [])
-
-
 def _report_bad_entries(jar: Path, root: Path, result: ScanResult, notes: _JarNotes) -> None:
     if notes.unreadable:
         result.add(
@@ -132,7 +129,7 @@ def _report_bad_entries(jar: Path, root: Path, result: ScanResult, notes: _JarNo
             confidence="DETERMINISTIC",
             explanation="JAR entries fail their CRC check or cannot be decompressed. Java's class loader rejects a corrupt class the first time it is needed (a crash mid-game, not at boot); rebuild or re-download the jar. The rest of the jar was scanned.",
             file=_relative(root, jar),
-            evidence=_shown(notes.unreadable),
+            evidence=first_items(notes.unreadable, 25),
         )
     if notes.unparsed:
         result.add(
@@ -143,5 +140,5 @@ def _report_bad_entries(jar: Path, root: Path, result: ScanResult, notes: _JarNo
             confidence="DETERMINISTIC",
             explanation="BridgeForge cannot read these class files (damaged, or a class-file form it does not know), so no bytecode check judged them. That no finding names them says nothing about them.",
             file=_relative(root, jar),
-            evidence=_shown(notes.unparsed),
+            evidence=first_items(notes.unparsed, 25),
         )

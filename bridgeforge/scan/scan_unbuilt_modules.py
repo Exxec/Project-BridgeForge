@@ -4,6 +4,7 @@ from __future__ import annotations
 from functools import reduce
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from .scan_common import _relative
 from .scan_drone_variants import _load, _rows
@@ -135,4 +136,4 @@ def _scan_unbuilt_modules(root: Path, result: ScanResult, vanilla_core: Path | N
             explanation=f"This ship's variant lists modules, but {_REASON[nested]}",
             file=_relative(root, root / shipped[0]) if shipped else "data/hulls",
             evidence=[f"hull:{hull}", f"modules:{hit['modules']}", *(["nested:yes"] if nested else []),
-                      *[f"variant:{path.stem}" for path in hit["variants"][:_NAMED_VARIANTS]]])
+                      *first_items([f"variant:{path.stem}" for path in hit["variants"]], _NAMED_VARIANTS)])

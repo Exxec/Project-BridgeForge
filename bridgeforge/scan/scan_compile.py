@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from pathlib import Path
 from .scan_classfile import _dependency_jar_class_names, mod_jar_class_names
@@ -112,7 +113,7 @@ def _scan_loose_script_janino_risk(root: Path, result: ScanResult, provider_root
                 confidence="HEURISTIC",
                 explanation="This loose script is compiled at runtime by the game's Janino compiler, which ignores generics and predates lambdas. A for-each over a generic collection (the element reads as Object), a diamond <> or a lambda fails to compile, and the game shows a Fatal dialog before the main menu. Rewrite it the way vanilla loose scripts are written: a raw Iterator with explicit casts. A for-each over an array is fine.",
                 file=_relative(root, source),
-                evidence=sorted(set(evidence), key=lambda item: int(item.split(":")[1]))[:20],
+                evidence=first_items(sorted(set(evidence), key=lambda item: int(item.split(":")[1])), 20),
             )
     if shadowed:
         result.add(
@@ -122,7 +123,7 @@ def _scan_loose_script_janino_risk(root: Path, result: ScanResult, provider_root
             classification="SAFE",
             confidence="HIGH",
             explanation="These loose scripts have the same class name as a class in the mod's loaded jar. The game loads the jar class and skips compiling the loose copy (starsector.log: 'already loaded (perhaps from jar file) ... skipping compilation'), so their Janino risks don't apply and edits to them have no effect. Change the jar (or its source) instead.",
-            evidence=[f"count:{len(shadowed)}", *shadowed[:10]],
+            evidence=[f"count:{len(shadowed)}", *first_items(shadowed, 10)],
         )
     for path, provider_name in sorted(dependency_shadowed.items()):
         result.add(
@@ -211,9 +212,7 @@ def _scan_compile_check(root: Path, result: ScanResult, vanilla_core: Path | Non
                 rel = _relative(root, Path(file_path).resolve())
             except ValueError:
                 rel = file_path
-        evidence = [_format_compile_error(error) for error in errors[:5]]
-        if len(errors) > 5:
-            evidence.append(f"... {len(errors) - 5} more")
+        evidence = first_items([_format_compile_error(error) for error in errors], 5)
         result.add(
             id="loose-script-compile-error",
             category="build",

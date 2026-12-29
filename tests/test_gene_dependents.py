@@ -60,6 +60,14 @@ class LoadConditionTests(unittest.TestCase):
             self.assertEqual(load_condition("data/missions/testbed/MissionDefinition.java", core, []), "on mission start")
             self.assertEqual(load_condition("src/a/B.java", core, []), "unknown")
 
+    def test_a_spec_is_loaded_only_where_the_game_lists_its_kind(self) -> None:
+        with resolved_temp_dir() as root:
+            for path, wanted in (("data/shipsystems/wpn/x.wpn", "always"), ("data/shipsystems/proj/x.proj", "always"), ("data/weapons/x.wpn", "always"),
+                                 ("data/hulls/skins/a/x.skin", "always"), ("data/variants/a/x.variant", "always"), ("data/variants/a/b/x.variant", "unknown"),
+                                 ("data/variants/.a/x.variant", "unknown"), ("data/hulls/deep/x.ship", "unknown"), ("data/hulls/x.skin", "unknown")):
+                with self.subTest(path=path):
+                    self.assertEqual(load_condition(path, _core(root), []), wanted)
+
     @unittest.skipUnless(_javac(), "needs javac")
     def test_a_provider_jar_naming_the_path_makes_it_loaded_with_that_mod(self) -> None:
         with resolved_temp_dir() as root:

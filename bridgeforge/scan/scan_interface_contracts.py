@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from .scan_common import CUSTOM_DIALOG_DELEGATE_PATTERN, CUSTOM_UI_PLUGIN_PATTERN, TARGET_INTERFACE_CONTRACTS, _INTERFACE_BASE_CLASSES
 from .scan_javatext import _blank_java_comments
@@ -74,7 +75,7 @@ def _scan_interface_contracts(root: Path, text: str, relative: str, result: Scan
             confidence="DETERMINISTIC",
             explanation=f"This source implements Starsector's {interface} but lacks the 0.98a-required {contract['signature']}. It will fail Janino/Javac loading before the mod can start. {contract['suggestion']}",
             file=relative,
-            evidence=[interface, contract["signature"], *[f"subclass:{name}" for name in inheriting[:5]]],
+            evidence=[interface, contract["signature"], *first_items([f"subclass:{name}" for name in inheriting], 5)],
         )
     panels = custom_ui_blocks_without_callback(root, blank)
     if panels:

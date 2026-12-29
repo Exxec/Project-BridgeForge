@@ -226,21 +226,31 @@ def _inside_file(root: Path, value: str) -> str | None:
         return None
 
 
-def _row_parts(root: Path, table: str, ident: str, loaded: dict) -> tuple[list[dict], list[str]]:
-    """The row member, the files its cells name and the mod classes its cells name (an industry's plugin and icon)."""
-    members = [{**_row_member(root, f"{table} [{ident}]"), "reason": f"{table} row the gene's code names"}]
+def _value_parts(root: Path, values: list[str], what: str, loaded: dict) -> tuple[list[dict], list[str]]:
+    """(members, classes): the mod's files and classes that the cells of a row or the strings of a JSON entry name."""
+    members: list[dict] = []
     classes: list[str] = []
-    for value in (v.strip() for v in _rows(root, table)[ident].values() if isinstance(v, str)):
+    for value in (v.strip() for v in values):
         internal = value.replace(".", "/")
         if _DOTTED_CLASS.match(value) and (f"{internal}.class" in loaded or (root / f"{internal}.java").is_file()):
             classes.append(value)
         elif (relative := _inside_file(root, value)) is not None:
-            members.append({**_file_member(root, relative), "reason": f"file the {table} row {ident} names"})
+            members.append({**_file_member(root, relative), "reason": f"file the {what} names"})
     return members, classes
 
 
+def _row_parts(root: Path, table: str, ident: str, loaded: dict) -> tuple[list[dict], list[str]]:
+    """The row member, the files its cells name and the mod classes its cells name (an industry's plugin and icon)."""
+    cells = [v for v in _rows(root, table)[ident].values() if isinstance(v, str)]
+    members, classes = _value_parts(root, cells, f"{table} row {ident}", loaded)
+    return [{**_row_member(root, f"{table} [{ident}]"), "reason": f"{table} row the gene's code names"}, *members], classes
+
+
 def _mod_parts(root: Path, index: _CampaignIndex, literal: str, kind: str, detail: str, loaded: dict) -> dict:
-    """What one mod definition of `literal` adds to the gene."""
+    """What one mod definition of `literal` adds to the gene. A JSON entry brings the files and classes it names, as a row does:
+    a planet's `texture`, an entity's `pluginClass`, whose absence stops the game at start (RC8-94, 106.3)."""
+    from bridgeforge.genome.combat_needs import strings
+
     if kind in CAMPAIGN_CSV:
         members, classes = _row_parts(root, detail, literal, loaded)
         return {"members": members, "classes": classes, "provides": [f"{kind}:{literal}"]}
@@ -248,7 +258,9 @@ def _mod_parts(root: Path, index: _CampaignIndex, literal: str, kind: str, detai
         value = index.keys[kind][literal]
         member = {"what": "json-entry", "path": f"{detail}#{pointer(literal)}", "sha256": value_sha256(value),
                   "reason": f"{kind} the gene's code names"}
-        return {"members": [member], "provides": [f"{kind}:{literal}"]}
+        members, classes = _value_parts(root, strings(value), f"{detail} entry {literal}", loaded)
+        return {"members": [member, *members], "classes": classes, "provides": [f"{kind}:{literal}"],
+                "bases": [value["baseId"]] if kind == "entity-type" and isinstance(value, dict) and isinstance(value.get("baseId"), str) else []}
     if kind == "faction":
         return {"genes": [f"faction:{literal}"]}
     value = index.graphics[(detail, literal)]
@@ -260,18 +272,42 @@ def _mod_parts(root: Path, index: _CampaignIndex, literal: str, kind: str, detai
     return {"members": members}
 
 
+def _with_bases(root: Path, mod: _CampaignIndex, core: _CampaignIndex, literal: str, loaded: dict) -> list[dict]:
+    """The parts of entity `literal` and of every entry its `baseId` leads to. The game builds an entity from its base; one whose
+    base is nowhere is left out without a message (RC8-94)."""
+    table = CAMPAIGN_JSON["entity-type"]
+    found, seen, waiting = [], set(), [literal]
+    while waiting:
+        ident = waiting.pop()
+        if ident in seen:
+            continue
+        seen.add(ident)
+        if ident in mod.keys["entity-type"]:
+            found.append(_mod_parts(root, mod, ident, "entity-type", table, loaded))
+            waiting += found[-1]["bases"]
+        elif ident in core.keys.get("entity-type", {}):
+            found.append({"vanilla": [f"entity-type:{ident}"]})
+        elif core.root is not None:
+            found.append({"missing": [f"entity-type:{ident} (the baseId behind {literal}, which no custom_entities.json defines: so the game leaves it out (RC8-94))"]})
+        else:
+            found.append({"suspects": [{"path": f"{table}#{pointer(literal)}", "mentions": [ident], "reason": "the entity's baseId leads to an "
+                                        "entry the mod does not define; without the core it cannot be told whether the game has it"}]})
+    return found
+
+
 def campaign_ids(root: Path, code_members: list[dict], vanilla_core: Path | None) -> dict:
-    """{members, classes, provides, vanilla, genes, suspects, industries} for the campaign ids the gene's code names."""
+    """{members, classes, provides, vanilla, genes, suspects, industries, missing} for the campaign ids the gene's code names."""
     root = Path(root)
     literals = code_literals(root, code_members)
     mod = _CampaignIndex(root)
     core = _CampaignIndex(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)
     loaded = _loaded_classes(root)
-    result: dict[str, list] = {key: [] for key in ("members", "classes", "provides", "vanilla", "genes", "suspects", "industries")}
+    result: dict[str, list] = {key: [] for key in ("members", "classes", "provides", "vanilla", "genes", "suspects", "industries", "missing", "bases")}
     for literal in sorted(literals):
         own, core_hits = mod.hits(literal, literals), core.hits(literal, literals)
         for kind, detail in own:
-            for key, values in _mod_parts(root, mod, literal, kind, detail, loaded).items():
+            parts = _with_bases(root, mod, core, literal, loaded) if kind == "entity-type" else [_mod_parts(root, mod, literal, kind, detail, loaded)]
+            for key, values in (item for part in parts for item in part.items()):
                 result[key] += values
             if kind == "industry":
                 result["industries"].append(literal)
@@ -282,7 +318,7 @@ def campaign_ids(root: Path, code_members: list[dict], vanilla_core: Path | None
             result["suspects"].append({"path": literal, "mentions": sorted({kind for kind, _ in own + core_hits}),
                                        "reason": "a literal several campaign tables define: every kind is named; check "
                                                  "which one the code means"})
-    for key in ("classes", "provides", "vanilla", "genes", "industries"):
+    for key in ("classes", "provides", "vanilla", "genes", "industries", "missing"):
         result[key] = sorted(set(result[key]))
     return result
 

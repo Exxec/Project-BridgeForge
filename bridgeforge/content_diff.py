@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from .cut_list import first_items
 from .models import ScanResult
 from bridgeforge.scan.scanner import (
     _csv_id_index,
@@ -129,6 +130,6 @@ def annotate_removed_content(result: ScanResult, catalogue: dict) -> int:
             classification="MANUAL",
             confidence="HIGH",
             explanation="These ids are unresolved because vanilla removed them after the version this mod was made for (per the supplied content-diff catalogue), not because a dependency is missing. Choose per id: a successor in the current game (the same-named candidates are leads to verify), a copy carried by RevenantLib, or removing the reference.",
-            evidence=evidence[:25] + ([f"... {len(evidence) - 25} more"] if len(evidence) > 25 else []),
+            evidence=first_items(evidence, 25),
         )
     return len(evidence)

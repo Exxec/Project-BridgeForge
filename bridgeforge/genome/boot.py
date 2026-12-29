@@ -29,6 +29,11 @@ the gene alone in a carrier mod (`carrier`). Each copy's boot half is a live run
 - A carrier's boot also asks whether the gene works in play (94.G6, `expression.py`): `stage` writes the gene's probe checks
   into the workspace, and `evaluate` records what the probe saw as `expression`. It never changes the boot's verdict.
 
+Since 106.3 (review area 5) the static proof holds the hash of the work copy it scanned: `stage` and `evaluate` refuse a copy that
+is not that one, because a carrier edited by hand after `gene prove` booted and passed as the proof's own. A proof made before has no
+hash; it is still read, and every result says that its work copy was "not recorded". The evidence also names the core and the mods the
+run had (`made_against`).
+
 A gene boot run is never recorded or archived: `probe-group record` and `archive` refuse a workspace that carries the marker.
 """
 from __future__ import annotations
@@ -131,6 +136,73 @@ def _composition(proof: Path, work: Path) -> dict | None:
     return record
 
 
+def _work_copy(static: dict, work: Path, composition: dict | None) -> str:
+    """How the work copy compares with the one the static half scanned; BootError when it is another one."""
+    from .isolation import NOT_RECORDED
+    from .proof import ProofError, work_tree
+
+    if composition is not None:  # `_composition` compared every file with its record
+        return "the composed one"
+    if not static.get("work_tree_sha256"):
+        return f"{NOT_RECORDED} in the static proof (made before 106.3), so nothing shows it is the copy that was scanned"
+    try:
+        now = work_tree(work)
+    except ProofError as exc:
+        raise BootError(str(exc)) from exc
+    if now != static["work_tree_sha256"]:
+        raise BootError(f"{work} is not the copy the static half scanned: it changed since; run the proof again into a new folder")
+    return "the one the static half scanned"
+
+
+def _static_words(proof: Path, half: str, gene: dict, static: dict, composition: dict | None) -> str:
+    """The static half's verdict in its own words: a carrier known to lack a part never reads as a plain PASS."""
+    from .isolation import stated_of, undecided_words
+
+    if half == "subtraction" or composition is not None:
+        return f"{static.get('verdict')}{undecided_words(static)}"
+    carried = [_read_json(path, "a carried gene") for path in sorted((Path(proof) / "closure").glob("*.json"))]
+    return stated_of(static, carried or [gene])
+
+
+def _needed_mods(gene: dict, composition: dict | None, half: str, work: Path) -> list[str]:
+    """The mods the copy needs: the gene's own, and what a carrier's mod_info.json declares (a library that holds a part of it)."""
+    from bridgeforge.bytecode.java_toolchain import declared_dependencies
+
+    own = (composition or {}).get("needs_mods") or (gene.get("needs") or {}).get("mods") or []
+    return sorted({*own, *(declared_dependencies(work) if half == "carrier" else [])})
+
+
+def _run_against(manifest: dict, mod_id: str, needed: list[str]) -> dict:
+    """What the run had: the core the rig linked to at launch, the needed mods as staged, and apart from them every other enabled mod
+    (the probe, say): a change there does not make the evidence old."""
+    from .made_against import core_record
+
+    core = Path(str(manifest.get("rig_core") or ""))
+    held = core_record(core) if core.is_dir() and core.is_absolute() else {"core_build": None, "core_sha256": None, "rig_core": str(manifest.get("rig_core") or "")}
+    others = [{"id": e.get("id"), "version": e.get("version"), "sha256": e.get("staged_sha256")}
+              for e in manifest.get("enabled") or [] if e.get("id") != mod_id]
+    return {**held, "providers": [mod for mod in others if mod["id"] in needed], "other_mods": [mod for mod in others if mod["id"] not in needed],
+            "providers_not_given": sorted(set(needed) - {mod["id"] for mod in others})}
+
+
+def _cores_words(static: dict, run: dict) -> str:
+    """Whether the static half and the run were about the same game."""
+    from .made_against import ONLY_SOURCES, core_difference, in_words
+
+    made = static.get("made_against")
+    if run["core_sha256"] is None:
+        return f"static half: {in_words(made)}; the run's core cannot be read here ({run['rig_core'] or 'not recorded'}), so the two were not compared"
+    if not isinstance(made, dict):
+        return f"static half: {in_words(made)}; the run had core {run['core_build']}"
+    build = made.get("core_build")
+    if build != run["core_build"]:
+        return f"NOTE: the static half was made against core {build}, the run had another core, {run['core_build']}"
+    differs = core_difference(made, run)
+    if differs in (None, ONLY_SOURCES):
+        return f"static half and run had the same core, {build}" + (f" ({differs})" if differs else "")
+    return f"NOTE: the static half and the run both had core {build}, but not the same one: {differs}"
+
+
 def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None = None) -> dict:
     """Copy the proof's `half` work copy into `queue` as a boot workspace with its marker. Raises BootError."""
     from bridgeforge.archive import ArchiveError, _move_aside
@@ -139,11 +211,11 @@ def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None =
     from bridgeforge.safeio import atomic_write_json
 
     proof = Path(proof).resolve()
-    gene, _static, work = _proof_parts(proof, half)
+    gene, static, work = _proof_parts(proof, half)
     mod_id = _mod_id(work)
     composition = _composition(proof, work) if half == "carrier" else None
-    needed = (composition or {}).get("needs_mods") or (gene.get("needs") or {}).get("mods") or []
-    missing = sorted(set(needed) - _rig_mod_ids(rig))
+    said = {"static": _static_words(proof, half, gene, static, composition), "work_copy": _work_copy(static, work, composition)}
+    missing = sorted(set(_needed_mods(gene, composition, half, work)) - _rig_mod_ids(rig))
     if missing:
         raise BootError(f"the rig {rig} lacks mod(s) the gene needs: {', '.join(missing)}")
     try:
@@ -160,7 +232,7 @@ def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None =
         except (ArchiveError, OSError) as exc:
             raise BootError(f"cannot move the older {workspace} aside: {exc}") from exc
     marker = {"schema_version": 1, "mode": "GENE_BOOT_STAGED", "proof": str(proof), "half": half, "mod_id": mod_id,
-              "gene": {"identity": gene["identity"], "schema_version": gene.get("schema_version")}, "tree_sha256": tree,
+              "gene": {"identity": gene["identity"], "schema_version": gene.get("schema_version")}, "tree_sha256": tree, **said,
               "staged_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     workspace.mkdir()
     atomic_write_json(workspace / STAGED_MARKER, marker, indent=2)  # first: a copy that fails part-way is still marked
@@ -372,6 +444,8 @@ def evaluate(proof: Path, half: str, rig: Path, test_id: str) -> dict:
     if out.exists() or copies.exists():
         raise BootError(f"run {test_id} was evaluated for this proof before ({out.name}); a new run needs a new id")
     mod_id = _mod_id(work)
+    composition = _composition(proof, work) if half == "carrier" else None
+    said = {"static": _static_words(proof, half, gene, static, composition), "work_copy": _work_copy(static, work, composition)}
     manifest, entry, problems = _binding(rig, test_id, mod_id, work)
     if problems:
         raise BootError(f"run {test_id} is not bound to the proof's {half} copy: " + "; ".join(problems[:5]))
@@ -380,12 +454,13 @@ def evaluate(proof: Path, half: str, rig: Path, test_id: str) -> dict:
     log = rig / "logs" / f"{test_id}.stdout.log"
     facts = _log_facts(rig, log, entry["folder"], mod_id)
     judged = _judge(proof, half, gene, static, facts, rig, log, mod_id)
-    composition = _composition(proof, work) if half == "carrier" else None
     try:
+        against = _run_against(manifest, mod_id, _needed_mods(gene, composition, half, work))
+        words = {**said, "cores": _cores_words(static, against), "made_against": against}
         made = header(BOOT_KIND, gene, root=proof, inputs=_copy_run_files(rig, test_id, copies), verdict=judged["verdict"])
         record = {**made, "half": "boot", "boot_half": half, "test_id": test_id, "mod_id": mod_id,
                   **({"composition": composition["design"]["id"]} if composition else {}),
-                  "manifest_id": manifest["manifest_id"], "staged_sha256": entry["staged_sha256"],
+                  "manifest_id": manifest["manifest_id"], "staged_sha256": entry["staged_sha256"], **words,
                   **{k: v for k, v in judged.items() if k != "verdict"},
                   **{k: facts[k] for k in ("main_menu", "found", "dialogs_watched", "load_failures", "other_load_failures", "other_errors")},
                   "fatal": [m[:MESSAGE_CHARS] for m in facts["fatal"]], "mod_errors": [m[:MESSAGE_CHARS] for m in facts["mod_errors"]]}

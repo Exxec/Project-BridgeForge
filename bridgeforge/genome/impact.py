@@ -6,10 +6,12 @@ sources, CSV rows, files, JSON entries), and the bank holds exactly those bytes.
 the bank's blobs alone (a jar per donor jar holding only the member classes, the member files, each table's member rows, the
 member JSON entries) and runs `target_impact.mod_impact` on it, so the API diff, the data checks and the verdict are
 target-impact's own. On top: `csv-column-removed` (REVIEW) when a column a gene's row fills is gone from the new core's table,
-`csv-columns-added` (information) for the columns it added, and the gated fixers that apply.
+`csv-columns-added` (information) for the columns it added, `vanilla-need-removed` (REVIEW, 106.3) for each
+`needs.vanilla` entry the new core lacks (`genome/vanilla_needs.py`), and the gated fixers that apply.
 
 Read-only on the bank and both cores. The donor folders are never read: they may have changed since the gene was banked.
-A gene whose blob is missing, does not hash to its manifest, or does not parse is UNREADABLE, never CLEAN. One progress line
+A gene whose blob is missing, does not hash to its manifest, or does not parse is UNREADABLE, never CLEAN, and so is a current
+record or manifest that cannot be read (106.3: with its only record damaged the report read "0 genes" and exited 0). One progress line
 per gene and a resumable checkpoint (house rule 2026-09-27). Limits: the bank holds no dependency jars, so a library class a
 gene calls is not judged (as target-impact without providers), and a gene class whose superclass is a mod class outside the
 gene is not judged for interface contracts.
@@ -26,9 +28,10 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+from bridgeforge.genome.vanilla_needs import need_hits
 from bridgeforge.progress import Checkpoint, report
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: a gene's vanilla needs are judged (106.3)
 CHECKPOINT_NAME = "GENE_IMPACT.partial.jsonl"
 UNREADABLE = "UNREADABLE"
 VERDICTS = ("BREAKS", "RELINK", "REVIEW", "CLEAN", UNREADABLE)
@@ -48,7 +51,7 @@ def bank_genes(bank, only: str | None = None) -> list[dict]:
     whose anchor is `only` or whose manifest hash starts with it (at least 8 characters)."""
     records, current = bank.records(), bank.current_ids()
     genes: dict[str, dict] = {}
-    for rid in sorted(current & set(records)):
+    for rid in sorted(rid for rid in current & set(records) if _usable(records[rid])):
         record = records[rid]
         gene = genes.setdefault(record["manifest"], {"manifest": record["manifest"], "anchor": record["anchor"],
                                                      "kind": record["kind"], "builds": set(), "sources": [], "records": []})
@@ -61,6 +64,30 @@ def bank_genes(bank, only: str | None = None) -> list[dict]:
         gene["builds"] = sorted(gene["builds"])
         gene["sources"] = sorted(gene["sources"], key=lambda s: (s.get("path") or "", s.get("folder") or ""))
     return sorted(chosen, key=lambda g: (g["anchor"], g["manifest"]))
+
+
+def _usable(record: dict) -> bool:
+    return (all(isinstance(record.get(key), str) for key in ("manifest", "anchor", "kind")) and isinstance(record.get("source"), dict))
+
+
+def _unreadable(base: dict, problems: list[str]) -> dict:
+    return {**base, "verdict": UNREADABLE, "problems": problems, "linkage": [], "interfaces": [], "data": [], "sources": [],
+            "fixers": [], "fixers_only": False}
+
+
+def unreadable_records(bank, only: str | None = None) -> list[dict]:
+    """A report entry for each current record that is gone, unreadable or malformed. It names the anchor of the entries.json row that
+    holds it; the gene in it may be another of that row's set."""
+    records, found = bank.records(), []
+    for row in bank.entries():
+        for rid in row.get("records") or []:
+            if (rid in records and _usable(records[rid])) or (only is not None and row["anchor"] != only):
+                continue
+            base = {"gene": f"record {rid[:12]} (in the row of {row['anchor']})", "anchor": row["anchor"], "kind": row["anchor"].partition(":")[0],
+                    "manifest": None, "record": rid, "builds": [str(row.get("build"))], "members": {},
+                    "banked_from": [{"path": row["path"], "folder": row["folder"]}]}
+            found.append(_unreadable(base, [f"records/{rid}.json is missing or cannot be read (`gene bank verify`)"]))
+    return sorted({entry["record"]: entry for entry in found}.values(), key=lambda entry: entry["record"])
 
 
 def _inside(root: Path, relative: str) -> Path | None:
@@ -231,19 +258,22 @@ def gene_impact(bank, entry: dict, old_core: Path, new_core: Path) -> dict:
     from bridgeforge.safeio import safe_rmtree
     from bridgeforge.target_impact import gated_fixers, mod_impact, verdict_of, worklist
 
-    gene = _manifest(bank, entry["manifest"])
     base = {"gene": f"{entry['anchor']} [{entry['manifest'][:12]}]", "anchor": entry["anchor"], "kind": entry["kind"],
-            "manifest": entry["manifest"], "builds": entry["builds"], "banked_from": entry["sources"],
-            "members": dict(Counter(m["what"] for m in gene["members"]))}
+            "manifest": entry["manifest"], "builds": entry["builds"], "banked_from": entry["sources"], "members": {}}
+    try:
+        gene = _manifest(bank, entry["manifest"])
+    except (OSError, ValueError) as exc:
+        return _unreadable(base, [f"its manifest cannot be read: {type(exc).__name__} (`gene bank verify`)"])
+    base["members"] = dict(Counter(m["what"] for m in gene["members"]))
     scratch = Path(tempfile.mkdtemp(prefix="bf-gene-impact-")).resolve()  # a runner's TEMP is an 8.3 alias (RUNNER~1)
     try:
         folder = scratch / "gene"
         built, _ = materialize(bank, gene, folder, old_core)
         if built.problems:
-            return {**base, "verdict": UNREADABLE, "problems": built.problems, "linkage": [], "interfaces": [], "data": [],
-                    "sources": [], "fixers": [], "fixers_only": False}
+            return _unreadable(base, built.problems)
         record = mod_impact(folder, old_core, new_core, [])
-        record["data"] = record["data"] + column_hits(built.rows, old_core, new_core)
+        gone, unchecked = need_hits((gene.get("needs") or {}).get("vanilla") or [], old_core, new_core)
+        record["data"] = record["data"] + column_hits(built.rows, old_core, new_core) + gone
         record["verdict"] = verdict_of(record)
         fixers = gated_fixers(folder, record, new_core) if record["verdict"] != "CLEAN" else []
         fixers_only = worklist(folder, record, new_core)[1] if record["verdict"] != "CLEAN" else False
@@ -252,7 +282,7 @@ def gene_impact(bank, entry: dict, old_core: Path, new_core: Path) -> dict:
     return {**base, "verdict": record["verdict"], "problems": [], "linkage": record["linkage"], "interfaces": record["interfaces"],
             "data": record["data"], "sources": record["sources"], "touches": record["touches"],
             "resolved_on_new": record["resolved_on_new"], "fixers": fixers, "fixers_only": fixers_only,
-            "unreadable_jars": record.get("unreadable_jars") or [],
+            "unreadable_jars": record.get("unreadable_jars") or [], "needs_not_checked": unchecked,
             "checked": {"classes": built.classes, "files": built.files, "rows": sum(len(r) for r in built.rows.values())}}
 
 
@@ -267,11 +297,14 @@ def _check_cores(old_core: Path, new_core: Path) -> tuple[Path, Path]:
 def _rollup(bank, records: list[dict]) -> list[dict]:
     """Per entries.json row (one source and anchor): the worst verdict over the genes its records hold."""
     by_manifest = {r["manifest"]: r["verdict"] for r in records}
+    broken = {r["record"] for r in records if r.get("record")}
     stored = bank.records()
     rows = []
     for row in bank.entries():
-        verdicts = Counter(by_manifest[stored[rid]["manifest"]] for rid in row.get("records") or []
-                           if rid in stored and stored[rid]["manifest"] in by_manifest)
+        rids = row.get("records") or []
+        verdicts = Counter(by_manifest[stored[rid]["manifest"]] for rid in rids
+                           if rid not in broken and rid in stored and stored[rid].get("manifest") in by_manifest)
+        verdicts.update({UNREADABLE: hit} if (hit := sum(1 for rid in rids if rid in broken)) else {})
         if not verdicts:
             continue
         worst = max(verdicts, key=lambda v: _WORST[v])
@@ -292,9 +325,10 @@ def gene_bank_impact(old_core: Path, new_core: Path, *, bank: Path | None = None
     target = Bank(bank)
     if not (target.root / "entries.json").is_file():
         raise GeneImpactError(f"{target.root} holds no gene bank (no entries.json).")
-    genes = bank_genes(target, only)
-    if only is not None and not genes:
-        raise GeneImpactError(f"no current gene in {target.root} has the anchor or manifest {only!r}.")
+    genes, damaged = bank_genes(target, only), unreadable_records(target, only)
+    if only is not None and not genes and not damaged:
+        also = " Some current records cannot be read, so it may be one of them: run `gene bank verify`." if unreadable_records(target) else ""
+        raise GeneImpactError(f"no current gene in {target.root} has the anchor or manifest {only!r}.{also}")
     root = (target.root / "ROOT").read_text(encoding="utf-8").strip() if (target.root / "ROOT").is_file() else None
     header = {**checkpoint_header(old_core, new_core, []), "genes": SCHEMA_VERSION, "bank": str(target.root), "root": root} if checkpoint else {}
     old_build, new_build = core_game_version(old_core), core_game_version(new_core)
@@ -310,6 +344,7 @@ def gene_bank_impact(old_core: Path, new_core: Path, *, bank: Path | None = None
             records.append(record)
             if progress:
                 progress(done, len(genes), record["gene"], record, seconds)
+    records += damaged
     verdicts = Counter(r["verdict"] for r in records)
     other_build = sorted(r["gene"] for r in records if r["builds"] != [old_build])
     return {"schema_version": SCHEMA_VERSION, "mode": "GENE_IMPACT", "old_core": str(old_core), "new_core": str(new_core),
@@ -333,6 +368,9 @@ def render(result: dict) -> str:
              f"BREAKS {v['BREAKS']}, RELINK {v['RELINK']} (recompile only), REVIEW {v['REVIEW']}, CLEAN {v['CLEAN']}, "
              f"UNREADABLE {v[UNREADABLE]}", "",
              f"Checked {checked['classes']} jar classes, {checked['files']} files and {checked['rows']} table rows.", "", result["note"], ""]
+    unchecked = sorted({need for r in result["records"] for need in r.get("needs_not_checked") or []})
+    if unchecked:
+        lines += [f"Vanilla needs in a form this report cannot look up ({len(unchecked)}), not judged: {', '.join(unchecked[:10])}", ""]
     if result["described_on_other_build"]:
         lines += [f"Described on another build than the old core's ({len(result['described_on_other_build'])}): "
                   + ", ".join(result["described_on_other_build"][:10]), ""]

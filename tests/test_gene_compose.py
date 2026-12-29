@@ -10,7 +10,7 @@ from unittest import mock
 
 from bridgeforge.genome.boot import BootError, stage
 from bridgeforge.genome.compose import RECORD, ROLES, CompositionError, compose
-from bridgeforge.genome.compose_checks import bad_paths, inside_problems, prove
+from bridgeforge.genome.compose_checks import bad_paths, inside_problems, prove, vanilla_clashes
 from bridgeforge.genome.evidence import check, header
 from bridgeforge.genome.insertion import InsertionError, check_carrier_boot
 from bridgeforge.genome.proof import ProofError, build_carrier, subtract
@@ -100,6 +100,7 @@ class ComposeTests(unittest.TestCase):
             gene = json.loads((root / "out" / "gene.json").read_text(encoding="utf-8"))
             proof = json.loads((root / "out" / "set-isolation-proof.json").read_text(encoding="utf-8"))
             self.assertEqual(check(proof, gene, root=mod), [])
+            self.assertIn("core_sha256", proof["made_against"])  # which game it was judged against (106.3)
 
     def test_the_boot_gets_what_the_design_promises(self) -> None:
         with resolved_temp_dir() as root:
@@ -148,6 +149,31 @@ class ComposeTests(unittest.TestCase):
                 with self.assertRaisesRegex(CompositionError, "fx_shot"):
                     compose(_design(root, genes=genes, departures=[]), root / "out", _core(root), quiet=True)
 
+    def test_a_shot_the_game_keeps_with_its_ship_systems_is_a_clash(self) -> None:
+        with resolved_temp_dir() as root:  # vanilla's flare_standard is in data/shipsystems/proj (RC8-100, 106.3)
+            _ships(root)
+            _tanks(root)
+            _write(root / "ships/working/data/weapons/fx_gun.wpn", {"id": "fx_gun", "projectileSpecId": "flare_standard"})
+            _write(root / "ships/working/data/weapons/proj/mine.proj", {"id": "flare_standard"})
+            _write(_core(root) / "data/shipsystems/proj/flare_standard.proj", {"id": "flare_standard"})
+            self.assertEqual(vanilla_clashes([], root / "game/starsector-core", root / "ships/working"), ["the .proj id flare_standard"])
+            with self.assertRaisesRegex(CompositionError, "flare_standard"):
+                compose(_design(root, departures=[]), root / "out", root / "game/starsector-core", quiet=True)
+
+    def test_a_file_that_cannot_be_read_is_a_refusal_that_names_it(self) -> None:
+        with resolved_temp_dir() as root:  # the gene is described leniently, its rows are copied strictly
+            self._tanks_with(root, {"data/hullmods/hull_mods.csv": b"id,name,script\nfx_tanks,Tanks,data.hullmods.Tanks\nx,\x93old\x94,\n"})
+            self._refused(root, r"tanks.working.data.hullmods.hull_mods\.csv is not UTF-8")
+        with resolved_temp_dir() as root:
+            self._refused(root, "the design's mod nowhere: ", genes=[{"mod": "nowhere", "anchor": "hullmod:fx_tanks"}], departures=[])
+
+    def test_an_unforeseen_read_error_says_what_was_being_done_and_leaves_nothing(self) -> None:
+        for error in (ValueError("odd"), zipfile.BadZipFile("odd")):
+            with resolved_temp_dir() as root, mock.patch("bridgeforge.genome.proof.build_carrier", side_effect=error):
+                self._refused(root, "copying the genes of .*: odd")
+            with resolved_temp_dir() as root, mock.patch("bridgeforge.genome.compose.prove", side_effect=error):
+                self._refused(root, "composing bf_comp_fx: odd")
+
     def test_a_class_twice_is_refused_loose_or_in_a_jar(self) -> None:
         with resolved_temp_dir() as root:
             _write(root / "m/data/hullmods/Tanks.java", "package data.hullmods;\npublic class Tanks {}\n")
@@ -162,7 +188,7 @@ class ComposeTests(unittest.TestCase):
 
         with resolved_temp_dir() as root, mock.patch("bridgeforge.scan.scanner.scan_mod", scan):
             _write(root / "mod/mod_info.json", {"id": "m"})
-            proof, inherited = prove(root / "mod", [], _core(root), [], [root / "donor"])
+            proof, inherited, _undecided = prove(root / "mod", [], _core(root), [], [root / "donor"])
             self.assertEqual(([r["reference"] for r in proof["failures"]], [r["reference"] for r in inherited]), (["Tanks.java"], ["Extra.java"]))
 
     def test_a_path_out_of_the_mod_is_refused(self) -> None:

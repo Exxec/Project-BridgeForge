@@ -243,7 +243,7 @@ def describe_faction(mod: Path, ident: str, vanilla_core: Path | None, policy_pa
     """The gene manifest of `faction:<ident>`."""
     from bridgeforge.genome.campaign import _CampaignIndex, _json_object
     from bridgeforge.substitutes import revival_licence
-    from bridgeforge.vendor_plan import KINDS, _Index, _mod_root
+    from bridgeforge.vendor_plan import KINDS, _mod_root, index_pair
 
     root = _mod_root(mod)
     own = _CampaignIndex(root)
@@ -266,7 +266,7 @@ def describe_faction(mod: Path, ident: str, vanilla_core: Path | None, policy_pa
     members += [description] if description else []
     files, core_files, absent = _files_named(root, core_root, faction)
     members += [{**_file_member(root, f), "reason": "a file the faction names (logo, crest, portraits)"} for f in files]
-    mod_index, core_index = _Index(root), _Index(core_root)
+    mod_index, core_index = index_pair(root, core_root)
     genes, vanilla = [], []
     listed, tags = _listed(faction)
     for kind, item in listed:

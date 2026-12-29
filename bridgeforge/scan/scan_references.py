@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from collections import Counter
 from pathlib import Path
@@ -176,7 +177,7 @@ def _scan_unresolved_content_references(root: Path, result: ScanResult, vanilla_
         classification="REVIEW" if declares else "MANUAL",
         confidence="HIGH",
         explanation=explanation,
-        evidence=prefix_note + [describe(kind, ident, files) for kind, ident, files in unresolved[:25]] + ([f"... {len(unresolved) - 25} more"] if len(unresolved) > 25 else []),
+        evidence=prefix_note + first_items([describe(kind, ident, files) for kind, ident, files in unresolved], 25),
     )
 
 

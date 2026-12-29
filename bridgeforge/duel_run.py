@@ -183,6 +183,41 @@ def wait_for_end(log: Path, label: str, timeout: float, hands, rig: Path, test_i
     return False, evidence
 
 
+START_TIMEOUT = 60.0  # seconds for a duel's first line after the clicks that start it; the probe's own START takes about 2.5
+CONTINUE_TRIES = 3
+
+
+def start_duel(log: Path, label: str, hands, layout: tuple[int, int | None], since: int, first: bool) -> tuple[bool, str | None]:
+    """Play the mission and confirm its plugin has logged a line; if not, take a picture and try once more, clicking Continue first when
+    an earlier battle's results may still be up. Returns (started, the picture's path or None)."""
+    marker = f"BF-DUEL|{label}|"
+    lr.play_probe_combat(hands, *layout)
+    if lr.wait_for(log, marker, START_TIMEOUT, hands, since=since):
+        return True, None
+    if not hands.alive():
+        return False, None
+    shot = lr._capture(hands, log, f"{label}-no-start")
+    if not first:
+        hands.front()
+        hands.click(*lr.COMBAT_CONTINUE)
+        hands.sleep(4)
+    lr.play_probe_combat(hands, *layout)
+    return lr.wait_for(log, marker, START_TIMEOUT, hands, since=since), shot
+
+
+def back_to_mission_list(hands) -> bool:
+    """Click Continue on a battle's results until the mission list is read on screen; False when it never is. A screen that cannot be
+    read counts as back after one click: the next battle's start is confirmed either way."""
+    for _ in range(CONTINUE_TRIES):
+        hands.sleep(3)
+        hands.front()
+        hands.click(*lr.COMBAT_CONTINUE)
+        hands.sleep(4)
+        if lr.mission_list_up(hands) is not False:
+            return True
+    return False
+
+
 def _play_duels(log: Path, hands, vanilla_rows: int, combat_timeout: float, only: tuple[str, ...] | None, played: list[str],
                 rig: Path, test_id: str) -> str | None:
     """From the main menu: open the mission list, play each duel mission, appending to `played`; the run's problem, or None."""
@@ -202,19 +237,19 @@ def _play_duels(log: Path, hands, vanilla_rows: int, combat_timeout: float, only
     # than MAX_ROWS_REACHABLE rows up is off-screen and a click there replays whatever was selected (DUEL12-20261011).
     if below + rows_in_mod - 1 > lr.MAX_ROWS_REACHABLE:
         return f"the duel missions sit {below} rows above the bottom of the mission list; only {lr.MAX_ROWS_REACHABLE} are reachable"
-    for position, label in enumerate(DUEL_MISSIONS):
-        if only and label not in only:
-            continue
+    wanted = [(position, label) for position, label in enumerate(DUEL_MISSIONS) if not only or label in only]
+    for position, label in wanted:
+        # 104.65: one lost click on Continue left EXORENDER-15-20261229 waiting out the whole 900 s of a battle that never began.
+        if played and not back_to_mission_list(hands):
+            return f"{label}: the mission list did not come back after {played[-1]}, so nothing more was clicked"
         offset = len(lr._log_text(log))
-        lr.play_probe_combat(hands, below + (rows_in_mod - 1 - position), total)
+        started, shot = start_duel(log, label, hands, (below + (rows_in_mod - 1 - position), total), offset, first=not played)
+        if not started:
+            return f"{label}: the battle did not start, also on a second try" + (f"; picture: {shot}" if shot else "")
         finished, evidence = wait_for_end(log, label, combat_timeout, hands, rig, test_id, since=offset)
         if not finished:
             return f"{label}: no END line from the duel plugin" + (f"; stall evidence: {', '.join(evidence)}" if evidence else "")
         played.append(label)
-        hands.sleep(3)
-        hands.front()
-        hands.click(*lr.COMBAT_CONTINUE)
-        hands.sleep(4)
     return None
 
 

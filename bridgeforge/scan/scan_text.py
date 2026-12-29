@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from collections import Counter
 from pathlib import Path
@@ -143,7 +144,7 @@ def _scan_fullwidth_punctuation(root: Path, result: ScanResult) -> None:
                    confidence="DETERMINISTIC",
                    explanation="English player text holds full-width punctuation (，：。 and the like), which the game font cannot draw. "
                                "Converting to the ASCII form keeps the meaning.",
-                   evidence=hits[:25] + ([f"... {len(hits) - 25} more"] if len(hits) > 25 else []))
+                   evidence=first_items(hits, 25))
 
 
 def mission_briefings(root: Path) -> list[Path]:
@@ -196,7 +197,7 @@ def _scan_shippable_work_files(root: Path, result: ScanResult) -> None:
 
     found = sorted(relative for relative in _collect(root) if any(fnmatch.fnmatch(relative.rsplit("/", 1)[-1].lower(), pattern) for pattern in _WORK_FILE_GLOBS))
     if found:
-        result.add(id="shippable-work-file", category="packaging", severity="low", classification="REVIEW", confidence="DETERMINISTIC", explanation="Editor or work files sit in folders a release ships (image-editor sources, temp/backup copies, logs, patches). The game never loads them; move them out of the working copy before packaging.", evidence=found[:25] + ([f"... {len(found) - 25} more"] if len(found) > 25 else []))
+        result.add(id="shippable-work-file", category="packaging", severity="low", classification="REVIEW", confidence="DETERMINISTIC", explanation="Editor or work files sit in folders a release ships (image-editor sources, temp/backup copies, logs, patches). The game never loads them; move them out of the working copy before packaging.", evidence=first_items(found, 25))
 
 
 _SPEC_ID_KEYS = {".ship": ("hullId",), ".skin": ("skinHullId",), ".variant": ("variantId",), ".wpn": ("id",), ".proj": ("id",), ".faction": ("id",), ".system": ("id",)}
@@ -227,12 +228,12 @@ def _scan_non_ascii_names(root: Path, result: ScanResult) -> None:
                     if isinstance(value, str) and not value.isascii():
                         ids.append(f"{_relative(root, path)}: {key}={value}")
     if ids:
-        result.add(id="non-ascii-identifier", category="localization", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation="Spec ids contain non-ASCII characters. Ids are references, not player text: never translate them, and keep them identical everywhere they are used (data files, rules.csv, code, saves). Renaming one breaks existing saves.", evidence=ids[:25] + ([f"... {len(ids) - 25} more"] if len(ids) > 25 else []))
+        result.add(id="non-ascii-identifier", category="localization", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation="Spec ids contain non-ASCII characters. Ids are references, not player text: never translate them, and keep them identical everywhere they are used (data files, rules.csv, code, saves). Renaming one breaks existing saves.", evidence=first_items(ids, 25))
     from ..copy_drift import _collect
 
     paths = sorted(relative for relative in _collect(root) if not relative.isascii())
     if paths:
-        result.add(id="non-ascii-file-path", category="packaging", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation="Shipped files have non-ASCII names. Data files that reference them by path must match byte for byte, and some unzippers, launchers and tools (Project Go's CLI) mangle such names. Prefer ASCII file names.", evidence=paths[:25] + ([f"... {len(paths) - 25} more"] if len(paths) > 25 else []))
+        result.add(id="non-ascii-file-path", category="packaging", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation="Shipped files have non-ASCII names. Data files that reference them by path must match byte for byte, and some unzippers, launchers and tools (Project Go's CLI) mangle such names. Prefer ASCII file names.", evidence=first_items(paths, 25))
 
 
 def _scan_data_encoding(root: Path, result: ScanResult) -> None:
@@ -263,7 +264,7 @@ def _scan_data_encoding(root: Path, result: ScanResult) -> None:
                 break
             bad.append(f"{_relative(root, path)}: line {line}{guess}")
     if bad:
-        result.add(id="data-file-not-utf8", category="localization", severity="low", classification="REVIEW", confidence="DETERMINISTIC", explanation="Data files contain bytes that are not valid UTF-8. Starsector reads data as UTF-8, so the text renders garbled. Re-save the file as UTF-8 from its real encoding (often GB18030/GBK in Chinese mods) rather than editing the bytes.", evidence=bad[:25] + ([f"... {len(bad) - 25} more"] if len(bad) > 25 else []))
+        result.add(id="data-file-not-utf8", category="localization", severity="low", classification="REVIEW", confidence="DETERMINISTIC", explanation="Data files contain bytes that are not valid UTF-8. Starsector reads data as UTF-8, so the text renders garbled. Re-save the file as UTF-8 from its real encoding (often GB18030/GBK in Chinese mods) rather than editing the bytes.", evidence=first_items(bad, 25))
 
 
 def _scan_orphaned_fixer_backups(root: Path, result: ScanResult) -> None:
@@ -272,7 +273,7 @@ def _scan_orphaned_fixer_backups(root: Path, result: ScanResult) -> None:
 
     orphans = orphaned_backups(root)
     if orphans:
-        result.add(id="fixer-backup-orphaned", category="packaging", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="A fixer backup (.pre-bf-fix-*.bak) has no file beside it, so the file the fixer repaired is missing and the mod would ship without it (All the Domain Drones lost its whole rules.csv this way). Restore the file from the backup, or from scratch/ if it was moved, and run the fix again; archive refuses until this is resolved.", evidence=orphans[:25] + ([f"... {len(orphans) - 25} more"] if len(orphans) > 25 else []))
+        result.add(id="fixer-backup-orphaned", category="packaging", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="A fixer backup (.pre-bf-fix-*.bak) has no file beside it, so the file the fixer repaired is missing and the mod would ship without it (All the Domain Drones lost its whole rules.csv this way). Restore the file from the backup, or from scratch/ if it was moved, and run the fix again; archive refuses until this is resolved.", evidence=first_items(orphans, 25))
 
 
 def _scan_removed_without_record(root: Path, result: ScanResult) -> None:
@@ -282,7 +283,7 @@ def _scan_removed_without_record(root: Path, result: ScanResult) -> None:
     folders = [root] + ([root.parent] if root.name == "working" else [])
     missing = sorted({path for folder in folders for path in unrecorded_removed_files(folder, root)})
     if missing:
-        result.add(id="removed-without-record", category="packaging", severity="medium", classification="MANUAL", confidence="DETERMINISTIC", explanation="A file sits under scratch/removed/ but reports/REMOVALS.json has no `files` entry for it, so nobody can tell whether it was removed on purpose (a mistaken hand move shipped All the Domain Drones without rules.csv). Use `bridgeforge remove WORKSPACE PATH --reason TEXT`, or add a `files` entry with the reason, or move the file back.", evidence=missing[:25] + ([f"... {len(missing) - 25} more"] if len(missing) > 25 else []))
+        result.add(id="removed-without-record", category="packaging", severity="medium", classification="MANUAL", confidence="DETERMINISTIC", explanation="A file sits under scratch/removed/ but reports/REMOVALS.json has no `files` entry for it, so nobody can tell whether it was removed on purpose (a mistaken hand move shipped All the Domain Drones without rules.csv). Use `bridgeforge remove WORKSPACE PATH --reason TEXT`, or add a `files` entry with the reason, or move the file back.", evidence=first_items(missing, 25))
 
 
 _FULLWIDTH_NUMBER_CHARS = re.compile(r"[０-９，．。－＋％]")
@@ -311,7 +312,7 @@ def _scan_fullwidth_numbers(root: Path, result: ScanResult) -> None:
                 if _NUMBER_CELL.fullmatch(normalised):
                     hits.append(f"{_relative(root, path)} row {index} [{column}]: {value!r} -> {normalised}")
     if hits:
-        result.add(id="csv-fullwidth-number", category="assets", severity="high", classification="SAFE", confidence="DETERMINISTIC", explanation="CSV cells hold numbers written with full-width digits or punctuation. The loader can't parse them; converting to ASCII keeps the value the author wrote.", evidence=hits[:25] + ([f"... {len(hits) - 25} more"] if len(hits) > 25 else []))
+        result.add(id="csv-fullwidth-number", category="assets", severity="high", classification="SAFE", confidence="DETERMINISTIC", explanation="CSV cells hold numbers written with full-width digits or punctuation. The loader can't parse them; converting to ASCII keeps the value the author wrote.", evidence=first_items(hits, 25))
 
 
 def _scan_csv_design_type_column(root: Path, result: ScanResult) -> None:
@@ -374,7 +375,7 @@ def _scan_csv_slash_quote(root: Path, result: ScanResult) -> None:
                         "reads past it but shows the slashes. The fix writes the doubled-quote escape vanilla's "
                         "descriptions.csv uses, so the game and the tools read the same text.",
             file=_relative(root, path),
-            evidence=[m.group(0) for m in matches[:10]],
+            evidence=first_items([m.group(0) for m in matches], 10),
         )
 
 

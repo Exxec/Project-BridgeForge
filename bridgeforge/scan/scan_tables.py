@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..game_csv import LoaderTable, loader_table
 from ..models import ScanResult
 from .scan_common import _relative
@@ -49,10 +50,6 @@ _NAMED = 20
 _FROM_CODE = " This was read from the game's code (RC8-97), not seen in a run."
 
 
-def _capped(evidence: list[str]) -> list[str]:
-    return evidence[:_NAMED] + ([f"... {len(evidence) - _NAMED} more"] if len(evidence) > _NAMED else [])
-
-
 def _table(path: Path) -> LoaderTable | None:
     try:
         text = path.read_bytes().decode("utf-8-sig", errors="replace")
@@ -90,7 +87,7 @@ def _scan_keys(root: Path, result: ScanResult, path: Path, table: LoaderTable, k
             explanation=f"A row ends before this table's key column ({', '.join(keys)}), so the game stops at start-up with 'JSONObject[...] "
                         "not found'. A heading or a note needs a # as the first character of its line; a line of spaces must be empty."
                         + _FROM_CODE,
-            file=_relative(root, path), evidence=absent or _capped(short))
+            file=_relative(root, path), evidence=absent or first_items(short, _NAMED))
     counts = Counter(tuple(row.cells[key] for key in keys) for row in table.rows if all(key in row.cells for key in keys))
     repeats = [f"key:{' | '.join(key)}" for key, count in counts.items() if count > 1 and any(key)]
     if repeats:
@@ -99,7 +96,7 @@ def _scan_keys(root: Path, result: ScanResult, path: Path, table: LoaderTable, k
             explanation="Two rows of this table have the same key, and the game stops at start-up with a Fatal 'Duplicate key' dialog. "
                         "Keep the row the mod means. Seen in runs for person_names.csv and rules.csv (GRP10B-20261005, "
                         "GRP10J-20261005); this table goes through the same code (RC8-97).",
-            file=_relative(root, path), evidence=_capped(repeats))
+            file=_relative(root, path), evidence=first_items(repeats, _NAMED))
 
 
 def _scan_numbers(root: Path, result: ScanResult, vanilla_core: Path | None, path: Path, table: LoaderTable, columns: tuple[str, ...]) -> None:
@@ -117,7 +114,7 @@ def _scan_numbers(root: Path, result: ScanResult, vanilla_core: Path | None, pat
             id="csv-required-number-missing", category="assets", severity="high", classification="REVIEW", confidence="HIGH",
             explanation="The game reads this column as a number and has no default for it, so a blank or a word stops it at start-up "
                         "('... is not a number'). Write the number the author meant." + _FROM_CODE,
-            file=_relative(root, path), evidence=_capped(evidence))
+            file=_relative(root, path), evidence=first_items(evidence, _NAMED))
 
 
 def _specs(source: Path, folder: str, suffix: str) -> dict[str, dict]:

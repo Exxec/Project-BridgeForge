@@ -49,6 +49,15 @@ class CampaignFleetReferenceTests(unittest.TestCase):
         self.assertEqual(len(missing), 1)
         self.assertEqual(missing[0].evidence, ["src/data/scripts/world/Spawner.java: zorg_cube_wing", "src/data/scripts/world/Spawner.java: zorg_probe_Missing"])
 
+    def test_the_empty_loadout_of_a_hull_is_known_and_that_of_no_hull_is_not(self) -> None:
+        """`<hull>_Hull` is made by the game (RC8-48); Crown Constellation 0.2.0b sells its Netjer ships that way (2026-12-29)."""
+        with tempfile.TemporaryDirectory() as directory:
+            mod = _mod(Path(directory))
+            (mod / "src" / "data" / "scripts" / "world" / "Market.java").write_text(
+                'class Market { Object[] s = {FleetMemberType.SHIP, "zorg_probe_Hull", "zorg_probe_big_Hull"}; }', encoding="utf-8")
+            result = scan_mod(mod, TargetProfile())
+        self.assertEqual([f.evidence for f in _ids(result, "campaign-fleet-reference-missing")], [["src/data/scripts/world/Market.java: zorg_probe_big_Hull"]])
+
     def test_campaign_spawner_hull_literal_resolves_through_a_skin(self) -> None:
         """A campaign spawner commonly names a skin's id, not the underlying .ship's -- the same
         pattern BF-SKIN-01 fixed for mission variants (docs/BUG_CLASSES.md). Found by auditing every

@@ -34,7 +34,7 @@ MAX_PREFIX_MATCHES = 40
 MIN_PREFIX_LENGTH = 3
 SCHEMA_VERSION = 1
 DEFAULT_DB = Path("reports") / "atlas.sqlite"
-HASHED_SUFFIXES = {".csv", ".json", ".java", ".faction", ".jar", ".variant", ".skin", ".ship", ".wpn", ".kt"}
+HASHED_SUFFIXES = {".csv", ".json", ".java", ".faction", ".jar", ".variant", ".skin", ".ship", ".wpn", ".proj", ".kt"}
 SKIPPED_DIRS = {"graphics", "sounds", ".git", "__pycache__", "native"}
 REFERENCE_KINDS = ("hull", "weapon", "wing", "hullmod", "system", "commodity", "industry", "condition",
                    "special_item", "submarket", "ability", "skill", "faction")

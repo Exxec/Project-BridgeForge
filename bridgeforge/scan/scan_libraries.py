@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from bridgeforge.cut_list import first_items
 from ..mod_files import jar_entries
 from ..models import ScanResult
 from pathlib import Path
@@ -541,7 +542,7 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                 confidence="HIGH",
                 explanation=f"Source files mention {library}, but they all compile into the shipped jar and no jar class references {library}'s packages (an unused import). The mod runs without {library}; no dependency is needed.",
                 file="mod_info.json",
-                evidence=[f"library:{library}", *import_only[:5]],
+                evidence=[f"library:{library}", *first_items(import_only, 5)],
             )
             continue
         # Kotlin is compiled, never a .java import: matching the word "kotlin" in Java text would be noise.
@@ -615,7 +616,7 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                     continue  # already reported from the source imports
                 result.add(id="console-command-optional", category="dependencies", severity="info", classification="SAFE", confidence="HIGH",
                            explanation="Every class that uses Console Commands' API is registered in data/console/commands.csv, which only Console Commands reads, so the classes load only when it is installed. An optional integration; no dependency needed.",
-                           evidence=sorted(users)[:10])
+                           evidence=first_items(sorted(users), 10))
                 continue
         if library == "Nexerelin":
             # Nexerelin's exerelin.campaign.customstart.CustomStartDefs loads each "className" listed in
@@ -626,7 +627,7 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
             if registered and users and users <= registered:
                 result.add(id="optional-library-integration", category="dependencies", severity="info", classification="SAFE", confidence="HIGH",
                            explanation="Every class that uses Nexerelin is a custom start registered in data/config/exerelin/customStarts.json, which only Nexerelin reads, so the classes load only when it is installed. An optional integration; no dependency needed.",
-                           file="mod_info.json", evidence=[f"library:{library}", f"dependency-id:{dependency_id}", "registered:customStarts.json", *sorted(users)[:5]])
+                           file="mod_info.json", evidence=[f"library:{library}", f"dependency-id:{dependency_id}", "registered:customStarts.json", *first_items(sorted(users), 5)])
                 continue
         probed = _library_presence_probed(root, library)
         unguarded_users = _unguarded_library_users(root, source_hits, library, dependency_id) if probed and not every_hit_id_guarded else []
@@ -638,7 +639,7 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         if ((source_hits and every_hit_id_guarded) or probed) and not unseen:
             result.add(id="optional-library-integration", category="dependencies", severity="info", classification="SAFE", confidence="MEDIUM",
                        explanation=("The mod probes for " + library + " at runtime (loadClass/Class.forName of its classes) before using it" if probed else f"Every source file that uses {library} checks isModEnabled(\"{dependency_id}\")") + f" and none throws when it is missing: an optional integration. RC8 runs with -noverify, so {library}'s classes are resolved only when that guarded code runs. No dependency needed; the mod works with or without {library}.",
-                       file="mod_info.json", evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *source_hits[:5]])
+                       file="mod_info.json", evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *first_items(source_hits, 5)])
             continue
         # Owner ruling 2026-09-27: an unguarded use of a known, maintained library is fixed by declaring it (the
         # library's own mod id, from LIBRARY_DEPENDENCY_IDS), which is deterministic, so it is REVIEW, not MANUAL,
@@ -667,5 +668,5 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                    "show no check. Read those: if one runs without the library, it is required." if unseen else "")
             ),
             file="mod_info.json",
-            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guard_seen else []), *[f"jar-class-without-source:{name}" for name in unseen[:5]], *(["required:throws-without"] if fails_fast_hit else []), *[f"probe-present-but-unguarded-use:{u}" for u in unguarded_users[:5]], *source_hits[:5], *bytecode_hits[:5]],
+            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guard_seen else []), *first_items([f"jar-class-without-source:{name}" for name in unseen], 5), *(["required:throws-without"] if fails_fast_hit else []), *first_items([f"probe-present-but-unguarded-use:{u}" for u in unguarded_users], 5), *first_items(source_hits, 5), *first_items(bytecode_hits, 5)],
         )

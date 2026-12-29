@@ -34,6 +34,7 @@ import json
 import re
 import shutil
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from bridgeforge.genome.compose_checks import bad_paths, inside_problems, out_problem, prove, table_key, vanilla_clashes
@@ -55,6 +56,39 @@ ROLES = "data/world/factions/default_ship_roles.json"
 
 class CompositionError(ValueError):
     """The design cannot be built; nothing is left written."""
+
+
+@contextmanager
+def _naming(what: str):
+    """A plain error of reading a file (not UTF-8, not JSON, not a table, not a jar) becomes a refusal that says what was being read;
+    until 106.3 it ended in a traceback. The refusals made on purpose already say it."""
+    from bridgeforge.genome.gene import GeneError
+    from bridgeforge.genome.insertion import InsertionError
+    from bridgeforge.genome.proof import ProofError
+
+    try:
+        yield
+    except (CompositionError, GeneError, InsertionError, ProofError):
+        raise
+    except (ValueError, csv.Error, zipfile.BadZipFile) as exc:  # UnicodeDecodeError and VendorPlanError are ValueErrors
+        raise CompositionError(f"{what}: {exc}") from exc
+
+
+def _check_utf8(root: Path, files: set[str]) -> None:
+    """A carrier takes rows and keys out of these files as strict UTF-8, while the gene was described leniently (106.3)."""
+    for name in sorted(files):
+        with _naming(f"{root / name} is not UTF-8, so its rows or keys cannot be copied exactly"):
+            (root / name).read_bytes().decode("utf-8-sig")
+
+
+def _donor_roots(design: dict, base: Path) -> list[Path]:
+    from bridgeforge.vendor_plan import _mod_root
+
+    roots = set()
+    for entry in design["genes"]:
+        with _naming(f"the design's mod {entry['mod']}"):
+            roots.add(_mod_root((base / entry["mod"]).resolve()))
+    return sorted(roots)
 
 
 def read_design(path: Path, values: dict[str, str] | None = None) -> dict:
@@ -213,8 +247,9 @@ def _build_in(mod: Path, departure: dict, provided: set[str]) -> list[str]:
     if hull not in [v.get("hullId") for v in flown if isinstance(v, dict) and v.get("variantId") == departure["variant"]]:
         raise CompositionError(f"{departure['variant']} is not a variant of {hull}")
     path = _hull_file(mod, hull)
-    text = path.read_text(encoding="utf-8-sig")
-    before = _parse_json(text)[0]
+    with _naming(path.relative_to(mod).as_posix()):
+        text = path.read_text(encoding="utf-8-sig")
+        before = _parse_json(text)[0]
     built_in = before.get("builtInMods") if isinstance(before, dict) else None
     if not isinstance(before, dict) or not isinstance(built_in, list | None):
         raise CompositionError(f"{path.name}: its builtInMods is not a list")
@@ -343,9 +378,11 @@ def tree_identity(folder: Path) -> str:
     return hashlib.sha256(json.dumps(sorted(_tree(folder).items())).encode("utf-8")).hexdigest()
 
 
-def _parts(design: dict, core: Path, work: Path, base: Path, quiet: bool) -> tuple[list[dict], list[tuple[Path, set[str]]]]:
-    """(every gene, [(its donor's part, the files the part holds only in part)])."""
+def _parts(design: dict, core: Path, work: Path, base: Path, quiet: bool,
+           provider_roots: list[Path]) -> tuple[list[dict], list[tuple[Path, set[str]]], set[str]]:
+    """(every gene, [(its donor's part, the files the part holds only in part)], the libraries that hold parts the genes miss)."""
     from bridgeforge.genome.gene_set import merge_members, set_identity, walk
+    from bridgeforge.genome.isolation import from_libraries
     from bridgeforge.genome.proof import build_carrier
     from bridgeforge.licence_ledger import member_file
     from bridgeforge.vendor_plan import _mod_root
@@ -353,16 +390,19 @@ def _parts(design: dict, core: Path, work: Path, base: Path, quiet: bool) -> tup
     by_mod: dict[Path, list[str]] = {}
     for entry in design["genes"]:
         by_mod.setdefault((base / entry["mod"]).resolve(), []).append(entry["anchor"])
-    everything, parts = [], []
+    everything, parts, libraries = [], [], set()
     for number, (mod, anchors) in enumerate(by_mod.items(), 1):
         genes: dict[str, dict] = {}
         for anchor in anchors:
-            found, refused = walk(mod, anchor, core, quiet=quiet)
+            with _naming(f"{anchor} of {mod}"):
+                found, refused = walk(mod, anchor, core, quiet=quiet)
             if refused:
                 raise CompositionError("; ".join(f"{a}: {why}" for a, why in sorted(refused.items())))
             genes.update(found)
+        held = from_libraries(_mod_root(mod), list(genes.values()), provider_roots)
+        libraries |= set(held.values())
         for anchor, gene in sorted(genes.items()):
-            if gene["kind"] in _REFUSED_KINDS or gene["registrations"] or gene["unknowns"]["missing"]:
+            if gene["kind"] in _REFUSED_KINDS or gene["registrations"] or set(gene["unknowns"]["missing"]) - set(held):
                 raise CompositionError(f"{anchor} needs code that registers it, or misses a part; composing it is not built")
         merged, conflicts = merge_members(genes)
         if conflicts:
@@ -373,11 +413,13 @@ def _parts(design: dict, core: Path, work: Path, base: Path, quiet: bool) -> tup
         escaping = bad_paths(list(genes.values()))
         if escaping:
             raise CompositionError("; ".join(escaping[:4]))
-        build_carrier(_mod_root(mod), carrier, work / f"part-{number}", vanilla_core=core)
         partial = {member_file(m["path"]) for m in merged if m["what"] != "file"} | {member_file(p) for p in donor if member_file(p) != p}
+        _check_utf8(_mod_root(mod), {name for name in partial if not name.lower().endswith(".jar")})
+        with _naming(f"copying the genes of {mod}"):
+            build_carrier(_mod_root(mod), carrier, work / f"part-{number}", vanilla_core=core)
         parts.append((work / f"part-{number}", partial))
         everything += [genes[a] for a in sorted(genes)]
-    return everything, parts
+    return everything, parts, libraries
 
 
 def change_line(departure: dict) -> str:
@@ -385,7 +427,7 @@ def change_line(departure: dict) -> str:
     return f"  - {departure['kind']} ({what}): {' '.join(departure['why'].split())}"
 
 
-def _write_info(design: dict, genes: list[dict], mod: Path) -> str:
+def _write_info(design: dict, genes: list[dict], mod: Path, needs_mods: list[str]) -> str:
     """mod_info.json and the credits; the licence decision."""
     from bridgeforge.genome.insertion import _credit
 
@@ -395,7 +437,7 @@ def _write_info(design: dict, genes: list[dict], mod: Path) -> str:
         raise CompositionError(f"the genes are described on different builds: {', '.join(sorted(map(str, builds)))}")
     info = {"id": design["id"], "name": design["name"], "version": design["version"], "author": "BridgeForge composition; see the credits",
             "description": f"{design.get('description') or design['name']} Built from other authors' content for local, personal use; do not share.",
-            "gameVersion": builds.pop(), "dependencies": [{"id": m} for m in sorted({m for g in genes for m in g["needs"]["mods"]})]}
+            "gameVersion": builds.pop(), "dependencies": [{"id": m} for m in needs_mods]}
     jars = sorted(p.relative_to(mod).as_posix() for p in mod.rglob("*.jar"))
     atomic_write_text(mod / "mod_info.json", json.dumps({**info, **({"jars": jars} if jars else {})}, indent=2) + "\n", newline="")
     for gene in genes:
@@ -411,15 +453,15 @@ def _write_info(design: dict, genes: list[dict], mod: Path) -> str:
 def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots: list[Path] | None = None, quiet: bool = False,
             values: dict[str, str] | None = None) -> dict:
     """Build the design into `out` (a new folder). Raises CompositionError, leaving nothing, when it cannot be built."""
+    from bridgeforge.genome import made_against
     from bridgeforge.genome.evidence import header
     from bridgeforge.genome.gene_set import SET_PROOF, _manifest_name
     from bridgeforge.genome.insertion import InsertionError
     from bridgeforge.mod_files import read_mod_info
     from bridgeforge.safeio import safe_rmtree
-    from bridgeforge.vendor_plan import _mod_root
 
     design, out, core = read_design(design_path, values), Path(out).resolve(), Path(vanilla_core).resolve()
-    donors = sorted({_mod_root((Path(design_path).resolve().parent / entry["mod"]).resolve()) for entry in design["genes"]})
+    donors = _donor_roots(design, Path(design_path).resolve().parent)
     problem = out_problem(out, core, donors)
     if problem:
         raise CompositionError(problem)
@@ -427,9 +469,11 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
         raise CompositionError(f"{design['id']} is a donor's id")
     out.mkdir(parents=True)
     work, mod = out / "work", out / "work" / "carrier"
+    roots = [Path(p) for p in provider_roots or []]
     try:
         base = Path(design_path).resolve().parent
-        genes, parts = _parts(design, core, work, base, quiet)
+        genes, parts, libraries = _parts(design, core, work, base, quiet, roots)
+        needs_mods = sorted({m for g in genes for m in g["needs"]["mods"]} | libraries)
         mod.mkdir()
         for part, partial in parts:
             _join(part, mod, partial)
@@ -452,7 +496,7 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
         changed = _changed_members(genes, mod)
         if changed:
             raise CompositionError(f"joined, these parts are not the donors' any more: {', '.join(changed[:8])}")
-        decision = _write_info(design, genes, mod)
+        decision = _write_info(design, genes, mod, needs_mods)
         before = _tree(mod)
         touched: set[str] = set()
         # Edits first: a passage of the authors' text, before the design's own additions, which so cannot be edited away.
@@ -462,7 +506,7 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
         differ = {path for path in {*before, *after} if before.get(path) != after.get(path)}
         if differ != touched:
             raise CompositionError(f"the departures changed other files than they name: {', '.join(sorted(differ ^ touched))}")
-        proof, inherited = prove(mod, genes, core, [Path(p) for p in provider_roots or []], donors)
+        proof, inherited, undecided = prove(mod, genes, core, roots, donors, libraries)
         checks = expression_checks(design, genes)
         more, unchecked = _own_checks(design, genes, checks)
         verdict = "FAIL" if any(proof.values()) else "PASS"
@@ -472,8 +516,8 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
                              "mod_version": g["build"].get("mod_version"), "author": g["provenance"].get("author"),
                              "conditions": g["conditions"], "persistent_state": g["persistent_state"], "suspects": g["unknowns"]["suspects"]} for g in genes],
                   "tree": tree_identity(mod), "files": len(after), "departed_files": sorted(touched), "licence": decision,
-                  "needs_mods": sorted({m for g in genes for m in g["needs"]["mods"]}), "expression_checks": [*checks, *more],
-                  "expression_unchecked": unchecked, "inherited": inherited, **proof, "verdict": verdict}
+                  "needs_mods": needs_mods, "expression_checks": [*checks, *more],
+                  "expression_unchecked": unchecked, "inherited": inherited, "undecided": undecided, **proof, "verdict": verdict}
         atomic_write_text(out / RECORD, json.dumps(record, indent=2, ensure_ascii=False) + "\n", newline="")
         atomic_write_text(out / "gene.json", dumps(anchor), newline="")
         (out / "closure").mkdir()
@@ -481,14 +525,15 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
             atomic_write_text(out / "closure" / _manifest_name(number, gene["anchors"][0]), dumps(gene), newline="")
         evidence = {**header(SET_PROOF, anchor, root=mod, inputs=[("composed", path) for path in sorted(after)], verdict=verdict),
                     "half": "static", "composition": design["id"], "carried": [{"anchor": g["anchors"][0], "identity": g["identity"]} for g in genes],
-                    **proof}
+                    made_against.FIELD: made_against.record(core, roots, needs_mods), "undecided": undecided, **proof}
         atomic_write_text(out / f"{SET_PROOF}.json", json.dumps(evidence, indent=2, ensure_ascii=False) + "\n", newline="")
     except InsertionError as exc:  # a file of a donor or the core that cannot be read is a refusal
         safe_rmtree(out, [out.parent])
         raise CompositionError(str(exc)) from exc
     except BaseException:
         safe_rmtree(out, [out.parent])
-        raise
+        with _naming(f"composing {design['id']}"):
+            raise
     return {**record, "out": str(out), "mod": str(mod)}
 
 
@@ -525,7 +570,7 @@ def run_cli(args) -> int:
         print(f"  departures: {', '.join(result['departed_files']) or 'none'}")
         if result["expression_unchecked"]:
             print(f"  the probe cannot check: {', '.join(result['expression_unchecked'])}")
-        for name in ("failures", "load_gaps", "unresolved_in_carrier", "dependencies_not_found"):
+        for name in ("undecided", "failures", "load_gaps", "unresolved_in_carrier", "dependencies_not_found"):
             for row in result[name][:10]:
                 print(f"  {name}: {json.dumps(row, ensure_ascii=False)[:240]}")
         print(f"Next: bridgeforge gene boot stage {result['out']} carrier --queue <boot queue> --rig <rig>")

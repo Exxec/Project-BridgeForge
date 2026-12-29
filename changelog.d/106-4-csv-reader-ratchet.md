@@ -1,0 +1,1 @@
+- Tests: a module may not add a hand-written CSV read of mod tables; the shared reader drops the rows the game drops (ROADMAP-3 106.4).

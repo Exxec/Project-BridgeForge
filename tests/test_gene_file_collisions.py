@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from bridgeforge.genome.bank import member_bytes
 from bridgeforge.genome.class_collisions import NO_DONOR_ID
 from bridgeforge.genome.collisions import collisions, EXIT_NOT_ALL_CHECKED, render
 from bridgeforge.genome.file_collisions import BAD_PATH, file_rows, gene_files, Hosts, is_plain, NO_VANILLA
@@ -28,7 +29,7 @@ def _gene(root: Path, files: dict[str, str]) -> list[tuple[dict, bytes]]:
     """Members as `gene describe` writes them, from a donor folder outside the indexed mods."""
     for path, text in files.items():
         _write(root / "donor-files" / path, text)
-    return [(_file_member(root / "donor-files", path), b"") for path in files]
+    return [(_file_member(root / "donor-files", path), member_bytes(root / "donor-files", "file", path)) for path in files]
 
 
 def _files(report: dict) -> dict[str, dict]:
@@ -41,12 +42,12 @@ def _hits(row: dict) -> list[tuple[str, bool | None]]:
 
 class ShadowedFileTests(unittest.TestCase):
     def _report(self, root: Path, hosts: dict[str, dict[str, str]], files: dict[str, str], vanilla: dict[str, str] | None = None,
-                mod_id: str | None = "donor", **kwargs) -> dict:
+                mod_id: str | None = "donor", store: bool = False, **kwargs) -> dict:
         make_vanilla(root, vanilla)
         for name, shipped in hosts.items():
             make_mod(root / "mods", name, shipped)
         db, _ = build_atlas(root)
-        bank = _class_bank(root, _gene(root, files), mod_id=mod_id, store=False)
+        bank = _class_bank(root, _gene(root, files), mod_id=mod_id, store=store)
         return collisions("hullmod:x_tanks", db=db, bank=bank, **kwargs)
 
     def test_a_host_file_at_the_same_path_is_found_and_says_whether_the_content_matches(self) -> None:
@@ -67,7 +68,7 @@ class ShadowedFileTests(unittest.TestCase):
 
     def test_exit_codes_and_neither_the_bank_nor_the_mods_change(self) -> None:
         with resolved_temp_dir() as root:
-            self._report(root, {"hosta": {SHIP: "{}"}, "hostb": {}}, {SHIP: SHIP_TEXT})
+            self._report(root, {"hosta": {SHIP: "{}"}, "hostb": {}}, {SHIP: SHIP_TEXT}, store=True)
             db, bank = root / "atlas.sqlite", root / "Genes"
             db = db if db.is_file() else next(root.rglob("*.sqlite"))
             before = _snapshot(root)

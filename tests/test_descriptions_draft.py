@@ -1,11 +1,15 @@
 """`bridgeforge descriptions draft` (ROADMAP item 73 D1; owner decision 2026-10-14)."""
+import contextlib
+import io
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.descriptions import CREDITS_FILE, apply_draft, parse_draft, parse_draft_sources
 from bridgeforge.agent_command import AgentTimeout
 from bridgeforge.descriptions_draft import DRAFT_RELATIVE, check_crafted, draft_descriptions, draft_workspace
+from bridgeforge.sibling_assets import sibling_roots
 from tests.support import resolved_temp_dir
 
 SHIP_DATA = "name,id,designation,tech/manufacturer,hints\n{rows}"
@@ -78,6 +82,26 @@ class DraftSourceOrderTests(unittest.TestCase):
             draft_workspace(target, crafter=None, version_sources=[done])
             sources = parse_draft_sources(target / DRAFT_RELATIVE)
         self.assertTrue(sources[("h_one", "SHIP")].startswith("version:"))
+
+
+class LockedNeighbourTests(unittest.TestCase):
+    def test_a_workspace_that_cannot_be_listed_is_named_and_left_out(self) -> None:
+        with resolved_temp_dir() as root:
+            target = make_mod(root, "Mod", "modid", ["h_one"])
+            good = make_mod(root, "Other", "other", ["h_two"])
+            locked = make_mod(root, "Locked", "locked", []) / "original"
+            locked.mkdir()
+            listing, errors = Path.iterdir, io.StringIO()
+
+            def iterdir(path: Path):
+                if path == locked:
+                    raise PermissionError(13, "Access is denied", str(path))
+                return listing(path)
+
+            with mock.patch.object(Path, "iterdir", iterdir), contextlib.redirect_stderr(errors):
+                roots = sibling_roots(target)
+        self.assertEqual(roots, [good / "working"])
+        self.assertIn("Locked cannot be read", errors.getvalue())
 
 
 class CraftedRowTests(unittest.TestCase):

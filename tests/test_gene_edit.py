@@ -7,7 +7,7 @@ from pathlib import Path
 
 from bridgeforge.genome.boot import BOOT_KIND
 from bridgeforge.genome.compose import CompositionError, compose
-from bridgeforge.genome.edit import EditError, cargo_changes, expectation_problem, verify
+from bridgeforge.genome.edit import EditError, _defines, cargo_changes, expectation_problem, verify
 from bridgeforge.genome.evidence import check, header
 from bridgeforge.genome.recipe import RecipeError, fill, parse_values
 from bridgeforge.run_manifest import _tree_hash
@@ -161,11 +161,19 @@ class EditTests(unittest.TestCase):
                    ({"find": "class Tanks", "replace": "class Vats"}, "defines"),
                    ({"file": "data/hullmods/hull_mods.csv", "find": "fx_tanks,", "replace": "heavyarmor,"}, "defines"),
                    ({"file": "data/hullmods/hull_mods.csv", "find": "Tanks,data", "replace": "Tanks,data.hullmods.Tanks\nheavyarmor,x,data"}, "defines"),
+                   # The game drops a row whose line starts with `#` (RC8-47), so the hull would be gone (106.3).
+                   ({"file": "data/hulls/ship_data.csv", "find": "Fx,fx_ship", "replace": "#Fx,fx_ship"}, "defines"),
                    ({"file": "data/weapons/fx_gun.wpn", "find": "fx_gun", "replace": "taclaser"}, "defines")]
             for change, reason in bad:
                 with self.assertRaisesRegex(CompositionError, reason):
                     compose(_design(root, departures=[BUILT_IN, {**EDIT, **change}]), root / "out", core, quiet=True)
                 self.assertFalse((root / "out").exists())
+
+    def test_an_edit_of_a_cell_leaves_what_the_table_defines(self) -> None:
+        table = "data/hulls/ship_data.csv"
+        text = "name,id,hp\nFx,fx_ship,10\n#Old,fx_old,1\n"
+        self.assertEqual(_defines(table, text), _defines(table, text.replace("10", "#20")))
+        self.assertNotEqual(_defines(table, text), _defines(table, text.replace("#Old", "Old")))  # back into the game
 
     def test_expectations_and_amounts(self) -> None:
         self.assertIsNotNone(expectation_problem({"ref": "hullmod:x", "cargo": {"food": {"was": True, "becomes": 2}}}))
