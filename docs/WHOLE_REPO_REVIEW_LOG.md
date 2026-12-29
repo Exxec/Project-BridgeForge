@@ -301,3 +301,26 @@ Reviewed 2026-12-29 at 4fa1b5a7 by two fresh read-only agents: `atlas/` (A), and
 
 **Measured on real files.** 212 release pairs rebuilt, none backwards, 13 unclear. In the stored supersession inventory ten mods read UNCLEAR. Templars' report: "added" 21 to 13, "moved" 7 to 2.
 **Limits.** A data id stays "checked" when a host's jar cannot be read, though that jar might use it. The corpus index and the atlas must be built again before their answers are used. py7zr and tables inside a real `.7z` or `.rar` were not tested.
+
+## Phase 3, area 7, first part: texts, content, verdicts and records
+
+Reviewed 2026-12-29 at d9e0c4a6 by two fresh read-only agents: what reads or writes a mod's texts and content (A), and what gives a verdict or keeps a record (B).
+
+| # | Kind | Fault | Verdict |
+|---|---|---|---|
+| A1, A8 | K7, order | a translation could end a quoted cell early and break the table; an apply could stop half way | fixed: the game's own table reading, and all files or none |
+| A2 | K4 | `translate-check` OK, 0 left, although files could not be read | fixed: they are listed |
+| A3, A4, A11 | K7 | valid ships taken out of vanilla factions, commented-out rows counted as defined | fixed; the Ironclads and Vacuum decisions stand |
+| A5 | K4, K2 | `remove` took out files the game still needs | fixed |
+| A6, A7 | K7 | a copied description lost text but was credited to the author; a damaged character written into a mod | fixed |
+| A9 | order | `carry-records` could write over or lose a record | fixed |
+| A10 | K2 | the forwarding fixer wrote into the wrong class | fixed |
+| A12 | K4 | `preset-check` passed without checking | fixed |
+| B1, B12 | K4 | a method that became static, or an access that changed, was CLEAN; most interface methods were not compared | fixed |
+| B2-B4 | K4, K6 | CLEAN, a compile PASS and READY_FOR_LIVE_TEST that nobody had earned | fixed |
+| B5, B10 | K4, K6 | a Fatal excused in a log; a stuck group called PASS | fixed |
+| B6 | K6 | a bundled copy of an API class hid missing methods | fixed: the core's class wins, as in the game (RC8-107) |
+| B7-B9, B17 | stale, K6 | an impact, a run or a target of another build taken for the current one | fixed |
+| B11 | K4, K2 | `content-parity` CLEAN after losses | fixed |
+| B13, B14 | K6, K7 | a release could ship local-only files or lose the mod's own jar | fixed |
+| B15, B16 | K4, K6 | mods left out without a word; duplicate classes missed | fixed |
