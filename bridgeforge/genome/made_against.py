@@ -5,6 +5,7 @@ RC10 gave evidence naming only 0.95a. So nothing told, after a target change or 
 Every proof and boot record now carries `made_against`, beside the header (a producer may add fields):
 
     {"core_build": "0.98.5a-RC10", "core_sha256": <the core's jars and data/>, "checks": <the code and rules that judged>,
+     "core_parts": {"core", "api sources"},
      "providers": [{"id", "version", "sha256"}], "providers_not_given": [ids of needed mods no folder was given for]}
 
 `gene evidence check` compares it when it is given a core (`--vanilla-core`) or the mods folders (`--provider-root`). Evidence made
@@ -15,6 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 
 FIELD = "made_against"
+ONLY_SOURCES = "only the API source zip beside it differs"
 
 
 def _providers(folders: list[Path], wanted: list[str]) -> list[dict]:
@@ -35,11 +37,24 @@ def _providers(folders: list[Path], wanted: list[str]) -> list[dict]:
 
 
 def core_record(core: Path) -> dict:
-    """{"core_build", "core_sha256"} of a starsector-core. An unreadable core file raises OSError."""
+    """{"core_build", "core_sha256", "core_parts"} of a starsector-core. An unreadable core file raises OSError."""
     from bridgeforge.game_version import core_game_version
-    from bridgeforge.target_impact_inputs import core_inputs
+    from bridgeforge.scan.scan_registry import _tree_digest
+    from bridgeforge.target_impact_inputs import core_input_parts
 
-    return {"core_build": core_game_version(core), "core_sha256": core_inputs(core)}
+    parts = core_input_parts(core)  # one walk; `core_sha256` is `target_impact_inputs.core_inputs`
+    return {"core_build": core_game_version(core), "core_sha256": _tree_digest(list(parts.items())), "core_parts": parts}
+
+
+def core_difference(one: dict, two: dict) -> str | None:
+    """In words, how two cores of one build differ; None when they do not. The hash covers the API source zip beside the core too, which
+    is no part of the game: two machines with the same game may differ in it."""
+    if one.get("core_sha256") == two.get("core_sha256"):
+        return None
+    ours, theirs = one.get("core_parts"), two.get("core_parts")
+    if not isinstance(ours, dict) or not isinstance(theirs, dict):
+        return "its jars, its data or the API source zip beside it differ"
+    return "its jars or data differ" if ours.get("core") != theirs.get("core") else ONLY_SOURCES
 
 
 def record(core: Path, provider_roots: list[Path], mods: list[str]) -> dict:
@@ -64,7 +79,7 @@ def problems(made: object, core: Path | None, provider_roots: list[Path] | None)
         if made.get("core_build") != now["core_build"]:
             found.append(f"made against core {made.get('core_build')}; the core given is {now['core_build']}")
         elif made.get("core_sha256") != now["core_sha256"]:
-            found.append(f"made against another {made.get('core_build')} core: its jars or data differ from the core given")
+            found.append(f"made against another {made.get('core_build')} core than the one given: {core_difference(made, now)}")
     if provider_roots:
         rows = [row for row in made.get("providers") or [] if isinstance(row, dict)]
         ids = [str(row.get("id")) for row in rows]
@@ -79,6 +94,13 @@ def problems(made: object, core: Path | None, provider_roots: list[Path] | None)
     return found
 
 
+def checks_words(made: object) -> str:
+    """Said beside the verdict, not a problem: most changes to the checks leave a proof as it was, and only proving again tells."""
+    from bridgeforge.scan.scan_registry import scanner_identity
+
+    return "; BridgeForge's checks changed since" if isinstance(made, dict) and made.get("checks") != scanner_identity() else ""
+
+
 def in_words(made: object) -> str:
     """One line for a person: which core the evidence names."""
     if not isinstance(made, dict):
@@ -87,4 +109,4 @@ def in_words(made: object) -> str:
     return f"made against core {made.get('core_build') or 'of unknown build'}" + (f"; libraries not given: {', '.join(missing)}" if missing else "")
 
 
-__all__ = ["FIELD", "core_record", "in_words", "problems", "record"]
+__all__ = ["FIELD", "ONLY_SOURCES", "checks_words", "core_difference", "core_record", "in_words", "problems", "record"]

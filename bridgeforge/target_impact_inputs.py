@@ -47,8 +47,8 @@ def mod_inputs(folder: Path, provider_jars: list[Path]) -> str | None:
     return None if incomplete else _tree_digest(entries)
 
 
-def core_inputs(core: Path) -> str:
-    """The digest of a core: its jars, `data/` and picture names, plus the API sources beside it that renames are read from.
+def core_input_parts(core: Path) -> dict[str, str]:
+    """{"core": its jars, `data/` and picture names, "api sources": the zip beside it that renames are read from}, a digest each.
     An unreadable core file raises OSError: no verdict on such a core could be trusted."""
     from .api_sources import source_zip_beside
 
@@ -57,7 +57,12 @@ def core_inputs(core: Path) -> str:
     if incomplete:
         raise OSError("core unreadable: " + "; ".join(incomplete[:3]))
     sources = source_zip_beside(Path(core))
-    return _tree_digest([("core", digest), ("api sources", sha256_file(sources) if sources else "none")])
+    return {"core": digest, "api sources": sha256_file(sources) if sources else "none"}
+
+
+def core_inputs(core: Path) -> str:
+    """One digest of `core_input_parts`."""
+    return _tree_digest(list(core_input_parts(core).items()))
 
 
 def checkpoint_header(old_core: Path, new_core: Path, roots: list[str]) -> dict:
