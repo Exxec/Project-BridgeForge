@@ -11,8 +11,9 @@ from .scan_campaign import _declared_spec_ids
 from .scan_classfile import _loaded_mod_jars
 from .scan_common import MISSION_FLEET_REFERENCE_PATTERN, _relative
 from .scan_javatext import _blank_java_comments
+from .scan_mission_classes import compiled_mission_members
 from .scan_json import _load_lenient_json_file, _parse_json, _wing_ids_set
-from .scan_ships import _resolve_hull_id, _skin_index
+from .scan_ships import _resolve_hull_id, _ship_file_index, _skin_index
 
 
 MISSION_REQUIRED_FILES = ("descriptor.json", "MissionDefinition.java", "mission_text.txt")
@@ -138,57 +139,62 @@ def _scan_mission_local_fleet_references(root: Path, result: ScanResult, vanilla
     if not mod_id:
         return
     prefix = f"{mod_id}_"
-    variants = set(_declared_spec_ids(root / "data" / "variants", "*.variant", "variantId"))
-    hulls = set(_declared_spec_ids(root / "data" / "hulls", "*.ship", "hullId"))
+    variant_paths = _declared_spec_ids(root / "data" / "variants", "*.variant", "variantId")
+    variants = set(variant_paths)
+    hulls = set(_ship_file_index(root, None))  # subfolders too, as the game reads them
     weapons = set(_declared_spec_ids(root / "data" / "weapons", "*.wpn", "id"))
     # A mission variant's hullId commonly targets a .skin's id rather than a bare .ship's, the
     # same pattern _scan_variant_validity already resolves (Leon-Heavy-Industries' four
     # `*_pirate_raider` missions, found 2026-09-20: real, art-backed, campaign-wired content, not
-    # a gap). Built lazily below, only if a local variant actually needs checking.
-    skins: dict[str, str] | None = None
+    # a gap).
+    skins = _skin_index(root, vanilla_core)
+    # The game makes an empty loadout `<hull>_Hull` for every hull and skin, and a mission may field it (RC8-48).
+    ships = variants | {f"{hull}_Hull" for hull in hulls | set(skins)}
     wings = _wing_ids_set(root / "data" / "hulls" / "wing_data.csv")
     mission_sources = {
         * (root / "src").glob("data/missions/*/MissionDefinition.java"),
         * (root / "data").glob("missions/*/MissionDefinition.java"),
     }
-    references: list[dict[str, str]] = []
-    inspected_variants: set[str] = set()
+    named: list[tuple[str, str, str]] = []  # file, member id, SHIP or FIGHTER_WING
     for source in sorted(mission_sources):
         try:
             text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        for fleet_id, member_type in MISSION_FLEET_REFERENCE_PATTERN.findall(_blank_java_comments(text)):
-            resolution = "external-or-core"
-            if fleet_id.startswith(prefix):
-                resolution = "resolved-local" if fleet_id in (variants if member_type == "SHIP" else wings) else "missing-local"
-            references.append({"file": _relative(root, source), "kind": member_type, "id": fleet_id, "resolution": resolution})
-            if not fleet_id.startswith(prefix):
-                continue
-            expected = variants if member_type == "SHIP" else wings
-            if fleet_id not in expected:
-                result.add(
-                    id="mission-local-fleet-reference-missing",
-                    category="missions",
-                    severity="high",
-                    classification="MANUAL",
-                    confidence="DETERMINISTIC",
-                    explanation="A mission references a fleet member with this mod's ID prefix, but the corresponding local variant or fighter wing was not found.",
-                    file=_relative(root, source),
-                    evidence=[f"{member_type}:{fleet_id}", "resolution: missing-local"],
-                )
-            elif member_type == "SHIP" and fleet_id not in inspected_variants:
-                inspected_variants.add(fleet_id)
-                if skins is None:
-                    skins = _skin_index(root, vanilla_core)
-                _scan_mission_variant_assets(root, result, fleet_id, prefix, hulls, weapons, skins)
+        named += [(_relative(root, source), fleet_id, member_type) for fleet_id, member_type in MISSION_FLEET_REFERENCE_PATTERN.findall(_blank_java_comments(text))]
+    # A compiled call is read for its name alone; the game's wings end in `_wing`, and one of the mod's that does not is in its table.
+    named += [(file, name, "FIGHTER_WING" if name.endswith("_wing") or name in wings else "SHIP") for file, name, _guarded in compiled_mission_members(root)]
+    references: list[dict[str, str]] = []
+    inspected_variants: set[str] = set()
+    for file, fleet_id, member_type in named:
+        if not fleet_id.startswith(prefix):
+            references.append({"file": file, "kind": member_type, "id": fleet_id, "resolution": "external-or-core"})
+            continue
+        known = fleet_id in (ships if member_type == "SHIP" else wings)
+        references.append({"file": file, "kind": member_type, "id": fleet_id, "resolution": "resolved-local" if known else "missing-local"})
+        if not known:
+            result.add(
+                id="mission-local-fleet-reference-missing",
+                category="missions",
+                severity="high",
+                classification="MANUAL",
+                confidence="DETERMINISTIC",
+                explanation="A mission references a fleet member with this mod's ID prefix, but the corresponding local variant or fighter wing was not found.",
+                file=file,
+                evidence=[f"{member_type}:{fleet_id}", "resolution: missing-local"],
+            )
+        elif member_type == "SHIP" and fleet_id in variants and fleet_id not in inspected_variants:
+            inspected_variants.add(fleet_id)
+            _scan_mission_variant_assets(root, result, fleet_id, prefix, hulls, weapons, skins, variant_paths[fleet_id])
     result.migration_context["mission_fleet_references"] = references
 
 
 def _scan_mission_variant_assets(
-    root: Path, result: ScanResult, variant_id: str, prefix: str, hulls: set[str], weapons: set[str], skins: dict[str, str] | None = None
+    root: Path, result: ScanResult, variant_id: str, prefix: str, hulls: set[str], weapons: set[str], skins: dict[str, str] | None = None,
+    path: Path | None = None,
 ) -> None:
-    path = root / "data" / "variants" / f"{variant_id}.variant"
+    """`path`: the variant's file, which may be in a subfolder or have another name than its id."""
+    path = path or root / "data" / "variants" / f"{variant_id}.variant"
     try:
         data, _ = _parse_json(path.read_text(encoding="utf-8-sig", errors="replace"))
     except (OSError, json.JSONDecodeError):

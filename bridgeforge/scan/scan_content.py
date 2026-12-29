@@ -275,7 +275,7 @@ def _scan_content_graph(root: Path, result: ScanResult) -> None:
     variants_root = root / "data" / "variants"
     variant_ids = set(_declared_spec_ids(variants_root, "*.variant", "variantId"))
     misplaced: list[dict[str, str]] = []
-    for path in sorted(variants_root.glob("*.variant")):
+    for path in sorted(variants_root.rglob("*.variant")):
         try:
             data, _ = _parse_json(path.read_text(encoding="utf-8-sig"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -319,6 +319,7 @@ def _scan_content_graph(root: Path, result: ScanResult) -> None:
 
 
 def _source_class_index(root: Path) -> dict[str, str]:
+    """{class: its source}. When a class has two, the one under data/ is given, since the game compiles that one."""
     names: dict[str, str] = {}
     for path in root.rglob("*.java"):
         if "disabled_files" in path.relative_to(root).parts:
@@ -331,7 +332,9 @@ def _source_class_index(root: Path) -> dict[str, str]:
         # Comments blanked: "// Only class allowed to import ..." came before Flu-X NexCompat's declaration.
         declared = re.search(r"\b(?:public\s+)?(?:class|interface|enum)\s+(\w+)", _blank_java_comments(text, strings=True))
         if package and declared:
-            names[f"{package.group(1)}.{declared.group(1)}"] = _relative(root, path)
+            name = f"{package.group(1)}.{declared.group(1)}"
+            if not names.get(name, "").startswith("data/"):
+                names[name] = _relative(root, path)
     return names
 
 

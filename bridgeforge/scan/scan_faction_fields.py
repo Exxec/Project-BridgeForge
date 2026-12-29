@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..models import ScanResult
 from .scan_common import _relative
-from .scan_data_rules import _loaded_faction_paths
+from .scan_faction_files import _loaded_faction_paths, faction_files
 from .scan_json import _parse_json
 from .scan_references import _dependency_roots
 
@@ -19,10 +19,11 @@ def missing_faction_fields(root: Path, vanilla_core: Path | None, provider_roots
     has is merged with theirs, so what it leaves out is theirs to give."""
     if vanilla_core is None:
         return {}
-    others = (Path(vanilla_core), *_dependency_roots(root, provider_roots))
-    loaded = _loaded_faction_paths(root, Path(vanilla_core)) or set()
+    dependencies = _dependency_roots(root, provider_roots)
+    others = (Path(vanilla_core), *dependencies)
+    loaded = _loaded_faction_paths(root, Path(vanilla_core), dependencies) or set()
     found: dict[Path, list[str]] = {}
-    for path in sorted((root / "data" / "world" / "factions").rglob("*.faction")):
+    for path in faction_files(root, loaded):
         relative = path.relative_to(root)
         if relative.as_posix().lower() not in loaded or any((other / relative).is_file() for other in others):
             continue
