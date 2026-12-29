@@ -85,7 +85,7 @@ class BalanceRecordTests(unittest.TestCase):
             with redirect_stdout(out):
                 self.assertEqual(0, main(["balance-record", str(log), "--targets", str(root / "t.json"), "--to", str(root / "out")]))
             self.assertIn("BALANCED", out.getvalue())
-            self.assertEqual("balance-record", json.loads((root / "out" / "R1.json").read_text(encoding="utf-8"))["kind"])
+            self.assertEqual("balance-record", json.loads(next((root / "out").glob("R1.*.json")).read_text(encoding="utf-8"))["kind"])
             with redirect_stderr(StringIO()) as err:
                 self.assertEqual(2, main(["balance-record", str(root / "R9.stdout.log"), "--targets", str(root / "t.json"), "--to", str(root / "out")]))
             self.assertIn("cannot read the log", err.getvalue())

@@ -544,7 +544,9 @@ def release_mod(
         "expected_changes": expected_gate,
         "behavior": behavior_gate,
     }
-    blocking_gates = [name for name, gate in gates.items() if gate["status"] == "FAIL"]
+    # Asked for as evidence, NOT_FULLY_CHECKED is not enough: nobody looked at the risks or the unknowns (106.3).
+    blocking_gates = [name for name, gate in gates.items()
+                      if gate["status"] == "FAIL" or (name == "behavior" and require_behavior_evidence and gate["status"] != "PASS")]
     all_clear = not blocking_gates
 
     result: dict[str, object] = {

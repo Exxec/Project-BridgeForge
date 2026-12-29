@@ -73,6 +73,34 @@ def _mod_id(endpoint):
     return info['id']
 
 
+def _run(selection) -> tuple | None:
+    """(rig, run) a selector names, or None when it names none; `_endpoint` refuses such a one."""
+    if not isinstance(selection, dict) or not isinstance(selection.get('rig'), (str, Path)) or not selection.get('run_id'):
+        return None
+    return Path(selection['rig']).resolve(), str(selection['run_id'])
+
+
+def _context(endpoint) -> dict:
+    """{role: {name: identity}} of what the endpoint's candidate was bound to, without paths: they differ between two workspaces."""
+    store, plan, _ = endpoint
+    inputs = store.load_candidate(plan['case_id'], plan['candidate_id'])['content']['context']['inputs']
+    return {role: None if group is None else {name: {key: value for key, value in item.items() if key != 'path'} for name, item in group.items()}
+            for role, group in inputs.items()}
+
+
+def _context_differences(prior, current) -> list[str]:
+    """What the two runs did not have in common, "role: name": a match on another core or other dependencies says less (106.3, D13)."""
+    before, after = _context(prior), _context(current)
+    found = []
+    for role in sorted(set(before) | set(after)):
+        old, new = before.get(role), after.get(role)
+        if old is None or new is None:
+            found += [role + ': not bound on one side'] if old != new else []
+            continue
+        found += [f'{role}: {name}' for name in sorted(set(old) | set(new)) if old.get(name) != new.get(name)]
+    return found
+
+
 def compare_behavior_scenarios(candidate: dict, reference: dict | None = None, *, deviation: Path | None = None) -> dict:
     """Freshly observe both named runs; a saved PASS or similarity label is not input.
 
@@ -80,17 +108,21 @@ def compare_behavior_scenarios(candidate: dict, reference: dict | None = None, *
     Missing reference never becomes equivalence. Approval cannot waive a failing
     candidate assertion or identity gate; update the reviewed contract and rerun instead.
     """
+    if reference is not None and _run(candidate) is not None and _run(candidate) == _run(reference):
+        raise ValueError('Candidate and reference are the same run; a run compared with itself shows nothing')
     engine = engine_identity()
     current = _endpoint(candidate)
     prior = _endpoint(reference) if reference is not None else None
     observed = current[2]
+    if prior is not None and observed.get('manifest_id') is not None and prior[2].get('manifest_id') == observed['manifest_id']:
+        raise ValueError('Candidate and reference are the same run; a run compared with itself shows nothing')
     content = {'schema': 'bridgeforge.behavior-comparison', 'schema_version': 1,
                'scope': SCOPE, 'engine_id': engine, 'candidate_observation': observed,
                'reference_observation': prior[2] if prior else None,
                'qualification': 'NOT_EVALUATED', 'feature_preservation': 'UNKNOWN',
                'family_support': 'NOT_ESTABLISHED', 'save_upgrade': 'NOT_EVALUATED',
                'deviation_authority': None,
-               'comparison_performed': False,
+               'comparison_performed': False, 'context_differences': None,
                'scope_limit': 'Only these ordered named probe assertion vectors; not original-runtime or whole-feature equivalence'}
     if observed['state'] == 'REGRESSION_DETECTED':
         content['state'] = 'REGRESSION_DETECTED'
@@ -110,6 +142,7 @@ def compare_behavior_scenarios(candidate: dict, reference: dict | None = None, *
         subject = {'scope': SCOPE, 'engine_id': engine, 'reference_observation_id': prior[2]['observation_id'],
                    'candidate_observation_id': observed['observation_id'], 'reference_vector': a, 'candidate_vector': b}
         content.update(subject_id=digest(subject), reference_vector=a, candidate_vector=b, comparison_performed=True,
+                       context_differences=_context_differences(prior, current),
                        state='ASSERTION_VECTOR_MATCH' if a == b else 'OBSERVED_DIFFERENCE')
         if deviation is not None:
             if a == b:

@@ -33,7 +33,7 @@ def fixture(root):
     baseline = reports / "baseline.json"
     _write_empty_baseline(baseline)
     paths = {}
-    for key, document in (("behavior_diff", {"schema_version": 1, "status": "PASS", "blocking_count": 0, "deltas": []}),
+    for key, document in (("behavior_diff", {"schema_version": 1, "status": "PASS", "blocking_count": 0, "problems": [], "deltas": [{"category": "UNCHANGED"}]}),
                           ("behavior_risks", {"schema_version": 1, "risks": []}),
                           ("behavior_unknowns", {"schema_version": 1, "unknowns": []})):
         paths[key] = reports / (key + ".json")

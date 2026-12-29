@@ -51,7 +51,7 @@ class BehaviorDecideTests(unittest.TestCase):
             self.assertEqual((root / "risks.json").read_text(encoding="utf-8"), generated)
             decided = json.loads((root / "unknowns.decided.json").read_text(encoding="utf-8"))
             self.assertEqual(decided["unknowns"][1]["decision"]["evidence"], ["logs/FLX-M2.triage.txt"])
-            (root / "diff.json").write_text(json.dumps({"schema_version": 1, "status": "PASS"}), encoding="utf-8")
+            (root / "diff.json").write_text(json.dumps({"schema_version": 1, "status": "PASS", "problems": [], "deltas": [{"category": "UNCHANGED"}]}), encoding="utf-8")
             gate = evaluate_behavior_release(root / "diff.json", risks_path=root / "risks.decided.json", unknowns_path=root / "unknowns.decided.json")
         self.assertEqual(gate["status"], "PASS", gate)
 

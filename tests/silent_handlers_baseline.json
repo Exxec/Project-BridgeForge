@@ -34,7 +34,7 @@
       "silent": 1
     },
     "behavior_discovery.py": {
-      "silent": 4
+      "silent": 3
     },
     "boot_test.py": {
       "broad": 3,

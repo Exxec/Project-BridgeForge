@@ -5,12 +5,14 @@ import json
 from pathlib import Path
 import re
 
+from .behavior_evaluation import DECIDED_RISK_STATUSES
 from .boot_test import _is_link
 from .intake import operation_root
 from .revival_audit import COMPLETION_STATUSES, _completion_statuses
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 
+CLOSED_RISK_STATUSES = DECIDED_RISK_STATUSES | {"CLOSED"}  # what behavior-decide writes, and a report written by hand
 NON_RELEASE_FOLDERS = {"original", "working", "reports", "builds", "scratch", "workspace"}
 ROOT_FILES = {"README.md", "STATUS.md", "LIVE_TEST_INSTRUCTIONS.md", "OFFLINE_VALIDATION_GUIDE.md", "bf-test.ps1",
               "STATUS.generated.md", "STATUS.generated.json", "DEPENDENCY_GRAPH.json", "DEPENDENCY_GRAPH.md",
@@ -146,15 +148,21 @@ def _row(area: str, folder: Path, working: Path | None) -> dict[str, object]:
             stage = "INTAKE_INCOMPLETE"
         elif stage == "WORKING_COPY_PRESENT":
             stage = "ASSESSMENT_REQUIRED"
-    risk_path = evidence_path("discovery/risks.json")
-    if risk_path is None:
-        risk_path = evidence_path("risks.json")
+    # `reports/discovery/<working folder>/` is where the discovery commands write (lookup.default_discovery_dir).
+    places = [*([f"discovery/{working.name}/risks.json"] if working is not None else []), "discovery/risks.json", "risks.json"]
+    risk_path = next((found for found in map(evidence_path, places) if found is not None), None)
+    decided = risk_path.with_name("risks.decided.json") if risk_path is not None else None
+    if risk_path is not None and decided is not None and decided.is_file():  # behavior-decide leaves the generated risks.json as it was
+        if decided.stat().st_mtime >= risk_path.stat().st_mtime:
+            risk_path = decided
+        else:
+            warnings.append("risks.decided.json is older than risks.json: its decisions are not counted; rerun behavior-decide")
     risk_document = _object(risk_path, warnings)
     open_risks = None
     if risk_document is not None:
         risks = risk_document.get("risks")
         if isinstance(risks, list) and all(isinstance(item, dict) and isinstance(item.get("status"), str) for item in risks):
-            open_risks = sum(item["status"] != "CLOSED" for item in risks)
+            open_risks = sum(item["status"].strip().upper() not in CLOSED_RISK_STATUSES for item in risks)
         else:
             warnings.append("risk list missing/malformed; risk count unknown")
     test_path = evidence_path("last-test.json")
@@ -201,7 +209,16 @@ def _backup_status(repo: Path, operation: Path) -> dict[str, object]:
     UNATTENDED_DONE with no `bridgeforge-state/snapshot.json`, so their only copy was the working disk."""
     from .state_snapshot import CONFIG_RELATIVE
 
-    configured = (repo / CONFIG_RELATIVE).is_file()
+    config, problem, drive_gone = repo / CONFIG_RELATIVE, None, False
+    if config.is_file():
+        try:
+            destination = json.loads(config.read_text(encoding="utf-8")).get("to")
+            problem = None if isinstance(destination, str) and destination.strip() else "it names no destination ('to')"
+            drive = Path(destination).anchor if problem is None else ""
+            drive_gone = bool(drive) and not Path(drive).exists()
+        except (OSError, ValueError, AttributeError) as exc:
+            problem = f"it cannot be read: {exc}"
+    configured = config.is_file() and problem is None
     revived = []
     if operation.is_dir():
         for revive in sorted(operation.glob("*/reports/revive/REVIVE.json")):
@@ -210,7 +227,9 @@ def _backup_status(repo: Path, operation: Path) -> dict[str, object]:
                     revived.append(revive.parents[2].name)
             except (OSError, ValueError):
                 continue
-    return {"snapshot_configured": configured, "revived_unbacked": [] if configured else revived}
+    if drive_gone:  # configured, and older snapshots may well be on it: a disk that is not plugged in
+        problem = f"{destination} is on a drive that is not there now"
+    return {"snapshot_configured": configured, "config_problem": problem, "revived_unbacked": [] if configured else revived}
 
 
 def project_board(repo_root: Path) -> dict[str, object]:
@@ -248,6 +267,15 @@ def project_board(repo_root: Path) -> dict[str, object]:
             "note": "Declared evidence only, not release/live validation. Missing risks/test evidence is unknown."}
 
 
+def _backup_lines(backup: dict) -> list[str]:
+    problem, unbacked = backup.get("config_problem"), backup.get("revived_unbacked")
+    said = [f"bridgeforge-state/snapshot.json is there, but no snapshot can be made: {problem}."] if problem else []
+    if unbacked:
+        said.append(("" if problem else "No snapshot destination (bridgeforge-state/snapshot.json): ") + f"{len(unbacked)} revived workspace(s) "
+                    "exist only here: " + ", ".join(str(name).replace("|", "\\|") for name in unbacked) + ". Configure one or copy them.")
+    return ["", "## Backup", "", " ".join(said).replace("\n", " ")] if said else []
+
+
 def render_board(board: dict[str, object]) -> str:
     def cell(value):
         return str(value if value is not None else "unknown").replace("|", "\\|").replace("\n", " ").replace("\r", " ")
@@ -279,11 +307,8 @@ def render_board(board: dict[str, object]) -> str:
             lines.append("Nothing queued needs an old dependency revived.")
     if warnings:
         lines.extend(["", "## Evidence warnings", "", *warnings])
-    backup = board.get("backup") or {}
-    if backup.get("revived_unbacked"):
-        lines.extend(["", "## Backup", "",
-                      f"No snapshot destination (bridgeforge-state/snapshot.json): {len(backup['revived_unbacked'])} revived workspace(s) "
-                      "exist only here: " + ", ".join(cell(name) for name in backup["revived_unbacked"]) + ". Configure one or copy them."])
+    backup = board.get("backup")
+    lines.extend(_backup_lines(backup) if isinstance(backup, dict) else [])
     lines.extend(["", "## Layout findings", ""])
     lines.extend(f"- {item['code']}: {cell(item['path'])} — {cell(item['detail'])}" for item in board["layout_findings"])
     if not board["layout_findings"]:
