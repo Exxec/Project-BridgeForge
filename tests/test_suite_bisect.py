@@ -63,7 +63,7 @@ class JudgeTests(unittest.TestCase):
     def test_only_the_same_failure_counts_as_the_failure(self) -> None:
         boom = re.compile("boom")
         for runs, code, wanted in (([(0, "")] * 2, 1, PASSED), ([(1, "boom")] * 2, 1, FAILED), ([(1, "boom"), (0, "")], 1, FLAKY), ([(2, "boom")] * 2, 1, OTHER_FAILURE), ([(1, "bang")], 1, OTHER_FAILURE),
-                                   ([(None, "boom")], 1, TIMED_OUT), ([(7, "boom")], None, FAILED), ([(1, "boom"), (1, "bang")], 1, FLAKY)):
+                                   ([(None, "boom")], 1, TIMED_OUT), ([(7, "boom")], None, FAILED), ([(7, "boom"), (8, "boom")], None, FLAKY), ([(1, "boom"), (1, "bang")], 1, FLAKY)):
             with self.subTest(runs=runs):
                 self.assertEqual(judge(runs, boom, code), wanted)
 

@@ -124,6 +124,7 @@ LONG_RUNNING_COMMANDS = (
     ("local-kit", "build"),
     ("finding-stats",),
     ("suite-bisect",),
+    ("minimize-mods",),
     ("target-bump",),
     ("dependency-graph",),
     ("corpus-recheck",),

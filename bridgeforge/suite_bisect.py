@@ -26,7 +26,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable, Sequence
 
 from .agent_command import agent_environment, run_to_end
 from .contract_check import Inaccessible
@@ -40,7 +40,7 @@ FOUND, UNRESOLVED, BUDGET, ENDS = "FOUND", "UNRESOLVED", "BUDGET", "ENDS"
 RUNS, REPEAT, MINUTES = 40, 2, 30.0
 KEPT_OUTPUT = 2000  # characters of a run's end
 Row = dict  # {"commit", "outcome", "runs": how many were started, "exit": of the last run, "said": the end of its output}
-Test = Callable[[str, int | None], Row]  # commit, the bad end's exit code once it is known
+Test = Callable[[str, Any], Row]  # commit, the bad end's exit code once it is known
 
 
 class BisectError(ValueError):
@@ -87,9 +87,11 @@ def search(commits: list[str], test: Test, *, runs: int, repeat: int) -> dict:
     return answer(FOUND)
 
 
-def judge(exits: list[tuple[int | None, str]], match: re.Pattern | None, code: int | None) -> str:
+def judge(exits: Sequence[tuple[int | str | None, str]], match: re.Pattern | None, code: int | str | None) -> str:
     """One word for the runs of one commit. An exit code of None is a run that was stopped."""
-    def one(ended: int | None, said: str) -> str:
+    code = exits[0][0] or None if code is None else code  # the first of the runs that say what the failure is: the others must end the same
+
+    def one(ended: int | str | None, said: str) -> str:
         if ended is None:
             return TIMED_OUT
         if ended == 0:
@@ -189,7 +191,7 @@ def expected_tests(commits: int) -> int:
     return 2 + (commits - 2).bit_length()
 
 
-def _remembering(test: Test, saved: Checkpoint, total: int, quiet: bool) -> Test:
+def remembering(test: Test, saved: Checkpoint, total: int, quiet: bool, label: Callable[[str], str] = lambda commit: commit[:12]) -> Test:
     """`test`, with the answers of an interrupted call reused (they cost no run) and each new one kept."""
     done = 0
 
@@ -204,7 +206,7 @@ def _remembering(test: Test, saved: Checkpoint, total: int, quiet: bool) -> Test
             saved.add(commit, row)
             seconds = time.monotonic() - began
         if not quiet:
-            report(done, max(done, total), commit[:12], row["outcome"], seconds)
+            report(done, max(done, total), label(commit), row["outcome"], seconds)
         return row
 
     return remembered
@@ -236,7 +238,7 @@ def _bisect(args: argparse.Namespace, work: Path, out: Path) -> dict:
     name = f"{args.project}-{commits[-1][:12]}-{hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:8]}"
     test = tester(source, work, command, build=build, match=match, repeat=args.repeat, seconds=args.minutes * 60)
     with Checkpoint(out / f"{name}.partial.jsonl", asked) as saved:
-        result = {"schema_version": 1, **asked, **search(commits, _remembering(test, saved, expected_tests(len(commits)), args.quiet), runs=args.runs, repeat=args.repeat)}
+        result = {"schema_version": 1, **asked, **search(commits, remembering(test, saved, expected_tests(len(commits)), args.quiet), runs=args.runs, repeat=args.repeat)}
         result["subjects"] = {commit: _git(source, "log", "-1", "--format=%s", commit) or "" for commit in {*(row["commit"] for row in result["range"]), result["last_good"]} - {None}}
         result["written"] = str(atomic_write_json(out / f"{name}.json", result, indent=2))
         if result["stop"] != BUDGET:
@@ -259,4 +261,4 @@ def run_cli(args: argparse.Namespace) -> int:
     return 0 if result["stop"] == FOUND else 1
 
 
-__all__ = ["BisectError", "expected_tests", "filled", "judge", "line_between", "render", "search", "tester"]
+__all__ = ["BisectError", "expected_tests", "filled", "judge", "line_between", "remembering", "render", "search", "tester"]

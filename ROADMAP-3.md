@@ -265,7 +265,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 112.2 (M) **Minimize conflicting mod sets.** Preserve required dependencies and the original failure signature.
   Remove groups, then individual optional mods. Prove the reduced case still fails and removing any remaining
   optional mod stops that failure, or record budget exhaustion. Include a pair that fails only together.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge minimize-mods MODS_DIR` takes mods out of a failing `enabled_mods.json`, halves first, then smaller groups, then single mods, and says MINIMAL only when the
+  set left fails and passes without each optional mod. A library leaves only together with the mods that declare it; `--keep` mods stay with theirs. `--run COMMAND --match TEXT` tests with any
+  command, `--boot` with a start of the game in a rig, compared by its error text. Another failure, a flaky or a stopped run takes nothing out and ends as UNRESOLVED; `--runs` ends as BUDGET with
+  the smallest set seen to fail. Tests (every pair of ten): `test_mod_set_minimize.py`. `suite-bisect` now also asks that the runs of the bad end end alike. Open: a first `--boot` run in the rig.
+  Status: PR #428
 
 **113. Reproduce a known-good suite.** Keep manifests local when they refer to private inputs.
 - 113.1 (M) **Snapshot successful qualification.** Record all seven commits, game, Java and Python versions,
