@@ -15,16 +15,20 @@ from bridgeforge import behavior_comparison as comparison
 from bridgeforge import case_qualification as q
 from bridgeforge import recipe_trial as rt
 from bridgeforge.behavior_discovery import _architecture_markdown, build_archaeology
-from bridgeforge.behavior_evaluation import behavior_diff, build_coverage, evaluate_behavior_release
+from bridgeforge.behavior_comparability import is_save_scenario
+from bridgeforge.behavior_evaluation import _change_matches, behavior_diff, build_coverage, check_expected_changes, evaluate_behavior_release
 from bridgeforge.build_inputs import build_input_manifest
 from bridgeforge.build_tag import record_current_manifest
 from bridgeforge.cli import main
 from bridgeforge.fixers import FixerError
 from bridgeforge.fixers.common import FileChange, FixPlan
 from bridgeforge.project_board import project_board, render_board
+from bridgeforge.release import release_mod
 from bridgeforge.test_plan import _matching_section, plan_tests
 from tests import test_balance_record as balance
 from tests import test_behavior_comparison as compared
+from tests import test_release as releases
+from tests.save_fixtures import build_class_file
 from tests.support import resolved_temp_dir, write_text as _write
 from tests.test_case_qualification import BoundLiveQualificationTests, fixture
 
@@ -90,8 +94,10 @@ class RecipeTrialTests(unittest.TestCase):
                         with self.assertRaisesRegex(rt.RecipeTrialError, why):
                             rt.read_cohort(root / "c.json")
 
-    def _try(self, root: Path, *, file="data/A.java", core=None, after=()) -> dict:
+    def _try(self, root: Path, *, file="data/A.java", core=None, after=(), info=None) -> dict:
         source = _mod(root / "M")
+        if info:
+            _write(source / "mod_info.json", json.dumps(info))
         _write(source / file, "class A{}")
 
         def compute(working, ident, _options):
@@ -123,6 +129,40 @@ class RecipeTrialTests(unittest.TestCase):
                     self.assertIn(why, row["reasons"][0])
             row = self._try(root / "good", core=core)
             self.assertEqual((rt.VERIFIED, True), (row["outcome"], row["compile_checked"]), row)
+
+    def test_a_script_the_game_takes_from_a_jar_was_not_compiled(self):
+        by_dependency = _finding("loose-script-shadowed-by-dependency-jar", "data/scripts/P.java", classification="MANUAL")
+        with resolved_temp_dir() as root:
+            _write(root / "own/M/mod_info.json", "{}")
+            (root / "own/M/jars").mkdir()
+            with zipfile.ZipFile(root / "own/M/jars/m.jar", "w") as jar:
+                jar.writestr("data/scripts/P.class", build_class_file("data/scripts/P"))
+            info = {"id": "m", "name": "m", "version": "1", "gameVersion": "0.95a-RC15", "jars": ["jars/m.jar"]}
+            for name, after in (("own", []), ("other", [by_dependency])):
+                with self.subTest(name), mock.patch.object(rt, "added_damage", return_value=[]):
+                    row = self._try(root / name, file="data/scripts/P.java", core=root, after=after, info=info if name == "own" else None)
+                    self.assertEqual((rt.NOT_COMPILED, False), (row["outcome"], row["compile_checked"]), row)
+                    self.assertIn("from a jar", row["reasons"][0])
+
+    def test_java_is_java_however_the_name_is_typed(self):
+        with resolved_temp_dir() as root:
+            row = self._try(root, file="data/A.JAVA")
+        self.assertEqual(rt.NOT_COMPILED, row["outcome"], row)
+
+    def test_a_second_accepted_finding_in_a_file_is_introduced(self):
+        for ident in ("variant-weapon-slot-mismatch", "variant-wings-exceed-bays"):
+            one, two = _finding(ident, "v.variant", evidence=["slot:A"]), _finding(ident, "v.variant", evidence=["slot:B"])
+            self.assertEqual([], rt._introduced([one], [one], RECIPE))
+            self.assertEqual(1, len(rt._introduced([one], [one, two], RECIPE)), ident)
+
+    def test_mods_that_cannot_be_told_apart_are_refused(self):
+        with resolved_temp_dir() as root:
+            _mod(root / "a", "m")
+            for ident, why in (("M ", "same mod"), ("", "no readable mod id")):
+                _mod(root / "b", ident)
+                _write(root / "c.json", json.dumps({"schema_version": 1, "cases": [{"name": n, "path": str(root / n), "split": "training"} for n in ("a", "b")]}))
+                with self.assertRaisesRegex(rt.RecipeTrialError, why):
+                    rt.read_cohort(root / "c.json")
 
     def test_a_second_finding_of_a_kind_in_the_same_file_is_introduced(self):
         with resolved_temp_dir() as root:
@@ -175,7 +215,8 @@ class RecipeTrialTests(unittest.TestCase):
 
 
 class BehaviourGateTests(unittest.TestCase):
-    def _baseline(self, root, name, value=None, *, scenario="s", build="r1", kind="build", observation="x", **more):
+    def _baseline(self, root, name, value=None, *, scenario="s", build=None, kind="build", observation="x", **more):
+        build = build or ("r0" if name == "a" else "r1")  # "a" is the original side
         rows = [] if value is None else [{"behavior_id": "BEH-1", "observation": observation, "subject": "s", "fields": {"n": value}}]
         path = root / f"{name}.json"
         _write(path, json.dumps({"schema_version": 1, "mode": "NO_VERDICT_BASELINE", "scenario": scenario, "reference": {"kind": kind, "id": build}, "observations": rows, **more}))
@@ -210,8 +251,7 @@ class BehaviourGateTests(unittest.TestCase):
 
     def test_files_not_given_are_named_and_are_no_pass(self):
         with resolved_temp_dir() as root:
-            one = self._baseline(root, "a", 5)
-            _write(root / "d.json", json.dumps(behavior_diff(one, one)))
+            _write(root / "d.json", json.dumps(behavior_diff(self._baseline(root, "a", 5), self._baseline(root, "b", 5))))
             _write(root / "r.json", '{"schema_version": 1, "risks": []}')
             _write(root / "u.json", '{"schema_version": 1, "unknowns": []}')
             gate = evaluate_behavior_release(root / "d.json", risks_path=root / "r.json")
@@ -234,6 +274,107 @@ class BehaviourGateTests(unittest.TestCase):
             for build, status in (("r2", "REVIEW_REQUIRED"), ("r3", "PASS"), ("r10", "PASS")):
                 diff = behavior_diff(before, self._baseline(root, "b", 0, build=build), expected_path=self._expected(root, build="r3"))
                 self.assertEqual((status, ["EXP-M-001"] if build == "r2" else []), (diff["status"], diff["expected_for_later_builds"]), build)
+
+    def test_builds_whose_order_is_unknown_are_said(self):
+        with resolved_temp_dir() as root:
+            before = self._baseline(root, "a", 5)
+            for entry, build, answer in (("r3", "r1b", "unclear"), ("r3", "m-r1", "unclear"), ("r3", "0.9+bf.1", "unclear"), ("r3", "1", "unclear"), ("r3b", "r1", "unclear"), ("1.0+bf.1", "0.9+bf.3", "unclear"),
+                                         ("0.9+bf.3", "0.9+bf.1", "later"), ("+bf.3", "0.9+bf.1", "later"), ("r3", "Mod [BF r1]", "later"),
+                                         ("0.9+bf.1", "0.9+bf.3", "covers"), ("r1b", "r1b", "covers"), ("r1", "[BF r1]", "covers")):
+                diff = behavior_diff(before, self._baseline(root, "b", 0, build=build), expected_path=self._expected(root, build=entry))
+                with self.subTest(f"{entry} against {build}"):
+                    self.assertEqual("PASS" if answer == "covers" else "REVIEW_REQUIRED", diff["status"])
+                    self.assertEqual(["EXP-M-001"] if answer == "later" else [], diff["expected_for_later_builds"])
+                    self.assertEqual(["build-not-comparable"] if answer == "unclear" else [], [text.split(":")[0] for text in diff["problems"]])
+
+    def test_an_entry_that_explains_nothing_needs_no_order(self):
+        with resolved_temp_dir() as root:
+            diff = behavior_diff(self._baseline(root, "a", 5), self._baseline(root, "b", 5), expected_path=self._expected(root, build="next", status="PROPOSED"))
+        self.assertEqual(("PASS", []), (diff["status"], diff["problems"]))
+
+    def test_one_thing_on_both_sides_is_no_comparison(self):
+        save = {"kind": "starsector-save", "sha256": "5" * 64}
+        with resolved_temp_dir() as root:
+            one = self._baseline(root, "a", 5)
+            for after, why in ((one, "same-on-both-sides"), (self._baseline(root, "b", 5, build="r0"), "same-on-both-sides"), (self._baseline(root, "c", 5, kind="static-floor"), "after-is-not-a-build"),
+                               (self._baseline(root, "d", 5, kind="partial-original"), "after-is-not-a-build")):
+                self.assertEqual([why], [text.split(":")[0] for text in behavior_diff(one, after)["problems"]])
+            saves = [self._baseline(root, name, 5, kind="old-game-rig", input=save) for name in ("a", "b")]
+            self.assertIn("same save", behavior_diff(*saves)["problems"][0])
+            captures = [self._baseline(root, name, 5, input={**save, "kind": "captured-observations"}) for name in ("a", "b")]
+            self.assertEqual([], behavior_diff(*captures)["problems"])  # equal captures of two builds are what a good revival gives
+
+    def test_a_scenario_is_compared_by_its_words_and_the_way_out_is_named(self):
+        with resolved_temp_dir() as root:
+            before = self._baseline(root, "a", 5, scenario="New  Game")
+            self.assertEqual([], behavior_diff(before, self._baseline(root, "b", 5, scenario=" new game"))["problems"])
+            self.assertIn("again with the same --scenario", behavior_diff(before, self._baseline(root, "b", 5, scenario="fleet"))["problems"][0])
+
+    def test_a_diff_that_is_no_comparison_covers_and_releases_nothing(self):
+        with resolved_temp_dir() as root:
+            _write(root / "beh.json", '{"schema_version": 1, "behaviors": [{"id": "BEH-1"}]}')
+            _write(root / "r.json", '{"schema_version": 1, "risks": []}')
+            _write(root / "u.json", '{"schema_version": 1, "unknowns": []}')
+            after = self._baseline(root, "b", 5)
+            good = behavior_diff(self._baseline(root, "a", 5), after)
+            old = {key: value for key, value in good.items() if key != "problems"}
+            for diff, status, reasons in ((good, "PASS", []), (old, "OPEN", ["behavior-diff-does-not-say-what-it-compared"]),
+                                          ({**good, "problems": ["different-scenarios: x"]}, "OPEN", ["behavior-diff-is-not-a-comparison"])):
+                _write(root / "d.json", json.dumps(diff))
+                covered = build_coverage(root / "beh.json", baselines=[after], diff_path=root / "d.json")
+                self.assertEqual((status, status == "OPEN"), (covered["status"], bool(covered["diff_not_counted"])))
+                self.assertEqual(reasons, evaluate_behavior_release(root / "d.json", risks_path=root / "r.json", unknowns_path=root / "u.json")["blocking_reasons"])
+
+    def test_required_evidence_must_be_whole_to_release(self):
+        with resolved_temp_dir() as root:
+            mod = root / "mod"
+            mod.mkdir()
+            releases._clean_fixture_mod(mod)
+            releases._write_empty_baseline(root / "baseline.json")
+            releases.apply_build_tag(mod, record_manifest=False)
+            _write(root / "d.json", json.dumps(behavior_diff(self._baseline(root, "a", 5), self._baseline(root, "b", 5))))
+            _write(root / "r.json", '{"schema_version": 1, "risks": []}')
+            _write(root / "u.json", '{"schema_version": 1, "unknowns": []}')
+
+            def release(required, **files):
+                result = release_mod(mod, original=mod / "jars/fixture.jar", baseline=root / "baseline.json", out_dir=root / "out", behavior_diff_path=root / "d.json", require_behavior_evidence=required, **files)
+                return result["status"], result["blocking_gates"]
+
+            self.assertEqual(("BLOCKED", ["behavior"]), release(True))
+            self.assertEqual(("DRY_RUN_READY", []), release(True, behavior_risks_path=root / "r.json", behavior_unknowns_path=root / "u.json"))
+            self.assertEqual(("DRY_RUN_READY", []), release(False))
+
+    def test_an_open_risk_is_open_however_it_is_typed(self):
+        with resolved_temp_dir() as root:
+            _write(root / "d.json", json.dumps(behavior_diff(self._baseline(root, "a", 5), self._baseline(root, "b", 5))))
+            _write(root / "r.json", '{"schema_version": 1, "risks": [{"id": "R", "level": "High", "status": "open"}]}')
+            _write(root / "u.json", '{"schema_version": 1, "unknowns": [{"id": "U", "status": "Unknown"}]}')
+            gate = evaluate_behavior_release(root / "d.json", risks_path=root / "r.json", unknowns_path=root / "u.json")
+        self.assertEqual((["R"], ["U"]), (gate["high_risks_open"], gate["unknowns_open"]))
+
+    def test_a_save_entry_covers_what_a_save_recorded_and_nothing_else(self):
+        """The three approved entries of Flu-X (`save.known-list` added, layer `save`) were EXPECTED_BUT_ABSENT though the diff held them."""
+        with resolved_temp_dir() as root:
+            for observation, layer, status in (("save.known-list", "save", "PASS"), ("market.stock", "save", "REVIEW_REQUIRED"), ("save.known-list", "runtime", "PASS"), ("save.known-list", "static", "REVIEW_REQUIRED")):
+                before, after = (self._baseline(root, name, value, observation=observation, kind="old-game-rig") for name, value in (("a", 5), ("b", 0)))
+                expected = self._expected(root, layer=layer, match={"observation": observation, "subject": "s", "change": "from_to", "from": 5, "to": 0})
+                self.assertEqual(status, behavior_diff(before, after, expected_path=expected)["status"], (observation, layer))
+
+    def test_a_rename_needs_both_names(self):
+        with resolved_temp_dir() as root:
+            before, after = self._baseline(root, "a", "Old"), self._baseline(root, "b", "x", observation="y")
+            expected = self._expected(root, match={"observation": "x", "subject": "s", "change": "renamed", "old": "Old"})
+            self.assertEqual("renamed-without-old-and-new", check_expected_changes(expected)["errors"][0]["code"])
+            self.assertEqual(1, behavior_diff(before, after, expected_path=expected)["counts"]["MISSING_OBSERVATION"])
+            self.assertFalse(_change_matches({"match": {"change": "renamed", "old": "Old"}}, {"before": "Old", "after": None}))
+            renamed = self._expected(root, match={"observation": "x", "subject": "s", "change": "renamed", "old": "Old", "new": "New"})
+            self.assertEqual("PASS", behavior_diff(before, self._baseline(root, "b", "New"), expected_path=renamed)["status"])
+
+    def test_only_the_word_makes_a_save_scenario(self):
+        for scenario in ("save", "load", "save-reload", "Load game", "new-game_save"):
+            self.assertTrue(is_save_scenario(scenario), scenario)
+        for scenario in ("reload-missiles", "weapon-loading", "unloaded-hangar", "preload", "load-out check", "autoload weapons", "loadout-check", "saveral"):
+            self.assertFalse(is_save_scenario(scenario), scenario)
 
     def test_any_value_is_not_no_value(self):
         with resolved_temp_dir() as root:
@@ -283,6 +424,21 @@ class BalanceTests(unittest.TestCase):
                 self.assertEqual(0, self._record(root, log, targets)[0])
             self.assertEqual(3, len(list((root / "out").iterdir())))
 
+    def test_order_and_remark_make_no_second_record(self):
+        with resolved_temp_dir() as root:
+            one, other = self._run(root, "R1"), self._run(root, "R3")
+            _write(other, balance.HEAD + balance.line("NORMAL", 30, 12))
+            paths = set()
+            for logs, basis in (((one, other), "first guess"), ((other, one), "first guess"), ((one, other), "agreed")):
+                record = br.build_record(list(logs), {**balance.TARGETS, "basis": basis})
+                path = br.record_path(root / "out", record)
+                _write(path, json.dumps(record))
+                paths.add(path)
+            self.assertEqual(1, len(paths))
+            _write(other, balance.HEAD + balance.line("NORMAL", 30, 20))
+            with self.assertRaisesRegex(br.BalanceError, "other battles"):
+                br.record_path(root / "out", br.build_record([other, one], balance.TARGETS))
+
     def test_the_record_named_the_old_way_is_kept_and_other_battles_do_not_replace_it(self):
         with resolved_temp_dir() as root:
             log = self._run(root, "R1")
@@ -324,10 +480,24 @@ class TestPlanTests(unittest.TestCase):
     def test_only_the_whole_name_picks_a_section(self):
         rows: list = []
         for heading, mod_id, name, found in (("Armaments Extended", "arma", "Arma", None), ("Void-Tec r13", "voidtec", "VoidTec [BF r3]", "Void-Tec r13"), ("Flu-X re-test (FLX-1)", "infected", "Flu-X [BF r3]", "Flu-X re-test (FLX-1)"),
-                                             ("Zorg18 r2 (added 2026-09-14)", "zorg", "Zorg [BF r13]", "Zorg18 r2 (added 2026-09-14)"), ("Omega Trauma", "Omega_Psychasthenia", "Omega-Trauma [BF r7]", "Omega Trauma")):
+                                             ("Zorg18 r2 (added 2026-09-14)", "zorg", "Zorg [BF r13]", None), ("Edmund's Church 2.5", "edmund", "Edmunds Church [BF r2]", "Edmund's Church 2.5"), ("Omega Trauma", "Omega_Psychasthenia", "Omega-Trauma [BF r7]", "Omega Trauma")):
             section, similar = _matching_section({heading: rows}, mod_id, name)
             self.assertEqual((found, [] if found else [heading]), (section, similar))
         self.assertEqual("Pack", _matching_section({"Pack 2": rows, "Pack": rows}, "pack", None)[0])
+
+    def test_the_workspace_folder_names_the_mod_too(self):
+        with resolved_temp_dir() as root:
+            mod = _mod(root / "Zorg18" / "working", "zorg")
+            _write(root / "live.md", "## 9c. Zorg18 r2 (added 2026-09-14)\n")
+            record_current_manifest(mod, manifests_dir=root / "mf")
+            plan = plan_tests(mod, "r0", manifests_dir=root / "mf", live_test_instructions=root / "live.md")
+        self.assertEqual("Zorg18 r2 (added 2026-09-14)", plan["live_test_section"])
+
+    def test_a_number_or_the_word_test_can_make_it_another_mod(self):
+        for heading, mod_id, name in (("Armada", "armada2", "Armada 2"), ("Armada 2", "armada", "Armada"), ("Mod Pack 3", "mp4", "Mod Pack 4"), ("UAF Test", "uaf_test", "UAF Test Fleet")):
+            self.assertEqual((None, [heading]), _matching_section({heading: []}, mod_id, name))
+        for heading, mod_id, name in (("Armada 2", "x", "Armada 2 [BF r3]"), ("Armada v1.2", "x", "Armada"), ("UAF Test", "x", "UAF Test"), ("UAF Test", "uaf", "x")):
+            self.assertEqual((heading, []), _matching_section({heading: []}, mod_id, name))
 
     def test_hulls_scripts_and_unknown_files_ask_for_something(self):
         with resolved_temp_dir() as root:
@@ -348,7 +518,9 @@ class BuildInputTests(unittest.TestCase):
     def test_a_star_import_counts_and_unread_source_is_not_checked(self):
         with resolved_temp_dir() as root:
             mod = _mod(root / "M")
-            for text, status in (("import lombok.*;\nclass A{}", "REQUIRED"), ("import static lombok.AccessLevel.*;", "REQUIRED"), ("import java.util.*;", "NOT_OBSERVED")):
+            for text, status in (("import lombok.*;\nclass A{}", "REQUIRED"), ("import static lombok.AccessLevel.*;", "REQUIRED"), ("import java.util.*;", "NOT_OBSERVED"),
+                                 ("@lombok.Data class A{}", "REQUIRED"), ("import java.util.*; import lombok.Data;", "REQUIRED"), ("import  lombok . Data;", "REQUIRED"),
+                                 ('// import lombok.Data;\nclass A{String s = "lombok.Data";}', "NOT_OBSERVED"), ("import my.lombok.Data;", "NOT_OBSERVED")):
                 _write(mod / "src/A.java", text)
                 self.assertEqual(status, build_input_manifest(mod)["annotation_processing"]["status"], text)
             _write(mod / "source/B.java", "import lombok.Data;")
@@ -373,6 +545,14 @@ class ArchaeologyTests(unittest.TestCase):
             self.assertNotIn("symbol:data.scripts.Off", ids)
             _write(mod / "data/config/settings.json", '{"plugins":{"a":"data.scripts.P"}}')
             self.assertEqual([], build_archaeology(mod)["unread_inputs"])
+
+    def test_an_empty_file_was_read(self):
+        with resolved_temp_dir() as root:
+            mod = _mod(root / "M")
+            _write(mod / "data/config/a.json", "")
+            _write(mod / "data/config/b.json", "# nothing here yet\n\n")
+            _write(mod / "data/config/c.json", "# broken\n{")
+            self.assertEqual(["data/config/c.json"], build_archaeology(mod)["unread_inputs"])
 
     def test_one_damaged_jar_entry_loses_that_class_only(self):
         with resolved_temp_dir() as root:
@@ -407,7 +587,39 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual("probe-assertion-vector/v1", comparison.SCOPE)
 
 
+    def test_one_run_named_twice_is_refused_before_it_is_read(self):
+        with resolved_temp_dir() as root:
+            run = {"store": str(root), "case_id": "1", "candidate_id": "2", "scenario": "s", "rig": str(root / "rig"), "run_id": "R1"}
+            with mock.patch.object(comparison, "_endpoint", side_effect=LookupError("read")), mock.patch.object(comparison, "engine_identity", return_value="e"):
+                with self.assertRaisesRegex(ValueError, "same run"):
+                    comparison.compare_behavior_scenarios(run, {**run, "case_id": "3", "rig": str(root / "x" / ".." / "rig")})
+                with self.assertRaises(LookupError):
+                    comparison.compare_behavior_scenarios(run, {**run, "run_id": "R2"})
+
+
 class ProjectBoardTests(unittest.TestCase):
+    def test_risks_are_read_where_the_discovery_commands_write_them(self):
+        with resolved_temp_dir() as root:
+            folder = root / "In operation" / "M"
+            _mod(folder / "working")
+            _write(folder / "reports/discovery/original/risks.json", json.dumps({"risks": [{"status": "OPEN"}] * 5}))
+            self.assertIsNone(project_board(root)["mods"][0]["open_risks"])
+            risks = folder / "reports/discovery/working/risks.json"
+            _write(risks, json.dumps({"risks": [{"status": s} for s in ("OPEN", "closed", "Accepted ")]}))
+            self.assertEqual(1, project_board(root)["mods"][0]["open_risks"])
+            _write(risks.with_name("risks.decided.json"), json.dumps({"risks": [{"status": "ACCEPTED"}] * 3}))
+            os.utime(risks, (1_000_000, 1_000_000))
+            self.assertEqual(0, project_board(root)["mods"][0]["open_risks"])
+
+    @unittest.skipUnless(os.name == "nt", "only Windows names a drive that may be unplugged")
+    def test_a_snapshot_drive_that_is_not_there_is_said(self):
+        with resolved_temp_dir() as root:
+            gone = next(f"{letter}:/" for letter in "QRSTUVWXYZ" if not Path(f"{letter}:/").exists())
+            for destination, said in ((gone + "backup", True), (str(root / "later"), False)):
+                _write(root / "bridgeforge-state/snapshot.json", json.dumps({"to": destination}))
+                board = project_board(root)
+                self.assertEqual((True, said), (board["backup"]["snapshot_configured"], "drive that is not there" in render_board(board)))
+
     def test_decided_risks_are_not_open_and_a_broken_snapshot_config_is_no_backup(self):
         with resolved_temp_dir() as root:
             folder = root / "In operation" / "M"

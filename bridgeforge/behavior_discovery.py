@@ -323,6 +323,8 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                         add_reference(file_id, value, "data-reference", f"row {row_index}, {column if column is not None else '(extra-column)'}")
             continue
         data = _load_lenient_json_file(path)
+        if data is None and not re.sub(r"#[^\n]*", "", text).strip("\ufeff \t\r\n"):
+            data = {}  # empty, or comments only: it was read, and it refers to nothing
         if data is None:
             unread.add(rel)
             add_node(file_id, kind, unparsed=True)

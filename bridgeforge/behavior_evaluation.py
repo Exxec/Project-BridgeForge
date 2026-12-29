@@ -16,6 +16,7 @@ from bridgeforge.save.save_inspect import inspect_save
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 from .safeio import atomic_write_text
+from .behavior_comparability import comparability, diff_problems, is_later, is_save_scenario, made_with, reference_kind, with_status
 from .behavior_discovery import SCHEMA_VERSION, DiscoveryError, _load_object, _resolved_directory, _stable_id, _write_json
 
 
@@ -259,6 +260,8 @@ def check_expected_changes(expected_path: Path, *, linked_artifacts: Iterable[Pa
         match = change.get("match")
         if not isinstance(match, dict) or match.get("change") not in {"from_to", "count", "added", "removed", "renamed", "any"}:
             errors.append({"code": "invalid-matcher", "id": change_id})
+        elif match.get("change") == "renamed" and (match.get("old") is None or match.get("new") is None):  # as `expect add` asks; without `new` it explained a loss
+            errors.append({"code": "renamed-without-old-and-new", "id": change_id})
         elif match.get("change") == "any":
             warnings.append({"code": "broad-any-matcher", "id": change_id})
         links = change.get("links", {})
@@ -391,7 +394,10 @@ def _change_matches(change: dict[str, object], delta: dict[str, object]) -> bool
     match = change.get("match")
     if not isinstance(match, dict):
         return False
-    if change.get("layer") and change.get("layer") != delta.get("layer"):
+    layer = change.get("layer")
+    # What a save baseline recorded is named `save.*` and compared as runtime; until 2026-12-29 no entry of layer `save` ever matched it.
+    from_save = layer == "save" and delta.get("layer") == "runtime" and str(delta.get("observation")).startswith("save.")
+    if layer and layer != delta.get("layer") and not from_save:
         return False
     if delta.get("before") == delta.get("after"):
         return False
@@ -407,7 +413,7 @@ def _change_matches(change: dict[str, object], delta: dict[str, object]) -> bool
     if kind == "removed":
         return before is not None and after is None
     if kind == "renamed":
-        return before == match.get("old") and after == match.get("new")
+        return before is not None and after is not None and before == match.get("old") and after == match.get("new")
     return kind == "any"
 
 
@@ -431,31 +437,24 @@ def _flat_static_map(payload: dict[str, object]) -> dict[tuple[str, str, str], o
     return result
 
 
-_BUILD_TAG = re.compile(r"r(\d+)", re.I)
-
-
-def _build_number(build: object) -> int | None:
-    tag = _BUILD_TAG.fullmatch(str(build or "").strip())
-    return int(tag[1]) if tag else None
-
-
-def _usable_expectations(expected_path: Path | None, after_build: object) -> tuple[list[dict[str, Any]], list[str], list[str]]:
-    """(entries that may explain a change, problems of the file, ids left out because their build is later than the one compared).
+def _usable_expectations(expected_path: Path | None, after_build: object) -> tuple[list[dict[str, Any]], list[str], list[str], dict[str, str]]:
+    """(entries that may explain a change, problems of the file, ids left out because their build is later than the one compared,
+    {id: build} of the entries whose build cannot be put before or after it).
 
     `build` names the build that introduced the change (docs/EXPECTED_CHANGES_FORMAT.md) and a diff is always against the original, so an
     entry of r1 still explains r3's difference. An entry of a later build describes a change this build does not hold yet."""
     if expected_path is None:
-        return [], [], []
+        return [], [], [], {}
     checked: dict[str, Any] = check_expected_changes(expected_path)
     errors = checked["errors"]
     problems = [f"expected-changes check failed: {error['code']}" + (f" ({error['id'] or 'no id'})" if "id" in error else "") for error in errors]
     if any("id" not in error and error["code"] != "change-not-object" for error in errors):
-        return [], problems, []
+        return [], problems, [], {}
     invalid = {str(error.get("id")) for error in errors if "id" in error}
     entries = [item for item in checked["changes"] if isinstance(item, dict) and item.get("status") != "RETIRED" and str(item.get("id", "")) not in invalid]
-    now = _build_number(after_build)
-    later = {str(item["id"]) for item in entries if now is not None and (_build_number(item["build"]) or 0) > now}
-    return [item for item in entries if str(item["id"]) not in later], problems, sorted(later)
+    order = {str(item["id"]): is_later(item["build"], after_build) for item in entries}
+    unclear = {str(item["id"]): str(item["build"]) for item in entries if order[str(item["id"])] is None}
+    return [item for item in entries if not order[str(item["id"])]], problems, sorted(ident for ident, later in order.items() if later), unclear
 
 
 def _classified(layer: str, before: dict, after: dict, key: tuple, expected: list[dict[str, Any]]) -> dict[str, object]:
@@ -479,29 +478,6 @@ def _classified(layer: str, before: dict, after: dict, key: tuple, expected: lis
     return delta
 
 
-def _comparability(before: dict[str, Any], after: dict[str, Any], compared: dict[str, int]) -> list[str]:
-    """Why these two baselines cannot show that nothing changed (106.3, D6): two empty ones, of different scenarios, once gave PASS."""
-    problems = []
-    kind = _reference_kind(before)
-    if not compared["runtime"] and not (kind == "static-floor" and compared["static"]):
-        problems.append("nothing-compared: neither baseline holds an observation")
-    scenarios = [str(side.get("scenario") or "").strip() or "not recorded" for side in (before, after)]
-    if "not recorded" in scenarios:
-        problems.append(f"scenario-not-recorded: before {scenarios[0]}, after {scenarios[1]}")
-    elif scenarios[0] != scenarios[1]:
-        problems.append(f"different-scenarios: before {scenarios[0]}, after {scenarios[1]}")
-    return problems
-
-
-def _made_with(before: dict[str, Any], after: dict[str, Any]) -> dict[str, object]:
-    """Whether both saves had the same mods. Said beside the result and not counted: a revival is always compared across game builds."""
-    from .live.live_trust import compare_made_with
-
-    if not before.get("made_with") and not after.get("made_with"):
-        return {"status": "NOT_RECORDED"}
-    return compare_made_with(before.get("made_with"), after.get("made_with"))
-
-
 def behavior_diff(before_path: Path, after_path: Path, *, expected_path: Path | None = None, before_map_path: Path | None = None, after_map_path: Path | None = None) -> dict[str, object]:
     before: dict[str, Any] = _load_object(before_path, "before baseline")
     after: dict[str, Any] = _load_object(after_path, "after baseline")
@@ -511,7 +487,7 @@ def behavior_diff(before_path: Path, after_path: Path, *, expected_path: Path | 
     if (before_map_path is None) != (after_map_path is None):
         raise DiscoveryError("static map diff requires both before_map_path and after_map_path")
     builds = {label: str((payload.get("reference") or {}).get("id") or "not recorded") for label, payload in (("before", before), ("after", after))}
-    expected, problems, later = _usable_expectations(expected_path, builds["after"])
+    expected, problems, later, unclear = _usable_expectations(expected_path, builds["after"])
     sides: dict[str, tuple[dict, dict]] = {"runtime": (_flat_observations(before), _flat_observations(after))}
     if before_map_path is not None and after_map_path is not None:
         before_map_payload = _load_object(before_map_path, "before architecture map")
@@ -521,8 +497,10 @@ def behavior_diff(before_path: Path, after_path: Path, *, expected_path: Path | 
         sides["static"] = (_flat_static_map(before_map_payload), _flat_static_map(after_map_payload))
     deltas = [_classified(layer, old, new, key, expected) for layer, (old, new) in sides.items() for key in sorted(set(old) | set(new))]
     compared = {layer: sum(delta["layer"] == layer for delta in deltas) for layer in ("runtime", "static")}
-    problems += _comparability(before, after, compared)
+    problems += comparability(before, after, compared)
     matched_expected = {change_id for delta in deltas for change_id in delta["expected_change_ids"]}
+    problems += [f"build-not-comparable: {ident} is of build {build}, which cannot be put before or after {builds['after']}; name both rN, or both <version>+bf.N"
+                 for ident, build in sorted(unclear.items()) if ident in matched_expected]
     for change in expected:
         if change.get("status") == "APPROVED" and str(change.get("id")) not in matched_expected:
             match = change.get("match", {})
@@ -531,7 +509,7 @@ def behavior_diff(before_path: Path, after_path: Path, *, expected_path: Path | 
     counts = Counter(str(item["category"]) for item in deltas)
     blocking = sum(counts[name] for name in ("UNEXPLAINED_CHANGE", "PENDING_APPROVAL", "EXPECTED_BUT_ABSENT", "MISSING_OBSERVATION", "NEW_BEHAVIOR"))
     return {"schema_version": SCHEMA_VERSION, "before": str(before_path.expanduser().resolve()), "after": str(after_path.expanduser().resolve()), "before_map": str(before_map_path.expanduser().resolve()) if before_map_path else None, "after_map": str(after_map_path.expanduser().resolve()) if after_map_path else None, "expected_changes": str(expected_path.expanduser().resolve()) if expected_path else None, "status": "PASS" if blocking == 0 and not problems else "REVIEW_REQUIRED", "counts": dict(sorted(counts.items())), "blocking_count": blocking, "deltas": deltas,
-            "builds": builds, "compared": compared, "problems": problems, "expected_for_later_builds": later, "made_with": _made_with(before, after)}
+            "builds": builds, "compared": compared, "problems": problems, "expected_for_later_builds": later, "made_with": made_with(before, after)}
 
 
 def evaluate_behavior_release(diff_path: Path, *, risks_path: Path | None = None, unknowns_path: Path | None = None) -> dict[str, object]:
@@ -543,27 +521,29 @@ def evaluate_behavior_release(diff_path: Path, *, risks_path: Path | None = None
         blocking_reasons.append("behavior-diff-has-unresolved-deltas" if diff.get("blocking_count", 1) else "behavior-diff-is-not-a-comparison")
     elif not diff.get("deltas"):  # a diff written before 106.3 of two empty baselines says PASS
         blocking_reasons.append("behavior-diff-compared-nothing")
+    elif diff_problems(diff):
+        blocking_reasons.append("behavior-diff-is-not-a-comparison" if "problems" in diff else "behavior-diff-does-not-say-what-it-compared")
     high_open: list[str] = []
     if risks_path:
         risk_payload = _load_object(risks_path, "risks")
         if risk_payload.get("schema_version") != SCHEMA_VERSION or not isinstance(risk_payload.get("risks"), list):
             raise DiscoveryError("risks file has an unsupported schema or no risks list")
         risks = risk_payload["risks"]
-        high_open = [str(item.get("id")) for item in risks if isinstance(item, dict) and item.get("level") == "HIGH" and item.get("status") in {"OPEN", "UNKNOWN", "PRESERVE UNTIL EXPLAINED"}]
+        high_open = [str(item.get("id")) for item in with_status(risks, ("OPEN", "UNKNOWN", "PRESERVE UNTIL EXPLAINED")) if str(item.get("level")).upper() == "HIGH"]
     preserved_unknowns: list[str] = []
     if unknowns_path:
         unknown_payload = _load_object(unknowns_path, "unknowns")
         if unknown_payload.get("schema_version") != SCHEMA_VERSION or not isinstance(unknown_payload.get("unknowns"), list):
             raise DiscoveryError("unknowns file has an unsupported schema or no unknowns list")
         unknowns = unknown_payload["unknowns"]
-        preserved_unknowns = [str(item.get("id")) for item in unknowns if isinstance(item, dict) and item.get("status") in {"UNKNOWN", "PRESERVE UNTIL EXPLAINED"}]
+        preserved_unknowns = [str(item.get("id")) for item in with_status(unknowns, ("UNKNOWN", "PRESERVE UNTIL EXPLAINED"))]
     if high_open:
         blocking_reasons.append("high-risk-behavior-remains-open")
     if preserved_unknowns:
         blocking_reasons.append("unknown-behavior-lacks-written-decision")
     not_supplied = [name for name, path in (("risks", risks_path), ("unknowns", unknowns_path)) if path is None]
     status = "FAIL" if blocking_reasons else "NOT_FULLY_CHECKED" if not_supplied else "PASS"  # nobody looked at a file that was not given
-    return {"schema_version": SCHEMA_VERSION, "status": status, "blocking_reasons": blocking_reasons, "not_supplied": not_supplied, "diff_problems": diff.get("problems", "NOT_RECORDED"), "high_risks_open": high_open, "unknowns_open": preserved_unknowns, "diff_status": diff.get("status")}
+    return {"schema_version": SCHEMA_VERSION, "status": status, "blocking_reasons": blocking_reasons, "not_supplied": not_supplied, "diff_problems": diff_problems(diff), "high_risks_open": high_open, "unknowns_open": preserved_unknowns, "diff_status": diff.get("status")}
 
 
 DECIDED_UNKNOWN_STATUSES = frozenset({"EXPLAINED", "LIKELY INTENTIONAL", "LIKELY DEFECT"})
@@ -655,15 +635,6 @@ def write_behavior_decisions(discovery_dir: Path, decisions_path: Path, output: 
     return {"schema_version": SCHEMA_VERSION, "risks": str(risks_path), "unknowns": str(unknowns_path), **result["summary"]}
 
 
-def _reference_kind(baseline: dict[str, Any]) -> str:
-    reference = baseline.get("reference")
-    return str((reference.get("kind") if isinstance(reference, dict) else None) or "reference not recorded")
-
-
-def _is_save_scenario(scenario: str) -> bool:
-    return bool(re.search(r"save|load", re.sub(r"loadout|payload|overload|upload|download", "", scenario)))
-
-
 def build_coverage(behavior_path: Path, *, baselines: Iterable[Path] = (), diff_path: Path | None = None, tests_path: Path | None = None, unknowns_path: Path | None = None) -> dict[str, object]:
     behavior_payload = _load_object(behavior_path, "behavior map")
     if behavior_payload.get("schema_version") != SCHEMA_VERSION or not isinstance(behavior_payload.get("behaviors"), list):
@@ -677,7 +648,7 @@ def build_coverage(behavior_path: Path, *, baselines: Iterable[Path] = (), diff_
         baseline = _load_object(path, "baseline")
         if baseline.get("schema_version") != SCHEMA_VERSION or baseline.get("mode") != "NO_VERDICT_BASELINE":
             raise DiscoveryError("baseline has an unsupported schema or mode")
-        if (kind := _reference_kind(baseline)) != "build":  # the others describe the original, in the old game or by its files
+        if (kind := reference_kind(baseline)) != "build":  # the others describe the original, in the old game or by its files
             not_counted.append(f"{path}: {kind}, not the revived build")
             continue
         scenario = str(baseline.get("scenario", "")).lower()
@@ -685,16 +656,18 @@ def build_coverage(behavior_path: Path, *, baselines: Iterable[Path] = (), diff_
             if isinstance(item, dict) and item.get("behavior_id"):
                 behavior_id = str(item["behavior_id"])
                 runtime_ids.add(behavior_id)
-                if _is_save_scenario(scenario):
+                if is_save_scenario(scenario):
                     save_ids.add(behavior_id)
                 if "compat" in scenario:
                     compat_ids.add(behavior_id)
     diff_ids: set[str] = set()
+    diff_not_counted: list[str] = []
     if diff_path:
         diff = _load_object(diff_path, "behavior diff")
         if diff.get("schema_version") != SCHEMA_VERSION:
             raise DiscoveryError("behavior diff has an unsupported schema_version")
-        diff_ids = {str(item["behavior_id"]) for item in diff.get("deltas", []) if isinstance(item, dict) and item.get("behavior_id") and item.get("category") in {"UNCHANGED", "EXPECTED_CHANGE"}}
+        diff_not_counted = diff_problems(diff)
+        diff_ids = set() if diff_not_counted else {str(item["behavior_id"]) for item in diff.get("deltas", []) if isinstance(item, dict) and item.get("behavior_id") and item.get("category") in {"UNCHANGED", "EXPECTED_CHANGE"}}
     tested_ids: set[str] = set()
     if tests_path:
         test_payload = _load_object(tests_path, "tests")
@@ -738,7 +711,7 @@ def build_coverage(behavior_path: Path, *, baselines: Iterable[Path] = (), diff_
         if not row["human"]:
             reasons.append("human/adversarial test not recorded as passed")
         residual.append({"behavior_id": row["behavior_id"], "reasons": reasons, "action": "Run only the missing evidence rows; do not repeat covered checks."})
-    return {"schema_version": SCHEMA_VERSION, "coverage": rows, "residual_human_tests": residual, "counts": {"known_behaviors": len(rows), "covered": counts["COVERED"], "open": counts["OPEN"], "need_runtime_evidence": need_runtime, "need_human_judgment": need_human, "unknowns_open": unknown_open}, "percentage": None, "baselines_not_counted": not_counted,
+    return {"schema_version": SCHEMA_VERSION, "coverage": rows, "residual_human_tests": residual, "counts": {"known_behaviors": len(rows), "covered": counts["COVERED"], "open": counts["OPEN"], "need_runtime_evidence": need_runtime, "need_human_judgment": need_human, "unknowns_open": unknown_open}, "percentage": None, "baselines_not_counted": not_counted, "diff_not_counted": diff_not_counted,
             "status": "NOTHING_TO_COVER" if not rows else "PASS" if counts["OPEN"] == 0 and unknown_open == 0 else "OPEN"}
 
 

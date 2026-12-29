@@ -73,6 +73,13 @@ def _mod_id(endpoint):
     return info['id']
 
 
+def _run(selection) -> tuple | None:
+    """(rig, run) a selector names, or None when it names none; `_endpoint` refuses such a one."""
+    if not isinstance(selection, dict) or not isinstance(selection.get('rig'), (str, Path)) or not selection.get('run_id'):
+        return None
+    return Path(selection['rig']).resolve(), str(selection['run_id'])
+
+
 def _context(endpoint) -> dict:
     """{role: {name: identity}} of what the endpoint's candidate was bound to, without paths: they differ between two workspaces."""
     store, plan, _ = endpoint
@@ -101,6 +108,8 @@ def compare_behavior_scenarios(candidate: dict, reference: dict | None = None, *
     Missing reference never becomes equivalence. Approval cannot waive a failing
     candidate assertion or identity gate; update the reviewed contract and rerun instead.
     """
+    if reference is not None and _run(candidate) is not None and _run(candidate) == _run(reference):
+        raise ValueError('Candidate and reference are the same run; a run compared with itself shows nothing')
     engine = engine_identity()
     current = _endpoint(candidate)
     prior = _endpoint(reference) if reference is not None else None

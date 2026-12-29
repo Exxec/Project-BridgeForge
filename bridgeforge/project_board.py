@@ -148,9 +148,9 @@ def _row(area: str, folder: Path, working: Path | None) -> dict[str, object]:
             stage = "INTAKE_INCOMPLETE"
         elif stage == "WORKING_COPY_PRESENT":
             stage = "ASSESSMENT_REQUIRED"
-    risk_path = evidence_path("discovery/risks.json")
-    if risk_path is None:
-        risk_path = evidence_path("risks.json")
+    # `reports/discovery/<working folder>/` is where the discovery commands write (lookup.default_discovery_dir).
+    places = [*([f"discovery/{working.name}/risks.json"] if working is not None else []), "discovery/risks.json", "risks.json"]
+    risk_path = next((found for found in map(evidence_path, places) if found is not None), None)
     decided = risk_path.with_name("risks.decided.json") if risk_path is not None else None
     if risk_path is not None and decided is not None and decided.is_file():  # behavior-decide leaves the generated risks.json as it was
         if decided.stat().st_mtime >= risk_path.stat().st_mtime:
@@ -162,7 +162,7 @@ def _row(area: str, folder: Path, working: Path | None) -> dict[str, object]:
     if risk_document is not None:
         risks = risk_document.get("risks")
         if isinstance(risks, list) and all(isinstance(item, dict) and isinstance(item.get("status"), str) for item in risks):
-            open_risks = sum(item["status"] not in CLOSED_RISK_STATUSES for item in risks)
+            open_risks = sum(item["status"].strip().upper() not in CLOSED_RISK_STATUSES for item in risks)
         else:
             warnings.append("risk list missing/malformed; risk count unknown")
     test_path = evidence_path("last-test.json")
@@ -209,11 +209,13 @@ def _backup_status(repo: Path, operation: Path) -> dict[str, object]:
     UNATTENDED_DONE with no `bridgeforge-state/snapshot.json`, so their only copy was the working disk."""
     from .state_snapshot import CONFIG_RELATIVE
 
-    config, problem = repo / CONFIG_RELATIVE, None
+    config, problem, drive_gone = repo / CONFIG_RELATIVE, None, False
     if config.is_file():
         try:
             destination = json.loads(config.read_text(encoding="utf-8")).get("to")
             problem = None if isinstance(destination, str) and destination.strip() else "it names no destination ('to')"
+            drive = Path(destination).anchor if problem is None else ""
+            drive_gone = bool(drive) and not Path(drive).exists()
         except (OSError, ValueError, AttributeError) as exc:
             problem = f"it cannot be read: {exc}"
     configured = config.is_file() and problem is None
@@ -225,6 +227,8 @@ def _backup_status(repo: Path, operation: Path) -> dict[str, object]:
                     revived.append(revive.parents[2].name)
             except (OSError, ValueError):
                 continue
+    if drive_gone:  # configured, and older snapshots may well be on it: a disk that is not plugged in
+        problem = f"{destination} is on a drive that is not there now"
     return {"snapshot_configured": configured, "config_problem": problem, "revived_unbacked": [] if configured else revived}
 
 

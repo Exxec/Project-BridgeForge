@@ -160,8 +160,16 @@ def build_record(logs: list[Path], targets: dict) -> dict:
 
 
 def _identity(record: dict) -> list:
-    """What makes it the same record: the runs, the subject and the target file."""
-    return [[(run["run_id"], run["manifest_id"]) for run in record["runs"]], record["subject"], record["targets"]]
+    """What makes it the same record: the runs in any order, the subject and the target file but for its `basis`, which is a remark."""
+    return [sorted((str(run["run_id"]), str(run["manifest_id"])) for run in record["runs"]), record["subject"], {key: value for key, value in record["targets"].items() if key != "basis"}]
+
+
+def _continues(old: list[dict], new: list[dict]) -> bool:
+    """Whether each run's stored battles are the first ones it has now; the order in which the runs were given does not matter."""
+    def of(battles: list[dict], run_id: str) -> list[dict]:
+        return [battle for battle in battles if battle["run_id"] == run_id]
+
+    return all(of(old, run_id) == of(new, run_id)[:len(of(old, run_id))] for run_id in {battle["run_id"] for battle in old})
 
 
 def record_path(folder: Path, record: dict) -> Path:
@@ -175,7 +183,7 @@ def record_path(folder: Path, record: dict) -> Path:
             continue  # not a balance record: a target file, or something else in the folder
         if not same:
             continue
-        if old["game"] != record["game"] or old["mod_sha256"] != record["mod_sha256"] or old["battles"] != record["battles"][:len(old["battles"])]:
+        if old["game"] != record["game"] or old["mod_sha256"] != record["mod_sha256"] or not _continues(old["battles"], record["battles"]):
             raise BalanceError(f"{path} holds other battles for these runs; move it away first if the new record is the right one")
         return path
     slug = re.sub(r"[^A-Za-z0-9]+", "-", str(record["subject"])).strip("-").lower()

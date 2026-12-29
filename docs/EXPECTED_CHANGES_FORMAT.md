@@ -68,7 +68,7 @@ Each observation in a baseline has a kind, a subject and fields. Those names com
 | `from_to` | A value moved from one state to another | `from`, `to`; each may be a literal, `>0`, `<n`, `n..m` or `*` |
 | `count` | How many of something | `from`, `to` (ranges allowed), optional `tolerance` for RNG-driven counts such as fleets |
 | `added` / `removed` | Something appears or disappears (an entity, a listener, a market condition) | none |
-| `renamed` | A class or id changed name | `old`, `new`. Also fed to `save-compat --compare-*`, so old saves are checked against the rename. |
+| `renamed` | A class or id changed name | `old`, `new` (both needed). Also fed to `save-compat --compare-*`, so old saves are checked against the rename. |
 | `any` | "Anything under this subject may change" | Discouraged: `expect check` lists every broad matcher, and the release note flags them. |
 
 `subject` accepts `*` globs. A matcher has to be specific enough that it can't silently absorb a real bug. That's why `any` is flagged rather than forbidden.
@@ -90,10 +90,19 @@ Every delta between the reference baseline and the revived build's baseline land
 
 Since 2026-12-29 (106.3) the diff also says, under `problems`, why it is no comparison, and is then `REVIEW_REQUIRED`: neither baseline holds an
 observation, the two baselines are of different scenarios or one names none, or the expected-changes file fails `expect check` (its faulty
-entries explain nothing). An entry whose `build` is later than the "after" baseline's is not used and is listed under
+entries explain nothing). Give both baselines the same `--scenario`, which names what was played ("new game, no Nexerelin"), not the run: a
+baseline whose name differs in more than case or spaces is written again under the other's name. Both sides being one build or one save, or an
+"after" side that is a `static-floor` or `partial-original`, is no comparison either.
+
+An entry whose `build` is later than the "after" baseline's is not used and is listed under
 `expected_for_later_builds`; an entry of an earlier build still counts, because every diff is against the original. `*` is any value, not a
-missing one. `made_with` says whether both saves had the same mods. `release-behavior-evaluate` without a risks or unknowns file answers
-`NOT_FULLY_CHECKED`, not `PASS`, and names the missing file.
+missing one. Builds are put in order by `rN` or by `<version>+bf.N`; the two are separate counters, so when an entry that explains a change
+names the one and the baseline the other (or something else, such as `r1b`), the diff says `build-not-comparable`.
+
+`made_with` says whether both saves had the same mods. `release-behavior-evaluate` without a risks or unknowns file answers
+`NOT_FULLY_CHECKED`, not `PASS`, and names the missing file; `release` and `promote` ask for the evidence and stop at anything but `PASS`. A stored
+diff without `problems` was written before that date and must be made again; neither it nor one with problems counts in `coverage`.
+An entry of layer `save` answers for the `save.*` observations of a save baseline, and for nothing else.
 
 ## Lifecycle and commands
 
