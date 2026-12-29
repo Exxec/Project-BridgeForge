@@ -235,7 +235,7 @@ def _probe_plan(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
 
 def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group install`: its result, or an exit code when it stops early."""
-    from bridgeforge.probe.last_pass_mods import left_out_lines
+    from bridgeforge.probe.last_pass_mods import left_out_lines, repeated_lines
     from bridgeforge.probe.probe_config import NO_ICON
     from bridgeforge.probe.probe_group import install_group
     from bridgeforge.rig.rig_libraries import library_lines
@@ -263,9 +263,7 @@ def _probe_install(args: argparse.Namespace, queue: Path, rig: Path) -> dict | i
         for item in result["copied"]:
             print(f"  {item['workspace']}: {item['action']}")
         print(f"  enabled_mods.json -> {result['enabled_mods']}")
-        for item in result["as_in_last_pass"]:
-            print(f"  {item['workspace']}: also enabled as in its last pass, {item['test_id']}: {', '.join(item['mods'])} (--without-last-pass-mods leaves them out)")
-        for line in left_out_lines(queue, result["members"], rig, result["enabled_mods"]):
+        for line in [*repeated_lines(result["as_in_last_pass"]), *left_out_lines(queue, result["members"], rig, result["enabled_mods"])]:
             print(line)
         for folder in result.get("probe_mission_added", []):
             print(f"  added the probe mission to {folder}'s mission list (it replaces the list; RC8 would hide the probe)")

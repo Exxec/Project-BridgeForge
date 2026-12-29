@@ -64,10 +64,10 @@ def write_hours(text: str | None, *, state: Path | None = None) -> None:
 def read_hours(*, state: Path | None = None) -> tuple[Window | None, str | None]:
     """(the free hours or None, what is wrong with the file or None). A file that cannot be read gives no free hours."""
     path = (Path(state) if state else machine_dir()) / HOURS_FILE_NAME
+    if not path.exists():
+        return None, None
     try:
         return parse_hours(str(json.loads(path.read_text(encoding="utf-8"))["hours"])), None
-    except FileNotFoundError:
-        return None, None
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return None, f"{path.name} cannot be used ({exc}): the usual wait applies"
 

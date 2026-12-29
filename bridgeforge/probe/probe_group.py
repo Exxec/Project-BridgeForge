@@ -711,7 +711,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
         names = ", ".join(sorted({f"{p['mod_id']} ({p['workspace']})" for p in needed}))
         raise ProbeGroupError(f"group {group_number} needs providers staged into the rig: {names}. Rerun with --stage-providers.")
     prepare_rig(group, rig)  # 88.4: undo an earlier comparison of builds, then set aside what this group compares
-    repeated = repeat(group, queue, rig, also_enable_ids(also_enable or []), {*rig_mod_ids(rig / "mods"), *(rig_mod_ids(libs_from) if libs_from else {})},
+    repeated = repeat(group, queue, rig, also_enable_ids(also_enable or []), {*rig_mod_ids(rig / "mods"), *(rig_mod_ids(libs_from) if libs_from and Path(libs_from).is_dir() else {})},
                       {LUNALIB_ID} if no_lunalib else set()) if repeat_last_pass else []  # 129.5
     also_enable = [*(also_enable or []), *(mod_id for item in repeated for mod_id in item["mods"])]
     libraries = group_libraries(group, needed, queue, rig / "mods", also_enable, libs_from,

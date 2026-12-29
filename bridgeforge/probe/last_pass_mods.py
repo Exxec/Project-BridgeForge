@@ -41,6 +41,12 @@ def repeat(group: dict, queue: Path, rig: Path, asked: list[str], available: set
     return out
 
 
+def repeated_lines(repeated: list[dict]) -> list[str]:
+    """What `probe-group install` prints about `repeat`'s answer."""
+    return [f"  {item['workspace']}: also enabled as in its last pass, {item['test_id']}: {', '.join(item['mods'])} (--without-last-pass-mods leaves them out)"
+            for item in repeated]
+
+
 def left_out_lines(queue: Path, members: list[str], rig: Path, enabled: list[str]) -> list[str]:
     """The lines `probe-group install` prints, one per member with a mod left out."""
     found = {member: left_out(Path(queue) / member, rig, enabled) for member in members}
