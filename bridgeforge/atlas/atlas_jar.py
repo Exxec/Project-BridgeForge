@@ -20,7 +20,7 @@ from typing import NamedTuple
 from .atlas_class_names import dropped_class_fact, entry_class_name, is_nested
 from .atlas_classfile import ACC_STATIC, ACC_SYNTHETIC, ACC_TRANSIENT, REGISTER_METHODS, ClassFormatError, ClassInfo, parse_class
 from .atlas_code import _MUTATORS, _PERSISTENT_REGISTER, CALLS, CAMPAIGN_PLUGIN_ROLES, CONSTANT_CLASSES, HEAVY_DESCRIPTORS, ID_LIKE, MAX_DYNAMIC_PER_FILE, MAX_JAR_ENTRIES, PICK_PRIORITIES, SAVED_BASES, CodeResult, _digest, _dynamic_fact, _is_role_hook, _simple
-from .atlas_data import Fact
+from .atlas_data import UNREADABLE, Fact
 from .atlas_registrations import class_star_system_facts
 
 WATCH = frozenset(CALLS) | REGISTER_METHODS
@@ -64,27 +64,31 @@ def _saved_field_facts(info: ClassInfo, rel: str, roles: set[str], registered: R
     return facts
 
 
+def _argument_fact(kind: str, action: str, rel: str, method: str, arg: tuple) -> Fact:
+    if arg[0] == "str" and _CALLED_ID.match(arg[1]):
+        return Fact(kind, arg[1], action, rel, 0, f"method={method} (jar call site)", "REVIEW")
+    if arg[0] == "field" and _simple(arg[1]) in CONSTANT_CLASSES:
+        return Fact(kind, arg[2].lower(), action, rel, 0,
+                    f"method={method} via {_simple(arg[1])}.{arg[2]} (id lower-cased from the constant name)", "REVIEW")
+    return _dynamic_fact(kind, action, rel, 0, method, "jar call site", arg[1] if arg[0] == "prefix" else "",
+                         f"{_simple(arg[1])}.{arg[2]}" if arg[0] == "field" else "")
+
+
 def _call_site_facts(info: ClassInfo, rel: str) -> list[Fact]:
     facts, seen, dynamic = [], set(), 0
     for call in info.calls:
         if call.name not in CALLS:
             continue
         kind, action = CALLS[call.name]
-        arg = call.args[-1] if call.args else ("none", "", "")
-        if arg[0] == "str" and _CALLED_ID.match(arg[1]):
-            fact = Fact(kind, arg[1], action, rel, 0, f"method={call.name} (jar call site)", "REVIEW")
-        elif arg[0] == "field" and _simple(arg[1]) in CONSTANT_CLASSES:
-            fact = Fact(kind, arg[2].lower(), action, rel, 0,
-                        f"method={call.name} via {_simple(arg[1])}.{arg[2]} (id lower-cased from the constant name)", "REVIEW")
-        elif dynamic < MAX_DYNAMIC_PER_FILE:
-            dynamic += 1
-            fact = _dynamic_fact(kind, action, rel, 0, call.name, "jar call site", arg[1] if arg[0] == "prefix" else "",
-                                 f"{_simple(arg[1])}.{arg[2]}" if arg[0] == "field" else "")
-        else:
-            continue
-        if fact not in seen:
-            seen.add(fact)
-            facts.append(fact)
+        for arg in (call.args[-1] if call.args else ("none", "", ""), *call.others):
+            fact = _argument_fact(kind, action, rel, call.name, arg)
+            if fact.id == "<dynamic>":
+                dynamic += 1
+                if dynamic > MAX_DYNAMIC_PER_FILE:
+                    continue
+            if fact not in seen:
+                seen.add(fact)
+                facts.append(fact)
     return facts
 
 
@@ -147,6 +151,20 @@ def _read_classes(archive: zipfile.ZipFile, names: list[str], known: frozenset[s
     return classes
 
 
+def is_resource_fork(entry: str) -> bool:
+    """macOS puts a `._X.class` beside X.class in an archive: a file about the class, not a class nobody could read."""
+    return entry.startswith("__MACOSX/") or entry.rsplit("/", 1)[-1].startswith("._")
+
+
+def _unread_classes(jar_rel: str, classes: list) -> list[Fact]:
+    """One fact per jar for the classes that could not be read: what they define, use and register is not known (106.3)."""
+    names = [name for name, _digest, info, _systems in classes if info is None and not is_resource_fork(name)]
+    if not names:
+        return []
+    return [Fact("class-file", jar_rel, UNREADABLE, jar_rel, 0, f"kinds=class,code | {len(names)} of {len(classes)} class entries could not "
+                 f"be read, e.g. {names[0]}", "UNKNOWN")]
+
+
 def _dropped(name: str, why: str, known: frozenset[str]) -> list[Fact]:
     fact = dropped_class_fact(name, why, known)
     return [fact] if fact else []
@@ -166,7 +184,7 @@ def extract_jar(root: Path, jar: Path) -> CodeResult:
     except (zipfile.BadZipFile, OSError, ValueError) as exc:
         return unreadable(f"{type(exc).__name__}: {exc}")
     registered = registered_classes([info for _, _, info, _ in classes if info is not None])
-    facts: list[Fact] = []
+    facts: list[Fact] = _unread_classes(jar_rel, classes)
     literals: list[tuple[str, int, str, str]] = []
     constants: dict = {}
     for name, digest, info, systems in classes:

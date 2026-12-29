@@ -190,7 +190,7 @@ class LongRunningListTests(unittest.TestCase):
         calls = []
         row = ("OldApi.x", "NewApi.x", "method", "renamed", "compatible", "old example", "new example", "Cls")
 
-        def replacements(old, new, catalogue):
+        def replacements(old, new, catalogue, _unread=None):
             calls.append(old.parent.name)
             if old.parent.name == "b" and calls.count("b") == 1:
                 raise _Interrupted
@@ -316,7 +316,7 @@ class LongRunningListTests(unittest.TestCase):
 
         calls = []
 
-        def replacements(old, new, catalogue):
+        def replacements(old, new, catalogue, _unread=None):
             calls.append(old.parent.name)
             if old.parent.name == "b" and calls.count("b") == 1:
                 raise _Interrupted

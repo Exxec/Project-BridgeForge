@@ -320,9 +320,9 @@ class CodeRuleTests(unittest.TestCase):
             make_vanilla(root)
             make_mod(root / "mods", "looseone", {"data/scripts/Same.java": "package lib;\npublic class Same { int a; }\n"})
             make_mod(root / "mods", "loosetwo", {"data/scripts/Same.java": "package lib;\npublic class Same { int b; }\n"})
-            make_mod(root / "mods", "jarone", {"jars/a.jar": ""})
+            make_mod(root / "mods", "jarone", {"mod_info.json": json.dumps({"id": "jarone", "version": "1", "jars": ["jars/a.jar"]})})
             make_jar(root / "mods" / "jarone" / "jars" / "a.jar", {"lib/Twin.class": class_bytes("lib/Twin", strings=("one",)), "lib/Same.class": class_bytes("lib/Same")})
-            make_mod(root / "mods", "jartwo", {})
+            make_mod(root / "mods", "jartwo", {"mod_info.json": json.dumps({"id": "jartwo", "version": "1", "jars": ["jars/b.jar"]})})
             make_jar(root / "mods" / "jartwo" / "jars" / "b.jar", {"lib/Twin.class": class_bytes("lib/Twin", strings=("one",)), "lib/Other.class": class_bytes("lib/Other")})
             db, _ = build(root)
             conn = atlas.connect(db)
@@ -372,7 +372,7 @@ class CodeRuleTests(unittest.TestCase):
     def test_unreadable_jar_is_unknown_not_silent(self):
         with temp_root() as root:
             make_vanilla(root)
-            make_mod(root / "mods", "badjar", {"jars/bad.jar": "not a zip"})
+            make_mod(root / "mods", "badjar", {"mod_info.json": json.dumps({"id": "badjar", "version": "1", "jars": ["jars/bad.jar"]}), "jars/bad.jar": "not a zip"})
             db, _ = build(root)
             conn = atlas.connect(db)
             row = conn.execute("SELECT confidence, action FROM facts WHERE mod = 'badjar' AND kind = 'jar'").fetchone()

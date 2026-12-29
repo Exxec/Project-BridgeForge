@@ -8,8 +8,10 @@ from __future__ import annotations
 import sqlite3
 
 from .atlas import ORIGINAL_SUFFIX, latest_mods
+from .atlas_unread import code_not_read, lines as unread_lines
 
 DEFAULT_EXAMPLES = 3
+NOT_COUNTED = "so what its code uses is not all counted"
 
 
 def _latest_filter(conn: sqlite3.Connection) -> set[tuple[str, str]]:
@@ -24,7 +26,8 @@ def census_rows(conn: sqlite3.Connection, area: str, symbol_prefix: str = "", ex
     else:
         cursor = conn.execute("SELECT * FROM census WHERE area = ? AND symbol LIKE ? ESCAPE '\\'",
                               (area, symbol_prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"))
-    return [dict(r) for r in cursor if (r["mod"], r["version"]) in latest and not r["version"].endswith(ORIGINAL_SUFFIX)]
+    return [dict(r) for r in cursor if (r["mod"], r["version"]) in latest and not r["version"].endswith(ORIGINAL_SUFFIX)
+            and r["symbol"].startswith(symbol_prefix)]  # LIKE takes `misc` for `Misc`
 
 
 def api_usage(conn: sqlite3.Connection, prefix: str, limit: int = 25) -> dict:
@@ -38,7 +41,7 @@ def api_usage(conn: sqlite3.Connection, prefix: str, limit: int = 25) -> dict:
     for entry in symbols:
         entry["mods"].sort(key=lambda m: (-m["count"], m["mod"]))
         entry["mod_count"] = len(entry["mods"])
-    return {"prefix": prefix, "symbols": len(symbols), "shown": symbols[:limit], "label": "STATIC"}
+    return {"prefix": prefix, "symbols": len(symbols), "shown": symbols[:limit], "label": "STATIC", "unread": code_not_read(conn, latest_mods(conn))}
 
 
 def api_usage_text(data: dict, examples: int = DEFAULT_EXAMPLES) -> str:
@@ -51,7 +54,7 @@ def api_usage_text(data: dict, examples: int = DEFAULT_EXAMPLES) -> str:
             lines.append(f"      ... and {len(entry['mods']) - examples} more mod(s)")
     if not data["shown"]:
         lines.append("  no mod uses a symbol with that prefix (use the full dotted name, e.g. com.fs.starfarer.api.campaign.SectorAPI)")
-    return "\n".join(lines)
+    return "\n".join(lines + unread_lines(data["unread"], NOT_COUNTED))
 
 
 # ---------------------------------------------------------------- api how
@@ -86,6 +89,9 @@ def removed_entries(catalogue: dict, owner: str, member: str) -> list[dict]:
         if not member and _matches_class(cls["class"], owner):
             found.append({"removed": cls["class"], "kind": "class",
                           "candidates": [(c, "") for c in cls.get("same_name_elsewhere", [])]})
+        elif member and _matches_class(cls["class"], owner):  # it went with its class; it used to read as "unchanged" (106.3)
+            found.append({"removed": f"{cls['class']}.{member}", "kind": "member of a removed class", "class": cls["class"],
+                          "candidates": [(c, member) for c in cls.get("same_name_elsewhere", [])]})
     for dotted, entry in catalogue.get("changed_classes", {}).items():
         if not _matches_class(dotted, owner) or not member:
             continue
@@ -139,7 +145,7 @@ def api_how_text(data: dict) -> str:
     if not data["removed"]:
         lines.append("  api-diff lists no removed class/method/field by that name (check the spelling, or it is unchanged)")
     for entry in data["removed"]:
-        lines.append(f"  removed: {entry['removed']}")
+        lines.append(f"  removed: {entry['removed']}" + (" (its whole class is gone)" if entry["kind"] == "member of a removed class" else ""))
         if entry.get("same_name_remains"):
             lines.append("    the class keeps a same-name overload (signature change): the census counts by name, so users are not listed as stale")
         if entry["still_referenced_by"]:
@@ -198,7 +204,7 @@ def save_risk(conn: sqlite3.Connection, mods: list[dict] | None = None, top: int
         for entry in ranked:
             entry.pop("items")
         ranked = ranked[:top]
-    return {"label": "STATIC", "scope": "all" if mods is None else "selected", "mods": ranked,
+    return {"label": "STATIC", "scope": "all" if mods is None else "selected", "mods": ranked, "unread": code_not_read(conn, latest.values()),
             "note": "Heuristic: keys and risks come from constant pools and regexes; a flagged onGameLoad may guard in a helper method."}
 
 
@@ -214,4 +220,4 @@ def save_risk_text(data: dict) -> str:
     if not data["mods"]:
         lines.append("  no save-relevant code found (rebuild the atlas if it was built before the census existed)")
     lines.append(f"  {data['note']}")
-    return "\n".join(lines)
+    return "\n".join(lines + unread_lines(data["unread"], NOT_COUNTED))

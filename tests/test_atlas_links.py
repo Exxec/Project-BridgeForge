@@ -187,6 +187,24 @@ class VersionImpactTests(unittest.TestCase):
         self.assertEqual(listed["half"][0], 1)
         self.assertEqual(listed["heir"], (0, 1))
 
+    def test_a_member_called_through_the_mods_own_class_is_judged_as_target_impact_judges_it(self) -> None:
+        """106.3 (A3): `size` and `go` are named in the bytecode as members of the mod's class, so the lookup never saw the API's."""
+        old = {**OLD, _PKG + "Base.java": "package com.fs.starfarer.api.combat; public class Base { public int size; public void lost() {} public void kept() {} }"}
+        new = {**old, _PKG + "Base.java": "package com.fs.starfarer.api.combat; public class Base { public void kept() {} }"}
+        own = "package %s; " + IMPORT + "public class %s extends Base { void m() { %s; } %s }"
+        mods = {"method": {"a/A.java": own % ("a", "A", "lost()", "")}, "field": {"b/B.java": own % ("b", "B", "size = 1", "")},
+                "kept": {"c/C.java": own % ("c", "C", "kept()", "")},
+                "itself": {"d/D.java": own % ("d", "D", "lost()", "public void lost() {}")},
+                "deep": {"e/E.java": own % ("e", "E", "", ""), "e/F.java": "package e; public class F extends E { void n() { lost(); } }"}}
+        with resolved_temp_dir() as root:
+            found, exact = self._lookup(root, old, new, mods)
+        broken = {"method", "field", "deep"}
+        self.assertEqual({m["mod"] for m in found["mods"] if m["BREAKS"]}, broken)
+        self.assertEqual({name for name, record in exact.items() if record["verdict"] == "BREAKS"}, broken)
+        api = _PKG.replace("/", ".")
+        self.assertEqual({m["change"]: sorted(u["mod"] for u in m["mods"]) for m in found["members"]},
+                         {f"{api}Base.lost()V": ["deep", "method"], f"{api}Base.size": ["field"]})
+
     def test_nested_names_in_a_script_and_a_type_test_in_a_jar_are_leads(self) -> None:
         old = {**OLD, _PKG + "Outer.java": "package com.fs.starfarer.api.combat; public class Outer { public static class In { public static void go() {} } }"}
 

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .atlas import DEFAULT_DB, ORIGINAL_SUFFIX, AtlasError, build_atlas, connect, default_roots, default_vanilla, group_mods, latest_mods, original_roots, resolve_mods
 from .atlas_rules import AFact, build_profile, forecast, load_facts
+from .atlas_unread import lines as unread_lines, not_read
 
 DEFAULT_LIMIT = 25
 CENSUS_COMMANDS = ("version-impact", "api-usage", "save-risk", "libraries")
@@ -41,12 +42,13 @@ def show_data(conn: sqlite3.Connection, mods: list[dict]) -> list[dict]:
 def id_data(conn: sqlite3.Connection, ident: str) -> dict:
     rows = conn.execute("SELECT mod, version, kind, action, file, line, evidence, confidence FROM facts WHERE id = ? "
                         "ORDER BY mod, kind, action, file, line", (ident,)).fetchall()
-    latest = {m["id"]: m["version"] for m in latest_mods(conn)}
+    current = latest_mods(conn)
+    latest = {m["id"]: m["version"] for m in current}
     by_mod: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
         if latest.get(r["mod"]) == r["version"]:
             by_mod[r["mod"]].append({k: r[k] for k in ("kind", "action", "file", "line", "evidence", "confidence")})
-    return {"id": ident, "mods": dict(by_mod)}
+    return {"id": ident, "mods": dict(by_mod), "unread": not_read(conn, current)}
 
 
 def diff_data(conn: sqlite3.Connection, mod: dict) -> dict:
@@ -57,17 +59,26 @@ def diff_data(conn: sqlite3.Connection, mod: dict) -> dict:
         raise AtlasError(f"{mod['id']} has no '{ORIGINAL_SUFFIX}' copy indexed; run `atlas build --include-originals`")
     original = {"id": mod["id"], "version": sorted(originals)[0]}
 
-    def keyed(source: dict) -> dict[tuple, AFact]:
-        return {(f.kind, f.id, f.action): f for f in load_facts(conn, [source]) if f.id != "<dynamic>"}
+    def keyed(source: dict) -> dict[tuple, list[AFact]]:
+        found: dict[tuple, list[AFact]] = defaultdict(list)
+        for fact in load_facts(conn, [source]):
+            if fact.id != "<dynamic>":
+                found[(fact.kind, fact.id, fact.action)].append(fact)
+        return dict(found)
 
     working, before = keyed(mod), keyed(original)
+    changed = [k for k in sorted(working.keys() & before.keys()) if {f.evidence for f in working[k]} != {f.evidence for f in before[k]}]
 
     def rows(only: dict, other: dict) -> list[dict]:
-        return [{"kind": k[0], "id": k[1], "action": k[2], "at": _where_of(f), "evidence": f.evidence, "confidence": f.confidence}
-                for k, f in sorted(only.items()) if k not in other]
+        return [_diff_row(k, facts[-1]) for k, facts in sorted(only.items()) if k not in other]
 
     return {"mod": mod["id"], "working": mod["version"], "original": original["version"],
-            "only_working": rows(working, before), "only_original": rows(before, working)}
+            "only_working": rows(working, before), "only_original": rows(before, working),
+            "changed": [{**_diff_row(k, working[k][-1]), "was": before[k][-1].evidence} for k in changed]}
+
+
+def _diff_row(key: tuple, fact: AFact) -> dict:
+    return {"kind": key[0], "id": key[1], "action": key[2], "at": _where_of(fact), "evidence": fact.evidence, "confidence": fact.confidence}
 
 
 def _where_of(fact: AFact) -> str:
@@ -76,7 +87,8 @@ def _where_of(fact: AFact) -> str:
 
 def diff_text(data: dict, limit: int) -> str:
     lines = [f"{data['mod']}: working {data['working']} vs original {data['original']}"]
-    for key, title in (("only_working", "only in the working copy (added or fixed)"), ("only_original", "only in the original (removed or changed)")):
+    for key, title in (("only_working", "only in the working copy (added)"), ("only_original", "only in the original (removed)"),
+                       ("changed", "in both, with other content")):
         lines.append(f"  {title}: {len(data[key])}")
         lines += [f"    {r['kind']} {r['action']} {r['id']}  {r['at']}  ({r['confidence']})" for r in data[key][:limit]]
         if len(data[key]) > limit:
@@ -85,7 +97,7 @@ def diff_text(data: dict, limit: int) -> str:
 
 
 def forecast_data(result: dict) -> dict:
-    return {"subjects": result["subjects"], "against": result["against"],
+    return {"subjects": result["subjects"], "against": result["against"], "unread": result["unread"],
             "verdicts": result["verdicts"], "findings": [f.as_dict() for f in result["findings"]],
             "profiles": {m: p.as_dict() for m, p in result["profiles"].items()}}
 
@@ -116,14 +128,15 @@ def _profile_lines(profile: dict) -> list[str]:
 
 
 def id_text(data: dict) -> str:
+    unread = unread_lines(data["unread"], "so it may touch the id too")
     if not data["mods"]:
-        return f"No indexed mod touches '{data['id']}'."
+        return "\n".join([f"No indexed mod touches '{data['id']}'" + (", as far as they could be read." if unread else "."), *unread])
     lines = [f"'{data['id']}' is touched by {len(data['mods'])} mod(s):"]
     for mod, rows in data["mods"].items():
         lines.append(f"  {mod}")
         lines += [f"    {r['kind']} {r['action']}  {r['file']}{':' + str(r['line']) if r['line'] else ''}  {r['evidence']}  ({r['confidence']})"
                   for r in rows]
-    return "\n".join(lines)
+    return "\n".join(lines + unread)
 
 
 def top_pairs(findings: list[dict], top: int) -> list[dict]:
@@ -159,6 +172,7 @@ def forecast_text(data: dict) -> str:
     if many:
         clean = sum(1 for v in data["verdicts"].values() if not v["findings"])
         lines.append(f"  ({clean} mod(s) with no static finding not listed)")
+    lines += unread_lines(data["unread"], "so a conflict in it may be missing")
     if data.get("pack_missing"):
         lines.append(f"  not in the atlas, not checked: {len(data['pack_missing'])} mod id(s)")
     if data.get("top_pairs"):
@@ -202,12 +216,16 @@ def show_html(entry: dict) -> str:
 def id_html(data: dict) -> str:
     rows = [[html.escape(mod), html.escape(r["kind"]), html.escape(r["action"]), html.escape(r["file"] + (f":{r['line']}" if r["line"] else "")),
              html.escape(r["evidence"]), r["confidence"]] for mod, items in data["mods"].items() for r in items]
-    return _page(f"Id {data['id']}", _table(["mod", "kind", "action", "at", "evidence", "confidence"], rows))
+    unread = unread_lines(data["unread"], "so it may touch the id too")
+    return _page(f"Id {data['id']}", _table(["mod", "kind", "action", "at", "evidence", "confidence"], rows)
+                 + (f"<pre>{html.escape(chr(10).join(unread))}</pre>" if unread else ""))
 
 
 def forecast_html(data: dict) -> str:
     esc = html.escape
     body = _table(["mod", "verdict", "findings"], [[esc(m), esc(v["status"]), str(v["findings"])] for m, v in data["verdicts"].items()])
+    unread = unread_lines(data["unread"], "so a conflict in it may be missing")
+    body += f"<pre>{esc(chr(10).join(unread))}</pre>" if unread else ""
     for f in data["findings"]:
         rows = [[esc(s["mod"]), esc(f"{s['kind']} {s['action']} {s['id']}"), esc(s["file"] + (f":{s['line']}" if s["line"] else "")), esc(s["evidence"])]
                 for s in f["sides"]]
@@ -243,7 +261,9 @@ def _run_build(args) -> int:
         print(f"bridgeforge: atlas: {note}", file=sys.stderr)
         roots = default_roots(base, vanilla)
     originals = original_roots(base) if args.include_originals else []
-    stats = build_atlas([Path(r) for r in roots], args.db, args.quiet, originals)
+    # The default roots are chosen from these two folders, so a workspace or an archive gone from them is gone (106.3).
+    covered = [] if args.roots else [base / "Done", base / "In operation"]
+    stats = build_atlas([Path(r) for r in roots], args.db, args.quiet, originals, covered)
     code = 0 if args.roots or vanilla is None else _check_vanilla(args.db, vanilla, stats)
     skipped = stats["unreadable_folders"]
     if skipped:
@@ -252,7 +272,12 @@ def _run_build(args) -> int:
         for entry in skipped:
             kept = f"earlier facts kept: {', '.join(entry['kept'])}" if entry["kept"] else "not in the atlas"
             print(f"  {entry['path']}: {entry['reason']}; {kept}", file=sys.stderr)
-    summary = {k: v for k, v in stats.items() if k != "unreadable_folders"}
+    if stats["gone_mods"]:
+        print(f"bridgeforge: atlas: {len(stats['gone_mods'])} indexed mod(s) are no longer where they were found and are not answered "
+              "from any more:", file=sys.stderr)
+        print("\n".join(f"  {name}" for name in stats["gone_mods"]), file=sys.stderr)
+    summary = {k: v for k, v in stats.items() if k not in ("unreadable_folders", "gone_mods", "differing_copies")}
+    summary["differing_copies"] = len(stats["differing_copies"])
     _emit(args, stats, "Atlas built: " + ", ".join(f"{k}={v}" for k, v in summary.items()))
     return code
 
@@ -351,7 +376,12 @@ def run_cli(args) -> int:
                 raise AtlasError(f"no indexed mod belongs to group {args.against!r}")
             from .atlas_predictions import load as load_predictions
 
-            data = forecast_data(forecast(conn, subjects, against, predictions=load_predictions()))
+            try:
+                outcomes = load_predictions()
+            except ValueError as exc:
+                print(f"bridgeforge: WARN: earlier live outcomes are not shown: {exc}", file=sys.stderr)
+                outcomes = []
+            data = forecast_data(forecast(conn, subjects, against, predictions=outcomes))
             data["pack_missing"] = missing
             if args.pack or len(subjects) > 12:  # a pack: rank the findings instead of listing hundreds
                 data["top_pairs"] = top_pairs(data["findings"], args.top)

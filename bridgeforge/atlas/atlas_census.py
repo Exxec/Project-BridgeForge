@@ -20,7 +20,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .atlas_classfile import ClassFormatError, ClassInfo, _read_pool, parse_class
-from bridgeforge.scan.scanner import _blank_java_comments, _load_lenient_json_file, _loaded_mod_jars
+from bridgeforge.scan.scan_classfile import game_loaded_jars
+from bridgeforge.scan.scanner import _blank_java_comments, _load_lenient_json_file
+from .atlas_jar import is_resource_fork
 from ..zipsafe import MAX_CLASS_BYTES, read_limited
 
 API_PREFIX = "com/fs/"
@@ -77,12 +79,15 @@ def class_refs(data: bytes) -> tuple[str, frozenset]:
         raise ClassFormatError(str(exc)) from exc
 
 
-def read_jar_classes(root: Path, jar: Path, watch: frozenset[str]) -> list[ClassRefs]:
+def read_jar_classes(root: Path, jar: Path, watch: frozenset[str], unread: list[str] | None = None) -> list[ClassRefs]:
+    """`unread` takes the jar, or each class in it, that could not be read: without it a caller sees an empty jar."""
+    unread = [] if unread is None else unread
     rel_jar, out = jar.relative_to(root).as_posix(), []
     try:
         with zipfile.ZipFile(jar) as archive:
             names = [n for n in archive.namelist() if n.endswith(".class")]
             if len(names) > MAX_JAR_ENTRIES:
+                unread.append(f"{rel_jar}: too many entries")
                 return out
             for entry in names:
                 try:
@@ -91,10 +96,11 @@ def read_jar_classes(root: Path, jar: Path, watch: frozenset[str]) -> list[Class
                     out.append(ClassRefs(f"{rel_jar}!{entry}", this, refs, parse_class(data, watch)))
                 # NotImplementedError (a compression Python lacks) and zlib.error (a corrupt deflate stream) ended the whole
                 # atlas build here (94.G5 slice 3, 2026-12-20)
-                except (ClassFormatError, zipfile.BadZipFile, OSError, RuntimeError, EOFError, NotImplementedError, zlib.error):
-                    continue
-    except (zipfile.BadZipFile, OSError, ValueError):  # ValueError: a name flagged UTF-8 that is not (94.G5 slice 3 review)
-        pass
+                except (ClassFormatError, zipfile.BadZipFile, OSError, RuntimeError, EOFError, NotImplementedError, zlib.error) as exc:
+                    if not is_resource_fork(entry):
+                        unread.append(f"{rel_jar}!{entry}: {type(exc).__name__}")
+    except (zipfile.BadZipFile, OSError, ValueError) as exc:  # ValueError: a name flagged UTF-8 that is not (94.G5 slice 3 review)
+        unread.append(f"{rel_jar}: {type(exc).__name__}")
     return out
 
 
@@ -205,7 +211,7 @@ def extract_census(root: Path) -> list[Row]:
 
     tally = Tally()
     classes: list[ClassRefs] = []
-    for jar in _loaded_mod_jars(root):
+    for jar in game_loaded_jars(root):  # as `link`: a jar no `jars` entry names is never loaded (RC8-99)
         classes += read_jar_classes(root, jar, SAVE_WATCH)
     loose = read_loose(root)
     api_from_jar(classes, tally)
@@ -214,5 +220,5 @@ def extract_census(root: Path) -> list[Row]:
     save_from_jar(classes, tally)
     save_from_loose(loose, tally)
     libs_from_jar(classes, tally)
-    libs_from_loose(loose, tally)
+    libs_from_loose(loose, tally, classes)
     return tally.result()

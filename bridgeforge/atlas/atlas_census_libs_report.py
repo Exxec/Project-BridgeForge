@@ -5,6 +5,7 @@ import sqlite3
 
 from .atlas import latest_mods
 from .atlas_census_libs import DECLARED_ID_LIBRARY
+from .atlas_unread import code_not_read, lines as unread_lines
 
 LIBRARY_TOP_FUNCTIONS = 10
 SPREAD_TOP = 12
@@ -47,7 +48,8 @@ def _collect_dependencies(conn: sqlite3.Connection, latest: set, libs: dict[str,
 
 def libraries(conn: sqlite3.Connection, top: int = LIBRARY_TOP_FUNCTIONS) -> dict:
     """Per library: mods that call it, its most-used functions, and the dependency versions mods declare for it."""
-    latest = {(m["id"], m["version"]) for m in latest_mods(conn)}
+    mods = latest_mods(conn)
+    latest = {(m["id"], m["version"]) for m in mods}
     libs = _collect_library_rows(conn, latest)
     spreads = _collect_dependencies(conn, latest, libs)
     out = []
@@ -55,11 +57,11 @@ def libraries(conn: sqlite3.Connection, top: int = LIBRARY_TOP_FUNCTIONS) -> dic
         functions = sorted(lib["functions"].values(), key=lambda f: (-len(f["mods"]), f["symbol"]))
         declaring = {m for mods in lib["declared"].values() for m in mods}
         out.append({"library": lib["library"], "mod_count": len(lib["mods"]), "mods": sorted(lib["mods"]),
-                    "undeclared_users": sorted(set(lib["mods"]) - declaring) if lib["declared"] else [],
+                    "undeclared_users": sorted(set(lib["mods"]) - declaring) if lib["library"] in DECLARED_ID_LIBRARY.values() else [],  # an unknown package has no id to declare
                     "functions": [{"symbol": f["symbol"], "mod_count": len(f["mods"]), "example": f["example"]} for f in functions[:top]],
                     "declared_versions": {v: sorted(m) for v, m in sorted(lib["declared"].items())}})
     out.sort(key=lambda e: (e["library"].startswith("pkg:"), -e["mod_count"], e["library"]))
-    return {"label": "STATIC", "libraries": out, "dependencies": spreads,
+    return {"label": "STATIC", "libraries": out, "dependencies": spreads, "unread": code_not_read(conn, mods),
             "note": "Function lists count classes/files that reference a symbol; a mod bundling a library under its own name is not counted."}
 
 
@@ -77,4 +79,4 @@ def libraries_text(data: dict, limit: int = SPREAD_TOP) -> str:
     for dep in data["dependencies"][:limit]:
         lines.append(f"      {dep['dependency']}: {dep['mod_count']} mod(s); " + "; ".join(f"{v} x{len(m)}" for v, m in dep["versions"].items()))
     lines.append(f"  {data['note']}")
-    return "\n".join(lines)
+    return "\n".join(lines + unread_lines(data["unread"], "so its library calls are not all counted"))

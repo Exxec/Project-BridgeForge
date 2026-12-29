@@ -7,13 +7,16 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import time
 from pathlib import Path
 
-from .atlas import VANILLA_ID, AtlasError, group_mods, latest_mods
-from .atlas_rules import forecast
+from .atlas import VANILLA_ID, AtlasError, _extractor_digest, group_mods, latest_mods
+from .atlas_rules import forecast, with_vanilla
+from .atlas_runtime import ensure_schema
+from .atlas_unread import lines, not_read
 from ..progress import Checkpoint, report
 
 
@@ -38,6 +41,19 @@ def read_pack(conn: sqlite3.Connection, path: Path) -> tuple[list[dict], list[st
     return found, missing
 
 
+def _atlas_state(conn: sqlite3.Connection) -> str:
+    """What every answer rests on: the mods as indexed (an id is resolved against all of them), the ones gone, the ingested runs, and the
+    rules' code. A sweep that was interrupted resumes only over the same of all four: it used to compare mod ids alone, and gave
+    a changed mod the old answer (106.3)."""
+    ensure_schema(conn)
+    digest = hashlib.sha256(_extractor_digest().encode())
+    for query in ("SELECT id, version, hash FROM mods ORDER BY id, version", "SELECT * FROM gone_mods ORDER BY id, version",
+                  "SELECT * FROM runtime ORDER BY rowid", "SELECT * FROM runtime_mods ORDER BY test"):
+        for row in conn.execute(query):
+            digest.update(repr(tuple(row)).encode("utf-8", "replace"))
+    return digest.hexdigest()
+
+
 def sweep(conn: sqlite3.Connection, group: str, checkpoint_path: Path | None = None, quiet: bool = False,
           limit: int | None = None) -> dict:
     """Forecast each indexed mod outside `group` against the group; {"group": [...], "rows": [{mod, status, findings, rules}]}."""
@@ -47,7 +63,8 @@ def sweep(conn: sqlite3.Connection, group: str, checkpoint_path: Path | None = N
     family_ids = {m["id"] for m in family}
     subjects = [m for m in latest_mods(conn) if m["id"] != VANILLA_ID and m["id"] not in family_ids]
     subjects = subjects[: limit or None]
-    header = {"command": "atlas sweep", "group": group, "family": sorted(family_ids), "subjects": [m["id"] for m in subjects]}
+    header = {"command": "atlas sweep", "group": group, "family": sorted(family_ids), "subjects": [m["id"] for m in subjects],
+              "atlas": _atlas_state(conn)}
     rows: list[dict] = []
     with Checkpoint(checkpoint_path, header) as saved:
         for index, mod in enumerate(subjects, 1):
@@ -67,7 +84,7 @@ def sweep(conn: sqlite3.Connection, group: str, checkpoint_path: Path | None = N
             if not quiet:
                 report(index, len(subjects), mod["id"], f"{row['status']} ({row['findings']})", seconds)
         saved.finish()
-    return {"group": group, "family": sorted(family_ids), "rows": rows,
+    return {"group": group, "family": sorted(family_ids), "rows": rows, "unread": not_read(conn, with_vanilla(conn, [*subjects, *family])),
             "summary": _summary(rows)}
 
 
@@ -86,10 +103,10 @@ def _open(row: dict) -> bool:
 
 def sweep_text(data: dict) -> str:
     flagged = [r for r in data["rows"] if _open(r)]
-    lines = [f"Sweep against {data['group']} ({len(data['family'])} mod(s)): {len(data['rows'])} mod(s) checked; "
+    out = [f"Sweep against {data['group']} ({len(data['family'])} mod(s)): {len(data['rows'])} mod(s) checked; "
              + ", ".join(f"{n} {k}" for k, n in sorted(data["summary"].items()))]
     for row in sorted(flagged, key=lambda r: (-r["findings"], r["mod"])):
-        lines.append(f"  {row['mod']}: {row['findings']} finding(s) [{', '.join(row['rules'])}] ids: {', '.join(row['ids'])}")
+        out.append(f"  {row['mod']}: {row['findings']} finding(s) [{', '.join(row['rules'])}] ids: {', '.join(row['ids'])}")
     if not flagged:
-        lines.append("  no mod has a static conflict with the family")
-    return "\n".join(lines)
+        out.append("  no mod has a static conflict with the family" + (" that could be found" if data["unread"] else ""))
+    return "\n".join(out + lines(data["unread"], "so a conflict in it may be missing"))

@@ -2,13 +2,11 @@
   "schema_version": 1,
   "files": {
     "bridgeforge/archive.py": 8,
-    "bridgeforge/atlas/atlas.py": 1,
     "bridgeforge/atlas/atlas_census.py": 2,
     "bridgeforge/atlas/atlas_class_names.py": 1,
     "bridgeforge/atlas/atlas_classfile.py": 5,
     "bridgeforge/atlas/atlas_code.py": 2,
     "bridgeforge/atlas/atlas_jar.py": 6,
-    "bridgeforge/atlas/atlas_migrations.py": 2,
     "bridgeforge/atlas/atlas_report.py": 12,
     "bridgeforge/atlas/atlas_rules.py": 1,
     "bridgeforge/atlas/atlas_runtime.py": 3,

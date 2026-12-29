@@ -19,8 +19,10 @@ from bridgeforge.scan.scanner import _blank_java_comments, _loaded_mod_jars
 
 MAX_JAR_ENTRIES = 200_000
 MAX_DYNAMIC_PER_FILE = 20
-LITERAL_RE = re.compile(r'"([A-Za-z][A-Za-z0-9_]{2,60})"')
-ID_LIKE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{2,60}$")
+# An id may start with a digit or hold `-` or `.` (`7s_gun`); a bare number is no id.
+_ID_TEXT = r"(?=[^\"]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9_.-]{2,60}"
+LITERAL_RE = re.compile(rf'"({_ID_TEXT})"')
+ID_LIKE = re.compile(rf"^{_ID_TEXT}$")
 
 # method name -> (kind of id passed, action)
 CALLS: dict[str, tuple[str, str]] = {
@@ -220,13 +222,14 @@ def extract_loose_java(root: Path) -> CodeResult:
     return CodeResult(facts, literals, constants)
 
 
-def extract_code(root: Path, with_jars: bool = True) -> CodeResult:
-    """Loose java plus loaded jars; mod-defined String constants from both resolve `getIndustry(Cls.X)` call sites (67b)."""
+def extract_code(root: Path, with_jars: bool = True, jars: list[Path] | None = None) -> CodeResult:
+    """Loose java plus loaded jars; mod-defined String constants from both resolve `getIndustry(Cls.X)` call sites (67b).
+    `jars`: the jars to read (default: every jar the checks read)."""
     from .atlas_jar import extract_jar  # imported late: atlas_jar builds on this module
 
     result = extract_loose_java(root)
     facts, literals, constants = list(result.facts), list(result.literals), dict(result.constants)
-    for jar in _loaded_mod_jars(root) if with_jars else []:
+    for jar in (_loaded_mod_jars(root) if jars is None else jars) if with_jars else []:
         part = extract_jar(root, jar)
         facts += part.facts
         literals += part.literals

@@ -1,9 +1,10 @@
 """Mod Atlas storage and build (ROADMAP item 67, phases 1-3): one SQLite index of what every mod defines, reads,
 mutates and hooks, so mods can be judged against each other (`atlas_rules`, `atlas_report`). Plan: docs/MOD_ATLAS_PLAN.md.
 
-Tables: mods(id, version, name, path, hash, folder), facts(mod, version, kind, id, action, file, line, evidence,
+Tables: mods(id, version, name, path, hash, folder), gone_mods (the rows a later build no longer found, `atlas_copies`), facts(mod, version, kind, id, action, file, line, evidence,
 confidence) and literals (string literals in code that may name an id, resolved after every mod is read).
-A mod is re-read only when its hash (relative path, size and mtime of its data, scripts and jars) changes.
+A mod is re-read only when its hash (relative path, size and mtime of its data, scripts and jars) changes. `SCHEMA_VERSION` is
+the file's `user_version`: a file of an older layout is refused with "rebuild needed", and the next build brings it up to date.
 """
 from __future__ import annotations
 
@@ -21,9 +22,12 @@ from ..game_version import core_game_version
 from ..targets import TargetError, load_target, state_dir, target_core
 from .atlas_census import declared_dependencies, extract_census
 from .atlas_code import CALLS, extract_code
+from .atlas_constants import resolve_game_constants, vanilla_constant_facts
+from .atlas_copies import ARCHIVES, difference, mark_gone, norm, under
 from .atlas_data import DATA_KINDS, Fact, extract_data_facts
 from .atlas_class_names import vanilla_class_facts
 from .atlas_registrations import vanilla_star_system_facts
+from bridgeforge.scan.scan_classfile import game_loaded_jars
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 VANILLA_ID = "vanilla"
@@ -32,14 +36,20 @@ OLD_RIG_CORE = Path("In operation") / "_rig" / "starsector-core"
 ORIGINAL_SUFFIX = "+original"
 MAX_PREFIX_MATCHES = 40
 MIN_PREFIX_LENGTH = 3
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: gone_mods, and the marker and unreadable facts of 106.3
 DEFAULT_DB = Path("reports") / "atlas.sqlite"
 HASHED_SUFFIXES = {".csv", ".json", ".java", ".faction", ".jar", ".variant", ".skin", ".ship", ".wpn", ".proj", ".kt"}
-SKIPPED_DIRS = {"graphics", "sounds", ".git", "__pycache__", "native"}
+NEVER_READ_DIRS = {".git", "__pycache__"}
+SKIPPED_DIRS = {"graphics", "sounds", "native"}  # outside data/ only: data/scripts/graphics/A.java is a script like any other
+# The other modules whose code decides what an indexed mod's facts are, beside this folder's own: a fix in one of them must
+# re-read every mod too (106.3). `tests/test_atlas_freshness.py` finds what the extractors import and holds this list to it.
+EXTRACTOR_SOURCES = ("game_csv.py", "game_version.py", "linkage.py", "mod_files.py", "zipsafe.py", "scan/scan_classfile.py",
+                     "scan/scan_javatext.py", "scan/scan_json.py", "scan/scan_spec_files.py")
 REFERENCE_KINDS = ("hull", "weapon", "wing", "hullmod", "system", "commodity", "industry", "condition",
                    "special_item", "submarket", "ability", "skill", "faction")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS mods (id TEXT, version TEXT, name TEXT, path TEXT, hash TEXT, folder TEXT, PRIMARY KEY (id, version));
+CREATE TABLE IF NOT EXISTS gone_mods (id TEXT, version TEXT, since TEXT, PRIMARY KEY (id, version));
 CREATE TABLE IF NOT EXISTS facts (mod TEXT, version TEXT, kind TEXT, id TEXT, action TEXT, file TEXT, line INTEGER, evidence TEXT, confidence TEXT);
 CREATE TABLE IF NOT EXISTS literals (mod TEXT, version TEXT, file TEXT, line INTEGER, value TEXT, ctx TEXT);
 CREATE TABLE IF NOT EXISTS census (mod TEXT, version TEXT, area TEXT, kind TEXT, symbol TEXT, count INTEGER, example TEXT);
@@ -53,8 +63,11 @@ CREATE INDEX IF NOT EXISTS literals_by_mod ON literals (mod, version);
 """
 
 
-class AtlasError(Exception):
-    pass
+REBUILD = "rebuild needed, run `bridgeforge atlas build`"
+
+
+class AtlasError(ValueError):
+    """The atlas cannot answer. A ValueError, so that a command elsewhere that asks the atlas reports it instead of a traceback."""
 
 
 def connect(db: Path, create: bool = False) -> sqlite3.Connection:
@@ -63,7 +76,21 @@ def connect(db: Path, create: bool = False) -> sqlite3.Connection:
     db.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
-    conn.executescript(SCHEMA)
+    try:
+        held = conn.execute("PRAGMA user_version").fetchone()[0]
+        if held > SCHEMA_VERSION:
+            raise AtlasError(f"{db} was built by a newer bridgeforge (layout {held}, this one knows {SCHEMA_VERSION})")
+        if create:
+            conn.executescript(f"BEGIN;{SCHEMA}COMMIT;")  # one write, not one per table
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        elif held < SCHEMA_VERSION:
+            raise AtlasError(f"{db} has an older layout: {REBUILD}")
+    except sqlite3.DatabaseError as exc:
+        conn.close()
+        raise AtlasError(f"{db} is not an atlas that can be read ({exc})") from exc
+    except AtlasError:
+        conn.close()
+        raise
     return conn
 
 
@@ -132,7 +159,7 @@ def discover_mods(root: Path, depth: int = 2, unreadable: list[tuple[Path, str]]
         return []
     found: list[Path] = []
     for child in children:
-        if child.is_dir() and not child.name.startswith("."):
+        if child.is_dir() and not child.name.startswith("_" if root.name == ARCHIVES else ".") and not child.name.startswith("."):
             found.extend(discover_mods(child, depth - 1, unreadable))
     return found
 
@@ -159,8 +186,9 @@ def mod_identity(path: Path) -> tuple[str, str, str] | None:
 def _extractor_digest() -> str:
     """The atlas modules' own source: a changed extractor must re-read every mod. 2026-10-11: after 67a-f the build reported
     all 349 mods unchanged and kept the old class-level facts."""
-    digest = hashlib.sha1(str(SCHEMA_VERSION).encode())
-    for module in family_sources(Path(__file__).parent.parent, "atlas"):
+    digest, package = hashlib.sha1(str(SCHEMA_VERSION).encode()), Path(__file__).parent.parent
+    others = [package / name for name in EXTRACTOR_SOURCES if (package / name).is_file()]
+    for module in [*family_sources(package, "atlas"), *others]:
         digest.update(module.read_bytes())
     return digest.hexdigest()
 
@@ -171,9 +199,15 @@ def _raise(exc: OSError) -> None:
 
 def _hashed_files(path: Path):
     """The files `mod_hash` covers. Raises OSError for a folder under `path` that cannot be listed (104.11)."""
+    walked = set()
     for current, dirs, files in os.walk(path, onerror=_raise):
-        dirs[:] = sorted(d for d in dirs if d.lower() not in SKIPPED_DIRS)
-        yield from (Path(current) / name for name in sorted(files) if Path(name).suffix.lower() in HASHED_SUFFIXES)
+        in_data = Path(current).relative_to(path).as_posix().split("/")[0].lower() == "data"
+        dirs[:] = sorted(d for d in dirs if d.lower() not in NEVER_READ_DIRS and (in_data or d.lower() not in SKIPPED_DIRS))
+        found = [Path(current) / name for name in sorted(files) if Path(name).suffix.lower() in HASHED_SUFFIXES]
+        walked.update(found)
+        yield from found
+    if not _is_vanilla(path):  # a jar the mod loads from native/ or another skipped folder is read all the same
+        yield from (jar for jar in game_loaded_jars(path) if jar not in walked)
 
 
 def mod_hash(path: Path) -> str:
@@ -216,6 +250,7 @@ def _store(conn: sqlite3.Connection, ident: tuple[str, str, str], path: Path, di
         for table in ("facts", "literals", "census", "census_deps"):
             conn.execute(f"DELETE FROM {table} WHERE mod = ?{which}", key)
         conn.execute(f"DELETE FROM mods WHERE id = ?{which}", key)
+        conn.execute(f"DELETE FROM gone_mods WHERE id = ?{which}", key)
         conn.execute("INSERT INTO mods VALUES (?, ?, ?, ?, ?, ?)", (mod_id, version, name, str(path), digest, path.name))
         conn.executemany("INSERT INTO facts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [(mod_id, version, *fact) for fact in facts])
         conn.executemany("INSERT INTO literals VALUES (?, ?, ?, ?, ?, ?)", [(mod_id, version, *item) for item in literals])
@@ -224,11 +259,12 @@ def _store(conn: sqlite3.Connection, ident: tuple[str, str, str], path: Path, di
         conn.executemany("INSERT INTO census_deps VALUES (?, ?, ?, ?, ?)", [(mod_id, version, *dep) for dep in deps])
 
 
-def index_mod(path: Path) -> tuple[list[Fact], list[tuple[str, int, str, str]]]:
+def index_mod(path: Path, jars: list[Path] | None = None) -> tuple[list[Fact], list[tuple[str, int, str, str]]]:
+    """`jars`: the jars to read (default: every jar the checks read, listed in mod_info.json or not)."""
     facts = extract_data_facts(path)
     if _is_vanilla(path):  # vanilla's code is not indexed, but its star systems (94.G5) and class names (slice 3) are
-        return facts + vanilla_star_system_facts(path) + vanilla_class_facts(path), []
-    code = extract_code(path)
+        return facts + vanilla_star_system_facts(path) + vanilla_class_facts(path) + vanilla_constant_facts(path), []
+    code = extract_code(path, jars=jars)
     return facts + code.facts, code.literals
 
 
@@ -239,9 +275,13 @@ def _method_kinds() -> dict[str, dict[str, set[str]]]:
     return table
 
 
+NOT_GONE = "NOT EXISTS (SELECT 1 FROM gone_mods g WHERE g.id = facts.mod AND g.version = facts.version)"
+
+
 def resolve_references(conn: sqlite3.Connection) -> int:
     """Recompute the facts that depend on other mods: `overrides` (same id as vanilla) and literal-based
     `references`/`reads`/`mutates` (a string constant in code equal to a known id). Returns the literal facts written."""
+    resolve_game_constants(conn)
     kinds = ",".join(f"'{kind}'" for kind in sorted(DATA_KINDS))
     with conn:
         conn.execute("DELETE FROM facts WHERE evidence LIKE 'literal:%' OR evidence LIKE 'prefix-resolved:%'")
@@ -252,7 +292,7 @@ def resolve_references(conn: sqlite3.Connection) -> int:
             (VANILLA_ID, VANILLA_ID))
     known: dict[str, set[str]] = {}
     for row in conn.execute("SELECT DISTINCT kind, id FROM facts WHERE action IN ('defines', 'overrides', 'patches') "
-                            f"AND version NOT LIKE '%{ORIGINAL_SUFFIX}' AND kind IN ({','.join(repr(k) for k in REFERENCE_KINDS)})"):
+                            f"AND version NOT LIKE '%{ORIGINAL_SUFFIX}' AND {NOT_GONE} AND kind IN ({','.join(repr(k) for k in REFERENCE_KINDS)})"):
         known.setdefault(row["id"], set()).add(row["kind"])
     own = {(r["mod"], r["version"], r["kind"], r["id"]) for r in conn.execute(
         "SELECT mod, version, kind, id FROM facts WHERE action IN ('defines', 'overrides', 'patches')")}
@@ -300,30 +340,36 @@ def _literal_facts(row: sqlite3.Row, kind: str, by_action: dict[str, set[str]], 
     return [(*base, "references", row["file"], row["line"], "literal: string constant equal to a known id", "REVIEW")]
 
 
-def build_atlas(roots: list[Path], db: Path, quiet: bool = False, originals: list[Path] | None = None) -> dict:
+def build_atlas(roots: list[Path], db: Path, quiet: bool = False, originals: list[Path] | None = None,
+                covered: list[Path] | None = None) -> dict:
     """Index every mod under `roots`; each mod under `originals` (67c) is indexed too, as version `<v>+original`.
 
     A folder that cannot be read is not indexed and does not stop the build (104.11): it gets its own progress line, is
     counted in `unreadable` and listed in `unreadable_folders` with the atlas rows it still holds. Nothing is pruned, so a
-    mod indexed before keeps its earlier facts until a later build can read it again."""
+    mod indexed before keeps its earlier facts until a later build can read it again. A mod that is no longer where the atlas
+    found it, under a root of this build or a folder in `covered` (what the roots were chosen from), is marked as gone, listed in
+    `gone_mods` and no longer answered from (106.3)."""
     started = time.monotonic()
     folders = _discover_all(roots, False) + _discover_all(originals or [], True)
     conn = connect(db, create=True)
     header = {"atlas": SCHEMA_VERSION, "roots": [str(root) for root in roots],
               "mods": [str(f) + (" (original)" if original else "") + (" (unreadable)" if error else "")
                        for f, original, error in folders]}
-    stats = {"mods": 0, "indexed": 0, "unchanged": 0, "duplicates": 0, "skipped": 0, "unreadable": 0, "facts": 0,
-             "vanilla": None}
+    stats: dict = {"mods": 0, "indexed": 0, "unchanged": 0, "duplicates": 0, "skipped": 0, "unreadable": 0, "facts": 0,
+             "vanilla": None, "gone": 0, "differing_copies": []}
     unreadable: list[dict] = []
-    seen: set[tuple[str, str]] = set()
+    seen: dict[tuple[str, str], tuple[str, Path]] = {}
     with progress.Checkpoint(db.with_suffix(".partial.jsonl"), header) as checkpoint:
         for number, item in enumerate(folders, 1):
             _build_one(conn, checkpoint, item, number, len(folders), seen, stats, quiet, unreadable)
+        gone = mark_gone(conn, [*roots, *(originals or []), *(covered or [])], {(mod, held[0]) for (mod, _v), held in seen.items()},
+                         [Path(entry["path"]) for entry in unreadable], _holds)
         literal_facts = resolve_references(conn)
         stats["facts"] = conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
         stats["literal_facts"] = literal_facts
     checkpoint.finish()
     conn.close()
+    stats.update(gone=len(gone), gone_mods=gone)
     stats.update(seconds=round(time.monotonic() - started, 1), db=str(db), unreadable_folders=unreadable)
     return stats
 
@@ -340,12 +386,27 @@ def _discover_all(roots: list[Path], original: bool) -> list[tuple[Path, bool, s
 
 def _kept_rows(conn, folder: Path) -> list[str]:
     """The atlas rows indexed from `folder` or below it by an earlier build: they stay, as nothing is pruned."""
-    def norm(path) -> str:
-        return os.path.normcase(os.path.abspath(path))
-
     here = norm(folder)
-    return sorted(f"{row['id']} {row['version']}" for row in conn.execute("SELECT id, version, path FROM mods")
-                  if norm(row["path"]) == here or norm(row["path"]).startswith(here.rstrip(os.sep) + os.sep))
+    return sorted(f"{row['id']} {row['version']}" for row in conn.execute("SELECT id, version, path FROM mods") if under(norm(row["path"]), here))
+
+
+def _holds(folder: Path, mod_id: str, version: str) -> bool:
+    """Whether `folder` still holds this version of this mod (a vanilla row always counts as held: only another core replaces it)."""
+    ident = mod_identity(folder) if folder.is_dir() else None
+    return mod_id == VANILLA_ID or (ident is not None and ident[:2] == (mod_id, version.removesuffix(ORIGINAL_SUFFIX)))
+
+
+def _duplicate(kept: Path, folder: Path, name: str, stats: dict) -> str:
+    """The progress detail for a second copy of a version already indexed from `kept`, which stays the one indexed."""
+    stats["duplicates"] += 1
+    try:
+        what = difference(list(_hashed_files(kept)), list(_hashed_files(folder)), kept, folder)
+    except OSError as exc:
+        what = f"one of them cannot be read ({_reason(exc)})"
+    if what is None:
+        return f"duplicate copy at {folder} ignored"
+    stats["differing_copies"].append({"mod": name, "indexed": str(kept), "ignored": str(folder), "difference": what})
+    return f"duplicate copy at {folder} ignored, but it DIFFERS from the indexed one at {kept}: {what}"
 
 
 def _unreadable(conn, folder: Path, reason: str, stats: dict, unreadable: list[dict]) -> str:
@@ -355,7 +416,7 @@ def _unreadable(conn, folder: Path, reason: str, stats: dict, unreadable: list[d
     return f"UNREADABLE, not indexed ({reason}); " + (f"earlier facts kept: {', '.join(kept)}" if kept else "not in the atlas")
 
 
-def _build_one(conn, checkpoint, item: tuple[Path, bool, str | None], number: int, total: int, seen: set, stats: dict,
+def _build_one(conn, checkpoint, item: tuple[Path, bool, str | None], number: int, total: int, seen: dict, stats: dict,
                quiet: bool, unreadable: list[dict]) -> None:
     folder, original, reason = item
 
@@ -386,8 +447,8 @@ def _build_one(conn, checkpoint, item: tuple[Path, bool, str | None], number: in
         ident = (ident[0], ident[1] + ORIGINAL_SUFFIX, ident[2])
     key = (VANILLA_ID, "") if ident[0] == VANILLA_ID else ident[:2]  # one vanilla, whatever build a second core reports
     if key in seen:
-        stats["duplicates"] += 1
-        say(f"{ident[0]} {ident[1]}", f"duplicate copy at {folder} ignored", 0.0)
+        name = f"{ident[0]} {ident[1]}"
+        say(name, _duplicate(seen[key][1], folder, name, stats), 0.0)
         return
     began, label = time.monotonic(), f"{ident[2]} {ident[1]}"
     try:
@@ -395,7 +456,7 @@ def _build_one(conn, checkpoint, item: tuple[Path, bool, str | None], number: in
     except OSError as exc:  # not added to `seen`: a readable copy of the same mod later in the run is still indexed
         say(str(folder), _unreadable(conn, folder, _reason(exc), stats, unreadable), 0.0)
         return
-    seen.add(key)
+    seen[key] = (ident[1], folder)
     stats["mods"] += 1
     if ident[0] == VANILLA_ID:
         stats["vanilla"] = f"{folder} ({ident[1]})"
@@ -413,9 +474,11 @@ def _index_one(conn, checkpoint, folder: Path, ident: tuple[str, str, str], stat
     row = conn.execute("SELECT hash FROM mods WHERE id = ? AND version = ?", (ident[0], ident[1])).fetchone()
     if row and row["hash"] == digest:
         stats["unchanged"] += 1
+        with conn:  # the files are the same, but the folder may have moved, and `gene collisions` reads the hosts' files there
+            conn.execute("UPDATE mods SET path = ?, folder = ? WHERE id = ? AND version = ?", (str(folder), folder.name, *ident[:2]))
         return digest, None
     check_readable(folder)
-    facts, literals = index_mod(folder)
+    facts, literals = index_mod(folder, None if ident[0] == VANILLA_ID else game_loaded_jars(folder))
     census = None if ident[0] == VANILLA_ID else (extract_census(folder), declared_dependencies(folder))
     _store(conn, ident, folder, digest, facts, literals, census)
     checkpoint.add(f"{ident[0]}@{ident[1]}", {"hash": digest, "facts": len(facts)})
@@ -426,14 +489,20 @@ def _index_one(conn, checkpoint, folder: Path, ident: tuple[str, str, str], stat
 # ---------------------------------------------------------------- lookup
 
 def latest_mods(conn: sqlite3.Connection) -> list[dict]:
-    """One row per mod id: the highest indexed version."""
+    """One row per mod id: the highest indexed version among those the last builds did not find gone."""
     best: dict[str, dict] = {}
 
     def rank(version: str) -> tuple:
         return (not version.endswith(ORIGINAL_SUFFIX), version_key(version))  # an indexed original never beats the working copy
 
+    try:
+        gone = {tuple(row) for row in conn.execute("SELECT id, version FROM gone_mods")}
+    except sqlite3.OperationalError as exc:  # opened elsewhere without `connect` (`gene collisions`, read-only)
+        raise AtlasError(f"the atlas has an older layout: {REBUILD}") from exc
     for row in conn.execute("SELECT id, version, name, path, folder FROM mods"):
         mod = dict(row)
+        if (mod["id"], mod["version"]) in gone:
+            continue
         if mod["id"] not in best or rank(mod["version"]) > rank(best[mod["id"]]["version"]):
             best[mod["id"]] = mod
     return sorted(best.values(), key=lambda m: m["id"])
@@ -459,12 +528,18 @@ def match_mods(mods: list[dict], query: str) -> list[dict]:
     return []
 
 
+def _gone_text(conn: sqlite3.Connection, query: str) -> str:
+    rows = [dict(row) for row in conn.execute("SELECT mods.*, gone_mods.since FROM mods JOIN gone_mods USING (id, version)")]
+    hits = match_mods(rows, query)
+    return "; indexed before, but gone since: " + ", ".join(f"{m['id']} {m['version']} ({m['path']}, {m['since']})" for m in hits) if hits else ""
+
+
 def resolve_mods(conn: sqlite3.Connection, queries: list[str]) -> list[dict]:
     mods, chosen = latest_mods(conn), []
     for query in queries:
         hits = match_mods(mods, query)
         if not hits:
-            raise AtlasError(f"no indexed mod matches {query!r}")
+            raise AtlasError(f"no indexed mod matches {query!r}{_gone_text(conn, query)}")
         for hit in hits:
             if hit not in chosen:
                 chosen.append(hit)
