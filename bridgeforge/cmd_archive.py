@@ -101,6 +101,7 @@ def add_parser(subcommands) -> None:
     build_tag.add_argument("--dry-run", action="store_true", help="print the proposed change without writing mod_info.json")
     build_tag.add_argument("--no-manifest", action="store_true", help="don't record the per-tag file hash manifest that test-plan diffs against")
     build_tag.add_argument("--record-only", action="store_true", help="record the manifest for the CURRENT build (r0 if untagged) without bumping or writing mod_info.json")
+    build_tag.add_argument("--replace-manifest", action="store_true", help="with --record-only: replace a manifest of this build that records other files (it is kept beside the new one)")
     build_tag.add_argument("--manifests-dir", type=Path, help="where build manifests go (default: <repo>/bridgeforge-state/build-manifests; never inside the mod)")
     build_tag.add_argument("--json", action="store_true")
     bump_cmd = subcommands.add_parser("bump-version", help="a shipped mod changed after archiving: +bf.N in mod_info, a dated revival-report section ending READY_FOR_LIVE_TEST, and a MOD_CHANGELOG line")
@@ -169,6 +170,8 @@ def _run_audit_shipped(args: argparse.Namespace) -> int:
         print(f"Shipped-copy audit: {audit['status']}" + (f" ({audit['reason']})" if audit.get("reason") else ""))
         for row in audit.get("differences") or []:
             print(f"  {row['kind']:<8} {row['file']}: {row['explained_by'] or 'UNEXPLAINED'}")
+        if audit.get("not_proven_by_content"):
+            print(f"  {len(audit['not_proven_by_content'])} jar(s) explained by an older patch record and not proven by content; see above")
         live = result["live"]
         print(f"Live result: {live['status']}" + (f" (last PASS {live['test_id']}, {live.get('date')})" if live.get("test_id") else ""))
     return 0 if result["audit"]["status"] == "PASS" else 1
@@ -217,12 +220,16 @@ def _run_archive(args: argparse.Namespace) -> int:
     try:
         result = archive_mod(args.workspace, args.done or REPO_ROOT / "Done", policy_path=args.policy, refresh=args.refresh,
                              allow_unexplained=args.allow_unexplained, standing_licence=prepared["standing_licence"])
-        if args.readme_copy:
-            from .archive import write_readme_copies
-            result["readme_copies"] = write_readme_copies(Path(result["archive"]))
     except (ArchiveError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
+    readme_failed = None
+    if args.readme_copy:
+        from .archive import write_readme_copies
+        try:
+            result["readme_copies"] = write_readme_copies(Path(result["archive"]))
+        except (ArchiveError, OSError) as exc:  # the archive is there: it is reported and gets its snapshot
+            readme_failed = result["readme_copies_error"] = str(exc)
     result["auto_explained"] = prepared["auto_explained"]
     from .state_snapshot import snapshot_after_archive
     result["snapshot"] = snapshot_after_archive(args.done or REPO_ROOT / "Done")  # with --json too: it took none (106.3 B9)
@@ -242,12 +249,14 @@ def _run_archive(args: argparse.Namespace) -> int:
         if result["snapshot"]:
             print(f"  {result['snapshot']}")
         print(f"  Note: {result['note']}. The workspace is untouched; remove it yourself once the archive is checked.")
-    return 0
+    if readme_failed:
+        print(f"bridgeforge: archived, but the copies with a readme were not made: {readme_failed}", file=sys.stderr)
+    return 1 if readme_failed else 0
 
 
 def _run_relink(args: argparse.Namespace) -> int:
     from bridgeforge.bytecode.bytecode import BytecodeUnavailable
-    from bridgeforge.bytecode.jar_batch import relink_queue, relink_workspace
+    from bridgeforge.bytecode.jar_batch import batch_exit, relink_queue, relink_workspace
     path = args.path.expanduser().resolve()
     try:
         if (path / "working" / "mod_info.json").is_file():
@@ -262,9 +271,10 @@ def _run_relink(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
+    code = batch_exit(rows)
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 0
+        return code
     for row in rows:
         print(f"{row['state']:13} {row['workspace']}" + "".join(f"\n  {j['jar']}: {j['state']} ({j['classes']} class(es)"
                                                           + (f", {j['route']} {j['classification']}" if j.get("route") else "")
@@ -278,7 +288,7 @@ def _run_relink(args: argparse.Namespace) -> int:
               + (f"\n  removed in RC8: {', '.join(row['port'])}" if row.get("port") else ""))
     if "counts" in result:
         print("counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())))
-    return 0
+    return code
 
 
 def _run_bump_version(args: argparse.Namespace) -> int:
@@ -420,7 +430,7 @@ def _run_archive_preflight(args: argparse.Namespace) -> int:
         print(f"Archive preflight: {output}")
     else:
         print(payload)
-    return 0
+    return 0 if result["safe_to_extract"] else 1
 
 
 def _run_archive_stage(args: argparse.Namespace) -> int:
@@ -436,14 +446,15 @@ def _run_archive_stage(args: argparse.Namespace) -> int:
 def _run_build_tag(args: argparse.Namespace) -> int:
     if args.record_only:
         try:
-            manifest = record_current_manifest(args.mod_dir, manifests_dir=args.manifests_dir)
+            manifest = record_current_manifest(args.mod_dir, manifests_dir=args.manifests_dir, replace=args.replace_manifest)
         except BuildTagError as exc:
             print(f"bridgeforge: {exc}", file=sys.stderr)
             return 2
         if args.json:
             print(json.dumps(manifest, indent=2, sort_keys=True, default=str))
         else:
-            print(f"Recorded manifest r{manifest['build']} for {manifest['mod_id']}: {manifest['path']} ({manifest['file_count']} files); mod_info.json untouched.")
+            print(f"Recorded manifest r{manifest['build']} for {manifest['mod_id']}: {manifest['path']} ({manifest['file_count']} files); mod_info.json untouched."
+                  + (f" The earlier one is kept as {manifest['earlier']}." if manifest["earlier"] else ""))
         return 0
     try:
         result = apply_build_tag(
@@ -469,6 +480,8 @@ def _run_build_tag(args: argparse.Namespace) -> int:
         print("Dry run: mod_info.json was not written." if args.dry_run else "mod_info.json updated.")
         if result.get("manifest_path"):
             print(f"Build manifest: {result['manifest_path']} ({result['manifest_file_count']} files)")
+        if result.get("manifest_earlier"):
+            print(f"  An earlier manifest of this build recorded other files; it is kept as {result['manifest_earlier']}")
     return 0
 
 

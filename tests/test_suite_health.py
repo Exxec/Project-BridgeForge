@@ -52,7 +52,7 @@ class JudgeTests(unittest.TestCase):
 
 
 class HealthTests(unittest.TestCase):
-    def _health(self, *, runs=None, tagged=None, waiting=(), pulls=(), fail: str = "", roadmap: str = "**1. A (S)**\n- 1.1 (S) **Work.** Text.\n  Status: OPEN\n") -> dict:
+    def _health(self, *, head: str = "a" * 40, runs=None, tagged=None, waiting=(), pulls=(), fail: str = "", roadmap: str = "**1. A (S)**\n- 1.1 (S) **Work.** Text.\n  Status: OPEN\n") -> dict:
         def runner(command):
             text = " ".join(command)
             if fail and fail in text:
@@ -65,6 +65,8 @@ class HealthTests(unittest.TestCase):
                 answer = {"total_count": 2, "workflow_runs": [{**_run(conclusion="failure"), "head_branch": "some-work"}, *([tagged] if tagged else [])]}
             elif "/runs?branch=" in text:
                 answer = {"total_count": 1, "workflow_runs": [r for r in (runs if runs is not None else [_run()]) if f"event={r['event']}&" in text]}
+            elif "/commits/" in text:
+                answer = {"sha": head}
             elif "status=action_required" in text:
                 answer = {"total_count": len(waiting), "workflow_runs": list(waiting)}
             elif "/actions/workflows?" in text:

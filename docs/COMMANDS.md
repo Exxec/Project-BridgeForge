@@ -1369,7 +1369,8 @@ append-only copy of Done/, bridgeforge-state/, every In operation/*/working and 
 | Argument | Notes | Help |
 |---|---|---|
 | `--to` TO | required | destination folder, outside every source |
-| `--root` ROOT | default . | repo root (default: current folder) |
+| `--root` ROOT | default current directory | the folder holding Done/, bridgeforge-state/ and In operation/ (default: BridgeForge's data folder) |
+| `--new-root` | - | go on although the last snapshot in --to was of another folder, or a folder of this one is gone or its Done/ is empty and the snapshot holds them |
 | `--claude-home` CLAUDE_HOME | - | Claude config folder holding projects/ (default: ~/.claude) |
 | `--quiet` | - | no per-source progress lines on stderr |
 | `--json` | - | - |
@@ -2557,7 +2558,7 @@ sync a rig test copy from a working copy, and optionally run a boot test
 | `--label` LABEL | default BF | - |
 | `--no-manifest` | - | with --bump: don't record the per-tag build manifest for test-plan |
 | `--boot` RUNTIME_DIR | - | run a boot test against this runtime after a successful sync |
-| `--mods` ID | nargs + | mod ids to enable for --boot |
+| `--mods` ID | nargs + | mod ids to enable for --boot; the mod under test is added when it is not named |
 | `--timeout` TIMEOUT | default 240 | - |
 | `--log-name` LOG_NAME | - | - |
 | `--keep-mods` | - | - |
@@ -2760,7 +2761,7 @@ list the minimal live tests and probe assertions for what changed since a build 
 | Argument | Notes | Help |
 |---|---|---|
 | `mod_dir` | - | - |
-| `--since` TAG | required | build tag to diff against, e.g. r3 or 3 |
+| `--since` TAG | required | build tag to diff against, e.g. r3 or 3, or a kept manifest, e.g. r3.earlier-1 |
 | `--manifests-dir` MANIFESTS_DIR | - | - |
 | `--live-test-instructions` LIVE_TEST_INSTRUCTIONS | - | default: In operation/LIVE_TEST_INSTRUCTIONS.md |
 | `--json` | - | - |
@@ -3711,6 +3712,7 @@ iterate a visible build tag in a revived mod's mod_info.json name/version, surgi
 | `--dry-run` | - | print the proposed change without writing mod_info.json |
 | `--no-manifest` | - | don't record the per-tag file hash manifest that test-plan diffs against |
 | `--record-only` | - | record the manifest for the CURRENT build (r0 if untagged) without bumping or writing mod_info.json |
+| `--replace-manifest` | - | with --record-only: replace a manifest of this build that records other files (it is kept beside the new one) |
 | `--manifests-dir` MANIFESTS_DIR | - | where build manifests go (default: <repo>/bridgeforge-state/build-manifests; never inside the mod) |
 | `--json` | - | - |
 

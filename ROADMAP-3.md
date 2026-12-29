@@ -28,7 +28,9 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 6, `atlas/`, `corpus/` and `research/`: reviewed 2026-12-29, 31 faults, fixed on branches and in second review. The version order was by number only, so ten
   mods were wrongly told no newer version existed; the owner chose four newer ones ("yes copy all four").
   Area 7, the rest of the root, first part (texts, content, verdicts, records): reviewed 2026-12-29, 29 groups (A1-A12, B1-B17), fixed, and about 32 more from the second reviews.
-  Next: the rest of area 7, then the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md`.
+  Area 7, second part (rigs, archives, snapshots, copies, stored evidence): reviewed 2026-12-29, 28 groups (C1-C15, D1-D13), fixed, and about 30 more from the second reviews. No real
+  archive, snapshot or jar record showed damage; seven workspaces' jars are now called not proven by content.
+  Next: the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md` (8, the Java code, is being fixed; 9, the tests and hooks).
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.
@@ -264,7 +266,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   An independent review the same day made it name wrong commits in three ways: answers kept from a call whose test script was edited since, and files or git settings that one commit's test left in
   a shared project folder or the shared `.git`. Now every commit gets new clones of all projects, the programs and files named in the command are part of the question, and an answer from an
   earlier call is seen again before a commit is named (CHANGED otherwise). A `GIT_DIR` of the caller no longer reaches git (it had pruned the caller's own worktrees), and builds count as runs.
-  Status: PR #427
+  Status: DONE 2026-12-29 (#427)
 - 112.2 (M) **Minimize conflicting mod sets.** Preserve required dependencies and the original failure signature.
   Remove groups, then individual optional mods. Prove the reduced case still fails and removing any remaining
   optional mod stops that failure, or record budget exhaustion. Include a pair that fails only together.
@@ -274,7 +276,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   the smallest set seen to fail. Tests (every pair of ten): `test_mod_set_minimize.py`. An independent review (2026-12-29) showed MINIMAL resting on
   earlier answers that no longer held, on another launcher or a mod changed meanwhile, and on a logged error that had not stopped the game: such answers are now seen again (CHANGED), asked anew or
   refused. It also found that Ctrl+C in any boot test left the rig with the test's mod list; the rig's own list now always comes back. Open: a first `--boot` run in the rig.
-  Status: PR #427
+  Status: NEEDS-LIVE (a first `minimize-mods --boot` run in the rig; built in #427)
 
 **113. Reproduce a known-good suite.** Keep manifests local when they refer to private inputs.
 - 113.1 (M) **Snapshot successful qualification.** Record all seven commits, game, Java and Python versions,

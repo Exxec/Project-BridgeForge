@@ -24,7 +24,8 @@ def select(cases: list[unittest.TestCase], slow: set[str], partition: str, *, su
     """`subset`: the cases are some modules only (the pre-push, 96.5 C5), so slow ids of other modules are not stale."""
     ids = [case.id() for case in cases]
     if len(ids) != len(set(ids)):
-        raise ValueError('Duplicate discovered test IDs')
+        twice = sorted({i for i in ids if ids.count(i) > 1})
+        raise ValueError(f"Duplicate discovered test IDs: {', '.join(twice[:5])}")
     stale = slow - set(ids)
     if stale and not subset:
         raise ValueError('Unknown slow-test IDs: ' + ', '.join(sorted(stale)))

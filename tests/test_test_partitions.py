@@ -1,10 +1,36 @@
 """B5 partition completeness, stale-marker refusal and timing failure semantics."""
 from __future__ import annotations
 
+import ast
 import io
 import unittest
+from pathlib import Path
 
 from tests.run_partitioned import TimedResult, flatten, select
+
+
+TESTS = Path(__file__).resolve().parent
+
+
+def _imported_test_classes(source: str, classes: dict[str, set[str]]) -> list[str]:
+    """Test classes a module imports by name: discovery finds their tests there too and runs them again."""
+    return [f"{node.module}.{name.name}" for node in ast.parse(source).body if isinstance(node, ast.ImportFrom)
+            for name in node.names if name.name in classes.get(node.module or "", ())]
+
+
+class ImportedTestClassTests(unittest.TestCase):
+    def test_no_module_imports_a_class_that_holds_tests(self):
+        sources = {f"tests.{path.stem}": path.read_text(encoding="utf-8-sig") for path in sorted(TESTS.glob("test_*.py"))}
+        classes = {module: {c.name for c in ast.parse(source).body if isinstance(c, ast.ClassDef) and c.bases  # a plain helper class is not collected
+                            and any(isinstance(f, ast.FunctionDef) and f.name.startswith("test") for f in c.body)}
+                   for module, source in sources.items()}
+        found = {module: names for module, source in sources.items() if (names := _imported_test_classes(source, classes))}
+        self.assertEqual({}, found, "use `from tests import test_x` and `test_x.SomeTests()`: a class imported by name runs twice, and by two modules stops the shards")
+
+    def test_the_pattern_is_recognised(self):
+        classes = {"tests.test_a": {"ATests"}}
+        self.assertEqual(["tests.test_a.ATests"], _imported_test_classes("from tests.test_a import ATests, helper", classes))
+        self.assertEqual([], _imported_test_classes("from tests.test_a import helper\nfrom tests import test_a", classes))
 
 
 class PartitionTests(unittest.TestCase):
@@ -28,7 +54,7 @@ class PartitionTests(unittest.TestCase):
         case = unittest.TestCase('runTest')
         with self.assertRaisesRegex(ValueError, 'Unknown slow-test IDs'):
             select([case], {'removed.test'}, 'fast')
-        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+        with self.assertRaisesRegex(ValueError, 'Duplicate.*runTest'):
             select([case, case], set(), 'all')
 
     def test_nested_suites_flatten_without_dropping_cases(self):

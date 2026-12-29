@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -164,12 +165,20 @@ def gene_result(consumer: GeneConsumer, current: dict[str, bytes], digest: str, 
         atomic_write_bytes(target / relative, data)
     pin.parent.mkdir(exist_ok=True)
     atomic_write_bytes(pin, f"{digest}\n".encode("ascii"))
-    done = _run([sys.executable, *consumer.tests], folder)
+    try:
+        done = _run([sys.executable, *consumer.tests], folder)
+    except subprocess.TimeoutExpired:
+        return {"outcome": NOT_RUN, "detail": f"{note}; its reader's tests did not end within {LIMIT} s"}
     ran = [line for line in done.stderr.splitlines() if line.startswith("Ran ")]
+    count = ran[0].split(" in ")[0].lower() if ran else ""
+    skipped = sum(int(number) for number in re.findall(r"^OK \(.*?\bskipped=(\d+)", done.stderr, re.MULTILINE))
+    whole_module = done.returncode and _last_line(done).startswith("unittest.case.SkipTest")  # `-m unittest NAME` ends so when the module itself skips
+    if whole_module or not done.returncode and skipped and skipped >= sum(int(line.split()[1]) for line in ran):
+        return {"outcome": NOT_RUN, "detail": f"{note}; its reader was not tried: every test was skipped ({count or _last_line(done)})"}
     if done.returncode or not ran or ran[0].startswith("Ran 0 "):
         failed = next((line for line in done.stderr.splitlines() if line.startswith(("FAIL:", "ERROR:"))), _last_line(done))
         return {"outcome": BROKEN, "detail": f"{note}; its reader rejects the current contract: {failed}"}
-    return {"outcome": OK, "detail": f"{note}; its reader accepts the current one ({ran[0].split(' in ')[0].lower()})"}
+    return {"outcome": OK, "detail": f"{note}; its reader accepts the current one ({count}{f', {skipped} skipped' if skipped else ''})"}
 
 
 def check(fetch: Fetch, here: str, work: Path) -> list[dict]:

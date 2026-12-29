@@ -12,7 +12,7 @@ isolated folder, never into the primary workspace, and records separate verdicts
 
 The manifest keeps destination identity, verified hashes, environment, status check and rig scenario verdicts apart. Environment (the rig's
 `starsector-core` junction, game binaries) is never rebuilt here: that needs rig-safe setup. The rig scenario is LIVE_PENDING, so the best
-verdict is RESTORED_OFFLINE; `recoverable` stays false until a person runs the bounded rig scenario. Resume: hashing is checkpointed
+verdict is RESTORED_OFFLINE (RESTORED_INCOMPLETE when the snapshot could not open a folder of the source); `recoverable` stays false until a person runs the bounded rig scenario. Resume: hashing is checkpointed
 (`<destination>.restore.partial.jsonl`, removed on success); the copy is staged, so an interrupted run leaves no half-filled destination.
 """
 from __future__ import annotations
@@ -102,7 +102,11 @@ def _walk_snapshot(current: Path, label: str) -> list[Path]:
     """Regular files under `current/<label>`; refuses a link or a name that escapes the folder."""
     folder = current / label
     files: list[Path] = []
-    for here, dirs, names in os.walk(folder, followlinks=False):
+
+    def unreadable(exc: OSError) -> None:
+        raise RestoreRefused(f"a folder of the snapshot cannot be listed, so what it holds is unknown: {exc}") from exc
+
+    for here, dirs, names in os.walk(folder, followlinks=False, onerror=unreadable):
         for entry in [*dirs, *names]:
             path = Path(here) / entry
             if _is_link(path):
@@ -127,6 +131,34 @@ def _recorded_gone_sources(identity: dict, name: str, current: Path, wanted: boo
     if not isinstance(sources, list) or not all(isinstance(label, str) for label in sources) or (wanted and not set(sources) <= set(held_labels(current))):
         raise RestoreRefused(f"{name}: its list of deleted source folders is damaged or names one that current/ does not hold")
     return sorted(sources)
+
+
+COUNTS_NOT_RECORDED = "this snapshot does not record how many files each source held, so a file missing from it cannot be noticed; take a new state-snapshot"
+
+
+def _completeness(identity: dict, name: str, files: dict[str, dict], gone: dict[str, set[str]], with_deleted: bool) -> dict:
+    """Whether `current/` still holds as many files as each source had, and what the snapshot never saw (106.3 C3). The hashes alone are
+    taken from what is left, so they say nothing about a file that is not there."""
+    counts, unlisted = identity.get("files"), identity.get("unlisted") or []
+    if counts is None:
+        return {"status": "NOT_RECORDED", "note": COUNTS_NOT_RECORDED, "problems": [], "unlisted": []}
+    if not isinstance(counts, dict) or not all(type(count) is int for count in counts.values()) or not isinstance(unlisted, list):
+        raise RestoreRefused(f"{name}: its file counts are damaged")
+    problems = []
+    for label, count in sorted(counts.items()):
+        # An earlier run may have copied files of a folder this run could not open: they are neither counted nor deleted, only older.
+        closed = [folder.removeprefix(f"{label}/") for folder in unlisted if isinstance(folder, str) and folder.startswith(f"{label}/")]
+        seen = [name for name in files.get(label, {}) if not _under(name, closed)]
+        deleted = [name for name in gone.get(label, ()) if not _under(name, closed)] if with_deleted else []
+        wanted, held = count + len(deleted), len(seen)
+        if held != wanted:
+            problems.append(f"{label}: the snapshot recorded {wanted} file(s) and current/ holds {held}")
+    return {"status": "FAIL" if problems else "INCOMPLETE" if unlisted else "PASS", "problems": problems, "unlisted": unlisted,
+            "note": f"{len(unlisted)} folder(s) of the source could not be opened when the snapshot was taken; what an earlier snapshot copied of them is restored" if unlisted else ""}
+
+
+def _under(name: str, folders: list[str]) -> bool:
+    return any(folder == "." or name.startswith(f"{folder}/") for folder in folders)
 
 
 def _hash_label(current: Path, label: str, gone: set[str]) -> dict:
@@ -272,7 +304,8 @@ def restore_check(snapshot: Path, destination: Path, *, source_root: Path | None
     problems = [problem for label in labels for problem in _verify(target, label, files[label])] + _earlier_differences(files, compare_to)
     status = _status_check(target, required, root)
     count = sum(len(h) for h in files.values())
-    verdict = "FAIL" if problems or status["status"] != "PASS" else "RESTORED_OFFLINE"
+    complete = _completeness(identity, identity_name, files, gone or {}, with_deleted)
+    verdict = "FAIL" if problems or complete["problems"] or status["status"] != "PASS" else "RESTORED_INCOMPLETE" if complete["unlisted"] else "RESTORED_OFFLINE"
     manifest = {
         "schema_version": MANIFEST_SCHEMA, "mode": "SNAPSHOT_RESTORE_CHECK", "tool_version": __version__,
         "snapshot": {"path": str(snapshot), "identity_file": identity_name, "identity_sha256": _sha256(snapshot / identity_name), "stamp": identity["stamp"],
@@ -284,6 +317,7 @@ def restore_check(snapshot: Path, destination: Path, *, source_root: Path | None
                               "note": NOT_RECORDED if gone is None else "restored too (--with-deleted)" if with_deleted
                               else "left out of the restore; their copies stay in the snapshot's current/ (--with-deleted restores them)"},
         "hashes": {"files": count, "verified": count - len(problems), "problems": problems},
+        "completeness": complete,
         "environment": {"status": "NOT_RECONSTRUCTED", "note": "rig junctions and game files need rig-safe setup (rig-create / bootstrap); this command never builds them"},
         "status_check": status,
         "rig_scenario": {"status": "LIVE_PENDING", "note": "run a bounded rig scenario against this restored copy; never against the primary workspace"},
@@ -319,6 +353,9 @@ def run_cli(args: argparse.Namespace) -> int:
               f"status check {result['status_check']['status']}; environment {result['environment']['status']}; rig scenario {result['rig_scenario']['status']}.")
         deleted = result["deleted_at_source"]
         print(f"  {sum(map(len, deleted['files'].values()))} file(s) and {len(deleted['sources'])} whole source folder(s) deleted at the source: {deleted['note']}." if deleted["recorded"] else f"  NOTE {deleted['note']}.")
-        for problem in (hashes["problems"] + result["status_check"]["problems"])[:20]:
+        complete = result["completeness"]
+        if complete["note"]:
+            print(f"  NOTE {complete['note']}" + "".join(f"\n    {folder}" for folder in complete["unlisted"][:20]))
+        for problem in (hashes["problems"] + complete["problems"] + result["status_check"]["problems"])[:20]:
             print(f"  {problem}", file=sys.stderr)
     return 0 if result["verdict"] == "RESTORED_OFFLINE" else 1

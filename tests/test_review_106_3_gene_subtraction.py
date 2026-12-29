@@ -24,7 +24,8 @@ from bridgeforge.genome.proof import prove, work_tree
 from bridgeforge.genome.subtraction import classify_subtraction, split_gaps
 from tests.bound_runs import MENU, make_rig
 from tests.support import resolved_temp_dir, write_text as _write
-from tests.test_gene_bank_put_plan import ANCHOR, PutPlanTests, _walk
+from tests import test_gene_bank_put_plan
+from tests.test_gene_bank_put_plan import ANCHOR, _walk
 from tests.test_gene_boot import boot_run, make_proof
 from tests.test_gene_compose import _core as _compose_core, _design, _ships, _tanks
 from tests.test_gene_set import _vanilla, _with_faction
@@ -292,7 +293,7 @@ class PutPlanHeadTests(unittest.TestCase):
         from bridgeforge.genome import bank as bank_module
 
         with resolved_temp_dir() as root:
-            base, _, core, plan_file = PutPlanTests._setup(PutPlanTests(), root)
+            base, _, core, plan_file = test_gene_bank_put_plan.PutPlanTests()._setup(root)
             real, calls = bank_module.put, []
 
             def counting(source, *args, **kwargs):
@@ -321,7 +322,7 @@ class PutPlanHeadTests(unittest.TestCase):
 
         real = bank_module.put
         with resolved_temp_dir() as root:
-            base, _, core, plan_file = PutPlanTests._setup(PutPlanTests(), root)
+            base, _, core, plan_file = test_gene_bank_put_plan.PutPlanTests()._setup(root)
             with mock.patch.object(bank_module, "put", lambda *a, **k: {**real(*a, **k), "missing": {ANCHOR: ["weapon:gone (x)"]}}), \
                     _walk(refuse=(), fail=()), contextlib.redirect_stderr(io.StringIO()) as said:
                 result = put_plan(plan_file, core, bank=root / "Genes", base=base)

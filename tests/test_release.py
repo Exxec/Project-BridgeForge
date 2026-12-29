@@ -76,13 +76,16 @@ class ReleaseGateTests(unittest.TestCase):
             _write_empty_baseline(baseline)
             apply_build_tag(root, record_manifest=False)
             diff = root / "behavior-diff.json"
-            _write(diff, json.dumps({"schema_version": 1, "status": "PASS", "deltas": [], "counts": {}, "blocking_count": 0}))
+            _write(diff, json.dumps({"schema_version": 1, "status": "PASS", "problems": [], "deltas": [{"category": "UNCHANGED"}], "counts": {}, "blocking_count": 0}))
+            risks, unknowns = root / "risks.json", root / "unknowns.json"
+            _write(risks, '{"schema_version": 1, "risks": []}')
+            _write(unknowns, '{"schema_version": 1, "unknowns": []}')
             expected = root / "expected-changes.json"
             _write(expected, json.dumps({"schema_version": 1, "mod_id": "fixture_mod", "changes": [
                 {"id": "EXP-FIX-001", "build": "r1", "layer": "runtime", "summary": "Approved behavior", "why": "Required fix", "links": {"test": ["TEST-ONE"]}, "match": {"observation": "x", "subject": "y", "change": "any"}, "status": "APPROVED", "approved_by": "owner", "approved_on": "2026-09-11"},
                 {"id": "EXP-FIX-002", "build": "r2", "layer": "runtime", "summary": "Pending behavior", "why": "Not accepted", "links": {"risk": ["RISK-TWO"]}, "match": {"observation": "x", "subject": "z", "change": "any"}, "status": "PROPOSED"},
             ]}))
-            result = release_mod(root, original=root / "jars" / "fixture.jar", baseline=baseline, out_dir=Path(out_dir), behavior_diff_path=diff, expected_changes_path=expected, require_behavior_evidence=True, apply=True)
+            result = release_mod(root, original=root / "jars" / "fixture.jar", baseline=baseline, out_dir=Path(out_dir), behavior_diff_path=diff, behavior_risks_path=risks, behavior_unknowns_path=unknowns, expected_changes_path=expected, require_behavior_evidence=True, apply=True)
             self.assertEqual(result["status"], "RELEASED")
             note = Path(result["release_note"]).read_text(encoding="utf-8")
             self.assertIn("## Changes from the original", note)

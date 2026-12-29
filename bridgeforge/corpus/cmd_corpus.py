@@ -367,14 +367,14 @@ def _run_vendor_copy(args: argparse.Namespace) -> int:
         try:
             result = copy_plan(json.loads(args.plan.read_text(encoding="utf-8")), args.to, apply=args.apply,
                                allow_partial=args.allow_partial, policy_path=args.policy)
-        except (VendorPlanError, OSError, json.JSONDecodeError) as exc:
+        except (VendorPlanError, OSError, ValueError) as exc:
             print(f"bridgeforge: {exc}", file=sys.stderr)
             return 2
         if args.json:
             print(json.dumps(result, indent=2, ensure_ascii=False))
         else:
             print(f"{result['status']}" + (f": {result['reason']}" if result.get("reason") else ""))
-            for label in ("files", "skipped_identical", "conflicts", "stale", "left_out"):
+            for label in ("files", "skipped_identical", "conflicts", "stale", "left_out", "shared_differ"):
                 for item in result.get(label) or []:
                     print(f"  {label.replace('_', ' ')}: {item}")
             for table, ids in (result.get("rows") or {}).items():
@@ -388,7 +388,11 @@ def _run_vendor_copy(args: argparse.Namespace) -> int:
     if None in (args.kind, args.id, args.from_provider, args.to_mod):
         print("bridgeforge: vendor-copy needs KIND ID FROM_PROVIDER TO_MOD, or --plan FILE --to DIR", file=sys.stderr)
         return 2
-    result = vendor_copy(args.kind, args.id, args.from_provider, args.to_mod, args.policy, args.apply)
+    try:
+        result = vendor_copy(args.kind, args.id, args.from_provider, args.to_mod, args.policy, args.apply)
+    except (OSError, ValueError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2))
     else:
@@ -397,6 +401,10 @@ def _run_vendor_copy(args: argparse.Namespace) -> int:
             print(f"  files: {', '.join(result['files'])}")
         if result.get("note"):
             print(f"  note: {result['note']}")
+        for item in result.get("missing_shared") or []:
+            print(f"  MISSING {item}")
+        for item in result.get("shared_differ") or []:
+            print(f"  TARGET HAS {item} (DIFFERENT content)")
         if result.get("must_stay_local_only"):
             print(f"  LICENCE: {result['licence_note']}")
     return 0 if result["status"] in ("PLANNED", "APPLIED") else 1

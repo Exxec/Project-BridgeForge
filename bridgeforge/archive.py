@@ -331,7 +331,8 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
 
     original = comparison_root(workspace)  # in a pack, the mod with this id: never just the first one (106.3 B3)
     changed, added, jars_identical, jar_names = [], [], None, []
-    warnings = _missing_data_warnings(original, folder, working) + gates["warnings"]
+    reasons = _change_reasons(workspace)
+    warnings = _missing_data_warnings(original, folder, working) + gates["warnings"] + _unproven_jars(reasons)
     if original is not None:
         for relative, source in sorted(files.items()):
             before = original / relative
@@ -348,7 +349,7 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     build = revival_build(working)
     note = _render_note(info, name, version, licence, status, changed, added, jars_identical, jar_names, original is not None,
                         zip_path.name, workspace.name, today or date.today().isoformat(), _live_line(workspace), build=build,
-                        reasons=_change_reasons(workspace), provenance=_provenance(workspace))
+                        reasons=reasons, provenance=_provenance(workspace))
     diff = None
     if previous_digests:
         diff = since_previous(previous_jars, previous_digests, files)  # read before the previous archive was moved aside or removed
@@ -375,7 +376,7 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     return {"schema_version": SCHEMA_VERSION, "mode": "ARCHIVE", "archive": str(target), "files": len(files), "zip": str(zip_path),
             "replaced": replaced, "prepared": prepared, "master_log": master,
             "licence": licence.get("decision"), "licence_recorded": bool(standing), "status": status, "changed": changed, "added": added, "since_previous": diff,
-            "warnings": warnings, "jars_identical": jars_identical, "note": str(target / "ARCHIVE_NOTE.md"),
+            "warnings": warnings, "jars_not_proven": _unproven_jars(reasons), "jars_identical": jars_identical, "note": str(target / "ARCHIVE_NOTE.md"),
             "allowed_unexplained": {"reason": reason, "problems": gates["problems"]} if gates["problems"] else None}
 
 
@@ -433,6 +434,13 @@ def _change_reasons(workspace: Path) -> dict[str, str]:
     except (OSError, ValueError, AttributeError, TypeError):  # a malformed record: the note then says "no recorded reason"
         return {}
     return {row["file"]: str(row["explained_by"]) for row in rows if row.get("explained_by")}
+
+
+def _unproven_jars(reasons: dict[str, str]) -> list[str]:
+    """A line for each jar that only an older patch record explains, and not its content: told, never a refusal (106.3 C4)."""
+    from .explain_proofs import NOT_PROVEN
+
+    return [f"{name}: {why}" for name, why in sorted(reasons.items()) if NOT_PROVEN in why]
 
 
 def _recorded_reasons(workspace: Path) -> dict[str, str]:

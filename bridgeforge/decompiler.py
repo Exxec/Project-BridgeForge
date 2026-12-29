@@ -54,12 +54,15 @@ def create_decompiler_review(input_path: Path, output: Path, adapter: Path, argu
     return plan
 
 
-def run_decompiler_review(output: Path, execute: bool = False) -> dict:
+def run_decompiler_review(output: Path, execute: bool = False, asked: Path | None = None) -> dict:
+    """`asked`: the input the caller names now. A plan for another file is refused: its result would read as this one's (106.3)."""
     output = output.expanduser().resolve()
     plan_path = output / "decompiler-review-plan.json"
     if not plan_path.is_file():
         raise ValueError("No decompiler review plan found.")
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    if asked is not None and Path(asked).expanduser().resolve() != Path(plan["input_path"]).resolve():
+        raise ValueError(f"{plan_path} is a plan for {plan['input_path']}, not for {asked}; give another --output.")
     if not execute:
         return {"status": "NOT_EXECUTED", "reason": "Pass --execute to run the user-supplied decompiler adapter."}
     input_path, adapter = Path(plan["input_path"]), Path(plan["adapter"])

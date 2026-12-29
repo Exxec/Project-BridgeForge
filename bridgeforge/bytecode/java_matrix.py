@@ -143,7 +143,9 @@ def describe_log_java(log: Path) -> dict:
     return result
 
 
-VALUE_OPTIONS = {"-classpath", "-cp", "--class-path", "-p", "--module-path"}
+# Options whose value is the next word (`java --help` and `java -X` of JDK 25, 2026-12-29).
+VALUE_OPTIONS = {"-classpath", "-cp", "--class-path", "-p", "--module-path", "--upgrade-module-path", "--add-modules", "--enable-native-access",
+                 "--limit-modules", "--add-reads", "--add-exports", "--add-opens", "--patch-module", "--source"}
 
 
 def _insert_before_main_class(lines: list[str], flag: str) -> list[str]:

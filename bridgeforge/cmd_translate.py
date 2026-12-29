@@ -108,6 +108,20 @@ def _load_substitutions(path: Path | None) -> list[dict] | None:
     return data.get("proposals") if isinstance(data, dict) else data
 
 
+def _translations_lost(output: Path, document: dict) -> str:
+    """Why a new export may not replace `output`: it holds translations the new one would not have (106.3 C7). Empty when it may."""
+    if not output.exists():
+        return ""
+    try:
+        held = json.loads(output.read_text(encoding="utf-8-sig"))["entries"]
+        filled = [(entry["id"], entry["translation"]) for entry in held if entry.get("translation")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return "is there and is not a translation export that can be read"
+    kept = {(entry["id"], entry["translation"]) for entry in document["entries"]}
+    lost = sum(item not in kept for item in filled)
+    return f"holds {lost} translation(s) that a new export would lose" if lost else ""
+
+
 def _run_translate_export(args: argparse.Namespace) -> int:
     output = args.output.expanduser().resolve()
     if Path(args.mod_dir).expanduser().resolve() in output.parents:
@@ -122,6 +136,10 @@ def _run_translate_export(args: argparse.Namespace) -> int:
             prefill["reference"] = prefill_from_reference(document, args.mod_dir, args.reference)
     except TranslationError as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
+    lost = _translations_lost(output, document)
+    if lost:
+        print(f"bridgeforge: {output} {lost}; nothing was written. Name another output file, or move that one away.", file=sys.stderr)
         return 2
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(document, ensure_ascii=False, indent=1), encoding="utf-8")

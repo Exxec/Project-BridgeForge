@@ -15,6 +15,7 @@ from .case_identity import digest, file_digest, files_digest, tree_digest, tree_
 from .case_store import CaseStore
 from .case_workspace import _physical
 from .compile_check import discover_loose_scripts
+from .game_version import core_game_version
 from .log_triage import triage_log
 from .licence_ledger import explicit_entry
 from .run_manifest import CONFIG_RELATIVE, evaluate_run, read_manifest
@@ -254,6 +255,19 @@ def _run_context(body: dict, working: Path, info: dict, manifest: dict, rig: Pat
     return None
 
 
+def _core_build(core: Path | None) -> dict | None:
+    """None when the bound core's own jar names the profile's build. The policy file only holds the label a person typed: a core
+    of 0.98.5a-RC10 was once qualified for 0.98a-RC8 on that label alone (106.3, D1)."""
+    if core is None:
+        return result('INCOMPLETE', 'Bound target/core reference missing or mismatched')
+    build = core_game_version(core)
+    if build is None:
+        return result('INCOMPLETE', 'The build of the bound core cannot be read from its starfarer_obf.jar')
+    if build != TARGET['target']:
+        return result('FAIL', f"The bound core is {build}, this profile is for {TARGET['target']}", core_build=build)
+    return None
+
+
 def _live(body: dict, working: Path, info: dict, reference: tuple[Path, str] | None) -> dict:
     if reference is None:
         return result('INCOMPLETE', 'No bound live scenario supplied')
@@ -276,6 +290,11 @@ def _live(body: dict, working: Path, info: dict, reference: tuple[Path, str] | N
     if (evidence['status'] != 'ACCEPTABLE' or evidence.get('manifest_echo') != 'MATCH' or not member.get('ok') or triage['counts']['FATAL'] or triage['counts']['MOD-ERROR']
             or triage['probe']['counts_by_status'].get('FAIL', 0) or triage['caught_exceptions']['distinct']):
         return result('FAIL', 'Bound live evidence has target, provenance, fatal or probe failures', evidence=evidence)
+    build = evidence.get('game_build')
+    if build in (None, 'NOT_RECORDED'):
+        return result('INCOMPLETE', 'Neither the log nor the manifest records which game build ran')
+    if build != TARGET['target']:
+        return result('FAIL', f"The run played {build}, this profile is for {TARGET['target']}")
     if not all(evidence['milestones'].get(name) for name in profile_milestones(body)):
         return result('INCOMPLETE', 'Required live observations are missing')
     return result('PASS', 'Required bound new-game/campaign/combat log observations passed; no save-upgrade claim',
@@ -318,7 +337,8 @@ def qualify_case(store: CaseStore, case_id: str, candidate_id: str, *, run_compi
         core_item = (body['context']['inputs']['core'] or {}).get('starsector') or {}
         target_ok = (type(target_record.get('schema_version')) is int and target_record['schema_version'] == 1 and target_record.get('target') == TARGET['target']
                      and core is not None and target_record.get('core_sha256') == core_item.get('sha256'))
-        dimensions['target'] = result('PASS' if target_ok else 'INCOMPLETE', 'Selected target reference matches bound core' if target_ok else 'Bound target/core reference missing or mismatched')
+        dimensions['target'] = (result('INCOMPLETE', 'Bound target/core reference missing or mismatched') if not target_ok
+                                else _core_build(core) or result('PASS', 'Selected target reference matches bound core and the build it reports'))
         dimensions['review'], decision = _review(body, candidate, view.working, view.original)
         declared_jars = info.get('jars', [])
         if not isinstance(declared_jars, list):

@@ -24,6 +24,7 @@ def endpoint(root, label, *, count=1, minimum=1, maximum=1, state='ASSERTIONS_OB
     observation = {**body, 'observation_id': digest({'label': label, 'body': body})}
     store = Mock()
     store.assess_candidate.return_value = {'state': 'CURRENT'}
+    store.load_candidate.return_value = {'content': {'context': {'inputs': {'core': {'starsector': {'kind': 'tree', 'path': label, 'sha256': 'c' * 64}}}}}}
     return store, {'case_id': ('1' if label == 'candidate' else '2') * 32, 'candidate_id': '3' * 64}, observation
 
 

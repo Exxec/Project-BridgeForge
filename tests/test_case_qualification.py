@@ -9,6 +9,7 @@ from bridgeforge import case_qualification as q
 from bridgeforge.case_identity import CONTEXT_ROLES, tree_digest, tree_files
 from bridgeforge.case_store import CaseStore
 from bridgeforge.case_workspace import open_workspace_view
+from tests.bound_runs import write_core_build
 from tests.support import resolved_temp_dir
 from tests.test_case_workspace import mod
 
@@ -22,6 +23,7 @@ def fixture(root, target_profile=None):
     context = root / 'context'; context.mkdir()
     core = context / 'core'; core.mkdir()
     (core / 'data').mkdir()
+    write_core_build(core, q.TARGET['target'])
     target = context / 'target.json'
     target.write_text(json.dumps({'schema_version': 1, 'target': q.TARGET['target'], 'core_sha256': tree_digest(tree_files(core))}))
     release = context / 'release.json'
@@ -108,11 +110,11 @@ class QualificationTests(unittest.TestCase):
 
 
 class BoundLiveQualificationTests(unittest.TestCase):
-    def prepare(self, root, extra=False, echo=True, profile=None):
+    def prepare(self, root, extra=False, echo=True, profile=None, core_build=q.TARGET['target']):
         from tests.bound_runs import make_rig, stage, MENU, LOAD, COMBAT, CONTENT_IDS
         from bridgeforge.run_manifest import prepare_run, release_run
         store, case, view, inputs = fixture(root, target_profile=profile)
-        rig = make_rig(root, {'unbound': []} if extra else None)
+        rig = make_rig(root, {'unbound': []} if extra else None, core_build)
         inputs['core'] = {'starsector': (root / 'core_real')}
         target = inputs['policy']['target']
         target.write_text(json.dumps({'schema_version': 1, 'target': q.TARGET['target'],

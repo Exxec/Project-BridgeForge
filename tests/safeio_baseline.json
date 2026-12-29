@@ -18,9 +18,6 @@
     "build_inputs.py": {
       "write_text": 1
     },
-    "build_tag.py": {
-      "write_text": 1
-    },
     "bytecode/jar_batch.py": {
       "write_text": 1
     },
@@ -78,9 +75,6 @@
     },
     "escalation/escalation_queue.py": {
       "write_text": 3
-    },
-    "explain_proofs.py": {
-      "write_text": 1
     },
     "fixers/encoding.py": {
       "write_text": 1

@@ -119,11 +119,11 @@ def survey_systems(root: Path) -> tuple[list[str], list[str], bool]:
         if classes and (not loadable_source(root, source) or source.relative_to(root).with_suffix("").as_posix() in classes):
             continue
         try:
-            text = source.read_text(encoding="utf-8", errors="replace")
+            text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))  # a call in a comment creates nothing
         except OSError:
             continue
         names.update(_CREATE_SYSTEM_SOURCE.findall(text))
-        composed = composed or _COMPOSED_SYSTEM_SOURCE.search(_blank_java_comments(text)) is not None
+        composed = composed or _COMPOSED_SYSTEM_SOURCE.search(text) is not None
     mod_info = read_mod_info(root)
     reachable = reachable_classes({n: (refs, strings) for n, (_, refs, strings) in classes.items()},
                                   entry_names(root, mod_info or {},

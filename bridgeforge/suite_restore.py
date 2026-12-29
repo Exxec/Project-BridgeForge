@@ -209,6 +209,8 @@ def render_restore(record: dict, target: Path, wrong: dict[str, str], applied: b
     for repo in SUITE:
         commit = (record["projects"].get(repo) or {}).get("commit") or "no commit recorded"
         lines.append(f"  {_short(repo):<20} {commit[:12]}{'  WRONG: ' + wrong[repo] if repo in wrong else ''}")
+        if changed := (record["projects"].get(repo) or {}).get("changed_files"):  # the record has only their number
+            lines.append(f"  {'':<20} NOT IN THE RECORD: {changed} file(s) had uncommitted changes, which a restore cannot give back")
     lines += [f"not restored, differs here: {row['about']}" for row in machine]
     if not applied:
         lines.append("nothing was written; give --apply to do it")

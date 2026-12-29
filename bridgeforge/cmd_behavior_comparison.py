@@ -28,5 +28,7 @@ def run_cli(args):
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print('bridgeforge case-behavior-compare: ' + str(exc), file=sys.stderr)
         return 2
-    print(json.dumps(value, indent=2) if args.json else value['state'] + '; qualification NOT_EVALUATED')
+    differs = value.get('context_differences') or []
+    print(json.dumps(value, indent=2) if args.json else value['state'] + '; qualification NOT_EVALUATED'
+          + ('; not the same on both sides: ' + ', '.join(differs) if differs else ''))
     return 0 if value['state'] in {'ASSERTION_VECTOR_MATCH', 'EXPECTED_SCOPED_DEVIATION'} else 1
