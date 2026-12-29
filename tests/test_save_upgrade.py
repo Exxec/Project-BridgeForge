@@ -141,6 +141,7 @@ class EvaluateTests(unittest.TestCase):
             "repeat without observations": (5, lambda s: s.pop("observations"), "whether the migration applied again was not recorded"),
             "empty load": (1, lambda s: s.pop("observations"), "load_old_with_new: no observation"),
             "empty reload": (4, lambda s: s.pop("observations"), "reload_saved: no observation"),
+            "a note that is not about the load": (1, lambda s: s.update(observations={"crashed": True}), "load_old_with_new: no observation"),
             "a load that failed": (1, lambda s: s.update(observations={"campaign_loaded": False}), "load_old_with_new: no observation"),
         }
         for label, (stage, mutate, wanted) in cases.items():

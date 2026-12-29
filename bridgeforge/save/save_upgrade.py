@@ -170,7 +170,7 @@ def _repeat_problems(stage: dict) -> list[str]:
 
 def _load_observed(stage: dict) -> bool:
     observed = stage.get("observations")
-    return isinstance(observed, dict) and bool(observed) and observed.get("campaign_loaded", True) is True
+    return isinstance(observed, dict) and observed.get("campaign_loaded") is True
 
 
 def _observation_failures(stage: dict, spec: dict) -> list[str]:

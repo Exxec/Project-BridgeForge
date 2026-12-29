@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import time
 from pathlib import Path
 
@@ -24,7 +25,8 @@ SNAPSHOTS_DIR_NAME = "save_snapshots"
 MANIFEST_FILE = "manifest.json"
 COMMON_SAVE_NAME = "common"
 
-_TAG_RE = re.compile(r"^[A-Za-z0-9_\-][A-Za-z0-9_.\-]*$")  # no leading dot: such a folder is one this module is still writing
+# No leading dot: such a folder is one this module is still writing. No dot at the end: Windows drops it, so `t1.` is `t1`.
+_TAG_RE = re.compile(r"^[A-Za-z0-9_\-](?:[A-Za-z0-9_.\-]*[A-Za-z0-9_\-])?$")
 _MOD_SPEC_BLOCK_RE = re.compile(r"<spec\b[^>]*>(?P<body>.*?)</spec>", re.DOTALL)
 _MOD_NAME_RE = re.compile(r"<name>(?P<name>[^<]*)</name>")
 _MOD_ID_RE = re.compile(r"<id>(?P<id>[^<]*)</id>")
@@ -64,9 +66,20 @@ def _snapshots_root(runtime_dir: Path) -> Path:
     return runtime_dir / SNAPSHOTS_DIR_NAME
 
 
+def _clear_read_only(folder: Path) -> None:
+    """Makes the files of a folder that is to be deleted deletable. Links are left alone: what they lead to is not the folder's."""
+    for current, dirs, files in os.walk(folder):
+        dirs[:] = [name for name in dirs if not _is_link(Path(current) / name)]
+        for path in (Path(current) / name for name in (*dirs, *files)):
+            if not _is_link(path) and not path.stat().st_mode & stat.S_IWRITE:
+                path.chmod(path.stat().st_mode | stat.S_IWRITE)
+
+
 def _discard(path: Path, root: Path) -> bool:
-    """Deletes a folder this module made; False when it could not (something holds it open)."""
+    """Deletes a folder this module made or moved aside; False when it could not (something holds it open)."""
     try:
+        if path.is_dir() and not _is_link(path):
+            _clear_read_only(path)
         safe_rmtree(path, [root])
     except (OSError, UnsafePathError):
         # The answer is the report: a restore then says where the old save was left.
@@ -110,7 +123,10 @@ def _validate_tag(tag: str) -> None:
 
 
 def _validate_save_name(name: str, *, what: str) -> None:
-    if not name or name == COMMON_SAVE_NAME or "/" in name or "\\" in name or name in (".", ".."):
+    """A plain folder name. Windows compares names without regard to case and drops dots and spaces at the end, so `Common` and
+    `common.` are `saves/common`; a colon names a stream of another folder."""
+    plain = (name or "").rstrip(". ")
+    if not plain or plain != name or plain.casefold() == COMMON_SAVE_NAME or any(char in name for char in '/\\:*?"<>|'):
         raise SaveSnapshotError(f"Refusing to use {name!r} as a {what} (not a real save name).")
 
 
@@ -201,23 +217,34 @@ def _checked_hashes(manifest: dict, manifest_path: Path, save_dir: Path) -> dict
     return hashes
 
 
+def _put_back(aside: Path, dest: Path, why: BaseException) -> None:
+    """After a swap that failed or was interrupted: the old save returns to its place, unless the new one got there."""
+    if dest.exists() or not aside.exists():
+        return
+    try:
+        _replace(str(aside), dest)
+    except (OSError, KeyboardInterrupt) as exc:
+        raise SaveSnapshotError(f"the swap failed ({why!r}) and the save could not be put back: it is whole at {aside}; move it back by hand") from exc
+
+
 def _swap_in(copy: Path, dest: Path) -> str | None:
-    """Puts the finished `copy` at `dest`. A save already there is moved aside first and put back when the swap fails; it is deleted
-    only afterwards. Returns the path of the old save when it could not be deleted."""
+    """Puts the finished `copy` at `dest`. A save already there is moved aside first and put back when the swap fails or is
+    interrupted; it is deleted only afterwards. Returns the path of what is left of the old save when it could not be deleted."""
     if not dest.exists():
         _replace(str(copy), dest)
         return None
     aside = dest.with_name(f".{dest.name}.replaced-{os.getpid()}")
-    _replace(str(dest), aside)
     try:
+        _replace(str(dest), aside)
         _replace(str(copy), dest)
-    except OSError as exc:
-        try:
-            _replace(str(aside), dest)
-        except OSError as again:
-            raise SaveSnapshotError(f"the swap failed ({exc}) and the save could not be put back: it is whole at {aside}; move it back by hand") from again
+    except BaseException as exc:
+        _put_back(aside, dest, exc)
         raise
-    return None if _discard(aside, dest.parent) else str(aside)
+    try:
+        return None if _discard(aside, dest.parent) else str(aside)
+    except KeyboardInterrupt:
+        # The restore is done; the answer names what was not yet deleted.
+        return str(aside)
 
 
 def snapshot_restore(
@@ -273,6 +300,9 @@ def snapshot_restore(
     except (OSError, SaveSnapshotError) as exc:
         _discard(copy, dest.parent)
         raise SaveSnapshotError(f"snapshot {tag!r} was not restored; no save was deleted: {exc}") from exc
+    except KeyboardInterrupt:
+        _discard(copy, dest.parent)
+        raise
 
     return {
         "schema_version": 1,
