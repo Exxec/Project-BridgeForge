@@ -31,10 +31,12 @@ def vanilla_constant_facts(root: Path) -> list[Fact]:
         return []
     try:
         with zipfile.ZipFile(jar) as archive:
-            held = set(archive.namelist())
             for simple in CONSTANT_CLASSES:
                 entry = f"{IDS_PACKAGE}/{simple}.class"
-                data = read_class(archive, entry) if entry in held else None
+                try:
+                    data = read_class(archive, entry)
+                except KeyError:  # this core has no such class
+                    continue
                 if data is not None:
                     facts += [Fact(CONSTANT_KIND, f"{simple}.{name}", "defines", f"{VANILLA_API_JAR}!{entry}", 0, f"value={value}", "SAFE")
                               for name, value in parse_class(data).constants.items()]
