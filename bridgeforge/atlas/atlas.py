@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .. import progress
 from ..game_version import core_game_version
+from ..mod_files import read_mod_info
 from ..targets import TargetError, load_target, state_dir, target_core
 from .atlas_census import declared_dependencies, extract_census
 from .atlas_code import CALLS, extract_code
@@ -440,6 +441,19 @@ def _unreadable(conn, folder: Path, reason: str, stats: dict, unreadable: list[d
     return f"UNREADABLE, not indexed ({reason}); " + (f"earlier facts kept: {', '.join(kept)}" if kept else "not in the atlas")
 
 
+def _unread_info(conn, folder: Path) -> str | None:
+    """Why the mod_info.json of a folder that gave no mod id cannot be read, or None when it is not there or simply has no id. One that
+    is damaged counts only where a mod was indexed before: elsewhere the folder is skipped, as ever."""
+    try:
+        with open(folder / "mod_info.json", "rb"):
+            pass
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as exc:
+        return _reason(exc)
+    return "mod_info.json is not readable JSON" if _kept_rows(conn, folder) and read_mod_info(folder) is None else None
+
+
 def _build_one(conn, checkpoint, item: tuple[Path, bool, str | None], number: int, total: int, seen: dict, stats: dict,
                quiet: bool, unreadable: list[dict]) -> None:
     folder, original, reason = item
@@ -452,16 +466,10 @@ def _build_one(conn, checkpoint, item: tuple[Path, bool, str | None], number: in
         say(str(folder), _unreadable(conn, folder, reason, stats, unreadable), 0.0)
         return
     ident = mod_identity(folder)
-    if ident is None and (folder / "mod_info.json").exists():
-        try:
-            with open(folder / "mod_info.json", "rb"):
-                pass
-        except OSError as exc:  # unreadable, not "no id"
-            say(str(folder), _unreadable(conn, folder, _reason(exc), stats, unreadable), 0.0)
-            return
-        if _kept_rows(conn, folder) and _load_lenient_json_file(folder / "mod_info.json") is None:  # it was read before: damaged, or half written
-            say(str(folder), _unreadable(conn, folder, "mod_info.json is not readable JSON", stats, unreadable), 0.0)
-            return
+    unread = _unread_info(conn, folder) if ident is None else None
+    if unread:
+        say(str(folder), _unreadable(conn, folder, unread, stats, unreadable), 0.0)
+        return
     if ident is None:
         stats["skipped"] += 1
         say(folder.name, "skipped: mod_info.json has no id", 0.0)
