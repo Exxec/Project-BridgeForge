@@ -1130,6 +1130,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   lacked Console Commands and LunaLib, so its two console commands failed the class sweep and the run was repeated. Only runs that tested the mod
   alone are compared. Test: `tests/test_last_pass_mods.py` `test_names_the_mods_the_last_pass_had`.
   Status: DONE 2026-12-28 (#410)
+- 104.65 **The duel driver checks that each battle starts** (owner 2026-12-28: "ok continue roadmap work while the builders and suite run").
+  **Built 2026-12-29:** `probe-group duel` clicked Continue once after a battle and then waited the whole battle time for the next one. In
+  EXORENDER-15-20261229 that click was lost and the run waited out its 900 s. The driver now clicks Continue until the mission list is read on
+  screen (three tries), waits up to 60 s for the next battle's first line, takes a picture and tries once more, then stops and says why. Not yet
+  seen in the game: the next duel or exotic run shows it. Tests: `tests/test_duel_run.py` `test_a_lost_click_on_continue_is_clicked_again`,
+  `test_a_mission_list_that_never_comes_back_stops_the_run_and_says_so`, `test_a_battle_that_does_not_start_is_tried_once_more_then_reported`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
