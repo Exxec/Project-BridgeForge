@@ -123,6 +123,7 @@ def translate_batch(mod_dir: Path, *, translator: Callable[[Path], str], work_di
                 continue
             chunk_file = work_dir / f"{key}.json"
             problems: list[str] = []
+            timed_out = ""
             for attempt in (1, 2):
                 chunk_file.write_text(json.dumps({"instructions": document.get("instructions"), "glossary": glossary,
                                                   "entries": entries}, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -130,7 +131,7 @@ def translate_batch(mod_dir: Path, *, translator: Callable[[Path], str], work_di
                     output = translator(chunk_file)
                 except AgentTimeout as exc:  # its chunk file is unfinished work, and a second try would wait as long again
                     atomic_write_text(work_dir / f"{key}.agent.txt", exc.output)
-                    problems = [str(exc)]
+                    problems = [timed_out := str(exc)]
                     break
                 (work_dir / f"{key}.agent.txt").write_text(output or "", encoding="utf-8")
                 if LIMIT_PATTERN.search(output or ""):
@@ -151,9 +152,9 @@ def translate_batch(mod_dir: Path, *, translator: Callable[[Path], str], work_di
             if stopped:
                 break
             if problems:
-                failed[number] = problems[:5]
+                failed[number] = [timed_out] if timed_out else [f"rejected twice: {problems[0]}", *problems[1:5]]
             if not quiet:
-                report(number, len(chunks), key, "ACCEPTED" if not problems else f"REJECTED ({len(problems)} problem(s))",
+                report(number, len(chunks), key, "ACCEPTED" if not problems else "TIMED OUT" if timed_out else f"REJECTED ({len(problems)} problem(s))",
                        time.perf_counter() - started)
         result = {"schema_version": 1, "mode": "TRANSLATE_BATCH", "mod": str(mod_dir), "entries": len(document["entries"]),
                   "prefilled": prefilled, "chunks": len(chunks), "translated": len(filled), "failed_chunks": failed,

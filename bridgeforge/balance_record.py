@@ -34,7 +34,7 @@ def _value(text: str) -> int | float | str:
     for kind in (int, float):
         try:
             return kind(text)
-        except ValueError:
+        except ValueError:  # not this kind of number; the next one is tried, and text stays text
             continue
     return text
 
