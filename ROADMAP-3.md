@@ -28,7 +28,9 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 6, `atlas/`, `corpus/` and `research/`: reviewed 2026-12-29, 31 faults, fixed on branches and in second review. The version order was by number only, so ten
   mods were wrongly told no newer version existed; the owner chose four newer ones ("yes copy all four").
   Area 7, the rest of the root, first part (texts, content, verdicts, records): reviewed 2026-12-29, 29 groups (A1-A12, B1-B17), fixed, and about 32 more from the second reviews.
-  Next: the rest of area 7, then the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md`.
+  Area 7, second part (rigs, archives, snapshots, copies, stored evidence): reviewed 2026-12-29, 28 groups (C1-C15, D1-D13), fixed, and about 30 more from the second reviews. No real
+  archive, snapshot or jar record showed damage; seven workspaces' jars are now called not proven by content.
+  Next: the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md` (8, the Java code, is being fixed; 9, the tests and hooks).
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.

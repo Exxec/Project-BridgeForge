@@ -363,3 +363,12 @@ Reviewed 2026-12-29 at 9150c674 by two fresh read-only agents: archives, snapsho
 - D2, a probe mod in a real install: none in the RC7, RC9 and RC10 folders.
 - D7, the capacity rules RC8-34 to RC8-36: the stricter check reads the cited run (CAP2-20261012) as 84 states on three fleets, all hold.
 - D4: `_rig-0985a\run-j27-frpp.bat` names an argument file that is not there, so that launcher cannot work. No current run uses it.
+
+**Second review.** Three fresh agents reviewed the fixes: about 30 more faults, all fixed but those under Limits. Made by the fixes: a damaged game jar stopped the version lookup with a traceback; a whole restore read FAIL when a folder had become unreadable since an earlier
+snapshot. There before and found late: Java that cannot compile was VERIFIED when a jar held the same class; an approval of one build covered a later one whose name was not plain `rN`; `prepare-test --boot` passed without the mod being enabled; open risks
+were looked for in a folder no workspace has.
+
+**Measured on real files.** `audit-shipped` over the 89 workspaces with a patched or anchored jar: the same answer before and after, 72 PASS and 17 FAIL; in seven of the 72 the jar is now called not proven by content. The board shows an open-risk count for 261 of
+383 workspaces, none before. The one stored behaviour comparison (Flu-X) must be made again; it was not a PASS before either.
+
+**Limits.** A sound named only by jar code is not listed by a copy plan. An empty `In operation/` does not stop a snapshot, only a missing one. `balance-record` refuses to combine runs with different probe settings, also where the difference may not matter. Recipe trials stored before this change are not corrected until they are run again. Nothing here was seen in a live run.
