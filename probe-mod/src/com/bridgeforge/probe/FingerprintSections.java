@@ -123,11 +123,11 @@ public final class FingerprintSections {
     }
 
     /**
-     * RC8-109: the game itself changes the number of entities around every save. CoreLifecyclePluginImpl.beforeGameSave takes the
-     * orbital junk and the belts' asteroids out, and onGameLoad makes new ones, a different number of them. 0.3.19 and older put one
-     * count of everything here, so nearly every healthy reload differed and a lost entity looked the same. Those two, the fleets
-     * (section "fleets") and what is about to expire are only counted in {@code notCompared}. The rest is saved as it is: counted by
-     * kind, and custom entities, which a mod adds, listed by id.
+     * RC8-109: CoreLifecyclePluginImpl.beforeGameSave takes the orbital junk and the belts' asteroids out, and onGameLoad makes new
+     * ones. 0.3.19 and older put one count of everything here, and nearly every healthy reload differed; that the difference was these
+     * two is inferred, no run has shown it. They, the fleets (section "fleets") and what is about to expire are only counted in
+     * {@code notCompared}. The rest is counted by kind, and custom entities, which a mod adds, are listed by id. Hyperspace is no star
+     * system and is not covered: the game keeps making and removing entities there, and what of it survives a load was not looked at.
      */
     private static String entities(StarSystemAPI system, Map<String, Integer> notCompared) {
         int jumpPoints = 0;

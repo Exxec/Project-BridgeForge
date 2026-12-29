@@ -19,10 +19,12 @@ from pathlib import Path
 from typing import Any
 
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
-from bridgeforge.loose_script_names import asked_by_place, blank_comments as _blank_comments, declared_package, is_misplaced, place_name
+from bridgeforge.loose_script_names import asked_by_place, declared_name, is_misplaced, place_name
+from bridgeforge.scan.scan_javatext import _blank_java_comments
 
 SCHEMA_VERSION = 1
 JAVAC_ONLY = "JAVAC_ONLY"
+UNKNOWN = "UNKNOWN"
 
 # Cheap (regex, not a parser), comment-blanked signs of Java 8+ syntax Janino predates/rejects:
 # a lambda, a method reference, the diamond operator, try-with-resources, multi-catch, `var`.
@@ -165,7 +167,7 @@ def _janino_gap_warnings(sources: list[Path], root: Path) -> list[dict[str, obje
     warnings: list[dict[str, object]] = []
     for source in sources:
         try:
-            text = _blank_comments(source.read_text(encoding="utf-8", errors="replace"))
+            text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
         hits = sorted({kind for kind, pattern in _JANINO_GAP_PATTERNS if pattern.search(text)})
@@ -178,35 +180,25 @@ _JANINO_JARS = ("janino.jar", "commons-compiler.jar")
 _JANINO_HARNESS = Path(__file__).with_name("java") / "JaninoCheck.java"
 
 
-def _declared_class(source: Path, root: Path) -> tuple[str, Path]:
-    """(class name, source root) from the file's own `package` line, as the game resolves it.
-    Content-Unlocking-Missions keeps `package com.fs.starfarer.api.impl.campaign.rulecmd;` scripts under
-    data/com/fs/...; a path-derived name ("data.com.fs....") made Janino report a false mismatch."""
-    package = declared_package(source)
-    if package:
-        parts = package.split(".")
-        folder = source.parent
-        if tuple(folder.parts[-len(parts):]) == tuple(parts):
-            return f"{package}.{source.stem}", folder.parents[len(parts) - 1]
-        return f"{package}.{source.stem}", root
-    return place_name(source, root), root
+def _names_to_ask(root: Path, sources: list[Path], vanilla_core: Path | None, provider_roots: list[Path] | None) -> tuple[dict[str, str], list[str]]:
+    """({class name: relative file}, files nothing seems to ask for). A script whose package does not match its folder is asked for by
+    the name of its place when something in the mod does so, and Janino refuses it as the game would; asked for by its declared name it
+    was never found, and that was a pass until 106.3. When nothing seems to ask for it, it is listed and has no verdict."""
+    misplaced = [source for source in sources if is_misplaced(source, root)]
+    asked = asked_by_place(root, misplaced, vanilla_core, provider_roots) if misplaced else set()
+    names = {place_name(source, root) if source in misplaced else declared_name(source): source.relative_to(root).as_posix()
+             for source in sources if source not in misplaced or source in asked}
+    return names, [source.relative_to(root).as_posix() for source in misplaced if source not in asked]
 
 
-def _names_to_ask(root: Path, sources: list[Path]) -> tuple[dict[str, str], list[str], list[str]]:
-    """({class name: relative file}, source roots, files the game never loads). A script whose package does not match its folder is
-    asked for by the name of its place when something in the mod does so, and Janino refuses it as the game would; asked for by its
-    declared name it was never found, and that was a pass until 106.3. When nothing asks for it, it is listed and not judged."""
-    names: dict[str, str] = {}
-    roots = [str(root)]
-    misplaced = [source for source in sources if is_misplaced(source, declared_package(source))]
-    asked = asked_by_place(root, misplaced) if misplaced else set()
-    for source in sources:
-        class_name, source_root = (place_name(source, root), root) if source in misplaced else _declared_class(source, root)
-        if source not in misplaced or source in asked:
-            names[class_name] = source.relative_to(root).as_posix()
-            if str(source_root) not in roots:
-                roots.append(str(source_root))
-    return names, roots, [source.relative_to(root).as_posix() for source in misplaced if source not in asked]
+def _never_loaded_reason(files: list[str], in_jar: list[str]) -> str:
+    """Why a file nothing seems to ask for is no pass."""
+    if not files:
+        return ""
+    more = f" and {len(files) - 5} more" if len(files) > 5 else ""
+    return (f"{len(files)} script(s) declare another package than their folder's, and nothing found in the mod asks for them by their place; the "
+            "game would refuse them if something did, and a name put together in code cannot be ruled out: "
+            f"{', '.join(files[:5])}{more}" + (f" ({len(in_jar)} of them look like the source of a class the mod's jar has)" if in_jar else ""))
 
 
 def _not_loaded_reason(not_loaded: dict[str, str]) -> str:
@@ -220,13 +212,13 @@ def _not_loaded_reason(not_loaded: dict[str, str]) -> str:
 
 
 def janino_compile(jdk_javac: Path, vanilla_core: Path | None, root: Path, sources: list[Path], classpath: str, work_dir: Path,
-                   timeout: int = 600, skipped: set[str] | None = None) -> dict[str, Any]:
+                   timeout: int = 600, skipped: set[str] | None = None, provider_roots: list[Path] | None = None) -> dict[str, Any]:
     """Compile loose scripts with RC8's own Janino (ROADMAP P15 item 22.1): the ground truth the
     `loose-script-janino-risk` pattern only guesses at. Source roots are the mod and the vanilla core
     (vanilla loose scripts resolve as the game's do); the parent classpath is javac's. Returns
-    {"status": PASS|FAIL|NOT_LOADED|UNAVAILABLE, "failures": {relative file: message}, "checked": n, "not_loaded": {relative file:
-    exception}, "never_loaded": [files whose package does not match their folder and that nothing asks for]}. `checked` counts the
-    scripts with a verdict."""
+    {"status": PASS|FAIL|NOT_LOADED|UNKNOWN|UNAVAILABLE, "failures": {relative file: message}, "checked": n, "not_loaded": {relative file:
+    exception}, "never_loaded": [files whose package does not match their folder and that nothing seems to ask for]}. `checked` counts
+    the scripts with a verdict. UNKNOWN: every script that is asked for compiles, and there are `never_loaded` ones."""
     import subprocess
 
     skipped = skipped or set()
@@ -241,16 +233,15 @@ def janino_compile(jdk_javac: Path, vanilla_core: Path | None, root: Path, sourc
     harness_dir = _compiled_harness(jdk_javac, janino_cp, jars)
     if harness_dir is None:
         return {"status": "UNAVAILABLE", "reason": "could not compile the Janino harness", "failures": {}, "checked": 0}
-    by_class, roots, never_loaded = _names_to_ask(root, sources)
-    roots.insert(1, str(vanilla_core))
+    by_class, never_loaded = _names_to_ask(root, sources, vanilla_core, provider_roots)
     if not by_class:
-        return {"status": "PASS", "failures": {}, "checked": 0, "never_loaded": never_loaded}
+        return _janino_verdict({"failures": {}, "checked": 0, "never_loaded": never_loaded})
     java = jdk_javac.with_name("java.exe" if jdk_javac.suffix.lower() == ".exe" else "java")
     command = [
         # -noverify as the game runs (RC8 vmparams and the rig's run-java25.bat, read 2026-09-27): without it
         # the JVM verifier rejects Janino bytecode the game loads fine (DNEEP, Osiris-Alliance VerifyError).
         str(java), "-noverify", "-cp", os.pathsep.join([janino_cp, str(harness_dir)]), "JaninoCheck",
-        os.pathsep.join(roots), ",".join(by_class), classpath,
+        os.pathsep.join([str(root), str(vanilla_core)]), ",".join(by_class), classpath,
     ]
     try:
         completed = subprocess.run(command, capture_output=True, text=True, check=False, timeout=timeout)
@@ -292,10 +283,13 @@ def janino_compile(jdk_javac: Path, vanilla_core: Path | None, root: Path, sourc
 
 
 def _janino_verdict(found: dict) -> dict[str, Any]:
-    """`found` with its status; a script that was not loaded is neither a pass nor a failure of the mod (106.3 area 8)."""
-    not_loaded = found.get("not_loaded") or {}
-    status = "FAIL" if found["failures"] else "NOT_LOADED" if not_loaded else "PASS"
-    return {**found, "status": status, **({"reason": _not_loaded_reason(not_loaded)} if not_loaded else {})}
+    """`found` with its status; a script that was not loaded, or that nothing seems to ask for, is neither a pass nor a failure of the
+    mod (106.3 area 8)."""
+    not_loaded, never_loaded = found.get("not_loaded") or {}, found.get("never_loaded") or []
+    status = "FAIL" if found["failures"] else "NOT_LOADED" if not_loaded else UNKNOWN if never_loaded else "PASS"
+    reasons = [_not_loaded_reason(not_loaded), _never_loaded_reason(never_loaded, found.get("never_loaded_in_jar") or [])]
+    kept = {key: value for key, value in found.items() if key != "reason"}
+    return {**kept, "status": status, **({"reason": "; ".join(filter(None, reasons))} if any(reasons) else {})}
 
 
 def _status(mod_errors: list, janino: dict, game_compiles: bool) -> str:
@@ -303,12 +297,15 @@ def _status(mod_errors: list, janino: dict, game_compiles: bool) -> str:
     lambda is FAIL with Janino and was PASS without it (106.3 area 7)."""
     if mod_errors or janino["status"] == "FAIL" or janino.get("failures"):
         return "FAIL"
-    return "PASS" if janino["status"] == "PASS" or not game_compiles else JAVAC_ONLY
+    if janino["status"] == "PASS" or not game_compiles:
+        return "PASS"
+    return UNKNOWN if janino["status"] == UNKNOWN else JAVAC_ONLY
 
 
 def compile_loose_scripts(root: Path, vanilla_core: Path | None = None, jdk: Path | None = None, provider_roots: list[Path] | None = None) -> dict:
     """Compile a mod's loose scripts against RC8 with javac and the game's Janino; return a JSON-serialisable result. `status`:
-    PASS, FAIL, JAVAC_ONLY (javac accepts them, Janino did not judge them all: see `janino.reason`) or UNAVAILABLE (nothing was compiled).
+    PASS, FAIL, JAVAC_ONLY (javac accepts them, Janino did not judge them all: see `janino.reason`), UNKNOWN (a script lies where the game
+    would refuse it, and whether anything asks for it cannot be told: `janino.never_loaded`) or UNAVAILABLE (nothing was compiled).
 
     Written so the scanner (or anything else) can call this one function directly to get
     findings-ready data, without duplicating classpath/compile logic; it does not itself touch
@@ -352,7 +349,10 @@ def compile_loose_scripts(root: Path, vanilla_core: Path | None = None, jdk: Pat
                           and ".".join(source.relative_to(root).with_suffix("").parts) not in _shadow]
         rejected = {Path(p).resolve().relative_to(root).as_posix() for p in javac_failed if Path(p).resolve().is_relative_to(root)}
         janino = janino_compile(jdk_info.javac, vanilla_core, root, janino_sources, classpath_result.classpath(), Path(tmp),
-                                skipped=rejected)
+                                skipped=rejected, provider_roots=provider_roots)
+        if janino.get("never_loaded"):
+            in_jar = [rel for rel in janino["never_loaded"] if declared_name(root / rel) in _shadow]
+            janino = _janino_verdict({**janino, "never_loaded_in_jar": in_jar}) if janino["status"] != "UNAVAILABLE" else janino
 
     # A loose script with the same class name as one already compiled into the mod's own jar never
     # actually gets Janino-compiled by the game (it loads the jar's class and skips the loose copy --
@@ -393,7 +393,7 @@ def compile_loose_scripts(root: Path, vanilla_core: Path | None = None, jdk: Pat
     janino["failures"] = {rel: msg for rel, msg in janino["failures"].items() if rel not in shadowed_rel}
     janino["not_loaded"] = {rel: why for rel, why in (janino.get("not_loaded") or {}).items() if rel not in shadowed_rel}
     if janino["status"] in ("FAIL", "NOT_LOADED"):
-        janino = _janino_verdict({key: value for key, value in janino.items() if key != "reason"})
+        janino = _janino_verdict(janino)
     return {
         **base,
         "status": _status(mod_errors, janino, any(str(s) not in shadowed_source_paths | shadowed_paths for s in sources)),

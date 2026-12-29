@@ -139,7 +139,29 @@ final class ProbeText {
         if (text == null || text.length() == 0) {
             return "none";
         }
-        return (text.length() > DIFF_LINE_CAP ? text.substring(0, DIFF_LINE_CAP) : text).replace(';', ',');
+        return (text.length() > DIFF_LINE_CAP ? text.substring(0, DIFF_LINE_CAP) + "... (cut)" : text).replace(';', ',');
+    }
+
+    /**
+     * What a reload took from the kinds that are only counted. The game makes the asteroids and junk anew (RC8-109), so a small change says
+     * nothing and a fall of more than a tenth is worth a look; for a kind the probe does not know, every fall is. Fleets have their own
+     * section, and what has expired is meant to go.
+     */
+    static List<String> fallenCounts(Map<String, Integer> before, Map<String, Integer> after) {
+        List<String> out = new ArrayList<String>();
+        for (Map.Entry<String, Integer> entry : before.entrySet()) {
+            String kind = entry.getKey();
+            if ("fleets".equals(kind) || "expired".equals(kind)) {
+                continue;
+            }
+            int was = entry.getValue();
+            int is = after.containsKey(kind) ? after.get(kind) : 0;
+            boolean remade = "asteroids".equals(kind) || "junk".equals(kind);
+            if (remade ? is * 10 < was * 9 : is < was) {
+                out.add("kind=" + kind + ";before=" + was + ";after=" + is);
+            }
+        }
+        return out;
     }
 
     static String join(Iterable<String> parts) {

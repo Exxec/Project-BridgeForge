@@ -42,6 +42,16 @@ final class ProbeExercised {
 
     private static final Map<String, Map<String, Integer>> TALLY = new LinkedHashMap<String, Map<String, Integer>>();
     private static final Map<String, Set<String>> ANSWERED = new HashMap<String, Set<String>>();
+    /** The counts each check answers item by item. */
+    private static final Map<String, List<String>> ANSWERED_BY = new HashMap<String, List<String>>();
+    static {
+        ANSWERED_BY.put("content-ids", Arrays.asList("hulls_built", "variants_resolved", "wings_resolved", "items"));
+        ANSWERED_BY.put("mission-fleets", Arrays.asList("missions"));
+        ANSWERED_BY.put("class-sweep", Arrays.asList("classes"));
+        ANSWERED_BY.put("faction-fleet-gen", Arrays.asList("fleets"));
+        ANSWERED_BY.put("hullmod-descriptions", Arrays.asList("hullmods"));
+        ANSWERED_BY.put("submarket-stock", Arrays.asList("submarkets"));
+    }
     private static Owners owners;
     private static String lastEmitted = "";
 
@@ -130,13 +140,22 @@ final class ProbeExercised {
         ids.add(id);
     }
 
+    /** The stage starts on this item: what an earlier interval or load answered no longer counts, until it is answered again. */
+    static void asked(String stage, String id) {
+        Set<String> ids = ANSWERED.get(stage);
+        if (ids != null) {
+            ids.remove(id);
+        }
+    }
+
     private static boolean isAnswered(String stage, String id) {
         Set<String> ids = ANSWERED.get(stage);
         return ids != null && ids.contains(id);
     }
 
+    /** More than one mod is under test. `probe-group install` writes `group_members` for a single mod too. */
     static boolean isGroup() {
-        return owners().group;
+        return owners().mods.size() > 1;
     }
 
     static boolean isProbed(String mod) {
@@ -213,6 +232,11 @@ final class ProbeExercised {
                 }
             } else if ("rings-orbits".equals(stage) || "planet-specs".equals(stage)) {
                 tallySystems(config, o, fresh, "rings-orbits".equals(stage));
+            }
+            for (Map<String, Integer> stages : TALLY.values()) {
+                for (String counted : ANSWERED_BY.containsKey(stage) ? ANSWERED_BY.get(stage) : new ArrayList<String>()) {
+                    stages.remove(counted); // counted again below: an item that failed this time is no longer in it
+                }
             }
             for (Map.Entry<String, Map<String, Integer>> entry : fresh.entrySet()) {
                 Map<String, Integer> stages = bucket(entry.getKey());

@@ -226,6 +226,7 @@ CONTENT_KINDS = ("hulls", "variants", "wings", "items", "factions", "commodities
 SUMMARY_ITEMS = {("market-supply", "commodities"): ("market-supply", ()),
                  ("mission-fleets", "all-missions"): ("content-ids", ("mission-variant:", "mission-wing:")),
                  ("class-sweep", "all-classes"): ("class-sweep", ()),
+                 ("hullmod-descriptions", "all-hullmods"): ("hullmod-descriptions", ()),
                  ("content-ids", "all-content"): ("content-ids", ("variant:", "wing:", "item:"))}  # 106.2: one member's bad id stopped every other member's record
 SUMMARY_LINES = frozenset(SUMMARY_ITEMS)
 
@@ -268,7 +269,7 @@ class LineOwners:
             mod_id = listing[0] if len(listing) == 1 or (listing and first_listed) else None
             if listing and mod_id is None:
                 return None
-        if mod_id is None and check in ("campaign-layout", "combat-perf", "market-supply") and len(self.members) == 1:
+        if mod_id is None and check in ("campaign-layout", "combat-perf", "market-supply", "hullmod-descriptions") and len(self.members) == 1:
             mod_id = next(iter(self.members))  # a sector-layout line names a system, not a content id: with one member it is that member's
         if mod_id is None and check == "campaign-layout":
             # A line no member owns (`mod-systems` is one line for the whole group): a member that accepted exactly this line
@@ -290,6 +291,22 @@ class LineOwners:
         return found.pop() if len(found) == 1 and None not in found else None
 
 
+_NAMED_MOD = re.compile(r"\bmod=([^\s;,]+)")
+
+
+def _add_warning(match: re.Match, owners: LineOwners, verdicts: dict, unattributed: list[str]) -> None:
+    """A probe WARN line goes to the member it is about: the mod its detail names (a hull mod's line does), else the owner a FAIL line
+    of the same subject would have."""
+    if (match["check"], match["subject"]) in SUMMARY_LINES:
+        return
+    named = _NAMED_MOD.search(match["detail"])
+    mod_id = named[1] if named and named[1] in verdicts else owners.owner(match["check"], match["subject"])
+    into = verdicts[mod_id].setdefault("warnings", []) if mod_id else unattributed
+    entry = f"{match['check']}|{match['subject']}|{match['detail'].strip()[:200]}"
+    if entry not in into:  # a check that runs every interval says the same again
+        into.append(entry)
+
+
 def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted: dict[str, list[dict]] | None = None,
                  enabled: list[str] | None = None) -> dict:
     """One verdict per member: probe FAIL lines matched by the content id or faction they name, and crashes
@@ -302,6 +319,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
     verdicts = {mod_id: {"failures": [], "crashes": []} for mod_id in members}
     unattributed, seen_content, filler_sides, optional_integrations, sweep_artefacts, conditional_bounties = [], False, [], [], [], []
     other_bounty_fails: set[str] = set()
+    unattributed_warnings: list[str] = []
     # `enabled`: the run's own enabled ids (its manifest's, 93.29 review); without them, the rig's enabled_mods.json now
     enabled = set(enabled) if enabled is not None else _enabled_mod_ids(mods_dir)
     log_text = Path(log).read_text(encoding="utf-8", errors="replace")
@@ -336,6 +354,8 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
         if match["check"] in ("content-parity", "campaign-perf", "gene-expression") and match["subject"] != match["check"]:
             # A subject equal to the check is the whole stage having thrown (CampaignProbeScript.runCheck): nothing was compared (106.2).
             continue  # judged by live_content_parity / campaign_perf below, per mod; a gene's checks by genome/expression.py
+        if match["status"] == "WARN":
+            _add_warning(match, owners, verdicts, unattributed_warnings)
         if match["status"] != "FAIL":
             continue
         if (match["check"], match["subject"]) in SUMMARY_LINES:
@@ -382,7 +402,7 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
             verdict["verdict"] = "PASS" if seen_content else "INCOMPLETE"
     return {"schema_version": SCHEMA_VERSION, "mode": "PROBE_GROUP_REPORT", "log": str(log),
             "content_ids_ran": seen_content, "fatal": triage["counts"]["FATAL"], "mod_errors": triage["counts"]["MOD-ERROR"],
-            "members": verdicts, "content_parity": parity, "campaign_perf": perf, "unattributed": unattributed, "combat_filler_sides": filler_sides,
+            "members": verdicts, "content_parity": parity, "campaign_perf": perf, "unattributed": unattributed, "unattributed_warnings": unattributed_warnings, "combat_filler_sides": filler_sides,
             "combat_rounds": combat_rounds(log_text), "combat_undeployed": combat_undeployed(log_text, config),
             "optional_integration_classes": optional_integrations, "sweep_artefact_classes": sweep_artefacts,
             "conditional_bounties": [item for item in conditional_bounties if item["bounty"] not in other_bounty_fails],
@@ -644,7 +664,10 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             "recorded": recorded, "archived": archived, "skipped": skipped, "stopped": stopped,
             "left_out": [{"mod_id": m, "workspace": workspaces[m].name, **left_out[m]} for m in sorted(left_out)],
             "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": snapshot_note,
-            "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow) + unproven, "exercised_note": tally_note(text)}
+            "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow) + unproven,
+            "probe_warnings": {mod: found for mod, found in [*((m, v.get("warnings")) for m, v in report["members"].items()),
+                                                             ("", report["unattributed_warnings"])] if found},
+            "exercised_note": tally_note(text)}
 
 
 NOT_ACCEPTED = "NOT_ACCEPTED"  # a member that passed the report and that the record refused: neither a PASS nor a FAIL of its files

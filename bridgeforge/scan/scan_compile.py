@@ -237,7 +237,8 @@ def _apply_janino_outcome(root: Path, result: ScanResult, janino: dict) -> None:
     """
     failures = janino.get("failures") or {}
     not_loaded = janino.get("not_loaded") or {}
-    finished = janino.get("status") in ("PASS", "FAIL", "NOT_LOADED")
+    never_loaded = janino.get("never_loaded") or []
+    finished = janino.get("status") in ("PASS", "FAIL", "NOT_LOADED", "UNKNOWN")
     if not_loaded or (not finished and janino.get("status")):
         # Said, not passed over: the scripts have javac's word only. A run that stopped early keeps what it had found (106.3).
         result.add(
@@ -247,10 +248,19 @@ def _apply_janino_outcome(root: Path, result: ScanResult, janino: dict) -> None:
             evidence=[f"checked:{janino.get('checked', 0)}", f"failed:{len(failures)}",
                       *(f"not-loaded:{rel}: {why}"[:300] for rel, why in sorted(not_loaded.items()))],
         )
+    if never_loaded:
+        in_jar = set(janino.get("never_loaded_in_jar") or [])
+        result.add(
+            id="loose-script-never-asked-for", category="scripts", severity="medium", classification="UNKNOWN", confidence="DETERMINISTIC",
+            explanation=("These loose scripts declare another package than their folder's, so the game refuses each of them (a Fatal) if anything asks "
+                         "for it by its place. Nothing found in the mod does, but a class name put together in code cannot be ruled out. A leftover "
+                         "or a jar's own source harms nothing; a script that is meant to work needs the folder of its package."),
+            evidence=[rel + (" (the mod's jar has this class)" if rel in in_jar else "") for rel in never_loaded],
+        )
     checked_ok = set()
     if finished and janino.get("checked"):
         risky = {f.file for f in result.findings if f.id == "loose-script-janino-risk"}
-        checked_ok = {path for path in risky if path not in failures and path not in not_loaded}
+        checked_ok = {path for path in risky if path not in failures and path not in not_loaded and path not in never_loaded}
     result.findings[:] = [f for f in result.findings if not (f.id == "loose-script-janino-risk" and f.file in checked_ok)]
     for rel, message in sorted(failures.items()):
         result.add(

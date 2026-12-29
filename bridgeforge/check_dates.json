@@ -538,6 +538,10 @@
    "date": "2026-09-13",
    "commit": "dab9e168"
   },
+  "loose-script-never-asked-for": {
+   "date": "2026-12-29",
+   "commit": null
+  },
   "loose-script-shadowed-by-dependency-jar": {
    "date": "2026-09-21",
    "commit": "88c2cd55"

@@ -34,6 +34,9 @@ public final class ProbeWorld {
     static final List<Object> HULLMODS = new ArrayList<Object>();
     static final Map<String, Object> FACTIONS = new HashMap<String, Object>();
     static final Map<String, Float> CARGO = new HashMap<String, Float>();
+    static final List<Object> MARKETS = new ArrayList<Object>();
+    static final List<Object> HULLS = new ArrayList<Object>();
+    static final Set<String> GONE = new HashSet<String>(); // class names, variants and shops that no longer work
     static final List<EveryFrameScript> SCRIPTS = new ArrayList<EveryFrameScript>();
     static float day = 0f;
     static int made = 0;
@@ -100,20 +103,40 @@ public final class ProbeWorld {
         CampaignFleetAPI player = fake(CampaignFleetAPI.class, "getFleetData", data, "getCargo", cargo);
         Global.setFactory(FACTORY);
         Global.setSector(fake(SectorAPI.class, "getClock", clock, "getMemoryWithoutUpdate", memory, "getStarSystems", SYSTEMS, "getAllLocations", SYSTEMS,
-                "getEconomy", fake(EconomyAPI.class), "getFaction", (Fn) a -> FACTIONS.get(a[0]), "getCampaignUI", fake(CampaignUIAPI.class, "cmdSave", true),
+                "getEconomy", fake(EconomyAPI.class, "getMarketsCopy", MARKETS), "getFaction", (Fn) a -> FACTIONS.get(a[0]), "getCampaignUI", fake(CampaignUIAPI.class, "cmdSave", true),
                 "getPlayerFleet", (Fn) a -> SHOW_FLEET ? player : null, "addTransientScript", (Fn) a -> {
                     SCRIPTS.add((EveryFrameScript) a[0]);
                     return null;
                 }));
         Global.setSettings(fake(SettingsAPI.class, "fileExistsInCommon", (Fn) a -> COMMON.containsKey(a[0]), "readTextFileFromCommon", (Fn) a -> COMMON.get(a[0]),
                 "writeTextFileToCommon", (Fn) a -> COMMON.put((String) a[0], (String) a[1]), "getAllHullModSpecs", HULLMODS,
-                "getHullModSpec", (Fn) a -> fake(HullModSpecAPI.class), "getVariant", (Fn) a -> variant()));
+                "getHullModSpec", (Fn) a -> fake(HullModSpecAPI.class), "getVariant", (Fn) a -> variant(),
+                "doesVariantExist", (Fn) a -> !GONE.contains(a[0]), "getAllShipHullSpecs", HULLS, "getHullSpec", (Fn) a -> hull((String) a[0]),
+                "getFighterWingSpec", (Fn) a -> GONE.contains(a[0]) ? null : fake(com.fs.starfarer.api.loading.FighterWingSpecAPI.class),
+                "getModManager", fake(com.fs.starfarer.api.ModManagerAPI.class), "getScriptClassLoader", new ClassLoader(ProbeWorld.class.getClassLoader()) {
+                    @Override
+                    public Class<?> loadClass(String name) throws ClassNotFoundException {
+                        if (GONE.contains(name)) {
+                            throw new NoClassDefFoundError(name);
+                        }
+                        return super.loadClass(name);
+                    }
+                }));
     }
 
     static boolean SHOW_FLEET = true;
 
+    static Object hull(String id) {
+        for (Object hull : HULLS) {
+            if (((ShipHullSpecAPI) hull).getHullId().equals(id)) {
+                return hull;
+            }
+        }
+        return null;
+    }
+
     static ShipVariantAPI variant() {
-        return fake(ShipVariantAPI.class, "clone", (Fn) a -> variant(), "getHullSpec", fake(ShipHullSpecAPI.class));
+        return fake(ShipVariantAPI.class, "clone", (Fn) a -> variant(), "getHullSpec", fake(ShipHullSpecAPI.class, "getHullId", "some_hull"));
     }
 
     static void config(String json) {
@@ -134,7 +157,8 @@ public final class ProbeWorld {
     static List<Object> home() {
         return new ArrayList<Object>(Arrays.asList((Object) entity(JumpPointAPI.class, "jump"), entity(CustomCampaignEntityAPI.class, "relay"),
                 entity(CustomCampaignEntityAPI.class, "wreck"), entity(CustomCampaignEntityAPI.class, "junk1", "orbital_junk"),
-                entity(AsteroidAPI.class, "rock1"), entity(AsteroidAPI.class, "rock2")));
+                entity(AsteroidAPI.class, "rock1"), entity(AsteroidAPI.class, "rock2"),
+                fake(CustomCampaignEntityAPI.class, "getId", "fading", "isExpired", true)));
     }
 
     static void reload() {
@@ -148,7 +172,7 @@ public final class ProbeWorld {
         day = 2f;
         SCRIPTS.get(0).advance(0f);
         // The game's own change around a save: other asteroids and junk, fewer of them.
-        alpha.subList(3, 6).clear();
+        alpha.subList(3, 7).clear();
         alpha.add(entity(AsteroidAPI.class, "rock9"));
         say("healthy");
         SaveReloadStage.onGameLoad();
@@ -217,26 +241,108 @@ public final class ProbeWorld {
     }
 
     static void tally() throws Exception {
-        config("{'target_mod_id':'group:m1','factions':['gone','mute'],'patched_factions':['elsewhere'],'class_sweep':['no.Such','java.lang.String'],"
-                + "'group_members':{'m1':{'factions':['gone','mute','elsewhere'],'classes':['no.Such','java.lang.String']}}}");
-        FACTIONS.put("mute", fake(FactionAPI.class));
-        HULLMODS.add(hullMod("good", "m1", false));
-        HULLMODS.add(hullMod("bad", "m1", true));
-        HULLMODS.add(hullMod("other", "vanilla", true));
-        ProbeConfig config = ProbeConfig.load();
+        tally("");
+    }
+
+    static void tallyOfTwo() throws Exception {
+        tally(",'m2':{}");
+    }
+
+    static Object call(CampaignProbeScript script, String check) throws Exception {
+        Method method = CampaignProbeScript.class.getDeclaredMethod(check);
+        method.setAccessible(true);
+        return method.invoke(script);
+    }
+
+    static CampaignProbeScript script(ProbeConfig config) throws Exception {
         CampaignProbeScript script = new CampaignProbeScript();
         Field held = CampaignProbeScript.class.getDeclaredField("config");
         held.setAccessible(true);
         held.set(script, config);
-        Method fleets = CampaignProbeScript.class.getDeclaredMethod("checkFactionFleetGeneration");
-        fleets.setAccessible(true);
-        fleets.invoke(script);
+        return script;
+    }
+
+    static void tally(String second) throws Exception {
+        config("{'target_mod_id':'group:m1','factions':['gone','mute','hegemony'],'patched_factions':['elsewhere'],"
+                + "'group_members':{'m1':{'factions':['gone','mute','elsewhere','hegemony']}" + second + "}}");
+        FACTIONS.put("mute", fake(FactionAPI.class));
+        HULLMODS.add(hullMod("good", "m1", false));
+        HULLMODS.add(fake(HullModSpecAPI.class, "getId", "percent", "getEffect", fake(HullModEffect.class), "getSourceMod", fake(ModSpecAPI.class, "getId", "m1"),
+                "getDescription", (Fn) a -> String.format("50% more")));
+        HULLMODS.add(hullMod("bad", "m1", true));
+        HULLMODS.add(hullMod("other", "vanilla", true));
+        ProbeConfig config = ProbeConfig.load();
+        call(script(config), "checkFactionFleetGeneration");
         HullModDescriptionProbe.run();
-        ProbeExercised.answered("classes", "java.lang.String");
-        for (String stage : new String[] {"faction-fleet-gen", "hullmod-descriptions", "class-sweep"}) {
+        for (String stage : new String[] {"faction-fleet-gen", "hullmod-descriptions"}) {
             ProbeExercised.afterCheck(stage, config);
         }
         ProbeExercised.emitAll();
+    }
+
+    /** The probe's own stages over a mod whose things all work, and again when some of them have stopped working. */
+    static void stages() throws Exception {
+        final Object plugin = fake(SubmarketPlugin.class, "updateCargoPrePlayerInteraction", (Fn) a -> {
+            if (GONE.contains("shop")) {
+                throw new IllegalStateException("no stock");
+            }
+            return null;
+        });
+        Object shop = fake(com.fs.starfarer.api.campaign.econ.SubmarketAPI.class, "getSpecId", "shop", "getPlugin", plugin);
+        MARKETS.add(fake(com.fs.starfarer.api.campaign.econ.MarketAPI.class, "getId", "town", "getFactionId", "fine", "getSubmarketsCopy", Arrays.asList(shop)));
+        HULLS.add(fake(ShipHullSpecAPI.class, "getHullId", "ours", "getSourceMod", fake(ModSpecAPI.class, "getId", "m1")));
+        HULLS.add(fake(ShipHullSpecAPI.class, "getHullId", "theirs"));
+        FACTIONS.put("fine", fake(FactionAPI.class, "getId", "fine", "getKnownShips", new HashSet<Object>(Arrays.asList("theirs"))));
+        config("{'target_mod_id':'group:m1,m2','factions':['fine'],'class_sweep':['java.lang.String','java.lang.Integer'],'content_wings':['w1','w2'],"
+                + "'content_variants':{'ship':[],'other':['v1','v2','v3']},'mission_fleets':{'ship':['v1'],'wing':[]},'expect_supply':['grain'],"
+                + "'group_members':{'m1':{'factions':['fine'],'variants':['v1','v2','v3'],'wings':['w1','w2'],'missions':['v1'],"
+                + "'classes':['java.lang.String','java.lang.Integer']},'m2':{}}}");
+        ProbeConfig config = ProbeConfig.load();
+        everyStage(config);
+        call(script(config), "checkFactionKnownLists");
+        call(script(config), "checkMarketSupply");
+        say("later");
+        GONE.addAll(Arrays.asList("java.lang.String", "v2", "w1", "w2", "shop"));
+        FLEET_SHIPS = 0;
+        everyStage(config);
+    }
+
+    static int FLEET_SHIPS = 2; // what the test's FleetFactoryV3 puts in a fleet
+
+    static void everyStage(ProbeConfig config) throws Exception {
+        String[][] checks = {{"checkClassSweep", "class-sweep"}, {"checkContentIds", "content-ids"}, {"checkMissionFleets", "mission-fleets"},
+                {"checkFactionFleetGeneration", "faction-fleet-gen"}, {"checkSubmarketStock", "submarket-stock"}};
+        CampaignProbeScript script = script(config);
+        for (String[] check : checks) {
+            call(script, check[0]);
+            ProbeExercised.afterCheck(check[1], config);
+        }
+        ProbeExercised.emitAll();
+    }
+
+    static void parity() throws Exception {
+        config("{'content_parity':{'m1':{'frobs':['a']}}}");
+        ContentParityProbe.run();
+    }
+
+    /** A systems text too long to be stored whole: every character of these ids takes six in the file. */
+    static void cut() {
+        SHOW_FLEET = false;
+        config("{'save_reload':{'after_days':2},'factions':[]}");
+        List<Object> last = new ArrayList<Object>();
+        for (String name : new String[] {"A", "B", "C", "D"}) {
+            List<Object> entities = "D".equals(name) ? last : new ArrayList<Object>();
+            for (int i = 0; i < 250; i++) {
+                entities.add(entity(CustomCampaignEntityAPI.class, i + new String(new char[400]).replace('\0', '\u2010')));
+            }
+            SYSTEMS.add(system(name, entities));
+        }
+        SaveReloadStage.onGameLoad();
+        day = 2f;
+        SCRIPTS.get(0).advance(0f);
+        say("stored " + COMMON.get(SaveReloadStage.FILE).length());
+        last.remove(0);
+        SaveReloadStage.onGameLoad();
     }
 
     static void perf() throws Exception {

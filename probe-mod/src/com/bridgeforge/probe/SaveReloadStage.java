@@ -4,6 +4,7 @@ import com.fs.starfarer.api.Global;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,12 +73,11 @@ public final class SaveReloadStage {
         }
     }
 
-    private static Map<String, String> computeAndLog(String phase, ProbeConfig config) {
-        Map<String, Integer> notCompared = new TreeMap<String, Integer>();
+    private static Map<String, String> computeAndLog(String phase, ProbeConfig config, Map<String, Integer> notCompared) {
         Map<String, String> sections = FingerprintSections.compute(config, notCompared);
         logComputed(phase, sections);
         ProbeLog.emit("fingerprint", ProbeLog.STATUS_INFO, "not-compared", "phase=" + phase + ";" + notCompared.toString()
-                .replaceAll("[{} ]", "").replace(',', ';'));
+                .replaceAll("[{} ]", "").replace(',', ';') + ";hyperspace=not_covered");
         return sections;
     }
 
@@ -110,7 +110,11 @@ public final class SaveReloadStage {
                         + ";len=" + digest.optInt("len") + ";fnv=" + digest.optString("fnv") + ";source=file");
             }
         }
-        Map<String, String> after = computeAndLog("after", config);
+        Map<String, Integer> countedAfter = new TreeMap<String, Integer>();
+        Map<String, String> after = computeAndLog("after", config, countedAfter);
+        for (String fallen : ProbeText.fallenCounts(countsOf(stored.optJSONObject("not_compared")), countedAfter)) {
+            ProbeLog.emit("fingerprint", ProbeLog.STATUS_WARN, "not-compared", fallen);
+        }
         List<String> differing = new ArrayList<String>();
         for (String name : FingerprintSections.ORDER) {
             JSONObject digest = before.get(name);
@@ -127,6 +131,16 @@ public final class SaveReloadStage {
         ProbeLog.emit("fingerprint", equal ? ProbeLog.STATUS_INFO : ProbeLog.STATUS_FAIL, "compare",
                 "equal=" + equal + ";diff=" + diff + ";sections=" + FingerprintSections.ORDER.length
                         + ";slot_note=" + stored.optString("slot_note"));
+    }
+
+    private static Map<String, Integer> countsOf(JSONObject stored) {
+        Map<String, Integer> counts = new TreeMap<String, Integer>();
+        Iterator<?> kinds = stored == null ? new ArrayList<String>().iterator() : stored.keys();
+        while (kinds.hasNext()) {
+            String kind = (String) kinds.next();
+            counts.put(kind, stored.optInt(kind));
+        }
+        return counts;
     }
 
     private static void logDifference(String section, String before, String after, boolean truncated) {
@@ -152,22 +166,24 @@ public final class SaveReloadStage {
 
     private static void fingerprintAndSave(ProbeConfig config) throws Exception {
         long ts = Global.getSector().getClock().getTimestamp();
-        Map<String, String> sections = computeAndLog("before", config);
+        Map<String, Integer> notCompared = new TreeMap<String, Integer>();
+        Map<String, String> sections = computeAndLog("before", config, notCompared);
         boolean saved = Global.getSector().getCampaignUI().cmdSave(); // RC8-30
         ProbeLog.emit("fingerprint", saved ? ProbeLog.STATUS_INFO : ProbeLog.STATUS_FAIL, "save",
                 "cmdSave returned " + saved + ";ts=" + ts + ";slot_note=" + config.saveReloadSlotNote);
         if (!saved) {
             return;
         }
-        String text = storedText(config, ts, sections, STORED_TEXT_CAP, SYSTEMS_TEXT_CAP);
+        String text = storedText(config, ts, sections, notCompared, STORED_TEXT_CAP, SYSTEMS_TEXT_CAP);
         if (text.length() > FILE_CAP) {
-            text = storedText(config, ts, sections, SHORT_TEXT_CAP, SHORT_TEXT_CAP); // the digests still compare everything
+            text = storedText(config, ts, sections, notCompared, SHORT_TEXT_CAP, SHORT_TEXT_CAP); // the digests still compare everything
         }
         Global.getSettings().writeTextFileToCommon(FILE, text);
         ProbeLog.emit("fingerprint", ProbeLog.STATUS_INFO, "stored", "file=" + FILE + ";ts=" + ts);
     }
 
-    private static String storedText(ProbeConfig config, long ts, Map<String, String> sections, int cap, int systemsCap) throws Exception {
+    private static String storedText(ProbeConfig config, long ts, Map<String, String> sections, Map<String, Integer> notCompared,
+                                     int cap, int systemsCap) throws Exception {
         JSONObject root = new JSONObject();
         root.put("v", FORMAT);
         root.put("ts", ts);
@@ -178,6 +194,11 @@ public final class SaveReloadStage {
             stored.put(entry.getKey(), digestOf(entry.getValue(), "systems".equals(entry.getKey()) ? systemsCap : cap));
         }
         root.put("sections", stored);
+        JSONObject counts = new JSONObject();
+        for (Map.Entry<String, Integer> entry : notCompared.entrySet()) {
+            counts.put(entry.getKey(), entry.getValue().intValue());
+        }
+        root.put("not_compared", counts);
         return root.toString();
     }
 }

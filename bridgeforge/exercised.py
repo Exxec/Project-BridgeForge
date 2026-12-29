@@ -12,23 +12,29 @@ from __future__ import annotations
 
 import re
 
-_LINE = re.compile(r"BF-PROBE\|[^|\r\n]*\|exercised\|mod=([^|\r\n]+)\|([^|\r\n]*)")
+_LINE = re.compile(r"BF-PROBE\|([^|\r\n]*)\|exercised\|mod=([^|\r\n]+)\|([^|\r\n]*)")
 _VERSION = re.compile(r"BF-PROBE\|(\d+(?:\.\d+)*)\|exercised\|")
 ANSWERS_FROM_PROBE = (0, 3, 20)
 _COUNT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(\d+)$")
 HOLLOW = "HOLLOW"
 
 
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(map(int, version.split("."))) if re.fullmatch(r"\d+(?:\.\d+)*", version) else ()
+
+
 def parse_exercised(log_text: str) -> dict[str, dict[str, int]]:
-    """{mod id: {stage: count}}. The probe repeats the lines (campaign end, combat end); the highest count per stage wins. Malformed
-    counts are skipped, never guessed."""
+    """{mod id: {stage: count}}. The probe repeats the lines (campaign end, combat end). An older probe's highest count per stage wins;
+    since 0.3.20 the last one does, because the probe takes an item out again that fails later. Malformed counts are skipped, never
+    guessed."""
     found: dict[str, dict[str, int]] = {}
-    for mod, body in _LINE.findall(log_text):
+    for version, mod, body in _LINE.findall(log_text):
+        last_wins = _numbers(version) >= ANSWERS_FROM_PROBE
         stages = found.setdefault(mod.strip(), {})
         for part in body.split(","):
             match = _COUNT.match(part.strip())
             if match:
-                stages[match[1]] = max(stages.get(match[1], 0), int(match[2]))
+                stages[match[1]] = int(match[2]) if last_wins else max(stages.get(match[1], 0), int(match[2]))
     return found
 
 
@@ -39,7 +45,7 @@ def hollow_mods(exercised: dict[str, dict[str, int]], mod_ids: list[str] | None 
 
 def tally_note(log_text: str) -> str | None:
     """What an older probe's counts are, for the reader; None when every line is from a probe that counts answers, or there is none."""
-    old = sorted({version for version in _VERSION.findall(log_text) if tuple(map(int, version.split("."))) < ANSWERS_FROM_PROBE})
+    old = sorted({version for version in _VERSION.findall(log_text) if _numbers(version) < ANSWERS_FROM_PROBE})
     if not old:
         return None
     return (f"exercised counts from probe {', '.join(old)}: they count what the probe was asked to check, also an item that failed or was "

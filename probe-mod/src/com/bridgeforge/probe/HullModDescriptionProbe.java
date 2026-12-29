@@ -23,8 +23,8 @@ final class HullModDescriptionProbe {
     }
 
     static void run() {
-        // A group's hull mods were never asked before 0.3.20. A new fault there is a warning until a live run has shown that the
-        // check itself is right for them; a single mod's stays the failure it was.
+        // Hull mods of a `probe-group` run were never asked before 0.3.20. With several mods a new fault is a warning until a live run
+        // has shown that the check itself is right for them; alone in the run, a mod's own is a failure.
         String bad = ProbeExercised.isGroup() ? ProbeLog.STATUS_WARN : ProbeLog.STATUS_FAIL;
         int checked = 0;
         int failed = 0;
@@ -33,6 +33,7 @@ final class HullModDescriptionProbe {
                 continue;
             }
             checked++;
+            ProbeExercised.asked(STAGE, spec.getId());
             try {
                 if (spec.getEffect() != null) {
                     for (ShipAPI.HullSize size : SIZES) {
@@ -41,6 +42,7 @@ final class HullModDescriptionProbe {
                         }
                     }
                     ProbeExercised.answered(STAGE, spec.getId());
+                    checkText(spec);
                 }
             } catch (Throwable t) {
                 failed++;
@@ -50,5 +52,21 @@ final class HullModDescriptionProbe {
         }
         ProbeLog.emit("hullmod-descriptions", failed == 0 ? ProbeLog.STATUS_OK : bad, "all-hullmods",
                 "checked=" + checked + " failed=" + failed);
+    }
+
+    /**
+     * HullModSpecAPI.getDescription also puts the parameters into the text with String.format, which refuses a stray '%'. Always a
+     * warning: a hull mod that draws its own tooltip may never show that text.
+     */
+    private static void checkText(HullModSpecAPI spec) {
+        for (ShipAPI.HullSize size : SIZES) {
+            try {
+                spec.getDescription(size);
+            } catch (Throwable t) {
+                ProbeLog.emit("hullmod-descriptions", ProbeLog.STATUS_WARN, spec.getId(), "mod=" + spec.getSourceMod().getId()
+                        + " its description cannot be formatted (" + t.getClass().getName() + ": " + t.getMessage() + ")");
+                return;
+            }
+        }
     }
 }

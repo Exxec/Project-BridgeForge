@@ -118,7 +118,72 @@ class LooseScriptVerdictTests(unittest.TestCase):
         self.assertEqual(named["status"], "FAIL")
         self.assertIn("does not declare a class with the same name", named["failures"]["data/hullmods/Wrong.java"])
         left = self._judge({"data/hullmods/Wrong.java": wrong, "data/hullmods/hull_mods.csv": "id,script\n#x,data.hullmods.Wrong\n"})
-        self.assertEqual((left["status"], left["never_loaded"], left["checked"]), ("PASS", ["data/hullmods/Wrong.java"], 0))
+        self.assertEqual((left["status"], left["never_loaded"], left["checked"]), ("UNKNOWN", ["data/hullmods/Wrong.java"], 0))
+        self.assertIn("a name put together in code cannot be ruled out: data/hullmods/Wrong.java", left["reason"])
+        self.assertEqual((check._status([], left, True), check._status(["e"], left, True)), (check.UNKNOWN, "FAIL"))
+
+    def test_every_way_the_game_comes_to_a_misplaced_script_is_a_failure(self) -> None:
+        wrong, hullmod = "package data.scripts.other; class Wrong {}", "data/hullmods/Wrong.java"
+        asks = 'package data.scripts; class A { String u = "http://x", v = "data.hullmods.Wrong"; }'
+        cases = {
+            "a rules.csv command": ({"data/scripts/rulecmd/Cmd.java": wrong, "data/config/settings.json": '{"ruleCommandPackages":["data.scripts.rulecmd"]}',
+                                     "data/campaign/rules.csv": "id,trigger,conditions,script\na,Open,,Cmd $x\n"}, "data/scripts/rulecmd/Cmd.java"),
+            "a row with a # in a name": ({hullmod: wrong, "data/hullmods/hull_mods.csv": "name,script\nCannon #2,data.hullmods.Wrong\n"}, hullmod),
+            "a # in a JSON string": ({hullmod: wrong, "data/config/settings.json": '{"color":"#ff0000", "plugins":{"x":"data.hullmods.Wrong"}}'}, hullmod),
+            "a start-up folder in capitals": ({"data/scripts/Plugins/Wrong.java": wrong}, "data/scripts/Plugins/Wrong.java"),
+            "a name after a URL": ({hullmod: wrong, "data/scripts/A.java": asks}, hullmod),
+            "a package that lacks data": ({hullmod: "package hullmods; class Wrong {}", "data/hullmods/hull_mods.csv": "id,script\nx,data.hullmods.Wrong\n"}, hullmod),
+            "a start-up script whose package lacks data": ({"data/scripts/plugins/Wrong.java": "package scripts.plugins; class Wrong {}"}, "data/scripts/plugins/Wrong.java"),
+        }
+        for name, (files, script) in cases.items():
+            with self.subTest(name):
+                found = self._judge(files)
+                self.assertEqual((found["status"], list(found["failures"]), found["never_loaded"]), ("FAIL", [script], []))
+
+    def test_a_name_put_together_in_code_leaves_the_script_unknown(self) -> None:
+        found = self._judge({"data/hullmods/Wrong.java": "package data.other; class Wrong {}",
+                             "data/scripts/A.java": 'package data.scripts; class A { String n = "data.hullmods." + "Wrong"; }'})
+        self.assertEqual((found["status"], found["checked"], found["never_loaded"]), ("UNKNOWN", 1, ["data/hullmods/Wrong.java"]))
+
+    def test_the_core_names_rule_command_packages_too(self) -> None:
+        with resolved_temp_dir() as root:
+            script = root / "mod" / "data" / "cmds" / "Cmd.java"
+            _write(script, "package other; class Cmd {}")
+            _write(root / "mod" / "data" / "campaign" / "rules.csv", "id,trigger,conditions,script\na,Open,!Cmd,\n")
+            _write(root / "core" / "data" / "config" / "settings.json", '{"ruleCommandPackages":["data.cmds"]}')
+            self.assertEqual((asked_by_place(root / "mod", [script], root / "core"), asked_by_place(root / "mod", [script])), ({script}, set()))
+
+    def test_an_unknown_script_is_said_by_compile_check_the_scan_and_the_draft(self) -> None:
+        from bridgeforge.models import ScanResult, TargetProfile
+        from bridgeforge.revival_report_draft import _compile_texts
+        from bridgeforge.scan import cmd_scan
+        from bridgeforge.scan.scanner import _apply_janino_outcome
+
+        with resolved_temp_dir() as root:
+            core, mod = root / "core", root / "mod"
+            _jar(_compile(self.javac, root / "janino", JANINO), core / "janino.jar")
+            (core / "commons-compiler.jar").write_bytes((core / "janino.jar").read_bytes())
+            _jar(_compile(self.javac, root / "game", GAME), core / "starfarer.api.jar")
+            _jar(_compile(self.javac, root / "own", {"lib/Source.java": "package lib; public class Source {}"}), mod / "jars" / "m.jar")
+            _write(mod / "mod_info.json", '{"id": "m", "jars": ["jars/m.jar"]}')
+            _write(mod / "data" / "lib" / "Source.java", "package lib; public class Source {}")
+            _write(mod / "data" / "hullmods" / "Wrong.java", "package data.other; class Wrong {}")
+            outcome = check.compile_loose_scripts(mod, vanilla_core=core, jdk=Path(self.javac).parents[1], provider_roots=[])
+        self.assertEqual((outcome["status"], outcome["error_count"]), ("UNKNOWN", 0), outcome)
+        self.assertEqual(outcome["janino"]["never_loaded_in_jar"], ["data/lib/Source.java"])
+        self.assertIn("1 of them look like the source of a class the mod's jar has", outcome["janino"]["reason"])
+        self.assertTrue(_compile_texts(outcome, "B")[0].startswith("UNKNOWN (javac and"))
+        with mock.patch("bridgeforge.compile_check.compile_loose_scripts", return_value=outcome), redirect_stdout(io.StringIO()) as out:
+            code = cmd_scan._run_compile_check(mock.Mock(mod=mod, api_diff=None, json=False))
+        self.assertEqual(code, 1)
+        self.assertIn("UNKNOWN data/hullmods/Wrong.java: its package does not match", out.getvalue())
+        result = ScanResult(input_path=Path("x"), target=TargetProfile())
+        for name in ("data/hullmods/Wrong.java", "data/hullmods/Good.java"):
+            result.add(id="loose-script-janino-risk", category="scripts", severity="high", classification="REVIEW", confidence="HEURISTIC", explanation="guess", file=name)
+        _apply_janino_outcome(Path("."), result, {**outcome["janino"], "checked": 1})
+        self.assertEqual([(f.id, f.classification, f.file) for f in result.findings], [
+            ("loose-script-janino-risk", "REVIEW", "data/hullmods/Wrong.java"), ("loose-script-never-asked-for", "UNKNOWN", None)])
+        self.assertEqual(result.findings[1].evidence, ["data/hullmods/Wrong.java", "data/lib/Source.java (the mod's jar has this class)"])
 
     def test_the_scan_says_which_scripts_were_not_judged_and_keeps_their_guess(self) -> None:
         from bridgeforge.models import ScanResult, TargetProfile
@@ -143,7 +208,9 @@ class LooseScriptVerdictTests(unittest.TestCase):
             _jar(_compile(self.javac, root / "game", GAME), core / "other.jar")
             _write(root / "m" / "p" / "Game.java", "package p; class Game {} // READS_GAME_FIELD")
             _write(root / "m" / "p" / "Lib.java", "package p; class Lib {} // NEEDS_LIBRARY")
-            verdicts = [build._janino_check(Path(self.javac), core, "", root / "m", f"p.{name}", root / "w")[0] for name in ("Game", "Lib", "Absent")]
+            with mock.patch.object(build.subprocess, "run", side_effect=subprocess.run) as ran:
+                verdicts = [build._janino_check(Path(self.javac), core, "", root / "m", f"p.{name}", root / "w")[0] for name in ("Game", "Lib", "Absent")]
+        self.assertIn("-noverify", ran.call_args.args[0])  # as the game runs: the verifier refuses bytecode of Janino's that the game loads
         self.assertEqual(verdicts, ["PASS", "NOT_LOADED", "NOT_LOADED"])
 
     @unittest.skipUnless(os.name == "nt", "the probe is built on Windows only (javac.exe, java.exe)")
@@ -162,11 +229,12 @@ class LooseScriptVerdictTests(unittest.TestCase):
 
 
 class PlaceTests(unittest.TestCase):
-    def test_letter_case_and_a_parent_folder_are_no_mismatch(self) -> None:
-        self.assertFalse(is_misplaced(Path("m/data/missions/arswp_tester/MissionDefinition.java"), "data.missions.ARSWP_tester"))
-        self.assertFalse(is_misplaced(Path("m/data/com/fs/X.java"), "com.fs"))
-        self.assertTrue(is_misplaced(Path("m/data/hullmods/X.java"), "data.scripts"))
-        self.assertTrue(is_misplaced(Path("m/data/hullmods/X.java"), ""))
+    def test_the_whole_path_is_the_package_and_letter_case_is_no_mismatch(self) -> None:
+        with resolved_temp_dir() as root:
+            for path, package, misplaced in (("data/missions/arswp_tester/M.java", "data.missions.ARSWP_tester", False), ("data/hullmods/X.java", "data.hullmods", False),
+                                             ("data/com/fs/X.java", "com.fs", True), ("data/hullmods/Y.java", "data.scripts", True), ("data/hullmods/Z.java", "", True)):
+                _write(root / path, f"/* package not.this; */\n{f'package {package};' if package else ''}\nclass X {{}}")
+                self.assertEqual(is_misplaced(root / path, root), misplaced, path)
 
     def test_what_the_game_loads_by_place(self) -> None:
         with resolved_temp_dir() as root:
@@ -198,6 +266,44 @@ class ReaderTests(unittest.TestCase):
         self.assertIn("probe 0.3.9", tally_note(line.format("0.3.9")) or "")
         self.assertIsNone(tally_note(line.format("0.3.20")))
         self.assertIsNone(tally_note("nothing"))
+        twice = f"{line}\n{line.replace('fleets=1', 'fleets=0')}"  # the fleet was built, and could not be built later
+        self.assertEqual(hollow_mods(parse_exercised(twice.format("0.3.20", "0.3.20"))), ["m"])
+        self.assertEqual(hollow_mods(parse_exercised(twice.format("0.3.19", "0.3.19"))), [])
+
+    def test_record_and_report_show_the_note_and_every_mods_warnings(self) -> None:
+        from argparse import Namespace
+
+        from bridgeforge.probe import cmd_probe_group as cmd
+        from bridgeforge.probe.probe_record import group_report
+
+        head = "1 [Thread-3] INFO  com.bridgeforge.probe.ProbeLog  - BF-PROBE|0.3.20|"
+        lines = ["content-ids|OK|all-content|checked=1 failed=0", "hullmod-descriptions|WARN|its_mod|mod=m java.lang.NoSuchMethodError: gone",
+                 "hullmod-descriptions|WARN|all-hullmods|checked=1 failed=1", "faction-fleet-gen|WARN|its_faction|not checked", "faction-fleet-gen|WARN|its_faction|not checked",
+                 "fleet-presence|WARN|pirates|0 fleets"]
+        config = {"group_members": {"m": {"factions": ["its_faction"]}, "other": {}}}
+        with resolved_temp_dir() as root:
+            _write(root / "log", "\n".join(head + line for line in lines))
+            report = group_report(root / "log", config)
+            _write(root / "log", "\n".join(head + line.replace("|WARN|", "|FAIL|") for line in lines[:3]))
+            alone = group_report(root / "log", {"group_members": {"m": {}}})
+        self.assertEqual({mod: (row["verdict"], row.get("warnings")) for mod, row in report["members"].items()}, {
+            "m": ("PASS", ["hullmod-descriptions|its_mod|mod=m java.lang.NoSuchMethodError: gone", "faction-fleet-gen|its_faction|not checked"]), "other": ("PASS", None)})
+        self.assertEqual((report["unattributed_warnings"], report["unattributed"]), (["fleet-presence|pirates|0 fleets"], []))
+        self.assertEqual((alone["members"]["m"]["verdict"], len(alone["members"]["m"]["failures"]), alone["unattributed"]), ("FAIL", 1, []))
+        inputs = {"config": b"{}", "source": "s", "enabled": None}
+        recorded = {"recorded": ["m"], "probe_version": "v", "archived": [], "skipped": [], "exercised_note": "old counts",
+                    "probe_warnings": {"m": report["members"]["m"]["warnings"], "": ["w"] * 12}}
+        with mock.patch("bridgeforge.run_manifest.run_inputs", return_value=inputs), redirect_stdout(io.StringIO()) as out, \
+                mock.patch("bridgeforge.probe.probe_record.accepted_probe_findings", return_value={}), \
+                mock.patch("bridgeforge.probe.probe_record.group_report", return_value=report), mock.patch("bridgeforge.probe.probe_record.record_group", return_value=recorded):
+            cmd._probe_report(Namespace(config=None, log=Path("log"), json=False), Path("q"), Path("rig"))
+            said = out.getvalue()
+            cmd._probe_record(Namespace(test_id="T", archive=False, refresh=False, accept=False, note=None, observe_exit=False, json=False), Path("q"), Path("rig"))
+        for text in ("      (warning, not a failure) hullmod-descriptions|its_mod", "  (group) (warning, not a failure) fleet-presence|pirates"):
+            self.assertIn(text, said)
+        said = out.getvalue()[len(said):]
+        for text in ("Note: old counts", "  m: (warning, not a failure) faction-fleet-gen|its_faction", "  (group): and 2 more warning(s)"):
+            self.assertIn(text, said)
 
     def test_a_faction_file_is_patched_under_the_factions_id(self) -> None:
         from bridgeforge.probe.probe_config import _mod_patched_faction_ids
@@ -236,6 +342,29 @@ class ReaderTests(unittest.TestCase):
         self.assertIn("Alpha lost wreck, gained none; Beta lost none", hint)
         self.assertNotIn("RC8-41", hint)
 
+    def test_a_cut_reload_text_is_never_harmless(self) -> None:
+        from bridgeforge.save.save_fingerprint import SECTIONS, parse_fingerprint, reload_next_step
+
+        def log(version: str, *lines: str, equal: bool = False) -> dict:
+            digests = [f"INFO|phase={p}|section={s};fnv={p if s == 'systems' and not equal else 0}" for p in ("before", "after") for s in SECTIONS]
+            end = "INFO|compare|equal=true;diff=;sections=8" if equal else "FAIL|compare|equal=false;diff=systems;sections=8"
+            return parse_fingerprint("\n".join(f"BF-PROBE|{version}|fingerprint|{line}" for line in (*digests, *lines, end)))
+
+        note = "WARN|diff|section=systems;note=the stored text was cut"
+        cut = log("0.3.20", note)
+        self.assertEqual((cut["cut"], cut["probe_version"], cut["equal"]), (["systems"], "0.3.20", False))
+        self.assertFalse(log("0.3.20", note, equal=True)["equal"])
+        self.assertTrue(log("0.3.20", equal=True)["equal"])
+        self.assertIn("The stored text of systems was cut", reload_next_step(Path("r"), "T", cut))
+        for version, old in (("0.3.20", False), ("0.4", False), ("dev", False), ("0.3.19", True)):
+            self.assertEqual("RC8-41" in reload_next_step(Path("r"), "T", log(version)), old, version)
+        rows = [f"WARN|diff|section=systems;system=S{i};only_before=a;only_after=b;custom_lost=x;custom_added=none" for i in range(6)]
+        many = log("0.3.20", *rows, "WARN|diff|section=systems;more_systems=10;ids=T1,T2", "WARN|not-compared|kind=junk;before=30;after=3")
+        self.assertEqual(many["more_systems"], 10)
+        hint = reload_next_step(Path("r"), "T", many)
+        self.assertIn("; and 11 more", hint)
+        self.assertIn("WARN fewer after the reload, of what is only counted: kind=junk;before=30;after=3", hint)
+
     def test_the_duels_last_line_counts_every_frame(self) -> None:
         from bridgeforge.duel_run import parse_duel_log, summarise
 
@@ -273,6 +402,19 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual({(fact["file"], fact["line"]) for fact in facts if fact["kind"] == "syntax_error"}, {("Half.java", 2)})
         self.assertIn("x.Y", [fact["value"] for fact in facts])
 
+    def test_the_scan_names_a_half_parsed_source(self) -> None:
+        from bridgeforge.models import TargetProfile
+        from bridgeforge.scan.scanner import scan_mod
+
+        if javac_path() is None:
+            self.skipTest("no JDK found")
+        with resolved_temp_dir() as root:
+            _write(root / "mod_info.json", '{"id": "m"}')
+            _write(root / "src" / "Half.java", "class Half { void a() { b( } }")
+            _write(root / "disabled_files" / "Off.java", "class Off { void a() { b( } }")
+            found = [f for f in scan_mod(root, TargetProfile()).findings if f.id == "source-ast-unavailable"]
+        self.assertEqual([(f.classification, f.evidence) for f in found], [("UNKNOWN", ["src/Half.java"])])
+
     def test_the_build_says_when_the_mission_was_not_judged(self) -> None:
         from bridgeforge.rig import cmd_rig
 
@@ -292,6 +434,10 @@ public class TextDriver {
         StringBuilder many = new StringBuilder();
         for (int i = 0; i < 60; i++) many.append("S").append(i).append(";custom=e\\n");
         java.util.List<String> all = ProbeText.systemDifferences(many.toString(), "", false);
+        java.util.Map<String, Integer> was = new java.util.TreeMap<String, Integer>(), is = new java.util.TreeMap<String, Integer>();
+        was.put("asteroids", 100); is.put("asteroids", 90); was.put("junk", 100); is.put("junk", 89); was.put("Odd", 9); is.put("Odd", 8); was.put("fleets", 9); was.put("expired", 9);
+        System.out.println(ProbeText.fallenCounts(was, is));
+        System.out.println(ProbeText.differences(new String(new char[301]).replace('\\0', 'x'), "").contains("x... (cut)"));
         System.out.println(all.size() + " " + all.get(all.size() - 1).substring(0, 20));
     }
 }"""
@@ -314,6 +460,8 @@ class ProbeTextTests(unittest.TestCase):
             "system=C;only_before=C,planets=1,custom=;only_after=C,planets=2,custom=z;custom_lost=none;custom_added=z",
             "cut system=A;only_before=A,custom=x;only_after=A,custom=;custom_lost=x;custom_added=none",
             "cut note=the stored text was cut, systems after its end were not compared one by one",
+            "[kind=Odd;before=9;after=8, kind=junk;before=100;after=89]",
+            "true",
             "51 more_systems=10;ids="])
 
 
@@ -368,8 +516,8 @@ class ProbeInAMadeUpCampaignTests(unittest.TestCase):
             raise AssertionError(done.stderr)
         cls.java = str(Path(javac).with_name("java.exe"))
 
-    def _play(self, scenario: str) -> list[str]:
-        done = subprocess.run([self.java, "-cp", self.classpath, "com.bridgeforge.probe.ProbeWorld", scenario], capture_output=True, text=True)
+    def _play(self, scenario: str, first: Path | None = None) -> list[str]:
+        done = subprocess.run([self.java, "-cp", os.pathsep.join([*([str(first)] if first else []), self.classpath]), "com.bridgeforge.probe.ProbeWorld", scenario], capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return [m[0] for m in re.finditer(r"(?:SAY |BF-PROBE\|).*", done.stdout)]
 
@@ -380,8 +528,9 @@ class ProbeInAMadeUpCampaignTests(unittest.TestCase):
         first, rest = text.split("SAY healthy")
         healthy, rest = rest.split("SAY lost")
         lost, old = rest.split("SAY old")
-        self.assertIn("|not-compared|phase=before;asteroids=2;junk=1", first)
+        self.assertIn("|not-compared|phase=before;asteroids=2;expired=1;junk=1;hyperspace=not_covered", first)
         self.assertTrue(parse_fingerprint(healthy)["equal"], healthy)
+        self.assertEqual(parse_fingerprint(healthy)["not_compared_fell"], ["kind=asteroids;before=2;after=1", "kind=junk;before=1;after=0"])
         block = parse_fingerprint(lost)
         self.assertEqual((block["equal"], block["diff_sections"]), (False, ["mod", "systems"]))  # Beta is the mod's, by its display name
         self.assertEqual([(row["system"], row["custom_lost"]) for row in block["systems_differing"]], [("Alpha", "wreck"), ("Beta", "gate")])
@@ -409,9 +558,40 @@ class ProbeInAMadeUpCampaignTests(unittest.TestCase):
         text = "\n".join(self._play("tally"))
         self.assertIn("faction-fleet-gen|WARN|gone|not checked", text)
         self.assertIn("faction-fleet-gen|INFO|elsewhere|not checked", text)
-        self.assertIn("hullmod-descriptions|WARN|bad|mod=m1 java.lang.NoSuchMethodError", text)
-        self.assertIn("all-hullmods|checked=2 failed=1", text)
-        self.assertRegex(text, r"exercised\|mod=m1\|.*fleets=0,classes=1,hullmods=1,")
+        self.assertIn("faction-fleet-gen|INFO|hegemony|not checked: the mod has its own file for this vanilla faction", text)
+        self.assertIn("hullmod-descriptions|FAIL|bad|mod=m1 java.lang.NoSuchMethodError", text)  # one mod, though the config is a group's
+        self.assertIn("hullmod-descriptions|WARN|percent|mod=m1 its description cannot be formatted (java.util.", text)
+        self.assertIn("all-hullmods|checked=3 failed=1", text)
+        self.assertRegex(text, r"exercised\|mod=m1\|.*fleets=0,classes=0,hullmods=2,")
+        self.assertIn("hullmod-descriptions|WARN|bad|mod=m1", "\n".join(self._play("tallyOfTwo")))
+
+    def test_every_stage_counts_what_worked_and_takes_it_out_when_it_no_longer_does(self) -> None:
+        from bridgeforge.exercised import parse_exercised
+
+        factory = "com/fs/starfarer/api/impl/campaign/fleets/FleetFactoryV3.java"
+        stub = """package com.fs.starfarer.api.impl.campaign.fleets; import com.fs.starfarer.api.campaign.*; import com.bridgeforge.probe.ProbeFleet;
+public class FleetFactoryV3 { public static CampaignFleetAPI createFleet(FleetParamsV3 p) { return ProbeFleet.make(); } }"""
+        maker = """package com.bridgeforge.probe; import com.fs.starfarer.api.campaign.*;
+public class ProbeFleet { public static CampaignFleetAPI make() { return ProbeWorld.fake(CampaignFleetAPI.class, "getFleetData", ProbeWorld.fake(FleetDataAPI.class, "getNumMembers", ProbeWorld.FLEET_SHIPS)); } }"""
+        stubs = _compile(str(javac_path()), self.classes / "fleets", {factory: stub, "com/bridgeforge/probe/ProbeFleet.java": maker}, self.classpath)
+        first, later = "\n".join(self._play("stages", stubs)).split("SAY later")
+        kinds = ("classes", "variants_resolved", "wings_resolved", "missions", "fleets", "submarkets")
+        self.assertEqual([parse_exercised(first)["m1"][kind] for kind in kinds], [2, 3, 2, 1, 1, 1], first)
+        self.assertEqual([parse_exercised(first + later)["m1"][kind] for kind in kinds], [1, 2, 0, 1, 0, 0], later)
+        self.assertIn("faction-known-lists|WARN|fine|knows none of m1's own ships", first)
+        self.assertIn("market-supply|WARN|grain|not checked: an expectation is commodity@industry", first)
+
+    def test_a_kind_of_content_the_probe_does_not_know_is_a_warning(self) -> None:
+        self.assertTrue(any("content-parity|WARN|mod=m1|kind=frobs" in line for line in self._play("parity")))
+
+    def test_a_text_too_long_for_the_file_is_cut_and_said(self) -> None:
+        from bridgeforge.save.save_fingerprint import parse_fingerprint
+
+        lines = self._play("cut")
+        size = next(int(line.split()[2]) for line in lines if line.startswith("SAY stored"))
+        self.assertTrue(0 < size <= 900000, size)
+        block = parse_fingerprint("\n".join(lines[lines.index(f"SAY stored {size}"):]))
+        self.assertEqual((block["equal"], block["cut"], block["systems_differing"]), (False, ["systems"], []))
 
     def test_a_day_of_nothing_but_a_freeze_has_its_line(self) -> None:
         lines = self._play("perf")

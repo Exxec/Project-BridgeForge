@@ -141,7 +141,8 @@ each section's text up to 40,000 chars, 300,000 for `systems`). On a later load 
 (`phase=before`, `source=file`), `phase=after`, `fingerprint|WARN|diff|section=;only_before=;only_after=` per differing section and
 `fingerprint|INFO|compare|equal=true;diff=;sections=8` (`FAIL` when not equal). Since 0.3.20 (stored format 2) `systems` holds per system the
 planets, jump points, terrain, stations, gravity wells and the ids of its custom entities; asteroids, orbital junk and fleets, which the game
-changes around a save (RC8-109), are only counted in a `not-compared` line. Every differing system has its own `diff` line
+changes around a save (RC8-109), are only counted in a `not-compared` line, with a WARN when
+a count falls sharply. Hyperspace is not covered (`hyperspace=not_covered`): an entity lost there is not seen. Every differing system has its own `diff` line
 (`section=systems;system=;only_before=;only_after=;custom_lost=;custom_added=`), and a fingerprint stored by an older probe is skipped, not
 compared. Verified with javap on RC8: `MarketAPI.getId/getFactionId/
 getSize/getConditions/getIndustries/getSubmarketsCopy`, `MarketConditionAPI.getId`, `Industry.getId`, `SubmarketAPI.getSpecId`,

@@ -462,7 +462,14 @@ public class CampaignProbeScript implements EveryFrameScript {
         // 0.2.9 (GRP-8, 2026-09-28): a mod that only patches a faction (Amogus-Shipyards' hegemony.faction adds its
         // ships to the Hegemony) had nothing checked; build the patched factions' fleets as well.
         toBuild.addAll(config.patchedFactions);
+        for (String factionId : config.factions) {
+            if (!toBuild.contains(factionId)) {
+                ProbeLog.emit("faction-fleet-gen", ProbeLog.STATUS_INFO, factionId,
+                        "not checked: the mod has its own file for this vanilla faction, whose fleets the probe does not build");
+            }
+        }
         for (String factionId : toBuild) {
+            ProbeExercised.asked("fleets", factionId);
             FactionAPI generated = Global.getSector().getFaction(factionId);
             if (generated == null) {
                 emitFactionNotLoaded(factionId);
@@ -677,6 +684,7 @@ public class CampaignProbeScript implements EveryFrameScript {
                 if (Submarkets.SUBMARKET_STORAGE.equals(submarket.getSpecId())) {
                     continue;
                 }
+                ProbeExercised.asked("submarkets", market.getId() + "/" + submarket.getSpecId());
                 try {
                     plugin.updateCargoPrePlayerInteraction();
                 } catch (Throwable t) {
@@ -898,6 +906,7 @@ public class CampaignProbeScript implements EveryFrameScript {
         ClassLoader loader = Global.getSettings().getScriptClassLoader();
         int failed = 0;
         for (String name : config.classSweep) {
+            ProbeExercised.asked("classes", name);
             try {
                 loader.loadClass(name);
                 ProbeExercised.answered("classes", name);
@@ -1085,6 +1094,7 @@ public class CampaignProbeScript implements EveryFrameScript {
     }
 
     private static int reportContent(String kind, String stage, String id, String problem) {
+        ProbeExercised.asked(stage, id);
         if (problem == null) {
             ProbeExercised.answered(stage, id);
             return 0;
