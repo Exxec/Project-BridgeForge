@@ -130,7 +130,11 @@ def _accepted_keys(workspace: Path) -> set[str]:
 
 
 def read_ledger(workspace: Path) -> list[dict]:
-    return read_records(workspace / "reports" / "escalations" / "ledger.jsonl").records
+    ledger = workspace / "reports" / "escalations" / "ledger.jsonl"
+    entries, unreadable = read_records(ledger)
+    if unreadable:
+        ledger.read_text(encoding="utf-8")  # a ledger that is not UTF-8 raises: that workspace is named, not counted without it (104.1)
+    return entries
 
 
 CHECKPOINT_NAME = "FINDING_STATS.partial.jsonl"
@@ -260,8 +264,9 @@ def _visit(workspace: Path, saved: dict | None, scan: bool, vanilla_core: Path |
             saved = saved if reusable else None
         record = saved or _workspace_record(workspace, scan, vanilla_core, rescan_stale=rescan_stale, assessment=assessment)
     except (OSError, ValueError) as exc:
-        # A workspace another process holds (Permission denied on its ledger.jsonl, 2026-12-19) ended the whole run; it is
-        # one workspace not counted (ROADMAP-3 104.1). Not checkpointed, so a resume tries it again.
+        # A workspace another process holds (Permission denied on its ledger.jsonl, 2026-12-19) or a ledger that is not
+        # UTF-8 ended the whole run; it is one workspace not counted (ROADMAP-3 104.1). Not checkpointed, so a resume
+        # tries it again.
         return {"record": {"workspace": workspace.name, "unscanned": f"could not read: {exc}", "skip": "unreadable"},
                 "resumed": False, "fresh": False, "agent_fixes": []}
     fixes = [e["finding"] for e in ledger if e.get("outcome") in VERIFIED_OUTCOMES and e.get("runner") == "agent" and e.get("finding")]
