@@ -180,7 +180,7 @@ def run_cli(args: argparse.Namespace) -> int:
             print(f"Compile validation unavailable; findings: {len(result['findings'])}")
             for finding in result["findings"]:
                 print(f"- {finding['explanation']}")
-            return 0
+            return 1
         print(f"Compile {'passed' if result['success'] else 'failed'}; diagnostics: {len(result['diagnostics'])}")
         return 0 if result["success"] else 1
     if args.command == "package-jar":
@@ -214,7 +214,7 @@ def run_cli(args: argparse.Namespace) -> int:
             print(f"bridgeforge: {exc}", file=sys.stderr)
             return 2
         print(f"Validation: reference {result['reference_integrity']['status']}; structural {result['structural_validation']['status']}; runtime {result['runtime_validation']['status']}")
-        return 0
+        return 0 if result["reference_integrity"]["status"] == "PASS" else 1
     if args.command == "save-risk":
         try:
             result = analyze_save_risk(args.workspace)

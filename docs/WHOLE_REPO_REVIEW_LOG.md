@@ -334,3 +334,41 @@ changed; 11 other runs are newly FATAL. All 365 workspaces with a run keep their
 
 **Limits.** A bundled class reached only by name (`Class.forName`, a data file) counts as unused. A GB18030 file whose Chinese characters all stand alone is listed as unreadable. `java-matrix` still says REFUSED before a real failure, and `atlas/atlas_links.py`
 has no rule for bundled leftovers. A stored translation batch left unfinished before this change starts again. Nothing here was seen in a live run.
+
+## Phase 3, area 7, second part: rigs, archives, copies and evidence
+
+Reviewed 2026-12-29 at 9150c674 by two fresh read-only agents: archives, snapshots, copies and the suite's own checks (C), and rigs, launchers, runs and stored evidence (D).
+
+| # | Kind | Fault | Verdict |
+|---|---|---|---|
+| C1, C14 | order, stale | `build-tag` could write into the author's original, and replaced another copy's build record | fixed: refused; the earlier record is kept |
+| C2, C3 | K1, K4, K6 | a snapshot taken from the wrong folder, or one with files missing, was restored with OK | fixed: refused, FAIL or RESTORED_INCOMPLETE |
+| C4 | K2, K4 | any record of a patched jar explained whatever jar was there now | fixed: tied to the jar's bytes; older records say "not proven by content" where the kept jar does not settle it |
+| C5, C6 | K4, order | a copy plan left out sounds and styles; an apply could stop half way | fixed |
+| C7, C13 | order | `translate-export` wrote over a filled translation; a damaged `COPIES.json` was replaced by an empty one | fixed: refused |
+| C8-C11 | K1, K2, K4 | green, HEALTHY or accepted answers from a red job, an old commit or skipped tests; a renamed and cut file missed | fixed |
+| C12, C15 | K2, K7 | folded files without a source; a star system in a comment counted | fixed |
+| D1 | K6 | a case could be qualified against another build than its policy names | fixed |
+| D2, D3 | K6, K4 | test commands could write into a real install or another mod's folder; a boot that did not pass, or never loaded the mod, ended with 0 | fixed |
+| D4, D9 | K7, K6 | launcher lines misread; an old install used under another version's name | fixed |
+| D5, D6, D8, D13 | K1, K4, K6 | recipes, behaviour comparisons and balance records that called unlike or unchecked things equal | fixed |
+| D7 | K1 | an empty capacity log said that all rules hold | fixed |
+| D10-D12 | K2, K7 | a test plan of another mod; Lombok and unread files not named | fixed |
+
+**Could an earlier decision be wrong? Checked on this machine, 2026-12-29.**
+- C4, a jar explained by its name: the 86 jars with a patch record in `In operation/` were compared entry by entry with the first copy kept. 31 hold a changed class that no patch record names; every one of those classes is named in another report or record of its workspace, apart from the 243 leftover copies taken out of Terraformers, whose removal is recorded.
+- C3, folders a snapshot cannot read: none in `Done/`; eight in `bridgeforge-state/`, all temporary folders of a dry run.
+- C5, a sound or style that was not copied: a scan of RevenantLib against RC10 finds none.
+- C9, a file that was renamed and cut: git shows none in a merge into main.
+- D2, a probe mod in a real install: none in the RC7, RC9 and RC10 folders.
+- D7, the capacity rules RC8-34 to RC8-36: the stricter check reads the cited run (CAP2-20261012) as 84 states on three fleets, all hold.
+- D4: `_rig-0985a\run-j27-frpp.bat` names an argument file that is not there, so that launcher cannot work. No current run uses it.
+
+**Second review.** Three fresh agents reviewed the fixes: about 30 more faults, all fixed but those under Limits. Made by the fixes: a damaged game jar stopped the version lookup with a traceback; a whole restore read FAIL when a folder had become unreadable since an earlier
+snapshot. There before and found late: Java that cannot compile was VERIFIED when a jar held the same class; an approval of one build covered a later one whose name was not plain `rN`; `prepare-test --boot` passed without the mod being enabled; open risks
+were looked for in a folder no workspace has.
+
+**Measured on real files.** `audit-shipped` over the 89 workspaces with a patched or anchored jar: the same answer before and after, 72 PASS and 17 FAIL; in seven of the 72 the jar is now called not proven by content. The board shows an open-risk count for 261 of
+383 workspaces, none before. The one stored behaviour comparison (Flu-X) must be made again; it was not a PASS before either.
+
+**Limits.** A sound named only by jar code is not listed by a copy plan. An empty `In operation/` does not stop a snapshot, only a missing one. `balance-record` refuses to combine runs with different probe settings, also where the difference may not matter. Recipe trials stored before this change are not corrected until they are run again. Nothing here was seen in a live run.

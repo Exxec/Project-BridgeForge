@@ -7,7 +7,7 @@ import unittest
 from bridgeforge.raid_run import (
     RAID_CLASSES, RAID_MOD_ID, RAID_SOURCE, check_raid_log, install_raid_mod, nexerelin_jar, parse_raid_log, raid_config,
 )
-from tests.support import resolved_temp_dir
+from tests.support import link_dir, resolved_temp_dir
 
 START = "12 [main] INFO  data.scripts.bfraid.BfRaidScript  - BF-RAID|raid-start|attacker=hegemony|from=chicomoztoc|target=exi_avesta|targetFaction=exipirated|fp=120.0|ended=false"
 END = "99 [main] INFO  data.scripts.bfraid.BfRaidScript  - BF-RAID|raid-end|outcome=SUCCESS|days=31.5"
@@ -16,7 +16,8 @@ END = "99 [main] INFO  data.scripts.bfraid.BfRaidScript  - BF-RAID|raid-end|outc
 def _rig(base, enabled):
     rig = base / "rig"
     (rig / "mods").mkdir(parents=True)
-    (rig / "starsector-core").mkdir()
+    (base / "core").mkdir()
+    link_dir(base / "core", rig / "starsector-core")
     (rig / "mods" / "enabled_mods.json").write_text(json.dumps({"enabledMods": enabled}), encoding="utf-8")
     return rig
 

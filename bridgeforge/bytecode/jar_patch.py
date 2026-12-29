@@ -30,6 +30,7 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
+from bridgeforge.explain_proofs import record_install
 from bridgeforge.file_hash import sha256_file
 from bridgeforge.safeio import safe_rmtree, verify_written
 from bridgeforge.bytecode.class_code import Rewrites, differences
@@ -381,7 +382,7 @@ def signature_files(jar_path: Path) -> list[str]:
         return [name for name in archive.namelist() if is_signature_file(name)]
 
 
-def install_jar_classes(workspace: Path, jar_path: Path, new_classes: dict[str, bytes]) -> tuple[Path, Path]:
+def install_jar_classes(workspace: Path, jar_path: Path, new_classes: dict[str, bytes], by: str = "patch-jar-class") -> tuple[Path, Path]:
     """Swap `new_classes` ({entry: bytes}) into the jar: the old jar is kept in scratch/jar-patch-<date>/, every other entry
     is copied with its own ZipInfo (the live-proven way; a .NET-rewritten jar loaded no class, Station Augments
     2026-10-11), and the write is verified. Returns (backup folder, kept jar). Used by `patch_jar_classes` and the bytecode
@@ -419,6 +420,7 @@ def install_jar_classes(workspace: Path, jar_path: Path, new_classes: dict[str, 
                 raise
             time.sleep(1)
     verify_written(jar_path, payload)
+    record_install(workspace, jar_path, by)
     return backup, kept
 
 

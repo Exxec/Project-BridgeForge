@@ -92,7 +92,7 @@ class CarryRecordsTests(unittest.TestCase):
         self.assertEqual([e["finding"] for e in carried["revive_applied"]], ["fa"])
         self.assertEqual([e["finding"] for e in carried["ledger_applied"]], ["fa"])
         self.assertEqual(recorded["data/a.csv"], "explained: explained a")
-        self.assertEqual(recorded["jars/j.jar"], "patch-jar-class jar-patch-2026-11-01")
+        self.assertIn("patch-jar-class jar-patch-2026-11-01", recorded["jars/j.jar"])
         self.assertEqual(len(result["carried"]), 8)  # one of each kind
 
     def test_the_audit_reads_carried_revive_and_ledger_entries(self) -> None:

@@ -28,7 +28,9 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 6, `atlas/`, `corpus/` and `research/`: reviewed 2026-12-29, 31 faults, fixed on branches and in second review. The version order was by number only, so ten
   mods were wrongly told no newer version existed; the owner chose four newer ones ("yes copy all four").
   Area 7, the rest of the root, first part (texts, content, verdicts, records): reviewed 2026-12-29, 29 groups (A1-A12, B1-B17), fixed, and about 32 more from the second reviews.
-  Next: the rest of area 7, then the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md`.
+  Area 7, second part (rigs, archives, snapshots, copies, stored evidence): reviewed 2026-12-29, 28 groups (C1-C15, D1-D13), fixed, and about 30 more from the second reviews. No real
+  archive, snapshot or jar record showed damage; seven workspaces' jars are now called not proven by content.
+  Next: the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md` (8, the Java code, is being fixed; 9, the tests and hooks).
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.
@@ -256,11 +258,25 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 112.1 (M) **Bisect regressions across revisions.** Hold the other projects and inputs fixed. Recheck both endpoints
   and search disposable checkouts within a run budget. Identify a seeded first bad commit, distinguish build failures
   and flaky outcomes, and report an unresolved range when evidence is insufficient.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge suite-bisect PROJECT GOOD BAD --run COMMAND` tests the main line of one project in clones of its own, each deleted again, with the other
+  projects at a 113 record's commits (`--with`, `{RevenantLib}` in the command). Both ends are tested first; a commit that does not build, fails in another way (`--match`, exit code),
+  is stopped or does not answer the same twice is gone around, and next to the fault the range is reported, never a guess. `--runs` limits a call, and the next call goes on.
+  The seeded case is `test_the_merge_that_brought_the_fault_is_named_and_nothing_else_is_touched`. Tests: `test_suite_bisect.py`. Tried on this repository the same day: over 36 merges, it named
+  a9f0166d (#423) as the one that added `suite_graph.py`, which git confirms, after testing 4 commits in 4 minutes.
+  An independent review the same day made it name wrong commits in three ways: answers kept from a call whose test script was edited since, and files or git settings that one commit's test left in
+  a shared project folder or the shared `.git`. Now every commit gets new clones of all projects, the programs and files named in the command are part of the question, and an answer from an
+  earlier call is seen again before a commit is named (CHANGED otherwise). A `GIT_DIR` of the caller no longer reaches git (it had pruned the caller's own worktrees), and builds count as runs.
+  Status: DONE 2026-12-29 (#427)
 - 112.2 (M) **Minimize conflicting mod sets.** Preserve required dependencies and the original failure signature.
   Remove groups, then individual optional mods. Prove the reduced case still fails and removing any remaining
   optional mod stops that failure, or record budget exhaustion. Include a pair that fails only together.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge minimize-mods MODS_DIR` takes mods out of a failing `enabled_mods.json`, halves first, then smaller groups, then single mods, and says MINIMAL only when the
+  set left fails and passes without each optional mod. A library leaves only together with the mods that declare it; `--keep` mods stay with theirs. `--run COMMAND --match TEXT` tests with any
+  command, `--boot` with a start of the game in a rig, compared by its error text. Another failure, a flaky or a stopped run takes nothing out and ends as UNRESOLVED; `--runs` ends as BUDGET with
+  the smallest set seen to fail. Tests (every pair of ten): `test_mod_set_minimize.py`. An independent review (2026-12-29) showed MINIMAL resting on
+  earlier answers that no longer held, on another launcher or a mod changed meanwhile, and on a logged error that had not stopped the game: such answers are now seen again (CHANGED), asked anew or
+  refused. It also found that Ctrl+C in any boot test left the rig with the test's mod list; the rig's own list now always comes back. Open: a first `--boot` run in the rig.
+  Status: NEEDS-LIVE (a first `minimize-mods --boot` run in the rig; built in #427)
 
 **113. Reproduce a known-good suite.** Keep manifests local when they refer to private inputs.
 - 113.1 (M) **Snapshot successful qualification.** Record all seven commits, game, Java and Python versions,

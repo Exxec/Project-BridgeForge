@@ -20,20 +20,31 @@ from pathlib import Path
 from typing import Callable
 
 from bridgeforge.automation import TIERS_PATH, tier_for
-from bridgeforge.standing_acceptance import acceptance_for
+from bridgeforge.standing_acceptance import blocks_when_new
+from bridgeforge.compile_check import discover_loose_scripts
 from bridgeforge.escalation.escalation_precedent import STANDING_THRESHOLD, invalid_ids, load_log, person_only, withdrawn_approvals
+from bridgeforge.escalation.new_damage import added_damage, in_words
 from bridgeforge.fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix
 from bridgeforge.progress import Checkpoint, report as report_progress
 from bridgeforge.revive import DEFAULT_TARGET, _fix_options, load_policy
 from bridgeforge.safeio import atomic_write_json
+from bridgeforge.scan.scan_classfile import mod_jar_class_names
+from bridgeforge.scan.scan_json import _load_lenient_json_file
+from bridgeforge.targets import core_identity
 
 SCHEMA = "bridgeforge.recipe-trial"
 SCHEMA_VERSION = 1
 SPLITS = ("training", "holdout")
 VERIFIED, PARTIAL, REFUSED, ABSTAINED, FAILED = "VERIFIED", "PARTIAL", "REFUSED", "ABSTAINED", "FAILED"
+# A rescan found nothing wrong, but no compiler looked at the Java the recipe changed: no positive, and no failure either (106.3, D5).
+NOT_COMPILED = "NOT_COMPILED"
+_COMPILE_NOT_RUN = ("loose-script-compile-unavailable", "loose-script-janino-not-run")
+# "columns:44" where it said 43: a repaired ship_data.csv has a column more, and there is one such finding for each file (AI-War, 2026-12-29).
+_NAMES_A_SIZE = frozenset({"csv-missing-design-type-column"})
 # The same bar a standing ruling needs: three independent mods, not one convenient example.
 MIN_TRAINING_POSITIVES = STANDING_THRESHOLD
-ENGINE_PATHS = ("fixers", "scan", "recipe_trial.py", "revive.py", "automation_tiers.json")
+ENGINE_PATHS = ("fixers", "scan", "bytecode", "compile_check.py", "escalation/new_damage.py", "recipe_trial.py", "revive.py", "automation_tiers.json",
+                "standing_acceptance.py", "standing_acceptances.json")
 
 Scan = Callable[[Path, Path | None, bool], list[dict]]
 
@@ -51,6 +62,7 @@ def read_cohort(path: Path) -> list[dict]:
     if not isinstance(data, dict) or set(data) != {"schema_version", "cases"} or data["schema_version"] != 1 or not isinstance(data["cases"], list) or not data["cases"]:
         raise RecipeTrialError("expected a schema-1 cohort with a nonempty cases list")
     cases, names = [], set()
+    seen: dict[tuple[str, str], str] = {}
     for case in data["cases"]:
         if not isinstance(case, dict) or set(case) != {"name", "path", "split"} or not all(isinstance(case[k], str) and case[k] for k in case):
             raise RecipeTrialError(f"a case needs exactly name, path and split: {case!r}")
@@ -62,6 +74,15 @@ def read_cohort(path: Path) -> list[dict]:
         root = Path(case["path"])
         if not (root / "mod_info.json").is_file():
             raise RecipeTrialError(f"{case['name']}: {root} has no mod_info.json")
+        # The gate asks for independent mods: one folder, or one mod in two copies, is one example (106.3, D5).
+        info = _load_lenient_json_file(root / "mod_info.json")
+        mod_id = str(info.get("id") or "").strip().casefold() if isinstance(info, dict) else ""
+        if not mod_id:
+            raise RecipeTrialError(f"{case['name']}: {root / 'mod_info.json'} gives no readable mod id, so nothing shows that it is another mod")
+        for key in (("folder", os.path.normcase(root.resolve())), ("mod id", mod_id)):
+            if key in seen:
+                raise RecipeTrialError(f"{case['name']} and {seen[key]} are the same mod ({key[0]} {key[1]}); each case must be another mod")
+            seen[key] = case["name"]
         cases.append({**case, "path": str(root.resolve())})
     return sorted(cases, key=lambda c: c["name"])
 
@@ -98,8 +119,40 @@ def scan_findings(working: Path, core: Path | None, compile_check: bool) -> list
     return [asdict(f) for f in scan_mod(working, vanilla_core=core, compile_check=compile_check).findings]
 
 
-def _keys(findings: list[dict]) -> set[tuple[str, str]]:
-    return {(f["id"], str(f.get("file") or "")) for f in findings}
+def _introduced(before: list[dict], after: list[dict], finding_id: str) -> list[str]:
+    """In words, what is worse after the recipe, item by item as the escalation gate counts it: a second removed call in a file that had
+    one was not seen by id and file (106.3, D5). The recipe's own finding with changed evidence is judged by the caller. A finding accepted
+    as authored counts too (`blocks_when_new`), but not when only the size of the author's file is told anew."""
+    found = []
+    for entry in added_damage(before, after):
+        if tier_for(entry["id"]) == "none" and not blocks_when_new(entry["id"]):
+            continue
+        if entry["new"]:
+            found.append(f"{entry['id']} in {entry['file'] or 'the mod'}")
+        elif entry["id"] != finding_id and entry["id"] not in _NAMES_A_SIZE:
+            found.append(in_words(entry))
+    return found
+
+
+def _not_compiled(working: Path, java: list[str], core: Path | None, after: list[dict]) -> str | None:
+    """Why the changed Java was not compiled, or None when a compiler looked at all of it. A deleted file needs no compiler."""
+    present = [name for name in java if (working / name).is_file()]
+    if not present:
+        return None
+    if core is None:
+        return "no core was given"
+    unavailable = [f for f in after if f["id"] in _COMPILE_NOT_RUN]
+    if unavailable:
+        return str(unavailable[0].get("explanation") or unavailable[0]["id"])
+    loose = {path.relative_to(working).as_posix() for path in discover_loose_scripts(working)}
+    outside = [name for name in present if name not in loose]
+    if outside:
+        return f"{outside[0]} is not a loose script, so the compile check does not cover it"
+    # The game takes such a class from the jar, so the compile check leaves out what is wrong with the loose copy.
+    from_jar = mod_jar_class_names(working)
+    by_dependency = {f.get("file") for f in after if f["id"] == "loose-script-shadowed-by-dependency-jar"}
+    shadowed = [name for name in present if name in by_dependency or ".".join(Path(name).with_suffix("").parts) in from_jar]
+    return f"the game loads the class of {shadowed[0]} from a jar, so the compile check leaves its errors out" if shadowed else None
 
 
 def _evidence(findings: list[dict]) -> list[tuple[str, list[str]]]:
@@ -160,10 +213,12 @@ def try_recipe(source: Path, finding_id: str, group: list[dict], before_all: lis
             return {**row, "outcome": REFUSED, "reasons": sorted(set(refusals)) or ["no change was computed"]}
     except Exception as exc:  # a crashing recipe is the trial's result; the next recipe still gets its turn
         return {**row, "reasons": [_scrub(f"{type(exc).__name__}: {exc}", base)]}
-    compile_check = core is not None and any(name.endswith(".java") for name in changed)
-    row["compile_checked"] = compile_check
+    java = sorted(name for name in changed if name.lower().endswith(".java"))
+    compile_check = core is not None and bool(java)
     before = scan(source, core, True) if compile_check else before_all
     after = scan(working, core, compile_check)
+    not_compiled = _not_compiled(working, java, core, after)
+    row["compile_checked"] = compile_check and not_compiled is None
     # A real second pass rescans first; replaying the first scan's numbers would test the harness, not the fixer.
     remaining = [f for f in after if f["id"] == finding_id]
     for options in _fix_options(finding_id, working, target, core, remaining):
@@ -174,9 +229,11 @@ def try_recipe(source: Path, finding_id: str, group: list[dict], before_all: lis
         except Exception as exc:
             return {**row, "reasons": [_scrub(f"second run: {type(exc).__name__}: {exc}", base)]}
         return {**row, "reasons": [f"not idempotent: a second run still changes {len(again.changes)} file(s)"]}
-    introduced = sorted(key for key in _keys(after) - _keys(before) if tier_for(key[0]) != "none" or acceptance_for(key[0]))
+    introduced = _introduced(before, after, finding_id)
     if introduced:
-        return {**row, "reasons": [f"introduced {key[0]} in {key[1] or 'the mod'}" for key in introduced[:5]]}
+        return {**row, "reasons": [_scrub(f"introduced {text}", base) for text in introduced[:5]]}
+    if not remaining and not refusals and not_compiled:
+        return {**row, "outcome": NOT_COMPILED, "reasons": [_scrub(f"the changed Java was not compiled: {not_compiled}", base)]}
     if not remaining and not refusals:
         return {**row, "outcome": VERIFIED}
     if remaining and _evidence(remaining) == _evidence([f for f in before if f["id"] == finding_id]):
@@ -221,7 +278,9 @@ def gate(cases: list[dict], approved: set[str], revoked: set[str]) -> list[dict]
             row = rows.setdefault(recipe["finding"], {"finding": recipe["finding"], "approved": recipe["finding"] in approved,
                                                       "training": {}, "holdout": {}, "failures": []})
             row[case["split"]].setdefault(recipe["outcome"], []).append(case["name"])
-            if recipe["outcome"] == FAILED:
+            if case.get("errors"):  # e.g. the input changed during the trial: whatever it showed is about no known input
+                row["failures"].append({"case": case["name"], "split": case["split"], "reasons": list(case["errors"])})
+            elif recipe["outcome"] == FAILED:
                 row["failures"].append({"case": case["name"], "split": case["split"], "reasons": recipe["reasons"]})
     out = []
     for finding in sorted(rows):
@@ -232,7 +291,8 @@ def gate(cases: list[dict], approved: set[str], revoked: set[str]) -> list[dict]
         elif row["failures"]:
             state, why = "BLOCKED", [f"{len(row['failures'])} failed trial(s)"]
         elif len(training) < MIN_TRAINING_POSITIVES or not holdout:
-            state, why = "NEEDS_MORE_EVIDENCE", [f"{len(training)} verified training case(s), {MIN_TRAINING_POSITIVES} needed; {len(holdout)} verified holdout case(s), 1 needed"]
+            uncompiled = sum(len(row[split].get(NOT_COMPILED, [])) for split in SPLITS)
+            state, why = "NEEDS_MORE_EVIDENCE", [*([f"{uncompiled} case(s) whose changed Java was not compiled"] if uncompiled else []), f"{len(training)} verified training case(s), {MIN_TRAINING_POSITIVES} needed; {len(holdout)} verified holdout case(s), 1 needed"]
         else:
             state, why = "READY_FOR_OWNER_REVIEW", ["trial evidence only: behaviour is not proven and a person still records any approval"]
         out.append({**row, "state": state, "why": why})
@@ -254,7 +314,8 @@ def run_trial(cases: list[dict], *, core: Path | None, output: Path, policy_path
             raise RecipeTrialError(f"the output {output} is inside the input {case['name']}")
     policy = load_policy(policy_path) if policy_path else {"approved_fixers": {}}
     engine = engine_digest()
-    header = {"schema": SCHEMA, "engine": engine, "core": str(core), "cases": [[c["name"], c["split"], c["path"]] for c in cases]}
+    identity = core_identity(core)  # another build in the same folder is another core
+    header = {"schema": SCHEMA, "engine": engine, "core": identity, "cases": [[c["name"], c["split"], c["path"]] for c in cases]}
     finished = []
     with Checkpoint(output.with_name(output.name + ".partial.jsonl"), header) as checkpoint:
         for number, case in enumerate(cases, 1):
@@ -270,7 +331,7 @@ def run_trial(cases: list[dict], *, core: Path | None, output: Path, policy_path
             finished.append(result)
             if not quiet:
                 report_progress(number, len(cases), case["name"], f"{len(result['recipes'])} recipe(s)", time.monotonic() - started)
-        report = {"schema": SCHEMA, "schema_version": SCHEMA_VERSION, "engine": engine, "core": str(core), "target": DEFAULT_TARGET,
+        report = {"schema": SCHEMA, "schema_version": SCHEMA_VERSION, "engine": engine, "core": str(core), "core_identity": identity, "target": DEFAULT_TARGET,
                   "policy_digest": hashlib.sha256(json.dumps(policy, sort_keys=True).encode("utf-8")).hexdigest(),
                   "selection_digest": selection_digest(finished), "cases": finished,
                   "gate": gate(finished, set(policy["approved_fixers"]), _revoked_fixers(queue)),

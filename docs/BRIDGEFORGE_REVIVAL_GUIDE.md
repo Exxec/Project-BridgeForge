@@ -789,7 +789,9 @@ python -m bridgeforge revise status "In operation\<Mod>"
 answer is LIVE_PENDING. Proxy checks stay PROXY_ONLY and are never reported as VERIFIED; there is no in-game evidence emitter
 yet. `snapshot-restore-check SNAPSHOT --to <new empty folder> --source-root <repo>` restores a `state-snapshot` into a fresh
 folder and hashes it: the best offline verdict is RESTORED_OFFLINE, and `recoverable` stays false until a rig scenario has run
-in the copy.
+in the copy. RESTORED_INCOMPLETE (exit 1) means that the snapshot could not open some folders of the source, which it names;
+a file missing from the snapshot itself is a FAIL. `state-snapshot` refuses a destination that holds another data folder's
+snapshots; pass `--new-root` when the move is meant.
 
 ## 12b. Archive checks, gates and research (ROADMAP-3 items 79-81, offline; no live run yet)
 

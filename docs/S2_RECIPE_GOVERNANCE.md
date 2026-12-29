@@ -12,6 +12,7 @@ physical mod tree. Then, for every finding with a fixer, it tries the recipe on 
 | Outcome | Meaning |
 |---|---|
 | `VERIFIED` | Applied; a rescan no longer reports the finding; no actionable finding appeared; a second run changes nothing |
+| `NOT_COMPILED` | As `VERIFIED`, but no compiler looked at the Java it changed (no core, no JDK, Janino did not run, or the file is not a loose script). Not a positive |
 | `PARTIAL` | Applied, but the finding remains with changed evidence, or some targets were refused. Not a positive |
 | `REFUSED` | The fixer declined. Abstention, not failure |
 | `ABSTAINED` | Not attempted: tier is not `auto`, or the finding is MANUAL/UNKNOWN, gameplay, balance or save (`person_only`) |

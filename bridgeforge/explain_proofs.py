@@ -10,6 +10,8 @@ alone, and nothing here edits a mod:
 - the copy ledger (`reports/COPIES.json`): files copied into working/ from another mod (`vendor-copy`, the sibling-pack fixer).
   A shipped file is proven when it is absent from the original, its SHA-256 is the recorded one, and the recorded source still
   holds the same bytes (or is gone, which the explanation then says).
+- `patched_jar`: a jar a patch record names by its path in the mod, held against the hashes every install writes to
+  `reports/jar_installs.jsonl` (106.3 C4), or, for a record from before them, against the old jar the patch kept.
 - `prepare_for_audit`: the two archive steps that only copy: extract a zip original into scratch/original-extracted/ and copy
   scratch/translation/*.json to reports/translation/. Neither overwrites anything.
 """
@@ -19,15 +21,18 @@ import json
 import zipfile
 import zlib
 from datetime import date
-from pathlib import Path
-from bridgeforge.zipsafe import read_limited
+from pathlib import Path, PureWindowsPath
+from bridgeforge.zipsafe import entry_sha256, is_signature_file, read_limited
 from bridgeforge.file_hash import sha256_file as sha256  # 96.5 A10
+from bridgeforge.jsonl_log import append_record, read_records
+from bridgeforge.safeio import atomic_write_json
 
 CREDITS_FILE = "BRIDGEFORGE_CREDITS.txt"
 DESCRIPTIONS_RELATIVE = "data/strings/descriptions.csv"
 DESCRIPTIONS_BACKUP = "descriptions.csv.pre-bf-crafted"
 MOVED_FOLDERS = ("work-files", "translator-workspace", "removed-src", "removed-shadow")
 COPIES_FILE = "COPIES.json"
+JAR_INSTALLS = "jar_installs.jsonl"
 
 
 
@@ -92,11 +97,27 @@ def _read_ledger(workspace: Path) -> dict:
     return {"schema_version": 1, "files": files if isinstance(files, dict) else {}, "rows": rows if isinstance(rows, list) else []}
 
 
+class LedgerError(ValueError):
+    """COPIES.json is there and cannot be read whole, so adding to it would lose its earlier entries."""
+
+
+def writable_ledger(workspace: Path) -> dict:
+    """The ledger to add to. A damaged one is refused: it read as empty, and the next copy wrote that back over it (106.3 C13)."""
+    path = _ledger_path(workspace)
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise LedgerError(f"{path} cannot be read, so nothing was added to it; mend it first: {exc}") from exc
+        if not isinstance(data, dict) or not isinstance(data.get("files", {}), dict) or not isinstance(data.get("rows", []), list):
+            raise LedgerError(f"{path} is not a copy ledger, so nothing was added to it; mend it first")
+    return _read_ledger(workspace)
+
+
 def _write_ledger(workspace: Path, ledger: dict) -> Path:
     path = _ledger_path(workspace)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(ledger, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return path
+    return atomic_write_json(path, ledger)
 
 
 def read_copies(workspace: Path) -> dict[str, dict]:
@@ -105,7 +126,7 @@ def read_copies(workspace: Path) -> dict[str, dict]:
 
 def record_copies(workspace: Path, entries: dict[str, dict], by: str, today: str | None = None) -> Path:
     """Add {relative path: {"source": path, "sha256": digest}} to reports/COPIES.json; `by` names the tool."""
-    ledger = _read_ledger(workspace)
+    ledger = writable_ledger(workspace)
     for relative, entry in entries.items():
         ledger["files"][relative.replace("\\", "/")] = {"source": str(entry["source"]), "sha256": entry["sha256"], "by": by,
                                                        "date": today or date.today().isoformat()}
@@ -114,7 +135,7 @@ def record_copies(workspace: Path, entries: dict[str, dict], by: str, today: str
 
 def record_copied_rows(workspace: Path, file: str, rows: list[dict], by: str, today: str | None = None) -> Path:
     """Add copied CSV rows, each {"id", "type", "source", "cells": [...]}, to reports/COPIES.json."""
-    ledger = _read_ledger(workspace)
+    ledger = writable_ledger(workspace)
     for row in rows:
         ledger["rows"].append({"file": file, "id": row["id"], "type": row.get("type", ""), "source": str(row["source"]),
                                "cells": list(row["cells"]), "by": by, "date": today or date.today().isoformat()})
@@ -182,22 +203,82 @@ def copy_proof(workspace: Path, relative: str, after: Path) -> str | None:
 
 # ---- jar patch records ------------------------------------------------------------------------------------------
 
-def patched_jar_names(workspace: Path) -> dict[str, str]:
-    """{jar file name: record folder} from scratch/jar-patch-*/ and scratch/*anchor-fix*/ JSON records that name a jar."""
-    found: dict[str, str] = {}
+def record_install(workspace: Path, jar_path: Path, by: str, today: str | None = None) -> None:
+    """One line in reports/jar_installs.jsonl for a jar a BridgeForge command just wrote into working/: what it holds now."""
+    working = Path(workspace).resolve() / "working"
+    jar_path = Path(jar_path).resolve()
+    if jar_path.is_relative_to(working):
+        append_record(Path(workspace) / "reports" / JAR_INSTALLS, {"jar": jar_path.relative_to(working).as_posix(), "sha256": sha256(jar_path), "by": by,
+                                                                    "date": today or date.today().isoformat()})
+
+
+def _names_jar(named: object, relative: str, elsewhere: bool = False) -> bool:
+    """Whether a record's `jar` is `relative`, a path in the mod. The file name alone does not do: jars/M.jar is not jars/libs/M.jar. `elsewhere`:
+    also an absolute path outside working/ that ends in it."""
+    if not isinstance(named, str) or not named.lower().endswith(".jar"):
+        return False
+    path, wanted = named.replace("\\", "/").removeprefix("./").casefold(), relative.casefold()
+    if "/working/" in path:
+        path = path.rpartition("/working/")[2]
+    return path == wanted or (elsewhere and PureWindowsPath(named).is_absolute() and path.endswith(f"/{wanted}"))
+
+
+def _entries(jar: Path) -> dict[str, str]:
+    with zipfile.ZipFile(jar) as archive:
+        return {info.filename: entry_sha256(archive, info) for info in archive.infolist() if not info.is_dir() and not is_signature_file(info.filename)}
+
+
+def _against_kept_jar(folder: Path, data: dict, after: Path) -> str | None:
+    """How a jar fits a record without a hash: a text saying what was found, or None when it holds none of the classes the record put
+    in, so the record speaks of another jar."""
+    classes = {str(row["class"]) for row in data.get("classes") or [] if isinstance(row, dict) and row.get("class")}
+    named = {name if name.endswith(".class") else name.replace(".", "/") + ".class" for name in classes}
+    kept = folder / Path(str(data.get("backup_jar") or "none").replace("\\", "/")).name
+    try:
+        now = _entries(after)
+        if named and not named & now.keys():
+            return None
+        if not kept.is_file():
+            return f"{NOT_PROVEN}: the record holds no hash, and the jar from before the patch is not kept"
+        old = _entries(kept)
+    except (OSError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error, EOFError) as exc:
+        return f"{NOT_PROVEN}: the record holds no hash, and the jars could not be compared ({type(exc).__name__})"
+    others = sorted(name for name in old.keys() | now.keys() if old.get(name) != now.get(name) and name not in named)
+    if others:
+        return f"{NOT_PROVEN}: {len(others)} file(s) in it changed since that the record does not name: {', '.join(others[:3])}"
+    return "only the classes it names differ from the kept jar"
+
+
+NOT_PROVEN = "NOT PROVEN BY CONTENT"
+
+
+def patched_jar(workspace: Path, relative: str, after: Path, *, auto: bool = False) -> tuple[str, str] | None:
+    """(record folder, what was compared) when a patch record explains the jar at `relative`, else None. An older record holds no hash:
+    then the text says so, and the jar is explained as before, unless it cannot be the one the record speaks of (106.3 C4). `auto`
+    also takes the other JSON records of a patch folder and those of an anchor fix, which say or imply that they were installed."""
     scratch = Path(workspace) / "scratch"
-    if not scratch.is_dir():
-        return found
-    records = sorted(scratch.glob("jar-patch-*/*.json")) + sorted(scratch.glob("*anchor-fix*/*.json"))
+    if not after.is_file() or not scratch.is_dir():
+        return None
+    records = sorted(scratch.glob("jar-patch-*/*.json")) + sorted(scratch.glob("*anchor-fix*/*.json")) if auto else sorted(scratch.glob("jar-patch-*/PATCH-*.json"))
+    found = []
     for record in records:
         try:
             data = json.loads(record.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        jar = data.get("jar") if isinstance(data, dict) else None
-        if isinstance(jar, str) and jar.lower().endswith(".jar") and (data.get("installed") or "anchor" in record.parent.name):
-            found.setdefault(Path(jar.replace("\\", "/")).name, record.parent.name)
-    return found
+        installed = isinstance(data, dict) and (data.get("installed") or "anchor" in record.parent.name if auto else data.get("installed") is not False)
+        if installed and _names_jar(data.get("jar"), relative, auto):
+            found.append((record.parent, data))
+    if not found:
+        return None
+    installs = [row for row in read_records(Path(workspace) / "reports" / JAR_INSTALLS).records if _names_jar(row.get("jar"), relative)]
+    if installs:
+        digest = sha256(after)
+        same = next((row for row in reversed(installs) if row.get("sha256") == digest), None)
+        return (found[-1][0].name, f"its bytes are those {same.get('by')} installed on {same.get('date')}") if same else None
+    folder, data = found[-1]
+    text = _against_kept_jar(folder, data, after)
+    return (folder.name, text) if text else None
 
 
 # ---- archive preparation ----------------------------------------------------------------------------------------

@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from .game_csv import loader_table, text_of
-from .explain_proofs import record_copied_rows, record_copies, sha256
+from .explain_proofs import record_copied_rows, record_copies, sha256, writable_ledger
 
 SCHEMA_VERSION = 1
 COPYABLE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ogg", ".wav", ".mp3"}
@@ -198,6 +198,8 @@ def fix_sibling_assets(workspace: Path, vanilla_core: Path | None = None, *, app
         if open_quote is not None:
             raise SiblingAssetsError(f"{target_csv}: a quote is still open at the end (the last one is on line {open_quote}), and the game would "
                                      "not read a row after it; close it first. Nothing was copied.")
+    if copies or rows:
+        writable_ledger(workspace)  # a damaged COPIES.json stops the copy before anything is written (106.3 C13)
     for entry in copies:
         destination = working / entry["path"]
         destination.parent.mkdir(parents=True, exist_ok=True)

@@ -38,6 +38,7 @@ MERGEABLE_RANK = {"MERGEABLE": 0, "UNKNOWN": 1, "CONFLICTING": 2}
 AUTO_RESOLVED = frozenset((CHANGELOG, *GENERATED_FILES))
 _ITEM_ID = r"\d+(?:\.\d+)+(?:\s*\([a-z]{1,2}\)(?:\s*,\s*\([a-z]{1,2}\))*)?"
 _ITEM_LIST = re.compile(rf"\bitems?\s+({_ITEM_ID}(?:\s*(?:,|and|&)\s*{_ITEM_ID})*)", re.IGNORECASE)
+_RUN_ID = re.compile(r"/runs/(\d+)")
 _ONE_ID = re.compile(r"(\d+(?:\.\d+)+)((?:\s*,?\s*\([a-z]{1,2}\))*)", re.IGNORECASE)
 
 
@@ -60,12 +61,21 @@ def _gh_json(runner: Runner, command: list[str]):
 
 
 def ci_state(rollup: list[dict]) -> tuple[str, list[str]]:
-    """('green'|'pending'|'red', sorted failing check names). A re-run check counts by its latest run; no checks is pending."""
-    latest: dict[str, dict] = {}
+    """('green'|'pending'|'red', sorted failing check names). A re-run check counts by its latest attempt; no checks is pending. Two
+    workflows may each have a job of one name: they are two checks, and both names then say which workflow (106.3). So are two runs of
+    one workflow on one commit (a push and a pull request; the run's number is in `detailsUrl`): a later success does not hide an
+    earlier failure. A cancelled run gave no answer, so a later run of the same job stands for it."""
+    latest: dict[tuple[str, str, str], dict] = {}
     for check in sorted(rollup or [], key=lambda c: str(c.get("startedAt") or "")):
-        latest[str(check.get("name") or check.get("context") or "?")] = check
+        workflow, job = str(check.get("workflowName") or ""), str(check.get("name") or check.get("context") or "?")
+        for key in [key for key, held in latest.items() if key[:2] == (workflow, job) and held.get("conclusion") == "CANCELLED"]:
+            del latest[key]
+        run = _RUN_ID.search(str(check.get("detailsUrl") or ""))
+        latest[workflow, job, run[1] if run else ""] = check
+    jobs = [job for _workflow, job in {key[:2] for key in latest}]
     failing, pending = [], not latest
-    for name, check in latest.items():
+    for (workflow, job, _run), check in latest.items():
+        name = f"{workflow} / {job}" if workflow and jobs.count(job) > 1 else job
         if check.get("__typename") == "StatusContext":
             state = check.get("state")
             verdict = "green" if state == "SUCCESS" else "red" if state in ("FAILURE", "ERROR") else "pending"
@@ -76,7 +86,7 @@ def ci_state(rollup: list[dict]) -> tuple[str, list[str]]:
         if verdict == "red":
             failing.append(name)
         pending = pending or verdict == "pending"
-    return ("red" if failing else "pending" if pending else "green"), sorted(failing)
+    return ("red" if failing else "pending" if pending else "green"), sorted(set(failing))
 
 
 def collect(runner: Runner, quiet: bool = False) -> list[dict]:

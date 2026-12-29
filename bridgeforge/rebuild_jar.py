@@ -34,6 +34,7 @@ from pathlib import Path
 
 from bridgeforge.bytecode.class_code import ClassCodeError, differences
 from bridgeforge.bytecode.java_toolchain import ClasspathResult, assemble_classpath, find_jdk, run_javac
+from .explain_proofs import record_install
 from .file_hash import sha256_file
 from .workspace import resolve_inside
 from bridgeforge.scan.scan_sandbox import sandbox_forbidden
@@ -580,6 +581,7 @@ def rebuild_jar(
             moved_to = destination
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(new_jar_path, target)
+        record_install(workspace, target, "rebuild-jar", today)
         log_relative_from = str(Path("working") / relative_jar).replace("/", "\\")
         kept = len(comparison["classes_kept_on_request"])
         kept_note = f"; {kept} class(es) without source kept from the old jar: --keep-class {' '.join(keep)}" if kept else ""

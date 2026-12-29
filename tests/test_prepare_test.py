@@ -4,10 +4,11 @@ import json
 import os
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
 from bridgeforge.prepare_test import PrepareTestError, prepare_test
-from tests.support import link_dir
+from tests.support import link_dir, resolved_temp_dir
 from tests.support import write_text as _write
 
 
@@ -17,9 +18,19 @@ def _make_mod(root: Path, name: str = "Fixture") -> None:
     _write(root / "data" / "hulls" / "wing_data.csv", "id,role\nwing_a,FIGHTER\n")
 
 
+@contextmanager
+def _rig_copy():
+    """A folder in the mods of a rig: --sync and --boot refuse any other (106.3 D2, D3)."""
+    with resolved_temp_dir() as base:
+        (base / "core").mkdir()
+        (base / "rig" / "mods" / "fixture").mkdir(parents=True)
+        link_dir(base / "core", base / "rig" / "starsector-core")
+        yield base / "rig" / "mods" / "fixture"
+
+
 class PrepareTestDriftTests(unittest.TestCase):
     def test_drift_detected_and_reported_without_sync(self) -> None:
-        with tempfile.TemporaryDirectory() as working_dir, tempfile.TemporaryDirectory() as rig_dir:
+        with tempfile.TemporaryDirectory() as working_dir, _rig_copy() as rig_dir:
             working = Path(working_dir)
             rig = Path(rig_dir)
             _make_mod(working)
@@ -33,7 +44,7 @@ class PrepareTestDriftTests(unittest.TestCase):
             self.assertFalse((rig / "data" / "hulls" / "ship_data.csv").exists())
 
     def test_sync_fixes_drift(self) -> None:
-        with tempfile.TemporaryDirectory() as working_dir, tempfile.TemporaryDirectory() as rig_dir:
+        with tempfile.TemporaryDirectory() as working_dir, _rig_copy() as rig_dir:
             working = Path(working_dir)
             rig = Path(rig_dir)
             _make_mod(working)
@@ -50,7 +61,7 @@ class PrepareTestDriftTests(unittest.TestCase):
             self.assertEqual(result["drift_after_sync"]["status"], "PASS")
 
     def test_sync_never_deletes_extras_but_leftover_drift_is_reported_as_error(self) -> None:
-        with tempfile.TemporaryDirectory() as working_dir, tempfile.TemporaryDirectory() as rig_dir:
+        with tempfile.TemporaryDirectory() as working_dir, _rig_copy() as rig_dir:
             working = Path(working_dir)
             rig = Path(rig_dir)
             _make_mod(working)
@@ -67,7 +78,7 @@ class PrepareTestDriftTests(unittest.TestCase):
             self.assertTrue((rig / "data" / "extra" / "leftover.txt").is_file())
 
     def test_sync_never_copies_rig_to_working(self) -> None:
-        with tempfile.TemporaryDirectory() as working_dir, tempfile.TemporaryDirectory() as rig_dir:
+        with tempfile.TemporaryDirectory() as working_dir, _rig_copy() as rig_dir:
             working = Path(working_dir)
             rig = Path(rig_dir)
             _make_mod(working)
@@ -79,7 +90,7 @@ class PrepareTestDriftTests(unittest.TestCase):
             self.assertEqual(result["status"], "PASS")
 
     def test_no_drift_reports_pass_without_syncing(self) -> None:
-        with tempfile.TemporaryDirectory() as working_dir, tempfile.TemporaryDirectory() as rig_dir:
+        with tempfile.TemporaryDirectory() as working_dir, _rig_copy() as rig_dir:
             working = Path(working_dir)
             rig = Path(rig_dir)
             _make_mod(working)
@@ -114,7 +125,7 @@ class PrepareTestJunctionTests(unittest.TestCase):
 
 class PrepareTestBumpTests(unittest.TestCase):
     def test_bump_changes_tag_before_comparing(self) -> None:
-        with tempfile.TemporaryDirectory() as working_dir, tempfile.TemporaryDirectory() as rig_dir:
+        with tempfile.TemporaryDirectory() as working_dir, _rig_copy() as rig_dir:
             working = Path(working_dir)
             rig = Path(rig_dir)
             _make_mod(working)
@@ -131,23 +142,23 @@ class PrepareTestBumpTests(unittest.TestCase):
 
 class PrepareTestBootTests(unittest.TestCase):
     def test_boot_module_unavailable_is_reported_not_raised(self) -> None:
-        with tempfile.TemporaryDirectory() as working_dir, tempfile.TemporaryDirectory() as rig_dir, tempfile.TemporaryDirectory() as runtime_dir:
+        with tempfile.TemporaryDirectory() as working_dir, _rig_copy() as rig_dir:
             working = Path(working_dir)
             rig = Path(rig_dir)
             _make_mod(working)
             _make_mod(rig)
-            result = prepare_test(working, rig, boot=Path(runtime_dir), mods=["fixture"])
+            result = prepare_test(working, rig, boot=rig.parent.parent, mods=["fixture"])
             self.assertIn("boot_test", result)
             self.assertIn("status", result["boot_test"])
 
     def test_boot_skipped_when_drift_remains(self) -> None:
-        with tempfile.TemporaryDirectory() as working_dir, tempfile.TemporaryDirectory() as rig_dir, tempfile.TemporaryDirectory() as runtime_dir:
+        with tempfile.TemporaryDirectory() as working_dir, _rig_copy() as rig_dir:
             working = Path(working_dir)
             rig = Path(rig_dir)
             _make_mod(working)
             _make_mod(rig)
             _write(working / "data" / "hulls" / "ship_data.csv", "id,name\nship1,Ship One\n")
-            result = prepare_test(working, rig, boot=Path(runtime_dir), mods=["fixture"])
+            result = prepare_test(working, rig, boot=rig.parent.parent, mods=["fixture"])
             self.assertEqual(result["status"], "DRIFT")
             self.assertEqual(result["boot_test"]["status"], "SKIPPED")
 

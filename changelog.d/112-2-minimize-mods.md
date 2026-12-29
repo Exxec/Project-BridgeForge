@@ -1,0 +1,1 @@
+- `minimize-mods` finds the smallest set of mods that still shows one failure: it takes out groups, then single mods, keeps each library as long as a mod needs it, and calls the set minimal only when no optional mod can go without the failure going too (item 112.2).

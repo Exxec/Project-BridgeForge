@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import cast
 
 from bridgeforge.bootstrap import bootstrap_mods
 from bridgeforge.build_tag import BuildTagError, DEFAULT_LABEL
@@ -13,7 +14,7 @@ from bridgeforge.dossier import DEFAULT_CONTEXT_LINES, DEFAULT_MAX_KB, DossierEr
 from bridgeforge.live.live_accept import accept_run, AcceptError
 from bridgeforge.locks import who_locks
 from bridgeforge.log_triage import triage_log, unknown_dialog_lines
-from bridgeforge.prepare_test import prepare_test, PrepareTestError
+from bridgeforge.prepare_test import prepare_test, prepared, PrepareTestError
 from bridgeforge.probe.probe_config import load_profile, ProbeConfigError, write_probe_config
 from bridgeforge.probe.probe_mod_build import build_probe_mod, install_release, ProbeModBuildError
 from bridgeforge.reference_rigs import ReferenceRigError, write_reference_rig_manifest
@@ -33,7 +34,7 @@ def add_parser(subcommands) -> None:
     prepare_test_cmd.add_argument("--label", default=DEFAULT_LABEL)
     prepare_test_cmd.add_argument("--no-manifest", action="store_true", help="with --bump: don't record the per-tag build manifest for test-plan")
     prepare_test_cmd.add_argument("--boot", type=Path, metavar="RUNTIME_DIR", help="run a boot test against this runtime after a successful sync")
-    prepare_test_cmd.add_argument("--mods", nargs="+", default=[], metavar="ID", help="mod ids to enable for --boot")
+    prepare_test_cmd.add_argument("--mods", nargs="+", default=[], metavar="ID", help="mod ids to enable for --boot; the mod under test is added when it is not named")
     prepare_test_cmd.add_argument("--timeout", type=int, default=240)
     prepare_test_cmd.add_argument("--log-name")
     prepare_test_cmd.add_argument("--keep-mods", action="store_true")
@@ -148,7 +149,7 @@ def add_parser(subcommands) -> None:
     locks_cmd.add_argument("--json", action="store_true")
     test_plan_cmd = subcommands.add_parser("test-plan", help="list the minimal live tests and probe assertions for what changed since a build tag (read-only)")
     test_plan_cmd.add_argument("mod_dir", type=Path)
-    test_plan_cmd.add_argument("--since", required=True, metavar="TAG", help="build tag to diff against, e.g. r3 or 3")
+    test_plan_cmd.add_argument("--since", required=True, metavar="TAG", help="build tag to diff against, e.g. r3 or 3, or a kept manifest, e.g. r3.earlier-1")
     test_plan_cmd.add_argument("--manifests-dir", type=Path)
     test_plan_cmd.add_argument("--live-test-instructions", type=Path, help="default: In operation/LIVE_TEST_INSTRUCTIONS.md")
     test_plan_cmd.add_argument("--json", action="store_true")
@@ -334,12 +335,16 @@ def _run_prepare_test(args: argparse.Namespace) -> int:
             print(f"Synced {len(result.get('synced_files', []))} file(s).")
             for extra in result.get("extra_in_deployed", []):
                 print(f"EXTRA-IN-DEPLOYED (not touched): {extra}")
+        if "mod_ids" in result:
+            print(f"Mod ids: {result['mod_ids']}")
         if "bump" in result:
             print(f"Bumped build tag: {result['bump']['old_name']} -> {result['bump']['new_name']}")
+        if "boot_mods" in result:
+            print(f"Boot mods: {result['boot_mods']}" + (f" ({result['boot_note']})" if "boot_note" in result else ""))
         if "boot_test" in result:
             boot_result = result["boot_test"]
             print(f"Boot test: {boot_result.get('status')} {boot_result.get('reason', '')}".rstrip())
-    return 0 if result["status"] in {"PASS", "SAME_FOLDER"} else 1
+    return 0 if prepared(result, boot_asked=args.boot is not None) else 1
 
 
 def _run_env_check(args: argparse.Namespace) -> int:
@@ -553,9 +558,12 @@ def _run_bootstrap(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
     else:
-        for label, entry in result.items():
+        for label, entry in cast("dict[str, dict]", result).items():
             kept = " (kept existing)" if entry["baseline_kept_existing"] else ""
             print(f"{label}: baseline {entry['baseline_path']}{kept} - {entry['finding_count']} findings, {entry['manual_finding_count']} MANUAL; manifest r{entry['manifest_build']} ({entry['manifest_file_count']} files)")
+            if entry["manifest_earlier"]:
+                earlier = Path(entry["manifest_earlier"]).stem
+                print(f"  an earlier r{entry['manifest_build']} recorded other files; it is kept: `test-plan --since {earlier}` shows what changed since it")
     return 0
 
 
@@ -630,6 +638,8 @@ def _run_test_plan(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
     else:
+        if result["warning"]:
+            print(f"WARNING: {result['warning']}")
         print(f"Changed since {result['since_tag']}: {result['changed_file_count']} file(s)")
         print(f"Features to re-test: {', '.join(result['features']) or 'none'}")
         for assertion in result["probe_assertions"]:

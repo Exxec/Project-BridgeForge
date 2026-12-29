@@ -135,7 +135,7 @@ class BaselineDiffCoverageTests(unittest.TestCase):
             _write_observations(capture, "BEH-ONE", 1)
             baseline = build_probe_baseline(capture, build="r1", scenario="new-game")
             before_baseline, after_baseline = root / "before.json", root / "after.json"
-            _write(before_baseline, json.dumps(baseline))
+            _write(before_baseline, json.dumps({**baseline, "reference": {"kind": "build", "id": "r0"}}))
             _write(after_baseline, json.dumps(baseline))
             before_map, after_map = root / "before-map.json", root / "after-map.json"
             _write(before_map, json.dumps({"schema_version": 1, "nodes": [{"id": "class:a.A", "kind": "class", "name": "a.A"}], "lifecycle": {}, "persistent_state": []}))
@@ -216,7 +216,7 @@ class BaselineDiffCoverageTests(unittest.TestCase):
             self.assertEqual(result["counts"]["open"], 2)
             self.assertTrue(any("D5 differential" in reason for reason in result["residual_human_tests"][0]["reasons"]))
             diff = root / "diff.json"
-            _write(diff, json.dumps({"schema_version": 1, "status": "PASS", "deltas": [{"behavior_id": "BEH-ONE", "category": "UNCHANGED"}]}))
+            _write(diff, json.dumps({"schema_version": 1, "status": "PASS", "problems": [], "deltas": [{"behavior_id": "BEH-ONE", "category": "UNCHANGED"}]}))
             validated = build_coverage(behavior, baselines=[baseline], diff_path=diff)
             self.assertEqual(validated["counts"]["covered"], 1)
 

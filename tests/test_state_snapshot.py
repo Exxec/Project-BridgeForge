@@ -52,6 +52,7 @@ class SnapshotTests(unittest.TestCase):
     def test_a_file_deleted_at_the_source_stays_in_the_snapshot(self) -> None:
         with resolved_temp_dir() as base:
             root, dest = _tree(base / "repo"), base / "backup"
+            (root / "Done" / "ModA" / "b.txt").write_text("kept", encoding="utf-8")  # a Done/ that lost every file is refused (106.3)
             take_snapshot(root, dest, base / "home", quiet=True, stamp="s1")
             os.remove(root / "Done" / "ModA" / "a.txt")
             take_snapshot(root, dest, base / "home", quiet=True, stamp="s2")

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import re
+import sys
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -10,6 +12,7 @@ class ReferenceRigError(ValueError):
 
 
 from .paths import data_root
+from .game_version import base_version, core_game_version
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
 
 DEFAULT_REGISTRY_RELATIVE = Path("bridgeforge-state") / "reference-rigs"
@@ -18,6 +21,41 @@ DEFAULT_REGISTRY_RELATIVE = Path("bridgeforge-state") / "reference-rigs"
 
 def _safe_version(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", value.strip())
+
+
+def _digits(version: object) -> str:
+    """The digits of a version's base: 0.91a and 0.9.1a are one version, written both ways."""
+    return re.sub(r"\D", "", base_version(str(version or "")))
+
+
+def _other_version(core: Path, game_version: object) -> str | None:
+    """The build `core` itself reports when that is not `game_version`; None when they agree or the core names no build. The release
+    candidate is compared when `game_version` names one."""
+    build = core_game_version(core)
+    typed = re.search(r"-RC(\d+)$", str(game_version or "").strip(), re.IGNORECASE)
+    if build is None or (_digits(build) == _digits(game_version) and (typed is None or build.endswith(f"-RC{int(typed[1])}"))):
+        return None
+    return build
+
+
+def _changed_since(manifest: dict[str, object], core: Path) -> str | None:
+    """What of `core` is no longer what was registered: the build it reports, or (one of them not known) its API jar."""
+    build, recorded = core_game_version(core), manifest.get("core_reports")
+    if build is not None and recorded:
+        return None if build == recorded else f"it reported {recorded} when it was registered and {build} now"
+    registered, api = manifest.get("core_api"), core / "starfarer.api.jar"
+    expected = registered.get("sha256") if isinstance(registered, dict) else None
+    if not expected:
+        return None  # nothing was recorded to compare with
+    if not api.is_file():
+        return "its starfarer.api.jar is gone"
+    return None if _sha256(api) == expected else "its starfarer.api.jar is not the registered one"
+
+
+@lru_cache(maxsize=None)
+def _say_once(message: str) -> None:
+    """A sweep asks for the same rig once per workspace; say it once."""
+    print(f"bridgeforge: {message}", file=sys.stderr)
 
 
 def _find_java(install: Path) -> Path | None:
@@ -55,6 +93,9 @@ def build_reference_rig_manifest(install: Path, *, game_version: str) -> dict[st
     api = core / "starfarer.api.jar"
     if not install.is_dir() or not core.is_dir() or not api.is_file():
         raise ReferenceRigError("reference install must contain starsector-core/starfarer.api.jar")
+    reports = _other_version(core, game_version)
+    if reports is not None:
+        raise ReferenceRigError(f"{core} reports {reports}, not {game_version.strip()}; register it under its own version")
     run_command = _find_run_command(install)
     if run_command is None:
         raise ReferenceRigError("reference install has no starsector.bat, starsector.exe, or starsector.sh run command")
@@ -63,6 +104,7 @@ def build_reference_rig_manifest(install: Path, *, game_version: str) -> dict[st
         "schema_version": 1,
         "mode": "REFERENCE_RIG",
         "game_version": game_version.strip(),
+        "core_reports": core_game_version(core),  # None: the core names no build, so the typed version is not checked
         "install": str(install),
         "isolation": {
             "kind": "dedicated-install",
@@ -123,6 +165,11 @@ def verify_reference_rig_manifest(path: Path) -> dict[str, object]:
         actual = _sha256(api)
         expected = expected_api.get("sha256")
         checks.append({"name": "reference_core_identity", "status": "PASS" if actual == expected else "FAIL", "detail": f"expected={expected} actual={actual}"})
+    build = core_game_version(api.parent)
+    recorded = manifest.get("core_reports")
+    other = _other_version(api.parent, manifest.get("game_version")) or (recorded and build != recorded)
+    checks.append({"name": "reference_game_version", "status": "FAIL" if other else "SKIPPED" if build is None else "PASS",
+                   "detail": f"registered as {manifest.get('game_version')} ({recorded or 'the build was not recorded'}); the core reports {build or 'no build that can be read, so this was not checked'}"})
     run = manifest.get("run_command")
     run_path = Path(str(run.get("path", ""))) if isinstance(run, dict) else Path()
     checks.append({"name": "reference_run_command", "status": "PASS" if run_path.is_file() else "FAIL", "detail": str(run_path)})
@@ -139,15 +186,30 @@ def verify_reference_rig_manifest(path: Path) -> dict[str, object]:
 
 def reference_core_for_game_version(game_version: str | None, *, repo_root: Path | None = None) -> Path | None:
     """The `starsector-core` of the registered reference rig whose game version is exactly the mod's `gameVersion`
-    (a `-RC<n>` suffix ignored: `0.9a-RC8` -> `0.9a`), else None. No nearest-version guess: `0.95a` is not `0.95.1a`."""
+    (a `-RC<n>` suffix ignored: `0.9a-RC8` -> `0.9a`), else None. No nearest-version guess: `0.95a` is not `0.95.1a`. An install whose
+    core is no longer that version, or no longer the one registered, is not returned, and stderr says so (106.3 D9). `0.91a` and `0.9.1a`
+    find each other."""
     version = re.sub(r"-RC\d+$", "", str(game_version or "").strip())
     if not version:
         return None
     root = Path(repo_root).resolve() if repo_root is not None else data_root()
-    manifest = root / DEFAULT_REGISTRY_RELATIVE / f"{_safe_version(version)}.json"
+    registry = root / DEFAULT_REGISTRY_RELATIVE
+    manifest = registry / f"{_safe_version(version)}.json"
+    if not manifest.is_file():
+        manifest = next((path for path in sorted(registry.glob("*.json")) if _digits(path.stem) == _digits(version)), manifest)
     try:
         payload = load_reference_rig_manifest(manifest)
     except ReferenceRigError:
         return None
     core = Path(str(payload.get("install", ""))) / "starsector-core"
-    return core if core.is_dir() else None
+    if not core.is_dir():
+        return None
+    other = _other_version(core, version)
+    if other is not None:
+        _say_once(f"reference rig {version} is not used: {core} reports {other}; register it as {base_version(other)} (rig-create)")
+        return None
+    changed = _changed_since(payload, core)
+    if changed is not None:
+        _say_once(f"reference rig {version} is not used: {core} changed, {changed}; register it again (rig-create --replace)")
+        return None
+    return core
