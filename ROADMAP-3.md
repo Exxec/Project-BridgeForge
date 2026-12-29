@@ -193,7 +193,10 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   (a) built 2026-12-28: `balance-record LOG... --targets FILE` turns the `BALANCE` lines of one or more played runs of the same game and mod build into a
   versioned record under `bridgeforge-state/balance/`, each setting rated from the target file; a target nobody played gives no rating, fewer than three
   battles is said, and different builds are refused. The first record (EXORENDER-12, 48 battles) gives the ratings worked out by hand. Tests: `test_balance_record.py`.
-  Open: the person's verdicts (b), VoidSmith's side (c) and the carry-over (d).
+  (b) built 2026-12-28: the target file came with (a); `balance-verdict RECORD --setting ... --verdict too-weak|right|too-strong --by ... --words "..."` appends what the person who
+  played it said to `bridgeforge-state/balance/VERDICTS.jsonl`, beside the rating, and says when the two disagree (then the thresholds are the likely error). A setting nobody
+  played is refused; without RECORD it lists the newest verdicts. It moves no threshold. Tests: `test_balance_verdict.py`.
+  Open: VoidSmith's side (c) and the carry-over (d).
   (e) Added 2026-12-28, for later (owner: "we may have to set voidsmith to produce scenarios to test via bridgeforge then adjust balance based on that"): VoidSmith writes the
   battles to play as a versioned scenario file (setup, settings to try, repeats, what to measure, and why this battle tells the most); BridgeForge checks the file, refuses
   what its test mod cannot stage, plays it behind the usual idle gate and returns a balance record; VoidSmith proposes the next values. A person approves every change of numbers, and a
