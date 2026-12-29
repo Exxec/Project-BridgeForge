@@ -345,9 +345,27 @@ def _zip_rows(zips: list[Path], scanned: set[str], base: Path) -> list[dict]:
     return rows
 
 
+def _stamp(root: Path) -> str:
+    """One hash of the path, size and time of every file a scan of `root` reads (as `atlas.mod_hash` does: reading them all to
+    hash them would cost as much as the scan)."""
+    seen = []
+    for folder, dirs, files in os.walk(root):
+        dirs.sort()
+        for name in sorted(files):
+            path = Path(folder) / name
+            if path.suffix.lower() not in _TEXT | {".jar"}:
+                continue
+            try:
+                info = path.stat()
+                seen.append(f"{path.relative_to(root).as_posix()}|{info.st_size}|{info.st_mtime_ns}")
+            except OSError as exc:  # the scan lists it as unreadable; readable later, it is another stamp
+                seen.append(f"{path.relative_to(root).as_posix()}|{type(exc).__name__}")
+    return _sha("\n".join(seen).encode("utf-8", "surrogatepass"))
+
+
 def _scan_rows(roots: list[tuple[Path, str]], anchors: list[str], checkpoint, quiet: bool, base: Path) -> list[dict]:
-    """One row per root. A row is checkpointed under its path and its mod_info.json hash, so a copy changed in place (an
-    `archive --refresh`) is scanned again; a row with an error is not checkpointed, so a resume retries it."""
+    """One row per root. A row is checkpointed under its path and a stamp of the files it was read from, so a copy changed
+    in place (an `archive --refresh`, or one edit in a `working/`; 106.3) is scanned again; a row with an error is not checkpointed, so a resume retries it."""
     from bridgeforge.genome.gene import _version_text
     from bridgeforge.mod_files import read_mod_info
     from bridgeforge.progress import report
@@ -357,7 +375,7 @@ def _scan_rows(roots: list[tuple[Path, str]], anchors: list[str], checkpoint, qu
     for number, (root, folder) in enumerate(roots, 1):
         path = _rel(root, base)
         info_sha = _sha((root / MOD_INFO).read_bytes()) if (root / MOD_INFO).is_file() else None
-        key = f"{path}|{info_sha}"
+        key = f"{path}|{info_sha}|{_stamp(root)}"
         saved, started = checkpoint.get(key), time.monotonic()
         resumed = saved is not None
         if saved is None:
