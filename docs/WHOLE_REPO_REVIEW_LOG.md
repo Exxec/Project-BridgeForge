@@ -334,3 +334,19 @@ changed; 11 other runs are newly FATAL. All 365 workspaces with a run keep their
 
 **Limits.** A bundled class reached only by name (`Class.forName`, a data file) counts as unused. A GB18030 file whose Chinese characters all stand alone is listed as unreadable. `java-matrix` still says REFUSED before a real failure, and `atlas/atlas_links.py`
 has no rule for bundled leftovers. A stored translation batch left unfinished before this change starts again. Nothing here was seen in a live run.
+
+## Phase 3, area 7, second part: rigs, archives, copies and evidence
+
+Reviewed 2026-12-29 at 9150c674 by two fresh read-only agents: archives, snapshots, copies and the suite's own checks (C), and rigs, launchers, runs and stored evidence (D).
+
+| # | Kind | Fault | Verdict |
+|---|---|---|---|
+
+**Could an earlier decision be wrong? Checked on this machine, 2026-12-29.**
+- C4, a jar explained by its name: the 86 jars with a patch record in `In operation/` were compared entry by entry with the first copy kept. 31 hold a changed class that no patch record names; every one of those classes is named in another report or record of its workspace, apart from the 243 leftover copies taken out of Terraformers, whose removal is recorded.
+- C3, folders a snapshot cannot read: none in `Done/`; eight in `bridgeforge-state/`, all temporary folders of a dry run.
+- C5, a sound or style that was not copied: a scan of RevenantLib against RC10 finds none.
+- C9, a file that was renamed and cut: git shows none in a merge into main.
+- D2, a probe mod in a real install: none in the RC7, RC9 and RC10 folders.
+- D7, the capacity rules RC8-34 to RC8-36: the stricter check reads the cited run (CAP2-20261012) as 84 states on three fleets, all hold.
+- D4: `_rig-0985a\run-j27-frpp.bat` names an argument file that is not there, so that launcher cannot work. No current run uses it.
