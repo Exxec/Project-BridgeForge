@@ -41,7 +41,8 @@ def texts_read_by_source(text: str, constants: dict[str, str]) -> tuple[set[Pair
 
 
 def texts_read_by_class(data: bytes) -> tuple[set[Pair], bool]:
-    """As `texts_read_by_source`, for a compiled class: the two constants pushed right before the call."""
+    """As `texts_read_by_source`, for a compiled class: the two constants pushed right before the call. Code that cannot be read
+    counts as reading others: what it shows is not known."""
     from bridgeforge.atlas.atlas_classfile import ClassFormatError, instructions, iter_method_code, jump_targets
 
     pairs: set[Pair] = set()
@@ -49,7 +50,7 @@ def texts_read_by_class(data: bytes) -> tuple[set[Pair], bool]:
     try:
         methods = iter_method_code(data)
     except ClassFormatError:
-        return set(), False
+        return set(), True
     for _owner, _method, code, pool, _params in methods:
         try:
             steps, targets = instructions(code), jump_targets(code)
@@ -63,7 +64,7 @@ def texts_read_by_class(data: bytes) -> tuple[set[Pair], bool]:
                 else:
                     computed = True
         except (ClassFormatError, struct.error, IndexError, KeyError):
-            continue  # an unreadable method shows no text; the others still do
+            computed = True
     return pairs, computed
 
 
@@ -93,7 +94,7 @@ def text_needs(root: Path, pairs: set[Pair], computed: list[str], literals: set[
         elif vanilla_core is not None:
             result["missing"].append(f"string:{category}/{ident} (shown by a member script; in neither the mod's nor the core's strings.json)")
     if own:
-        result["suspects"] = [{"path": path, "mentions": [], "reason": "shows texts of strings.json whose category or id it builds at run time: "
+        result["suspects"] = [{"path": path, "mentions": [], "reason": "shows texts of strings.json whose category or id it builds at run time, or its code could not be read: "
                                f"the {len(guessed)} whose category and id both stand in the gene's code are carried, any other is not"}
                               for path in computed]
     return result

@@ -307,5 +307,12 @@ class VendorPlanStaysQuietTests(unittest.TestCase):
         self.assertEqual((plan["missing"], plan["suspects"]), ([], []))
 
 
+class UnreadableCodeTests(unittest.TestCase):
+    def test_code_that_cannot_be_read_is_not_code_without_texts(self) -> None:
+        from bridgeforge.genome.game_texts import texts_read_by_class
+
+        self.assertEqual(texts_read_by_class(b"\xca\xfe\xba\xbe\x00"), (set(), True))
+
+
 if __name__ == "__main__":
     unittest.main()
