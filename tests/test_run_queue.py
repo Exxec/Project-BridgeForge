@@ -11,11 +11,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from bridgeforge import run_manifest
 from bridgeforge.cli import main
 from bridgeforge.live import idle_gate
 from bridgeforge.live.run_queue import FAILED, PASSED, SKIPPED, STOPPED, execute, read_plan, run_queue
 from bridgeforge.probe.strict_exit import finish
 from tests.support import resolved_temp_dir
+
+
+PAUSE_REFUSAL = "stuck at refused: live testing is paused since 2026: the owner. Nothing was started"
 
 
 class _Rig:
@@ -24,8 +28,9 @@ class _Rig:
     def __init__(self, folder: Path, runs: list[dict], **codes: object) -> None:
         self.plan, self.out, self.codes, self.started = folder / "plan.json", folder / "out" / "queue.json", codes, []
         self.gates: list[int] = []
-        self.game_open, self.pause, self.slept, self.state = False, None, 0.0, folder / "state"
-        folder.mkdir(exist_ok=True)
+        self.game_open, self.slept, self.state = False, 0.0, folder / "state"
+        self.rig = folder / "rig"
+        (self.rig / "mods").mkdir(parents=True)
         self.change(*runs)
 
     def run(self, command: list[str], log: Path, _seconds: float) -> int | None:
@@ -41,7 +46,7 @@ class _Rig:
         return answer
 
     def change(self, *runs: dict) -> None:
-        self.plan.write_text(json.dumps({"runs": list(runs)}), encoding="utf-8")
+        self.plan.write_text(json.dumps({"rig": str(self.rig), "runs": list(runs)}), encoding="utf-8")
 
     def _sleep(self, seconds: float) -> None:
         self.slept += seconds
@@ -50,7 +55,7 @@ class _Rig:
         gate = lambda: self.gates.pop(0) if self.gates else idle_gate.READY  # noqa: E731
         with mock.patch.object(idle_gate, "machine_dir", return_value=self.state):
             return run_queue(self.plan, self.out, quiet=True, gate=gate, runner=self.run, running=lambda: self.game_open,
-                             paused=lambda: self.pause, sleep=self._sleep, state=self.state, **options)
+                             sleep=self._sleep, state=self.state, **options)
 
 
 def _results(result: dict) -> dict[str, str]:
@@ -111,11 +116,10 @@ class RunQueueTests(unittest.TestCase):
 
     def test_a_pause_that_came_before_the_launch_is_not_a_failure(self):
         with resolved_temp_dir() as root:
-            rig = _Rig(root, [{"id": "A", "command": ["a"]}, {"id": "A2", "command": ["a2"], "after": ["A"]}], a=1)
-            rig.pause = "live testing is paused"
+            rig = _Rig(root, [{"id": "A", "command": ["a"]}, {"id": "A2", "command": ["a2"], "after": ["A"]}], a=PAUSE_REFUSAL)
             first = rig.queue()
             self.assertEqual((_results(first), first["stopped"]), ({"A": STOPPED}, "live testing was paused during A"))
-            rig.pause, rig.codes = None, {}
+            rig.codes = {}
             self.assertEqual(_results(rig.queue()), {"A": PASSED, "A2": PASSED})
 
     def test_what_was_owed_is_done_first(self):
@@ -132,6 +136,62 @@ class RunQueueTests(unittest.TestCase):
             result = rig.queue(record=True)
         self.assertEqual(rig.started[3:], ["back", "record", "b"])
         self.assertEqual((_results(result), result["attention"]), ({"A": PASSED, "B": PASSED}, []))
+
+    def _owned(self, rig: _Rig) -> Path:
+        owner = rig.rig / "logs" / run_manifest.OWNER_FILE
+        owner.parent.mkdir(exist_ok=True)
+        owner.write_text('{"run_id": "OLD", "manifest_id": "m"}', encoding="utf-8")
+        return owner
+
+    def test_the_rig_of_a_run_that_was_cut_off_is_given_back(self):
+        with resolved_temp_dir() as root:
+            rig = _Rig(root, [{"id": "A", "command": ["a"]}, {"id": "B", "command": ["b"]}])
+            rig.codes = {"a": lambda: self._owned(rig) and None}
+            with mock.patch("bridgeforge.live.run_queue.release_run", side_effect=lambda folder, _id: (folder / "logs" / run_manifest.OWNER_FILE).unlink()) as released:
+                result = rig.queue()
+            self.assertEqual(released.call_args.args, (rig.rig, "OLD"))
+            self.assertEqual(_results(result), {"A": FAILED, "B": PASSED})
+
+    def test_a_rig_that_belongs_to_somebody_stops_the_queue_and_fails_nobody(self):
+        with resolved_temp_dir() as root:
+            rig = _Rig(root, [{"id": "A", "command": ["a"]}])
+            owner = self._owned(rig)
+            result = rig.queue()
+            self.assertEqual((rig.started, result["stopped"], result["not_played"]), ([], "the rig belongs to run OLD", ["A"]))
+            owner.unlink()
+            rig.codes = {"a": lambda: 0 if self._owned(rig) else 1}  # it ended by itself, so the owner is not its remains
+            self.assertEqual(rig.queue()["stopped"], "the rig belongs to run OLD")
+            owner.unlink()
+            self.assertEqual(_results(rig.queue()), {"A": PASSED})
+            self.assertEqual(rig.started, ["a"])
+
+    def test_another_queue_does_not_play_on_a_rig_that_waits_to_be_put_back(self):
+        with resolved_temp_dir() as root:
+            rig = _Rig(root, [{"id": "A", "command": ["a"], "put_back": ["back"]}], back=1)
+            other = _Rig(root / "other", [{"id": "B", "command": ["b"]}])
+            other.state = rig.state
+            rig.queue()
+            with self.assertRaisesRegex(ValueError, "not put back after A"):
+                other.queue()
+            rig.codes = {}
+            rig.queue()
+            self.assertEqual(_results(other.queue()), {"B": PASSED})
+
+    def test_a_pass_from_before_record_was_asked_for_is_shown(self):
+        with resolved_temp_dir() as root:
+            rig = _Rig(root, [{"id": "A", "command": ["a"], "when_passed": ["record"]}, {"id": "B", "command": ["b"]}])
+            rig.gates = [idle_gate.READY, idle_gate.NOT_IDLE]
+            self.assertEqual(rig.queue()["attention"], [])
+            self.assertEqual([row["id"] for row in rig.queue(record=True)["attention"]], ["A"])
+
+    def test_a_gate_elsewhere_sees_the_queue_between_two_runs(self):
+        with resolved_temp_dir() as root:
+            rig = _Rig(root, [{"id": "A", "command": ["a"]}])
+            seen = []
+            rig.codes = {"a": lambda: seen.append(idle_gate.queue_at_work()) or 0}
+            rig.queue()
+            with mock.patch.object(idle_gate, "machine_dir", return_value=rig.state):
+                self.assertEqual((seen, idle_gate.queue_at_work()), ([True], False))
 
     def _died(self, rig: _Rig, word: str) -> None:
         class Died(BaseException):
@@ -151,6 +211,9 @@ class RunQueueTests(unittest.TestCase):
             self._died(rig, "a")
             rig.gates = [idle_gate.NOT_IDLE]
             self.assertEqual(_results(rig.queue()), {"A": STOPPED})
+            rig.gates = [idle_gate.READY, idle_gate.NOT_IDLE]  # somebody sat down while it was put back
+            self.assertEqual(rig.queue()["stopped"], "the computer was not free in time")
+            self.assertEqual(rig.started, ["a", "back"])
             result = rig.queue()
         self.assertEqual(rig.started, ["a", "back", "a", "back"])
         self.assertEqual(result["runs"][0]["detail"], "played again (the queue ended during this run); exit code 0")
@@ -262,6 +325,11 @@ class PlanTests(unittest.TestCase):
                 rig = _Rig(root, runs)
                 with self.assertRaisesRegex(ValueError, words):
                     read_plan(rig.plan)
+        with resolved_temp_dir() as root:
+            rig = _Rig(root, [good])
+            (rig.rig / "mods").rmdir()
+            with self.assertRaisesRegex(ValueError, "not a rig folder"):
+                read_plan(rig.plan)
 
 
 class CommandTests(unittest.TestCase):
@@ -308,7 +376,8 @@ class StrictTests(unittest.TestCase):
     def test_only_a_complete_pass_is_0(self):
         passed, failed = {"m": {"verdict": "PASS"}}, {"m": {"verdict": "PASS"}, "n": {"verdict": "UNCLEAR"}}
         cases = [({"members": passed}, 0), ({"members": failed}, 1), ({"members": {}}, 1), ({"members": passed, "interruption": {"foreign": 1}}, 1),
-                 ({"members": passed, "fatal": 1}, 1), ({"groups": [{}], "attention": []}, 0), ({"groups": [{}], "attention": [{}]}, 1),
+                 ({"members": passed, "fatal": 1}, 1), ({"members": passed, "unattributed": ["FAIL x"]}, 1),
+                 ({"groups": [{"unattributed": ["FAIL x"]}], "attention": []}, 1), ({"groups": [{}], "attention": []}, 0), ({"groups": [{}], "attention": [{}]}, 1),
                  ({"groups": [], "attention": []}, 1), ({"groups": [{}], "attention": [], "stopped": "paused"}, 1)]
         for result, expected in cases:
             with self.subTest(result=result):

@@ -225,6 +225,8 @@ def _run_group(row: dict, plan: dict, number: int, queue: Path, rig: Path, test_
     config = json.loads((rig / CONFIG_RELATIVE).read_text(encoding="utf-8"))
     verdicts = judge(Path(live.log), config)
     row["verdicts"] = {mod: v.get("verdict") for mod, v in verdicts["members"].items()}
+    if verdicts.get("unattributed"):
+        row["unattributed"] = verdicts["unattributed"]
     if "variant" in row:
         from .live.live_variants import comparison_facts
 

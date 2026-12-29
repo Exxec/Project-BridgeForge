@@ -1102,7 +1102,7 @@ play live runs of any kind one after another, each behind the idle gate: exit 0 
 
 | Argument | Notes | Help |
 |---|---|---|
-| `plan` | - | JSON: {"runs": [{"id", "command": [words], "minutes", "after": [ids], "put_back": [words], "when_passed": [words]}]} |
+| `plan` | - | JSON: {"rig": folder, "runs": [{"id", "command": [words], "minutes", "after": [ids], "put_back": [words], "when_passed": [words]}]} |
 | `--write` FILE | required | the summary; each run's output goes beside it as <FILE>.<id>.log |
 | `--record` | - | also run `when_passed` (record, archive) after a pass; only on the owner's word |
 | `--checks` N | default 12 | looks at the computer before each run (default 12) |
@@ -2775,7 +2775,6 @@ pre-flight checks for a test rig: isolation, running game, probe install, enable
 | `runtime_dir` | - | - |
 | `--working` ID=PATH | repeatable | working copy for a mod id (adds to/overrides the defaults); repeatable |
 | `--no-default-working` | - | don't use the project's known working-copy mapping |
-| `--all-mods` | - | compare every mod in the rig with its working copy, not only the enabled ones (minutes on a full rig) |
 | `--real-install` REAL_INSTALL | - | real Starsector install, to confirm its saves are untouched (read-only) |
 | `--write-saves-baseline` | - | record the real install's saves listing as the baseline (the only write) |
 | `--core-baseline` CORE_BASELINE | - | core hash baseline (default bridgeforge-state/rig-core-baseline.json) |
