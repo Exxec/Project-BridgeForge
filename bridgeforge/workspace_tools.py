@@ -111,15 +111,20 @@ def _shipped_folder(done_mod: Path) -> Path:
     raise ValueError(f"{done_mod}: {detail}; not an archive made by `bridgeforge archive`.")
 
 
-def previous_shipped_folder(done_mod: Path) -> Path | None:
+def previous_shipped_folder(done_mod: Path, working: Path) -> Path | None:
     """`_shipped_folder`, or None when there is no archive, or one with no single inner mod folder (a flat folder, which `archive`
-    did not make). `revise` and `archive` looked for `Done/<X>/<X>` only and read Station Augments as never archived (106.3 B12)."""
+    did not make). `revise` and `archive` looked for `Done/<X>/<X>` only and read Station Augments as never archived (106.3 B12). A folder of
+    another name must hold the mod in `working` (the same id): it may be another mod's."""
     if not Path(done_mod).is_dir():
         return None
     try:
-        return _shipped_folder(Path(done_mod))
+        found = _shipped_folder(Path(done_mod))
     except ValueError:  # no inner mod folder, or several: nothing here can be compared with
         return None
+    if found.name == Path(done_mod).name:
+        return found
+    mod_id = (read_mod_info(found) or {}).get("id")
+    return found if mod_id and mod_id == (read_mod_info(Path(working)) or {}).get("id") else None
 
 
 def _move_aside(ws: Path, day: str) -> Path:

@@ -1376,7 +1376,7 @@ restore a state-snapshot into a NEW isolated folder, verify hashes and layout, w
 | `--source-root` SOURCE_ROOT | - | the live repo root the snapshot was taken from (default: the root its identity file records) |
 | `--forbid` FORBID | repeatable | extra folder never to restore into or around (the Fractal Softworks install is always forbidden) |
 | `--compare-to` COMPARE_TO | - | an earlier restore-manifest.json: every file must still hash the same |
-| `--with-deleted` | - | restore files deleted at the source too (default: left out and listed in the manifest) |
+| `--with-deleted` | - | restore files and whole source folders deleted at the source too (default: left out and listed in the manifest) |
 | `--quiet` | - | no per-label progress lines on stderr |
 | `--json` | - | - |
 
@@ -2068,6 +2068,7 @@ rebuild a mod's jar from its sources and compare it with the original: class/met
 | `--jdk` JDK | - | JDK home (default: this repo's rig JDK, else JAVA_HOME, else PATH) |
 | `--providers` PROVIDERS | repeatable | mods folder, mod folder or In operation tree to search for declared dependencies; repeatable (default: <repo>/In operation and its rig's mods) |
 | `--output` OUTPUT | - | where the rebuilt jar and compiled classes go (default: a new temp directory) |
+| `--keep-class` PACKAGE/\|CLASS | repeatable | a package folder (lib/) or class (lib/L) that may be taken over from the old jar without source, for a library the jar bundles; recorded; repeatable. Any other class without source is REVIEW and not installed |
 | `--install` | - | only when status is PASS: move the working copy's current jar to scratch/moved-<date>/ (logged in MOVES.log) and copy the rebuilt jar in |
 | `--json` | - | - |
 

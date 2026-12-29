@@ -90,6 +90,17 @@ class DescriptionsTests(unittest.TestCase):
         self.assertEqual(before, self.AUTHOR)
         self.assertEqual(after, self.AUTHOR.replace("By the", "Repaired, by the"))  # no crafted row, the comment and CRLF kept
 
+    def test_a_row_filled_by_us_is_not_the_authors_in_the_author_only_copy(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = root / "Mod"
+            current = ws / "working" / "data" / "strings" / "descriptions.csv"
+            saved = "id,type,text1,notes\r\nblank,SHIP,,n\r\ntaken,SHIP,Author words,\r\nkept,SHIP,By the author,\r\nlast,SHIP,,"
+            _write(ws / "working" / "mod_info.json", '{"id": "x", "name": "X"}')
+            _write(ws / "scratch" / "descriptions.csv.pre-bf-crafted", saved)
+            _write(ws / "working" / CREDITS_FILE, "- SHIP         taken\r\n")
+            _write(current, "id,type,text1,notes\r\nblank,SHIP,Ours,n\r\ntaken,SHIP,Ours too,\r\nkept,SHIP,Repaired,\r\nlast,SHIP,Ours,\r\nnew,SHIP,Ours,\r\n")
+            self.assertEqual(self._alt(ws), saved.replace("By the author", "Repaired") + "\r\n")
+
     def test_an_author_row_the_current_file_lost_keeps_the_saved_file(self) -> None:
         with resolved_temp_dir() as root:
             ws = self._applied(root)

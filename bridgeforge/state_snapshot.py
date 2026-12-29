@@ -3,7 +3,7 @@
 Copies `Done/`, `bridgeforge-state/`, every `In operation/<workspace>/working` and the Claude memory folder to a destination, to guard
 against a wrong delete or an overwrite (it is not a disk-failure backup unless the destination is another disk). It never deletes: a
 changed file's previous copy moves to `versions/<stamp>/` before the new one lands. A file gone from its source stays in `current/`, and
-`snapshot-<stamp>.json` names it under `gone`, so a restore can leave it out (106.3 B8). Per-source progress lines and a resumable
+`snapshot-<stamp>.json` names it under `gone` (a whole source under `gone_sources`), so a restore can leave it out (106.3 B8). Per-source progress lines and a resumable
 checkpoint follow the long-running-command rule; `--quiet` turns the lines off.
 """
 from __future__ import annotations
@@ -21,11 +21,12 @@ from . import __version__
 from .file_hash import tree_state
 from .move_machine import claude_memory_dir
 from .progress import Checkpoint, report
-from .safeio import atomic_write_json
+from .safeio import _is_link, atomic_write_json
 
 # Read by snapshot_restore (ROADMAP 75 R8); bump when current/ or the identity file changes shape. `gone` (106.3) is an addition: a
 # snapshot without it reads as before, and the restore then says that deletions were not recorded.
 SNAPSHOT_FORMAT = 1
+TOP_LABELS = ("Done", "bridgeforge-state", "claude-memory")  # the labels `snapshot_sources` gives besides In operation/<workspace>/working
 MTIME_SLACK_SECONDS = 2.0  # FAT/exFAT destinations store mtimes to two seconds
 
 
@@ -90,9 +91,13 @@ def _copy_source(label: str, folder: Path, current: Path, version_root: Path) ->
 
 def _gone(folder: Path, copied: Path) -> tuple[list[str], list[str]]:
     """(files of the snapshot's `copied` folder that the source no longer has, files it cannot be told for). Only a source path that is
-    not there counts: one that cannot be read (a locked folder) is an error, never a deletion, since a restore leaves the first out."""
-    gone, errors = [], []
+    not there counts: one that cannot be read (a locked folder, a link to a drive that is away) is an error, never a deletion, since a
+    restore leaves the first out."""
+    gone: list[str] = []
+    errors: list[str] = []
     for here, _dirs, names in os.walk(copied):
+        offline: Path | None = None
+        looked = False
         for name in names:
             relative = (Path(here) / name).relative_to(copied)
             if name.endswith(".bfpartial"):
@@ -100,14 +105,60 @@ def _gone(folder: Path, copied: Path) -> tuple[list[str], list[str]]:
             try:
                 (folder / relative).lstat()
             except (FileNotFoundError, NotADirectoryError):
-                gone.append(relative.as_posix())
+                if not looked:  # once for each folder
+                    offline, looked = _offline_link((folder / relative).parent), True
+                if offline is None:
+                    gone.append(relative.as_posix())
+                elif (text := f"{offline.relative_to(folder) if offline.is_relative_to(folder) else offline}: {OFFLINE}") not in errors:
+                    errors.append(text)
             except OSError as exc:
                 errors.append(f"{relative}: cannot tell whether it was deleted ({exc})")
     return sorted(gone), errors
 
 
+OFFLINE = "a link whose target is not there now, so what lies behind it cannot be told from deleted files"
+
+
+def _offline_link(path: Path) -> Path | None:
+    """The link at or above `path` whose target does not exist (a junction to a drive that is away), or None."""
+    return next((p for p in (path, *path.parents) if _is_link(p) and not p.exists()), None)
+
+
+def held_labels(current: Path) -> list[str]:
+    """The source labels a snapshot's `current/` holds files for, whichever run copied them."""
+    queue = current / "In operation"
+    workspaces = sorted(p.name for p in queue.iterdir() if (p / "working").is_dir()) if queue.is_dir() else []
+    return [*(label for label in TOP_LABELS if (current / label).is_dir()), *(f"In operation/{name}/working" for name in workspaces)]
+
+
+def _gone_sources(root: Path, claude_home: Path, sources: dict[str, Path], current: Path) -> tuple[list[str], list[str]]:
+    """(labels `current/` holds whose whole folder is gone from the source, those it cannot be told for). A workspace deleted, or moved
+    away after its archive, was named nowhere: no run walked it any more."""
+    gone, errors = [], []
+    read = {os.path.normcase(label) for label in sources}
+    for label in held_labels(current):
+        if os.path.normcase(label) in read:
+            continue
+        path = claude_memory_dir(root, claude_home) if label == "claude-memory" else root / label
+        try:
+            path.lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            offline = _offline_link(path)
+            if offline is None:
+                gone.append(label)
+            else:
+                errors.append(f"{label}: {offline} is {OFFLINE}")
+        except OSError as exc:
+            errors.append(f"{label}: cannot tell whether it was deleted ({exc})")
+        else:
+            errors.append(f"{label}: {path} is there but could not be read as a source folder")
+    return gone, errors
+
+
 def take_snapshot(root: Path, destination: Path, claude_home: Path, quiet: bool = False, stamp: str | None = None) -> dict:
     root, destination = Path(root).resolve(), Path(destination).resolve()
+    if not root.is_dir():
+        raise ValueError(f"--root {root} is not a folder; every source would read as deleted")
     sources = snapshot_sources(root, Path(claude_home))
     for label, folder in sources.items():
         resolved = folder.resolve()
@@ -116,7 +167,8 @@ def take_snapshot(root: Path, destination: Path, claude_home: Path, quiet: bool 
     stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
     current, version_root = destination / "current", destination / "versions" / stamp
     destination.mkdir(parents=True, exist_ok=True)
-    totals = {"copied": 0, "versioned": 0, "skipped": 0, "bytes": 0, "errors": []}
+    totals = {"copied": 0, "versioned": 0, "skipped": 0, "bytes": 0}
+    errors: list[str] = []
     per_source: dict[str, dict] = {}
     gone: dict[str, list[str]] = {}
     with Checkpoint(destination / "snapshot.partial.jsonl", {"command": "state-snapshot", "root": str(root), "sources": sorted(sources)}) as checkpoint:
@@ -134,16 +186,18 @@ def take_snapshot(root: Path, destination: Path, claude_home: Path, quiet: bool 
             per_source[label] = stats
             for key in ("copied", "versioned", "skipped", "bytes"):
                 totals[key] += stats[key]
-            totals["errors"].extend(f"{label}/{error}" for error in stats["errors"])
+            errors.extend(f"{label}/{error}" for error in stats["errors"])
             if stats["gone"]:
                 gone[label] = stats["gone"]
             if not quiet:
                 detail = f"{stats['copied']} copied, {stats['versioned']} kept as older version, {stats['skipped']} unchanged"
                 report(number, len(sources), label, detail + (f", {len(stats['errors'])} ERROR(S)" if stats["errors"] else ""),
                        None if saved is not None else time.monotonic() - started)
-    if not totals["errors"]:
+    gone_sources, unknown = _gone_sources(root, Path(claude_home), sources, current)
+    errors.extend(unknown)
+    if not errors:
         Checkpoint(destination / "snapshot.partial.jsonl", {}).finish()
-    result = {"stamp": stamp, "root": str(root), "destination": str(destination), "sources": per_source, "gone": gone, **totals}
+    result = {"stamp": stamp, "root": str(root), "destination": str(destination), "sources": per_source, "gone": gone, "gone_sources": gone_sources, **totals, "errors": errors}
     atomic_write_json(destination / f"snapshot-{stamp}.json", {k: v for k, v in result.items() if k != "sources"} | {"source_labels": sorted(per_source), "snapshot_format": SNAPSHOT_FORMAT, "tool_version": __version__})
     return result
 
@@ -168,7 +222,8 @@ def run_cli(args: argparse.Namespace) -> int:
     else:
         print(f"Snapshot {result['stamp']} in {result['destination']}: {result['copied']} copied ({result['bytes'] / 1e6:.1f} MB), "
               f"{result['versioned']} older version(s) kept, {result['skipped']} unchanged, "
-              f"{sum(map(len, result['gone'].values()))} no longer at the source (kept, and left out of a restore), {len(result['errors'])} error(s).")
+              f"{sum(map(len, result['gone'].values()))} file(s) and {len(result['gone_sources'])} whole source folder(s) no longer at the source "
+              f"(kept, and left out of a restore), {len(result['errors'])} error(s).")
         for error in result["errors"][:20]:
             print(f"  ERROR {error}", file=sys.stderr)
     return 1 if result["errors"] else 0

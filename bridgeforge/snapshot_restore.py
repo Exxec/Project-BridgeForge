@@ -6,7 +6,7 @@ isolated folder, never into the primary workspace, and records separate verdicts
 1. validate the snapshot (identity file, format version, no half-finished run, nothing unreadable, no link that could lead out of it);
 2. refuse an unsafe destination (path traversal, a junction/symlink on the way, the snapshot or the source root itself or anything inside
    or around them, any `--forbid` root or the Fractal Softworks install folder, a destination that already holds files);
-3. leave out the files the snapshot records as gone from the source (`gone`, 106.3 B8), hash every other snapshot file, copy into a staging folder beside the destination and move it into place only when complete;
+3. leave out what the snapshot records as gone from the source (`gone`, `gone_sources`, 106.3 B8), hash every other snapshot file, copy into a staging folder beside the destination and move it into place only when complete;
 4. re-hash the destination against step 3, optionally against an earlier restore manifest (`--compare-to`, detects bit rot between runs);
 5. a structural status check of the restored layout, and a `restore-manifest.json` under `<destination>/.bridgeforge-restore/`.
 
@@ -28,6 +28,7 @@ from pathlib import Path
 from . import __version__
 from .progress import Checkpoint, report
 from .safeio import _is_link, atomic_write_json, safe_rmtree
+from .state_snapshot import held_labels
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
 
 SUPPORTED_SNAPSHOT_FORMAT = 1
@@ -118,6 +119,14 @@ def _recorded_gone(identity: dict, name: str) -> dict[str, set[str]] | None:
     if not isinstance(gone, dict) or not all(isinstance(files, list) and all(isinstance(f, str) for f in files) for files in gone.values()):
         raise RestoreRefused(f"{name}: its list of deleted files is damaged, so the restore cannot tell them from the current ones")
     return {label: set(files) for label, files in gone.items()}
+
+
+def _recorded_gone_sources(identity: dict, name: str, current: Path, wanted: bool) -> list[str]:
+    """The labels of whole source folders deleted before this snapshot. When they are to be restored each must be one `current/` holds."""
+    sources = identity.get("gone_sources") or []
+    if not isinstance(sources, list) or not all(isinstance(label, str) for label in sources) or (wanted and not set(sources) <= set(held_labels(current))):
+        raise RestoreRefused(f"{name}: its list of deleted source folders is damaged or names one that current/ does not hold")
+    return sorted(sources)
 
 
 def _hash_label(current: Path, label: str, gone: set[str]) -> dict:
@@ -224,7 +233,9 @@ def restore_check(snapshot: Path, destination: Path, *, source_root: Path | None
     forbidden = [Path(p) for p in (forbid or [])] + [p for p in DEFAULT_FORBIDDEN if p.exists()]
     root = Path(source_root) if source_root else (Path(identity["root"]) if identity.get("root") else None)
     target = check_destination(destination, snapshot, root, forbidden)
-    current, labels = snapshot / "current", sorted(identity["source_labels"])
+    current, required = snapshot / "current", sorted(identity["source_labels"])
+    gone_sources = _recorded_gone_sources(identity, identity_name, current, with_deleted)
+    labels = sorted({*required, *(gone_sources if with_deleted else [])})
     missing = [label for label in labels if not (current / label).is_dir()]
     if missing:
         raise RestoreRefused(f"the snapshot's required state is missing from current/: {', '.join(missing)}")
@@ -259,15 +270,16 @@ def restore_check(snapshot: Path, destination: Path, *, source_root: Path | None
         raise RestoreRefused(f"copy failed, nothing was left at the destination: {exc}") from exc
     Checkpoint(target.parent / f"{target.name}.restore.partial.jsonl", {}).finish()
     problems = [problem for label in labels for problem in _verify(target, label, files[label])] + _earlier_differences(files, compare_to)
-    status = _status_check(target, labels, root)
+    status = _status_check(target, required, root)
     count = sum(len(h) for h in files.values())
     verdict = "FAIL" if problems or status["status"] != "PASS" else "RESTORED_OFFLINE"
     manifest = {
         "schema_version": MANIFEST_SCHEMA, "mode": "SNAPSHOT_RESTORE_CHECK", "tool_version": __version__,
         "snapshot": {"path": str(snapshot), "identity_file": identity_name, "identity_sha256": _sha256(snapshot / identity_name), "stamp": identity["stamp"],
                      "snapshot_format": identity.get("snapshot_format", "legacy-unversioned"), "source_root": identity.get("root"), "snapshot_tool_version": identity.get("tool_version")},
-        "destination": {"path": str(target), "created_new": True}, "required_state": labels, "omitted": list(OMITTED_BY_DESIGN), "unreadable": [],
+        "destination": {"path": str(target), "created_new": True}, "required_state": required, "omitted": list(OMITTED_BY_DESIGN), "unreadable": [],
         "deleted_at_source": {"recorded": gone is not None, "left_out": sum(map(len, left_out.values())),
+                              "sources": gone_sources, "sources_left_out": 0 if with_deleted else len(gone_sources),
                               "files": {label: sorted(names) for label, names in sorted((gone or {}).items())},
                               "note": NOT_RECORDED if gone is None else "restored too (--with-deleted)" if with_deleted
                               else "left out of the restore; their copies stay in the snapshot's current/ (--with-deleted restores them)"},
@@ -288,7 +300,7 @@ def add_parser(subcommands) -> None:
     command.add_argument("--source-root", type=Path, help="the live repo root the snapshot was taken from (default: the root its identity file records)")
     command.add_argument("--forbid", type=Path, action="append", default=[], help="extra folder never to restore into or around (the Fractal Softworks install is always forbidden)")
     command.add_argument("--compare-to", type=Path, help="an earlier restore-manifest.json: every file must still hash the same")
-    command.add_argument("--with-deleted", action="store_true", help="restore files deleted at the source too (default: left out and listed in the manifest)")
+    command.add_argument("--with-deleted", action="store_true", help="restore files and whole source folders deleted at the source too (default: left out and listed in the manifest)")
     command.add_argument("--quiet", action="store_true", help="no per-label progress lines on stderr")
     command.add_argument("--json", action="store_true")
 
@@ -306,7 +318,7 @@ def run_cli(args: argparse.Namespace) -> int:
         print(f"snapshot-restore-check {result['verdict']}: {hashes['verified']}/{hashes['files']} file(s) verified in {result['destination']['path']}; "
               f"status check {result['status_check']['status']}; environment {result['environment']['status']}; rig scenario {result['rig_scenario']['status']}.")
         deleted = result["deleted_at_source"]
-        print(f"  {sum(map(len, deleted['files'].values()))} file(s) deleted at the source: {deleted['note']}." if deleted["recorded"] else f"  NOTE {deleted['note']}.")
+        print(f"  {sum(map(len, deleted['files'].values()))} file(s) and {len(deleted['sources'])} whole source folder(s) deleted at the source: {deleted['note']}." if deleted["recorded"] else f"  NOTE {deleted['note']}.")
         for problem in (hashes["problems"] + result["status_check"]["problems"])[:20]:
             print(f"  {problem}", file=sys.stderr)
     return 0 if result["verdict"] == "RESTORED_OFFLINE" else 1

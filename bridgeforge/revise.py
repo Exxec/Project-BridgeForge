@@ -136,7 +136,7 @@ def _previous(done_dir: Path, workspace: Path) -> dict | None:
     from bridgeforge.live.live_trust import shipped_hash
     from .workspace_tools import previous_shipped_folder
 
-    root = previous_shipped_folder(Path(done_dir) / workspace.name)  # its inner folder may have another name (106.3 B12)
+    root = previous_shipped_folder(Path(done_dir) / workspace.name, workspace / "working")  # its inner folder may have another name (106.3 B12)
     if root is None:
         return None
     return {"archive": str(Path(done_dir) / workspace.name), "root": str(root), "version": _previous_version(root), "shipped_sha256": shipped_hash(root)}

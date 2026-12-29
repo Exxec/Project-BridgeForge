@@ -275,7 +275,7 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     gates = pre_archive_checks(workspace)  # nothing under Done/ is written before this: a refusal leaves the archive folder untouched
     if gates["problems"] and reason is None:
         raise ArchiveError(_gate_refusal(workspace, gates["problems"]))
-    previous_root = previous_shipped_folder(target) or target / workspace.name
+    previous_root = previous_shipped_folder(target, working) or target / workspace.name
     previous_digests = _digest_tree(previous_root)  # taken before the previous archive is moved aside or removed
     previous_version = _previous_version(previous_root)
     previous_jars = {r: _jar_entries(previous_root / r) for r in previous_digests if r.lower().endswith(".jar")}

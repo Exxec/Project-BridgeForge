@@ -168,6 +168,17 @@ def audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_roo
         return {"mod": folder.name, "status": "ERROR", "stale": None, "findings": [], "error": str(exc)[:300]}
 
 
+def _archive_state(folder: Path, queue: Path) -> str:
+    return tree_state(folder, queue / folder.name / "working", queue / folder.name / "reports")
+
+
+def _audit_with_state(folder: Path, queue: Path, *rest) -> dict:
+    """`audit_one` with the state of what it read, taken before it: an archive or workspace changed after that is audited again by a
+    resumed run (106.3 B10). Read here, not for every folder first, which walked all of Done/ before the first progress line."""
+    state = _archive_state(folder, queue)
+    return {**audit_one(folder, queue, *rest), "state": state}
+
+
 def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_roots: list[Path], all_findings: bool = False) -> dict:
     from .baseline import finding_dict_baseline_key, mod_baseline_keys
     from bridgeforge.scan.scanner import scan_mod
@@ -247,16 +258,14 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
         by_name: dict[str, dict] = {}
 
         def finished(record: dict, seconds: float | None) -> None:
-            by_name[record["mod"]] = record
+            by_name[record["mod"]] = {key: value for key, value in record.items() if key != "state"}  # the checkpoint's own mark
             if not quiet:
                 detail = record["status"] + (f" ({len(record['findings'])} finding(s))" if record["findings"] else "")
                 report(len(by_name), len(folders), record["mod"], detail, seconds)
 
-        pending, states = [], {}
+        pending = []
         for folder in folders:
             cached = checkpoint.get(folder.name)
-            # Read before the audit: an archive or workspace changed after that is audited again by the resumed run (106.3 B10).
-            states[folder.name] = tree_state(folder, queue / folder.name / "working", queue / folder.name / "reports")
             # The owner closed it (ROADMAP-3 item 95.15): listed, not audited. Read before the checkpoint, so a close made while
             # a run was interrupted wins over the record cached before it, and a reopened archive is audited again (review).
             closed = closed_archive_status(folder)
@@ -264,12 +273,12 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
                 record = {"mod": folder.name, "status": closed, "stale": None, "findings": [], "closed": True}
                 checkpoint.add(folder.name, record)
                 finished(record, 0.0)
-            elif cached is not None and not cached.get("closed") and cached.get("state") == states[folder.name]:
-                finished({key: value for key, value in cached.items() if key != "state"}, None)
+            elif cached is not None and not cached.get("closed") and cached.get("state") == _archive_state(folder, queue):
+                finished(cached, None)
             else:
                 pending.append((folder.name, (folder, queue, vanilla_core, providers, all_findings)))
-        for name, record, seconds in side_by_side(audit_one, pending, jobs):
-            checkpoint.add(name, {**record, "state": states[name]})
+        for name, record, seconds in side_by_side(_audit_with_state, pending, jobs):
+            checkpoint.add(name, record)
             finished(record, seconds)
         records = [by_name[folder.name] for folder in folders]
         counts: dict[str, int] = {}

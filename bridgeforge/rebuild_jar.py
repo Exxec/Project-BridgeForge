@@ -11,7 +11,8 @@ PASS means the rebuild is a verified equivalent of the original: nothing lost, n
 changed beyond the normalized compiler noise, no forbidden sandbox references, everything parses.
 REVIEW means nothing was LOST but something else is worth a look (an addition, a non-normalized
 modifier change, an unparseable class, a forbidden sandbox reference, a class the sources do not
-hold: its old bytes are kept in the new jar and `classes_without_source` names it). FAIL means a class or member
+hold: its old bytes are kept in the new jar and `classes_without_source` names it, unless `--keep-class` named
+it as one to take over, as for a library the mod bundles). FAIL means a class or member
 present in the original is missing from the rebuild and isn't one of the normalized cases -- other
 code (another mod, a save, rules.csv) may still reference it. `--install` only proceeds on PASS.
 
@@ -30,6 +31,7 @@ from datetime import date
 from pathlib import Path
 
 from bridgeforge.bytecode.java_toolchain import ClasspathResult, assemble_classpath, find_jdk, run_javac
+from .file_hash import sha256_file
 from .workspace import resolve_inside
 from bridgeforge.scan.scan_classfile import sandbox_forbidden
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
@@ -117,12 +119,21 @@ def _resolve_original_jar(workspace: Path, working: Path, jar_arg: str) -> tuple
     original_dir = workspace / "original"
     if original_dir.is_dir():
         own = comparison_root(workspace)
-        for sub in [*([own] if own else []), *sorted(p for p in original_dir.iterdir() if p.is_dir())]:
+        # With this mod's own folder known, a folder that is another mod of the pack is not looked in.
+        others = [p for p in sorted(original_dir.iterdir()) if p.is_dir() and p != own and (own is None or not (p / "mod_info.json").is_file())]
+        found = []
+        for sub in [*([own] if own else []), *others]:
             candidate = sub / given
             tried.append(candidate)
             if candidate.is_file():
-                resolved = candidate.resolve()
-                return resolved, _path_in_mod(resolved, workspace, working) or given.as_posix()
+                found.append(candidate.resolve())
+                if sub == own:
+                    break
+        if len(found) > 1 and len({sha256_file(path) for path in found}) > 1:
+            raise RebuildJarError(f"--jar {jar_arg} is in {len(found)} folders of original/ and none is known to be this mod's; name the one meant: "
+                                  + ", ".join(path.relative_to(workspace).as_posix() for path in found))
+        if found:
+            return found[0], _path_in_mod(found[0], workspace, working) or given.as_posix()
     candidate = working / given
     tried.append(candidate)
     if candidate.is_file():
@@ -360,6 +371,23 @@ def classes_without_source(original_bytes: bytes, built: set[str]) -> tuple[list
     return unbuilt, synthetic
 
 
+def _keep_patterns(keep_classes: list[str]) -> list[str]:
+    """`--keep-class` values as jar paths: `lib/` for a package folder, `lib/L` for a class. A value that would name every class is refused."""
+    patterns = []
+    for given in keep_classes:
+        path = given.strip().replace("\\", "/").removesuffix(".class")
+        path = (path if "/" in path else path.replace(".", "/")).removeprefix("/")
+        if not path.strip("/"):
+            raise RebuildJarError(f"--keep-class {given!r} names no package folder (lib/) or class (lib/L).")
+        patterns.append(path)
+    return patterns
+
+
+def _is_kept(name: str, pattern: str) -> bool:
+    """A folder pattern names everything below it; a class pattern that class and its nested ones."""
+    return name.startswith(pattern) if pattern.endswith("/") else name.startswith((f"{pattern}.class", f"{pattern}$"))
+
+
 def _comparison_status(comparison: dict) -> str:
     if comparison["unexpected_member_or_class_loss"]:
         return "FAIL"
@@ -389,13 +417,24 @@ def _package_jar(original_jar: Path, classes_dir: Path, output_jar: Path) -> lis
     return sorted(contents)
 
 
+def _changed_in_target(target: Path, original_jar: Path, kept: list[str]) -> list[str]:
+    """The kept classes that the jar about to be replaced holds with other bytes: installing the original's would undo a patch."""
+    if not kept or not target.is_file():
+        return []
+    current, original = _classes_from_jar(target.read_bytes()), _classes_from_jar(original_jar.read_bytes())
+    return [name for name in kept if name in current and current[name] != original[name]]
+
+
 # --- orchestration --------------------------------------------------------------------------
 
 def rebuild_jar(
     mod: Path, sources: str, jar: str, *,
     vanilla_core: Path | None = None, jdk: Path | None = None,
     provider_roots: list[Path] | None = None, output: Path | None = None, install: bool = False,
+    keep_classes: list[str] | None = None,
 ) -> dict:
+    """`keep_classes` names what may be taken over from the old jar without source: a bundled library's folder, or a class."""
+    keep = _keep_patterns(keep_classes or [])
     workspace, working = _resolve_workspace(Path(mod))
     sources_dir = _resolve_sources_dir(workspace, working, sources)
     original_jar, relative_jar = _resolve_original_jar(workspace, working, jar)
@@ -422,13 +461,15 @@ def rebuild_jar(
     classpath = classpath_result.classpath(exclude=excluded)
 
     output_dir = Path(output).expanduser().resolve() if output is not None else Path(tempfile.mkdtemp(prefix="bf-rebuild-jar-"))
-    classes_dir = output_dir / "classes"
+    # A folder of its own for each run: a reused --output still held the class of a source deleted since, which passed as built.
+    output_dir.mkdir(parents=True, exist_ok=True)
+    classes_dir = Path(tempfile.mkdtemp(prefix="classes-", dir=output_dir))
     run = run_javac(jdk_info.javac, classpath, java_sources, classes_dir)
 
     classpath_summary = classpath_result.summary()
     classpath_summary["excluded_from_compile"] = sorted(entry for entry in classpath_result.mod_jars if excluded and Path(entry).resolve() == working_jar.resolve())
     result = {
-        **base, "output": str(output_dir),
+        **base, "output": str(output_dir), "classes_dir": str(classes_dir), "keep_class": keep,
         "jdk": {"home": str(jdk_info.home), "source": jdk_info.source},
         "classpath": classpath_summary,
         "compile": {"success": run.success, "errors": run.errors, "error_count": len(run.errors), "returncode": run.returncode},
@@ -441,7 +482,9 @@ def rebuild_jar(
     _package_jar(original_jar, classes_dir, new_jar_path)
     comparison = compare_jars(original_jar.read_bytes(), new_jar_path.read_bytes())
     built = {path.relative_to(classes_dir).as_posix() for path in classes_dir.rglob("*.class")}
-    comparison["classes_without_source"], comparison["synthetic_classes_kept"] = classes_without_source(original_jar.read_bytes(), built)
+    unbuilt, comparison["synthetic_classes_kept"] = classes_without_source(original_jar.read_bytes(), built)
+    comparison["classes_kept_on_request"] = [name for name in unbuilt if any(_is_kept(name, pattern) for pattern in keep)]
+    comparison["classes_without_source"] = [name for name in unbuilt if name not in comparison["classes_kept_on_request"]]
     status = _comparison_status(comparison)
     result = {**result, "new_jar": str(new_jar_path), "comparison": comparison, "status": status}
 
@@ -450,13 +493,19 @@ def rebuild_jar(
             result["install_note"] = f"refused: status is {status}, not PASS"
             if comparison["classes_without_source"]:
                 result["install_note"] = (f"refused: status is {status}, not PASS; {len(comparison['classes_without_source'])} class(es) have no source and are the original's: "
-                                          + ", ".join(comparison["classes_without_source"][:5]))
+                                          + ", ".join(comparison["classes_without_source"][:5])
+                                          + ". For a library the jar bundles, name its folder: --keep-class lib/ (repeatable; or one class, lib/L)")
             return result
         if relative_jar is None:
             result["install_note"] = (f"refused: {original_jar} lies in no mod folder of this workspace, so where it belongs in working/ is not known; "
                                       "name the jar as mod_info.json does (--jar jars/x.jar)")
             return result
         target = resolve_inside(working, relative_jar)
+        patched = _changed_in_target(target, original_jar, comparison["classes_kept_on_request"])
+        if patched:
+            result["install_note"] = (f"refused: working/{relative_jar} holds other bytes than the original for {len(patched)} class(es) --keep-class takes from the original "
+                                      f"(a patch?): {', '.join(patched[:5])}. Rebuild from the jar in place: --jar working/{relative_jar}")
+            return result
         scratch = workspace / "scratch"
         scratch.mkdir(exist_ok=True)
         today = date.today().isoformat()
@@ -475,12 +524,14 @@ def rebuild_jar(
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(new_jar_path, target)
         log_relative_from = str(Path("working") / relative_jar).replace("/", "\\")
+        kept = len(comparison["classes_kept_on_request"])
+        kept_note = f"; {kept} class(es) without source kept from the old jar: --keep-class {' '.join(keep)}" if kept else ""
         with (scratch / "MOVES.log").open("a", encoding="utf-8") as handle:
             if moved_to is not None:
                 log_relative_to = str(moved_to.relative_to(scratch))
-                handle.write(f"{today} moved {log_relative_from} -> scratch\\{log_relative_to} (rebuild-jar: verified PASS against original, installed)\n")
+                handle.write(f"{today} moved {log_relative_from} -> scratch\\{log_relative_to} (rebuild-jar: verified PASS against original, installed{kept_note})\n")
             else:
-                handle.write(f"{today} added {log_relative_from} (rebuild-jar: verified PASS against original, installed; no previous working jar present)\n")
+                handle.write(f"{today} added {log_relative_from} (rebuild-jar: verified PASS against original, installed; no previous working jar present{kept_note})\n")
         result["installed"] = True
         result["install_note"] = None
         result["moved_original_to"] = str(moved_to) if moved_to is not None else None

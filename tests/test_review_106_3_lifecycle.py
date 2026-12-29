@@ -18,13 +18,13 @@ from bridgeforge.copy_drift import _collect, _declared_jars
 from bridgeforge.done_audit import done_audit
 from bridgeforge.intake import zip_raw_folder
 from bridgeforge.live.live_trust import comparison_root
-from bridgeforge.rebuild_jar import rebuild_jar
+from bridgeforge.rebuild_jar import RebuildJarError, rebuild_jar
 from bridgeforge.revise import ReviseError, StepFailed
 from bridgeforge.revision_renames import removed_since
 from bridgeforge.snapshot_restore import RestoreRefused, restore_check
 from bridgeforge.state_snapshot import take_snapshot
 from bridgeforge.workspace_tools import bump_version, restore_from_done
-from tests.support import javac_path, resolved_temp_dir
+from tests.support import javac_path, link_dir, resolved_temp_dir
 from tests.support import write_text as _write
 from tests.test_revise import MOD_ID, Fixture
 
@@ -180,6 +180,102 @@ class RebuildJarTests(unittest.TestCase):
         self.assertIn("a/More.class", result["install_note"])
         self.assertIn("a/More.class", kept)  # the jar for a person to judge is complete
 
+    def test_a_reused_output_folder_does_not_supply_the_class_of_a_deleted_source(self) -> None:
+        more = "package a;\npublic class More { }\n"
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root, more)
+            source = ws / "working" / "src" / "a" / "More.java"
+            _write(source, more)
+            _write(root / "out" / "classes" / "note.txt", "not ours")
+            first = rebuild_jar(ws, "working/src", "jars/x.jar", output=root / "out", provider_roots=[])
+            source.unlink()
+            second = rebuild_jar(ws, "working/src", "jars/x.jar", output=root / "out", install=True, provider_roots=[])
+            self.assertTrue((root / "out" / "classes" / "note.txt").is_file())
+        self.assertEqual((first["status"], second["status"], second["installed"]), ("PASS", "REVIEW", False))
+        self.assertEqual(second["comparison"]["classes_without_source"], ["a/More.class"])
+
+    LIBRARY = ("package lib;\nclass L { static class In { } }\n", "package a;\npublic class More { }\n")
+
+    def test_only_a_named_library_is_taken_over_without_source(self) -> None:
+        for keep, left in (([], ["a/More.class", "lib/L$In.class", "lib/L.class"]), (["lib/"], ["a/More.class"]), (["lib.L"], ["a/More.class"]),
+                           (["li"], ["a/More.class", "lib/L$In.class", "lib/L.class"]), (["lib\\", "a/More.class"], [])):
+            with self.subTest(keep=keep), resolved_temp_dir() as root:
+                ws = self._workspace(root, *self.LIBRARY)
+                result = rebuild_jar(ws, "working/src", "jars/x.jar", install=True, provider_roots=[], keep_classes=keep)
+                self.assertEqual(result["comparison"]["classes_without_source"], left)
+                self.assertEqual((result["status"], result["installed"]), ("REVIEW", False) if left else ("PASS", True))
+                if left:
+                    self.assertIn("--keep-class", result["install_note"])
+                    continue
+                self.assertEqual(result["comparison"]["classes_kept_on_request"], ["a/More.class", "lib/L$In.class", "lib/L.class"])
+                self.assertIn("lib/L.class", _names(ws / "working" / "jars" / "x.jar"))
+                self.assertIn("3 class(es) without source kept from the old jar: --keep-class lib/ a/More", (ws / "scratch" / "MOVES.log").read_text(encoding="utf-8"))
+
+    def test_a_name_that_would_keep_everything_is_refused(self) -> None:
+        with resolved_temp_dir() as root:
+            for keep in ("", "/", ".class"):
+                with self.subTest(keep=keep), self.assertRaisesRegex(RebuildJarError, "names no package folder"):
+                    rebuild_jar(self._workspace(root / f"w{len(keep)}"), "working/src", "jars/x.jar", keep_classes=[keep])
+
+    def test_a_kept_class_patched_in_the_working_jar_is_not_put_back(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root, self.LIBRARY[0])
+            jar = ws / "working" / "jars" / "x.jar"
+            with zipfile.ZipFile(jar) as archive:
+                entries = {name: archive.read(name) for name in archive.namelist()}
+            _jar(jar, {**entries, "lib/L.class": entries["lib/L.class"] + b"\0"})
+            before = jar.read_bytes()
+            result = rebuild_jar(ws, "working/src", "jars/x.jar", install=True, provider_roots=[], keep_classes=["lib/"])
+            self.assertEqual(jar.read_bytes(), before)
+        self.assertFalse(result["installed"])
+        self.assertIn("lib/L.class", result["install_note"])
+
+    def test_in_a_pack_another_mods_jar_is_not_the_original(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            _write(ws / "original" / "M" / "mod_info.json", _info("zzz"))
+            _write(ws / "original" / "A" / "mod_info.json", _info("aaa"))
+            _jar(ws / "original" / "A" / "jars" / "x.jar", {"z/Z.class": b"other"})
+            with self.assertRaisesRegex(RebuildJarError, "none is known to be this mod's.*original/A/jars/x.jar, original/M/jars/x.jar"):
+                self._rebuild(ws, "jars/x.jar")
+            self.assertEqual(self._rebuild(ws, "original/M/jars/x.jar")["status"], "PASS")  # named, it is taken
+            _write(ws / "original" / "M" / "mod_info.json", _info("m"))
+            (ws / "original" / "M" / "jars" / "x.jar").unlink()
+            self.assertEqual(Path(self._rebuild(ws, "jars/x.jar")["original_jar"]), ws / "working" / "jars" / "x.jar")  # not A's
+
+    def _attempt(self, root: Path, edited: str | None, *more: str) -> tuple[Path, Path]:
+        """A workspace whose sources hold A.java and, as More.java, `more[0]`; the attempt has `edited` there instead, or nothing."""
+        ws = self._workspace(root, *more)
+        _write(ws / "working" / "src" / "a" / "More.java", more[0])
+        attempt = ws / "scratch" / "attempt"
+        shutil.copytree(ws / "working", attempt / "working")
+        target = attempt / "working" / "src" / "a" / "More.java"
+        target.unlink()
+        if edited is not None:
+            _write(target, edited)
+        return ws, attempt
+
+    def test_an_attempt_that_removes_a_class_with_its_source_is_refused(self) -> None:
+        from bridgeforge.escalation.escalation import EscalationError, _rebuild_attempt_jar
+
+        whole = "package a;\npublic class More { static class In { } }\nclass Second { }\n"
+        for edited, lost in ((None, "a/More$In.class, a/More.class, a/Second.class"), ("package a;\npublic class More { }\nclass Second { }\n", "a/More$In.class"),
+                             ("package a;\npublic class More { static class In { } }\n", "a/Second.class")):
+            with self.subTest(lost=lost), resolved_temp_dir() as root:
+                ws, attempt = self._attempt(root, edited, whole)
+                with self.assertRaises(EscalationError) as refused:
+                    _rebuild_attempt_jar(ws, {}, attempt, "src/")
+                self.assertIn(f"still holds: {lost}.", str(refused.exception))
+
+    def test_an_attempt_lists_the_classes_that_never_had_source(self) -> None:
+        from bridgeforge.escalation.escalation import _rebuild_attempt_jar
+
+        whole = "package a;\npublic class More { Object o = new Object() { }; }\n"
+        with resolved_temp_dir() as root:
+            ws, attempt = self._attempt(root, "package a;\npublic class More { Object o; }\n", whole, self.LIBRARY[0])
+            result = _rebuild_attempt_jar(ws, {}, attempt, "src/")
+        self.assertEqual(result["classes_without_source"], ["a/More$1.class", "lib/L$In.class", "lib/L.class"])  # an anonymous class may end with an edit
+
     def test_a_class_only_the_old_compiler_makes_does_not_block_the_install(self) -> None:
         nested = "package a;\npublic class More { static class In { private In() { } }\n  Object make() { return new In(); } }\n"
         with resolved_temp_dir() as root:
@@ -308,6 +404,72 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("cannot tell whether it was deleted", errors[0])
 
+    def test_files_behind_a_link_whose_target_is_away_are_not_deleted(self) -> None:
+        with resolved_temp_dir() as base:
+            root, dest = self._root(base)
+            _write(base / "drive" / "sub" / "big.dat", "x")
+            _write(base / "drive" / "sub" / "other.dat", "x")
+            link_dir(base / "drive", root / "Done" / "M" / "linked")
+            if not (root / "Done" / "M" / "linked" / "sub" / "big.dat").is_file():
+                self.skipTest("no links here")
+            self._snap(root, dest, "s1")
+            if not (dest / "current" / "Done" / "M" / "linked" / "sub" / "big.dat").is_file():
+                for name in ("big.dat", "other.dat"):  # this Python does not walk through the link; an earlier one copied them
+                    _write(dest / "current" / "Done" / "M" / "linked" / "sub" / name, "x")
+            (base / "drive").rename(base / "away")
+            taken = self._snap(root, dest, "s2")
+            self.assertEqual(taken["gone"], {})
+            self.assertEqual(len(taken["errors"]), 1, taken["errors"])  # one for the link, not one for each file
+            self.assertIn("a link whose target is not there now", taken["errors"][0])
+            (base / "away").rename(base / "drive")
+            (base / "drive" / "sub" / "big.dat").unlink()
+            self.assertEqual(self._snap(root, dest, "s3")["gone"], {"Done": ["M/linked/sub/big.dat"]})
+
+    def test_a_deleted_workspace_is_recorded_and_restored_only_when_asked(self) -> None:
+        with resolved_temp_dir() as base:
+            root, dest = self._root(base)
+            _write(root / "In operation" / "W2" / "working" / "mod_info.json", _info("w2"))
+            self.assertEqual(self._snap(root, dest, "s1")["gone_sources"], [])
+            shutil.rmtree(root / "In operation" / "W2")
+            self._snap(root, dest, "s2")
+            taken = self._snap(root, dest, "s3")  # named by every later snapshot, not only the first
+            label = "In operation/W2/working"
+            without = restore_check(dest, base / "without", source_root=root, quiet=True)
+            restored = restore_check(dest, base / "with", source_root=root, quiet=True, with_deleted=True)
+            self.assertEqual((taken["gone_sources"], taken["errors"]), ([label], []))
+            self.assertFalse((base / "without" / "In operation" / "W2").exists())
+            self.assertTrue((base / "with" / label / "mod_info.json").is_file())
+            self.assertEqual([(r["deleted_at_source"]["sources"], r["deleted_at_source"]["sources_left_out"], r["verdict"]) for r in (without, restored)],
+                             [([label], 1, "RESTORED_OFFLINE"), ([label], 0, "RESTORED_OFFLINE")])
+            identity = dest / "snapshot-s3.json"
+            data = json.loads(identity.read_text(encoding="utf-8"))
+            for bad in (["../../outside"], "Done", [1]):
+                _write(identity, json.dumps({**data, "gone_sources": bad}))
+                with self.subTest(bad=bad), self.assertRaisesRegex(RestoreRefused, "list of deleted source folders is damaged"):
+                    restore_check(dest, base / "bad", source_root=root, quiet=True, with_deleted=True)
+
+    def test_a_source_that_could_not_be_looked_at_is_an_error_not_a_deletion(self) -> None:
+        from bridgeforge.state_snapshot import _gone_sources
+
+        with resolved_temp_dir() as base:
+            root, dest = self._root(base)
+            self._snap(root, dest, "s1")
+            current, label = dest / "current", "In operation/W/working"
+            sources = {"Done": root / "Done"}
+            gone, errors = _gone_sources(root, base / "home", sources, current)  # it is there, and was not read
+            self.assertEqual((gone, len(errors)), ([], 1))
+            self.assertIn("could not be read as a source folder", errors[0])
+            with mock.patch.object(Path, "lstat", side_effect=PermissionError(13, "denied")):
+                self.assertEqual(_gone_sources(root, base / "home", sources, current)[0], [])
+            (root / "In operation").rename(base / "queue")
+            link_dir(base / "queue", root / "In operation")
+            (base / "queue").rename(base / "away")
+            gone, errors = _gone_sources(root, base / "home", sources, current)
+            self.assertEqual((gone, len(errors)), ([], 1), label)
+            self.assertIn("a link whose target is not there now", errors[0])
+            with self.assertRaisesRegex(ValueError, "is not a folder"):
+                self._snap(root / "typo", dest, "s2")
+
     def test_a_snapshot_without_the_record_says_so_and_a_damaged_record_is_refused(self) -> None:
         with resolved_temp_dir() as base:
             root, dest = self._root(base)
@@ -392,6 +554,21 @@ class ResumeTests(unittest.TestCase):
                 calls, _result = self._interrupted(run, lambda root: _write(root / "Done" / "A" / "A" / "data" / "new.csv", "id\n"), module, judge)
                 self.assertEqual(calls, ["A", "B", "A", "B"])
 
+    def test_done_audit_reads_each_state_just_before_its_audit(self) -> None:
+        from bridgeforge import done_audit as module
+
+        with resolved_temp_dir() as root:
+            for name in ("A", "B"):
+                _write(root / "Done" / name / name / "mod_info.json", _info(name))
+            (root / "queue").mkdir()
+            order: list[str] = []
+            real = module.tree_state
+            with mock.patch.object(module, "tree_state", side_effect=lambda *roots: order.append(f"state {roots[0].name}") or real(*roots)), \
+                    mock.patch.object(module, "audit_one", side_effect=lambda folder, *_a: order.append(f"audit {folder.name}")
+                                      or {"mod": folder.name, "status": "CLEAN", "stale": None, "findings": []}):
+                module.done_audit(root / "Done", root / "queue", quiet=True)
+        self.assertEqual(order, ["state A", "audit A", "state B", "audit B"])
+
     def test_an_unchanged_archive_is_still_taken_from_the_checkpoint(self) -> None:
         for run, module, judge in self._runs():
             with self.subTest(module=module):
@@ -461,6 +638,18 @@ class VersionTests(unittest.TestCase):
         self.assertIn("## Changes since the previous archive (3.0)", note)
 
 
+    def test_another_mod_in_the_archive_folder_is_not_the_previous_archive(self) -> None:
+        from bridgeforge.workspace_tools import previous_shipped_folder
+
+        with resolved_temp_dir() as root:
+            _write(root / "W" / "working" / "mod_info.json", _info("w"))
+            for mod_id, name, taken in (("other", "Other", False), ("w", "Other", True), ("other", "W", True)):  # its own name is taken as before
+                with self.subTest(mod_id=mod_id, name=name):
+                    shutil.rmtree(root / "Done", ignore_errors=True)
+                    _write(root / "Done" / "W" / name / "mod_info.json", _info(mod_id))
+                    self.assertEqual(previous_shipped_folder(root / "Done" / "W", root / "W" / "working") is not None, taken)
+
+
 class RemovedClassTests(unittest.TestCase):
     """B13: an old jar the game does not load hid a removed class from the migration check."""
 
@@ -518,6 +707,9 @@ class ShippedJarTests(unittest.TestCase):
             _write(root / "mod_info.json", _info("m", jars=["Jars/X.jar", "jars//x.jar"]))
             _write(root / "jars" / "x.jar", "jar")
             self.assertEqual(sorted(_collect(root)), ["jars/x.jar", "mod_info.json"])
+            _write(root / "mod_info.json", _info("m", jars=["build/z.jar", "Build/z.jar"]))  # in a folder the copy does not walk
+            _write(root / "build" / "z.jar", "jar")
+            self.assertEqual(sorted(_collect(root)), ["build/z.jar", "jars/x.jar", "mod_info.json"])
 
     def test_the_jars_line_the_game_reads_is_the_one_that_counts(self) -> None:
         with resolved_temp_dir() as root:

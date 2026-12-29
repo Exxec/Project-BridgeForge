@@ -206,7 +206,6 @@
     "bridgeforge/soak_report.py": 7,
     "bridgeforge/spw_bridge.py": 6,
     "bridgeforge/starsector_install.py": 1,
-    "bridgeforge/state_snapshot.py": 1,
     "bridgeforge/strip_plan.py": 7,
     "bridgeforge/substitutes.py": 5,
     "bridgeforge/supersession.py": 14,

@@ -97,6 +97,7 @@ def _collect(root: Path) -> dict[str, Path]:
             twin = spelled.get(relative.casefold())
             if twin is None or not os.path.samefile(files[twin], item):
                 files[relative] = item
+                spelled.setdefault(relative.casefold(), relative)  # a jar outside the walked folders, declared in two spellings
     return files
 
 
