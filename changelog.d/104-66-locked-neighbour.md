@@ -1,0 +1,1 @@
+- `descriptions draft` and `sibling-assets` name a workspace they cannot open and go on, instead of stopping (ROADMAP-3 104.66).

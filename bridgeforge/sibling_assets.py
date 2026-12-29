@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import io
+import sys
 from pathlib import Path
 
 from .explain_proofs import record_copied_rows, record_copies, sha256
@@ -32,16 +33,24 @@ class SiblingAssetsError(ValueError):
     pass
 
 
+def _workspace_roots(workspace: Path) -> list[Path]:
+    candidates = [workspace / "working", workspace / "original"]
+    for base in (workspace / "original", workspace / "original" / "extracted"):
+        if base.is_dir():
+            candidates += [p for p in sorted(base.iterdir()) if p.is_dir()]
+    return [p for p in candidates if (p / "mod_info.json").is_file()]
+
+
 def sibling_roots(workspace: Path) -> list[Path]:
-    """Mod roots of the other workspaces beside this one: working/, and original/ (unpacked, nested or extracted/)."""
+    """Mod roots of the other workspaces beside this one: working/, and original/ (unpacked, nested or extracted/). A workspace that
+    cannot be listed is named on stderr and left out: one locked folder stopped the drafts of every mod in the queue (104.66)."""
     workspace = Path(workspace).resolve()
     roots: list[Path] = []
     for other in sorted(p for p in workspace.parent.iterdir() if p.is_dir() and not p.name.startswith("_") and p.resolve() != workspace):
-        candidates = [other / "working", other / "original"]
-        for base in (other / "original", other / "original" / "extracted"):
-            if base.is_dir():
-                candidates += [p for p in sorted(base.iterdir()) if p.is_dir()]
-        roots += [p for p in candidates if (p / "mod_info.json").is_file()]
+        try:
+            roots += _workspace_roots(other)
+        except OSError as error:
+            print(f"note: {other.name} cannot be read and is not searched: {error.strerror or error}", file=sys.stderr)
     return roots
 
 

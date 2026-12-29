@@ -1139,6 +1139,10 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   seen in the game: the next duel or exotic run shows it. Tests: `tests/test_duel_run.py` `test_a_lost_click_on_continue_is_clicked_again`,
   `test_a_mission_list_that_never_comes_back_stops_the_run_and_says_so`, `test_a_battle_that_does_not_start_is_tried_once_more_then_reported`.
   Status: OPEN
+- 104.66 **`descriptions draft` stops on a locked neighbour** (found 2026-12-29 on SCY Nation Utility 0.4).
+  One workspace the user may not open (`Wide-Horizons-1.5.1b/original`) ended the draft for any mod in the queue with "Access is denied". It is now
+  named and left out. Tests: `tests/test_descriptions_draft.py` `test_a_workspace_that_cannot_be_listed_is_named_and_left_out`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
