@@ -15,6 +15,7 @@ import shutil
 import tempfile
 import time
 from pathlib import Path
+from typing import BinaryIO
 from typing import Iterable
 
 
@@ -194,3 +195,9 @@ def verify_removed(path: Path | str) -> None:
     target = Path(path)
     if target.exists() or target.is_symlink():
         raise WriteVerificationError(f"{target}: planned removal, but the file is still there")
+
+
+def append_child_output(path: Path | str) -> BinaryIO:
+    """A log file for a child program's output as it comes. It cannot be written whole at the end like the files above: what a killed run
+    had said so far is what explains it, so it is added to, never replaced."""
+    return Path(path).open("ab")

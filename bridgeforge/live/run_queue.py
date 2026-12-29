@@ -42,7 +42,7 @@ from bridgeforge.live.interruption import VERDICT as INTERRUPTED
 from bridgeforge.live.pause import machine_dir
 from bridgeforge.progress import Checkpoint, report
 from bridgeforge.run_manifest import ManifestError, release_run, rig_owner
-from bridgeforge.safeio import atomic_write_json
+from bridgeforge.safeio import append_child_output, atomic_write_json
 
 DEFAULT_MINUTES = 60
 MAX_MINUTES = 12 * 60
@@ -120,7 +120,7 @@ def read_plan(path: Path) -> tuple[Path, list[dict]]:
 def execute(command: list[str], log: Path, seconds: float) -> int | None:
     """Run one command with its output added to `log`: its exit code, or None when it had to be stopped. What it started ends too: a
     harness left behind by its .cmd file would go on clicking, or start the game after the rig was put back."""
-    with log.open("ab") as out:
+    with append_child_output(log) as out:
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
         family = _Family(process)
         try:
