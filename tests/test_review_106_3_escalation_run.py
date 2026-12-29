@@ -341,6 +341,14 @@ class SettingsBaselineTests(unittest.TestCase):
                     self.assertEqual("settings-json-override-breadth" in " ".join(result["attempts"][-1]["reasons"]), outcome == "FAILED")
                     self.assertEqual(baseline.is_file(), recorded)
 
+    def test_an_attempt_records_no_baseline_of_what_its_agent_added(self) -> None:
+        with resolved_temp_dir() as root:
+            workspace = _workspace(root)
+            _write(root / "starsector-core" / SETTINGS, '{"y": 6}')  # the mod overrides nothing yet
+            revive(workspace, vanilla_core=root / "starsector-core")
+            run_packet(workspace, AGENT_PACKET, _agent(root, self.OVERRIDES), retries=0)
+            self.assertFalse((_attempt(workspace) / "SETTINGS_BASELINE.json").exists())
+
     def test_a_baseline_an_old_attempts_scan_wrote_is_not_used(self) -> None:
         with resolved_temp_dir() as root:
             workspace = self._workspace(root)
