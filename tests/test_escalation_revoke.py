@@ -113,8 +113,24 @@ class RevocationTests(unittest.TestCase):
             result = revoke_ruling(queue, ruling["id"], "wrong")
             self.assertEqual([("Other", False, ["a reason of its own"]), (str(root / "Done" / "A Mod"), True, [])],
                              [(p["place"], p["archive"], p["other_reasons"]) for p in result["also_accepted_in"]])
-            self.assertIn("for another reason (a reason of its own)", revocation_text(result))
+            self.assertIn("an acceptance of their own of the same finding, which stays: Other", revocation_text(result))
             self.assertEqual((before, []), (archived.read_bytes(), result["outstanding"]))
+
+    def test_other_mods_with_the_same_finding_do_not_keep_a_revocation_open(self) -> None:
+        with resolved_temp_dir() as root:
+            queue = _queue(root, "A", "Copy", *(f"M{n}" for n in range(7)))
+            for name in ("A", "Copy", *(f"M{n}" for n in range(7))):
+                _write(queue / name / "working" / "mod_info.json", json.dumps({"id": "a" if name in ("A", "Copy") else name}))
+            ruling = rule(queue, FINDING, accept=True, reason="as authored", only_mods={"A"})
+            for n in range(7):  # the same key and the same words, and still a mod of its own
+                accept_findings(queue / f"M{n}" / "working", [_key("A")], "as authored")
+            result = revoke_ruling(queue, ruling["id"], "wrong")
+            self.assertTrue(result["finished"])
+            self.assertIn("7 other mod(s) or archive(s) have an acceptance of their own", revocation_text(result))
+            accept_findings(queue / "Copy" / "working", [_key("A")], "an older reason")
+            result = revoke_ruling(queue, ruling["id"], "wrong", also=["M0"])
+            self.assertFalse(result["finished"])
+            self.assertIn("in Copy, a copy of the mod", revocation_text(result))
 
     def test_the_same_ruling_given_again_the_same_day_stands_and_can_be_revoked(self) -> None:
         with resolved_temp_dir() as root:

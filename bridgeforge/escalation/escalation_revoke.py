@@ -16,6 +16,7 @@ from pathlib import Path
 
 from bridgeforge.baseline import mod_baseline_path, normalised, remove_findings, stable_key
 from bridgeforge.escalation.escalation_precedent import RULINGS_FILE, invalid_ids, load_log
+from bridgeforge.mod_files import read_mod_info
 from bridgeforge.jsonl_log import append_record, read_records
 
 POLICY_FILE = "AUTOMATION_POLICY.json"
@@ -63,11 +64,17 @@ def _held_in_copy(log: list[dict], name: str, revoked: dict[str, dict[str, set[s
     return held
 
 
+def _mod_id(folder: Path) -> str | None:
+    found = (read_mod_info(folder) or {}).get("id")
+    return str(found) if found else None
+
+
 def _held_elsewhere(queue: Path, log: list[dict], rulings: list[dict], skip: set[str]) -> list[dict]:
-    """Every other workspace, and every archive in Done/, that holds one of the revoked keys, as `{"place", "archive", "other_reasons"}`
-    (`other_reasons` is empty when it holds them for this ruling's reason). Only named: a copy, or a mod with an acceptance of its own,
-    is for a person to say."""
+    """Every other workspace, and every archive in Done/, that holds one of the revoked keys, as `{"place", "archive", "copy", "other_reasons"}`
+    (`other_reasons` is empty when it holds them for this ruling's reason). `copy`: it is the same mod by its id, or, when the mod the ruling
+    names is gone, it gives the same reason. The others are mods with an acceptance of their own: `library:Nexerelin` stands in dozens."""
     revoked = _revoked_keys(rulings)
+    ids = {mod: _mod_id(queue / mod / "working") for entry in revoked.values() for mod in entry["mods"]}
     named = {mod for ruling in rulings for mod in ruling["keys"]} | skip
     places = [(w.name, w.name, mod_baseline_path(w / "working")) for w in sorted(queue.iterdir()) if w.is_dir() and w.name not in named]
     places += [(str(p.parents[1]), "", p) for p in sorted((queue.parent / "Done").glob("*/workspace/baseline*.json"))]
@@ -81,7 +88,11 @@ def _held_elsewhere(queue: Path, log: list[dict], rulings: list[dict], skip: set
         keys = [key for key in payload.get("findings") or [] if key in revoked and key not in held]
         if keys:
             now = {key: str(reasons.get(key) or "no reason recorded") for key in keys}
-            found.append({"place": shown, "archive": not workspace, "other_reasons": sorted({why for key, why in now.items() if why not in revoked[key]["reasons"]})})
+            own = _mod_id(path.parents[1]) if workspace else None
+            same = any((own is not None and ids[mod] == own) or (ids[mod] is None and now[key] in revoked[key]["reasons"]) or (not workspace and mod == Path(shown).name)
+                       for key in keys for mod in revoked[key]["mods"])
+            found.append({"place": shown, "archive": not workspace, "copy": same,
+                          "other_reasons": sorted({why for key, why in now.items() if why not in revoked[key]["reasons"]})})
     return found
 
 
@@ -245,8 +256,8 @@ def revoke_ruling(queue: Path, target_id: str, reason: str, today: str | None = 
 
     `renamed`: {old workspace name: new}. `also`: workspaces no ruling names (copies) to take the keys out of; this works on a
     finished revocation too. Returns `{"revoked", "invalidated", "resumed", "outstanding": [{"ruling", "mod", "why"}], "kept",
-    "not_recorded", "also_cleaned": {name: keys}, "also_accepted_in": [{"place", "archive", "other_reasons"}], "finished"}`; run again
-    while something is outstanding, it goes on with that. `finished` is false too while a workspace that no ruling names holds a key."""
+    "not_recorded", "also_cleaned": {name: keys}, "also_accepted_in": [{"place", "archive", "copy", "other_reasons"}], "finished"}`; run again
+    while something is outstanding, it goes on with that. `finished` is false too while a copy that no ruling names holds a key."""
     queue, renamed, today = Path(queue), dict(renamed or {}), today or date.today().isoformat()
     if not reason.strip():
         raise ValueError("a revocation needs a reason.")
@@ -269,15 +280,23 @@ def revoke_ruling(queue: Path, target_id: str, reason: str, today: str | None = 
     elsewhere = _held_elsewhere(queue, log, affected, {*renamed.values(), *copies})
     return {"revoked": target_id, "invalidated": [r["id"] for r in affected], "resumed": earlier["resumed"], "outstanding": outstanding, "kept": kept,
             "not_recorded": not_recorded, "also_cleaned": cleaned, "also_accepted_in": elsewhere,
-            "finished": not outstanding and all(place["archive"] for place in elsewhere)}
+            "finished": not outstanding and all(place["archive"] or not place["copy"] for place in elsewhere)}
 
 
 def _elsewhere_text(place: dict) -> str:
     why = f"for another reason ({'; '.join(place['other_reasons'])})" if place["other_reasons"] else "with this ruling's reason"
     if place["archive"]:
         return f"  The same finding is accepted {why} in the archive {place['place']}; archives are not changed."
-    return (f"  The same finding is accepted {why} in {place['place']}, which the ruling does not name; it was not changed. If it is a copy, run this again "
-            f"with --also \"{place['place']}\"; if it is a mod of its own, its acceptance can stay.")
+    return (f"  The same finding is accepted {why} in {place['place']}, a copy of the mod that the ruling does not name; it was not changed. To clean it "
+            f"too, run this again with --also \"{place['place']}\".")
+
+
+def _others_text(places: list[dict]) -> list[str]:
+    """One line for all the mods that accept the same finding themselves."""
+    if not places:
+        return []
+    names = [Path(place["place"]).name for place in places]
+    return [f"  {len(names)} other mod(s) or archive(s) have an acceptance of their own of the same finding, which stays: {', '.join(names[:5])}{', ...' if len(names) > 5 else ''}."]
 
 
 def revocation_text(result: dict) -> str:
@@ -287,7 +306,8 @@ def revocation_text(result: dict) -> str:
     lines += [f"  Taken out of {name}: {count} accepted finding(s)." for name, count in result["also_cleaned"].items()]
     lines += [f"  {text}." for text in result["kept"]]
     lines += [f"  STILL ACCEPTED, {item['mod']}: {item['why']}." for item in result["outstanding"]]
-    lines += [_elsewhere_text(place) for place in result["also_accepted_in"]]
+    lines += [_elsewhere_text(place) for place in result["also_accepted_in"] if place["copy"]]
+    lines += _others_text([place for place in result["also_accepted_in"] if not place["copy"]])
     if result["outstanding"]:
         lines.append(f"NOT finished: {len(result['outstanding'])} place(s) above. The same command goes on with them.")
     return "\n".join(lines)

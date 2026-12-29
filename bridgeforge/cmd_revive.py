@@ -107,7 +107,7 @@ def add_parser(subcommands) -> None:
     esc_sheet_mode.add_argument("--apply", type=Path, metavar="SHEET.csv", help="apply the answered rows (an untouched suggestion is not an answer unless confirm=yes) and eligible standing rulings")
     esc_sheet.add_argument("--quiet", action="store_true", help="no per-workspace progress lines on stderr")
     esc_sheet.add_argument("--json", action="store_true")
-    esc_revoke = esc_sub.add_parser("revoke", help="withdraw one ruling by id (see ESCALATION_RULINGS.jsonl); standing applications derived from it fall with it and the baseline keys they added are removed. A mod that cannot be reached, and a workspace no ruling names that holds one of the keys, is named (exit code 1); the same command goes on with the first, --also cleans the second. --fixer withdraws a fixer approval recorded without an id (ROADMAP-3 98.23 h)")
+    esc_revoke = esc_sub.add_parser("revoke", help="withdraw one ruling by id (see ESCALATION_RULINGS.jsonl); standing applications derived from it fall with it and the baseline keys they added are removed. A mod that cannot be reached, and a copy no ruling names that holds one of the keys, is named (exit code 1); the same command goes on with the first, --also cleans the second. --fixer withdraws a fixer approval recorded without an id (ROADMAP-3 98.23 h)")
     esc_revoke.add_argument("queue", type=Path)
     esc_revoke.add_argument("ruling_id", nargs="?", help="the ruling's id (omit with --fixer)")
     esc_revoke.add_argument("--fixer", metavar="FIXER_ID", help="take this fixer out of AUTOMATION_POLICY.json (a dated backup is kept) and log a dated revokes_fixer line; refused when no standing approval exists, or when one with a ruling id does (revoke that by id)")
