@@ -5,12 +5,14 @@
 # live-run skill's idle-check.cmd (prints "idle seconds: N" and "game or java: N").
 # Checks the pause flag and waits for 10 idle minutes with no game or java running, for at most 24 minutes, then launches
 # exactly one direct boot with FR + Prepatcher (owner rules). It never retries: a failed run is diagnosed, not re-run blind.
-# Exit: 0 launched (read "smoke exit="), 3 never idle, 4 paused.
+# Exit: 0 launched (read "smoke exit="), 3 never idle, 4 paused, 5 the pause flag could not be read (nothing is launched).
 set -u
 REPO="$1"; RIG="$2"; LOG="$3"; IDLE="$4"; TIMEOUT="${5:-400}"
 for attempt in $(seq 1 24); do
   status=$(cd "$REPO" && .venv/Scripts/python.exe -B -m bridgeforge live status 2>&1 | tr -d '\r' | tail -1)
-  case "$status" in PAUSED*) echo "$(date +%T) PAUSED: not launched"; exit 4;; esac
+  case "$status" in PAUSED*) echo "$(date +%T) PAUSED: not launched"; exit 4;;
+    "not paused") ;;
+    *) echo "$(date +%T) live status gave no answer, not launched: ${status:-(nothing)}"; exit 5;; esac
   out=$(cmd //c "$(cygpath -w "$IDLE")" | tr -d '\r')
   idle=$(printf '%s\n' "$out" | sed -n 's/^idle seconds: \([0-9]*\).*/\1/p')
   java=$(printf '%s\n' "$out" | sed -n 's/^game or java: \([0-9]*\).*/\1/p')

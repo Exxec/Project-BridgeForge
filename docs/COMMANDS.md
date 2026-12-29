@@ -3883,7 +3883,7 @@ clone the sister projects and run both ends of each contract at their current co
 
 | Argument | Notes | Help |
 |---|---|---|
-| `--allow-unchecked` | - | exit 0 when the only trouble is a pair that could not be checked (a CI job without access to the private projects) |
+| `--allow-unchecked` REPO | repeatable; one of Exxec/Project-Go, Exxec/Project-Salvor, Exxec/RevenantLib, Exxec/SPW | exit 0 when the only trouble is that this project could not be checked (a CI job without access to the private ones); repeatable |
 | `--json` | - | - |
 
 ## suite-graph

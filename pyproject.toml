@@ -111,5 +111,5 @@ source = ["bridgeforge"]
 
 [tool.coverage.report]
 # A ratchet, not a target: raise it when coverage rises, never lower it to land a change.
-fail_under = 80
+fail_under = 88
 skip_empty = true
