@@ -108,7 +108,7 @@ class CompileLooseScriptsEndToEndTests(unittest.TestCase):
                 encoding="utf-8",
             )
             result = compile_loose_scripts(mod, provider_roots=[])
-            self.assertEqual(result["status"], "PASS")
+            self.assertEqual(result["status"], "JAVAC_ONLY")
             self.assertEqual(result["error_count"], 0)
             self.assertEqual(result["files"], ["data/scripts/Good.java"])
 
@@ -142,7 +142,7 @@ class CompileLooseScriptsEndToEndTests(unittest.TestCase):
                 encoding="utf-8",
             )
             result = compile_loose_scripts(mod, vanilla_core=vanilla_core, provider_roots=[])
-            self.assertEqual(result["status"], "PASS", result["errors"])
+            self.assertEqual(result["status"], "JAVAC_ONLY", result["errors"])
             self.assertEqual(result["vanilla_loose_script_companions"], 1)
             self.assertEqual(result["vanilla_companion_errors"], [])
 
@@ -174,7 +174,7 @@ class CompileLooseScriptsEndToEndTests(unittest.TestCase):
             with mock.patch.object(compile_check, "run_javac", side_effect=spy):
                 first = compile_loose_scripts(mod, vanilla_core=vanilla_core, provider_roots=[])
                 second = compile_loose_scripts(mod, vanilla_core=vanilla_core, provider_roots=[])
-        self.assertEqual((first["status"], second["status"]), ("PASS", "PASS"), (first["errors"], second["errors"]))
+        self.assertEqual((first["status"], second["status"]), ("JAVAC_ONLY", "JAVAC_ONLY"), (first["errors"], second["errors"]))
         self.assertEqual(sum("BaseSpawnPoint.java" in batch for batch in compiled), 1, compiled)
         self.assertEqual(sum("MySpawn.java" in batch for batch in compiled), 2)
 

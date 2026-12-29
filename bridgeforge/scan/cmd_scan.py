@@ -92,8 +92,12 @@ def add_parser(subcommands) -> None:
 
 
 def _run_mods_compat(args: argparse.Namespace) -> int:
-    from ..mods_compat import mods_compat
-    result = mods_compat(args.mods_dir, args.vanilla_core, args.output, quiet=args.quiet)
+    from ..mods_compat import ModsCompatError, mods_compat
+    try:
+        result = mods_compat(args.mods_dir, args.vanilla_core, args.output, quiet=args.quiet)
+    except ModsCompatError as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2))
     else:

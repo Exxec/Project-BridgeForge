@@ -142,7 +142,7 @@ class CatalogueAndRetargetTests(unittest.TestCase):
             {"mod": "In operation/Gamma/working", "path": str(_mod(root / "Gamma" / "working", "0.98.5a-RC3")), "verdict": "CLEAN"},
             {"mod": "Done/Delta/Delta", "path": str(_mod(root / "Done" / "Delta" / "Delta")), "verdict": "CLEAN"},
         ]
-        return {"records": records}
+        return {"records": records, "new_core_build": "0.98.5a-RC3"}
 
     def test_catalogue_joins_the_full_scan_by_folder_name(self) -> None:
         with resolved_temp_dir() as root:

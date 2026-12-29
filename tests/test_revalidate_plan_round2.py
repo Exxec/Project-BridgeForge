@@ -200,7 +200,7 @@ class RetargetBuildTests(FixtureMixin, unittest.TestCase):
             working = root / "In operation" / "A" / "working"
             _write(working / "mod_info.json", json.dumps({"id": "a", "version": "1.0", "gameVersion": "0.98.5a-RC9"}))
             impact = root / "TARGET_IMPACT.json"
-            impact.write_text(json.dumps({"records": [{"mod": "A/working", "path": str(working), "verdict": "CLEAN"}]}), encoding="utf-8")
+            impact.write_text(json.dumps({"new_core_build": RC10, "records": [{"mod": "A/working", "path": str(working), "verdict": "CLEAN"}]}), encoding="utf-8")
             args = argparse.Namespace(command="retarget", impact=impact, apply=True, json=True, build=RC10)
             out = io.StringIO()
             with patch.object(target_bump, "state_dir", return_value=root / "state"), \

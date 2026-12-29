@@ -6,7 +6,8 @@ question a version bump asks: what is wrong on the new core that was not wrong o
 deterministic checks the scanner uses, each run against both cores and differenced:
 
 - jar linkage (`linkage.unresolved_references`): game members a jar calls that the new core lacks. A change of return
-  type alone is a RELINK (recompile the class, no source change: `patch-jar-class`).
+  type alone is a RELINK (recompile the class, no source change: `patch-jar-class`). A member that is there but
+  became static, closed, or moved between class and interface breaks the jar too (`linkage_fit`, 106.3 area 7).
 - interface contracts (`linkage.missing_interface_methods`): game interfaces or abstract classes that gained a method a
   mod class does not implement, an AbstractMethodError when the game calls it (RevenantLib's `dl_DroneAPI implements
   ShipAPI`, six methods short on 0.98.5a).
@@ -31,17 +32,19 @@ from pathlib import Path
 from . import corpus_coverage as cov
 from .parallel import add_jobs_argument, jobs_of, side_by_side
 from .progress import Checkpoint, report
+from .game_version import core_game_version
 from .mod_files import jar_files
 from .scan.scan_json import _load_lenient_json_file
 from .target_impact_inputs import checkpoint_header, mod_inputs, reusable
 
-# 2 (104.5): records carry `unreadable_jars`. 3: meaning_calls (100.22). The checkpoint has its own version (107.1).
-SCHEMA_VERSION = 3
+# 4 (106.3 area 7): the two cores' builds, each record's `mod_files`. 2 (104.5): records carry `unreadable_jars`. 3: meaning_calls (100.22). The checkpoint has its own version (107.1).
+SCHEMA_VERSION = 4
 # UNREADABLE (104.5, the name `gene impact` uses): a declared jar could not be read whole, so its linkage is unknown. It is
 # never CLEAN: retarget, target-bump and the revalidate plan treat any other verdict as work to do first.
 UNREADABLE = "UNREADABLE"
 VERDICTS = ("BREAKS", "RELINK", "REVIEW", "CLEAN", UNREADABLE)
 JAR_UNREADABLE = cov.Reason("a declared jar could not be read", cov.UNREAD)
+SECOND_COPY = cov.Reason("another copy of a mod already taken from the same folder", cov.BY_RULE)
 # Listed, but no REVIEW verdict on their own: Ironclads replaces ship_data.csv, wing_data.csv and weapon_data.csv lacking
 # 13 to 17 of RC8's columns each (tags, rarity, tech/manufacturer, ...) and was LIVE_VALIDATED on RC8, so the loader reads a
 # missing column as blank (2026-11-15). A fixer adding blank columns would change nothing.
@@ -62,16 +65,35 @@ def _mod_info(folder: Path) -> dict | None:
     return read_mod_info(folder)
 
 
+def _mod_folders(candidate: Path) -> list[Path]:
+    """The mod folders a root's child stands for: itself, a workspace's `working/`, or the `Done/<Mod>/<Mod>/` copy; every mod
+    of a pack, in `working/` or in the child itself (106.3 area 7: only the first was checked)."""
+    for folder in (candidate, candidate / "working"):
+        if _mod_info(folder) is not None:
+            return [folder]
+    for place in (candidate / "working", candidate):
+        children = sorted(p for p in place.iterdir() if p.is_dir() and p.name not in _SKIP_DIRS and not p.name.startswith("_")) if place.is_dir() else []
+        found = [child for child in children if _mod_info(child) is not None]
+        if found:
+            return found
+    return []
+
+
 def _mod_folder(candidate: Path) -> Path | None:
-    """The mod folder a root's child stands for: itself, a workspace's `working/`, or a `Done/<Mod>/<Mod>/` copy."""
-    if _mod_info(candidate) is not None:
-        return candidate
-    if _mod_info(candidate / "working") is not None:
-        return candidate / "working"
-    for child in sorted(p for p in candidate.iterdir() if p.is_dir() and p.name not in _SKIP_DIRS and not p.name.startswith("_")):
-        if _mod_info(child) is not None:
-            return child
-    return None
+    """The first of `_mod_folders`, for a reader that takes one."""
+    return next(iter(_mod_folders(candidate)), None)
+
+
+def _pack_labels(label: str, folders: list[Path]) -> tuple[list[tuple[str, Path]], list[tuple[str, cov.Reason]]]:
+    """(label, folder) for each mod of one child, and the folders holding a mod id already taken there: a second copy of it."""
+    if len(folders) == 1:
+        return [(label, folders[0])], []
+    found, copies, ids = [], [], set()
+    for folder in folders:
+        mod_id = str((_mod_info(folder) or {}).get("id") or folder.name)
+        (copies.append((f"{label}/{folder.name}", SECOND_COPY)) if mod_id in ids else found.append((f"{label}/{folder.name}", folder)))
+        ids.add(mod_id)
+    return (found if len(found) > 1 else [(label, found[0][1])]), copies
 
 
 def discover_mods(roots: list[Path]) -> list[tuple[str, Path]]:
@@ -97,11 +119,13 @@ def discover_with_skips(roots: list[Path]) -> tuple[list[tuple[str, Path]], list
             if child.name.startswith("_"):
                 skipped.append((label, cov.UNDERSCORE))
                 continue
-            folder = _mod_folder(child)
-            if folder is None:
+            folders = _mod_folders(child)
+            if not folders:
                 skipped.append((label, cov.NO_MOD_ROOT))
-            else:
-                found.append((label, folder))
+                continue
+            mods, copies = _pack_labels(label, folders)
+            found += mods
+            skipped += copies
     return found, skipped
 
 
@@ -118,7 +142,7 @@ def _dependency_ids(info: dict) -> list[str]:
 
 
 def _linkage_keys(problems: dict[str, list[dict]]) -> dict[tuple, dict]:
-    return {(entry, p["kind"], p["owner"], p["name"], p["descriptor"]): {**p, "class": entry}
+    return {(entry, p["kind"], p["owner"], p["name"], p["descriptor"], p.get("misfit", "")): {**p, "class": entry}
             for entry, items in problems.items() for p in items}
 
 
@@ -279,7 +303,8 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
         before = _linkage_keys(unresolved_references(jars, old_core, provider_jars))
         after = _linkage_keys(unresolved_references(jars, new_core, provider_jars))
         linkage = [after[key] for key in sorted(after.keys() - before.keys())]
-        resolved = sorted({_member(before[key]) for key in before.keys() - after.keys()})  # the new core supplies them
+        broken = {key[:-1] for key in after}  # not one that is broken in another way on the new core
+        resolved = sorted({_member(p) for key, p in before.items() if key[:-1] not in broken})  # the new core supplies them
         old_missing = missing_interface_methods(jars, old_core, provider_jars)
         for entry, methods in sorted(missing_interface_methods(jars, new_core, provider_jars).items()):
             new_only = sorted(set(methods) - set(old_missing.get(entry, [])))
@@ -306,12 +331,15 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
 def _checked_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list[Path]) -> tuple[str | None, dict]:
     """(digest of the inputs, impact). The digest is taken first: a file changed during the check makes the record stale."""
     inputs = mod_inputs(folder, provider_jars)
-    return inputs, mod_impact(folder, old_core, new_core, provider_jars)
+    files = mod_inputs(folder, []) if provider_jars else inputs
+    return inputs, {**mod_impact(folder, old_core, new_core, provider_jars), "mod_files": files}
 
 
 def _plain_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list[Path]) -> tuple[None, dict]:
-    """The same without a digest, for a run that keeps no checkpoint."""
-    return None, mod_impact(folder, old_core, new_core, provider_jars)
+    """The same without the providers' digest, for a run that keeps no checkpoint. `mod_files` says which files were checked, for
+    `retarget` to see a change made since (106.3 area 7)."""
+    files = mod_inputs(folder, [])
+    return None, {**mod_impact(folder, old_core, new_core, provider_jars), "mod_files": files}
 
 
 def verdict_of(record: dict) -> str:
@@ -405,7 +433,8 @@ def _obf_relink_ready(folder: Path, old_core: Path | None, new_core: Path, probl
     """`obf-relink`'s plan for the mod's jars maps every jar (none REFUSED), for a problem naming a game internal (or inherited from one)."""
     from .obfuscated_members import is_internal
 
-    if old_core is None or not is_internal(problem.get("inherited_from") or problem["owner"]):
+    # A misfit names a member that is still there under its name: a plan of new names does not touch it (106.3 area 7).
+    if old_core is None or problem.get("misfit") or not is_internal(problem.get("inherited_from") or problem["owner"]):
         return False
     return _obf_plan_ready(str(folder), str(old_core), str(new_core))
 
@@ -512,6 +541,7 @@ def target_impact(roots: list[Path], old_core: Path, new_core: Path, *, checkpoi
     verdicts = Counter(r["verdict"] for r in records)
     unread_mods = [r["mod"] for r in records if r["verdict"] == UNREADABLE]
     return {"schema_version": SCHEMA_VERSION, "mode": "TARGET_IMPACT", "old_core": str(old_core), "new_core": str(new_core),
+            "old_core_build": core_game_version(old_core), "new_core_build": core_game_version(new_core),
             "mods": len(records), "verdicts": {v: verdicts.get(v, 0) for v in VERDICTS},
             "by_member": by_member(records, "mod"),
             "records": records, "skipped": skipped,
@@ -551,10 +581,15 @@ def _closed_status(folder: Path) -> str | None:
     return closed_archive_status(folder.parent) if folder.parent.name == folder.name else None
 
 
+def _build_text(result: dict, side: str) -> str:
+    build = result.get(f"{side}_core_build")
+    return f" ({build})" if build else ""
+
+
 def render(result: dict) -> str:
     v = result["verdicts"]
     skipped = result.get("skipped") or []
-    lines = [f"# Target impact: {result['mods']} mods", "", f"Old core: `{result['old_core']}`", f"New core: `{result['new_core']}`", "",
+    lines = [f"# Target impact: {result['mods']} mods", "", f"Old core: `{result['old_core']}`{_build_text(result, 'old')}", f"New core: `{result['new_core']}`{_build_text(result, 'new')}", "",
              f"BREAKS {v['BREAKS']}, RELINK {v['RELINK']} (recompile only), REVIEW {v.get('REVIEW', 0)} (data the new core treats differently), CLEAN {v['CLEAN']}"
              + (f", UNREADABLE {v[UNREADABLE]} (a declared jar could not be read)" if v.get(UNREADABLE) else ""), "", result["note"], "",
              *([f"Not checked, closed by the owner: {', '.join(f'{s['mod']} ({s['status']})' for s in skipped)}.", ""] if skipped else []),

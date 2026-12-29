@@ -20,6 +20,7 @@ from pathlib import Path
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
 
 SCHEMA_VERSION = 1
+JAVAC_ONLY = "JAVAC_ONLY"
 
 # Cheap (regex, not a parser), comment-blanked signs of Java 8+ syntax Janino predates/rejects:
 # a lambda, a method reference, the diamond operator, try-with-resources, multi-catch, `var`.
@@ -228,13 +229,17 @@ def janino_compile(jdk_javac: Path, vanilla_core: Path | None, root: Path, sourc
         if str(source_root) not in roots:
             roots.append(str(source_root))
     java = jdk_javac.with_name("java.exe" if jdk_javac.suffix.lower() == ".exe" else "java")
-    completed = subprocess.run(
+    command = [
         # -noverify as the game runs (RC8 vmparams and the rig's run-java25.bat, read 2026-09-27): without it
         # the JVM verifier rejects Janino bytecode the game loads fine (DNEEP, Osiris-Alliance VerifyError).
-        [str(java), "-noverify", "-cp", os.pathsep.join([janino_cp, str(harness_dir)]), "JaninoCheck",
-         os.pathsep.join(roots), ",".join(by_class), classpath],
-        capture_output=True, text=True, check=False, timeout=timeout,
-    )
+        str(java), "-noverify", "-cp", os.pathsep.join([janino_cp, str(harness_dir)]), "JaninoCheck",
+        os.pathsep.join(roots), ",".join(by_class), classpath,
+    ]
+    try:
+        completed = subprocess.run(command, capture_output=True, text=True, check=False, timeout=timeout)
+    except (subprocess.TimeoutExpired, OSError) as exc:  # the check did not happen; it is no fault of the mod (106.3 area 7)
+        why = f"Janino did not finish within {timeout} s" if isinstance(exc, subprocess.TimeoutExpired) else f"Janino could not be started: {exc}"
+        return {"status": "UNAVAILABLE", "reason": why, "failures": {}, "checked": 0}
     failures: dict[str, str] = {}
     seen = 0
     for line in completed.stdout.splitlines():
@@ -263,8 +268,17 @@ def janino_compile(jdk_javac: Path, vanilla_core: Path | None, root: Path, sourc
     return {"status": "FAIL" if failures else "PASS", "failures": failures, "checked": seen}
 
 
+def _status(mod_errors: list, janino: dict, game_compiles: bool) -> str:
+    """PASS only when the game's own compiler had its say, or has none of these scripts to compile (a jar holds the class). A
+    lambda is FAIL with Janino and was PASS without it (106.3 area 7)."""
+    if mod_errors or janino["status"] == "FAIL" or janino.get("failures"):
+        return "FAIL"
+    return "PASS" if janino["status"] == "PASS" or not game_compiles else JAVAC_ONLY
+
+
 def compile_loose_scripts(root: Path, vanilla_core: Path | None = None, jdk: Path | None = None, provider_roots: list[Path] | None = None) -> dict:
-    """Compile a mod's loose scripts against RC8 with javac; return a JSON-serialisable result.
+    """Compile a mod's loose scripts against RC8 with javac and the game's Janino; return a JSON-serialisable result. `status`:
+    PASS, FAIL, JAVAC_ONLY (javac accepts them, Janino did not run: see `janino.reason`) or UNAVAILABLE (nothing was compiled).
 
     Written so the scanner (or anything else) can call this one function directly to get
     findings-ready data, without duplicating classpath/compile logic; it does not itself touch
@@ -351,7 +365,7 @@ def compile_loose_scripts(root: Path, vanilla_core: Path | None = None, jdk: Pat
         janino["status"] = "PASS"
     return {
         **base,
-        "status": "PASS" if not mod_errors and janino["status"] != "FAIL" else "FAIL",
+        "status": _status(mod_errors, janino, any(str(s) not in shadowed_source_paths | shadowed_paths for s in sources)),
         "janino": janino,
         "files": [str(source.relative_to(root)).replace("\\", "/") for source in sources],
         "errors": mod_errors,

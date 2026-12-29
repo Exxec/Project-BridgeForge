@@ -18,12 +18,14 @@ from collections import Counter
 from pathlib import Path
 
 from . import corpus_coverage as cov
+from .game_version import core_game_version
 from .progress import report
 from .safeio import atomic_write_bytes, atomic_write_json, atomic_write_text
 from .targets import (STATUSES, TargetError, build_dir, core_build, load_target, record_build, registry, set_target,
                       state_dir)
 
 ACTIVE = ("BREAKS", "RELINK", "REVIEW")
+UNREAD_VERDICT = "UNREADABLE"  # target_impact's: a jar could not be read, so nothing is known
 
 
 def _mod_key(record: dict) -> str:
@@ -52,7 +54,8 @@ def render_catalogue(build: str, previous: str | None, rows: list[dict], scanned
              f"Version delta from {previous or 'the previous target'} (`target-impact`)"
              + (", plus the full scan on the new core (`finding-stats --scan`)." if scanned else "; no full scan merged."),
              "Nothing here is live-tested on the new build.", "", "## Version delta", "",
-             ", ".join(f"{k} {deltas.get(k, 0)}" for k in (*ACTIVE, "CLEAN")), "",
+             ", ".join(f"{k} {deltas.get(k, 0)}" for k in (*ACTIVE, "CLEAN", *([UNREAD_VERDICT] if deltas.get(UNREAD_VERDICT) else [])))
+             + (" (a jar could not be read: neither clean nor broken)" if deltas.get(UNREAD_VERDICT) else ""), "",
              f"Gated fixers alone clear {len(fixable)} of {sum(deltas.get(k, 0) for k in ACTIVE)} affected mods."]
     if scanned:
         lines += ["", "## Hardest remaining work per mod (full scan)", "", "| Tier | Mods |", "|---|---|"]
@@ -61,7 +64,7 @@ def render_catalogue(build: str, previous: str | None, rows: list[dict], scanned
         lines += [f"| `{k}` | {v} |" for k, v in blockers.most_common(20)]
     lines += ["", "## Affected mods", ""]
     for r in rows:
-        if r["delta"] in ACTIVE:
+        if r["delta"] in (*ACTIVE, UNREAD_VERDICT):
             lines.append(f"### {r['mod']}: {r['delta']}" + (" (gated fixers alone clear it)" if r["fixers_only"] else ""))
             lines += [f"- {step}" for step in r["next"]] + [""]
     risky = sorted((r for r in rows if r["delta"] == "CLEAN" and r["touches"]["classes"]),
@@ -134,10 +137,41 @@ def bump(new_core: Path, roots: list[Path], state: Path, *, old_core: Path | Non
             "fixer_rules_vs_vanilla": migration["rule_verdicts"] if migration else None}
 
 
+def impact_build(impact: dict) -> tuple[str | None, bool]:
+    """(the build the impact's new core was, whether the impact says so itself). One from before 106.3 names only the core's
+    path, and its build is read from the core as it is now."""
+    recorded = impact.get("new_core_build")
+    if recorded:
+        return recorded, True
+    return (core_game_version(Path(impact["new_core"])) if impact.get("new_core") else None), False
+
+
+def _same_build(impact: dict, build: str) -> None:
+    """Refuse an impact made against another build: its CLEAN says nothing about this one (106.3 area 7: RC9's impact retargeted
+    to RC10)."""
+    found, _recorded = impact_build(impact)
+    if found == build:
+        return
+    raise TargetError(f"this target-impact was made against {found or 'a core whose build is not recorded and cannot be read now'}, "
+                      f"not {build}; run `bridgeforge target-impact OLD_CORE CORE_OF_{build} --write DIR` and pass its TARGET_IMPACT.json with --impact.")
+
+
+def _changed_since_impact(record: dict, folder: Path) -> bool:
+    """Whether the mod's files are no longer the ones checked; an unreadable file counts as changed."""
+    from .target_impact_inputs import mod_inputs
+
+    return "mod_files" in record and (record["mod_files"] is None or mod_inputs(folder, []) != record["mod_files"])
+
+
+FILES_NOT_RECORDED = "this impact does not record the mod's files: a change made since it ran would not be seen"
+
+
 def retarget_plan(impact: dict, build: str) -> list[dict]:
-    """One row per mod: a CLEAN workspace not yet on `build` is `retarget`; everything else says why it is skipped."""
+    """One row per mod: a CLEAN workspace not yet on `build` is `retarget`; everything else says why it is skipped. An impact made
+    against another build is refused."""
     from .scan.scanner import _load_lenient_json_file
 
+    _same_build(impact, build)
     rows = []
     for record in impact["records"]:
         folder = Path(record["path"])
@@ -153,13 +187,19 @@ def retarget_plan(impact: dict, build: str) -> list[dict]:
         if info.get("gameVersion") == build:
             rows.append({"mod": record["mod"], "action": "skip", "why": f"already {build}", "reason": ALREADY_ON_BUILD})
             continue
-        rows.append({"mod": record["mod"], "action": "retarget", "workspace": str(folder.parent), "from": info.get("gameVersion")})
+        if _changed_since_impact(record, folder):
+            rows.append({"mod": record["mod"], "action": "skip", "why": "changed since target-impact checked it: run target-impact again",
+                         "reason": CHANGED_SINCE})
+            continue
+        rows.append({"mod": record["mod"], "action": "retarget", "workspace": str(folder.parent), "from": info.get("gameVersion"),
+                     **({} if "mod_files" in record else {"note": FILES_NOT_RECORDED})})
     return rows
 
 
 # retarget's own skips (ROADMAP-3 104.1): each is by rule except a retarget that failed.
 NOT_WORKSPACE = cov.Reason("an archive, not a workspace (archives move with archive --refresh)", cov.BY_RULE)
 NOT_CLEAN = cov.Reason("not CLEAN on the new build (fix first)", cov.BY_RULE)
+CHANGED_SINCE = cov.Reason("changed since target-impact checked it", cov.BY_RULE)
 ALREADY_ON_BUILD = cov.Reason("already on the target build", cov.BY_RULE)
 RETARGET_FAILED = cov.Reason("retarget failed", cov.UNREAD)
 
@@ -190,16 +230,31 @@ def _file_digests(folder: Path) -> dict[str, str]:
     return found
 
 
+def _archive_of(workspace: Path, done_root: Path) -> Path | None:
+    """The mod's archive: the folder of the workspace's name, else the one whose shipped mod has its id (a workspace may be named
+    otherwise than its archive, and "no archive" then carried a baseline over changed files; 106.3 area 7)."""
+    from .mod_files import read_mod_info
+    from .target_impact import _mod_folders
+
+    if (done_root / workspace.name).is_dir():
+        return done_root / workspace.name
+    mod_id = (read_mod_info(workspace / "working") or {}).get("id")
+    if not mod_id or not done_root.is_dir():
+        return None
+    named = [folder for folder in sorted(done_root.iterdir()) if folder.is_dir() and not folder.name.startswith("_")]
+    return next((folder for folder in named if any((read_mod_info(mod) or {}).get("id") == mod_id for mod in _mod_folders(folder))), None)
+
+
 def changed_since_archive(workspace: Path, done_root: Path | None) -> list[str] | None:
-    """Files of `workspace/working` that differ from the mod's last archive, `<done_root>/<workspace name>` (ROADMAP-3 98.10):
-    added, removed or changed. None when there is no such archive, or it holds no shipped mod folder to compare with.
+    """Files of `workspace/working` that differ from the mod's last archive, `<done_root>/<workspace name>` or, when no archive has
+    that name, the one holding the mod's id (ROADMAP-3 98.10; 106.3): added, removed or changed. None when there is no such archive, or it holds no shipped mod folder to compare with.
 
     Neutrino Corporation and Station Augments were restored from Done/, their jars hand-ported to RC9, and then retargeted:
     `target-impact` found nothing left to change, and the record said it found no change at all."""
     from .workspace_tools import _shipped_folder
 
-    archive = Path(done_root) / Path(workspace).name if done_root is not None else None
-    if archive is None or not archive.is_dir():
+    archive = _archive_of(Path(workspace), Path(done_root)) if done_root is not None else None
+    if archive is None:
         return None
     try:
         shipped = _shipped_folder(archive)
@@ -375,6 +430,9 @@ def _run_retarget(args, state: Path) -> int:
     else:
         for r in rows:
             print(f"{r['action']:9} {r['mod']}" + (f"  ({r['why']})" if r.get("why") else f"  {r.get('from')} -> {target['build']}"))
+        unrecorded = sum(1 for r in todo if r.get("note"))
+        if unrecorded:
+            print(f"{unrecorded} of them: {FILES_NOT_RECORDED}. Run target-impact again to be sure.")
         print(f"{len(todo)} to retarget to {target['build']}" + ("" if args.apply else "; nothing written (pass --apply)."))
     # The impact this plan comes from: a TARGET_IMPACT.json written before 104.1 has no coverage.
     impact_coverage = impact.get("coverage")
