@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from .atlas import VANILLA_ID, latest_mods
 from .atlas_data import DATA_KINDS
+from .atlas_unread import file_list, not_read
 
 CRASH, SILENT, COSMETIC = "crash-class", "silent-behaviour", "cosmetic"
 CATEGORY_ORDER = {CRASH: 0, SILENT: 1, COSMETIC: 2}
@@ -157,7 +158,16 @@ def _sig(fact: AFact) -> str:
     return match.group(1) if match else fact.evidence
 
 
-def rule_dup_define(facts: list[AFact], folders: dict[str, str]) -> list[Finding]:
+def _likely_winner(mods: set[str], names: dict[str, str]) -> str:
+    """The game sorts mods by name, as String.compareTo does (RC8-68), puts each mod's folder in front of the ones before it and keeps
+    the first row of an id (RC8-55, RC8-97; javap of RC10 `ModManager`), so the last name should win. Not seen in a run: "likely"."""
+    order = sorted(mods, key=lambda mod: names.get(mod, mod).encode("utf-16-be"))
+    if len(order) > 1 and names.get(order[-1], order[-1]) == names.get(order[-2], order[-2]):
+        return "and two of them have the same name, so which one wins is not known"
+    return f"and mods load in the order of their names, so '{order[-1]}' ({names.get(order[-1], order[-1])}) likely wins"
+
+
+def rule_dup_define(facts: list[AFact], names: dict[str, str]) -> list[Finding]:
     groups: dict[tuple[str, str], list[AFact]] = defaultdict(list)
     for f in facts:
         if f.mod != VANILLA_ID and f.action in ("defines", "overrides") and f.kind in DATA_KINDS and f.kind != "rule":
@@ -168,9 +178,8 @@ def rule_dup_define(facts: list[AFact], folders: dict[str, str]) -> list[Finding
             continue
         differ = len({_sig(f) for f in group}) > 1
         level = "MANUAL" if kind in ("hull", "weapon") and differ else "REVIEW"
-        winner = max(_distinct_mods(group), key=lambda m: folders.get(m, m).lower())
         out.append(Finding("ATLAS-DUP-DEFINE", level, SILENT, f"{kind} '{ident}' is defined by {len(_distinct_mods(group))} mods"
-                           f"{' with different rows' if differ else ''}; load order is alphabetical by folder, so '{winner}' likely wins",
+                           f"{' with different rows' if differ else ''}, {_likely_winner(_distinct_mods(group), names)}",
                            sorted(_distinct_mods(group)), _sides(group), [ident]))
     return out
 
@@ -286,12 +295,21 @@ def rule_shadow_class(facts: list[AFact]) -> list[Finding]:
             groups[f.id].append(f)
     out = []
     for fqcn, group in sorted(groups.items()):
-        if len(group) < 2 or len({_sig(f) for f in group}) < 2:
-            continue
         across = len(_distinct_mods(group)) > 1
-        out.append(Finding("ATLAS-SHADOW-CLASS", "MANUAL" if across else "REVIEW", CRASH,
-                           f"class {fqcn} exists in {len(group)} places with different content" + ("" if across else " (jar beats loose script inside one mod)"),
-                           sorted(_distinct_mods(group)), _sides(group), [fqcn]))
+        forms: dict[str, list[AFact]] = defaultdict(list)
+        for fact in group:
+            forms["script" if "loose" in fact.evidence.split() else "jar"].append(fact)
+        # A script and a compiled class never have the same bytes, so only two of one form can be shown to differ. One mod's own
+        # script beside its own compiled class is how many mods ship, and says nothing (106.3).
+        differ = any(len({_sig(f) for f in same}) > 1 for same in forms.values())
+        if differ:
+            out.append(Finding("ATLAS-SHADOW-CLASS", "MANUAL" if across else "REVIEW", CRASH,
+                               f"class {fqcn} exists in {len(group)} places with different content",
+                               sorted(_distinct_mods(group)), _sides(group), [fqcn]))
+        elif len(forms) == 2 and not _distinct_mods(forms["script"]) & _distinct_mods(forms["jar"]):  # no mod ships both, so nothing links them
+            out.append(Finding("ATLAS-SHADOW-CLASS", "REVIEW", CRASH,
+                               f"class {fqcn} is a script in one mod and a compiled class in another: whether they are the same is not known",
+                               sorted(_distinct_mods(group)), _sides(group), [fqcn]))
     return out
 
 
@@ -305,9 +323,9 @@ def rule_save_holds_heavy(facts: list[AFact]) -> list[Finding]:
 def analyze(conn: sqlite3.Connection, mods: list[dict]) -> tuple[list[Finding], dict[str, Profile]]:
     scope = with_vanilla(conn, mods)
     facts = load_facts(conn, scope)
-    folders = {m["id"]: m["folder"] for m in scope}
+    names = {m["id"]: m["name"] for m in scope}
     profiles = {m["id"]: build_profile(m["id"], facts) for m in scope if m["id"] != VANILLA_ID}
-    findings = [*rule_shadow_class(facts), *rule_dup_define(facts, folders), *rule_settings_override(facts),
+    findings = [*rule_shadow_class(facts), *rule_dup_define(facts, names), *rule_settings_override(facts),
                 *rule_rules_clash(facts), *rule_reads_replaced(facts, profiles), *rule_reads_missing(facts),
                 *rule_mutate_shared(facts), *rule_pick_priority(facts), *rule_save_holds_heavy(facts)]
     return sorted(findings, key=lambda f: (CATEGORY_ORDER[f.category], LEVEL_ORDER[f.level], f.rule, f.summary)), profiles
@@ -315,9 +333,11 @@ def analyze(conn: sqlite3.Connection, mods: list[dict]) -> tuple[list[Finding], 
 
 # ---------------------------------------------------------------- forecast
 
-def forecast(conn: sqlite3.Connection, subjects: list[dict], against: list[dict] | None = None, predictions: list[dict] | None = None) -> dict:
+def forecast(conn: sqlite3.Connection, subjects: list[dict], against: list[dict] | None = None, predictions: list[dict] | None = None,
+             unread: dict[str, list[dict]] | None = None) -> dict:
     """Run every rule over `subjects` (plus `against`, a family treated as one set) and vanilla. With `against`, keep the
-    findings that join a subject to the family, plus single-mod findings about a subject."""
+    findings that join a subject to the family, plus single-mod findings about a subject. `unread`: `atlas_unread.not_read` of these mods
+    or more, for a caller that asks many times."""
     family = [m for m in (against or []) if m["id"] not in {s["id"] for s in subjects}]
     findings, profiles = analyze(conn, subjects + family)
     names, family_ids = {s["id"] for s in subjects}, {m["id"] for m in family}
@@ -340,12 +360,16 @@ def forecast(conn: sqlite3.Connection, subjects: list[dict], against: list[dict]
         from .atlas_predictions import annotate
 
         annotate(kept, predictions)
-    verdicts = {s["id"]: _verdict(conn, s, kept) for s in subjects}
+    scope = with_vanilla(conn, subjects + family)
+    unread = not_read(conn, scope) if unread is None else {m["id"]: unread[m["id"]] for m in scope if m["id"] in unread}
+    verdicts = {s["id"]: _verdict(conn, s, kept, unread) for s in subjects}
     return {"subjects": [s["id"] for s in subjects], "against": sorted(family_ids), "findings": kept,
-            "verdicts": verdicts, "profiles": {m: profiles[m] for m in profiles if m in names}}
+            "unread": unread, "verdicts": verdicts, "profiles": {m: profiles[m] for m in profiles if m in names}}
 
 
-def _verdict(conn: sqlite3.Connection, mod: dict, findings: list[Finding]) -> dict:
+def _verdict(conn: sqlite3.Connection, mod: dict, findings: list[Finding], unread: dict[str, list[dict]] | None = None) -> dict:
+    """`unread` (`atlas_unread.not_read` of the whole set): a mod of which a table, jar or class could not be read is never clean."""
+    unread = unread or {}
     mine = [f for f in findings if mod["id"] in f.mods]
     # a computed createStarSystem name (94.G5) is a definition, not an id lookup
     dynamic = conn.execute("SELECT COUNT(*) FROM facts WHERE mod = ? AND version = ? AND id = '<dynamic>' AND kind != 'star-system'",
@@ -356,10 +380,13 @@ def _verdict(conn: sqlite3.Connection, mod: dict, findings: list[Finding]) -> di
         status = "REVIEW"
     elif any(f.level == "UNKNOWN" for f in mine):
         status = "UNKNOWN (string mentions of ids another mod replaces; no call site found)"
+    elif unread.get(mod["id"]):
+        status = f"NOT CHECKED WHOLE ({file_list(unread[mod['id']])})"
     elif mine:
         status = "no open findings (fixed history only)"
     elif dynamic:
         status = "UNKNOWN (non-literal id lookups the static scan cannot resolve)"
     else:
-        status = "no static conflicts found"
+        others = f" ({len(unread)} other mod(s) of the set could not be read whole)" if unread else ""
+        status = "no static conflicts found" + others
     return {"status": status, "findings": len(mine), "dynamic_lookups": dynamic}

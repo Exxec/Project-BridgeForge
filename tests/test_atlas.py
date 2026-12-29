@@ -246,6 +246,17 @@ class CodeRuleTests(unittest.TestCase):
             self.assertNotIn("commented_out", json.dumps([f.as_dict() for f in result["findings"]]))
             self.assertEqual(result["verdicts"]["dneep"]["status"], "REVIEW")
 
+    def test_the_newest_copy_follows_the_shared_version_order(self):
+        """A test build comes before its release, and `+bf.N` orders our copies of one release; the original never wins."""
+        for versions, newest in ((("1.0", "1.0-RC2"), "1.0"), (("1.2+bf.2", "1.2+bf.10", "1.2"), "1.2+bf.10"),
+                                 (("1.0+bf.1", "9.0+original"), "1.0+bf.1")):
+            with self.subTest(versions=versions), temp_root() as root:
+                conn = atlas.connect(root / "atlas.sqlite", create=True)
+                for version in versions:
+                    conn.execute("INSERT INTO mods (id, version, name, path, folder, hash) VALUES ('m', ?, 'M', 'p', 'f', 'h')", (version,))
+                self.assertEqual([m["version"] for m in atlas.latest_mods(conn)], [newest])
+                conn.close()
+
     def test_remove_plus_add_in_code_is_a_replacement(self):
         swapper = ('package s;\npublic class Swap {\n  void go(MarketAPI m) {\n    m.removeIndustry("farming", null, false);\n'
                    '    m.addIndustry("mine_farming");\n  }\n}\n')
@@ -320,9 +331,9 @@ class CodeRuleTests(unittest.TestCase):
             make_vanilla(root)
             make_mod(root / "mods", "looseone", {"data/scripts/Same.java": "package lib;\npublic class Same { int a; }\n"})
             make_mod(root / "mods", "loosetwo", {"data/scripts/Same.java": "package lib;\npublic class Same { int b; }\n"})
-            make_mod(root / "mods", "jarone", {"jars/a.jar": ""})
+            make_mod(root / "mods", "jarone", {"mod_info.json": json.dumps({"id": "jarone", "version": "1", "jars": ["jars/a.jar"]})})
             make_jar(root / "mods" / "jarone" / "jars" / "a.jar", {"lib/Twin.class": class_bytes("lib/Twin", strings=("one",)), "lib/Same.class": class_bytes("lib/Same")})
-            make_mod(root / "mods", "jartwo", {})
+            make_mod(root / "mods", "jartwo", {"mod_info.json": json.dumps({"id": "jartwo", "version": "1", "jars": ["jars/b.jar"]})})
             make_jar(root / "mods" / "jartwo" / "jars" / "b.jar", {"lib/Twin.class": class_bytes("lib/Twin", strings=("one",)), "lib/Other.class": class_bytes("lib/Other")})
             db, _ = build(root)
             conn = atlas.connect(db)
@@ -372,7 +383,7 @@ class CodeRuleTests(unittest.TestCase):
     def test_unreadable_jar_is_unknown_not_silent(self):
         with temp_root() as root:
             make_vanilla(root)
-            make_mod(root / "mods", "badjar", {"jars/bad.jar": "not a zip"})
+            make_mod(root / "mods", "badjar", {"mod_info.json": json.dumps({"id": "badjar", "version": "1", "jars": ["jars/bad.jar"]}), "jars/bad.jar": "not a zip"})
             db, _ = build(root)
             conn = atlas.connect(db)
             row = conn.execute("SELECT confidence, action FROM facts WHERE mod = 'badjar' AND kind = 'jar'").fetchone()

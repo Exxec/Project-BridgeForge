@@ -21,12 +21,29 @@ DEFAULT_PATH = checkout_root() / "docs" / "atlas_predictions.json"
 OUTCOMES = ("confirmed", "refuted", "inconclusive")
 
 
-def load(path: Path | None = None) -> list[dict]:
+class LedgerError(ValueError):
+    """The ledger exists and cannot be read. Never the same as an empty one: `record` used to write over it (106.3)."""
+
+
+def _entries(path: Path | None) -> list:
+    """Every entry of the ledger as it stands, [] when there is no file yet."""
+    path = Path(path or DEFAULT_PATH)
     try:
-        data = json.loads(Path(path or DEFAULT_PATH).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return []
-    entries = data.get("predictions", []) if isinstance(data, dict) else []
+    except (OSError, ValueError) as exc:
+        raise LedgerError(f"{path} cannot be read, so nothing is read from it or written to it ({exc}); restore it from git or "
+                          "resolve its merge conflict first") from exc
+    entries = data.get("predictions") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        raise LedgerError(f"{path} has no list of predictions, so nothing is read from it or written to it")
+    return entries
+
+
+def load(path: Path | None = None) -> list[dict]:
+    """The entries that name a rule and an outcome this module knows. Raises LedgerError for a file that cannot be read."""
+    entries = _entries(path)
     return [e for e in entries if isinstance(e, dict) and e.get("rule") and e.get("outcome") in OUTCOMES]
 
 
@@ -40,8 +57,7 @@ def record(rule: str, mod: str, ident: str, outcome: str, run: str, note: str, o
     entry = {"rule": rule, "mod": mod, "other": other, "id": ident, "outcome": outcome, "run": run.strip(), "note": note.strip(),
              "date": today or date.today().isoformat()}
     path = Path(path or DEFAULT_PATH)
-    entries = load(path)
-    entries.append(entry)
+    entries = [*_entries(path), entry]  # all of them: `load` leaves out what it does not know, and that must not be lost
     atomic_write_text(path, json.dumps({"schema_version": 1, "predictions": entries}, indent=2, ensure_ascii=False) + "\n", newline="")
     return entry
 
@@ -60,8 +76,10 @@ def precision(entries: list[dict]) -> dict[str, dict]:
 
 def annotate(findings: list, entries: list[dict]) -> None:
     """Add `[prediction confirmed by RUN]` / `[prediction refuted by RUN]` to findings that match a recorded outcome: same rule, the
-    entry's mod among the finding's mods (and its `other` too when given), and the entry's id among the finding's ids. In place."""
+    entry's mod among the finding's mods (and its `other` too when given), and the entry's id among the finding's ids. In place. The
+    newest outcome is the one shown, with an earlier one that says otherwise beside it."""
     for finding in findings:
+        matching = []
         for entry in entries:
             if entry["rule"] != finding.rule or entry["mod"].lower() not in {m.lower() for m in finding.mods}:
                 continue
@@ -69,5 +87,11 @@ def annotate(findings: list, entries: list[dict]) -> None:
                 continue
             if entry["id"] not in finding.ids or "[prediction" in finding.summary:
                 continue
-            finding.summary += f" [prediction {entry['outcome']} by {entry['run']}: {entry['note']}]"
-            break
+            matching.append(entry)
+        if not matching:
+            continue
+        matching.sort(key=lambda entry: str(entry.get("date") or ""))  # stable: of one day, the one recorded last
+        newest = matching[-1]
+        before = next((entry for entry in reversed(matching) if entry["outcome"] != newest["outcome"]), None)
+        finding.summary += (f" [prediction {newest['outcome']} by {newest['run']}: {newest['note']}"
+                            + (f"; earlier {before['outcome']} by {before['run']}" if before else "") + "]")

@@ -30,12 +30,13 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .atlas_data import SETTINGS_PATH, Fact
+from .atlas_data import SETTINGS_PATH, Fact, _read_json
 
 REGISTRATION_KINDS = frozenset({"setting-path", "star-system", "custom-start"})
 INDEX_MARKER_KIND = "atlas-index"
 INDEX_MARKER_ID = "registrations-2"  # 2: class names of vanilla and of unread classes (94.G5 slice 3)
 SPEC_MARKER_ID = "spec-ids-1"  # variants by variantId, skins one folder down, projectiles (106.3)
+READ_MARKER_ID = "read-errors-1"  # says which files could not be read (`atlas_unread`, 106.3)
 NESTED_SETTINGS_DEPTH = {"plugins": 1, "graphics": 2}  # keys below the top-level key that name one registration
 CUSTOM_STARTS_PATH = "data/config/exerelin/customStarts.json"
 CREATE_SYSTEM = ("createStarSystem", "(Ljava/lang/String;)Lcom/fs/starfarer/api/campaign/StarSystemAPI;")
@@ -53,6 +54,11 @@ def spec_marker() -> Fact:
     """A marker of its own, so that the answers an atlas without it can give (classes, registrations) stay good."""
     return Fact(INDEX_MARKER_KIND, SPEC_MARKER_ID, "covers", "", 0,
                 "indexed for variants and skins as the game lists them, and for projectile ids (106.3)", "SAFE")
+
+
+def read_marker() -> Fact:
+    return Fact(INDEX_MARKER_KIND, READ_MARKER_ID, "covers", "", 0,
+                "indexed with a fact for each data file and class that could not be read (106.3)", "SAFE")
 
 
 def pointer_token(key: object) -> str:
@@ -96,13 +102,11 @@ def _leaves(value: dict, path: list[str], depth: int, text: str, at: int) -> lis
 
 
 def custom_start_facts(root: Path) -> list[Fact]:
-    from bridgeforge.scan.scanner import _load_lenient_json_file
-
     path = root / CUSTOM_STARTS_PATH
-    data = _load_lenient_json_file(path) if path.is_file() else None
+    data, unread = _read_json(path, CUSTOM_STARTS_PATH, ("custom-start",))
     starts = data.get("starts") if isinstance(data, dict) else None
     if not isinstance(starts, list):
-        return []
+        return unread
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     facts = []
     for start in starts:

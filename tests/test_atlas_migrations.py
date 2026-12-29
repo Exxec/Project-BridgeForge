@@ -4,11 +4,12 @@ from __future__ import annotations
 import io
 import json
 import unittest
+import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 
 from bridgeforge.atlas import atlas
 from bridgeforge.atlas.atlas_exemplars import FEATURES, exemplars, parse_symbols
-from bridgeforge.atlas.atlas_migrations import Pair, installed_pairs, mine, queue_pairs
+from bridgeforge.atlas.atlas_migrations import Pair, _older, installed_pairs, migrations_text, mine, queue_pairs
 from bridgeforge.cli import main
 from tests.test_atlas import make_mod, make_vanilla, temp_root, build
 from tests.test_atlas_calls import make_jar
@@ -97,6 +98,77 @@ class MigrationTests(unittest.TestCase):
                              "--write", str(root / "o"), "--stem", "MIGRATIONS-UPSTREAM", "--json"])
             self.assertEqual(code, 0)
             self.assertTrue((root / "o" / "MIGRATIONS-UPSTREAM.md").is_file())
+
+
+class PairingTests(unittest.TestCase):
+    """106.3 (A10): a pair is one mod before and after, and what gave no pair, or was not read whole, is said."""
+
+    def _zip(self, folder, version, mod_id="m", owner=CAMPAIGN_UI):
+        mod = versioned(folder / "made" / version, mod_id, owner, version=version)
+        path = folder / f"M-{version}.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            for item in mod.rglob("*"):
+                if item.is_file():
+                    archive.write(item, item.relative_to(mod.parent).as_posix())
+        return path
+
+    def test_the_highest_shipped_version_is_taken_by_its_numbers(self):
+        with temp_root() as root:
+            queue, done = root / "In operation", root / "Done" / "M"
+            queue.mkdir()
+            versioned(done / "original", "m", SECTOR, version="1.8")
+            for version in ("1.9", "1.10"):
+                self._zip(done, version)
+            skipped = []
+            (pair,) = queue_pairs(queue, root / "scratch", skipped)
+            self.assertEqual((atlas.mod_identity(pair.old)[1], atlas.mod_identity(pair.new)[1], skipped), ("1.8", "1.10", []))
+
+    def test_an_archive_that_cannot_be_read_is_named_and_the_others_go_on(self):
+        with temp_root() as root:
+            queue, done = root / "In operation", root / "Done" / "M"
+            queue.mkdir()
+            versioned(done / "original", "m", SECTOR, version="1.8")
+            self._zip(done, "1.9")
+            (done / "M-2.0.zip").write_bytes(b"PK\x03\x04 cut short")
+            skipped = []
+            (pair,) = queue_pairs(queue, root / "scratch", skipped)
+            self.assertEqual(atlas.mod_identity(pair.new)[1], "1.9")
+            self.assertEqual(len(skipped), 1)
+            self.assertIn("M/M-2.0.zip: cannot be read", skipped[0])
+
+    def test_a_pack_is_paired_mod_by_mod(self):
+        with temp_root() as root:
+            work = root / "In operation" / "P"
+            for mod_id in ("a_other", "main"):
+                versioned(work / "original", mod_id, SECTOR)
+            versioned(work, "main", CAMPAIGN_UI)
+            (work / "main").rename(work / "working")
+            pairs = queue_pairs(root / "In operation", root / "scratch")
+            self.assertEqual([(atlas.mod_identity(p.old)[0], atlas.mod_identity(p.new)[0]) for p in pairs], [("main", "main")])
+
+    def test_an_older_installed_copy_is_no_upgrade(self):
+        with temp_root() as root:
+            versioned(root / "In operation" / "X" / "original", "x", CAMPAIGN_UI, version="1.10")
+            versioned(root / "mods", "x", SECTOR, version="1.9")
+            skipped = []
+            self.assertEqual(installed_pairs(root / "In operation", root / "mods", skipped), [])
+            self.assertIn("the installed copy is older", skipped[0])
+
+    def test_a_test_version_comes_before_its_final_one(self):
+        ordered = ["1.9", "1.10-dev", "1.10-alpha", "1.10 beta 1", "1.10 beta 2", "1.10-RC1", "1.10-rc2", "1.10", "1.10+bf.1", "2.0-RC1", "2.0"]
+        for index, version in enumerate(ordered):
+            self.assertEqual([_older(version, other) for other in ordered], [index < at for at in range(len(ordered))], version)
+        for left, right in (("1", "1.0"), ("1.0", "1.0.0"), ("2.0-RC1", "2.0 rc 1"), ("1.0 archive", "1.0"), ("1.2a", "1.2")):
+            self.assertEqual((_older(left, right), _older(right, left)), (False, False), (left, right))
+
+    def test_a_jar_that_cannot_be_read_is_said_with_its_pair(self):
+        with temp_root() as root:
+            old, new = versioned(root / "old", "m", SECTOR), versioned(root / "new", "m", CAMPAIGN_UI)
+            self.assertNotIn("NOT READ", migrations_text(mine([Pair("m", old, new)], CATALOGUE)))
+            (new / "jars/x.jar").write_bytes(b"broken")
+            data = mine([Pair("m", old, new)], CATALOGUE)
+            self.assertEqual(data["pairs"][0]["unread"], ["new jars/x.jar: BadZipFile"])
+            self.assertIn("NOT READ WHOLE, so a rule from it may be missing: 1 pair(s)", migrations_text(data))
 
 
 class ExemplarTests(unittest.TestCase):

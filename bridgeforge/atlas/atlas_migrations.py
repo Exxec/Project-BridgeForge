@@ -10,18 +10,19 @@ Independent = distinct mod ids, with mods whose mod_info author matches counted 
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import zipfile
 from collections import defaultdict
 from pathlib import Path
 from typing import NamedTuple
 
-from .atlas import discover_mods, mod_identity
+from .atlas import _extractor_digest, discover_mods, mod_identity, version_key
 from .atlas_census import API_PREFIX, dotted, member_symbol, qualified_uses, read_jar_classes, read_loose
 from ..progress import Checkpoint
 from ..safeio import atomic_write_text
 from bridgeforge.scan.scanner import _load_lenient_json_file, _loaded_mod_jars
-from ..zipsafe import read_limited
+from ..zipsafe import ENTRY_ERRORS, read_limited
 
 R4_MIN_MODS = 3
 EXAMPLES = 3
@@ -37,11 +38,12 @@ class Pair(NamedTuple):
     new_version: str = ""
 
 
-def class_symbols(root: Path) -> dict[str, dict[Symbol, str]]:
-    """class name (dotted) -> {(kind, API symbol): first place seen}, from a mod's loaded jars and loose Java."""
+def class_symbols(root: Path, unread: list[str] | None = None) -> dict[str, dict[Symbol, str]]:
+    """class name (dotted) -> {(kind, API symbol): first place seen}, from a mod's loaded jars and loose Java. `unread` takes the jars
+    and classes that could not be read."""
     out: dict[str, dict[Symbol, str]] = defaultdict(dict)
     for jar in _loaded_mod_jars(root):
-        for entry in read_jar_classes(root, jar, frozenset()):
+        for entry in read_jar_classes(root, jar, frozenset(), unread):
             target = out[dotted(entry.name)]
             for ref in entry.refs:
                 if ref.owner.startswith(API_PREFIX) and ref.name not in ("<init>", "<clinit>"):
@@ -126,8 +128,14 @@ def class_replacements(only_old: dict[Symbol, str], only_new: dict[Symbol, str],
     return found
 
 
-def pair_replacements(old_root: Path, new_root: Path, catalogue: dict | None) -> list[tuple]:
-    old_classes, new_classes = class_symbols(old_root), class_symbols(new_root)
+def pair_replacements(old_root: Path, new_root: Path, catalogue: dict | None, unread: list[str] | None = None) -> list[tuple]:
+    unread = [] if unread is None else unread
+    sides = []
+    for side, root in (("old", old_root), ("new", new_root)):
+        missed: list[str] = []
+        sides.append(class_symbols(root, missed))
+        unread += [f"{side} {item}" for item in missed]
+    old_classes, new_classes = sides
     found = []
     for name in sorted(old_classes.keys() & new_classes.keys()):
         old, new = old_classes[name], new_classes[name]
@@ -161,18 +169,20 @@ def mine(pairs: list[Pair], catalogue: dict | None = None, progress=None, checkp
     labels = [pair.label for pair in pairs]
     # A dict, not a list: Checkpoint takes a list holding the same items for the same run, and swapped jars are not.
     api = {side: (catalogue.get(side) or {}).get("sha256") for side in ("old", "new")} if catalogue else None
-    header = {"command": "atlas migrations", "pairs": labels, "api_jars_sha256": api}
+    header = {"command": "atlas migrations", "format": 2,  # 2: each pair keeps what could not be read of it
+              "pairs": labels, "api_jars_sha256": api, "code": _extractor_digest()}
     with Checkpoint(checkpoint if len(set(labels)) == len(labels) else None, header) as done:
         for index, pair in enumerate(pairs, 1):
             mod_id, family = _identity(pair.old, pair.new)
             cached = done.get(pair.label)
-            rows = [tuple(row) for row in cached["rows"]] if cached is not None else pair_replacements(pair.old, pair.new, catalogue)
+            unread: list[str] = list(cached["unread"]) if cached is not None else []
+            rows = [tuple(row) for row in cached["rows"]] if cached is not None else pair_replacements(pair.old, pair.new, catalogue, unread)
             if cached is None:
-                done.add(pair.label, {"rows": [list(row) for row in rows]})
-            scanned.append({"pair": pair.label, "mod": mod_id, "replacements": len(rows),
+                done.add(pair.label, {"rows": [list(row) for row in rows], "unread": unread})
+            scanned.append({"pair": pair.label, "mod": mod_id, "replacements": len(rows), "unread": unread,
                             "old_version": pair.old_version, "new_version": pair.new_version})
             if progress:
-                progress(f"[{index}/{len(pairs)}] {pair.label}: {len(rows)} replacement(s)" + (" (from checkpoint)" if cached is not None else ""))
+                progress(f"[{index}/{len(pairs)}] {pair.label}: {len(rows)} replacement(s)" + (f", {len(unread)} jar(s) or class(es) NOT READ" if unread else "") + (" (from checkpoint)" if cached is not None else ""))
             _add_rules(rules, rows, mod_id, family)
         done.finish()
     return _rules_report(rules, catalogue, scanned)
@@ -215,33 +225,95 @@ def _extract_zip(archive: Path, target: Path) -> None:
             dest.write_bytes(read_limited(z, info))
 
 
-def _first_mod(folder: Path) -> Path | None:
-    found = discover_mods(folder) if folder.is_dir() else []
-    return found[0] if found else None
+_STAGES = {"dev": 0, "alpha": 1, "beta": 2, "pre": 3, "prerelease": 3, "pre-release": 3, "rc": 3}
+_TEST_VERSION = re.compile(r"(?<![A-Za-z])(?P<stage>dev|alpha|beta|pre-?release|pre|rc)(?![A-Za-z])", re.IGNORECASE)
 
 
-def queue_pairs(queue: Path, scratch: Path) -> list[Pair]:
-    """Each workspace's original/ vs working/, and each Done/ original vs its shipped zip (extracted under `scratch`)."""
+def _identities(folder: Path) -> dict[str, tuple[Path, str]]:
+    """{mod id: (its folder, its version)} for each mod in `folder`; the first copy of an id."""
+    found: dict[str, tuple[Path, str]] = {}
+    for root in discover_mods(folder) if folder.is_dir() else []:
+        ident = mod_identity(root)
+        if ident:
+            found.setdefault(ident[0], (root, ident[1]))
+    return found
+
+
+def _order(version: str) -> tuple:
+    """(the numbers, a test version before the final one, its stage, its own numbers). Trailing zeros say nothing."""
+    def numbers(text: str) -> tuple[int, ...]:
+        found = list(version_key(text)[0])
+        while found and not found[-1]:
+            found.pop()
+        return tuple(found)
+
+    stage = _TEST_VERSION.search(version)
+    if stage is None:
+        return numbers(version), 1, 0, ()
+    before, after = numbers(version[:stage.start()]), numbers(version[stage.end():])
+    return (before, 0, _STAGES[stage["stage"].lower()], after) if before else (after, 0, _STAGES[stage["stage"].lower()], ())
+
+
+def _older(version: str, than: str) -> bool:
+    """Whether `version` is the lower one: "1" is not older than "1.0", and "2.0-RC1" comes before "2.0"."""
+    return _order(version) < _order(than)
+
+
+def _same_mods(label: str, old: dict[str, tuple[Path, str]], new: dict[str, tuple[Path, str]], skipped: list[str]) -> list[Pair]:
+    """A pair per mod id both sides hold. The first mod of a pack used to be taken, so one mod was compared with another (106.3)."""
+    if old and new and not old.keys() & new.keys():
+        skipped.append(f"{label}: other mod ids on each side ({', '.join(sorted(old))} / {', '.join(sorted(new))})")
     pairs = []
-    for folder in sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_")):
-        old, new = _first_mod(folder / "original"), folder / "working"
-        if old and (new / "mod_info.json").is_file():
-            pairs.append(Pair(f"{folder.name} (original vs working)", old, new))
-    done = queue.parent / "Done"
-    for folder in sorted(p for p in done.iterdir() if p.is_dir()) if done.is_dir() else []:
-        original = folder / "original"
-        old = _first_mod(original / "extracted") or _first_mod(original)
-        zips = sorted(z for z in folder.glob("*.zip") if "with-readme" not in z.name)
-        if not old or not zips:
+    for mod_id in sorted(old.keys() & new.keys()):
+        (old_root, old_version), (new_root, new_version) = old[mod_id], new[mod_id]
+        name = label if len(old.keys() & new.keys()) == 1 else f"{label} {mod_id}"
+        if _older(new_version, old_version):
+            skipped.append(f"{name}: {new_version} is older than {old_version}, no upgrade")
             continue
-        target = scratch / folder.name
+        pairs.append(Pair(name, old_root, new_root))
+    return pairs
+
+
+def _shipped(folder: Path, scratch: Path, skipped: list[str]) -> dict[str, tuple[Path, str]]:
+    """The mods in an archive folder's shipped zips, extracted under `scratch`: of each id the highest version, by its numbers."""
+    best: dict[str, tuple[Path, str]] = {}
+    for number, archive in enumerate(sorted(z for z in folder.glob("*.zip") if "with-readme" not in z.name)):
+        target = scratch / folder.name / str(number)
         try:
-            _extract_zip(zips[-1], target)
-        except (zipfile.BadZipFile, OSError):
+            _extract_zip(archive, target)
+        except (*ENTRY_ERRORS, ValueError) as exc:  # encrypted, damaged, or packed in a way Python cannot read
+            skipped.append(f"{folder.name}/{archive.name}: cannot be read ({type(exc).__name__}: {exc})")
             continue
-        new = _first_mod(target)
-        if new:
-            pairs.append(Pair(f"{folder.name} (Done original vs shipped zip)", old, new))
+        for mod_id, found in _identities(target).items():
+            if mod_id not in best or _older(best[mod_id][1], found[1]):
+                best[mod_id] = found
+    return best
+
+
+def _done_originals(folder: Path) -> dict[str, tuple[Path, str]]:
+    return _identities(folder / "original" / "extracted") or _identities(folder / "original")
+
+
+def queue_pairs(queue: Path, scratch: Path, skipped: list[str] | None = None) -> list[Pair]:
+    """Each workspace's original/ vs working/, and each Done/ original vs its shipped zip (extracted under `scratch`), the same mod id
+    on both sides. `skipped` takes what gave no pair, and why."""
+    from ..live.live_trust import comparison_root
+
+    skipped, pairs = [] if skipped is None else skipped, []
+    for folder in sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_")):
+        if not (folder / "working" / "mod_info.json").is_file():
+            continue
+        label, root = f"{folder.name} (original vs working)", comparison_root(folder)
+        if root is None:
+            if _identities(folder / "original"):
+                skipped.append(f"{label}: original/ holds several mods, none with the working copy's id")
+            continue
+        pairs += _same_mods(label, _identities(root), _identities(folder / "working"), skipped)
+    done = queue.parent / "Done"
+    for folder in sorted(p for p in done.iterdir() if p.is_dir() and not p.name.startswith("_")) if done.is_dir() else []:
+        originals = _done_originals(folder)
+        if originals:
+            pairs += _same_mods(f"{folder.name} (Done original vs shipped zip)", originals, _shipped(folder, scratch, skipped), skipped)
     return pairs
 
 
@@ -263,30 +335,30 @@ def json_pairs(path: Path) -> list[Pair]:
 
 
 def queue_originals(queue: Path) -> list[Path]:
-    originals = [m for m in (_first_mod(f / "original") for f in sorted(queue.iterdir())
-                             if f.is_dir() and not f.name.startswith("_")) if m]
+    """Every mod in the workspaces' and archives' original/ folders."""
+    found = [_identities(folder / "original") for folder in sorted(queue.iterdir()) if folder.is_dir() and not folder.name.startswith("_")]
     done = queue.parent / "Done"
-    for folder in sorted(p for p in done.iterdir() if p.is_dir()) if done.is_dir() else []:
-        old = _first_mod(folder / "original" / "extracted") or _first_mod(folder / "original")
-        if old:
-            originals.append(old)
-    return originals
+    found += [_done_originals(folder) for folder in sorted(done.iterdir())
+              if folder.is_dir() and not folder.name.startswith("_")] if done.is_dir() else []
+    return [root for mods in found for root, _version in mods.values()]
 
 
-def installed_pairs(queue: Path, installed: Path) -> list[Pair]:
-    """Queue/Done originals paired with the INSTALLED mod of the same id when the version strings differ (upstream evolution)."""
-    by_id = {}
-    for root in discover_mods(installed):
-        ident = mod_identity(root)
-        if ident:
-            by_id.setdefault(ident[0], (root, ident[1]))
+def installed_pairs(queue: Path, installed: Path, skipped: list[str] | None = None) -> list[Pair]:
+    """Queue/Done originals paired with the INSTALLED mod of the same id when that is a later version (upstream evolution).
+    `skipped` takes the ones whose installed copy is older: mined backwards, a downgrade reads as an upgrade."""
+    skipped = [] if skipped is None else skipped
+    by_id = _identities(installed)
     pairs, seen = [], set()
     for original in queue_originals(queue):
         ident = mod_identity(original)
         found = by_id.get(ident[0]) if ident else None
         if ident and found and found[1] != ident[1] and (ident[0], ident[1]) not in seen:
             seen.add((ident[0], ident[1]))
-            pairs.append(Pair(f"{ident[0]} {ident[1]} -> installed {found[1]}", original, found[0], ident[1], found[1]))
+            label = f"{ident[0]} {ident[1]} -> installed {found[1]}"
+            if _older(found[1], ident[1]):
+                skipped.append(f"{label}: the installed copy is older, no upgrade")
+                continue
+            pairs.append(Pair(label, original, found[0], ident[1], found[1]))
     return pairs
 
 
@@ -297,6 +369,12 @@ def migrations_text(data: dict, top: int = 25) -> str:
              f"{data['r4_eligible']} R4-eligible (>= {data['r4_min_mods']} independent mods)"]
     if not data["api_diff"]:
         lines.append("  no --old-api/--new-api given: every differing symbol is a candidate and pure-rename cannot be judged")
+    unread = [f"{pair['pair']}: {'; '.join(pair['unread'][:EXAMPLES])}" + (f"; and {len(pair['unread']) - EXAMPLES} more" if len(pair["unread"]) > EXAMPLES else "")
+              for pair in data["pairs"] if pair["unread"]]
+    if unread:
+        lines += [f"  NOT READ WHOLE, so a rule from it may be missing: {len(unread)} pair(s)", *(f"      {item}" for item in unread)]
+    if data.get("skipped"):
+        lines += [f"  not compared: {len(data['skipped'])}", *(f"      {item}" for item in data["skipped"])]
     for rule in data["rules"][:top]:
         flag = " [R4-eligible]" if rule["r4_eligible"] else ""
         lines.append(f"  {rule['old']} -> {rule['new']} [{rule['kind']}, {rule['reason']}]: {rule['independent_mods']} independent mod(s){flag}")
@@ -309,6 +387,7 @@ def migrations_markdown(data: dict, top: int = 100) -> str:
     lines = ["# Migration candidates (STATIC, proposals only)", "",
              f"{len(data['pairs'])} pair(s); {len(data['rules'])} candidate rule(s); {data['r4_eligible']} R4-eligible "
              f"(>= {data['r4_min_mods']} independent mods). Nothing here is applied; R4 needs an owner ruling.", "",
+             *([f"- not compared: {item}" for item in data.get("skipped", [])] + [""] if data.get("skipped") else []),
              "| old | new | kind | independent mods | R4 | example (old) | example (new) |", "|---|---|---|---|---|---|---|"]
     for rule in data["rules"][:top]:
         old_cell = "<br>".join(e.replace("|", "\\|") for e in rule["old_examples"])
@@ -335,20 +414,24 @@ def run_migrations(args, emit, say) -> int:
     if bool(args.old_api) != bool(args.new_api):
         raise ValueError("give both --old-api and --new-api, or neither")
     catalogue = diff_api_jars(args.old_api, args.new_api) if args.old_api else None
+    skipped: list[str] = []
     with tempfile.TemporaryDirectory(prefix="bf-migrations-") as scratch:
         pairs = [Pair(f"{args.old.name} -> {args.new.name}", args.old, args.new)] if args.old and args.new else []
         if args.pairs_from:
-            pairs += queue_pairs(args.pairs_from, Path(scratch))
+            pairs += queue_pairs(args.pairs_from, Path(scratch), skipped)
         if args.pairs_json:
             pairs += json_pairs(args.pairs_json)
         if args.pairs_installed:
             if not args.installed:
                 raise ValueError("--pairs-installed needs --installed MODS_DIR")
-            pairs += installed_pairs(args.pairs_installed, args.installed)
+            pairs += installed_pairs(args.pairs_installed, args.installed, skipped)
+        for item in skipped if not args.quiet else []:
+            say(f"not compared: {item}")
         if not pairs:
             raise ValueError("give OLD_DIR NEW_DIR, --pairs-from QUEUE, --pairs-json FILE or --pairs-installed QUEUE (no pairs found)")
         checkpoint = Path(args.write) / f"{args.stem}.partial.jsonl" if args.write else None  # 96.5 A3: resume with --write
         data = mine(pairs, catalogue, None if args.quiet else say, checkpoint=checkpoint)
+    data["skipped"] = skipped
     if args.write:
         for path in write_outputs(data, args.write, args.stem):
             say(f"wrote {path}")

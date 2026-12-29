@@ -30,6 +30,7 @@ class Concept:
     files: set[str] = field(default_factory=set)
     locations: list[str] = field(default_factory=list)
     terms: set[str] = field(default_factory=set)
+    defines: dict[str, set[str]] = field(default_factory=dict)  # `kind id` of what the tree holds under this name (Atlas only) -> its files: one name may be a class and a csv row
 
     def add(self, name: str, role: str, kind: str, location: str, terms: list[str]) -> None:
         if is_tool_output(location):

@@ -3465,6 +3465,7 @@ find queued mods whose author has released a newer version (in the real install'
 | `--corpus-index` CORPUS_INDEX | - | also compare with every mod_info.json a corpus-index database lists (the Downloads archive) |
 | `--quiet` | - | no per-workspace progress lines on stderr |
 | `--json` | - | - |
+| `--max-unread-share` SHARE | default 0.1 | exit 3 when more than this share of the items could not be read (skips by rule, such as _ folders or closed archives, do not count; default 0.1; 1 never fails) |
 
 ## vendor-copy
 

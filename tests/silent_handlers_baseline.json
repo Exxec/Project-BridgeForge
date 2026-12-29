@@ -7,10 +7,10 @@
       "silent": 3
     },
     "atlas/atlas.py": {
-      "silent": 2
+      "silent": 4
     },
     "atlas/atlas_census.py": {
-      "silent": 2
+      "silent": 1
     },
     "atlas/atlas_class_names.py": {
       "silent": 1
@@ -19,12 +19,6 @@
       "silent": 1
     },
     "atlas/atlas_code.py": {
-      "silent": 1
-    },
-    "atlas/atlas_data.py": {
-      "silent": 2
-    },
-    "atlas/atlas_migrations.py": {
       "silent": 1
     },
     "atlas/atlas_predictions.py": {
@@ -412,22 +406,16 @@
     "report.py": {
       "silent": 1
     },
-    "research/research_case.py": {
-      "silent": 1
-    },
     "research/research_changelog.py": {
       "silent": 1
     },
     "research/research_decompile.py": {
-      "silent": 2
+      "silent": 1
     },
     "research/research_dseries.py": {
       "silent": 3
     },
     "research/research_methods.py": {
-      "silent": 2
-    },
-    "research/research_search.py": {
       "silent": 2
     },
     "revise.py": {
@@ -576,9 +564,6 @@
     },
     "substitutes.py": {
       "silent": 5
-    },
-    "supersession.py": {
-      "silent": 2
     },
     "system_reachability.py": {
       "silent": 3

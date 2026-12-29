@@ -22,7 +22,7 @@ from bridgeforge.research.research_decompile import method_spans
 from bridgeforge.research.research_diff import DiffError
 from bridgeforge.research.research_diff import build_diff
 from bridgeforge.research.research_diff import render_markdown
-from bridgeforge.research.research_diff import side_jars
+from bridgeforge.research.research_sides import read_side
 from bridgeforge.research.research_methods import MAPPED
 from bridgeforge.research.research_methods import UNMAPPED
 from bridgeforge.research.research_methods import MethodMap
@@ -243,7 +243,7 @@ class DiffTests(unittest.TestCase):
             none = diff(old, new, classes="NoSuchThing")
             runner = SideRunner()
             some = diff(old, new, classes="temcrusade", runner=runner)
-        self.assertEqual((none["status"], none["methods"], none["bytecode"]["classes_compared"]), ("NO_METHOD_CHANGES", [], 0))
+        self.assertEqual((none["status"], none["methods"], none["bytecode"]["classes_compared"]), ("NOTHING_COMPARED", [], 0))
         self.assertEqual(some["bytecode"]["classes_compared"], 1)
 
     def test_a_run_is_deterministic_and_the_cache_is_reused(self) -> None:
@@ -281,14 +281,14 @@ class DiffTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             jar = make_jar(root / "case" / "original" / "extracted" / "Mod" / "jars" / "M.jar", "old")
             (root / "case" / "original" / "extracted" / "Mod" / "mod_info.json").write_text("{}", encoding="utf-8")
-            self.assertEqual(side_jars(jar), [jar])
-            self.assertEqual(side_jars(root / "case" / "original"), [jar])
-            self.assertEqual(side_jars(root / "case" / "original" / "extracted" / "Mod"), [jar])
+            self.assertEqual(read_side(jar).jars, [jar])
+            self.assertEqual(read_side(root / "case" / "original").jars, [jar])
+            self.assertEqual(read_side(root / "case" / "original" / "extracted" / "Mod").jars, [jar])
             with self.assertRaises(DiffError):
-                side_jars(root / "missing")
+                read_side(root / "missing")
             (root / "none").mkdir()
             with self.assertRaises(DiffError):
-                side_jars(root / "none")
+                read_side(root / "none")
 
 
 class CliTests(unittest.TestCase):
@@ -334,7 +334,7 @@ class RealHelperTests(unittest.TestCase):
                 source = folder / "Fixture.java"
                 source.write_text(f"class Fixture {{\n  int same() {{ return 7; }}\n  int differs() {{\n    return {constant};\n  }}\n  String text() {{ return \"café\\t\"; }}\n}}\n", encoding="utf-8")
                 done = subprocess.run(["javac", "-encoding", "UTF-8", "--release", "17", "-g", "-d", str(folder), str(source)], capture_output=True, text=True, check=False)
-                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(done.returncode, 0, f"javac exit code {done.returncode}: {done.stderr or done.stdout or 'no output'}")
                 details = inspect_bytecode([folder / "Fixture.class"])["classes"][0]["method_details"]
                 digests[label] = {m["name"]: m for m in details}
         self.assertEqual(digests["one"]["same"]["body_digest"], digests["two"]["same"]["body_digest"])

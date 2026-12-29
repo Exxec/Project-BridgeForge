@@ -36,8 +36,11 @@ def _reads_lines_as_json(tree: ast.AST) -> bool:
 
 
 def _root_name(argument: ast.AST) -> str | None:
-    """`line` for `line`, `line.strip()` and `line[3:]`; None for `path.read_text()`, one whole document per file."""
+    """`line` for `line`, `line.strip()` and `line[3:]`; None for `path.read_text()`, one whole document per file, and for
+    `row["mods"]`, a named column of a database row."""
     while not isinstance(argument, ast.Name):
+        if isinstance(argument, ast.Subscript) and isinstance(argument.slice, ast.Constant) and isinstance(argument.slice.value, str):
+            return None
         if isinstance(argument, ast.Attribute) and argument.attr.startswith("read"):
             return None
         argument = getattr(argument, "func", None) or getattr(argument, "value", None)
@@ -77,6 +80,8 @@ class RatchetTests(unittest.TestCase):
                        "for line in f:\n    json.loads(line.strip())", "list(map(json.loads, f))"):
             self.assertTrue(_reads_lines_as_json(ast.parse(source)), source)
         self.assertFalse(_reads_lines_as_json(ast.parse("for p in d.glob('*.json'):\n    json.loads(p.read_text())")))
+        self.assertFalse(_reads_lines_as_json(ast.parse("for row in rows:\n    json.loads(row['mods'])")))
+        self.assertTrue(_reads_lines_as_json(ast.parse("for line in f:\n    json.loads(line[3:])")))
         self.assertEqual({"f"}, _appending_functions(ast.parse("def f(p):\n    with p.open('a') as h:\n        h.write(json.dumps(1))")))
 
 

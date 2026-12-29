@@ -71,14 +71,23 @@ def _where(row: dict, compare: dict) -> str:
 def feature_claims(ledger: Ledger, trees: list[dict]) -> None:
     for tree in trees:
         for term, info in tree["term_summary"].items():
-            ledger.claim("feature", f"`{term}` occurs {info['hits']} time(s) in {info['files']} file(s) of the {tree['label']} tree ({tree['rel']})", STATIC,
+            ledger.claim("feature", f"`{term}` occurs {info['hits']} time(s) in {info['files']} file(s) or jar entries of the {tree['label']} tree ({tree['rel']})", STATIC,
                          [f"{tree['rel']}/{e}" for e in info["examples"]], "text-search")
         absent = [t for t in tree["terms"] if t not in tree["term_summary"]]
         if absent:
-            ledger.claim("feature", f"no occurrence of {_names(absent)} in the {tree['label']} tree ({tree['rel']})", STATIC, [tree["rel"]], "text-search")
+            ledger.claim("feature", _absence(absent, tree), STATIC, [tree["rel"]], "text-search")
 
 
-def removal_claims(ledger: Ledger, removals: dict, dropped: dict) -> dict[str, str]:
+def _absence(absent: list[str], tree: dict) -> str:
+    """Absence is only said of a tree whose code and data were all read; a spreadsheet or an archive that was not is named beside it (106.3 B8)."""
+    where = f"the {tree['label']} tree ({tree['rel']})"
+    lost, others = ([u["file"] for u in tree["unread"] if u["content"] is content] for content in (True, False))
+    if lost:
+        return f"{_names(absent)} not found in what could be read of {where}; {len(lost)} file(s) or jar entries were not read ({_names(lost)}), so this does not say it is absent"
+    return f"no occurrence of {_names(absent)} in {where}" + (f"; not searched, being neither text nor code: {_names(others)}" if others else "")
+
+
+def removal_claims(ledger: Ledger, removals: dict, dropped: dict, working_unread: bool = False) -> dict[str, str]:
     """Claims from REMOVALS.json (one per distinct decision) and dropped-features; returns removal target -> claim id."""
     ids: dict[str, str] = {}
     decisions: dict[tuple, list[dict]] = {}
@@ -94,7 +103,8 @@ def removal_claims(ledger: Ledger, removals: dict, dropped: dict) -> dict[str, s
     unexplained = [f"{i['category']} {i['item']}" for i in dropped["items"] if not i["explained"]]
     explained = [i for i in dropped["items"] if i["explained"]]
     if dropped["items"]:
-        ledger.claim("removals", f"dropped-features against the old tree lists {len(dropped['items'])} item(s) naming the feature: {len(explained)} explained by a record, {len(unexplained)} not. Unexplained: {_names(unexplained)}", STATIC,
+        ledger.claim("removals", f"dropped-features against the old tree lists {len(dropped['items'])} item(s) naming the feature: {len(explained)} explained by a record, {len(unexplained)} not. Unexplained: {_names(unexplained)}"
+                     + ("; the working copy was not read whole, so an item may be in what was not read" if working_unread else ""), STATIC,
                      [f"dropped-features {u}" for u in unexplained[:MAX_NAMES]] or ["dropped-features"], "dropped-features")
     return ids
 
@@ -102,35 +112,54 @@ def removal_claims(ledger: Ledger, removals: dict, dropped: dict) -> dict[str, s
 def parity_claims(ledger: Ledger, parity: dict) -> None:
     row = parity["row"]
     if row is not None:
+        stale = f"; {row['stale']}" if row["stale"] else ""
         shown = [f"{i['class']}: {i['item']}" for i in row["items"]]
-        ledger.claim("removals", f"content-parity of the shipped {row['shipped']} against its original: verdict {row['verdict']}; {len(shown)} item(s) mention the feature" + (f": {_names(shown)}" if shown else ""),
+        ledger.claim("removals", f"content-parity of the shipped {row['shipped']} against its original: verdict {row['verdict']}; {len(shown)} item(s) mention the feature" + (f": {_names(shown)}" if shown else "") + stale,
                      STATIC, ["Done/CONTENT_PARITY.json"], "content-parity")
+
+
+def _run_scope(run: dict) -> str:
+    """What the run may be quoted for. A run that did not pass is no evidence that anything worked, whatever it names (106.3 B13)."""
+    if run["verdict"] != "PASS":
+        named = "its record of this mod names the feature" if run["names_feature"] else "its record of this mod does not name the feature"
+        return f"{named}; the run did not pass, so it is no evidence that the mod or the feature works"
+    if run["names_feature"]:
+        return "the record of this mod names the feature"
+    where = ", only another part of it (another mod of the group, or the set-up) does" if run["named_elsewhere"] else ""
+    return f"the record of this mod does not name the feature{where}, so it shows the mod loaded and ran, not that the feature behaved"
 
 
 def live_claims(ledger: Ledger, live: dict) -> None:
     for run in live["runs"]:
-        scope = "and the record names the feature" if run["names_feature"] else "the record does not name the feature, so it shows the mod loaded and ran, not that the feature behaved"
         triage = ", ".join(f"{k} {v}" for k, v in sorted(run["triage"].items()))
-        ledger.claim("live", f"run {run['test_id']} ({run['date']}) recorded verdict {run['verdict']} for {run['mod']} {run['version'] or ''} (workspace {run['workspace']}); {scope}" + (f"; triage {triage}" if triage else ""),
-                     OBSERVED, [run["evidence"]], "live-record")
+        where = f" (workspace {run['workspace']})" if run["workspace"] else ""
+        ledger.claim("live", f"run {run['test_id']} ({run['date']}) recorded verdict {run['verdict']} for {run['mod']} {run['version'] or '(version not recorded)'}{where}; {_run_scope(run)}"
+                     + (f"; triage {triage}" if triage else ""), OBSERVED, [run["evidence"]], "live-record")
 
 
 def gate_claims(ledger: Ledger, gates: list[dict]) -> None:
     for gate in gates:
+        missing = f"; evidence not found: {', '.join(gate['evidence_missing'])}" if gate["evidence_missing"] else ""
+        missing += f"; evidence that does not count: {', '.join(gate['evidence_rejected'])}" if gate["evidence_rejected"] else ""
         if gate["label"] == VALIDATED:
-            ledger.claim("gates", f"gate {gate['id']} is PASS with evidence ({', '.join(gate['evidence'])}): {gate['title']}", VALIDATED, [f"gates.json {gate['id']}"], "gates")
+            covered = f"mod version {', '.join(gate['covered_versions'])}" if gate["covered_versions"] else "the gate does not record which mod version"
+            ledger.claim("gates", f"gate {gate['id']} is PASS with evidence ({', '.join(gate['evidence_found'])}), set {gate['updated']}, {covered}: {gate['title']}{missing}", VALIDATED,
+                         [f"gates.json {gate['id']}"], "gates")
         else:
-            ledger.claim("gates", f"gate {gate['id']} is {gate['state']}: {gate['title']} (not validated)", STATIC, [f"gates.json {gate['id']}"], "gates")
+            ledger.claim("gates", f"gate {gate['id']} is {gate['state']}: {gate['title']} (not validated{missing})", STATIC, [f"gates.json {gate['id']}"], "gates")
 
 
 def changelog_claims(ledger: Ledger, changelogs: dict) -> None:
     """One AUTHOR CLAIM per changelog file naming the feature; a hint to confirm in code, never a basis for a hypothesis or an upgrade."""
-    by_file: dict[tuple[str, str], list[dict]] = {}
-    for quote in changelogs["quotes"]:
-        by_file.setdefault((quote["tree"], quote["file"]), []).append(quote)
-    for (tree, file), quotes in sorted(by_file.items()):
+    for entry in changelogs["files"]:
+        tree, file, count = entry["tree"], entry["file"], entry["matching_lines"]
+        quotes = [q for q in changelogs["quotes"] if (q["tree"], q["file"]) == (tree, file)]
+        if not quotes:
+            continue
         versions = sorted({q["version"] for q in quotes if q["version"]})
-        ledger.claim("changelog", f"the author's changelog {file} ({tree} tree) has {len(quotes)} line(s) naming the feature" + (f", under version(s) {_names(versions)}" if versions else ", no version heading found")
+        shown = len({q["line"] for q in quotes})
+        ledger.claim("changelog", f"the author's changelog {file} ({tree} tree) has {count} line(s) naming the feature" + (f" ({shown} quoted)" if shown < count else "")
+                     + (f", under version(s) {_names(versions)}" if versions else ", no version heading found")
                      + "; what the author says changed, a hint to confirm in code", AUTHOR_CLAIM, [f"{tree}:{q['file']}:{q['line']}" for q in quotes[:3]], "author-changelog")
 
 
@@ -142,43 +171,81 @@ def decompiled_claims(ledger: Ledger, decompiled: dict) -> None:
                      "a derived reading aid, the bytecode stays authoritative", STATIC, [f"decompiled {c['class']} (jar sha256 {c['jar_sha256'][:12]})" for c in readable[:3]], "decompiler")
 
 
+# `{base}` is the tree the changes are judged from.
+CHANGE_TEXTS = (("absent-in-working", "absent from the working copy but present in the baseline ({base})"),
+                ("text-only", "no longer defined or referenced in the working copy, while the name still occurs in its files; present in the baseline ({base})"),
+                ("definition-gone", "still named in the working copy, but a class or row that carried the name in the baseline ({base}) is gone"),
+                ("undetermined", "found in only part of the two trees, and the other was not read whole: neither dropped nor added is claimed"),
+                ("moved", "present in both trees but in different files or another package"),
+                ("added-in-working", "defined or referenced in the working copy and not in the baseline ({base})"),
+                ("kept", "present in both trees in the same files"))
+
+
+def _lost_name(row: dict, gone: list[str]) -> str:
+    """The concept and, unless one definition of that very name is all there was, the full names of what is gone: `helper` may be two classes."""
+    if row["change"] != "definition-gone" and gone == row["definitions_gone"] and len({text.partition(" ")[2].lower() for text in gone}) < 2:
+        return row["concept"]
+    return f"{row['concept']} (gone: {_names(gone)}" + (f"; new: {_names(row['definitions_new'])}" if row["definitions_new"] else "") + ")"
+
+
+def _change_names(change: str, rows: list[dict]) -> list[str]:
+    if change in ("absent-in-working", "definition-gone"):
+        return [_lost_name(row, row["definitions_gone"]) for row in rows]
+    if change == "text-only":
+        return [f"{row['concept']} (in {', '.join(row['text_in'][:2])}{' and others' if len(row['text_in']) > 2 else ''})" for row in rows]
+    return [row["concept"] for row in rows]
+
+
+def _loss_hypotheses(ledger: Ledger, change: str, rows: list[dict], claim: str, removal_ids: dict[str, str], gates: list[dict]) -> None:
+    """What a removal record explains, and what none does. A concept that lost two definitions of which one is recorded is in both."""
+    recorded = [r for r in rows if r["removal_records"]]
+    unrecorded = [r for r in rows if r["unrecorded"] or not r["removal_records"]]
+    lost = "concept(s) in part" if change == "definition-gone" else "concept(s)"
+    if recorded:
+        basis = list(dict.fromkeys([claim] + [removal_ids[t] for row in recorded for t in row["removal_targets"] if t in removal_ids]))
+        explained = [_lost_name(r, gone) if (gone := [text for text in r["definitions_gone"] if text not in r["unrecorded"]]) else r["concept"] for r in recorded]
+        ledger.hypothesis(f"{len(recorded)} of these {lost} ({_names(explained)}) were removed or re-created on purpose, as a REMOVALS record states; the record is a decision, not proof the replacement behaves the same", basis)
+    if unrecorded:
+        named = _names([_lost_name(r, r["unrecorded"]) for r in unrecorded])
+        where = "or stand where the tools do not read them as a definition (another kind of file, a source beside a jar, a damaged row)" if change == "text-only" else "or now live under a name the feature terms do not match"
+        ledger.hypothesis(f"{len(unrecorded)} of these {lost} ({named}) were dropped with no recorded decision, {where}", [claim])
+        test = _test_for(gates, "an owner decision recorded in REMOVALS.json, or a name search of working/ for the replacement",
+                         ["python -m bridgeforge dropped-features <workspace>", "python -m bridgeforge lookup <class> --mod <working>"], [r["concept"] for r in unrecorded])
+        ledger.unknown(f"whether {named} were dropped, renamed or redistributed", test, [claim])
+
+
+def _change_claim(ledger: Ledger, change: str, text: str, rows: list[dict], compare: dict, removal_ids: dict[str, str], gates: list[dict]) -> None:
+    names = _names(_change_names(change, rows))
+    claim = ledger.claim("changes", f"{len(rows)} concept(s) {text.format(base=compare['baseline'])}: {names}", STATIC, [f"{r['concept']} @ {_where(r, compare)}" for r in rows[:MAX_NAMES]], "atlas+dseries")
+    if change in ("absent-in-working", "text-only", "definition-gone"):
+        _loss_hypotheses(ledger, change, rows, claim, removal_ids, gates)
+    elif change == "undetermined":
+        ledger.unknown(f"whether {names} were dropped or added", {"kind": "command", "gates": [], "commands": [], "proposed": "read the files the `unread files` inputs name, then run the report again"}, [claim])
+    elif change == "moved":
+        ledger.hypothesis(f"{len(rows)} concept(s) ({names}) were redistributed (same name, different file or package)", [claim])
+    elif change == "added-in-working":
+        ledger.hypothesis(f"{len(rows)} concept(s) ({names}) were added or re-created after the baseline", [claim])
+
+
 def change_hypotheses(ledger: Ledger, compare: dict, removal_ids: dict[str, str], gates: list[dict]) -> None:
     """One claim and one hypothesis per kind of change between the baseline and working trees, with the unknown each leaves."""
     if compare["baseline"] is None or compare["working"] is None:
-        ledger.unknown("which parts of the feature changed between versions: the case has no baseline (old-tree or original) beside working/",
+        ledger.unknown("which parts of the feature changed between versions: the case has no baseline (an old tree or an original of this mod) beside working/",
                        _test_for(gates, "intake the original archive beside working/ and rerun the report", []), [])
         return
     groups: dict[str, list[dict]] = {}
     for row in compare["rows"]:
         groups.setdefault(row["change"], []).append(row)
-    runtime_test = _test_for(gates, "a live run of the revived mod that logs the feature's stages (a gate with needs.scenario would schedule it)", [])
-    for change, text in (("absent-in-working", "absent from the working copy but present in the baseline"), ("moved", "present in both trees but in different files"),
-                         ("added-in-working", "present in the working copy only"), ("kept", "present in both trees in the same files")):
-        rows = groups.get(change, [])
-        if not rows:
-            continue
-        names = [r["concept"] for r in rows]
-        evidence = [f"{r['concept']} @ {_where(r, compare)}" for r in rows[:MAX_NAMES]]
-        claim = ledger.claim("changes", f"{len(rows)} concept(s) {text}: {_names(names)}", STATIC, evidence, "atlas+dseries")
-        if change == "kept":
-            continue
-        recorded = [r for r in rows if r["removal_records"]]
-        if change == "absent-in-working":
-            unrecorded = [r["concept"] for r in rows if not r["removal_records"]]
-            basis = list(dict.fromkeys([claim] + [removal_ids[t] for t in removal_ids if any(t.lower() in r["concept"] or r["concept"] in t.lower() for r in recorded)]))
-            if recorded:
-                ledger.hypothesis(f"{len(recorded)} of these concept(s) ({_names([r['concept'] for r in recorded])}) were removed or re-created on purpose, as a REMOVALS record states; the record is a decision, not proof the replacement behaves the same", basis)
-            if unrecorded:
-                ledger.hypothesis(f"{len(unrecorded)} of these concept(s) ({_names(unrecorded)}) were dropped with no recorded decision, or now live under a name the feature terms do not match", [claim])
-                test = _test_for(gates, "an owner decision recorded in REMOVALS.json, or a name search of working/ for the replacement",
-                                 ["python -m bridgeforge dropped-features <workspace>", "python -m bridgeforge lookup <class> --mod <working>"], unrecorded)
-                ledger.unknown(f"whether {_names(unrecorded)} were dropped, renamed or redistributed", test, [claim])
-        elif change == "moved":
-            ledger.hypothesis(f"{len(rows)} concept(s) ({_names(names)}) were redistributed between files (same name, different file)", [claim])
-        else:
-            ledger.hypothesis(f"{len(rows)} concept(s) ({_names(names)}) were added or re-created after the baseline", [claim])
+    for tree_id, folders in compare["baseline_gaps"].items():
+        borrowed = sum(tree_id in row["judged_from"] for row in compare["rows"])
+        ledger.claim("changes", f"the baseline ({compare['baseline']}) is partial: it lacks {_names(folders)}, which the {tree_id} tree has; what stands there ({borrowed} concept(s)) was judged from {tree_id}",
+                     STATIC, [f"{tree_id}:{folder}/" for folder in folders[:MAX_NAMES]], "baseline")
+    for change, text in CHANGE_TEXTS:
+        if groups.get(change):
+            _change_claim(ledger, change, text, groups[change], compare, removal_ids, gates)
     for link in compare["replacement_links"]:
         claim = ledger.claim("changes", f"{len(link['records'])} REMOVALS record(s) name {link['artifact']} as where the feature lives now; it exists in working/ and holds {len(link['concepts'])} feature concept(s): {_names(link['concepts'])}", STATIC,
                              [f"{link['artifact']} (concepts), reports/REMOVALS.json"], "removals+atlas+dseries")
         ledger.hypothesis(f"the removed classes were re-created in {link['artifact']} (the records say so and the artifact holds the feature's new classes); that it behaves like the original is not shown", [claim])
+    runtime_test = _test_for(gates, "a live run of the revived mod that logs the feature's stages (a gate with needs.scenario would schedule it)", [])
     ledger.unknown("whether the working copy's feature behaves as the original did at runtime (static presence does not show behaviour)", runtime_test, [])

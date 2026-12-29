@@ -153,7 +153,7 @@ class ChangelogTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             _write(root / "readme.txt", "Crusade is great\n")
             _write(root / "notes.txt", "Crusade notes\n")
-            self.assertEqual(tree_changelog_quotes(root, "t", Matcher(parse_terms("Crusade"))), {"files": [], "quotes": []})
+            self.assertEqual(tree_changelog_quotes(root, "t", Matcher(parse_terms("Crusade"))), {"files": [], "quotes": [], "unread": []})
 
     def test_author_claim_is_the_weakest_label_and_never_upgraded_by_the_report(self) -> None:
         self.assertEqual(weakest(["VALIDATED", AUTHOR_CLAIM, "STATIC"]), AUTHOR_CLAIM)

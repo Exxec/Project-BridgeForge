@@ -187,6 +187,48 @@ class VersionImpactTests(unittest.TestCase):
         self.assertEqual(listed["half"][0], 1)
         self.assertEqual(listed["heir"], (0, 1))
 
+    def test_a_member_called_through_the_mods_own_class_is_judged_as_target_impact_judges_it(self) -> None:
+        """106.3 (A3): `size` and `go` are named in the bytecode as members of the mod's class, so the lookup never saw the API's."""
+        old = {**OLD, _PKG + "Base.java": "package com.fs.starfarer.api.combat; public class Base { public int size; public void lost() {} public void kept() {} }"}
+        new = {**old, _PKG + "Base.java": "package com.fs.starfarer.api.combat; public class Base { public void kept() {} }"}
+        own = "package %s; " + IMPORT + "public class %s extends Base { void m() { %s; } %s }"
+        mods = {"method": {"a/A.java": own % ("a", "A", "lost()", "")}, "field": {"b/B.java": own % ("b", "B", "size = 1", "")},
+                "kept": {"c/C.java": own % ("c", "C", "kept()", "")},
+                "itself": {"d/D.java": own % ("d", "D", "lost()", "public void lost() {}")},
+                "deep": {"e/E.java": own % ("e", "E", "", ""), "e/F.java": "package e; public class F extends E { void n() { lost(); } }"}}
+        with resolved_temp_dir() as root:
+            found, exact = self._lookup(root, old, new, mods)
+        broken = {"method", "field", "deep"}
+        self.assertEqual({m["mod"] for m in found["mods"] if m["BREAKS"]}, broken)
+        self.assertEqual({name for name, record in exact.items() if record["verdict"] == "BREAKS"}, broken)
+        api = _PKG.replace("/", ".")
+        self.assertEqual({m["change"]: sorted(u["mod"] for u in m["mods"]) for m in found["members"]},
+                         {f"{api}Base.lost()V": ["deep", "method"], f"{api}Base.size": ["field"]})
+
+    def test_an_inherited_member_the_old_game_lacked_too_is_no_break_of_the_new_one(self) -> None:
+        base = "package com.fs.starfarer.api.combat; public class Base { %s }"
+        earlier = {**OLD, _PKG + "Base.java": base % "public void lost() {}"}
+        old = {**OLD, _PKG + "Base.java": base % "public void other() {}"}
+        source = {"a/A.java": f"package a; {IMPORT}public class A extends Base {{ void m() {{ lost(); }} }}"}
+        with resolved_temp_dir() as root:
+            built = _compile(self.javac, root / "prebuilt", source, classpath=_compile(self.javac, root / "earlier", earlier))
+
+            def swap(mods: Path) -> None:
+                _jar(built, mods / "m/jars/m.jar")
+
+            found, _exact = self._lookup(root, old, {**old, _PKG + "Base.java": base % ""}, {"m": {"a/A.java": "package a; public class A { }"}}, swap)
+        self.assertEqual([m["change"] for m in found["members"]], [])
+
+    def test_a_class_that_is_no_class_file_leaves_its_mod_not_judged(self) -> None:
+        def cut(mods: Path) -> None:
+            with zipfile.ZipFile(mods / "cut/jars/cut.jar", "w") as jar:
+                jar.writestr("a/A.class", b"\xca\xfe\xba\xbe cut short")
+
+        fine = {"a/A.java": "package a; public class A { }"}
+        with resolved_temp_dir() as root:
+            found, _exact = self._lookup(root, OLD, NEW, {"cut": fine, "whole": fine}, cut)
+        self.assertEqual([m["mod"] for m in found["not_judged"]], ["cut"])
+
     def test_nested_names_in_a_script_and_a_type_test_in_a_jar_are_leads(self) -> None:
         old = {**OLD, _PKG + "Outer.java": "package com.fs.starfarer.api.combat; public class Outer { public static class In { public static void go() {} } }"}
 

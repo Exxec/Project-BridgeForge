@@ -7,31 +7,98 @@ the reference folders (the real install's mods/, a modpack) by mod id and compar
 workspace's original download. Read-only: it reports and never changes a workspace's status.
 
 Verdicts: SUPERSEDED (a reference copy targets 0.98 with a newer version and keeps at least half our content),
+NEWER_NOT_COMPARED (newer for 0.98, but its ships, weapons and hull mods could not be read: a person decides),
 NEWER_DIFFERENT (newer, but keeps under half our ships, weapons and hull mods: a person decides), SAME_RELEASE (the same version already
-targets 0.98 there: nothing newer, but a working copy exists), NEWER_ELSEWHERE (a newer copy exists but targets an
-older game), NOT_SUPERSEDED (a reference copy exists but is older), NO_MATCH. Both mod names are recorded: a
+targets 0.98 there: nothing newer, but a working copy exists), UNCLEAR (the mod versions and the game versions put the two in
+different orders, or name none: a person decides, and nothing is closed on it), NEWER_ELSEWHERE (a newer copy exists but targets an
+older game), NOT_SUPERSEDED (a reference copy exists but is older), NO_MATCH, OURS_NOT_READ (our own mod_info.json gives no id). Both mod names are recorded: a
 shared id with a different name (Cryosleeper 2 in AoTD - Dreams of Past) needs a look.
+
+The order is `version_order.compare_releases`: game version first (106.3; ten mods read NOT_SUPERSEDED by number alone although the
+installed copy declared 0.98: Scy-Nation 1.66 against 1.6.6rc3). What could not be read is counted and named (`coverage`,
+`not_read`), and a verdict that rests on finding nothing newer says when that coverage was partial.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import sqlite3
 import time
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from . import corpus_coverage as cov
 from .archive import _version_text
+from .corpus.corpus_releases import ARCHIVE_SUFFIXES, NESTED_SUFFIXES, NO_INFO, ArchiveNotRead, Copy, archive_key, read_from_archive, scan_archive
+from .mod_files import read_mod_info
 from .progress import Checkpoint, report
-from .zipsafe import read_limited
-from bridgeforge.scan.scanner import _load_lenient_json_file
+from .safeio import atomic_write_json
+from .version_order import OLDER, SAME, UNCLEAR, compare_releases, game_version_key, is_our_build, mod_version_key
+from bridgeforge.scan.scan_registry import scanner_identity
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: UNCLEAR, coverage and not_read (106.3)
 RESULT_FILE = "SUPERSESSION.json"
 CHECKPOINT_FILE = "SUPERSESSION.partial.jsonl"
+ARCHIVES_CHECKPOINT_FILE = "SUPERSESSION.archives.partial.jsonl"
 _BF_SUFFIX = re.compile(r"\+bf[.\w]*$", re.IGNORECASE)
+NOT_READ_ARCHIVE = cov.Reason("archive not read, or not all of it", cov.UNREAD)
+NOT_READ_INFO = cov.Reason("mod_info.json not readable", cov.UNREAD)
+GONE = cov.Reason("no longer where the corpus index saw it", cov.UNREAD)
+NO_SKIP_LIST = cov.Reason("corpus index without a list of what it skipped", cov.UNREAD)
+# Verdicts that rest on finding nothing: only as good as what was read.
+_ABSENCE_VERDICTS = ("NO_MATCH", "NOT_SUPERSEDED", "NEWER_ELSEWHERE")
+
+
+class SupersessionError(ValueError):
+    """A reference that is not there: comparing with nothing would call every mod NO_MATCH."""
+
+
+@dataclass
+class References:
+    """What the queue is compared with: every readable copy by mod id, and what could not be read."""
+    index: dict[str, list[dict]] = field(default_factory=dict)
+    read: int = 0
+    not_read: list[tuple[str, cov.Reason, str]] = field(default_factory=list)  # path, reason, detail
+
+    def add(self, mod_id: str, path: str, name: str, version: str, game: str, archive: str | None = None) -> None:
+        self.read += 1
+        entry = {"path": path, "name": name, "version": version, "game_version": game}
+        self.index.setdefault(mod_id.strip().lower(), []).append({**entry, "archive": archive} if archive else entry)
+
+    def add_info(self, info_path: Path, shown: str) -> None:
+        info = read_mod_info(info_path.parent) or {}
+        mod_id = info.get("id")
+        if isinstance(mod_id, str) and mod_id.strip():
+            self.add(mod_id, shown, str(info.get("name") or ""), _version_text(info.get("version")), str(info.get("gameVersion") or ""))
+        else:
+            self.miss(shown, NOT_READ_INFO, "missing, unreadable or without an id")
+
+    def add_archive(self, path: Path, copies: list[Copy]) -> int:
+        """Every mod_info.json in one archive; what it holds and nobody read becomes a miss."""
+        found = 0
+        for copy in copies:
+            if copy.id:
+                inner = copy.source.removeprefix(f"{path} :: ")
+                self.add(copy.id, f"{path}!{inner}", copy.name, copy.version or "unversioned", copy.gameVersion, str(path))
+                found += 1
+            elif copy.status != NO_INFO:
+                self.miss(copy.source, NOT_READ_ARCHIVE, copy.status)
+        return found
+
+    def miss(self, path: str, reason: cov.Reason, detail: str) -> None:
+        self.not_read.append((path, reason, detail))
+
+    def coverage(self) -> dict:
+        return cov.tally(self.read, [reason for _path, reason, _detail in self.not_read])
+
+    def digest(self) -> str:
+        return hashlib.sha256(json.dumps([self.index, [(path, detail) for path, _reason, detail in self.not_read]], sort_keys=True).encode()).hexdigest()
 
 
 def version_key(version: str) -> tuple[int, ...]:
-    """"1.8.2a" -> (1, 8, 2); "V18+bf.4" -> (18,): numbers only, BridgeForge's +bf suffix dropped."""
+    """"1.8.2a" -> (1, 8, 2); "V18+bf.4" -> (18,): numbers only, BridgeForge's +bf suffix dropped. Kept for
+    `probe.revalidate_steps.later_version`, which adds its own rules; releases are ordered by `version_order` (106.3)."""
     return tuple(int(n) for n in re.findall(r"\d+", _BF_SUFFIX.sub("", str(version))))
 
 
@@ -46,78 +113,84 @@ def _mod_infos(folder: Path) -> list[Path]:
     return found
 
 
-def reference_index(references: list[Path]) -> dict[str, list[dict]]:
-    index: dict[str, list[dict]] = {}
-    for folder in references:
-        if not Path(folder).is_dir():
-            continue
-        for info_path in _mod_infos(Path(folder)):
-            info = _load_lenient_json_file(info_path) or {}
-            mod_id = info.get("id")
-            if isinstance(mod_id, str) and mod_id:
-                index.setdefault(mod_id.lower(), []).append({
-                    "path": str(info_path.parent), "name": str(info.get("name") or ""), "version": _version_text(info.get("version")),
-                    "game_version": str(info.get("gameVersion") or "")})
-    return index
+def _add_folder(found: References, folder: Path) -> None:
+    if not folder.is_dir():
+        raise SupersessionError(f"--against {folder} is not a folder")
+    infos = _mod_infos(folder)
+    for info_path in infos:
+        found.add_info(info_path, str(info_path.parent))
+    for child in sorted(folder.iterdir()):
+        if child.is_file() and child.name.lower().endswith(ARCHIVE_SUFFIXES):
+            found.miss(str(child), NOT_READ_ARCHIVE, "an archive in a reference folder is not opened: extract it, or use --corpus-index")
+        elif child.is_dir() and not any(info.is_relative_to(child) for info in infos):
+            found.miss(str(child), cov.NO_MOD_ROOT, "no mod_info.json in it or one folder down")
 
 
-def corpus_reference_index(db: Path) -> dict[str, list[dict]]:
-    """Every mod_info.json the corpus index lists (loose, or inside .zip/.jar/.7z under its root), by mod id
-    (ROADMAP P15 31.11: compare the queue with the owner's Downloads archive, not only the installed mods)."""
-    import sqlite3
-    import zipfile
-
-    from bridgeforge.scan.scanner import _parse_json
-
-    index: dict[str, list[dict]] = {}
-    connection = sqlite3.connect(str(db))
+def _index_rows(db: Path) -> tuple[Path, list[tuple[str, str]], list[tuple[str, str, str]] | None]:
+    """(the indexed root, [(source, location) of every mod_info.json], [(source, location, reason)] skipped or None)."""
+    if not db.is_file():
+        raise SupersessionError(f"--corpus-index {db} does not exist; run `corpus-index build` first")
+    connection = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
     try:
         root = Path(dict(connection.execute("SELECT key, value FROM meta").fetchall()).get("root") or ".")
         rows = connection.execute("SELECT source, location FROM files WHERE location LIKE '%mod_info.json'").fetchall()
+        has_skipped = connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'skipped'").fetchone()
+        return root, rows, connection.execute("SELECT source, location, reason FROM skipped").fetchall() if has_skipped else None
+    except sqlite3.DatabaseError as exc:
+        raise SupersessionError(f"--corpus-index {db} is not a corpus index ({exc})") from None
     finally:
         connection.close()  # a `with` block commits but does not close; the file stays locked on Windows
-    archives: dict[str, object] = {}
-    for source, location in rows:
-        text = None
-        try:
-            if source == location:
-                text = (root / source).read_text(encoding="utf-8-sig", errors="replace")
-            else:
-                inner = location.split("!", 1)[1]
-                if source.lower().endswith((".zip", ".jar")):
-                    handle = archives.get(source) or archives.setdefault(source, zipfile.ZipFile(root / source))
-                    text = read_limited(handle, inner).decode("utf-8-sig", errors="replace")
-                elif source.lower().endswith(".7z"):
-                    try:
-                        import py7zr
-                    except ImportError:
-                        continue  # the optional [archives] extra is not installed
-                    try:
-                        with py7zr.SevenZipFile(root / source) as seven:
-                            reader = getattr(seven, "read", None)
-                            if reader is None:
-                                continue  # this py7zr version cannot read single members; skip the archive
-                            text = next(iter(reader([inner]).values())).read().decode("utf-8-sig", errors="replace")
-                    except Exception:  # noqa: BLE001 - an unreadable .7z is skipped, never fatal
-                        continue
-        except (OSError, KeyError, ValueError, zipfile.BadZipFile, StopIteration):
-            continue
-        try:
-            info = _parse_json(text)[0] if text else None
-        except ValueError:
-            continue  # a mod_info.json even the lenient reader cannot parse
-        mod_id = info.get("id") if isinstance(info, dict) else None
-        if isinstance(mod_id, str) and mod_id:
-            index.setdefault(mod_id.lower(), []).append({"path": f"{root / source}" + (f"!{location.split('!', 1)[1]}" if source != location else ""),
-                                                         "name": str(info.get("name") or ""), "version": _version_text(info.get("version")),
-                                                         "game_version": str(info.get("gameVersion") or "")})
-    for handle in archives.values():
-        handle.close()
-    return index
+
+
+def _is_info(location: str) -> bool:
+    return re.split(r"[/!]", location.lower())[-1] == "mod_info.json"
+
+
+def _archive_copies(path: Path, checkpoint: Checkpoint) -> tuple[list[Copy], bool]:
+    """(what the archive holds, whether an interrupted run had read it). One that could not be read is tried again."""
+    key = archive_key(path)
+    saved = checkpoint.get(key)
+    if saved is not None:
+        return [Copy(**item) for item in saved["copies"]], True
+    copies = scan_archive(path)
+    if not any(copy.status.startswith("unreadable") for copy in copies):
+        checkpoint.add(key, {"copies": [asdict(copy) for copy in copies]})
+    return copies, False
+
+
+def _add_corpus_index(found: References, db: Path, quiet: bool, checkpoint: Checkpoint) -> None:
+    """Every mod_info.json under a corpus index's root, loose or in an archive (ROADMAP P15 31.11: compare the queue with the
+    owner's Downloads archive, not only the installed mods). The index names the files; the archives are read here, so a .7z or
+    .rar the index could not read is still opened when a reader for it is installed (106.3 B2: they were passed over unsaid)."""
+    root, rows, skipped = _index_rows(db)
+    if skipped is None:
+        found.miss(str(db), NO_SKIP_LIST, "built by an older corpus-index; build it again to know what it left out")
+    archives = {source for source, location in rows if source != location}
+    loose = {source for source, location in rows if source == location and _is_info(location)}
+    for source, location, reason in skipped or []:
+        if source != location:
+            if _is_info(location) or location.lower().endswith(NESTED_SUFFIXES):
+                archives.add(source)
+        elif source.lower().endswith(ARCHIVE_SUFFIXES):
+            archives.add(source)
+        elif _is_info(location) or " archives are not read" in reason:
+            found.miss(str(root / source), NOT_READ_INFO if _is_info(location) else NOT_READ_ARCHIVE, reason)
+    gone = {source for source in archives | loose if not (root / source).is_file()}
+    for source in sorted(gone):
+        found.miss(str(root / source), GONE, "gone since the index was built: run `corpus-index build` again")
+    for source in sorted(loose - gone):
+        found.add_info(root / source, str(root / source))
+    archives -= gone
+    for number, source in enumerate(sorted(archives), 1):
+        started = time.perf_counter()
+        copies, resumed = _archive_copies(root / source, checkpoint)
+        count = found.add_archive(root / source, copies)
+        if not quiet:
+            report(number, len(archives), source, f"{count} mod_info.json", None if resumed else time.perf_counter() - started)
 
 
 def _original_info(workspace: Path) -> dict:
-    return _load_lenient_json_file(_mod_root(workspace) / "mod_info.json") or {}
+    return read_mod_info(_mod_root(workspace)) or {}
 
 
 def _name_key(name: str) -> str:
@@ -131,29 +204,36 @@ CONTENT_FILES = {"hull": "data/hulls/ship_data.csv", "weapon": "data/weapons/wea
 # (ROADMAP 34.10). SEEKER 0.2 (Tartiflette, 0.65.2a) shares 5 of 37 ships, 16 of 108 weapons and 1 of 7 hull mods
 # with SEEKER 0.6.6 and was wrongly closed as SUPERSEDED (owner, 2026-10-04).
 MIN_CONTENT_OVERLAP = 0.5
+OURS_HAS_NONE = "ours lists no ships, weapons or hull mods"
 
 
-def _content_ids(root: Path) -> set[str] | None:
-    """`kind:id` for every row of the mod's ship, weapon and hull mod CSVs; None when it has none of them."""
+def _content_ids(texts: dict[str, str]) -> set[str]:
+    """`kind:id` for every row of the ship, weapon and hull mod CSVs in `texts` (by kind)."""
     import csv
     import io
 
-    found: set[str] = set()
-    seen_any = False
-    for kind, relative in CONTENT_FILES.items():
-        path = Path(root) / relative
-        if not path.is_file():
-            continue
-        seen_any = True
-        try:
-            text = path.read_text(encoding="utf-8-sig", errors="replace")
-        except OSError:
-            continue
-        for row in csv.DictReader(io.StringIO(text)):
-            value = (row.get("id") or "").strip()
-            if value and not value.startswith("#"):
-                found.add(f"{kind}:{value}")
-    return found if seen_any else None
+    return {f"{kind}:{value}" for kind, text in texts.items() for row in csv.DictReader(io.StringIO(text))
+            if (value := (row.get("id") or "").strip()) and not value.startswith("#")}
+
+
+def _folder_texts(root: Path) -> dict[str, str]:
+    return {kind: (root / name).read_text(encoding="utf-8-sig", errors="replace") for kind, name in CONTENT_FILES.items() if (root / name).is_file()}
+
+
+def _reference_texts(reference: dict) -> dict[str, str]:
+    """The reference copy's CSVs, from its folder or its archive. OSError or ArchiveNotRead when they cannot be read; a copy that
+    is there and holds none gives {}: it keeps nothing of ours."""
+    if reference.get("archive"):
+        inner = reference["path"].removeprefix(reference["archive"] + "!").strip("/")
+        names = {kind: f"{inner}/{name}" if inner else name for kind, name in CONTENT_FILES.items()}
+        data = read_from_archive(Path(reference["archive"]), list(names.values()))
+        return {kind: data[name].decode("utf-8-sig", errors="replace") for kind, name in names.items() if name in data}
+    folder = Path(reference["path"])
+    if folder.name.lower() == "mod_info.json":  # the corpus index records the mod_info file, not its folder
+        folder = folder.parent
+    if not folder.is_dir():
+        raise FileNotFoundError(f"{folder} is not there")
+    return _folder_texts(folder)
 
 
 def _mod_root(workspace: Path) -> Path:
@@ -163,108 +243,160 @@ def _mod_root(workspace: Path) -> Path:
     return comparison_root(workspace) or workspace / "working"
 
 
-def content_overlap(workspace: Path, reference_path: str) -> dict | None:
-    """How much of our original's content the reference copy keeps; None when either side cannot be read (a
-    reference inside an archive, "x.zip!inner", or a mod with no ship/weapon/hull mod CSV)."""
-    if "!" in reference_path:
-        return None
-    reference = Path(reference_path)
-    if reference.name.lower() == "mod_info.json":  # the corpus index records the mod_info file, not its folder
-        reference = reference.parent
-    if not reference.is_dir():
-        return None
-    ours, theirs = _content_ids(_mod_root(workspace)), _content_ids(reference)
-    if not ours or theirs is None:
-        return None
+def content_overlap(workspace: Path, reference: dict) -> dict | str:
+    """How much of our original's content the reference copy keeps, or why the two could not be compared."""
+    import csv
+
+    try:
+        ours = _content_ids(_folder_texts(_mod_root(workspace)))
+        if not ours:
+            return OURS_HAS_NONE
+        theirs = _content_ids(_reference_texts(reference))
+    except (OSError, ArchiveNotRead, csv.Error) as exc:
+        return str(exc)
     shared = ours & theirs
     return {"ours": len(ours), "shared": len(shared), "share": round(len(shared) / len(ours), 3)}
 
 
 def _apply_content_overlap(workspace: Path, record: dict) -> dict:
-    if record.get("verdict") != "SUPERSEDED" or not record.get("reference"):
+    """The content check on a newer copy. One that could not be made asks a person: SEEKER 0.6.6 in a zip read plain SUPERSEDED,
+    the mistake this check is for (106.3)."""
+    if record["verdict"] not in ("SUPERSEDED", "UNCLEAR") or not record["reference"]:
         return record
-    overlap = content_overlap(workspace, record["reference"]["path"])
-    record["content_overlap"] = overlap
-    if overlap is not None and overlap["share"] < MIN_CONTENT_OVERLAP:
-        record["verdict"] = "NEWER_DIFFERENT"
-        record["note"] = (f"the newer copy keeps {overlap['shared']} of our {overlap['ours']} ships/weapons/hull mods "
-                          f"({overlap['share']:.0%}): likely a different mod under the same {record.get('matched_by', 'id')}; a person decides")
+    overlap = content_overlap(workspace, record["reference"])
+    record = {**record, "content_overlap": overlap if isinstance(overlap, dict) else None}
+    before = f"{record['note']}; " if record.get("note") else ""
+    if isinstance(overlap, str):
+        record["note"] = f"{before}content not compared ({overlap})"
+        if record["verdict"] == "SUPERSEDED" and overlap != OURS_HAS_NONE:
+            return {**record, "verdict": "NEWER_NOT_COMPARED", "note": f"{record['note']}: a person decides"}
+        return record
+    kept = f"copy keeps {overlap['shared']} of our {overlap['ours']} ships/weapons/hull mods ({overlap['share']:.0%})"
+    if record["verdict"] == "UNCLEAR":
+        return {**record, "note": f"{before}their {kept}"}
+    if overlap["share"] < MIN_CONTENT_OVERLAP:
+        return {**record, "verdict": "NEWER_DIFFERENT",
+                "note": f"the newer {kept}: likely a different mod under the same {record.get('matched_by', 'id')}; a person decides"}
     return record
 
 
-def judge(workspace: Path, index: dict[str, list[dict]]) -> dict:
-    return _apply_content_overlap(workspace, _judge_by_version(workspace, index))
+def judge(workspace: Path, index: dict[str, list[dict]], not_read: int = 0) -> dict:
+    record = _apply_content_overlap(workspace, _judge_by_version(workspace, index))
+    if not_read and record["verdict"] in _ABSENCE_VERDICTS:
+        return {**record, "coverage": f"partial: {not_read} reference item(s) not read, so a newer release may exist there"}
+    return record
+
+
+def _on_target(candidate: dict) -> bool:
+    return candidate["game_version"].startswith("0.98")
+
+
+def _newest(candidates: list[dict]) -> dict:
+    return max(candidates, key=lambda c: (_on_target(c), mod_version_key(c["version"]), game_version_key(c["game_version"]) or (0, "")))
+
+
+def _same_name_release(workspace: Path, name: str, index: dict[str, list[dict]]) -> dict | None:
+    """The same mod under a new id: Dassault-Mikoyan Engineering is istl_dam (1.1.8a, 0.9.1a) and
+    "istl_dassaultmikoyan dev" (1.8a, 0.95.1a) in the queue but istl_dassaultmikoyan (1.9f, 0.98a) installed, and
+    its version numbers do not compare ("1.18a" is 1.1.8a). A 0.98 release with the same name supersedes a
+    revival of an older build; matched_by "name" so a person confirms it (owner, 2026-10-01)."""
+    wanted = _name_key(name)
+    found = [c for entries in index.values() for c in entries
+             if wanted and _name_key(c["name"]) == wanted and _on_target(c) and not is_our_build(c["version"])
+             and Path(c["path"].split("!", 1)[0]).resolve() != (workspace / "working").resolve()]
+    return _newest(found) if found else None
+
+
+def _verdict(ours: str, game: str, candidates: list[dict]) -> tuple[str, dict]:
+    """The verdict over every copy with our id, and the copy it rests on. A 0.98 copy whose order is clear decides first."""
+    orders = [(compare_releases(ours, game, c["version"], c["game_version"]), c) for c in candidates]
+    for order, on_target, verdict in ((OLDER, True, "SUPERSEDED"), (SAME, True, "SAME_RELEASE"), (UNCLEAR, True, "UNCLEAR"),
+                                      (OLDER, False, "NEWER_ELSEWHERE"), (UNCLEAR, False, "UNCLEAR")):
+        group = [c for found, c in orders if found == order and _on_target(c) == on_target]
+        if group:
+            return verdict, _newest(group)
+    return "NOT_SUPERSEDED", _newest(candidates)
 
 
 def _judge_by_version(workspace: Path, index: dict[str, list[dict]]) -> dict:
-    working = _load_lenient_json_file(workspace / "working" / "mod_info.json") or {}
+    working = read_mod_info(workspace / "working") or {}
     original = _original_info(workspace)
-    mod_id = str(working.get("id") or original.get("id") or "")
-    ours = _version_text(original.get("version") or working.get("version"))
+    mod_id = str(working.get("id") or original.get("id") or "").strip()
+    ours, ours_game = _version_text(original.get("version") or working.get("version")), str(original.get("gameVersion") or "")
     record = {"workspace": workspace.name, "mod_id": mod_id, "name": str(original.get("name") or working.get("name") or ""),
-              "version": ours, "verdict": "NO_MATCH", "reference": None}
-    candidates = index.get(mod_id.lower(), [])
-    # Ignore a reference that is this workspace's own deployed copy (a rig mods/ folder holding the revival).
-    # Our own builds are never a newer release: +bf versions, and earlier BridgeForge revival builds kept in the
-    # Downloads archive ("0.2.2-0.98a-revival-r13", Void-Tec, 2026-09-28).
-    candidates = [c for c in candidates if _BF_SUFFIX.search(c["version"]) is None and "revival" not in c["version"].lower()]
-    if not any(c["game_version"].startswith("0.98") for c in candidates):
-        # The same mod under a new id: Dassault-Mikoyan Engineering is istl_dam (1.1.8a, 0.9.1a) and
-        # "istl_dassaultmikoyan dev" (1.8a, 0.95.1a) in the queue but istl_dassaultmikoyan (1.9f, 0.98a) installed, and
-        # its version numbers do not compare ("1.18a" is 1.1.8a). A 0.98 release with the same name supersedes a
-        # revival of an older build; matched_by "name" so a person confirms it (owner, 2026-10-01).
-        wanted = _name_key(record["name"])
-        by_name = [c for entries in index.values() for c in entries
-                   if wanted and _name_key(c["name"]) == wanted and c["game_version"].startswith("0.98")
-                   and _BF_SUFFIX.search(c["version"]) is None and "revival" not in c["version"].lower()
-                   and Path(c["path"].split("!", 1)[0]).resolve() != (workspace / "working").resolve()]
-        ours_game = str(original.get("gameVersion") or "")
-        if by_name and not ours_game.startswith("0.98"):
-            record.update({"verdict": "SUPERSEDED", "matched_by": "name", "reference": max(by_name, key=lambda c: version_key(c["version"])),
-                           "note": f"same name, released for {by_name[0]['game_version']}; ours is from {ours_game or 'an older game'}"})
-            return record
+              "version": ours, "game_version": ours_game, "verdict": "NO_MATCH", "reference": None}
+    if not mod_id:
+        return {**record, "verdict": "OURS_NOT_READ", "note": "our mod_info.json is unreadable or has no id: compared with nothing"}
+    # Our own builds are never a newer release: +bf versions (a rig's mods/ folder holding the revival), and earlier BridgeForge
+    # revival builds kept in the Downloads archive ("0.2.2-0.98a-revival-r13", Void-Tec, 2026-09-28).
+    candidates = [c for c in index.get(mod_id.lower(), []) if not is_our_build(c["version"])]
+    if not any(_on_target(c) for c in candidates) and not ours_game.startswith("0.98"):
+        renamed = _same_name_release(workspace, record["name"], index)
+        if renamed is not None:
+            return {**record, "verdict": "SUPERSEDED", "matched_by": "name", "reference": renamed,
+                    "note": f"same name, released for {renamed['game_version']}; ours is from {ours_game or 'an older game'}"}
     if not candidates:
         return record
-    best = max(candidates, key=lambda c: (c["game_version"].startswith("0.98"), version_key(c["version"])))
-    record["reference"] = best
-    theirs, mine, on_098 = version_key(best["version"]), version_key(ours), best["game_version"].startswith("0.98")
-    if theirs > mine and on_098:
-        record["verdict"] = "SUPERSEDED"
-    elif theirs == mine and on_098:
-        record["verdict"] = "SAME_RELEASE"
-    elif theirs > mine:
-        record["verdict"] = "NEWER_ELSEWHERE"
-    else:
-        record["verdict"] = "NOT_SUPERSEDED"
+    # Without a copy of the author's own file, the game version is the one our retarget wrote: it says nothing about the release.
+    verdict, best = _verdict(ours, "" if is_our_build(ours) else ours_game, candidates)
+    record = {**record, "verdict": verdict, "reference": best}
+    if verdict == "UNCLEAR":
+        record["note"] = (f"order unclear: ours is {ours} for game {ours_game or 'not declared'}, theirs {best['version']} for "
+                          f"{best['game_version'] or 'not declared'}; a person decides")
     return record
+
+
+def _inputs_digest(workspace: Path) -> str:
+    """What a verdict reads of a workspace; a change after an interruption makes the saved record stale (106.3 B7)."""
+    digest = hashlib.sha256()
+    for path in (workspace / "working" / "mod_info.json", *(_mod_root(workspace) / name for name in ("mod_info.json", *CONTENT_FILES.values()))):
+        digest.update(hashlib.sha256(path.read_bytes()).digest() if path.is_file() else b"-")
+    return digest.hexdigest()
+
+
+def _judge_queue(workspaces: list[Path], found: References, checkpoint: Checkpoint, quiet: bool) -> list[dict]:
+    records = []
+    for number, workspace in enumerate(workspaces, 1):
+        started, inputs = time.perf_counter(), _inputs_digest(workspace)
+        saved = checkpoint.get(workspace.name)
+        resumed = saved is not None and saved["inputs"] == inputs
+        record = saved["record"] if saved is not None and resumed else judge(workspace, found.index, len(found.not_read))
+        if not resumed:
+            checkpoint.add(workspace.name, {"inputs": inputs, "record": record})
+        records.append(record)
+        if not quiet:
+            report(number, len(workspaces), workspace.name, record["verdict"], None if resumed else time.perf_counter() - started)
+    return records
 
 
 def find_superseded(queue: Path, references: list[Path], quiet: bool = False, corpus_index: Path | None = None) -> dict:
     queue = Path(queue).expanduser().resolve()
     references = [Path(r).expanduser().resolve() for r in references]
     workspaces = sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_") and (p / "working" / "mod_info.json").is_file())
-    index = reference_index(references)
-    if corpus_index is not None:
-        for mod_id, entries in corpus_reference_index(Path(corpus_index)).items():
-            index.setdefault(mod_id, []).extend(entries)
-    header = {"schema_version": SCHEMA_VERSION, "queue": str(queue), "references": [str(r) for r in references],
-              "corpus_index": str(corpus_index) if corpus_index else None}
-    records = []
+    found = References()
+    for folder in references:
+        _add_folder(found, folder)
+    common = {"schema_version": SCHEMA_VERSION, "checks": scanner_identity(), "corpus_index": str(corpus_index) if corpus_index else None}
+    with Checkpoint(queue / ARCHIVES_CHECKPOINT_FILE if corpus_index else None, common) as archives:
+        if corpus_index is not None:
+            _add_corpus_index(found, Path(corpus_index), quiet, archives)
+        header = {**common, "queue": str(queue), "references": [str(r) for r in references], "reference_digest": found.digest()}
+        result = _judged(queue, workspaces, found, header, quiet)
+        archives.finish()
+    return result
+
+
+def _judged(queue: Path, workspaces: list[Path], found: References, header: dict, quiet: bool) -> dict:
+    """Judge the queue and write the result file."""
     with Checkpoint(queue / CHECKPOINT_FILE, header) as checkpoint:
-        for number, workspace in enumerate(workspaces, 1):
-            cached = checkpoint.get(workspace.name)
-            started = time.perf_counter()
-            record = cached if cached is not None else judge(workspace, index)
-            if cached is None:
-                checkpoint.add(workspace.name, record)
-            records.append(record)
-            if not quiet:
-                report(number, len(workspaces), workspace.name, record["verdict"], None if cached is not None else time.perf_counter() - started)
+        records = _judge_queue(workspaces, found, checkpoint, quiet)
         counts: dict[str, int] = {}
         for record in records:
             counts[record["verdict"]] = counts.get(record["verdict"], 0) + 1
         result = {"schema_version": SCHEMA_VERSION, "mode": "SUPERSESSION", "queue": str(queue), "references": header["references"],
-                  "counts": counts, "mods": records, "result_path": str(queue / RESULT_FILE)}
-        (queue / RESULT_FILE).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+                  "corpus_index": header["corpus_index"], "counts": counts, "coverage": found.coverage(),
+                  "not_read": [{"path": path, "reason": reason.text, "detail": detail} for path, reason, detail in found.not_read],
+                  "mods": records, "result_path": str(queue / RESULT_FILE)}
+        atomic_write_json(queue / RESULT_FILE, result)
         checkpoint.finish()
     return result

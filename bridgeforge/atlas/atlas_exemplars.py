@@ -10,6 +10,7 @@ from __future__ import annotations
 import sqlite3
 
 from .atlas import ORIGINAL_SUFFIX, latest_mods
+from .atlas_unread import code_not_read, lines as unread_lines
 
 FEATURES: dict[str, tuple[str, ...]] = {
     "raid-fgi": ("GenericRaidFGI", "FGRaidAction", "FleetGroupIntel"),
@@ -32,7 +33,8 @@ def _matching_rows(conn: sqlite3.Connection, wanted: str, latest: set[tuple[str,
     escaped = wanted.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     cursor = conn.execute("SELECT * FROM census WHERE area = 'api' AND (symbol = ? OR symbol LIKE ? ESCAPE '\\')",
                           (wanted, "%." + escaped))
-    return [r for r in cursor if (r["mod"], r["version"]) in latest and not r["version"].endswith(ORIGINAL_SUFFIX)]
+    return [r for r in cursor if (r["mod"], r["version"]) in latest and not r["version"].endswith(ORIGINAL_SUFFIX)
+            and (r["symbol"] == wanted or r["symbol"].endswith("." + wanted))]  # LIKE ignores letter case
 
 
 def exemplars(conn: sqlite3.Connection, symbols: tuple[str, ...], top: int = DEFAULT_TOP, feature: str = "") -> dict:
@@ -52,7 +54,8 @@ def exemplars(conn: sqlite3.Connection, symbols: tuple[str, ...], top: int = DEF
         ranked.append({"mod": entry["mod"], "version": entry["version"], "coverage": len(matched), "of": len(symbols),
                        "refs": entry["refs"], "matched": matched, "missing": [s for s in symbols if s not in entry["matched"]]})
     ranked.sort(key=lambda r: (-r["coverage"], -r["refs"], r["mod"]))
-    return {"feature": feature or "ad-hoc", "symbols": list(symbols), "label": "STATIC", "mods_with_any": len(ranked), "shown": ranked[:top]}
+    return {"feature": feature or "ad-hoc", "symbols": list(symbols), "label": "STATIC", "mods_with_any": len(ranked), "shown": ranked[:top],
+            "unread": code_not_read(conn, latest_mods(conn))}
 
 
 def exemplars_text(data: dict) -> str:
@@ -65,7 +68,7 @@ def exemplars_text(data: dict) -> str:
             lines.append(f"      missing: {', '.join(entry['missing'])}")
     if not data["shown"]:
         lines.append("  no indexed mod references any of those symbols (run `atlas build`, or check the spelling)")
-    return "\n".join(lines)
+    return "\n".join(lines + unread_lines(data["unread"], "so a use in it is not listed"))
 
 
 def run_exemplars(args, conn: sqlite3.Connection, emit) -> int:

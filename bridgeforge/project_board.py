@@ -17,7 +17,7 @@ ROOT_FILES = {"README.md", "STATUS.md", "LIVE_TEST_INSTRUCTIONS.md", "OFFLINE_VA
               "FINDING_STATS.json", "FINDING_STATS.md", "AUTOMATION_POLICY.json",  # P15: finding-stats --write, revive approvals
               "FINDING_STATS.partial.jsonl", "DEPENDENCY_GRAPH.partial.jsonl", "CORPUS_RECHECK.partial.jsonl",
               "PROBE_GROUPS.json", "FINDING_STATS.previous.json",
-              "SUPERSESSION.json", "SUPERSESSION.partial.jsonl",
+              "SUPERSESSION.json", "SUPERSESSION.partial.jsonl", "SUPERSESSION.archives.partial.jsonl",
               "ESCALATIONS_BY_FINDING.json", "ESCALATIONS_BY_FINDING.md", "ESCALATIONS_BY_FINDING.partial.jsonl", ".rerevive-stamp", "DESCRIPTIONS_NEEDED.csv",
               "REVIVE_QUEUE.json", "REVIVE_QUEUE.partial.jsonl", "ESCALATION_RULINGS.jsonl"}  # checkpoints of an unfinished run (progress.py); probe-group plan (P15 item 24)
 

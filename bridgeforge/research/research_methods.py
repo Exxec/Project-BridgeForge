@@ -18,7 +18,7 @@ from bridgeforge.bytecode.bytecode import BytecodeUnavailable, inspect_bytecode
 from ..safeio import atomic_write_json
 
 MAPPED, UNMAPPED = "MAPPED", "UNMAPPED"
-MAP_SCHEMA = 1
+MAP_SCHEMA = 2  # 2: `outside` lines, and the Vineflower version of the file it maps (106.3 B4)
 _EXTRA_ID = b"FF"
 _EXTRA_VERSION = 1
 
@@ -66,13 +66,15 @@ def jar_method_index(jar: Path, inspector=inspect_bytecode) -> tuple[dict[str, l
 
 def resolve_methods(class_name: str, details: list[dict], pairs: list[tuple[int, int]], spans: list[tuple[int, int]]) -> list[dict]:
     """One row per bytecode method of `class_name`: its identity and decompiled line range (1-based, inclusive), or UNMAPPED with a reason.
+    A constructor or static initialiser also holds the fields' initial values, which stand outside every method: those lines are its `outside`.
     `spans` are the decompiled file's method bodies as 0-based (first, last) line indexes (`research_decompile.method_spans`)."""
     decompiled_for: dict[int, set[int]] = {}
     for original, new in pairs:
         decompiled_for.setdefault(original, set()).add(new)
     rows = []
     for method in sorted(details, key=lambda m: (m["name"], m["descriptor"])):
-        row = {"id": method_identity(class_name, method["name"], method["descriptor"]), "status": UNMAPPED, "lines": None, "basis": "", "why": ""}
+        row = {"id": method_identity(class_name, method["name"], method["descriptor"]), "status": UNMAPPED, "lines": None, "outside": [], "basis": "", "why": ""}
+        initialiser = method["name"] in ("<init>", "<clinit>")
         if not method["lines"]:
             rows.append({**row, "why": "the bytecode method has no line-number table (abstract, synthetic or stripped)"})
             continue
@@ -85,16 +87,18 @@ def resolve_methods(class_name: str, details: list[dict], pairs: list[tuple[int,
             rows.append({**row, "why": f"its lines fall in {len(touched)} different decompiled methods"})
         elif touched:
             a, b = spans[touched[0]]
-            rows.append({**row, "status": MAPPED, "lines": [a + 1, b + 1], "basis": "method"})
+            fields = [line for line in mapped if not a + 1 <= line <= b + 1] if initialiser else []
+            rows.append({**row, "status": MAPPED, "lines": [a + 1, b + 1], "outside": fields, "basis": "method"})
         else:
-            rows.append({**row, "status": MAPPED, "lines": [mapped[0], mapped[-1]], "basis": "lines"})
+            # Between two field lines of an initialiser stand others that are not its own (constants the compiler inlined): keep the list.
+            rows.append({**row, "status": MAPPED, "lines": [mapped[0], mapped[-1]], "outside": mapped if initialiser else [], "basis": "lines"})
     return rows
 
 
-def write_map(folder: Path, outer: str, pairs: list[tuple[int, int]], methods: list[dict], index_note: str) -> None:
+def write_map(folder: Path, outer: str, pairs: list[tuple[int, int]], methods: list[dict], index_note: str, vineflower: str) -> None:
     """`<outer>.lines.json` (what Vineflower said) and `<outer>.methods.json` (identity -> range), beside `<outer>.java`."""
     atomic_write_json(folder / f"{outer}.lines.json", {"schema_version": MAP_SCHEMA, "pairs": [list(p) for p in pairs], "label": "STATIC"})
-    atomic_write_json(folder / f"{outer}.methods.json", {"schema_version": MAP_SCHEMA, "class": outer, "index": index_note or "ok", "methods": methods, "label": "STATIC"})
+    atomic_write_json(folder / f"{outer}.methods.json", {"schema_version": MAP_SCHEMA, "class": outer, "index": index_note or "ok", "vineflower": vineflower, "methods": methods, "label": "STATIC"})
 
 
 @dataclass(frozen=True)
@@ -104,12 +108,15 @@ class MethodMap:
     outer: str
     methods: tuple[dict, ...]
     index: str = "ok"
+    vineflower: str = ""
 
     @classmethod
     def load(cls, folder: Path, outer: str) -> MethodMap | None:
         try:
             data = json.loads((Path(folder) / f"{outer}.methods.json").read_text(encoding="utf-8"))
-            return cls(outer, tuple(data["methods"]), str(data.get("index", "ok")))
+            if data["schema_version"] != MAP_SCHEMA:
+                return None
+            return cls(outer, tuple(data["methods"]), str(data["index"]), str(data["vineflower"]))
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
@@ -119,6 +126,11 @@ class MethodMap:
             if row["id"] == identity and row["status"] == MAPPED:
                 return row["lines"][0], row["lines"][1]
         return None
+
+    def outside_lines(self, identity: str) -> list[int]:
+        """The field lines a constructor or static initialiser is also made of (1-based); [] for any other method."""
+        row = self.status_of(identity)
+        return row["outside"] if row else []
 
     def status_of(self, identity: str) -> dict | None:
         return next((row for row in self.methods if row["id"] == identity), None)
