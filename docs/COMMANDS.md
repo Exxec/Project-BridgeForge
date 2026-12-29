@@ -2556,7 +2556,7 @@ sync a rig test copy from a working copy, and optionally run a boot test
 | `--label` LABEL | default BF | - |
 | `--no-manifest` | - | with --bump: don't record the per-tag build manifest for test-plan |
 | `--boot` RUNTIME_DIR | - | run a boot test against this runtime after a successful sync |
-| `--mods` ID | nargs + | mod ids to enable for --boot |
+| `--mods` ID | nargs + | mod ids to enable for --boot; the mod under test is added when it is not named |
 | `--timeout` TIMEOUT | default 240 | - |
 | `--log-name` LOG_NAME | - | - |
 | `--keep-mods` | - | - |

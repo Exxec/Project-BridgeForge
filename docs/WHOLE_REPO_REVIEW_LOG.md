@@ -341,6 +341,19 @@ Reviewed 2026-12-29 at 9150c674 by two fresh read-only agents: archives, snapsho
 
 | # | Kind | Fault | Verdict |
 |---|---|---|---|
+| C1, C14 | order, stale | `build-tag` could write into the author's original, and replaced another copy's build record | fixed: refused; the earlier record is kept |
+| C2, C3 | K1, K4, K6 | a snapshot taken from the wrong folder, or one with files missing, was restored with OK | fixed: refused, FAIL or RESTORED_INCOMPLETE |
+| C4 | K2, K4 | any record of a patched jar explained whatever jar was there now | fixed: tied to the jar's bytes; older records say "not proven by content" where the kept jar does not settle it |
+| C5, C6 | K4, order | a copy plan left out sounds and styles; an apply could stop half way | fixed |
+| C7, C13 | order | `translate-export` wrote over a filled translation; a damaged `COPIES.json` was replaced by an empty one | fixed: refused |
+| C8-C11 | K1, K2, K4 | green, HEALTHY or accepted answers from a red job, an old commit or skipped tests; a renamed and cut file missed | fixed |
+| C12, C15 | K2, K7 | folded files without a source; a star system in a comment counted | fixed |
+| D1 | K6 | a case could be qualified against another build than its policy names | fixed |
+| D2, D3 | K6, K4 | test commands could write into a real install or another mod's folder; a boot that did not pass, or never loaded the mod, ended with 0 | fixed |
+| D4, D9 | K7, K6 | launcher lines misread; an old install used under another version's name | fixed |
+| D5, D6, D8, D13 | K1, K4, K6 | recipes, behaviour comparisons and balance records that called unlike or unchecked things equal | fixed |
+| D7 | K1 | an empty capacity log said that all rules hold | fixed |
+| D10-D12 | K2, K7 | a test plan of another mod; Lombok and unread files not named | fixed |
 
 **Could an earlier decision be wrong? Checked on this machine, 2026-12-29.**
 - C4, a jar explained by its name: the 86 jars with a patch record in `In operation/` were compared entry by entry with the first copy kept. 31 hold a changed class that no patch record names; every one of those classes is named in another report or record of its workspace, apart from the 243 leftover copies taken out of Terraformers, whose removal is recorded.
