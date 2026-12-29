@@ -224,7 +224,7 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
         restored = _restore(keep_mods)
         if prefs is not None:
             prefs.__exit__(None, None, None)
-        return _result("FAIL", f"Failed to launch {bat_path}: {exc}", log_path, err_path, 0.0, None, restored)
+        return _result(LAUNCH_NO_PROCESS, f"Failed to launch {bat_path}: {exc}", log_path, err_path, 0.0, None, restored)
 
     watcher = launch.watch_windows(runtime_dir, name, process)
     status = "FAIL"
@@ -331,6 +331,8 @@ def _matrix_verdict(result_a: dict, result_b: dict) -> str:
     status_a, status_b = result_a.get("status"), result_b.get("status")
     if status_a == "REFUSED" or status_b == "REFUSED":
         return "REFUSED"
+    if LAUNCH_NO_PROCESS in (status_a, status_b):
+        return LAUNCH_NO_PROCESS  # the game never started, so the run says nothing about the mods (106.3)
     if status_a == "SUSPECT_FATAL_DIALOG" or status_b == "SUSPECT_FATAL_DIALOG":
         return "SUSPECT_FATAL_DIALOG"
     if status_a != "PASS":

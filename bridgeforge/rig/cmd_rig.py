@@ -12,7 +12,7 @@ from bridgeforge.compat_sets import CompatSetError
 from bridgeforge.dossier import DEFAULT_CONTEXT_LINES, DEFAULT_MAX_KB, DossierError, write_dossier
 from bridgeforge.live.live_accept import accept_run, AcceptError
 from bridgeforge.locks import who_locks
-from bridgeforge.log_triage import triage_log
+from bridgeforge.log_triage import triage_log, unknown_dialog_lines
 from bridgeforge.prepare_test import prepare_test, PrepareTestError
 from bridgeforge.probe.probe_config import load_profile, ProbeConfigError, write_probe_config
 from bridgeforge.probe.probe_mod_build import build_probe_mod, install_release, ProbeModBuildError
@@ -269,8 +269,10 @@ def _run_log_triage(args: argparse.Namespace) -> int:
                 print(f"  top mod frame: {event['top_mod_frame']}")
             if event.get("kind") == "jvm-crash" and event.get("top_mod"):
                 print(f"  nearest mod frame: {event['top_mod']} ({event['mod_frames'][0]['class']})")
+        for line in unknown_dialog_lines(result):
+            print(line)
         for event in result["mod_errors"]:
-            print(f"MOD-ERROR line {event['line']}: {event.get('top_mod_frame') or event['message']}")
+            print(f"MOD-ERROR {event.get('source') or 'line ' + str(event['line'])}: {event.get('top_mod_frame') or event['message']}")
         caught = result["caught_exceptions"]
         if caught["distinct"]:
             print(f"Caught exceptions (logged, game carried on): {caught['total_events']} event(s), {caught['distinct']} distinct")
@@ -284,7 +286,7 @@ def _run_log_triage(args: argparse.Namespace) -> int:
             print(f"Crash attribution (mod whose code threw, by exception count): {json.dumps(attribution.get('counts_by_suspect', {}), sort_keys=True)}")
             for event in result["fatal"] + result["mod_errors"]:
                 if event.get("suspect"):
-                    print(f"  line {event['line']}: suspect {event['suspect']}; on stack: {', '.join(event.get('involved') or [])}")
+                    print(f"  {event.get('source') or 'line ' + str(event['line'])}: suspect {event['suspect']}; on stack: {', '.join(event.get('involved') or [])}")
             if args.mods_dir is not None and not attribution.get("counts_by_suspect"):
                 # ROADMAP 53: say so when the crashing mod code is in no mod here (the EPTA report's
                 # data.scripts.combat.hydrofoil class was in no installed mod: the log came from another folder).
@@ -368,7 +370,7 @@ def _run_java_matrix(args: argparse.Namespace) -> int:
             return 0
         if args.java_matrix_command == "mass":
             from bridgeforge import mass_test as mt
-            targets = mt.collect_targets(args.done_dir, args.only)
+            targets, left_out = mt.survey(args.done_dir, args.only)
             if not targets:
                 print(f"bridgeforge: no archived mods found under {args.done_dir}", file=sys.stderr)
                 return 2
@@ -386,8 +388,8 @@ def _run_java_matrix(args: argparse.Namespace) -> int:
             providers = mt.index_providers(roots)
             for target in targets:
                 providers.setdefault(target["id"], Path(target["folder"]))
-            result = mt.run_mass(args.rig, targets, variants, providers, args.output, screen=not args.no_screen, skip_baseline_validated=not args.retest_baseline, repeats=args.repeats, timeout=args.timeout, parallel=args.parallel, ledger=args.ledger, skip_known=args.skip_known, quiet=args.quiet, limit=args.limit, bundle=args.bundle)
-            print(json.dumps(result, indent=2) if args.json else "Mass test: " + ", ".join(f"{k}={v}" for k, v in sorted(result["counts"].items())) + f". See {args.output / 'MASS_TEST.md'}")
+            result = mt.run_mass(args.rig, targets, variants, providers, args.output, screen=not args.no_screen, skip_baseline_validated=not args.retest_baseline, repeats=args.repeats, timeout=args.timeout, parallel=args.parallel, ledger=args.ledger, skip_known=args.skip_known, quiet=args.quiet, limit=args.limit, bundle=args.bundle, left_out=left_out)
+            print(json.dumps(result, indent=2) if args.json else "Mass test: " + ", ".join(f"{k}={v}" for k, v in sorted(result["counts"].items())) + f". {mt.coverage_line(result)} See {args.output / 'MASS_TEST.md'}")
             return 0 if not any(k in result["counts"] for k in ("ENVIRONMENT_SENSITIVE", "FLAKY")) else 1
         if getattr(args, "preset", None) == "compare":
             args.java, args.launcher = [25, 28], None
