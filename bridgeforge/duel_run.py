@@ -85,6 +85,11 @@ def summarise(duels: dict[str, dict]) -> dict[str, dict]:
         before = [s["avgMs"] for s in seconds if first is None or s["t"] < first]
         after = [s["avgMs"] for s in seconds if first is not None and s["t"] >= first]
 
+        end = entry["end"] or {}  # the plugin counts every frame; the lines above are one sample per second (106.3 area 8)
+
+        def peak(name: str, whole_fight: str) -> float:
+            return max([s.get(name, 0) for s in seconds] + [end.get(whole_fight, 0)])
+
         def mean(values: list[float]) -> float | None:
             return round(sum(values) / len(values), 2) if values else None
 
@@ -98,9 +103,10 @@ def summarise(duels: dict[str, dict]) -> dict[str, dict]:
             "avg_ms_before": mean(before),
             "avg_ms_after": mean(after),
             "worst_frame_ms": max((s["maxMs"] for s in seconds), default=None),
-            "worst_after_destruction_ms": max((c["worstFrameMs"] for c in entry["costs"]), default=None),
-            "peak_hulks": max((s.get("hulks", 0) for s in seconds), default=0),
-            "peak_ships": max((s.get("ships", 0) for s in seconds), default=0),
+            "worst_after_destruction_ms": max([c["worstFrameMs"] for c in entry["costs"]]
+                                              + ([end["worstAfterKillMs"]] if "worstAfterKillMs" in end else []), default=None),
+            "peak_hulks": peak("hulks", "peakHulks"),
+            "peak_ships": peak("ships", "peakShips"),
             "peak_projectiles": max((s.get("projectiles", 0) for s in seconds), default=0),
             "finished": entry["end"] is not None,
         }
@@ -276,6 +282,10 @@ def run_duel(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", comb
             problem = f"front: {exc}"
         except lr.GameWindowGone as exc:  # it closed, crashed or shows its Fatal dialog (104.42): the text says which
             problem = f"window: {exc}"
+    if only is None or "probestop" in only:  # its mission carries the probe's combat plugin, which moved the next live run on to round 2
+        from bridgeforge.probe.probe_group import _reset_combat_round
+
+        _reset_combat_round(Path(rig) / "saves" / "common")
     duels = parse_duel_log(lr._log_text(log))
     return {"played": played, "problem": problem, "summary": summarise(duels), "log": str(log),
             "prepatcher": safe_summary(rig, since, Path(rig) / bat_name), "desktop": desktop_summary(Path(f"{log}.input.csv"))}

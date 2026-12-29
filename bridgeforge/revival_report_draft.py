@@ -30,7 +30,7 @@ from datetime import date
 from pathlib import Path
 
 from .baseline import finding_baseline_key, is_accepted, mod_baseline_keys
-from .compile_check import JAVAC_ONLY, compile_loose_scripts, discover_loose_scripts
+from .compile_check import JAVAC_ONLY, UNKNOWN, compile_loose_scripts, discover_loose_scripts
 from .mod_files import read_mod_info
 from .models import TargetProfile
 from .report_status import SETTLED_STATUSES, last_status
@@ -57,6 +57,9 @@ def _compile_texts(result: dict, build: str | None) -> tuple[str, str]:
         why = (result.get("janino") or {}).get("reason") or "no reason given"
         return (f"PARTIAL (javac accepts the {count} loose script(s) against {core}; the game's own compiler, Janino, did not check "
                 f"them: {why})"), passed
+    if result["status"] == UNKNOWN:
+        why = (result.get("janino") or {}).get("reason") or "no reason given"
+        return f"UNKNOWN (javac and the game's own compiler, Janino, accept what is asked for against {core}, but {why})", passed
     return passed, passed
 
 

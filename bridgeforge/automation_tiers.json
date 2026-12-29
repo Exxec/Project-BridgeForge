@@ -122,6 +122,7 @@
     "loose-script-compile-unavailable": "inspect",
     "loose-script-janino-risk": "code",
     "loose-script-janino-not-run": "inspect",
+    "loose-script-never-asked-for": "inspect",
     "legacy-market-condition": "code",
     "variant-weapon-slot-missing": "auto",
     "skill-unregistered": "code",

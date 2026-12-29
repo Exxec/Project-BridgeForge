@@ -5,6 +5,7 @@ import com.fs.starfarer.api.campaign.PlanetAPI;
 import com.fs.starfarer.api.campaign.RingBandAPI;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.campaign.econ.SubmarketAPI;
 import com.fs.starfarer.api.combat.ShipHullSpecAPI;
 import com.fs.starfarer.api.loading.HullModSpecAPI;
 import org.json.JSONArray;
@@ -13,10 +14,12 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * "What was exercised": per mod id, how many items each stage touched, logged at the end as one
@@ -28,7 +31,8 @@ import java.util.Map;
  * {@code getSourceMod()} of their spec ({@code ShipHullSpecAPI} and {@code HullModSpecAPI} extend {@code WithSourceMod};
  * {@code ModSpecAPI.getId()}; javap RC8 starfarer.api.jar, 2026-10-20). Systems, planets and rings of a group are not told apart per
  * member (the config merges them) and are counted for {@code (group)}. Counts are set, not added, so a stage that runs on every
- * campaign interval does not inflate them.
+ * campaign interval does not inflate them. Since 0.3.20 an item counts only when its stage gave an answer about it that is not a
+ * failure ({@link #answered}); older probes counted every configured id, also one that failed or was skipped.
  */
 final class ProbeExercised {
 
@@ -37,6 +41,17 @@ final class ProbeExercised {
             "markets", "submarkets", "missions", "fleets", "classes", "hullmods", "combat_ships");
 
     private static final Map<String, Map<String, Integer>> TALLY = new LinkedHashMap<String, Map<String, Integer>>();
+    private static final Map<String, Set<String>> ANSWERED = new HashMap<String, Set<String>>();
+    /** The counts each check answers item by item. */
+    private static final Map<String, List<String>> ANSWERED_BY = new HashMap<String, List<String>>();
+    static {
+        ANSWERED_BY.put("content-ids", Arrays.asList("hulls_built", "variants_resolved", "wings_resolved", "items"));
+        ANSWERED_BY.put("mission-fleets", Arrays.asList("missions"));
+        ANSWERED_BY.put("class-sweep", Arrays.asList("classes"));
+        ANSWERED_BY.put("faction-fleet-gen", Arrays.asList("fleets"));
+        ANSWERED_BY.put("hullmod-descriptions", Arrays.asList("hullmods"));
+        ANSWERED_BY.put("submarket-stock", Arrays.asList("submarkets"));
+    }
     private static Owners owners;
     private static String lastEmitted = "";
 
@@ -115,6 +130,50 @@ final class ProbeExercised {
         return owners;
     }
 
+    /** The stage looked at this item and it is there and works. */
+    static void answered(String stage, String id) {
+        Set<String> ids = ANSWERED.get(stage);
+        if (ids == null) {
+            ids = new HashSet<String>();
+            ANSWERED.put(stage, ids);
+        }
+        ids.add(id);
+    }
+
+    /** The stage starts on this item: what an earlier interval or load answered no longer counts, until it is answered again. */
+    static void asked(String stage, String id) {
+        Set<String> ids = ANSWERED.get(stage);
+        if (ids != null) {
+            ids.remove(id);
+        }
+    }
+
+    private static boolean isAnswered(String stage, String id) {
+        Set<String> ids = ANSWERED.get(stage);
+        return ids != null && ids.contains(id);
+    }
+
+    /** More than one mod is under test. `probe-group install` writes `group_members` for a single mod too. */
+    static boolean isGroup() {
+        return owners().mods.size() > 1;
+    }
+
+    static boolean isProbed(String mod) {
+        return owners().isProbed(mod);
+    }
+
+    static String ownerOf(String kind, String id) {
+        return owners().ownerOf(kind, id);
+    }
+
+    private static void addAnswered(Map<String, Map<String, Integer>> into, Owners o, String kind, List<String> ids, String stage) {
+        for (String id : ids) {
+            if (isAnswered(stage, id)) {
+                add(into, o.ownerOf(kind, id), stage);
+            }
+        }
+    }
+
     private static Map<String, Integer> bucket(String mod) {
         Map<String, Integer> stages = TALLY.get(mod);
         if (stages == null) {
@@ -143,39 +202,21 @@ final class ProbeExercised {
             Owners o = owners();
             Map<String, Map<String, Integer>> fresh = new LinkedHashMap<String, Map<String, Integer>>();
             if ("content-ids".equals(stage)) {
-                for (String id : config.contentShipVariants) {
-                    add(fresh, o.ownerOf("variants", id), "hulls_built");
-                }
-                for (String id : config.contentOtherVariants) {
-                    add(fresh, o.ownerOf("variants", id), "variants_resolved");
-                }
-                for (String id : config.contentWings) {
-                    add(fresh, o.ownerOf("wings", id), "wings_resolved");
-                }
-                for (String id : config.contentSpecialItems) {
-                    add(fresh, o.ownerOf("items", id), "items");
-                }
+                addAnswered(fresh, o, "variants", config.contentShipVariants, "hulls_built");
+                addAnswered(fresh, o, "variants", config.contentOtherVariants, "variants_resolved");
+                addAnswered(fresh, o, "wings", config.contentWings, "wings_resolved");
+                addAnswered(fresh, o, "items", config.contentSpecialItems, "items");
             } else if ("mission-fleets".equals(stage)) {
-                for (String id : config.missionShips) {
-                    add(fresh, o.ownerOf("missions", id), "missions");
-                }
-                for (String id : config.missionWings) {
-                    add(fresh, o.ownerOf("missions", id), "missions");
-                }
+                addAnswered(fresh, o, "missions", config.missionShips, "missions");
+                addAnswered(fresh, o, "missions", config.missionWings, "missions");
             } else if ("class-sweep".equals(stage)) {
-                for (String id : config.classSweep) {
-                    add(fresh, o.ownerOf("classes", id), "classes");
-                }
+                addAnswered(fresh, o, "classes", config.classSweep, "classes");
             } else if ("faction-fleet-gen".equals(stage)) {
-                for (String id : config.factions) {
-                    add(fresh, o.ownerOf("factions", id), "fleets");
-                }
-                for (String id : config.patchedFactions) {
-                    add(fresh, o.ownerOf("factions", id), "fleets");
-                }
+                addAnswered(fresh, o, "factions", config.factions, "fleets");
+                addAnswered(fresh, o, "factions", config.patchedFactions, "fleets");
             } else if ("hullmod-descriptions".equals(stage)) {
                 for (HullModSpecAPI spec : Global.getSettings().getAllHullModSpecs()) {
-                    if (spec.getSourceMod() != null && o.isProbed(spec.getSourceMod().getId())) {
+                    if (spec.getSourceMod() != null && o.isProbed(spec.getSourceMod().getId()) && isAnswered("hullmods", spec.getId())) {
                         add(fresh, spec.getSourceMod().getId(), "hullmods");
                     }
                 }
@@ -183,13 +224,19 @@ final class ProbeExercised {
                 for (MarketAPI market : Global.getSector().getEconomy().getMarketsCopy()) {
                     String mod = o.ownerOf("factions", market.getFactionId());
                     add(fresh, mod, "markets");
-                    int subs = market.getSubmarketsCopy().size();
-                    for (int i = 0; mod != null && i < subs; i++) {
-                        add(fresh, mod, "submarkets");
+                    for (SubmarketAPI submarket : market.getSubmarketsCopy()) {
+                        if (isAnswered("submarkets", market.getId() + "/" + submarket.getSpecId())) {
+                            add(fresh, mod, "submarkets");
+                        }
                     }
                 }
             } else if ("rings-orbits".equals(stage) || "planet-specs".equals(stage)) {
                 tallySystems(config, o, fresh, "rings-orbits".equals(stage));
+            }
+            for (Map<String, Integer> stages : TALLY.values()) {
+                for (String counted : ANSWERED_BY.containsKey(stage) ? ANSWERED_BY.get(stage) : new ArrayList<String>()) {
+                    stages.remove(counted); // counted again below: an item that failed this time is no longer in it
+                }
             }
             for (Map.Entry<String, Map<String, Integer>> entry : fresh.entrySet()) {
                 Map<String, Integer> stages = bucket(entry.getKey());
@@ -205,7 +252,7 @@ final class ProbeExercised {
 
     private static void tallySystems(ProbeConfig config, Owners o, Map<String, Map<String, Integer>> fresh, boolean rings) {
         for (StarSystemAPI system : Global.getSector().getStarSystems()) {
-            boolean modSystem = config.modSystems.contains(system.getBaseName()) || config.modSystems.contains(system.getName());
+            boolean modSystem = config.isModSystem(system);
             if (rings && modSystem) {
                 List<RingBandAPI> bands = system.getEntities(RingBandAPI.class);
                 for (int i = 0; i < bands.size(); i++) {
@@ -254,7 +301,7 @@ final class ProbeExercised {
                     Integer count = entry.getValue().get(stage);
                     line.append(line.length() == 0 ? "" : ",").append(stage).append('=').append(count == null ? 0 : count);
                 }
-                String text = "BF-PROBE|" + ProbeLog.VERSION + "|exercised|mod=" + entry.getKey().replace("|", "/") + "|" + line;
+                String text = "BF-PROBE|" + ProbeLog.VERSION + "|exercised|mod=" + ProbeText.clean(entry.getKey()) + "|" + line;
                 lines.add(text);
                 all.append(text).append('\n');
             }

@@ -175,6 +175,11 @@ public final class ProbeConfig {
         return config;
     }
 
+    /** `mod_systems` holds what the mod's files call a system: its base name, its display name or its id (0.3.20: any of them). */
+    boolean isModSystem(com.fs.starfarer.api.campaign.StarSystemAPI system) {
+        return modSystems.contains(system.getBaseName()) || modSystems.contains(system.getName()) || modSystems.contains(system.getId());
+    }
+
     private static void addAll(JSONArray array, List<String> into) throws Exception {
         if (array == null) {
             return;

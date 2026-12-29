@@ -32,6 +32,11 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
         result.source_facts = analyze_sources(root)
     except AstUnavailable as exc:
         result.add(id="source-ast-unavailable", category="source", severity="medium", classification="UNKNOWN", confidence="DETERMINISTIC", explanation=f"Structured Java parsing was unavailable; import collection used a limited fallback: {exc}")
+    half_parsed = sorted({str(fact["file"]) for fact in result.source_facts if fact["kind"] == "syntax_error" and "disabled_files" not in str(fact["file"]).split("/")})
+    if half_parsed:
+        result.add(id="source-ast-unavailable", category="source", severity="medium", classification="UNKNOWN", confidence="DETERMINISTIC",
+                   explanation=f"{len(half_parsed)} Java source(s) have a syntax error, so structured parsing read only part of them; what they import or call after the error may be missing here.",
+                   evidence=first_items(half_parsed, 5))
     imports: set[str] = set()
     import_locations: dict[str, tuple[str, int | None]] = {}
     content_owners: dict[str, list[str]] = {}

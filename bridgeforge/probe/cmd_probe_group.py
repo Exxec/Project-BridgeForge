@@ -10,20 +10,11 @@ from pathlib import Path
 from bridgeforge.probe.probe_config import ProbeConfigError
 from bridgeforge.rig.default_launcher import launcher_for
 from bridgeforge.safeio import atomic_write_text
+from bridgeforge.save.save_fingerprint import reload_next_step
 
 
 BAT_HELP = ("rig launcher to start (default: the rig's Fast Rendering + Prepatcher launcher when it has one and enables "
             "Prepatcher, else run-j25-direct.bat)")
-
-
-def reload_next_step(rig: Path, test_id: str, block: dict | None) -> str:
-    """The hint after a save-reload run (93.63: it named `run-manifest evaluate`, which does not exist). A lone `systems` diff is the
-    reload shape RC8-41 records with a nearly vanilla mod set, so the hint names it; any other diff is left to the reader."""
-    line = f'  Next: bridgeforge run-manifest check "{rig}" {test_id}-reload --json (milestones.reload_after_save, fingerprint block).'
-    if block and not block.get("equal") and block.get("diff_sections") == ["systems"]:
-        line += ("\n  Only 'systems' differs: compare the WARN diff line with RC8-41 in docs/RC8_BEHAVIOUR.md (one system with fewer"
-                 " entities after any reload).")
-    return line
 
 
 def _add_direct_args(parser) -> None:
@@ -491,7 +482,7 @@ def _probe_duel(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
         print(f"played: {', '.join(result['played']) or 'none'}" + (f"; PROBLEM: {result['problem']}" if result["problem"] else ""))
         for label, row in result["summary"].items():
             print(f"  {label}: fight lasted {row['fight_game_seconds']} game s / {row['fight_real_seconds']} real s before the first kill; avg frame {row['avg_ms_before']} ms before the first destruction, {row['avg_ms_after']} ms after; worst frame {row['worst_frame_ms']} ms "
-                  f"(worst in the 4 s after a destruction {row['worst_after_destruction_ms']} ms); peak hulks {row['peak_hulks']}, ships {row['peak_ships']}, projectiles {row['peak_projectiles']}")
+                  f"(worst after a destruction {row['worst_after_destruction_ms']} ms); peak hulks {row['peak_hulks']}, ships {row['peak_ships']}, projectiles {row['peak_projectiles']}")
         print(f"  log {result['log']}")
     if result["problem"]:
         if args.json:
@@ -592,6 +583,11 @@ def _probe_record(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
             print(f"  not recorded: {item['mod_id']} ({item['verdict']}) {item.get('archive', '')}")
         for item in result.get("warnings", []):
             print(f"  WARN {item}")
+        for mod_id, warnings in sorted((result.get("probe_warnings") or {}).items()):
+            for line in warning_lines(warnings):
+                print(f"  {mod_id or '(group)'}: {line}")
+        if result.get("exercised_note"):
+            print(f"  Note: {result['exercised_note']}")
         if args.accept:
             from bridgeforge.archive_checks import archive_offer
 
@@ -688,8 +684,12 @@ def _probe_report(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
                 print(f"      {item}")
             for item in verdict.get("accepted", []):
                 print(f"      (accepted, not a failure) {item}")
+            for warning in warning_lines(verdict.get("warnings")):
+                print(f"      {warning}")
         for item in result["unattributed"]:
             print(f"  (group) {item}")
+        for warning in warning_lines(result.get("unattributed_warnings")):
+            print(f"  (group) {warning}")
         if result.get("combat_filler_sides"):
             print(f"  combat: vanilla filler ships stood in for side(s) {', '.join(result['combat_filler_sides'])} (the group had no mod ships there)")
         rounds = result.get("combat_rounds") or {}
@@ -704,6 +704,16 @@ def _probe_report(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
             if line:
                 print(line)
     return result
+
+
+WARNINGS_SHOWN = 10
+
+
+def warning_lines(warnings: list[str] | None) -> list[str]:
+    """The probe's WARN lines of one member. They do not change its verdict, and until 106.3 nothing but `log-triage` showed them."""
+    warnings = warnings or []
+    more = [f"and {len(warnings) - WARNINGS_SHOWN} more warning(s); --json lists them all"] if len(warnings) > WARNINGS_SHOWN else []
+    return [f"(warning, not a failure) {item}" for item in warnings[:WARNINGS_SHOWN]] + more
 
 
 UNDEPLOYED_SHOWN = 10

@@ -1,10 +1,18 @@
 package com.bridgeforge.probe;
 
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.AsteroidAPI;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
+import com.fs.starfarer.api.campaign.CampaignTerrainAPI;
 import com.fs.starfarer.api.campaign.CargoAPI;
+import com.fs.starfarer.api.campaign.CustomCampaignEntityAPI;
+import com.fs.starfarer.api.campaign.JumpPointAPI;
 import com.fs.starfarer.api.campaign.LocationAPI;
+import com.fs.starfarer.api.campaign.NascentGravityWellAPI;
+import com.fs.starfarer.api.campaign.OrbitalStationAPI;
+import com.fs.starfarer.api.campaign.PlanetAPI;
 import com.fs.starfarer.api.campaign.RingBandAPI;
+import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
 import com.fs.starfarer.api.campaign.econ.Industry;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
@@ -13,6 +21,7 @@ import com.fs.starfarer.api.campaign.econ.SubmarketAPI;
 import com.fs.starfarer.api.combat.ShipVariantAPI;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
 import com.fs.starfarer.api.fleet.FleetMemberStatusAPI;
+import com.fs.starfarer.api.impl.campaign.ids.Tags;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,6 +49,11 @@ public final class FingerprintSections {
 
     /** Section name -> canonical text (lines sorted, joined with a newline). */
     public static Map<String, String> compute(ProbeConfig config) {
+        return compute(config, new TreeMap<String, Integer>());
+    }
+
+    /** {@code notCompared} receives the number of entities of each kind that is left out of the sections. */
+    static Map<String, String> compute(ProbeConfig config, Map<String, Integer> notCompared) {
         Map<String, List<String>> lines = new LinkedHashMap<String, List<String>>();
         for (String name : ORDER) {
             lines.put(name, new ArrayList<String>());
@@ -48,7 +62,7 @@ public final class FingerprintSections {
         modFactions.addAll(config.patchedFactions);
         int[] totals = new int[5]; // markets, systems, planets, fleets, player members
         markets(lines, modFactions, totals);
-        systems(lines, config, totals);
+        systems(lines, config, totals, notCompared);
         fleets(lines, modFactions, totals);
         player(lines, totals);
         lines.get("totals").add("markets=" + totals[0] + ";systems=" + totals[1] + ";planets=" + totals[2]
@@ -89,14 +103,15 @@ public final class FingerprintSections {
         }
     }
 
-    private static void systems(Map<String, List<String>> lines, ProbeConfig config, int[] totals) {
+    private static void systems(Map<String, List<String>> lines, ProbeConfig config, int[] totals,
+                                Map<String, Integer> notCompared) {
         for (StarSystemAPI system : Global.getSector().getStarSystems()) {
             totals[1]++;
             int planets = system.getPlanets().size();
             totals[2] += planets;
-            String line = system.getId() + ";planets=" + planets + ";entities=" + system.getAllEntities().size();
+            String line = system.getId() + ";planets=" + planets + entities(system, notCompared);
             lines.get("systems").add(line);
-            if (config.modSystems.contains(system.getId())) {
+            if (config.isModSystem(system)) {
                 lines.get("mod").add("system:" + line);
             }
             for (Object band : system.getEntities(RingBandAPI.class)) {
@@ -105,6 +120,55 @@ public final class FingerprintSections {
                         + ";width=" + hundredths(ring.getBandWidthInEngine()) + ";days=" + hundredths(ring.getOrbitDays()));
             }
         }
+    }
+
+    /**
+     * RC8-109: CoreLifecyclePluginImpl.beforeGameSave takes the orbital junk and the belts' asteroids out, and onGameLoad makes new
+     * ones. 0.3.19 and older put one count of everything here, and nearly every healthy reload differed; that the difference was these
+     * two is inferred, no run has shown it. They, the fleets (section "fleets") and what is about to expire are only counted in
+     * {@code notCompared}. The rest is counted by kind, and custom entities, which a mod adds, are listed by id. Hyperspace is no star
+     * system and is not covered: the game keeps making and removing entities there, and what of it survives a load was not looked at.
+     */
+    private static String entities(StarSystemAPI system, Map<String, Integer> notCompared) {
+        int jumpPoints = 0;
+        int terrain = 0;
+        int stations = 0;
+        int wells = 0;
+        List<String> custom = new ArrayList<String>();
+        for (SectorEntityToken entity : system.getAllEntities()) {
+            if (entity instanceof PlanetAPI || entity instanceof RingBandAPI) {
+                continue; // counted beside this text, and in section "rings"
+            }
+            if (entity instanceof CampaignFleetAPI) {
+                count(notCompared, "fleets");
+            } else if (entity instanceof AsteroidAPI) {
+                count(notCompared, "asteroids");
+            } else if (entity.hasTag(Tags.ORBITAL_JUNK)) {
+                count(notCompared, "junk");
+            } else if (entity.isExpired()) {
+                count(notCompared, "expired");
+            } else if (entity instanceof JumpPointAPI) {
+                jumpPoints++;
+            } else if (entity instanceof CampaignTerrainAPI) {
+                terrain++;
+            } else if (entity instanceof NascentGravityWellAPI) {
+                wells++;
+            } else if (entity instanceof OrbitalStationAPI) {
+                stations++;
+            } else if (entity instanceof CustomCampaignEntityAPI) {
+                custom.add(String.valueOf(entity.getId()).replaceAll("[;,|\\s]", "_"));
+            } else {
+                count(notCompared, entity.getClass().getSimpleName());
+            }
+        }
+        Collections.sort(custom);
+        return ";jump_points=" + jumpPoints + ";terrain=" + terrain + ";stations=" + stations + ";wells=" + wells
+                + ";custom=" + join(custom, ",");
+    }
+
+    private static void count(Map<String, Integer> into, String kind) {
+        Integer seen = into.get(kind);
+        into.put(kind, seen == null ? 1 : seen + 1);
     }
 
     private static void fleets(Map<String, List<String>> lines, List<String> modFactions, int[] totals) {

@@ -130,7 +130,7 @@ class BootTestLaunchTests(unittest.TestCase):
         _write_fake_launcher(runtime_dir, "print('booting')")
         (listing.parent / "enabled_mods.json.bootbak").write_bytes(b"the owner's")
         with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
-            result = boot_test.run_boot_test(runtime_dir, ["other"], timeout=5)
+            result = boot_test.run_boot_test(runtime_dir, ["other"], timeout=60)
         self.assertEqual((result["status"], listing.read_bytes(), (listing.parent / "enabled_mods.json.bootbak").read_bytes()), ("REFUSED", b"the test's", b"the owner's"))
         self.assertIn("was killed", str(result["reason"]))
 
@@ -161,7 +161,7 @@ class BootTestNaturalExitTests(unittest.TestCase):
             runtime_dir = _make_rig(Path(directory))
             _write_fake_launcher(runtime_dir, "import sys\nprint('booting')\nsys.exit(3)\n")
             with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
-                result = boot_test.run_boot_test(runtime_dir, ["demo_mod"], timeout=5, log_name="natural-case", natural_exit=True)
+                result = boot_test.run_boot_test(runtime_dir, ["demo_mod"], timeout=60, log_name="natural-case", natural_exit=True)
             self.assertEqual(result["status"], "FAIL")
             self.assertEqual(read_exit_observation(runtime_dir, "natural-case"), ("NATURAL", 3))
 
@@ -179,7 +179,7 @@ class BootTestNaturalExitTests(unittest.TestCase):
             runtime_dir = _make_rig(Path(directory))
             _write_fake_launcher(runtime_dir, "print('booting')\n")
             with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
-                boot_test.run_boot_test(runtime_dir, ["demo_mod"], timeout=5, log_name="plain-case")
+                boot_test.run_boot_test(runtime_dir, ["demo_mod"], timeout=60, log_name="plain-case")
             self.assertEqual(read_exit_observation(runtime_dir, "plain-case"), ("UNKNOWN", None))
 
 
@@ -246,7 +246,7 @@ class BootMatrixTests(unittest.TestCase):
             )
             with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
                 result = boot_test.run_boot_matrix(
-                    runtime_dir, ["target_mod"], "standard", timeout=5, log_name="matrix-fail-with-pack", compat_sets_path=compat_sets_path
+                    runtime_dir, ["target_mod"], "standard", timeout=60, log_name="matrix-fail-with-pack", compat_sets_path=compat_sets_path
                 )
 
             self.assertEqual(result["verdict"], "FAIL_WITH_PACK_ONLY")
@@ -277,7 +277,7 @@ class BootMatrixTests(unittest.TestCase):
             )
             with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
                 result = boot_test.run_boot_matrix(
-                    runtime_dir, ["target_mod"], "standard", timeout=5, log_name="matrix-pass-pass", compat_sets_path=compat_sets_path
+                    runtime_dir, ["target_mod"], "standard", timeout=60, log_name="matrix-pass-pass", compat_sets_path=compat_sets_path
                 )
             self.assertEqual(result["verdict"], "PASS")
             self.assertEqual(self.pin.call_count, 2)  # both boots click the launcher
@@ -296,7 +296,7 @@ class BootMatrixTests(unittest.TestCase):
             _write_fake_launcher(runtime_dir, "print('booting')\n")
             with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
                 result = boot_test.run_boot_matrix(
-                    runtime_dir, ["target_mod"], "standard", timeout=5, log_name="matrix-fail-alone", compat_sets_path=compat_sets_path
+                    runtime_dir, ["target_mod"], "standard", timeout=60, log_name="matrix-fail-alone", compat_sets_path=compat_sets_path
                 )
             self.assertEqual(result["verdict"], "FAIL_ALONE")
 

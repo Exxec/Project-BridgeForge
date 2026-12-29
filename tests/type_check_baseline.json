@@ -43,7 +43,7 @@
     "bridgeforge/cmd_translate.py": 3,
     "bridgeforge/cmd_workspace.py": 1,
     "bridgeforge/compat_sets.py": 6,
-    "bridgeforge/compile_check.py": 5,
+    "bridgeforge/compile_check.py": 4,
     "bridgeforge/content_parity.py": 1,
     "bridgeforge/conversion_checks.py": 4,
     "bridgeforge/copy_drift.py": 4,

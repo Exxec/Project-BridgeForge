@@ -106,12 +106,13 @@ public class BfCapScript implements EveryFrameScript {
             return;
         }
         if (stage == 2) {
+            // Before the save: a save without it repeats the walk when it is loaded, and the walk replaces the player's fleet.
+            Global.getSector().getMemoryWithoutUpdate().set(BfCapPlugin.DONE_KEY, true);
             saveTest(fleet);
             stage = 3;
             return;
         }
         log("END|frames=" + frames);
-        Global.getSector().getMemoryWithoutUpdate().set(BfCapPlugin.DONE_KEY, true);
         done = true;
     }
 

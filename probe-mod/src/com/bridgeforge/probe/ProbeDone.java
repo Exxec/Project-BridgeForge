@@ -19,12 +19,14 @@ final class ProbeDone {
     private static boolean campaignDone = false;
     private static boolean combatDone = false;
     private static boolean written = false;
+    private static int rounds = 0; // as last read from the config; 0: never read
 
     private ProbeDone() {
     }
 
     static void campaignEnded() {
         ProbeExercised.emitAll();
+        readRounds();
         campaignDone = true;
         writeIfComplete();
     }
@@ -42,14 +44,21 @@ final class ProbeDone {
     }
 
     private static boolean isLastRound(int ended) {
+        readRounds();
+        // 0.3.20: this said "last" when the config could not be read, which closed the game before the later rounds. Now the
+        // number read earlier in the run counts; without one the run is not called complete, and the harness ends it by its time limit.
+        return rounds > 0 && ended % rounds == rounds - 1;
+    }
+
+    private static void readRounds() {
         try {
             ProbeConfig config = ProbeConfig.load();
             int cap = config.combatCapPerSide > 0 ? config.combatCapPerSide : DEFAULT_CAP;
             int total = config.variantByHull.size();
-            int rounds = total == 0 ? 1 : (total + 2 * cap - 1) / (2 * cap);
-            return ended % rounds == rounds - 1;
+            rounds = total == 0 ? 1 : (total + 2 * cap - 1) / (2 * cap);
         } catch (Throwable t) {
-            return true; // an unreadable config must not leave the harness waiting for a marker that never comes
+            ProbeLog.emit("done", ProbeLog.STATUS_WARN, "rounds", "the config could not be read ("
+                    + (rounds == 0 ? "the number of combat rounds is not known" : "using the " + rounds + " combat round(s) read before") + "): " + t);
         }
     }
 

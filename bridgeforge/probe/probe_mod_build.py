@@ -44,7 +44,8 @@ class ProbeModBuildError(ValueError):
 
 
 def _janino_check(javac: Path, core_dir: Path, parent_classpath: str, source_root: Path, class_name: str, work_dir: Path) -> tuple[str, str | None]:
-    """Compile one loose script exactly as the game does (Janino JavaSourceClassLoader). PASS / FAIL / UNAVAILABLE."""
+    """Compile one loose script exactly as the game does (Janino JavaSourceClassLoader). PASS / FAIL / UNAVAILABLE, or NOT_LOADED
+    when it could not be loaded for a reason that is not the script's (106.3 area 8; it was a PASS before)."""
     core = Path(core_dir).expanduser().resolve()
     janino_jars = [core / name for name in _JANINO_JAR_NAMES]
     if not all(jar.is_file() for jar in janino_jars) or not _JANINO_HARNESS.is_file():
@@ -53,13 +54,17 @@ def _janino_check(javac: Path, core_dir: Path, parent_classpath: str, source_roo
     harness_dir = work_dir / "janino-harness"
     _run_javac(javac, janino_classpath, [_JANINO_HARNESS], harness_dir)
     java = javac.with_name("java.exe")
+    # Every jar of the core, as the game has them: with the three javac needs, a script that extends BaseModPlugin could not be
+    # loaded for want of XStream, and that was reported as a pass (106.3 area 8).
+    given = set(parent_classpath.split(";"))
+    parent_classpath = ";".join([parent_classpath, *(str(jar) for jar in sorted(core.glob("*.jar")) if str(jar) not in given)])
     completed = subprocess.run(
-        [str(java), "-cp", f"{janino_classpath};{harness_dir}", "JaninoCheck", str(source_root), class_name, parent_classpath],
+        [str(java), "-noverify", "-cp", f"{janino_classpath};{harness_dir}", "JaninoCheck", str(source_root), class_name, parent_classpath],
         capture_output=True, text=True, check=False,
     )
     if completed.returncode == 0:
         return "PASS", None
-    return "FAIL", (completed.stdout + completed.stderr).strip()
+    return "NOT_LOADED" if completed.returncode == 4 else "FAIL", (completed.stdout + completed.stderr).strip()
 
 
 def _find_javac(jdk_dir: Path) -> Path:
@@ -84,7 +89,9 @@ def _run_javac(javac: Path, classpath: str, sources: list[Path], out_dir: Path) 
     out_dir.mkdir(parents=True, exist_ok=True)
     # -proc:none: the classpath holds other mods' jars (MagicLib, Nexerelin), and a JDK 17 or 21 javac runs any annotation
     # processor a classpath jar declares unless told not to (ROADMAP-3 93.46).
-    command = [str(javac), "--release", "17", "-proc:none", "-nowarn", "-cp", classpath, "-d", str(out_dir)]
+    # -sourcepath "": MagicLib 1.6.3's jar holds its .java files, and javac compiled those too, against libraries that are not given
+    # (the build with the rig's core failed on it, 2026-12-29; java_toolchain's DEFAULT_JAVAC_ARGS says the same).
+    command = [str(javac), "--release", "17", "-proc:none", "-nowarn", "-sourcepath", "", "-cp", classpath, "-d", str(out_dir)]
     command.extend(str(source) for source in sources)
     completed = subprocess.run(command, capture_output=True, text=True, check=False)
     if completed.returncode != 0:
@@ -167,6 +174,7 @@ def build_probe_mod(repo_root: Path, jdk_dir: Path, core_dir: Path, keep_build_d
         "mission_compiles": mission_ok,
         "mission_error": mission_error,
         "mission_janino": janino_status,
+        "mission_janino_error": janino_error,
         "bounty_check": bounty_status,
     }
 

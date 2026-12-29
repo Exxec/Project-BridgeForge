@@ -26,7 +26,7 @@ final class ProbeRun {
                 return NONE;
             }
             String id = new JSONObject(Global.getSettings().readTextFileFromCommon(FILE)).optString("manifest_id", "");
-            return id.length() == 0 ? NONE : id.replace("|", "/").replace("\n", " ");
+            return id.length() == 0 ? NONE : ProbeText.clean(id);
         } catch (Throwable t) {
             return NONE;
         }

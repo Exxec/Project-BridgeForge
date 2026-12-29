@@ -17,7 +17,10 @@ import java.util.Base64;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 
@@ -37,8 +40,15 @@ public final class BridgeforgeAst {
         else sourceArgs.add(args[i]);
       }
       Iterable<? extends javax.tools.JavaFileObject> inputs = files.getJavaFileObjects(sourceArgs.toArray(new String[0]));
-      JavacTask task = (JavacTask) compiler.getTask(null, files, null, java.util.List.of("-proc:none"), null, inputs);
+      DiagnosticCollector<JavaFileObject> problems = new DiagnosticCollector<>();
+      JavacTask task = (JavacTask) compiler.getTask(null, files, problems, java.util.List.of("-proc:none"), null, inputs);
       Iterable<? extends CompilationUnitTree> units = task.parse();
+      // The parser goes on after a syntax error, so what follows may be incomplete for that file: say so (106.3 area 8).
+      for (Diagnostic<? extends JavaFileObject> problem : problems.getDiagnostics()) {
+        if (problem.getKind() == Diagnostic.Kind.ERROR && problem.getSource() != null) {
+          System.out.println("E\t" + encode(new File(problem.getSource().toUri()).getPath()) + "\t" + problem.getLineNumber() + "\t" + problem.getPosition() + "\t" + encode(problem.getMessage(null)));
+        }
+      }
       Trees trees = Trees.instance(task);
       for (CompilationUnitTree unit : units) {
         String file = new File(unit.getSourceFile().toUri()).getPath();
