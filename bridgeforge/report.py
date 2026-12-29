@@ -16,6 +16,8 @@ def render_markdown(result: ScanResult) -> str:
         "",
         f"- Input mod: `{result.input_path}`",
         f"- Target: Starsector {result.target.starsector}, Java {result.target.java}",
+        *([f"- Game core: `{result.vanilla_core}`"] if result.vanilla_core else []),
+        *[f"- Not checked: {note}" for note in result.notes],
         f"- Files inventoried: {len(result.files)}",
         f"- JARs inspected: {len(result.jars)}",
         f"- Estimated original Starsector: {result.estimated_starsector}",

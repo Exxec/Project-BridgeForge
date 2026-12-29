@@ -2,27 +2,24 @@
 from __future__ import annotations
 
 import zipfile
-import zlib
-from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 from ..analysis_reuse import parsed_facts
-from ..zipsafe import MAX_CLASS_BYTES, read_limited
-from .scan_common import FORBIDDEN_IO_CLASSES, FORBIDDEN_NIO_FILE_PREFIX, FORBIDDEN_REFLECT_PREFIX, MAX_JAR_ENTRIES
-from .scan_json import _load_lenient_json_file
+from ..zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
+from .scan_common import MAX_JAR_ENTRIES
 
 
 def mod_jar_class_names(root: Path) -> set[str]:
-    """Every fully-qualified class name compiled into one of this mod's own jars.
+    """Every fully-qualified class name compiled into one of this mod's own jars that the game loads (`game_loaded_jars`).
 
     Factored out of `_scan_loose_script_janino_risk` (ROADMAP P14 items 14/25/26) so "is this loose
     script actually jar-shadowed" has exactly one real implementation - real jar-class-file parsing
-    via `_iter_jar_class_files`/`_parse_class_file` - reachable outside a full scan. E12 found a
+    via `iter_class_files_in_jars`/`_parse_class_file` - reachable outside a full scan. E12 found a
     `Path.is_file()` path-existence check trusted as proof of jar-shadowing at least once (Rebal's
     50 `.java` files, none of which were actually jar-shadowed); this is the function any future
     "is this shadowed" claim should call instead of reimplementing the check.
     """
     jar_classes: set[str] = set()
-    for _jar, _member, data in _iter_jar_class_files(root):
+    for _jar, _member, data in iter_class_files_in_jars(game_loaded_jars(root)):
         info = _parse_class_file(data)
         if info is not None and info.this_class:
             jar_classes.add(info.this_class.replace("/", "."))
@@ -45,40 +42,10 @@ def loose_script_jar_shadowed_class(root: Path, source: Path) -> str | None:
     return class_name if class_name in jar_classes else None
 
 
-def _iter_class_files_in(target: Path):
-    """Yield (jar_path, member_name, class_bytes) for readable .class members under `target`.
-
-    `target` may be a single jar file, or a directory searched recursively for jars (e.g. a
-    starsector-core install, a rig's mods folder, or a dependency mod's own directory). Unlike
-    `_iter_jar_class_files`, this does not consult a mod's own `mod_info.json` "jars" list - the
-    caller names the jar set explicitly, which is the whole point of `verify_shadow` (ROADMAP P14
-    item 26): a direct answer for an arbitrary jar-or-core-dir, not just "this mod's loaded jars."
-    """
-    jars = [target] if target.is_file() else sorted(target.rglob("*.jar"))
-    for jar in jars:
-        try:
-            with zipfile.ZipFile(jar) as archive:
-                entries = archive.infolist()
-                if len(entries) > MAX_JAR_ENTRIES:
-                    continue
-                for item in entries:
-                    if not item.filename.endswith(".class"):
-                        continue
-                    member = PurePosixPath(item.filename.replace("\\", "/"))
-                    if member.is_absolute() or ".." in member.parts:
-                        continue
-                    try:
-                        data = read_limited(archive, item, MAX_CLASS_BYTES)
-                    except (OSError, zipfile.BadZipFile, KeyError):
-                        continue
-                    yield jar, item.filename.replace("\\", "/"), data
-        except (OSError, zipfile.BadZipFile):
-            continue
-
-
 def _dependency_jar_class_names(root: Path, provider_roots: list[Path] | None = None) -> dict[str, str]:
     """{fully-qualified class name: provider mod name} for every class in a declared dependency's
-    own jars (ROADMAP P14 item 12). Only declared dependencies are checked - an undeclared mod
+    own jars that the game loads, those its mod_info.json lists (a class in its `old/backup.jar` shadows nothing;
+    106.3), from ROADMAP P14 item 12. Only declared dependencies are checked - an undeclared mod
     happening to share a class name is a coincidence, not a real shadowing risk this check should
     claim (and `undeclared-library-dependency`/`source-import-unresolved` are its own checks).
 
@@ -109,7 +76,7 @@ def _dependency_jar_class_names(root: Path, provider_roots: list[Path] | None = 
         provider = by_id.get(dep_id)
         if provider is None:
             continue
-        for _jar, _member, data in _iter_class_files_in(Path(provider.path)):
+        for _jar, _member, data in iter_class_files_in_jars(game_loaded_jars(Path(provider.path))):
             info = _parse_class_file(data)
             if info is not None and info.this_class:
                 classes.setdefault(info.this_class.replace("/", "."), provider.name)
@@ -386,18 +353,38 @@ def _instance_fields_written_outside_constructors(data: bytes) -> set[tuple[str,
 NON_MOD_JAR_DIRS = {"build", "out", "tmp", "target"}
 
 
+def declared_mod_jars(root: Path) -> list[Path] | None:
+    """The jars of the mod at `root` that the game loads: those mod_info.json's "jars" array names and that exist, so none
+    without that array (javap of RC10 `ModManager.loadModSpec`: `optJSONArray("jars")` and nothing else, 2026-12-28; RC8-94).
+    None when mod_info.json cannot be read: then nothing is known."""
+    from ..mod_files import read_mod_info
+
+    info = read_mod_info(root)
+    if info is None:
+        return None
+    declared = info.get("jars")
+    if not isinstance(declared, list):
+        return []
+    return sorted({root / entry for entry in declared if isinstance(entry, str) and (root / entry).is_file()})
+
+
+def game_loaded_jars(root: Path) -> list[Path]:
+    """`declared_mod_jars`, or every jar of the folder when mod_info.json cannot be read. For the question what the game can
+    find in a jar (a class that shadows a loose script, a class the mod provides)."""
+    declared = declared_mod_jars(root)
+    return _loaded_mod_jars(root) if declared is None else declared
+
+
 def _loaded_mod_jars(root: Path) -> list[Path]:
-    """Jars Starsector actually loads: mod_info.json's "jars" list, else every jar outside build-output dirs.
+    """The jars the checks read: the ones the game loads, else (none is listed) every jar outside build-output dirs, so a mod
+    whose jar is not listed still gets the findings about it. What the game loads is `game_loaded_jars` (106.3).
 
     Bytecode checks must not read compile-classpath caches (e.g. build/cp/ holding vanilla's own jar), unloaded
     legacy jars, or backups; those produced thousands of false findings on real revival working copies.
     """
-    mod_info = _load_lenient_json_file(root / "mod_info.json")
-    declared = mod_info.get("jars") if isinstance(mod_info, dict) else None
-    if isinstance(declared, list):
-        jars = [root / entry for entry in declared if isinstance(entry, str) and (root / entry).is_file()]
-        if jars:
-            return sorted(jars)
+    declared = declared_mod_jars(root)
+    if declared:
+        return declared
     return sorted(
         jar for jar in root.rglob("*.jar")
         if not NON_MOD_JAR_DIRS.intersection(part.lower() for part in jar.relative_to(root).parts[:-1])
@@ -405,7 +392,7 @@ def _loaded_mod_jars(root: Path) -> list[Path]:
 
 
 def _iter_jar_class_files(root: Path):
-    """Yield (jar_path, member_name, class_bytes) for readable .class members of the mod's loaded jars."""
+    """Yield (jar_path, member_name, class_bytes) for readable .class members of the jars the checks read (`_loaded_mod_jars`)."""
     yield from iter_class_files_in_jars(_loaded_mod_jars(root))
 
 
@@ -437,8 +424,7 @@ def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entr
                         continue
                     try:
                         data = read_limited(archive, item, MAX_CLASS_BYTES)
-                    # zlib.error (a corrupt deflate stream) and EOFError (a truncated one) also end only this entry (98.15 review)
-                    except (OSError, zipfile.BadZipFile, KeyError, NotImplementedError, RuntimeError, zlib.error, EOFError) as exc:
+                    except ENTRY_ERRORS as exc:
                         if skipped_entries is not None:
                             skipped_entries.append(f"{jar}!{item.filename}: {exc}")
                         continue
@@ -448,10 +434,3 @@ def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entr
             if unreadable is not None:
                 unreadable.append(f"{jar}: {exc}")
             continue
-
-
-def sandbox_forbidden(referenced_classes: Iterable[str]) -> list[str]:
-    """The classes among these that the game's script sandbox refuses: a class naming one throws SecurityException when it loads
-    (docs/RC8_BEHAVIOUR.md RC8-40). The safe form is a MethodHandle, with the reflect objects typed as Object."""
-    return sorted(name for name in referenced_classes
-                  if name.startswith((FORBIDDEN_REFLECT_PREFIX, FORBIDDEN_NIO_FILE_PREFIX)) or name in FORBIDDEN_IO_CLASSES)

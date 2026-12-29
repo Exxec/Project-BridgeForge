@@ -33,7 +33,7 @@ from pathlib import Path
 from bridgeforge.bytecode.java_toolchain import ClasspathResult, assemble_classpath, find_jdk, run_javac
 from .file_hash import sha256_file
 from .workspace import resolve_inside
-from bridgeforge.scan.scan_classfile import sandbox_forbidden
+from bridgeforge.scan.scan_sandbox import sandbox_forbidden
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
 SCHEMA_VERSION = 1
@@ -178,6 +178,7 @@ class _ParsedClass:
     fields: dict[tuple[str, str], _Member] = field(default_factory=dict)
     referenced_classes: set[str] = field(default_factory=set)
     access_flags: int = 0
+    sandbox_refused: list[str] = field(default_factory=list)  # classes it names that the game's script loader refuses
 
 
 def _parse_class(data: bytes) -> _ParsedClass | None:
@@ -251,7 +252,8 @@ def _parse_class(data: bytes) -> _ParsedClass | None:
             pos = _skip_attributes(data, pos, attr_count)
             name, descriptor = utf8.get(name_index, ""), utf8.get(descriptor_index, "")
             methods[(name, descriptor)] = _Member(name, descriptor, access_flags)
-        return _ParsedClass(this_class, major, minor, methods, fields, referenced_classes, class_flags)
+        return _ParsedClass(this_class, major, minor, methods, fields, referenced_classes, class_flags,
+                            sandbox_forbidden(referenced_classes, data))
     except (IndexError, KeyError, UnicodeDecodeError):
         return None
 
@@ -297,7 +299,7 @@ def _diff_class(class_name: str, old: _ParsedClass, new: _ParsedClass) -> dict |
     methods_removed, methods_added, methods_modified, method_expected = _diff_members("method", old.methods, new.methods)
     fields_removed, fields_added, fields_modified, field_expected = _diff_members("field", old.fields, new.fields)
     expected += method_expected + field_expected
-    forbidden = [name.replace("/", ".") for name in sandbox_forbidden(new.referenced_classes)]
+    forbidden = [name.replace("/", ".") for name in new.sandbox_refused]
     if not (methods_removed or methods_added or methods_modified or fields_removed or fields_added or fields_modified or expected or forbidden):
         return None
     return {
@@ -341,7 +343,7 @@ def compare_jars(original_bytes: bytes, new_bytes: bytes) -> dict:
         if info is None:
             unparseable.append(name)
             continue
-        forbidden = [symbol.replace("/", ".") for symbol in sandbox_forbidden(info.referenced_classes)]
+        forbidden = [symbol.replace("/", ".") for symbol in info.sandbox_refused]
         if forbidden:
             forbidden_overall.append({"class": name, "symbols": sorted(forbidden)})
 

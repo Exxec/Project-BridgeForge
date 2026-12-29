@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .signature_rewrites import _PORTRAIT_OLD
-from .zipsafe import MAX_CLASS_BYTES, read_class, read_limited
+from .zipsafe import MAX_CLASS_BYTES, read_limited
 
 _API = "com/fs/starfarer/api/"
 INVOKEVIRTUAL, INVOKESPECIAL, INVOKESTATIC, INVOKEINTERFACE = 182, 183, 184, 185
@@ -151,21 +151,16 @@ def matching_rule(owner: str, member: str, descriptor: str, vanilla_core: Path |
 
 def _class_entries(jar: Path, rules: list[CallRule]) -> dict[str, list[CallRule]]:
     """{jar entry: rules whose call it makes}, from the constant pool (no JVM)."""
-    from .linkage import parse_class
+    from .linkage import MAX_LINKAGE_ENTRIES, parse_class
+    from .scan.scan_classfile import iter_class_files_in_jars
 
     found: dict[str, list[CallRule]] = {}
-    try:  # the scan calls this too (100.22): an unreadable jar or an oversize class is skipped, as linkage skips them
-        with zipfile.ZipFile(jar) as archive:
-            for info in archive.infolist():
-                data = read_class(archive, info) if info.filename.endswith(".class") else None
-                parsed = parse_class(data) if data is not None else None
-                if parsed is None:
-                    continue
-                hits = [r for r in rules if ("method", r.owner, r.member, r.descriptor) in parsed.refs]
-                if hits:
-                    found[info.filename] = hits
-    except (OSError, zipfile.BadZipFile):
-        return {}
+    # The scan calls this too (100.22): an unreadable jar, or an entry that cannot be read, is skipped, as linkage skips them.
+    for _jar, name, data in iter_class_files_in_jars([jar], max_entries=MAX_LINKAGE_ENTRIES):
+        parsed = parse_class(data)
+        hits = [r for r in rules if ("method", r.owner, r.member, r.descriptor) in parsed.refs] if parsed is not None else []
+        if hits:
+            found[name] = hits
     return found
 
 

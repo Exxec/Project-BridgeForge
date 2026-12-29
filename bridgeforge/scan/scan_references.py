@@ -52,7 +52,7 @@ def _collect_csv_column_class_refs(path: Path, column: str, root: Path, referenc
 
 def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]:
     """Every class of the mod's dependencies and of theirs, in jars and loose sources: the game loads them all together (104.61 e)."""
-    from .scan_classfile import _iter_jar_class_files
+    from .scan_classfile import game_loaded_jars, iter_class_files_in_jars
 
     from ..mod_files import read_mod_info
     from ..system_reachability import loadable_source
@@ -69,7 +69,7 @@ def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]
         if own_id and (read_mod_info(provider) or {}).get("id") == own_id:  # an older copy of this mod, through a cycle: it is not loaded with it
             continue
         waiting += _dependency_roots(provider, provider_roots)
-        names |= {member.removesuffix(".class").replace("/", ".") for _jar, member, _data in _iter_jar_class_files(provider)}
+        names |= {member.removesuffix(".class").replace("/", ".") for _jar, member, _data in iter_class_files_in_jars(game_loaded_jars(provider))}
         names |= {name for name, file in _source_class_index(provider).items() 
                   if file.startswith("data/") and loadable_source(provider, provider / file)}  # what the game can find by name
     return names

@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-from ..zipsafe import read_limited
-
-import zipfile
-from collections import Counter
 from pathlib import Path
-from pathlib import PurePosixPath
 
 from ..analysis_reuse import reuse_within
 from .scan_once import one_scan
@@ -44,10 +39,6 @@ from .scan_common import (  # noqa: F401
     BLACK_HOLE_HINT_PATTERN,
     SHADOW_PATH_EXTENSIONS,
     GAME_VERSION_RC_PATTERN,
-    FORBIDDEN_REFLECT_PREFIX,
-    FORBIDDEN_NIO_FILE_PREFIX,
-    FORBIDDEN_IO_CLASSES,
-    FORBIDDEN_SANDBOX_SOURCE_PATTERN,
     BUNDLED_LIBRARY_PACKAGE_PREFIXES,
     LIBRARY_DEPENDENCY_IDS,
     SETTINGS_ACCEPT_LIMIT,
@@ -111,7 +102,8 @@ from .scan_javatext import (  # noqa: F401
 from .scan_classfile import (  # noqa: F401
     mod_jar_class_names,
     loose_script_jar_shadowed_class,
-    _iter_class_files_in,
+    declared_mod_jars,
+    game_loaded_jars,
     _dependency_jar_class_names,
     _class_pool_u2,
     _class_pool_u4,
@@ -253,15 +245,14 @@ from .scan_fleets import (  # noqa: F401
     _scan_spawned_ship_captain_personality_risk,
 )
 from .scan_jarchecks import (  # noqa: F401
+    scan_jar_not_listed,
     _scan_jar_linkage,
     _scan_jar_interface_methods,
-    _scan_script_sandbox_forbidden_api,
     _scan_bundled_library_classes,
     _vanilla_api_jar_class_info,
     _vanilla_loose_script_fqns,
     _scan_vanilla_duplicated_classes,
     _scan_obfuscated_internal_api_use,
-    _REFERENCE_INSTALLS,
     _OLD_VANILLA_CLASSES,
     _old_vanilla_api_classes,
     _scan_retired_vanilla_class_copy,
@@ -274,6 +265,9 @@ from .scan_jarchecks import (  # noqa: F401
     VANILLA_LOOSE_SCRIPT_CLASSES,
     _console_command_classes,
 )
+from .scan_core import core_note, scan_core
+from .scan_jars import _scan_jars  # noqa: F401
+from .scan_sandbox import _scan_script_sandbox_forbidden_api
 from .scan_hyperspace_market import scan_market_on_hyperspace_entity  # noqa: F401
 from .scan_mission_map import scan_mission_map_references  # noqa: F401
 from .scan_mission_variants import scan_mission_variants_not_defined  # noqa: F401
@@ -442,88 +436,6 @@ from .scan_ships import (  # noqa: F401
 )
 
 
-def _scan_jars(root: Path, result: ScanResult) -> list[Path]:
-    jars = _loaded_mod_jars(root)
-    bundled: Counter[str] = Counter()
-    for jar in jars:
-        entry: dict[str, object] = {"path": _relative(root, jar), "class_file_majors": [], "java_levels": []}
-        try:
-            with zipfile.ZipFile(jar) as archive:
-                entries = archive.infolist()
-                uncompressed_bytes = sum(item.file_size for item in entries)
-                compressed_bytes = sum(item.compress_size for item in entries)
-                ratio = uncompressed_bytes / max(compressed_bytes, 1)
-                if len(entries) > MAX_JAR_ENTRIES or uncompressed_bytes > MAX_JAR_UNCOMPRESSED_BYTES or ratio > MAX_JAR_COMPRESSION_RATIO:
-                    result.add(id="jar-scan-limit", category="bytecode", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation=f"JAR exceeds safe scan limits ({len(entries)} entries, {uncompressed_bytes} uncompressed bytes, {ratio:.1f}:1 compression ratio).", file=_relative(root, jar))
-                    result.jars.append(entry)
-                    continue
-                if jar.stat().st_size > LARGE_BUNDLED_JAR_BYTES:
-                    result.add(id="large-bundled-archive", category="dependencies", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"Archive is {jar.stat().st_size} bytes. Attribute its ownership and dependency role before changing or redistributing it.", file=_relative(root, jar))
-                majors: set[int] = set()
-                bad_entries: list[str] = []
-                for item in entries:
-                    member = PurePosixPath(item.filename.replace("\\", "/"))
-                    if member.is_absolute() or ".." in member.parts:
-                        result.add(id="jar-path-traversal", category="bytecode", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="JAR contains an absolute or parent-directory member name; it was not opened.", file=_relative(root, jar))
-                        continue
-                    if item.is_dir():
-                        continue
-                    # Every entry is read so its CRC is checked: the Chinese Nightcross jar had entries
-                    # whose CRC failed, which used to abort this jar's whole scan as "unreadable".
-                    try:
-                        entry_bytes = read_limited(archive, item)
-                    except (zipfile.BadZipFile, OSError, NotImplementedError) as exc:
-                        bad_entries.append(f"{item.filename}: {exc}")
-                        continue
-                    if item.filename.endswith(".class"):
-                        class_bytes = entry_bytes
-                        header = class_bytes[:8]
-                        if header[:4] == b"\xca\xfe\xba\xbe" and len(header) == 8:
-                            majors.add(int.from_bytes(header[6:8], "big"))
-                            result.compiled_class_names.add(item.filename[:-6].replace("/", ".").replace("\\", "."))
-                            for library, prefixes in LIBRARY_PACKAGES.items():
-                                if any(prefix.replace(".", "/").encode() in class_bytes for prefix in prefixes):
-                                    result.bytecode_library_references.add(library)
-                            if b"Lkotlin/" in class_bytes or b"kotlin/jvm/" in class_bytes:
-                                result.bytecode_library_references.add("LazyLib")  # the Kotlin runtime is LazyLib's
-                            if b"java/lang/UnsupportedOperationException" in class_bytes:
-                                result.add(
-                                    id="bytecode-runtime-placeholder-reference",
-                                    category="bytecode",
-                                    severity="high",
-                                    classification="REVIEW",
-                                    confidence="HIGH",
-                                    explanation="This compiled class references UnsupportedOperationException. It may be an unfinished callback implementation; inspect the class control flow before runtime testing.",
-                                    file=_relative(root, jar),
-                                    evidence=[item.filename[:-6].replace("/", ".").replace("\\", ".")],
-                                )
-                if bad_entries:
-                    result.add(
-                        id="jar-entry-unreadable",
-                        category="bytecode",
-                        severity="high",
-                        classification="MANUAL",
-                        confidence="DETERMINISTIC",
-                        explanation="JAR entries fail their CRC check or cannot be decompressed. Java's class loader rejects a corrupt class the first time it is needed (a crash mid-game, not at boot); rebuild or re-download the jar. The rest of the jar was scanned.",
-                        file=_relative(root, jar),
-                        evidence=bad_entries[:25] + ([f"... {len(bad_entries) - 25} more"] if len(bad_entries) > 25 else []),
-                    )
-                entry["class_file_majors"] = sorted(majors)
-                entry["java_levels"] = sorted({_java_for_major(major) for major in majors})
-        except (OSError, zipfile.BadZipFile) as exc:
-            result.add(id="unreadable-jar", category="bytecode", severity="high", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"JAR could not be inspected: {exc}", file=_relative(root, jar))
-        result.jars.append(entry)
-        for library, pattern in LIBRARY_PATTERNS.items():
-            if pattern.search(jar.name):
-                bundled[library] += 1
-                severity = "high" if library == "Kotlin runtime" else "info"
-                result.add(id=f"bundled-{library.lower().replace(' ', '-')}", category="dependencies", severity=severity, classification="REVIEW", confidence="HIGH", explanation=f"Bundled {library} archive detected. Confirm it does not conflict with the target dependency strategy.", file=_relative(root, jar))
-    for library, count in bundled.items():
-        if count > 1:
-            result.add(id=f"duplicate-{library.lower().replace(' ', '-')}", category="dependencies", severity="high", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"{count} bundled archives match {library}; duplicate classes or versions are possible.")
-    return jars
-
-
 def _scan_jar_source_not_rebuilt(root: Path, result: ScanResult) -> None:
     """A jar mod's source BridgeForge edited (an agent or fixer left a `.pre-bf-*.bak` beside it) whose current bytes were
     never built into the jar (`src-to-jar` records what it built). ROADMAP-3 item 92.25, 2026-11-16: Navarchy of Tania's
@@ -569,10 +481,11 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
         # each scanned this way, misattributing 7 findings from Leon's frozen `original/` to its
         # actual revived `working/` copy, which was in fact clean.
         raise ValueError(f"{root} looks like a workspace root (holds original/ and working/, not its own mod_info.json) - scan {root / 'working'} instead.")
-    vanilla_root = vanilla_core.expanduser().resolve() if vanilla_core is not None else None
-    if vanilla_root is not None and not vanilla_root.is_dir():
-        vanilla_root = None
-    result = ScanResult(input_path=root, target=target or TargetProfile())
+    vanilla_root = scan_core(vanilla_core)
+    result = ScanResult(input_path=root, target=target or TargetProfile(), vanilla_core=str(vanilla_root) if vanilla_root else None)
+    note = core_note(vanilla_root)
+    if note:
+        result.notes.append(note)
     # Declared dependencies' folders, for asset and content references they supply (ROADMAP 34.25).
     result.migration_context["dependency_roots"] = [str(p) for p in _dependency_roots(root, provider_roots)]
     for path in sorted(root.rglob("*")):
@@ -581,6 +494,7 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
     _scan_working_copy_tool_debris(root, result)
     _scan_metadata(root, result)
     _scan_mod_info_jar_missing(root, result)
+    scan_jar_not_listed(root, result)
     _scan_jars(root, result)
     _scan_sources(root, result, vanilla_core, provider_roots)
     _scan_assets(root, result)

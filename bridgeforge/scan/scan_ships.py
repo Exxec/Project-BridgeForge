@@ -9,6 +9,7 @@ from .scan_classfile import _iter_jar_class_files, _parse_class_file
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
 from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
+from .scan_core import reference_cores
 from .scan_once import once_per_scan
 
 
@@ -21,8 +22,9 @@ def _unregistered_skill_ids(vanilla_core: Path | None) -> set[str]:
     rows = _read_csv_rows_lenient(skills / "skill_data.csv") or []
     registered = {(r.get("id") or "").strip() for r in rows if not (r.get("id") or "").strip().startswith("#")}
     known = {p.stem for p in skills.glob("*.skill")} | {(r.get("id") or "").strip().lstrip("#") for r in rows}
-    reference = Path(vanilla_core).parent.parent / "Starsector8.1" / "starsector-core" / "data" / "characters" / "skills" / "skill_data.csv"
-    known |= {(r.get("id") or "").strip() for r in _read_csv_rows_lenient(reference) or []}
+    reference = reference_cores(vanilla_core).get("Starsector8.1")
+    if reference is not None:
+        known |= {(r.get("id") or "").strip() for r in _read_csv_rows_lenient(reference / "data" / "characters" / "skills" / "skill_data.csv") or []}
     return {s for s in known - registered if s}
 
 

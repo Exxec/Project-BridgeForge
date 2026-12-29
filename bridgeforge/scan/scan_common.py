@@ -62,7 +62,16 @@ LEGACY_API_RULES = {
         "internal-jvm-api",
         "An internal JVM API import was found; it may not be supported by the selected Java runtime.",
     ),
-    "java.security.SecurityManager": (
+    # The class is java.lang.SecurityManager, which code writes without its package.
+    "System.getSecurityManager": (
+        "security-manager",
+        "SecurityManager APIs are obsolete on modern Java runtimes and require manual review.",
+    ),
+    "System.setSecurityManager": (
+        "security-manager",
+        "SecurityManager APIs are obsolete on modern Java runtimes and require manual review.",
+    ),
+    "extends SecurityManager": (
         "security-manager",
         "SecurityManager APIs are obsolete on modern Java runtimes and require manual review.",
     ),
@@ -214,32 +223,6 @@ SHADOW_PATH_EXTENSIONS = {".system", ".ship", ".wpn", ".variant", ".skin", ".jav
 
 
 GAME_VERSION_RC_PATTERN = re.compile(r"^\d+(?:\.\d+)*[a-zA-Z]*-RC\d+$")
-
-
-# RC8 script-sandbox classloader forbids these at load time (SecurityException:
-# "File access and reflection are not allowed to scripts"). java.lang.ReflectiveOperationException
-# and java.io.IOException are deliberately NOT in these sets/prefixes; they load fine.
-FORBIDDEN_REFLECT_PREFIX = "java/lang/reflect/"
-
-
-FORBIDDEN_NIO_FILE_PREFIX = "java/nio/file/"
-
-
-FORBIDDEN_IO_CLASSES = {
-    "java/io/File",
-    "java/io/FileInputStream",
-    "java/io/FileOutputStream",
-    "java/io/FileReader",
-    "java/io/FileWriter",
-    "java/io/RandomAccessFile",
-}
-
-
-FORBIDDEN_SANDBOX_SOURCE_PATTERN = re.compile(
-    r"\bjava\.lang\.reflect\.[A-Za-z_$][\w$]*"
-    r"|\bjava\.nio\.file\.[A-Za-z_$][\w$]*"
-    r"|\bjava\.io\.(?:File|FileInputStream|FileOutputStream|FileReader|FileWriter|RandomAccessFile)\b"
-)
 
 
 BUNDLED_LIBRARY_PACKAGE_PREFIXES = {

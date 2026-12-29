@@ -330,6 +330,10 @@
    "date": "2026-11-15",
    "commit": "d9b3850c"
   },
+  "jar-class-not-parsed": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "jar-entry-unreadable": {
    "date": "2026-09-14",
    "commit": "966297c2"
@@ -341,6 +345,10 @@
   "jar-linkage-unresolved": {
    "date": "2026-10-11",
    "commit": "f97b824a"
+  },
+  "jar-not-listed": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "jar-path-traversal": {
    "date": "2026-08-31",
@@ -481,6 +489,10 @@
   "loose-script-janino-compile-error": {
    "date": "2026-09-27",
    "commit": "2b0a613c"
+  },
+  "loose-script-janino-not-run": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "loose-script-janino-risk": {
    "date": "2026-09-13",
@@ -745,6 +757,10 @@
   "runtime-placeholder-unsupported-operation": {
    "date": "2026-09-01",
    "commit": "f9d897a3"
+  },
+  "sandbox-forbidden-in-unused-library": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "saved-object-holds-market-ref": {
    "date": "2026-10-11",

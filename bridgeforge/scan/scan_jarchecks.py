@@ -1,4 +1,4 @@
-"""Jar-level checks: linkage, sandbox-forbidden API, bundled library classes, vanilla duplicates, stale bundled source."""
+"""Jar-level checks: linkage, unlisted jars, bundled library classes, vanilla duplicates, stale bundled source."""
 from __future__ import annotations
 
 import json
@@ -11,8 +11,9 @@ from ..models import ScanResult
 from ..zipsafe import MAX_CLASS_BYTES, read_limited
 from collections import Counter
 from pathlib import Path
-from .scan_classfile import _ClassFileInfo, _iter_jar_class_files, _loaded_mod_jars, _parse_class_file, sandbox_forbidden
-from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, FORBIDDEN_SANDBOX_SOURCE_PATTERN, MAX_JAR_ENTRIES, _relative
+from .scan_classfile import _ClassFileInfo, _iter_jar_class_files, _loaded_mod_jars, _parse_class_file, declared_mod_jars
+from .scan_core import REFERENCE_CONFIG, reference_cores
+from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, MAX_JAR_ENTRIES, _relative
 from .scan_javatext import _blank_java_comments
 from .scan_json import _load_lenient_json_file, _read_csv_rows_lenient
 from .scan_once import once_per_scan
@@ -145,66 +146,26 @@ def _scan_jar_interface_methods(root: Path, result: ScanResult, vanilla_core: Pa
         )
 
 
-def _scan_script_sandbox_forbidden_api(root: Path, result: ScanResult) -> None:
-    """RC8's script classloader crashes at runtime the first time a scripted class touches reflection/file I/O."""
-    explanation = (
-        "RC8's script sandbox classloader throws SecurityException(\"File access and reflection are not allowed "
-        "to scripts\") the first time this class is loaded at runtime, because it references java.lang.reflect, "
-        "java.nio.file, or a java.io.File-family type. This is lazy (it only surfaces when the class is actually "
-        "loaded, which can be mid-combat), so a clean boot does not prove it is safe. Remove the reflection/file-I/O "
-        "usage, or move it out of the scripted class, before runtime testing."
-    )
-    for jar, member, data in _iter_jar_class_files(root):
-        info = _parse_class_file(data)
-        if info is None:
-            continue
-        forbidden = sandbox_forbidden(info.referenced_classes)
-        if not forbidden:
-            continue
-        class_name = (info.this_class or member[:-6]).replace("/", ".")
+def scan_jar_not_listed(root: Path, result: ScanResult) -> None:
+    """jar-not-listed: the mod holds a jar, but mod_info.json's "jars" names none that exists, so the game loads none
+    (`declared_mod_jars`). The checks still read such a jar; only what the game would find in it does not count."""
+    if declared_mod_jars(root) != []:  # some jar is loaded, or mod_info.json could not be read
+        return
+    unlisted = [_relative(root, jar) for jar in _loaded_mod_jars(root)]
+    if unlisted:
         result.add(
-            id="script-sandbox-forbidden-api",
-            category="bytecode",
-            severity="critical",
-            classification="MANUAL",
-            confidence="HIGH",
-            explanation=explanation,
-            file=_relative(root, jar),
-            evidence=[f"class:{class_name}", *[f"forbidden:{name.replace('/', '.')}" for name in forbidden]],
+            id="jar-not-listed",
+            category="metadata",
+            severity="high",
+            classification="REVIEW",
+            confidence="DETERMINISTIC",
+            explanation=("The mod folder holds a jar, but mod_info.json's \"jars\" list names no jar that exists, and the game loads "
+                         "only the jars listed there: no class in it runs, and a loose script of the same name is compiled "
+                         "instead. Findings about the jar's classes describe code that does not run as the mod is now. List the "
+                         "jar if the mod needs it, or remove it."),
+            file="mod_info.json",
+            evidence=unlisted[:20],
         )
-
-    source_dirs = [root / "data" / "scripts", root / "src"]
-    seen_sources: set[Path] = set()
-    for source_dir in source_dirs:
-        if not source_dir.is_dir():
-            continue
-        for source in sorted(source_dir.rglob("*.java")):
-            if source in seen_sources:
-                continue
-            seen_sources.add(source)
-            if "disabled_files" in source.relative_to(root).parts:
-                continue
-            try:
-                text = source.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
-            # Blank comments first (same helper _scan_removed_api_calls uses), so a comment that merely
-            # names java.io.File/java.nio.file/java.lang.reflect (to explain the sandbox, or to say they are
-            # avoided) doesn't read the same as code that actually references them. Real case: BF Legacy
-            # Fleets' own class Javadoc named these APIs to describe what it avoids (2026-09-14).
-            matches = sorted(set(FORBIDDEN_SANDBOX_SOURCE_PATTERN.findall(_blank_java_comments(text))))
-            if not matches:
-                continue
-            result.add(
-                id="script-sandbox-forbidden-api",
-                category="bytecode",
-                severity="critical",
-                classification="MANUAL",
-                confidence="HIGH",
-                explanation=explanation,
-                file=_relative(root, source),
-                evidence=[f"forbidden:{name}" for name in matches[:10]],
-            )
 
 
 def _scan_bundled_library_classes(root: Path, result: ScanResult) -> None:
@@ -447,24 +408,18 @@ def _scan_obfuscated_internal_api_use(root: Path, result: ScanResult, vanilla_co
         )
 
 
-_REFERENCE_INSTALLS = ("Starsector62", "Starsector7.2", "Starsector8.1", "Starsector9a", "Starsector9.0", "Starsector9.5.1a")
-
-
 _OLD_VANILLA_CLASSES: dict[str, set[str]] = {}
 
 
 def _old_vanilla_api_classes(vanilla_core: Path) -> set[str]:
-    """Classes any older reference install's starfarer.api.jar shipped (beside RC8's install; CLAUDE.md)."""
-    import zipfile
-
-    base = Path(vanilla_core).resolve().parent.parent
-    key = str(base)
+    """Classes any older reference install's starfarer.api.jar shipped (`scan_core.reference_cores`)."""
+    cores = reference_cores(vanilla_core)
+    key = "|".join(str(core) for core in cores.values())
     if key not in _OLD_VANILLA_CLASSES:
         names: set[str] = set()
-        for install in _REFERENCE_INSTALLS:
-            jar = base / install / "starsector-core" / "starfarer.api.jar"
+        for core in cores.values():
             try:
-                with zipfile.ZipFile(jar) as archive:
+                with zipfile.ZipFile(core / "starfarer.api.jar") as archive:
                     names |= {n[:-6] for n in archive.namelist() if n.endswith(".class") and "$" not in n}
             except (OSError, zipfile.BadZipFile):
                 continue
@@ -479,16 +434,13 @@ def _scan_retired_vanilla_class_copy(root: Path, result: ScanResult, vanilla_cor
     compares only with classes RC8 still has."""
     if vanilla_core is None:
         return
-    import zipfile
-
     old = _old_vanilla_api_classes(vanilla_core)
-    if not old:
-        return
     try:
         with zipfile.ZipFile(Path(vanilla_core) / "starfarer.api.jar") as archive:
             rc8 = {n[:-6] for n in archive.namelist() if n.endswith(".class")}
     except (OSError, zipfile.BadZipFile):
         return
+    unjudged: set[str] = set()
     for jar in sorted(p for p in root.rglob("*.jar") if "disabled_files" not in p.relative_to(root).parts):
         try:
             with zipfile.ZipFile(jar) as archive:
@@ -496,6 +448,8 @@ def _scan_retired_vanilla_class_copy(root: Path, result: ScanResult, vanilla_cor
         except (OSError, zipfile.BadZipFile):
             continue
         for name in names:
+            if not old and name.startswith("com/fs/starfarer/api/") and name not in rc8:
+                unjudged.add(name.replace("/", "."))
             if name.startswith("com/fs/starfarer/api/") and name in old and name not in rc8:
                 result.add(
                     id="retired-vanilla-class-copy",
@@ -510,6 +464,10 @@ def _scan_retired_vanilla_class_copy(root: Path, result: ScanResult, vanilla_cor
                     file=f"{_relative(root, jar)}!{name}.class",
                     evidence=[f"class:{name.replace('/', '.')}"],
                 )
+    if unjudged:
+        result.notes.append(f"{len(unjudged)} class(es) in the game's own package that the game does not have ({', '.join(sorted(unjudged)[:3])}): "
+                            "whether an older game shipped them (retired-vanilla-class-copy) is unknown, because no older reference "
+                            f"install was found beside the core or through bridgeforge-state/{REFERENCE_CONFIG}.")
 
 
 _SOURCE_ROOTS = ("src", "jars/src", "src/src", "jars/source", "source")

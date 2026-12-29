@@ -5,7 +5,7 @@ import json
 import re
 from ..models import ScanResult
 from pathlib import Path
-from .scan_classfile import _iter_jar_class_files, _parse_class_file
+from .scan_classfile import _iter_jar_class_files, _parse_class_file, mod_jar_class_names
 from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, LIBRARY_DEPENDENCY_IDS, LIBRARY_PACKAGES, LIBRARY_PATTERNS, _java_for_major, _relative
 from .scan_game_version import _base_game_version, _game_major, _scan_mod_info_game_version, _version_series  # noqa: F401
 from .scan_content import _source_class_index
@@ -129,13 +129,8 @@ def _annotate_source_reachability(root: Path, result: ScanResult) -> None:
 
 
 def _local_class_names(root: Path) -> set[str]:
-    """Classes the mod defines itself, in its loose sources or its jars (dotted names)."""
-    names = set(_source_class_index(root))
-    for _jar, _member, data in _iter_jar_class_files(root):
-        info = _parse_class_file(data)
-        if info is not None and info.this_class:
-            names.add(info.this_class.replace("/", "."))
-    return names
+    """Classes the mod defines itself, in its loose sources or the jars the game loads (dotted names)."""
+    return set(_source_class_index(root)) | mod_jar_class_names(root)
 
 
 def _attribute_library_usage(result: ScanResult) -> None:

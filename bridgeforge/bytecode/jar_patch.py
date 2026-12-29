@@ -31,7 +31,8 @@ from pathlib import Path
 from bridgeforge.safeio import verify_written
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
 from bridgeforge.rebuild_jar import _diff_class, _parse_class, _ParsedClass
-from bridgeforge.scan.scan_classfile import _parse_class_file, sandbox_forbidden
+from bridgeforge.scan.scan_classfile import _parse_class_file
+from bridgeforge.scan.scan_sandbox import sandbox_forbidden
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
 SCHEMA_VERSION = 1
@@ -190,7 +191,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
                 refusals.append(f"{name} is not in {jar}: a new top-level class")
             entry["new"] = True
             info = _parse_class_file(data)  # a class the jar had is compared below (88.14)
-            forbidden = sandbox_forbidden(info.referenced_classes) if info else ["the class cannot be read"]
+            forbidden = sandbox_forbidden(info.referenced_classes, data) if info else ["the class cannot be read"]
             if forbidden:
                 refusals.append(f"{name}: forbidden sandbox references {forbidden}")
             result["classes"].append(entry)

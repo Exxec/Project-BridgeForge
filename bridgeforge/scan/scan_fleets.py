@@ -4,11 +4,10 @@ from __future__ import annotations
 import re
 from ..models import ScanResult
 from pathlib import Path
-from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file
+from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file, iter_class_files_in_jars
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments, _brace_body, _call_argument_count, _enclosing_method_span, _extract_call_arguments_text, _split_call_arguments
 from .scan_json import _read_csv_rows, _wing_ids_set
-from bridgeforge.zipsafe import read_class
 
 
 # RC8's FleetFactoryV3 multiplies fleet size by the source market's Stats.COMBAT_FLEET_SIZE_MULT.
@@ -318,7 +317,6 @@ def _scan_temporary_market_fleet_source(root: Path, result: ScanResult) -> None:
     market to locInHyper, or builds an internal stand-in that never enters the economy (FleetFactoryV3.java, 2026-10-04).
     The mod's own removeMarket runs through the economy, which AoTD Theory of Toolbox turns into a full structural
     refresh per fleet."""
-    import zipfile
 
     hits: list[tuple[str, str]] = []
     for source in sorted(root.rglob("*.java")):
@@ -331,20 +329,11 @@ def _scan_temporary_market_fleet_source(root: Path, result: ScanResult) -> None:
         if "createMarket(" in text and "removeMarket(" in text and "FleetParamsV3" in text:
             hits.append((_relative(root, source), "source"))
     for jar in sorted(p for p in root.rglob("*.jar") if "disabled_files" not in p.relative_to(root).parts):
-        try:
-            with zipfile.ZipFile(jar) as archive:
-                for name in archive.namelist():
-                    if name.endswith(".class"):
-                        data = read_class(archive, name)
-                        if data is None:  # over MAX_CLASS_BYTES: skip it and read the rest of the jar
-                            continue
-                        # A class that also calls addMarket may remove a market it registered (Omega-Trauma's
-                        # IIRT_Omega_Invasion removes a planet's real market; 2026-10-04): not this pattern.
-                        if (b"createMarket" in data and b"removeMarket" in data and b"FleetParamsV3" in data
-                                and b"addMarket" not in data):
-                            hits.append((f"{_relative(root, jar)}!{name}", "jar"))
-        except (OSError, zipfile.BadZipFile):
-            continue
+        for _jar, name, data in iter_class_files_in_jars([jar]):
+            # A class that also calls addMarket may remove a market it registered (Omega-Trauma's
+            # IIRT_Omega_Invasion removes a planet's real market; 2026-10-04): not this pattern.
+            if b"createMarket" in data and b"removeMarket" in data and b"FleetParamsV3" in data and b"addMarket" not in data:
+                hits.append((f"{_relative(root, jar)}!{name}", "jar"))
     for file, where in hits:
         result.add(
             id="temporary-market-fleet-source",

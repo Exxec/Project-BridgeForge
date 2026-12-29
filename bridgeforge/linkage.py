@@ -25,8 +25,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from .zipsafe import MAX_CLASS_BYTES, ZipEntryTooLarge, read_limited
-
+MAX_LINKAGE_ENTRIES = 1_000_000  # no jar is left out for its size here (Salvage Everything bundles 3000 API classes)
 CORE_JARS = ("starfarer.api.jar", "starfarer_obf.jar", "fs.common_obf.jar", "fs.sound_obf.jar", "json.jar", "log4j-1.2.9.jar",
              "lwjgl.jar", "lwjgl_util.jar", "xstream-1.4.10.jar", "janino.jar", "commons-compiler.jar", "commons-compiler-jdk.jar",
              "jinput.jar", "jogg-0.0.7.jar", "jorbis-0.0.15.jar", "txw2-2.3.0.jar", "txw2-3.0.2.jar", "webp-imageio-0.1.6.jar")  # RC8 and 0.98.5a ship txw2-3.0.2 (2026-11-15)
@@ -131,19 +130,17 @@ def parse_class(data: bytes) -> ClassInfo | None:
 
 
 def jar_classes(jar: Path) -> dict[str, ClassInfo]:
+    """The classes of `jar` by internal name. An entry that cannot be read is left out and the rest of the jar is still read:
+    a bad CRC in A.class used to hide every broken call after it (106.3). `jar_read_error` says whether anything was left out."""
+    from .scan.scan_classfile import iter_class_files_in_jars
+
     found: dict[str, ClassInfo] = {}
-    try:
-        with zipfile.ZipFile(jar) as archive:
-            for name in archive.namelist():
-                if name.endswith(".class"):
-                    try:
-                        info = parse_class(read_limited(archive, name, MAX_CLASS_BYTES))  # hardening rule: untrusted mod jars
-                    except ZipEntryTooLarge:
-                        continue
-                    if info and info.name:
-                        found[info.name] = info
-    except (OSError, zipfile.BadZipFile):
-        pass
+    for _jar, member, data in iter_class_files_in_jars([jar], max_entries=MAX_LINKAGE_ENTRIES):
+        if member.startswith("META-INF/"):
+            continue  # a multi-release jar's copy for a newer Java version must not replace the normal class
+        info = parse_class(data)
+        if info and info.name:
+            found[info.name] = info
     return found
 
 

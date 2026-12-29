@@ -236,11 +236,18 @@ def _apply_janino_outcome(root: Path, result: ScanResult, janino: dict) -> None:
     generics to Object. Yunru's Unpack Blueprints' original, flagged for 9 typed loops, compiles.
     So a file Janino accepted drops its risk finding, and a file it rejected gets a MANUAL error.
     """
-    if janino.get("status") not in ("PASS", "FAIL"):
-        return
     failures = janino.get("failures") or {}
+    finished = janino.get("status") in ("PASS", "FAIL")
+    if not finished and janino.get("status"):
+        # Said, not passed over: the scripts have javac's word only. A run that stopped early keeps what it had found (106.3).
+        result.add(
+            id="loose-script-janino-not-run", category="build", severity="medium", classification="UNKNOWN", confidence="DETERMINISTIC",
+            explanation=("The game's own compiler (Janino) did not check all of this mod's loose scripts, so whether the game compiles them is "
+                         f"unknown even where javac accepts them: {janino.get('reason') or 'no reason given'}."),
+            evidence=[f"checked:{janino.get('checked', 0)}", f"failed:{len(failures)}"],
+        )
     checked_ok = set()
-    if janino.get("checked"):
+    if finished and janino.get("checked"):
         risky = {f.file for f in result.findings if f.id == "loose-script-janino-risk"}
         checked_ok = {path for path in risky if path not in failures}
     result.findings[:] = [f for f in result.findings if not (f.id == "loose-script-janino-risk" and f.file in checked_ok)]

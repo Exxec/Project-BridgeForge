@@ -33,6 +33,21 @@ class ApplyJaninoOutcomeTests(unittest.TestCase):
     def test_unavailable_janino_leaves_the_guess(self) -> None:
         result = _result_with_risk("data/scripts/Ok.java")
         _apply_janino_outcome(Path("."), result, {"status": "UNAVAILABLE", "failures": {}, "checked": 0})
+        self.assertEqual([f.id for f in result.findings], ["loose-script-janino-risk", "loose-script-janino-not-run"])
+
+    def test_a_janino_run_that_stopped_early_keeps_what_it_found_and_says_so(self) -> None:
+        result = _result_with_risk("data/scripts/Ok.java")
+        _apply_janino_outcome(Path("."), result, {"status": "UNAVAILABLE", "reason": "Janino harness stopped early: boom",
+                                                  "failures": {"data/scripts/Bad.java": "Unexpected token"}, "checked": 1})
+        found = {f.id: f for f in result.findings}
+        self.assertEqual(sorted(found), ["loose-script-janino-compile-error", "loose-script-janino-not-run", "loose-script-janino-risk"])
+        self.assertEqual(found["loose-script-janino-not-run"].classification, "UNKNOWN")
+        self.assertIn("stopped early: boom", found["loose-script-janino-not-run"].explanation)
+        self.assertEqual(found["loose-script-janino-not-run"].evidence, ["checked:1", "failed:1"])
+
+    def test_scripts_with_no_janino_answer_at_all_add_nothing(self) -> None:
+        result = _result_with_risk("data/scripts/Ok.java")
+        _apply_janino_outcome(Path("."), result, {})
         self.assertEqual([f.id for f in result.findings], ["loose-script-janino-risk"])
 
 

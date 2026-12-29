@@ -67,5 +67,11 @@ def main(argv: list[str] | None = None) -> int:
     except TargetError as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
+    from .scan.scan_core import refuse_bad_core
+
+    problem = refuse_bad_core(args)
+    if problem:
+        print(f"bridgeforge: {problem}.", file=sys.stderr)
+        return 2
     registered = dispatch(args)
     return 2 if registered is None else registered

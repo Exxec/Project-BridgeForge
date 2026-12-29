@@ -27,8 +27,9 @@ ACC_SYNCHRONIZED = 0x0020
 ACC_SYNTHETIC = 0x1000
 
 
-def _cls(name: str = "Foo", major: int = 61, minor: int = 0, methods: dict | None = None, fields: dict | None = None, refs: set | None = None) -> _ParsedClass:
-    return _ParsedClass(name, major, minor, methods or {}, fields or {}, refs or set())
+def _cls(name: str = "Foo", major: int = 61, minor: int = 0, methods: dict | None = None, fields: dict | None = None, refs: set | None = None,
+         sandbox_refused: list[str] | None = None) -> _ParsedClass:
+    return _ParsedClass(name, major, minor, methods or {}, fields or {}, refs or set(), sandbox_refused=sandbox_refused or [])
 
 
 class ResolveWorkspaceTests(unittest.TestCase):
@@ -207,7 +208,7 @@ class DiffClassNormalizationTests(unittest.TestCase):
 
     def test_forbidden_sandbox_reference_reported(self) -> None:
         old = _cls(refs=set())
-        new = _cls(refs={"java/io/File", "java/lang/String"})
+        new = _cls(refs={"java/io/File", "java/lang/String"}, sandbox_refused=["java/io/File"])
         diff = _diff_class("Foo.class", old, new)
         self.assertIsNotNone(diff)
         self.assertEqual(diff["forbidden_sandbox_references"], ["java.io.File"])

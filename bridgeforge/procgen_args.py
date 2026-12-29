@@ -18,10 +18,8 @@ bundled sources are parsed; jar classes are read with javap when a JDK is availa
 from __future__ import annotations
 
 import re
-import zipfile
 from pathlib import Path
 from bridgeforge.bytecode.javap_batch import class_listings
-from bridgeforge.zipsafe import read_class
 
 _CALL = re.compile(r"\b(initStar|addPlanet)\s*\(")
 _NUMBER = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*[fFdD]?\s*$")
@@ -141,12 +139,9 @@ def jar_suspects(jar: Path, javap: Path) -> list[tuple[str, str, str, list[str]]
     """(class, method, call, problems) for one jar's classes that mention initStar or addPlanet, from one javap launch per jar
     (96.5 P1). A class whose entry name is not a plain binary name is skipped: javap would read it as an option or a path
     (93.45)."""
-    try:
-        with zipfile.ZipFile(jar) as archive:
-            names = [n for n in archive.namelist() if n.endswith(".class") and (b"initStar" in (data := read_class(archive, n) or b"")
-                                                                                or b"addPlanet" in data)]
-    except (OSError, zipfile.BadZipFile):
-        return []
+    from .scan.scan_classfile import iter_class_files_in_jars
+
+    names = [name for _jar, name, data in iter_class_files_in_jars([jar]) if b"initStar" in data or b"addPlanet" in data]
     found = []
     for name, listing in class_listings(javap, jar, names).items():
         found += [(name, method, call, problems) for method, call, problems in javap_suspects(listing)]
