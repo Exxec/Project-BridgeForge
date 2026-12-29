@@ -179,7 +179,7 @@ class Closure:
 
     def _projectile(self, ident: str, why: str) -> None:
         """A .proj by its id. A weapon whose projectile nothing defines stops the game (RC8-97); a missile's child projectile is
-        looked up by name when it splits (RC8-104)."""
+        looked up by name when it splits (RC8-105)."""
         path = self.source.proj.get(ident)
         if path is not None:
             self._add_path(path, why)
@@ -251,7 +251,7 @@ class Closure:
         if kind == "hull":
             self._need("shipsystem", row.get("system id", ""), f"{key} row column 'system id'")
             self._need_known("shipsystem", row.get("travel drive", ""), f"{key} row column 'travel drive'")
-            # The game builds the defense system only for a PHASE shield (RC8-104); any other hull's is read by nothing.
+            # The game builds the defense system only for a PHASE shield (RC8-105); any other hull's is read by nothing.
             if (row.get("shield type") or "").strip().upper() == "PHASE":
                 self._need_known("shipsystem", row.get("defense id", ""), f"{key} row column 'defense id'")
 

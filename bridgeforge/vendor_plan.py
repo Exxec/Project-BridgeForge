@@ -150,10 +150,11 @@ class _Index:
     def _read_jars(self, root: Path) -> None:
         listed = declared_mod_jars(root) or []  # first, so a copy of a class in a spare jar is not taken for it
         jars = loaded_jars(root) if self.loaded else [*listed, *(jar for jar in sorted(root.rglob("*.jar")) if jar not in listed)]
+        names = {jar: jar_path(root, jar) for jar in jars}
         for jar, member, data in iter_class_files_in_jars(jars):
             info = _parse_class_file(data)
             if info is not None and info.this_class:
-                self.jar_classes.setdefault(info.this_class.replace("/", "."), (f"{jar_path(root, Path(jar))}!{member}", info))
+                self.jar_classes.setdefault(info.this_class.replace("/", "."), (f"{names[jar]}!{member}", info))
 
     @functools.cached_property
     def classes(self) -> ClassNames:

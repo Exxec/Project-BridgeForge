@@ -134,7 +134,7 @@ class CarrierResolutionTests(unittest.TestCase):
             _write(carrier / "data/scripts/Loose.java", "package data.scripts;\npublic class Loose {}\n")
             _write(carrier / "data/campaign/industries.csv", "id,name\nown_industry,Own\n")
             _write(carrier / "data/hulls/ship_data.csv", "name,id\nOwn,own_hull\n")
-            _write(carrier / "data/hulls/own.skin", json.dumps({"skinHullId": "skin_hull", "baseHullId": "own_hull"}))
+            _write(carrier / "data/hulls/skins/own.skin", json.dumps({"skinHullId": "skin_hull", "baseHullId": "own_hull"}))
             _write(carrier / "data/variants/own.variant", json.dumps({"variantId": "own_v", "hullId": "own_hull"}))
             _write(carrier / "data/weapons/own.wpn", json.dumps({"id": "own_gun"}))
             _write(carrier / "data/hulls/wing_data.csv", "id,variant\nown_wing,own_v\n")

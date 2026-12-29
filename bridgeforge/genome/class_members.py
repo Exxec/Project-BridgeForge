@@ -27,8 +27,9 @@ def _loaded_classes(root: Path) -> dict[str, str]:
     from bridgeforge.vendor_plan import jar_path, loaded_jars
 
     found: dict[str, str] = {}
-    for jar, member, _data in iter_class_files_in_jars(loaded_jars(Path(root))):  # the canonical walk (WP6)
-        found.setdefault(member, jar_path(Path(root), Path(jar)))
+    names = {jar: jar_path(Path(root), jar) for jar in loaded_jars(Path(root))}
+    for jar, member, _data in iter_class_files_in_jars(names):  # the canonical walk (WP6)
+        found.setdefault(member, names[jar])
     return found
 
 

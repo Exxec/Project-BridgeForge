@@ -214,7 +214,7 @@
     "bridgeforge/validate.py": 1,
     "bridgeforge/value_proposals.py": 1,
     "bridgeforge/vanilla_migration.py": 2,
-    "bridgeforge/vendor_plan.py": 20,
+    "bridgeforge/vendor_plan.py": 15,
     "bridgeforge/working_tree.py": 1,
     "bridgeforge/workspace_tools.py": 6
   }

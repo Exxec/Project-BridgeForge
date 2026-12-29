@@ -1,7 +1,7 @@
 """The texts of `data/strings/strings.json` a gene's code shows (ROADMAP-3 106.3, second review of area 5).
 
 `SettingsAPI.getString(category, id)` reads them. A text the carrier lacks stops nothing: the player reads "Missing string: [tip]"
-where the text belongs (RC8-105). Each text is a need, not a member, like the sounds of combat_needs.py: other code of the donor may show the same text
+where the text belongs (RC8-106). Each text is a need, not a member, like the sounds of combat_needs.py: other code of the donor may show the same text
 and no scan would notice it gone.
 
 Many mods read their texts through a helper, `txt("tip")`, whose call names no constant id. Then a text counts when its category
