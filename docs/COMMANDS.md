@@ -2022,6 +2022,7 @@ recompile a few edited classes and swap them into a mod jar, checked against the
 | `sources` | nargs + | the edited .java files (a scratch copy or an escalation attempt's) |
 | `--source-root` SOURCE_ROOT | - | the mod's source tree, relative to working/ (e.g. jars/src); with --install each source is copied there by its package |
 | `--allow-removed` ALLOW_REMOVED | repeatable | a member name whose removal is intended (a hull-mod field moved to per-ship custom data); repeatable |
+| `--allow-changed` NAME | repeatable | a member name that may lose access or become (or stop being) static, or a superclass (path/Class) the class may now extend: the change is intended; repeatable |
 | `--vanilla-core` VANILLA_CORE | - | read-only starsector-core, put on the compile classpath |
 | `--jdk` JDK | - | - |
 | `--install` | - | only when PASS: keep the old jar and sources in scratch/jar-patch-<date>/ and swap the classes in |
@@ -2044,6 +2045,8 @@ rebuild the jar classes whose src/ files changed (agent or fixer edits) into the
 | `--lib` LIB | repeatable | a library jar to compile against; repeatable |
 | `--jdk` JDK | - | - |
 | `--allow-removed` ALLOW_REMOVED | repeatable | a member whose removal is intended beyond the fields hullmod-instance-state packets list (those are allowed automatically); repeatable |
+| `--allow-changed` NAME | repeatable | a member name that may lose access or become (or stop being) static, or a superclass (path/Class) the class may now extend: the change is intended; repeatable |
+| `--allow-overwrite` CLASS | repeatable | a class (path/Class) changed in the jar without its source, whose change may be lost; repeatable |
 | `--apply` | - | patch the jar (backup in scratch/jar-patch-<date>/) and record the built sources |
 | `--confirm-built` | - | build nothing: for each edited source called not rebuilt, prove that the jar already holds exactly what it compiles to, and with --apply record it as built (ROADMAP-3 104.33) |
 | `--json` | - | - |
@@ -2073,6 +2076,7 @@ rebuild a mod's jar from its sources and compare it with the original: class/met
 | `--providers` PROVIDERS | repeatable | mods folder, mod folder or In operation tree to search for declared dependencies; repeatable (default: <repo>/In operation and its rig's mods) |
 | `--output` OUTPUT | - | where the rebuilt jar and compiled classes go (default: a new temp directory) |
 | `--keep-class` PACKAGE/\|CLASS | repeatable | a package folder (lib/) or class (lib/L) that may be taken over from the old jar without source, for a library the jar bundles; recorded; repeatable. Any other class without source is REVIEW and not installed |
+| `--allow-changed` NAME | repeatable | a member name that may lose access or become (or stop being) static, or a superclass (path/Class) the class may now extend: the change is intended; repeatable |
 | `--install` | - | only when status is PASS: move the working copy's current jar to scratch/moved-<date>/ (logged in MOVES.log) and copy the rebuilt jar in |
 | `--json` | - | - |
 

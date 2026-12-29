@@ -19,22 +19,26 @@ What it does:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import tempfile
 import zipfile
 from collections import Counter
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
-from bridgeforge.safeio import verify_written
+from bridgeforge.file_hash import sha256_file
+from bridgeforge.safeio import safe_rmtree, verify_written
+from bridgeforge.bytecode.class_code import Rewrites, differences
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
-from bridgeforge.mod_files import jar_files
-from bridgeforge.rebuild_jar import _diff_class, _parse_class, _ParsedClass
-from bridgeforge.scan.scan_classfile import _parse_class_file
+from bridgeforge.mod_files import jar_files, read_mod_info
+from bridgeforge.rebuild_jar import _closed_to_others, _diff_class, _parse_class, _ParsedClass
+from bridgeforge.scan.scan_classfile import _parse_class_file, iter_class_files_in_jars
 from bridgeforge.scan.scan_sandbox import sandbox_forbidden
-from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
+from bridgeforge.zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
 
 SCHEMA_VERSION = 1
 _NOISE = re.compile(r"StringBuilder|String\.valueOf|StringConcatFactory|makeConcat|Logger|getLogger")
@@ -91,6 +95,13 @@ def shipped_release(jar_path: Path, sources: list[Path]) -> str | None:
     return None
 
 
+def shipped_debug(jar_path: Path, sources: list[Path]) -> list[str]:
+    """`-g` when the jar's class for one of these sources names its local variables: with `-g` javac also stores a `final` local constant that nothing
+    reads, and every later slot moves (Stinger Shipyards' sex_SurveyData, 2026-12-29)."""
+    entries = ["/".join(filter(None, (_package_path(Path(source)), Path(source).stem))) + ".class" for source in sources]
+    return ["-g"] if any(b"LocalVariableTable" in data for data in _read_named(jar_path, entries).values()) else []
+
+
 _COMPILER_MADE = ("lambda$", "access$", "$$$reportNull$$$")
 _ACC_PRIVATE, _ACC_BRIDGE, _ACC_SYNTHETIC = 0x0002, 0x0040, 0x1000
 
@@ -128,10 +139,171 @@ def _read_named(jar_path: Path, names) -> dict[str, bytes]:
             found[name] = read_limited(archive, info, MAX_CLASS_BYTES)
     return found
 
+
+def _patch_classpath(workspace: Path, working: Path, vanilla_core: Path | None, provider_roots: list[Path] | None, extra: list[Path] | None) -> str:
+    if provider_roots is None:
+        from bridgeforge.rig.queue_rig import queue_rig_mods
+
+        rig_mods = queue_rig_mods(workspace.parent, vanilla_core)
+        provider_roots = [rig_mods] if rig_mods else []
+    # Declared dependencies are also looked up in the queue: Magellan Shenanigans needs Magellan Protectorate's
+    # classes, a queued mod not in the rig (2026-10-01). Only the rig's jars are added wholesale (below).
+    dependency_roots = [*provider_roots, workspace.parent] if workspace.parent not in provider_roots else list(provider_roots)
+    classpath = [assemble_classpath(working, vanilla_core, dependency_roots).classpath()]
+    # Also every jar the rig's mods declare: the game loads them together, and a mod can use a library it never
+    # declared (Vayra's Sector and LazyLib, 2026-09-30). Only declared jars: FlowerGod's build/cp held a game jar copy.
+    # Not the rig's own copy of this mod: a class since removed from working/ would still compile from it (106.3 G1).
+    own = (read_mod_info(working) or {}).get("id")
+    for root in provider_roots:
+        for info_path in sorted(Path(root).glob("*/mod_info.json")):
+            info = read_mod_info(info_path.parent) or {}
+            if own is None or info.get("id") != own:
+                classpath += [str(jar) for jar in jar_files(info_path.parent, info)]
+    # Library jars named by the caller: a mod can use one it never declared (Navarchy of Tania imports LazyLib and
+    # Nexerelin with no mod_info dependency, 2026-11-16; ROADMAP-3 item 92.26).
+    classpath += [str(Path(jar)) for jar in extra or [] if Path(jar).is_file()]
+    return os.pathsep.join(entry for entry in classpath if entry)
+
+
+_ACC_PROTECTED, _ACC_STATIC = 0x0004, 0x0008
+_ACC_FINAL_ABSTRACT = 0x0410  # newly final: a class that overrides or writes it no longer links; newly abstract: a call has no code to run
+_FLAG_WORDS = ((0x0001, "public"), (_ACC_PRIVATE, "private"), (_ACC_PROTECTED, "protected"), (_ACC_STATIC, "static"), (0x0010, "final"), (0x0400, "abstract"))
+
+
+def _flag_words(flags: int) -> str:
+    words = [word for bit, word in _FLAG_WORDS if flags & bit]
+    return " ".join(words if flags & 0x0007 else ["package-private", *words])
+
+
+def _access_rank(flags: int) -> int:
+    return 3 if flags & 0x0001 else 2 if flags & _ACC_PROTECTED else 0 if flags & _ACC_PRIVATE else 1
+
+
+def _changed_access(entry: str, old: _ParsedClass, new: _ParsedClass, allowed: set[str]) -> tuple[dict[str, list[str]], list[str]]:
+    """(every member whose flags changed, those another class can no longer reach the same way). A member that lost access, or went to
+    or from static, passes the member comparison and then throws IllegalAccessError or IncompatibleClassChangeError in the
+    class that uses it (106.3 G7). Left out of the second list: what nothing outside the nest reaches, as in `_changed_descriptors`."""
+    changed: dict[str, list[str]] = {}
+    refused = []
+    local = re.search(r"\$\d", entry) is not None
+    for kind, before, after in (("methods_modified", old.methods, new.methods), ("fields_modified", old.fields, new.fields)):
+        for key in sorted(before.keys() & after.keys()):
+            was, now = before[key].access_flags, after[key].access_flags
+            if _flag_words(was) == _flag_words(now):
+                continue
+            label = f"{key[0]}{'' if key[1].startswith('(') else ':'}{key[1]}"
+            text = f"{label}: {_flag_words(was)} -> {_flag_words(now)}"
+            changed.setdefault(kind, []).append(text)
+            reached = not was & (_ACC_PRIVATE | _ACC_SYNTHETIC) and not (local and key[0] == "<init>")
+            if reached and (_access_rank(now) < _access_rank(was) or (was ^ now) & _ACC_STATIC or now & ~was & _ACC_FINAL_ABSTRACT) and not allowed & {key[0], label}:
+                refused.append(text)
+    if old.access_flags & 0x0001 and not new.access_flags & 0x0001 and entry.removesuffix(".class") not in allowed:
+        refused.append(f"{entry.removesuffix('.class')}: public -> package-private")
+    became = _closed_to_others(old, new)
+    if became and not local:
+        changed.setdefault("class_modified", []).append(became[0])
+        if became[1] and entry.removesuffix(".class") not in allowed:
+            refused.append(f"{entry.removesuffix('.class')}: {became[0]}")
+    return changed, refused
+
+
+def _header_refusal(name: str, old: bytes, new: bytes, allowed: set[str]) -> list[str]:
+    """The class header must not change. Epta's seven_defensefunnels says `extends BaseHullMod` with `import ...combat.*`; another
+    rig mod's jar on the classpath held a data/hullmods/BaseHullMod, javac preferred that same-package class, and the patched
+    class extended a class the game did not have: NoClassDefFoundError at startup (EPTA-20261013). A new superclass the
+    caller names is meant (`port-interfaces` gives a class the game's own base class)."""
+    before, after = _parse_class_file(old), _parse_class_file(new)
+    if before is None or after is None:
+        return []
+    if (before.super_class == after.super_class or after.super_class in allowed) and not (set(before.interfaces) ^ set(after.interfaces)) - allowed:
+        return []
+    return [f"{name}: class header changed (extends {before.super_class} -> {after.super_class}, implements "
+            f"{sorted(before.interfaces)} -> {sorted(after.interfaces)}); import the intended type explicitly, or name what is meant to change with --allow-changed"]
+
+
+def _compare_class(name: str, old: bytes, data: bytes, javap: Path, allowed: set[str], allowed_changes: set[str]) -> tuple[dict, list[str]]:
+    """(the row of a class the jar already has, why it may not replace it)."""
+    entry: dict = {"class": name}
+    old_parsed, new_parsed = _parse_class(old), _parse_class(data)
+    if old_parsed is None or new_parsed is None:
+        return entry, [f"{name}: the {'shipped' if old_parsed is None else 'new'} class cannot be read, so its members cannot be compared"]
+    diff = _diff_class(name, old_parsed, new_parsed) or {}
+    # Compare raw member names: the diff's labels join name and descriptor ("checkF").
+    gone = ({key[0] for key in old_parsed.methods} - {key[0] for key in new_parsed.methods}) | \
+           ({key[0] for key in old_parsed.fields} - {key[0] for key in new_parsed.fields})
+    # $$$reportNull$$$N is IntelliJ's @NotNull instrumentation, generated per class; javac does not emit it, so a
+    # recompiled class always loses it (Exotica 2.1.1-RC3 ExoticaTechHM$1/$2, 2026-10-26). Like lambda$/access$,
+    # it is compiler-made, never called from outside the class.
+    removed = sorted(member for member in gone if member not in allowed and not member.startswith(_COMPILER_MADE))
+    removed += _changed_descriptors(name, old_parsed, new_parsed, gone | allowed)
+    refusals = [f"{name}: removed {', '.join(removed)} (name them in allow_removed if intended)"] if removed else []
+    modified, unreachable = _changed_access(name, old_parsed, new_parsed, allowed_changes)
+    if unreachable:
+        refusals.append(f"{name}: less access, a static change, or newly final or abstract: {', '.join(unreachable)} (name them with --allow-changed if intended)")
+    refusals += _header_refusal(name, old, data, allowed_changes)
+    with tempfile.TemporaryDirectory() as tmp:
+        before, after = Path(tmp) / "before.class", Path(tmp) / "after.class"
+        before.write_bytes(old)
+        after.write_bytes(data)
+        old_calls, old_null = _javap_stats(javap, before)
+        new_calls, new_null = _javap_stats(javap, after)
+    changed = {k: new_calls.get(k, 0) - old_calls.get(k, 0) for k in set(old_calls) | set(new_calls) if new_calls.get(k, 0) != old_calls.get(k, 0)}
+    entry.update({
+        "members": {k: diff.get(k, []) for k in ("methods_removed", "methods_added", "fields_removed", "fields_added") if diff.get(k)} | modified,
+        "calls_changed": {k: v for k, v in sorted(changed.items()) if not _NOISE.search(k) and not _in_nest(k, name)},
+        "concat_or_logging_calls_changed": sorted(k for k in changed if _NOISE.search(k)),
+        # Calls inside the class's own nest: an old javac reached a private inner member through a synthetic
+        # access$NNN bridge, Java 11+ calls it directly (VayraGhostShip$NanobotData, 2026-09-30). Shown, not counted.
+        "nest_calls_changed": {k: v for k, v in sorted(changed.items()) if not _NOISE.search(k) and _in_nest(k, name)},
+        "null_checks": [old_null, new_null],
+        "forbidden_sandbox_references": diff.get("forbidden_sandbox_references", []),
+        "forbidden_sandbox_references_kept": diff.get("forbidden_sandbox_references_kept", []),  # the shipped class names them too
+    })
+    if entry["forbidden_sandbox_references"]:
+        refusals.append(f"{name}: forbidden sandbox references {entry['forbidden_sandbox_references']}")
+    return entry, refusals
+
+
+def _new_class(name: str, data: bytes, jar: str) -> tuple[dict, list[str]]:
+    """(the row of a class the jar does not have, why it may not go in)."""
+    refusals = [] if "$" in name.rsplit("/", 1)[-1] else [f"{name} is not in {jar}: a new top-level class"]
+    info = _parse_class_file(data)
+    forbidden = sandbox_forbidden(info.referenced_classes, data) if info else ["the class cannot be read"]
+    if forbidden:
+        refusals.append(f"{name}: forbidden sandbox references {forbidden}")
+    return {"class": name, "new": True}, refusals
+
+
+NOT_THE_SOURCE = "the source is not what the jar's class was built from"
+NEXT_STEP = ("Do not build from this source: decompile the class from the jar (decompile-jar) and edit that with patch-jar-class. "
+             "`relink` takes the bytecode route by itself where only a void return became a value")
+
+
+def _source_differs(jar_path: Path, new_classes: dict[str, bytes], shipped: dict[str, bytes], javap: Path, rewrites: Rewrites) -> dict[str, str]:
+    """{class entry: why it, but for what the calling tool rewrites, is not the jar's own} (106.3 G1), for each that differs, a class
+    the source makes and the jar lacks, or the other way round. A compiler-made class (`Outer$1` for a private constructor) is neither."""
+    def made_by_hand(data: bytes) -> bool:
+        parsed = _parse_class(data)
+        return parsed is None or not parsed.access_flags & _ACC_SYNTHETIC
+
+    outer = {name.removesuffix(".class") for name in new_classes if "$" not in name.rsplit("/", 1)[-1]}
+    unread: list[str] = []
+    nested = {name: data for _jar, name, data in iter_class_files_in_jars([jar_path], unread, skipped_entries=unread)
+              if "$" in name and name not in new_classes and name.partition("$")[0] in outer}
+    found = differences(javap, {name: (shipped[name], data) for name, data in new_classes.items() if name in shipped}, rewrites)
+    found |= {name: "the source makes it, the jar has no such class" for name, data in new_classes.items() if name not in shipped and made_by_hand(data)}
+    found |= {name: "the jar has it, the source does not make it" for name, data in nested.items() if made_by_hand(data)}
+    found |= {text: "the jar has it and it cannot be read" for text in unread if any(f"{name}$" in text for name in outer)}
+    return dict(sorted(found.items()))
+
+
 def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla_core: Path | None = None,
                       provider_roots: list[Path] | None = None, source_root: str | None = None,
                       allow_removed: list[str] | None = None, install: bool = False, jdk: Path | None = None,
-                      extra_classpath: list[Path] | None = None, release: str | None = None) -> dict:
+                      extra_classpath: list[Path] | None = None, release: str | None = None, allow_changed: list[str] | None = None,
+                      same_code: Rewrites | None = None, guard: Callable[[dict[str, bytes]], list[str]] | None = None) -> dict:
+    """`allow_changed`: members that may lose access or change static, and a new superclass, by name. `same_code`: refuse unless the sources
+    give the jar's own code but for these rewrites. `guard`: given the new classes, says why one may not go in."""
     workspace = Path(workspace).expanduser().resolve()
     working = workspace / "working"
     jar_path = (working / jar).resolve()
@@ -144,109 +316,39 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
     jdk_info = find_jdk(jdk)
     if jdk_info is None:
         raise JarPatchError("No JDK found (checked --jdk, In operation/_rig/jdk-*, JAVA_HOME, PATH).")
-    if provider_roots is None:
-        from bridgeforge.rig.queue_rig import queue_rig_mods
-
-        rig_mods = queue_rig_mods(workspace.parent, vanilla_core)
-        provider_roots = [rig_mods] if rig_mods else []
-    # Declared dependencies are also looked up in the queue: Magellan Shenanigans needs Magellan Protectorate's
-    # classes, a queued mod not in the rig (2026-10-01). Only the rig's jars are added wholesale (below).
-    dependency_roots = [*provider_roots, workspace.parent] if workspace.parent not in provider_roots else list(provider_roots)
-    classpath = assemble_classpath(working, vanilla_core, dependency_roots).classpath()
-    # Also every jar the rig's mods declare: the game loads them together, and a mod can use a library it never
-    # declared (Vayra's Sector and LazyLib, 2026-09-30). Only declared jars: FlowerGod's build/cp held a game jar copy.
-    import os
-
-    from bridgeforge.scan.scanner import _load_lenient_json_file
-    extra = []
-    for root in provider_roots:
-        for info_path in sorted(Path(root).glob("*/mod_info.json")):
-            info = _load_lenient_json_file(info_path) or {}
-            if isinstance(info, dict):
-                extra += [str(jar) for jar in jar_files(info_path.parent, info)]
-    # Library jars named by the caller: a mod can use one it never declared (Navarchy of Tania imports LazyLib and
-    # Nexerelin with no mod_info dependency, 2026-11-16; ROADMAP-3 item 92.26).
-    extra += [str(Path(j)) for j in extra_classpath or [] if Path(j).is_file()]
-    if extra:
-        classpath = os.pathsep.join([classpath, *extra]) if classpath else os.pathsep.join(extra)
-    if release is None:
-        release = shipped_release(jar_path, sources)
-
-    out_dir = Path(tempfile.mkdtemp(prefix="bf-jar-patch-"))
-    run = run_javac(jdk_info.javac, classpath, sources, out_dir / "classes", release=release)
+    classpath = _patch_classpath(workspace, working, vanilla_core, provider_roots, extra_classpath)
+    with tempfile.TemporaryDirectory(prefix="bf-jar-patch-") as directory:
+        built = Path(directory) / "classes"
+        run = run_javac(jdk_info.javac, classpath, sources, built, release=release or shipped_release(jar_path, sources),
+                        extra_args=shipped_debug(jar_path, sources))
+        new_classes = {p.relative_to(built).as_posix(): p.read_bytes() for p in sorted(built.rglob("*.class"))}
     result = {"schema_version": SCHEMA_VERSION, "mode": "PATCH_JAR_CLASS", "workspace": str(workspace), "jar": jar,
               "sources": [str(s) for s in sources], "compile": {"success": run.success, "errors": run.errors[:20]},
               "classes": [], "installed": False}
     if not run.success:
         return {**result, "status": "FAIL", "reason": "compile failed"}
 
-    new_classes = {p.relative_to(out_dir / "classes").as_posix(): p.read_bytes() for p in sorted((out_dir / "classes").rglob("*.class"))}
     shipped = _read_named(jar_path, new_classes)
-    allowed = set(allow_removed or [])
-    refusals = []
+    refusals: list[str] = []
     for name, data in sorted(new_classes.items()):
-        entry: dict = {"class": name}
-        old = shipped.get(name)
-        if old is None:
-            if "$" not in name.rsplit("/", 1)[-1]:
-                refusals.append(f"{name} is not in {jar}: a new top-level class")
-            entry["new"] = True
-            info = _parse_class_file(data)  # a class the jar had is compared below (88.14)
-            forbidden = sandbox_forbidden(info.referenced_classes, data) if info else ["the class cannot be read"]
-            if forbidden:
-                refusals.append(f"{name}: forbidden sandbox references {forbidden}")
-            result["classes"].append(entry)
-            continue
-        old_parsed, new_parsed = _parse_class(old), _parse_class(data)
-        if old_parsed is None or new_parsed is None:
-            refusals.append(f"{name}: the {'shipped' if old_parsed is None else 'new'} class cannot be read, so its members cannot be compared")
-            result["classes"].append(entry)
-            continue
-        diff = _diff_class(name, old_parsed, new_parsed) or {}
-        # Compare raw member names: the diff's labels join name and descriptor ("checkF").
-        gone = ({key[0] for key in old_parsed.methods} - {key[0] for key in new_parsed.methods}) | \
-               ({key[0] for key in old_parsed.fields} - {key[0] for key in new_parsed.fields})
-        # $$$reportNull$$$N is IntelliJ's @NotNull instrumentation, generated per class; javac does not emit it, so a
-        # recompiled class always loses it (Exotica 2.1.1-RC3 ExoticaTechHM$1/$2, 2026-10-26). Like lambda$/access$,
-        # it is compiler-made, never called from outside the class.
-        removed = sorted(member for member in gone if member not in allowed and not member.startswith(_COMPILER_MADE))
-        removed += _changed_descriptors(name, old_parsed, new_parsed, gone | allowed)
-        if removed:
-            refusals.append(f"{name}: removed {', '.join(removed)} (name them in allow_removed if intended)")
-        # The class header must not change. Epta's seven_defensefunnels says `extends BaseHullMod` with `import ...combat.*`; another
-        # rig mod's jar on the classpath held a data/hullmods/BaseHullMod, javac preferred that same-package class, and the patched
-        # class extended a class the game did not have: NoClassDefFoundError at startup (EPTA-20261013).
-        old_header, new_header = _parse_class_file(old), _parse_class_file(data)
-        if old_header is not None and new_header is not None and (
-                old_header.super_class != new_header.super_class or sorted(old_header.interfaces) != sorted(new_header.interfaces)):
-            refusals.append(f"{name}: class header changed (extends {old_header.super_class} -> {new_header.super_class}, implements "
-                            f"{sorted(old_header.interfaces)} -> {sorted(new_header.interfaces)}); import the intended type explicitly")
-        with tempfile.TemporaryDirectory() as tmp:
-            before, after = Path(tmp) / "before.class", Path(tmp) / "after.class"
-            before.write_bytes(old)
-            after.write_bytes(data)
-            old_calls, old_null = _javap_stats(jdk_info.javap, before)
-            new_calls, new_null = _javap_stats(jdk_info.javap, after)
-        changed = {k: new_calls.get(k, 0) - old_calls.get(k, 0) for k in set(old_calls) | set(new_calls) if new_calls.get(k, 0) != old_calls.get(k, 0)}
-        entry.update({
-            "members": {k: diff.get(k, []) for k in ("methods_removed", "methods_added", "fields_removed", "fields_added") if diff.get(k)},
-            "calls_changed": {k: v for k, v in sorted(changed.items()) if not _NOISE.search(k) and not _in_nest(k, name)},
-            "concat_or_logging_calls_changed": sorted(k for k in changed if _NOISE.search(k)),
-            # Calls inside the class's own nest: an old javac reached a private inner member through a synthetic
-            # access$NNN bridge, Java 11+ calls it directly (VayraGhostShip$NanobotData, 2026-09-30). Shown, not counted.
-            "nest_calls_changed": {k: v for k, v in sorted(changed.items()) if not _NOISE.search(k) and _in_nest(k, name)},
-            "null_checks": [old_null, new_null],
-            "forbidden_sandbox_references": diff.get("forbidden_sandbox_references", []),
-            "forbidden_sandbox_references_kept": diff.get("forbidden_sandbox_references_kept", []),  # the shipped class names them too
-        })
-        if entry["forbidden_sandbox_references"]:
-            refusals.append(f"{name}: forbidden sandbox references {entry['forbidden_sandbox_references']}")
-        result["classes"].append(entry)
-    result["status"] = "REFUSED" if refusals else "PASS"
-    result["refusals"] = refusals
+        row, why = _new_class(name, data, jar) if name not in shipped else \
+            _compare_class(name, shipped[name], data, jdk_info.javap, set(allow_removed or []), set(allow_changed or []))
+        result["classes"].append(row)
+        refusals += why
+    if same_code is not None:
+        result["source_differs"] = _source_differs(jar_path, new_classes, shipped, jdk_info.javap, same_code)
+        refusals += [f"{name}: {NOT_THE_SOURCE}. First difference: {why}. {NEXT_STEP}" for name, why in result["source_differs"].items()]
+    if guard is not None:
+        refusals += guard(new_classes)
+    result.update({"status": "REFUSED" if refusals else "PASS", "refusals": refusals})
     if not install or refusals:
         return result
+    return _install_patch(workspace, jar_path, sources, source_root, new_classes, result)
 
+
+def _install_patch(workspace: Path, jar_path: Path, sources: list[Path], source_root: str | None, new_classes: dict[str, bytes], result: dict) -> dict:
+    working = workspace / "working"
+    signatures = signature_files(jar_path)
     backup, kept = install_jar_classes(workspace, jar_path, new_classes)
     copied = []
     built = [source for source in sources if source.is_relative_to(working)]
@@ -264,19 +366,26 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
             verify_written(target, source.read_bytes())
             built.append(target)
             copied.append(str(target.relative_to(working)))
-    result.update({"installed": True, "backup_jar": str(kept), "sources_copied": copied})
+    result = {**result, "installed": True, "backup_jar": str(kept), "sources_copied": copied}
+    if signatures:
+        result["signature_files_dropped"] = signatures
     (backup / f"PATCH-{jar_path.stem}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     if built:  # 104.61 d: `jar-source-not-rebuilt` kept reporting Stinger Shipyards' two sources after this command built them
         from bridgeforge.bytecode.src_to_jar import record_built
-        record_built(working, jar_path, built)
+        record_built(working, jar_path, built, new_classes)
     return result
+
+
+def signature_files(jar_path: Path) -> list[str]:
+    with zipfile.ZipFile(jar_path) as archive:
+        return [name for name in archive.namelist() if is_signature_file(name)]
 
 
 def install_jar_classes(workspace: Path, jar_path: Path, new_classes: dict[str, bytes]) -> tuple[Path, Path]:
     """Swap `new_classes` ({entry: bytes}) into the jar: the old jar is kept in scratch/jar-patch-<date>/, every other entry
     is copied with its own ZipInfo (the live-proven way; a .NET-rewritten jar loaded no class, Station Augments
     2026-10-11), and the write is verified. Returns (backup folder, kept jar). Used by `patch_jar_classes` and the bytecode
-    relink (100.23)."""
+    relink (100.23). A signed jar's signature files are left out (`zipsafe.is_signature_file`)."""
     backup = workspace / "scratch" / f"jar-patch-{date.today().isoformat()}"
     backup.mkdir(parents=True, exist_ok=True)
     kept = backup / f"{jar_path.name}.before"
@@ -289,6 +398,8 @@ def install_jar_classes(workspace: Path, jar_path: Path, new_classes: dict[str, 
     with zipfile.ZipFile(kept) as source_jar, zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED) as target_jar:
         names = set(source_jar.namelist())
         for info in source_jar.infolist():
+            if is_signature_file(info.filename):
+                continue
             target_jar.writestr(info, new_classes.get(info.filename) or read_limited(source_jar, info.filename))
         for name, data in new_classes.items():
             if name not in names:
@@ -363,23 +474,59 @@ def find_decompiler(workspace: Path) -> Path | None:
     return found[-1] if found else None
 
 
+_failed_decompiles: set[Path] = set()  # in this run: one try each, however many classes ask
+
+
 def _decompiled_tree(workspace: Path, jar: str, java: Path, decompiler: Path) -> Path | None:
-    out = workspace / "scratch" / "jar-packets" / "_decompiled" / Path(jar).stem
-    if not out.is_dir():
+    """The jar decompiled, in a folder named after the jar's content: a jar translated after its first decompile got its
+    untranslated texts back from the old folder, and two jars of one name shared it (106.3 G2). A failed run is made again."""
+    source, trees = workspace / "working" / jar, workspace / "scratch" / "jar-packets" / "_decompiled"
+    out = trees / f"{Path(jar).stem}-{sha256_file(source)[:16]}"
+    record = out / "PROVENANCE.txt"
+    finished = record.is_file() and "\nExit: 0\n" in record.read_text(encoding="utf-8", errors="replace")
+    if not finished and out not in _failed_decompiles:
+        safe_rmtree(out, [trees])
         out.mkdir(parents=True)
-        run = subprocess.run([str(java), "-jar", str(decompiler), "-log=WARN", "--kt-enable=false", str(workspace / "working" / jar), str(out)],
+        run = subprocess.run([str(java), "-jar", str(decompiler), "-log=WARN", "--kt-enable=false", str(source), str(out)],
                              capture_output=True, text=True, check=False)
-        (out / "PROVENANCE.txt").write_text(
+        record.write_text(
             f"Decompiler output ({decompiler.name}), not the author's source.\nInput: working/{jar}\nExit: {run.returncode}\n"
             + (run.stderr or "")[-2000:], encoding="utf-8")
+        if run.returncode:
+            _failed_decompiles.add(out)
     return out if any(out.rglob("*.java")) else None
+
+
+def _packet_row(workspace: Path, row: dict, source: Path, outer: str, check: dict) -> dict:
+    """What `jar-packets` says about one packet whose source was found and compiled as it is."""
+    main_class = next((c for c in check["classes"] if c["class"] == outer + ".class"), {})
+    target = workspace / "scratch" / "jar-packets" / row["packet"] / source.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        shutil.copy2(source, target)
+    elif target.read_bytes() != source.read_bytes():
+        # An edit in progress, or a copy of an earlier source (106.3 G2): never overwritten, and never what the check compiled.
+        row = {**row, "edit_differs": f"{target.name} there already differs from {source.relative_to(workspace)}: edited, or from an older source"}
+    relinked = _only_return_type_relinks(main_class.get("calls_changed") or {}) if main_class.get("calls_changed") else []
+    faithful = check["status"] == "PASS"
+    if relinked and faithful:
+        # The shipped class calls a method whose return type RC8 changed (Too Much Information:
+        # TooltipMakerAPI.beginTable(...)V is ...UIPanelAPI in RC8), a NoSuchMethodError as shipped;
+        # the recompile links the RC8 descriptor. Same code otherwise, so still faithful.
+        row = {**row, "relinked": relinked}
+    differs = {k: main_class.get(k) for k in ("members", "calls_changed") if main_class.get(k)} | ({"why": check["refusals"][:3]} if check.get("refusals") else {})
+    return {**row, "source": str(source.relative_to(workspace)), "edit": str(target),
+            "state": "FAITHFUL" if faithful else "SOURCE_DIFFERS" if check["compile"]["success"] else "COMPILE_FAILED",
+            "differences": differs or None, "errors": check["compile"]["errors"][:5] or None,
+            "next": f'edit {target.name}, then bridgeforge patch-jar-class "{workspace}" --jar {row["jar"]} "{target}" --install'
+                    if faithful else "compare with the shipped class before editing; the source is not what shipped"}
 
 
 def prepare_jar_packets(workspace: Path, *, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None,
                         jdk: Path | None = None) -> dict:
     """For each jar-only escalation packet: find the class's source in the working copy, copy it to
     scratch/jar-packets/<packet>/ to edit, and compile the unedited copy with `patch_jar_classes` (no install).
-    `faithful` means the source rebuilds the shipped class with no member or call change, so an edit there is
+    `faithful` means the source rebuilds the shipped class, the same code in every method (106.3 G1), so an edit there is
     safe to patch in; otherwise the bundled source is older or newer than the jar (VayraGhostShip, 2026-09-30)
     and the class must be edited from a decompile. Replaces the per-packet lookup done by hand for nine mods."""
     from bridgeforge.escalation.escalation import jar_only, list_packets
@@ -406,24 +553,7 @@ def prepare_jar_packets(workspace: Path, *, vanilla_core: Path | None = None, pr
             if not candidates:
                 rows.append({**row, "source": None, "state": "NO_SOURCE", "next": "no source ships with the mod: decompile the jar (Vineflower/Fernflower; FlowerGod's src-decompiled/PROVENANCE.md has the command) and edit that class"})
                 continue
-            source = candidates[0]
-            target = workspace / "scratch" / "jar-packets" / packet["id"] / source.name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if not target.exists():
-                shutil.copy2(source, target)
-            check = patch_jar_classes(workspace, jar, [target], vanilla_core=vanilla_core, provider_roots=provider_roots, jdk=jdk)
-            main_class = next((c for c in check["classes"] if c["class"] == outer + ".class"), {})
-            relinked = _only_return_type_relinks(main_class.get("calls_changed") or {})
-            if relinked:
-                # The shipped class calls a method whose return type RC8 changed (Too Much Information:
-                # TooltipMakerAPI.beginTable(...)V is ...UIPanelAPI in RC8), a NoSuchMethodError as shipped;
-                # the recompile links the RC8 descriptor. Same calls otherwise, so still faithful.
-                row["relinked"] = relinked
-            faithful = check["status"] == "PASS" and not main_class.get("members") and (not main_class.get("calls_changed") or bool(relinked))
-            state = "FAITHFUL" if faithful else ("COMPILE_FAILED" if not check["compile"]["success"] else "SOURCE_DIFFERS")
-            rows.append({**row, "source": str(source.relative_to(workspace)), "edit": str(target), "state": state,
-                         "differences": {k: main_class.get(k) for k in ("members", "calls_changed") if main_class.get(k)} or None,
-                         "errors": check["compile"]["errors"][:5] or None,
-                         "next": f'edit {target.name}, then bridgeforge patch-jar-class "{workspace}" --jar {jar} "{target}"'
-                                 + " --install" if faithful else "compare with the shipped class before editing; the source is not what shipped"})
+            check = patch_jar_classes(workspace, jar, [candidates[0]], vanilla_core=vanilla_core, provider_roots=provider_roots, jdk=jdk,
+                                      same_code=Rewrites(relinked=True))
+            rows.append(_packet_row(workspace, row, candidates[0], outer, check))
     return {"schema_version": SCHEMA_VERSION, "mode": "JAR_PACKETS", "workspace": str(workspace), "packets": rows}

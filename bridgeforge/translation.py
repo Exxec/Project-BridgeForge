@@ -31,7 +31,7 @@ from .safeio import atomic_write_bytes, verify_written
 from bridgeforge.scan.scan_json_load import comment_load_problems
 from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
 from bridgeforge.scan.scanner import _blank_java_comments, _loaded_mod_jars, _parse_class_file, _parse_json
-from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
+from bridgeforge.zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
 # Reading and rewriting each file format lives in translation_formats (96.5 A6); TranslationError is this module's error.
 from .translation_formats import (_JAVA_STRING, MAX_TRANSLATION_BYTES, TranslationError, _aligned_reference_constants,
                                   _class_string_constants, _csv_cells, _csv_quote, _csv_row_keys, _csv_shape,
@@ -583,6 +583,8 @@ def _apply_jar(path: Path, entries: dict, applied: Counter, problems: list) -> l
     taken: list[dict] = []
     with zipfile.ZipFile(path) as src, zipfile.ZipFile(tmp, "w") as dst:
         for info in src.infolist():
+            if is_signature_file(info.filename):
+                continue
             data = read_limited(src, info)
             wanted = by_class.get(info.filename[:-6]) if info.filename.endswith(".class") else None
             if wanted:

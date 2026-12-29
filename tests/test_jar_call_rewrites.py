@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import unittest
+import zipfile
 from pathlib import Path
 
 from bridgeforge.fixers import apply_fix, compute_fix
@@ -41,10 +42,14 @@ class JarCallRewriteTests(unittest.TestCase):
             _jar(new_classes, root / "new" / "starfarer.api.jar")
             mod = root / "mod"
             _jar(_compile(self.javac, root / "modbuild", MOD, classpath=old_classes), mod / "jars" / "m.jar")
+            with zipfile.ZipFile(mod / "jars" / "m.jar", "a") as signed:
+                signed.writestr("META-INF/A.SF", "x")
             (mod / "mod_info.json").write_text(json.dumps({"id": "m", "name": "m", "version": "1", "jars": ["jars/m.jar"]}), encoding="utf-8")
             before = scan_mod(mod, vanilla_core=root / "new").findings
             on_rc8 = [f.id for f in scan_mod(mod, vanilla_core=root / "old").findings if f.id.startswith("jar-")]
             apply_fix(compute_fix(mod, "jar-call-signature-changed", {"vanilla_core": root / "new"}))
+            with zipfile.ZipFile(mod / "jars" / "m.jar") as rewritten:
+                self.assertNotIn("META-INF/A.SF", rewritten.namelist())  # it no longer fits the rewritten class (106.3)
             after = [(f.id, f.file, f.evidence) for f in scan_mod(mod, vanilla_core=root / "new").findings if f.id.startswith("jar-")]
             java = Path(self.javac).with_name("java.exe" if Path(self.javac).suffix else "java")
             sep = ";" if Path(self.javac).suffix else ":"

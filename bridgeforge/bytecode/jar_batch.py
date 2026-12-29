@@ -11,18 +11,25 @@
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import time
 import zipfile
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
-from bridgeforge.safeio import verify_written
-from bridgeforge.bytecode.jar_patch import _decompiled_tree, _only_return_type_relinks, find_decompiler, patch_jar_classes
-from bridgeforge.bytecode.java_toolchain import find_jdk
+from bridgeforge.bytecode.class_code import Rewrites
+from bridgeforge.bytecode.jar_patch import (NEXT_STEP, NOT_THE_SOURCE, JarPatchError, _decompiled_tree, _only_return_type_relinks, _package_path,
+                                            find_decompiler, patch_jar_classes)
+from bridgeforge.bytecode.java_toolchain import comparison_jdks, find_jdk
+from bridgeforge.file_hash import sha256_file_or_none
 from bridgeforge.linkage import reference_text, unresolved_references
 from bridgeforge.mod_files import jar_entries, jar_files
+from bridgeforge.progress import Checkpoint
 from bridgeforge.report_status import is_closed
+from bridgeforge.safeio import atomic_write_text, safe_rmtree, verify_written
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 SCHEMA_VERSION = 1
@@ -44,17 +51,6 @@ def rig_providers(rig_mods: Path, exclude_id: str | None) -> list[Path]:
         if isinstance(info, dict) and info.get("id") != exclude_id:
             found += jar_files(info_path.parent, info)
     return found
-
-
-def _drop_overloads(calls: dict[str, int], overloads: set[str]) -> dict[str, int]:
-    """Remove calls to an allowed `owner.name` whose descriptors changed but whose count balances (same call sites)."""
-    rest = dict(calls)
-    for site in overloads:
-        hits = {c: d for c, d in rest.items() if c.split(":", 1)[0] == site}
-        if len(hits) >= 2 and sum(hits.values()) == 0:
-            for c in hits:
-                del rest[c]
-    return rest
 
 
 # Renames with the same descriptor, verified against the target jar before use (2026-10-01). A key is "owner.name" (any
@@ -99,13 +95,79 @@ def rename_source_calls(text: str, renames: dict[tuple[str, str, str], str]) -> 
     return text
 
 
-def _benign(check: dict, overloads: set[str] | None = None) -> bool:
-    def ok(calls: dict[str, int]) -> bool:
-        calls = _drop_overloads(calls, overloads or set())
-        return not calls or bool(_only_return_type_relinks(calls))
-    return check["status"] == "PASS" and all(
-        not c.get("members") and (not c.get("calls_changed") or ok(c["calls_changed"]))
-        for c in check["classes"] if not c.get("new"))
+class SourceTextError(ValueError):
+    """A source in no encoding this package reads."""
+
+
+def source_text(path: Path) -> str:
+    """A source as text: UTF-8, else cp1252 (Java's default on the Windows machines most mods were built on). Read with
+    replacement characters, `Caf\u00e9` went into the jar as `Caf\ufffd` and was called relinked (106.3 G4)."""
+    data = Path(path).read_bytes()
+    for encoding in ("utf-8", "cp1252"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    raise SourceTextError(f"{Path(path).name} is neither UTF-8 nor cp1252 text; save it as UTF-8 first")
+
+
+def _scratch_source(ws: Path, stamp: str, jar_rel: str, outer: str) -> Path:
+    """Where a tool's copy of a source goes: a folder for each jar, since two jars may hold one class name with other code."""
+    return ws / "scratch" / stamp / jar_rel.removesuffix(".jar").replace("/", "_") / (outer + ".java")
+
+
+def _write_source(target: Path, text: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(target, text, newline="")
+
+
+def _jar_named(jars: list[Path], name: str, member: str) -> Path:
+    """The listed jar a finding names by file name only. Two of one name that both hold the class cannot be told apart."""
+    named = [jar for jar in jars if jar.name == name]
+    if len(named) > 1:
+        named = [jar for jar in named if member in _entry_names(jar)]
+    if len(named) != 1:
+        raise JarPatchError(f"{len(named)} of the mod's jars are called {name} and hold {member}: rename one, or patch the class by hand")
+    return named[0]
+
+
+def _entry_names(jar: Path) -> set[str]:
+    with zipfile.ZipFile(jar) as archive:
+        return set(archive.namelist())
+
+
+def _checked(ws: Path, jar_rel: str, sources: list[Path], vanilla_core: Path, rewrites: Rewrites,
+             **options) -> tuple[dict, list[Path], dict[str, str]]:
+    """`_checked_with` the JDK that lets the most sources in; the check names it (`jdk`), for the install."""
+    best: tuple[dict, list[Path], dict[str, str]] | None = None
+    for home in [found.home for found in comparison_jdks(vanilla_core)] or [None]:
+        check, good, differs = _checked_with(ws, jar_rel, sources, vanilla_core, rewrites, jdk=home, **options)
+        if best is None or len(good) > len(best[1]):
+            best = {**check, "jdk": home}, good, differs
+        if not differs:
+            break
+    assert best is not None
+    return best
+
+
+def _checked_with(ws: Path, jar_rel: str, sources: list[Path], vanilla_core: Path, rewrites: Rewrites,
+                  **options) -> tuple[dict, list[Path], dict[str, str]]:
+    """(the dry patch, the sources that may go in, {class: why its source is not what the jar was built from}). A source that differs is
+    left out and the rest tried again, so that one old file does not hold back the jar's others."""
+    check = patch_jar_classes(ws, jar_rel, sources, vanilla_core=vanilla_core, same_code=rewrites, **options)
+    differs = check.get("source_differs") or {}
+    outers = {name.removesuffix(".class").partition("$")[0] for name in differs}
+    rest = [source for source in sources if "/".join(filter(None, (_package_path(source), source.stem))) not in outers]
+    if differs and rest and len(rest) == len(sources) - len(outers):
+        again = patch_jar_classes(ws, jar_rel, rest, vanilla_core=vanilla_core, same_code=rewrites, **options)
+        if again["status"] == "PASS":
+            return again, rest, differs
+    return check, sources if check["status"] == "PASS" else [], differs
+
+
+def _why(check: dict, differs: dict[str, str]) -> list:
+    return check["compile"]["errors"][:2] or [f"{name}: {NOT_THE_SOURCE}. First difference: {why}. {NEXT_STEP}" for name, why in differs.items()][:4] \
+        or (check.get("refusals") or [])[:4]
 
 
 def repair_decompile(source: Path, errors: list[dict]) -> bool:
@@ -130,7 +192,7 @@ def repair_decompile(source: Path, errors: list[dict]) -> bool:
 
 
 def _source_for(ws: Path, working: Path, jar_rel: str, outer: str, java: Path | None) -> tuple[Path | None, bool]:
-    source = next((p for p in sorted(working.rglob(Path(outer).name + ".java")) if p.as_posix().endswith(outer + ".java")), None)
+    source = next((p for p in sorted(working.rglob(Path(outer).name + ".java")) if p.as_posix().endswith(f"/{outer}.java")), None)
     if source is not None:
         return source, False
     decompiler = find_decompiler(ws)
@@ -140,6 +202,55 @@ def _source_for(ws: Path, working: Path, jar_rel: str, outer: str, java: Path | 
     return None, False
 
 
+def _swap_in_decompiled(ws: Path, jar_rel: str, pairs: list[tuple[Path, bool]], java: Path) -> list[tuple[Path, bool]]:
+    """Each shipped source replaced by the jar's own class, decompiled, where the decompiler made one."""
+    decompiler = find_decompiler(ws)
+    tree = _decompiled_tree(ws, jar_rel, java, decompiler) if decompiler else None
+    swapped = []
+    for target, decompiled in pairs:
+        candidate = tree / _package_path(target) / target.name if tree else None
+        if not decompiled and candidate is not None and candidate.is_file():
+            shutil.copy2(candidate, target)
+            decompiled = True
+        swapped.append((target, decompiled))
+    return swapped
+
+
+def _relink_jar(ws: Path, jar_rel: str, pairs: list[tuple[Path, bool]], vanilla_core: Path, renames: dict[tuple[str, str, str], str],
+                overloads: list[dict], java: Path | None, providers: list[Path], *, apply: bool) -> list[dict]:
+    """The rows of one jar's source route: the sources that may go in, and those that are not what the jar was built from."""
+    rewrites = Rewrites(relinked=True, overloads=frozenset(f"{p['owner']}.{p['name']}:{p['descriptor']}" for p in overloads),
+                        renamed={f"{owner}.{name}": f"{owner}.{new}" for (owner, name, _), new in renames.items()})
+    sources = sorted({source for source, _ in pairs})
+    check, good, differs = _checked(ws, jar_rel, sources, vanilla_core, rewrites)
+    if (differs or not check["compile"]["success"]) and not good and not all(d for _, d in pairs) and java is not None and find_decompiler(ws):
+        # The shipped source does not build (Bounties Expanded's needs Lombok) or is another version: try the jar's own
+        # classes, decompiled.
+        pairs = _swap_in_decompiled(ws, jar_rel, pairs, java)
+        check, good, differs = _checked(ws, jar_rel, sources, vanilla_core, rewrites)
+    for _ in range(3):  # decompile repairs, then recompile
+        if check["compile"]["success"] or not any(repair_decompile(s, check["compile"]["errors"]) for s, d in pairs if d):
+            break
+        check, good, differs = _checked(ws, jar_rel, sources, vanilla_core, rewrites)
+    base = {"jar": jar_rel, "decompiled": any(d for _, d in pairs)}
+    rows = []
+    if good:
+        named = {call.partition(":")[0] for call in rewrites.overloads} | set(rewrites.renamed) | set(rewrites.renamed.values())
+        calls = [{k: v for k, v in (c.get("calls_changed") or {}).items() if k.split(":", 1)[0] not in named} for c in check["classes"]]
+        row = {**base, "classes": len(good), "state": "WOULD_RELINK"}
+        if apply:
+            done = patch_jar_classes(ws, jar_rel, good, vanilla_core=vanilla_core, install=True, same_code=rewrites, jdk=check["jdk"])
+            left = unresolved_references([ws / "working" / jar_rel], vanilla_core, providers)
+            row.update({"state": "NOT_PATCHED" if not done["installed"] else "PARTIAL" if left else "RELINKED", "backup": done.get("backup_jar"),
+                        "relinks": sorted({r for changed in calls if changed for r in _only_return_type_relinks(changed)})})
+        rows.append(row)
+    refused = [source for source in sources if source not in good]
+    if refused:
+        rows.append({**base, "classes": len(refused), "state": "NOT_PATCHED", "why": _why(check, differs),
+                     "sources": ["/".join(filter(None, (_package_path(source), source.stem))) for source in refused]})
+    return rows
+
+
 def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False, stamp: str = "relink") -> dict:
     ws = Path(workspace).expanduser().resolve()
     working = ws / "working"
@@ -147,7 +258,7 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
     jars = jar_files(working, info)
     providers = rig_providers(Path(vanilla_core).resolve().parent / "mods", info.get("id"))
     problems = unresolved_references(jars, vanilla_core, providers)
-    result = {"workspace": ws.name, "jars": [], "missing_source": [], "state": "CLEAN" if not problems else None}
+    result: dict = {"workspace": ws.name, "jars": [], "missing_source": [], "state": "CLEAN" if not problems else None}
     if not problems:
         return result
     hard = [p for v in problems.values() for p in v if not p.get("return_type_only")]
@@ -176,67 +287,28 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
     entries: dict[tuple[str, str], dict[str, list[dict]]] = {}
     for entry in problems:
         jar_name, _, member = entry.partition("!")
-        jar_rel = next(j for j in jars if j.name == jar_name).relative_to(working).as_posix()
+        jar_rel = _jar_named(jars, jar_name, member).relative_to(working).as_posix()
         outer = member.removesuffix(".class").split("$", 1)[0]
+        first = (jar_rel, outer) not in entries
         entries.setdefault((jar_rel, outer), {})[member] = problems[entry]
-        target = ws / "scratch" / stamp / (outer + ".java")
-        decompiled = False
-        if not target.exists():
-            source, decompiled = _source_for(ws, working, jar_rel, outer, java)
-            if source is None:
-                if outer not in result["missing_source"]:
-                    result["missing_source"].append(outer)
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
-            text = rename_source_calls(target.read_text(encoding="utf-8", errors="replace"), renames)
-            target.write_text(text, encoding="utf-8")
+        if not first:
+            continue
+        # Always a fresh copy: one left by an earlier run was built although src/ and the jar had changed since (106.3 G2).
+        source, decompiled = _source_for(ws, working, jar_rel, outer, java)
+        try:
+            text = source_text(source) if source is not None else None
+        except SourceTextError as exc:
+            result.setdefault("unreadable_source", []).append(str(exc))
+            text = None
+        if text is None:
+            if outer not in result["missing_source"]:
+                result["missing_source"].append(outer)
+            continue
+        target = _scratch_source(ws, stamp, jar_rel, outer)
+        _write_source(target, rename_source_calls(text, renames))
         by_jar.setdefault(jar_rel, []).append((target, decompiled))
     for jar_rel, pairs in by_jar.items():
-        sources = sorted({s for s, _ in pairs})
-        check = patch_jar_classes(ws, jar_rel, sources, vanilla_core=vanilla_core)
-        if not check["compile"]["success"] and not all(d for _, d in pairs) and java is not None and find_decompiler(ws):
-            # The shipped source does not build (Bounties Expanded's needs Lombok): try the jar's own classes, decompiled.
-            tree = _decompiled_tree(ws, jar_rel, java, find_decompiler(ws))
-            swapped = []
-            for target, decompiled in pairs:
-                package = re.search(r"^\s*package\s+([\w.]+)\s*;", target.read_text(encoding="utf-8", errors="replace"), re.M)
-                candidate = tree / ((package.group(1).replace(".", "/") + "/") if package else "") / target.name if tree else None
-                if not decompiled and candidate is not None and candidate.is_file():
-                    shutil.copy2(candidate, target)
-                    decompiled = True
-                swapped.append((target, decompiled))
-            pairs = swapped
-            check = patch_jar_classes(ws, jar_rel, sources, vanilla_core=vanilla_core)
-        for _ in range(3):  # decompile repairs, then recompile
-            if check["compile"]["success"] or not any(repair_decompile(s, check["compile"]["errors"]) for s, d in pairs if d):
-                break
-            check = patch_jar_classes(ws, jar_rel, sources, vanilla_core=vanilla_core)
-        row = {"jar": jar_rel, "classes": len(sources), "decompiled": any(d for _, d in pairs)}
-        overloads = {o.split("(", 1)[0] for o in result.get("overload_relink") or []}
-        renamed_calls = {f"{o}.{n}": f"{o}.{v}" for (o, n, _), v in renames.items()}
-        for c in check["classes"]:  # a renamed call: old name -n, new name +n at the same sites
-            calls = c.get("calls_changed") or {}
-            for old_site, new_site in renamed_calls.items():
-                olds = {k: v for k, v in calls.items() if k.split(":", 1)[0] == old_site}
-                news = {k: v for k, v in calls.items() if k.split(":", 1)[0] == new_site}
-                if olds and news and sum(olds.values()) == -sum(news.values()):
-                    for k in [*olds, *news]:
-                        calls.pop(k)
-        if not _benign(check, overloads):
-            row["state"] = "NOT_PATCHED"
-            row["why"] = check["compile"]["errors"][:2] or [
-                {c["class"]: {"members": c.get("members"), "calls": list((c.get("calls_changed") or {}))[:3]}}
-                for c in check["classes"] if c.get("members") or c.get("calls_changed")][:2]
-        elif apply:
-            done = patch_jar_classes(ws, jar_rel, sources, vanilla_core=vanilla_core, install=True)
-            left = unresolved_references([working / jar_rel], vanilla_core, providers)
-            row.update({"state": "RELINKED" if not left else "PARTIAL", "backup": done.get("backup_jar"),
-                        "relinks": sorted({r for c in check["classes"] for r in _only_return_type_relinks(c.get("calls_changed") or {})
-                                           if c.get("calls_changed")})})
-        else:
-            row["state"] = "WOULD_RELINK"
-        result["jars"].append(row)
+        result["jars"] += _relink_jar(ws, jar_rel, pairs, vanilla_core, renames, hard, java, providers, apply=apply)
     _bytecode_fallback(result, ws, entries, vanilla_core, providers, apply=apply)
     states = {r["state"] for r in result["jars"] if not r.get("superseded_by")}
     result["state"] = ("RELINKED" if states <= {"RELINKED"} and not result["missing_source"] else
@@ -254,8 +326,7 @@ def _bytecode_fallback(result: dict, ws: Path, entries: dict[tuple[str, str], di
     failed = {r["jar"]: r for r in result["jars"] if r["state"] == "NOT_PATCHED"}
     todo: dict[str, dict[str, list[dict]]] = {}
     for (jar_rel, outer), classes in entries.items():
-        # a NOT_PATCHED source row patched none of its jar's classes: all of them go
-        if outer in result["missing_source"] or jar_rel in failed:
+        if outer in result["missing_source"] or outer in failed.get(jar_rel, {}).get("sources", []):
             todo.setdefault(jar_rel, {}).update(classes)
     for jar_rel, classes in sorted(todo.items()):
         row = relink_jar_classes(ws, jar_rel, classes, vanilla_core, apply=apply, providers=providers)
@@ -276,8 +347,47 @@ def _bytecode_fallback(result: dict, ws: Path, entries: dict[tuple[str, str], di
                     row["state"] = "RELINKED"
 
 
+def _queue_header(mode: str, queue: Path, vanilla_core: Path, apply: bool) -> dict:
+    """What a resumed run must share with the one it continues. Without the core, a run stopped on the old build gave its answers
+    to one on the new build (106.3 G9); a checkpoint from before that has no `core` and is started over."""
+    from bridgeforge.game_version import core_game_version
+
+    core = Path(vanilla_core).expanduser().resolve()
+    return {"mode": mode, "apply": apply, "queue": str(queue), "core": str(core), "core_build": core_game_version(core)}
+
+
+def _or_error(ws: Path, work: Callable[[], dict]) -> dict:
+    """The workspace's row, or one that says why it could not be made: one mod's unreadable file must not stop the queue. Never kept
+    in the checkpoint."""
+    try:
+        return work()
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        return {"workspace": ws.name, "state": "ERROR", "error": f"{type(exc).__name__}: {exc}", "classes": 0, "jars": [], "unported": [], "missing_source": []}
+
+
+def _inputs(ws: Path) -> str:
+    """A digest of the mod's jars and Java sources: what a queue row's answer was made from."""
+    working = ws / "working"
+    digest = hashlib.sha256()
+    for path in sorted({*jar_files(working, _info(working)), *working.rglob("*.java")}):
+        digest.update(f"{path.relative_to(working).as_posix()}\0{sha256_file_or_none(path)}\n".encode())
+    return digest.hexdigest()
+
+
+def _queue_row(checkpoint: Checkpoint, ws: Path, work: Callable[[], dict]) -> tuple[dict, bool]:
+    """(the workspace's row, whether an interrupted run had made it). A row is taken over only while the mod's jars and sources are what they
+    were when it was made: a mod changed since the stop kept its old answer (106.3, second review)."""
+    saved = checkpoint.get(ws.name)
+    if saved is not None and saved.get("inputs") == _inputs(ws):
+        return saved["row"], True
+    row = _or_error(ws, work)
+    if row.get("state") != "ERROR":
+        checkpoint.add(ws.name, {"inputs": _inputs(ws), "row": row})  # after the work: --apply changes the jar
+    return row, False
+
+
 def relink_queue(queue: Path, vanilla_core: Path, *, apply: bool = False, quiet: bool = False, restart: bool = False) -> dict:
-    from bridgeforge.progress import Checkpoint, report
+    from bridgeforge.progress import report
 
     queue = Path(queue).expanduser().resolve()
     workspaces = [p for p in sorted(queue.iterdir()) if p.is_dir() and not p.name.startswith("_") and (p / "working" / "mod_info.json").is_file()
@@ -286,16 +396,13 @@ def relink_queue(queue: Path, vanilla_core: Path, *, apply: bool = False, quiet:
     if restart:
         checkpoint_path.unlink(missing_ok=True)
     rows = []
-    with Checkpoint(checkpoint_path, {"mode": "RELINK", "apply": apply, "queue": str(queue)}) as checkpoint:
+    with Checkpoint(checkpoint_path, _queue_header("RELINK", queue, vanilla_core, apply)) as checkpoint:
         for number, ws in enumerate(workspaces, 1):
             started = time.perf_counter()
-            cached = checkpoint.get(ws.name)
-            row = cached if cached is not None else relink_workspace(ws, vanilla_core, apply=apply)
-            if cached is None:
-                checkpoint.add(ws.name, row)
+            row, resumed = _queue_row(checkpoint, ws, partial(relink_workspace, ws, vanilla_core, apply=apply))
             rows.append(row)
             if not quiet:
-                report(number, len(workspaces), ws.name, row["state"], None if cached is not None else time.perf_counter() - started)
+                report(number, len(workspaces), ws.name, row["state"], None if resumed else time.perf_counter() - started)
         checkpoint.finish()
     counts: dict[str, int] = {}
     for row in rows:
@@ -384,7 +491,7 @@ def _copy_back_sources(origins: dict[Path, Path], edited: list[Path], working: P
 def port_interfaces(workspace: Path, vanilla_core: Path, *, apply: bool = False) -> dict:
     """Port jar classes `jar-interface-method-missing` names when every missing method has a known mechanical port:
     edit the shipped or decompiled source, compile, and patch only if each class changes by exactly those
-    signatures (plus return-type relinks). Anything else is left with the reason."""
+    signatures (plus return-type relinks): the code of every method, the ported ones too, must be the jar's (106.3 G1). Anything else is left with the reason."""
     from bridgeforge.linkage import missing_interface_methods
 
     ws = Path(workspace).expanduser().resolve()
@@ -398,10 +505,11 @@ def port_interfaces(workspace: Path, vanilla_core: Path, *, apply: bool = False)
     result = {"workspace": ws.name, "classes": len(missing), "jars": [], "unported": []}
     by_jar: dict[str, list[Path]] = {}
     anonymous_done: set[Path] = set()
+    superclasses: dict[str, str] = {}  # base class a port gives -> what the class extended
     origins: dict[Path, Path] = {}  # edited scratch copy -> the mod's own source it came from
     for entry, methods in sorted(missing.items()):
         jar_name, _, member = entry.partition("!")
-        jar_rel = next(j for j in jars if j.name == jar_name).relative_to(working).as_posix()
+        jar_rel = _jar_named(jars, jar_name, member).relative_to(working).as_posix()
         class_path = member.removesuffix(".class")
         owners = {m.split(".", 1)[0] for m in methods}
         via_base = not set(methods) <= {_ONHIT, _DIALOG, _BUTTON} and len(owners) == 1 and next(iter(owners)) in BASE_CLASSES
@@ -410,25 +518,27 @@ def port_interfaces(workspace: Path, vanilla_core: Path, *, apply: bool = False)
         anonymous = bool(re.search(r"\$\d+$", class_path)) and len(owners) == 1 and next(iter(owners)) in BASE_CLASSES
         if anonymous:
             outer = class_path.split("$", 1)[0]
-            target = ws / "scratch" / "port-interfaces" / (outer + ".java")
+            target = _scratch_source(ws, "port-interfaces", jar_rel, outer)
             if target not in anonymous_done and target not in by_jar.get(jar_rel, []):
                 source, decompiled = _source_for(ws, working, jar_rel, outer, java)
-                if source is None:
-                    result["unported"].append({"class": class_path, "missing": methods, "why": "no source"})
+                try:
+                    if source is None:
+                        raise SourceTextError("no source")
+                    _write_source(target, source_text(source))
+                except SourceTextError as exc:
+                    result["unported"].append({"class": class_path, "missing": methods, "why": str(exc)})
                     continue
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source, target)
                 anonymous_done.add(target)
                 if not decompiled:
                     origins[target] = source
             iface = next(iter(owners))
             simple = iface.rsplit("/", 1)[-1]
-            text = target.read_text(encoding="utf-8")
-            text, count = re.subn(rf"\bnew\s+(?:[\w.]+\.)?{re.escape(simple)}\s*\(\s*\)\s*\{{", f"new {BASE_CLASSES[iface]}() {{", text)
-            if not count and BASE_CLASSES[iface] not in text:
+            edited, count = re.subn(rf"\bnew\s+(?:[\w.]+\.)?{re.escape(simple)}\s*\(\s*\)\s*\{{", f"new {BASE_CLASSES[iface]}() {{", target.read_text(encoding="utf-8"))
+            if not count and BASE_CLASSES[iface] not in edited:
                 result["unported"].append({"class": class_path, "missing": methods, "why": "anonymous class not found in the outer source"})
                 continue
-            target.write_text(text, encoding="utf-8")
+            _write_source(target, edited)
+            superclasses[BASE_CLASSES[iface].replace(".", "/")] = "java/lang/Object"
             if target not in by_jar.setdefault(jar_rel, []):
                 by_jar[jar_rel].append(target)
             continue
@@ -436,19 +546,21 @@ def port_interfaces(workspace: Path, vanilla_core: Path, *, apply: bool = False)
             result["unported"].append({"class": class_path, "missing": methods,
                                        "why": "inner or anonymous class" if "$" in class_path else "no known mechanical port"})
             continue
-        target = ws / "scratch" / "port-interfaces" / (class_path + ".java")
+        target = _scratch_source(ws, "port-interfaces", jar_rel, class_path)
         # Always from a fresh copy: a dry run's edited copy would no longer match the port's pattern.
         source, decompiled = _source_for(ws, working, jar_rel, class_path, java)
-        if source is None:
-            result["unported"].append({"class": class_path, "missing": methods, "why": "no source"})
+        try:
+            if source is None:
+                raise SourceTextError("no source")
+            text: str | None = source_text(source)
+        except SourceTextError as exc:
+            result["unported"].append({"class": class_path, "missing": methods, "why": str(exc)})
             continue
         if not decompiled:
             origins[target] = source
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-        text = target.read_text(encoding="utf-8")
         if via_base:
-            text = _port_base(text, Path(class_path).name, owners)
+            superclasses[BASE_CLASSES[next(iter(owners))].replace(".", "/")] = "java/lang/Object"
+            text = _port_base(text or "", Path(class_path).name, owners)
         for method in [] if via_base else methods:
             if text is None:
                 break
@@ -463,36 +575,25 @@ def port_interfaces(workspace: Path, vanilla_core: Path, *, apply: bool = False)
         if text is None:
             result["unported"].append({"class": class_path, "missing": methods, "why": "the source did not match the port's pattern"})
             continue
-        target.write_text(text, encoding="utf-8")
+        _write_source(target, text)
         by_jar.setdefault(jar_rel, []).append(target)
-    allowed = {"onHit", "createCustomDialog", "buttonPressed"}
-    base_inits = {b.replace(".", "/") + '."<init>":()V' for b in BASE_CLASSES.values()}
-
-    def calls_ok(calls: dict[str, int]) -> bool:
-        # The base-class port swaps the constructor's super call (Object.<init> -> BaseHullMod.<init>); nothing else.
-        rest = dict(calls)
-        swapped = [c for c in rest if c in base_inits]
-        if swapped and rest.get('java/lang/Object."<init>":()V', 0) == -sum(rest[c] for c in swapped):
-            for c in [*swapped, 'java/lang/Object."<init>":()V']:
-                rest.pop(c, None)
-        return not rest or bool(_only_return_type_relinks(rest))
-
+    # `new Iface() {` made `new Base() {` names the interface no longer: the base class implements it.
+    inherited = {iface for iface, base in BASE_CLASSES.items() if base.replace(".", "/") in superclasses}
+    # The base-class port swaps the constructor's super call; a ported method gains its parameter, and its body stays.
+    rewrites = Rewrites(relinked=True, ported=frozenset({"onHit", "createCustomDialog"}), added=frozenset({"buttonPressed"}), superclass=superclasses,
+                        inherited=frozenset(inherited))
+    named = {"allow_removed": sorted(rewrites.ported), "allow_changed": sorted(inherited | superclasses.keys())}
     for jar_rel, sources in by_jar.items():
-        check = patch_jar_classes(ws, jar_rel, sources, vanilla_core=vanilla_core)
-        bad = [c["class"] for c in check["classes"] if not c.get("new") and (
-            any(m.split("(")[0] not in allowed for k in ("methods_removed", "methods_added") for m in (c.get("members") or {}).get(k, []))
-            or (c.get("members") or {}).get("fields_removed") or (c.get("members") or {}).get("fields_added")
-            or (c.get("calls_changed") and not calls_ok(c["calls_changed"])))]
-        row = {"jar": jar_rel, "classes": len(sources)}
-        if check["status"] != "PASS" or bad:
-            row.update({"state": "NOT_PATCHED", "why": check["compile"]["errors"][:2] or bad[:4]})
-        elif apply:
-            done = patch_jar_classes(ws, jar_rel, sources, vanilla_core=vanilla_core, install=True)
-            row.update({"state": "PORTED", "backup": done.get("backup_jar"),
-                        "sources_updated": _copy_back_sources(origins, sources, working, "port-interfaces")})
-        else:
-            row["state"] = "WOULD_PORT"
-        result["jars"].append(row)
+        check, good, differs = _checked(ws, jar_rel, sources, vanilla_core, rewrites, **named)
+        if good:
+            row = {"jar": jar_rel, "classes": len(good), "state": "WOULD_PORT"}
+            if apply:
+                done = patch_jar_classes(ws, jar_rel, good, vanilla_core=vanilla_core, install=True, same_code=rewrites, jdk=check["jdk"], **named)
+                row.update({"state": "PORTED" if done["installed"] else "NOT_PATCHED", "backup": done.get("backup_jar"),
+                            "sources_updated": _copy_back_sources(origins, good, working, "port-interfaces") if done["installed"] else []})
+            result["jars"].append(row)
+        if len(good) < len(sources):
+            result["jars"].append({"jar": jar_rel, "classes": len(sources) - len(good), "state": "NOT_PATCHED", "why": _why(check, differs)})
     if apply:
         result["left"] = missing_interface_methods(jars, vanilla_core, providers)
     return result
@@ -521,30 +622,36 @@ def patch_jar_sources(workspace: Path, vanilla_core: Path, *, apply: bool = Fals
         else:
             by_jar.setdefault(jar, []).append((current, backup))
     rows = []
+    before_dir = ws / "scratch" / "patch-jar-sources" / "before"
+    safe_rmtree(before_dir, [ws / "scratch"])
     for jar, pairs in by_jar.items():
-        before_dir = ws / "scratch" / "patch-jar-sources" / "before"
-        before = []
+        before = {}
         for current, backup in pairs:
-            (before_dir / current.name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(backup, before_dir / current.name)
-            before.append(before_dir / current.name)
-        faithful = patch_jar_classes(ws, jar, before, vanilla_core=vanilla_core)
-        row = {"jar": jar, "files": [str(c.relative_to(working)) for c, _ in pairs]}
-        if not _benign(faithful):
-            row.update({"state": "SOURCE_NOT_FAITHFUL", "why": faithful["compile"]["errors"][:2]})
-        else:
-            after = patch_jar_classes(ws, jar, [c for c, _ in pairs], vanilla_core=vanilla_core, install=apply)
-            row.update({"state": ("PATCHED" if after.get("installed") else "READY") if after["status"] == "PASS" else after["status"],
-                        "refusals": after.get("refusals"), "errors": after["compile"]["errors"][:2],
-                        "classes": {c["class"]: {"null_checks": c.get("null_checks"), "calls": c.get("calls_changed"),
-                                                 "members": c.get("members")} for c in after["classes"]}})
+            # By its whole path: two edited files of one name in different packages overwrote each other here, one was
+            # proved and both went in (106.3 G6).
+            before[before_dir / current.relative_to(working)] = current
+            (before_dir / current.relative_to(working)).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(backup, before_dir / current.relative_to(working))
+        faithful, good, differs = _checked(ws, jar, list(before), vanilla_core, Rewrites(relinked=True))
+        if len(good) < len(before):
+            rows.append({"jar": jar, "files": [str(current.relative_to(working)) for source, current in before.items() if source not in good],
+                         "state": "SOURCE_NOT_FAITHFUL", "why": _why(faithful, differs)})
+        if not good:
+            continue
+        sources = [before[source] for source in good]
+        after = patch_jar_classes(ws, jar, sources, vanilla_core=vanilla_core, install=apply)
+        row = {"jar": jar, "files": [str(current.relative_to(working)) for current in sources],
+               "state": ("PATCHED" if after.get("installed") else "READY") if after["status"] == "PASS" else after["status"],
+               "refusals": after.get("refusals"), "errors": after["compile"]["errors"][:2],
+               "classes": {c["class"]: {"null_checks": c.get("null_checks"), "calls": c.get("calls_changed"),
+                                        "members": c.get("members")} for c in after["classes"]}}
         rows.append(row)
     return {"schema_version": SCHEMA_VERSION, "mode": "PATCH_JAR_SOURCES", "workspace": ws.name, "jars": rows,
             "not_in_any_jar": unshipped}
 
 
 def port_interfaces_queue(queue: Path, vanilla_core: Path, *, apply: bool = False, quiet: bool = False, restart: bool = False) -> dict:
-    from bridgeforge.progress import Checkpoint, report
+    from bridgeforge.progress import report
 
     queue = Path(queue).expanduser().resolve()
     workspaces = [p for p in sorted(queue.iterdir()) if p.is_dir() and not p.name.startswith("_") and (p / "working" / "mod_info.json").is_file()
@@ -553,17 +660,13 @@ def port_interfaces_queue(queue: Path, vanilla_core: Path, *, apply: bool = Fals
     if restart:
         checkpoint_path.unlink(missing_ok=True)
     rows = []
-    with Checkpoint(checkpoint_path, {"mode": "PORT_INTERFACES", "apply": apply, "queue": str(queue)}) as checkpoint:
+    with Checkpoint(checkpoint_path, _queue_header("PORT_INTERFACES", queue, vanilla_core, apply)) as checkpoint:
         for number, ws in enumerate(workspaces, 1):
             started = time.perf_counter()
-            cached = checkpoint.get(ws.name)
-            row = cached if cached is not None else port_interfaces(ws, vanilla_core, apply=apply)
-            row.pop("left", None)
-            if cached is None:
-                checkpoint.add(ws.name, row)
+            row, resumed = _queue_row(checkpoint, ws, partial(port_interfaces, ws, vanilla_core, apply=apply))
             rows.append(row)
             if not quiet:
-                states = ",".join(j["state"] for j in row["jars"]) or ("CLEAN" if not row["classes"] else "UNPORTED")
-                report(number, len(workspaces), ws.name, f"{row['classes']} class(es) {states}", None if cached is not None else time.perf_counter() - started)
+                states = row.get("state") or ",".join(j["state"] for j in row["jars"]) or ("CLEAN" if not row["classes"] else "UNPORTED")
+                report(number, len(workspaces), ws.name, f"{row['classes']} class(es) {states}", None if resumed else time.perf_counter() - started)
         checkpoint.finish()
-    return {"schema_version": SCHEMA_VERSION, "mode": "PORT_INTERFACES_QUEUE", "apply": apply, "workspaces": [r for r in rows if r["classes"]]}
+    return {"schema_version": SCHEMA_VERSION, "mode": "PORT_INTERFACES_QUEUE", "apply": apply, "workspaces": [r for r in rows if r["classes"] or r.get("state")]}

@@ -16,6 +16,7 @@ Needs the game install and a rig, so a live run is local-only (docs/LOCAL_HANDOF
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -26,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from bridgeforge import boot_test
+from bridgeforge.file_hash import sha256_file
 from bridgeforge.progress import Checkpoint, report
 
 LAUNCHERS = ("direct", "fr", "miko", "miko-noprep")
@@ -466,16 +468,74 @@ def _keep_logs(result: dict, dest: Path) -> str | None:
     return kept
 
 
-def _mods_key(variant: dict, mods: list[str]) -> str:
-    return f"{variant['id']}|{variant['java_version']}|{','.join(sorted(mods))}"
+# Pictures and sounds count by size: they are most of a mod's bytes and a boot reads them the same way whatever they show.
+_SIZE_ONLY = frozenset({".png", ".jpg", ".jpeg", ".ogg", ".wav", ".mp3", ".psd"})
+
+
+def _folder_state(folder: Path) -> str:
+    """A digest of a mod folder: every file's path and content (`_SIZE_ONLY`: its size)."""
+    digest = hashlib.sha256()
+    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+        content = str(path.stat().st_size) if path.suffix.lower() in _SIZE_ONLY else sha256_file(path)
+        digest.update(f"{path.relative_to(folder).as_posix()}\0{content}\n".encode())
+    return digest.hexdigest()[:16]
+
+
+def run_state(rig: Path, mods: list[str], mod_sources: list[Path] | None = None) -> str | None:
+    """The core's build and each mod's version and content, for the ledger's key: the ids alone let a PASS from October stand for a mod
+    or a game changed since (106.3 G10). None, which nothing matches, when the core names no build or a mod has no folder."""
+    from bridgeforge.game_version import core_game_version
+    from bridgeforge.mod_files import read_mod_info
+
+    build = core_game_version(Path(rig) / "starsector-core")
+    folders = [Path(p) for p in mod_sources] if mod_sources is not None else \
+        sorted(p for p in (Path(rig) / "mods").iterdir() if p.is_dir()) if (Path(rig) / "mods").is_dir() else []
+    found: dict[str, tuple[Path, object]] = {}
+    for folder in folders:
+        info = read_mod_info(folder) or {}
+        if isinstance(info.get("id"), str):
+            found.setdefault(info["id"], (folder, info.get("version")))
+    if build is None or any(mod not in found for mod in mods):
+        return None
+    return "|".join([build, *(f"{mod}@{found[mod][1]}#{_folder_state(found[mod][0])}" for mod in sorted(mods))])
+
+
+_NAMED_JAR = re.compile(r"(?:(?<![A-Za-z])[A-Za-z]:[\\/])?[^\s\";:=@]*\.jar\b", re.I)
+
+
+def launch_state(rig: Path, variant: dict) -> str:
+    """A digest of what starts the game: the variant's launcher, the argument files it is written from or passes, and every jar those name
+    (Fast Rendering's, Mikohime's and Prepatcher's agents among them), so that no PASS outlives a loader's update (106.3, second review).
+    Only these files are opened; the launcher's preferences, where the licence key is, are not among them."""
+    rig, core, vid = Path(rig), Path(rig) / "starsector-core", str(variant["id"])
+    install = core.resolve().parent
+    texts = [rig / str(variant["bat"]), rig / filtered_vmparams_name(vid), rig / f"miko-{vid}.args", core / "fr.vmparams", install / MIKO_ARGS]
+    digest = hashlib.sha256(repr([variant.get(name) for name in ("launcher", "heap_gb", "prepatcher")]).encode())
+    jars = {core / "PatchLibAgent.jar", rig / PREPATCHER_AGENT_REL.replace("\\", "/"), install / PREPATCHER_AGENT_REL.replace("\\", "/")}
+    for text in (path for path in texts if path.is_file()):
+        content = text.read_bytes()
+        digest.update(f"{text.name}\0{hashlib.sha256(content).hexdigest()}\n".encode())
+        for named in _NAMED_JAR.findall(content.decode("utf-8", errors="replace")):
+            relative = re.sub(r"[\\/]+", "/", named.replace("%RT%", f"{rig.as_posix()}/"))
+            jars |= {core / relative, install / "starsector-core" / relative}  # `..` is the rig's for a rig, the install's for its own files
+    for jar in sorted(jar for jar in jars if jar.is_file()):
+        digest.update(f"{jar.name}\0{sha256_file(jar)}\n".encode())
+    return digest.hexdigest()[:16]
+
+
+def _mods_key(variant: dict, mods: list[str], state: str | None, launch: str) -> str | None:
+    """The ledger's key, or None when the state of the run is not known. An entry from before 106.3 has no state in its key, so it is
+    never found again."""
+    return f"{variant['id']}|{variant['java_version']}|{','.join(sorted(mods))}|{state}|{launch}" if state else None
 
 
 def load_ledger(path: Path | None) -> dict:
     if path and Path(path).is_file():
         try:
-            return json.loads(Path(path).read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (ValueError, OSError):
             return {}
+        return data if isinstance(data, dict) else {}
     return {}
 
 
@@ -517,7 +577,7 @@ def run_java_matrix(rig: Path, mods: list[str], variants: list[dict], repeats: i
 
     parallel=1 runs in the rig itself, one boot at a time (the reference). parallel=2..3 gives each variant its
     own instance rig (make_instance_rig) and runs that many variants at once; one variant's repeats stay serial.
-    skip_known reuses a PASS_ALL recorded in `ledger` for the same variant, Java build and mod set instead of
+    skip_known reuses a PASS_ALL recorded in `ledger` for the same variant, Java and game build and mod contents instead of
     booting again (new mod sets have no entry, so they run everywhere). A variant whose launcher .bat is missing
     is REFUSED (run `java-matrix setup` first), not skipped. `mod_sources` forces instance rigs that link only
     those mod folders (even serially); `keep_logs` copies each boot's logs there, because an instance rig is
@@ -528,7 +588,10 @@ def run_java_matrix(rig: Path, mods: list[str], variants: list[dict], repeats: i
     rig = Path(rig).expanduser().resolve()
     base = log_name or "java-matrix"
     known = load_ledger(ledger) if skip_known else {}
-    header = {"rig": str(rig), "mods": sorted(mods), "variants": [v["id"] for v in variants], "repeats": repeats}
+    state = run_state(rig, mods, mod_sources) if ledger is not None or checkpoint is not None else None
+    launches = {v["id"]: launch_state(rig, v) for v in variants} if state else {}
+    header = {"rig": str(rig), "mods": sorted(mods), "variants": [v["id"] for v in variants], "repeats": repeats,
+              "state": f"{state}|{launches}" if state else f"unknown at {time.time()}"}  # an unknown state resumes nothing
     rows: dict[str, list[dict]] = {v["id"]: [] for v in variants}
     reused: dict[str, dict] = {}
     todo = []
@@ -536,8 +599,9 @@ def run_java_matrix(rig: Path, mods: list[str], variants: list[dict], repeats: i
     for variant in variants:
         if variant in skipped_known_fail:
             continue
-        entry = known.get(_mods_key(variant, mods))
-        if entry and entry.get("pass_rate") == 1.0:
+        key = _mods_key(variant, mods, state, launches.get(variant["id"], ""))
+        entry = known.get(key) if key else None
+        if isinstance(entry, dict) and entry.get("pass_rate") == 1.0:
             reused[variant["id"]] = entry
         else:
             todo.append(variant)
@@ -601,8 +665,9 @@ def run_java_matrix(rig: Path, mods: list[str], variants: list[dict], repeats: i
         stamp = time.strftime("%Y-%m-%d")
         for variant, m in zip(variants, matrix):
             # A variant whose every run was REFUSED (paused, 98.16) never booted: it must not replace a PASS that --skip-known reuses.
-            if m["runs"] and any(status != "REFUSED" for status in m["statuses"]):
-                data[_mods_key(variant, mods)] = {"pass_rate": m["pass_rate"], "runs": m["runs"], "date": stamp, "parallel": parallel}
+            key = _mods_key(variant, mods, state, launches.get(variant["id"], ""))
+            if key and m["runs"] and any(status != "REFUSED" for status in m["statuses"]):
+                data[key] = {"pass_rate": m["pass_rate"], "runs": m["runs"], "date": stamp, "parallel": parallel}
         Path(ledger).parent.mkdir(parents=True, exist_ok=True)
         Path(ledger).write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
     if checkpoint is not None and Path(checkpoint).is_file():
