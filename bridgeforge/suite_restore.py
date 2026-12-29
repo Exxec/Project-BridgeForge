@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
-from .contract_check import LIMIT, Inaccessible, commit_of
+from .contract_check import LIMIT, Inaccessible, commit_of, git_environment
 from .file_hash import sha256_file
 from .suite_graph import BRIDGEFORGE, SUITE, _short
 
@@ -120,7 +120,7 @@ def render_compare(rows: list[dict], before: dict, after: dict) -> str:
 
 def _run_git(*args: str) -> None:
     try:
-        done = subprocess.run(["git", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=LIMIT, check=False, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        done = subprocess.run(["git", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=LIMIT, check=False, env={**git_environment(os.environ), "GIT_TERMINAL_PROMPT": "0"})
     except (OSError, subprocess.SubprocessError) as error:
         raise Inaccessible(str(error)) from None
     if done.returncode:
@@ -134,7 +134,13 @@ def address_of(repo: str) -> str:
 
 def clone_history(address: str, folder: Path) -> None:
     """A new clone with its history and no files checked out."""
-    _run_git("clone", "-q", "--no-checkout", "--", address, str(folder))
+    _run_git("clone", "-q", "--no-hardlinks", "--no-checkout", "--", address, str(folder))  # a hard link would share the files of a clone on this disk
+
+
+def clone_at(source: Path, commit: str, folder: Path) -> None:
+    """A new clone of a clone on this disk, at `commit`. It has its own settings and names, and reads the history from `source` without being able to change it there."""
+    _run_git("clone", "-q", "--shared", "--no-checkout", "--", str(source), str(folder))
+    _run_git("-C", str(folder), "checkout", "-q", "--detach", commit)
 
 
 def fetch_at(repo: str, commit: str, folder: Path) -> None:
@@ -219,4 +225,4 @@ def note_on_version(record: dict, here: Path) -> str | None:
     return None if now == commit else f"the contracts are checked with BridgeForge {now[:12]}, the record's is {str(commit)[:12]}: for an exact repeat, restore it and verify from there"
 
 
-__all__ = ["RecordError", "address_of", "clone_history", "compare", "fetch_at", "fetch_recorded", "machine_rows", "read_record", "render_compare", "render_restore", "refusal", "restore", "without_commit"]
+__all__ = ["RecordError", "address_of", "clone_at", "clone_history", "compare", "fetch_at", "fetch_recorded", "machine_rows", "read_record", "render_compare", "render_restore", "refusal", "restore", "without_commit"]

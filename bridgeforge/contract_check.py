@@ -16,7 +16,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -62,8 +62,18 @@ class Inaccessible(Exception):
     """The repository could not be fetched."""
 
 
+GIT_PLACE = frozenset({"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX", "GIT_NAMESPACE",
+                       "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE", "GIT_REPLACE_REF_BASE", "GIT_NO_REPLACE_OBJECTS", "GIT_IMPLICIT_WORK_TREE"})
+
+
+def git_environment(environment: Mapping[str, str]) -> dict[str, str]:
+    """Without what ties git to one repository (`git rev-parse --local-env-vars`): git sets it for its hooks, and it beats the folder a command runs in,
+    so a clone or a deleted worktree would be the caller's own (112.1)."""
+    return {name: value for name, value in environment.items() if name.upper() not in GIT_PLACE}
+
+
 def _run(command: list[str], cwd: Path | None = None, given: str = "") -> subprocess.CompletedProcess[str]:
-    env = {key: value for key, value in os.environ.items() if key.upper() not in SECRETS and key.upper() != "PYTHONPATH"}
+    env = {key: value for key, value in git_environment(os.environ).items() if key.upper() not in SECRETS and key.upper() != "PYTHONPATH"}
     return subprocess.run(command, cwd=cwd, input=given, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIMIT, check=False,
                           env={**env, "GIT_TERMINAL_PROMPT": "0", "PYTHONDONTWRITEBYTECODE": "1"})
 
@@ -73,7 +83,7 @@ def clone(repo: str, folder: Path) -> str:
     try:
         # Not through _run: a private repository may need the token that the project's own code must not see.
         done = subprocess.run(["git", "clone", "-q", "--depth", "1", f"https://github.com/{repo}.git", str(folder)], stdin=subprocess.DEVNULL, capture_output=True,
-                              text=True, errors="replace", timeout=LIMIT, check=False, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+                              text=True, errors="replace", timeout=LIMIT, check=False, env={**git_environment(os.environ), "GIT_TERMINAL_PROMPT": "0"})
         if done.returncode:
             raise Inaccessible((done.stderr.strip().splitlines() or ["git clone failed"])[-1])
         return commit_of(folder)

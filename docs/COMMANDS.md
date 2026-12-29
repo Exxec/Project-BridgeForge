@@ -3920,8 +3920,8 @@ find the commit of one suite project that first broke a command, testing its mai
 | `project` | one of Project-BridgeForge, Project-VoidSmith, SPW, Project-Go, Project-Salvor, SpriteForge, RevenantLib | - |
 | `good` | - | a commit where the command passed |
 | `bad` | - | a later commit of the same line where it fails |
-| `--run` COMMAND | required | the test, run by the shell in the checkout; 0 means passed. {RevenantLib} is that project's folder (with --with) |
-| `--build` COMMAND | - | run once per commit before the test; a failure here is no answer about the fault |
+| `--run` COMMAND | required | the test, run by the shell in the checkout; 0 means passed. Only what is named here is kept the same; {RevenantLib} is that project's folder (with --with) |
+| `--build` COMMAND | - | run once per commit before the test; a failure here is no answer about the fault. It counts as a run |
 | `--match` REGEX | - | what the output of this failure holds; a run that fails without it counts as another failure |
 | `--with` RECORD | - | the suite-snapshot record that fixes the other projects |
 | `--from` FOLDER | - | clone this checkout of the project instead of fetching it from GitHub; a branch name then means its own local branch, so name the two commits by id |
