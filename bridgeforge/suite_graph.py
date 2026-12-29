@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -28,7 +29,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .contract_check import PIN, Inaccessible, clone, commit_of
+from .contract_check import PIN, Inaccessible, clone, commit_of, git_environment
 from .suite_health import SUITE
 
 GAME = "Starsector"  # the game itself: no repository, only builds
@@ -87,7 +88,7 @@ READ_LIMIT = 2_000_000
 
 
 def tracked(folder: Path) -> list[str]:
-    done = subprocess.run(["git", "ls-files", "-z"], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, timeout=120, check=True)
+    done = subprocess.run(["git", "ls-files", "-z"], cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, timeout=120, check=True, env=git_environment(os.environ))
     return sorted(name for name in done.stdout.decode("utf-8", "replace").split("\0") if name)
 
 
@@ -133,7 +134,7 @@ def _first_other(ours: Path, theirs: Path) -> str | None:
 
 
 def _git(folder: Path, *args: str) -> str | None:
-    done = subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120, check=False)
+    done = subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120, check=False, env=git_environment(os.environ))
     return done.stdout.strip() if done.returncode == 0 else None
 
 
