@@ -261,9 +261,6 @@
     "hygiene.py": {
       "silent": 3
     },
-    "jar_call_rewrites.py": {
-      "silent": 1
-    },
     "kit_resources/verify_kit.py": {
       "silent": 1
     },
@@ -279,7 +276,7 @@
       "silent": 2
     },
     "linkage.py": {
-      "silent": 5
+      "silent": 3
     },
     "live/input_recorder.py": {
       "silent": 3
@@ -381,9 +378,6 @@
     "probe/revalidate_steps.py": {
       "silent": 2
     },
-    "procgen_args.py": {
-      "silent": 1
-    },
     "progress.py": {
       "silent": 1
     },
@@ -391,7 +385,7 @@
       "silent": 1
     },
     "provider_renamed_ids.py": {
-      "silent": 4
+      "silent": 3
     },
     "rebuild_jar.py": {
       "silent": 1
@@ -494,7 +488,7 @@
       "silent": 10
     },
     "scan/scan_classfile.py": {
-      "silent": 5
+      "silent": 3
     },
     "scan/scan_combat.py": {
       "silent": 6
@@ -506,7 +500,10 @@
       "silent": 1
     },
     "scan/scan_content.py": {
-      "silent": 11
+      "silent": 10
+    },
+    "scan/scan_core.py": {
+      "silent": 1
     },
     "scan/scan_data_rules.py": {
       "silent": 6
@@ -515,22 +512,22 @@
       "silent": 1
     },
     "scan/scan_factions.py": {
-      "silent": 6
+      "silent": 4
     },
     "scan/scan_fleets.py": {
-      "silent": 8
+      "silent": 7
     },
     "scan/scan_hyperspace_market.py": {
       "silent": 1
     },
     "scan/scan_jarchecks.py": {
-      "silent": 10
+      "silent": 9
     },
     "scan/scan_json.py": {
-      "silent": 7
+      "silent": 6
     },
     "scan/scan_libraries.py": {
-      "silent": 6
+      "silent": 5
     },
     "scan/scan_mission_map.py": {
       "silent": 1
@@ -539,7 +536,7 @@
       "silent": 1
     },
     "scan/scan_missions.py": {
-      "silent": 6
+      "silent": 5
     },
     "scan/scan_port.py": {
       "silent": 3
@@ -547,11 +544,14 @@
     "scan/scan_registry.py": {
       "silent": 1
     },
+    "scan/scan_sandbox.py": {
+      "silent": 2
+    },
     "scan/scan_settings.py": {
       "silent": 3
     },
     "scan/scan_shadowing.py": {
-      "silent": 3
+      "silent": 2
     },
     "scan/scan_ships.py": {
       "silent": 1

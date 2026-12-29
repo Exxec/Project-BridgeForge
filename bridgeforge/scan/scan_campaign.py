@@ -7,7 +7,7 @@ from ..models import ScanResult
 from pathlib import Path, PureWindowsPath
 from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file
 from .scan_common import CAMPAIGN_ENTITY_CREATION_PATTERN, CAMPAIGN_SYSTEM_CREATION_PATTERN, _relative
-from .scan_javatext import _blank_java_comments, _method_body_with_helpers
+from .scan_javatext import _ANY_METHOD_SIGNATURE_PATTERN, _blank_java_comments, _enclosing_method_span, _method_body_with_helpers
 from .scan_json import _load_lenient_json_file, _parse_json, _read_csv_rows_lenient
 
 
@@ -209,15 +209,31 @@ def _system_lookup_null_guarded(text: str, system_name: str) -> bool:
     return _lookup_null_guarded(text, "getStarSystem", system_name)
 
 
-def _lookup_null_guarded(text: str, method: str, name: str) -> bool:
+def _local_variable_scope(text: str, assignment: re.Match) -> tuple[int, int] | None:
+    """The method `variable = ...` stands in when the variable is declared there; None for a field."""
+    start, end = _enclosing_method_span(text, assignment.start(), _ANY_METHOD_SIGNATURE_PATTERN)
+    declared = re.compile(rf"([\w$>\]]+)\s+{re.escape(assignment.group(1))}\s*[=;,:)]")
+    before = declared.finditer(text, start, assignment.end())
+    return (start, end) if any(m.group(1) not in {"return", "else", "throw", "new", "case", "do"} for m in before) else None
+
+
+def _lookup_null_guarded(text: str, method: str, name: str, position: int | None = None) -> bool:
     """True when <method>("<name>") is compared with null, inline or through the variable it's assigned to.
     Used for getStarSystem and getEntityById: Fantastic Furniture checks getEntityById("gilead") != null before
-    using it, and an agent could not clear a finding that had nothing to fix (pilot 4, 2026-09-29)."""
+    using it, and an agent could not clear a finding that had nothing to fix (pilot 4, 2026-09-29).
+
+    A local variable's check counts only in its own method, and, with `position` (the lookup asked about), only for a lookup
+    in that method: a check of another method's variable of the same name is not this one's (review 106.3 area 3,
+    2026-12-28). A field's check counts anywhere in the file."""
     call = re.escape(method) + r'\s*\(\s*"' + re.escape(name) + r'"\s*\)'
     if re.search(call + r"\s*[!=]=\s*null|null\s*[!=]=\s*[^;]*" + call, text):
         return True
-    for variable in re.findall(r"\b([A-Za-z_$][\w$]*)\s*=\s*[^;=]*" + call, text):
-        if re.search(rf"\b{re.escape(variable)}\s*[!=]=\s*null\b|\bnull\s*[!=]=\s*{re.escape(variable)}\b", text):
+    for match in re.finditer(r"\b([A-Za-z_$][\w$]*)\s*=\s*[^;=]*" + call, text):
+        variable = re.escape(match.group(1))
+        scope = _local_variable_scope(text, match)
+        if scope and position is not None and not scope[0] <= position < scope[1]:
+            continue
+        if re.search(rf"\b{variable}\s*[!=]=\s*null\b|\bnull\s*[!=]=\s*{variable}\b", text[slice(*(scope or (0, len(text))))]):
             return True
     return False
 
@@ -238,7 +254,7 @@ def _scan_campaign_identifier_context(root: Path, result: ScanResult) -> None:
         if "disabled_files" in source.relative_to(root).parts:
             continue
         try:
-            text = source.read_text(encoding="utf-8", errors="replace")
+            text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))  # a commented-out call makes nothing
         except OSError:
             continue
         systems = set(CAMPAIGN_SYSTEM_CREATION_PATTERN.findall(text))
@@ -387,8 +403,9 @@ _NEX_CORVUS_CALL = re.compile(r"\bSectorManager\s*\.\s*(?:getManager\s*\(\s*\)\s
 def _scan_nexerelin_corvus_mode_import(root: Path, result: ScanResult) -> None:
     """A loose script importing Nexerelin's SectorManager only to ask getCorvusMode() (ROADMAP 34.13).
 
-    Janino compiles every loose script at startup, so without Nexerelin the import alone fails (Hiver Swarm,
-    2026-10-04), whatever isModEnabled check guards the call. Nexerelin 0.12.2d's new-game entry point
+    At start-up the game compiles the loose scripts under data/scripts/plugins and data/scripts/world, the mod's modPlugin and
+    the registered ones, any other when something names it (RC8-67). Compiled without Nexerelin, the import alone fails (Hiver
+    Swarm, 2026-10-04), whatever isModEnabled check guards the call. Nexerelin 0.12.2d's new-game entry point
     (ExerelinNewGameSetup.generateStarSystems, javap and its bundled source, 2026-10-04) writes
     `$nex_randomSector` = !corvusMode to sector memory, so the same answer needs no import. A mod that requires
     Nexerelin is skipped: there the import always resolves."""
@@ -418,8 +435,10 @@ def _scan_nexerelin_corvus_mode_import(root: Path, result: ScanResult) -> None:
                 classification="REVIEW",
                 confidence="HIGH",
                 explanation=(
-                    "This loose script imports Nexerelin's SectorManager only for getCorvusMode(). Janino compiles "
-                    "every loose script at startup, so without Nexerelin the import fails to compile. Nexerelin's "
+                    "This loose script imports Nexerelin's SectorManager only for getCorvusMode(). Without Nexerelin the "
+                    "import fails to compile: a Fatal dialog at start-up for the mod's modPlugin, a registered script or one "
+                    "under data/scripts/plugins or data/scripts/world, and an error when something first names any other "
+                    "script (RC8-67). Nexerelin's "
                     "new-game setup writes $nex_randomSector (= !corvusMode) to sector memory, which gives the "
                     "same answer with no import."
                 ),
@@ -561,6 +580,23 @@ def _given_conditions(data: bytes, found: set[str]) -> set[str]:
     return {cid for cid in found if not all(sink.endswith(tuple(f".{call}#0" for call in _TESTING_CALLS)) for sink in sinks[cid])}
 
 
+# The id is the call's first argument; 0.7's form had a second.
+_ADDED_CONDITION = re.compile(r'\baddCondition\s*\(\s*(?:"([^"\n]*)"|[\w.]*\bConditions\.(\w+))\s*[,)]')
+
+
+def _source_added_conditions(text: str, legacy: set[str]) -> set[str]:
+    """The removed ids a source hands straight to addCondition: no other reading of them is possible."""
+    return {(literal or constant.lower()) for literal, constant in _ADDED_CONDITION.findall(text)} & legacy
+
+
+def _jar_added_conditions(data: bytes, found: set[str]) -> set[str]:
+    """The same for a compiled class: the string's sink is a game market's addCondition."""
+    from ..genome.literal_sinks import class_literal_sinks
+
+    sinks = class_literal_sinks(data, found) if found else {}
+    return {cid for cid in found if any(sink.startswith("com/fs/starfarer/") and sink.endswith("MarketAPI.addCondition#0") for sink in sinks[cid])}
+
+
 def _file_market_code(where: str, name: str, found: set[str], adds: bool, names: set[str], hits: dict[str, set[str]],
                       lists: dict[str, tuple[set[str], set[str]]], helpers: set[str]) -> None:
     """Sort one class that never calls addIndustry: it adds removed conditions itself, only lists them, or adds what it is given."""
@@ -574,13 +610,15 @@ def _file_market_code(where: str, name: str, found: set[str], adds: bool, names:
 
 def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
     """Code that adds a pre-0.9 market condition. MarketAPI.addIndustry is absent from 0.8.1a's API (javap, 2026-09-28),
-    so a class that calls addCondition with one of these ids and never addIndustry is unported 0.8 market code."""
+    so a class that calls addCondition with one of these ids and never addIndustry is unported 0.8 market code. An id handed
+    straight to addCondition counts in any class: a partly ported one still stops New Game (RC8-16; review 106.3 area 3)."""
     own = {(row.get("id") or "").strip() for row in _read_csv_rows_lenient(root / "data" / "campaign" / "market_conditions.csv") or []}
     legacy = {cid for cid in LEGACY_MARKET_CONDITIONS if cid not in own}
     hits: dict[str, set[str]] = {}
     lists: dict[str, tuple[set[str], set[str]]] = {}  # a class that only holds the ids: them, and every name in it
     helpers: set[str] = set()  # classes that call addCondition and hold no removed id
     ported: set[str] = set()  # classes that call addIndustry
+    direct: dict[str, set[str]] = {}  # the ids a class hands straight to addCondition
     for source in sorted(root.rglob("*.java")):
         parts = source.relative_to(root).parts
         if "disabled_files" in parts or "src-decompiled" in parts:
@@ -589,6 +627,8 @@ def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
+        if added := _source_added_conditions(text, legacy):
+            direct[_relative(root, source)] = added
         if "addIndustry" in text:
             ported.add(source.stem)
             continue
@@ -601,11 +641,14 @@ def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
         if info is None:
             continue
         name = member.removesuffix(".class").rpartition("/")[2]
+        held = legacy & set(info.string_constants)
+        if "addCondition" in info.utf8_values and (added := _jar_added_conditions(data, held)):
+            direct[f"{_relative(root, jar)}!{member}"] = added
         if "addIndustry" in info.utf8_values:
             ported.add(name)
             continue
         names = {value.rpartition("/")[2].rstrip(";") for value in info.utf8_values}
-        _file_market_code(f"{_relative(root, jar)}!{member}", name, _given_conditions(data, legacy & set(info.string_constants)),
+        _file_market_code(f"{_relative(root, jar)}!{member}", name, _given_conditions(data, held),
                           "addCondition" in info.utf8_values, names, hits, lists, helpers)
     # 104.41 d: the list in the system's class, the call in a helper it names (AI War and Thule Legacy, RC10M-20261226-G10). A class that
     # also names one calling addIndustry hands its list to ported code (Ironclads' IroncladsMarkets turns the old ids into industries).
@@ -613,9 +656,11 @@ def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
     in_markets = _market_file_conditions(root, legacy)
     # aquaculture, cryosanctum and spaceport are RC8 industry ids too, so alone they are ambiguous: a class may pass one
     # to getIndustry/hasIndustry. The 2026-09-28 sweep of 293 working copies flagged seven such classes on "spaceport"
-    # alone (Omega-Trauma's among them, live-validated). Only a class with an id RC8 has no industry for counts.
+    # alone (Omega-Trauma's among them, live-validated). Only a class with an id RC8 has no industry for counts,
+    # or one that hands the id straight to addCondition: RC10's market_conditions.csv has none of the three (read 2026-12-28).
     both = {"aquaculture", "cryosanctum", "spaceport"}
     hits = {**{where: found for where, found in hits.items() if found - both}, **in_markets}
+    hits = {where: hits.get(where, set()) | direct.get(where, set()) for where in {**hits, **direct}}
     if not hits:
         return
     ids = sorted(set().union(*hits.values()))
@@ -625,8 +670,8 @@ def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
         severity="high",
         classification="MANUAL",
         confidence="HIGH",
-        explanation="Code or a market file adds market conditions that 0.9 removed (most became industries): code that never calls "
-                    "addIndustry, which 0.8.1a's API lacked, or an economy file's startingConditions. The game throws \"Market condition [...] not found\" "
+        explanation="Code or a market file adds market conditions that 0.9 removed (most became industries): an id given straight to "
+                    "addCondition, code that never calls addIndustry, which 0.8.1a's API lacked, or an economy file's startingConditions. The game throws \"Market condition [...] not found\" "
                     "when the market is built, a Fatal at New Game. Add the successor industry instead ("
                     + ", ".join(f"{cid} -> {LEGACY_MARKET_CONDITIONS[cid] or 'no direct successor'}" for cid in ids)
                     + "), plus population and a spaceport, which every RC8 market needs.",

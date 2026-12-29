@@ -7,13 +7,13 @@ suggestion always comes from a declared provider's own table, never from vanilla
 """
 from __future__ import annotations
 
-import csv
 import difflib
 import re
 import zipfile
 from pathlib import Path
 
 from bridgeforge.bytecode.jar_audit import ClassFileError, parse_constant_pool
+from bridgeforge.game_csv import game_rows
 from bridgeforge.zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
 
 # kind -> (API method names whose string argument is an id of that kind, table relative to the mod root)
@@ -33,12 +33,8 @@ MIN_RATIO = 0.75
 
 
 def ids_in_csv(path: Path) -> set[str]:
-    try:
-        with path.open(encoding="utf-8-sig", errors="replace", newline="") as handle:
-            rows = list(csv.DictReader(handle))
-    except OSError:
-        return set()
-    return {(row.get("id") or "").strip() for row in rows if (row.get("id") or "").strip() and not (row.get("id") or "").startswith("#")}
+    """The ids of the rows the game keeps: a row whose line starts with `#` is not there (RC8-47)."""
+    return {(row.get("id") or "").strip() for row in game_rows(path) or [] if (row.get("id") or "").strip() and not (row.get("id") or "").startswith("#")}
 
 
 industry_ids_in_csv = ids_in_csv

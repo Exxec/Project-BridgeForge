@@ -13,6 +13,7 @@ from .scan_jarchecks import _console_command_classes
 from .scan_javatext import _blank_java_comments
 from .scan_json import _emit_json_tolerance_findings, _json_encoding_finding, _load_lenient_json_file, _parse_json
 from .scan_json_load import emit_comment_load_findings
+from .scan_library_users import _GUARD_HEADER, _IMPORT_LINE, _MOD_PLUGIN_CLASS, _PRESENCE_PROBE, _library_call_outside_guard, _probe_returns_early, _unguarded_library_users, LIBRARY_PROBE_MARKERS, jar_users_without_source  # noqa: F401
 
 
 def _scan_metadata(root: Path, result: ScanResult) -> None:
@@ -445,21 +446,6 @@ def _library_import_only(root: Path, result: ScanResult, slash_prefixes: tuple[s
     return mentioning
 
 
-# Names a mod probes for with loadClass/Class.forName to detect a library at runtime (the library is then optional).
-# Exigency 0.8.01a probes "data.scripts.world.ExerelinGen", Nexerelin's class outside its own package (2026-09-28).
-LIBRARY_PROBE_MARKERS = {
-    "Nexerelin": ("exerelin", "ExerelinGen"),
-    "Console Commands": ("lazywizard.console",),
-    "LunaLib": ("lunalib",),
-    "MagicLib": ("magiclib", "data.scripts.util.Magic", "org.magiclib"),
-    "GraphicsLib": ("dark.shaders", "org.dark."),
-    "LazyLib": ("lazywizard.lazylib",),
-}
-
-
-_PRESENCE_PROBE = re.compile(r'\b(?:loadClass|forName)\s*\(\s*"([^"]+)"')
-
-
 def _library_presence_probed(root: Path, library: str) -> bool:
     """A source file or jar class probes for this library by class name (loadClass/Class.forName)."""
     markers = LIBRARY_PROBE_MARKERS.get(library, ())
@@ -480,82 +466,6 @@ def _library_presence_probed(root: Path, library: str) -> bool:
             continue
         if any(any(m.lower() in value.lower() for m in markers) and "." in value for value in info.string_constants):
             return True
-    return False
-
-
-def _unguarded_library_users(root: Path, source_hits: list[str], library: str, dependency_id: str) -> list[str]:
-    """Source files that use a library with no sign of a guard: no isModEnabled(<id>), no loadClass/forName probe, no catch of
-    NoClassDefFoundError/LinkageError/Throwable, and no `if (...)` condition naming the library or its id (a flag the plugin
-    set from its own probe). A probe elsewhere in the mod does not protect such a file: Free Stars Union's AicModPlugin probes
-    ShaderLib in a try/catch, yet aic_temporalstats built a StandardLight in combat and stopped the game with
-    NoClassDefFoundError (GRP3A-20261006)."""
-    id_guard = re.compile(r'\bisModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
-    catches = re.compile(r"catch\s*\(\s*(?:final\s+)?(?:\w+\s*\|\s*)*(?:NoClassDefFoundError|LinkageError|Throwable|Error)\b")
-    names = sorted({re.escape(dependency_id.lower()), re.escape(library.lower().replace(" ", ""))})
-    flag = re.compile(r"\bif\s*\(\s*!?\s*[\w.]*(?:" + "|".join(names) + r")", re.IGNORECASE)
-    markers = LIBRARY_PROBE_MARKERS.get(library, ())
-    unguarded = []
-    for relative in source_hits:
-        try:
-            text = _blank_java_comments((root / relative).read_text(encoding="utf-8", errors="replace"))
-        except OSError:
-            continue
-        probes = any(any(m.lower() in name.lower() for m in markers) for name in _PRESENCE_PROBE.findall(text))
-        if not (id_guard.search(text) or probes or catches.search(text) or flag.search(text)):
-            unguarded.append(relative)
-        elif (not id_guard.search(text) and _MOD_PLUGIN_CLASS.search(text) and not _probe_returns_early(text, markers)
-              and _library_call_outside_guard(text, markers, flag)):
-            # A probe in the mod plugin does not cover a call outside any guarding block: onApplicationLoad runs at every start.
-            # Only the mod plugin: a helper class's call is usually guarded by its caller, which this textual check cannot see
-            # (a sweep of 300 workspaces found 3 such false hits in shader and ship system classes, 2026-10-11).
-            unguarded.append(relative)
-    return unguarded
-
-
-_GUARD_HEADER = re.compile(r"\b(?:try|catch|synchronized)\b")
-
-
-_MOD_PLUGIN_CLASS = re.compile(r"\bextends\s+BaseModPlugin\b")
-
-
-def _probe_returns_early(text: str, markers: tuple[str, ...]) -> bool:
-    """`try { loadClass("<library class>") } catch (...) { return; }`: everything after the probe runs only with the library
-    (Upgraded Rotary Weapons' URW_modPlugin, 2026-10-11)."""
-    for match in re.finditer(r'(?:loadClass|forName)\s*\(\s*"([^"]+)"[^{}]*\}\s*catch\s*\([^)]*\)\s*\{\s*return\s*;', text):
-        if any(m.lower() in match.group(1).lower() for m in markers):
-            return True
-    return False
-
-
-_IMPORT_LINE = re.compile(r"^\s*import\s+([\w.]+)\.(\w+)\s*;", re.M)
-
-
-def _library_call_outside_guard(text: str, markers: tuple[str, ...], flag: re.Pattern) -> bool:
-    """A direct use of a class the file imports from the library (`ShaderLib.init()`, `new StandardLight(...)`) that is not inside
-    a `try` block, a catch, or an `if` whose condition names the library (a flag set from the probe). Neutrino's NCModPlugin
-    probed ShaderLib in a static block yet called ShaderLib.init() unguarded in onApplicationLoad, which stopped the game at
-    startup without GraphicsLib (SMOKE-neu-20261011). Brace tracking is textual; a guard in a caller is not seen."""
-    simple = sorted({m.group(2) for m in _IMPORT_LINE.finditer(text) if any(mk.lower() in (m.group(1) + ".").lower() for mk in markers)})
-    if not simple:
-        return False
-    names = "|".join(re.escape(name) for name in simple)
-    usage = re.compile(r"(?<![\w.])(?:" + names + r")\s*\.|\bnew\s+(?:" + names + r")\b")
-    stack: list[str] = []
-    last_boundary = 0
-    for i, ch in enumerate(text):
-        if ch == "{":
-            stack.append(text[last_boundary:i])
-            last_boundary = i + 1
-        elif ch == "}":
-            if stack:
-                stack.pop()
-            last_boundary = i + 1
-        elif ch == ";":
-            statement = text[last_boundary:i]
-            if not statement.lstrip().startswith("import") and usage.search(statement):
-                if not any(_GUARD_HEADER.search(header) or flag.search(header) for header in stack):
-                    return True
-            last_boundary = i + 1
     return False
 
 
@@ -727,7 +637,10 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         unguarded_users = _unguarded_library_users(root, source_hits, library, dependency_id) if probed and not every_hit_id_guarded else []
         if unguarded_users:
             probed = False
-        if (source_hits and every_hit_id_guarded) or probed:
+        # The sources' guards say nothing of a jar class that ships without its source.
+        optional = library_loaded_only | (_console_command_classes(root) if library == "Console Commands" else set())
+        unseen = jar_users_without_source(root, library, dependency_id, tuple(prefixes), optional) if source_hits and (every_hit_id_guarded or probed) else []
+        if ((source_hits and every_hit_id_guarded) or probed) and not unseen:
             result.add(id="optional-library-integration", category="dependencies", severity="info", classification="SAFE", confidence="MEDIUM",
                        explanation=("The mod probes for " + library + " at runtime (loadClass/Class.forName of its classes) before using it" if probed else f"Every source file that uses {library} checks isModEnabled(\"{dependency_id}\")") + f" and none throws when it is missing: an optional integration. RC8 runs with -noverify, so {library}'s classes are resolved only when that guarded code runs. No dependency needed; the mod works with or without {library}.",
                        file="mod_info.json", evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *source_hits[:5]])
@@ -736,6 +649,8 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         # library's own mod id, from LIBRARY_DEPENDENCY_IDS), which is deterministic, so it is REVIEW, not MANUAL,
         # and the fixer is a standing approval in AUTOMATION_POLICY.json. Before: 88 MANUAL findings in 229 mods.
         classification = "REVIEW"
+        # With classes whose source is missing, the guards that were found keep `fix` from declaring the library by itself.
+        guard_seen = (guarded or id_checked_anywhere or bool(unseen)) and not unguarded_users
         result.add(
             id="undeclared-library-dependency",
             category="dependencies",
@@ -750,10 +665,12 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                     " An isModEnabled(...) guard was found (in a referencing source file, another source file of the mod, or a loaded class "
                     "that checks this mod id), suggesting an optional integration rather than a hard dependency. "
                     "A plugin may also use that check to fail fast when a required library is missing, so confirm."
-                    if (guarded or id_checked_anywhere) and not unguarded_users
+                    if guard_seen
                     else ""
                 )
+                + (f" The sources that use {library} check for it, but the jar also holds classes that use it, ship without source and "
+                   "show no check. Read those: if one runs without the library, it is required." if unseen else "")
             ),
             file="mod_info.json",
-            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if (guarded or id_checked_anywhere) and not unguarded_users else []), *(["required:throws-without"] if fails_fast_hit else []), *[f"probe-present-but-unguarded-use:{u}" for u in unguarded_users[:5]], *source_hits[:5], *bytecode_hits[:5]],
+            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guard_seen else []), *[f"jar-class-without-source:{name}" for name in unseen[:5]], *(["required:throws-without"] if fails_fast_hit else []), *[f"probe-present-but-unguarded-use:{u}" for u in unguarded_users[:5]], *source_hits[:5], *bytecode_hits[:5]],
         )

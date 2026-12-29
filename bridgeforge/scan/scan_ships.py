@@ -8,7 +8,8 @@ from pathlib import Path
 from .scan_classfile import _iter_jar_class_files, _parse_class_file
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
-from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
+from bridgeforge.game_csv import game_rows
+from .scan_json import _csv_header, _csv_rows_by_id, _load_lenient_json_file, _read_csv_rows_lenient
 from .scan_core import reference_cores
 from .scan_once import once_per_scan
 
@@ -33,7 +34,7 @@ def _scan_unregistered_skill_set(root: Path, result: ScanResult, vanilla_core: P
     CharacterStats.refreshCharacterStatsEffects (FlowerGod's bounty officer, FG-SOLO2-20260928). Reads
     (getSkillLevel) are not flagged: nothing shows they fail."""
     bad = _unregistered_skill_ids(vanilla_core) - {
-        (r.get("id") or "").strip() for r in _read_csv_rows_lenient(root / "data" / "characters" / "skills" / "skill_data.csv") or []}
+        (r.get("id") or "").strip() for r in game_rows(root / "data" / "characters" / "skills" / "skill_data.csv") or []}
     if not bad:
         return
     setters = ("setSkillLevel", "increaseSkill")
@@ -88,15 +89,11 @@ HULL_MOD_COST_COLUMN_BY_SIZE = {
 
 
 def _csv_id_index(mod_path: Path, vanilla_path: Path | None) -> dict[str, dict[str, str]]:
-    """Merge a mod CSV's 'id'-keyed rows over the matching vanilla CSV (vanilla first, mod wins)."""
+    """Merge a mod CSV's 'id'-keyed rows, those the game keeps, over the matching vanilla CSV (vanilla first, mod wins)."""
     index: dict[str, dict[str, str]] = {}
     for path in (vanilla_path, mod_path):
-        if path is None or not path.is_file():
-            continue
-        for row in _read_csv_rows(path) or []:
-            row_id = (row.get("id") or "").strip()
-            if row_id and not row_id.startswith("#"):
-                index[row_id] = row
+        if path is not None and path.is_file():
+            index.update(_csv_rows_by_id(path))
     return index
 
 
@@ -284,7 +281,7 @@ def carrier_bays_without_evidence(root: Path, vanilla_core: Path | None) -> list
         if isinstance(spec, dict) and isinstance(spec.get("hullId"), str) and isinstance(spec.get("wings"), list):
             wings_by_hull[spec["hullId"]] = max(wings_by_hull[spec["hullId"]], len(spec["wings"]))
     found = []
-    for row in _read_csv_rows_lenient(path) or []:
+    for row in game_rows(path) or []:
         normalized = {str(key).strip().lower(): (value or "").strip() for key, value in row.items() if key}
         hull_id = normalized.get("id", "")
         if not hull_id or hull_id.startswith("#") or normalized.get("fighter bays"):
@@ -313,7 +310,7 @@ def _scan_carrier_bays_proposal(root: Path, result: ScanResult, vanilla_core: Pa
     columns = [cell.strip().lower() for cell in header]
     if "fighter bays" in columns and "hangar" not in columns:
         return  # 0.8+ schema: a blank bay count there is the author's choice
-    rows = _read_csv_rows_lenient(path) or []
+    rows = game_rows(path) or []
     ships = _ship_file_index(root, None)
     systems = _system_type_index(root, vanilla_core)
     wings_by_hull: Counter[str] = Counter()

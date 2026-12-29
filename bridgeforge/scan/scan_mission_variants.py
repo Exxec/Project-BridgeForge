@@ -20,6 +20,7 @@ from .scan_campaign import _declared_spec_ids
 from .scan_common import MISSION_FLEET_REFERENCE_PATTERN, _relative
 from .scan_javatext import _blank_java_comments, _blank_mod_guarded_blocks
 from .scan_json import _load_lenient_json_file
+from .scan_mission_classes import compiled_mission_members
 
 _CORE_CACHE: dict[str, tuple[set[str], set[str], set[str]]] = {}
 _PROVIDER_CACHE: dict[tuple[str, int], tuple[set[str], set[str], set[str]]] = {}
@@ -94,7 +95,8 @@ def _fleet_references(text: str) -> set[tuple[str, str]]:
 
 
 def mission_fleet_references(root: Path) -> dict[str, dict]:
-    """{id: {'type': 'SHIP'|'FIGHTER_WING', 'files': [...], 'guarded': bool}} over the mod's MissionDefinition sources."""
+    """{id: {'type': 'SHIP'|'FIGHTER_WING', 'files': [...], 'guarded': bool}} over the mod's MissionDefinition sources,
+    and those of its missions that are only in a jar."""
     found: dict[str, dict] = {}
     sources = sorted({*(root / "src").glob("data/missions/*/MissionDefinition.java"), *(root / "data").glob("missions/*/MissionDefinition.java")})
     for source in sources:
@@ -110,6 +112,10 @@ def mission_fleet_references(root: Path) -> dict[str, dict]:
             entry["files"].append(_relative(root, source))
             if (name, member_type) in unguarded:
                 entry["guarded"] = False
+    for file, name, tests_mods in compiled_mission_members(root):
+        entry = found.setdefault(name, {"type": "FIGHTER_WING" if name.endswith("_wing") else "SHIP", "files": [], "guarded": False, "tests_mods": False})
+        entry["files"].append(file)
+        entry["guarded"], entry["tests_mods"] = False, entry["tests_mods"] or tests_mods
     return found
 
 

@@ -52,7 +52,8 @@ class SpecialItemNumberTests(unittest.TestCase):
     def test_a_quote_inside_a_cell_quotes_as_the_game_does(self) -> None:
         header = "name,id,stack size,base price,desc,order\n"
         self.assertEqual(_evidence(header + 'A,a,1,5, "text, more",3\nB,b,1,5,The "big, bad" one,3\n'), [])
-        self.assertEqual(_evidence(header + 'A,a,1,5,"He said “hi, you” there",3\n'), ['item:a order=you there'])
+        # Curly quotes are letters here: the game makes them straight for rules.csv only (RC8-97).
+        self.assertEqual(_evidence(header + 'A,a,1,5,"He said “hi, you” there",3\n'), [])
 
     def test_a_price_that_is_text_is_reported(self) -> None:
         self.assertEqual(_evidence(HEADER + 'A,a,,,"20,000",1,1,text,1\n'), ["item:a base price=20,000"])

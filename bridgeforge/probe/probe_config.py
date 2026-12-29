@@ -15,7 +15,8 @@ from bridgeforge.probe.code_loadouts import code_loadouts
 from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks, gene_checks
 from bridgeforge.probe.probe_mod_build import RELEASE_RELATIVE
 from bridgeforge.probe.probe_sections import ship_sections, variant_index
-from bridgeforge.scan.scanner import _first_value_commented, _hull_hints, _load_lenient_json_file, _read_csv_rows, _wing_ids_set
+from bridgeforge.game_csv import game_rows  # a row whose first character is `#` does not exist for the game (RC8-47)
+from bridgeforge.scan.scanner import _hull_hints, _load_lenient_json_file, _wing_ids_set
 
 DEFAULT_CAMPAIGN_INTERVAL_DAYS = 5.0
 DEFAULT_COMBAT_SECONDS = 60.0
@@ -298,9 +299,9 @@ def _hull_inventory(mod_root: Path) -> list[str]:
     path = mod_root / "data" / "hulls" / "ship_data.csv"
     sizes = _hull_sizes(mod_root)
     hulls: list[str] = []
-    for row in _read_csv_rows(path) or []:
+    for row in game_rows(path) or []:
         hull_id = (row.get("id") or "").strip()
-        if not hull_id or hull_id.startswith("#") or _first_value_commented(row):  # the game skips a row whose first cell starts with #
+        if not hull_id or hull_id.startswith("#"):
             continue
         hints = _hull_hints(row)  # whole names: SHIP_WITH_MODULES is the parent ship, and as text it holds MODULE (93.11)
         if "MODULE" in hints or "FIGHTER" in hints or sizes.get(hull_id) == "FIGHTER":
@@ -327,7 +328,7 @@ def _is_wreck_piece(row: dict[str, str]) -> bool:
 
 def _wreck_pieces(mod_root: Path) -> list[str]:
     path = mod_root / "data" / "hulls" / "ship_data.csv"
-    return sorted({(row.get("id") or "").strip() for row in _read_csv_rows(path) or [] if (row.get("id") or "").strip() and _is_wreck_piece(row)})
+    return sorted({(row.get("id") or "").strip() for row in game_rows(path) or [] if (row.get("id") or "").strip() and _is_wreck_piece(row)})
 
 
 # Every hull spec has an empty variant `<hullId>_Hull`: RC7's own code builds such ids for any hull, a skin included
@@ -344,7 +345,7 @@ def _skin_hulls(mod_root: Path, deployable: list[str]) -> list[str]:
     hulls_dir = mod_root / "data" / "hulls"
     if not hulls_dir.is_dir():
         return []
-    own = {(row.get("id") or "").strip() for row in _read_csv_rows(hulls_dir / "ship_data.csv") or []}
+    own = {(row.get("id") or "").strip() for row in game_rows(hulls_dir / "ship_data.csv") or []}
     allowed = set(deployable)
     bases: dict[str, str] = {}
     for path in sorted(hulls_dir.rglob("*.skin")):
@@ -371,7 +372,7 @@ def _wing_or_module_hulls(mod_root: Path) -> set[str]:
     hull_of, modules_of = variant_index(mod_root)
     module_variants = {module for modules in modules_of.values() for module in modules}
     wing_variants = {(row.get("variant") or "").strip()
-                     for row in _read_csv_rows(mod_root / "data" / "hulls" / "wing_data.csv") or []}
+                     for row in game_rows(mod_root / "data" / "hulls" / "wing_data.csv") or []}
     return {hull_of[v] for v in (wing_variants | module_variants) if v in hull_of}
 
 
@@ -463,7 +464,7 @@ def _content_special_items(mod_root: Path, vanilla_core: Path | None = None) -> 
 def _blueprint_templates(path: Path) -> set[str]:
     """The rows that are one blueprint's empty template: tag `single_bp`, no plugin params. The game never makes one without the hull,
     weapon or wing it is for; built empty, Tiandong's fighter template threw on its null wing (RC10P-20261226-G14, a false FAIL)."""
-    return {(row.get("id") or "").strip() for row in _read_csv_rows(path) or []
+    return {(row.get("id") or "").strip() for row in game_rows(path) or []
             if "single_bp" in {tag.strip() for tag in (row.get("tags") or "").split(",")} and not (row.get("plugin params") or "").strip()}
 
 

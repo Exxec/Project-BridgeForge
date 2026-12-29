@@ -1,0 +1,203 @@
+"""Classes named in mod data that the game cannot find when it loads that data (moved out of scan_references, ROADMAP-3 106.3, E6)."""
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+from ..game_csv import game_rows
+from ..models import ScanResult
+from .scan_classfile import _dependency_jar_class_names, game_loaded_jars, iter_class_files_in_jars
+from .scan_common import _relative
+from .scan_content import _source_class_index
+from .scan_dependencies import _dependency_roots
+from .scan_jarchecks import _vanilla_api_jar_class_info, _vanilla_loose_script_fqns
+from .scan_json import _load_lenient_json_file
+
+_EXTERNAL_DEPENDENCY_PREFIXES = ("org.lazywizard", "org.magiclib", "org.dark", "lunalib", "exerelin")
+# (file, field): the tables and lists whose classes the game loads while it starts (RC8-94), or for weapons as they are read.
+CLASS_COLUMNS = (
+    ("data/hullmods/hull_mods.csv", "script"), ("data/shipsystems/ship_systems.csv", "script"), ("data/campaign/submarkets.csv", "script"),
+    ("data/campaign/industries.csv", "plugin"), ("data/campaign/market_conditions.csv", "script"), ("data/campaign/special_items.csv", "plugin"),
+    ("data/campaign/abilities.csv", "plugin"))
+CLASS_KEYS = (("data/config/custom_entities.json", "pluginClass"), ("data/config/battle_objectives.json", "effectClass"),
+              ("data/campaign/terrain.json", "plugin"), ("data/campaign/events.json", "script"))
+Reference = tuple[str, str, str]  # file, field, class
+
+
+def _is_external_dependency_class(fqn: str) -> bool:
+    """True when a FQN matches a known third-party library/mod API package we cannot see the jar for."""
+    lower = fqn.lower()
+    return lower.startswith(_EXTERNAL_DEPENDENCY_PREFIXES) or lower.startswith("data.scripts.util.magic")
+
+
+def _collect_csv_column_class_refs(path: Path, column: str, root: Path, references: list[Reference]) -> None:
+    """The column's cells, from the rows the game keeps (RC8-47)."""
+    for row in game_rows(path) or [] if path.is_file() else []:
+        value = (row.get(column) or "").strip()
+        if value and not value.startswith("#"):
+            references.append((_relative(root, path), column, value))
+
+
+def _named(data: object, fields: tuple[str, ...]) -> Iterator[tuple[str, str]]:
+    if not isinstance(data, dict):
+        return
+    for field in fields:
+        value = data.get(field)
+        if isinstance(value, str) and value.strip() and not value.strip().startswith("#"):
+            yield field, value.strip()
+
+
+def _table_references(root: Path) -> list[Reference]:
+    references: list[Reference] = []
+    for table, column in CLASS_COLUMNS:
+        _collect_csv_column_class_refs(root / table, column, root, references)
+    weapons = root / "data" / "weapons" / "weapon_data.csv"
+    rows = (game_rows(weapons) or []) if weapons.is_file() else []
+    for column in rows[0] if rows else ():
+        if column and "script" in column.lower():
+            _collect_csv_column_class_refs(weapons, column, root, references)
+    for file, key in CLASS_KEYS:
+        data = _load_lenient_json_file(root / file) if (root / file).is_file() else None
+        for entry in data.values() if isinstance(data, dict) else ():
+            references += [(file, field, value) for field, value in _named(entry, (key,))]
+    return references
+
+
+def _spec_references(root: Path) -> list[Reference]:
+    references: list[Reference] = []
+    systems = root / "data" / "shipsystems"
+    groups = ((systems.rglob("*.system") if systems.is_dir() else (), ("statsScript", "aiScript")),
+              *((root.rglob(pattern), ("onHitEffect", "everyFrameEffect", "onFireEffect")) for pattern in ("*.wpn", "*.proj")))
+    for paths, fields in groups:
+        for path in paths:
+            references += [(_relative(root, path), field, value) for field, value in _named(_load_lenient_json_file(path), fields)]
+    # .skill files name their effect classes under effectGroups[].effects[].script (Ironclads' ordnance_expert.skill named
+    # data.characters.skills.scripts.OrdnanceExpertEffect1, a 0.7.2 vanilla loose script RC8 no longer has: Fatal
+    # 'Error loading [...]' at startup, GRP10L-20261005).
+    for skill in root.rglob("*.skill"):
+        if "disabled_files" in skill.relative_to(root).parts:
+            continue
+        spec = _load_lenient_json_file(skill)
+        for group in (spec.get("effectGroups") if isinstance(spec, dict) else None) or []:
+            for effect in (group.get("effects") if isinstance(group, dict) else None) or []:
+                references += [(_relative(root, skill), "skill-effect-script", value) for _field, value in _named(effect, ("script",))]
+    return references
+
+
+def _settings_references(root: Path) -> list[Reference]:
+    from ..mod_files import read_mod_info
+
+    # rules.csv commands are judged by scan_rule_commands (rule-command-not-provided, item 100.9).
+    references: list[Reference] = []
+    settings_path = root / "data" / "config" / "settings.json"
+    settings = _load_lenient_json_file(settings_path)
+    plugins = settings.get("plugins") if isinstance(settings, dict) else None
+    named = ([(f"plugins.{key}", value) for key, value in plugins.items()] if isinstance(plugins, dict)
+             else [("plugins", value) for value in plugins] if isinstance(plugins, list) else [])
+    references += [(_relative(root, settings_path), field, value.strip()) for field, value in named if isinstance(value, str) and value.strip()]
+    references += [("mod_info.json", field, value) for field, value in _named(read_mod_info(root), ("modPlugin",))]
+    return references
+
+
+def _loadable_sources(root: Path, sources: dict[str, str]) -> set[str]:
+    """The source classes the game compiles by itself: those under data/, or anywhere at the path their package names. A source
+    under src/ is for the build alone."""
+    return {name for name, file in sources.items() if file.startswith("data/") or file == name.replace(".", "/") + ".java"}
+
+
+def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]:
+    """Every class of the mod's dependencies and of theirs, in jars and loose sources: the game loads them all together (104.61 e)."""
+    from ..mod_files import read_mod_info
+    from ..system_reachability import loadable_source
+
+    seen: set[Path] = set()
+    own_id = (read_mod_info(root) or {}).get("id")
+    waiting = _dependency_roots(root, provider_roots)
+    names: set[str] = set()
+    while waiting:
+        provider = waiting.pop()
+        if provider in seen or provider == root:
+            continue
+        seen.add(provider)
+        if own_id and (read_mod_info(provider) or {}).get("id") == own_id:  # an older copy of this mod, through a cycle: it is not loaded with it
+            continue
+        waiting += _dependency_roots(provider, provider_roots)
+        names |= {member.removesuffix(".class").replace("/", ".") for _jar, member, _data in iter_class_files_in_jars(game_loaded_jars(provider))}
+        names |= {name for name, file in _source_class_index(provider).items()
+                  if file.startswith("data/") and loadable_source(provider, provider / file)}  # what the game can find by name
+    return names
+
+
+def _library_was_read(fqn: str, provided: set[str]) -> bool:
+    """A visible dependency holds the library this class would be in: its first three package names (`org.lazywizard.lazylib`, not
+    all of `org.lazywizard`, which Console Commands shares), or a Magic* helper beside it."""
+    start = "data.scripts.util.Magic" if fqn.lower().startswith("data.scripts.util.magic") else ".".join(fqn.split(".")[:-1][:3]) + "."
+    return any(name.startswith(start) for name in provided)
+
+
+def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
+    """Every fully qualified class named in mod data must resolve to a class Starsector can actually load.
+
+    Checked against: this mod's loaded jars (result.compiled_class_names), a loose .java source the game compiles, vanilla (when
+    vanilla_core is supplied), a declared dependency (with provider_roots), or a known third-party library package (UNKNOWN,
+    since that dependency's jar is not visible to BridgeForge). A row or line commented out with '#' is skipped, so it never fires
+    for a deliberately disabled reference (e.g. Exigency's commented-out exigency_RepulsorRenderer combat_radar_plugins.csv row).
+    """
+    sources = _source_class_index(root)
+    # A declared dependency's own jar (SEEKER 0.6.6's weapons name MagicLib's data.scripts.weapons.MagicVectorThruster,
+    # which MagicLib 1.5.6 still ships for compatibility; 2026-09-28). Needs explicit provider_roots.
+    found = set(result.compiled_class_names) | _loadable_sources(root, sources) | set(_dependency_jar_class_names(root, provider_roots))
+    if vanilla_core is not None:
+        found |= set(_vanilla_api_jar_class_info(vanilla_core)) | set(_vanilla_loose_script_fqns(vanilla_core))
+    beyond: set[str] | None = None  # read only when a class is still missing
+    reported = set((result.migration_context.get("configured_class_integrity") or {}).get("source_only") or [])
+    for reference in dict.fromkeys([*_table_references(root), *_spec_references(root), *_settings_references(root)]):
+        class_name = reference[2]
+        if class_name in found:
+            continue
+        if class_name in sources and class_name in reported:
+            continue  # configured-source-class-missing-from-jar says it
+        if vanilla_core is None and class_name.startswith("com.fs.") and class_name not in sources:
+            # This is plausibly a vanilla engine class; without vanilla_core we cannot tell a genuine
+            # vanilla reference (normal) from a removed/renamed API (a real bug) apart.
+            _report_unverified(result, reference, "vanilla")
+            continue
+        if provider_roots:
+            beyond = _provider_classes(root, provider_roots) if beyond is None else beyond
+            if class_name in beyond:
+                continue
+        if class_name not in sources and _is_external_dependency_class(class_name) and not _library_was_read(class_name, beyond or set()):
+            _report_unverified(result, reference, "external")
+            continue
+        _report_missing(result, reference, sources.get(class_name), vanilla_core is not None, _is_external_dependency_class(class_name))
+
+
+def _report_unverified(result: ScanResult, reference: Reference, why: str) -> None:
+    file, field, class_name = reference
+    external = why == "external"
+    result.add(
+        id="data-class-reference-missing", category="content", severity="low", classification="UNKNOWN", confidence="LOW",
+        explanation=("This class reference matches a known third-party library/mod API package (LazyLib, MagicLib, org.dark, LunaLib, Nexerelin). "
+                     "BridgeForge cannot see that dependency's jar, so this cannot be verified as present; treat it as an external dependency "
+                     "reference, unverified, not a defect.") if external else (
+                     "This class reference is under com.fs.* (Starsector's own package namespace) and could not be checked against the mod's jars or "
+                     "sources. No --vanilla-core was supplied, so BridgeForge cannot distinguish an ordinary vanilla-engine class reference from a "
+                     "genuinely removed/renamed API; supply --vanilla-core to verify."),
+        file=file, evidence=[f"field:{field}", f"class:{class_name}",
+                             "external dependency, unverified" if external else "vanilla class, unverified (no vanilla core supplied)"])
+
+
+def _report_missing(result: ScanResult, reference: Reference, source: str | None, core: bool, library: bool) -> None:
+    """`source`: the class exists as a source the game never compiles. `library`: the visible copy of a library lacks it."""
+    file, field, class_name = reference
+    absent = library and source is None
+    result.add(
+        id="data-class-reference-missing", category="content", severity="critical", classification="REVIEW" if absent else "MANUAL",
+        confidence="MEDIUM" if absent or not core else "HIGH",
+        explanation="A fully qualified class named in mod data does not resolve to any class in this mod's loaded jars, a loose data/scripts source "
+                    "file, or (when supplied) the vanilla core. Loading this row/field at runtime throws a class-not-found-class crash. Confirm "
+                    "whether the class was removed, renamed, or simply not rebuilt into the jar, then restore it or remove the reference."
+                    + (f" Its source is at {source}, which the game does not compile: build it into the mod's jar." if source else "")
+                    + (" The copy of the library this scan read has no such class; another version of it may." if absent else ""),
+        file=file, evidence=[f"field:{field}", f"class:{class_name}", *([f"source-only:{source}"] if source else []),
+                             *(["declared dependency read, class absent"] if absent else [])])
