@@ -102,6 +102,7 @@ def add_parser(subcommands) -> None:
     sup_cmd.add_argument("--corpus-index", type=Path, help="also compare with every mod_info.json a corpus-index database lists (the Downloads archive)")
     sup_cmd.add_argument("--quiet", action="store_true", help="no per-workspace progress lines on stderr")
     sup_cmd.add_argument("--json", action="store_true")
+    corpus_coverage.add_argument(sup_cmd)
     vendor_copy_cmd = subcommands.add_parser("vendor-copy", help="copy a piece of a provider mod into another mod instead of reviving or depending on the whole provider (ROADMAP P14 item 4): one hullmod by id, or with --plan everything a vendor-plan lists (P15 item 7)")
     vendor_copy_cmd.add_argument("kind", nargs="?", choices=["hullmod"], help="only 'hullmod' is supported without --plan (see the command's own help for why)")
     vendor_copy_cmd.add_argument("id", nargs="?", help="the hullmod id to vendor")
@@ -171,22 +172,37 @@ def _run_provider_index(args: argparse.Namespace) -> int:
     return 0
 
 
+NOT_READ_SHOWN = 20  # the rest is in the result file
+
+
 def _run_supersession(args: argparse.Namespace) -> int:
-    from ..supersession import find_superseded
-    result = find_superseded(args.queue, args.against, quiet=args.quiet, corpus_index=args.corpus_index)
+    from ..supersession import SupersessionError, find_superseded
+    try:
+        result = find_superseded(args.queue, args.against, quiet=args.quiet, corpus_index=args.corpus_index)
+    except (SupersessionError, OSError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 0
+        return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
     for record in result["mods"]:
-        if record["verdict"] in ("SUPERSEDED", "SAME_RELEASE", "NEWER_ELSEWHERE", "NEWER_DIFFERENT"):
+        if record["verdict"] == "OURS_NOT_READ":
+            print(f"{record['verdict']:16} {record['workspace']}: {record['note']}")
+        if record["verdict"] in ("SUPERSEDED", "SAME_RELEASE", "NEWER_ELSEWHERE", "NEWER_DIFFERENT", "NEWER_NOT_COMPARED", "UNCLEAR"):
             ref = record["reference"]
             renamed = f" [named '{ref['name']}' there]" if ref.get("name") and ref["name"].strip().lower() != record["name"].strip().lower() else ""
             print(f"{record['verdict']:16} {record['workspace']}: ours {record['version']}, theirs {ref['version']} ({ref['game_version'] or 'no gameVersion'}) at {ref['path']}{renamed}")
-            if record["verdict"] == "NEWER_DIFFERENT":
+            if record.get("note"):
                 print(f"                 {record['note']}")
     print("Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())))
+    for item in result["not_read"][:NOT_READ_SHOWN]:
+        print(f"  not read: {item['path']} ({item['detail']})")
+    if len(result["not_read"]) > NOT_READ_SHOWN:
+        print(f"  ... {len(result['not_read']) - NOT_READ_SHOWN} more under not_read in the result file")
+    if result["not_read"]:
+        print("NO_MATCH, NOT_SUPERSEDED and NEWER_ELSEWHERE are over partial coverage: a newer release may be in what was not read.")
     print(f"Written: {result['result_path']}")
-    return 0
+    return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
 
 
 def _run_finding_stats(args: argparse.Namespace) -> int:
@@ -287,9 +303,13 @@ def _run_corpus_recheck(args: argparse.Namespace) -> int:
         detail = f"ERROR {mod['error']}" if "error" in mod else ", ".join(f"{count} {name}" for name, count in sorted(mod["by_classification"].items())) or "no findings"
         print_progress(done, total, mod["mod"], detail, seconds)
 
-    result = corpus_recheck(args.repo_root, args.vanilla_core, require_report=not args.include_intake,
-                            checkpoint=checkpoint if checkpoint.parent.is_dir() else None,
-                            progress=None if args.quiet else recheck_progress, jobs=jobs_of(args))
+    try:
+        result = corpus_recheck(args.repo_root, args.vanilla_core, require_report=not args.include_intake,
+                                checkpoint=checkpoint if checkpoint.parent.is_dir() else None,
+                                progress=None if args.quiet else recheck_progress, jobs=jobs_of(args))
+    except ValueError as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if checkpoint.is_file():
         checkpoint.unlink()  # the run finished
     if args.write_markdown:
@@ -308,9 +328,16 @@ def _run_corpus_recheck(args: argparse.Namespace) -> int:
             manual = mod["by_classification"].get("MANUAL", 0)
             if manual:
                 print(f"  {mod['mod']}: {manual} MANUAL ({', '.join(mod['manual_ids'])})")
+            if mod["compile_status"] == "FAIL":
+                print(f"  {mod['mod']}: loose scripts do not compile ({mod['compile_errors']} error(s); see `compile-check`)")
+        if result["vanilla_core"] is None:
+            print("  No --vanilla-core: nothing was compiled, and most checks need one.")
+        if result["not_compiled"]:
+            print(f"  NOT compiled, no compiler could run: {', '.join(result['not_compiled'])}")
         if args.write_markdown:
             print(f"Roll-up written: {args.write_markdown}")
-    return 1 if result["status"] == "REGRESSION" else 0
+    print(corpus_coverage.line(result["coverage"]), file=sys.stderr)
+    return 0 if result["status"] == "OK" else 1
 
 
 def _run_sibling_assets(args: argparse.Namespace) -> int:
@@ -487,6 +514,7 @@ def _run_corpus_index(args: argparse.Namespace) -> int:
             print(f"(stopped at --limit {result['limit']})")
     not_searched = ", ".join(f"{count} {reason}" for reason, count in result["not_searched"].items())
     print(f"Coverage: {result['text_files_searched']} text files searched, {result['files_listed']} files listed by name"
+          + (f" ({result['files_by_name_only']} by name only: not a text type)" if result["files_by_name_only"] else "")
           + (f"; NOT searched: {not_searched}" if not_searched else "; nothing skipped"))
     if args.corpus_index_command == "build":
         return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
