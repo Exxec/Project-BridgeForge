@@ -11,11 +11,13 @@ import sqlite3
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
+from bridgeforge.atlas import atlas_report, atlas_unread
 from bridgeforge.genome.bank import Bank, put
 from bridgeforge.genome.collisions import collisions, gene_ids, render, run_cli
 from tests.support import resolved_temp_dir, write_text as _write
-from tests.test_atlas import build as build_atlas, make_jar, make_mod, make_vanilla
+from tests.test_atlas import build as build_atlas, class_bytes, make_jar, make_mod, make_vanilla
 from tests.test_atlas_registrations import generator_class
 from tests.test_gene_bank import _base
 
@@ -354,6 +356,34 @@ class StaleAtlasTests(unittest.TestCase):
         self.assertIn("1 indexed mod(s) were indexed before these facts (hostd); rebuild the atlas", rows["star-system:X"]["reason"])
         self.assertEqual(other_host["counts"]["not_checked"], 0)  # hostc itself carries the marker
 
+    def test_a_table_or_class_of_a_host_that_could_not_be_read_leaves_its_kinds_not_checked(self) -> None:
+        with resolved_temp_dir() as root:
+            make_vanilla(root)
+            make_mod(root / "mods", "quote", {"data/weapons/weapon_data.csv": 'name,id\nOne,w1\n"never closed,w2\n'})
+            cut = make_mod(root / "mods", "cut", {"mod_info.json": json.dumps({"id": "cut", "name": "cut", "version": "1", "jars": ["c.jar"]})})
+            make_jar(cut / "c.jar", {"m/Gen.class": class_bytes("m/Gen")[:40]})
+            make_mod(root / "mods", "whole", {"data/weapons/weapon_data.csv": "name,id\nOne,w9\n"})
+            db = build_atlas(root)[0]
+            bank = _hand_bank(root, "donor", "weapon:w1", ["weapon:w1", "weapon:w2", "star-system:X", "hullmod:h"])
+            rows = _by_id(collisions("weapon:w1", db=db, bank=bank))
+            alone = collisions("weapon:w1", db=db, bank=bank, host="whole")
+        self.assertEqual({ident: row["checked"] for ident, row in rows.items()},
+                         {"weapon:w1": False, "weapon:w2": False, "star-system:X": False, "hullmod:h": True})
+        self.assertEqual([hit["mod"] for hit in rows["weapon:w1"]["collisions"]], ["quote"])  # a hit stays listed
+        self.assertIn("quote: data/weapons/weapon_data.csv (a quote opened", rows["weapon:w2"]["reason"])
+        self.assertIn("cut: c.jar (1 of 1 class entries could not be read", rows["star-system:X"]["reason"])
+        self.assertEqual(alone["counts"]["not_checked"], 0)
+
+    def test_what_could_not_be_read_is_looked_up_once_for_all_ids(self) -> None:
+        with resolved_temp_dir() as root:
+            make_vanilla(root)
+            db = build_atlas(root)[0]
+            bank = _hand_bank(root, "donor", "weapon:w1", ["weapon:w1", "weapon:w2", "hullmod:h"])
+            asked = mock.Mock(wraps=atlas_unread.not_read)
+            with mock.patch.object(atlas_unread, "not_read", asked), mock.patch.object(atlas_report, "not_read", asked):
+                collisions("weapon:w1", db=db, bank=bank)
+        self.assertEqual(asked.call_count, 1)
+
     def test_a_host_that_may_create_a_system_under_an_unreadable_name_leaves_star_system_ids_not_checked(self) -> None:
         with resolved_temp_dir() as root:
             make_vanilla(root)
@@ -369,7 +399,8 @@ class StaleAtlasTests(unittest.TestCase):
             one = collisions("star-system:X", db=db, bank=bank, host="literal")
         row = _by_id(everyone)["star-system:X"]
         self.assertEqual((row["checked"], [c["mod"] for c in row["collisions"]]), (False, ["literal"]))  # hits still listed
-        self.assertIn("2 indexed mod(s) may create star systems under names the scan cannot read (broken, computed)", row["reason"])
+        self.assertIn("1 indexed mod(s) may create star systems under names the scan cannot read (computed)", row["reason"])
+        self.assertIn("1 indexed mod(s) could not be read whole (broken: jars/b.jar (BadZipFile", row["reason"])
         self.assertTrue(_by_id(everyone)["hull:x_hull"]["checked"])
         self.assertEqual((_by_id(one)["star-system:X"]["checked"], one["counts"]["not_checked"]), (True, 0))
 

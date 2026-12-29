@@ -89,6 +89,13 @@ def _read_through(db: Path) -> None:
             pass
 
 
+def _gone(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    """The indexed versions a later build did not find any more (`atlas.gone_mods`; an atlas of an older layout has no such table)."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'gone_mods'").fetchone():
+        return set()
+    return {tuple(row) for row in conn.execute("SELECT id, version FROM gone_mods")}
+
+
 def database_implementers(db: Path, matcher: Matcher, exclude_paths: tuple[str, ...] = ()) -> dict:
     """Per indexed mod: facts, literals and API census rows matching the terms, with a few file:line examples."""
     _read_through(db)
@@ -96,6 +103,7 @@ def database_implementers(db: Path, matcher: Matcher, exclude_paths: tuple[str, 
     mods: dict[tuple[str, str], dict] = {}
     try:
         paths = {(r["id"], r["version"]): r["path"] for r in conn.execute("SELECT id, version, path FROM mods")}
+        gone = _gone(conn)
         has_census = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'census'").fetchone())
         for term in matcher.terms:
             pat = _like(term)
@@ -105,6 +113,8 @@ def database_implementers(db: Path, matcher: Matcher, exclude_paths: tuple[str, 
                 queries.append(("census", "SELECT mod, version, kind AS what, symbol AS name, example AS file, 0 AS line FROM census WHERE area = 'api' AND lower(symbol) LIKE lower(?) ESCAPE '\\'", (pat,)))
             for source, sql, params in queries:
                 for row in conn.execute(sql, params):
+                    if (row["mod"], row["version"]) in gone:
+                        continue
                     if len(row["name"]) > MAX_NAME_LENGTH or term not in matcher.name_hits(row["name"]):
                         continue
                     entry = mods.setdefault((row["mod"], row["version"]), {"mod": row["mod"], "version": row["version"], "path": paths.get((row["mod"], row["version"]), ""), "rows": 0, "kinds": {}, "terms": set(), "examples": [], "keys": set()})

@@ -7,10 +7,10 @@
       "silent": 3
     },
     "atlas/atlas.py": {
-      "silent": 2
+      "silent": 4
     },
     "atlas/atlas_census.py": {
-      "silent": 2
+      "silent": 1
     },
     "atlas/atlas_class_names.py": {
       "silent": 1
@@ -19,12 +19,6 @@
       "silent": 1
     },
     "atlas/atlas_code.py": {
-      "silent": 1
-    },
-    "atlas/atlas_data.py": {
-      "silent": 2
-    },
-    "atlas/atlas_migrations.py": {
       "silent": 1
     },
     "atlas/atlas_predictions.py": {

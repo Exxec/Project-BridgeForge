@@ -277,3 +277,27 @@ dropped; parts shared with the donor were taken without a word; entity `baseId` 
 **Measured on real files.** 55 genes of six mods: isolation PASS on all, before and after; subtraction FAIL on 40 before and 24 after, each of the 24 a real shared class, projectile or picture. 36 genes of three other donors kept
 their members and identity through the second round of closure fixes.
 **Limits.** Stored proofs keep their old verdict until they are proved again. The atlas needs one full build before collision reports are made again. Nothing here was seen in a live run.
+
+## Phase 3, area 6: the mod atlas, the corpus tools and the research reports
+
+Reviewed 2026-12-29 at 4fa1b5a7 by two fresh read-only agents: `atlas/` (A), and `corpus/`, `research/` with their callers (B). Shown on made-up mods. These modules change no mod; the cost is a wrong decision.
+
+| # | Kind | Fault | Verdict |
+|---|---|---|---|
+| A1, A2 | K4, K7 | one bad byte empties a table; an unreadable jar or class counts as "does not use it" | fixed: what was not read is a fact of its own (`atlas_unread.py`) and every answer names it |
+| A3 | K6 | `version-impact` misses removed game methods called on the mod's own class | fixed |
+| A4, A5, A7 | stale, order | moved, deleted or renumbered mods and replaced archives answer for the current one; old answers reused | fixed: `gone_mods`, checkpoint heads |
+| A6, A9 | K7 | commented-out rows count as defined; ids guessed from a constant's name | fixed (`game_csv`, `atlas_constants.py`) |
+| A8, A10, A11 | K1, K6 | a removed class's member "unchanged"; the wrong pair compared; "fixed since" from a run with other mods | fixed |
+| A12, A13 | order, K7 | a damaged predictions file is wiped; the likely winner taken by folder name | fixed |
+| B1 | K7 | versions ordered by number alone | fixed: one order for the package (`version_order.py`), with UNCLEAR as an answer |
+| B2, B6, B7, B15-B18 | K4, stale | archives skipped without a word; OK without looking; old answers resumed; our own builds read as an author's release | fixed |
+| B3 | K6 | the first mod of a pack is the baseline | fixed |
+| B4, B5 | K1, K4 | `research diff` hides a changed field initialiser and what it did not compare | fixed |
+| B8-B14 | K4, K2, K1 | "no occurrence" for an unreadable jar, a full class name never found, one name or record explaining an unrelated loss, labels without evidence, counts cut at the display limit | fixed |
+
+**Second review.** Three fresh agents reviewed the fixes: 21 more faults, all fixed but the one under Limits. Made by the fixes: a differing class dropped once two mods ship the script; versions with a space misread between runs; a mod whose
+`mod_info.json` could not be read for a moment marked gone; lookups five times slower. There before: SUPERSEDED from an archive without comparing content (now read from the archive, or "a person decides"); a partial old tree used as the whole past.
+
+**Measured on real files.** 212 release pairs rebuilt, none backwards, 13 unclear. In the stored supersession inventory ten mods read UNCLEAR. Templars' report: "added" 21 to 13, "moved" 7 to 2.
+**Limits.** A data id stays "checked" when a host's jar cannot be read, though that jar might use it. The corpus index and the atlas must be built again before their answers are used. py7zr and tables inside a real `.7z` or `.rar` were not tested.

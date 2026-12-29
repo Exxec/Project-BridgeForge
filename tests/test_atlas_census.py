@@ -177,7 +177,7 @@ public class Q { void go() { MathUtils.clamp(1, 2, 3); } }
             symbols = {f["symbol"] for f in by_name["LazyLib"]["functions"]}
             self.assertIn("org.lazywizard.lazylib.MathUtils.getDistance", symbols)
             self.assertIn("org.lazywizard.lazylib.MathUtils.clamp", symbols)
-            self.assertEqual(by_name["Nexerelin"]["undeclared_users"], [])
+            self.assertEqual(by_name["Nexerelin"]["undeclared_users"], ["loosemod"])  # nobody declares it: that is the answer, not a reason for none
             out = io.StringIO()
             with redirect_stdout(out):
                 self.assertEqual(main(["atlas", "libraries", "--db", str(db)]), 0)

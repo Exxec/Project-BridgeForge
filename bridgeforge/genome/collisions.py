@@ -57,6 +57,7 @@ REGISTERED_KIND = {"combat-plugin": "setting-path", SETTING_PATH_KIND: "setting-
 PROJECTILE_KIND = "projectile"  # no anchor and no table: only its .proj file names it
 # The kind of the id a gene's spec file declares; the atlas facts for the three it reads from such files are marked `spec-ids-1`.
 SPEC_FILE_KIND = {".ship": "hull", ".skin": "hull", ".wpn": "weapon", ".proj": PROJECTILE_KIND, ".variant": "variant", ".system": "shipsystem"}
+CODE_FAMILY = frozenset({"class", "code"})  # what an unread jar or class leaves open: code creates the star systems
 SPEC_KINDS = frozenset({"hull", "variant", PROJECTILE_KIND})
 NO_VANILLA_IDS = "the atlas holds no vanilla core, so an id the game has cannot be found; rebuild it with the core"
 NOT_INDEXED = "the atlas does not index this kind"
@@ -99,15 +100,25 @@ def lookup(kind: str, name: str) -> tuple[str, frozenset[str]] | str:
 
 def _blind(conn: sqlite3.Connection, scope: list[dict]) -> list[str]:
     """The mods in scope that may create a star system under a name the atlas cannot read: a computed `createStarSystem`
-    argument (a star-system `<dynamic>` fact) or a jar it could not read."""
+    argument (a star-system `<dynamic>` fact). A jar or class it could not read is `_not_read`'s."""
     keys = {(m["id"], m["version"]) for m in scope}
-    rows = conn.execute("SELECT DISTINCT mod, version FROM facts WHERE (kind = 'star-system' AND id = '<dynamic>') "
-                        "OR (kind = 'jar' AND action = 'unreadable')")
+    rows = conn.execute("SELECT DISTINCT mod, version FROM facts WHERE kind = 'star-system' AND id = '<dynamic>'")
     return sorted({r["mod"] for r in rows if (r["mod"], r["version"]) in keys})
 
 
 def _named(mods: list[str], what: str) -> str:
     return f"{len(mods)} indexed mod(s) {what} ({', '.join(mods[:5])}{' ...' if len(mods) > 5 else ''})"
+
+
+def _not_read(unread: dict[str, list[dict]], kinds: frozenset[str]) -> str | None:
+    """Why an empty answer for these atlas kinds is no answer: the mods with a file that may hold one and could not be read (106.3)."""
+    from bridgeforge.atlas.atlas_unread import file_list, open_for
+
+    found = open_for(unread, kinds)
+    if not found:
+        return None
+    named = "; ".join(f"{mod}: {file_list(files)}" for mod, files in list(found.items())[:5])
+    return f"{len(found)} indexed mod(s) could not be read whole ({named}{'; ...' if len(found) > 5 else ''})"
 
 
 def _unmarked(conn: sqlite3.Connection, scope: list[dict], marker: str | None = None) -> list[str]:
@@ -208,8 +219,10 @@ def _classify(family: frozenset[str], mods: dict[str, list[dict]]) -> tuple[list
     return same, cross
 
 
-def _id_rows(conn: sqlite3.Connection, ids: list[str], unread: list[str], scope: list[dict], *, has_vanilla: bool, allowed) -> list[dict]:
-    """One row per id. `scope`: the mods checked, vanilla among them; `allowed(mod)`: whether its facts count."""
+def _id_rows(conn: sqlite3.Connection, ids: list[str], unread: list[str], scope: list[dict], *, has_vanilla: bool, allowed,
+             not_read: dict[str, list[dict]]) -> list[dict]:
+    """One row per id. `scope`: the mods checked, vanilla among them; `allowed(mod)`: whether its facts count; `not_read`: what
+    the atlas could not read of the scope (`atlas_unread.not_read`)."""
     from bridgeforge.atlas.atlas_registrations import SPEC_MARKER_ID
     from bridgeforge.atlas.atlas_report import id_data
     from bridgeforge.genome.class_collisions import NO_BLOB
@@ -230,8 +243,9 @@ def _id_rows(conn: sqlite3.Connection, ids: list[str], unread: list[str], scope:
             rows.append({"id": ident, "checked": False, "reason": found if isinstance(found, str) else stale, "collisions": [], "cross_kind": []})
             continue
         atlas_id, family = found
-        same, cross = _classify(family, {m: r for m, r in id_data(conn, atlas_id)["mods"].items() if allowed(m)})
-        why = (None if has_vanilla else NO_VANILLA_IDS, unreadable if kind == "star-system" else None, old_specs if kind in SPEC_KINDS else None)
+        same, cross = _classify(family, {m: r for m, r in id_data(conn, atlas_id, not_read)["mods"].items() if allowed(m)})
+        why = (None if has_vanilla else NO_VANILLA_IDS, unreadable if kind == "star-system" else None, old_specs if kind in SPEC_KINDS else None,
+               _not_read(not_read, family | (CODE_FAMILY if kind == "star-system" else frozenset())))
         partial = "; ".join(w for w in why if w) or None  # the hits found are listed all the same
         rows.append({"id": ident, "checked": partial is None, "reason": partial, "collisions": same, "cross_kind": cross})
     return rows
@@ -241,6 +255,7 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
     """The id collisions of the banked gene `gene` (an anchor, or 8 or more characters of a manifest hash) with `host`, or
     with every indexed mod but the gene's own when no host is named; with vanilla in either case: a host always runs on it."""
     from bridgeforge.atlas.atlas import AtlasError, latest_mods, resolve_mods
+    from bridgeforge.atlas.atlas_unread import not_read
     from bridgeforge.genome.bank import Bank
     from bridgeforge.genome.bank_reports import _root_text
     from bridgeforge.genome.class_collisions import class_rows, gene_classes, VANILLA
@@ -269,8 +284,9 @@ def collisions(gene: str, *, db: Path, bank: Path | None = None, host: str | Non
         def allowed(mod: str) -> bool:
             return mod == VANILLA or (mod in keep if host else mod not in donors)
 
-        rows = _id_rows(conn, ids, unread_specs, full, has_vanilla=core is not None, allowed=allowed)
-        rows += class_rows(conn, classes, unread, scope=scope, donor_without_id=donor_without_id, allowed=allowed)
+        open_files = not_read(conn, full)  # once: every row asks it
+        rows = _id_rows(conn, ids, unread_specs, full, has_vanilla=core is not None, allowed=allowed, not_read=open_files)
+        rows += class_rows(conn, classes, unread, scope=scope, donor_without_id=donor_without_id, allowed=allowed, not_read=open_files)
         folders = Hosts(scope, core, donor_without_id=donor_without_id)
         rows += file_rows(gene_files(members, needs), folders) + entry_rows(
             gene_entries(members, needs, ids), folders, [Path(m["path"]) for m in latest_mods(conn) if m["id"] in donors])

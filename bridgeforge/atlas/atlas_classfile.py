@@ -33,6 +33,7 @@ class Call(NamedTuple):
     owner: str
     name: str
     args: tuple  # tuple of ("str", value, "") | ("field", owner_class, field_name) | ("prefix", value, "")
+    others: tuple = ()  # what the last argument may be instead: `f(c ? "cold" : "hot")` has "hot" last and "cold" here (106.3)
 
 
 @dataclass
@@ -75,6 +76,7 @@ class _Pool:
         self.entries: dict[int, tuple[int, int, int]] = {}  # index -> (tag, a, b)
         self.raw: dict[int, bytes] = {}  # index -> the entry's bytes after its tag, for a lossless rewrite (obf-relink, 100.2)
         self.count = 0  # constant_pool_count
+        self.recipes: dict[int, str] = {}  # InvokeDynamic index -> the text a Java 9+ string concatenation is built from
 
     def text(self, idx: int) -> str:
         return self.utf8.get(idx, "")
@@ -127,6 +129,7 @@ def _parse(data: bytes, watch: frozenset[str] | None) -> ClassInfo:
     if data[:4] != b"\xca\xfe\xba\xbe":
         raise ClassFormatError("not a class file")
     pool, pos = _read_pool(data)
+    pool.recipes = _concat_recipes(data, pool, pos)
     info = ClassInfo()
     for tag, a, b in pool.entries.values():
         if tag == 8:
@@ -148,6 +151,37 @@ def _parse(data: bytes, watch: frozenset[str] | None) -> ClassInfo:
         for _ in range(member_count):
             pos = _read_member(data, pos, pool, info, table == "fields", watch)
     return info
+
+
+def _concat_recipes(data: bytes, pool: _Pool, pos: int) -> dict[int, str]:
+    """{InvokeDynamic pool index: recipe} of the class's `makeConcatWithConstants` sites: javac compiles `"farm" + x` to one of these
+    since Java 9 (JEP 280), with the literal text in the bootstrap method's first argument and \\1 for each value. `pos`: the pool's end."""
+    sites = {index: struct.unpack(">HH", pool.raw[index]) for index, entry in pool.entries.items() if entry[0] == 18}
+    wanted = {index: boot for index, (boot, nat) in sites.items() if nat in pool.entries and pool.text(pool.entries[nat][1]) == "makeConcatWithConstants"}
+    if not wanted:
+        return {}
+    pos += 8 + 2 * struct.unpack_from(">H", data, pos + 6)[0]
+    for _table in ("fields", "methods"):
+        members = struct.unpack_from(">H", data, pos)[0]
+        pos += 2
+        for _ in range(members):
+            attrs = struct.unpack_from(">H", data, pos + 6)[0]
+            pos += 8
+            for _ in range(attrs):
+                pos += 6 + struct.unpack_from(">I", data, pos + 2)[0]
+    first: list[str | None] = []
+    attrs = struct.unpack_from(">H", data, pos)[0]
+    pos += 2
+    for _ in range(attrs):
+        name, length = pool.text(struct.unpack_from(">H", data, pos)[0]), struct.unpack_from(">I", data, pos + 2)[0]
+        if name == "BootstrapMethods":
+            at = pos + 8
+            for _ in range(struct.unpack_from(">H", data, pos + 6)[0]):
+                count = struct.unpack_from(">H", data, at + 2)[0]
+                first.append(pool.string(struct.unpack_from(">H", data, at + 4)[0]) if count else None)
+                at += 4 + 2 * count
+        pos += 6 + length
+    return {index: text for index, boot in wanted.items() if boot < len(first) and (text := first[boot]) is not None}
 
 
 def parameter_slots(descriptor: str, is_static: bool) -> int:
@@ -363,8 +397,27 @@ class _MethodScan:
         self.names: set[str] = set()
         self.targets: list[tuple[str, str]] = []
         self.builder_active, self.builder_seen, self.builder_prefix = False, False, ""
+        self.just_pushed = False  # whether the instruction before this one pushed the newest pending value
+        self.jumps: dict[int, list[tuple]] = {}  # target pc -> the values a `goto` carries there
+        self.others: tuple = ()
+
+    def arrive(self, pc: int) -> None:
+        """The two arms of `c ? "cold" : "hot"` meet at `pc`: the newest value may also be what the other arm pushed."""
+        carried = self.jumps.pop(pc, None)
+        if carried and self.just_pushed:
+            self.others = tuple(carried)
+
+    def leave(self, target: int) -> None:
+        if self.just_pushed and self.pending:
+            self.jumps.setdefault(target, []).append(self.pending[-1])
+
+    def concat(self, idx: int) -> None:
+        prefix = self.pool.recipes.get(idx, "").partition("\1")[0].partition("\2")[0]
+        if prefix:
+            self.push(("prefix", prefix, ""))
 
     def push(self, arg: tuple) -> None:
+        self.others = ()
         self.pending.append(arg)
         del self.pending[:-MAX_PENDING]
 
@@ -387,7 +440,8 @@ class _MethodScan:
         args = tuple(self.pending) if _has_string_param(descriptor) else ()
         self.pending.clear()
         if self.watch is None or name in self.watch:
-            self.info.calls.append(Call(owner, name, args))
+            self.info.calls.append(Call(owner, name, args, self.others if args else ()))
+        self.others = ()
 
     def _builder(self, name: str, descriptor: str) -> None:
         takes_text = _has_string_param(descriptor)
@@ -412,7 +466,8 @@ def _scan_method(attr: bytes, pool: _Pool, info: ClassInfo, watch: frozenset[str
         scan = _MethodScan(pool, info, watch)
         pc = 0
         while pc < len(code):
-            op = code[pc]
+            op, held = code[pc], len(scan.pending)
+            scan.arrive(pc)
             if op in (0x12, 0x13):
                 value = pool.string(code[pc + 1] if op == 0x12 else struct.unpack_from(">H", code, pc + 1)[0])
                 if value is not None:
@@ -425,8 +480,13 @@ def _scan_method(attr: bytes, pool: _Pool, info: ClassInfo, watch: frozenset[str
                 scan.new_object(struct.unpack_from(">H", code, pc + 1)[0])
             elif op in (0xb6, 0xb7, 0xb8, 0xb9):
                 scan.invoke(struct.unpack_from(">H", code, pc + 1)[0])
+            elif op == 0xba:
+                scan.concat(struct.unpack_from(">H", code, pc + 1)[0])
+            elif op == 0xa7:  # goto
+                scan.leave(pc + struct.unpack_from(">h", code, pc + 1)[0])
             elif op in _STORES:
-                scan.pending.clear()
+                scan.pending.clear()  # `others` need not be: the next call with a string pushed one first
+            scan.just_pushed = op in (0x12, 0x13, 0xb2, 0xba) and (len(scan.pending) > held or held == MAX_PENDING)
             pc += _instruction_length(code, pc)
         info.method_calls.append(scan.names)
         info.method_targets.append(scan.targets)

@@ -5,6 +5,8 @@ references into the game's jars with their descriptors (`linkage.parse_class`, w
 concrete classes extend or implement. The question is then a lookup: each distinct reference is resolved in both cores.
 
 - BREAKS: a reference the new core does not resolve, where the old one did or failed otherwise. `target-impact`'s linkage test.
+  A member called on the mod's own class (`removed()` in a class extending a game class: javac names the mod's class as the owner) is
+  kept with the game types that class reaches, and judged as `linkage` judges it (106.3).
 - CHECK: a lead, not a verdict. The game types a mod's class extends leave it an abstract method to write that they did not before
   (the class may have it), or the mod names a class or member that is gone under any signature (a loose script, or a type test).
 - NOT JUDGED: a mod with a jar that could not be read whole, or indexed before the atlas kept links.
@@ -17,11 +19,13 @@ from __future__ import annotations
 
 import sqlite3
 import zlib
+from collections import ChainMap
 from pathlib import Path
 
-from ..linkage import ClassInfo, _resolve, _same_name, core_index, jar_read_error, parse_class
+from ..linkage import OBJECT_METHODS, ClassInfo, _inherited_problem, _resolve, _same_name, _with_members_of, core_index, jar_read_error, parse_class
 from ..parallel import positive_int
 from ..scan.scan_classfile import iter_class_files_in_jars
+from .atlas_jar import is_resource_fork
 
 AREA = "link"
 # The packages of the classes in `linkage.CORE_JARS` (all four cores on Test1, 2026-12-24): a reference anywhere else is the JDK's or
@@ -39,10 +43,12 @@ def _read(jar: Path) -> tuple[dict[str, ClassInfo], str | None]:
     unreadable: list[str] = []
     found: dict[str, ClassInfo] = {}
     try:
-        for _jar, _entry, data in iter_class_files_in_jars([jar], unreadable, skipped_entries=unreadable):
+        for _jar, entry, data in iter_class_files_in_jars([jar], unreadable, skipped_entries=unreadable):
             info = parse_class(data)
             if info and info.name:
                 found[info.name] = info
+            elif not is_resource_fork(entry):
+                unreadable.append(f"{entry}: not a class file that can be read")  # it used to be left out without a word
     # What the walker lets through: an entry name that is not UTF-8, an encrypted directory (`linkage.jar_read_error`)
     except (ValueError, RuntimeError, NotImplementedError, zlib.error, EOFError) as exc:
         unreadable.append(f"{type(exc).__name__}: {exc}")
@@ -64,26 +70,78 @@ def _game_supertypes(name: str, own: dict[str, ClassInfo]) -> set[str]:
     return found
 
 
+def _inherited_from(owner: str, ref: tuple[str, str], own: dict[str, ClassInfo], fields: bool) -> list[str] | None:
+    """The types outside the mod that may give its class `owner` the member `ref`, the superclass's first; None when the mod's own
+    classes have it, or the class also descends from a library or JDK class, which may."""
+    found, stack, seen = [], [(owner, False)], set()
+    while stack:
+        current, as_interface = stack.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        info = own.get(current)
+        if info is None or current.startswith(CORE_PACKAGES):  # a class the core defines is the core's, whatever the mod bundles
+            if not (current.startswith(CORE_PACKAGES) or current == "java/lang/Object" or (as_interface and current.startswith("java/"))):
+                return None
+            found += [current] if current != "java/lang/Object" else []
+            continue
+        if ref in (info.fields if fields else info.methods):
+            return None
+        stack += [(c, True) for c in reversed(info.interfaces)] + ([(info.super_name, False)] if info.super_name else [])
+    return found if any(c.startswith("com/fs/") for c in found) else None
+
+
+def _inherited_rows(info: ClassInfo, declared: dict[str, ClassInfo], where: str, tally) -> None:
+    """The members a class calls on its mod's own classes and gets from the game: an `inherited-` link row, and in the area `api` a use
+    of the game class it comes from (the superclass, or each interface when no game class is extended)."""
+    used = set()
+    for kind, owner, member, descriptor in info.refs:
+        if owner not in declared or owner.startswith(CORE_PACKAGES) or member == "<init>" or (member, descriptor) in OBJECT_METHODS:
+            continue
+        reached = _inherited_from(owner, (member, descriptor), declared, kind == "field")
+        if not reached:
+            continue
+        tally.add(AREA, f"inherited-{kind}", f"{','.join(reached)} {member} {descriptor}", where)
+        game = [c for c in reached if c.startswith("com/fs/")]
+        extends = game[:1] if game[0] == reached[0] and not _only_interfaces(owner, declared) else game
+        used |= {(kind, f"{c.replace('/', '.')}.{member}") for c in extends}
+    direct = {(kind, f"{owner.replace('/', '.')}.{member}") for kind, owner, member, _desc in info.refs}
+    for kind, symbol in sorted(used - direct):
+        tally.add("api", kind, symbol, where)
+
+
+def _only_interfaces(owner: str, declared: dict[str, ClassInfo]) -> bool:
+    """Whether the mod's class line ends at java.lang.Object, so that a game member can only come from an interface."""
+    current: str | None = owner
+    seen: set[str] = set()
+    while current in declared and current not in seen:
+        seen.add(current)
+        current = declared[current].super_name
+    return current in (None, "java/lang/Object")
+
+
 def links_from_jars(root: Path, tally) -> None:
     """A mod's `link` rows. The jars in mod_info.json's order, as the game and `target-impact` take them: the first copy of a class wins."""
-    from ..mod_files import read_mod_info
-    from ..target_impact import _declared_jars
+    from ..mod_files import jar_files, read_mod_info
 
     tally.add(AREA, "indexed", "links", "")  # so a mod without jars differs from one indexed before 95.8
     own: dict[str, ClassInfo] = {}
+    declared: dict[str, ClassInfo] = {}  # with the members of every jar's copy, as `linkage.unresolved_references` takes them
     where: dict[str, str] = {}
-    for jar in _declared_jars(root, read_mod_info(root) or {}):
+    for jar in jar_files(root, read_mod_info(root) or {}):
         relative = jar.relative_to(root).as_posix()
         classes, error = _read(jar)
         if error:
             tally.add(AREA, "unreadable", relative, error[:300])
         for name, info in classes.items():
+            declared[name] = _with_members_of(declared[name], info) if name in declared else info
             if name not in own:
                 own[name], where[name] = info, f"{relative}!{name}.class"
     for name, info in own.items():
         for kind, owner, member, descriptor in info.refs:
             if owner.startswith(CORE_PACKAGES) and owner not in own:
                 tally.add(AREA, kind, f"{owner} {member} {descriptor}", where[name])
+        _inherited_rows(info, declared, where[name], tally)
         for supertype in {c for c in (info.super_name, *info.interfaces) if c and c.startswith("com/fs/") and c not in own}:
             tally.add(AREA, "supertype", supertype, where[name])
         supertypes = _game_supertypes(name, own)
@@ -98,6 +156,14 @@ def _problem(core: dict[str, ClassInfo], kind: str, owner: str, name: str, descr
     if owner not in core:
         return "class" if owner.startswith("com/fs/") else None
     return "member" if _resolve(core, owner, kind, name, descriptor) is False else None
+
+
+def _inherited_break(core: dict[str, ClassInfo], kind: str, supertypes: list[str], name: str, descriptor: str) -> str | None:
+    """The game class whose descendant no longer inherits this member, or None: `linkage`'s own judgement of a mod class that has
+    exactly these supertypes and no such member."""
+    standing_in = ClassInfo("mod/Class", None, supertypes)
+    problem = _inherited_problem(ChainMap(core, {"mod/Class": standing_in}), core, (kind, "mod/Class", name, descriptor))
+    return problem["inherited_from"] if problem else None
 
 
 def _required(core: dict[str, ClassInfo], supertypes: list[str]) -> set[str]:
@@ -125,10 +191,16 @@ def _judge(old: dict[str, ClassInfo], new: dict[str, ClassInfo], kind: str, symb
     if kind == "implements":
         supertypes = symbol.split(" ")
         return [("CHECK", f"implement {method}") for method in sorted(_required(new, supertypes) - _required(old, supertypes))]
-    if kind not in ("method", "field"):
-        return []
     owner, _, rest = symbol.partition(" ")
     name, _, descriptor = rest.partition(" ")
+    if kind.startswith("inherited-"):
+        kind = kind.removeprefix("inherited-")
+        game = _inherited_break(new, kind, owner.split(","), name, descriptor)
+        if game is None or _inherited_break(old, kind, owner.split(","), name, descriptor):
+            return []
+        return [("BREAKS", f"{game}.{name}{descriptor if kind == 'method' else ''}")]
+    if kind not in ("method", "field"):
+        return []
     problem = _problem(new, kind, owner, name, descriptor)
     if problem is None or problem == _problem(old, kind, owner, name, descriptor):
         return []

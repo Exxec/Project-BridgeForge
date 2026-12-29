@@ -6,6 +6,8 @@ Declared dependency versions come from `mod_info.json` (`census_deps`), read by 
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from .atlas_census import ClassRefs, LooseFile, Tally, member_symbol, qualified_uses
 
 KNOWN_LIBRARIES = (  # (internal-name prefix, library)
@@ -52,8 +54,10 @@ def libs_from_jar(classes: list[ClassRefs], tally: Tally) -> None:
                 tally.add("lib", library, member_symbol(ref), entry.rel)
 
 
-def libs_from_loose(files: list[LooseFile], tally: Tally) -> None:
+def libs_from_loose(files: list[LooseFile], tally: Tally, jar_classes: Sequence[ClassRefs] = ()) -> None:
+    """`jar_classes`: the mod's own jars' classes; a script that imports one of them calls no library (106.3)."""
     own = {f"{item.package}.{item.rel.rsplit('/', 1)[-1].removesuffix('.java')}" for item in files}
+    own |= {entry.name.replace("/", ".").replace("$", ".") for entry in jar_classes}
     for item in files:
         for simple, full in item.imports.items():
             library = library_of(full.replace(".", "/"))
