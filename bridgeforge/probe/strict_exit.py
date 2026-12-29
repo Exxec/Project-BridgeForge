@@ -15,9 +15,11 @@ def add_strict(*commands: argparse.ArgumentParser) -> None:
 
 def all_passed(result: dict) -> bool:
     """A report with members that all PASS and nobody at the keys, or a queue with groups, none of which needs a look."""
-    if result.get("stopped") or result.get("attention") or result.get("interruption") or result.get("fatal"):
+    if result.get("stopped") or result.get("attention") or result.get("interruption") or result.get("fatal") or result.get("unattributed"):
         return False
     judged = result.get("members") or result.get("groups")
+    if any(isinstance(row, dict) and row.get("unattributed") for row in result.get("groups") or []):
+        return False  # a FAIL no mod owns leaves every member at PASS
     if isinstance(judged, dict):
         return all(verdict["verdict"] == "PASS" for verdict in judged.values())
     return bool(judged)

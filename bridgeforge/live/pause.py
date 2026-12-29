@@ -107,7 +107,7 @@ def add_parser(subcommands) -> None:
     wait.add_argument("--checks", type=int, default=12, metavar="N", help="how many times --every it waits at most (default 12)")
     wait.add_argument("--every", type=float, default=300, metavar="SECONDS", help="at most this long between two looks (default 300)")
     queue = actions.add_parser("run-queue", help="play live runs of any kind one after another, each behind the idle gate: exit 0 when all passed (ROADMAP-3 128.3)")
-    queue.add_argument("plan", type=Path, help="JSON: {\"runs\": [{\"id\", \"command\": [words], \"minutes\", \"after\": [ids], \"put_back\": [words], \"when_passed\": [words]}]}")
+    queue.add_argument("plan", type=Path, help="JSON: {\"rig\": folder, \"runs\": [{\"id\", \"command\": [words], \"minutes\", \"after\": [ids], \"put_back\": [words], \"when_passed\": [words]}]}")
     queue.add_argument("--write", type=Path, required=True, metavar="FILE", help="the summary; each run's output goes beside it as <FILE>.<id>.log")
     queue.add_argument("--record", action="store_true", help="also run `when_passed` (record, archive) after a pass; only on the owner's word")
     queue.add_argument("--checks", type=int, default=12, metavar="N", help="looks at the computer before each run (default 12)")
@@ -138,7 +138,7 @@ def _run_queue(args: argparse.Namespace) -> int:
             print(line, file=sys.stderr, flush=True)
 
     try:
-        result = run_queue(args.plan, args.write, record=args.record, quiet=args.quiet, gate=lambda: wait(args.checks, args.every, say=say))
+        result = run_queue(args.plan, args.write, record=args.record, quiet=args.quiet, gate=lambda: wait(args.checks, args.every, say=say, queued=lambda: False))
     except (OSError, ValueError) as exc:
         print(f"bridgeforge: {args.plan}: {exc}", file=sys.stderr)
         return 2

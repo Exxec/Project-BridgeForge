@@ -35,7 +35,7 @@ class _Computer:
         self.elapsed += seconds
 
     def wait(self, folder: Path, checks: int = 3, **changes) -> int:
-        options = {"folder": folder, "now": self.now, "quiet": self.quiet, "running": lambda: False,
+        options = {"folder": folder, "now": self.now, "quiet": self.quiet, "running": lambda: False, "queued": lambda: False,
                    "paused": lambda: None, "sleep": self.sleep, "say": self.said.append, **changes}
         return wait(checks, 300, **options)
 
@@ -155,6 +155,10 @@ class WaitTests(unittest.TestCase):
             for words, name, there in ((["hold"], idle_gate.HOLD_NAME, True), (["hold", "off"], idle_gate.HOLD_NAME, False), (["go-now"], idle_gate.SKIP_NAME, True)):
                 self.assertEqual(_cli(*words)[0], 0)
                 self.assertEqual((state / name).exists(), there, words)
+
+    def test_a_run_queue_at_work_keeps_every_other_run_waiting(self) -> None:
+        with resolved_temp_dir() as folder:
+            self.assertEqual(_Computer("14:00", idle=9999).wait(folder, queued=lambda: True), NOT_IDLE)
 
     def test_a_hold_uses_up_no_check(self) -> None:
         with resolved_temp_dir() as folder:

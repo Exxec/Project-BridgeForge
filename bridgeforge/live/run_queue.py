@@ -3,7 +3,8 @@
 `probe-group live-queue` plays the groups of one plan. Save reloads, duels, exotic battles and diagnoses were chained by a shell
 script written for each evening, and each script judged, waited and cleaned up in its own way. Here a run is a command with an id:
 
-    {"runs": [{"id": "GENE-1", "command": ["cmd", "/c", "C:/.../run.cmd"], "minutes": 40},
+    {"rig": "C:/.../In operation/_rig-0985a",
+     "runs": [{"id": "GENE-1", "command": ["cmd", "/c", "C:/.../run.cmd"], "minutes": 40},
               {"id": "GENE-1-RELOAD", "command": [...], "after": ["GENE-1"],
                "put_back": ["cmd", "/c", "C:/.../restore.cmd"], "when_passed": ["cmd", "/c", "C:/.../record.cmd"]}]}
 
@@ -18,7 +19,8 @@ script written for each evening, and each script judged, waited and cleaned up i
   whole queue. The same command goes on from there, and first does what was still owed. A run that failed is not played again (never
   re-run a failed run blind): give it a new id.
 
-Each step is written down before the next begins (`_Step`), so a queue that died knows what it owes. A command is a list of words,
+A run that was cut off leaves the rig marked as its own (`run_manifest`), and every later install would be refused: the queue gives the
+rig back after such a run, and stops when anybody else owns it. Each step is written down before the next begins (`_Step`), so a queue that died knows what it owes. A command is a list of words,
 started without a shell; everything it started ends with it, also at a timeout and when the queue itself dies.
 """
 from __future__ import annotations
@@ -37,8 +39,9 @@ from pathlib import Path
 from bridgeforge.agent_command import _Family, kill_tree
 from bridgeforge.live import idle_gate
 from bridgeforge.live.interruption import VERDICT as INTERRUPTED
-from bridgeforge.live.pause import machine_dir, refusal
+from bridgeforge.live.pause import machine_dir
 from bridgeforge.progress import Checkpoint, report
+from bridgeforge.run_manifest import ManifestError, release_run, rig_owner
 from bridgeforge.safeio import atomic_write_json
 
 DEFAULT_MINUTES = 60
@@ -48,6 +51,8 @@ CLOSING_LOOKS, CLOSING_SECONDS = 7, 10  # a game that is on its way out has a mi
 KEYS = frozenset({"id", "command", "minutes", "after", "put_back", "when_passed", "note"})
 PASSED, FAILED, SKIPPED, STOPPED = "PASSED", "FAILED", "SKIPPED", "STOPPED"
 NOT_ASKED = "not asked for (--record)"
+PAUSED_TEXT = b"live testing is paused"  # how `pause.refusal` begins: the harness did not start the game
+LOCK_FOLDER, OWED_FILE = "live-run-queue", "owed.json"
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 _GATE_STOPS = {idle_gate.PAUSED: "live testing is paused", idle_gate.NOT_IDLE: "the computer was not free in time"}
 
@@ -94,19 +99,22 @@ def _run_problem(run: object, earlier: set[str]) -> str | None:
     return f"{name}: after names no earlier run: {', '.join(missing)}" if missing else None
 
 
-def read_plan(path: Path) -> list[dict]:
-    """The plan's runs, checked whole before anything is played. Raises ValueError with the first thing that is wrong."""
+def read_plan(path: Path) -> tuple[Path, list[dict]]:
+    """The plan's rig and runs, checked whole before anything is played. Raises ValueError with the first thing that is wrong."""
     plan = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     runs = plan.get("runs") if isinstance(plan, dict) else None
     if not isinstance(runs, list) or not runs:
         raise ValueError("the plan has no runs")
+    rig = plan.get("rig")
+    if not isinstance(rig, str) or not (Path(rig) / "mods").is_dir():
+        raise ValueError(f"the plan's rig {rig!r} is not a rig folder")
     seen: set[str] = set()
     for run in runs:
         problem = _run_problem(run, seen)
         if problem:
             raise ValueError(problem)
         seen.add(run["id"])
-    return runs
+    return Path(rig).resolve(), runs
 
 
 def execute(command: list[str], log: Path, seconds: float) -> int | None:
@@ -130,7 +138,7 @@ def _only_queue(folder: Path) -> Iterator[None]:
     """One queue at a time on this machine, from its first gate to its last step; the lock goes when the program ends, however it ends."""
     from bridgeforge.portfolio import output_lease
 
-    lease = output_lease(folder / "live-run-queue")
+    lease = output_lease(folder)
     try:
         lease.__enter__()
     except ValueError as exc:
@@ -145,16 +153,34 @@ def _only_queue(folder: Path) -> Iterator[None]:
 class _Queue:
     checkpoint: Checkpoint
     out: Path
+    rig: Path
+    owed: Path  # exists while a run has begun and the rig is not put back, whichever queue it was
     record: bool
     gate: Callable[[], int]
     runner: Execute
     running: Callable[[], bool]
-    paused: Callable[[], str | None]
     sleep: Callable[[float], None]
 
     def note(self, row: dict, step: str) -> None:
         row["step"] = step
+        if step == _Step.STARTED:
+            atomic_write_json(self.owed, {"queue": str(self.out), "run": row["id"]})
         self.checkpoint.add(row["id"], dict(row))
+        if step in (_Step.PUT_BACK, _Step.AGAIN):
+            self.owed.unlink(missing_ok=True)
+
+    def rig_problem(self, cut_off: bool) -> str | None:
+        """Who owns the rig, or None. After a run that was cut off nobody is left to give it back, so it is given back here."""
+        owner = rig_owner(self.rig)
+        if owner is None:
+            return None
+        if cut_off:
+            try:
+                release_run(self.rig, str(owner.get("run_id")))
+                return None
+            except (ManifestError, OSError) as exc:
+                return f"the rig still belongs to run {owner.get('run_id')} ({exc})"
+        return f"the rig belongs to run {owner.get('run_id')}"
 
     def log(self, run: dict) -> Path:
         return self.out.with_name(f"{self.out.stem}.{run['id']}.log")
@@ -186,13 +212,14 @@ class _Queue:
             detail = _outcome(code, minutes)
         except OSError as exc:
             code, detail = None, f"could not start: {exc}"
-        stop = None
-        if INTERRUPTED.encode() in log.read_bytes()[already:]:
+        stop, said = None, log.read_bytes()[already:]
+        if INTERRUPTED.encode() in said:
             stop = f"{INTERRUPTED}: a person used the computer during {run['id']}"
             idle_gate.set_marker(idle_gate.SKIP_NAME, False)
-        elif code != 0 and self.paused():  # the harness refuses to start a game then, which says nothing about the mod
+        elif code != 0 and PAUSED_TEXT in said:  # it was refused, which says nothing about the mod
             stop = f"live testing was paused during {run['id']}"
         row.update(result=STOPPED if stop else PASSED if code == 0 else FAILED, detail="; ".join(filter(None, [row.pop("before", ""), detail])))
+        row["cut_off"] = code is None
         self.note(row, _Step.PLAYED)
         return stop
 
@@ -201,11 +228,16 @@ class _Queue:
             row["put_back"] = "not tried: a game or Java still runs"  # the files of an open game are never changed
             self.note(row, _Step.PLAYED)
             return f"a game or Java still runs after {run['id']}"
+        problem = self.rig_problem(bool(row.get("cut_off")))
+        if problem:
+            row["put_back"] = f"not tried: {problem}"
+            self.note(row, _Step.PLAYED)
+            return problem
         if "put_back" in run and not self.small_step(row, "put_back", run):
             self.note(row, _Step.PLAYED)
             return f"the rig was not put back after {run['id']}: {row['put_back']}"
         if "put_back" not in run:
-            row.pop("put_back", None)  # an earlier look found the game still open
+            row.pop("put_back", None)  # an earlier try found the game still open or the rig taken
         self.note(row, _Step.AGAIN if row["result"] == STOPPED else _Step.PUT_BACK)
         return None
 
@@ -218,6 +250,10 @@ class _Queue:
                 row["when_passed"] = NOT_ASKED
         self.note(row, _Step.DONE)
 
+    def closed_gate(self) -> str | None:
+        answer = self.gate()
+        return None if answer == idle_gate.READY else _GATE_STOPS.get(answer, f"the gate answered {answer}")
+
     def carry_on(self, run: dict, row: dict | None) -> tuple[dict | None, str | None]:
         """Everything the run still needs: (its row, or None when nothing was begun; why the queue must stop, or None)."""
         if row and row["step"] == _Step.RECORDING:
@@ -225,15 +261,20 @@ class _Queue:
             self.note(row, _Step.DONE)
             return row, None
         if row and row["step"] == _Step.STARTED:
-            row.update(result=STOPPED, detail="the queue ended during this run")
-        answer = self.gate()
-        if answer != idle_gate.READY:
-            return row, _GATE_STOPS.get(answer, f"the gate answered {answer}")
+            row.update(result=STOPPED, detail="the queue ended during this run", cut_off=True)
+        closed = self.closed_gate()
+        if closed:
+            return row, closed
         if row and row["step"] in (_Step.STARTED, _Step.PLAYED):
             stop = self.put_back(run, row)
+            if not stop and row["step"] == _Step.AGAIN:
+                stop = self.closed_gate()  # putting back can take long, and somebody may have sat down since
             if stop:
                 return row, stop
         if row is None or row["step"] == _Step.AGAIN:
+            problem = self.rig_problem(False)
+            if problem:
+                return row, problem
             before = f"played again ({row['detail']})" if row else ""
             row = {"id": run["id"], "command": _fingerprint(run), "log": str(self.log(run)), "before": before}
             stop = self.play(run, row)
@@ -252,8 +293,18 @@ def _outcome(code: int | None, minutes: float) -> str:
     return f"stopped after {minutes:g} minutes" if code is None else f"exit code {code}"
 
 
-def _needs_a_look(row: dict) -> bool:
-    return row["result"] != PASSED or row.get("put_back", "done") != "done" or row.get("when_passed", "done") not in ("done", NOT_ASKED)
+def _needs_a_look(row: dict, record: bool) -> bool:
+    fine = ("done",) if record else ("done", NOT_ASKED)  # a pass from before --record was given is not recorded later: the rig has changed since
+    return row["result"] != PASSED or row.get("put_back", "done") != "done" or row.get("when_passed", "done") not in fine
+
+
+def _refuse_owed(owed: Path, out: Path) -> None:
+    """The rig waits for another queue's put-back: nothing may be played on it before that queue went on."""
+    if owed.is_file():
+        found = json.loads(owed.read_text(encoding="utf-8"))
+        if found.get("queue") != str(out):
+            raise ValueError(f"the rig was not put back after {found.get('run')}: run the queue that writes {found.get('queue')} again first, "
+                             f"or put the rig back by hand and delete {owed}")
 
 
 def _refuse_changed(runs: list[dict], saved: dict[str, dict]) -> None:
@@ -266,19 +317,21 @@ def _refuse_changed(runs: list[dict], saved: dict[str, dict]) -> None:
 
 
 def run_queue(plan: Path, out: Path, *, record: bool = False, quiet: bool = False, gate: Callable[[], int] | None = None, runner: Execute = execute,
-              running: Callable[[], bool] = idle_gate.game_running, paused: Callable[[], str | None] = refusal,
-              sleep: Callable[[float], None] = time.sleep, state: Path | None = None) -> dict:
+              running: Callable[[], bool] = idle_gate.game_running, sleep: Callable[[float], None] = time.sleep,
+              state: Path | None = None) -> dict:
     """Play the plan's runs in order and write the summary to `out`. A finished queue is not played again under the same `out`."""
-    runs, out = read_plan(plan), Path(out).resolve()
+    (rig, runs), out = read_plan(plan), Path(out).resolve()
+    folder = (state if state is not None else machine_dir()) / LOCK_FOLDER
     unfinished = out.with_name(f"{out.stem}.partial.jsonl")
     if out.exists() and not unfinished.exists():
         raise ValueError(f"{out} is the result of a finished queue; write to another file")
     out.parent.mkdir(parents=True, exist_ok=True)
     rows: dict[str, dict] = {}
     stopped = None
-    with _only_queue(state if state is not None else machine_dir()), Checkpoint(unfinished, {"command": "live run-queue"}) as checkpoint:
+    with _only_queue(folder), Checkpoint(unfinished, {"command": "live run-queue"}) as checkpoint:
+        _refuse_owed(folder / OWED_FILE, out)
         _refuse_changed(runs, checkpoint.done)
-        queue = _Queue(checkpoint, out, record, gate or (lambda: idle_gate.wait(12, 300)), runner, running, paused, sleep)
+        queue = _Queue(checkpoint, out, rig, folder / OWED_FILE, record, gate or (lambda: idle_gate.wait(12, 300, queued=lambda: False)), runner, running, sleep)
         for number, run in enumerate(runs, 1):
             row, started = checkpoint.get(run["id"]), None
             if row is None or row["step"] != _Step.DONE:
@@ -296,7 +349,7 @@ def run_queue(plan: Path, out: Path, *, record: bool = False, quiet: bool = Fals
             if stopped:
                 break
         result = {"mode": "LIVE_RUN_QUEUE", "record": record, "runs": list(rows.values()), "stopped": stopped,
-                  "not_played": [run["id"] for run in runs if run["id"] not in rows], "attention": [row for row in rows.values() if _needs_a_look(row)]}
+                  "not_played": [run["id"] for run in runs if run["id"] not in rows], "attention": [row for row in rows.values() if _needs_a_look(row, record)]}
         atomic_write_json(out, result, indent=2)
         if not stopped:
             checkpoint.finish()

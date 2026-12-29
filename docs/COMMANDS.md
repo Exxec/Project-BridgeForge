@@ -1102,7 +1102,7 @@ play live runs of any kind one after another, each behind the idle gate: exit 0 
 
 | Argument | Notes | Help |
 |---|---|---|
-| `plan` | - | JSON: {"runs": [{"id", "command": [words], "minutes", "after": [ids], "put_back": [words], "when_passed": [words]}]} |
+| `plan` | - | JSON: {"rig": folder, "runs": [{"id", "command": [words], "minutes", "after": [ids], "put_back": [words], "when_passed": [words]}]} |
 | `--write` FILE | required | the summary; each run's output goes beside it as <FILE>.<id>.log |
 | `--record` | - | also run `when_passed` (record, archive) after a pass; only on the owner's word |
 | `--checks` N | default 12 | looks at the computer before each run (default 12) |
