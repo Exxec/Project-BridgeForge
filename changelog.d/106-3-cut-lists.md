@@ -1,0 +1,1 @@
+- Item 106.3 (review area 5): every check that shows only the first items of a list now ends it with `... N more`; about 45 of them stopped without a word, and `gene prove` took a hidden item for the carrier's fault. A finding accepted before this does not reopen for that line alone; one accepted from now on does when more items join the hidden ones.

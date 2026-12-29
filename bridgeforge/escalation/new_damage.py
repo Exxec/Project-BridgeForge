@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
+from bridgeforge.cut_list import is_cut_line
+
 RANK = {"SAFE": 0, "REVIEW": 1, "MANUAL": 2, "UNKNOWN": 2}
 KEPT_FIELDS = ("id", "file", "classification", "evidence")
 COUNTED = "<n>"  # stands for the count in a compared text
@@ -29,7 +31,6 @@ _COUNT = re.compile(r"(?<=\()\d+(?= (?:file\(s\)|ids?\b))|(?<=^\.\.\. )\d+(?= mo
                     r"^\d+(?= commented)|(?<=^count:)\d+$|(?<=^rows:)\d+$|(?<=^overridden:)\d+$|(?<=^differ:)\d+$|(?<=^source-only:)\d+$|(?<=^lost:)\d+$|(?<=^class-count:)\d+$|"
                     r"(?<=^total-op:)\d+(?:\.\d+)?$|(?<=^weapons-op:)\d+(?:\.\d+)?$")
 _NAMED_FILES = re.compile(r"(\(\d+ file\(s\)): ([^)]*)\)")
-_MORE = re.compile(r"(?:^|\s)\.\.\.(?:$|[\s)])")
 
 
 def trimmed(findings: list[dict]) -> list[dict]:
@@ -92,7 +93,7 @@ def _worse(before: list[dict], after: list[dict]) -> list[str]:
     for note in sorted(name for name in held if is_note(name)):
         if len(after) - len(now.get(note, [])) > len(before) - len(held[note]):
             texts.append(f"no longer {note}")
-    cut = any(_MORE.search(str(item)) for finding in before for item in finding.get("evidence") or [])
+    cut = any(is_cut_line(item) for finding in before for item in finding.get("evidence") or [])
     for shape, counts in now.items():
         if is_note(shape):
             continue

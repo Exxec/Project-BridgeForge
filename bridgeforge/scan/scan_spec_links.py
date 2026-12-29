@@ -8,6 +8,7 @@ import re
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..game_csv import game_rows
 from ..models import ScanResult
 from .scan_common import _relative
@@ -130,7 +131,7 @@ def _scan_links(root: Path, result: ScanResult, core: Path, folders: list[Path],
             if found == ident:
                 result.add(id=ident, category="hulls", severity="high" if seen else "medium", classification="REVIEW" if seen else "UNKNOWN",
                            confidence="MEDIUM" if seen else "LOW", explanation=explanation, file=_relative(root, path),
-                           evidence=[f"{'system' if ident == 'hull-system-missing' else 'variant'}:{name}", *places[:10]])
+                           evidence=[f"{'system' if ident == 'hull-system-missing' else 'variant'}:{name}", *first_items(places, 10)])
 
 
 def _named_images(value: object) -> Iterable[str]:

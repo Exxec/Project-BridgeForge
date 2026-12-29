@@ -6,11 +6,12 @@ import subprocess
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.class_uses import ClassNames, used_by_source
 from bridgeforge.genome.class_members import uncarried_classes
 from bridgeforge.genome.dependents import graded
-from bridgeforge.genome.gene import describe
+from bridgeforge.genome.gene import _one_per_file, describe
 from bridgeforge.vendor_plan import vendor_plan
 from tests.support import javac_path, resolved_temp_dir, write_text as _write
 
@@ -35,6 +36,8 @@ def _core(root: Path) -> Path:
     _write(core / ROWS["hull"], "name,id\nLasher,lasher\n")
     _json(core / "data/hulls/lasher.ship", {"hullId": "lasher"})
     _json(core / "data/weapons/proj/core_shot.proj", {"id": "core_shot"})
+    _write(core / ROWS["system"], "name,id\nS,core_sys\n")
+    _json(core / "data/config/custom_entities.json", {"core_base": {}})
     _json(core / "data/strings/strings.json", {"core": {"hello": "Hello"}})
     return core
 
@@ -233,9 +236,60 @@ class ContentClosureTests(unittest.TestCase):
     def test_a_ship_file_whose_row_is_commented_out_defines_no_hull(self) -> None:
         files = {ROWS["hull"]: "name,id\n#X,x\n", "data/hulls/x.ship": {"hullId": "x"},
                  "data/variants/v.variant": {"variantId": "v", "hullId": "x"}}
-        gene = self._gene(files, "variant:v")
+        from bridgeforge.genome.isolation import missing_parts
+
+        with resolved_temp_dir() as root:
+            mod = _mod(root, files)
+            gene = describe(mod, "variant:v", vanilla_core=_core(root))
+            judged = missing_parts(mod, [gene], mod)
+        self.assertEqual([part["donor"] for part in judged], ["lacks"])  # the donor has the file, and no hull either
         self.assertNotIn("hull:x", gene["provides"])
         self.assertIn("RC8-97", gene["unknowns"]["missing"][0])
+
+    def test_a_changed_copy_of_a_vanilla_hull_or_system_stays_a_part(self) -> None:
+        files = {"data/hulls/lasher.ship": {"hullId": "lasher", "spriteName": "graphics/l.png"}, "graphics/l.png": "x",
+                 "data/shipsystems/core_sys.system": {"id": "core_sys"},
+                 "data/hulls/skins/s.skin": {"skinHullId": "s", "baseHullId": "lasher", "systemId": "core_sys"},
+                 "data/variants/v.variant": {"variantId": "v", "hullId": "s"}}
+        parts = {"data/hulls/lasher.ship", "graphics/l.png", "data/shipsystems/core_sys.system"}
+        gene = self._gene(files, "variant:v")
+        self.assertLessEqual(parts, _paths(gene))
+        self.assertEqual(gene["unknowns"], {"missing": [], "suspects": []})
+        self.assertLessEqual({"hull:lasher", "shipsystem:core_sys"}, set(gene["needs"]["vanilla"]))  # their rows are the game's
+        alone = self._gene(files, "variant:v", core=False)
+        self.assertLessEqual(parts, _paths(alone))
+        self.assertEqual(alone["unknowns"]["missing"], [])
+        self.assertEqual({m for s in alone["unknowns"]["suspects"] if "undecided" in s["reason"] for m in s["mentions"]}, {"lasher", "core_sys"})
+
+    def test_every_class_field_of_a_spec_is_judged(self) -> None:
+        from bridgeforge.scan.scan_class_references import SPEC_CLASS_FIELDS, SYSTEM_CLASS_FIELDS
+
+        fields = {"onHitEffect", "everyFrameEffect", "onFireEffect", "beamEffect", "onExplosionEffect", *SPEC_CLASS_FIELDS}
+        gene = self._gene({ROWS["weapon"]: "name,id\nG,gun\n", "data/weapons/gun.wpn":
+                           {"id": "gun", "behaviorSpec": {field: f"data.x.{field}" for field in fields}}}, "weapon:gun")
+        self.assertEqual({m.split(" ")[1] for m in gene["unknowns"]["missing"]}, {f"data.x.{field}" for field in fields})
+        fields = {"statsScript", "aiScript", *SYSTEM_CLASS_FIELDS}
+        gene = self._gene({ROWS["system"]: "name,id\nS,sys\n", "data/shipsystems/sys.system":
+                           {"id": "sys", **{field: f"data.x.{field}" for field in fields}}}, "shipsystem:sys")
+        self.assertEqual({m.split(" ")[1] for m in gene["unknowns"]["missing"]}, {f"data.x.{field}" for field in fields})
+
+    def test_an_entity_brings_the_chain_of_its_base_entries(self) -> None:
+        code = {**_hullmod("data.hullmods.M"), "data/hullmods/M.java": 'package data.hullmods;\npublic class M { String a = "kid"; }\n', "graphics/b.png": "x"}
+        table = "data/config/custom_entities.json"
+        gene = self._gene({**code, table: {"kid": {"baseId": "mid"}, "mid": {"baseId": "top", "icon": "graphics/b.png"}, "top": {"baseId": "core_base"}}}, "hullmod:x_mod")
+        self.assertLessEqual({f"{table}#/kid", f"{table}#/mid", f"{table}#/top", "graphics/b.png"}, _paths(gene))
+        self.assertIn("entity-type:core_base", gene["needs"]["vanilla"])
+        self.assertEqual(gene["unknowns"]["missing"], [])
+        gone = self._gene({**code, table: {"kid": {"baseId": "nobody"}}}, "hullmod:x_mod")
+        self.assertIn("entity-type:nobody", gone["unknowns"]["missing"][0])
+        looped = self._gene({**code, table: {"kid": {"baseId": "mid"}, "mid": {"baseId": "kid"}}}, "hullmod:x_mod")
+        self.assertIn(f"{table}#/mid", _paths(looped))
+
+    def test_the_codex_loadout_is_named_and_not_carried(self) -> None:
+        gene = self._gene({ROWS["hull"]: "name,id,codex variant id\nX,x,v\n", "data/hulls/x.ship": {"hullId": "x"},
+                           "data/variants/v.variant": {"variantId": "v", "hullId": "x"}}, "hull:x")
+        self.assertNotIn("variant:v", gene["provides"])
+        self.assertEqual([s["mentions"] for s in gene["unknowns"]["suspects"]], [["v"]])
 
     def test_a_description_of_another_type_does_not_stand_for_the_kinds_own(self) -> None:
         table = "id,type,text1\nx,%s,first\nx,%s,second\n"
@@ -257,6 +311,16 @@ class ContentClosureTests(unittest.TestCase):
             sprites = [p for p in _paths(describe(mod, "weapon:gun", vanilla_core=_core(root))) if p.startswith("graphics/")]
         self.assertEqual(len(sprites), 1 if one else 2)
 
+    def test_two_files_whose_names_differ_in_case_are_two_members(self) -> None:
+        """An all-lowercase name is its own folded name: the second file took the first one's place, seen only on Linux."""
+        with resolved_temp_dir() as root:
+            for name in ("Gun.png", "gun.png", "GUN.png"):
+                _write(root / name, name)
+            members = [{"what": "file", "path": name} for name in ("Gun.png", "gun.png", "GUN.png", "Gun.png")]
+            with mock.patch.object(Path, "samefile", lambda one, other: str(one) == str(other)):
+                kept = _one_per_file(root, members)
+            self.assertEqual([m["path"] for m in kept], ["Gun.png", "gun.png", "GUN.png"])
+
     def test_json_entries_bring_their_files_and_classes(self) -> None:
         files = {**_hullmod("data.hullmods.M"), "graphics/p.jpg": "x", "graphics/e.png": "x",
                  "data/hullmods/M.java": 'package data.hullmods;\npublic class M { String a = "my_planet"; String b = "my_station"; }\n',
@@ -266,13 +330,61 @@ class ContentClosureTests(unittest.TestCase):
         self.assertLessEqual({"graphics/p.jpg", "graphics/e.png", "data/campaign/P.java"}, _paths(self._gene(files, "hullmod:x_mod")))
 
     def test_texts_are_needs_and_an_undefined_one_is_missing(self) -> None:
-        code = ('package data.hullmods;\npublic class M { static final String C = "mine"; String a() { return s.getString(C, "tip")'
-                ' + s.getString("core", "hello") + s.getString("mine", "gone") + s.getString("setting"); } }\n')
+        code = ('package data.hullmods;\npublic class M { static final String C = "mine"; SettingsAPI s; String a() { return s.getString(C, "tip")'
+                ' + Global.getSettings().getString("core", "hello") + s.getString("mine", "gone") + s.getString("setting"); } }\n')
         gene = self._gene({**_hullmod("data.hullmods.M"), "data/hullmods/M.java": code,
                            "data/strings/strings.json": {"mine": {"tip": "T", "spare": "S"}}}, "hullmod:x_mod")
         self.assertEqual(gene["needs"]["donor"], ["data/strings/strings.json#/mine/tip"])
         self.assertIn("string:core/hello", gene["needs"]["vanilla"])
-        self.assertEqual([m.split(" ")[0] for m in gene["unknowns"]["missing"]], ["setting:setting", "string:mine/gone"])
+        self.assertEqual([m.split(" ")[0] for m in gene["unknowns"]["missing"]], ["setting:setting"])
+        self.assertEqual([s["path"] for s in gene["unknowns"]["suspects"]], ["data/strings/strings.json#/mine/gone"])  # stops nothing
+
+    def test_only_the_games_own_getstring_reads_texts(self) -> None:
+        from bridgeforge.genome.game_texts import texts_read_by_source
+
+        for call, wanted in (('Global.getSettings()\n  .getString("a", "b")', ({("a", "b")}, False)), ('LunaSettings.getString("a", "b")', (set(), False)),
+                             ('lunalib.lunaSettings.LunaSettings.getString("a", id)', (set(), False)), ('MagicSettings.getString("a", "b")', (set(), False)),
+                             ('api.getString("a", "b")', ({("a", "b")}, False)), ('other.getString("a", "b")', (set(), True)),
+                             ('Global.getSettings().getString("a", id)', (set(), True)), ('json.getString("a")', (set(), False))):
+            with self.subTest(call=call):
+                self.assertEqual(texts_read_by_source(f"class M {{ SettingsAPI api; String a() {{ return {call}; }} }}", {}), wanted)
+
+
+class SharedPartTests(unittest.TestCase):
+    """What the gene takes from a neighbour is listed, whichever field names it (106.3)."""
+
+    def _users(self, files: dict[str, object], anchor: str) -> set[tuple[str, str]]:
+        with resolved_temp_dir() as root:
+            mod, core = _mod(root, files), _core(root)
+            return {(row["from"], row["to"]) for row in graded(describe(mod, anchor, vanilla_core=core), [], core, [], mod)}
+
+    def test_hulls_sharing_a_cloak_and_a_drive(self) -> None:
+        row = "%s,%s,cloak,drive,PHASE\n"
+        files = {ROWS["hull"]: "name,id,defense id,travel drive,shield type\n" + row % ("A", "a") + row % ("B", "b") + "C,c,cloak,,NONE\n",
+                 "data/hulls/a.ship": {"hullId": "a"}, "data/hulls/b.ship": {"hullId": "b"}, "data/hulls/c.ship": {"hullId": "c"},
+                 ROWS["system"]: "name,id\nC,cloak\nD,drive\n", "data/shipsystems/cloak.system": {"id": "cloak"},
+                 "data/shipsystems/drive.system": {"id": "drive"}}
+        b = f"{ROWS['hull']} [b]"
+        self.assertEqual(self._users(files, "hull:a"), {(b, "shipsystem:cloak"), (b, "shipsystem:drive")})  # c's is read by nothing
+
+    def test_specs_sharing_a_part(self) -> None:
+        hulls = {ROWS["hull"]: "name,id\nH,h\n", "data/hulls/h.ship": {"hullId": "h"}}
+        shot = {"data/weapons/proj/a.proj": {"id": "a", "behaviorSpec": {"projectileSpec": "kid", "payloadWeaponId": "gun", "targetingLaserId": "gun"}},
+                "data/shipsystems/proj/b.proj": {"id": "b", "behaviorSpec": {"projectileSpec": "kid", "payloadWeaponId": "gun"}},
+                "data/weapons/proj/c.proj": {"id": "c", "behaviorSpec": {"targetingLaserId": "gun"}}, "data/weapons/proj/kid.proj": {"id": "kid"},
+                ROWS["weapon"]: "name,id\nG,gun\nM,main\n", "data/weapons/gun.wpn": {"id": "gun"},
+                "data/weapons/main.wpn": {"id": "main", "projectileSpecId": "a"}, "data/weapons/spare.wpn": {"id": "spare", "projectileSpecId": "a"}}
+        b, c = "data/shipsystems/proj/b.proj", "data/weapons/proj/c.proj"
+        self.assertEqual(self._users(shot, "weapon:main"), {(b, "projectile:kid"), (b, "weapon:gun"), (c, "weapon:gun"),
+                                                            ("data/weapons/spare.wpn", "projectile:a")})
+        systems = {**hulls, ROWS["system"]: "name,id\nS,sys\nT,two\n", ROWS["weapon"]: "name,id\nG,gun\n", "data/weapons/gun.wpn": {"id": "gun"},
+                   "data/shipsystems/sys.system": {"id": "sys", "droneVariant": "d", "weaponDataId": "gun"},
+                   "data/shipsystems/two.system": {"id": "two", "droneVariant": "d", "weaponDataId": "gun"},
+                   "data/variants/d.variant": {"variantId": "d", "hullId": "h"}, "data/variants/deep/m.variant": {"variantId": "m", "hullId": "h", "modules": [{"S": "d"}]},
+                   "data/hulls/skins/k.skin": {"skinHullId": "k", "baseHullId": "h", "systemId": "sys"}}
+        two = "data/shipsystems/two.system"
+        self.assertEqual({user for user in self._users(systems, "shipsystem:sys") if user[1] != "hull:h"},
+                         {(two, "variant:d"), (two, "weapon:gun"), ("data/variants/deep/m.variant", "variant:d"), ("data/hulls/skins/k.skin", "shipsystem:sys")})
 
 
 class LibraryTests(unittest.TestCase):

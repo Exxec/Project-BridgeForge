@@ -87,6 +87,7 @@ SHARED_CODE = {
     "bridgeforge/bytecode/java_toolchain.py": "finds javap",
     "bridgeforge/carry_records.py": "carries records after a run",
     "bridgeforge/corpus/corpus_releases.py": "reads a mod's version",
+    "bridgeforge/cut_list.py": "words the line that ends a cut evidence list",
     "bridgeforge/dossier.py": "a command of its own beside the rig commands",
     "bridgeforge/explain_proofs.py": "explains shipped changes for a record",
     "bridgeforge/file_hash.py": "hashes files",

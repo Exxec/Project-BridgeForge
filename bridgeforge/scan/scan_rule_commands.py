@@ -10,6 +10,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..game_csv import game_rows
 from ..mod_files import read_mod_info
 from ..models import ScanResult
@@ -144,7 +145,7 @@ def _scan_rule_command_not_provided(root: Path, result: ScanResult, vanilla_core
         if provider is not None and provider in declared and provider in unseen:
             continue  # the declared provider's files were not supplied: assume its jar has the command
         named = [row for row in rows if row]
-        evidence = [f"command:{command}", f"rows:{len(rows)}", *(f"rule:{row}" for row in named[:_EVIDENCE_ROWS])]
+        evidence = [f"command:{command}", f"rows:{len(rows)}", *first_items([f"rule:{row}" for row in named], _EVIDENCE_ROWS)]
         if provider is not None and provider not in declared:
             result.add(
                 id="rule-command-not-provided", category="dependencies", severity="critical", classification="REVIEW", confidence="MEDIUM",

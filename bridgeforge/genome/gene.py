@@ -216,17 +216,15 @@ def _one_per_file(root: Path, members: list[dict]) -> list[dict]:
     """One member per part: a jar class reached twice, or a file named in two letter cases (`Gun.png` and `gun.png` are one
     file on Windows, and taking it out twice failed; ROADMAP-3 106.3). The first spelling stays."""
     kept: dict[tuple[str, str], dict] = {}
+    spellings: dict[str, list[str]] = {}  # each kept file's paths by its folded name: two where the system tells the cases apart
     for member in members:
-        key = (member["what"], member["path"])
-        folded = (member["what"], member["path"].casefold())
-        held = kept.get(folded)
-        if member["what"] == "file" and held is not None and held["path"] != member["path"]:
-            if (root / held["path"]).samefile(root / member["path"]):
+        path = member["path"]
+        if member["what"] == "file" and ("file", path) not in kept:
+            held = spellings.setdefault(path.casefold(), [])
+            if any((root / other).samefile(root / path) for other in held):
                 continue
-            folded = key  # two files, where the system tells the letter cases apart
-        elif member["what"] != "file":
-            folded = key
-        kept[folded] = member
+            held.append(path)
+        kept[(member["what"], path)] = member
     return list(kept.values())
 
 
@@ -333,7 +331,7 @@ def describe(mod: Path, anchor: str, *, vanilla_core: Path | None = None, policy
         "derived_from": None,
         "licence": licence,
         "phenotype_obligations": list(PHENOTYPE[kind]),
-        "unknowns": {"missing": plan["missing"] + missing_classes + extra["missing"] + style["missing"] + combat["missing"],
+        "unknowns": {"missing": plan["missing"] + missing_classes + campaign["missing"] + extra["missing"] + style["missing"] + combat["missing"],
                      "suspects": suspects + style["suspects"]},
         "collected_from": list(COLLECTED_FROM),
     }
@@ -355,11 +353,11 @@ def _closed_plan(mod: Path, anchor: str, seeds: list[str], classes: list[str], v
     slice 20: a start naming `wolf_CS` made a vanilla variant a gene the set could not carry)."""
     from bridgeforge.genome.campaign import campaign_ids
     from bridgeforge.genome.closure import ids_named_by_code
-    from bridgeforge.vendor_plan import _Index
+    from bridgeforge.vendor_plan import index_pair
 
     needed: set[str] = set()
     plan = vendor_plan(mod, seeds, vanilla_core=vanilla_core, policy_path=policy_path, classes=classes, loaded=True)
-    own = _Index(Path(plan["provider"])) if named_are_needs else None
+    own = index_pair(Path(plan["provider"]), vanilla_core)[0] if named_are_needs else None
     for _round in range(8):
         root = Path(plan["provider"])
         code = _code_members(root, plan)

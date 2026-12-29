@@ -104,6 +104,7 @@ def _scan_campaign_fleet_references(root: Path, result: ScanResult, vanilla_core
     skins = _skin_index(root, vanilla_core)
 
     def _is_known_hull(literal: str) -> bool:
+        literal = literal.removesuffix("_Hull")  # the empty loadout the game makes of every hull and skin (RC8-48)
         return literal in hulls or _resolve_hull_id(literal, skins) in hulls
 
     missing: list[str] = []

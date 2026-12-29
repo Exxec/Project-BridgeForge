@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..game_csv import loader_rows
 from ..models import ScanResult
 from .scan_common import _relative
@@ -36,10 +37,9 @@ def _scan_special_item_numbers(root: Path, result: ScanResult) -> None:
             for row in loader_rows(text) if row.get("id") for column in _bad_numbers(row)]
     if not hits:
         return
-    more = [f"... {len(hits) - _NAMED} more"] if len(hits) > _NAMED else []
     result.add(
         id="special-item-number-missing", category="assets", severity="critical", classification="MANUAL", confidence="DETERMINISTIC",
         explanation=("A special item has no number where the game needs one: `order` and `stack size` on every row, and `base price` unless it "
                      "is empty. The game stops with a Fatal dialog before the main menu (RC8-84). Write the number the author meant; `order` "
                      "only sorts the item in cargo."),
-        file=_relative(root, root / _ITEMS), evidence=hits[:_NAMED] + more)
+        file=_relative(root, root / _ITEMS), evidence=first_items(hits, _NAMED))
