@@ -190,9 +190,6 @@
     "substitutes.py": {
       "write_text": 3
     },
-    "supersession.py": {
-      "write_text": 1
-    },
     "test_guard.py": {
       "write_text": 1
     },

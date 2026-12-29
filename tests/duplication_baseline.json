@@ -139,8 +139,6 @@
       "substitutes.py::provider_for",
       "substitution_proposals.py::_declared_provider_dirs",
       "substitution_proposals.py::run_cli",
-      "supersession.py::_judge_by_version",
-      "supersession.py::_original_info",
       "target_bump.py::retarget_plan",
       "test_plan.py::_mod_id",
       "test_plan.py::_mod_name",

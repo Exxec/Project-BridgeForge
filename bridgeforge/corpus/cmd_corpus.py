@@ -102,6 +102,7 @@ def add_parser(subcommands) -> None:
     sup_cmd.add_argument("--corpus-index", type=Path, help="also compare with every mod_info.json a corpus-index database lists (the Downloads archive)")
     sup_cmd.add_argument("--quiet", action="store_true", help="no per-workspace progress lines on stderr")
     sup_cmd.add_argument("--json", action="store_true")
+    corpus_coverage.add_argument(sup_cmd)
     vendor_copy_cmd = subcommands.add_parser("vendor-copy", help="copy a piece of a provider mod into another mod instead of reviving or depending on the whole provider (ROADMAP P14 item 4): one hullmod by id, or with --plan everything a vendor-plan lists (P15 item 7)")
     vendor_copy_cmd.add_argument("kind", nargs="?", choices=["hullmod"], help="only 'hullmod' is supported without --plan (see the command's own help for why)")
     vendor_copy_cmd.add_argument("id", nargs="?", help="the hullmod id to vendor")
@@ -171,22 +172,35 @@ def _run_provider_index(args: argparse.Namespace) -> int:
     return 0
 
 
+NOT_READ_SHOWN = 20  # the rest is in the result file
+
+
 def _run_supersession(args: argparse.Namespace) -> int:
-    from ..supersession import find_superseded
-    result = find_superseded(args.queue, args.against, quiet=args.quiet, corpus_index=args.corpus_index)
+    from ..supersession import SupersessionError, find_superseded
+    try:
+        result = find_superseded(args.queue, args.against, quiet=args.quiet, corpus_index=args.corpus_index)
+    except (SupersessionError, OSError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 0
+        return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
     for record in result["mods"]:
-        if record["verdict"] in ("SUPERSEDED", "SAME_RELEASE", "NEWER_ELSEWHERE", "NEWER_DIFFERENT"):
+        if record["verdict"] in ("SUPERSEDED", "SAME_RELEASE", "NEWER_ELSEWHERE", "NEWER_DIFFERENT", "UNCLEAR"):
             ref = record["reference"]
             renamed = f" [named '{ref['name']}' there]" if ref.get("name") and ref["name"].strip().lower() != record["name"].strip().lower() else ""
             print(f"{record['verdict']:16} {record['workspace']}: ours {record['version']}, theirs {ref['version']} ({ref['game_version'] or 'no gameVersion'}) at {ref['path']}{renamed}")
-            if record["verdict"] == "NEWER_DIFFERENT":
+            if record["verdict"] in ("NEWER_DIFFERENT", "UNCLEAR"):
                 print(f"                 {record['note']}")
     print("Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())))
+    for item in result["not_read"][:NOT_READ_SHOWN]:
+        print(f"  not read: {item['path']} ({item['detail']})")
+    if len(result["not_read"]) > NOT_READ_SHOWN:
+        print(f"  ... {len(result['not_read']) - NOT_READ_SHOWN} more under not_read in the result file")
+    if result["not_read"]:
+        print("NO_MATCH, NOT_SUPERSEDED and NEWER_ELSEWHERE are over partial coverage: a newer release may be in what was not read.")
     print(f"Written: {result['result_path']}")
-    return 0
+    return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))
 
 
 def _run_finding_stats(args: argparse.Namespace) -> int:

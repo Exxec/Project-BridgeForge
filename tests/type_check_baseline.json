@@ -201,7 +201,7 @@
     "bridgeforge/starsector_install.py": 1,
     "bridgeforge/strip_plan.py": 7,
     "bridgeforge/substitutes.py": 5,
-    "bridgeforge/supersession.py": 14,
+    "bridgeforge/supersession.py": 2,
     "bridgeforge/system_reachability.py": 1,
     "bridgeforge/target_bump.py": 2,
     "bridgeforge/target_delta.py": 1,
