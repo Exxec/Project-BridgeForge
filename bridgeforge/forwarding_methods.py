@@ -7,18 +7,27 @@ it (`return drone.getFluxTracker();`, 313 times). 0.98.5a added six `ShipAPI` me
 Check `forwarding-class-method-missing` (needs the target core): a loose source class that implements a game interface and
 forwards to one field of that interface's type (at least FORWARDS_MIN calls on it) lacks a method the interface requires on
 the target. Methods are compared by name and parameter count, so an overload with other types counts as present (no false
-alarm, possibly a miss). The fixer appends one forwarding method per missing method, before the class's closing brace,
+alarm, possibly a miss). The fixer appends one forwarding method per missing method, before the class's own closing brace,
 with fully qualified types: `public java.util.List getCommands2() { return drone.getCommands2(); }`.
+
+A class with a base class inherits what the base has, so the base is followed: into the core, or to its source in the mod. Where that
+ends at a class nobody can read, the finding says so, and the fixer leaves the class to a person: it would override what the base does (106.3).
 """
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Callable
 
 from .cut_list import first_items
 
 FORWARDS_MIN = 5
 _CLASS = re.compile(r"\bclass\s+(\w+)[^{]*?\bimplements\s+([\w.,\s<>]+?)\s*\{")
+_ANY_CLASS = re.compile(r"\bclass\s+(\w+)[^{;]*\{")
+_EXTENDS = re.compile(r"\bextends\s+([\w.]+)")
+_MAX_BASES = 8  # deeper than any mod's hierarchy; a class that extends itself in broken source ends here
+Methods = set[tuple[str, int]]  # (name, number of parameters)
+FindSource = Callable[[str], "str | None"]  # a class's simple name -> its source text
 _PACKAGE = re.compile(r"(?m)^\s*package\s+([\w.]+)\s*;")
 _IMPORT = re.compile(r"(?m)^\s*import\s+([\w.]+)(\.\*)?\s*;")
 # A type without free spaces or commas (generics are their own group, one level of nesting): a type class that also matched
@@ -86,19 +95,85 @@ def _required(interface: str, core: dict) -> list[tuple[str, str]]:
     return sorted(found)
 
 
-def missing_forwards(text: str, core: dict) -> list[dict]:
-    """[{class, interface, delegate, missing: [(name, descriptor)], insert_at}] for each forwarding class in one source."""
+def _closing_brace(blank: str, start: int) -> int | None:
+    """The offset of the `}` that closes the class whose `{` stands at `start`; None in a source whose braces do not match."""
+    depth = 0
+    for brace in re.finditer(r"[{}]", blank[start:]):
+        depth += 1 if brace.group() == "{" else -1
+        if depth == 0:
+            return start + brace.start()
+    return None
+
+
+def _own_level(body: str) -> str:
+    """A class body with everything inside its inner braces blanked, offsets kept: what is left is the class's own members. A nested
+    class's `isAlive()` is not the outer one's, and it hid that the outer one lacks it (106.3)."""
+    out, depth = [], 0
+    for char in body:
+        depth -= char == "}"
+        out.append(char if depth <= 0 or char in "\r\n" else " ")
+        depth += char == "{"
+    return "".join(out)
+
+
+def _declared(body: str) -> Methods:
+    """The methods the class with this (blanked) body declares itself."""
+    return {(m.group(1), _param_count(m.group(2))) for m in _METHOD.finditer(_own_level(body))}
+
+
+def _core_methods(name: str, core: dict) -> Methods | None:
+    """What a core class and its base classes implement; None when the hierarchy leaves the core."""
+    found: Methods = set()
+    current: str | None = name
+    while current is not None:
+        info = core.get(current)
+        if info is None:
+            return None
+        found |= {(method, len(_types(descriptor)[0])) for method, descriptor in info.methods - info.abstract_methods}
+        current = info.super_name
+    return found
+
+
+def _inherited(header: str, text: str, core: dict, find_source: FindSource | None, depth: int = 0) -> tuple[Methods, str | None]:
+    """(the methods a class with this header inherits as far as they can be read, the base class that cannot be read)."""
     from .scan.scan_javatext import _blank_java_comments
 
-    blank = _blank_java_comments(text, strings=True)
+    extends = _EXTENDS.search(re.sub(r"<[^{}]*?>", "", header))
+    if extends is None:
+        return set(), None
+    base = extends.group(1)
+    known = _resolve(base, text, core)
+    if known is not None:
+        methods = _core_methods(known, core)
+        return (set(), base) if methods is None else (methods, None)
+    simple = base.rsplit(".", 1)[-1]
+    source = find_source(simple) if find_source is not None and depth < _MAX_BASES else None
+    blank = _blank_java_comments(source, strings=True) if source else ""
+    found = next((m for m in _ANY_CLASS.finditer(blank) if m.group(1) == simple), None)
+    end = _closing_brace(blank, found.end() - 1) if found else None
+    if source is None or found is None or end is None:
+        return set(), base
+    above, unread = _inherited(found.group(), source, core, find_source, depth + 1)
+    return _declared(blank[found.end():end]) | above, unread
+
+
+def missing_forwards(text: str, core: dict, find_source: FindSource | None = None) -> list[dict]:
+    """[{class, interface, delegate, missing: [(name, descriptor)], insert_at, start, extends, unread_base}] for each forwarding class in one
+    source. `insert_at` is None when the class's end cannot be told; `find_source` gives the source of a base class by its simple name."""
+    from .scan.scan_javatext import _blank_java_comments
+
+    whole = _blank_java_comments(text, strings=True)
     results = []
-    for match in _CLASS.finditer(blank):
-        declared = {(m.group(1), _param_count(m.group(2))) for m in _METHOD.finditer(blank)}
+    for match in _CLASS.finditer(whole):
+        end = _closing_brace(whole, match.end() - 1)
+        blank = whole[match.end():end]
+        inherited, unread = _inherited(match.group(), text, core, find_source)
+        declared = _declared(blank) | inherited
         for simple in (s.strip().split("<", 1)[0] for s in match.group(2).split(",")):
             interface = _resolve(simple, text, core)
             if interface is None:
                 continue
-            fields = re.findall(_FIELD.format(type=re.escape(simple)), blank)
+            fields = re.findall(_FIELD.format(type=re.escape(simple)), _own_level(blank))
             counts = {f: len(re.findall(rf"\b{re.escape(f)}\s*\.\s*\w+\s*\(", blank)) for f in set(fields)}
             delegate = max(counts, key=counts.get) if counts else None
             if delegate is None or counts[delegate] < FORWARDS_MIN:
@@ -106,7 +181,8 @@ def missing_forwards(text: str, core: dict) -> list[dict]:
             missing = [(n, d) for n, d in _required(interface, core) if (n, len(_types(d)[0])) not in declared]
             if missing:
                 results.append({"class": match.group(1), "interface": interface.replace("/", "."), "delegate": delegate,
-                                "missing": missing, "insert_at": blank.rindex("}")})
+                                "missing": missing, "insert_at": end, "start": match.start(),
+                                "extends": _EXTENDS.search(re.sub(r"<[^{}]*?>", "", match.group())) is not None, "unread_base": unread})
     return results
 
 
@@ -122,11 +198,13 @@ _OBJECT = {("equals", 1), ("hashCode", 0), ("toString", 0), ("clone", 0), ("fina
 _OVERRIDE = re.compile(rf"@Override\s*(?={_MODIFIERS}{_TYPE}\s+(\w+)\s*\(([^)]*)\))")
 
 
-def _drop_stale_overrides(text: str, interface: str, core: dict) -> tuple[str, int]:
+def _drop_stale_overrides(text: str, interface: str, core: dict, start: int, end: int) -> tuple[str, int]:
     """Remove `@Override` from methods no supertype has any more (dl_DroneAPI's `isBeingIgnored()`, gone in 0.98.5a, which
     javac rejects with @Override). Only for a class whose supertypes are the core interface alone: anything else could
-    supply the method."""
-    match = _CLASS.search(text)
+    supply the method. Only between `start` and `end`, the class itself: another class of the file has other supertypes."""
+    from .scan.scan_javatext import _blank_java_comments
+
+    match = _CLASS.search(text, start)
     if match is None or "extends" in text[match.start():match.end()] or "," in match.group(2):
         return text, 0
     known, seen, stack = set(_OBJECT), set(), [interface]
@@ -138,9 +216,11 @@ def _drop_stale_overrides(text: str, interface: str, core: dict) -> tuple[str, i
         known |= {(name, len(_types(desc)[0])) for name, desc in core[current].methods}
         stack += list(core[current].interfaces)
     out, last, dropped = [], 0, 0
-    for m in _OVERRIDE.finditer(text):
-        if (m.group(1), _param_count(m.group(2))) in known:
-            continue
+    body = text.index("{", match.start()) + 1
+    own = _own_level(_blank_java_comments(text, strings=True)[body:end])
+    for m in _OVERRIDE.finditer(text, start, end):
+        if (m.group(1), _param_count(m.group(2))) in known or m.start() < body or own[m.start() - body] != "@":
+            continue  # a method of a supertype, or one of a nested class, which has supertypes of its own
         out.append(text[last:m.start()])
         last, dropped = m.end(), dropped + 1
     out.append(text[last:])
@@ -148,12 +228,12 @@ def _drop_stale_overrides(text: str, interface: str, core: dict) -> tuple[str, i
 
 
 def add_forwards(text: str, core: dict, target: str) -> tuple[str, int]:
-    """Text with every missing forward appended to its class (one class per file is the common case; the last brace)."""
+    """Text with every missing forward appended to its class, before that class's own closing brace."""
     found = missing_forwards(text, core)
-    if len(found) != 1:
-        return text, 0  # none, or several forwarding classes in one file: left for a person
+    if len(found) != 1 or found[0]["extends"] or found[0]["insert_at"] is None:
+        return text, 0  # none, several in one file, a base class that may do some of it, or no end to be found: left for a person
     item = found[0]
-    text, _ = _drop_stale_overrides(text, item["interface"].replace(".", "/"), core)
+    text, _ = _drop_stale_overrides(text, item["interface"].replace(".", "/"), core, item["start"], item["insert_at"])
     item = missing_forwards(text, core)[0]
     newline = "\r\n" if "\r\n" in text else "\n"
     block = newline.join([f"    // Forwarded like the methods above; added by BridgeForge for {target}."] +
@@ -173,25 +253,33 @@ def scan_forwarding(root: Path, result, vanilla_core: Path | None) -> None:
     core = core_index(str(Path(vanilla_core).resolve()))
     if not core:
         return
-    for source in sorted(root.rglob("*.java")):
-        if "disabled_files" in source.relative_to(root).parts:
-            continue
+    sources = [path for path in sorted(root.rglob("*.java")) if "disabled_files" not in path.relative_to(root).parts]
+
+    def find_source(simple: str) -> str | None:
+        """The one source of the mod with that file name; of two, nobody can say which is meant."""
+        named = [path for path in sources if path.stem == simple]
+        return named[0].read_text(encoding="utf-8", errors="replace") if len(named) == 1 else None
+
+    for source in sources:
         try:
             text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
         if "implements" not in text:
             continue
-        for item in missing_forwards(text, core):
+        for item in missing_forwards(text, core, find_source):
+            unread = item["unread_base"]
+            repair = (f"Its base class {unread} could not be read and may have some of them; add what is missing by hand." if unread else
+                      "It has a base class, so the fixer leaves it to you." if item["extends"] else "The fixer appends forwards to the same field.")
             result.add(
                 id="forwarding-class-method-missing",
                 category="api",
                 severity="high",
                 classification="REVIEW",
-                confidence="HIGH",
+                confidence="LOW" if unread else "HIGH",
                 explanation=(f"{item['class']} implements {item['interface']} by forwarding to `{item['delegate']}` but lacks "
                              f"{len(item['missing'])} method(s) the target requires (an AbstractMethodError when the game calls "
-                             "one; javac refuses the class). The fixer appends forwards to the same field."),
+                             f"one; javac refuses the class). {repair}"),
                 file=_relative(root, source),
                 evidence=first_items([f"{n}{d}" for n, d in item["missing"]], 12),
             )

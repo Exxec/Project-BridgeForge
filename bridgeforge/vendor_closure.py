@@ -342,20 +342,25 @@ class Closure:
                 self._need("weapon", named, f"{key} weaponGroups")
 
     def _animation_frames(self, spec: dict, key: str) -> None:
-        """An animated spec names frame 0 (`...generic00.png`) plus `numFrames`; the game loads the rest.
+        self.queue += [("file", path, f"{key} {why}") for path, why in animation_frames(spec)]
 
-        Evidence: thruster_fighter_sm.wpn has numFrames 5 on f_engine_sm_generic00.png, and RevenantLib's
-        hand-traced closure (PROVENANCE.md, 2026-09-14) needed frames 00-04.
-        """
-        frames = spec.get("numFrames")
-        if not isinstance(frames, int) or frames < 2:
-            return
-        for field, value in spec.items():
-            match = _FRAME.match(value.replace("\\", "/")) if isinstance(value, str) and _ASSET.search(value) else None
-            if match:
-                prefix, digits, suffix = match.groups()
-                self.queue += [("file", f"{prefix}{frame:0{len(digits)}d}{suffix}", f"{key} {field} frame {frame} of numFrames {frames}")
-                               for frame in range(frames)]
+
+def animation_frames(spec: dict) -> list[tuple[str, str]]:
+    """[(image path, why)] of an animated spec: it names frame 0 (`...generic00.png`) plus `numFrames`; the game loads the rest.
+
+    Evidence: thruster_fighter_sm.wpn has numFrames 5 on f_engine_sm_generic00.png, and RevenantLib's
+    hand-traced closure (PROVENANCE.md, 2026-09-14) needed frames 00-04.
+    """
+    frames = spec.get("numFrames")
+    if not isinstance(frames, int) or frames < 2:
+        return []
+    found: list[tuple[str, str]] = []
+    for field, value in spec.items():
+        match = _FRAME.match(value.replace("\\", "/")) if isinstance(value, str) and _ASSET.search(value) else None
+        if match:
+            prefix, digits, suffix = match.groups()
+            found += [(f"{prefix}{frame:0{len(digits)}d}{suffix}", f"{field} frame {frame} of numFrames {frames}") for frame in range(frames)]
+    return found
 
 
 def jar_label(member: str) -> str:

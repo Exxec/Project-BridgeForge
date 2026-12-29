@@ -46,7 +46,7 @@
       "scan/scan_jarchecks.py::_scan_retired_vanilla_class_copy",
       "scan/scan_jars.py::_scan_open_jar",
       "scan/scan_missions.py::_scan_mission_required_files",
-      "scan/scan_port.py::_classes",
+      "scan/scan_port.py::class_places",
       "substitutes.py::provider_for",
       "system_reachability.py::jar_classes",
       "translation.py::export_translation"
@@ -83,7 +83,6 @@
       "descriptions_draft.py::_mod_id",
       "descriptions_draft.py::draft_workspace",
       "done_audit.py::packaging_problems",
-      "dropped_sweep.py::check_workspace",
       "env_check.py::enabled_mods_needing_prepatcher",
       "escalation/escalation_policy.py::_scope_check",
       "fixers/conversion.py::_fix_conversion_faction_names_missing_content",

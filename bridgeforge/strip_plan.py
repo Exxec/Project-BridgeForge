@@ -216,12 +216,13 @@ def _record_vendored(to_mod: Path, copies: list[tuple[str, Path]], by: str) -> N
 
 SCHEMA_VERSION = 1
 MAX_SUBSTITUTES = 8
+MAX_USERS_SHOWN = 8
 _LIST_KEYS = {
     "hullmod": ("hullMods", "permaMods", "sMods", "builtInMods", "removeBuiltInMods"),
     "wing": ("wings", "builtInWings"),
 }
-# .faction known-list layout, as `fix --finding faction-known-lists-missing` writes it.
-_FACTION_LISTS = {"hull": ("knownShips", "hulls"), "weapon": ("knownWeapons", "weapons"), "wing": ("knownFighters", "fighters")}
+# What a list or table of that name holds, in any block of a .faction: knownShips.hulls, priorityShips.hulls, hullFrequency.hulls, ...
+_FACTION_LISTS = {"hulls": "hull", "weapons": "weapon", "fighters": "wing", "hullMods": "hullmod"}
 _MOUNTABLE = {"BALLISTIC", "ENERGY", "MISSILE"}
 
 
@@ -243,6 +244,32 @@ def _substitutes(slot: dict | None, vanilla_weapons: dict[str, dict[str, str]]) 
             or slot_type in MOUNT_OVERRIDE_FITS.get(spec.get("mount_override", ""), set()))
     )
     return {"slot": f"{slot_type} {slot_size}", "candidates": fits[:MAX_SUBSTITUTES], "candidate_count": len(fits)}
+
+
+def _faction_edits(relative: str, spec: dict, targets: dict[str, set[str]]) -> list[dict]:
+    """Every place of a faction file that names an unresolved id: the known lists, and the priority, frequency and import lists beside them (106.3)."""
+    return [{"file": relative, "kind": kind, "id": ident, "action": f"remove from {outer}.{inner}"}
+            for outer, block in spec.items() if isinstance(block, dict)
+            for inner, kind in _FACTION_LISTS.items() if isinstance(block.get(inner), (list, dict))
+            for ident in block[inner] if isinstance(ident, str) and ident in targets.get(kind, set())]
+
+
+def _name_users(mod_dir: Path, edits: list[dict]) -> list[dict]:
+    """The edits, each deletion with the files that use what it deletes: a wing, a role or a mission whose variant is gone stops the game (RC8-95)."""
+    from .hand_remove import find_references
+
+    deleted = sorted({edit["file"] for edit in edits if edit["action"].startswith("delete this")})
+    users = find_references(mod_dir, deleted) if deleted else {}
+    named = []
+    for edit in edits:
+        if edit["file"] not in deleted or not edit["action"].startswith("delete this"):
+            named.append(edit)
+            continue
+        still = [file for file in users.get(edit["file"], []) if not file.startswith("reports/")]
+        more = f" (+{len(still) - MAX_USERS_SHOWN} more)" if len(still) > MAX_USERS_SHOWN else ""
+        action = edit["action"] + (f"; still used by {', '.join(still[:MAX_USERS_SHOWN])}{more}, which must change with it" if still else "")
+        named.append({**edit, "action": action, "still_used_by": still})
+    return named
 
 
 def strip_plan(mod_dir: Path, vanilla_core: Path, only: list[str] | None = None) -> dict:
@@ -270,11 +297,7 @@ def strip_plan(mod_dir: Path, vanilla_core: Path, only: list[str] | None = None)
             continue
         suffix = Path(relative).suffix.lower()
         if suffix == ".faction":
-            for kind, (outer, inner) in _FACTION_LISTS.items():
-                block = spec.get(outer)
-                for ident in (block.get(inner) or []) if isinstance(block, dict) else []:
-                    if ident in targets.get(kind, set()):
-                        edits.append({"file": relative, "kind": kind, "id": ident, "action": f"remove from {outer}.{inner}"})
+            edits += _faction_edits(relative, spec, targets)
             continue
         hull_key = "hullId" if suffix == ".variant" else "baseHullId" if suffix == ".skin" else None
         if hull_key and spec.get(hull_key) in targets.get("hull", set()):
@@ -301,6 +324,7 @@ def strip_plan(mod_dir: Path, vanilla_core: Path, only: list[str] | None = None)
                 edits.append({"file": relative, "kind": "weapon", "id": ident, "action": f"remove built-in weapon at {slot_id}",
                               "substitutes": _substitutes(slots.get(slot_id), vanilla_weapons)})
 
+    edits = _name_users(mod_dir, edits)
     by_id: dict[str, int] = {}
     for edit in edits:
         by_id[f"{edit['kind']}:{edit['id']}"] = by_id.get(f"{edit['kind']}:{edit['id']}", 0) + 1

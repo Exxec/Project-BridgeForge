@@ -134,6 +134,8 @@ def _run_preset_check(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2))
     else:
         print(f"Preset check: {result['status']} ({len(result['presets'])} presets, rig mods {result['rig_mods']})")
+        for line in result["errors"]:
+            print(f"  ERROR   {line}")
         for preset in result["presets"]:
             if preset["status"] != "PASS":
                 print(f"  {preset['preset']} [{preset['status']}]")
