@@ -4,7 +4,7 @@
 `Misc.getOfficerSalary(PersonAPI, boolean)` but its boolean went from `mercenary` to `checkIfInPopulatedSystem`: an RC8
 call compiles, links and silently computes something else. It was found by comparing parameter names in the two
 `starfarer.api.zip` source bundles the game ships beside `starfarer.api.jar`; this does that for every public or protected
-method. A renamed parameter is a lead, not proof (a rename can be cosmetic), so findings built on it are REVIEW.
+method, an interface's methods included, which rarely say `public`. A renamed parameter is a lead, not proof (a rename can be cosmetic), so findings built on it are REVIEW.
 """
 from __future__ import annotations
 
@@ -18,6 +18,11 @@ from .zipsafe import read_limited
 SOURCE_ZIP = "starfarer.api.zip"
 _DECL = re.compile(r"(?:public|protected)\s+(?:static\s+|final\s+|abstract\s+|synchronized\s+|default\s+)*"
                    r"(?:<[^>]+>\s+)?[\w.<>\[\], ?]+?\s+(\w+)\s*\(([^)]*)\)\s*(?:throws [\w., ]+)?\s*[{;]")
+# An interface's method is public without the word: 3,512 of the 13,234 methods with parameters in RC10's zip (106.3 area 7).
+# Only at an interface's own level and from the start of a statement, so a call or a `catch (Exception e) {` is never one.
+_INTERFACE = re.compile(r"\binterface\s+\w+[^{;]*\{")
+_IMPLICIT = re.compile(r"(?:^|(?<=[;{}]))(?![^;{}(]*\bprivate\b)\s*(?:@\w+(?:\s*\([^)]*\))?\s*)*(?:static\s+|abstract\s+|default\s+)*"
+                       r"(?:<[^>]+>\s+)?[\w.<>\[\], ?]+?\s+(\w+)\s*\(([^)]*)\)\s*(?:throws [\w., ]+)?\s*[{;]")
 
 
 def _params(text: str) -> list[tuple[str, str]]:
@@ -41,6 +46,22 @@ def _params(text: str) -> list[tuple[str, str]]:
     return result
 
 
+def _interface_bodies(text: str) -> list[str]:
+    """The text at each interface's own level, a nested block emptied to `{}`, for source without comments."""
+    text = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', text)
+    bodies = []
+    for match in _INTERFACE.finditer(text):
+        depth, kept = 1, []
+        for char in text[match.end():]:
+            depth += (char == "{") - (char == "}")
+            if depth == 0:
+                break
+            if depth == 1 or (depth == 2 and char == "{"):
+                kept.append(char)
+        bodies.append("".join(kept))
+    return bodies
+
+
 def _declarations(zip_path: Path) -> dict[tuple[str, str, tuple[str, ...]], tuple[str, ...]]:
     """{(dotted class, method, parameter types): parameter names} for every public/protected method in a source zip."""
     found: dict[tuple[str, str, tuple[str, ...]], tuple[str, ...]] = {}
@@ -52,7 +73,8 @@ def _declarations(zip_path: Path) -> dict[tuple[str, str, tuple[str, ...]], tupl
             text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
             text = re.sub(r"//[^\n]*", "", text)
             owner = info.filename[:-5].replace("/", ".")
-            for match in _DECL.finditer(text):
+            implicit = [match for body in _interface_bodies(text) for match in _IMPLICIT.finditer(body)]
+            for match in [*_DECL.finditer(text), *implicit]:
                 params = _params(match.group(2))
                 if params:
                     found.setdefault((owner, match.group(1), tuple(t for t, _ in params)), tuple(n for _, n in params))

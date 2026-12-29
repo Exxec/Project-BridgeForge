@@ -25,6 +25,7 @@ from .automation import ACTIONABLE, TIER_ORDER, bucket, tier_descriptions, tier_
 from .baseline import AcceptedKeys, is_accepted, mod_baseline_keys
 from .jsonl_log import read_records
 from .progress import Checkpoint
+from .targets import core_identity, cores_differ
 from bridgeforge.scan.scan_registry import REGISTRY_NAME, STATES
 
 SCHEMA_VERSION = 1
@@ -331,6 +332,7 @@ def finding_stats(roots: list[Path], *, scan: bool = False, vanilla_core: Path |
     promote.sort(key=lambda row: (-row["verified_fixes"], row["id"]))
     return {
         "schema_version": SCHEMA_VERSION, "mode": "FINDING_STATS", "source": "fresh scan" if scan else ("registered scans, non-current ones rescanned" if rescan_stale else "latest registered scan"),
+        "core": core_identity(vanilla_core),
         "freshness": {state: freshness_counts.get(state, 0) for state in (*STATES, "FRESH_UNREGISTERED", "NONE")},
         "not_current": stale_rows,
         "workspaces": len(workspaces), "scanned": len(mods), "unscanned": unscanned,
@@ -388,7 +390,8 @@ def delta(previous: dict, current: dict) -> dict:
     new_ids = {r["id"]: r["occurrences"] for r in current.get("by_finding", [])}
     changed = sorted(((i, old_ids.get(i, 0), new_ids.get(i, 0)) for i in old_ids.keys() | new_ids.keys()
                       if old_ids.get(i, 0) != new_ids.get(i, 0)), key=lambda row: -abs(row[2] - row[1]))
-    return {"unattended": (previous.get("unattended_now"), current.get("unattended_now")),
+    return {"core_change": cores_differ(previous["core"], current.get("core")) if "core" in previous else "not recorded in the last run",
+            "unattended": (previous.get("unattended_now"), current.get("unattended_now")),
             "moved": [{"workspace": n, "from": a, "to": b} for n, a, b in moved],
             "added": sorted(after.keys() - before.keys()), "removed": sorted(before.keys() - after.keys()),
             "finding_changes": [{"id": i, "from": a, "to": b} for i, a, b in changed]}
@@ -397,6 +400,8 @@ def delta(previous: dict, current: dict) -> dict:
 def render_delta(change: dict) -> str:
     was, now = change["unattended"]
     lines = ["", "## Since the last run", "", f"Unattended now: {was} -> {now}", ""]
+    if change.get("core_change"):
+        lines += [f"Core: {change['core_change']}. What moved below may come from the game, not from a fixer or a check.", ""]
     if change["moved"]:
         lines += ["| Mod | From | To |", "|---|---|---|"] + [f"| {m['workspace']} | {m['from']} | {m['to']} |" for m in change["moved"][:60]]
         lines.append("")

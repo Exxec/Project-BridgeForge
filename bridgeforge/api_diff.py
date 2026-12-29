@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
+from .linkage_fit import ACC_ENUM, ACC_FINAL, class_closed
 from .rebuild_jar import _ACC_SYNTHETIC, _classes_from_jar, _parse_class
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
 
@@ -27,6 +29,9 @@ MAX_CANDIDATES = 5
 
 _ACC_PUBLIC = 0x0001
 _ACC_PROTECTED = 0x0004
+_ACC_STATIC = 0x0008
+_ACC_INTERFACE = 0x0200
+_ACC_ABSTRACT = 0x0400
 _ACC_BRIDGE = 0x0040  # same bit as ACC_VOLATILE on fields; only consulted for methods
 
 _BASE_TYPES = {"B": "byte", "C": "char", "D": "double", "F": "float", "I": "int", "J": "long", "S": "short", "Z": "boolean", "V": "void"}
@@ -114,13 +119,42 @@ def _load(jar: Path) -> tuple[dict[str, object], list[str]]:
     return classes, unparseable
 
 
-def _methods(parsed) -> dict[tuple[str, str], object]:
+def _methods(parsed) -> dict[tuple[str, str], Any]:
     return {key: member for key, member in parsed.methods.items() if _visible(member) and not member.access_flags & _ACC_BRIDGE}
 
 
-def _fields(parsed) -> dict[tuple[str, str], object]:
+def _fields(parsed) -> dict[tuple[str, str], Any]:
     return {key: member for key, member in parsed.fields.items() if _visible(member)}
 
+
+
+def _modifiers(flags: int) -> str:
+    return ("public" if flags & _ACC_PUBLIC else "protected") + (" static" if flags & _ACC_STATIC else "")
+
+
+def _class_modifiers(flags: int) -> str:
+    kind = "interface" if flags & _ACC_INTERFACE else "enum" if flags & ACC_ENUM else "class"
+    shown = [word for word, bit in (("final", ACC_FINAL), ("abstract", _ACC_ABSTRACT)) if flags & bit] if kind == "class" else []
+    return " ".join(["public" if flags & _ACC_PUBLIC else "package-private", *shown, kind])
+
+
+def _modifiers_changed(internal: str, old: Any, new: Any) -> list[dict]:
+    """Members in both builds that became static or stopped being so, public or protected, or final, and a class that became final,
+    abstract, package-private, or an interface or the reverse: a compiled call no longer links though its signature stayed (RC8-107; 106.3 area 7)."""
+    rows = []
+    for kind, before, after in (("method", _methods(old), _methods(new)), ("field", _fields(old), _fields(new))):
+        for name, descriptor in sorted(set(before) & set(after)):
+            flags = [side[(name, descriptor)].access_flags for side in (before, after)]
+            was, now = (_modifiers(each) for each in flags)
+            if flags[1] & ~flags[0] & ACC_FINAL:
+                now += " final"
+            if was != now:
+                signature = render_method(internal, name, descriptor) if kind == "method" else render_field(name, descriptor)
+                rows.append({"kind": kind, "name": name, "descriptor": descriptor, "signature": signature, "was": was, "now": now})
+    if class_closed(old.access_flags, new.access_flags):
+        was, now = (_class_modifiers(side.access_flags) for side in (old, new))
+        rows.append({"kind": "class", "name": _simple(internal), "descriptor": "", "signature": _dotted(internal), "was": was, "now": now})
+    return rows
 
 
 def _renames(old_jar: Path, new_jar: Path) -> list[dict]:
@@ -170,8 +204,10 @@ def diff_api_jars(old_jar: Path, new_jar: Path) -> dict:
             for name, descriptor in sorted(set(old_fields) - set(new_fields))
         ]
         methods_added = sorted(render_method(internal, n, d) for (n, d) in set(new_methods) - set(old_methods))
-        if methods_removed or fields_removed or methods_added:
-            changed[_dotted(internal)] = {"methods_removed": methods_removed, "fields_removed": fields_removed, "methods_added": methods_added}
+        modifiers = _modifiers_changed(internal, old_classes[internal], new_classes[internal])
+        if methods_removed or fields_removed or methods_added or modifiers:
+            changed[_dotted(internal)] = {"methods_removed": methods_removed, "fields_removed": fields_removed, "methods_added": methods_added,
+                                          "modifiers_changed": modifiers}
 
     removed_method_count = sum(len(entry["methods_removed"]) for entry in changed.values())
     return {
@@ -185,6 +221,7 @@ def diff_api_jars(old_jar: Path, new_jar: Path) -> dict:
             "classes_changed": len(changed),
             "methods_removed": removed_method_count,
             "fields_removed": sum(len(entry["fields_removed"]) for entry in changed.values()),
+            "modifiers_changed": sum(len(entry["modifiers_changed"]) for entry in changed.values()),
         },
         "removed_classes": removed_classes,
         "added_classes": sorted(_dotted(name) for name in set(new_classes) - set(old_classes)),

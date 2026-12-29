@@ -6,7 +6,8 @@ or `release`'s `audit_revival` gate can even run (it requires both files to exis
 prose by hand for a mod that already has nothing left to review is pure friction - the content is
 entirely derivable from a scan plus a compile-check.
 
-This only ever drafts for a mod that is *actually* clean: any MANUAL finding or a compile FAIL
+This only ever drafts for a mod that is *actually* clean: any MANUAL finding, a compile FAIL or a
+compile that was not performed (no JDK: run it again with one)
 blocks the draft outright (`status: BLOCKED`), same refusal shape as the fixers' `FixerError` -
 never fabricate a PASS. SAVE COMPATIBILITY CHECK and LIVE STARSECTOR TEST are not mechanically
 checkable at all, so they are always recorded as not performed and the drafted completion status
@@ -29,7 +30,7 @@ from datetime import date
 from pathlib import Path
 
 from .baseline import finding_baseline_key, is_accepted, mod_baseline_keys
-from .compile_check import compile_loose_scripts
+from .compile_check import JAVAC_ONLY, compile_loose_scripts, discover_loose_scripts
 from .mod_files import read_mod_info
 from .models import TargetProfile
 from .report_status import SETTLED_STATUSES, last_status
@@ -42,6 +43,28 @@ _VALIDATION_LABELS_NOT_MECHANICALLY_CHECKABLE = (
     "SAVE COMPATIBILITY CHECK",
     "LIVE STARSECTOR TEST",
 )
+
+
+def _compile_texts(result: dict, build: str | None) -> tuple[str, str]:
+    """The COMPILE and API SIGNATURE CHECK entries, from what ran. A script only Janino rejects was a PASS where Janino had not run
+    (review 106.3 area 7, 2026-12-29). A compile that never ran has no entry: it blocks the draft."""
+    core, count = build or "the given core", len(result.get("files") or [])
+    if not count:
+        text = f"PASS (no loose script to be compiled against {core})"
+        return text, text
+    passed = f"PASS ({result['error_count']} errors, {count} loose script(s) compiled against {core})"
+    if result["status"] == JAVAC_ONLY:
+        why = (result.get("janino") or {}).get("reason") or "no reason given"
+        return (f"PARTIAL (javac accepts the {count} loose script(s) against {core}; the game's own compiler, Janino, did not check "
+                f"them: {why})"), passed
+    return passed, passed
+
+
+def _static_text(review_count: int, unknown_count: int, standing_note: str) -> str:
+    items = f"{review_count} REVIEW item(s) below{standing_note}"
+    if unknown_count:
+        return f"PARTIAL (0 MANUAL findings; {unknown_count} UNKNOWN, what could not be checked, listed below; {items})"
+    return f"PASS (0 MANUAL findings; {items})"
 
 
 def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None,
@@ -82,8 +105,9 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
         compile_result = compile_loose_scripts(root, vanilla_core=vanilla_core, provider_roots=provider_roots)
         if compile_result["status"] == "FAIL":
             blocking.append(f"compile: {compile_result['error_count']} javac error(s) (run `compile-check` for detail)")
-        elif compile_result["status"] == "UNAVAILABLE" and compile_result.get("javac_returncode"):
-            blocking.append(f"compile: {compile_result['reason']}")  # javac ran and failed; without a JDK it never ran
+        elif compile_result["status"] == "UNAVAILABLE" and discover_loose_scripts(root):
+            # Nothing was compiled, with or without a JDK, and the queues would take READY_FOR_LIVE_TEST for a compiled mod.
+            blocking.append(f"compile: not performed ({compile_result.get('reason') or 'no reason given'})")
     else:
         blocking.append("no --vanilla-core given: compile status cannot be established")
 
@@ -112,8 +136,9 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
     safe_count = by_classification.get("SAFE", 0) - sum(1 for finding in standing if finding.classification == "SAFE")
     file_count = len(result.files)
     # `build`, read above, names the core the draft compiled against (96.5 A1: drafts said RC8 for RC7 revivals).
-    compile_text = (f"PASS ({compile_result['error_count']} errors, {len(compile_result['files'])} loose script(s) compiled against "
-                    f"{build or 'the given core'})")
+    compile_text, signature_text = _compile_texts(compile_result, build)
+    unknown_findings = [finding for finding in findings if finding.classification == "UNKNOWN"]
+    static_text = _static_text(review_count, len(unknown_findings), standing_note)
 
     report_lines = [
         f"# Revival Report: {mod_name}" + (f" ({build})" if build else ""),
@@ -128,10 +153,10 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
         "",
         f"- SOURCE REVIEW — PASS ({file_count} files scanned, {review_count} REVIEW item(s) noted below{standing_note}, {safe_count} SAFE)",
         f"- COMPILE — {compile_text}",
-        f"- STATIC VALIDATION — PASS (0 MANUAL findings; {review_count} REVIEW item(s) below{standing_note})",
+        f"- STATIC VALIDATION — {static_text}",
         "- PACKAGE VALIDATION — NOT PERFORMED (no release archive built yet)",
         f"- DEPENDENCY CHECK — {dependency_check_text}",
-        f"- API SIGNATURE CHECK — {compile_text}",
+        f"- API SIGNATURE CHECK — {signature_text}",
         "- SAVE COMPATIBILITY CHECK — NOT PERFORMED (deferred to live test pass)",
         "- LIVE STARSECTOR TEST — NOT PERFORMED (deferred to live test pass)",
         "",
@@ -149,6 +174,9 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
             report_lines.append(f"- [{finding.id}] `{finding.file or ''}` — {finding.explanation}" + label(finding))
     else:
         report_lines.append("(none)")
+    if unknown_findings:
+        report_lines += ["", "## Could not be checked (UNKNOWN: neither clean nor a fault)", ""]
+        report_lines += [f"- [{finding.id}] `{finding.file or ''}` — {finding.explanation}" + label(finding) for finding in unknown_findings]
     if accepted:
         report_lines += ["", "## Accepted by baseline (reviewed earlier, not re-reviewed here)", ""]
         report_lines += [f"- [{finding.id}] `{finding.file or ''}` ({finding.classification}) — {finding.explanation}" + label(finding) for finding in accepted]
@@ -157,25 +185,28 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
     report_lines += ["", "READY_FOR_LIVE_TEST"]
     report_text = "\n".join(report_lines) + "\n"
 
+    def box(text: str) -> str:
+        return "[x]" if text.startswith("PASS") else "[ ]"
+
     plan_lines = [
         f"# Revival Plan: {mod_name}",
         "",
-        "Drafted by `bridgeforge revival-report-draft`; every stage below was actually performed, "
-        "except the two marked deferred to the live-test pass.",
+        "Drafted by `bridgeforge revival-report-draft`; a ticked stage was performed and "
+        "passed. The report says why a stage is not ticked.",
         "",
         "- [x] SOURCE REVIEW",
-        "- [x] COMPILE",
-        "- [x] STATIC VALIDATION",
+        f"- {box(compile_text)} COMPILE",
+        f"- {box(static_text)} STATIC VALIDATION",
         "- [ ] PACKAGE VALIDATION",
         "- [x] DEPENDENCY CHECK",
-        "- [x] API SIGNATURE CHECK",
+        f"- {box(signature_text)} API SIGNATURE CHECK",
         "- [ ] SAVE COMPATIBILITY CHECK (deferred to live test pass)",
         "- [ ] LIVE STARSECTOR TEST (deferred to live test pass)",
     ]
     plan_text = "\n".join(plan_lines) + "\n"
 
     return {
-        **base, "status": "OK", "mod_id": mod_id, "completion_status": "READY_FOR_LIVE_TEST",
+        **base, "status": "OK", "compile": compile_text, "mod_id": mod_id, "completion_status": "READY_FOR_LIVE_TEST",
         "report_text": report_text, "plan_text": plan_text,
     }
 
