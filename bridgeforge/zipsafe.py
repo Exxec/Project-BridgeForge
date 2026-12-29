@@ -29,6 +29,15 @@ MAX_CLASS_BYTES = 32 * 1024 * 1024  # a compiled class is a few hundred KB at mo
 _PLAIN_BINARY_NAME = re.compile(r"[A-Za-z0-9_$]+(?:\.[A-Za-z0-9_$]+)*")
 
 
+_SIGNATURE_FILE = re.compile(r"META-INF/[^/]+\.(?:SF|RSA|DSA|EC)", re.I)
+
+
+def is_signature_file(name: str) -> bool:
+    """A signed jar's signature. Whoever writes a jar with a changed class leaves these out: they no longer fit, and plain Java then
+    refuses every class of the jar with a SecurityException (106.3)."""
+    return _SIGNATURE_FILE.fullmatch(name) is not None
+
+
 class ZipEntryTooLarge(OSError):
     """An archive entry is larger than the limit the caller allows."""
 

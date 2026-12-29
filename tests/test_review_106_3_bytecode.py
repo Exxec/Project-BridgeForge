@@ -7,6 +7,7 @@ import os
 import subprocess
 import unittest
 import zipfile
+from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -30,9 +31,12 @@ from bridgeforge.bytecode.jar_batch import (
 from bridgeforge.bytecode.jar_patch import install_jar_classes, patch_jar_classes, prepare_jar_packets
 from bridgeforge.bytecode.java_toolchain import find_jdk
 from bridgeforge.bytecode.obf_plan import build_plan
-from bridgeforge.bytecode.src_to_jar import prove_authoritative, src_to_jar
+from bridgeforge.bytecode.src_to_jar import confirm_built, prove_authoritative, src_to_jar
+from bridgeforge.escalation.escalation import EscalationError, _patch_into_jars
 from bridgeforge.progress import Checkpoint
-from bridgeforge.rebuild_jar import rebuild_jar
+from bridgeforge.rebuild_jar import _package_jar, rebuild_jar
+from bridgeforge.translation import _apply_jar
+from bridgeforge.translation_formats import _class_string_constants
 from tests.support import javac_path, project_jdk_major, resolved_temp_dir
 from tests.support import write_text as _write
 
@@ -139,6 +143,38 @@ class SameCodeTests(_WithBench):
                               "class In { int q() { return z + hashCode(); } } In i() { return this.new In(); } }"}
         self.assertEqual(self._why(self.bench.build(source, release="17"), self.bench.build(source, release="21")), {})
 
+    def test_the_class_header_is_compared(self) -> None:
+        shape = "package p; public %s C %s { public void run() {} }"
+        plain = self.bench.build({"p/C.java": shape % ("class", "")})
+        for word, tail in (("class", "implements Runnable"), ("class", "extends Thread"), ("final class", ""), ("abstract class", "")):
+            with self.subTest(word + tail):
+                other = self.bench.build({"p/C.java": shape % (word, tail)})
+                self.assertTrue(self._why(plain, other)["p/C.class"].startswith("class: the jar has"))
+        runs = self.bench.build({"p/C.java": shape % ("class", "implements Runnable")})
+        thread = self.bench.build({"p/C.java": shape % ("class", "extends Thread")})
+        named = {"superclass": {"java/lang/Thread": "java/lang/Object"}}
+        self.assertIn("p/C.class", self._why(runs, thread, Rewrites(**named)))
+        self.assertEqual(self._why(runs, thread, Rewrites(**named, inherited=frozenset({"java/lang/Runnable"}))), {})
+        flags = bytearray(plain["p/C.class"])
+        at = flags.index(b"\x00\x21", flags.index(b"SourceFile"))
+        flags[at + 1] = 0x01  # without ACC_SUPER, which some compilers leave out
+        self.assertEqual(self._why(plain, {"p/C.class": bytes(flags)}), {})
+
+    def test_what_differs_only_inside_a_lambda_is_a_difference(self) -> None:
+        body = ("package p; public class C { void f() { Runnable a = () -> System.out.println(%s); Runnable b = () -> System.exit(%s); a.run(); b.run(); } "
+                "void g() { Runnable a = () -> %s; Runnable b = () -> %s; a.run(); b.run(); } }")
+        good = self.bench.build({"p/C.java": body % ('"x"', 1, "System.gc()", "System.exit(2)")})
+        for change in (('"y"', 1, "System.gc()", "System.exit(2)"), ('"x"', 3, "System.gc()", "System.exit(2)"), ('"x"', 1, "System.exit(2)", "System.gc()")):
+            with self.subTest(change):
+                self.assertIn("p/C.class", self._why(good, self.bench.build({"p/C.java": body % change})))
+
+    def test_text_that_javap_or_a_line_split_hides_is_compared(self) -> None:
+        body = 'package p; public class C { String s() { return "%s"; } }'
+        for old, new in (("a\u20281", "a\u20282"), ("a\u00851", "a\u00852"), ("\\ud800", "\\ud801")):
+            with self.subTest(ascii(old)):
+                first, second = (self.bench.build({"p/C.java": body % text}) for text in (old, new))
+                self.assertIn("p/C.class", self._why(first, second))
+
     def test_only_the_named_rewrites_are_ignored(self) -> None:
         source = {"p/A.java": SRC % ("a", "1f")}
         old = self.bench.build(source, self.bench.old / "starfarer.api.jar")
@@ -154,9 +190,12 @@ class SameCodeTests(_WithBench):
         old, new = (self.bench.build({"p/A.java": SRC % ("a", "1f")}, api[name]) for name in ("text", "any"))
         other = self.bench.build({"p/A.java": SRC % ("b", "1f")}, api["any"])
         self.assertIn("p/A.class", self._why(old, new, Rewrites(relinked=True)))
-        named = Rewrites(relinked=True, overloads=frozenset({API + "T.add"}))
+        named = Rewrites(relinked=True, overloads=frozenset({API + "T.add:(Ljava/lang/String;)V"}))
         self.assertEqual(self._why(old, new, named), {})
         self.assertIn("p/A.class", self._why(old, other, named))
+        # A call whose own overload still exists may not go to another one.
+        kept = Rewrites(relinked=True, overloads=frozenset({API + "T.add:(I)V"}))
+        self.assertIn("p/A.class", self._why(old, new, kept))
 
 
 class RelinkTests(_WithBench):
@@ -245,6 +284,18 @@ class RelinkTests(_WithBench):
             with self.assertRaises(KeyboardInterrupt):
                 relink_queue(queue, self.bench.old, quiet=True)
             self.assertEqual(relink_queue(queue, self.bench.new, quiet=True)["counts"], {"DRY_RUN": 1, "CLEAN": 1})
+
+    def test_a_mod_changed_since_the_stop_is_done_again(self) -> None:
+        self.bench.ship({"p/A.java": "package p; public class A {}"})
+        _write(self.root / "q" / "Other" / "working" / "mod_info.json", json.dumps({**INFO, "jars": ["jars/m.jar"]}))
+        for queue, work, state in ((relink_queue, "relink_workspace", "state"), (port_interfaces_queue, "port_interfaces", "state")):
+            with self.subTest(work):
+                rows = [{"workspace": "Mod", "jars": [], "classes": 0, state: text} for text in ("OLD", "NEW", "OTHER")]
+                with mock.patch(f"bridgeforge.bytecode.jar_batch.{work}", side_effect=[rows[0], KeyboardInterrupt, rows[1], rows[2]]):
+                    with self.assertRaises(KeyboardInterrupt):
+                        queue(self.root / "q", self.bench.new, quiet=True)
+                    self.bench.ship({"p/A.java": f"package p; public class A {{ int {work}; }}"})
+                    self.assertEqual([row["state"] for row in queue(self.root / "q", self.bench.new, quiet=True)["workspaces"]], ["NEW", "OTHER"])
 
     def test_the_same_queue_and_core_are_resumed(self) -> None:
         _write(self.root / "q" / "Other" / "working" / "mod_info.json", json.dumps({**INFO, "jars": ["jars/m.jar"]}))
@@ -368,6 +419,27 @@ class SrcToJarTests(_WithBench):
         self._author(SRC % ("a", "1f"), SRC % ("a", "1f"), SRC % ("a", "t.num()"))
         self.assertTrue(any("num" in call for call in self._build()["calls_changed"]["p/A.class"]))
 
+    def test_an_edit_of_the_class_header_is_not_confirmed_as_built(self) -> None:
+        for old, new in (("class A", "class A implements Runnable"), ("final class A", "class A")):
+            with self.subTest(new):
+                text = "package p; public %s { public void run() {} }"
+                self._author(text % old, text % old, text % new)
+                _write(self.bench.ws / "working/src/p/A.java.pre-bf-x.bak", text % old)
+                result = confirm_built(self.bench.ws, "jars/m.jar", vanilla_core=self.bench.new, apply=True)
+                self.assertEqual((result["status"], result["confirmed"]), ("DIFFERENT", []))
+                self.assertIn("class: the jar has", result["different"]["src/p/A.java"][0])
+
+    def test_the_proof_may_use_the_javac_beside_the_target_core(self) -> None:
+        self._author(self.NAMED % (1, "a"), self.NAMED % (1, "a"), self.NAMED % (2, "a"))
+        with mock.patch("bridgeforge.bytecode.src_to_jar.comparison_jdks", return_value=[self.jdk]) as asked:
+            self.assertEqual(self._build()["status"], "PASS")
+        self.assertEqual([call.args[0] for call in asked.call_args_list], [self.bench.new])
+
+    def test_a_refusal_names_the_whole_command_its_option_belongs_to(self) -> None:
+        self._author(self.NAMED % (1, "Zhongwen"), self.NAMED % (1, "Zhongwen"), self.NAMED % (2, "Zhongwen"))
+        self.bench.ship({"p/A.java": self.NAMED % (1, "English")})
+        self.assertIn(f'bridgeforge src-to-jar "{self.bench.ws}" --jar "jars/m.jar" --vanilla-core', self._build()["refusals"][-1])
+
     def test_another_method_reference_is_not_a_reproduction(self) -> None:
         text = "package p; public class A { static void a() {} static void b() {} Runnable r() { return A::%s; } }"
         self._author(text % "a", text % "b", text % "b")
@@ -395,6 +467,28 @@ class AccessTests(_WithBench):
         self.assertEqual(self._patch(self.BODY % ("", "private"), allow_changed=["x", "y"])["status"], "PASS")
         static = self._patch(self.BODY % ("public static", "public"))
         self.assertIn("static", static["refusals"][0])
+
+    def test_a_class_or_member_made_final_or_abstract_is_refused_unless_named(self) -> None:
+        text = "package p; public %s class A { public %s int x() { return 1; } public %s int y = 3; }"
+        self.bench.ship({"p/A.java": text % ("", "", "")})
+        for words, name, shown in ((("abstract", "", ""), "p/A", "p/A: class -> abstract class"), (("final", "", ""), "p/A", "p/A: class -> final class"),
+                                   (("", "final", ""), "x", "x()I: public -> public final"), (("", "", "final"), "y", "y:I: public -> public final")):
+            with self.subTest(shown):
+                self.assertIn(shown, " ".join(self._patch(text % words)["refusals"]))
+                self.assertEqual(self._patch(text % words, allow_changed=[name])["status"], "PASS")
+
+    def test_what_loses_final_passes_and_is_said(self) -> None:
+        text = "package p; public %s class A { public %s int x() { return 1; } }"
+        self.bench.ship({"p/A.java": text % ("final", "final")})
+        result = self._patch(text % ("", ""))
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["classes"][0]["members"], {"methods_modified": ["x()I: public final -> public"], "class_modified": ["final class -> class"]})
+
+    def test_an_escalation_patch_names_the_command_that_takes_the_option(self) -> None:
+        self.bench.ship({"p/A.java": self.BODY % ("public", "public")})
+        _write(self.root / "attempt/src/p/A.java", self.BODY % ("", "public"))
+        with self.assertRaisesRegex(EscalationError, 'bridgeforge patch-jar-class ".*" --jar "jars/m.jar"'):
+            _patch_into_jars(self.bench.ws, {"vanilla_core": str(self.bench.new)}, self.root / "attempt", ["src/p/A.java"], None)
 
     def test_more_access_passes_and_is_said(self) -> None:
         self.bench.ship({"p/A.java": self.BODY % ("protected", "public")})
@@ -427,6 +521,19 @@ class AccessTests(_WithBench):
                               "META-INF/A.SF": b"x", "META-INF/A.RSA": b"x", **classes})
         install_jar_classes(self.bench.ws, self.bench.jar, classes)
         self.assertEqual(set(_entries(self.bench.jar)), {"META-INF/MANIFEST.MF", "p/A.class"})
+
+    def test_every_other_writer_of_a_jar_drops_the_signature_too(self) -> None:
+        text = 'package p; public class A { public String s() { return "Zhongwen"; } }'
+        classes = self.bench.build({"p/A.java": text})
+        signed = _jar(self.root / "signed.jar", {"META-INF/A.SF": b"x", "META-INF/B.EC": b"x", **classes})
+        rebuilt = self.root / "rebuilt.jar"
+        _package_jar(signed, self.root / f"build{self.bench.count}" / "classes", rebuilt)
+        self.assertEqual(set(_entries(rebuilt)), {"p/A.class"})
+        index = next(number for number, value in _class_string_constants(classes["p/A.class"]).items() if value == "Zhongwen")
+        entry = {"id": "1", "source": "Zhongwen", "translation": "English", "context": {"class": "p/A", "cp_index": index}}
+        problems: list[str] = []
+        self.assertEqual((_apply_jar(signed, {"1": entry}, Counter(), problems), problems), ([entry], []))
+        self.assertEqual(set(_entries(signed)), {"p/A.class"})
 
 
 class PortTests(_WithBench):
@@ -528,7 +635,7 @@ class HelperTests(_WithBench):
                 "expected_matches": 1, "name": "r", "descriptor": "()V", "opcode": 184, "replacement_name": "r", "replacement_descriptor": "()V", "evidence": proof}
         _write(self.root / "r.json", json.dumps({"schema_version": 1, "kind": "bridgeforge-bytecode-rules", "rules": [rule]}))
         for body, refused in (("g.O.r(); Runnable x = g.O::r; x.run();", True), ("g.O.r();", False)):
-            jar = _jar(self.root / f"{refused}.jar", self.bench.build({
+            jar = _jar(self.root / f"{refused}.jar", {"META-INF/A.SF": b"x"} | self.bench.build({
                 "g/O.java": "package g; public class O { public static void r() {} }", "g/N.java": "package g; public class N { public static void r() {} }",
                 "p/A.java": f"package p; public class A {{ void a() {{ {body} }} }}"}))
             out = self.root / f"{refused}-out.jar"
@@ -538,6 +645,7 @@ class HelperTests(_WithBench):
             else:
                 apply_bytecode_jar(jar, out, self.root / "r.json", {"R"})
             self.assertEqual(out.is_file(), not refused)
+        self.assertNotIn("META-INF/A.SF", _entries(out))
 
 
 class AuditTests(_WithBench):
@@ -599,6 +707,28 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(self._statuses(rig, ledger), ["KNOWN_PASS"])
             (mod / "mod_info.json").unlink()  # the mod is not there: nothing is known
             self.assertNotEqual(self._statuses(rig, ledger), ["KNOWN_PASS"])
+
+    def test_a_loaders_update_ends_a_pass(self) -> None:
+        with resolved_temp_dir() as root:
+            rig, core, install = root / "rig", root / "rig/starsector-core", root / "rig"
+            _write(rig / "x.bat", '"j\\bin\\java.exe" -javaagent:PatchLibAgent.jar "@%RT%fr.filtered-j25-fr.vmparams"')
+            _write(rig / "fr.filtered-j25-fr.vmparams", "-javaagent:..\\mods\\Prep\\agent.jar=x\n-classpath fr.jar;..\\mikohime\\m.jar")
+            jars = [core / "PatchLibAgent.jar", core / "fr.jar", install / "mods/Prep/agent.jar", install / "mikohime/m.jar"]
+            for jar in jars:
+                _jar(jar, {"a": b"1"})
+            _write(install / "prefs.xml", "the key")
+            seen = {java_matrix.launch_state(rig, self.VARIANT)}
+            _write(install / "prefs.xml", "another")
+            self.assertEqual({java_matrix.launch_state(rig, self.VARIANT)}, seen)
+            for number, jar in enumerate(jars, 2):
+                _jar(jar, {"a": b"2"})
+                seen.add(java_matrix.launch_state(rig, self.VARIANT))
+                self.assertEqual(len(seen), number, jar)
+            for number, name in enumerate(("x.bat", "fr.filtered-j25-fr.vmparams"), 6):
+                _write(rig / name, (rig / name).read_text(encoding="utf-8") + " -Xmx4g")
+                seen.add(java_matrix.launch_state(rig, self.VARIANT))
+                self.assertEqual(len(seen), number, name)
+            self.assertNotEqual(java_matrix._mods_key(self.VARIANT, ["m"], "s", "a"), java_matrix._mods_key(self.VARIANT, ["m"], "s", "b"))
 
     def test_a_damaged_ledger_is_an_empty_one(self) -> None:
         with resolved_temp_dir() as root:

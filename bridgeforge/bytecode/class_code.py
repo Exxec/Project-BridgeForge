@@ -4,7 +4,8 @@
 `relink`, `port-interfaces`, `patch-jar-sources` and `jar-packets` compared member names and counted method calls, so a mod
 that ships an older source got its old texts and formulas back, called RELINKED. `src-to-jar` compared the whole of
 `javap -c`, which does not print what a lambda, a method reference or a Java 9+ string concatenation holds: `"old " + x` and
-`"new " + x` read the same. `differences` compares every member's flags, constant and instructions, with those filled in.
+`"new " + x` read the same. `differences` compares the class's flags, superclass and interfaces, and every member's flags,
+constant and instructions, with those filled in.
 
 Taken as equal, because javac versions differ there for one and the same source and `--release`:
 - the constant pool's layout (`layout_free_javap`) and the names and order of lambda bodies, which are compared in place;
@@ -14,7 +15,7 @@ Taken as equal, because javac versions differ there for one and the same source 
 - a value turned into text before a string concatenation or by it (javac 19+ calls `String.valueOf` first);
 - an enum's array made in `$values()` (javac 15+) or in place, and IntelliJ's `$$$reportNull$$$0` argument checks.
 What a tool changes on purpose is named by its `Rewrites`, and nothing else is overlooked. Not compared: annotations, generic
-signatures, line numbers and the order of members. Other honest differences (another compiler than javac, the code javac
+signatures, `throws` clauses, line numbers and the order of members. Other honest differences (another compiler than javac, the code javac
 11+ writes for try-with-resources) still read as a difference: the class then takes the bytecode route or an edit by hand.
 """
 from __future__ import annotations
@@ -116,7 +117,7 @@ def layout_free_javap(text: str) -> str:
     `ldc_w`, every later offset moves and javap's padding changes. The RC10 queue revive's proofs refused four mods whose
     16 classes were otherwise identical."""
     methods: list[list[str]] = [[]]
-    for line in text.splitlines():
+    for line in text.split("\n"):  # not splitlines(): a string may hold U+2028, and what followed it was not compared
         if line.startswith("Compiled from"):
             continue
         if line.strip() == "Code:":
@@ -130,11 +131,12 @@ def layout_free_javap(text: str) -> str:
 class Rewrites:
     """What the caller's tool changes on purpose. A call is named `owner.name` with the owner's internal name."""
     relinked: bool = False  # a call outside the class's nest may return another type (the value is then dropped, or no longer is)
-    overloads: frozenset[str] = frozenset()  # calls that may take other parameter types
+    overloads: frozenset[str] = frozenset()  # `owner.name:descriptor` of calls that may take other parameter types
     renamed: Mapping[str, str] = field(default_factory=dict)  # old call -> new call
     ported: frozenset[str] = frozenset()  # methods of the class that gain one parameter; the body stays
     added: frozenset[str] = frozenset()  # methods the class may gain
-    superclass: Mapping[str, str] = field(default_factory=dict)  # new superclass -> old one, for the constructor's super call
+    superclass: Mapping[str, str] = field(default_factory=dict)  # new superclass -> old one, for the header and the constructor's super call
+    inherited: frozenset[str] = frozenset()  # interfaces such a new superclass implements, so that the class need not name them
 
 
 EXACT = Rewrites()
@@ -147,6 +149,9 @@ _NULL_CHECKS = ("Method java/util/Objects.requireNonNull:(Ljava/lang/Object;)Lja
 _TO_TEXT = "Method java/lang/String.valueOf:(Ljava/lang/Object;)Ljava/lang/String;"
 _CONCAT = "java/lang/invoke/StringConcatFactory.makeConcat"
 _REPORT_NULL = "$$$reportNull$$$"
+_HALF_PAIR = re.compile("[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]")
+_CLASS_FLAGS = ((0x0001, "public"), (0x0010, "final"), (0x0400, "abstract"), (0x0200, "interface"), (0x2000, "annotation"), (0x4000, "enum"))
+_OVERLOAD = re.compile("\x01([^\x02]*)\x02")
 _NUMBERS = {3: ("int", ">i"), 4: ("float", ">f"), 5: ("long", ">q"), 6: ("double", ">d")}
 _FILES_PER_JAVAP = 500
 
@@ -166,6 +171,15 @@ class _Dynamics:
         _tag, owner, nat = self.entries[ref]
         _tag, name, descriptor = self.entries[nat]
         return str(kind), self.pool.text(self.entries[owner][1]), self.pool.text(name), self.pool.text(descriptor)
+
+    def class_name(self, index: int) -> str:
+        return self.pool.text(self.entries[index][1]) if index else ""
+
+    def odd_strings(self) -> list[str]:
+        """The class's texts with half a surrogate pair, which javap prints as `?` whatever they are."""
+        texts = (entry[1].encode("utf-8", "surrogateescape").replace(b"\xc0\x80", b"\0").decode("utf-8", "surrogatepass")
+                 for entry in self.entries if entry and entry[0] == 1 and "\udced" in entry[1])
+        return sorted(ascii(text) for text in texts if _HALF_PAIR.search(text))
 
     def constant(self, index: int) -> str:
         entry = self.entries[index]
@@ -190,9 +204,12 @@ class _Listing:
     def __init__(self, text: str, data: bytes) -> None:
         self.dynamics = _Dynamics(data)
         self.owner = self.dynamics.pool.text(self.dynamics.entries[self.dynamics.body.u2(2)][1])
+        body, name = self.dynamics.body, self.dynamics.class_name
+        self.flags, self.superclass = body.u2(0), name(body.u2(4))
+        self.interfaces = {name(body.u2(8 + 2 * n)) for n in range(body.u2(6))}
         self.members: dict[str, tuple[str, list[str]]] = {}
         declaration, lines = "", list[str]()
-        for line in text.splitlines():
+        for line in text.split("\n"):
             if line.startswith("  ") and line[2:3].strip() and line.strip() != "}":
                 declaration = line.strip()
             elif line.startswith("    descriptor: ") and declaration:
@@ -249,6 +266,7 @@ class _Code:
     def __init__(self, listing: _Listing, rewrites: Rewrites, relinked: set[str], *, new: bool, ported: dict[str, str]) -> None:
         self.listing, self.rewrites, self.relinked, self.new, self.ported = listing, rewrites, relinked, new, ported
         self.back = {new_call: old for old, new_call in rewrites.renamed.items()} if new else {}
+        self.overloaded = {call.partition(":")[0] for call in rewrites.overloads}
         self.inlined: set[str] = set()
         self._done: dict[str, list[str]] = {}
 
@@ -266,8 +284,8 @@ class _Code:
             return f"Object.{name}", False
         full = f"{owner or self.listing.owner}.{name}"
         full = self.back.get(full, full)
-        if full in self.rewrites.overloads:
-            return f"{full}:(any)", True
+        if full in self.overloaded:
+            return f"{full}:\x01{full}:{args}{returned}\x02", True
         if f"{full}:{args}" in self.relinked:
             return f"{full}:{args}any", True
         return f"{full}:{args}{returned}", False
@@ -412,6 +430,27 @@ def _shown(text: str, other: str) -> str:
     return cut.encode("utf-8", "replace").decode("utf-8")
 
 
+def _headers(old: _Listing, new: _Listing, rewrites: Rewrites) -> tuple[str, str]:
+    """Both classes' `public final class extends X implements Y`. An edit that only added `implements Runnable` was recorded as built
+    into a jar whose class has no such interface (106.3, second review). Left out: `ACC_SUPER`, and `final` on an anonymous or
+    local class, which javac 9 no longer writes; the flags of the InnerClasses table are not read at all."""
+    swapped = rewrites.superclass.get(new.superclass) == old.superclass
+    shown = []
+    for side in (old, new):
+        words = [word for bit, word in _CLASS_FLAGS if side.flags & bit and not (word == "final" and re.search(r"\$\d", side.owner))]
+        faces = side.interfaces - rewrites.inherited if swapped else side.interfaces
+        shown.append(" ".join([*words, "class extends", old.superclass if swapped else side.superclass, "implements", ", ".join(sorted(faces)) or "nothing"]))
+    return shown[0], shown[1]
+
+
+def _same(old: str, new: str, overloads: frozenset[str]) -> bool:
+    """One instruction of each. A call may take another overload only where the jar's own is one of `overloads`, those the core no longer has."""
+    if old == new:
+        return True
+    return _OVERLOAD.sub("", old) == _OVERLOAD.sub("", new) and all(
+        was == now or was in overloads for was, now in zip(_OVERLOAD.findall(old), _OVERLOAD.findall(new)))
+
+
 def _member_differences(old: _Listing, new: _Listing, rewrites: Rewrites) -> dict[str, str]:
     """{member: its first difference}, in the order of the jar's class."""
     relinked = _relinked_calls(old, new) if rewrites.relinked else set()
@@ -421,6 +460,9 @@ def _member_differences(old: _Listing, new: _Listing, rewrites: Rewrites) -> dic
         for key in code.listing.members:
             code.lines(key)
     found: dict[str, str] = {}
+    for key, was, now in (("class", *_headers(old, new, rewrites)), ("text", *map(str, (old.dynamics.odd_strings(), new.dynamics.odd_strings())))):
+        if was != now:
+            found[key] = f"the jar has `{_shown(was, now)}`, the source makes `{_shown(now, was)}`"
     left = {key for key in new.members if key not in after.inlined and not key.startswith(_REPORT_NULL)}
     for key, (shape, _lines) in old.members.items():
         if key in before.inlined or key.startswith(_REPORT_NULL):
@@ -433,8 +475,9 @@ def _member_differences(old: _Listing, new: _Listing, rewrites: Rewrites) -> dic
         if new.members[twin][0] != shape:
             found[key] = f"the jar has `{shape}`, the source makes `{new.members[twin][0]}`"
             continue
-        unlike = next(((a, b) for a, b in zip_longest(before.lines(key), after.lines(twin), fillvalue="nothing more") if a != b), None)
+        unlike = next(((a, b) for a, b in zip_longest(before.lines(key), after.lines(twin), fillvalue="nothing more") if not _same(a, b, rewrites.overloads)), None)
         if unlike:
+            unlike = _OVERLOAD.sub(r"\1", unlike[0]), _OVERLOAD.sub(r"\1", unlike[1])
             found[key] = f"the jar has `{_shown(*unlike)}`, the source makes `{_shown(*unlike[::-1])}`"
     return found | {key: "is made by the source only" for key in sorted(left) if key.partition(":")[0] not in rewrites.added}
 

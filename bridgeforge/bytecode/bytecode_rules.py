@@ -10,7 +10,7 @@ from pathlib import Path
 
 from bridgeforge.bytecode.bytecode import inspect_bytecode, rewrite_class
 from bridgeforge.bytecode.bytecode_diff import diff_bytecode
-from bridgeforge.zipsafe import read_limited
+from bridgeforge.zipsafe import is_signature_file, read_limited
 
 
 @dataclass(frozen=True)
@@ -143,6 +143,7 @@ def apply_bytecode_jar(input_path: Path, output_path: Path, rules_path: Path, ap
         original_members: dict[str, bytes] = {}
         with zipfile.ZipFile(source) as original, zipfile.ZipFile(candidate_jar, "w") as rewritten:
             for info in original.infolist():
+                if is_signature_file(info.filename): continue
                 data = read_limited(original, info.filename)
                 original_members[info.filename] = data
                 if info.filename in entry_rules:

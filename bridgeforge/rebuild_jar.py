@@ -37,7 +37,7 @@ from bridgeforge.bytecode.java_toolchain import ClasspathResult, assemble_classp
 from .file_hash import sha256_file
 from .workspace import resolve_inside
 from bridgeforge.scan.scan_sandbox import sandbox_forbidden
-from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
+from bridgeforge.zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
 
 SCHEMA_VERSION = 1
 
@@ -298,9 +298,22 @@ def _diff_members(kind: str, old: dict[tuple[str, str], _Member], new: dict[tupl
     return removed, added, modified, expected
 
 
+def _closed_to_others(old: _ParsedClass, new: _ParsedClass) -> tuple[str, bool] | None:
+    """(how the class's kind changed, whether that breaks another class), or None. `new A()` of a class made abstract throws, a subclass of one
+    made final does not load, and a class made an interface is called another way (106.3, second review). Losing final harms nobody."""
+    def words(flags: int) -> str:
+        return " ".join([word for bit, word in ((0x0400, "abstract"), (0x0010, "final")) if flags & bit] + ["interface" if flags & 0x0200 else "class"])
+
+    was, now = old.access_flags & 0x0610, new.access_flags & 0x0610
+    return (f"{words(was)} -> {words(now)}", bool(now & ~was or (was ^ now) & 0x0200)) if was != now else None
+
+
 def _header_changes(old: _ParsedClass, new: _ParsedClass, allowed: set[str]) -> list[str]:
     """Another superclass or interface set: every member is there and the class is no longer what the game casts it to (106.3 G8)."""
     changes = []
+    kind = _closed_to_others(old, new)
+    if kind and kind[1] and new.class_name not in allowed:
+        changes.append(kind[0])
     if old.super_class != new.super_class and new.super_class not in allowed:
         changes.append(f"extends {old.super_class} -> {new.super_class}")
     if [name for name in set(old.interfaces) ^ set(new.interfaces) if name not in allowed]:
@@ -442,11 +455,11 @@ def _comparison_status(comparison: dict) -> str:
 
 def _package_jar(original_jar: Path, classes_dir: Path, output_jar: Path) -> list[str]:
     """Rebuild original_jar's content, replacing/adding compiled classes; every other entry (the
-    manifest included) is copied through unchanged. Mirrors build.py's package_compiled_jar."""
+    manifest included) but a signature is copied through unchanged. Mirrors build.py's package_compiled_jar."""
     class_files = sorted(path for path in classes_dir.rglob("*.class") if path.is_file())
     replacements = {path.relative_to(classes_dir).as_posix(): path for path in class_files}
     with zipfile.ZipFile(original_jar) as original:
-        original_entries = {info.filename: read_limited(original, info) for info in original.infolist() if not info.is_dir()}
+        original_entries = {info.filename: read_limited(original, info) for info in original.infolist() if not info.is_dir() and not is_signature_file(info.filename)}
     contents = {name: (replacements[name].read_bytes() if name in replacements else data) for name, data in original_entries.items()}
     contents.update({name: path.read_bytes() for name, path in replacements.items()})
     output_jar.parent.mkdir(parents=True, exist_ok=True)

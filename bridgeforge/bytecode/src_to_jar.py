@@ -139,11 +139,12 @@ def _synthetic(data: bytes) -> bool:
 
 def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, reference_core: Path, source_root: str = "src",
                         extra_classpath: list[Path] | None = None, reference_jar: Path | None = None,
-                        jdk: Path | None = None) -> list[str]:
+                        jdk: Path | None = None, vanilla_core: Path | None = None) -> list[str]:
     """Problems (empty = authoritative): each original source must reproduce the shipped jar's class(es) exactly when
     compiled against the reference core at the shipped release. `reference_jar`: the pre-patch jar, when the working jar
     already holds an earlier patch of the same class. A source original/ does not hold is a problem of its own: the caller
-    names only sources whose class the jar has, and nothing shows that class came from it (a decompiled one, 106.3 B1)."""
+    names only sources whose class the jar has, and nothing shows that class came from it (a decompiled one, 106.3 B1).
+    `vanilla_core`: the target, beside which the game's own javac stands; no install before 0.98.5a has one."""
     workspace = Path(workspace).resolve()
     jar = Path(reference_jar) if reference_jar else workspace / "working" / jar_rel
     orig = original_root(workspace)
@@ -154,7 +155,7 @@ def prove_authoritative(workspace: Path, jar_rel: str, rels: list[str], *, refer
                 "compare the two and use patch-jar-class for this class" for rel in unproven]
     if not rels:
         return []
-    return _problems_with_any_jdk(jar, list(sources.values()), Path(reference_core), extra_classpath, jdk)
+    return _problems_with_any_jdk(jar, list(sources.values()), Path(reference_core), extra_classpath, jdk, beside=vanilla_core)
 
 
 def _jdk(jdk: Path | None):
@@ -164,10 +165,11 @@ def _jdk(jdk: Path | None):
     return found
 
 
-def _problems_with_any_jdk(jar: Path, sources: list[Path], core: Path, extra_classpath: list[Path] | None, jdk: Path | None, **names: str) -> list[str]:
+def _problems_with_any_jdk(jar: Path, sources: list[Path], core: Path, extra_classpath: list[Path] | None, jdk: Path | None, beside: Path | None = None,
+                           **names: str) -> list[str]:
     """`_reproduction_problems`, once more with the game's own javac where the usual one makes other code of the same source."""
     first: list[str] | None = None
-    for jdk_info in comparison_jdks(core, jdk) or [_jdk(jdk)]:
+    for jdk_info in comparison_jdks(beside or core, jdk) or [_jdk(jdk)]:
         problems = _reproduction_problems(jar, sources, core, extra_classpath, jdk_info, **names)
         if not problems:
             return []
@@ -302,6 +304,15 @@ def _lost_changes(working: Path, jar_rel: str, reference_jar: Path, new_classes:
             f"in the source, or name the class to overwrite it: --allow-overwrite {name.removesuffix('.class')}" for name, members in lost.items() if members]
 
 
+def _with_command(refusals: list[str], workspace: Path, jar_rel: str, vanilla_core: Path, reference_core: Path, source_root: str) -> list[str]:
+    """The refusals, and where one names an option the whole command to give it to: `revive` and an agent's fix build through here and take no
+    such option themselves."""
+    if not any("--allow-" in text for text in refusals):
+        return refusals
+    return [*refusals, f'The options named here belong to: bridgeforge src-to-jar "{workspace}" --jar "{jar_rel}" --vanilla-core "{vanilla_core}" '
+                       f'--reference-core "{reference_core}" --source-root "{source_root}" --apply']
+
+
 def _entry_of(working: Path, source: str) -> str:
     from bridgeforge.jar_backed import class_entry
 
@@ -355,7 +366,7 @@ def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_c
         return {**result, "status": "REFUSED", "refusals": [
             "needs the core the jar was built against (--reference-core) to prove src/ reproduces the shipped classes"]}
     problems = prove_authoritative(workspace, jar_rel, rels, reference_core=reference_core, source_root=source_root,
-                                   extra_classpath=extra_classpath, reference_jar=reference_jar, jdk=jdk)
+                                   extra_classpath=extra_classpath, reference_jar=reference_jar, jdk=jdk, vanilla_core=vanilla_core)
     if problems:
         return {**result, "status": "REFUSED", "refusals": problems}
     try:
@@ -368,7 +379,7 @@ def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_c
         return {**result, "status": "REFUSED", "refusals": [str(exc)]}
     result.update({"status": patch["status"], "compile": patch["compile"], "classes": [c["class"] for c in patch["classes"]],
                    "calls_changed": {c["class"]: c["calls_changed"] for c in patch["classes"] if c.get("calls_changed")},
-                   "refusals": patch.get("refusals") or [], "installed": patch.get("installed", False),
+                   "refusals": _with_command(patch.get("refusals") or [], workspace, jar_rel, vanilla_core, reference_core, source_root), "installed": patch.get("installed", False),
                    "backup_jar": patch.get("backup_jar")})
     return result
 

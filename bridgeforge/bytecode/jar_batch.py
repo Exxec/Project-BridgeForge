@@ -11,19 +11,23 @@
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import time
 import zipfile
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 from bridgeforge.bytecode.class_code import Rewrites
 from bridgeforge.bytecode.jar_patch import (NEXT_STEP, NOT_THE_SOURCE, JarPatchError, _decompiled_tree, _only_return_type_relinks, _package_path,
                                             find_decompiler, patch_jar_classes)
 from bridgeforge.bytecode.java_toolchain import comparison_jdks, find_jdk
+from bridgeforge.file_hash import sha256_file_or_none
 from bridgeforge.linkage import reference_text, unresolved_references
 from bridgeforge.mod_files import jar_entries, jar_files
+from bridgeforge.progress import Checkpoint
 from bridgeforge.report_status import is_closed
 from bridgeforge.safeio import atomic_write_text, safe_rmtree, verify_written
 from bridgeforge.scan.scanner import _load_lenient_json_file
@@ -215,7 +219,7 @@ def _swap_in_decompiled(ws: Path, jar_rel: str, pairs: list[tuple[Path, bool]], 
 def _relink_jar(ws: Path, jar_rel: str, pairs: list[tuple[Path, bool]], vanilla_core: Path, renames: dict[tuple[str, str, str], str],
                 overloads: list[dict], java: Path | None, providers: list[Path], *, apply: bool) -> list[dict]:
     """The rows of one jar's source route: the sources that may go in, and those that are not what the jar was built from."""
-    rewrites = Rewrites(relinked=True, overloads=frozenset(f"{p['owner']}.{p['name']}" for p in overloads),
+    rewrites = Rewrites(relinked=True, overloads=frozenset(f"{p['owner']}.{p['name']}:{p['descriptor']}" for p in overloads),
                         renamed={f"{owner}.{name}": f"{owner}.{new}" for (owner, name, _), new in renames.items()})
     sources = sorted({source for source, _ in pairs})
     check, good, differs = _checked(ws, jar_rel, sources, vanilla_core, rewrites)
@@ -231,7 +235,7 @@ def _relink_jar(ws: Path, jar_rel: str, pairs: list[tuple[Path, bool]], vanilla_
     base = {"jar": jar_rel, "decompiled": any(d for _, d in pairs)}
     rows = []
     if good:
-        named = rewrites.overloads | set(rewrites.renamed) | set(rewrites.renamed.values())
+        named = {call.partition(":")[0] for call in rewrites.overloads} | set(rewrites.renamed) | set(rewrites.renamed.values())
         calls = [{k: v for k, v in (c.get("calls_changed") or {}).items() if k.split(":", 1)[0] not in named} for c in check["classes"]]
         row = {**base, "classes": len(good), "state": "WOULD_RELINK"}
         if apply:
@@ -361,8 +365,29 @@ def _or_error(ws: Path, work: Callable[[], dict]) -> dict:
         return {"workspace": ws.name, "state": "ERROR", "error": f"{type(exc).__name__}: {exc}", "classes": 0, "jars": [], "unported": [], "missing_source": []}
 
 
+def _inputs(ws: Path) -> str:
+    """A digest of the mod's jars and Java sources: what a queue row's answer was made from."""
+    working = ws / "working"
+    digest = hashlib.sha256()
+    for path in sorted({*jar_files(working, _info(working)), *working.rglob("*.java")}):
+        digest.update(f"{path.relative_to(working).as_posix()}\0{sha256_file_or_none(path)}\n".encode())
+    return digest.hexdigest()
+
+
+def _queue_row(checkpoint: Checkpoint, ws: Path, work: Callable[[], dict]) -> tuple[dict, bool]:
+    """(the workspace's row, whether an interrupted run had made it). A row is taken over only while the mod's jars and sources are what they
+    were when it was made: a mod changed since the stop kept its old answer (106.3, second review)."""
+    saved = checkpoint.get(ws.name)
+    if saved is not None and saved.get("inputs") == _inputs(ws):
+        return saved["row"], True
+    row = _or_error(ws, work)
+    if row.get("state") != "ERROR":
+        checkpoint.add(ws.name, {"inputs": _inputs(ws), "row": row})  # after the work: --apply changes the jar
+    return row, False
+
+
 def relink_queue(queue: Path, vanilla_core: Path, *, apply: bool = False, quiet: bool = False, restart: bool = False) -> dict:
-    from bridgeforge.progress import Checkpoint, report
+    from bridgeforge.progress import report
 
     queue = Path(queue).expanduser().resolve()
     workspaces = [p for p in sorted(queue.iterdir()) if p.is_dir() and not p.name.startswith("_") and (p / "working" / "mod_info.json").is_file()
@@ -374,13 +399,10 @@ def relink_queue(queue: Path, vanilla_core: Path, *, apply: bool = False, quiet:
     with Checkpoint(checkpoint_path, _queue_header("RELINK", queue, vanilla_core, apply)) as checkpoint:
         for number, ws in enumerate(workspaces, 1):
             started = time.perf_counter()
-            cached = checkpoint.get(ws.name)
-            row = cached if cached is not None else _or_error(ws, lambda ws=ws: relink_workspace(ws, vanilla_core, apply=apply))
-            if cached is None and row.get("state") != "ERROR":
-                checkpoint.add(ws.name, row)
+            row, resumed = _queue_row(checkpoint, ws, partial(relink_workspace, ws, vanilla_core, apply=apply))
             rows.append(row)
             if not quiet:
-                report(number, len(workspaces), ws.name, row["state"], None if cached is not None else time.perf_counter() - started)
+                report(number, len(workspaces), ws.name, row["state"], None if resumed else time.perf_counter() - started)
         checkpoint.finish()
     counts: dict[str, int] = {}
     for row in rows:
@@ -555,10 +577,11 @@ def port_interfaces(workspace: Path, vanilla_core: Path, *, apply: bool = False)
             continue
         _write_source(target, text)
         by_jar.setdefault(jar_rel, []).append(target)
-    # The base-class port swaps the constructor's super call; a ported method gains its parameter, and its body stays.
-    rewrites = Rewrites(relinked=True, ported=frozenset({"onHit", "createCustomDialog"}), added=frozenset({"buttonPressed"}), superclass=superclasses)
     # `new Iface() {` made `new Base() {` names the interface no longer: the base class implements it.
     inherited = {iface for iface, base in BASE_CLASSES.items() if base.replace(".", "/") in superclasses}
+    # The base-class port swaps the constructor's super call; a ported method gains its parameter, and its body stays.
+    rewrites = Rewrites(relinked=True, ported=frozenset({"onHit", "createCustomDialog"}), added=frozenset({"buttonPressed"}), superclass=superclasses,
+                        inherited=frozenset(inherited))
     named = {"allow_removed": sorted(rewrites.ported), "allow_changed": sorted(inherited | superclasses.keys())}
     for jar_rel, sources in by_jar.items():
         check, good, differs = _checked(ws, jar_rel, sources, vanilla_core, rewrites, **named)
@@ -628,7 +651,7 @@ def patch_jar_sources(workspace: Path, vanilla_core: Path, *, apply: bool = Fals
 
 
 def port_interfaces_queue(queue: Path, vanilla_core: Path, *, apply: bool = False, quiet: bool = False, restart: bool = False) -> dict:
-    from bridgeforge.progress import Checkpoint, report
+    from bridgeforge.progress import report
 
     queue = Path(queue).expanduser().resolve()
     workspaces = [p for p in sorted(queue.iterdir()) if p.is_dir() and not p.name.startswith("_") and (p / "working" / "mod_info.json").is_file()
@@ -640,13 +663,10 @@ def port_interfaces_queue(queue: Path, vanilla_core: Path, *, apply: bool = Fals
     with Checkpoint(checkpoint_path, _queue_header("PORT_INTERFACES", queue, vanilla_core, apply)) as checkpoint:
         for number, ws in enumerate(workspaces, 1):
             started = time.perf_counter()
-            cached = checkpoint.get(ws.name)
-            row = cached if cached is not None else _or_error(ws, lambda ws=ws: port_interfaces(ws, vanilla_core, apply=apply))
-            if cached is None and row.get("state") != "ERROR":
-                checkpoint.add(ws.name, row)
+            row, resumed = _queue_row(checkpoint, ws, partial(port_interfaces, ws, vanilla_core, apply=apply))
             rows.append(row)
             if not quiet:
                 states = row.get("state") or ",".join(j["state"] for j in row["jars"]) or ("CLEAN" if not row["classes"] else "UNPORTED")
-                report(number, len(workspaces), ws.name, f"{row['classes']} class(es) {states}", None if cached is not None else time.perf_counter() - started)
+                report(number, len(workspaces), ws.name, f"{row['classes']} class(es) {states}", None if resumed else time.perf_counter() - started)
         checkpoint.finish()
     return {"schema_version": SCHEMA_VERSION, "mode": "PORT_INTERFACES_QUEUE", "apply": apply, "workspaces": [r for r in rows if r["classes"] or r.get("state")]}

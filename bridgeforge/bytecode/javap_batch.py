@@ -39,7 +39,7 @@ def listing_segments(output: str) -> list[tuple[str, str]]:
     segments: list[tuple[str, str]] = []
     current: list[str] = []
     name: str | None = None
-    for line in output.splitlines(keepends=True):
+    for line in (f"{text}\n" for text in output.removesuffix("\n").split("\n")):  # not splitlines(): a string may hold U+2028
         if name is None:
             if line.startswith("Compiled from "):
                 current = [line]

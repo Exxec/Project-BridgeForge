@@ -35,10 +35,10 @@ from bridgeforge.safeio import safe_rmtree, verify_written
 from bridgeforge.bytecode.class_code import Rewrites, differences
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
 from bridgeforge.mod_files import jar_files, read_mod_info
-from bridgeforge.rebuild_jar import _diff_class, _parse_class, _ParsedClass
+from bridgeforge.rebuild_jar import _closed_to_others, _diff_class, _parse_class, _ParsedClass
 from bridgeforge.scan.scan_classfile import _parse_class_file, iter_class_files_in_jars
 from bridgeforge.scan.scan_sandbox import sandbox_forbidden
-from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
+from bridgeforge.zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
 
 SCHEMA_VERSION = 1
 _NOISE = re.compile(r"StringBuilder|String\.valueOf|StringConcatFactory|makeConcat|Logger|getLogger")
@@ -159,6 +159,7 @@ def _patch_classpath(workspace: Path, working: Path, vanilla_core: Path | None, 
 
 
 _ACC_PROTECTED, _ACC_STATIC = 0x0004, 0x0008
+_ACC_FINAL_ABSTRACT = 0x0410  # newly final: a class that overrides or writes it no longer links; newly abstract: a call has no code to run
 _FLAG_WORDS = ((0x0001, "public"), (_ACC_PRIVATE, "private"), (_ACC_PROTECTED, "protected"), (_ACC_STATIC, "static"), (0x0010, "final"), (0x0400, "abstract"))
 
 
@@ -187,10 +188,15 @@ def _changed_access(entry: str, old: _ParsedClass, new: _ParsedClass, allowed: s
             text = f"{label}: {_flag_words(was)} -> {_flag_words(now)}"
             changed.setdefault(kind, []).append(text)
             reached = not was & (_ACC_PRIVATE | _ACC_SYNTHETIC) and not (local and key[0] == "<init>")
-            if reached and (_access_rank(now) < _access_rank(was) or (was ^ now) & _ACC_STATIC) and not allowed & {key[0], label}:
+            if reached and (_access_rank(now) < _access_rank(was) or (was ^ now) & _ACC_STATIC or now & ~was & _ACC_FINAL_ABSTRACT) and not allowed & {key[0], label}:
                 refused.append(text)
     if old.access_flags & 0x0001 and not new.access_flags & 0x0001 and entry.removesuffix(".class") not in allowed:
         refused.append(f"{entry.removesuffix('.class')}: public -> package-private")
+    became = _closed_to_others(old, new)
+    if became and not local:
+        changed.setdefault("class_modified", []).append(became[0])
+        if became[1] and entry.removesuffix(".class") not in allowed:
+            refused.append(f"{entry.removesuffix('.class')}: {became[0]}")
     return changed, refused
 
 
@@ -226,7 +232,7 @@ def _compare_class(name: str, old: bytes, data: bytes, javap: Path, allowed: set
     refusals = [f"{name}: removed {', '.join(removed)} (name them in allow_removed if intended)"] if removed else []
     modified, unreachable = _changed_access(name, old_parsed, new_parsed, allowed_changes)
     if unreachable:
-        refusals.append(f"{name}: less access or a static change: {', '.join(unreachable)} (name them with --allow-changed if intended)")
+        refusals.append(f"{name}: less access, a static change, or newly final or abstract: {', '.join(unreachable)} (name them with --allow-changed if intended)")
     refusals += _header_refusal(name, old, data, allowed_changes)
     with tempfile.TemporaryDirectory() as tmp:
         before, after = Path(tmp) / "before.class", Path(tmp) / "after.class"
@@ -362,20 +368,16 @@ def _install_patch(workspace: Path, jar_path: Path, sources: list[Path], source_
     return result
 
 
-_SIGNATURE_FILE = re.compile(r"META-INF/[^/]+\.(?:SF|RSA|DSA|EC)", re.I)
-
-
 def signature_files(jar_path: Path) -> list[str]:
     with zipfile.ZipFile(jar_path) as archive:
-        return [name for name in archive.namelist() if _SIGNATURE_FILE.fullmatch(name)]
+        return [name for name in archive.namelist() if is_signature_file(name)]
 
 
 def install_jar_classes(workspace: Path, jar_path: Path, new_classes: dict[str, bytes]) -> tuple[Path, Path]:
     """Swap `new_classes` ({entry: bytes}) into the jar: the old jar is kept in scratch/jar-patch-<date>/, every other entry
     is copied with its own ZipInfo (the live-proven way; a .NET-rewritten jar loaded no class, Station Augments
     2026-10-11), and the write is verified. Returns (backup folder, kept jar). Used by `patch_jar_classes` and the bytecode
-    relink (100.23). A signed jar's signature files are left out: they no longer fit, and plain Java then refuses every class of
-    the jar with a SecurityException (106.3)."""
+    relink (100.23). A signed jar's signature files are left out (`zipsafe.is_signature_file`)."""
     backup = workspace / "scratch" / f"jar-patch-{date.today().isoformat()}"
     backup.mkdir(parents=True, exist_ok=True)
     kept = backup / f"{jar_path.name}.before"
@@ -388,7 +390,7 @@ def install_jar_classes(workspace: Path, jar_path: Path, new_classes: dict[str, 
     with zipfile.ZipFile(kept) as source_jar, zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED) as target_jar:
         names = set(source_jar.namelist())
         for info in source_jar.infolist():
-            if _SIGNATURE_FILE.fullmatch(info.filename):
+            if is_signature_file(info.filename):
                 continue
             target_jar.writestr(info, new_classes.get(info.filename) or read_limited(source_jar, info.filename))
         for name, data in new_classes.items():

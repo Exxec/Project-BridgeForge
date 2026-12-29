@@ -500,10 +500,33 @@ def run_state(rig: Path, mods: list[str], mod_sources: list[Path] | None = None)
     return "|".join([build, *(f"{mod}@{found[mod][1]}#{_folder_state(found[mod][0])}" for mod in sorted(mods))])
 
 
-def _mods_key(variant: dict, mods: list[str], state: str | None) -> str | None:
+_NAMED_JAR = re.compile(r"(?:(?<![A-Za-z])[A-Za-z]:[\\/])?[^\s\";:=@]*\.jar\b", re.I)
+
+
+def launch_state(rig: Path, variant: dict) -> str:
+    """A digest of what starts the game: the variant's launcher, the argument files it is written from or passes, and every jar those name
+    (Fast Rendering's, Mikohime's and Prepatcher's agents among them), so that no PASS outlives a loader's update (106.3, second review).
+    Only these files are opened; the launcher's preferences, where the licence key is, are not among them."""
+    rig, core, vid = Path(rig), Path(rig) / "starsector-core", str(variant["id"])
+    install = core.resolve().parent
+    texts = [rig / str(variant["bat"]), rig / filtered_vmparams_name(vid), rig / f"miko-{vid}.args", core / "fr.vmparams", install / MIKO_ARGS]
+    digest = hashlib.sha256(repr([variant.get(name) for name in ("launcher", "heap_gb", "prepatcher")]).encode())
+    jars = {core / "PatchLibAgent.jar", rig / PREPATCHER_AGENT_REL.replace("\\", "/"), install / PREPATCHER_AGENT_REL.replace("\\", "/")}
+    for text in (path for path in texts if path.is_file()):
+        content = text.read_bytes()
+        digest.update(f"{text.name}\0{hashlib.sha256(content).hexdigest()}\n".encode())
+        for named in _NAMED_JAR.findall(content.decode("utf-8", errors="replace")):
+            relative = re.sub(r"[\\/]+", "/", named.replace("%RT%", f"{rig.as_posix()}/"))
+            jars |= {core / relative, install / "starsector-core" / relative}  # `..` is the rig's for a rig, the install's for its own files
+    for jar in sorted(jar for jar in jars if jar.is_file()):
+        digest.update(f"{jar.name}\0{sha256_file(jar)}\n".encode())
+    return digest.hexdigest()[:16]
+
+
+def _mods_key(variant: dict, mods: list[str], state: str | None, launch: str) -> str | None:
     """The ledger's key, or None when the state of the run is not known. An entry from before 106.3 has no state in its key, so it is
     never found again."""
-    return f"{variant['id']}|{variant['java_version']}|{','.join(sorted(mods))}|{state}" if state else None
+    return f"{variant['id']}|{variant['java_version']}|{','.join(sorted(mods))}|{state}|{launch}" if state else None
 
 
 def load_ledger(path: Path | None) -> dict:
@@ -566,8 +589,9 @@ def run_java_matrix(rig: Path, mods: list[str], variants: list[dict], repeats: i
     base = log_name or "java-matrix"
     known = load_ledger(ledger) if skip_known else {}
     state = run_state(rig, mods, mod_sources) if ledger is not None or checkpoint is not None else None
+    launches = {v["id"]: launch_state(rig, v) for v in variants} if state else {}
     header = {"rig": str(rig), "mods": sorted(mods), "variants": [v["id"] for v in variants], "repeats": repeats,
-              "state": state or f"unknown at {time.time()}"}  # an unknown state resumes nothing
+              "state": f"{state}|{launches}" if state else f"unknown at {time.time()}"}  # an unknown state resumes nothing
     rows: dict[str, list[dict]] = {v["id"]: [] for v in variants}
     reused: dict[str, dict] = {}
     todo = []
@@ -575,7 +599,7 @@ def run_java_matrix(rig: Path, mods: list[str], variants: list[dict], repeats: i
     for variant in variants:
         if variant in skipped_known_fail:
             continue
-        key = _mods_key(variant, mods, state)
+        key = _mods_key(variant, mods, state, launches.get(variant["id"], ""))
         entry = known.get(key) if key else None
         if isinstance(entry, dict) and entry.get("pass_rate") == 1.0:
             reused[variant["id"]] = entry
@@ -641,7 +665,7 @@ def run_java_matrix(rig: Path, mods: list[str], variants: list[dict], repeats: i
         stamp = time.strftime("%Y-%m-%d")
         for variant, m in zip(variants, matrix):
             # A variant whose every run was REFUSED (paused, 98.16) never booted: it must not replace a PASS that --skip-known reuses.
-            key = _mods_key(variant, mods, state)
+            key = _mods_key(variant, mods, state, launches.get(variant["id"], ""))
             if key and m["runs"] and any(status != "REFUSED" for status in m["statuses"]):
                 data[key] = {"pass_rate": m["pass_rate"], "runs": m["runs"], "date": stamp, "parallel": parallel}
         Path(ledger).parent.mkdir(parents=True, exist_ok=True)

@@ -25,7 +25,7 @@
     "bridgeforge/bytecode/bytecode_relink.py": 1,
     "bridgeforge/bytecode/bytecode_rules.py": 8,
     "bridgeforge/bytecode/jar_audit.py": 1,
-    "bridgeforge/bytecode/jar_batch.py": 14,
+    "bridgeforge/bytecode/jar_batch.py": 12,
     "bridgeforge/bytecode/jar_patch.py": 3,
     "bridgeforge/bytecode/java_matrix.py": 1,
     "bridgeforge/bytecode/java_toolchain.py": 1,

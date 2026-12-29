@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .signature_rewrites import _PORTRAIT_OLD
-from .zipsafe import MAX_CLASS_BYTES, read_limited
+from .zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
 
 _API = "com/fs/starfarer/api/"
 INVOKEVIRTUAL, INVOKESPECIAL, INVOKESTATIC, INVOKEINTERFACE = 182, 183, 184, 185
@@ -254,5 +254,7 @@ def rewrite_jar(jar: Path, vanilla_core: Path | None, mod_root: Path | None = No
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
             for info in archive.infolist():
+                if is_signature_file(info.filename):
+                    continue
                 target.writestr(info, replaced.get(info.filename) or read_limited(archive, info))
     return buffer.getvalue(), records
