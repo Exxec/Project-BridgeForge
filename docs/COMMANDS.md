@@ -4226,7 +4226,7 @@ id collisions of a banked gene (94.G5): for its anchor and every id in its closu
 | Argument | Notes | Help |
 |---|---|---|
 | `gene` | - | the gene's anchor (kind:id) or manifest hash (8 or more characters) |
-| `--host` HOST | - | only this indexed mod (id, name, folder or acronym, as `atlas show` takes); default: every indexed mod but the gene's own |
+| `--host` HOST | - | only this indexed mod and vanilla (id, name, folder or acronym, as `atlas show` takes); default: every indexed mod but the gene's own |
 | `--bank` BANK | - | the bank folder (default: the data root's Genes/) |
 | `--db` DB | - | the atlas file (default: the data root's reports/atlas.sqlite) |
 | `--json` | - | - |

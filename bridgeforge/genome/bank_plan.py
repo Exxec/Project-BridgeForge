@@ -45,8 +45,10 @@ def put_plan(plan_file: Path, vanilla_core: Path, *, bank: Path | None = None, q
     `put-plan.partial.jsonl`; an item that failed is not, so a resume tries it again. The CLI deletes the checkpoint only
     when the report holds no error."""
     from bridgeforge.genome.bank import PUT_PLAN_CHECKPOINT, Bank, checked_build
+    from bridgeforge.genome.gene_set import fingerprint
     from bridgeforge.paths import data_root
     from bridgeforge.progress import Checkpoint, report
+    from bridgeforge.scan.scan_registry import scanner_identity
 
     raw = Path(plan_file).read_bytes()
     plan_data = json.loads(raw)
@@ -59,17 +61,20 @@ def put_plan(plan_file: Path, vanilla_core: Path, *, bank: Path | None = None, q
                            f"{', '.join(pilots)}")
     build = checked_build(target, vanilla_core)
     base = Path(base or data_root())
-    head = {"command": "gene bank put-plan", "plan": hashlib.sha256(raw).hexdigest(), "build": build}
+    head = {"command": "gene bank put-plan", "plan": hashlib.sha256(raw).hexdigest(), "build": build,
+            "checks": scanner_identity(), "core": fingerprint(Path(vanilla_core))}  # as `bank.rebuild` (106.3)
     results = []
     with Checkpoint(target.root / PUT_PLAN_CHECKPOINT, head) as checkpoint:
         for number, (path, folder, anchor, planned) in enumerate(items, 1):
             key = f"{path}|{folder}|{anchor}"
-            saved, started = checkpoint.get(key), time.monotonic()
+            now, started = fingerprint(base / path), time.monotonic()  # a copy edited since it was stored is put again
+            done = checkpoint.get(key) or {}
+            saved = done["result"] if done and done["source"] == now else None
             resumed = saved is not None
             if saved is None:
                 saved = _put_one(target, base, path, folder, anchor, planned, vanilla_core, build)
                 if not saved["error"]:
-                    checkpoint.add(key, saved)
+                    checkpoint.add(key, {"result": saved, "source": now})
             results.append({"path": path, "folder": folder, "anchor": anchor, **saved})
             if not quiet:
                 state = saved["error"] or (f"refused: {saved['refused']}" if saved["refused"] else f"{saved['stored']} gene(s)")

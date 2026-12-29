@@ -100,6 +100,7 @@ class ComposeTests(unittest.TestCase):
             gene = json.loads((root / "out" / "gene.json").read_text(encoding="utf-8"))
             proof = json.loads((root / "out" / "set-isolation-proof.json").read_text(encoding="utf-8"))
             self.assertEqual(check(proof, gene, root=mod), [])
+            self.assertIn("core_sha256", proof["made_against"])  # which game it was judged against (106.3)
 
     def test_the_boot_gets_what_the_design_promises(self) -> None:
         with resolved_temp_dir() as root:

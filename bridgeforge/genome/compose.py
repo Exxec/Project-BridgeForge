@@ -449,6 +449,7 @@ def _write_info(design: dict, genes: list[dict], mod: Path) -> str:
 def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots: list[Path] | None = None, quiet: bool = False,
             values: dict[str, str] | None = None) -> dict:
     """Build the design into `out` (a new folder). Raises CompositionError, leaving nothing, when it cannot be built."""
+    from bridgeforge.genome import made_against
     from bridgeforge.genome.evidence import header
     from bridgeforge.genome.gene_set import SET_PROOF, _manifest_name
     from bridgeforge.genome.insertion import InsertionError
@@ -500,6 +501,7 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
         if differ != touched:
             raise CompositionError(f"the departures changed other files than they name: {', '.join(sorted(differ ^ touched))}")
         proof, inherited = prove(mod, genes, core, [Path(p) for p in provider_roots or []], donors)
+        needs_mods = sorted({m for g in genes for m in g["needs"]["mods"]})
         checks = expression_checks(design, genes)
         more, unchecked = _own_checks(design, genes, checks)
         verdict = "FAIL" if any(proof.values()) else "PASS"
@@ -509,7 +511,7 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
                              "mod_version": g["build"].get("mod_version"), "author": g["provenance"].get("author"),
                              "conditions": g["conditions"], "persistent_state": g["persistent_state"], "suspects": g["unknowns"]["suspects"]} for g in genes],
                   "tree": tree_identity(mod), "files": len(after), "departed_files": sorted(touched), "licence": decision,
-                  "needs_mods": sorted({m for g in genes for m in g["needs"]["mods"]}), "expression_checks": [*checks, *more],
+                  "needs_mods": needs_mods, "expression_checks": [*checks, *more],
                   "expression_unchecked": unchecked, "inherited": inherited, **proof, "verdict": verdict}
         atomic_write_text(out / RECORD, json.dumps(record, indent=2, ensure_ascii=False) + "\n", newline="")
         atomic_write_text(out / "gene.json", dumps(anchor), newline="")
@@ -518,7 +520,7 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
             atomic_write_text(out / "closure" / _manifest_name(number, gene["anchors"][0]), dumps(gene), newline="")
         evidence = {**header(SET_PROOF, anchor, root=mod, inputs=[("composed", path) for path in sorted(after)], verdict=verdict),
                     "half": "static", "composition": design["id"], "carried": [{"anchor": g["anchors"][0], "identity": g["identity"]} for g in genes],
-                    **proof}
+                    made_against.FIELD: made_against.record(core, [Path(p) for p in provider_roots or []], needs_mods), **proof}
         atomic_write_text(out / f"{SET_PROOF}.json", json.dumps(evidence, indent=2, ensure_ascii=False) + "\n", newline="")
     except InsertionError as exc:  # a file of a donor or the core that cannot be read is a refusal
         safe_rmtree(out, [out.parent])

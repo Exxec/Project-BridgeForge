@@ -86,7 +86,7 @@ PHENOTYPE = {
 REQUIRED_KEYS = ("schema", "schema_version", "identity", "kind", "anchors", "provides", "members", "needs", "registrations",
                  "conditions", "persistent_state", "build", "provenance", "derived_from", "licence", "phenotype_obligations",
                  "unknowns", "collected_from")
-# The fields each archaeology element must carry (schema 2); an element may carry more.
+# The fields each archaeology element must carry; an element may carry more.
 ELEMENT_FIELDS = {"registrations": ("locus", "statement"), "conditions": ("kind", "subject"), "persistent_state": ("name", "via")}
 DERIVED_FIELDS = ("identity", "by", "from_build")
 

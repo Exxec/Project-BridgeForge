@@ -215,6 +215,31 @@ class PutPlanTests(unittest.TestCase):
         # Three stored copies, two manifests, one identity: the Errored copy is the revival's allele again.
         self.assertEqual((report["errors"], row["stored"], row["alleles_from_plan"], row["identities_from_plan"]), (0, 3, 2, 1))
 
+    def test_a_copy_edited_before_the_resume_is_put_again(self) -> None:
+        # 106.3: a finished copy was skipped by name alone, so its old record stayed.
+        from bridgeforge.genome import bank as bank_module
+
+        with resolved_temp_dir() as root:
+            base, _, core, plan_file = self._setup(root)
+            real, calls = bank_module.put, []
+
+            def counting(source, anchor, vanilla_core, **kwargs):
+                calls.append(Path(source))
+                return real(source, anchor, vanilla_core, **kwargs)
+
+            args = SimpleNamespace(plan=plan_file, vanilla_core=core, bank=root / "Genes", report=root / "report.json", quiet=True)
+            with mock.patch.object(bank_module, "put", counting), mock.patch("bridgeforge.paths.data_root", return_value=base):
+                for _ in range(2):  # one copy fails each time, so the checkpoint stays
+                    with _walk(), contextlib.redirect_stdout(io.StringIO()):
+                        run_put_plan_cli(args)
+                    before = len(calls)
+                    (calls[0] / "note.txt").write_text("edited", encoding="utf-8")
+                with _walk(), contextlib.redirect_stdout(io.StringIO()):
+                    run_put_plan_cli(args)
+                again = calls[before:]
+        self.assertIn(calls[0], again)
+        self.assertEqual(len(again), 2)  # the edited copy and the one that fails
+
     def test_a_stale_copy_another_bank_s_plan_and_a_non_plan_are_refused(self) -> None:
         with resolved_temp_dir() as root:
             base, working, core, plan_file = self._setup(root)
