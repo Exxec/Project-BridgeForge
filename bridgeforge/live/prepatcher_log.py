@@ -55,9 +55,10 @@ def _prepatcher_folder(rig: Path) -> Path | None:
 
 def launch_agents(launcher: Path) -> list[str] | None:
     """The Prepatcher `-javaagent` jars the launcher's java line loads (before the main class), or None when the launcher or its
-    java line cannot be read. No agent found while an argument file is missing is None too: the agent may be named there."""
+    java line cannot be read. No agent found while an argument file or a variable could not be
+    read is None too: the agent may be named there."""
     from bridgeforge.bytecode.java_matrix import PREPATCHER_MARKER
-    from bridgeforge.env_check import main_class_index, missing_argfiles, read_launch
+    from bridgeforge.env_check import main_class_index, missing_argfiles, read_launch, unread_variables
 
     try:
         launch = read_launch(launcher)
@@ -69,7 +70,7 @@ def launch_agents(launcher: Path) -> list[str] | None:
     main_at = main_class_index(tokens)
     options = tokens[:main_at] if main_at is not None else tokens
     agents = [token.split(":", 1)[1] for token in options if token.startswith("-javaagent:") and PREPATCHER_MARKER in token]
-    return None if not agents and missing_argfiles(options) else agents
+    return None if not agents and (missing_argfiles(options) or unread_variables(options)) else agents
 
 
 def agent_log(rig: Path, agent: str) -> Path:

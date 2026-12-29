@@ -51,14 +51,18 @@ def enabled_mods(rig: Path) -> list[str]:
         return []
     try:
         listed = json.loads(path.read_text(encoding="utf-8-sig")).get("enabledMods", [])
-        return [mod for mod in listed if isinstance(mod, str)]
-    except (OSError, ValueError, AttributeError, TypeError) as exc:
+    except (OSError, ValueError, AttributeError) as exc:
         raise RigRefused(f"cannot read {path} ({type(exc).__name__}: {exc}); nothing was written") from exc
+    if not isinstance(listed, list):
+        raise RigRefused(f"{path}: enabledMods is not a list; nothing was written")
+    return [mod for mod in listed if isinstance(mod, str)]
 
 
 def place_test_mod(rig: Path, source: Path, folder: str, mod_id: str, files: dict[Path, str] | None = None) -> Path:
     """Copy a BridgeForge test mod into `<rig>/mods/<folder>`, write `files` into the copy and enable it beside what is enabled.
     The caller has asked `writable_rig` first."""
+    if not (Path(source) / "mod_info.json").is_file():
+        raise RigRefused(f"{source} holds no mod_info.json, so there is no {mod_id} to install; nothing was written")
     enabled = enabled_mods(rig)
     target = rig / "mods" / folder
     if target.exists():

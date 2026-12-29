@@ -12,74 +12,18 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from typing import Callable
 
 from bridgeforge.bytecode.java_matrix import PREPATCHER_MARKER, _major
+from bridgeforge.launcher_text import RIG_VARS, argfile_words, expanded_lines, is_opaque, is_script_argument, set_somewhere, tokens as line_tokens
 
 PREPATCHER_VALIDATED_MAJORS = (17, 27)  # StarsectorPrepatcher 0.18.4 docs/COMPATIBILITY.md; Java 28 is owner-reported only
 PREPATCHER_NEEDERS = frozenset({"starsector_prepatcher", "aotd_theory_of_toolbox"})
-_DIR_VARS = ("%~dp0", "%RT%")
 _RT_IS_BAT_DIR = re.compile(r'\s*@?SET\s+"?RT=%~dp0"?\s*', re.IGNORECASE)
 _SETS_RT = re.compile(r'\bSET\s+(?:/[AP]\s+)?"?RT\s*=', re.IGNORECASE)
 _COMMENT = re.compile(r"\s*@?(?:REM\b|::)", re.IGNORECASE)
+NESTED = "@@"  # marks an @file named inside an argument file: read_launch leaves it unexpanded
 _HEAP = re.compile(r"-Xmx(\d+)([kKmMgG]?)")
-
-
-_ARGFILE_ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "f": "\f"}
-
-
-def _tokens(line: str) -> list[str]:
-    """A batch line's words. A quote opens or closes quoting anywhere in a word and is dropped, so `-Dx="a b"` is one word."""
-    words: list[str] = []
-    word: str | None = None
-    quoted = False
-    for char in line:
-        if char == '"':
-            quoted, word = not quoted, word or ""
-        elif char.isspace() and not quoted:
-            words, word = words + [word] if word is not None else words, None
-        else:
-            word = (word or "") + char
-    return words + [word] if word is not None else words
-
-
-def _argfile_words(line: str) -> list[str]:
-    """The words of one line of a java @argfile, as the JVM reads them: `"` and `'` both quote, a backslash escapes inside quotes only,
-    and an unquoted `#` starts a comment, dropping the word it stands in (JDK 25 with an argfile of -D options, 2026-12-29)."""
-    words: list[str] = []
-    word: str | None = None
-    quote = ""
-    chars = iter(line)
-    for char in chars:
-        if quote and char == "\\":
-            escaped = next(chars, "")
-            word = (word or "") + _ARGFILE_ESCAPES.get(escaped, escaped)
-        elif quote and char == quote:
-            quote = ""
-        elif quote:
-            word = (word or "") + char
-        elif char in "\"'":
-            quote, word = char, word or ""
-        elif char == "#":
-            return words
-        elif char.isspace():
-            words, word = words + [word] if word is not None else words, None
-        else:
-            word = (word or "") + char
-    return words + [word] if word is not None else words
-
-
-def _join_continuations(text: str) -> list[str]:
-    out, pending = [], ""
-    for raw in text.splitlines():
-        line = raw.rstrip()
-        if line.endswith("^"):
-            pending += line[:-1] + " "
-            continue
-        out.append(pending + line)
-        pending = ""
-    if pending:
-        out.append(pending)
-    return out
 
 
 def without_comments(text: str) -> str:
@@ -106,31 +50,32 @@ def expand_java(java: str, bat: Path, text: str) -> str:
     return java
 
 
+def _in_bat_dir(name: str, folder: str) -> str:
+    for var in RIG_VARS:
+        name = name.replace(var, folder)
+    return name
+
+
 def _resolve(name: str, bat_dir: Path) -> Path | None:
-    for var in _DIR_VARS:
-        name = name.replace(var, str(bat_dir) + "\\")
-    candidate = Path(name.replace("\\", "/"))
+    candidate = Path(_in_bat_dir(name, str(bat_dir) + "\\").replace("\\", "/"))
     options = [candidate] if candidate.is_absolute() else [bat_dir / candidate, bat_dir / "starsector-core" / candidate, bat_dir.parent / candidate]
     return next((p for p in options if p.is_file()), None)
 
 
-def _argfile_tokens(path: Path, bat_dir: Path, seen: set[Path], files: list[str]) -> list[str]:
+def _argfile_tokens(path: Path, seen: set[Path], files: list[str]) -> list[str]:
     path = path.resolve()
     if path in seen:
         return []
     seen.add(path)
     files.append(str(path))
-    out: list[str] = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        for token in _argfile_words(line):
-            out.extend(_expand(token, bat_dir, seen, files))
-    return out
+    # The JVM does not expand an @file named inside an argument file (JDK 25 takes it for the main class, 2026-12-29).
+    return [NESTED + token if token.startswith("@") else token for token in argfile_words(path.read_text(encoding="utf-8", errors="replace"))]
 
 
 def _expand(token: str, bat_dir: Path, seen: set[Path], files: list[str]) -> list[str]:
     if token.startswith("@") and len(token) > 1:
         target = _resolve(token[1:], bat_dir)
-        return _argfile_tokens(target, bat_dir, seen, files) if target else [token]
+        return _argfile_tokens(target, seen, files) if target else [token]
     return [token]
 
 
@@ -156,23 +101,46 @@ def read_launch(bat: Path, vmparams: list[Path] | None = None) -> dict:
     java_token = ""
     tokens: list[str] = []
     text = bat.read_text(encoding="utf-8", errors="replace")
-    for line in _join_continuations(text):
-        words = _tokens(line.strip().lstrip("@"))  # a leading @ only keeps cmd from echoing the line
+    lines = expanded_lines(text)
+    variables: dict[str, str] = {}
+    started = 0
+    for number, (line, known) in enumerate(lines):
+        words = line_tokens(line.strip().lstrip("@"))  # a leading @ only keeps cmd from echoing the line
         if not words or words[0].upper().startswith(("REM", "ECHO", "::", "SET", "CD")):
             continue
         for index, word in enumerate(words):
             if word.lower().endswith("java.exe") or word.lower().endswith("\\java") or word.lower() == "java":
-                java_token = java_token or word
+                if not java_token:
+                    java_token, variables, started = word, known, number
                 words = words[index + 1:]
                 break
         else:
             if not java_token:
                 continue
         for word in words:
-            tokens.extend(_expand(word, bat_dir, seen, files))
+            tokens.extend([] if is_script_argument(word) else _expand(word, bat_dir, seen, files))
     for extra in vmparams or []:
-        tokens.extend(_argfile_tokens(Path(extra), bat_dir, seen, files))
-    return {"java": expand_java(java_token, bat, text), "tokens": tokens, "files": files}
+        tokens.extend(_argfile_tokens(Path(extra), seen, files))
+    java = expand_java(java_token, bat, "\n".join(line for line, _known in lines))
+    if java:
+        tokens = _with_environment(tokens, java, "\n".join(line for line, _known in lines[:started]), variables, lambda word: _expand(word, bat_dir, seen, files))
+    return {"java": java, "tokens": tokens, "files": files}
+
+
+def _with_environment(tokens: list[str], java: str, before: str, variables: dict[str, str], expand: Callable[[str], list[str]]) -> list[str]:
+    """The command line with the options the launcher sets in java's own variables, in the order the JVM takes them: JAVA_TOOL_OPTIONS,
+    JDK_JAVA_OPTIONS (Java 9 on, @files too), the command line, _JAVA_OPTIONS. One set in a branch stays as `%NAME%`, not known."""
+    def words(name: str) -> list[str]:
+        if name in variables:
+            return line_tokens(variables[name])
+        return [f"%{name}%"] if set_somewhere(before, name) else []
+
+    major = _java_home_info(java)[0]
+    launcher = [] if major is not None and major < 9 else [token for word in words("JDK_JAVA_OPTIONS") for token in expand(word)]
+    tokens = [*words("JAVA_TOOL_OPTIONS"), *launcher, *tokens]
+    main_at = main_class_index(tokens)
+    split = len(tokens) if main_at is None else main_at
+    return [*tokens[:split], *words("_JAVA_OPTIONS"), *tokens[split:]]
 
 
 def mods_needing_prepatcher(mods_dir: Path) -> tuple[list[dict], list[str]]:
@@ -187,9 +155,9 @@ def mods_needing_prepatcher(mods_dir: Path) -> tuple[list[dict], list[str]]:
         return [], [f"{mods_dir} is not a folder"]
     enabled_path = mods_dir / "enabled_mods.json"
     if not enabled_path.is_file():
-        return [], []  # no list: the game enables nothing
+        return [], [f"{mods_dir} holds no enabled_mods.json; is it the mods folder?"]
     listed = _load_lenient_json_file(enabled_path)
-    ids = listed.get("enabledMods", []) if isinstance(listed, dict) else None
+    ids = listed.get("enabledMods") if isinstance(listed, dict) else None
     if not isinstance(ids, list):
         return [], [f"{enabled_path} holds no list of mods that can be read"]
     enabled = {mod for mod in ids if isinstance(mod, str)}
@@ -198,11 +166,12 @@ def mods_needing_prepatcher(mods_dir: Path) -> tuple[list[dict], list[str]]:
         info = read_mod_info(folder)
         if info is None:
             unread.append(folder.name)
-        if info is None or info.get("id") not in enabled:
+        if info is None or not isinstance(info.get("id"), str) or info["id"] not in enabled:
             continue
         seen.add(info["id"])
-        deps = {d.get("id") for d in info.get("dependencies") or [] if isinstance(d, dict)}
-        needs = sorted(deps & PREPATCHER_NEEDERS)
+        declared = info.get("dependencies")
+        deps = [d.get("id") for d in declared if isinstance(d, dict)] if isinstance(declared, list) else []
+        needs = sorted(needed for needed in PREPATCHER_NEEDERS if needed in deps)
         if info["id"] == "aotd_theory_of_toolbox":
             needs = ["(is the Toolbox fork)"]
         if needs:
@@ -214,8 +183,8 @@ def mods_needing_prepatcher(mods_dir: Path) -> tuple[list[dict], list[str]]:
 
 
 def main_class_index(tokens: list[str]) -> int | None:
-    """Index of the main class in an expanded java command line: the first token that is not an option, an option's value or an
-    unresolved @argfile. Everything after it is an application argument, never a JVM option."""
+    """Index of the main class in an expanded java command line: the first token that is not an option, an option's value, an
+    unresolved @argfile or a variable whose value is not known. Everything after it is an application argument, never a JVM option."""
     from bridgeforge.bytecode.java_matrix import VALUE_OPTIONS
 
     expect_value = False
@@ -224,14 +193,19 @@ def main_class_index(tokens: list[str]) -> int | None:
             expect_value = False
         elif token.startswith("-"):
             expect_value = token in VALUE_OPTIONS
-        elif not token.startswith("@"):
+        elif not token.startswith("@") and not is_opaque(token):
             return index
     return None
 
 
 def missing_argfiles(jvm_tokens: list[str]) -> list[str]:
     """The argument files the JVM options name that were not found: such a token stays in the expanded line."""
-    return [token[1:] for token in jvm_tokens if token.startswith("@") and len(token) > 1]
+    return [token.removeprefix(NESTED).removeprefix("@") for token in jvm_tokens if token.startswith("@") and len(token) > 1]
+
+
+def unread_variables(jvm_tokens: list[str]) -> list[str]:
+    """Variables among the JVM options whose value the launcher does not say, an agent's path included."""
+    return [token for token in jvm_tokens if is_opaque(token) or (token.startswith("-javaagent:") and "%" in _in_bat_dir(token, ""))]
 
 
 def _finding(fid: str, classification: str, confidence: str, message: str) -> dict:
@@ -253,10 +227,16 @@ def env_check(bat: Path, vmparams: list[Path] | None = None, mods_dir: Path | No
     findings = []
     argfiles = missing_argfiles(jvm_tokens)
     for name in argfiles:
-        # Another launcher variable (%JDKARGS%) is not known here, so that file may well exist; a plain name was looked for.
-        known = "%" not in name
+        # Another launcher variable (%JDKARGS%) is not known here, so that file may well exist; every other name was looked for.
+        known = "%" not in _in_bat_dir(name, "")
+        if NESTED + "@" + name in jvm_tokens:
+            findings.append(_finding("argfile-missing", "REVIEW", "HIGH", f"The argument file {name} is named inside another argument file, where java does not expand it."))
+            continue
         findings.append(_finding("argfile-missing", "REVIEW" if known else "UNKNOWN", "HIGH" if known else "LOW",
                                  f"The argument file {name} {'was not found' if known else 'cannot be located: its name holds a variable'}, so its options (agents, heap, main class) were not read."))
+    variables = unread_variables(jvm_tokens)
+    for variable in variables:
+        findings.append(_finding("launcher-variable-unread", "UNKNOWN", "LOW", f"The launcher passes {variable} to java and does not plainly set it, so the options in it (agents, heap) are not known."))
     for what in unread:
         findings.append(_finding("mod-list-unread", "UNKNOWN", "LOW", f"Whether an enabled mod needs Prepatcher is not known: {what}."))
     late = [t for t in (tokens[main_at + 1:] if main_at is not None else []) if t.startswith("-javaagent:")]
@@ -268,7 +248,7 @@ def env_check(bat: Path, vmparams: list[Path] | None = None, mods_dir: Path | No
         findings.append(_finding("prepatcher-not-last-agent", "REVIEW", "HIGH", f"Prepatcher is javaagent {prepatcher_at[-1] + 1} of {len(agents)}; it must be the last one."))
     if needers and not prepatcher_at:
         names = ", ".join(f"{n['mod']} ({'/'.join(n['needs'])})" for n in needers)
-        findings.append(_finding("prepatcher-needed-but-missing", "REVIEW", "HIGH", f"Enabled mods need the Prepatcher javaagent but the launch has none{' in what could be read' if argfiles else ''}: {names}."))
+        findings.append(_finding("prepatcher-needed-but-missing", "REVIEW", "HIGH", f"Enabled mods need the Prepatcher javaagent but the launch has none{' in what could be read' if argfiles or variables else ''}: {names}."))
     if prepatcher_at and major is not None and major not in PREPATCHER_VALIDATED_MAJORS:
         findings.append(_finding("prepatcher-java-unvalidated", "REVIEW", "MEDIUM", f"Java {major} is outside Prepatcher's documented validated set {PREPATCHER_VALIDATED_MAJORS}; support is not claimed without separate validation."))
     if not launch["java"]:
@@ -277,7 +257,7 @@ def env_check(bat: Path, vmparams: list[Path] | None = None, mods_dir: Path | No
         findings.append(_finding("launcher-java-missing", "REVIEW", "HIGH", f"The launcher starts {launch['java']}, which does not exist: the game will not start. A rig moved without the JDK folder beside it does this."))
     return {"schema_version": 1, "launcher": str(bat), "files_read": launch["files"], "java": launch["java"] or None, "java_major": major, "java_version": version or None,
             "javaagents": agents, "prepatcher_present": bool(prepatcher_at), "prepatcher_last": prepatcher_last, "heap": heap,
-            "argfiles_missing": argfiles, "mods_needing_prepatcher": needers, "findings": findings}
+            "argfiles_missing": argfiles, "variables_unread": variables, "mods_needing_prepatcher": needers, "findings": findings}
 
 
 def verify_rig_launchers(rig: Path, bats: list[str] | None = None) -> list[dict]:
@@ -302,7 +282,9 @@ def verify_rig_launchers(rig: Path, bats: list[str] | None = None) -> list[dict]
         for argfile in result["argfiles_missing"]:
             problems.append({"bat": name, "id": "argfile-missing", "message": f"argument file {argfile} does not exist"})
         prep_expected = name.endswith(("-prep.bat", "-frpp.bat")) or "prepatcher" in name  # -frpp: Fast Rendering + Prepatcher (93.42)
-        if prep_expected and not result["prepatcher_last"]:
+        for variable in result["variables_unread"]:
+            problems.append({"bat": name, "id": "launcher-variable-unread", "message": f"{variable} is not plainly set, so which agents the launcher loads is not known"})
+        if prep_expected and not result["prepatcher_last"] and not result["variables_unread"]:
             problems.append({"bat": name, "id": "prep-launcher-without-agent", "message": "a -prep launcher must carry the Prepatcher agent, last"})
         if not prep_expected and result["prepatcher_present"] and "miko" not in name:
             problems.append({"bat": name, "id": "plain-launcher-with-agent", "message": "a launcher without -prep loads the Prepatcher agent"})
@@ -319,7 +301,7 @@ def render(result: dict) -> str:
     lines = [f"Launcher: {result['launcher']}", f"Files read: {', '.join(result['files_read']) or 'none'}",
              f"Java: {result['java_version']} (major {result['java_major']})", f"Heap: {result['heap']}"]
     lines.append("Javaagents: " + (" -> ".join(Path(a.replace('\\', '/')).name for a in result["javaagents"]) or "none"))
-    absent = "not known, an argument file was not read" if result["argfiles_missing"] else "absent"
+    absent = "not known, an argument file or variable was not read" if result["argfiles_missing"] or result["variables_unread"] else "absent"
     lines.append(f"Prepatcher: {'present, last' if result['prepatcher_last'] else 'present, NOT last' if result['prepatcher_present'] else absent}")
     lines += [f"[{f['classification']}/{f['confidence']}] {f['id']}: {f['message']}" for f in result["findings"]] or ["No findings."]
     return "\n".join(lines)

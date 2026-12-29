@@ -50,6 +50,7 @@ PROBE_HARNESS_PREFIXES = (
     "bridgeforge/group_accept.py",
     "bridgeforge/launch.py",
     "bridgeforge/launcher_click.py",
+    "bridgeforge/launcher_text.py",
     "bridgeforge/live_queue.py",
     "bridgeforge/log_triage.py",
     "bridgeforge/manifest_echo.py",

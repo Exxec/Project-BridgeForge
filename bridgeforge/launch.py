@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Callable
@@ -172,4 +173,8 @@ def stop_game(rig: Path, test_id: str, process, *, record_exit: bool = False, aw
     if watcher is not None:
         watcher.stop()
     if nothing_observed:  # last: a file that cannot be deleted must not leave the game running
-        safe_unlink(observation_path(rig, test_id), [Path(rig) / "logs"])
+        try:
+            safe_unlink(observation_path(rig, test_id), [Path(rig) / "logs"])
+        except (OSError, ValueError) as exc:  # raising here would replace the run's own result
+            print(f"bridgeforge: {observation_path(rig, test_id)} is an earlier run's exit record and could not be deleted ({exc}); "
+                  "do not record this run with --observe-exit", file=sys.stderr)

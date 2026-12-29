@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import unittest
 import zipfile
 from pathlib import Path
@@ -11,9 +12,11 @@ from unittest import mock
 
 from bridgeforge import launch
 from bridgeforge.bootstrap import bootstrap_mods
-from bridgeforge.capacity_run import check_capacity_log, check_rules, install_capacity_mod, parse_capacity_log
+from bridgeforge.capacity_run import CAPACITY_SOURCE, FLEETS, STATES_PER_FLEET, check_capacity_log, check_rules, install_capacity_mod, parse_capacity_log
 from bridgeforge.cli import main
-from bridgeforge.env_check import env_check, render
+from bridgeforge.env_check import env_check, render, verify_rig_launchers
+from bridgeforge.game_version import core_game_version
+from bridgeforge.launcher_text import argfile_words
 from bridgeforge.exit_observation import NATURAL, UNKNOWN, read_exit_observation, write_exit_observation
 from bridgeforge.live.prepatcher_log import launch_agents
 from bridgeforge.prepare_test import PrepareTestError, prepare_test
@@ -22,7 +25,7 @@ from bridgeforge.reference_rigs import (
     ReferenceRigError, reference_core_for_game_version, verify_reference_rig_manifest, write_reference_rig_manifest,
 )
 from bridgeforge.run_manifest import OWNER_FILE
-from tests.support import link_dir, resolved_temp_dir
+from tests.support import link_dir, resolved_temp_dir, stub_core
 from tests.support import write_text as _write
 
 AGENT = "StarsectorPrepatcherAgent.jar"
@@ -117,6 +120,29 @@ class RigWritesTests(unittest.TestCase):
             self.assertIn("cannot read", self._refused(rig, lambda: install_capacity_mod(rig)))
 
 
+    def test_a_missing_source_or_a_list_that_is_none_leaves_the_rig_as_it_was(self) -> None:
+        with resolved_temp_dir() as base:
+            rig = _rig(base)
+            install_capacity_mod(rig)
+            self.assertIn("holds no mod_info.json", self._refused(rig, lambda: install_capacity_mod(rig, source=base / "gone")))
+            _write(rig / "mods" / "enabled_mods.json", '{"enabledMods": "abc"}')
+            self.assertIn("is not a list", self._refused(rig, lambda: install_capacity_mod(rig)))
+
+    def test_a_workspace_and_a_junction_to_its_working_copy_are_one_copy(self) -> None:
+        with resolved_temp_dir() as base:
+            rig, working = _rig(base), _mod(base / "ws" / "working")
+            link_dir(working, rig / "mods" / "m")
+            self.assertEqual(prepare_test(base / "ws", rig / "mods" / "m", sync=True)["status"], "SAME_FOLDER")
+            _write(rig / "logs" / OWNER_FILE, json.dumps({"run_id": "R1", "manifest_id": "x"}))
+            self.assertIn("R1 owns the rig", self._refused(working, lambda: prepare_test(base / "ws", rig / "mods" / "m", bump=True)))
+
+    def test_a_rig_folder_that_holds_no_mod_is_refused_before_the_bump(self) -> None:
+        with resolved_temp_dir() as base:
+            rig, working = _rig(base), _mod(base / "working")
+            (rig / "mods" / "empty").mkdir()
+            self.assertIn("No mod_info.json", self._refused(working, lambda: prepare_test(working, rig / "mods" / "empty", bump=True)))
+
+
 class PrepareTestBootTests(unittest.TestCase):
     """D3: the exit code answers for the boot that was asked for."""
 
@@ -141,6 +167,21 @@ class PrepareTestBootTests(unittest.TestCase):
             self.assertEqual((code, booted.call_count), (1, 1))
             result = prepare_test(working, rig / "mods" / "m", bump=True)
             self.assertEqual((result["status"], result["bump"]["new_name"]), ("SAME_FOLDER", "m [BF r1]"))
+
+    def test_the_mod_under_test_is_always_booted(self) -> None:
+        with resolved_temp_dir() as base:
+            rig, working = _rig(base), _mod(base / "working")
+            _mod(rig / "mods" / "m")
+            for given, booted_with, added in (([], ["m"], True), (["lib"], ["lib", "m"], True), (["m", "lib"], ["m", "lib"], False)):
+                with self.subTest(given), mock.patch("bridgeforge.boot_test.run_boot_test", return_value={"status": "PASS"}) as booted, \
+                        contextlib.redirect_stdout(io.StringIO()) as said:
+                    self.assertEqual(main(["prepare-test", str(working), str(rig / "mods" / "m"), "--boot", str(rig), *(["--mods", *given] if given else [])]), 0)
+                    self.assertEqual(booted.call_args.args[1], booted_with)
+                    self.assertEqual("added m, the mod under test" in said.getvalue(), added)
+            for folder in (working, rig / "mods" / "m"):
+                _write(folder / "mod_info.json", "{ broken")
+            code, booted = self._run(working, rig / "mods" / "m", rig, "PASS")
+            self.assertEqual((code, booted.call_count), (1, 0))
 
     def test_another_rig_is_not_booted(self) -> None:
         with resolved_temp_dir() as base:
@@ -190,6 +231,54 @@ class EnvCheckTests(unittest.TestCase):
                     self.assertFalse(self._check(base, f"{line} java -javaagent:{AGENT} Main\njava.exe -Xmx4g Main")["prepatcher_present"])
             self.assertTrue(self._check(base, f"@java.exe -javaagent:{AGENT} Main")["prepatcher_last"])
 
+    def test_options_in_a_plain_variable_are_read(self) -> None:
+        agent = f"-javaagent:..\\mods\\P\\agent\\{AGENT}"
+        with resolved_temp_dir() as base:
+            for lines in (f"SET OPTS={agent}\njava.exe %opts% Main", f'@set "OPTS={agent}"\njava.exe %OPTS% Main', f"SET A={agent}\nSET B=-Xmx2g %A%\njava.exe %B% Main",
+                          f"SET JDK_JAVA_OPTIONS={agent}\njava.exe Main", f"SET _JAVA_OPTIONS={agent}\njava.exe -javaagent:x.jar Main", f"SET JAVA_TOOL_OPTIONS={agent}\njava.exe Main"):
+                with self.subTest(lines):
+                    result = self._check(base, lines)
+                    self.assertEqual((result["prepatcher_last"], self._ids(result)), (True, []))
+                    self.assertEqual(launch_agents(base / "run.bat"), [agent.split(":", 1)[1]])
+            old = self._check(base, f"SET JDK_JAVA_OPTIONS={agent}\njdk-8\\bin\\java.exe Main")
+            self.assertFalse(old["prepatcher_present"])  # Java 8 does not read it
+
+    def test_a_variable_whose_value_is_not_known_is_said(self) -> None:
+        with resolved_temp_dir() as base:
+            for lines in ("java.exe -Xmx2g %OPTS% Main", "IF EXIST x SET OPTS=-Xmx1g\njava.exe %OPTS% Main", "SET OPTS=-Xmx1g\nIF EXIST x SET OPTS=-Xmx2g\njava.exe %OPTS% Main", "SET OPTS=-Xmx1g\nIF EXIST x (\nSET OPTS=-Xmx3g\n)\njava.exe %OPTS% Main",
+                          "SET OPTS=-Xmx1g\nCALL other.bat\njava.exe %OPTS% Main", "SET OPTS=-Xmx1g\n:again\njava.exe %OPTS% Main", "SET /P OPTS=which?\njava.exe %OPTS% Main",
+                          "IF EXIST x SET JDK_JAVA_OPTIONS=-Xmx1g\njava.exe Main", "java.exe -javaagent:%AGENT% Main"):
+                with self.subTest(lines):
+                    result = self._check(base, lines)
+                    self.assertEqual(self._ids(result), ["launcher-variable-unread"])
+                    self.assertIn("Prepatcher: not known", render(result))
+                    self.assertIsNone(launch_agents(base / "run.bat"))
+            late = self._check(base, f"java.exe -Xmx2g %OPTS% -javaagent:{AGENT} Main")
+            self.assertEqual((late["prepatcher_last"], self._ids(late)), (True, ["launcher-variable-unread"]))
+            self.assertEqual(self._ids(self._check(base, "java.exe %* -Xmx2g Main %OTHER%")), [])
+            self.assertTrue(self._check(base, f"java.exe %* -javaagent:{AGENT} Main")["prepatcher_last"])
+            _write(base / "run-j25-prep.bat", "java.exe %OPTS% Main\n")
+            self.assertEqual([p["id"] for p in verify_rig_launchers(base)], ["launcher-variable-unread"])
+
+    def test_a_file_beside_the_launcher_that_is_missing_is_known_to_be(self) -> None:
+        with resolved_temp_dir() as base:
+            for lines in ('SET RT=%~dp0\njava.exe "@%RT%gone.txt"', "java.exe @%~DP0gone.txt"):
+                with self.subTest(lines):
+                    self.assertEqual([(f["id"], f["classification"]) for f in self._check(base, lines)["findings"]], [("argfile-missing", "REVIEW")])
+            _write(base / "a.txt", f"-javaagent:{AGENT}\n")
+            self.assertTrue(self._check(base, "java.exe @%~DP0a.txt Main")["prepatcher_last"])
+
+    def test_a_continued_quote_and_a_nested_file_are_read_as_the_jvm_reads_them(self) -> None:
+        with resolved_temp_dir() as base:
+            _write(base / "a.txt", f'"-Dx=a \\\n  b" "-Dy=c\n--add-opens java.base/java.lang=ALL-UNNAMED\n-javaagent:{AGENT}\nMain\n')
+            result = self._check(base, "java.exe @a.txt")
+            self.assertEqual((result["prepatcher_last"], self._ids(result)), (True, []))
+            self.assertEqual(argfile_words('"-Dx=a \\\r\n  b" c'), ["-Dx=a b", "c"])
+            _write(base / "outer.txt", "@a.txt\n")
+            result = self._check(base, "java.exe @outer.txt")
+            self.assertEqual((result["prepatcher_present"], self._ids(result)), (False, ["argfile-missing"]))
+            self.assertIn("does not expand it", result["findings"][0]["message"])
+
     def _mods(self, base: Path, enabled: str, info: str) -> Path:
         _write(base / "mods" / "enabled_mods.json", enabled)
         _write(base / "mods" / "box" / "mod_info.json", info)
@@ -207,6 +296,12 @@ class EnvCheckTests(unittest.TestCase):
             mods = self._mods(base, '{"enabledMods":["box"]}', "{ broken")
             self.assertEqual(self._ids(self._check(base, "java.exe Main", mods_dir=mods)), ["mod-list-unread"])
             self.assertEqual(self._ids(self._check(base, "java.exe Main", mods_dir=base / "none")), ["mod-list-unread"])
+            self.assertEqual(self._ids(self._check(base, "java.exe Main", mods_dir=base)), ["mod-list-unread"])  # the rig, not its mods folder
+            mods = self._mods(base, "{}", '{"id":"box"}')
+            self.assertEqual(self._ids(self._check(base, "java.exe Main", mods_dir=mods)), ["mod-list-unread"])
+            mods = self._mods(base, '{"enabledMods":["box"]}', '{"id":"box","dependencies":5}')
+            _write(mods / "odd" / "mod_info.json", '{"id":["box"]}')
+            self.assertEqual(self._ids(self._check(base, "java.exe Main", mods_dir=mods)), [])
             mods = self._mods(base, '{"enabledMods":[]}', "{ broken")  # nothing enabled went unread
             self.assertEqual(self._ids(self._check(base, "java.exe Main", mods_dir=mods)), [])
 
@@ -214,18 +309,52 @@ class EnvCheckTests(unittest.TestCase):
 class RunLogTests(unittest.TestCase):
     """D7 and the raid verdicts."""
 
-    def test_a_log_that_shows_nothing_never_holds_the_rules(self) -> None:
-        text = SAMPLE.read_text(encoding="utf-8") + "\nBF-CAP|END|frames=9\n"
-        verdict, reason = check_capacity_log(text)
-        self.assertEqual((verdict, reason), ("RULES_HOLD", "14 state(s) checked, all hold"))
-        self.assertEqual(check_capacity_log("nothing")[0], "NOT_OBSERVED")
-        self.assertEqual(check_capacity_log(SAMPLE.read_text(encoding="utf-8"))[0], "NOT_OBSERVED")  # no END
-        no_base = "\n".join(line for line in text.splitlines() if "C-mixed|built" not in line)
-        verdict, reason = check_capacity_log(no_base)
-        self.assertEqual((verdict, 'C-mixed cargo=1.0: not checked, the log has no "built" line' in reason), ("NOT_OBSERVED", True))
-        self.assertEqual(check_capacity_log(text.replace("travelSpeed=140.0", "travelSpeed=160.0"))[0], "RULES_BROKEN")
-        self.assertEqual(check_capacity_log(text.replace("|maxFuel=80.0", "", 2))[0], "NOT_OBSERVED")  # a state without its values
+    def _state(self, fleet: str, state: str, over: float = 0.0) -> str:
+        cost, speed = 0.1 * over, 20 * (8 if over == 0 else int(8 * (2 - (100 + over) / 100) + 0.5))
+        return (f"BF-CAP|{fleet}|{state}|maxCargo=100|spaceUsed={100 + over if over else 50}|fuel=1|maxFuel=2|crew=1|maxPersonnel=2|travelSpeed={speed}.0"
+                f"|suppliesPerDay={0.5 + cost}|excessCargoCost={cost}|excessFuelCost=0|excessPersonnelCost=0|maintenance=0.5|paused=true")
+
+    def _run(self, fleets: tuple[str, ...] = FLEETS) -> list[str]:
+        """A complete run of the mod: START, each fleet's built line and its states, END."""
+        lines = ["BF-CAP|START|paused=false"]
+        for fleet in fleets:
+            lines += [self._state(fleet, "built=0.0"), *(self._state(fleet, f"cargo={n}", 25.0 * (n % 4)) for n in range(STATES_PER_FLEET))]
+        return [*lines, "BF-CAP|SAVE|a=1|b=2", "BF-CAP|END|frames=9"]
+
+    def _verdict(self, lines: list[str]) -> str:
+        return check_capacity_log("\n".join(lines))[0]
+
+    def test_the_states_of_a_run_are_the_ones_the_mod_walks(self) -> None:
+        source = (CAPACITY_SOURCE / "data" / "scripts" / "bfcap" / "BfCapScript.java").read_text(encoding="utf-8")
+        listed = {name: re.search(name + r" = \{(.*?)\};", source, re.DOTALL)[1] for name in ("FLEETS", "RESOURCES", "LEVELS", "COMBOS")}
+        self.assertEqual(tuple(re.findall(r'\{"([^"]+)"', listed["FLEETS"])), FLEETS)
+        count = len(listed["RESOURCES"].split(",")) * len(listed["LEVELS"].split(",")) + listed["COMBOS"].count("{")
+        self.assertEqual(count, STATES_PER_FLEET)
+
+    def test_only_a_complete_walk_of_every_fleet_holds_the_rules(self) -> None:
+        run = self._run()
+        self.assertEqual(check_capacity_log("\n".join(run)), ("RULES_HOLD", "84 state(s) checked in the last complete run, all hold"))
+        fleet_b = [line for line in run if "B-warships" in line]
+        for name, lines in {"nothing": [], "no END": run[:-1], "no START": run[1:], "a fleet absent": [x for x in run if x not in fleet_b],
+                            "a fleet only built": [x for x in run if x not in fleet_b[1:]], "one state gone": [x for x in run if x != fleet_b[5]],
+                            "no built line": [x for x in run if x != fleet_b[0]], "a value gone": [x.replace("|maxFuel=2", "") for x in run],
+                            "a built line cut short": [x.replace("travelSpeed=160.0", "travelSpeed=", 1) if "|built" in x else x for x in run]}.items():
+            with self.subTest(name):
+                self.assertEqual(self._verdict(lines), "NOT_OBSERVED")
+
+    def test_two_runs_in_one_log_are_judged_apart(self) -> None:
+        run, partial = self._run(), self._run(FLEETS[:1])
+        verdict, reason = check_capacity_log("\n".join([*run, *run[:4]]))
+        self.assertEqual((verdict, reason.endswith("a later run in this log was cut short")), ("RULES_HOLD", True))
+        self.assertEqual(self._verdict([*run, *partial]), "NOT_OBSERVED")  # the last complete run is the one that lacks fleets
+        self.assertEqual(self._verdict([*run, *(x.replace("excessFuelCost=0", "excessFuelCost=7") for x in run[:4])]), "RULES_BROKEN")
+
+    def test_the_supplies_per_day_are_compared(self) -> None:
+        self.assertEqual(self._verdict([re.sub("suppliesPerDay=[^|]*", "suppliesPerDay=999", x) for x in self._run()]), "RULES_BROKEN")
+        sample = SAMPLE.read_text(encoding="utf-8")
+        self.assertEqual(check_rules(parse_capacity_log(sample)), [])
         self.assertTrue(check_rules([]))
+        no_base = "\n".join(line for line in sample.splitlines() if "C-mixed|built" not in line)
         self.assertEqual(len(check_rules(parse_capacity_log(no_base))), 7)
 
     def test_a_cancelled_raid_is_not_an_observed_one(self) -> None:
@@ -253,6 +382,15 @@ class ExitRecordTests(unittest.TestCase):
                 write_exit_observation(rig, "T", NATURAL, 0)
                 launch.stop_game(rig, "T", process, **kwargs)
                 self.assertEqual(read_exit_observation(rig, "T"), (UNKNOWN, None))
+
+
+    def test_a_record_that_cannot_be_deleted_does_not_replace_the_runs_result(self) -> None:
+        process = mock.Mock(pid=1)
+        process.poll.return_value = 0
+        with resolved_temp_dir() as rig, mock.patch("bridgeforge.boot_test._running_java_under", return_value=[]), \
+                mock.patch("bridgeforge.safeio.safe_unlink", side_effect=PermissionError("locked")), contextlib.redirect_stderr(io.StringIO()) as said:
+            launch.stop_game(rig, "T", process)
+        self.assertIn("could not be deleted", said.getvalue())
 
 
 class ReferenceRigTests(unittest.TestCase):
@@ -291,6 +429,36 @@ class ReferenceRigTests(unittest.TestCase):
         with resolved_temp_dir() as base:
             write_reference_rig_manifest(self._install(base, "0.9.1a-RC8"), game_version="0.91a", repo_root=base)
             self.assertIsNotNone(reference_core_for_game_version("0.91a", repo_root=base))
+            self.assertIsNotNone(reference_core_for_game_version("0.9.1a-RC8", repo_root=base))
+
+    def test_the_release_candidate_counts(self) -> None:
+        with resolved_temp_dir() as base:
+            install = self._install(base, "0.98.5a-RC9")
+            with self.assertRaises(ReferenceRigError):
+                write_reference_rig_manifest(install, game_version="0.98.5a-RC10", repo_root=base)
+            manifest = write_reference_rig_manifest(install, game_version="0.98.5a", repo_root=base)
+            write_reference_rig_manifest(install, game_version="0.98.5a-rc9", output=base / "typed.json")
+            self._core(install / "starsector-core", "0.98.5a-RC10")
+            with contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertIsNone(reference_core_for_game_version("0.98.5a", repo_root=base))
+            self.assertIn("--replace", said.getvalue())
+            self.assertEqual(self._game_check(manifest), "FAIL")
+
+    def test_a_damaged_core_jar_names_no_build(self) -> None:
+        with resolved_temp_dir() as base:
+            install = self._install(base, None)
+            write_reference_rig_manifest(install, game_version="0.62a", repo_root=base)
+            jar = install / "starsector-core" / "starfarer_obf.jar"
+            with zipfile.ZipFile(jar, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("V.class", b"0.62a-RC1 " * 500)
+            data = bytearray(jar.read_bytes())
+            data[37:41] = b"\xff\xff\xff\xff"  # the first bytes of the compressed entry
+            jar.write_bytes(bytes(data))
+            self.assertIsNone(core_game_version(install / "starsector-core"))
+            self.assertIsNotNone(reference_core_for_game_version("0.62a", repo_root=base))
+            (install / "starsector-core" / "starfarer.api.jar").unlink()
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertIsNone(reference_core_for_game_version("0.62a", repo_root=base))
 
     def test_a_core_that_names_no_build_is_said_and_still_used_until_it_changes(self) -> None:
         with resolved_temp_dir() as base:
@@ -310,6 +478,19 @@ class BootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "both have the mod id m"):
                 bootstrap_mods(mods, vanilla_core=base, baselines_dir=base / "baselines", manifests_dir=base / "manifests")
             self.assertFalse((base / "baselines").exists() or (base / "manifests").exists())
+
+    def test_a_second_call_for_another_folder_keeps_the_first_ones_manifest(self) -> None:
+        with resolved_temp_dir() as base:
+            core = stub_core(base / "core")
+            first, second = _mod(base / "a"), _mod(base / "b")
+            where = {"vanilla_core": core, "baselines_dir": base / "baselines", "manifests_dir": base / "manifests"}
+            bootstrap_mods([first], **where)
+            before = _tree(base / "manifests")
+            with self.assertRaisesRegex(ValueError, "was bootstrapped from"):
+                bootstrap_mods([second], **where)
+            self.assertEqual(_tree(base / "manifests"), before)
+            bootstrap_mods([first], **where)
+            self.assertTrue(bootstrap_mods([second], overwrite=True, **where)["m"]["baseline_written"])
 
 
 if __name__ == "__main__":

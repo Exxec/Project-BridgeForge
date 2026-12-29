@@ -33,7 +33,7 @@ def add_parser(subcommands) -> None:
     prepare_test_cmd.add_argument("--label", default=DEFAULT_LABEL)
     prepare_test_cmd.add_argument("--no-manifest", action="store_true", help="with --bump: don't record the per-tag build manifest for test-plan")
     prepare_test_cmd.add_argument("--boot", type=Path, metavar="RUNTIME_DIR", help="run a boot test against this runtime after a successful sync")
-    prepare_test_cmd.add_argument("--mods", nargs="+", default=[], metavar="ID", help="mod ids to enable for --boot")
+    prepare_test_cmd.add_argument("--mods", nargs="+", default=[], metavar="ID", help="mod ids to enable for --boot; the mod under test is added when it is not named")
     prepare_test_cmd.add_argument("--timeout", type=int, default=240)
     prepare_test_cmd.add_argument("--log-name")
     prepare_test_cmd.add_argument("--keep-mods", action="store_true")
@@ -338,6 +338,8 @@ def _run_prepare_test(args: argparse.Namespace) -> int:
             print(f"Mod ids: {result['mod_ids']}")
         if "bump" in result:
             print(f"Bumped build tag: {result['bump']['old_name']} -> {result['bump']['new_name']}")
+        if "boot_mods" in result:
+            print(f"Boot mods: {result['boot_mods']}" + (f" ({result['boot_note']})" if "boot_note" in result else ""))
         if "boot_test" in result:
             boot_result = result["boot_test"]
             print(f"Boot test: {boot_result.get('status')} {boot_result.get('reason', '')}".rstrip())
