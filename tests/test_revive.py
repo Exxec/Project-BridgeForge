@@ -357,7 +357,7 @@ class EscalationRunTests(unittest.TestCase):
             backups = list((workspace / "working" / "data" / "config").glob("*.pre-bf-escalation-*.bak"))
             check = verify(load_packet(workspace, AGENT_PACKET), workspace / "working")
             ledger = [json.loads(line) for line in (workspace / "reports" / "escalations" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
-            prompt = (workspace / "scratch" / "escalations" / AGENT_PACKET / "attempt-1" / "PROMPT.md").read_text(encoding="utf-8")
+            prompt = (workspace / "scratch" / "escalations" / AGENT_PACKET / "attempt-2" / "PROMPT.md").read_text(encoding="utf-8")
         self.assertEqual(dry["outcome"], "VERIFIED")
         self.assertIn("255,,0", untouched)
         self.assertEqual(result["outcome"], "APPLIED")

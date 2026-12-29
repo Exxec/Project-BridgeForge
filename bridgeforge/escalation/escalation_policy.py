@@ -201,7 +201,7 @@ def _compile_check(changed: list[str], before: list[dict], after: list[dict], va
         return _check("compile", INCOMPLETE, "the compile check was skipped (a compiler or dependency was unavailable)", tool=tool)
     old, new = ([f for f in side if f["id"] in COMPILE_ERROR_IDS] for side in (before, after))
     worse = added_damage(old, new)
-    b, a = ({(f["id"], f.get("file") or "", str(f.get("evidence"))) for f in side} for side in (old, new))
+    b, a = ({(f["id"], f.get("file") or "", str(f.get("evidence"))) for f in side if not f.get("accepted")} for side in (old, new))
     if worse:
         return _check("compile", FAIL, f"new compile errors in {len(worse)} file(s)", tool=tool, outputs=_digest(sorted(a)), evidence=[f"{d['id']}|{d['file']}" for d in worse[:5]])
     if a:
@@ -231,7 +231,7 @@ def _new_findings_check(damage: list[dict], after: list[dict], tool: dict, befor
 
 def evaluate_attempt(packet: dict | None, workspace: Path, sandbox: Path, changed: list[str], flags: list[str],
                      diffs: dict[str, list[str]], *, before: list[dict] | None = None) -> dict:
-    """Every gate for one attempt. It is compared with the scan its own start was given; `before`, a `revive._scan` of working/ (pass it to
+    """Every gate for one attempt, over all findings, accepted ones too: an acceptance does not cover what the agent added. It is compared with the scan its own start was given; `before`, a `revive._scan` of working/ (pass it to
     scan once), stands in for an attempt from before that was kept."""
     if packet is None:
         c = _check("packet", FAIL, "the packet file is gone (revive regenerates packets)")
@@ -268,7 +268,7 @@ def evaluate_attempt(packet: dict | None, workspace: Path, sandbox: Path, change
                          inputs=output_hash, outputs=_digest(sorted(_finding_keys(after)))))
     before_keys, after_keys = _finding_keys(before), _finding_keys(after)
     targets = set(packet.get("merged") or [packet["finding"]])
-    remaining = [k for k in after_keys if k[0] in targets and (not packet.get("file") or k[1] == packet["file"])]
+    remaining = [f for f in _open(after) if f["id"] in targets and not f.get("accepted") and (not packet.get("file") or (f.get("file") or "") == packet["file"])]
     checks.append(_check("finding-gone", FAIL if remaining else PASS, f"{len(remaining)} remain" if remaining else "gone", tool=tool))
     damage = added_damage(before, _open(after))
     checks.append(_new_findings_check(damage, after, tool, before_keys, after_keys))

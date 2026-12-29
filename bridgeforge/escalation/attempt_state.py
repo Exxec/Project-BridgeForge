@@ -1,10 +1,11 @@
 """What is known of an agent attempt: its start, its outcome, and which ledger entry speaks for it (ROADMAP-3 106.3).
 
-`escalation run` numbers attempts from 1 again on every run, so a folder `attempt-1` and an older ledger line "attempt 1 VERIFIED" may
-speak of different work. An attempt's folder therefore holds, beside the copy the agent worked in:
+`escalation run` numbers attempts from 1 again (after a verified attempt that still waits to be applied, from the number after it), so a
+folder `attempt-1` and an older ledger line "attempt 1 VERIFIED" may speak of different work. An attempt's folder therefore holds, beside the copy the agent worked in:
 
 - `START_TREE.json`: the hashes of the files it started from (ROADMAP P15 31.8);
-- `START_FINDINGS.json`: the scan of those files, before the agent touched them, which says what an attempt made worse (C3);
+- `START_FINDINGS.json`: the scan of those files, before the agent touched them, which says what an attempt made worse (C3). It holds
+  the accepted findings too: accepting one does not accept what an agent adds to it;
 - `SETTINGS_BASELINE.json`: the workspace's own, which the scan reads beside `working/` (C9). An attempt's scans never add to it;
 - `OUTCOME.json`: how it ended, written when it ended. An attempt with a start and no outcome never finished.
 
@@ -13,6 +14,8 @@ Attempts from before 2026-12-28 have no START_FINDINGS.json and no OUTCOME.json:
 from __future__ import annotations
 
 import json
+import os
+import re
 from pathlib import Path
 
 from bridgeforge.escalation.new_damage import trimmed
@@ -20,6 +23,7 @@ from bridgeforge.file_hash import sha256_file, sha256_file_or_none
 from bridgeforge.jsonl_log import read_records
 from bridgeforge.safeio import atomic_write_bytes, atomic_write_json
 from bridgeforge.scan.scan_common import SETTINGS_BASELINE_FILE
+from bridgeforge.standing_acceptance import blocks_when_new
 
 START_TREE_FILE = "START_TREE.json"
 START_FINDINGS_FILE = "START_FINDINGS.json"
@@ -38,6 +42,23 @@ def changed_since(start: dict[str, str], now: dict[str, str]) -> list[str]:
 def moved_on(start: dict[str, str], working: Path, names: list[str]) -> list[str]:
     """Those of `names` that are not in `working` as the attempt found them: somebody edited them meanwhile."""
     return [name for name in names if sha256_file_or_none(working / name) != start.get(name)]
+
+
+MOD_FOLDER = "<mod folder>"
+
+
+def without_root(findings: list[dict], root: Path) -> list[dict]:
+    """The findings with the scanned folder's own path taken out of their evidence, in any spelling: Janino names a script by its full path,
+    and the copies of two attempts lie in different folders."""
+    pattern = re.compile("|".join(sorted({r"[\\/]+".join(re.escape(part) for part in re.split(r"[\\/]+", str(path).rstrip("\\/")))
+                                          for path in (root, root.absolute(), root.resolve())}, key=len, reverse=True)).join(("(?:", r")(?!\w)")),
+                         re.IGNORECASE if os.name == "nt" else 0)
+    return [{**f, "evidence": [pattern.sub(MOD_FOLDER, str(item)) for item in f["evidence"]]} if f.get("evidence") else f for f in findings]
+
+
+def comparable(findings: list[dict], root: Path) -> list[dict]:
+    """What a packet keeps of the scan of `root` it was made from, for `escalation verify`."""
+    return trimmed(without_root([f for f in findings if blocks_when_new(f["id"])], root))
 
 
 def read_json(path: Path) -> object | None:
@@ -63,7 +84,7 @@ def _take_settings_baseline(workspace: Path, attempt_dir: Path) -> None:
 
 
 def scan_packet_tree(packet: dict, working: Path) -> list[dict]:
-    """`revive._scan` of a packet's mod copy, for the version and with the libraries revive scanned with, and beside an attempt's copy the
+    """Every finding of a packet's mod copy, the accepted ones marked `accepted`: `revive._scan` for the version and with the libraries revive scanned with, and beside an attempt's copy the
     workspace's settings baseline: another way of scanning reads as other findings."""
     from bridgeforge.revive import _scan, packet_provider_roots
 
@@ -71,9 +92,11 @@ def scan_packet_tree(packet: dict, working: Path) -> list[dict]:
     vanilla = Path(packet["vanilla_core"]) if packet.get("vanilla_core") else None
     workspace = _workspace_of(working.parent)
     if workspace is None:
-        return _scan(working, vanilla, packet.get("target"), provider_roots=packet_provider_roots(packet))
+        found = _scan(working, vanilla, packet.get("target"), provider_roots=packet_provider_roots(packet), keep_accepted=True)
+        return without_root(found, working)
     _take_settings_baseline(workspace, working.parent)
-    return _scan(working, vanilla, packet.get("target"), provider_roots=packet_provider_roots(packet), record_settings=False)
+    found = _scan(working, vanilla, packet.get("target"), provider_roots=packet_provider_roots(packet), record_settings=False, keep_accepted=True)
+    return without_root(found, working)
 
 
 def record_start(packet: dict, attempt_dir: Path, earlier: tuple[dict, list[dict]] | None = None) -> tuple[dict[str, str], list[dict]]:
@@ -141,4 +164,20 @@ def why_not_applicable(entry: dict, attempt_dir: Path) -> str | None:
     ended = folder_outcome(attempt_dir)
     if ended is not None and ended.get("outcome") not in ("VERIFIED", "APPLIED"):
         return f"the ledger's VERIFIED is an earlier run's, and the attempt now in the folder ended {ended.get('outcome') or 'UNFINISHED'}"
+    return None
+
+
+def waiting_attempt(workspace: Path, packet_id: str) -> int | None:
+    """The packet's attempt that is VERIFIED and not applied yet: the one `escalation apply` takes. A later attempt that FAILED or was
+    stopped does not replace it; one that was VERIFIED or APPLIED does."""
+    entries, _unreadable = ledger_attempts(workspace)
+    root = Path(workspace) / "scratch" / "escalations" / packet_id
+    for (packet, number), entry in reversed(entries.items()):
+        folder = root / f"attempt-{number}"
+        if packet != packet_id or entry.get("outcome") not in ("VERIFIED", "APPLIED"):
+            continue
+        if entry["outcome"] == "APPLIED":
+            return None
+        if (folder / "working").is_dir() and why_not_applicable(entry, folder) is None:
+            return number
     return None

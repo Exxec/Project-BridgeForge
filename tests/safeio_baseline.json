@@ -77,8 +77,7 @@
       "write_text": 2
     },
     "escalation/escalation.py": {
-      "rmtree": 2,
-      "write_text": 1
+      "rmtree": 2
     },
     "escalation/escalation_queue.py": {
       "write_text": 3

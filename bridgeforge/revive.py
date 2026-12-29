@@ -33,12 +33,12 @@ from .revive_build import BytecodeUnavailable, declared_build, deferring_stamp, 
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
 from .revive_jars import approved_rebuilds, could_not_run, partial_refusals, refusal
 from .jar_backed import jars_of_sources, packet_lines as jar_backed_lines
-from .escalation.new_damage import trimmed
+from .escalation.attempt_state import comparable
 from .jsonl_log import append_record
 from .previous_build import annotate_packets, compare as compare_previous, packet_lines, packet_summary
 from .revive_version import _declared_game_version, _reference_comparison, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
-from .standing_acceptance import accepted_records, accepts, blocks_when_new
+from .standing_acceptance import accepted_records, accepts
 from bridgeforge.file_hash import sha256_file_or_none as _sha256  # 96.5 A10
 from bridgeforge.rig.queue_rig import queue_rig_mods
 
@@ -154,12 +154,13 @@ def _target_profile(target: str | None):
 
 def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, reference_core: Path | None = None,
           keep: dict | None = None, extra_providers: list[Path] | None = None, provider_roots: list[Path] | None = None,
-          record_settings: bool = True) -> list[dict]:
+          record_settings: bool = True, keep_accepted: bool = False) -> list[dict]:
     """Scan findings minus the ones the mod's own baseline accepts (working/reports/baseline*.json):
     an accepted finding is never fixed, packeted or counted against the mod. `keep` receives the whole scan result
     (`keep["result"]`) and its provider roots, so revive can register the very scan it decided on (ROADMAP-3 96.5 P3).
     `provider_roots`: the exact folders to resolve libraries in (`packet_provider_roots`), instead of working them out.
-    `record_settings=False`: the copy is an agent's, whose settings.json changes nobody accepted (106.3 C9)."""
+    `record_settings=False`: the copy is an agent's, whose settings.json changes nobody accepted (106.3 C9).
+    `keep_accepted`, and `keep["findings"]`: all, those marked `accepted`: accepting a finding must not hide what a change adds to it (C3)."""
     from .baseline import is_accepted, mod_baseline_keys, new_details
     from bridgeforge.scan.scanner import scan_mod
 
@@ -179,7 +180,12 @@ def _scan(working: Path, vanilla_core: Path | None, target: str | None = None, r
         later = new_details(finding, accepted)
         if later:
             finding["new_since_accepted"] = later  # why an accepted finding is back (106.3 B2)
-    return drop_covered_jar_findings(opened, sources=accepted_sources)
+    opened = drop_covered_jar_findings(opened, sources=accepted_sources)
+    asked = {id(f) for f in opened}
+    everything = [f if id(f) in asked else {**f, "accepted": True} for f in findings]
+    if keep is not None:
+        keep["findings"] = everything
+    return everything if keep_accepted else opened
 
 
 def _record_settings_baseline(working: Path, findings: list[dict]) -> None:
@@ -480,10 +486,10 @@ def _informational(finding: dict) -> bool:
 
 
 def build_packets(workspace: Path, findings: list[dict], pending_fixes: list[dict], *, vanilla_core: Path | None, now=None,
-                  options_for=None, imports_for=None) -> list[dict]:
+                  options_for=None, imports_for=None, scanned: list[dict] | None = None) -> list[dict]:
     working = workspace / "working"
     baseline = sorted({"|".join(finding_key(f)) for f in findings})
-    listed = trimmed([f for f in findings if blocks_when_new(f["id"])])  # what `escalation verify` compares with (106.3 C3)
+    listed = comparable(findings if scanned is None else scanned, working)  # what `escalation verify` compares with (106.3 C3)
     packets = []
     fixer_state = {item["finding"]: item for item in pending_fixes}
     groups: dict[tuple[str, str], list[dict]] = {}
@@ -721,7 +727,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
             cache["providers"] = merged_providers(roots, provider_index, exclude=working)
         return import_resolution(group, cache["providers"], api_catalogue)
 
-    packets = build_packets(workspace, findings, pending, vanilla_core=vanilla_core, now=now, options_for=options_for, imports_for=imports_for)
+    packets = build_packets(workspace, findings, pending, vanilla_core=vanilla_core, now=now, options_for=options_for, imports_for=imports_for, scanned=last["findings"])
     for packet in packets:
         packet["target"] = target  # and which version it was scanned for
         packet["provider_roots"] = [str(root) for root in last.get("provider_roots") or []]  # what verifying it must resolve against
