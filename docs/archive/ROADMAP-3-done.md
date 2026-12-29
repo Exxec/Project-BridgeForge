@@ -370,6 +370,9 @@ PERFORMED until the next rig session):
   Status: DONE 2026-11-19 (closed as already built)
 - 78.6 Clean exit: the probe writes a done marker; the harness closes the window and records a natural exit by default.
   **Closed 2026-11-19 (roadmap review): already built.** `graceful_exit.py`: done marker, then WM_CLOSE, natural exit recorded.
+  **Note 2026-12-29 (106.3 area 9): the last part is wrong.** No automated run ever recorded a natural exit: all 350 exit files of `_rig-0985a` and all 18 of `_rig-genes`
+  say KILLED, 347 of the 350 after the full 60 s. The game's window ignores WM_CLOSE (RC8-112). A finished run's verdict never rested on it. The other request waits for one
+  live run (`docs/LOCAL_HANDOFF.md`, 0b).
   Status: DONE 2026-11-19 (closed as already built)
 - 78.7 "What was exercised" per mod; a mod with nothing exercised is flagged HOLLOW.
   **Closed 2026-11-19 (roadmap review): already built.** `exercised.py` (HOLLOW).

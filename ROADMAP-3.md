@@ -30,7 +30,9 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 7, the rest of the root, first part (texts, content, verdicts, records): reviewed 2026-12-29, 29 groups (A1-A12, B1-B17), fixed, and about 32 more from the second reviews.
   Area 7, second part (rigs, archives, snapshots, copies, stored evidence): reviewed 2026-12-29, 28 groups (C1-C15, D1-D13), fixed, and about 30 more from the second reviews. No real
   archive, snapshot or jar record showed damage; seven workspaces' jars are now called not proven by content.
-  Next: the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md` (8, the Java code, is being fixed; 9, the tests and hooks).
+  Area 8 done 2026-12-29, the Java code (#429): 8 groups and about 20 more from the second review, all fixed; probe 0.3.20 played on RC10 the same day. 117 of 185 mods with loose scripts still PASS, four became UNKNOWN.
+  Area 9, tests, CI, hooks and scripts: reviewed 2026-12-29, 21 faults, 18 fixed; three ratchets are left to 106.4. An automated run now closes the game by itself (RC8-112).
+  Next: 106.4.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.
@@ -9062,6 +9064,8 @@ roadmap line, add a rig step), printing what it changed. Unticked boxes do nothi
 route them through `exit_observation` so every live record can carry NATURAL/KILLED, not only `probe-group live
 --natural-exit`.
 **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** `probe-group live` already records a natural exit (78.6, `graceful_exit.py`).
+**Note 2026-12-29 (106.3 area 9): that reason was wrong.** `probe-group live` never recorded one: all 368 automated runs of the two 0.98.5a rigs say KILLED (RC8-112).
+The item stays culled; the exit record now says why a run was killed, and `docs/LOCAL_HANDOFF.md` 0b has the live run that may give the first natural exit.
 
 **77.22 Evidence queue and rig-session planner.** `board --live-pending` gathers every LIVE PENDING / NOT_RUN gate from
 BridgeForge, Salvor, VoidSmith, SPW and Project Go status files (via a small machine-readable gate list per repo, R7),

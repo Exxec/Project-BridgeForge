@@ -1,4 +1,4 @@
-"""ROADMAP 70 H1.1/H1.2 ratchet: bare `.write_text(` and `shutil.rmtree(` call sites per module may only shrink.
+"""ROADMAP 70 H1.1/H1.2 ratchet: bare `.write_text(`, `.write_bytes(`, `open(..., "w")` and `rmtree(` call sites per module may only shrink.
 
 Before bridgeforge/safeio.py existed there were 182 in-place writes and 15 unguarded tree deletes. New code uses
 `atomic_write_text` / `safe_rmtree`; old call sites are converted as they are touched, and `tests/safeio_baseline.json` records what is
@@ -20,7 +20,9 @@ from bridgeforge.source_paths import python_sources
 
 PACKAGE = Path(__file__).resolve().parent.parent / "bridgeforge"
 BASELINE = Path(__file__).resolve().parent / "safeio_baseline.json"
-PATTERNS = {"write_text": re.compile(r"\.write_text\("), "rmtree": re.compile(r"shutil\.rmtree\(")}
+PATTERNS = {"write_text": re.compile(r"\.write_text\("), "rmtree": re.compile(r"\brmtree\("),  # bare or `shutil.`; not safe_rmtree
+            "write_bytes": re.compile(r"\.write_bytes\("),
+            "open_for_writing": re.compile(r"\bopen\([^\n]*?[\"'](?:[wax][bt]?\+?|r[bt]?\+)[bt]?[\"']")}
 EXEMPT = {"safeio.py"}  # the module that implements the safe versions
 ZIP_EXEMPT = {"zipsafe.py"}  # the module that implements the bounded reads
 
@@ -133,6 +135,19 @@ class SafeIoRatchetTests(unittest.TestCase):
         self.assertEqual(stale, [], "run `python -m tests.test_safeio_ratchet --write` to record the lower counts")
 
 
+class PatternTests(unittest.TestCase):
+    def test_each_way_to_write_or_delete_is_seen(self) -> None:
+        # 106.3 area 9: only `.write_text(` and `shutil.rmtree(` were.
+        seen = {"p.write_bytes(b'')": "write_bytes", "open(p, 'w', encoding='utf-8')": "open_for_writing", 'p.open("ab")': "open_for_writing", "p.open('r+b')": "open_for_writing",
+                "p.open(mode='xb')": "open_for_writing", "rmtree(p)": "rmtree", "shutil.rmtree(p)": "rmtree", "p.write_text('')": "write_text"}
+        for line, kind in seen.items():
+            with self.subTest(line=line):
+                self.assertEqual([name for name, pattern in PATTERNS.items() if pattern.search(line)], [kind])
+        for line in ("open(p)", "p.open('rb')", "open(p, encoding='ascii')", "safe_rmtree(p, [q])", "atomic_write_bytes(p, b'')", "archive.open('data/w.csv')"):
+            with self.subTest(line=line):
+                self.assertEqual([name for name, pattern in PATTERNS.items() if pattern.search(line)], [])
+
+
 class BoundedZipReadTests(unittest.TestCase):
     """ROADMAP-3 93.33: a hostile jar entry must not be read into memory whole."""
 
@@ -166,7 +181,7 @@ class BoundedZipReadTests(unittest.TestCase):
 
 if __name__ == "__main__":
     if "--write" in sys.argv:
-        BASELINE.write_text(json.dumps({"schema_version": 1, "modules": counts()}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        BASELINE.write_text(json.dumps({"schema_version": 1, "modules": counts()}, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         total = {k: sum(r.get(k, 0) for r in counts().values()) for k in PATTERNS}
         print("wrote", BASELINE, total)
     else:

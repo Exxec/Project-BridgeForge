@@ -90,6 +90,20 @@ class ContractCheckTests(unittest.TestCase):
         self.assertEqual("NOT_RUN", rows["bridgeforge-gene", "Exxec/Project-Go"]["outcome"])
         self.assertEqual("NOT_RUN", rows["bridgeforge-gene", "Exxec/Project-Salvor"]["outcome"])
         self.assertEqual(2, check.exit_code(self.rows))
+        self.assertNotIn("Exxec/Project-Go", check.unchecked_beyond(self.rows, ()))
+
+    def test_a_project_whose_pin_is_gone_is_not_excused_as_an_older_one(self) -> None:
+        current = {"gene.schema.json": b"{}"}
+        go = next(consumer for consumer in check.GENE_CONSUMERS if consumer.repo == "Exxec/Project-Go")
+        with resolved_temp_dir() as root:
+            for pinned, excused in ((None, False), ("0" * 64, True)):
+                if pinned:
+                    _write(root / check.PIN, pinned)
+                    if go.copy:
+                        (root / go.copy).mkdir(parents=True)
+                row = {"repo": go.repo, **check.gene_result(go, current, "1" * 64, root)}
+                self.assertEqual("NOT_RUN", row["outcome"])
+                self.assertEqual([] if excused else [go.repo], check.unchecked_beyond([row], ()))
 
     def test_a_reader_whose_tests_are_gone_does_not_pass(self) -> None:
         self.assertEqual("BROKEN", self._check(reader="import unittest\n")["bridgeforge-gene", "Exxec/SPW"]["outcome"])

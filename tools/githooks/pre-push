@@ -3,6 +3,14 @@
 # (`bridgeforge hygiene` reports when it is off). It runs tools/prepush-check.ps1, which is Windows PowerShell.
 set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
+# Git names what is pushed on stdin. The checks read the working tree, so another branch's commit goes out untested: say so (106.3 area 9).
+head="$(git rev-parse HEAD)"
+[ -t 0 ] || while read -r local_ref local_sha _; do  # run by hand there is nothing to read
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac  # all zeros: the push deletes a branch
+    if [ "$(git rev-parse "$local_sha^{commit}" 2>/dev/null)" != "$head" ]; then
+        echo "pre-push: $local_ref is not the checked-out commit: what is pushed is NOT what is checked here" >&2
+    fi
+done
 if ! command -v powershell.exe >/dev/null 2>&1; then
     echo "pre-push: powershell.exe not found; tools/prepush-check.ps1 skipped" >&2
     exit 0

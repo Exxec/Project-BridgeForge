@@ -96,6 +96,14 @@ class DocTestListTests(unittest.TestCase):
                 self.assertTrue((ROOT / "tests" / f"{module}.py").is_file())
         self.assertTrue(data.get("measured_on") and data.get("method"))
 
+    def test_a_module_that_names_a_document_of_this_repository_is_listed(self):
+        # 106.3 area 9: test_standing_acceptance read docs/RC8_BEHAVIOUR.md and no documents-only pull request ran it.
+        listed = json.loads(DOC_TESTS.read_text(encoding="utf-8"))["modules"]
+        names_one = re.compile(r'(?:ROOT|REPO|\.parent|parents\[1\]) / "(?:docs(?:/|" / ")[\w/-]+|ROADMAP[\w-]*)\.md"')
+        reading = [path.stem for path in sorted((ROOT / "tests").glob("test_*.py")) if names_one.search(path.read_text(encoding="utf-8"))]
+        self.assertIn("test_standing_acceptance", reading)
+        self.assertEqual([module for module in reading if module not in listed], [])
+
     def test_each_module_names_the_documents_it_read_and_they_are_documentation(self):
         data = json.loads(DOC_TESTS.read_text(encoding="utf-8"))
         self.assertEqual(sorted(data["reads"]), data["modules"])

@@ -221,6 +221,7 @@ Built and unit-tested offline; nothing below has been run. Order matters: R1 fir
    `process_exit_observed`. Check the code is the launcher's (`cmd /c run-j25-direct.bat`): it equals Java's only if the bat ends
    on the java call; confirm that in the bat before Project Go treats it as Java's exit. `bf-test.ps1 launch` and `boot_test`
    still kill the tree and record nothing.
+   Closing request: done 2026-12-29 (DIAG-A8-20261229-GRP, NATURAL, code 0; RC8-112). `title-bar` is the default; an automated run now ends by itself.
 2. **R2 registry.** `finding-stats --rescan-stale --write bridgeforge-state/finding-stats/<date> --vanilla-core $core` in the
    background (every real workspace reads UNKNOWN until registered). Then `auto-open "In operation"` and
    `finding-stats --promotion <dir>`; put UNEXPLAINED cases and promotion shapes into ROADMAP 73. Check the EPTA follow-up scan

@@ -12,7 +12,7 @@ for _name in [name for name in os.environ if name.startswith("GIT_")]:
     del os.environ[_name]
 # BRIDGEFORGE_DATA_ROOT points commands at the owner's real In operation/, Done/ and bridgeforge-state/ (96.5 A2); a test
 # must never resolve its defaults there.
-os.environ.pop("BRIDGEFORGE_DATA_ROOT", None)
+_OWNERS_DATA_ROOT = os.environ.pop("BRIDGEFORGE_DATA_ROOT", None)  # `local_data_root` alone still reads there
 # A machine where live testing is paused (bridgeforge-state/live-paused.json, ROADMAP-3 98.16) would refuse every fake game
 # the tests start; point the flag at a path in a fresh temporary folder instead, which no test creates unless it means to.
 os.environ["BRIDGEFORGE_LIVE_PAUSE_FILE"] = os.path.join(tempfile.mkdtemp(prefix="bf-suite-pause-"), "live-paused.json")
@@ -118,6 +118,29 @@ def link_dir(target: Path, link: Path) -> None:
         _winapi.CreateJunction(str(target), str(link))
 
 
+def local_data_root() -> Path:
+    """Where this machine keeps `In operation/`, `Done/` and `bridgeforge-state/`, for the few tests that read real files there and
+    skip without them: the folder BRIDGEFORGE_DATA_ROOT named, else the checkout, else the checkout this worktree was made from. Pull
+    requests are built in worktrees, where looking in the checkout alone skipped these tests every time (106.3 area 9). Read only."""
+    checkout = Path(__file__).resolve().parents[1]
+    places = [Path(_OWNERS_DATA_ROOT)] if _OWNERS_DATA_ROOT else []
+    places.append(checkout)
+    pointer = checkout / ".git"  # a file in a worktree: "gitdir: <main checkout>/.git/worktrees/<name>"
+    if pointer.is_file():
+        places.append(Path(pointer.read_text(encoding="utf-8").partition("gitdir:")[2].strip()).parents[2])
+    return next((place for place in places if (place / "bridgeforge-state" / "target.json").is_file()), checkout)
+
+
+def target_core_or_why() -> tuple[Path | None, str]:
+    """(the target build's starsector-core, "") as `@target` finds it, else (None, why not): the reason a test skips with."""
+    from bridgeforge.targets import TargetError, target_core
+
+    try:
+        return target_core(local_data_root() / "bridgeforge-state"), ""
+    except TargetError as exc:
+        return None, str(exc)
+
+
 def project_jdk_major() -> int | None:
     """The JDK feature version CI installs (`.java-version`, read by every setup-java step), or None outside a checkout."""
     try:
@@ -133,5 +156,5 @@ def javac_path() -> str | None:
     `shutil.which("javac")` alone skipped these tests on a machine whose only JDK is the rig's (2026-11-15)."""
     from bridgeforge.bytecode.java_toolchain import find_jdk
 
-    jdk = find_jdk(prefer_major=project_jdk_major())
+    jdk = find_jdk(prefer_major=project_jdk_major()) or find_jdk(repo_root=local_data_root(), prefer_major=project_jdk_major())
     return str(jdk.javac) if jdk is not None else None

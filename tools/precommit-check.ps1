@@ -21,10 +21,15 @@ if(-not $py -and -not $uvx){Write-Error 'No Python with ruff and no uvx found. R
 # Lint what is being committed (ROADMAP 77.25): untracked agent scratch must not block unrelated commits. CI still lints the
 # whole repository.
 $pyFiles=@($staged | Where-Object { $_ -like '*.py' -and (Test-Path -LiteralPath $_) })
-if(-not $pyFiles){ Pop-Location; Write-Host 'Pre-commit validation: PASS (no staged Python files)'; exit 0 }
+# Ruff reads the working file. A file staged in part is linted as it lies there, not as it is committed: say so (106.3 area 9).
+$partly=@($pyFiles | Where-Object { git diff --name-only -- $_ })
+if($partly){ Write-Host ("Pre-commit limit: linted as in the working tree, not as staged: "+($partly -join ', ')) }
+$generated=@($staged | Where-Object { $_ -in 'docs/CHECKS.md','docs/COMMANDS.md','docs/BUG_CLASSES.md' })
+if(-not $pyFiles -and -not $generated){ Pop-Location; Write-Host 'Pre-commit validation: PASS (no staged Python files or generated docs)'; exit 0 }
 # pyproject's required-version pins ruff (96.5 C8): uvx runs exactly that one, an installed ruff must match it.
 $ruffPin=(Select-String -LiteralPath (Join-Path $root 'pyproject.toml') -Pattern '^required-version = "==(.+)"$').Matches | ForEach-Object { $_.Groups[1].Value } | Select-Object -First 1
-try{ if($uvx -and $ruffPin){ & $uvx.Source "ruff@$ruffPin" check -- @pyFiles }elseif($py){ & $py -m ruff check -- @pyFiles }else{ & $uvx.Source ruff check -- @pyFiles }; $ruffExit=$LASTEXITCODE }finally{Pop-Location}
+$ruffExit=[int][bool]$pyFiles  # a ruff that cannot be started is not a pass
+try{ if(-not $pyFiles){ }elseif($uvx -and $ruffPin){ & $uvx.Source "ruff@$ruffPin" check -- @pyFiles; $ruffExit=$LASTEXITCODE }elseif($py){ & $py -m ruff check -- @pyFiles; $ruffExit=$LASTEXITCODE }else{ & $uvx.Source ruff check -- @pyFiles; $ruffExit=$LASTEXITCODE } }finally{Pop-Location}
 if($ruffExit -ne 0){Write-Error 'ruff check failed; fix lint before committing.'; exit 11}
 # Generated docs (ROADMAP-3 96.5 C1): a staged test that names a finding id, or a changed --help text, makes docs/CHECKS.md or
 # docs/COMMANDS.md stale, which only the full suite and CI noticed (2026-11-17). docs-index --check writes nothing.

@@ -7,15 +7,17 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from bridgeforge.decompile import KOTLIN_NEXT, count_sources, decompile_jar, find_vineflower
+from bridgeforge.decompile import KOTLIN_NEXT, count_sources, decompile_jar
 from bridgeforge.bytecode.java_toolchain import find_jdk
+from tests.support import local_data_root
 
 
 class DecompileJarTests(unittest.TestCase):
     def test_a_jar_becomes_a_source_tree(self) -> None:
-        jdk = find_jdk()
-        if jdk is None or find_vineflower() is None:
-            self.skipTest("needs a JDK and In operation/_tools/vineflower*.jar")
+        jdk, tools = find_jdk() or find_jdk(repo_root=local_data_root()), local_data_root() / "In operation" / "_tools"
+        vineflower = max(tools.glob("vineflower*.jar"), default=None)
+        if jdk is None or vineflower is None:
+            self.skipTest(f"needs a JDK and {tools}/vineflower*.jar")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "src" / "data").mkdir(parents=True)
@@ -23,7 +25,7 @@ class DecompileJarTests(unittest.TestCase):
             subprocess.run([str(jdk.javac), "-encoding", "UTF-8", "-d", str(root / "classes"), str(root / "src" / "data" / "Mod.java")], check=True)
             with zipfile.ZipFile(root / "m.jar", "w") as z:
                 z.write(root / "classes" / "data" / "Mod.class", "data/Mod.class")
-            result = decompile_jar(root / "m.jar", root / "out")
+            result = decompile_jar(root / "m.jar", root / "out", vineflower, jdk.home)
             text = (root / "out" / "data" / "Mod.java").read_text(encoding="utf-8")
         self.assertEqual((result["exit_code"], result["sources"]), (0, 1))
         self.assertIn("return 3;", text)
