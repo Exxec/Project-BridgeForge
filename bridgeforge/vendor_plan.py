@@ -434,7 +434,9 @@ def copy_plan(plan: dict, to_mod: Path, *, apply: bool = False, allow_partial: b
     if not licence["allowed"]:
         return {**base, "status": "REFUSED", "reason": licence["reason"]}
     # Looked up again: the target may have the entries by now, and a plan from before 106.3 never named them.
-    core = Path(plan["vanilla_core"]) if plan.get("vanilla_core") and Path(plan["vanilla_core"]).is_dir() else None
+    core = Path(plan["vanilla_core"]) if plan.get("vanilla_core") else None
+    if core is not None and not core.is_dir():
+        return {**base, "status": "STALE", "reason": f"the plan was made against {core}, which is not there: styles and sounds cannot be looked up; run vendor-plan again"}
     shared, differ = shared_entries(provider, plan.get("include", []), core, target)
     missing = [item for item in plan.get("missing", []) if item not in plan.get("missing_shared", [])]
     left_out = ([f"MISSING {item}" for item in dict.fromkeys(missing + shared)]

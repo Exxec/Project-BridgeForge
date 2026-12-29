@@ -186,6 +186,19 @@ class VendorTests(unittest.TestCase):
             missing = [vendor_plan(provider, [f"hull:{ident}"], target=target, vanilla_core=root / "core")["missing"] for ident in ("h", "k")]
         self.assertEqual(missing, [["hull style NOSTYLE: no hull_styles.json defines it (RC8-49)"], []])
 
+    def test_a_plan_whose_game_folder_is_gone_is_made_again(self) -> None:
+        with resolved_temp_dir() as root:
+            provider, target, policy = self._mods(root)
+            _write(root / "core" / "data" / "config" / "hull_styles.json", '{"MIDLINE": {}}')
+            _write(provider / "data" / "hulls" / "ship_data.csv", "name,id\nH,h\n")
+            _write(provider / "data" / "hulls" / "h.ship", json.dumps({"hullId": "h", "style": "NOSTYLE", "engineSlots": []}))
+            plan = vendor_plan(provider, ["hull:h"], target=target, vanilla_core=root / "core")
+            there = copy_plan(plan, target, policy_path=policy)
+            gone = copy_plan({**plan, "vanilla_core": str(root / "elsewhere")}, target, apply=True, allow_partial=True, policy_path=policy)
+        self.assertIn("MISSING hull style NOSTYLE: no hull_styles.json defines it (RC8-49)", there["left_out"])
+        self.assertEqual(gone["status"], "STALE")
+        self.assertIn("run vendor-plan again", gone["reason"])
+
     def test_a_copy_that_cannot_be_finished_or_recorded_leaves_the_target_as_it_was(self) -> None:
         from bridgeforge import vendor_plan as module
 
