@@ -410,6 +410,7 @@ def _mission_fleet_refs(mod_root: Path) -> dict[str, list[str]]:
     missions named 21 variants no Ironclads version ever shipped (2026-10-04), which content_variants (the variants the
     mod defines) cannot see."""
     from bridgeforge.scan.scan_javatext import _blank_mod_guarded_blocks
+    from bridgeforge.scan.scan_mission_classes import compiled_mission_members, listed_missions, mission_of
     from bridgeforge.scan.scanner import MISSION_FLEET_REFERENCE_PATTERN, _blank_java_comments
 
     ships: set[str] = set()
@@ -422,6 +423,12 @@ def _mission_fleet_refs(mod_root: Path) -> dict[str, list[str]]:
             continue
         for fleet_id, member_type in MISSION_FLEET_REFERENCE_PATTERN.findall(text):
             (wings if member_type == "FIGHTER_WING" else ships).add(fleet_id)
+    # A mission that is only in a jar. One that asks which mods are enabled may name another mod's ships behind that test, which
+    # the class file does not tell: the scanner's `mission-variant-not-defined` says so, the probe would fail it.
+    listed = listed_missions(mod_root)
+    for file, name, tests_mods in compiled_mission_members(mod_root):
+        if not tests_mods and (listed is None or mission_of(file) in listed):
+            (wings if name.endswith("_wing") else ships).add(name)
     return {"ship": sorted(ships), "wing": sorted(wings)}
 
 

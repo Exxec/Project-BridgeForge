@@ -20,7 +20,7 @@ from .scan_campaign import _declared_spec_ids
 from .scan_common import MISSION_FLEET_REFERENCE_PATTERN, _relative
 from .scan_javatext import _blank_java_comments, _blank_mod_guarded_blocks
 from .scan_json import _load_lenient_json_file
-from .scan_mission_classes import compiled_mission_members
+from .scan_mission_classes import compiled_mission_members, listed_missions, mission_of
 
 _CORE_CACHE: dict[str, tuple[set[str], set[str], set[str]]] = {}
 _PROVIDER_CACHE: dict[tuple[str, int], tuple[set[str], set[str], set[str]]] = {}
@@ -141,6 +141,7 @@ def scan_mission_variants_not_defined(root: Path, result: ScanResult, vanilla_co
     if not missing:
         return
     named = providers_of(set(missing), [Path(p) for p in provider_roots or []], root)
+    listed = listed_missions(root)
     for name, ref in sorted(missing.items()):
         providers = named.get(name, [])
         guard = "not inside an isModEnabled block" + ("; the mission tests isModEnabled elsewhere (a faction or case branch may guard it at run time)" if ref["tests_mods"] else "")
@@ -148,9 +149,12 @@ def scan_mission_variants_not_defined(root: Path, result: ScanResult, vanilla_co
         if ref["guarded"]:
             result.migration_context.setdefault("mission_guarded_missing", []).append(name)
             continue
+        startable = listed is None or any(mission_of(file) in listed for file in ref["files"])
         result.add(
-            id="mission-variant-not-defined", category="missions", severity="high", classification="REVIEW", confidence="LOW" if ref["tests_mods"] else ("HIGH" if providers else "MEDIUM"),
+            id="mission-variant-not-defined", category="missions", severity="high" if startable else "low", classification="REVIEW", confidence="LOW" if ref["tests_mods"] else ("HIGH" if providers else "MEDIUM"),
             explanation=(f"A mission names {'wing' if ref['type'] == 'FIGHTER_WING' else 'variant'} '{name}', which this mod, RC8 and the declared "
                          f"dependencies do not define; {who}. RC8 stops with a Fatal when the mission is started. Add the defining mod as a "
-                         "dependency, guard the line with an isModEnabled test, or drop the entry."),
-            file=ref["files"][0], evidence=[f"{ref['type']}:{name}", who, guard, *[f"mission:{f}" for f in sorted(set(ref["files"]))[:3]]])
+                         "dependency, guard the line with an isModEnabled test, or drop the entry."
+                         + ("" if startable else " No player can start it now: mission_list.csv does not list it.")),
+            file=ref["files"][0], evidence=[f"{ref['type']}:{name}", who, guard, *[f"mission:{f}" for f in sorted(set(ref["files"]))[:3]],
+                      *([] if startable else ["mission-not-listed"])])

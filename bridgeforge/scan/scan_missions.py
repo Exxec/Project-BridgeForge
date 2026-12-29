@@ -204,7 +204,8 @@ def _scan_mission_variant_assets(
     hull_id = data.get("hullId")
     if isinstance(hull_id, str) and hull_id.startswith(prefix):
         resolved_hull_id = _resolve_hull_id(hull_id, skins or {})
-        if resolved_hull_id not in hulls:
+        # A skin of a hull that is not the mod's own (COPS' `COPS_doom` over the game's `doom`) is no missing local hull.
+        if resolved_hull_id not in hulls and resolved_hull_id.startswith(prefix):
             evidence = [f"variant:{variant_id}", f"hull:{hull_id}", "resolution: missing-local"]
             if resolved_hull_id != hull_id:
                 evidence.append(f"resolved-via-skin:{resolved_hull_id}")

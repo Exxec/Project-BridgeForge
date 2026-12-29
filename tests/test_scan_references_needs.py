@@ -50,6 +50,16 @@ class ClassReferenceTests(unittest.TestCase):
             del files["data/scripts/Eff.java"]
             self.assertEqual([f.id for f in findings(root, CLASSES, files)], ["configured-source-class-missing-from-jar"])  # said once
 
+    def test_an_entity_the_game_leaves_out_never_asks_for_its_class(self) -> None:
+        file = "data/config/custom_entities.json"
+        own = '{"tm_a":{"baseId":"tm_a","pluginClass":"org.me.No"}%s}'
+        with resolved_temp_dir() as root:
+            self.assertEqual(self._missing(root, {file: own % ""}), [("low", file, ["field:pluginClass", "class:org.me.No", "entity-never-loaded:tm_a"])])
+            for more in (',"tm_b":{"pluginClass":"org.me.No"}', ',"tm_c":{},"tm_b":{"baseId":"tm_c","pluginClass":"org.me.No"}',
+                         ',"tm_b":{"baseId":"of_a_mod_not_seen","pluginClass":"org.me.No"}'):
+                with self.subTest(more):  # an entity that is loaded names it too
+                    self.assertEqual([severity for severity, _file, _evidence in self._missing(root, {file: own % more})], ["critical"])
+
     def test_a_library_that_was_read_and_lacks_the_class(self) -> None:
         row = {"data/hullmods/hull_mods.csv": MODS + "Mod,tm_mod,org.lazywizard.lazylib.Gone,\n"}
         with resolved_temp_dir() as root:
@@ -57,7 +67,7 @@ class ClassReferenceTests(unittest.TestCase):
                 library = {"data/other.txt": "", f"{package.replace('.', '/')}/MathUtils.java": ""}
                 with self.subTest(package=package):
                     case = write_all(root / package, {"tm/mod_info.json": info("tm", "lib"), **{f"tm/{k}": v for k, v in {**MOD, **row}.items()},
-                                                      "mods/Lib/mod_info.json": info("lib"), **{f"mods/Lib/{k}": v for k, v in library.items()}})
+                                                      "mods/Lib/mod_info.json": json.dumps({"id": "lib", "version": "1", "jars": ["lib.jar"]}), **{f"mods/Lib/{k}": v for k, v in library.items()}})
                     with zipfile.ZipFile(case / "mods" / "Lib" / "lib.jar", "w") as jar:
                         jar.writestr(f"{package.replace('.', '/')}/MathUtils.class", b"")
                     core = root / "core" if (root / "core").is_dir() else make_core(root / "core")

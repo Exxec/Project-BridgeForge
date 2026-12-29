@@ -19,8 +19,7 @@ SPLIT = ("rig.cmd_rig", "corpus.cmd_corpus", "cmd_archive", "cmd_bytecode", "cmd
          "scan.cmd_scan", "save.cmd_save")
 LONG_LINES = 200
 # Functions over LONG_LINES lines on 2026-11-18, after the split. Remove a name when it is split; never add one.
-LONG_ALLOWED = {"behavior_discovery.py:build_archaeology", "scan/scan_ships.py:_scan_variant_validity",
-                "scan/scan_sources.py:_scan_sources"}
+LONG_ALLOWED = {"behavior_discovery.py:build_archaeology", "scan/scan_ships.py:_scan_variant_validity"}
 
 
 class HandlerTableTests(unittest.TestCase):

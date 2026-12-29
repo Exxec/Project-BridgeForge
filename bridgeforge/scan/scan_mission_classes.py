@@ -6,6 +6,7 @@ import re
 import zipfile
 from pathlib import Path
 
+from ..game_csv import game_rows
 from ..zipsafe import read_class
 from .scan_classfile import _loaded_mod_jars, _parse_class_file
 from .scan_common import _relative
@@ -13,6 +14,17 @@ from .scan_once import once_per_scan
 
 _MISSION_CLASS = re.compile(r"data/missions/([^/]+)/MissionDefinition\.class")
 _ADD_TO_FLEET = "com/fs/starfarer/api/mission/MissionDefinitionAPI.addToFleet#1"
+
+
+def listed_missions(root: Path) -> set[str] | None:
+    """The missions of the mod's mission_list.csv, the only ones a player can start; None when it has no list."""
+    rows = game_rows(root / "data" / "missions" / "mission_list.csv") if (root / "data" / "missions" / "mission_list.csv").is_file() else None
+    return None if rows is None else {(row.get("mission") or "").strip() for row in rows}
+
+
+def mission_of(file: str) -> str:
+    """The mission folder a source or jar entry belongs to."""
+    return file.split("data/missions/", 1)[-1].split("/", 1)[0]
 
 
 @once_per_scan

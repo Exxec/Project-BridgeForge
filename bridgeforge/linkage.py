@@ -26,7 +26,7 @@ import zipfile
 import zlib
 from collections import ChainMap
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -316,6 +316,13 @@ def reference_text(problem: dict, descriptor: bool = True) -> str:
         f" inherited from {problem['inherited_from'].replace('/', '.')}" if problem.get("inherited_from") else "")
 
 
+def _with_members_of(info: ClassInfo, copy: ClassInfo) -> ClassInfo:
+    """The class with the members of another jar's copy added. The game loads one copy, but a class built beside the other one
+    is a leftover of that jar: United Aurora Federation's second jar keeps `$Companion` classes whose owners the first jar holds
+    rewritten, and nothing calls them (2026-12-28)."""
+    return replace(info, methods=info.methods | copy.methods, fields=info.fields | copy.fields)
+
+
 def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: list[Path] | None = None) -> dict[str, list[dict]]:
     """{jar-relative class entry: [unresolved reference, ...]} for the mod's jars against the core. Kinds: `field`,
     `method`, `class` (the owner is missing) and `supertype` (a game-package superclass or interface is missing)."""
@@ -323,9 +330,11 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
     if not core:
         return {}
     mod_classes: dict[str, tuple[Path, ClassInfo]] = {}
+    declared: dict[str, ClassInfo] = {}  # what a reference to the class may find
     for jar in mod_jars:
         for class_name, info in jar_classes(jar).items():
             mod_classes.setdefault(class_name, (jar, info))
+            declared[class_name] = _with_members_of(declared[class_name], info) if class_name in declared else info
     provided = set(mod_classes)
     for jar in extra_jars or []:
         # Another mod's copy of a class the core defines provides nothing: the game puts its own jars on the launch classpath
@@ -333,7 +342,7 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
         # enabled. Salvage Everything bundles 3000 API classes; as a queue neighbour it hid Vayra's Sector's
         # reportSuccess()V break from every scan (ROADMAP-3 item 96.11, 2026-12-19).
         provided |= _class_names(jar) - core.keys()
-    world = ChainMap(core, {name: info for name, (_jar, info) in mod_classes.items()})  # a class the core defines is the core's
+    world = ChainMap(core, declared)  # a class the core defines is the core's
     result: dict[str, list[dict]] = {}
     for class_name, (jar, info) in sorted(mod_classes.items()):
         problems, inherited = [], []

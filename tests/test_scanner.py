@@ -863,6 +863,16 @@ class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object un
             findings = {item.id for item in result.findings}
             self.assertNotIn("mission-local-variant-hull-missing", findings)
 
+    def test_a_mission_ship_that_is_a_skin_of_a_game_hull_misses_nothing(self) -> None:
+        """COPS' missions use COPS_doom, a skin of the game's own doom (2026-12-28)."""
+        with resolved_temp_dir() as root:
+            for name, text in {"mod_info.json": '{"id":"fixture"}', "data/hulls/skins/a.skin": '{"skinHullId":"fixture_doom","baseHullId":"doom"}',
+                               "data/variants/a.variant": '{"variantId":"fixture_variant","hullId":"fixture_doom"}',
+                               "data/missions/a/MissionDefinition.java": 'api.addToFleet(FleetSide.PLAYER, "fixture_variant", FleetMemberType.SHIP, "F", true);'}.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8")
+            self.assertNotIn("mission-local-variant-hull-missing", {item.id for item in scan_mod(root).findings})
+
     def test_scanner_still_flags_a_hull_no_skin_resolves(self) -> None:
         """The skin-resolution fix must not swallow a genuinely missing hull."""
         with tempfile.TemporaryDirectory() as directory:

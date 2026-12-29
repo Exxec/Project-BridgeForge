@@ -110,6 +110,7 @@ class _JarClass:
     uses_library: bool = False
     guarded: bool = False
     names: set[str] = field(default_factory=set)  # the top-level classes it refers to
+    parents: set[str] = field(default_factory=set)  # its superclass and interfaces
 
 
 def _jar_classes_by_use(root: Path, library: str, dependency_id: str, prefixes: tuple[str, ...]) -> dict[str, _JarClass]:
@@ -126,14 +127,41 @@ def _jar_classes_by_use(root: Path, library: str, dependency_id: str, prefixes: 
                           or bool({"loadClass", "forName"} & info.utf8_values) and any("." in s and m in s for s in strings for m in markers)
                           or bool(_MISSING_CLASS_CATCHES & info.referenced_classes))
         entry.names |= {ref.split("$", 1)[0] for ref in info.referenced_classes}
+        if "$" not in info.this_class:
+            entry.parents = {parent for parent in (info.super_class, *info.interfaces) if parent}
     return found
+
+
+def _is_library_type(name: str, classes: dict[str, _JarClass], prefixes: tuple[str, ...]) -> bool:
+    """The class extends or implements a type of the library, itself or through the mod's own classes."""
+    seen: set[str] = set()
+    stack = [name]
+    while stack:
+        current = stack.pop()
+        if current.startswith(prefixes):
+            return True
+        if current not in seen and current in classes:
+            seen.add(current)
+            stack += classes[current].parents
+    return False
+
+
+def _named_for_the_game(root: Path) -> set[str]:
+    """The classes the mod's data names for the game itself, and the words of rules.csv, where a command is a class's last name."""
+    from .scan_class_references import game_class_references
+
+    rules = root / "data" / "campaign" / "rules.csv"
+    words = set(re.findall(r"\w+", rules.read_text(encoding="utf-8", errors="replace"))) if rules.is_file() else set()
+    return {reference[2] for reference in game_class_references(root)} | words
 
 
 def jar_users_without_source(root: Path, library: str, dependency_id: str, prefixes: tuple[str, ...], optional: set[str]) -> list[str]:
     """Jar classes with no source in the mod that use the library and may run without it (review 106.3 area 3, 2026-12-28).
 
     The mod's sources cannot speak for such a class. It is named when neither it nor the classes that lead to it show a guard:
-    one that only guarded classes refer to is reached only behind their checks. `optional`: classes only the library loads."""
+    one that only guarded classes refer to is reached only behind their checks. `optional`: classes only the library loads. So is a
+    class of one of the library's own types that no class and no data the game reads names: the library's config names it (United
+    Aurora Federation's bombardments and Magellan's ExileSector, 2026-12-28)."""
     classes = _jar_classes_by_use(root, library, dependency_id, prefixes)
     if any(name.startswith(prefixes) for name in classes):
         return []  # the jar brings the library's classes along
@@ -141,6 +169,11 @@ def jar_users_without_source(root: Path, library: str, dependency_id: str, prefi
     # Reached with no guard on the way: a class nothing refers to (the game or a data file names it), then what it refers to.
     exposed: set[str] = set()
     stack = [name for name in classes if name not in named]
+    for_the_library = {name for name in stack if _is_library_type(name, classes, prefixes)}
+    if for_the_library:
+        by_game = _named_for_the_game(root)
+        for_the_library = {name for name in for_the_library if name.replace("/", ".") not in by_game and name.rsplit("/", 1)[-1] not in by_game}
+    stack = [name for name in stack if name not in for_the_library]
     while stack:
         name = stack.pop()
         if name in exposed or classes[name].guarded:

@@ -62,6 +62,15 @@ class LinkageReviewTests(unittest.TestCase):
         self.assertTrue(problems["table"]["return_type_only"])
         self.assertEqual(problems["table"]["candidates"], ["(I)Ljava/lang/Object;"])
 
+    def test_a_class_two_jars_hold_has_the_members_of_both(self) -> None:
+        kept = {"data/Own.java": "package data; public class Own extends com.fs.starfarer.api.combat.BaseMod { static void left() {} }",
+                "data/Uses.java": "package data; class Uses { void go() { Own.left(); } }"}
+        changed = {"data/Own.java": "package data; public class Own extends com.fs.starfarer.api.combat.BaseMod { }"}
+        with resolved_temp_dir() as root:
+            _old, new, jar = self._build(root, kept)
+            _jar(_compile(self.javac, root / "d", changed, classpath=root / "a" / "classes"), root / "first.jar")
+            self.assertEqual(unresolved_references([root / "first.jar", jar], new), {})
+
     def test_a_jdk_interface_beside_the_games_does_not_stop_the_check(self) -> None:
         with resolved_temp_dir() as root:
             old, new, jar = self._build(root, HOOKS)

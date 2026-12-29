@@ -19,7 +19,8 @@ CLASS_COLUMNS = (
     ("data/hullmods/hull_mods.csv", "script"), ("data/shipsystems/ship_systems.csv", "script"), ("data/campaign/submarkets.csv", "script"),
     ("data/campaign/industries.csv", "plugin"), ("data/campaign/market_conditions.csv", "script"), ("data/campaign/special_items.csv", "plugin"),
     ("data/campaign/abilities.csv", "plugin"))
-CLASS_KEYS = (("data/config/custom_entities.json", "pluginClass"), ("data/config/battle_objectives.json", "effectClass"),
+_ENTITIES = "data/config/custom_entities.json"
+CLASS_KEYS = ((_ENTITIES, "pluginClass"), ("data/config/battle_objectives.json", "effectClass"),
               ("data/campaign/terrain.json", "plugin"), ("data/campaign/events.json", "script"))
 Reference = tuple[str, str, str]  # file, field, class
 
@@ -99,6 +100,46 @@ def _settings_references(root: Path) -> list[Reference]:
     return references
 
 
+def game_class_references(root: Path) -> list[Reference]:
+    """Every class the mod's data names for the game to load, once each."""
+    return list(dict.fromkeys([*_table_references(root), *_spec_references(root), *_settings_references(root)]))
+
+
+def _entities_never_loaded(root: Path, vanilla_core: Path | None, provider_roots: list[Path] | None) -> dict[str, str]:
+    """{class: entity} of the custom_entities.json entries whose `baseId` leads to no entity. The game tries such an entry ten times
+    and then leaves it out without a word, so its class is never asked for (javap of RC10 `SpecStore`, 2026-12-28; Epta Consortium's
+    entry names itself). Empty when an entry may be based on a mod or a core this scan did not see."""
+    from ..bytecode.java_toolchain import declared_dependencies
+    from ..mod_files import read_mod_info
+
+    own = _load_lenient_json_file(root / _ENTITIES) if (root / _ENTITIES).is_file() else None
+    if not isinstance(own, dict):
+        return {}
+    entries: dict[str, object] = {}
+    providers = _dependency_roots(root, provider_roots)
+    for folder in [*([vanilla_core] if vanilla_core else []), *providers]:
+        data = _load_lenient_json_file(folder / _ENTITIES) if (folder / _ENTITIES).is_file() else None
+        entries.update(data if isinstance(data, dict) else {})
+    entries.update(own)
+    unseen = set(declared_dependencies(root) or []) - {(read_mod_info(folder) or {}).get("id") for folder in providers}
+    all_seen = vanilla_core is not None and (vanilla_core / _ENTITIES).is_file() and not unseen
+    lost: dict[str, str] = {}
+    asked_for: set[str] = set()
+    for ident, entry in own.items():
+        seen: set[str] = set()
+        current: object = ident
+        while isinstance(current, str) and current not in seen and isinstance(entries.get(current), dict):
+            seen.add(current)
+            current = entries[current].get("baseId")  # type: ignore[attr-defined]
+        looped = isinstance(current, str) and current in seen
+        classes = {value for _field, value in _named(entry, ("pluginClass",))}
+        if current and (looped or all_seen):
+            lost |= dict.fromkeys(classes, ident)
+        else:
+            asked_for |= classes
+    return {name: ident for name, ident in lost.items() if name not in asked_for}
+
+
 def _loadable_sources(root: Path, sources: dict[str, str]) -> set[str]:
     """The source classes the game compiles by itself: those under data/, or anywhere at the path their package names. A source
     under src/ is for the build alone."""
@@ -151,12 +192,16 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
         found |= set(_vanilla_api_jar_class_info(vanilla_core)) | set(_vanilla_loose_script_fqns(vanilla_core))
     beyond: set[str] | None = None  # read only when a class is still missing
     reported = set((result.migration_context.get("configured_class_integrity") or {}).get("source_only") or [])
-    for reference in dict.fromkeys([*_table_references(root), *_spec_references(root), *_settings_references(root)]):
+    unloaded = _entities_never_loaded(root, vanilla_core, provider_roots)
+    for reference in game_class_references(root):
         class_name = reference[2]
         if class_name in found:
             continue
         if class_name in sources and class_name in reported:
             continue  # configured-source-class-missing-from-jar says it
+        if reference[0] == _ENTITIES and class_name in unloaded:
+            _report_never_asked_for(result, reference, unloaded[class_name])
+            continue
         if vanilla_core is None and class_name.startswith("com.fs.") and class_name not in sources:
             # This is plausibly a vanilla engine class; without vanilla_core we cannot tell a genuine
             # vanilla reference (normal) from a removed/renamed API (a real bug) apart.
@@ -185,6 +230,16 @@ def _report_unverified(result: ScanResult, reference: Reference, why: str) -> No
                      "genuinely removed/renamed API; supply --vanilla-core to verify."),
         file=file, evidence=[f"field:{field}", f"class:{class_name}",
                              "external dependency, unverified" if external else "vanilla class, unverified (no vanilla core supplied)"])
+
+
+def _report_never_asked_for(result: ScanResult, reference: Reference, entity: str) -> None:
+    file, field, class_name = reference
+    result.add(
+        id="data-class-reference-missing", category="content", severity="low", classification="REVIEW", confidence="HIGH",
+        explanation="This class does not exist, but the game never asks for it: the entity's baseId leads to no entity, so the game leaves the whole "
+                    "entry out without a message (RC8-94). Nothing stops; whatever places this entity gets none. Correct baseId and restore the class, "
+                    "or drop the entry.",
+        file=file, evidence=[f"field:{field}", f"class:{class_name}", f"entity-never-loaded:{entity}"])
 
 
 def _report_missing(result: ScanResult, reference: Reference, source: str | None, core: bool, library: bool) -> None:

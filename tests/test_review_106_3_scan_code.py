@@ -65,6 +65,25 @@ class GuardedBlockTests(unittest.TestCase):
                    f'if ({_ENABLED}) {{ api.addToFleet(FleetSide.PLAYER, "nex_ship", FleetMemberType.SHIP, true); }}')
             self.assertEqual(_mission_fleet_refs(root)["ship"], ["own_ship"])
 
+    def test_the_probe_checks_a_mission_that_is_only_in_a_jar(self) -> None:
+        javac = javac_path()
+        if javac is None:
+            self.skipTest("no JDK found")
+        api = "package com.fs.starfarer.api.mission; public interface MissionDefinitionAPI { void addToFleet(String side, String member); boolean isModEnabled(String id); }"
+        mission = ("package data.missions.%s; public class MissionDefinition { void go(com.fs.starfarer.api.mission.MissionDefinitionAPI api) {"
+                   " api.addToFleet(null, \"%s\"); %s } }")
+        with resolved_temp_dir() as root:
+            built = _compile(javac, root / "build", {"com/fs/starfarer/api/mission/MissionDefinitionAPI.java": api, **{
+                f"data/missions/{name}/MissionDefinition.java": mission % (name, member, more) for name, member, more in (
+                    ("one", "one_ship", 'api.addToFleet(null, "one_wing");'), ("asks", "nex_ship", 'if (api.isModEnabled("nex")) return;'), ("off", "off_ship", ""))}})
+            _scan(root, {"data/missions/mission_list.csv": "mission\none\nasks\n#off\n"}, jar=built)
+            refs = _mission_fleet_refs(root / "mod")
+            self.assertEqual(refs, {"ship": ["one_ship"], "wing": ["one_wing"]})
+            found = _of(_scan(root, {}, jar=built, core={"data/variants/x.variant": "{}"}), "mission-variant-not-defined")
+        self.assertEqual({f.evidence[0]: (f.severity, "mission-not-listed" in f.evidence) for f in found},
+                         {"SHIP:one_ship": ("high", False), "FIGHTER_WING:one_wing": ("high", False), "SHIP:nex_ship": ("high", False),
+                          "SHIP:off_ship": ("low", True)})
+
 
 class JavaTextTests(unittest.TestCase):
     def test_a_text_block_is_one_literal(self) -> None:
@@ -237,14 +256,14 @@ class LibraryUserTests(unittest.TestCase):
     HELPER = "package data; public class Helper { static void go() { org.lazywizard.lazylib.MathUtils.go(); } }"
     PLUGIN = "package data; public class Plugin { public void onApplicationLoad() { org.lazywizard.lazylib.MathUtils.go(); } }"
 
-    def _judge(self, plugin: str | None) -> list[Finding]:
+    def _judge(self, plugin: str | None, data: dict[str, str] | None = None) -> list[Finding]:
         javac = javac_path()
         if javac is None:
             self.skipTest("no JDK found")
         with resolved_temp_dir() as root:
             jar = _compile(javac, root / "build", {**self.STUBS, "data/Safe.java": self.GUARDED, "data/Helper.java": self.HELPER,
                                                    **({"data/Plugin.java": plugin} if plugin else {})})
-            found = _scan(root, {"jars/src/data/Safe.java": self.GUARDED}, jar=jar)
+            found = _scan(root, {"jars/src/data/Safe.java": self.GUARDED, **(data or {})}, jar=jar)
         return [f for f in found if f.id in {"optional-library-integration", "undeclared-library-dependency"}]
 
     def test_an_unguarded_class_without_source_takes_the_safe_verdict_away(self) -> None:
@@ -253,6 +272,14 @@ class LibraryUserTests(unittest.TestCase):
         self.assertIn("jar-class-without-source:data.Plugin", found[0].evidence)
         self.assertNotIn("jar-class-without-source:data.Helper", found[0].evidence)  # only the guarded class leads to it
         self.assertIn("guard:present", found[0].evidence)  # so `fix` leaves the decision to a person
+
+    def test_a_class_of_the_librarys_own_type_is_the_librarys_unless_the_game_is_told_of_it(self) -> None:
+        plugin = "package data; public class Plugin extends Base { } class Base extends org.lazywizard.lazylib.MathUtils { }"
+        named = {"nothing": {}, "a table": {"data/hullmods/hull_mods.csv": "name,id,script\nA,a,data.Plugin\n"},
+                 "a rule": {"data/campaign/rules.csv": "id,trigger,conditions,script\na,t,,Plugin x\n"}}
+        for how, data in named.items():
+            with self.subTest(how):
+                self.assertEqual([f.id for f in self._judge(plugin, data)], ["undeclared-library-dependency" if data else "optional-library-integration"])
 
     def test_guarded_classes_and_what_only_they_reach_stay_optional(self) -> None:
         self.assertEqual([f.id for f in self._judge(None)], ["optional-library-integration"])
