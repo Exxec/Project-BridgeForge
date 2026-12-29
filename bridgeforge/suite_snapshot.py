@@ -249,15 +249,20 @@ def render(record: dict) -> str:
 
 def add_parser(subcommands) -> None:
     parser = subcommands.add_parser("suite-snapshot", help="record the seven projects' commits, test runs, links, contracts, game, Java and libraries as one file, labelled KNOWN_GOOD only when nothing "
-                                    "failed, is stale or was not checked; exit 1 otherwise, with every reason")
+                                    "failed, is stale or was not checked; exit 1 otherwise, with every reason; or use an earlier record: verify, compare, restore")
+    parser.add_argument("action", nargs="?", choices=("make", "verify", "compare", "restore"), default="make", help="make a record (default); verify RECORD: fetch its commits, make the record "
+                        "again and say what differs; compare RECORD RECORD; restore RECORD --to DIR: new clones at its commits, only shown without --apply")
+    parser.add_argument("records", nargs="*", type=Path, metavar="RECORD", help="the record file of verify and restore, the two of compare")
+    parser.add_argument("--apply", action="store_true", help="with restore: do it")
     parser.add_argument("--rig", type=Path, help="the rig whose Java, launcher and libraries belong to the record (default: the rig on the target build)")
     parser.add_argument("--cost-log", type=Path, help="the history written by tests/run_cost.py --log (default: bridgeforge-state/run-cost.jsonl)")
-    parser.add_argument("--to", type=Path, metavar="DIR", help="where the record goes (default: bridgeforge-state/suite-snapshots)")
+    parser.add_argument("--to", type=Path, metavar="DIR", help="where the record goes (default: bridgeforge-state/suite-snapshots); with restore: a new or empty folder outside every checkout")
     parser.add_argument("--json", action="store_true", help="print the record instead of the summary")
 
 
-def run_cli(args: argparse.Namespace) -> int:
-    from .paths import checkout_root, ops_dir, state_dir
+def _machine(args: argparse.Namespace) -> tuple[Path | None, Path | None]:
+    """(the target core, the rig that runs it) on this machine; None for what is not known."""
+    from .paths import ops_dir, state_dir
     from .targets import TargetError, target_core
 
     try:
@@ -269,6 +274,59 @@ def run_cli(args: argparse.Namespace) -> int:
     if rig is None and core is not None:
         wanted = core.resolve()
         rig = next((r for r in sorted(ops_dir().glob("_rig*")) if (r / "mods").is_dir() and (r / "starsector-core").resolve() == wanted), None)
+    return core, rig
+
+
+def _use_record(args: argparse.Namespace) -> int:
+    from . import suite_restore as use
+    from .paths import checkout_root, state_dir
+
+    wanted = 2 if args.action == "compare" else 1
+    if len(args.records) != wanted:
+        raise use.RecordError(f"{args.action} needs {wanted} record file(s)")
+    record = use.read_record(args.records[0])
+    if args.action == "compare":
+        other = use.read_record(args.records[1])
+    elif args.action == "restore":
+        if args.to is None:
+            raise use.RecordError("restore needs --to DIR")
+        if why := use.refusal(args.to):
+            raise use.RecordError(why)
+        wrong = use.restore(record, args.to) if args.apply else {name: "no commit recorded" for name in use.without_commit(record)}
+        machine = use.machine_rows(record, game(*_machine(args)))
+        print(json.dumps({"applied": args.apply, "wrong": wrong, "differs_here": machine}, indent=2) + "\n" if args.json else use.render_restore(record, args.to, wrong, args.apply, machine), end="")
+        return 1 if wrong else 0
+    else:
+        if note := use.note_on_version(record, checkout_root()):
+            print(note, file=sys.stderr)
+        core, rig = _machine(args)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder).resolve()
+            (root / "pairs").mkdir()
+            folders, wrong = use.fetch_recorded(record, root / "projects")
+            for repo, why in wrong.items():
+                print(f"{repo}: {why}", file=sys.stderr)
+            other = snapshot(subprocess_runner, folders, root / "pairs", core=core, rig=rig, cost_log=args.cost_log or state_dir() / "run-cost.jsonl", now=datetime.now(timezone.utc))
+    rows = use.compare(record, other)
+    print(json.dumps(rows, indent=2) + "\n" if args.json else use.render_compare(rows, record, other), end="")
+    return 1 if rows else 0
+
+
+def run_cli(args: argparse.Namespace) -> int:
+    from .paths import checkout_root, state_dir
+
+    if args.action != "make":
+        from .suite_restore import RecordError
+
+        try:
+            return _use_record(args)
+        except (RecordError, OSError) as error:
+            print(f"suite-snapshot {args.action}: {error}", file=sys.stderr)
+            return 2
+    if args.records or args.apply:
+        print("suite-snapshot: RECORD and --apply belong to verify, compare or restore", file=sys.stderr)
+        return 2
+    core, rig = _machine(args)
     now = datetime.now(timezone.utc)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         root = Path(folder).resolve()

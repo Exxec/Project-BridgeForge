@@ -1,0 +1,1 @@
+- `suite-snapshot verify`, `compare` and `restore`: check an earlier record again from its own commits, list what differs between two (a file exchanged under the same version is called SUBSTITUTED), and bring the seven projects back as new clones, shown first and done only with `--apply` (item 113.2).
