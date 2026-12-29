@@ -76,7 +76,7 @@ class ReleaseGateTests(unittest.TestCase):
             _write_empty_baseline(baseline)
             apply_build_tag(root, record_manifest=False)
             diff = root / "behavior-diff.json"
-            _write(diff, json.dumps({"schema_version": 1, "status": "PASS", "deltas": [], "counts": {}, "blocking_count": 0}))
+            _write(diff, json.dumps({"schema_version": 1, "status": "PASS", "deltas": [{"category": "UNCHANGED"}], "counts": {}, "blocking_count": 0}))
             expected = root / "expected-changes.json"
             _write(expected, json.dumps({"schema_version": 1, "mod_id": "fixture_mod", "changes": [
                 {"id": "EXP-FIX-001", "build": "r1", "layer": "runtime", "summary": "Approved behavior", "why": "Required fix", "links": {"test": ["TEST-ONE"]}, "match": {"observation": "x", "subject": "y", "change": "any"}, "status": "APPROVED", "approved_by": "owner", "approved_on": "2026-09-11"},

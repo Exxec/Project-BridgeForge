@@ -8,11 +8,13 @@ It proposes nothing and changes no mod. Records name mods: they go under `bridge
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
 from pathlib import Path
 
+from .manifest_echo import MATCH, MISMATCH, echo_state
 from .paths import state_dir
 from .safeio import atomic_write_json
 
@@ -122,10 +124,18 @@ def read_run(log: Path, targets: dict) -> tuple[dict, list[dict]]:
     battles = read_battles(text, targets, run_id)
     if not battles:
         raise BalanceError(f"{run_id}: the log has no BALANCE line")
+    if manifest.get("run_id", run_id) != run_id:
+        raise BalanceError(f"{run_id}: the manifest beside the log is of run {manifest['run_id']}")
+    echo, problem = echo_state(text, str(manifest.get("manifest_id")))
+    if echo == MISMATCH:
+        raise BalanceError(f"{run_id}: {problem}")
     build = _BUILD.search(text)
+    # Every other enabled mod counts too: a second mod can change how a battle goes (106.3, D8).
+    others = {str(entry.get("id")): entry.get("staged_sha256") for entry in manifest["enabled"] if entry is not mod}
     finished = (log.parent / f"{run_id}.completed.json").is_file()
     return {"run_id": run_id, "manifest_id": manifest.get("manifest_id"), "played": manifest.get("created_at"), "finished": finished,
-            "game": build[1] if build else "unknown", "mod_sha256": mod.get("staged_sha256")}, battles
+            "game": build[1] if build else "unknown", "mod_sha256": mod.get("staged_sha256"),
+            "manifest_echo": echo, "other_mods": others, "probe_config_sha256": (manifest.get("runtime") or {}).get("probe_config_sha256")}, battles
 
 
 def build_record(logs: list[Path], targets: dict) -> dict:
@@ -138,8 +148,42 @@ def build_record(logs: list[Path], targets: dict) -> dict:
         raise BalanceError("the same run was given twice; its battles would count double")
     if len({(run["game"], run["mod_sha256"]) for run in runs}) != 1:
         raise BalanceError("these runs played different builds of the game or the mod; make one record for each")
+    first = runs[0]
+    for run in runs[1:]:
+        differing = sorted(key for key in set(first["other_mods"]) | set(run["other_mods"]) if first["other_mods"].get(key, "") != run["other_mods"].get(key, ""))
+        if differing:
+            raise BalanceError(f"{first['run_id']} and {run['run_id']} ran with different other mods ({', '.join(differing)}); make one record for each")
+        if first["probe_config_sha256"] != run["probe_config_sha256"]:
+            raise BalanceError(f"{first['run_id']} and {run['run_id']} ran with different probe settings; make one record for each")
     return {"schema_version": SCHEMA_VERSION, "kind": "balance-record", "subject": targets["subject"], "mod": targets["mod"], "game": runs[0]["game"],
             "mod_sha256": runs[0]["mod_sha256"], "runs": runs, "targets": targets, "ratings": summarise(battles, targets), "battles": battles}
+
+
+def _identity(record: dict) -> list:
+    """What makes it the same record: the runs, the subject and the target file."""
+    return [[(run["run_id"], run["manifest_id"]) for run in record["runs"]], record["subject"], record["targets"]]
+
+
+def record_path(folder: Path, record: dict) -> Path:
+    """Where the record goes. Two subjects, or new thresholds, of one run are two records: named by run alone the second replaced the
+    first, which a verdict may quote (106.3, D8). The record of the same runs, subject and targets keeps its file, also one named the old way."""
+    for path in sorted(folder.glob("*.json")):
+        try:
+            old = json.loads(path.read_text(encoding="utf-8"))
+            same = old.get("kind") == "balance-record" and _identity(old) == _identity(record)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # not a balance record: a target file, or something else in the folder
+        if not same:
+            continue
+        if old["game"] != record["game"] or old["mod_sha256"] != record["mod_sha256"] or old["battles"] != record["battles"][:len(old["battles"])]:
+            raise BalanceError(f"{path} holds other battles for these runs; move it away first if the new record is the right one")
+        return path
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", str(record["subject"])).strip("-").lower()
+    digest = hashlib.sha256(json.dumps([record["subject"], record["targets"]], sort_keys=True).encode("utf-8")).hexdigest()[:8]
+    path = folder / f"{'+'.join(run['run_id'] for run in record['runs'])}.{slug}.{digest}.json"
+    if path.exists():
+        raise BalanceError(f"{path} exists and is not this record; it is not replaced")
+    return path
 
 
 def setting_name(numbers: dict) -> str:
@@ -149,6 +193,7 @@ def setting_name(numbers: dict) -> str:
 def render_text(record: dict) -> str:
     lines = [f"{record['subject']} on {record['game']}: {len(record['battles'])} battle(s) in {len(record['runs'])} run(s)"]
     lines += [f"  {run['run_id']} did not finish: its battles count, but some may be missing" for run in record["runs"] if not run["finished"]]
+    lines += [f"  {run['run_id']}: the log does not name its manifest, so that they belong together is not proven" for run in record["runs"] if run["manifest_echo"] != MATCH]
     for row in record["ratings"]:
         parts = [f"{setting_name(part['when'])}: " + ("not played" if part["share"] is None else f"{part['share']:.0%}") for part in row["targets"]]
         lines.append(f"  {row['rating'].upper():<18} {setting_name(row['settings'])} ({'; '.join(parts)}){' [few battles]' if row['few_battles'] else ''}")
@@ -166,11 +211,11 @@ def add_parser(subcommands) -> None:
 def run_cli(args: argparse.Namespace) -> int:
     try:
         record = build_record(args.logs, read_targets(args.targets))
+        folder = args.to or state_dir() / "balance"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = atomic_write_json(record_path(folder, record), record, indent=2)
     except BalanceError as error:
         print(f"balance-record: {error}", file=sys.stderr)
         return 2
-    folder = args.to or state_dir() / "balance"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = atomic_write_json(folder / ("+".join(run["run_id"] for run in record["runs"]) + ".json"), record, indent=2)
     print(json.dumps(record, indent=2) + "\n" if args.json else render_text(record) + f"Record: {path}\n", end="")
     return 0

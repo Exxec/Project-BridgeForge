@@ -7,14 +7,14 @@ import re
 import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
 from . import __version__
 from bridgeforge.scan.scanner import _blank_java_comments, _load_lenient_json_file, scan_mod
 from .models import TargetProfile
 from bridgeforge.bytecode.jar_audit import ClassFileError, parse_constant_pool, referenced_class_names, referenced_members
 from bridgeforge.scan.scanner import _parse_class_file
-from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
+from bridgeforge.zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
 
 
 SCHEMA_VERSION = 1
@@ -34,6 +34,7 @@ CHECKED_DOMAINS = [
     "source", "bytecode", "csv", "json", "faction-data", "variants",
     "rules.csv", "reflection-shaped-strings",
 ]
+_DOMAINS_OF = {".java": ["source"], ".jar": ["bytecode"], ".class": ["bytecode"], ".csv": ["csv"], ".faction": ["faction-data"], ".variant": ["variants"]}
 UNVERIFIED_DOMAINS = [
     "runtime-registration", "generated-references", "external-mod-integration",
 ]
@@ -91,6 +92,12 @@ def _looks_reference(value: str) -> bool:
     )
 
 
+def _unread_domains(unread: Iterable[str]) -> set[str]:
+    """The checked domains an unread file belongs to: "checked: json" is not true of a mod whose settings.json could not be read."""
+    domains = {domain for rel in unread for domain in _DOMAINS_OF.get(Path(rel).suffix.lower(), ["json"])}
+    return domains | ({"rules.csv"} if any(Path(rel).name.lower() == "rules.csv" for rel in unread) else set())
+
+
 def _symbol_key(value: str) -> str:
     return value.replace("/", ".").removesuffix(".class")
 
@@ -133,6 +140,7 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
     )
     nodes: dict[str, dict[str, object]] = {}
     edges: set[tuple[str, str, str, str]] = set()
+    unread: set[str] = set()  # files, or jars with entries, that could not be read: their references are unknown
     source_classes: dict[str, str] = {}
     package_classes: dict[str, set[str]] = defaultdict(set)
     bytecode_methods: dict[str, set[str]] = defaultdict(set)
@@ -182,7 +190,8 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                                 class_bytes = read_limited(archive, member, MAX_CLASS_BYTES)
                                 pool = parse_constant_pool(class_bytes)
                                 references = referenced_class_names(pool)
-                            except (ClassFileError, KeyError, OSError):
+                            except (ClassFileError, *ENTRY_ERRORS):  # one damaged entry loses that class, not the map
+                                unread.add(rel)
                                 add_node(class_id, "class", bytecode_references_unreadable=True)
                             else:
                                 for reference in sorted(references):
@@ -209,6 +218,7 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                             add_node(resource_id, "resource", path=member)
                             edges.add((file_id, resource_id, "contains", member))
             except (OSError, zipfile.BadZipFile):
+                unread.add(rel)
                 add_node(file_id, kind, unreadable=True)
             continue
         if suffix == ".class":
@@ -221,6 +231,7 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                 pool = parse_constant_pool(class_bytes)
                 references = referenced_class_names(pool)
             except (ClassFileError, OSError):
+                unread.add(rel)
                 add_node(f"class:{class_name}", "class", bytecode_references_unreadable=True)
             else:
                 for reference in sorted(references):
@@ -245,6 +256,7 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
             continue
         text = _read_text(path)
         if text is None:
+            unread.add(rel)
             add_node(file_id, kind, unreadable=True)
             continue
         if suffix == ".java":
@@ -301,13 +313,20 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                 rows = list(csv.DictReader(text.splitlines()))
             except csv.Error:
                 rows = []
+                unread.add(rel)
+                add_node(file_id, kind, unparsed=True)
             for row_index, row in enumerate(rows, start=2):
+                if str(next(iter(row.values()), None) or "").lstrip().startswith("#"):
+                    continue  # a commented-out row: the game does not read it, so it refers to nothing
                 for column, value in sorted(row.items(), key=lambda item: str(item[0])):
                     if isinstance(value, str):
                         add_reference(file_id, value, "data-reference", f"row {row_index}, {column if column is not None else '(extra-column)'}")
             continue
         data = _load_lenient_json_file(path)
-        if data is not None:
+        if data is None:
+            unread.add(rel)
+            add_node(file_id, kind, unparsed=True)
+        else:
             for location, value in _walk_scalars(data):
                 add_reference(file_id, value, "data-reference", location)
 
@@ -340,6 +359,7 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
 
     incoming = Counter(target for source, target, relation, _ in edges if relation not in {"defines", "provides"})
     no_known_reference = []
+    not_read = _unread_domains(unread)
     for class_name, rel in sorted(source_classes.items()):
         if incoming[f"class:{class_name}"] == 0:
             no_known_reference.append({
@@ -347,8 +367,8 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                 "file": rel,
                 "finding": "NO_KNOWN_REFERENCE",
                 "confidence": 0.72,
-                "checked": CHECKED_DOMAINS,
-                "not_verified": UNVERIFIED_DOMAINS,
+                "checked": [domain for domain in CHECKED_DOMAINS if domain not in not_read],
+                "not_verified": [*UNVERIFIED_DOMAINS, *(f"{domain} (not all files could be read)" for domain in CHECKED_DOMAINS if domain in not_read)],
                 "note": "This is not a dead-code verdict.",
             })
     routes: dict[tuple[str, str], list[dict[str, object]]] = defaultdict(list)
@@ -392,12 +412,13 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
             "claim_limit": "Class-name overlap does not prove source and bytecode equivalence.",
         },
         "no_known_reference": no_known_reference,
+        "unread_inputs": sorted(unread),
         "scanner_findings": sorted(scanner_findings, key=lambda item: (str(item["id"]), str(item.get("file") or ""), json.dumps(item.get("evidence", [])))),
     }
     return result
 
 
-def _architecture_markdown(result: dict[str, object]) -> str:
+def _architecture_markdown(result: dict[str, Any]) -> str:
     summary = result["summary"]
     lifecycle = result["lifecycle"]
     authority = result["source_package_authority"]
@@ -419,6 +440,8 @@ def _architecture_markdown(result: dict[str, object]) -> str:
         lines.append(f"- `NO KNOWN REFERENCE (confidence {item['confidence']:.2f})`: `{item['class']}`. Checked: {', '.join(item['checked'])}. Not verified: {', '.join(item['not_verified'])}. This is not a dead-code verdict.")
     if not result["no_known_reference"]:
         lines.append("- None reported.")
+    if result["unread_inputs"]:
+        lines.extend(["", "## Could not be read", "", "What these files refer to is unknown.", "", *(f"- `{rel}`" for rel in result["unread_inputs"])])
     lines.extend(["", "## Source and package authority", "", f"- Source-only class names: {len(authority['source_only_classes'])}", f"- Package-only class names: {len(authority['package_only_classes'])}", f"- Overlapping class names: {len(authority['class_name_overlap'])}", f"- Method-inventory divergences requiring review: {len(authority['method_inventory_divergence'])}", f"- Limit: {authority['claim_limit']}", ""])
     return "\n".join(lines)
 

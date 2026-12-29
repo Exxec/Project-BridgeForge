@@ -22,6 +22,7 @@ and (optionally) the live-test instructions document.
 """
 
 DEFAULT_LIVE_TEST_INSTRUCTIONS = "LIVE_TEST_INSTRUCTIONS.md"
+MAX_NAMED_FILES = 20  # in the text line; the JSON result lists every one
 
 # Ordered so a file can be matched by more than one rule (e.g. a faction file is also under
 # data/campaign in some mods) -- every matching rule's features are unioned, never short-circuited.
@@ -53,7 +54,32 @@ FEATURE_RULES: list[dict[str, object]] = [
     },
     {
         "name": "jar",
-        "patterns": ["jars/*.jar", "jars/**/*.jar"],
+        "patterns": ["*.jar"],
+        "features": ["scripted"],
+    },
+    {
+        "name": "weapon-or-wing",
+        "patterns": ["data/weapons/*", "*.wpn", "*.proj", "data/hulls/wing_data.csv"],
+        "features": ["combat", "refit"],
+    },
+    {
+        "name": "hull",
+        "patterns": ["data/hulls/ship_data.csv", "*.ship", "*.skin"],
+        "features": ["combat", "refit"],
+    },
+    {
+        "name": "mission",
+        "patterns": ["data/missions/*"],
+        "features": ["missions"],
+    },
+    {
+        "name": "config",
+        "patterns": ["data/config/*"],
+        "features": ["launcher", "new_game"],
+    },
+    {
+        "name": "script",
+        "patterns": ["data/*.java"],
         "features": ["scripted"],
     },
     {
@@ -82,7 +108,8 @@ FEATURE_PROBE_ASSERTIONS: dict[str, list[str]] = {
     ],
     "refit": ["manual: hullmod applies/removes correctly in the refit screen"],
     "combat": ["combat probe: hull deployment under AI, weapon/system firing (BF-PROBE combat)"],
-    "scripted": ["full re-run: campaign probe + combat probe (a jar change can affect anything scripted)"],
+    "scripted": ["full re-run: campaign probe + combat probe (a jar or script change can affect anything scripted)"],
+    "missions": ["manual: start each changed mission from the mission list; a bad variant is Fatal only there"],
     "text": ["manual: description/asset text renders without truncation or stray quoting"],
     "launcher": ["boot-test: rig reaches the main menu with the mod enabled"],
 }
@@ -97,6 +124,7 @@ FEATURE_KEYWORDS: dict[str, list[str]] = {
     "refit": ["refit", "hullmod", "install"],
     "combat": ["combat", "weapon", "missile", "fire", "hit", "simulat"],
     "scripted": [],
+    "missions": ["mission"],
     "text": ["description", "render"],
     "launcher": ["baseline", "launch", "menu"],
 }
@@ -195,14 +223,29 @@ def _parse_live_test_instructions(path: Path) -> dict[str, list[dict[str, str]]]
     return sections
 
 
-def _matching_section(sections: dict[str, list[dict[str, str]]], mod_id: str | None, mod_name: str | None) -> str | None:
+_NAME_NOISE = re.compile(r"\[[^\]]*\]|\([^)]*\)")  # `[BF r3]`, `(added 2026-09-10)`
+_NAME_TAIL = re.compile(r"r\d+|v?\d+[a-z]*|re|test|retest")
+
+
+def _name_key(name: str, tail: bool) -> str:
+    """A mod's name or id, or a heading, as one word without its remarks and, unless `tail`, its version and build tag: "Void-Tec r13" and "VoidTec [BF r3]" agree."""
+    words = re.findall(r"[a-z0-9]+", _NAME_NOISE.sub(" ", name).lower())
+    while not tail and len(words) > 1 and _NAME_TAIL.fullmatch(words[-1]):
+        words.pop()
+    return "".join(words)
+
+
+def _matching_section(sections: dict[str, list[dict[str, str]]], mod_id: str | None, mod_name: str | None) -> tuple[str | None, list[str]]:
+    """(the mod's own section or None, headings that only share a part of its name). A part is not enough: mod `arma` was given the
+    tests of "Armaments Extended" (106.3, D10)."""
     needles = [n for n in (mod_id, mod_name) if n]
-    for heading in sections:
-        lowered = heading.lower()
-        for needle in needles:
-            if needle.lower() in lowered or lowered in needle.lower():
-                return heading
-    return None
+    # The closest form first, so that "Pack" is not given "Pack 2"; the last one finds mod `zorg` under "Zorg18 r2".
+    for form in (lambda name: _name_key(name, True), lambda name: _name_key(name, False), lambda name: _name_key(name, False).rstrip("0123456789")):
+        wanted = {form(name) for name in needles} - {""}
+        for heading in sections:
+            if form(heading) in wanted:
+                return heading, []
+    return None, [heading for heading in sections if any(n.lower() in heading.lower() or heading.lower() in n.lower() for n in needles)]
 
 
 def _live_test_ids_for_features(rows: list[dict[str, str]], features: set[str]) -> list[str]:
@@ -267,7 +310,12 @@ def plan_tests(
         default_path = data_root() / "In operation" / DEFAULT_LIVE_TEST_INSTRUCTIONS
         instructions_path = default_path if default_path.is_file() else default_path
     sections = _parse_live_test_instructions(instructions_path)
-    section = _matching_section(sections, mod_id, mod_name)
+    section, similar = _matching_section(sections, mod_id, mod_name)
+    if unmatched_files:
+        shown = ", ".join(unmatched_files[:MAX_NAMED_FILES]) + (f" and {len(unmatched_files) - MAX_NAMED_FILES} more" if len(unmatched_files) > MAX_NAMED_FILES else "")
+        probe_assertions.append(f"review by hand: no rule says what these changed files need: {shown}")
+    if similar and changed_files:
+        probe_assertions.append(f"review by hand: no live-test section has this mod's name; similar, not used: {', '.join(similar)}")
     live_test_ids = _live_test_ids_for_features(sections.get(section, []), features) if section else []
 
     return {
@@ -285,5 +333,6 @@ def plan_tests(
         "unmatched_files": unmatched_files,
         "probe_assertions": probe_assertions,
         "live_test_section": section,
+        "similar_live_test_sections": similar,
         "live_test_ids": live_test_ids,
     }

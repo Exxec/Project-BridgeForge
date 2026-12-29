@@ -88,6 +88,13 @@ Every delta between the reference baseline and the revived build's baseline land
 
 `EXPECTED_BUT_ABSENT` is the bucket plain diffing can't give you. It catches a fix that silently stopped working: for example, known lists added but markets still empty.
 
+Since 2026-12-29 (106.3) the diff also says, under `problems`, why it is no comparison, and is then `REVIEW_REQUIRED`: neither baseline holds an
+observation, the two baselines are of different scenarios or one names none, or the expected-changes file fails `expect check` (its faulty
+entries explain nothing). An entry whose `build` is later than the "after" baseline's is not used and is listed under
+`expected_for_later_builds`; an entry of an earlier build still counts, because every diff is against the original. `*` is any value, not a
+missing one. `made_with` says whether both saves had the same mods. `release-behavior-evaluate` without a risks or unknowns file answers
+`NOT_FULLY_CHECKED`, not `PASS`, and names the missing file.
+
 ## Lifecycle and commands
 
 - **`expect add <mod> …`:** written by the agent or person **in the same step as the change**, as PROPOSED. This is the P9-3 breadcrumb.

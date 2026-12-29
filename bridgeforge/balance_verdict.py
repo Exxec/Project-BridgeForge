@@ -65,15 +65,15 @@ def make_verdict(record: dict, setting: list[str], when: list[str], verdict: str
 
 
 def newest(verdicts: list[dict]) -> list[dict]:
-    """The last verdict of each person on each setting and battle of one build."""
-    kept = {json.dumps([v.get(key) for key in ("subject", "mod_sha256", "settings", "when", "by")], sort_keys=True): v for v in verdicts}
+    """The last verdict of each person on each setting and battle of one build of the mod and of the game."""
+    kept = {json.dumps([v.get(key) for key in ("subject", "game", "mod_sha256", "settings", "when", "by")], sort_keys=True): v for v in verdicts}
     return list(kept.values())
 
 
 def verdict_text(verdict: dict) -> str:
     battle = f" ({setting_name(verdict['when'])})" if verdict["when"] else ""
     ends = {True: "they agree", False: "THEY DISAGREE: the thresholds in the target file may be wrong", None: "too few battles for a rating"}
-    return (f"{verdict['subject']}, {setting_name(verdict['settings'])}{battle}: {verdict['by']} says {verdict['verdict'].replace('-', ' ')}, rated "
+    return (f"{verdict['subject']} on {verdict['game']}, {setting_name(verdict['settings'])}{battle}: {verdict['by']} says {verdict['verdict'].replace('-', ' ')}, rated "
             f"{verdict['rating']}; {ends[verdict['agrees']]}. \"{verdict['words']}\" ({verdict['date']})")
 
 
