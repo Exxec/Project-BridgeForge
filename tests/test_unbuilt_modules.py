@@ -159,7 +159,7 @@ class UnbuiltModuleTests(unittest.TestCase):
             mod, core = self._case(root)
             for n in range(6):
                 self._variant(mod, f"a{n}", "ship", [{f"WS {k}": "part_std" for k in range(4 if n == 0 else 1)}])
-            self.assertEqual([f[3] for f in self._found(mod, core)], [["hull:ship", "modules:4", *(f"variant:a{n}" for n in range(5))]])
+            self.assertEqual([f[3] for f in self._found(mod, core)], [["hull:ship", "modules:4", *(f"variant:a{n}" for n in range(5)), "... 2 more"]])
 
     def test_malformed_ids_and_a_long_skin_chain_do_not_stop_the_scan(self) -> None:
         with resolved_temp_dir() as root:

@@ -7,6 +7,7 @@ import json
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from pathlib import Path
 from .scan_campaign import _declared_spec_ids
@@ -458,7 +459,7 @@ def _scan_star_type_undefined(root: Path, result: ScanResult, vanilla_core: Path
                     "restore the mod's own spec from its original planets.json, or point the code at RC8's id. A restored star also "
                     "needs a star_gen_data.csv row (procgen-star-row-missing).",
         file="data/config/planets.json",
-        evidence=[f"type:{name}" for name in sorted(used)] + [f"used-in:{f}" for name in sorted(used) for f in sorted(set(used[name]))[:3]],
+        evidence=[f"type:{name}" for name in sorted(used)] + [line for name in sorted(used) for line in first_items([f"used-in:{f}" for f in sorted(set(used[name]))], 3)],
     )
 
 
@@ -511,7 +512,7 @@ def _scan_procgen_rows(root: Path, result: ScanResult, vanilla_core: Path | None
         csv_relative = "data/campaign/procgen/star_gen_data.csv" if is_star else "data/campaign/procgen/planet_gen_data.csv"
         spec_class = "StarGenDataSpec" if is_star else "PlanetGenDataSpec"
         used_files = sorted(set(campaign_ids_used[type_id]))
-        evidence = [f"type:{type_id}", f"isStar:{is_star}", f"missing-row-in:{csv_relative}", *[f"used-in:{f}" for f in used_files[:5]]]
+        evidence = [f"type:{type_id}", f"isStar:{is_star}", f"missing-row-in:{csv_relative}", *first_items([f"used-in:{f}" for f in used_files], 5)]
         if jar_present:
             evidence.append("class-file-constant-strings:not-scanned (java sources only)")
         if vanilla_note:

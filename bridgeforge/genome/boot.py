@@ -156,35 +156,51 @@ def _work_copy(static: dict, work: Path, composition: dict | None) -> str:
 
 def _static_words(proof: Path, half: str, gene: dict, static: dict, composition: dict | None) -> str:
     """The static half's verdict in its own words: a carrier known to lack a part never reads as a plain PASS."""
-    from .isolation import stated_of
+    from .isolation import stated_of, undecided_words
 
     if half == "subtraction" or composition is not None:
-        return str(static.get("verdict"))
+        return f"{static.get('verdict')}{undecided_words(static)}"
     carried = [_read_json(path, "a carried gene") for path in sorted((Path(proof) / "closure").glob("*.json"))]
     return stated_of(static, carried or [gene])
 
 
-def _run_against(manifest: dict, mod_id: str) -> dict:
-    """What the run had: the core the rig linked to at launch and every other enabled mod as staged."""
+def _needed_mods(gene: dict, composition: dict | None, half: str, work: Path) -> list[str]:
+    """The mods the copy needs: the gene's own, and what a carrier's mod_info.json declares (a library that holds a part of it)."""
+    from bridgeforge.bytecode.java_toolchain import declared_dependencies
+
+    own = (composition or {}).get("needs_mods") or (gene.get("needs") or {}).get("mods") or []
+    return sorted({*own, *(declared_dependencies(work) if half == "carrier" else [])})
+
+
+def _run_against(manifest: dict, mod_id: str, needed: list[str]) -> dict:
+    """What the run had: the core the rig linked to at launch, the needed mods as staged, and apart from them every other enabled mod
+    (the probe, say): a change there does not make the evidence old."""
     from .made_against import core_record
 
     core = Path(str(manifest.get("rig_core") or ""))
-    held = core_record(core) if core.is_dir() and core.is_absolute() else {"core_build": None, "core_sha256": None}
+    held = core_record(core) if core.is_dir() and core.is_absolute() else {"core_build": None, "core_sha256": None, "rig_core": str(manifest.get("rig_core") or "")}
     others = [{"id": e.get("id"), "version": e.get("version"), "sha256": e.get("staged_sha256")}
               for e in manifest.get("enabled") or [] if e.get("id") != mod_id]
-    return {**held, "providers": others, "providers_not_given": []}
+    return {**held, "providers": [mod for mod in others if mod["id"] in needed], "other_mods": [mod for mod in others if mod["id"] not in needed],
+            "providers_not_given": sorted(set(needed) - {mod["id"] for mod in others})}
 
 
 def _cores_words(static: dict, run: dict) -> str:
     """Whether the static half and the run were about the same game."""
-    from .made_against import in_words
+    from .made_against import ONLY_SOURCES, core_difference, in_words
 
     made = static.get("made_against")
+    if run["core_sha256"] is None:
+        return f"static half: {in_words(made)}; the run's core cannot be read here ({run['rig_core'] or 'not recorded'}), so the two were not compared"
     if not isinstance(made, dict):
         return f"static half: {in_words(made)}; the run had core {run['core_build']}"
-    if made.get("core_sha256") == run["core_sha256"]:
-        return f"static half and run had the same core, {run['core_build']}"
-    return f"NOTE: the static half was made against core {made.get('core_build')}, the run had another core, {run['core_build']}"
+    build = made.get("core_build")
+    if build != run["core_build"]:
+        return f"NOTE: the static half was made against core {build}, the run had another core, {run['core_build']}"
+    differs = core_difference(made, run)
+    if differs in (None, ONLY_SOURCES):
+        return f"static half and run had the same core, {build}" + (f" ({differs})" if differs else "")
+    return f"NOTE: the static half and the run both had core {build}, but not the same one: {differs}"
 
 
 def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None = None) -> dict:
@@ -199,8 +215,7 @@ def stage(proof: Path, half: str, queue: Path, rig: Path, *, today: str | None =
     mod_id = _mod_id(work)
     composition = _composition(proof, work) if half == "carrier" else None
     said = {"static": _static_words(proof, half, gene, static, composition), "work_copy": _work_copy(static, work, composition)}
-    needed = (composition or {}).get("needs_mods") or (gene.get("needs") or {}).get("mods") or []
-    missing = sorted(set(needed) - _rig_mod_ids(rig))
+    missing = sorted(set(_needed_mods(gene, composition, half, work)) - _rig_mod_ids(rig))
     if missing:
         raise BootError(f"the rig {rig} lacks mod(s) the gene needs: {', '.join(missing)}")
     try:
@@ -440,7 +455,7 @@ def evaluate(proof: Path, half: str, rig: Path, test_id: str) -> dict:
     facts = _log_facts(rig, log, entry["folder"], mod_id)
     judged = _judge(proof, half, gene, static, facts, rig, log, mod_id)
     try:
-        against = _run_against(manifest, mod_id)
+        against = _run_against(manifest, mod_id, _needed_mods(gene, composition, half, work))
         words = {**said, "cores": _cores_words(static, against), "made_against": against}
         made = header(BOOT_KIND, gene, root=proof, inputs=_copy_run_files(rig, test_id, copies), verdict=judged["verdict"])
         record = {**made, "half": "boot", "boot_half": half, "test_id": test_id, "mod_id": mod_id,

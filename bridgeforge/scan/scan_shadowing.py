@@ -1,6 +1,7 @@
 """Vanilla shadowing and override checks: preset entries, path shadowing, shared hooks, replace-drops."""
 from __future__ import annotations
 
+from bridgeforge.cut_list import first_items
 from ..game_csv import game_rows
 from ..models import ScanResult
 from pathlib import Path
@@ -77,7 +78,7 @@ def _scan_preset_entry_overrides(root: Path, result: ScanResult, vanilla_core: P
                 confidence="DETERMINISTIC",
                 explanation=f"{name} entries replace vanilla's entry of the same id whole, for the entire game (every other mod too). These entries redefine vanilla ids without fields vanilla's current copy has, so those fields are lost game-wide while this mod is enabled; usually an old copy used as a template. Remove the entries or bring them up to date with vanilla.",
                 file=relative,
-                evidence=dropped[:25] + ([f"... {len(dropped) - 25} more"] if len(dropped) > 25 else []),
+                evidence=first_items(dropped, 25),
             )
         if changed:
             result.add(
@@ -88,7 +89,7 @@ def _scan_preset_entry_overrides(root: Path, result: ScanResult, vanilla_core: P
                 confidence="DETERMINISTIC",
                 explanation=f"{name} entries replace vanilla's entry of the same id whole, for the entire game. These redefine vanilla ids with different values; confirm the mod means to change them for every ship/entity in the game, not only its own.",
                 file=relative,
-                evidence=changed[:25] + ([f"... {len(changed) - 25} more"] if len(changed) > 25 else []),
+                evidence=first_items(changed, 25),
             )
 
 
@@ -136,7 +137,7 @@ def _scan_vanilla_path_shadowing(root: Path, result: ScanResult, vanilla_core: P
                 "looks like the mod customises that hullmod/system and it does not. Dropping them is safe and "
                 "removes a file that would otherwise silently freeze vanilla's version if vanilla later changes it."
             ),
-            evidence=[f"count:{len(identical)}", *identical[:25]],
+            evidence=[f"count:{len(identical)}", *first_items(identical, 25)],
         )
     # A per-folder rollup's own `count:N` evidence is easy to undercount from: E3's original "~79
     # files" estimate for Rebal counted *findings*, not the sum of every folder's own count - the
@@ -161,7 +162,7 @@ def _scan_vanilla_path_shadowing(root: Path, result: ScanResult, vanilla_core: P
                 confidence="DETERMINISTIC",
                 explanation=f"{len(files)} files in this folder shadow vanilla files at the same data-relative paths with different bytes. Confirm the override is intentional (a rebalance mod does this on purpose); every shadow replaces core game content, and old copies of vanilla scripts can break against the current API.",
                 file=folder,
-                evidence=[f"count:{len(files)}", *(["mod_info:totalConversion=true"] if total_conversion else []), *listed[:25]],
+                evidence=[f"count:{len(files)}", *(["mod_info:totalConversion=true"] if total_conversion else []), *first_items(listed, 25)],
             )
             continue
         for path, vanilla_path in files:
@@ -334,7 +335,7 @@ def _scan_replace_drops_rc8_entries(root: Path, result: ScanResult, vanilla_core
                          "(Ironclads' hull_mods.csv dropped 64 hull mods RC8 uses). Unless the mod deliberately "
                          "removes them, add its rows instead of replacing the file."),
             file="mod_info.json",
-            evidence=[f"replace:{rel}", f"lost:{len(lost)}", *[f"id:{i}" for i in lost[:5]]],
+            evidence=[f"replace:{rel}", f"lost:{len(lost)}", *first_items([f"id:{i}" for i in lost], 5)],
         )
 
 

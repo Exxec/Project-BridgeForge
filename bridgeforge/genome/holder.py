@@ -17,7 +17,9 @@ class Holder:
         from bridgeforge.genome.closure import _settings
         from bridgeforge.vendor_plan import _Index
 
-        self.root, self.index, self.campaign, self.settings = Path(root), _Index(Path(root)), _CampaignIndex(Path(root)), _settings(root)
+        # `loaded`: a class counts only where the game loads it, not in a jar mod_info.json does not list (106.3)
+        self.root, self.index = Path(root), _Index(Path(root), loaded=True)
+        self.campaign, self.settings = _CampaignIndex(Path(root)), _settings(root)
 
     @cached_property
     def texts(self) -> dict:
@@ -32,7 +34,8 @@ class Holder:
             return self.index.has_file(part[len("file "):])
         if part.startswith("class "):
             name = part[len("class "):]
-            return None if " " in name else name in self.index.jar_classes or name in self.index.sources
+            # A loose script is compiled from its package path only, so a source elsewhere defines nothing for the game.
+            return None if " " in name else name in self.index.jar_classes or self._at_its_path(name)
         kind, _, ident = part.partition(":")
         if not ident or " " in kind:
             return None
@@ -48,6 +51,19 @@ class Holder:
             return isinstance(held, dict) and key in held
         why = _anchor_missing(self.root, part, self.index, self.campaign)
         return True if why is None else None if "is not checked" in why else False
+
+
+    def _at_its_path(self, name: str) -> bool:
+        return name in self.index.sources and self.index.has_file(f"{name.replace('.', '/')}.java")
+
+    def not_loaded(self, part: str) -> bool:
+        """A class the folder holds, but only in a jar it does not list or as a source outside its package path."""
+        from bridgeforge.vendor_plan import _Index
+
+        name = part[len("class "):]
+        if not part.startswith("class ") or self.has(part) is not False:
+            return False
+        return name in self.index.sources or name in _Index(self.root).jar_classes  # every jar, read only for such a class
 
 
 __all__ = ["Holder"]

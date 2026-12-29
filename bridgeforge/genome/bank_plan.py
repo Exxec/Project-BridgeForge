@@ -77,7 +77,9 @@ def put_plan(plan_file: Path, vanilla_core: Path, *, bank: Path | None = None, q
                     checkpoint.add(key, {"result": saved, "source": now})
             results.append({"path": path, "folder": folder, "anchor": anchor, **saved})
             if not quiet:
-                state = saved["error"] or (f"refused: {saved['refused']}" if saved["refused"] else f"{saved['stored']} gene(s)")
+                lacking = sum(len(parts) for parts in (saved.get("missing") or {}).values())
+                state = saved["error"] or (f"refused: {saved['refused']}" if saved["refused"] else f"{saved['stored']} gene(s)"
+                                           + (f", missing parts: {lacking}" if lacking else ""))
                 report(number, len(items), f"{anchor} from {path}", state, None if resumed else time.monotonic() - started)
     return plan_report(target, plan_data, results)
 
@@ -96,7 +98,7 @@ def _put_one(target, base: Path, path: str, folder: str, anchor: str, planned: s
         line = {"path": path, "folder": folder, "anchor": anchor, "build": build}
         state = "partly written (its sources line is in the bank)" if line in target.sources() else "never banked"
         return {"stored": 0, "refused": None, "error": f"{state}: {type(exc).__name__}: {exc}"}
-    return {"stored": result["stored"], "refused": result["anchor_refused"], "error": None}
+    return {"stored": result["stored"], "refused": result["anchor_refused"], "error": None, "missing": result["missing"]}
 
 
 def plan_report(target, plan_data: dict, results: list[dict]) -> dict:
@@ -112,7 +114,7 @@ def plan_report(target, plan_data: dict, results: list[dict]) -> dict:
         mine = [r for r in current if r["anchor"] == anchor]
         stored = [r for r in mine if r["source"]["path"] in paths]
         anchors[anchor] = {"copies": len(rows), "stored": len(paths), "refused": sum(1 for r in rows if r["refused"]),
-                           "errors": sum(1 for r in rows if r["error"]),
+                           "errors": sum(1 for r in rows if r["error"]), "with_missing_parts": sum(1 for r in rows if r.get("missing")),
                            "alleles_from_plan": len({r["manifest"] for r in stored}),
                            "identities_from_plan": len({r["identity"] for r in stored}),
                            "alleles_in_bank": len({r["manifest"] for r in mine}),
@@ -144,7 +146,7 @@ def run_put_plan_cli(args) -> int:
         checkpoint.unlink()  # kept while errors remain, so the next run retries only those
     print(f"{len(result['items'])} copies; {result['refused']} refused, {result['errors']} error(s); ROOT {result['root']}")
     for anchor, row in result["anchors"].items():
-        print(f"  {anchor}: {row['stored']} of {row['copies']} stored, {row['refused']} refused, {row['errors']} error(s); "
+        print(f"  {anchor}: {row['stored']} of {row['copies']} stored, {row['refused']} refused, {row['errors']} error(s), {row['with_missing_parts']} with missing parts; "
               f"{row['alleles_from_plan']} allele(s) ({row['identities_from_plan']} identities) among them, "
               f"{row['alleles_in_bank']} ({row['identities_in_bank']}) in the bank")
     return 1 if result["errors"] else 0

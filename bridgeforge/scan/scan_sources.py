@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from bridgeforge.cut_list import first_items
 from ..ashlib_compat import scan_ashlib_compat
 from ..graphicslib_compat import scan_graphicslib_compat
 from bridgeforge.bytecode.java_ast import AstUnavailable, analyze_sources
@@ -497,7 +498,7 @@ def _scan_source_build_dependencies(root: Path, result: ScanResult, import_locat
             classification="REVIEW",
             confidence="HIGH",
             explanation="Source imports mod classes that this mod defines nowhere (no source, no jar class) and no known library provides. They belong to another mod, which must be installed and declared in mod_info.json, or the importing class fails when it loads." + (" The mod declares dependencies that may provide them; confirm." if declared else " The mod declares no dependency."),
-            evidence=foreign[:20] + ([f"... {len(foreign) - 20} more"] if len(foreign) > 20 else []),
+            evidence=first_items(foreign, 20),
         )
     console_commands = _console_command_classes(root)
     for dependency, prefixes in EXTERNAL_MOD_API_PACKAGES.items():
@@ -514,7 +515,7 @@ def _scan_source_build_dependencies(root: Path, result: ScanResult, import_locat
                     classification="SAFE",
                     confidence="HIGH",
                     explanation="Every class that uses Console Commands' API is registered in data/console/commands.csv, which only Console Commands reads, so the classes load only when it is installed. An optional integration; no dependency needed.",
-                    evidence=sorted(importing)[:10],
+                    evidence=first_items(sorted(importing), 10),
                 )
                 continue
         if imports:

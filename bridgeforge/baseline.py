@@ -6,10 +6,12 @@ import json
 import re
 from pathlib import Path
 
+from .cut_list import SILENT_UNTIL_MARKED
 from .escalation.new_damage import COUNTED, RANK, evidence_items, is_note
 from .models import Finding
 
 
+_CUT = f"... {COUNTED} more"  # `cut_list.first_items`' line, as an evidence item
 _LINE_NUMBER = re.compile(r":\d+(?=[:\s]|$)")
 # An absolute path up to a starsector-core folder (any drive, either slash): the part that differs between machines.
 _CORE_PATH = re.compile(r"(?:(?<![A-Za-z])[A-Za-z]:)?[\\/][^|:]*?[\\/]starsector-core(?=[\\/]|$)", re.IGNORECASE)
@@ -54,7 +56,7 @@ def without_core_path(evidence: str) -> str:
 def finding_details(finding: Finding | dict) -> dict:
     """What an acceptance records of a finding (106.3 B2): its classification, every item it names as {item: [count, how often]}, and the
     notes that say it matters less. The items are read as the escalation gates read them, so both agree on what is new. A list the check
-    cut short is recorded as far as it was shown."""
+    cut short is recorded as far as it was shown, with its `... N more`. `marks_cut`: every check showed that line by then."""
     data = finding if isinstance(finding, dict) else {"evidence": finding.evidence, "classification": finding.classification}
     items: dict[str, list] = {}
     notes = set()
@@ -64,7 +66,7 @@ def finding_details(finding: Finding | dict) -> dict:
         else:
             most, times = items.get(item, (0, 0))
             items[item] = [max(most, count), times + 1]
-    return {"classification": data.get("classification"), "items": items, "notes": sorted(notes)}
+    return {"classification": data.get("classification"), "items": items, "notes": sorted(notes), "marks_cut": True}
 
 
 def _rank(details: dict) -> int:
@@ -74,7 +76,8 @@ def _rank(details: dict) -> int:
 def merged_details(one: dict, two: dict) -> dict:
     """What covers whatever either covers: two findings can share one key."""
     items = {name: [max(pair) for pair in zip(one["items"].get(name, (0, 0)), two["items"].get(name, (0, 0)))] for name in sorted({*one["items"], *two["items"]})}
-    return {"classification": max(one, two, key=_rank).get("classification"), "items": items, "notes": sorted(set(one["notes"]) & set(two["notes"]))}
+    return {"classification": max(one, two, key=_rank).get("classification"), "items": items, "notes": sorted(set(one["notes"]) & set(two["notes"])),
+            **({"marks_cut": True} if one.get("marks_cut") and two.get("marks_cut") else {})}
 
 
 def _well_formed(held: object) -> bool:
@@ -112,7 +115,11 @@ def new_details(finding: Finding | dict, accepted: set[str]) -> list[str]:
     if _rank(now) > _rank(held):
         new.append(f"classified {now['classification']}, {held['classification']} when accepted")
     new += [f"no longer {note}" for note in held["notes"] if note not in now["notes"]]
+    # Accepted when this check cut its list without a word: the line that now says so is no news about the mod (106.3).
+    unmarked = not held.get("marks_cut") and key.split("|", 1)[0] in SILENT_UNTIL_MARKED
     for name, (count, times) in now["items"].items():
+        if name == _CUT and unmarked:
+            continue
         most, often = held["items"].get(name, (None, 0))
         if most is None:
             new.append(name.replace(COUNTED, str(count)))

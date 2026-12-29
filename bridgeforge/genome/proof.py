@@ -9,6 +9,7 @@ finding. Each new reference is
 - a **leak** when it names something of the gene that is not an id it provides (its script class, a settings key, a
   sprite): the closure took something shared;
 - **unexplained** otherwise.
+`genome/subtraction.py` says how the checks that name a missing part and its user on two lines are read (106.3).
 PASS when every new reference is a dependent (advisor review 2026-11-19). Dependents are a fact about the donor, so they
 are kept in the proof, not in gene.json.
 
@@ -52,8 +53,8 @@ from bridgeforge.genome import carrier_plugin
 from bridgeforge.genome.carrier_plugin import CarrierPluginRefused
 from bridgeforge.genome.evidence import header
 from bridgeforge.genome.gene import TABLE_KEYS, describe, dumps
-from bridgeforge.genome.isolation import CARRIER_FILES, classify_isolation, judge_missing, missing_parts
-from bridgeforge.genome.isolation import id_named as _id_named
+from bridgeforge.genome.isolation import CARRIER_FILES, classify_isolation, from_libraries, judge_missing, missing_parts, undecided_words
+from bridgeforge.genome.subtraction import classify_subtraction, registered_classes, split_gaps
 from bridgeforge.licence_ledger import member_file
 from bridgeforge.mod_files import read_mod_info
 from bridgeforge.safeio import atomic_write_text
@@ -296,12 +297,6 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
     return plugin
 
 
-def registered_classes(gene: dict) -> list[str]:
-    """The classes the gene's registrations name: a combat plugin's class, or a star system's generator (`statement` is
-    `<class>: <methods called>`)."""
-    return sorted({element["statement"].split(":", 1)[0].strip() for element in gene["registrations"]})
-
-
 def boot_note(kind: str, gene: dict, cut: dict | None = None) -> str:
     """What the boot half of one proof needs, said honestly before the rig runs it. `cut` is the subtraction copy's
     registration cut (slice 8): when it was made, the subtracted donor can boot."""
@@ -314,85 +309,6 @@ def boot_note(kind: str, gene: dict, cut: dict | None = None) -> str:
         return (f"NOT_RUN: the carrier needs {', '.join(genes)}, a gene not closable yet; it cannot take the donor instead "
                 "(the donor would generate the gene a second time)")
     return "NOT_RUN: needs the test rig; written by the live run when it happens"
-
-
-def _references(result) -> dict[tuple[str, str], set[str]]:
-    """{(finding id, file): the lines it names} for every finding; a finding with no evidence names its explanation."""
-    found: dict[tuple[str, str], set[str]] = {}
-    for finding in result.findings:
-        found.setdefault((finding.id, finding.file or ""), set()).update(finding.evidence or [finding.explanation])
-    return found
-
-
-def _new_references(before, after) -> list[tuple[tuple[str, str], str]]:
-    old = _references(before)
-    return sorted((key, line) for key, lines in _references(after).items() for line in lines - old.get(key, set()))
-
-
-def _gene_names(gene: dict) -> list[str]:
-    """What else of the gene a reference could name: member file stems, settings keys, class names."""
-    names = set()
-    for member in gene["members"]:
-        path = member["path"]
-        if member["what"] == "json-entry":
-            names.add(path.partition("#")[2][1:])
-        elif member["what"] == "jar-class":
-            names.add(Path(path.partition("!")[2]).stem)
-        else:
-            names.add(Path(member_file(path)).stem)
-    return sorted(names - {p.split(":", 1)[1] for p in gene["provides"]})
-
-
-# A scanner's own totals inside a finding's evidence ("differ:0", "source-only:9", "common prefix: x_ (3 ids)"): counts, not
-# references to anything (P2, 2026-11-19). Set aside as summaries when they name nothing of the gene.
-_PROSE = re.compile(r"^[A-Za-z][A-Za-z ,']*$")  # a qualifier in words: no id, path, number or punctuation an id carries
-_SUMMARY_LINE = re.compile(r"^(?:[\w -]+:\s*\d+|.*\(\d+ ids?\)|common prefix: .*)$")
-
-
-def classify_subtraction(before, after, gene: dict, used_by: list[dict]) -> dict:
-    """PASS when every new reference is a dependent, a summary or, for a star system, its registration: the donor's plugin
-    calling the removed generator (the gene records that call site; slice 8 cuts it)."""
-    dependents, leaks, unexplained, summaries, registrations = [], [], [], [], []
-    dependent_keys: set[tuple[str, str]] = set()
-    others = _gene_names(gene)
-    system = gene.get("kind") == "star-system"  # a partial gene (no kind) is not a star system
-    qualified = {form for cls in registered_classes(gene) for form in (cls, cls.replace(".", "/"))} if system else set()
-    simple = {cls.rsplit(".", 1)[-1] for cls in registered_classes(gene)} if system else set()
-    for key, line in _new_references(before, after):
-        # A simple name ("Via") may be any word of a line, so it counts only in an import or class finding (review
-        # 2026-11-20: a faction or row named like the generator was filed as the registration, a false PASS).
-        names = qualified | (simple if re.search(r"import|class", key[0]) else set())
-        if any(_id_named(line, name) for name in names):
-            registrations.append({"finding": key[0], "file": key[1], "reference": line})
-            continue
-        if _SUMMARY_LINE.match(line.strip()) and not any(_id_named(line, p.split(":", 1)[1]) for p in gene["provides"]):
-            summaries.append({"finding": key[0], "file": key[1], "line": line})
-            continue
-        provided = [p for p in gene["provides"] if _id_named(line, p) or _id_named(line, p.split(":", 1)[1])]
-        if provided:
-            sources = sorted(u["path"] for u in used_by if any(p.split(":", 1)[1] in u["mentions"] for p in provided))
-            dependents += [{"from": source, "to": p} for p in provided for source in (sources or ["(not located)"])]
-            dependent_keys.add(key)
-        elif any(_id_named(line, name) for name in others):
-            leaks.append({"finding": key[0], "file": key[1], "reference": line})
-        else:
-            unexplained.append({"finding": key[0], "file": key[1], "reference": line})
-    # One finding's lines are judged together: when a line names what the gene provides, the finding's location line
-    # ("mission:data/missions/testbed/MissionDefinition.java") and its plain-prose qualifiers ("no mod under the provider roots
-    # defines it") are context, not references (slice 9: the testbed mission's finding failed the whole-lobster proof on them).
-    # Anything id-like stays unexplained: a broad finding naming one provided id must not absolve its other lines (review).
-    def is_context(item: dict) -> bool:
-        line = item["reference"].strip()
-        located = bool(item["file"]) and line.endswith(item["file"])
-        return (item["finding"], item["file"]) in dependent_keys and (located or _PROSE.match(line) is not None)
-
-    context = [u for u in unexplained if is_context(u)]
-    unexplained = [u for u in unexplained if not is_context(u)]
-    dependents = [dict(t) for t in sorted({tuple(sorted(d.items())) for d in dependents})]
-    sites = [{"locus": e["locus"], "statement": e["statement"], "status": "left in the donor, calling the removed generator"}
-             for e in gene["registrations"]] if system else []
-    return {"verdict": "FAIL" if leaks or unexplained else "PASS", "dependents": dependents, "leaks": leaks, "unexplained": unexplained,
-            "summaries": summaries, "registrations": registrations, "registration_sites": sites, "context": context}
 
 
 def work_tree(folder: Path) -> str:
@@ -413,7 +329,7 @@ def _refuse_start(out: Path, anchor: str) -> None:
                          "`faction` column): `gene describe` closes it, and `gene prove-set` carries it with every gene it needs")
 
 
-def _add_load_gaps(subtraction: dict, isolation: dict, root: Path, work: Path, core: Path, deps: list[Path]) -> None:
+def _add_load_gaps(subtraction: dict, isolation: dict, gene: dict, root: Path, work: Path, core: Path, deps: list[Path]) -> None:
     """Slice 19: what the game needs to load each copy (RC8-49); a declared dependency's styles and files count."""
     from bridgeforge.genome.carrier_load import load_gaps
 
@@ -421,14 +337,16 @@ def _add_load_gaps(subtraction: dict, isolation: dict, root: Path, work: Path, c
     # Slice 20 review: the subtraction copy must load as the donor does. Only gaps the donor lacks count: one it already
     # has is not the gene's to fix.
     before = {json.dumps(g, sort_keys=True) for g in load_gaps(root, core, deps, carrier_only=False)}
-    subtraction["load_gaps"] = [g for g in load_gaps(work / "subtraction", core, deps, carrier_only=False)
-                                if json.dumps(g, sort_keys=True) not in before]
+    new = [g for g in load_gaps(work / "subtraction", core, deps, carrier_only=False) if json.dumps(g, sort_keys=True) not in before]
+    subtraction["load_gaps"], used = split_gaps(new, gene, subtraction["dependents"])
+    subtraction["context"] = [*subtraction["context"], *used]
     for half in (subtraction, isolation):
         if half["load_gaps"]:
             half["verdict"] = "FAIL"
 
 
-def _judge(root: Path, work: Path, anchor: str, gene: dict, used_by: list[dict], core: Path, roots: list[Path]) -> tuple[dict, dict]:
+def _judge(root: Path, work: Path, anchor: str, gene: dict, used_by: list[dict], core: Path, roots: list[Path],
+           libraries: dict[str, str]) -> tuple[dict, dict]:
     """(subtraction, isolation) from the scans of the donor and of the two copies."""
     from bridgeforge.genome.carrier_load import dependency_folders
     from bridgeforge.genome.dependents import graded
@@ -445,8 +363,15 @@ def _judge(root: Path, work: Path, anchor: str, gene: dict, used_by: list[dict],
     isolation["unresolved_in_carrier"] = unresolved_in_carrier(work / "carrier", {anchor: {**gene, "needs": {**gene["needs"], "genes": []}}})
     if isolation["unresolved_in_carrier"]:
         isolation["verdict"] = "FAIL"
-    _add_load_gaps(subtraction, isolation, root, work, core, dependency_folders(roots, gene["needs"]["mods"]))
-    return subtraction, judge_missing(isolation, missing_parts(root, [gene], work / "carrier"))
+    _add_load_gaps(subtraction, isolation, gene, root, work, core, dependency_folders(roots, gene["needs"]["mods"]))
+    subtraction["stated"] = subtraction["verdict"] + undecided_words(subtraction)
+    return subtraction, judge_missing(isolation, missing_parts(root, [gene], work / "carrier", libraries))
+
+
+def with_libraries(gene: dict, libraries: dict[str, str]) -> dict:
+    """The gene with the libraries that hold its missing parts (`isolation.from_libraries`) among the mods it needs."""
+    needs = gene["needs"]
+    return {**gene, "needs": {**needs, "mods": sorted({*needs["mods"], *libraries.values()})}}
 
 
 def _inputs(gene: dict) -> list[tuple[str, str]]:
@@ -473,21 +398,23 @@ def prove(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None = None
     # plugin's anchor is not a vendor-plan id).
     plan = vendor_plan(mod, [p for p in gene["provides"] if p.split(":", 1)[0] in KINDS], vanilla_core=core, classes=registered_classes(gene))
     root, work = Path(plan["provider"]), out / "work"
+    libraries = from_libraries(root, [gene], roots)
+    whole = with_libraries(gene, libraries)  # gene.json stays describe's; the carrier declares the libraries too
     notes, cut = subtract(root, gene, work / "subtraction"), None
     if gene["kind"] == "star-system":
         from bridgeforge.genome.registration_cut import cut_registrations
 
         cut = cut_registrations(root, work / "subtraction", gene, core, roots)
     try:
-        plugin = build_carrier(root, gene, work / "carrier", vanilla_core=core, work=work)
+        plugin = build_carrier(root, whole, work / "carrier", vanilla_core=core, work=work)
     except CarrierPluginRefused as refused:
         raise ProofError(f"the carrier cannot make the gene's registered call: {refused}") from refused
     trees = {half: work_tree(work / half) for half in ("subtraction", "carrier")}  # as scanned: a boot of another copy is refused
-    subtraction, isolation = _judge(root, work, anchor, gene, plan["used_by"], core, roots)
+    subtraction, isolation = _judge(root, work, anchor, whole, plan["used_by"], core, roots, libraries)
     if cut and cut.get("cut"):
         for site in subtraction["registration_sites"]:
             site["status"] = "cut from the copy's build source and class (registration_cut)"
-    against = made_against.record(core, roots, gene["needs"]["mods"])
+    against = made_against.record(core, roots, whole["needs"]["mods"])
     inputs = _inputs(gene)
     atomic_write_text(out / "gene.json", dumps(gene), newline="")
     written = {}
@@ -499,8 +426,9 @@ def prove(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None = None
         atomic_write_text(out / f"{kind}.json", json.dumps(made, indent=2, ensure_ascii=False) + "\n", newline="")
         written[kind] = body["verdict"]
     return {"gene": gene["identity"], "root": str(root), "verdicts": written, "out": str(out),
-            "stated": {"subtraction-proof": subtraction["verdict"], "isolation-proof": isolation["stated"]}}
+            "undecided": subtraction["undecided"] + isolation["undecided"],
+            "stated": {"subtraction-proof": subtraction["stated"], "isolation-proof": isolation["stated"]}}
 
 
-__all__ = ["CARRIER_FILES", "ProofError", "boot_note", "build_carrier", "registered_classes", "classify_isolation", "classify_subtraction",
+__all__ = ["CARRIER_FILES", "ProofError", "boot_note", "build_carrier", "registered_classes", "with_libraries", "classify_isolation", "classify_subtraction",
            "cut_csv_row", "cut_json_key", "pointer_tokens", "prove", "subtract", "work_tree"]

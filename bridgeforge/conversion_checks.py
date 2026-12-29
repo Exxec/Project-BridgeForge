@@ -14,6 +14,7 @@ import io
 import re
 from pathlib import Path
 
+from .cut_list import first_items
 from bridgeforge.scan.scanner import ScanResult, _load_lenient_json_file, _relative
 
 REPLACED_HULLS = "data/hulls/ship_data.csv"
@@ -562,7 +563,7 @@ def scan_vanilla_row_overrides(root: Path, result: ScanResult, vanilla_core: Pat
                     "Conglomerate: 12 hull and 3 weapon rows of 0.6-era values, none used by the mod). If it is not intended, `fix` "
                     "removes those rows (the game's stand) after you approve; otherwise accept the finding.",
         file=sorted(hits)[0],
-        evidence=[f"{table}:{row_id}:{differing}-columns-differ" for table, rows in sorted(hits.items()) for row_id, differing in rows[:12]],
+        evidence=[line for table, rows in sorted(hits.items()) for line in first_items([f"{table}:{row_id}:{differing}-columns-differ" for row_id, differing in rows], 12)],
     )
 
 
