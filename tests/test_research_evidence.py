@@ -9,7 +9,7 @@ import zipfile
 from contextlib import closing
 from pathlib import Path
 
-from bridgeforge.behavior_discovery import build_behavior_model
+from bridgeforge.behavior_discovery import build_archaeology, build_behavior_model
 from bridgeforge.research.research_atlas import database_implementers, database_status, tree_concepts
 from bridgeforge.research.research_case import content_parity_for, locate_peer, locate_trees
 from bridgeforge.research.research_changelog import tree_changelog_quotes
@@ -17,10 +17,11 @@ from bridgeforge.research.research_claims import Ledger, change_hypotheses, feat
 from bridgeforge.research.research_compare import compare
 from bridgeforge.research.research_decompile import excerpt
 from bridgeforge.research.research_dseries import behavior_model, load_graph
+from bridgeforge.research.research_reconcile import Concept
 from bridgeforge.research.research_render import render_markdown
 from bridgeforge.research.research_report import build_report
 from bridgeforge.research.research_runs import gates_for, live_records
-from bridgeforge.research.research_search import search_tree, summarize
+from bridgeforge.research.research_search import name_places, search_tree, summarize
 from bridgeforge.research.research_terms import Matcher
 from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
@@ -89,6 +90,23 @@ class SearchTests(unittest.TestCase):
             found = search_tree(root, Matcher(("zapper",)))
         self.assertEqual([(h["file"], h["how"]) for h in found.hits], [("data/config.xml", "text"), ("graphics/zapper.png", "file-name")])
         self.assertEqual({u["file"]: u["content"] for u in found.unread}, {"data/big.csv": True, "blob.dat": False, "inner.zip": False})
+
+    def test_a_utf16_table_is_not_read_and_said_so(self) -> None:
+        with resolved_temp_dir() as root:
+            (root / "marked.csv").write_bytes("id\nzapper\n".encode("utf-16"))
+            (root / "bare.csv").write_bytes("id\nzapper\n".encode("utf-16-le"))
+            _write(root / "plain.csv", "id\nzapper\n")
+            found = search_tree(root, Matcher(("zapper",)))
+        self.assertEqual([h["file"] for h in found.hits], ["plain.csv"])
+        self.assertEqual({u["file"]: u["content"] for u in found.unread}, {"marked.csv": True, "bare.csv": True})
+
+    def test_names_are_found_whole_wherever_the_text_search_reads(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "options.ini", "Ion=1\nstation=2\nmy-ship=3\n")
+            _write(root / "jars" / "src" / "a" / "Cloak.java", "x")
+            _write(root / "data" / "a.json", '"graphics/ships/a.png", "graphics/other/b.png"')
+            places = name_places(root, ["ion", "stat", "ship", "my-ship", "cloak", "graphics/ships/a.png", "graphics/ships/b.png", "gone"])
+        self.assertEqual(places, {"ion": ["options.ini"], "ship": ["options.ini"], "my-ship": ["options.ini"], "cloak": ["jars/src/a/Cloak.java"], "graphics/ships/a.png": ["data/a.json"]})
 
     def test_a_full_class_name_is_found_in_a_jar_and_on_disk(self) -> None:
         with resolved_temp_dir() as root:
@@ -168,6 +186,150 @@ class BaselineTests(unittest.TestCase):
             self.assertIsNone(locate_peer(root))
 
 
+class PartialBaselineTests(unittest.TestCase):
+    """A port's old tree that holds the code only: the ships stand in the other original of the same mod."""
+
+    def _case(self, root: Path, ident: str = "m") -> Path:
+        ws = root / "In operation" / "Case"
+        ship = {"data/hulls/zapper.ship": '{"hullId": "zapper"}'}
+        gone = {"data/variants/zapper_old.variant": '{"variantId": "zapper_old", "hullId": "zapper"}'}
+        mod(ws / "original" / "M", ident, **ship, **gone, **hull_mods("zapper_mod"))
+        mod(ws / "scratch" / "before", "m", **hull_mods("other"))
+        mod(ws / "working", "m", **ship, **hull_mods("other", "zapper_mod"), **{"data/hulls/zapper_new.ship": '{"hullId": "zapper_new"}'})
+        _write(ws / "working" / "reports" / "PORT_SOURCE.json", json.dumps({"old_tree": "scratch/before"}))
+        return ws
+
+    def test_what_stands_in_a_folder_the_baseline_lacks_is_judged_from_the_other_original(self) -> None:
+        with resolved_temp_dir() as root:
+            result = report(root, self._case(root), "zapper")
+            markdown = render_markdown(result)
+        self.assertEqual((result["comparison"]["baseline"], result["comparison"]["baseline_gaps"]), ("old-tree", {"original": ["data/hulls", "data/variants"]}))
+        changes = {row["concept"]: (row["change"], row["judged_from"]) for row in result["comparison"]["rows"]}
+        self.assertEqual(changes["zapper"], ("kept", ["original"]))
+        self.assertEqual(changes["zapper_old"], ("absent-in-working", ["original"]))  # lost, though the baseline never had it
+        self.assertEqual(changes["zapper_new"], ("added-in-working", []))
+        self.assertEqual(changes["zapper_mod"], ("added-in-working", []))  # the baseline has data/hullmods: there it is new
+        self.assertIn("the baseline (old-tree) is partial: it lacks data/hulls, data/variants, which the original tree has", texts(result["claims"], "changes"))
+        self.assertIn("not in the baseline (old-tree)", texts(result["claims"], "changes"))
+        self.assertIn("from old-tree (partial, completed from original) to working", markdown)
+        self.assertIn("old-tree (scratch/before) is partial", next(i["note"] for i in result["inputs"] if i["name"] == "baseline"))
+
+    def test_another_mods_folders_complete_nothing(self) -> None:
+        with resolved_temp_dir() as root:
+            result = report(root, self._case(root, "somebody_else"), "zapper")
+        self.assertEqual(result["comparison"]["baseline_gaps"], {})
+        self.assertEqual({row["concept"]: row["change"] for row in result["comparison"]["rows"]}["zapper"], "added-in-working")
+
+    def test_an_unread_other_original_leaves_what_seems_added_undetermined(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._case(root)
+            damaged_jar(ws / "original" / "M" / "jars" / "m.jar", {"a/Bad.class": b"x" * 400}, "a/Bad.class")
+            rows = {row["concept"]: row["change"] for row in report(root, ws, "zapper")["comparison"]["rows"]}
+        self.assertEqual((rows["zapper"], rows["zapper_new"]), ("kept", "undetermined"))
+
+
+def record(category: str, reason: str = "x", **what: str) -> dict:
+    return {"category": category, "reason": reason, "source": "upstream", "date": "2026-10-13", "target": next(iter(what.values())), **what}
+
+
+def helper(package: str) -> dict[str, str]:
+    return {f"{package.replace('.', '/')}/Helper.java": f"package {package};\npublic class Helper {{\n}}\n"}
+
+
+class LossTests(unittest.TestCase):
+    """One record, or one new definition, accounts for one loss."""
+
+    def _losses(self, result: dict) -> tuple[str, str]:
+        ledger = Ledger()
+        change_hypotheses(ledger, result, {}, [])
+        kept = {word: "\n".join(h["text"] for h in ledger.hypotheses if word in h["text"]) for word in ("on purpose", "no recorded decision")}
+        return kept["on purpose"], kept["no recorded decision"]
+
+    def test_a_record_of_the_class_leaves_the_row_of_that_name_unrecorded(self) -> None:
+        with resolved_temp_dir() as root:
+            old = mod(root / "old", "m", **hull_mods("phasecloaker"), **{"data/hullmods/PhaseCloaker.java": CLOAKER})
+            new = mod(root / "new", "m", **hull_mods("arc"))
+            one = compared(old, new, "phasecloaker", [record("classes", item="data.hullmods.PhaseCloaker")])
+            both = compared(old, new, "phasecloaker", [record("classes", item="data.hullmods.PhaseCloaker"), record("files", item="data/hullmods/hull_mods.csv")])
+        self.assertEqual(one["rows"][0]["unrecorded"], ["hullmod phasecloaker"])
+        purpose, unrecorded = self._losses(one)
+        self.assertIn("phasecloaker (gone: class data.hullmods.PhaseCloaker))", purpose)
+        self.assertIn("phasecloaker (gone: hullmod phasecloaker))", unrecorded)
+        self.assertEqual((both["rows"][0]["unrecorded"], self._losses(both)[1]), ([], ""))
+
+    def test_a_record_of_one_class_leaves_its_namesake_unrecorded(self) -> None:
+        with resolved_temp_dir() as root:
+            old, new = mod(root / "old", "m", **helper("data.a"), **helper("data.b")), mod(root / "new", "m", **hull_mods("arc"))
+            result = compared(old, new, "Helper", [record("classes", item="data.a.Helper")])
+            covered = compared(old, new, "Helper", [record("classes", pattern="data.*")])
+        purpose, unrecorded = self._losses(result)
+        self.assertIn("helper (gone: class data.a.Helper))", purpose)
+        self.assertIn("helper (gone: class data.b.Helper))", unrecorded)
+        self.assertEqual(self._losses(covered)[1], "")
+
+    def test_two_classes_that_became_one_are_named_and_a_moved_one_is_not_lost(self) -> None:
+        with resolved_temp_dir() as root:
+            old = mod(root / "old", "m", **helper("data.a"), **helper("data.b"))
+            one, two = mod(root / "one", "m", **helper("data.c")), mod(root / "two", "m", **helper("data.c"), **helper("data.d"))
+            lost, moved = compared(old, one, "Helper"), compared(old, two, "Helper")
+        self.assertEqual((lost["rows"][0]["change"], moved["rows"][0]["change"]), ("definition-gone", "moved"))
+        self.assertIn("class data.a.Helper, class data.b.Helper; new: class data.c.Helper", self._losses(lost)[1])
+
+    def test_a_new_row_does_not_stand_in_for_a_lost_class(self) -> None:
+        with resolved_temp_dir() as root:
+            old = mod(root / "old", "m", **{"data/hullmods/PhaseCloaker.java": CLOAKER})
+            new = mod(root / "new", "m", **hull_mods("phasecloaker"))
+            row = compared(old, new, "phasecloaker")["rows"][0]
+            unread = compared(old, new, "phasecloaker", unread=frozenset({"working"}))["rows"][0]
+        self.assertEqual((row["change"], unread["change"]), ("definition-gone", "undetermined"))
+
+    def test_an_inner_class_follows_the_record_of_its_outer_class(self) -> None:
+        def side(*names: str) -> dict:
+            return {"cloaker$inner": Concept(names=set(names), files={"jars/m.jar"}, roles={"code-class"}, defines={f"class {name}": {"jars/m.jar"} for name in names})}
+
+        labels = {"working": "working", "original": "original"}
+
+        def explained(entry: dict, name: str) -> bool:
+            return bool(compare({"working": {}, "original": side(name)}, labels, [], [], [entry])["rows"][0]["removal_records"])
+
+        self.assertTrue(explained(record("classes", item="a.Cloaker"), "a.Cloaker$Inner"))
+        self.assertFalse(explained(record("classes", item="a.Cloak"), "a.Cloaker$Inner"))
+
+    def test_a_record_names_a_whole_id_not_a_part_of_one(self) -> None:
+        def explained(item: str) -> bool:
+            event = Concept(names={"ion_storm"}, files={"data/config/events.json"}, roles={"data-or-string"})
+            return bool(compare({"working": {}, "original": {"ion_storm": event}}, {"working": "working", "original": "original"}, [], [], [record("events.json", item=item)])["rows"][0]["removal_records"])
+
+        self.assertEqual([explained(item) for item in ("ion_storm", "ION_STORM", "ion", "storm")], [True, True, False, False])
+
+    def test_only_a_loaded_jar_or_script_defines_a_class(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "jars" / "src" / "data" / "hullmods" / "PhaseCloaker.java", CLOAKER)
+            _write(root / "data" / "scripts" / "PhaseCloaker.java", CLOAKER.replace("data.hullmods", "data.scripts"))
+            found = tree_concepts(root, Matcher(("PhaseCloaker",)))["phasecloaker"]
+        self.assertEqual(found.defines, {"class data.scripts.PhaseCloaker": {"data/scripts/PhaseCloaker.java"}})
+
+    def test_a_record_that_names_no_term_still_explains_the_concept(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = root / "In operation" / "Case"
+            mod(ws / "original" / "M", "m", **hull_mods("zapper"))
+            mod(ws / "working", "m")
+            _write(ws / "working" / "reports" / "REMOVALS.json", json.dumps({"schema": 1, "removals": [
+                {"category": "files", "item": "data/hullmods/hull_mods.csv", "reason": "folded", "source": "owner", "date": "2026-12-01"}]}))
+            result = report(root, ws, "zapper")
+        self.assertEqual((result["removals"], len(result["comparison"]["rows"][0]["removal_records"])), ([], 1))
+
+    def test_a_name_left_in_the_text_is_not_called_absent(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = root / "In operation" / "Case"
+            mod(ws / "original" / "M", "m", **hull_mods("zapper", "zapper_two"))
+            mod(ws / "working", "m", **hull_mods("arc"), **{"options.ini": "zapper=1\n"})
+            result = report(root, ws, "zapper")
+        self.assertEqual({r["concept"]: r["change"] for r in result["comparison"]["rows"]}, {"zapper": "text-only", "zapper_two": "absent-in-working"})
+        self.assertIn("the name still occurs in its files; present in the baseline (original): zapper (in options.ini)", texts(result["claims"], "changes"))
+        self.assertIn("absent from the working copy but present in the baseline (original): zapper_two", texts(result["claims"], "changes"))
+
+
 class CompareTests(unittest.TestCase):
     def test_a_class_that_is_gone_is_not_hidden_by_the_row_that_stays(self) -> None:
         with resolved_temp_dir() as root:
@@ -205,9 +367,6 @@ class CompareTests(unittest.TestCase):
         self.assertIn("neither dropped nor added is claimed", texts(ledger.claims))
 
     def test_a_removal_record_explains_only_what_it_names(self) -> None:
-        def record(category: str, reason: str = "x", **what: str) -> dict:
-            return {"category": category, "reason": reason, "source": "upstream", "date": "2026-10-13", "target": next(iter(what.values())), **what}
-
         with resolved_temp_dir() as root:
             old = mod(root / "old", "m", **hull_mods("ion"), **{"data/scripts/OldNews.java": "package data.scripts;\npublic class OldNews {\n}\n"})
             new = mod(root / "new", "m", **hull_mods("arc"))
@@ -252,6 +411,26 @@ class SavedDiscoveryTests(unittest.TestCase):
         self.assertEqual(model["behaviors"][0]["runtime_verified"], "by a person")
 
 
+    def test_a_mark_in_the_saved_behaviours_is_not_used_after_the_mod_changed(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = make_workspace(root)
+            discovery = ws / "reports" / "discovery" / "working"
+            graph_file = discovery / "archaeology" / "architecture.json"
+            _write(graph_file, json.dumps(build_archaeology(ws / "working")))
+            built = build_behavior_model(graph_file)
+            for name in ("behaviors", "hypotheses", "unknowns", "risks"):
+                _write(discovery / ("behavior.json" if name == "behaviors" else f"{name}.json"), json.dumps({name: built[name]}))
+
+            def used() -> str:
+                result = build_report("Crusade", ws, "q?", atlas_db=root / "none.sqlite", repo=root, build=True, decompile=False)
+                return next(i["status"] for i in result["inputs"] if i["name"] == "behavior-map+hypotheses")
+
+            before = used()
+            _write(ws / "working" / "data" / "added.json", "{}")  # no behaviour in it: the ids stay the same
+            after = used()
+        self.assertEqual((before, after), ("PRESENT", "BUILT_IN_MEMORY"))
+
+
 class RecordTests(unittest.TestCase):
     def _runs(self, root: Path, members: list[dict], **rest: object) -> dict:
         ws = root / "In operation" / "Case"
@@ -289,7 +468,7 @@ class RecordTests(unittest.TestCase):
         self.assertEqual((run["evidence"], run["names_feature"]), ("_regress/regress-1.json", True))
 
     def test_a_gate_is_validated_only_by_evidence_that_is_there(self) -> None:
-        run = {"test_id": "RUN-1", "version": "1.1"}
+        run = {"test_id": "RUN-1", "version": "1.1", "verdict": "PASS"}
         with resolved_temp_dir() as root:
             _write(root / "logs" / "a.log", "x")
             repo = make_repo(root, [gate("g-gone", "PASS", "zapper", ["In operation/_live/GONE.json"]), gate("g-part", "PASS", "zapper", ["logs/a.log", "logs/b.log"]),
@@ -303,6 +482,37 @@ class RecordTests(unittest.TestCase):
         self.assertIn("evidence not found: logs/b.log", part)
         self.assertIn("the gate does not record which mod version", part)
         self.assertIn("set 2026-10-21, mod version 1.1", by_run)
+
+    def test_a_failed_run_or_a_bare_folder_validates_nothing(self) -> None:
+        def record(root: Path, name: str, verdict: str) -> None:
+            _write(root / "In operation" / "_live" / f"{name}.json", json.dumps({"test_id": name, "members": [{"mod_id": "other", "verdict": verdict}]}))
+
+        failed = {"test_id": "RUN-F", "version": "1.1", "verdict": "FAIL"}
+        evidence = {"dot": ".", "folder": "In operation", "done-itself": "Done", "failed": "RUN-F", "failed-other": "OTHER-F", "failed-file": "In operation/_live/OTHER-F.json",
+                    "passed-other": "OTHER-P", "no-archive": "logs/Case-1.1", "torn": "In operation/_live/TORN.json", "archive": "Done/Case-1.1", "note": "Done/Case-1.1/ARCHIVE_NOTE.md"}
+        with resolved_temp_dir() as root:
+            record(root, "OTHER-F", "FAIL")
+            record(root, "OTHER-P", "PASS")
+            _write(root / "In operation" / "_live" / "TORN.json", '{"members": ')
+            for parent in ("Done", "logs"):
+                _write(root / parent / "Case-1.1" / "ARCHIVE_NOTE.md", "x")
+            repo = make_repo(root, [gate(name, "PASS", "zapper", [entry]) for name, entry in evidence.items()])
+            gates = gates_for(repo, Matcher(("zapper",)), {"casemod"}, root, [failed])["gates"]
+        self.assertEqual({g["id"] for g in gates if g["label"] == "VALIDATED"}, {"passed-other", "archive", "note"})
+        ledger = Ledger()
+        gate_claims(ledger, [g for g in gates if g["id"] in ("failed", "folder")])
+        self.assertIn("evidence that does not count: RUN-F (recorded verdict FAIL)", texts(ledger.claims))
+        self.assertIn("In operation (a folder, not a file", texts(ledger.claims))
+
+    def test_a_regress_run_of_one_mod_is_wholly_about_that_mod(self) -> None:
+        def named(root: Path, members: dict) -> dict:
+            _write(root / "In operation" / "_regress" / "regress-1.json", json.dumps({"date": "2026-12-02", "groups": [
+                {"test_id": "RG-1", "members": members, "failures": {}, "unattributed": ["zapper missing"]}]}))
+            return live_records(root / "In operation" / "Case", {"casemod"}, Matcher(("zapper",)))["runs"][0]
+
+        with resolved_temp_dir() as root:
+            alone, group = named(root, {"casemod": "PASS"}), named(root, {"casemod": "PASS", "other": "PASS"})
+        self.assertEqual((alone["names_feature"], group["names_feature"], group["named_elsewhere"]), (True, False, True))
 
     def test_content_parity_of_an_earlier_archive_is_said_to_be_one(self) -> None:
         with resolved_temp_dir() as root:

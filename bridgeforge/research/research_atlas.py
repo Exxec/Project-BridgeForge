@@ -14,12 +14,13 @@ from pathlib import Path
 
 from ..atlas.atlas import index_mod
 from ..atlas.atlas_migrations import Pair, mine
-from .research_reconcile import Concept, is_tool_output
+from .research_reconcile import Concept, container, is_tool_output
 from .research_terms import Matcher, concept_key
 
 ATLAS_BUILD = "python -m bridgeforge atlas build"
 MAX_MODS_LISTED = 25
 MAX_EXAMPLES = 3
+READ_AHEAD_BYTES = 8 * 1024 * 1024
 MAX_NAME_LENGTH = 120  # a longer literal is a sentence, not a name
 DEFINING = frozenset({"defines", "overrides", "patches"})
 KIND_ROLE = {"class": "code-class", "hook": "registration"}
@@ -27,11 +28,6 @@ KIND_ROLE = {"class": "code-class", "hook": "registration"}
 
 def _role(kind: str) -> str:
     return KIND_ROLE.get(kind, "data-or-string")
-
-
-def _is_loadable(kind: str, file: str) -> bool:
-    """A source beside a jar (`src/`) is no class of the game: only a jar's class and a script under `data/` are."""
-    return kind != "class" or "!" in file or file.startswith("data/")
 
 
 def tree_concepts(root: Path, matcher: Matcher) -> dict[str, Concept]:
@@ -43,8 +39,8 @@ def tree_concepts(root: Path, matcher: Matcher) -> dict[str, Concept]:
         if terms:
             concept = out.setdefault(concept_key(fact.id), Concept())
             concept.add(fact.id, _role(fact.kind), fact.kind, f"{fact.file}:{fact.line}" if fact.line else fact.file, terms)
-            if fact.action in DEFINING and not is_tool_output(fact.file) and _is_loadable(fact.kind, fact.file):
-                concept.defines.add(f"{fact.kind} {fact.id}")
+            if fact.action in DEFINING and not is_tool_output(fact.file):
+                concept.defines.setdefault(f"{fact.kind} {fact.id}", set()).add(container(fact.file))
     for file, line, value, _ctx in literals:
         terms = matcher.name_hits(value)
         if terms and len(value) <= MAX_NAME_LENGTH:
@@ -86,8 +82,16 @@ def _like(term: str) -> str:
     return f"%{escaped}%"
 
 
+def _read_through(db: Path) -> None:
+    """Read the file once in order, so the queries find it in the system's file cache: page by page from a cold disk one term took minutes (328 MB)."""
+    with db.open("rb") as handle:
+        while handle.read(READ_AHEAD_BYTES):
+            pass
+
+
 def database_implementers(db: Path, matcher: Matcher, exclude_paths: tuple[str, ...] = ()) -> dict:
     """Per indexed mod: facts, literals and API census rows matching the terms, with a few file:line examples."""
+    _read_through(db)
     conn = open_readonly(db)
     mods: dict[tuple[str, str], dict] = {}
     try:

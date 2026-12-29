@@ -137,7 +137,8 @@ def _summary(report: dict) -> list[str]:
     comp, rec = report["comparison"], report["reconciliation"]
     lines = []
     if comp["baseline"]:
-        lines.append(f"- [STATIC] Feature concepts from {comp['baseline']} to working: " + (", ".join(f"{k} {v}" for k, v in comp["change_counts"].items()) or "none") + ".")
+        partial = " (partial, completed from " + ", ".join(comp["baseline_gaps"]) + ")" if comp["baseline_gaps"] else ""
+        lines.append(f"- [STATIC] Feature concepts from {comp['baseline']}{partial} to working: " + (", ".join(f"{k} {v}" for k, v in comp["change_counts"].items()) or "none") + ".")
     else:
         lines.append("- unknown: the case has no baseline tree, so nothing can be said about what changed.")
     decisions = sorted({f"{e['source']} {e['date']}: {e['reason'][:90]}{'...' if len(e['reason']) > 90 else ''}" for e in report["removals"]})

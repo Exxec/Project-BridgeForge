@@ -85,6 +85,30 @@ class Matcher:
         return list(found)
 
 
+class WholeNames(Matcher):
+    """Finds concept keys as whole names, in any case: `ion` is in `id,ion,x` and in `jars/src/a/Ion.java`, not in `station`. Every text is cut
+    into words once, so hundreds of keys cost about what one does."""
+
+    def __init__(self, keys: Iterable[str]) -> None:
+        self.terms = tuple(sorted(keys))
+        self._by_word: dict[str, list[tuple[str, re.Pattern[str]]]] = {}
+        for key in self.terms:
+            words = re.findall(r"\w+", key)
+            if words:
+                whole = "[./\\\\]".join(re.escape(part) for part in re.split(r"[./]", key))
+                self._by_word.setdefault(max(words, key=len), []).append((key, re.compile(rf"(?<!\w){whole}(?!\w)")))
+
+    def name_hits(self, name: str) -> list[str]:
+        text = name.lower()
+        return [key for word in dict.fromkeys(re.findall(r"\w+", text)) for key, whole in self._by_word.get(word, ()) if whole.search(text)]
+
+    def file_hits(self, path: str) -> list[str]:
+        return []
+
+    def path_hits(self, path: str) -> list[str]:
+        return [key for key in self.name_hits(path) if "/" in key]
+
+
 def concept_key(name: str) -> str:
     """Normal form used to line two indexes up: the last dotted segment of a class-like name, lower case, no `#` prefix."""
     text = name.strip().lstrip("#").strip()

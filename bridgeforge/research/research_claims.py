@@ -125,7 +125,7 @@ def _run_scope(run: dict) -> str:
         return f"{named}; the run did not pass, so it is no evidence that the mod or the feature works"
     if run["names_feature"]:
         return "the record of this mod names the feature"
-    where = ", only another part of it (another mod of the group or the set-up) does" if run["named_elsewhere"] else ""
+    where = ", only another part of it (another mod of the group, or the set-up) does" if run["named_elsewhere"] else ""
     return f"the record of this mod does not name the feature{where}, so it shows the mod loaded and ran, not that the feature behaved"
 
 
@@ -140,6 +140,7 @@ def live_claims(ledger: Ledger, live: dict) -> None:
 def gate_claims(ledger: Ledger, gates: list[dict]) -> None:
     for gate in gates:
         missing = f"; evidence not found: {', '.join(gate['evidence_missing'])}" if gate["evidence_missing"] else ""
+        missing += f"; evidence that does not count: {', '.join(gate['evidence_rejected'])}" if gate["evidence_rejected"] else ""
         if gate["label"] == VALIDATED:
             covered = f"mod version {', '.join(gate['covered_versions'])}" if gate["covered_versions"] else "the gate does not record which mod version"
             ledger.claim("gates", f"gate {gate['id']} is PASS with evidence ({', '.join(gate['evidence_found'])}), set {gate['updated']}, {covered}: {gate['title']}{missing}", VALIDATED,
@@ -170,29 +171,44 @@ def decompiled_claims(ledger: Ledger, decompiled: dict) -> None:
                      "a derived reading aid, the bytecode stays authoritative", STATIC, [f"decompiled {c['class']} (jar sha256 {c['jar_sha256'][:12]})" for c in readable[:3]], "decompiler")
 
 
-CHANGE_TEXTS = (("absent-in-working", "absent from the working copy but present in the baseline"),
-                ("definition-gone", "still named in the working copy, but a class or row that carried the name in the baseline is gone"),
+# `{base}` is the tree the changes are judged from.
+CHANGE_TEXTS = (("absent-in-working", "absent from the working copy but present in the baseline ({base})"),
+                ("text-only", "no longer defined or referenced in the working copy, while the name still occurs in its files; present in the baseline ({base})"),
+                ("definition-gone", "still named in the working copy, but a class or row that carried the name in the baseline ({base}) is gone"),
                 ("undetermined", "found in only part of the two trees, and the other was not read whole: neither dropped nor added is claimed"),
-                ("moved", "present in both trees but in different files or another package"), ("added-in-working", "present in the working copy only"),
+                ("moved", "present in both trees but in different files or another package"),
+                ("added-in-working", "defined or referenced in the working copy and not in the baseline ({base})"),
                 ("kept", "present in both trees in the same files"))
 
 
+def _lost_name(row: dict, gone: list[str]) -> str:
+    """The concept and, unless one definition of that very name is all there was, the full names of what is gone: `helper` may be two classes."""
+    if row["change"] != "definition-gone" and gone == row["definitions_gone"] and len({text.partition(" ")[2].lower() for text in gone}) < 2:
+        return row["concept"]
+    return f"{row['concept']} (gone: {_names(gone)}" + (f"; new: {_names(row['definitions_new'])}" if row["definitions_new"] else "") + ")"
+
+
 def _change_names(change: str, rows: list[dict]) -> list[str]:
-    if change != "definition-gone":
-        return [row["concept"] for row in rows]
-    return [f"{row['concept']} (gone: {', '.join(row['definitions_gone'][:3])}" + (f"; new: {', '.join(row['definitions_new'][:3])}" if row["definitions_new"] else "") + ")" for row in rows]
+    if change in ("absent-in-working", "definition-gone"):
+        return [_lost_name(row, row["definitions_gone"]) for row in rows]
+    if change == "text-only":
+        return [f"{row['concept']} (in {', '.join(row['text_in'][:2])}{' and others' if len(row['text_in']) > 2 else ''})" for row in rows]
+    return [row["concept"] for row in rows]
 
 
 def _loss_hypotheses(ledger: Ledger, change: str, rows: list[dict], claim: str, removal_ids: dict[str, str], gates: list[dict]) -> None:
-    """What a removal record explains, and what none does."""
-    recorded, unrecorded = [r for r in rows if r["removal_records"]], [r for r in rows if not r["removal_records"]]
-    lost = "concept(s)" if change == "absent-in-working" else "concept(s) in part"
+    """What a removal record explains, and what none does. A concept that lost two definitions of which one is recorded is in both."""
+    recorded = [r for r in rows if r["removal_records"]]
+    unrecorded = [r for r in rows if r["unrecorded"] or not r["removal_records"]]
+    lost = "concept(s) in part" if change == "definition-gone" else "concept(s)"
     if recorded:
         basis = list(dict.fromkeys([claim] + [removal_ids[t] for row in recorded for t in row["removal_targets"] if t in removal_ids]))
-        ledger.hypothesis(f"{len(recorded)} of these {lost} ({_names(_change_names(change, recorded))}) were removed or re-created on purpose, as a REMOVALS record states; the record is a decision, not proof the replacement behaves the same", basis)
+        explained = [_lost_name(r, gone) if (gone := [text for text in r["definitions_gone"] if text not in r["unrecorded"]]) else r["concept"] for r in recorded]
+        ledger.hypothesis(f"{len(recorded)} of these {lost} ({_names(explained)}) were removed or re-created on purpose, as a REMOVALS record states; the record is a decision, not proof the replacement behaves the same", basis)
     if unrecorded:
-        named = _names(_change_names(change, unrecorded))
-        ledger.hypothesis(f"{len(unrecorded)} of these {lost} ({named}) were dropped with no recorded decision, or now live under a name the feature terms do not match", [claim])
+        named = _names([_lost_name(r, r["unrecorded"]) for r in unrecorded])
+        where = "or stand where the tools do not read them as a definition (another kind of file, a source beside a jar, a damaged row)" if change == "text-only" else "or now live under a name the feature terms do not match"
+        ledger.hypothesis(f"{len(unrecorded)} of these {lost} ({named}) were dropped with no recorded decision, {where}", [claim])
         test = _test_for(gates, "an owner decision recorded in REMOVALS.json, or a name search of working/ for the replacement",
                          ["python -m bridgeforge dropped-features <workspace>", "python -m bridgeforge lookup <class> --mod <working>"], [r["concept"] for r in unrecorded])
         ledger.unknown(f"whether {named} were dropped, renamed or redistributed", test, [claim])
@@ -200,8 +216,8 @@ def _loss_hypotheses(ledger: Ledger, change: str, rows: list[dict], claim: str, 
 
 def _change_claim(ledger: Ledger, change: str, text: str, rows: list[dict], compare: dict, removal_ids: dict[str, str], gates: list[dict]) -> None:
     names = _names(_change_names(change, rows))
-    claim = ledger.claim("changes", f"{len(rows)} concept(s) {text}: {names}", STATIC, [f"{r['concept']} @ {_where(r, compare)}" for r in rows[:MAX_NAMES]], "atlas+dseries")
-    if change in ("absent-in-working", "definition-gone"):
+    claim = ledger.claim("changes", f"{len(rows)} concept(s) {text.format(base=compare['baseline'])}: {names}", STATIC, [f"{r['concept']} @ {_where(r, compare)}" for r in rows[:MAX_NAMES]], "atlas+dseries")
+    if change in ("absent-in-working", "text-only", "definition-gone"):
         _loss_hypotheses(ledger, change, rows, claim, removal_ids, gates)
     elif change == "undetermined":
         ledger.unknown(f"whether {names} were dropped or added", {"kind": "command", "gates": [], "commands": [], "proposed": "read the files the `unread files` inputs name, then run the report again"}, [claim])
@@ -220,6 +236,10 @@ def change_hypotheses(ledger: Ledger, compare: dict, removal_ids: dict[str, str]
     groups: dict[str, list[dict]] = {}
     for row in compare["rows"]:
         groups.setdefault(row["change"], []).append(row)
+    for tree_id, folders in compare["baseline_gaps"].items():
+        borrowed = sum(tree_id in row["judged_from"] for row in compare["rows"])
+        ledger.claim("changes", f"the baseline ({compare['baseline']}) is partial: it lacks {_names(folders)}, which the {tree_id} tree has; what stands there ({borrowed} concept(s)) was judged from {tree_id}",
+                     STATIC, [f"{tree_id}:{folder}/" for folder in folders[:MAX_NAMES]], "baseline")
     for change, text in CHANGE_TEXTS:
         if groups.get(change):
             _change_claim(ledger, change, text, groups[change], compare, removal_ids, gates)

@@ -14,8 +14,9 @@ from bridgeforge.bytecode.class_code import ClassCodeError, member_differences
 from bridgeforge.bytecode.java_toolchain import find_jdk
 from ..dropped_sweep import mod_id, mod_roots
 from ..zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
-from bridgeforge.scan.scan_classfile import _loaded_mod_jars
+from bridgeforge.scan.scan_classfile import _loaded_mod_jars, iter_class_files_in_jars
 
+CLASS_MAGIC = b"\xca\xfe\xba\xbe"
 MAX_REFUSED_CLASSES = 8  # so many classes javap will not print one by one: it is javap, not the classes
 _ACCESS = frozenset({"public", "protected", "private", "static", "final", "abstract", "synchronized", "native", "transient", "volatile", "strictfp"})
 _BOTH = re.compile(r"\Athe jar has `(.*)`, the source makes `(.*)`\Z", re.DOTALL)
@@ -119,6 +120,14 @@ def _class_bytes(table: dict[str, dict], names: list[str], out: OtherChanges) ->
         except ENTRY_ERRORS as exc:
             out.unread.append(f"{jar.name}: {type(exc).__name__}: {exc}"[:200])
     return found
+
+
+def damaged_classes(jar: Path) -> list[str]:
+    """Each class entry of the jar that cannot be unpacked or is no class file, with why; the jar itself when it does not open."""
+    closed: list[str] = []
+    skipped: list[str] = []
+    foreign = [f"{name}: not a class file" for _jar, name, data in iter_class_files_in_jars([jar], closed, skipped_entries=skipped) if not data.startswith(CLASS_MAGIC)]
+    return [text.removeprefix(f"{jar}!").removeprefix(f"{jar}: ")[:200] for text in closed + skipped] + foreign
 
 
 def _compare_pairs(pairs: dict[str, tuple[bytes, bytes]], out: OtherChanges) -> Members:

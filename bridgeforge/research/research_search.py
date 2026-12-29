@@ -10,8 +10,9 @@ import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Iterable
 
-from .research_terms import Matcher
+from .research_terms import Matcher, WholeNames
 from ..zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
 
 TEXT_SUFFIXES = {".java", ".kt", ".csv", ".json", ".faction", ".variant", ".ship", ".wpn", ".skin", ".system", ".ini", ".txt",
@@ -52,7 +53,16 @@ def _walk(root: Path):
         yield path
 
 
+def _is_utf16(data: bytes) -> bool:
+    """UTF-16 or UTF-32: a byte order mark, or every other byte a zero. Read as UTF-8 no word of it would be found."""
+    head = data[:4096]
+    return data.startswith((b"\xff\xfe", b"\xfe\xff")) or head.count(0) * 4 > len(head)
+
+
 def _text_hits(data: bytes, file: str, matcher: Matcher, out: SearchResult, how: str = "text") -> None:
+    if _is_utf16(data):
+        out.skip(file, "UTF-16 text, which the search does not read")
+        return
     shown: Counter[str] = Counter()
     for number, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
         for term in matcher.text_hits(line):
@@ -135,6 +145,14 @@ def search_tree(root: Path, matcher: Matcher) -> SearchResult:
         _file_hits(path, rel, matcher, out)
     out.hits.sort(key=lambda h: (h["term"], h["file"], h["line"], h["how"]))
     return out
+
+
+def name_places(root: Path, keys: Iterable[str]) -> dict[str, list[str]]:
+    """{concept key: the files whose text or name still holds it as a whole name}, for keys no index defines or references any more."""
+    places: dict[str, list[str]] = {}
+    for key, file in sorted(search_tree(root, WholeNames(keys)).counts):
+        places.setdefault(key, []).append(file)
+    return places
 
 
 def summarize(result: SearchResult) -> dict[str, dict]:

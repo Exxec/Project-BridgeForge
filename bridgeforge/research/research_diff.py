@@ -16,7 +16,7 @@ from typing import Callable
 from bridgeforge.bytecode.bytecode_diff import changed_methods
 from .research_decompile import HOW_TO_GET, decompile_jar_classes, find_toolchain, jar_sha256, outer_name, run_vineflower
 from .research_methods import MethodMap, jar_method_index
-from .research_sides import DiffError, OtherChanges, Side, other_changes, own_id, read_side
+from .research_sides import DiffError, OtherChanges, Side, damaged_classes, other_changes, own_id, read_side
 from .research_terms import STATIC, Matcher, parse_terms
 
 DEFAULT_MAX_METHODS = 20
@@ -35,7 +35,10 @@ def class_table(jars: list[Path], indexer) -> tuple[dict[str, dict], list[str]]:
     for jar in jars:
         index, why = indexer(jar)
         if index is None:
-            raise DiffError(f"the bytecode helper is unavailable ({why}); the diff needs it to decide which methods changed (java and javac on PATH)")
+            damaged = damaged_classes(jar)
+            if damaged:
+                raise DiffError(f"{jar.name} holds {len(damaged)} class(es) that cannot be read ({'; '.join(damaged[:5])}), so which methods changed is not known: compare an intact copy")
+            raise DiffError(f"the bytecode helper gave nothing for {jar.name} ({why}); the diff needs it to decide which methods changed (java and javac on PATH)")
         for name, details in index.items():
             if name in table:
                 duplicates.append(f"{name} in {table[name]['jar'].name} and {jar.name} (the first is compared)")

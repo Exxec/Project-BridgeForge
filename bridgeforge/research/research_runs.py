@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ..content_parity import pick_zip
 from ..gates import RECORDABLE, load_gates
 from bridgeforge.live.live_ledger import read_runs
 from .research_terms import OBSERVED, STATIC, VALIDATED, Matcher
@@ -42,7 +43,9 @@ def _own_part(row: dict, part: dict) -> object:
     members = part.get("members")
     if row["source"] == "regress":
         failures = part.get("failures")
-        return failures.get(row["mod"]) if isinstance(failures, dict) else None
+        mine = failures.get(row["mod"]) if isinstance(failures, dict) else None
+        alone = isinstance(members, dict) and len(members) == 1
+        return [mine, {key: value for key, value in part.items() if key not in {"members", "failures", *_ABOUT_THE_SETUP}}] if alone else mine
     own = [m for m in members or [] if isinstance(m, dict) and m.get("mod_id") == row["mod"] and m.get("workspace") == row["workspace"]]
     if len(members or []) == 1:
         own.append({key: value for key, value in part.items() if key != "members"})
@@ -85,17 +88,46 @@ def _gate_reasons(gate: dict, matcher: Matcher, mod_ids: set[str]) -> list[str]:
     return reasons
 
 
+def _record_verdicts(file: Path) -> list[str] | None:
+    """The verdicts of a live record in `_live/`; None for any other file."""
+    if file.parent.name != RUN_FOLDERS["record"] or file.suffix.lower() != ".json":
+        return None
+    try:
+        members = json.loads(file.read_text(encoding="utf-8")).get("members")
+    except (OSError, ValueError, AttributeError) as exc:
+        return [f"unreadable ({type(exc).__name__})"]
+    return [str(m.get("verdict")) for m in members if isinstance(m, dict)] if isinstance(members, list) else []
+
+
+def _entry_state(path: str, roots: list[Path], named: list[dict]) -> str:
+    """"found", "missing", or why this evidence shows nothing: a run counts by its PASS, a path by being a file or the archive folder of a mod in `Done/`.
+    A folder such as `In operation` exists whatever was tested (106.3)."""
+    places = [root / place for root in roots for place in (path, f"In operation/_live/{path}.json")]
+    file = next((place for place in places if place.is_file()), None)
+    verdicts = [str(run["verdict"]) for run in named] or (_record_verdicts(file) if file else None)
+    if verdicts is not None:
+        return "found" if "PASS" in verdicts else f"recorded verdict {', '.join(sorted(set(verdicts))) or 'none'}"
+    if file is not None:
+        return "found"
+    folder = next((place for place in places if place.is_dir()), None)
+    if folder is None:
+        return "missing"
+    archived = folder.resolve().parent.name == "Done" and ((folder / "ARCHIVE_NOTE.md").is_file() or pick_zip(folder)[0] is not None)
+    return "found" if archived else "a folder, not a file or an archive in Done/"
+
+
 def _evidence_state(gate: dict, roots: list[Path], runs: list[dict]) -> dict:
-    """Which of a gate's evidence entries (a path below the checkout, perhaps with a remark in brackets, or a run id) are there, and the mod versions their runs covered."""
-    found: list[str] = []
-    missing: list[str] = []
+    """Which of a gate's evidence entries (a path below the checkout, perhaps with a remark in brackets, or a run id) are there and show a pass, and the mod
+    versions their runs covered."""
+    states: dict[str, str] = {}
     versions: set[str] = set()
     for entry in gate.get("evidence", []):
         path = entry.split(" (")[0].strip()
         named = [run for run in runs if run["test_id"] and run["test_id"] in (path, Path(path).stem)]
-        (found if named or any((root / place).exists() for root in roots for place in (path, f"In operation/_live/{path}.json")) else missing).append(entry)
-        versions |= {str(run["version"]) for run in named if run["version"]}
-    return {"evidence_found": found, "evidence_missing": missing, "covered_versions": sorted(versions)}
+        states[entry] = _entry_state(path, roots, named)
+        versions |= {str(run["version"]) for run in named if run["version"] and run["verdict"] == "PASS"}
+    return {"evidence_found": [e for e, state in states.items() if state == "found"], "evidence_missing": [e for e, state in states.items() if state == "missing"],
+            "evidence_rejected": [f"{e} ({state})" for e, state in states.items() if state not in ("found", "missing")], "covered_versions": sorted(versions)}
 
 
 def gates_for(repo: Path, matcher: Matcher, mod_ids: set[str], home: Path | None = None, runs: list[dict] | None = None) -> dict:

@@ -11,15 +11,15 @@ from pathlib import Path
 
 from ..lookup import default_discovery_dir
 from .research_atlas import ATLAS_BUILD, case_migrations, database_implementers, database_status, tree_concepts
-from .research_case import content_parity_for, dropped, locate_peer, locate_trees, removals
+from .research_case import baseline_gaps, content_parity_for, dropped, locate_peer, locate_trees, removals
 from .research_runs import gates_for, live_records
 from .research_changelog import tree_changelog_quotes
 from .research_decompile import DEFAULT_MAX_CLASSES, HOW_TO_GET, decompile_report_classes, jar_class_rows
 from .research_claims import Ledger, change_hypotheses, changelog_claims, decompiled_claims, feature_claims, gate_claims, live_claims, parity_claims, removal_claims
-from .research_compare import compare, merge
+from .research_compare import baseline_label, compare, merge
 from .research_dseries import baselines_and_diffs, behavior_model, graph_concepts, load_graph, scoped_behaviors
 from .research_reconcile import CATEGORIES, reconcile
-from .research_search import search_tree, summarize
+from .research_search import name_places, search_tree, summarize
 from .research_terms import AUTHOR_CLAIM, STATIC, Matcher, parse_terms
 
 SCHEMA_VERSION = 2
@@ -159,6 +159,14 @@ def _unread_inputs(analysis: dict[str, dict]) -> list[dict]:
     return out
 
 
+def _baseline_input(trees: dict[str, dict], base_id: str | None, gaps: dict[str, frozenset[str]]) -> list[dict]:
+    """Which tree the changes are judged from, and what was taken from another original because that tree lacks it."""
+    if base_id is None:
+        return []
+    partial = "; ".join(f"it lacks {', '.join(sorted(folders))}, taken from {tree_id} ({trees[tree_id]['rel']})" for tree_id, folders in gaps.items())
+    return [{"name": "baseline", "status": "PRESENT", "path": str(trees[base_id]["path"]), "command": "", "note": f"{base_id} ({trees[base_id]['rel']})" + (f" is partial: {partial}" if partial else "")}]
+
+
 def _peer_trees(peers: tuple[Path, ...], workspace: Path) -> list[dict]:
     found = []
     for peer in peers:
@@ -229,8 +237,12 @@ def build_report(feature: str, case: Path, question: str, *, atlas_db: Path, rep
     decompiled = decompile_report_classes(trees, jar_classes, matcher, cache, max_classes, workspace.parent.parent) if decompile else {"status": "SKIPPED", "classes": [], "label": STATIC}
     inputs = d_inputs + a_inputs + _unread_inputs(analysis) + ([left_out] if left_out else []) + [changelog_input, _decompile_input(decompiled, decompile), removal["input"], drop["input"], parity["input"], live["input"], gate["input"]]
     concepts = {tid: merge(a["atlas"], a["dseries"]) for tid, a in analysis.items()}
-    matrix = compare(concepts, {tid: t["label"] for tid, t in trees.items()}, peers["shown"], removal["entries"], removal["all"],
-                     frozenset(tid for tid, a in analysis.items() if any(u["content"] for u in a["unread"])))
+    labels = {tid: t["label"] for tid, t in trees.items()}
+    base_id = baseline_label(concepts, labels)
+    gaps = baseline_gaps(trees, base_id)
+    inputs += _baseline_input(trees, base_id, gaps)
+    matrix = compare(concepts, labels, peers["shown"], removal["entries"], removal["all"], frozenset(tid for tid, a in analysis.items() if any(u["content"] for u in a["unread"])),
+                     gaps, lambda keys: name_places(trees["working"]["path"], keys))
     tree_rows = [{"id": tid, "label": t["label"], "rel": t["rel"], "terms": list(terms), "term_summary": analysis[tid]["term_summary"], "unread": analysis[tid]["unread"]} for tid, t in trees.items()]
     reconciliation = _reconciliation(analysis)
     ledger = Ledger()

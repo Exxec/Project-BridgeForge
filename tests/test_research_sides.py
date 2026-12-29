@@ -139,6 +139,14 @@ class CacheTests(unittest.TestCase):
         self.assertEqual((linked["status"], linked["map"].index, runner.runs), ("CACHED", "ok", runs))
         self.assertEqual(linked["map"].lines_for("a/Gun#<init> ()V"), (7, 9))
 
+    def test_text_of_an_earlier_vineflower_does_not_pass_for_a_failed_new_run(self) -> None:
+        with resolved_temp_dir() as root:
+            jar, cache = gun_jar(root / "m.jar", "old"), root / "cache"
+            decompile_jar_classes(jar, "s", ["a/Gun"], cache, TOOLCHAIN, GunRunner(), lambda _jar: (GUN_INDEX, ""))
+            failed = decompile_jar_classes(jar, "s", ["a/Gun"], cache, replace(TOOLCHAIN, vineflower_version="9"), lambda *_: (1, "no memory"), lambda _jar: (GUN_INDEX, ""))["a/Gun"]
+        self.assertEqual((failed["status"], failed["path"]), ("FAILED", None))
+        self.assertIn("no memory", failed["log"])
+
     def test_a_damaged_class_is_a_failed_one_not_a_traceback(self) -> None:
         with resolved_temp_dir() as root:
             jar = root / "m.jar"
@@ -170,6 +178,28 @@ class OtherChangeTests(unittest.TestCase):
         self.assertIn("RANGE:F", render_markdown(result))
         self.assertIn("1 class(es) with a changed header", stdout_summary(result, []))
         self.assertEqual((again["status"], again["members"]), ("NO_METHOD_CHANGES", {}))
+
+    @unittest.skipUnless(javac_path(), "JDK is unavailable")
+    def test_a_method_listed_for_its_body_is_repeated_for_a_changed_access_only(self) -> None:
+        def index(jar: Path):
+            return {"C": [{"name": name, "descriptor": "()I", "lines": [], "body_digest": jar.stem} for name in ("go", "stay")]}, ""
+
+        with resolved_temp_dir() as root, mock.patch("bridgeforge.research.research_diff.find_toolchain", return_value=(None, "none")):
+            old = compiled(root / "old.jar", {"C.java": "public class C { public int go(){ return 1; } public int stay(){ return 1; } }"})
+            new = compiled(root / "new.jar", {"C.java": "public class C { int go(){ return 2; } public int stay(){ return 2; } }"})
+            result = build_diff(old, new, indexer=index)
+        self.assertEqual((result["bytecode"]["methods_changed"], result["members"]), (2, {"C": {"go:()I": "was `public`, is `package-private`"}}))
+
+    def test_a_damaged_jar_is_named_and_not_blamed_on_the_helper(self) -> None:
+        with resolved_temp_dir() as root:
+            broken, whole = root / "broken.jar", root / "whole.jar"
+            for jar, data in ((broken, b"not a class"), (whole, b"\xca\xfe\xba\xbe rest")):
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr("a/C.class", data)
+            with self.assertRaisesRegex(DiffError, r"broken\.jar holds 1 class\(es\) that cannot be read \(a/C\.class: not a class file\)"):
+                build_diff(broken, whole, indexer=lambda _jar: (None, "exit 1"))
+            with self.assertRaisesRegex(DiffError, r"helper gave nothing for whole\.jar \(no java\)"):
+                build_diff(whole, whole, indexer=lambda _jar: (None, "no java"))
 
     def test_loose_scripts_are_compared_and_line_endings_are_not_a_change(self) -> None:
         with resolved_temp_dir() as root:
