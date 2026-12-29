@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.descriptions import CREDITS_FILE, apply_draft, parse_draft, parse_draft_sources
+from bridgeforge.agent_command import AgentTimeout
 from bridgeforge.descriptions_draft import DRAFT_RELATIVE, check_crafted, draft_descriptions, draft_workspace
 from tests.support import resolved_temp_dir
 
@@ -86,6 +87,16 @@ class CraftedRowTests(unittest.TestCase):
             result = draft_workspace(target, crafter=StubCrafter("One sentence only."))
         self.assertEqual(result["rows"], 0)
         self.assertIn("sentence", result["unresolved"][0]["reason"])
+
+    def test_a_craft_agent_stopped_at_its_timeout_leaves_its_rows_unresolved(self) -> None:
+        def stopped(chunk_file: Path) -> str:
+            StubCrafter(GOOD)(chunk_file)
+            raise AgentTimeout(5, "half way")
+
+        with resolved_temp_dir() as root:
+            result = draft_workspace(make_mod(root, "Mod", "modid", ["h_one"]), crafter=stopped)
+        self.assertEqual(result["rows"], 0)
+        self.assertIn("did not finish within 5s", result["unresolved"][0]["reason"])
 
     def test_check_crafted_rules(self) -> None:
         self.assertIsNone(check_crafted(GOOD))

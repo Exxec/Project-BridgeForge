@@ -5,6 +5,7 @@ import json
 import unittest
 from pathlib import Path
 
+from bridgeforge.agent_command import AgentTimeout
 from bridgeforge.translate_batch import translate_batch, verify_chunk
 from tests.support import resolved_temp_dir
 
@@ -49,6 +50,24 @@ class TranslateBatchTests(unittest.TestCase):
         self.assertIn("Heavy Fighter,fx_a,Interceptor", copy)
         self.assertIn("重型战斗机", source)  # the source mod is untouched
         self.assertFalse(checkpoint_left)
+
+    def test_a_chunk_whose_agent_timed_out_is_reported_and_the_others_are_kept(self) -> None:
+        calls: list[str] = []
+        good = _translator(calls=calls)
+
+        def slow_first(chunk_file: Path) -> str:
+            said = good(chunk_file)  # complete by its looks, but the agent was stopped while it worked
+            if chunk_file.name == "chunk0001.json":
+                raise AgentTimeout(5, said)
+            return said
+
+        with resolved_temp_dir() as root:
+            result = translate_batch(_mod(root), translator=slow_first, work_dir=root / "work", out_dir=root / "mod-en", chunk=2, quiet=True)
+            applied = (root / "mod-en").exists()
+        self.assertEqual(["chunk0001.json", "chunk0002.json"], calls)
+        self.assertEqual([1], list(result["failed_chunks"]))
+        self.assertIn("did not finish within 5s", result["failed_chunks"][1][0])
+        self.assertEqual((1, None, False), (result["translated"], result["applied"], applied))
 
     def test_a_changed_placeholder_rejects_the_chunk_and_nothing_is_applied(self) -> None:
         with resolved_temp_dir() as root:
