@@ -443,6 +443,19 @@ class DriveTests(unittest.TestCase):
         self.assertEqual(live_run.combat_wait(), 255.0)
         self.assertGreater(live_run.combat_wait(), 2 * live_run.COMBAT_UNPAUSE_RETRY + 62)
 
+    def test_a_longer_battle_is_not_paused_by_the_retry(self) -> None:
+        # 109.2: SPACE pressed into a running battle pauses it. A planned battle beyond the usual 60 s needs the retry to come that much later.
+        with mock.patch.object(live_run, "COMBAT_UNPAUSE_RETRY", 0.3), mock.patch.object(live_run, "COMBAT_ROUND_SECONDS", 0.3), resolved_temp_dir() as base:
+            game = FakeGame(base / "run.stdout.log", round_seconds=0.9)
+            hands = game.hands()
+            hands.battle_extra = 1.5
+            result = live_run.drive(base / "run.stdout.log", hands, menu_timeout=0.2, campaign_timeout=0.2)
+            for timer in game.timers:
+                timer.join()
+        self.assertEqual(result.verdict, "LIVE_DONE", result)
+        self.assertEqual(sum(1 for action in game.actions if action == ("key", live_run.SPACE_KEY)), 1)
+        self.assertEqual(live_run.combat_wait(180), 2 * 270 + 255)
+
     def test_a_probe_save_is_waited_for_before_leaving_the_campaign(self) -> None:
         # 93.59: P962BS4 (27.8 s save) and P962YC2 (20.3 s) lost the Escape and the Exit clicks to the probe's save.
         with resolved_temp_dir() as base:

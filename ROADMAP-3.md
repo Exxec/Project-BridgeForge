@@ -110,7 +110,7 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   `probe-group regress --changed-since` already chose by changed code and compared with the last verdict; it now also gives the reason for
   every workspace it leaves out. Tests: `test_run_cost.py`, `test_regress_changed.py`.
   Open: the fixed copy, its first history and a weekly start on this machine, then the overnight rerun.
-  Status: OPEN
+  Status: OPEN (first part in #423; still open: the fixed copy of real mods, its first history, the weekly start, the overnight rerun)
 - 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
   hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data
   before sharing a report.
@@ -146,11 +146,21 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
 - 109.1 (M) **Plan a targeted follow-up battle.** Translate the changed weapon, system or variant into required events.
   Replay the FSF ExtendPack evidence from 93.10. Leave the completed system alone, seek completion for the one that
   started and seek activation for the unused one. Emit the scenario, reason, seed and retry limit before launching.
-  Status: OPEN
+  Built 2026-12-29: `probe-group followup WORKSPACE TESTID` reads a run's evidence (93.10), turns each changed system, weapon, ship and class into the events that would show it and
+  plans up to three different battles for what is missing: which ships and loadouts, how long, the reason and a fingerprint. On FSF ExtendPack's real run (RC10USE-20261225-G8)
+  `aEP_WeaponResetCL` is left alone, `XL` needs its end (on `aEP_fga_xiliu`) and `ZL` its start and end (on `aEP_cru_zhongliu`). Six hull mod classes and a campaign class go to a person: no
+  battle log shows them. The seed picks the other ships only: the game's own AI has none, so a plan can play out differently. It launches nothing (109.2). Tests: `test_battle_followup.py`.
+  Status: PR #424
 - 109.2 (M) **Run bounded retries and hand off gaps.** Run only on an eligible isolated rig, recheck binding and
   coverage after each attempt and stop on success, crash, repeated scenario or exhausted time/attempt budget.
   Preserve every attempt. Missing behavior stays unresolved with a human review packet. Test each stop condition.
-  Status: OPEN
+  Built 2026-12-29: `probe-group followup --run` plays 109.1's battles as live runs of their own (`<TESTID>-F1`, `-F2`), rechecks the binding and the log after each, and stops when
+  everything was seen, on a crash, a failed run, changed files, only battles already played, or a used-up time or attempt budget. The probe's config is put back; no log is written over; what is left
+  goes to a person in `<TESTID>.<workspace>.followup.json`. It refuses before writing anything while the rig is in use, paused or holds other files, another core or another launcher than the
+  first run, or when that run itself crashed (independent review 2026-12-29, 11 findings, and four from the review of the fixes). A change only shown through its user (an inner class) goes to a person. `fix-coverage` now also says when the rig
+  did not hold the working copy's files. Reading the harness for it showed that a battle longer than 90 s would have been paused by the harness's own SPACE and given up on at 255 s: it now
+  waits as long as the config's battle. Tests: `test_battle_retry.py`, `test_live_run.py`.
+  Status: NEEDS-LIVE (a first real follow-up on the rig)
 - 109.3 (M) **Try unfamiliar complex mods before expanding.** Select two unfamiliar mods with different dependencies.
   Compare manual and targeted runs for observed behaviors, retries, elapsed time and human interventions. Record
   live evidence separately from fixture results and use the gaps to reprioritize 110 before starting it.
@@ -228,7 +238,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   and a project it could not read. `--affected PROJECT` lists who is downstream, with tests, without a network. A test holds it to `contract-check`'s consumers. VoidSmith
   and SpriteForge use no other project yet, and it will say when they do. First find: Salvor's table of industry fields existed for RC7 only, so on RC10 it would have refused
   such a replacement; it has the RC10 table since 2026-12-29 (Salvor #35). Not seen by it: a format written again by hand on the other side, unless it is recorded. Tests: `test_suite_graph.py`.
-  Status: PR #423
+  Status: DONE 2026-12-29 (#423)
 - 111.2 (M) **Select tests and invalidate affected evidence.** On each commit trace direct and transitive consumers,
   run targeted tests and contract checks, and explain selections. Expand coverage when impact is unknown. After
   merges propagate changes to downstream queues, invalidate affected evidence and run 108.5. Prove a changed
@@ -240,7 +250,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Independent review, same day, fixed: it spared Salvor's build of the in-game probe (`-m bridgeforge build-probe-mod`, now a link of its own), a consumer that could not be
   read, the modules only Salvor's tests import, Go's writer of the coverage manifest, and any path not spelled as git spells it. With those links, area 6 reaches two, both in Salvor.
   Open: running the selected tests in the other checkouts, binding evidence to the content it was made from so that only affected results lapse, propagation after a merge, and 108.5.
-  Status: OPEN
+  Status: OPEN (first part in #423; still open: running the selected tests in the other projects)
 
 **112. Isolate reproducible failures.** Use 108.4 replay inputs and a qualified 113 baseline.
 - 112.1 (M) **Bisect regressions across revisions.** Hold the other projects and inputs fixed. Recheck both endpoints
@@ -256,11 +266,20 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 113.1 (M) **Snapshot successful qualification.** Record all seven commits, game, Java and Python versions,
   resolved dependencies, configuration and contract fingerprints, compatible artifact versions and hashes,
   test evidence and performance baselines. Refuse to label partial or stale results known-good.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge suite-snapshot` writes one local record under `bridgeforge-state/suite-snapshots/`: each project's commit and dependency files, the runs
+  GitHub made for exactly that commit, 111.1's links, both ends of 108.1's contracts, the target build and its core files, the rig's Java, launcher and libraries with the
+  hash of every jar, and 108.3's newest cost rows. It is KNOWN_GOOD only without a single reason; each reason is FAILED, STALE or MISSING, and what could not be read is MISSING. A pin that lags is stale
+  only when what changed since reaches the project that holds it (111.2). The first real record is NOT_KNOWN_GOOD, rightly: Salvor's pin is 61 commits behind and `bridgeforge/scan` changed
+  since, and the cost was never measured here (108.3's open part). A label therefore needs a Salvor pin that is up to date and a cost run on the same commit. Tests: `test_suite_snapshot.py`.
+  Status: PR #424
 - 113.2 (M) **Verify, compare and restore snapshots.** Plan BridgeForge suite commands for snapshot, verify,
   compare, restore --dry-run and bisect (112.1). Preview changes before restoring into an isolated destination.
   Detect a substituted artifact, reproduce the baseline checks and prove existing worktrees remain untouched.
-  Status: OPEN
+  Built 2026-12-29: `suite-snapshot compare`, `verify` and `restore`. `verify` fetches the recorded commits into a temporary folder, makes the record again (test runs, links, contracts, game,
+  libraries) and compares; a file that differs under the same version or commit is SUBSTITUTED. `restore` shows what it would do, and with `--apply` makes seven new clones; it refuses a folder that holds
+  anything or lies in a checkout, and lists the game, Java and libraries that differ, which it never copies. The contracts are checked with the BridgeForge that runs the command, so an exact repeat
+  is `verify` from the restored copy. Tests: `test_suite_restore.py`. Open: `bisect` is 112.1.
+  Status: PR #425
 
 **114. Find gaps in tests and type checking.**
 - 114.1 (M) **Map tests to behavior.** Inventory commands, error paths and integration boundaries. Distinguish

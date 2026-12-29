@@ -1,6 +1,7 @@
 """S1 content-bound candidate and observation records; integrity is not approval."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import hashlib
 import json
@@ -9,7 +10,7 @@ from pathlib import Path
 import re
 import stat
 
-from .case_workspace import WorkspaceView, _components, _physical
+from .case_workspace import WorkspaceView, _components, _linked, _physical
 from .copy_drift import _collect
 from .run_manifest import FILESET_ALGORITHM
 from .scan.scan_registry import EXCLUSION_VERSION, _excluded
@@ -53,8 +54,35 @@ def validate_record(record: object, kind: str) -> dict:
     return record['content']
 
 
+def files_digest(root: Path, paths: list[Path]) -> dict[Path, str]:
+    """`file_digest` of many files under `root`: the same refusals, with each folder looked at once instead of once per file, and the hashing
+    side by side. BridgeForge's own source was hashed seven times in one plan and its check, at three seconds each (2026-12-29)."""
+    root = _physical(Path(root))
+    folders = {folder for path in paths for folder in path.parents if folder.is_relative_to(root)}
+    if stray := [path for path in paths if not path.is_relative_to(root)]:
+        raise ValueError(f'Not under {root}: {stray[0]}')
+
+    def refuse_links() -> None:
+        if linked := [path for path in sorted({*folders, *paths}) if _linked(path)]:
+            raise ValueError(f'Workspace view refuses symlink/junction path: {linked[0]}')
+
+    refuse_links()
+    with ThreadPoolExecutor(8) as pool:
+        found = dict(zip(paths, pool.map(_stable_digest, paths), strict=True))
+    refuse_links()
+    _physical(root)
+    return found
+
+
 def file_digest(path: Path) -> str:
     path = _physical(Path(path))
+    value = _stable_digest(path)
+    _physical(path)
+    return value
+
+
+def _stable_digest(path: Path) -> str:
+    """The hash of a regular file that did not change while it was read."""
     before = path.stat()
     if not stat.S_ISREG(before.st_mode):
         raise ValueError(f'Not a regular evidence/input file: {path}')
@@ -62,7 +90,6 @@ def file_digest(path: Path) -> str:
     after = path.stat()
     if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
         raise ValueError(f'Input changed while hashing: {path}')
-    _physical(path)
     return value
 
 

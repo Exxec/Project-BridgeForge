@@ -291,7 +291,7 @@
       "silent": 1
     },
     "live/live_run.py": {
-      "silent": 4
+      "silent": 3
     },
     "live/live_trust.py": {
       "silent": 9

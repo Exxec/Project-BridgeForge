@@ -11,7 +11,7 @@ import time
 import psutil
 
 from .bytecode.java_toolchain import find_jdk
-from .case_identity import digest, file_digest, tree_digest, tree_files
+from .case_identity import digest, file_digest, files_digest, tree_digest, tree_files
 from .case_store import CaseStore
 from .case_workspace import _physical
 from .compile_check import discover_loose_scripts
@@ -50,7 +50,8 @@ def engine_identity() -> str:
     paths = set(python_sources(root))
     for suffix in ('*.json', '*.java', '*.jar', '*.txt'):
         paths.update(sorted(root.rglob(suffix)))
-    return digest({path.relative_to(root).as_posix(): file_digest(path) for path in sorted(paths) if '__pycache__' not in path.parts})
+    found = files_digest(root, [path for path in sorted(paths) if '__pycache__' not in path.parts])
+    return digest({path.relative_to(root).as_posix(): value for path, value in found.items()})
 
 
 def review_subject(candidate: dict) -> str:
