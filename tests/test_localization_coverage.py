@@ -41,12 +41,15 @@ class CoverageTest(unittest.TestCase):
         before = c.inventory(self.root)
         result = c.observe(self.write(), self.root)
         self.assertEqual(result['candidateIdentity'], 'MATCH')
-        if self.acceptance and self.acceptance.is_file():
-            self.assertEqual(before[0], '8fedc6b762488dd280d540cf058b727ab798a74b9b968c326850637547387f04')
         self.assertFalse(result['completeCoverageEstablished'])
         self.assertEqual(c.inventory(self.root), before)
         (self.root / 'mod_info.json').write_bytes(b'changed')
         self.assertEqual(c.observe(self.file, self.root)['candidateIdentity'], 'MISMATCH')
+
+    def test_the_accepted_project_go_input_is_still_the_same(self):
+        if not (self.acceptance and self.acceptance.is_file()):
+            self.skipTest('set PROJECT_GO_ACCEPTANCE_ROOT to a Project Go checkout that has its .local acceptance files')
+        self.assertEqual(c.inventory(self.root)[0], '8fedc6b762488dd280d540cf058b727ab798a74b9b968c326850637547387f04')
 
     def test_partial_unknown(self):
         for status in ('NOT_ASSESSED', 'INCOMPLETE_SOURCE_PARSE', 'NOT_ASSESSED_INVALID_JAR'):

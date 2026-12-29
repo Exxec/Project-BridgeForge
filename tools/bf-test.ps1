@@ -3,6 +3,7 @@
 #   Set-ExecutionPolicy -Scope Process Bypass        # once per window
 #   $bf = "C:\Users\exxec\Documents\Project BridgeForge\tools\bf-test.ps1"
 #   & $bf help
+# The exit code is that of the command it ran (launch: the launch's, else the triage's; savecheck: the worst of its checks).
 # Everything writes only into the isolated rig (_rig) or its logs; the real install is only read.
 
 param(
@@ -51,6 +52,12 @@ function Invoke-Bf([string[]]$BfArgs) {
     return $LASTEXITCODE
 }
 
+$script:WorstCode = 0
+function Save-Worst {
+    # The highest exit code of the commands run so far: savecheck runs five and ends with it.
+    if ($LASTEXITCODE -gt $script:WorstCode) { $script:WorstCode = $LASTEXITCODE }
+}
+
 function Get-NewestSave {
     $save = Get-ChildItem $Saves -Directory | Where-Object { $_.Name -ne "common" -and ((Test-Path (Join-Path $_.FullName "campaign.xml")) -or (Test-Path (Join-Path $_.FullName "campaign.zip"))) } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $save) { throw "No saves in $Saves yet." }
@@ -75,6 +82,7 @@ function Invoke-Triage([string]$TestId, [string]$Prefix) {
     $help = & $Py -m bridgeforge log-triage --help 2>&1 | Out-String
     if ($help -match "--mods-dir") { $extra += @("--mods-dir", $modsDir) }   # crash attribution, when available
     & $Py -m bridgeforge log-triage $log @extra | Tee-Object -FilePath $outFile
+    $script:TriageCode = $LASTEXITCODE   # its output is the screen's, so the code cannot be returned
     Write-Host "Saved: $outFile"
 }
 
@@ -184,11 +192,11 @@ switch ($Command) {
         # rig copies match working copies, real-install saves untouched. First run: add -Baseline to record the saves listing.
         $bfArgs = @("rig-doctor", $Rig, "--real-install", (Split-Path $Core -Parent))
         if ($Rest -contains "-Baseline") { $bfArgs += "--write-saves-baseline" }
-        Invoke-Bf $bfArgs | Out-Null
+        exit (Invoke-Bf $bfArgs)
     }
     "compat" {
         # One-time: copy the standard compat set (libs + AI Tweaks, Nexerelin, SWP, IndEvo, Unknown Skies, Tahlan) into the rig.
-        Invoke-Bf @("compat-set", "install", "standard", "--runtime", $Rig, "--source-mods", $RealMods) | Out-Null
+        exit (Invoke-Bf @("compat-set", "install", "standard", "--runtime", $Rig, "--source-mods", $RealMods))
     }
     "probe" {
         # Install the probe, write its config (hulls, tracked entities, setups) and set enabled_mods.json.
@@ -254,12 +262,15 @@ switch ($Command) {
         }
         Write-Host "Game closed. Triage:"
         Invoke-Triage $id ""
+        if ($code -ne 0) { exit $code }
+        exit $script:TriageCode
     }
     "triage" {
         # Sort a log into FATAL / MOD-ERROR / noise, plus probe results; saved as logs\<name>.triage.txt.
         $prefix = ""
         if ($Rest.Count -gt 1) { $prefix = $Rest[1] }
         Invoke-Triage $Rest[0] $prefix
+        exit $script:TriageCode
     }
     "scenario" {
         # Check a scenario's expected results against a log (and the newest save): avesta-near, betelgeuse-damaged, nex-corvus-day1.
@@ -268,7 +279,9 @@ switch ($Command) {
         $save = Get-NewestSave
         $outFile = Join-Path $Logs ("scenario-$name-" + (Get-Date -Format "yyyyMMdd-HHmm") + ".txt")
         & $Py -m bridgeforge scenario check $name $log --save $save.FullName | Tee-Object -FilePath $outFile
+        $code = $LASTEXITCODE
         Write-Host "Saved: $outFile"
+        exit $code
     }
     "savecheck" {
         # Read-only checks on the newest rig save for a preset's mod: loads? data ids? duplicate scripts? which build?
@@ -278,29 +291,30 @@ switch ($Command) {
         $outFile = Join-Path $Logs ("savecheck-$($p.Folder)-" + (Get-Date -Format "yyyyMMdd-HHmm") + ".txt")
         & {
             "Save: $($save.Name)  Mod: $($p.Folder)"
-            "--- save-compat (classes)";       & $Py -m bridgeforge save-compat $save.FullName $modDir --vanilla-core $Core
-            "--- save-content (data ids)";     & $Py -m bridgeforge save-content $save.FullName $modDir --vanilla-core $Core
-            "--- save-scripts (duplicates)";   & $Py -m bridgeforge save-scripts $save.FullName $modDir --vanilla-core $Core
-            "--- save-provenance (build)";     & $Py -m bridgeforge save-provenance $save.FullName --mod-dir $modDir
+            "--- save-compat (classes)";       & $Py -m bridgeforge save-compat $save.FullName $modDir --vanilla-core $Core; Save-Worst
+            "--- save-content (data ids)";     & $Py -m bridgeforge save-content $save.FullName $modDir --vanilla-core $Core; Save-Worst
+            "--- save-scripts (duplicates)";   & $Py -m bridgeforge save-scripts $save.FullName $modDir --vanilla-core $Core; Save-Worst
+            "--- save-provenance (build)";     & $Py -m bridgeforge save-provenance $save.FullName --mod-dir $modDir; Save-Worst
             $form = if (Test-Path (Join-Path $save.FullName "campaign.xml")) { "campaign.xml" } else { "campaign.zip" }  # compressSaveGameData
             $bak = Join-Path $save.FullName "$form.bak"
-            if (Test-Path $bak) { "--- save-diff vs previous save (tracked counts)"; & $Py -m bridgeforge save-diff (Join-Path $save.FullName $form) $bak --mod-dir $modDir }
+            if (Test-Path $bak) { "--- save-diff vs previous save (tracked counts)"; & $Py -m bridgeforge save-diff (Join-Path $save.FullName $form) $bak --mod-dir $modDir; Save-Worst }
         } 2>&1 | Tee-Object -FilePath $outFile
         Write-Host "Saved: $outFile"
+        exit $script:WorstCode
     }
     "snap" {
         # Keep the newest save as a reusable starting point: & $bf snap exigency-day3
         $tag = $Rest[0]
         if (-not $tag) { throw "Give a tag, e.g. exigency-day3" }
         $save = Get-NewestSave
-        Invoke-Bf @("save-snapshot", "tag", $Rig, $save.Name, $tag) | Out-Null
+        exit (Invoke-Bf @("save-snapshot", "tag", $Rig, $save.Name, $tag))
     }
     "restore" {
         $tag = $Rest[0]
         if (-not $tag) { throw "Give a snapshot tag (see: & `$bf snaps)" }
-        Invoke-Bf @("save-snapshot", "restore", $Rig, $tag, "--as-name", "restored_$tag") | Out-Null
+        exit (Invoke-Bf @("save-snapshot", "restore", $Rig, $tag, "--as-name", "restored_$tag"))
     }
-    "snaps" { Invoke-Bf @("save-snapshot", "list", $Rig) | Out-Null }
+    "snaps" { exit (Invoke-Bf @("save-snapshot", "list", $Rig)) }
     "selftest" {
         # Compiles the window watcher and lists this PowerShell's own windows; launches nothing, saves no screenshot.
         Initialize-WindowTools

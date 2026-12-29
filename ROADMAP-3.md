@@ -9005,6 +9005,8 @@ roadmap line, add a rig step), printing what it changed. Unticked boxes do nothi
 route them through `exit_observation` so every live record can carry NATURAL/KILLED, not only `probe-group live
 --natural-exit`.
 **Closed 2026-11-23 (owner, roadmap reassessment: "Cull low-value"): culled.** `probe-group live` already records a natural exit (78.6, `graceful_exit.py`).
+**Note 2026-12-29 (106.3 area 9): that reason was wrong.** `probe-group live` never recorded one: all 368 automated runs of the two 0.98.5a rigs say KILLED (RC8-112).
+The item stays culled; the exit record now says why a run was killed, and `docs/LOCAL_HANDOFF.md` 0b has the live run that may give the first natural exit.
 
 **77.22 Evidence queue and rig-session planner.** `board --live-pending` gathers every LIVE PENDING / NOT_RUN gate from
 BridgeForge, Salvor, VoidSmith, SPW and Project Go status files (via a small machine-readable gate list per repo, R7),

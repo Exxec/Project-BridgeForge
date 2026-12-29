@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -216,6 +216,14 @@ def exit_code(rows: list[dict]) -> int:
     return 1 if BROKEN in outcomes else 0 if outcomes == {OK} else 2
 
 
+def unchecked_beyond(rows: list[dict], allowed: Collection[str]) -> list[str]:
+    """The pairs nobody checked that the caller did not name. A project whose reader never runs here (Project Go) and that pins an older
+    contract is not one: it can pin the new contract only after the change to it is merged."""
+    no_reader = {consumer.repo for consumer in GENE_CONSUMERS if not consumer.tests}
+    return sorted({row["repo"] for row in rows if row["outcome"] in (NOT_RUN, INACCESSIBLE) and row["repo"] not in allowed
+                   and not (row["outcome"] == NOT_RUN and row["repo"] in no_reader)})
+
+
 def render(rows: list[dict]) -> str:
     return "".join(f"{row['outcome']:<13} {row['contract']}: BridgeForge {row['bridgeforge_commit'][:8]}, {row['repo']} {(row['commit'] or 'not fetched')[:11]}: {row['detail']}\n"
                    for row in rows)
@@ -224,7 +232,8 @@ def render(rows: list[dict]) -> str:
 def add_parser(subcommands) -> None:
     parser = subcommands.add_parser("contract-check", help="clone the sister projects and run both ends of each contract at their current commits: SPW's exporter against BridgeForge's "
                                     "reader, and the readers of the gene contract against this checkout's contract; exit 1 when a pair is broken, 2 when one could not be checked")
-    parser.add_argument("--allow-unchecked", action="store_true", help="exit 0 when the only trouble is a pair that could not be checked (a CI job without access to the private projects)")
+    parser.add_argument("--allow-unchecked", action="append", default=[], metavar="REPO", choices=sorted({SPW, *(consumer.repo for consumer in GENE_CONSUMERS)}),
+                        help="exit 0 when the only trouble is that this project could not be checked (a CI job without access to the private ones); repeatable")
     parser.add_argument("--json", action="store_true")
 
 
@@ -235,4 +244,9 @@ def run_cli(args: argparse.Namespace) -> int:
         rows = check(clone, commit_of(checkout_root()), Path(folder).resolve())
     print(json.dumps({"schema_version": 1, "pairs": rows}, indent=2) + "\n" if args.json else render(rows), end="")
     code = exit_code(rows)
-    return 0 if code == 2 and args.allow_unchecked else code
+    if code != 2 or not args.allow_unchecked:
+        return code
+    beyond = unchecked_beyond(rows, args.allow_unchecked)
+    if beyond:
+        print(f"bridgeforge: not checked, and not named by --allow-unchecked: {', '.join(beyond)}", file=sys.stderr)
+    return 2 if beyond else 0

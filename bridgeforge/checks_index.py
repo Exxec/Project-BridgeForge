@@ -195,11 +195,17 @@ def bug_class_links(markdown: str) -> dict[str, list[str]]:
     return {key: sorted(value) for key, value in links.items()}
 
 
+# A line that only says a finding is absent proves nothing about the check: it passes with the check deleted (106.3 area 9).
+_SAYS_ABSENT = re.compile(r"\bassert(?:NotIn|False|IsNone|NotEqual)\(")
+
+
 def _tests_naming(identifier: str, test_texts: dict[str, str]) -> list[str]:
     needle = identifier.split("{...}")[0]
     if not needle or needle == "(computed)":
         return []
-    return sorted(name for name, text in test_texts.items() if f'"{needle}' in text or f"'{needle}" in text)
+    quoted = (f'"{needle}', f"'{needle}")
+    return sorted(name for name, text in test_texts.items() if any(mark in text for mark in quoted)
+                  and any(mark in line and not _SAYS_ABSENT.search(line) for line in text.splitlines() for mark in quoted))
 
 
 def gather(repo_root: Path = REPO_ROOT) -> Catalogue:
@@ -258,7 +264,7 @@ def build_checks_index(repo_root: Path = REPO_ROOT) -> str:
         "",
         f"- {len(checks)} scan finding ids in {len(modules)} modules; {len(catalogue.untested)} are not named by any test (the ratchet in `{UNTESTED_BASELINE.as_posix()}` only lets that list shrink).",
         f"- {len(issues)} revival-audit issue ids.",
-        "- *Where* is `module:function`. *Tests* lists the test modules that name the id. *Bug classes* are the `docs/BUG_CLASSES.md` rows that cite it.",
+        "- *Where* is `module:function`. *Tests* lists the test modules that name the id other than to say it is absent. *Bug classes* are the `docs/BUG_CLASSES.md` rows that cite it.",
         "- `{...}` marks a computed part of an id or text; `(computed)` is a value chosen at run time.",
         "",
         "## Scan findings",

@@ -1,13 +1,23 @@
 {
   "modules": {
+    "archive.py": {
+      "write_bytes": 1
+    },
     "archive_intake.py": {
+      "open_for_writing": 1,
       "write_text": 1
+    },
+    "atlas/atlas_migrations.py": {
+      "write_bytes": 1
     },
     "atlas/atlas_report.py": {
       "write_text": 1
     },
     "behavior_discovery.py": {
       "write_text": 3
+    },
+    "behavior_evaluation.py": {
+      "write_bytes": 1
     },
     "bootstrap.py": {
       "write_text": 1
@@ -18,15 +28,31 @@
     "build_inputs.py": {
       "write_text": 1
     },
+    "build_tag.py": {
+      "write_bytes": 1
+    },
+    "bytecode/bytecode_relink.py": {
+      "write_bytes": 1
+    },
+    "bytecode/bytecode_rules.py": {
+      "write_bytes": 1
+    },
+    "bytecode/class_code.py": {
+      "write_bytes": 1
+    },
     "bytecode/jar_batch.py": {
       "write_text": 1
     },
     "bytecode/jar_patch.py": {
+      "write_bytes": 2,
       "write_text": 2
     },
     "bytecode/java_matrix.py": {
       "rmtree": 1,
       "write_text": 5
+    },
+    "case_operations.py": {
+      "open_for_writing": 1
     },
     "check_impact.py": {
       "write_text": 1
@@ -52,6 +78,12 @@
     "conflicts.py": {
       "write_text": 1
     },
+    "content_parity.py": {
+      "write_bytes": 1
+    },
+    "copy_drift.py": {
+      "write_bytes": 1
+    },
     "corpus/cmd_corpus.py": {
       "write_text": 4
     },
@@ -60,6 +92,13 @@
     },
     "decompiler.py": {
       "write_text": 2
+    },
+    "delegate_method.py": {
+      "write_bytes": 1
+    },
+    "descriptions.py": {
+      "open_for_writing": 1,
+      "write_bytes": 3
     },
     "done_audit.py": {
       "write_text": 2
@@ -71,22 +110,55 @@
       "write_text": 2
     },
     "escalation/escalation.py": {
-      "rmtree": 2
+      "open_for_writing": 3,
+      "rmtree": 2,
+      "write_bytes": 1
+    },
+    "escalation/escalation_policy.py": {
+      "write_bytes": 1
     },
     "escalation/escalation_queue.py": {
       "write_text": 3
+    },
+    "explain_proofs.py": {
+      "write_bytes": 3
+    },
+    "fixers/__init__.py": {
+      "write_bytes": 4
     },
     "fixers/encoding.py": {
       "write_text": 1
     },
     "fold.py": {
+      "write_bytes": 1,
       "write_text": 3
+    },
+    "genome/proof.py": {
+      "open_for_writing": 1
+    },
+    "genome/registration_cut.py": {
+      "write_bytes": 3
+    },
+    "genome/rename.py": {
+      "write_bytes": 1
     },
     "intake.py": {
       "write_text": 8
     },
     "interface.py": {
       "write_text": 1
+    },
+    "jar_call_rewrites.py": {
+      "write_bytes": 1
+    },
+    "jsonl_log.py": {
+      "open_for_writing": 1
+    },
+    "launch.py": {
+      "open_for_writing": 1
+    },
+    "live/input_recorder.py": {
+      "open_for_writing": 1
     },
     "live/live_accept.py": {
       "write_text": 1
@@ -98,9 +170,11 @@
       "write_text": 2
     },
     "master_log.py": {
+      "open_for_writing": 1,
       "write_text": 1
     },
     "migrate.py": {
+      "write_bytes": 2,
       "write_text": 4
     },
     "mods_compat.py": {
@@ -112,6 +186,9 @@
     "novelty.py": {
       "write_text": 1
     },
+    "obf_relink.py": {
+      "write_bytes": 1
+    },
     "opportunities.py": {
       "write_text": 1
     },
@@ -121,6 +198,12 @@
     "pipeline.py": {
       "write_text": 2
     },
+    "portfolio_process.py": {
+      "open_for_writing": 1
+    },
+    "prepare_test.py": {
+      "write_bytes": 1
+    },
     "probe/cmd_probe_group.py": {
       "write_text": 1
     },
@@ -128,19 +211,28 @@
       "write_text": 3
     },
     "probe/probe_group.py": {
+      "write_bytes": 1,
       "write_text": 1
     },
     "probe/probe_record.py": {
       "write_text": 1
     },
+    "progress.py": {
+      "open_for_writing": 1
+    },
     "project_board.py": {
       "write_text": 1
     },
     "promote.py": {
+      "open_for_writing": 1,
+      "write_bytes": 1,
       "write_text": 1
     },
     "provenance.py": {
       "write_text": 1
+    },
+    "rebuild_jar.py": {
+      "open_for_writing": 1
     },
     "rebuild_reference.py": {
       "write_text": 1
@@ -149,6 +241,7 @@
       "write_text": 1
     },
     "release.py": {
+      "write_bytes": 1,
       "write_text": 1
     },
     "report.py": {
@@ -169,6 +262,9 @@
     "runtime.py": {
       "write_text": 3
     },
+    "save/save_cycles.py": {
+      "open_for_writing": 1
+    },
     "save/save_risk.py": {
       "write_text": 1
     },
@@ -177,6 +273,9 @@
     },
     "scan/cmd_scan.py": {
       "write_text": 2
+    },
+    "sibling_assets.py": {
+      "write_bytes": 2
     },
     "substitutes.py": {
       "write_text": 3
@@ -189,6 +288,9 @@
     },
     "validate.py": {
       "write_text": 2
+    },
+    "window_watch.py": {
+      "open_for_writing": 1
     },
     "working_tree.py": {
       "write_text": 1

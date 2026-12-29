@@ -115,6 +115,8 @@ def main(argv: list[str] | None = None) -> int:
             chosen = select_shard(chosen, args.shard, weights)
     except ValueError as exc:
         parser.error(str(exc))
+    if not chosen and not args.modules:  # a pushed module may hold slow cases only; a whole run or a shard never chooses nothing (106.3)
+        parser.error(f'no test chosen of {len(cases)} discovered: nothing would run')
     label = args.partition + (f' shard {args.shard}' if args.shard else '')
     print(f'{label}: {len(chosen)} / {len(cases)} discovered cases', flush=True)
     started = time.perf_counter()

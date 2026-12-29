@@ -3,7 +3,8 @@
 # Usage: merge_when_clean.sh PR [--no-merge] [--timeout SECONDS]
 #   --no-merge   only wait and report (exit 0 when CLEAN)
 # The head SHA is read again on every poll, so a push during the wait restarts the wait for the new head instead of
-# merging (or reporting) a stale one. UNSTABLE means a red check: it is never merged (#185 was, by mistake, 2026-11-19).
+# merging (or reporting) a stale one. A run counts as settled only once its last job has passed (LAST_JOB below): GitHub creates that job
+# after the last test shard ends, and in the second between them nothing is pending and every check is green (106.3 area 9). UNSTABLE means a red check: it is never merged (#185 was, by mistake, 2026-11-19).
 # Exit: 0 merged (or CLEAN with --no-merge); 1 settled but not CLEAN; 124 timeout; 2 usage.
 set -euo pipefail
 PR="${1:?PR number}"; shift
@@ -18,6 +19,13 @@ while [ $# -gt 0 ]; do
     shift
 done
 POLL=30; waited=0; head=""
+# The last job of this repository's CI: Coverage, or for a change of documents only the Documentation tests (tests/test_merge_train.py keeps
+# the names equal to the workflow's and merge-train's). Run from another repository there is no such job to wait for.
+LAST_JOB='^(Coverage \(ubuntu / Python 3\.15\)|Documentation tests)'$'\t''pass'$'\t'
+top="$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
+if ! grep -q 'name: Coverage (ubuntu / Python 3.15)' "$top/.github/workflows/ci.yml" 2>/dev/null; then
+    echo "this repository's last CI job is not known: waiting for the listed checks only"; LAST_JOB='.'
+fi
 # gh prints a multi-line "hint: ... gh event listen" on stderr at every call (seen 2026-11-20, PR #194: ten copies). Keep
 # stderr out of the log and show it only when a call fails.
 errors="$(mktemp)"; trap 'rm -f "$errors"' EXIT
@@ -35,6 +43,9 @@ while [ "$waited" -lt "$TIMEOUT" ]; do
     pending="$(printf '%s\n' "$checks" | grep -c -E $'\t(pending|queued|in_progress)\t' || true)"
     if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ] && [ "$status" != "UNKNOWN" ] && [ "$status" != "BLOCKED" ]; then
         failing="$(printf '%s\n' "$checks" | grep -v -E $'\t(pass|skipping)\t' || true)"
+        if [ -z "$failing" ] && ! printf '%s\n' "$checks" | grep -q -E "$LAST_JOB"; then  # its last job is still to come
+            sleep "$POLL"; waited=$((waited + POLL)); continue
+        fi
         # GitHub's merge state can lag the last check: #195 read UNSTABLE with every check green, then CLEAN a minute
         # later (2026-11-20). Not CLEAN with nothing failing is read again before it is believed.
         if [ "$status" != "CLEAN" ] && [ -z "$failing" ] && [ "${relooks:-0}" -lt 4 ]; then
