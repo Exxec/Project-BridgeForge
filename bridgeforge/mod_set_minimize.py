@@ -118,7 +118,7 @@ def minimize(order: Sequence[str], needs: Needs, keep: Iterable[str], test: Test
             row = again(key, code)
             used += row["runs"]
             if row["outcome"] != rows[key]["outcome"]:
-                return answer(CHANGED, f"a set of {len(json.loads(key))} mods was {rows[key]['outcome']} in an earlier call and is {row['outcome']} now; ask again to start anew")
+                return answer(CHANGED, f"a set of {len(row['mods'])} mods was {rows[key]['outcome']} in an earlier call and is {row['outcome']} now; ask again to start anew")
             rows[key] = row
     except _Spent:
         return answer(BUDGET, f"{used} of {runs} runs used") if rows else answer(BUDGET, "not even the full set could be tested")
