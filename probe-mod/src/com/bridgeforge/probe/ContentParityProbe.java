@@ -125,6 +125,9 @@ public final class ContentParityProbe {
             JSONArray wanted = kinds.optJSONArray(kind);
             Set<String> have = loaded.get(kind);
             if (wanted == null || have == null) {
+                // 0.3.20: said, not passed over; BridgeForge asked for something this probe cannot count.
+                ProbeLog.emit("content-parity", ProbeLog.STATUS_WARN, "mod=" + modId, "kind=" + kind
+                        + " not checked: " + (have == null ? "this probe does not know the kind" : "its ids are not a list"));
                 continue;
             }
             List<String> missing = new ArrayList<String>();

@@ -1,4 +1,7 @@
 import java.io.File;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 
@@ -14,12 +17,13 @@ import org.codehaus.janino.JavaSourceClassLoader;
  *
  * args: <source roots> <class names, comma-separated> <classpath>
  *       roots and classpath are File.pathSeparator-separated.
- * Prints one line per class: JANINO_OK <class>, or JANINO_FAIL <class> :: <message>.
- * Exits 3 when any class failed.
+ * Prints one line per class: JANINO_OK <class> when it compiled and loaded; JANINO_FAIL <class> :: <message> when Janino refused
+ * it; JANINO_LOAD <class> :: <exception> when it could not be loaded for a reason that is not Janino's (a class it needs is on no
+ * jar given here), which says nothing about the script. Exits 3 when any class failed, 4 when some were only not loaded.
  */
 public class JaninoCheck {
-    // Janino's own compile/parse/scan exceptions anywhere in the cause chain; anything else (an
-    // initializer's NullPointerException, a VerifyError) is not a compile error.
+    // Janino's own compile/parse/scan exceptions anywhere in the cause chain; anything else (a
+    // NoClassDefFoundError, a VerifyError) is not a compile error.
     private static Throwable compileError(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             String name = t.getClass().getName();
@@ -31,6 +35,28 @@ public class JaninoCheck {
             }
         }
         return null;
+    }
+
+    /**
+     * Janino reads the value of a static final field of a game class by reflection, which runs that class's initializer. In the
+     * game its Global.getSettings() is there; here it was null, so Adjusted-Sector's SectorGenMod, which names a field of
+     * JumpPointInteractionDialogPluginImpl, had no verdict (106.3, 2026-12-29). Settings that answer nothing are enough for that.
+     */
+    private static void giveSettings(ClassLoader parent) {
+        try {
+            Class<?> api = Class.forName("com.fs.starfarer.api.SettingsAPI", false, parent);
+            Object settings = Proxy.newProxyInstance(parent, new Class<?>[] {api}, new InvocationHandler() {
+                public Object invoke(Object proxy, Method method, Object[] args) {
+                    Class<?> type = method.getReturnType();
+                    // The zero of a primitive type (an array element is born with it), null for anything else.
+                    return type.isPrimitive() && type != void.class
+                            ? java.lang.reflect.Array.get(java.lang.reflect.Array.newInstance(type, 1), 0) : null;
+                }
+            });
+            Class.forName("com.fs.starfarer.api.Global", true, parent).getMethod("setSettings", api).invoke(null, settings);
+        } catch (Throwable notThisCore) {
+            // Without them such a script gets JANINO_LOAD, as said below; nothing else depends on this.
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -45,7 +71,9 @@ public class JaninoCheck {
             roots[i] = new File(rootNames[i]);
         }
         ClassLoader parent = new URLClassLoader(urls, JaninoCheck.class.getClassLoader());
+        giveSettings(parent);
         boolean failed = false;
+        boolean notLoaded = false;
         for (String className : args[1].split(",")) {
             // A fresh loader per class, so one broken script cannot mask or poison the next.
             JavaSourceClassLoader loader = new JavaSourceClassLoader(parent, roots, "UTF-8");
@@ -55,18 +83,25 @@ public class JaninoCheck {
             } catch (Throwable e) {
                 Throwable cause = compileError(e);
                 if (cause == null) {
-                    // Compiled, then failed outside Janino (a static initializer calling game code that
-                    // does not exist offline, e.g. Global.getSettings() == null): not a compile error.
-                    System.out.println("JANINO_OK " + className + " (initializer not run offline: " + e.getClass().getName() + ")");
+                    // Until 106.3 this was "JANINO_OK (initializer not run offline)". What ends here is a class
+                    // that was not found, one whose parent or interface was not, or a game class that starts only in the game.
+                    System.out.println("JANINO_LOAD " + className + " :: " + oneLine(e.toString()));
+                    notLoaded = true;
                     continue;
                 }
-                String message = String.valueOf(cause.getMessage()).replace('\r', ' ').replace('\n', ' ');
-                System.out.println("JANINO_FAIL " + className + " :: " + message);
+                System.out.println("JANINO_FAIL " + className + " :: " + oneLine(cause.getMessage()));
                 failed = true;
             }
         }
         if (failed) {
             System.exit(3);
         }
+        if (notLoaded) {
+            System.exit(4);
+        }
+    }
+
+    private static String oneLine(String text) {
+        return String.valueOf(text).replace('\r', ' ').replace('\n', ' ');
     }
 }

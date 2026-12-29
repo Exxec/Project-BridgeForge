@@ -15,7 +15,7 @@ import org.json.JSONObject;
  */
 public final class ProbeLog {
 
-    public static final String VERSION = "0.3.19";
+    public static final String VERSION = "0.3.20";
 
     public static final String STATUS_OK = "OK";
     public static final String STATUS_FAIL = "FAIL";
@@ -29,8 +29,8 @@ public final class ProbeLog {
     }
 
     public static void emit(String check, String status, String subject, String detail) {
-        String safeSubject = subject == null ? "" : subject.replace("|", "/");
-        String safeDetail = detail == null ? "" : detail.replace("|", "/").replace("\n", " ");
+        String safeSubject = ProbeText.clean(subject);
+        String safeDetail = ProbeText.clean(detail);
         String line = "BF-PROBE|" + VERSION + "|" + check + "|" + status + "|" + safeSubject + "|" + safeDetail;
         try {
             Global.getLogger(ProbeLog.class).info(line);

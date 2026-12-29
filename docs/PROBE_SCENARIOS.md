@@ -43,8 +43,8 @@ Each logs `BF-PROBE|<ver>|scenario|INFO|step=<name>|result=...` (`WARN` with `re
 Not included: `open_market_dialog` (`CampaignUIAPI.showInteractionDialog(SectorEntityToken)` exists, but the dialog pauses the campaign and
 the public API has no call that closes it, so the rest of the run would stall); armor damage per module (the API only has
 `repairArmorAllCells`, no setter). Status index 0 is the ship's own hull, modules start at 1; this is the assumed convention and needs
-the live run to confirm (`log_player_modules` prints every index). After a save and reload the mutating steps are not repeated (a sector
-memory flag records the first run); `log_player_modules` runs again so values can be compared.
+the live run to confirm (`log_player_modules` prints every index). After a save and reload the mutating steps that were done are not repeated (since probe
+0.3.20 the sector's memory keeps the number of steps done, so the rest runs after the reload; a save of an older probe counts as all done); `log_player_modules` runs again so values can be compared.
 
 The runner also logs `scenario|INFO|clock|day=N` once per elapsed in-game day since it started; `within_days` is measured on those lines.
 
