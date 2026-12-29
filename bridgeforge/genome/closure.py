@@ -221,10 +221,10 @@ def mention_findings(root: Path, members: list[dict], vanilla_core: Path | None,
     "<kind>:<id>", locus, via}`: the gene may act only where that content is present (slice 15, advisor 2026-11-20)."""
     from bridgeforge.genome.campaign import _CampaignIndex
     from bridgeforge.genome.literal_sinks import CHECK_SINKS
-    from bridgeforge.vendor_plan import KINDS, _Index
+    from bridgeforge.vendor_plan import KINDS, index_pair
 
     core = Path(vanilla_core).expanduser().resolve() if vanilla_core else None
-    indexes = [_Index(Path(root)), _Index(core)]
+    indexes = index_pair(Path(root), core)
     campaigns = [_CampaignIndex(Path(root))] + ([_CampaignIndex(core)] if core else [])
     needed = code_literals(root, members) | set(own)
     suspects, conditions = [], []
@@ -259,10 +259,10 @@ def ids_named_by_code(root: Path, members: list[dict], vanilla_core: Path | None
     """`kind:id` for each string literal of the gene's code that is exactly an id the mod or the core defines (evidence only:
     a plugin's `spawnShipOrWing("x_Var1", ...)` or `getHullMods().contains("x_spawner")`). Every kind that defines it is
     named, so an id shared by a hull and a variant brings both."""
-    from bridgeforge.vendor_plan import KINDS, _Index
+    from bridgeforge.vendor_plan import KINDS, index_pair
 
     literals = code_literals(root, members)
-    indexes = [_Index(Path(root)), _Index(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)]
+    indexes = index_pair(Path(root), vanilla_core)
     return sorted({f"{kind}:{value}" for value in literals for kind in KINDS if any(index.defines(kind, value) for index in indexes)})
 
 
@@ -397,7 +397,7 @@ def extend(root: Path, members: list[dict], vanilla_core: Path | None, closure_n
                  "reason": "settings key that mentions a closure id but no member script reads: decide whether it is part of the piece"}
                 for key in sorted(mentioned)]
     texts = text_needs(root, pairs, computed, code_literals(root, members) if computed else set(), vanilla_core)
-    return {"members": added, "vanilla": sorted({*vanilla, *texts["vanilla"]}), "missing": missing + texts["missing"],
+    return {"members": added, "vanilla": sorted({*vanilla, *texts["vanilla"]}), "missing": missing,
             "suspects": suspects + texts["suspects"], "donor": texts["donor"]}
 
 

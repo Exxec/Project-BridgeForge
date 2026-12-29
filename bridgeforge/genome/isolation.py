@@ -94,6 +94,7 @@ def classify_isolation(donor, carrier, gene: dict) -> dict:
 # What describe adds after the name when it looked the part up itself, and what that says about the donor.
 _SAID = ((re.compile(r": no [\w.]+ defines it\b"), "lacks"),  # a hull style, an engine style or a sound
          (re.compile(r": it has a table row but no \."), "lacks"),  # the row is there, the file the game needs with it is not
+         (re.compile(r"so the game leaves it out \(RC8-(?:94|97)\)"), "lacks"),  # a hull or entity whose files are there and not enough
          (re.compile(r": defined by a file this tracer does not read"), "has"))
 
 

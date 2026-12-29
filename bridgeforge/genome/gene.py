@@ -333,7 +333,7 @@ def describe(mod: Path, anchor: str, *, vanilla_core: Path | None = None, policy
         "derived_from": None,
         "licence": licence,
         "phenotype_obligations": list(PHENOTYPE[kind]),
-        "unknowns": {"missing": plan["missing"] + missing_classes + extra["missing"] + style["missing"] + combat["missing"],
+        "unknowns": {"missing": plan["missing"] + missing_classes + campaign["missing"] + extra["missing"] + style["missing"] + combat["missing"],
                      "suspects": suspects + style["suspects"]},
         "collected_from": list(COLLECTED_FROM),
     }
@@ -355,11 +355,11 @@ def _closed_plan(mod: Path, anchor: str, seeds: list[str], classes: list[str], v
     slice 20: a start naming `wolf_CS` made a vanilla variant a gene the set could not carry)."""
     from bridgeforge.genome.campaign import campaign_ids
     from bridgeforge.genome.closure import ids_named_by_code
-    from bridgeforge.vendor_plan import _Index
+    from bridgeforge.vendor_plan import index_pair
 
     needed: set[str] = set()
     plan = vendor_plan(mod, seeds, vanilla_core=vanilla_core, policy_path=policy_path, classes=classes, loaded=True)
-    own = _Index(Path(plan["provider"])) if named_are_needs else None
+    own = index_pair(Path(plan["provider"]), vanilla_core)[0] if named_are_needs else None
     for _round in range(8):
         root = Path(plan["provider"])
         code = _code_members(root, plan)

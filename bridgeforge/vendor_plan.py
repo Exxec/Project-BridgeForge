@@ -132,6 +132,7 @@ class _Index:
         self.sources: dict[str, Path] = {}
         self.jar_classes: dict[str, tuple[str, _ClassFileInfo]] = {}
         self._phase: dict[str, tuple[str, str]] | None = None
+        self.below: _Index | None = None  # the game's own index, when it is known (`index_pair`)
         if present:
             self._read_sources(root)
             self._read_jars(root)
@@ -176,13 +177,29 @@ class _Index:
         if kind == "variant":
             return ident in self.variant
         if kind == "hull":
-            return ident in self.rows["hull"] or ident in self.skin  # the game drops a .ship without its row (RC8-97)
+            return ident in self.rows["hull"] or ident in self.skin or (ident in self.ship and self._row_below(kind, ident))
+        if kind == "shipsystem":
+            return ident in self.rows[kind] or (ident in self.system and self._row_below(kind, ident))
         if kind == "weapon":
             return ident in self.rows["weapon"] or ident in self.wpn
         return ident in self.rows.get(kind, {})
 
+    def _row_below(self, kind: str, ident: str) -> bool:
+        """Whether a .ship or .system without a row of its own has the game's: a mod's changed copy of a vanilla hull ships the
+        file alone, and the tables are merged. Without any row the game drops a .ship (RC8-97). Without a core it is undecided,
+        and the file stays."""
+        return self.below is None or ident in self.below.rows[kind]
+
     def has_file(self, relative: str) -> bool:
         return self.root is not None and (self.root / relative).is_file()
+
+
+def index_pair(root: Path, vanilla_core: Path | None, *, loaded: bool = False) -> tuple[_Index, _Index]:
+    """The mod's index and the game's (empty without a core), the first knowing the rows the second brings."""
+    own, core = _Index(Path(root), loaded=loaded), _Index(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)
+    if core.root is not None:
+        own.below = core.below = core
+    return own, core
 
 
 def _requested(ids: list[str]) -> list[tuple[str, str]]:
@@ -239,7 +256,7 @@ def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, v
     info = _load_lenient_json_file(root / "mod_info.json")
     mod_id = info.get("id") if isinstance(info, dict) else None
     mod_name = info.get("name") if isinstance(info, dict) else None
-    source, vanilla = _Index(root, loaded=loaded), _Index(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)
+    source, vanilla = index_pair(root, vanilla_core, loaded=loaded)
     target_root = _mod_root(target) if target else None
     destination = _Index(target_root) if target_root else None
     closure = Closure(source, vanilla, _TABLES, dependencies=_dependency_ids(info))
