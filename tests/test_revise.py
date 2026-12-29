@@ -28,7 +28,8 @@ def _mod(base: Path, version: str, hulls: tuple[str, ...] = ("radar_hull",)) -> 
     _write(base / "mod_info.json", json.dumps({"id": MOD_ID, "name": "Radar", "version": version, "gameVersion": "0.98a-RC8"}, indent=2))
     for hull in hulls:
         _write(base / "data" / "hulls" / f"{hull}.ship", json.dumps({"hullId": hull}))
-    _write(base / "jars" / "radar.jar", "PK-fixture")
+    (base / "jars").mkdir(parents=True, exist_ok=True)
+    (base / "jars" / "radar.jar").write_bytes(b"PK\x05\x06" + b"\x00" * 18)  # a jar with no entries: revise now refuses one it cannot read
 
 
 class Fixture:

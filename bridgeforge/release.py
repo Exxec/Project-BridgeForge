@@ -332,55 +332,51 @@ def _default_corpus_dir(root: Path, mod_id: str | None) -> Path | None:
     return candidate if candidate.is_dir() else None
 
 
-def _save_corpus_gate(root: Path, mod_id: str | None, corpus_dir: Path | None) -> dict[str, object]:
+def _checked_half(check, save: Path, root: Path, vanilla_core: Path | None) -> tuple[str, list[str]]:
+    """(status, reasons) of save-compat or save-content for one save. A save or mod that cannot be read is ERROR, with the reason."""
+    from bridgeforge.save.save_compat import SaveCompatError
+    from bridgeforge.save.save_reader import SaveReadError
+
+    try:
+        result = check(save, root, vanilla_core=vanilla_core)
+    except (SaveCompatError, SaveReadError, ValueError, OSError) as exc:
+        return "ERROR", [str(exc)]
+    names = [str(row.get("reference") or row.get("id")) for row in [*result["missing"], *result.get("limitations", [])]]
+    return result["status"], [", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")] if names else []
+
+
+def _corpus_verdict(classes: str, content: str) -> str:
+    """FAIL when the save names something the build lacks. PASS when at least one half found the mod's things and all are there, and
+    the other found none to check. REVIEW for the rest: an error, class names nobody provides, or a save that names nothing of the
+    mod, which shows nothing about it."""
+    halves = {classes, content}
+    if "WILL_FAIL" in halves:
+        return "FAIL"
+    return "PASS" if "LOADS" in halves and halves <= {"LOADS", "UNKNOWN"} else "REVIEW"
+
+
+def _save_corpus_gate(root: Path, mod_id: str | None, corpus_dir: Path | None, vanilla_core: Path | None = None) -> dict[str, object]:
     corpus = Path(corpus_dir).expanduser().resolve() if corpus_dir is not None else _default_corpus_dir(root, mod_id)
     if corpus is None or not corpus.is_dir():
         return {"status": "SKIPPED", "not_supplied": True}
-    saves = sorted(p for p in corpus.iterdir() if p.is_dir() or p.suffix.lower() == ".xml")
+    saves = sorted(p for p in corpus.iterdir() if p.is_dir() or p.suffix.lower() in (".xml", ".zip") and p.name.lower() != "descriptor.xml")
     if not saves:
         return {"status": "SKIPPED", "not_supplied": True, "reason": f"{corpus} has no save entries"}
 
-    from bridgeforge.save.save_compat import SaveCompatError, check_save_compat
-
-    try:
-        from bridgeforge.save import save_content_compat as _content_module  # lazy: may not exist yet (P3b-E)
-    except ImportError:
-        _content_module = None
+    from bridgeforge.save.save_compat import check_save_compat
+    from bridgeforge.save.save_content_compat import check_save_content
 
     results = []
-    overall = "PASS"
     for save in saves:
-        entry: dict[str, object] = {"save": str(save)}
-        try:
-            compat = check_save_compat(save, root)
-            entry["save_compat"] = compat["status"]
-            if compat["status"] == "WILL_FAIL":
-                overall = "FAIL"
-        except (SaveCompatError, ValueError) as exc:
-            entry["save_compat"] = "ERROR"
-            entry["save_compat_error"] = str(exc)
-            if overall == "PASS":
-                overall = "REVIEW"
-
-        if _content_module is None:
-            entry["save_content_compat"] = "UNAVAILABLE"
-        else:
-            fn = getattr(_content_module, "check_save_content_compat", None) or getattr(_content_module, "check_content_compat", None)
-            if fn is None:
-                entry["save_content_compat"] = "UNAVAILABLE"
-            else:
-                try:
-                    content = fn(save, root)
-                    status = content.get("status") if isinstance(content, dict) else None
-                    entry["save_content_compat"] = status or "UNKNOWN"
-                    if status == "WILL_FAIL":
-                        overall = "FAIL"
-                except Exception as exc:  # a lazy dependency's own bugs must never break release_mod
-                    entry["save_content_compat"] = "ERROR"
-                    entry["save_content_compat_error"] = str(exc)
-                    if overall == "PASS":
-                        overall = "REVIEW"
+        classes, class_reasons = _checked_half(check_save_compat, save, root, vanilla_core)
+        content, content_reasons = _checked_half(check_save_content, save, root, vanilla_core)
+        entry: dict[str, object] = {"save": str(save), "status": _corpus_verdict(classes, content), "save_compat": classes, "save_content_compat": content}
+        entry |= {name: reasons for name, reasons in (("save_compat_reasons", class_reasons), ("save_content_compat_reasons", content_reasons)) if reasons}
+        if classes == content == "UNKNOWN":
+            entry["reason"] = "the save names nothing of this mod, so it shows nothing about the build"
         results.append(entry)
+    found = {entry["status"] for entry in results}
+    overall = next(status for status in ("FAIL", "REVIEW", "PASS") if status in found)
     return {"status": overall, "corpus_dir": str(corpus), "saves": results}
 
 
@@ -486,7 +482,7 @@ def release_mod(
     jar_gate = _jar_gate(root, scan_result.jars, original)
     build_gate = _build_tag_gate(root)
     drift_gate = _copy_drift_gate(root, rig)
-    corpus_gate = _save_corpus_gate(root, mod_id, corpus_dir)
+    corpus_gate = _save_corpus_gate(root, mod_id, corpus_dir, vanilla_core)
     licence_gate = _licence_gate(mod_id, mod_name, policy_path)
     if behavior_diff_path is not None:
         behavior_gate = evaluate_behavior_release(behavior_diff_path, risks_path=behavior_risks_path, unknowns_path=behavior_unknowns_path)

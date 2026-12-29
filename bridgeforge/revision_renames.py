@@ -62,10 +62,16 @@ def migration_requirement(workspace: Path, previous_root: Path | None, working: 
 
     {"required", "removed", "removed_sha256", "satisfied", "how" (pack|reason|None), "problems"}. No previous archive means a first
     archive: nothing to migrate from, nothing required."""
+    from bridgeforge.save.save_compat import SaveCompatError
+
     workspace = Path(workspace)
     if previous_root is None or not Path(previous_root).is_dir():
         return {"required": False, "removed": {"ids": {}, "classes": []}, "removed_sha256": None, "satisfied": True, "how": None, "problems": []}
-    removed = removed_since(previous_root, working)
+    try:
+        removed = removed_since(previous_root, working)
+    except SaveCompatError as exc:  # with an unreadable jar "nothing was removed" cannot be said
+        return {"required": True, "removed": {"ids": {}, "classes": []}, "removed_sha256": None, "satisfied": False, "how": None,
+                "problems": [f"the removed classes cannot be told: {exc}"]}
     if not removed["ids"] and not removed["classes"]:
         return {"required": False, "removed": removed, "removed_sha256": removed_digest(removed), "satisfied": True, "how": None, "problems": []}
     digest = removed_digest(removed)
@@ -82,7 +88,7 @@ def migration_requirement(workspace: Path, previous_root: Path | None, working: 
         problems.append(f"reports/{EVIDENCE_FILE} was written for a different set of removed ids or classes ({summary} now); write it again")
     elif evidence.get("pack"):
         how = "pack"
-        problems.extend(_pack_problems(evidence["pack"], Path(working)))
+        problems.extend(_pack_problems(evidence["pack"], Path(working), removed["classes"]))
     elif len(str(evidence.get("reason") or "").strip()) >= MIN_REASON_CHARS:
         how = "reason"
     else:
@@ -91,7 +97,16 @@ def migration_requirement(workspace: Path, previous_root: Path | None, working: 
             "problems": problems}
 
 
-def _pack_problems(pack: object, working: Path) -> list[str]:
+def _removed_and_named(removed_classes: list[str], result: dict) -> list[str]:
+    """The removed classes the save still names and nothing provides, also when their whole package is gone: save-compat cannot tell
+    whose such a name is and lists it under `limitations`; here the removed set tells it (106.3 S3)."""
+    from bridgeforge.save.save_class_index import _aliases_for_class
+
+    open_names = {str(row.get("reference")).replace("_-", "$") for row in result.get("limitations") or []}
+    return [name for name in removed_classes if _aliases_for_class(name) & open_names]
+
+
+def _pack_problems(pack: object, working: Path, removed_classes: list[str]) -> list[str]:
     from bridgeforge.save.save_compat import SaveCompatError, check_save_compat
 
     if not isinstance(pack, dict):
@@ -105,7 +120,10 @@ def _pack_problems(pack: object, working: Path) -> list[str]:
         result = check_save_compat(Path(save), working)
     except (SaveCompatError, OSError, ValueError) as exc:
         return [*problems, f"save-compat could not check {save}: {exc}"]
-    if result.get("status") != "LOADS":
+    named = _removed_and_named(removed_classes, result)
+    if named:
+        problems.append(f"{save} still names {len(named)} class(es) this revision removes: {', '.join(named[:5])}")
+    if result.get("status") not in ("LOADS", "LOADS_WITH_LIMITATIONS"):  # the other names are other mods', not this revision's
         problems.append(f"save-compat says {result.get('status')} for {save}: {len(result.get('missing') or [])} missing class reference(s)")
     return problems
 
@@ -114,6 +132,8 @@ def write_evidence(workspace: Path, requirement: dict, *, reason: str | None = N
     """Record the owner's answer for the current removed set: a written reason, or a migration pack. Never edits the mod."""
     if not requirement.get("required"):
         raise ValueError("this revision removes no ids or classes: no migration evidence is needed")
+    if requirement.get("removed_sha256") is None:
+        raise ValueError("; ".join(requirement["problems"]))
     if bool(reason) == bool(pack):
         raise ValueError("give exactly one of a reason or a pack")
     data: dict = {"schema_version": 1, "removed_sha256": requirement["removed_sha256"], "removed": requirement["removed"]}
