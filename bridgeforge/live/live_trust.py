@@ -155,6 +155,7 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
         append_record(workspace / "reports" / RUN_LOG, {
             "test_id": test_id, "date": record["date"], "verdict": member["verdict"], "shipped_sha256": member["shipped_sha256"],
             "version": member["version"], "provenance": member["provenance"], "manifest_id": record["manifest_id"],
+            **({"game_build": build} if (build := ((manifest or {}).get("core") or {}).get("build")) else {}),
             **({"staged_additions": member["staged_additions"]} if "staged_additions" in member else {})})
     return record
 
@@ -169,8 +170,25 @@ def _tested_version(run: dict) -> str | None:
     return None if run.get("version") is None else stored_version(run["version"])
 
 
+def tested_build(workspace: Path, run: dict) -> str | None:
+    """The game build a recorded run used, or None when it cannot be told. A run from before 106.3 does not name it, but its manifest in
+    a rig of the same queue names the core's folder; the build is the one that folder's jar names now (as `rig_label` reads it)."""
+    if run.get("game_build"):
+        return str(run["game_build"])
+    from bridgeforge.game_version import core_game_version
+
+    for path in sorted(Path(workspace).parent.glob("_rig*/logs")) if run.get("manifest_id") else []:
+        try:
+            manifest = json.loads((path / f"{run.get('test_id')}.manifest.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(manifest, dict) and manifest.get("manifest_id") == run["manifest_id"] and manifest.get("rig_core"):
+            return core_game_version(Path(manifest["rig_core"]))
+    return None
+
+
 def live_status(workspace: Path) -> dict:
-    """CURRENT: the newest PASS run tested exactly the files shipped now. STALE: something changed since.
+    """CURRENT: the newest PASS run tested exactly the files shipped now, on the build `game_build` names. STALE: something changed since.
     CONTRADICTED: the same files failed in a later run. UNREADABLE: a line of the run log after that PASS cannot be read, and it may
     be such a failure. UNKNOWN_BUILD: the report says LIVE_VALIDATED but no run record holds a hash (runs before 2026-10-04).
     NOT_TESTED: neither."""
@@ -197,7 +215,7 @@ def live_status(workspace: Path) -> dict:
             return {"status": "UNREADABLE", "test_id": last["test_id"], "tested_version": _tested_version(last), "date": last.get("date"),
                     "reason": f"{lost} line(s) of {workspace / 'reports' / RUN_LOG} after that run cannot be read, and one may record a failure; mend them, or run the test again"}
         return {"status": "CURRENT" if current == last["shipped_sha256"] else "STALE", "test_id": last["test_id"],
-                "tested_version": _tested_version(last), "date": last.get("date"),
+                "tested_version": _tested_version(last), "date": last.get("date"), "game_build": tested_build(workspace, last) or "not recorded",
                 "provenance": "BOUND" if last.get("provenance") == "BOUND" else "UNKNOWN", "manifest_id": last.get("manifest_id")}
     report = workspace / "working" / "reports" / "REVIVAL_REPORT.md"
     if report.is_file() and "LIVE_VALIDATED" in report.read_text(encoding="utf-8", errors="replace"):

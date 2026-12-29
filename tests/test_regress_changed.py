@@ -166,7 +166,7 @@ class RunChangedTests(unittest.TestCase):
         def runner(queue, rig, out, **kwargs):
             seen.append(kwargs["only"])
             return {"mode": "PROBE_GROUP_REGRESS", "date": "2026-10-14", "unplaced": [], "attention": [],
-                    "groups": [{"group": 1, "members": dict(verdicts)}]}
+                    "groups": [{"group": 1, "live": {"verdict": "LIVE_DONE"}, "members": dict(verdicts)}]}
         return runner
 
     def test_a_probe_change_runs_all_and_prints_only_changed_verdicts(self) -> None:
