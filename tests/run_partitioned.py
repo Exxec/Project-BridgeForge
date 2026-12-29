@@ -4,9 +4,12 @@ from __future__ import annotations
 import argparse
 from collections.abc import Iterator
 import json
+import os
 from pathlib import Path
 import time
 import unittest
+
+from bridgeforge.test_guard import FINISHED_ENV
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / 'tests' / 'slow_tests.json'
@@ -106,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--modules', nargs='+', metavar='MODULE',
                         help='only these test modules (tests.test_x or test_x), as the pre-push selects them (96.5 C5)')
     args = parser.parse_args(argv)
+    finished = os.environ.pop(FINISHED_ENV, None)  # not for the test runs that tests start
     manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
     cases = module_cases(args.modules) if args.modules else list(flatten(unittest.defaultTestLoader.discover(str(ROOT / 'tests'))))
     try:
@@ -122,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
     started = time.perf_counter()
     result = unittest.TextTestRunner(verbosity=1, resultclass=TimedResult, buffer=True).run(unittest.TestSuite(chosen))
     elapsed = time.perf_counter() - started
+    if finished:  # test_guard looks for it: a test may end this process with exit code 0
+        Path(finished).touch()
     print(f'{args.partition} suite wall time: {elapsed:.3f}s', flush=True)
     if args.timings:
         report = {'partition': args.partition, 'discovered': len(cases), 'selected': len(chosen),

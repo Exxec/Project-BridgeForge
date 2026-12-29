@@ -83,10 +83,9 @@ esac
 
     def test_a_change_of_documents_ends_with_its_own_job_and_a_red_check_ends_the_wait(self) -> None:
         self.assertEqual(self._merge(["Lint\tpass\t1m\turl\nDocumentation tests\tpass\t1m\turl\nCoverage (ubuntu / Python 3.15)\tskipping\t0\turl\n"], "--no-merge")[0], 0)
-        code, said, merged = self._merge(["windows-latest / shard 1 of 4\tfail\t1m\turl\n"], "--no-merge")
+        code, said, merged = self._merge(["windows-latest / shard 1 of 4\tfail\t1m\turl\n"])  # GitHub's state still reads CLEAN
         self.assertIn("shard 1 of 4\tfail", said)
-        self.assertEqual(merged, "")
-        self.assertNotEqual(code, 124)
+        self.assertEqual((code, merged), (1, ""))
 
     def _gate(self, status: str) -> tuple[int, str, bool]:
         with resolved_temp_dir() as root:
@@ -220,7 +219,7 @@ class ContractJobTests(unittest.TestCase):
     def _run(self, *allowed: str, **changed: str) -> tuple[int, str]:
         from bridgeforge.cli import main
 
-        rows = [{"contract": "c", "repo": repo, "bridgeforge_commit": HEAD, "commit": None, "detail": "d", "outcome": changed.get(repo.rpartition("/")[2].replace("-", "_"), outcome)}
+        rows = [{"contract": "c", "repo": repo, "bridgeforge_commit": HEAD, "commit": None, "detail": "d", "older_pin": repo == "Exxec/Project-Go", "outcome": changed.get(repo.rpartition("/")[2].replace("-", "_"), outcome)}
                 for repo, outcome in self.ROWS.items()]
         with mock.patch.object(contract_check, "check", return_value=rows), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
             return main(["contract-check", *(word for name in allowed for word in ("--allow-unchecked", name))]), said.getvalue()

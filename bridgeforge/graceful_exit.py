@@ -69,7 +69,7 @@ def close_message() -> tuple[str, int, int]:
 
 
 def post_close(pids: set[int]) -> bool:
-    """Post the close request (`close_message`) to the game's window. False when no window was found."""
+    """Post the close request (`close_message`) to the game's window. False when no window was found or Windows refused the message."""
     if sys.platform != "win32":
         return False
     from . import game_click
@@ -78,8 +78,7 @@ def post_close(pids: set[int]) -> bool:
     if found is None:
         return False
     _name, message, wparam = close_message()
-    game_click._user32().PostMessageW(found[0], message, wparam, 0)
-    return True
+    return bool(game_click._user32().PostMessageW(found[0], message, wparam, 0))
 
 
 def graceful_close(rig: Path, manifest_id: str, process, *, settle: Callable[..., tuple[str, int | None]], pids: Callable[[], set[int]],

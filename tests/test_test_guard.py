@@ -162,6 +162,49 @@ class UnfinishedSuiteTests(unittest.TestCase):
         self.assertIn("DID NOT FINISH (exit code 3", line)
         self.assertNotIn("OK", line)
 
+    def _guard(self, script: str, body: str, *command: str) -> tuple[int, str]:
+        import sys
+
+        with resolved_temp_dir() as root:
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text("bridgeforge-state/\n__pycache__/\n", encoding="utf-8")
+            (root / script).parent.mkdir(exist_ok=True)
+            (root / script).write_text(body, encoding="utf-8")
+            said = io.StringIO()
+            with contextlib.chdir(root), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
+                return main([*(["--", sys.executable, "-B", *command] if command else [])]), said.getvalue()
+
+    def test_exit_code_0_before_the_last_test_is_a_failure_of_the_full_suite(self):
+        for body, expected in (("os._exit(0)", 1), ("pass", 0)):
+            code, said = self._guard("tests/test_x.py", f"import os, unittest\nclass T(unittest.TestCase):\n    def test_a(self): {body}\n")
+            self.assertEqual((code, "no count of tests" in said), (expected, bool(expected)), said)
+
+    def test_exit_code_0_before_the_last_test_is_a_failure_of_a_shard(self):
+        ending = "import os, pathlib\npathlib.Path(os.environ['BRIDGEFORGE_SUITE_FINISHED']).touch()\n"
+        for body, expected in (("", 1), (ending, 0)):
+            code, said = self._guard("tests/run_partitioned.py", body, "-m", "tests.run_partitioned")
+            self.assertEqual((code, "before its last test" in said), (expected, bool(expected)), said)
+        self.assertEqual(self._guard("other.py", "", "other.py")[0], 0)  # any other command keeps its own exit code
+
+    def test_the_runner_says_that_it_finished(self):
+        import os
+        from unittest import mock
+
+        from bridgeforge.test_guard import FINISHED_ENV
+        from tests import run_partitioned
+
+        with resolved_temp_dir() as root, mock.patch.dict(os.environ, {FINISHED_ENV: str(root / "done")}), \
+                mock.patch.object(run_partitioned.unittest, "TextTestRunner") as runner, contextlib.redirect_stdout(io.StringIO()):
+            runner.return_value.run.return_value.wasSuccessful.return_value = True
+            self.assertEqual(run_partitioned.main(["--modules", "test_progress"]), 0)
+            self.assertTrue((root / "done").is_file())
+            self.assertNotIn(FINISHED_ENV, os.environ)
+
+    def test_a_folder_of_the_owners_that_a_test_made_must_be_removed(self):
+        code, said = self._guard("make.py", "import os\nos.mkdir('Done')\n", "make.py")
+        self.assertEqual(code, 1)
+        self.assertIn("remove it, or the next run finds it there", said)
+
     def test_an_unexpected_success_is_a_failure(self):
         code, line = self._line("    @unittest.expectedFailure\n    def test_a(self): pass")
         self.assertEqual(code, 1)

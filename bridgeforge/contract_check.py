@@ -156,7 +156,8 @@ def gene_result(consumer: GeneConsumer, current: dict[str, bytes], digest: str, 
     note = "its pin is the current contract" if same else f"it pins another contract; first difference: {drift or 'the pin only'}"
     if not consumer.tests or not consumer.copy:
         # Its own CI runs the same bytes on every change, so an equal copy needs no second run here.
-        return {"outcome": OK if same else NOT_RUN, "detail": f"{note}; {'its own CI judges it' if same else 'its reader is not run here'}"}
+        return {"outcome": OK if same else NOT_RUN, "detail": f"{note}; {'its own CI judges it' if same else 'its reader is not run here'}",
+                "older_pin": pinned is not None and pinned != digest and (not consumer.copy or (folder / consumer.copy).is_dir())}
     target = folder / consumer.copy
     if target.is_dir():
         safe_rmtree(target, [folder])
@@ -218,10 +219,9 @@ def exit_code(rows: list[dict]) -> int:
 
 def unchecked_beyond(rows: list[dict], allowed: Collection[str]) -> list[str]:
     """The pairs nobody checked that the caller did not name. A project whose reader never runs here (Project Go) and that pins an older
-    contract is not one: it can pin the new contract only after the change to it is merged."""
-    no_reader = {consumer.repo for consumer in GENE_CONSUMERS if not consumer.tests}
+    contract is not one: it can pin the new contract only after the change to it is merged. One whose pin or copy is gone is."""
     return sorted({row["repo"] for row in rows if row["outcome"] in (NOT_RUN, INACCESSIBLE) and row["repo"] not in allowed
-                   and not (row["outcome"] == NOT_RUN and row["repo"] in no_reader)})
+                   and not (row["outcome"] == NOT_RUN and row.get("older_pin"))})
 
 
 def render(rows: list[dict]) -> str:

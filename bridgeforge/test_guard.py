@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 RESULT_FILE = Path("bridgeforge-state") / "last-suite.json"
@@ -126,6 +127,21 @@ def run_recorded_suite(repo: Path, command: list[str]) -> tuple[int, dict]:
     return process.wait(), parse_unittest_output(lines)
 
 
+# `tests.run_partitioned` writes this file when its last test is over. A test that ends the process with exit code 0 looks like a pass otherwise.
+FINISHED_ENV = "BRIDGEFORGE_SUITE_FINISHED"
+
+
+def run_given_command(repo: Path, command: list[str]) -> int:
+    """Run the command after `--`; a test run of ours that ends with 0 before its last test counts as a failure."""
+    with tempfile.TemporaryDirectory() as folder:
+        finished = Path(folder) / "finished"
+        code = subprocess.call(command, cwd=repo, env={**os.environ, FINISHED_ENV: str(finished)})
+        if code == 0 and "tests.run_partitioned" in command and not finished.is_file():
+            print("The test run ended with exit code 0 before its last test: counted as a failure.", file=sys.stderr)
+            return 1
+    return code
+
+
 def save_result(repo: Path, state: dict[str, str], counts: dict, code: int) -> None:
     path = repo / RESULT_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -197,15 +213,20 @@ def main(argv: list[str] | None = None) -> int:
     counts: dict | None = None
     try:
         if args:
-            code = subprocess.call(command, cwd=repo)
+            code = run_given_command(repo, command)
         else:
             code, counts = run_recorded_suite(repo, command)
+            if code == 0 and counts["tests"] is None:
+                print("The suite ended with exit code 0 and no count of tests: counted as a failure.", file=sys.stderr)
+                code = 1
     finally:
         changes = changed_paths(before, snapshot(repo))
         if changes:
             print("Test hermeticity FAIL: checkout/probe release changed:", file=sys.stderr)
             for path in changes:
                 print("  " + path, file=sys.stderr)
+                if path.strip("<>") in OWNERS_FOLDERS:
+                    print("    a test made this folder: remove it, or the next run finds it there and says nothing", file=sys.stderr)
         else:
             print("Test hermeticity PASS: checkout and probe release unchanged.", flush=True)
     if counts is not None and code != 0 and not changes:

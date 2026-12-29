@@ -53,6 +53,7 @@ while [ "$waited" -lt "$TIMEOUT" ]; do
         fi
         [ -n "$failing" ] && printf '%s\n' "$failing"
         echo "STATUS $status $head"
+        if [ -n "$failing" ]; then echo "a check is red: not merging, whatever GitHub's state says" >&2; exit 1; fi
         if [ "$status" != "CLEAN" ]; then echo "not CLEAN: not merging" >&2; exit 1; fi
         [ "$MERGE" -eq 0 ] && exit 0
         gh pr merge "$PR" --merge --match-head-commit "$head"
