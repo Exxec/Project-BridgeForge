@@ -355,11 +355,11 @@ def _run_translate_batch(args: argparse.Namespace) -> int:
         if result["stopped"]:
             print(f"Stopped: {result['stopped']}. Rerun the same command to continue from the checkpoint.")
         for number, problems in result["failed_chunks"].items():
-            print(f"  chunk {number} rejected twice: {'; '.join(problems[:3])}")
+            print(f"  chunk {number} not translated: {'; '.join(problems[:3])}")
         if result["applied"] is not None:
             print(f"Applied -> {args.out or args.mod_dir}; translate-check {result['check']['status']}, leftover non-English units: {result['check']['leftover_count']}")
         elif not result["stopped"]:
-            print(f"Not applied: fix or rerun the rejected chunks (work folder {result['work_dir']}).")
+            print(f"Not applied: fix the chunks above or rerun the command (work folder {result['work_dir']}).")
     return 0 if result["applied"] is not None else 1
 
 

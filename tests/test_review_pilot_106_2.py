@@ -124,6 +124,21 @@ class RecordTests(unittest.TestCase):
             handle.write(json.dumps({**row, "test_id": "AGAIN"}) + "\n")
         self.assertEqual("CURRENT", live_status(fixture.queue / "A")["status"])
 
+    def test_a_lost_line_after_the_last_pass_is_not_current(self) -> None:
+        from bridgeforge.archive import _live_line
+
+        fixture = self.fixture([OK])
+        fixture.record(accept=True, note="n")
+        runs = fixture.queue / "A" / "reports" / "live_runs.jsonl"
+        passed = runs.read_bytes()
+        runs.write_bytes(b'{"test_id": "OLD", "ver\n' + passed)  # before the PASS: whatever it said, these files passed since
+        self.assertEqual("CURRENT", live_status(fixture.queue / "A")["status"])
+        runs.write_bytes(passed + b'{"test_id": "LATER", "verdict": "FAI')
+        status = live_status(fixture.queue / "A")
+        self.assertEqual("UNREADABLE", status["status"])
+        self.assertIn("live_runs.jsonl", status["reason"])
+        self.assertIn("cannot be read", _live_line(fixture.queue / "A"))
+
 
 class RigTests(unittest.TestCase):
     def setUp(self) -> None:

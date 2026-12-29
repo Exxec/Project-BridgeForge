@@ -732,7 +732,9 @@ suggestion is not an answer unless `confirm=yes`. A standing ruling for other mo
 three agreeing rulings from independent mods; `escalation revoke` withdraws one together with everything derived from it.
 An `accept` reaches a mod only while the finding the sheet asked about is unchanged; every mod an answer did not reach is named and
 the exit code is 1. A revocation names each mod it could not reach (exit code 1) and the same command goes on with those;
-`--renamed OLD=NEW` says where a renamed workspace is. Archives in `Done/` that still hold the acceptance are named, never changed.
+`--renamed OLD=NEW` says where a renamed workspace is (refused while OLD still exists). A workspace no ruling names that holds the
+same acceptance, a copy for example, is named too and keeps the exit code at 1; `--also NAME` takes the acceptance out of it, also
+after the revocation is finished. Archives in `Done/` that still hold it are named, never changed.
 `substitution-proposals WORKSPACE --vanilla-core $core --write FILE.json` proposes replacements for unresolved content ids
 (`approved: false` until a person edits it). `value-proposals WORKSPACE --write SHEET.csv`, then `--apply SHEET.csv`
 (`--dry-run` prints the diffs), fills blank wing op costs and carrier bay counts from comparable rows once a person sets

@@ -11,7 +11,7 @@ from unittest import mock
 
 from bridgeforge.baseline import mod_baseline_keys
 from bridgeforge.escalation.escalation_precedent import RULINGS_FILE, load_rulings, precedents, question_shape, standing_answer, standing_eligibility
-from bridgeforge.escalation.escalation_sheet import COLUMNS, apply_sheet, build_sheet, read_sheet, write_sheet
+from bridgeforge.escalation.escalation_sheet import COLUMNS, applied_text, apply_sheet, build_sheet, read_sheet, write_sheet
 from tests.support import resolved_temp_dir
 
 FINDING = "settings-json-override-breadth"
@@ -181,10 +181,11 @@ class ApplyTests(unittest.TestCase):
             _workspace(queue, "B", _explanation(5, "one_key"))
             shape = question_shape(_explanation(5, "one_key"))
             entry = rule(queue, FINDING, accept=True, reason="authored", only_mods={"A"}, shape=shape, today="2026-10-14")
-            none = rule(queue, FINDING, accept=True, reason="authored", only_mods={"B"}, shape="another shape", today="2026-10-14")
+            with self.assertRaisesRegex(ValueError, "nothing was accepted"):
+                rule(queue, FINDING, accept=True, reason="authored", only_mods={"B"}, shape="another shape", today="2026-10-14")
             baseline = json.loads((queue / "A" / "working" / "reports" / "baseline.json").read_text(encoding="utf-8"))
             b_exists = (queue / "B" / "working" / "reports" / "baseline.json").exists()
-        self.assertEqual((entry["mods"], none["mods"], b_exists), (["A"], [], False))
+            self.assertEqual((entry["mods"], b_exists, len(load_rulings(queue))), (["A"], False, 1))
         self.assertEqual(list(baseline["reasons"].values()), ["authored"])
 
 
@@ -283,6 +284,64 @@ class AnswerBindingTests(unittest.TestCase):
                 {"finding": FINDING, "tier": "input", "kind": "owner", "findings": [other]}), encoding="utf-8")
             self.assertEqual(0, self._apply(sheet)[0])
             self.assertEqual({f"{FINDING}|data/config/settings.json|weapon:foo_A"}, self._baseline(queue, "A"))
+
+
+    def test_a_number_or_line_in_the_evidence_and_a_file_in_a_named_folder_count(self) -> None:
+        with resolved_temp_dir() as queue:
+            sheet = self._asked(queue, "A", "B", "C", "D")
+            for mod in "ABCD":
+                self._replace(queue, mod, evidence=["variant:foo", "fighter-bays:2", f"vanilla-path:C:/one/{mod}/starsector-core/data/x"],
+                              file="data" if mod in "CD" else "data/config/settings.json")
+            write_sheet(queue, sheet, quiet=True)
+            self._answer(sheet, answer="accept", reason="two bays are fine")
+            self._replace(queue, "A", evidence=["variant:foo", "fighter-bays:0", "vanilla-path:C:/one/A/starsector-core/data/x"])
+            self._replace(queue, "B", evidence=["variant:foo", "fighter-bays:2", "vanilla-path:D:/other/starsector-core/data/x"])  # another machine
+            (queue / "C" / "working" / "data" / "config" / "settings.json").write_text('{"x": 1}', encoding="utf-8")
+            result = apply_sheet(sheet)
+        self.assertEqual((["B", "D"], ["A", "C"]), (result["applied"][0]["mods"], [item["mod"] for item in result["unused"]]))
+
+    def test_a_row_with_one_of_its_two_findings_accepted_is_not_called_accepted_already(self) -> None:
+        from bridgeforge.baseline import accept_findings
+
+        with resolved_temp_dir() as queue:
+            sheet = self._asked(queue, "A")
+            path = queue / "A" / "reports" / "escalations" / f"{FINDING}--mod.json"
+            packet = json.loads(path.read_text(encoding="utf-8"))
+            packet["findings"].append({**packet["findings"][0], "file": "data/other.json"})
+            path.write_text(json.dumps(packet), encoding="utf-8")
+            accept_findings(queue / "A" / "working", [f"{FINDING}|data/config/settings.json|weapon:foo_A"], "r")
+            (queue / "A" / "reports" / "revive" / "REVIVE.json").write_text('{"status": "FIXES_PENDING"}', encoding="utf-8")
+            result = apply_sheet(sheet)
+        self.assertEqual(([], ["A"]), (result["already"], [item["mod"] for item in result["unused"]]))
+
+    def test_a_locked_baseline_costs_one_row_and_names_who_holds_the_key(self) -> None:
+        from bridgeforge import baseline
+
+        real = baseline.accept_findings
+
+        def locked(working, *args, **kwargs):
+            if working.parent.name == "B":
+                raise PermissionError("Access is denied")
+            return real(working, *args, **kwargs)
+
+        with resolved_temp_dir() as queue:
+            sheet = self._asked(queue, "A", "B", "C")
+            with mock.patch.object(baseline, "accept_findings", locked):
+                code, text = self._apply(sheet)
+            self.assertEqual(1, code)
+            self.assertIn("Applied 1 answer(s)", text)
+            self.assertRegex(text, "accepted in A, C.*NOT in B")
+            code, text = self._apply(sheet)
+            self.assertEqual((0, 1), (code, len(self._baseline(queue, "B"))))
+            self.assertRegex(text, "(?s)already in A.*already in C")
+
+    def test_a_locked_ruling_log_is_an_error_of_the_row(self) -> None:
+        with resolved_temp_dir() as queue:
+            sheet = self._asked(queue, "A")
+            with mock.patch("bridgeforge.escalation.escalation_queue.append_record", side_effect=PermissionError("Access is denied")):
+                code, text = self._apply(sheet)
+            self.assertEqual((1, set()), (code, self._baseline(queue, "A")))
+        self.assertIn("Access is denied", text)
 
 
 EVIDENCE = ["provider:magiclib", "key:xpGainMult"]
@@ -429,6 +488,34 @@ class StandingRulingTests(unittest.TestCase):
         self.assertIn(derived[0]["predicate_hash"], derived[0]["reason"])
         self.assertEqual(result["applied"][0]["mods"], ["T"])
         self.assertEqual(keys_after, [])  # the derived approval fell with its source
+
+    def test_a_standing_ruling_does_not_reach_a_mod_closed_or_gone_since_the_sheet(self) -> None:
+        from bridgeforge.cli import main
+        from bridgeforge.escalation.escalation_precedent import load_log
+
+        with resolved_temp_dir() as queue:
+            for mod in ("S1", "S2", "S3"):
+                _source(queue, [mod])
+            for mod in ("T", "U"):
+                _workspace(queue, mod, _explanation(5, "one_key"), evidence=EVIDENCE)
+            sheet = queue / "SHEET.csv"
+            write_sheet(queue, sheet, quiet=True)
+            before = load_log(queue)
+            report = queue / "T" / "working" / "reports" / "REVIVAL_REPORT.md"
+            report.parent.mkdir()
+            report.write_text("# r\n\n## Live run X (2026-10-10)\n\nLIVE_VALIDATED\n", encoding="utf-8")
+            (queue / "U").rename(queue / "U-r2")
+            result = apply_sheet(sheet)
+            text = applied_text(result)
+            self.assertEqual((before, []), (load_log(queue), result["applied"]))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(1, main(["escalation", "sheet", "--apply", str(sheet)]))
+            report.unlink()
+            (queue / "U-r2").rename(queue / "U")
+            self.assertEqual([["T"], ["U"]], [item["mods"] for item in apply_sheet(sheet)["applied"]])
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(0, main(["escalation", "sheet", "--apply", str(sheet)]))  # accepted already
+        self.assertRegex(text, "(?s)T was closed.*no workspace U")
 
     def test_skip_keeps_a_standing_mod_open(self) -> None:
         with resolved_temp_dir() as queue:

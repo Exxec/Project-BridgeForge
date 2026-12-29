@@ -1,9 +1,12 @@
 """`translate-batch` (ROADMAP 34.28): export, chunked translation, strict checks, apply, resume."""
 from __future__ import annotations
 
+import io
 import json
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.agent_command import AgentTimeout
 from bridgeforge.translate_batch import translate_batch, verify_chunk
@@ -68,6 +71,19 @@ class TranslateBatchTests(unittest.TestCase):
         self.assertEqual([1], list(result["failed_chunks"]))
         self.assertIn("did not finish within 5s", result["failed_chunks"][1][0])
         self.assertEqual((1, None, False), (result["translated"], result["applied"], applied))
+
+    def test_the_command_says_timed_out_or_rejected(self) -> None:
+        from bridgeforge.cli import main
+
+        with resolved_temp_dir() as root:
+            for number, (translator, words) in enumerate(((mock.Mock(side_effect=AgentTimeout(5, "")), "chunk 1 not translated: .*did not finish within 5s"),
+                                                          (_translator(wreck=True), "chunk 1 not translated: rejected twice: "))):
+                out = io.StringIO()
+                (root / str(number)).mkdir()
+                with mock.patch("bridgeforge.translate_batch.agent_translator", return_value=translator), redirect_stdout(out):
+                    main(["translate-batch", str(_mod(root / str(number))), "--out", str(root / str(number) / "en"), "--no-memory", "--quiet"])
+                self.assertRegex(out.getvalue(), words)
+                self.assertEqual(number == 1, "rejected twice" in out.getvalue())
 
     def test_a_changed_placeholder_rejects_the_chunk_and_nothing_is_applied(self) -> None:
         with resolved_temp_dir() as root:

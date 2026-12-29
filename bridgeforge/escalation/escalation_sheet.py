@@ -13,7 +13,7 @@ What `--apply` does (owner decision 2, 2026-10-14, with the R4 limits):
   the same operation and intent, nothing valid conflicts, the evidence is complete, and the finding is not person-only.
   Each such application logs the source ruling ids and predicate hash with "standing approval from N prior rulings".
 - An `accept` reaches a mod only while its question is the one the sheet was written for: `asked` holds, for each mod, a digest of the
-  findings (every evidence item, classification and text) and of the files they name. A question that changed since, or that a sheet
+  findings (every evidence item, classification and text) and of the files and folders they name. A question that changed since, or that a sheet
   without `asked` cannot vouch for, is refused by name, and the other mods of the row are still answered (ROADMAP-3 106.3 C4).
   Whatever part of an answer was not used is listed in `unused`, never counted as applied (C10).
 - The owner's `intent` column makes an explicit `accept` reusable later; without it the ruling is precedent only.
@@ -27,11 +27,12 @@ import csv
 import hashlib
 import io
 import json
+import re
 import time
 from pathlib import Path
 
-from bridgeforge.baseline import finding_dict_baseline_key, is_accepted, mod_baseline_keys, stable_evidence
-from bridgeforge.file_hash import sha256_file_or_none
+from bridgeforge.baseline import finding_dict_baseline_key, is_accepted, mod_baseline_keys
+from bridgeforge.file_hash import file_hashes, sha256_file_or_none
 from bridgeforge.previous_build import GROUP_ORDER, TARGET, UNKNOWN, group_of, newer_text, phrase
 from bridgeforge.escalation.escalation_precedent import precedents, question_predicate, question_shape, standing_answer, standing_eligibility
 from bridgeforge.progress import Checkpoint, report
@@ -45,6 +46,10 @@ COLUMNS = ("group", "finding", "shape", "mods", "precedent_count", "precedent_an
 ANSWERS = ("accept", "approve-fixer", "skip")
 MODS_SEPARATOR = ";"
 _KEPT_FIELDS = ("id", "classification", "category", "evidence")
+
+
+# The machine's own path to a starsector-core, the one part of a finding that differs between machines asking the same question.
+_CORE_FOLDER = re.compile(r"(?:(?<![A-Za-z])[A-Za-z]:|(?<![\w.)\\/-]))[\\/][^|:\"'`]*?[\\/]starsector-core(?=[\\/]|$)", re.IGNORECASE)
 
 
 class SheetError(ValueError):
@@ -69,12 +74,28 @@ def _packets(workspace: Path) -> list[dict]:
     return found
 
 
+def _content(working: Path, name: str) -> str | dict[str, str] | None:
+    """The hash of a file a finding names, or of every file in a folder it names; `reports/` holds our own records, not the mod."""
+    path = working / name
+    if not path.is_dir():
+        return sha256_file_or_none(path)
+    inside = path.relative_to(working).as_posix()
+    return {file: digest for file, digest in file_hashes(path).items() if not (inside == "." and file.startswith("reports/"))}
+
+
 def _digest(working: Path, findings: list[dict]) -> str:
-    """What one mod was asked: its findings in full, and the content of the files they name as they are now."""
-    asked = sorted([finding_dict_baseline_key(f), f.get("classification") or "", sorted(stable_evidence(str(e)) for e in f.get("evidence") or []),
-                    stable_evidence(f.get("explanation") or "")] for f in findings)
+    """What one mod was asked: its findings as written (only the machine's path to a starsector-core is left out), and the content of
+    the files and folders they name as they are now.
+
+    It cannot show what a finding does not say. Many checks list only the first items (25, say): a change in an item after those is
+    seen only when the total they print changes too, or when the file or folder the finding names does."""
+    def text(value: object) -> str:
+        return _CORE_FOLDER.sub("starsector-core", str(value or ""))
+
+    asked = sorted([str(f.get("id")), str(f.get("file") or ""), str(f.get("classification") or ""), [text(e) for e in f.get("evidence") or []],
+                    text(f.get("explanation"))] for f in findings)
     files = sorted({str(f["file"]).split("!", 1)[0] for f in findings if f.get("file")})
-    content = [[name, sha256_file_or_none(working / name)] for name in files]
+    content = [[name, _content(working, name)] for name in files]
     return hashlib.sha256(json.dumps([asked, content], ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
@@ -207,20 +228,27 @@ def _question(queue: Path, mod: str, finding: str, shape: str) -> dict | None:
 
 
 def _is_accepted(workspace: Path, finding: str, shape: str) -> bool:
+    """Whether the mod has findings of this question and its baseline covers every one of them."""
     accepted = mod_baseline_keys(workspace / "working")
-    return any(f.get("id") == finding and question_shape(f.get("explanation") or "") == shape and is_accepted(f, accepted)
-               for packet in _packets(workspace) for f in packet.get("findings") or [])
+    asked = [f for packet in _packets(workspace) for f in packet.get("findings") or []
+             if f.get("id") == finding and question_shape(f.get("explanation") or "") == shape]
+    return bool(asked) and all(is_accepted(f, accepted) for f in asked)
+
+
+def _gone(queue: Path, mod: str) -> str | None:
+    """Why no answer may reach this mod any more, or None. Asked for an owner's answer and for a standing ruling alike."""
+    if not (queue / mod / "working").is_dir():
+        return f"no workspace {mod} in {queue} (renamed or archived?)"
+    return f"{mod} was closed or live-validated since the sheet was written" if is_closed(queue / mod) else None
 
 
 def _why_unused(queue: Path, mod: str, row: dict, question: dict | None, asked: dict[str, str]) -> str | None:
     """Why this mod's answer cannot be used, or None. Every reason says what to do next."""
-    workspace, again = queue / mod, "write a new sheet and answer it there"
-    if not (workspace / "working").is_dir():
-        return f"no workspace {mod} in {queue} (renamed or archived?)"
-    if is_closed(workspace):
-        return f"{mod} was closed or live-validated since the sheet was written"
+    again = "write a new sheet and answer it there"
+    if gone := _gone(queue, mod):
+        return gone
     if question is None:
-        status = _status(workspace)
+        status = _status(queue / mod)
         return (f"{mod} has no open {row['finding']} question like this one any more (its last revive ended {status}); nothing to accept"
                 if status else f"{mod} has no readable reports/revive/REVIVE.json; revive it, then {again}")
     if mod not in asked:
@@ -237,7 +265,11 @@ def _apply_accept(queue: Path, row: dict, reason: str, today: str | None, rule, 
     asked = {mod: digest for mod, _, digest in (item.rpartition("=") for item in (row.get("asked") or "").split(MODS_SEPARATOR)) if mod}
     usable: dict[str, tuple[dict | None, dict[str, list[str]]]] = {}
     for mod in dict.fromkeys(m.strip() for m in row["mods"].split(MODS_SEPARATOR) if m.strip()):
-        question = _question(queue, mod, row["finding"], shape)
+        try:
+            question = _question(queue, mod, row["finding"], shape)
+        except OSError as exc:
+            outcome["unused"].append({"group": group, "mod": mod, "why": f"{mod}: a file its question names cannot be read ({exc}); close what holds it, then apply this sheet again"})
+            continue
         if question is None and _is_accepted(queue / mod, row["finding"], shape):
             outcome["already"].append({"group": group, "mod": mod})
         elif why := _why_unused(queue, mod, row, question, asked):
@@ -247,36 +279,55 @@ def _apply_accept(queue: Path, row: dict, reason: str, today: str | None, rule, 
             predicate = question_predicate(question["findings"]) if intent else None
             usable.setdefault(json.dumps(predicate, sort_keys=True), (predicate, {}))[1][mod] = question["keys"]
     for predicate, keys in usable.values():
-        try:
-            entry = rule(queue, row["finding"], accept=True, reason=reason, today=today, only_mods=set(keys), shape=row.get("shape"), only_keys=keys,
-                         **({"predicate": predicate, "intent": intent} if intent else {}))
-        except ValueError as exc:
-            outcome["errors"].append({"group": group, "error": str(exc)})
+        entry = _ruled(outcome, row, lambda keys=keys, predicate=predicate: rule(
+            queue, row["finding"], accept=True, reason=reason, today=today, only_mods=set(keys), shape=row.get("shape"), only_keys=keys,
+            **({"predicate": predicate, "intent": intent} if intent else {})))
+        if entry is None:
             continue
-        if entry["mods"]:
-            outcome["applied"].append(_applied(row, entry))
         outcome["unused"] += [{"group": group, "mod": mod, "why": f"{mod} was changed while the sheet was applied; write a new sheet"}
                               for mod in keys if mod not in entry["mods"]]
+
+
+def _ruled(outcome: dict, row: dict, give) -> dict | None:
+    """The ruling `give()` recorded, listed as applied; None when it failed, with the error and the mods that hold the key all the same."""
+    from bridgeforge.escalation.escalation_queue import RulingIncomplete
+
+    try:
+        entry = give()
+    except (ValueError, OSError) as exc:
+        outcome["errors"].append({"group": row["group"], "error": str(exc)})
+        if isinstance(exc, RulingIncomplete) and exc.accepted:
+            outcome["applied"].append(_applied(row, {**exc.entry, "mods": exc.accepted}))
+        return None
+    outcome["applied"].append(_applied(row, entry))
+    return entry
 
 
 def _applied(row: dict, entry: dict) -> dict:
     return {"group": row["group"], "finding": row["finding"], "ruling": entry["ruling"], "mods": entry["mods"], "standing": entry.get("derived_from")}
 
 
-def _apply_standing(queue: Path, row: dict, today: str | None, rule) -> tuple[list[dict], list[dict]]:
-    applied, refused = [], []
+def _apply_standing(queue: Path, row: dict, today: str | None, rule, outcome: dict) -> None:
+    before = len(outcome["applied"])
     for mod in [m for m in (row.get("standing_mods") or "").split(MODS_SEPARATOR) if m]:
+        if gone := _gone(queue, mod):
+            outcome["standing_refused"].append({"group": row["group"], "mod": mod, "reasons": [gone]})
+            continue
         question = _question(queue, mod, row["finding"], row.get("shape") or "")
+        if question is None and _is_accepted(queue / mod, row["finding"], row.get("shape") or ""):
+            outcome["already"].append({"group": row["group"], "mod": mod})
+            continue
         verdict = standing_eligibility(queue, question["findings"], mod, today=today) if question else None
         if verdict is None or not verdict["eligible"]:
-            refused.append({"group": row["group"], "mod": mod, "reasons": verdict["reasons"] if verdict else ["no open finding"]})
+            outcome["standing_refused"].append({"group": row["group"], "mod": mod, "reasons": verdict["reasons"] if verdict else [f"{mod} has no open finding like this one"]})
             continue
-        n = len(verdict["sources"])
-        applied.append(rule(queue, row["finding"], accept=True, today=today, only_mods={mod}, shape=row.get("shape"), only_keys={mod: question["keys"]},
-                            reason=f"{verdict['reason']} (standing approval from {n} prior rulings: {', '.join(verdict['sources'])}; "
-                                   f"predicate {verdict['predicate_hash']})",
-                            predicate=verdict["predicate"], intent=verdict["intent"], derived_from=verdict["sources"]))
-    return applied, refused
+        reason = (f"{verdict['reason']} (standing approval from {len(verdict['sources'])} prior rulings: {', '.join(verdict['sources'])}; "
+                  f"predicate {verdict['predicate_hash']})")
+        _ruled(outcome, row, lambda mod=mod, question=question, verdict=verdict, reason=reason: rule(
+            queue, row["finding"], accept=True, today=today, only_mods={mod}, shape=row.get("shape"), only_keys={mod: question["keys"]},
+            reason=reason, predicate=verdict["predicate"], intent=verdict["intent"], derived_from=verdict["sources"]))
+    if len(outcome["applied"]) == before:
+        outcome["skipped"].append(row["group"])
 
 
 def apply_sheet(sheet: Path, queue: Path | None = None, today: str | None = None) -> dict:
@@ -298,16 +349,12 @@ def apply_sheet(sheet: Path, queue: Path | None = None, today: str | None = None
             if answer == "accept":
                 _apply_accept(target, row, reason, today, rule, outcome)
             elif answer == "approve-fixer":
-                outcome["applied"].append(_applied(row, rule(target, row["finding"], approve_fixer=True, reason=reason, today=today)))
+                _ruled(outcome, row, lambda t=target, r=row, why=reason: rule(t, r["finding"], approve_fixer=True, reason=why, today=today))
             elif answer == "skip":
                 outcome["skipped"].append(row["group"])
             else:
-                entries, refused = _apply_standing(target, row, today, rule)
-                outcome["standing_refused"] += refused
-                outcome["applied"] += [_applied(row, entry) for entry in entries]
-                if not entries:
-                    outcome["skipped"].append(row["group"])
-        except ValueError as exc:
+                _apply_standing(target, row, today, rule, outcome)
+        except (ValueError, OSError) as exc:
             outcome["errors"].append({"group": row["group"], "error": str(exc)})
     return {"sheet": str(sheet), **outcome}
 
@@ -318,5 +365,6 @@ def applied_text(result: dict) -> str:
              f"{len(result['unused'])} mod(s) an answer did not reach."]
     lines += [f"  {item['group']}: {item['error']}" for item in result["errors"]]
     lines += [f"  {item['group']} NOT USED, {item['why']}" for item in result["unused"]]
+    lines += [f"  {item['group']} left open, no standing ruling: {'; '.join(item['reasons'])}" for item in result["standing_refused"]]
     lines += [f"  {item['group']}: accepted already in {item['mod']}" for item in result["already"]]
     return "\n".join(lines)

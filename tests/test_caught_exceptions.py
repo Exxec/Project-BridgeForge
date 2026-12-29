@@ -42,6 +42,23 @@ class CaughtExceptionTests(unittest.TestCase):
         self.assertIn("RaidIntel.getETA", top["first_frame"])
         self.assertEqual(result["counts"]["FATAL"], 0)          # it never crashed: that is the point
 
+    def test_every_mod_whose_code_led_to_the_same_exception_is_involved(self) -> None:
+        lines = [text for mod in ("modb", "moda", "modb") for text in (
+            _line(100, "ERROR", "com.fs.starfarer.campaign.StrategicAI", "bad"), "java.lang.NullPointerException",
+            "\tat com.fs.starfarer.X.get(X.java:1)", f"\tat data.scripts.{mod}.Run.run(Run.java:1)")]
+        with tempfile.TemporaryDirectory() as directory:
+            mods, log = Path(directory) / "mods", Path(directory) / "starsector.log"
+            for mod in ("moda", "modb"):
+                source = mods / mod / "data" / "scripts" / mod / "Run.java"
+                source.parent.mkdir(parents=True)
+                source.write_text(f"package data.scripts.{mod};\npublic class Run {{}}\n", encoding="utf-8")
+                (mods / mod / "mod_info.json").write_text(json.dumps({"id": mod}), encoding="utf-8")
+            (mods / "enabled_mods.json").write_text('{"enabledMods": ["moda", "modb"]}', encoding="utf-8")
+            log.write_text("\n".join(lines), encoding="utf-8")
+            caught = triage_log(log, mods_dir=mods)["caught_exceptions"]
+        self.assertEqual((3, 1), (caught["total_events"], caught["distinct"]))
+        self.assertEqual(("modb", ["moda", "modb"]), (caught["groups"][0]["suspect"], caught["groups"][0]["involved"]))
+
     def test_an_error_without_an_exception_is_not_counted(self) -> None:
         result = self._triage([_line(100, "ERROR", "lunalib.lunaSettings.LunaSettings", "LunaSettings: Could not find mod IndEvo")])
         self.assertEqual(result["caught_exceptions"], {"total_events": 0, "distinct": 0, "groups": []})

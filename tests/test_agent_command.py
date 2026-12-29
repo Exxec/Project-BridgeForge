@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import tests.support  # noqa: F401  installs the registry guard when this module runs alone (96.5 C4)
-from bridgeforge.agent_command import agent_environment, AgentTimeout, DEFAULT_AGENT, find_program, starts, TEXT_AGENT
+from bridgeforge.agent_command import agent_environment, AgentTimeout, DEFAULT_AGENT, find_program, run_text_agent, starts, TEXT_AGENT
 from bridgeforge.cli import build_parser
 from bridgeforge.descriptions_draft import agent_crafter
 from bridgeforge.escalation.escalation import resolve_agent_command
@@ -193,6 +193,19 @@ class TimeoutTests(unittest.TestCase):
                 beats = pulse.read_text(encoding="utf-8") if pulse.is_file() else ""
                 time.sleep(1)
                 self.assertEqual(beats, pulse.read_text(encoding="utf-8") if pulse.is_file() else "")
+
+    def test_what_an_agent_leaves_running_is_stopped_when_it_ends(self) -> None:
+        with resolved_temp_dir() as root:
+            child, agent, pulse = root / "child.py", root / "agent.py", root / "pulse.txt"
+            child.write_text(self.CHILD, encoding="utf-8")
+            agent.write_text("import pathlib, subprocess, sys, time\nsubprocess.Popen([sys.executable, sys.argv[1], sys.argv[2]])\n"
+                             "while not pathlib.Path(sys.argv[2]).is_file():\n    time.sleep(0.05)\nprint('done')\n", encoding="utf-8")
+            said = run_text_agent(f'"{sys.executable}" "{agent}" "{child}" "{pulse}"', "", root, 60)
+            time.sleep(0.5)
+            beats = pulse.read_text(encoding="utf-8")
+            time.sleep(1)
+            self.assertEqual(beats, pulse.read_text(encoding="utf-8"))
+        self.assertEqual("done", said.strip())
 
     def test_an_agent_that_ends_in_time_gives_what_it_printed_and_gets_the_prompt(self) -> None:
         with resolved_temp_dir() as root:

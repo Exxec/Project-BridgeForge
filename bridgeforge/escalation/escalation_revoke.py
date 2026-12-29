@@ -1,9 +1,12 @@
 """`bridgeforge escalation revoke`: withdraw a ruling or a fixer approval (ROADMAP item 73 R4; ROADMAP-3 98.23 h, 106.3 C5).
 
 The revocation is written to the ruling log first, then every mod baseline the ruling put a key into is changed. A mod that
-cannot be reached (a baseline that does not parse, a workspace renamed or archived) is named and does not stop the others. Each
-run ends with a `revocation_of` line saying which mods were done and which are outstanding, so running the same command again
-goes on with the outstanding ones only. `Done/` is never edited: an archive that still holds the key is named.
+cannot be reached (a baseline that does not parse, a workspace renamed or archived) is named and does not stop the others. A
+`revocation_of` line follows each mod done, and a last one says what is outstanding, so running the same command again goes on
+where the last run ended, also one that was cut off.
+
+A copy of a mod keeps the acceptance and no ruling names it: every place that holds one of the keys is named, and `--also NAME`
+cleans a workspace, on a finished revocation too. `Done/` is never edited: an archive that still holds the key is only named.
 """
 from __future__ import annotations
 
@@ -27,53 +30,80 @@ def _derived_closure(log: list[dict], target_id: str) -> list[str]:
     return sorted(found)
 
 
-def _still_held(log: list[dict], bad: set[str], mod: str) -> dict[str, str]:
-    """{key: ruling id} of the keys another ruling that still stands accepts in this mod."""
+def _still_held(log: list[dict], bad: set[str], *mods: str) -> dict[str, str]:
+    """{key: ruling id} of the keys another ruling that still stands accepts in one of these mods."""
     return {stable_key(key): str(r.get("id")) for r in log if r.get("ruling") == "accept" and r.get("id") not in bad
-            for key in (r.get("baseline_keys") or {}).get(mod) or []}
+            for mod in mods for key in (r.get("baseline_keys") or {}).get(mod) or []}
 
 
 def _read_baseline(path: Path) -> dict:
     return normalised(json.loads(path.read_text(encoding="utf-8")))
 
 
-def _same_acceptance_elsewhere(queue: Path, log: list[dict], rulings: list[dict], skip: set[str]) -> list[str]:
-    """Baselines of workspaces the rulings do not name, and of archives in Done/, that hold one of their keys for the same reason:
-    a renamed or copied workspace, or an archive. Only named: whether it is the same mod is for a person to say."""
+def _revoked_keys(rulings: list[dict]) -> dict[str, dict[str, set[str]]]:
+    """{key: {"mods": the mods it was accepted in, "reasons": with which reasons}} over the rulings."""
+    found: dict[str, dict[str, set[str]]] = {}
+    for ruling in rulings:
+        for mod, keys in ruling["keys"].items():
+            for key in map(stable_key, keys):
+                entry = found.setdefault(key, {"mods": set(), "reasons": set()})
+                entry["mods"].add(mod)
+                entry["reasons"].add(ruling["reason"])
+    return found
+
+
+def _held_in_copy(log: list[dict], name: str, revoked: dict[str, dict[str, set[str]]]) -> dict[str, str]:
+    """`_still_held` for a workspace no ruling names: what stands for the mod a key was accepted in stands for its copy."""
     bad = invalid_ids(log)
-    revoked = {(stable_key(key), ruling["reason"]) for ruling in rulings for keys in ruling["keys"].values() for key in keys}
+    held = _still_held(log, bad, name)
+    for key, entry in revoked.items():
+        by = _still_held(log, bad, *entry["mods"]).get(key)
+        if by is not None:
+            held.setdefault(key, by)
+    return held
+
+
+def _held_elsewhere(queue: Path, log: list[dict], rulings: list[dict], skip: set[str]) -> list[dict]:
+    """Every other workspace, and every archive in Done/, that holds one of the revoked keys, as `{"place", "archive", "other_reasons"}`
+    (`other_reasons` is empty when it holds them for this ruling's reason). Only named: a copy, or a mod with an acceptance of its own,
+    is for a person to say."""
+    revoked = _revoked_keys(rulings)
     named = {mod for ruling in rulings for mod in ruling["keys"]} | skip
     places = [(w.name, w.name, mod_baseline_path(w / "working")) for w in sorted(queue.iterdir()) if w.is_dir() and w.name not in named]
-    places += [(str(p.parents[1]), p.parents[1].name, p) for p in sorted((queue.parent / "Done").glob("*/workspace/baseline*.json"))]
+    places += [(str(p.parents[1]), "", p) for p in sorted((queue.parent / "Done").glob("*/workspace/baseline*.json"))]
     found = []
-    for shown, mod, path in places:
+    for shown, workspace, path in places:
         try:
             payload = _read_baseline(path) if path else {}
         except (OSError, ValueError):
             continue  # it holds no acceptance anything can read
-        reasons, held = payload.get("reasons") or {}, _still_held(log, bad, mod)
-        if any((key, str(reasons.get(key) or "")) in revoked and key not in held for key in payload.get("findings") or []):
-            found.append(shown)
+        reasons, held = payload.get("reasons") or {}, _held_in_copy(log, workspace, revoked) if workspace else {}
+        keys = [key for key in payload.get("findings") or [] if key in revoked and key not in held]
+        if keys:
+            now = {key: str(reasons.get(key) or "no reason recorded") for key in keys}
+            found.append({"place": shown, "archive": not workspace, "other_reasons": sorted({why for key, why in now.items() if why not in revoked[key]["reasons"]})})
     return found
 
 
-def _take_back(workspace: Path, keys: list[str], reason: str, held: dict[str, str], unsure: bool) -> list[str]:
-    """Take the ruling's keys out of one mod's baseline; returns what stays and why. `unsure`: an earlier run may have done this mod
-    already, so a key accepted for another reason since then is not this ruling's any more."""
+def _take_back(workspace: Path, keys: list[str], reason: str, held: dict[str, str], unsure: bool) -> tuple[int, list[str]]:
+    """Take the ruling's keys out of one mod's baseline; returns how many, and what stays and why. `unsure`: an earlier run may have
+    done this mod already, so a key accepted for another reason since then is not this ruling's any more."""
     path = mod_baseline_path(workspace / "working")
     payload = _read_baseline(path) if path else {}
     drop, stays = [], []
     for key in sorted({stable_key(k) for k in keys} & set(payload.get("findings") or [])):
         now = str((payload.get("reasons") or {}).get(key) or "")
         if key in held:
-            stays.append(f"{workspace.name}: {key} stays accepted, by ruling {held[key]}")
+            # A ruling does not record what its findings named, so what only the revoked one accepted cannot be told apart (B2).
+            stays.append(f"{workspace.name}: {key} stays accepted, by ruling {held[key]}, together with anything in that finding only the "
+                         f"revoked ruling accepted; if that is wrong, revoke {held[key]} too and answer the question again")
         elif unsure and now and now != reason:
             stays.append(f"{workspace.name}: {key} stays accepted, for another reason ({now})")
         else:
             drop.append(key)
     if drop:
         remove_findings(workspace / "working", drop)
-    return stays
+    return len(drop), stays
 
 
 def _drop_approval(queue: Path, log: list[dict], bad: set[str], ruling: dict, unsure: bool) -> list[str]:
@@ -95,30 +125,25 @@ def _drop_approval(queue: Path, log: list[dict], bad: set[str], ruling: dict, un
     return []
 
 
-def _progress(log: list[dict], target_id: str) -> tuple[bool, dict[str, set[str]], bool]:
-    """(whether an earlier run left its own account, {ruling: places done}, whether anything is outstanding)."""
+def _progress(log: list[dict], target_id: str) -> dict:
+    """What earlier runs of this revocation recorded: `done` {ruling: places}, `kept`, the `outstanding` list of the last run that
+    came to its end (None when none did), and `finished`."""
     accounts = [r for r in log if r.get("revocation_of") == target_id]
     done: dict[str, set[str]] = {}
     for account in accounts:
         for ident, places in (account.get("done") or {}).items():
             done.setdefault(ident, set()).update(places)
-    return bool(accounts), done, bool(accounts and accounts[-1].get("outstanding"))
+    ended = [account["outstanding"] for account in accounts if "outstanding" in account]
+    return {"done": done, "kept": [text for account in accounts for text in account.get("kept") or []], "outstanding": ended[-1] if ended else None,
+            "finished": bool(accounts) and accounts[-1].get("outstanding") == []}
 
 
-def _begin(queue: Path, target_id: str, reason: str, today: str) -> tuple[list[dict], bool]:
-    """(the log with the revocation in it, whether this goes on with an earlier one)."""
-    log, unreadable = read_records(queue / RULINGS_FILE)
-    if not any(r.get("id") == target_id and r.get("ruling") for r in log):
-        lost = f" ({unreadable} line(s) of it cannot be read; it may be one of them)" if unreadable else ""
-        raise ValueError(f"no ruling with id {target_id} in {RULINGS_FILE}{lost}.")
-    if any(r.get("revokes") == target_id for r in log):
-        told, _, outstanding = _progress(log, target_id)
-        if told and not outstanding:
-            raise ValueError(f"ruling {target_id} is already invalid: it was revoked, and nothing is outstanding.")
-        return log, True
-    entry = {"date": today, "revokes": target_id, "reason": reason}
-    append_record(queue / RULINGS_FILE, entry)
-    return [*log, entry], False
+def _change(workspace: Path, step):
+    """`step()`, with a failure that names the baseline and what to do."""
+    try:
+        return step()
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{mod_baseline_path(workspace / 'working')} cannot be changed ({exc}); mend it, then run this again") from exc
 
 
 def _one_mod(queue: Path, mod: str, ruling: dict, held: dict[str, str], renamed: dict[str, str], unsure: bool) -> list[str]:
@@ -126,10 +151,7 @@ def _one_mod(queue: Path, mod: str, ruling: dict, held: dict[str, str], renamed:
     workspace = queue / renamed.get(mod, mod)
     if not (workspace / "working").is_dir():
         raise ValueError(f"no workspace {workspace.name} in {queue}; if it was renamed, run this again with --renamed \"{mod}=<its name now>\"")
-    try:
-        return _take_back(workspace, ruling["keys"][mod], ruling["reason"], held, unsure)
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"{mod_baseline_path(workspace / 'working')} cannot be changed ({exc}); mend it, then run this again") from exc
+    return _change(workspace, lambda: _take_back(workspace, ruling["keys"][mod], ruling["reason"], held, unsure))[1]
 
 
 def _affected(log: list[dict], target_id: str) -> list[dict]:
@@ -145,10 +167,10 @@ def _affected(log: list[dict], target_id: str) -> list[dict]:
     return [found[ident] for ident in _derived_closure(log, target_id) if ident in found]
 
 
-def _undo(queue: Path, log: list[dict], ruling: dict, finished: set[str], renamed: dict[str, str], unsure: bool) -> tuple[list[dict], list[str]]:
-    """Undo one ruling wherever `finished` does not name yet, adding each place done to it; (what was not reached, what stays)."""
+def _undo(queue: Path, log: list[dict], ruling: dict, renamed: dict[str, str], unsure: bool, finished: set[str], record) -> tuple[list[dict], list[str]]:
+    """Undo one ruling wherever `finished` does not name yet, and `record` each place done; (what was not reached, what stays)."""
     bad = invalid_ids(log)
-    steps = {mod: lambda mod=mod: _one_mod(queue, mod, ruling, _still_held(log, bad, mod), renamed, unsure) for mod in ruling["keys"]}
+    steps = {mod: lambda mod=mod: _one_mod(queue, mod, ruling, _still_held(log, bad, mod, renamed.get(mod, mod)), renamed, unsure) for mod in ruling["keys"]}
     if ruling["ruling"] == "approve-fixer":
         steps[POLICY_FILE] = lambda: _drop_approval(queue, log, bad, ruling, unsure)
     outstanding, kept = [], []
@@ -156,50 +178,116 @@ def _undo(queue: Path, log: list[dict], ruling: dict, finished: set[str], rename
         if place in finished:
             continue
         try:
-            kept += step()
-            finished.add(place)
+            stays = step()
         except (OSError, ValueError) as exc:
             why = f"{queue / POLICY_FILE} cannot be changed ({exc}); mend it, then run this again" if place == POLICY_FILE else str(exc)
             outstanding.append({"ruling": ruling["id"], "mod": place, "why": why})
+            continue
+        record({"done": {ruling["id"]: [place]}, **({"kept": stays} if stays else {})})
+        kept += stays
     return outstanding, kept
 
 
-def revoke_ruling(queue: Path, target_id: str, reason: str, today: str | None = None, renamed: dict[str, str] | None = None) -> dict:
+def _clean_copies(queue: Path, log: list[dict], target_id: str, affected: list[dict], names: list[str]) -> tuple[dict[str, int], list[dict], list[str]]:
+    """Take every revoked key out of the workspaces a person named with --also; ({name: keys taken out}, what was not reached, what stays)."""
+    revoked = _revoked_keys(affected)
+    cleaned, outstanding, kept = {}, [], []
+    for name in names:
+        workspace = queue / name
+        try:
+            cleaned[name], stays = _change(workspace, lambda w=workspace, n=name: _take_back(w, list(revoked), "", _held_in_copy(log, n, revoked), False))
+            kept += stays
+        except ValueError as exc:
+            outstanding.append({"ruling": target_id, "mod": name, "why": str(exc), "also": True})
+    return cleaned, outstanding, kept
+
+
+def _check_names(queue: Path, affected: list[dict], done: dict[str, set[str]], renamed: dict[str, str], also: list[str]) -> None:
+    """Refuse a --renamed or --also that would leave an acceptance behind or reach nothing, before anything is written."""
+    for option, name in [*((f"--renamed {old}={new}", new) for old, new in renamed.items()), *((f"--also {name}", name) for name in also)]:
+        if Path(name).name != name or not (queue / name / "working").is_dir():
+            raise ValueError(f"{option}: {queue / name} is not a workspace.")
+    for old, new in renamed.items():
+        naming = [ruling["id"] for ruling in affected if old in ruling["keys"]]
+        if not naming:
+            known = ", ".join(sorted({mod for ruling in affected for mod in ruling["keys"]})) or "none"
+            raise ValueError(f"--renamed {old}={new}: no ruling this revokes recorded an acceptance in {old} (recorded: {known}). To clean {new} anyway: --also \"{new}\".")
+        if (queue / old / "working").is_dir():
+            raise ValueError(f"--renamed {old}={new}: {old} still exists in {queue} and would keep the acceptance. Leave --renamed out, and add --also \"{new}\" to clean the copy too.")
+        if all(old in done.get(ident, ()) for ident in naming):
+            raise ValueError(f"--renamed {old}={new}: an earlier run did {old} already. To clean {new} too: --also \"{new}\".")
+
+
+def _start(queue: Path, target_id: str, reason: str, today: str, renamed: dict[str, str], also: list[str]) -> tuple[list[dict], list[dict], dict, bool]:
+    """(the log with the revocation in it, the rulings it affects, what earlier runs recorded, whether one may have changed mods unrecorded)."""
+    log, unreadable = read_records(queue / RULINGS_FILE)
+    if not any(r.get("id") == target_id and r.get("ruling") for r in log):
+        lost = f" ({unreadable} line(s) of it cannot be read; it may be one of them)" if unreadable else ""
+        raise ValueError(f"no ruling with id {target_id} in {RULINGS_FILE}{lost}.")
+    affected, earlier = _affected(log, target_id), _progress(log, target_id)
+    _check_names(queue, affected, earlier["done"], renamed, also)
+    begun = [r for r in log if r.get("revokes") == target_id]
+    if not begun:
+        entry = {"date": today, "revokes": target_id, "reason": reason, "by_place": True}  # by_place: each place done gets its own line
+        append_record(queue / RULINGS_FILE, entry)
+        return [*log, entry], affected, {**earlier, "resumed": False}, False
+    if earlier["finished"] and not also:
+        raise ValueError(f"ruling {target_id} is already invalid: it was revoked, and nothing is outstanding. A copy it does not name is cleaned with --also NAME.")
+    # The code before 106.3 wrote no account, so what it had done is not known.
+    return log, affected, {**earlier, "resumed": True}, earlier["outstanding"] is None and not any(r.get("by_place") for r in begun)
+
+
+def revoke_ruling(queue: Path, target_id: str, reason: str, today: str | None = None, renamed: dict[str, str] | None = None,
+                  also: list[str] | None = None) -> dict:
     """Withdraw one ruling. Every standing application derived from it (transitively) falls with it, and the accepted-finding
     keys any of them put into mod baselines are taken back out, unless another ruling that still stands accepts the key too; a
     revoked fixer approval leaves AUTOMATION_POLICY.json.
 
-    Returns `{"revoked", "invalidated", "resumed", "outstanding": [{"ruling", "mod", "why"}], "kept", "not_recorded",
-    "also_accepted_in"}`. Run again while something is outstanding, it goes on with that. `renamed`: {old workspace name: new}."""
+    `renamed`: {old workspace name: new}. `also`: workspaces no ruling names (copies) to take the keys out of; this works on a
+    finished revocation too. Returns `{"revoked", "invalidated", "resumed", "outstanding": [{"ruling", "mod", "why"}], "kept",
+    "not_recorded", "also_cleaned": {name: keys}, "also_accepted_in": [{"place", "archive", "other_reasons"}], "finished"}`; run again
+    while something is outstanding, it goes on with that. `finished` is false too while a workspace that no ruling names holds a key."""
     queue, renamed, today = Path(queue), dict(renamed or {}), today or date.today().isoformat()
     if not reason.strip():
         raise ValueError("a revocation needs a reason.")
-    for old, new in renamed.items():
-        if not (queue / new / "working").is_dir():
-            raise ValueError(f"--renamed {old}={new}: {queue / new} is not a workspace.")
-    log, resumed = _begin(queue, target_id, reason, today)
-    told, done, _ = _progress(log, target_id)
-    unsure = resumed and not told  # the earlier run stopped before it could say what it had done
-    affected = _affected(log, target_id)
-    outstanding, kept, not_recorded = [], [], []
+    log, affected, earlier, unsure = _start(queue, target_id, reason, today, renamed, list(also or []))
+
+    def record(account: dict) -> None:
+        append_record(queue / RULINGS_FILE, {"date": today, "revocation_of": target_id, **account})
+
+    outstanding, kept, not_recorded = [], list(earlier["kept"]), []
     for ruling in affected:
-        missed, stays = _undo(queue, log, ruling, done.setdefault(ruling["id"], set()), renamed, unsure)
+        missed, stays = _undo(queue, log, ruling, renamed, unsure, earlier["done"].get(ruling["id"], set()), record)
         outstanding, kept = [*outstanding, *missed], [*kept, *stays]
         if ruling["ruling"] == "accept":
             not_recorded += [f"ruling {ruling['id']} does not say which findings it accepted in {mod}" for mod in sorted(ruling["mods"] - set(ruling["keys"]))]
-    append_record(queue / RULINGS_FILE, {"date": today, "revocation_of": target_id, "done": {i: sorted(p) for i, p in done.items() if p},
-                                         "outstanding": outstanding})
-    return {"revoked": target_id, "invalidated": [r["id"] for r in affected], "resumed": resumed, "outstanding": outstanding, "kept": kept,
-            "not_recorded": not_recorded, "also_accepted_in": _same_acceptance_elsewhere(queue, log, affected, set(renamed.values()))}
+    left = [item["mod"] for item in earlier["outstanding"] or [] if item.get("also") and (queue / item["mod"] / "working").is_dir()]
+    copies = sorted({*left, *(also or [])})
+    cleaned, missed, stays = _clean_copies(queue, log, target_id, affected, copies)
+    outstanding, kept = [*outstanding, *missed], list(dict.fromkeys([*kept, *stays]))
+    record({"outstanding": outstanding})
+    elsewhere = _held_elsewhere(queue, log, affected, {*renamed.values(), *copies})
+    return {"revoked": target_id, "invalidated": [r["id"] for r in affected], "resumed": earlier["resumed"], "outstanding": outstanding, "kept": kept,
+            "not_recorded": not_recorded, "also_cleaned": cleaned, "also_accepted_in": elsewhere,
+            "finished": not outstanding and all(place["archive"] for place in elsewhere)}
+
+
+def _elsewhere_text(place: dict) -> str:
+    why = f"for another reason ({'; '.join(place['other_reasons'])})" if place["other_reasons"] else "with this ruling's reason"
+    if place["archive"]:
+        return f"  The same finding is accepted {why} in the archive {place['place']}; archives are not changed."
+    return (f"  The same finding is accepted {why} in {place['place']}, which the ruling does not name; it was not changed. If it is a copy, run this again "
+            f"with --also \"{place['place']}\"; if it is a mod of its own, its acceptance can stay.")
 
 
 def revocation_text(result: dict) -> str:
     """What `escalation revoke` prints: what fell, and by name everything that still holds the acceptance."""
     lines = [f"Revoked {result['revoked']}{' (continued)' if result['resumed'] else ''}; invalidated: {', '.join(result['invalidated'])}."]
     lines += [f"  Not recorded: {text}; look for it in that mod's baseline yourself." for text in result["not_recorded"]]
+    lines += [f"  Taken out of {name}: {count} accepted finding(s)." for name, count in result["also_cleaned"].items()]
     lines += [f"  {text}." for text in result["kept"]]
     lines += [f"  STILL ACCEPTED, {item['mod']}: {item['why']}." for item in result["outstanding"]]
-    lines += [f"  The same finding is accepted with this ruling's reason in {name}, which the ruling does not name; it was not changed." for name in result["also_accepted_in"]]
+    lines += [_elsewhere_text(place) for place in result["also_accepted_in"]]
     if result["outstanding"]:
         lines.append(f"NOT finished: {len(result['outstanding'])} place(s) above. The same command goes on with them.")
     return "\n".join(lines)

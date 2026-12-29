@@ -18,22 +18,37 @@ class Records(NamedTuple):
 
 def read_records(path: Path | str) -> Records:
     """Every record of the file in order. A missing file holds none; a file that cannot be opened raises OSError."""
-    path = Path(path)
+    lines = _lines(Path(path))
+    records = [record for record in lines if record is not None]
+    return Records(records, len(lines) - len(records))
+
+
+def unreadable_after(path: Path | str, position: int) -> int:
+    """How many unreadable lines follow the record at `position` in `read_records(path).records`: for a file whose later lines overrule
+    its earlier ones, only those can hide something."""
+    seen, lost = -1, 0
+    for record in _lines(Path(path)):
+        if record is not None:
+            seen += 1
+        elif seen >= position:
+            lost += 1
+    return lost
+
+
+def _lines(path: Path) -> list[dict | None]:
+    """Each line that is not blank: its record, or None when it is not one JSON object."""
     if not path.is_file():
-        return Records([], 0)
-    records, unreadable = [], 0
+        return []
+    found: list[dict | None] = []
     for line in path.read_bytes().removeprefix(b"\xef\xbb\xbf").split(b"\n"):
         if not line.strip():
             continue
         try:
             record = json.loads(line)
-        except ValueError:  # counted below
+        except ValueError:  # None below: counted by the reader
             record = None
-        if isinstance(record, dict):
-            records.append(record)
-        else:
-            unreadable += 1
-    return Records(records, unreadable)
+        found.append(record if isinstance(record, dict) else None)
+    return found
 
 
 def append_record(path: Path | str, record: dict) -> None:

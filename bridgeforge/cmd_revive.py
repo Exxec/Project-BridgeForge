@@ -107,12 +107,13 @@ def add_parser(subcommands) -> None:
     esc_sheet_mode.add_argument("--apply", type=Path, metavar="SHEET.csv", help="apply the answered rows (an untouched suggestion is not an answer unless confirm=yes) and eligible standing rulings")
     esc_sheet.add_argument("--quiet", action="store_true", help="no per-workspace progress lines on stderr")
     esc_sheet.add_argument("--json", action="store_true")
-    esc_revoke = esc_sub.add_parser("revoke", help="withdraw one ruling by id (see ESCALATION_RULINGS.jsonl); standing applications derived from it fall with it and the baseline keys they added are removed. A mod that cannot be reached is named (exit code 1); the same command goes on with it. --fixer withdraws a fixer approval recorded without an id (ROADMAP-3 98.23 h)")
+    esc_revoke = esc_sub.add_parser("revoke", help="withdraw one ruling by id (see ESCALATION_RULINGS.jsonl); standing applications derived from it fall with it and the baseline keys they added are removed. A mod that cannot be reached, and a workspace no ruling names that holds one of the keys, is named (exit code 1); the same command goes on with the first, --also cleans the second. --fixer withdraws a fixer approval recorded without an id (ROADMAP-3 98.23 h)")
     esc_revoke.add_argument("queue", type=Path)
     esc_revoke.add_argument("ruling_id", nargs="?", help="the ruling's id (omit with --fixer)")
     esc_revoke.add_argument("--fixer", metavar="FIXER_ID", help="take this fixer out of AUTOMATION_POLICY.json (a dated backup is kept) and log a dated revokes_fixer line; refused when no standing approval exists, or when one with a ruling id does (revoke that by id)")
     esc_revoke.add_argument("--reason", required=True)
-    esc_revoke.add_argument("--renamed", action="append", default=[], metavar="OLD=NEW", help="a workspace the ruling names OLD is now called NEW; repeatable")
+    esc_revoke.add_argument("--renamed", action="append", default=[], metavar="OLD=NEW", help="a workspace the ruling names OLD is now called NEW; refused while OLD exists; repeatable")
+    esc_revoke.add_argument("--also", action="append", default=[], metavar="NAME", help="take the keys out of this workspace too, which no ruling names (a copy of the mod); works on a finished revocation; repeatable")
     esc_revoke.add_argument("--json", action="store_true")
     esc_prune = esc_sub.add_parser("prune", help="drop the mod copy inside each finished agent attempt (scratch/escalations/<packet>/attempt-N/working), keeping prompt, note, output and the changed files; dry run unless --apply (ROADMAP-3 92.36)")
     esc_prune.add_argument("workspace", type=Path)
@@ -297,7 +298,7 @@ def _run_escalation(args: argparse.Namespace) -> int:
         from bridgeforge.escalation.escalation_queue import rule
         try:
             entry = rule(args.queue, args.finding, accept=args.accept, approve_fixer=args.approve_fixer, reason=args.reason)
-        except ValueError as exc:
+        except (ValueError, OSError) as exc:
             print(f"bridgeforge: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(entry, indent=2, ensure_ascii=False) if args.json else
@@ -350,12 +351,12 @@ def _run_escalation(args: argparse.Namespace) -> int:
             pairs = [text.partition("=") for text in args.renamed]
             if any(not (old and new) for old, _, new in pairs):
                 raise ValueError("--renamed takes OLD=NEW, two workspace names.")
-            result = revoke_ruling(args.queue, args.ruling_id, args.reason, renamed={old: new for old, _, new in pairs})
+            result = revoke_ruling(args.queue, args.ruling_id, args.reason, renamed={old: new for old, _, new in pairs}, also=args.also)
         except (ValueError, OSError) as exc:
             print(f"bridgeforge: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(result, indent=2) if args.json else revocation_text(result))
-        return 1 if result["outstanding"] else 0
+        return 0 if result["finished"] else 1
     if args.escalation_command == 'sheet':
         from bridgeforge.escalation.escalation_sheet import SheetError, applied_text, apply_sheet, write_sheet
         try:
@@ -371,7 +372,7 @@ def _run_escalation(args: argparse.Namespace) -> int:
             print(f"bridgeforge: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else text)
-        return 1 if args.apply and (result["errors"] or result["unused"]) else 0
+        return 1 if args.apply and (result["errors"] or result["unused"] or result["standing_refused"]) else 0
     if args.escalation_command == 'review':
         from bridgeforge.escalation.escalation_review import review_sheet
         result = review_sheet(args.workspace)
