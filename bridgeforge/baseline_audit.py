@@ -9,8 +9,8 @@ The file format stays `{"findings": [...]}` with optional extra keys, so every r
     "stamp":   {"version": "V18+bf.8", "date": "2026-10-12"}
     "reasons": {"<finding key>": "why this was accepted"}
     "accepted_at": {"<finding key>": "V18+bf.8"}   a key accepted at another version than the stamp's (95.17)
-    "details": {"<finding key>": {"<item>": 0}}    everything the finding named when it was accepted, with its count; a key without
-                                                   an entry was accepted before 2026-12-28 and covers whatever it lists (106.3 B2)
+    "details": {"<finding key>": {"classification", "items": {"<item>": [count, how often]}, "notes"}}    what the finding said when it was
+             accepted; a key without an entry was accepted before 2026-12-28 and covers whatever it lists (106.3 B2)
 A stamp also records the `reason` it was given and the `previous_version`, and `stamp_history` lists every stamp, oldest
 first, the current one last (ROADMAP-3 104.7).
 """
@@ -90,20 +90,21 @@ def _stale_keys(payload: dict, version: str) -> list[str] | None:
     return None if None in versions.values() else sorted(key for key, at in versions.items() if at != version)
 
 
-def _record_details(payload: dict, details: dict[str, dict[str, int]], current: set[str]) -> set[str]:
-    """Add what the accepted findings name to the baseline; returns the keys that were already accepted at this version and cover more now."""
+def _record_details(payload: dict, details: dict[str, dict], current: set[str]) -> set[str]:
+    """Record what the accepted findings say. A key already accepted at this version keeps what it covered as well; one accepted at an
+    older version covers only what is there now. Returns the current keys that cover more than before."""
     held, grown = dict(payload.get("details") or {}), set()
     for key, named in details.items():
-        before = held.get(key)
-        held[key] = merged_details(before or {}, named)
-        if before is not None and held[key] != before and key in current:
+        before = held.get(key) if key in current else None
+        held[key] = merged_details(before, named) if before else named
+        if before and held[key] != before:
             grown.add(key)
     if held:
         payload["details"] = held
     return grown
 
 
-def stamp_keys(path: Path, working: Path, keys: set[str], reason: str | None = None, details: dict[str, dict[str, int]] | None = None) -> dict:
+def stamp_keys(path: Path, working: Path, keys: set[str], reason: str | None = None, details: dict[str, dict] | None = None) -> dict:
     """Accept `keys` (in their `stable_key` form) at the mod's current version, adding those the baseline lacks. The baseline is
     stamped as a whole only when every other key is current too; else the stamp stays and `keys` get their own version.
     `details`: what each accepted finding names (`baseline.details_by_key`)."""

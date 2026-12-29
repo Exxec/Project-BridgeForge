@@ -3,7 +3,7 @@
 Several checks report one finding per mod or file and list what is wrong in its evidence: `content-reference-unresolved` names every
 missing id. Comparing only `id|file`, as `escalation verify` did, an agent that broke another weapon id in a mod already missing one was
 VERIFIED. So these count as new damage: a finding that was not there, one more of a kind that was, a higher classification, an evidence item
-that was not listed, and a count that rose. Line numbers are ignored: an edit moves them.
+that was not listed, a count that rose, and a note such as `null-guarded` that is gone. Line numbers are ignored: an edit moves them.
 
 A list the scanner cuts short ("... 3 more") cannot prove that an item seen now was among the hidden ones. It is reported as new, and the
 text says so; a person decides.
@@ -18,10 +18,16 @@ KEPT_FIELDS = ("id", "file", "classification", "evidence")
 COUNTED = "<n>"  # stands for the count in a compared text
 CUT_SHORT = "that list was cut short, so it may have been there before: compare by hand"
 
-_LINE = re.compile(r"(?i)(\bline(?:s|-in-\w+)?[: ]\s*|\bcolumn\s+|\.[a-z]\w*:)\d+")
+# What a check adds to say that the finding matters less: new ones are no damage, a lost one is.
+NOTES = frozenset({"guard:present", "ownership: defined-locally", "null-guarded", "created-in-same-file", "nothing-reads-lists", "written-or-guarded"})
+_NOTE_STARTS = ("resolved-via-skin:",)
+
+_LINE = re.compile(r"(?i)(\bline(?:s|-in-\w+)?[: ]\s*|\bcolumn\s+|\.[a-z]\w*:|^[\w-]+-cell-at:)\d+")
+_WHOLE_PATH = re.compile(r"^((?:[\w -]{2,}: ?)?)(?:[A-Za-z]:[\\/]|/|\\\\)(?:[^\\/]*[\\/])*([^\\/]+)$")  # `supplied by:C:\\mods\\X\\jars\\x.jar`: differs between machines
 # The counts scanners put in evidence, where fewer is better. Any other number that changes makes the item a new one.
 _COUNT = re.compile(r"(?<=\()\d+(?= (?:file\(s\)|ids?\b))|(?<=^\.\.\. )\d+(?= more)|(?<=\.\.\. and )\d+(?= more)|(?<=: )\d+(?= call\(s\)|$)|"
-                    r"^\d+(?= commented)|(?<=^count:)\d+$|(?<=^rows:)\d+$|(?<=^overridden:)\d+$|(?<=^differ:)\d+$|(?<=^source-only:)\d+$|(?<=^lost:)\d+$|(?<=^class-count:)\d+$")
+                    r"^\d+(?= commented)|(?<=^count:)\d+$|(?<=^rows:)\d+$|(?<=^overridden:)\d+$|(?<=^differ:)\d+$|(?<=^source-only:)\d+$|(?<=^lost:)\d+$|(?<=^class-count:)\d+$|"
+                    r"(?<=^total-op:)\d+(?:\.\d+)?$|(?<=^weapons-op:)\d+(?:\.\d+)?$")
 _NAMED_FILES = re.compile(r"(\(\d+ file\(s\)): ([^)]*)\)")
 _MORE = re.compile(r"(?:^|\s)\.\.\.(?:$|[\s)])")
 
@@ -31,17 +37,26 @@ def trimmed(findings: list[dict]) -> list[dict]:
     return [{field: finding.get(field) for field in KEPT_FIELDS} for finding in findings]
 
 
-def evidence_items(evidence: list) -> list[tuple[str, int]]:
+def _number(text: str) -> float:
+    value = float(text)
+    return int(value) if value.is_integer() else value
+
+
+def is_note(item: str) -> bool:
+    return item in NOTES or item.startswith(_NOTE_STARTS)
+
+
+def evidence_items(evidence: list) -> list[tuple[str, float]]:
     """(text without line numbers and count, that count or 0) of each evidence item; "(2 file(s): a, b)" gives one item per file too."""
     items = []
     for raw in evidence:
-        text = _LINE.sub(r"\1#", str(raw))
+        text = _LINE.sub(r"\1#", _WHOLE_PATH.sub(r"\1\2", str(raw)))
         names = _NAMED_FILES.search(text)
         if names:
             text = text[:names.start()] + names.group(1) + ")" + text[names.end():]
         count = _COUNT.search(text)
         shape = _COUNT.sub(COUNTED, text, count=1)
-        items.append((shape, int(count.group()) if count else 0))
+        items.append((shape, _number(count.group()) if count else 0))
         if names:
             items += [(f"{shape} in {name.strip()}", 0) for name in names.group(2).removesuffix(" ...").split(",")]
     return items
@@ -54,8 +69,8 @@ def _by_key(findings: list[dict]) -> dict[tuple[str, str], list[dict]]:
     return grouped
 
 
-def _counts(findings: list[dict]) -> dict[str, list[int]]:
-    found: dict[str, list[int]] = defaultdict(list)
+def _counts(findings: list[dict]) -> dict[str, list[float]]:
+    found: dict[str, list[float]] = defaultdict(list)
     for finding in findings:
         for shape, count in evidence_items(finding.get("evidence") or []):
             found[shape].append(count)
@@ -73,9 +88,14 @@ def _worse(before: list[dict], after: list[dict]) -> list[str]:
             break
     if len(after) > len(before):
         texts.append(f"{len(after)} of them, {len(before)} before")
-    held = _counts(before)
+    held, now = _counts(before), _counts(after)
+    for note in sorted(name for name in held if is_note(name)):
+        if len(after) - len(now.get(note, [])) > len(before) - len(held[note]):
+            texts.append(f"no longer {note}")
     cut = any(_MORE.search(str(item)) for finding in before for item in finding.get("evidence") or [])
-    for shape, counts in _counts(after).items():
+    for shape, counts in now.items():
+        if is_note(shape):
+            continue
         old_counts = sorted(held.get(shape, []), reverse=True)
         new_counts = sorted(counts, reverse=True)
         if not old_counts:

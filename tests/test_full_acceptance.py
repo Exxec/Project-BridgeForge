@@ -2,7 +2,7 @@
 import json
 import re
 import unittest
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from bridgeforge import baseline
@@ -10,6 +10,7 @@ from bridgeforge.baseline import AcceptedKeys, accept_findings, details_by_key, 
 from bridgeforge.baseline_accept_finding import accept_selected
 from bridgeforge.baseline_audit import audit_workspace
 from bridgeforge.escalation.escalation_queue import accept_in_mod
+from bridgeforge.escalation.new_damage import added_damage
 from bridgeforge.models import Finding
 from tests.support import resolved_temp_dir, write_text as _write
 
@@ -68,6 +69,42 @@ class FullAcceptanceTests(unittest.TestCase):
         for worse in ("rules.csv: 107", "... 13 more", "wing:w (4 file(s))", "ownership: unknown"):
             with self.subTest(worse):
                 self.assertFalse(is_accepted(refs("a.java:40: x", worse), held))
+
+    def holds(self, old: Finding, new: Finding) -> bool:
+        return is_accepted(new, AcceptedKeys({finding_baseline_key(old)}, details_by_key([old])))
+
+    def test_a_count_after_a_colon_a_repeat_and_a_machine_path(self):
+        first = "id:x"
+        self.assertTrue(self.holds(refs(first, "count:43"), refs(first, "count:40")))
+        self.assertFalse(self.holds(refs(first, "count:43"), refs(first, "count:60")))
+        self.assertFalse(self.holds(refs(first, "fighter-bays:2"), refs(first, "fighter-bays:0")))
+        self.assertTrue(self.holds(refs(first, "total-op:165.5"), refs(first, "total-op:155.0")))
+        self.assertFalse(self.holds(refs("a.json:3"), refs("a.json:3", "a.json:9")))  # the same fault on one more line
+        self.assertTrue(self.holds(refs(first, "text-cell-at:120"), refs(first, "text-cell-at:95")))
+        self.assertTrue(self.holds(refs(first, "supplied by:C:\\Games\\mods\\Lib\\jars\\lib.jar"), refs(first, "supplied by:/home/x/mods/Lib-2/jars/lib.jar")))
+
+    def test_a_higher_classification_and_a_lost_guard_reopen_it(self):
+        guarded = replace(refs("getEntityById: gilead", "null-guarded"), classification="SAFE")
+        self.assertTrue(self.holds(guarded, guarded))
+        self.assertFalse(self.holds(guarded, replace(guarded, evidence=guarded.evidence[:1])))
+        self.assertFalse(self.holds(refs("a"), replace(refs("a"), classification="MANUAL")))
+        self.assertTrue(self.holds(refs("a"), replace(refs("a"), classification="SAFE")))
+        held = AcceptedKeys({finding_baseline_key(guarded)}, details_by_key([guarded]))
+        self.assertEqual(["classified REVIEW, SAFE when accepted", "no longer null-guarded"], new_details(refs("getEntityById: gilead"), held))
+
+    def test_accepting_at_a_new_version_covers_only_what_is_there_now(self):
+        with resolved_temp_dir() as root:
+            ws, old, now = self.workspace(root), refs("hull:a", "hull:b"), refs("hull:a")
+            accept_findings(ws / "working", [finding_baseline_key(old)], REASON, [old])
+            _write(ws / "working" / "mod_info.json", json.dumps({"id": "ws", "version": "2.0"}))
+            accept_findings(ws / "working", [finding_baseline_key(now)], REASON, [now])
+            self.assertEqual((True, False), (is_accepted(now, self.accepted(ws)), is_accepted(old, self.accepted(ws))))
+
+    def test_the_gates_ignore_a_new_note_and_see_a_lost_one(self):
+        plain, noted = asdict(refs("x")), asdict(refs("x", "null-guarded"))
+        self.assertEqual([], added_damage([plain], [noted]))
+        self.assertEqual(["no longer null-guarded"], added_damage([noted], [plain])[0]["worse"])
+        self.assertEqual([], added_damage([noted, noted, plain], [noted, plain]))  # one was fixed
 
     def test_two_findings_with_one_key_are_told_apart(self):
         with resolved_temp_dir() as root:

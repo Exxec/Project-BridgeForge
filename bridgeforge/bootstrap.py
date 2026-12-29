@@ -20,7 +20,7 @@ def default_baselines_dir() -> Path:
     return _repo_root() / "bridgeforge-state" / "baselines"
 
 
-def _write_baseline_file(path: Path, keys: list[str], details: dict[str, dict[str, int]]) -> None:
+def _write_baseline_file(path: Path, keys: list[str], details: dict[str, dict]) -> None:
     # Same format `scan --write-baseline` writes in cli.py: {"findings": [...]}, sorted, indented.
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"findings": keys, "details": details}, indent=2, sort_keys=True) + "\n", encoding="utf-8")

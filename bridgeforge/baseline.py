@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from .escalation.new_damage import evidence_items
+from .escalation.new_damage import COUNTED, RANK, evidence_items, is_note
 from .models import Finding
 
 
@@ -43,34 +43,50 @@ def normalised(payload: object) -> dict:
             held = data[name]
             data[name] = {stable_key(str(key)): value for key, value in held.items()} if isinstance(held, dict) else {}
     if "details" in data:  # a malformed entry reads as not recorded
-        data["details"] = {key: held for key, held in data["details"].items() if isinstance(held, dict) and all(type(n) is int for n in held.values())}
+        data["details"] = {key: held for key, held in data["details"].items() if _well_formed(held)}
     return data
 
 
-_NOTES = frozenset({"guard:present", "ownership: defined-locally", "null-guarded", "created-in-same-file", "nothing-reads-lists"})  # a check saying why a finding matters less
+def without_core_path(evidence: str) -> str:
+    return _CORE_PATH.sub("starsector-core", evidence.replace("\\", "/")) if "starsector-core" in evidence.lower() else evidence
 
 
-def finding_details(finding: Finding | dict) -> dict[str, int]:
-    """Everything a finding names, each item with its count (0 when it has none), as an acceptance records it (106.3 B2). Line
-    numbers are left out, and so are the notes a check adds to say that the finding matters less. The items are read as the escalation gates read them, so both agree on what is new."""
-    evidence = finding.get("evidence") if isinstance(finding, dict) else finding.evidence
-    details: dict[str, int] = {}
-    for item, count in evidence_items([stable_evidence(str(item)) for item in evidence or []]):
-        if item not in _NOTES:
-            details[item] = max(details.get(item, 0), count)
-    return details
+def finding_details(finding: Finding | dict) -> dict:
+    """What an acceptance records of a finding (106.3 B2): its classification, every item it names as {item: [count, how often]}, and the
+    notes that say it matters less. The items are read as the escalation gates read them, so both agree on what is new. A list the check
+    cut short is recorded as far as it was shown."""
+    data = finding if isinstance(finding, dict) else {"evidence": finding.evidence, "classification": finding.classification}
+    items: dict[str, list] = {}
+    notes = set()
+    for item, count in evidence_items([without_core_path(str(text)) for text in data.get("evidence") or []]):
+        if is_note(item):
+            notes.add(item)
+        else:
+            most, times = items.get(item, (0, 0))
+            items[item] = [max(most, count), times + 1]
+    return {"classification": data.get("classification"), "items": items, "notes": sorted(notes)}
 
 
-def merged_details(*parts: dict[str, int]) -> dict[str, int]:
-    """Every item of the parts, each with its highest count: two findings can share one key."""
-    return {name: max(part.get(name, 0) for part in parts) for name in sorted({name for part in parts for name in part})}
+def _rank(details: dict) -> int:
+    return RANK.get(str(details.get("classification")), 2)
+
+
+def merged_details(one: dict, two: dict) -> dict:
+    """What covers whatever either covers: two findings can share one key."""
+    items = {name: [max(pair) for pair in zip(one["items"].get(name, (0, 0)), two["items"].get(name, (0, 0)))] for name in sorted({*one["items"], *two["items"]})}
+    return {"classification": max(one, two, key=_rank).get("classification"), "items": items, "notes": sorted(set(one["notes"]) & set(two["notes"]))}
+
+
+def _well_formed(held: object) -> bool:
+    return (isinstance(held, dict) and isinstance(held.get("items"), dict) and isinstance(held.get("notes"), list)
+            and all(isinstance(pair, list) and len(pair) == 2 and all(type(n) in (int, float) for n in pair) for pair in held["items"].values()))
 
 
 class AcceptedKeys(set):
     """The accepted finding keys, with what each acceptance recorded. A key without `details` was accepted before 2026-12-28,
     when only the key was kept: it still covers its finding whatever that lists, marked as not fully recorded (owner's choice)."""
 
-    def __init__(self, keys=(), details: dict[str, dict[str, int]] | None = None):
+    def __init__(self, keys=(), details: dict[str, dict] | None = None):
         super().__init__(keys)
         self.details = {key: held for key, held in (details or {}).items() if key in self}
 
@@ -80,18 +96,31 @@ class AcceptedKeys(set):
         for key in {*self.details, *theirs}:
             if (key in self and key not in self.details) or (key in other and key not in theirs):
                 continue  # one of the two covers the finding whatever it lists
-            both[key] = merged_details(self.details.get(key, {}), theirs.get(key, {}))
+            held = [side[key] for side in (self.details, theirs) if key in side]
+            both[key] = merged_details(held[0], held[-1])
         return AcceptedKeys({*self, *other}, both)
 
 
 def new_details(finding: Finding | dict, accepted: set[str]) -> list[str]:
-    """What the finding names now that its acceptance did not: an item never accepted, or a count that rose. Empty when the
-    acceptance covers it, when it recorded no details, and when there is no acceptance."""
+    """In words, what is new about the finding since it was accepted: an item, a higher count, more of the same, a higher classification, a
+    note that is gone. Empty when the acceptance covers it, when it recorded no details, and when there is no acceptance."""
     key = finding_dict_baseline_key(finding) if isinstance(finding, dict) else finding_baseline_key(finding)
     held = getattr(accepted, "details", {}).get(key)
     if held is None:
         return []
-    return [name for name, count in finding_details(finding).items() if name not in held or count > held[name]]
+    now, new = finding_details(finding), []
+    if _rank(now) > _rank(held):
+        new.append(f"classified {now['classification']}, {held['classification']} when accepted")
+    new += [f"no longer {note}" for note in held["notes"] if note not in now["notes"]]
+    for name, (count, times) in now["items"].items():
+        most, often = held["items"].get(name, (None, 0))
+        if most is None:
+            new.append(name.replace(COUNTED, str(count)))
+        elif count > most:
+            new.append(f"{name.replace(COUNTED, str(count))} ({most} when accepted)")
+        elif times > often:
+            new.append(f"{name.replace(COUNTED, str(count))}: listed {times} times, {often} when accepted")
+    return new
 
 
 def is_accepted(finding: Finding | dict, accepted: set[str]) -> bool:
@@ -100,13 +129,14 @@ def is_accepted(finding: Finding | dict, accepted: set[str]) -> bool:
     return key in accepted and not new_details(finding, accepted)
 
 
-def details_by_key(findings, keys: set[str] | None = None) -> dict[str, dict[str, int]]:
+def details_by_key(findings, keys: set[str] | None = None) -> dict[str, dict]:
     """{key: details} of the findings an acceptance covers, for `accept_findings` and `scan --write-baseline`."""
-    found: dict[str, dict[str, int]] = {}
+    found: dict[str, dict] = {}
     for finding in findings:
         key = finding_dict_baseline_key(finding) if isinstance(finding, dict) else finding_baseline_key(finding)
         if keys is None or key in keys:
-            found[key] = merged_details(found.get(key, {}), finding_details(finding))
+            details = finding_details(finding)
+            found[key] = merged_details(found[key], details) if key in found else details
     return found
 
 
