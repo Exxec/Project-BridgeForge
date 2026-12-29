@@ -388,7 +388,13 @@ def _run_escalation(args: argparse.Namespace) -> int:
             else:
                 done = [a for a in result["attempts"] if a["state"] != "KEPT"]
                 print(f"{'Pruned' if args.apply else 'Would prune'} {len(done)} attempt sandbox(es), "
-                      f"{result['bytes_freed'] / 1_000_000:.1f} MB; kept {len(result['attempts']) - len(done)} without a finished outcome.")
+                      f"{result['bytes_freed'] / 1_000_000:.1f} MB; kept {len(result['attempts']) - len(done)}.")
+                kept: dict[str, list[str]] = {}
+                for item in result["attempts"]:
+                    if item["state"] == "KEPT":
+                        kept.setdefault(item["reason"], []).append(f"{item['packet']} attempt {item['attempt']}")
+                for why, names in kept.items():
+                    print(f"  kept, {why}: {', '.join(names)}")
             return 0
         if args.escalation_command == "list":
             packets = list_packets(args.workspace)
@@ -405,7 +411,7 @@ def _run_escalation(args: argparse.Namespace) -> int:
             packet = load_packet(args.workspace, args.packet)
             working = args.working or Path(packet["workspace"]) / "working"
             result = verify(packet, working.expanduser().resolve())
-            print(json.dumps(result, indent=2) if args.json else f"{result['status']}: {args.packet}" + "".join(f"\n  {r}" for r in result["reasons"]))
+            print(json.dumps(result, indent=2) if args.json else f"{result['status']}: {args.packet}" + "".join(f"\n  {r}" for r in [*result["reasons"], *(f"note: {n}" for n in result["notes"])]))
             return 0 if result["status"] == "PASS" else 1
         if args.escalation_command == "apply":
             from bridgeforge.escalation.escalation import apply_verified
@@ -415,6 +421,8 @@ def _run_escalation(args: argparse.Namespace) -> int:
                 print(json.dumps(result, indent=2, ensure_ascii=False))
             else:
                 print(f"APPLIED: {result['packet']} attempt {result['attempt']} (verified again first)")
+                for note in result["verify"].get("notes") or []:
+                    print(f"  note: {note}")
                 for item in result["written"]:
                     print(f"  {item['path']}" + (f" (backup {item['backup']})" if item.get("backup") else ""))
                 kept = (result["rebuilt_jar"] or {}).get("classes_without_source") or []
@@ -474,7 +482,7 @@ def _run_escalation(args: argparse.Namespace) -> int:
     accepted = [r["packet"] for r in results if r.get("auto_accepted")]
     if args.auto_accept and not args.json:
         print(f"Auto-accepted {len(accepted)} of {len(results)} packet(s)" + (": " + ", ".join(accepted) if accepted else "") + "; the rest wait in the review sheet.")
-    return 0 if all(r["outcome"] in ("VERIFIED", "APPLIED") and not (r.get("jar_rebuild") or {}).get("refused") for r in results) else 1
+    return 0 if all(r["outcome"] in ("VERIFIED", "APPLIED") and not r.get("not_applied") and not (r.get("jar_rebuild") or {}).get("refused") for r in results) else 1
 
 
 _HANDLERS = {
