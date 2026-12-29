@@ -452,6 +452,36 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
   that a change names the mods to test again. The owning change is made in RevenantLib. Uses 110.8 and 111.1. Test: a removed method names its callers.
   Status: OPEN
 
+**129. Less handiwork and shorter waits (owner 2026-12-29: "yes add all ten").** From where the time went that day: a five-minute live test waited over an hour, one run was repeated because a mod was left
+out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6, 129.3 and 129.1.
+- 129.1 (M) **Playtest kit.** One shortcut opens a battle with a chosen Missile Haywire mark; a key says too weak, right or too strong, and that becomes a `balance-verdict` with who said it. It uses a rig copy, never
+  the player's own saves. Test: a key press gives one verdict for the setting that was played.
+  Status: OPEN
+- 129.2 (S) **Do 124.2, the decision inbox, early.** The work and its test are in 124.2.
+  Status: OPEN
+- 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always
+  wins and input still stops the queue. The gate moves from a personal skill into BridgeForge, with tests. Test: both edges of the window, input inside it, a pause inside it.
+  Status: OPEN
+- 129.4 (S) **Merge green pull requests of SPW, SpriteForge and VoidSmith without asking.** Salvor has had this since 2026-12-29; BridgeForge's are merged as needed. It needs the owner's word for each of the three.
+  Status: NEEDS-OWNER (a yes to merging these three projects' pull requests once their checks pass)
+- 129.5 (S) **Repeat the setup of the last pass.** 104.64 only warns: on 2026-12-29 Void-Tec's run lacked Console Commands and had to be played again. `probe-group install` enables what the last pass had, says so, and
+  `--without-last-pass-mods` leaves it out. A mod the rig no longer has is named and not guessed. Test: enabled, left out on request, missing from the rig.
+  Status: OPEN
+- 129.6 (M) **Finish a run without a person.** After a run: judge it, record and archive a pass under the owner's standing word (never a comparison, gene, composition, experiment or `DIAG-` run), and bring back only what
+  needs a decision. Test: a pass, a pass with an open finding, a crash, a `DIAG-` run.
+  Status: OPEN
+- 129.7 (S) **Morning report.** One page: what ran overnight, what passed, what was archived, what needs the owner. Built on `suite-health` and the live ledger. Test: a night with a crash and an interrupted run.
+  Status: OPEN
+- 129.8 (M) **Shorten the full suite.** `test_review_106_3_bytecode`, `test_behavior_observations` and `test_case_operations` take 1,321 of 6,884 s (`tests/module_timings.json`). Find what they repeat, most likely starting Java
+  for the same input, and share it without weakening a test. Test: the same tests run, the mutation checks still catch what they caught.
+  Status: OPEN
+- 129.9 (S) **Find out why `rig-doctor` takes over five minutes.** It ran into post-run's 300 s limit on 2026-12-29. Measure each check first; remember hashes of unchanged files only if hashing is the cause. Test: a
+  changed file is still found.
+  Status: OPEN
+- 129.10 (M) **Use both PCs.** White_Legion plays live runs while Test1 runs suites, or the other way round, with results synced to Test1's `Done/`. Needs White_Legion's rig checked first. Test: the same run is never
+  launched on both.
+  Status: OPEN
+
 **105. Code-health ratchets from the 2026-12-20 overall review (owner 2026-12-20: "yes add the five quick fixes to the roadmap").**
 An overall review on 2026-12-20, by the advisor plus metrics and sampling, not a full audit. Security handling of untrusted mods
 was good: bounded zip reads, safeio, javap/javac argument checks, `-proc:none`, and the three `shell=True` calls run only the
