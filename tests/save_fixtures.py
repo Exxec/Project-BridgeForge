@@ -125,10 +125,11 @@ def write_descriptor(
     character_name: str = "Test Character",
     save_date: str = "2026-09-10 00:00:00.000 UTC",
     game_version: str = "0.98a-RC8",
+    needs: dict[str, tuple[str, ...]] | None = None,
 ) -> None:
     """Write a synthetic descriptor.xml matching the real structure verified against
     `In operation/_rig/saves/save_FourthAnderson_*/descriptor.xml`:
-    `allModsEverEnabled/EnabledModData/spec[@z]` plus `enabledMods/EnabledModData/spec[@ref]`.
+    `allModsEverEnabled/EnabledModData/spec[@z]` plus `enabledMods/EnabledModData/spec[@ref]`. `needs`: the mods a mod depends on.
     """
     lines = ['<?xml version="1.0" ?>', '<SaveGameData z="1">']
     lines.append(f"<characterName>{character_name}</characterName>")
@@ -150,6 +151,8 @@ def write_descriptor(
         lines.append(f'<gameVersion z="{gv_z}"><string>{mod.get("game_version", "0.98a-RC8")}</string></gameVersion>')
         lines.append(f'<versionInfo z="{vi_z}"><string>{mod.get("version", "1.0")}</string></versionInfo>')
         lines.append(f'<dirName>{mod.get("dir_name", mod["id"])}</dirName>')
+        entries = "".join(f"<ModDependency><id>{wanted}</id></ModDependency>" for wanted in (needs or {}).get(mod["id"], ()))
+        lines.append(f"<dependencies>{entries}</dependencies>")
         lines.append("</spec>")
         lines.append("</EnabledModData>")
     lines.append("</allModsEverEnabled>")
@@ -161,3 +164,14 @@ def write_descriptor(
     lines.append("</enabledMods>")
     lines.append("</SaveGameData>")
     write_text(save_dir / "descriptor.xml", "\n".join(lines) + "\n")
+
+
+def only_mod_of(save_dir: Path, mod_id: str) -> dict[str, Path]:
+    """Makes `mod_id` the only mod `save_dir` was ever loaded with, beside a small core: the options with which a name that has the
+    mod's prefix or package can be nobody else's."""
+    write_descriptor(save_dir, [{"id": mod_id}])
+    core, mods = save_dir.parent / "only_core", save_dir.parent / "only_mods"
+    write_mod_data(core, hulls=("wolf",))
+    write_mod_class_jar(core, ["com.fs.starfarer.api.Script"], jar_name="starfarer.api.jar")
+    mods.mkdir(exist_ok=True)
+    return {"vanilla_core": core, "mods_dir": mods}

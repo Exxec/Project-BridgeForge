@@ -673,7 +673,12 @@ def _patch_into_jars(workspace: Path, packet: dict, sandbox: Path, changed: list
     for jar, sources in by_jar.items():
         check = patch_jar_classes(workspace, jar, sources, vanilla_core=vanilla, allow_removed=allow_removed)
         if check["status"] != "PASS":
-            raise EscalationError(f"patching {jar} refused: {check.get('refusals') or check['compile']['errors'][:2]}")
+            command = ""
+            if any("--allow-changed" in text for text in check.get("refusals") or []):  # `escalation apply` has no such option
+                files = " ".join(f'"{source}"' for source in sources)
+                core = f' --vanilla-core "{vanilla}"' if vanilla else ""
+                command = f'. --allow-changed belongs to: bridgeforge patch-jar-class "{workspace}" --jar "{jar}" {files}{core} --install'
+            raise EscalationError(f"patching {jar} refused: {check.get('refusals') or check['compile']['errors'][:2]}{command}")
         done = patch_jar_classes(workspace, jar, sources, vanilla_core=vanilla, allow_removed=allow_removed, install=True)
         patched.append({"jar": jar, "classes": [c["class"] for c in check["classes"]], "backup": done.get("backup_jar")})
     return patched

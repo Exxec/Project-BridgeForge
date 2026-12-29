@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 import struct
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
@@ -132,8 +134,18 @@ def _is_jar_zip(archive: zipfile.ZipFile) -> bool:
     return any(info.filename.lower().endswith(".class") for info in archive.infolist())
 
 
+def _other_files(path: Path, rebuilt_name: str | None) -> set[str]:
+    """What else the jar holds: data a class may read. Not the manifest and the signature files, which a rebuild makes anew."""
+    return {name for name in _in_jar(Path(path).expanduser().resolve(), rebuilt_name, "jar", lambda archive: set(archive.namelist()) - _classes_from_zip(archive).keys())
+            if not name.endswith("/") and not re.fullmatch(r"META-INF/(MANIFEST\.MF|INDEX\.LIST|[^/]+\.(SF|RSA|DSA|EC))", name, re.I)}
+
+
 def _resolve_jar_classes(path: Path, rebuilt_name: str | None, error_prefix: str) -> dict[str, bytes]:
-    """Resolve a path to its jar's compiled classes, sniffing zip content rather than trusting the extension.
+    return _in_jar(path, rebuilt_name, error_prefix, _classes_from_zip)
+
+
+def _in_jar[T](path: Path, rebuilt_name: str | None, error_prefix: str, read: Callable[[zipfile.ZipFile], T]) -> T:
+    """What `read` takes from the jar a path holds, sniffing zip content rather than trusting the extension.
 
     A zip magic (PK\\x03\\x04) file with .class entries at top level is treated as the jar itself
     (whatever it is named); otherwise, if it is a zip containing a .jar member, that inner jar is
@@ -143,7 +155,7 @@ def _resolve_jar_classes(path: Path, rebuilt_name: str | None, error_prefix: str
         raise ValueError(f"{error_prefix} must be an existing .jar file or a .zip archive containing one.")
     with zipfile.ZipFile(path) as archive:
         if _is_jar_zip(archive):
-            return _classes_from_zip(archive)
+            return read(archive)
         jar_entries = [info for info in archive.infolist() if not info.is_dir() and info.filename.lower().endswith(".jar")]
         if not jar_entries:
             raise ValueError(f"{error_prefix} must be an existing .jar file or a .zip archive containing one.")
@@ -159,7 +171,7 @@ def _resolve_jar_classes(path: Path, rebuilt_name: str | None, error_prefix: str
             chosen = max(jar_entries, key=lambda info: info.file_size)
         jar_bytes = read_limited(archive, chosen)
     with zipfile.ZipFile(io.BytesIO(jar_bytes)) as inner:
-        return _classes_from_zip(inner)
+        return read(inner)
 
 
 def _load_original_classes(original: Path, rebuilt_name: str) -> dict[str, bytes]:
@@ -174,7 +186,7 @@ def _package_of(class_entry_name: str) -> str:
     return posix.rsplit("/", 1)[0] if "/" in posix else ""
 
 
-def audit_jar(rebuilt_path: Path, original_path: Path) -> dict[str, object]:
+def audit_jar(rebuilt_path: Path, original_path: Path) -> dict:
     """Compare a rebuilt mod jar with its ORIGINAL; never writes either input."""
     from ..scan.scan_sandbox import sandbox_forbidden  # the scan package reads this module
 
@@ -210,8 +222,9 @@ def audit_jar(rebuilt_path: Path, original_path: Path) -> dict[str, object]:
         if flagged:
             reflection_findings.append({"class": name, "referenced_symbols": flagged})
 
+    missing_files = sorted(_other_files(original_path, rebuilt_path.name) - _other_files(rebuilt_path, None))
     status = "PASS"
-    if removed or unexpected_new_packages:
+    if removed or missing_files or parse_errors or unexpected_new_packages:
         status = "REVIEW"
     if bundled_library_packages or reflection_findings:
         status = "MANUAL"
@@ -225,6 +238,7 @@ def audit_jar(rebuilt_path: Path, original_path: Path) -> dict[str, object]:
         "original_class_count": len(original_names),
         "removed_classes": [{"class": name, "classification": "REVIEW"} for name in removed],
         "added_classes": added,
+        "missing_files": missing_files,
         "changed_class_count": len(changed),
         "unchanged_class_count": unchanged_count,
         "changed_classes": changed,

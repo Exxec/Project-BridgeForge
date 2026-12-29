@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 
 from bridgeforge.save.save_compat import check_save_compat, compare_builds
+from tests.save_fixtures import only_mod_of
 from tests.support import write_text as _write
 
 
@@ -145,8 +146,10 @@ class SaveCompatMissingClassTests(unittest.TestCase):
             save_dir = root / "save"
             _write(save_dir / "campaign.xml", save_xml)
 
-            result = check_save_compat(save_dir, mod_dir)
+            alone = check_save_compat(save_dir, mod_dir)  # the package can be another mod's (106.3)
+            result = check_save_compat(save_dir, mod_dir, **only_mod_of(save_dir, "mymod"))
 
+            self.assertEqual((alone["status"], alone["missing"]), ("LOADS_WITH_LIMITATIONS", []))
             self.assertEqual(result["status"], "WILL_FAIL")
             missing_refs = {entry["reference"] for entry in result["missing"]}
             self.assertIn("data.scripts.mymod.MyModRemoved", missing_refs)

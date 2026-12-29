@@ -1,4 +1,4 @@
-"""`bridgeforge rebuild-jar`: rebuild a mod's jar from its sources and prove the result matches the original.
+"""`bridgeforge rebuild-jar`: rebuild a mod's jar from its sources and compare the result with the original.
 
 Compiles `--sources` against RC8 (+ the mod's other jars and its declared dependencies), packages
 the classes into a jar that keeps the original's manifest and any non-class resources, and compares
@@ -7,10 +7,12 @@ compiler-only differences (a class-file version bump, a synchronized-modifier-on
 Lombok `$lock`/`$LOCK` field, a synthetic `access$`/`lambda$` member) are normalized into
 `expected_differences` rather than reported as changes needing review.
 
-PASS means the rebuild is a verified equivalent of the original: nothing lost, nothing added or
-changed beyond the normalized compiler noise, no forbidden sandbox references, everything parses.
+PASS means the rebuild has the original's classes, superclasses, interfaces and members: nothing lost, nothing added or
+changed beyond the normalized compiler noise, no forbidden sandbox references, everything parses. It says nothing about the
+code inside the methods, which an edited source changes on purpose: `comparison.code_differs` names each class whose code is
+not the original's, and its first difference, to be read against what was meant to change (106.3 G8).
 REVIEW means nothing was LOST but something else is worth a look (an addition, a non-normalized
-modifier change, an unparseable class, a forbidden sandbox reference, a class the sources do not
+modifier change, another superclass or interface unless `--allow-changed` names it, an unparseable class, a forbidden sandbox reference, a class the sources do not
 hold: its old bytes are kept in the new jar and `classes_without_source` names it, unless `--keep-class` named
 it as one to take over, as for a library the mod bundles). FAIL means a class or member
 present in the original is missing from the rebuild and isn't one of the normalized cases -- other
@@ -30,11 +32,12 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from bridgeforge.bytecode.class_code import ClassCodeError, differences
 from bridgeforge.bytecode.java_toolchain import ClasspathResult, assemble_classpath, find_jdk, run_javac
 from .file_hash import sha256_file
 from .workspace import resolve_inside
 from bridgeforge.scan.scan_sandbox import sandbox_forbidden
-from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
+from bridgeforge.zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
 
 SCHEMA_VERSION = 1
 
@@ -179,6 +182,8 @@ class _ParsedClass:
     referenced_classes: set[str] = field(default_factory=set)
     access_flags: int = 0
     sandbox_refused: list[str] = field(default_factory=list)  # classes it names that the game's script loader refuses
+    super_class: str = ""
+    interfaces: tuple[str, ...] = ()
 
 
 def _parse_class(data: bytes) -> _ParsedClass | None:
@@ -229,8 +234,9 @@ def _parse_class(data: bytes) -> _ParsedClass | None:
         class_flags, pos = _u2(data, pos)
         this_index, pos = _u2(data, pos)
         this_class = utf8.get(class_name_index.get(this_index, -1), "")
-        pos += 2  # super_class
+        super_index, pos = _u2(data, pos)
         interfaces_count, pos = _u2(data, pos)
+        interfaces = tuple(sorted(utf8.get(class_name_index.get(_u2(data, pos + 2 * n)[0], -1), "") for n in range(interfaces_count)))
         pos += 2 * interfaces_count
         fields_count, pos = _u2(data, pos)
         fields: dict[tuple[str, str], _Member] = {}
@@ -253,7 +259,7 @@ def _parse_class(data: bytes) -> _ParsedClass | None:
             name, descriptor = utf8.get(name_index, ""), utf8.get(descriptor_index, "")
             methods[(name, descriptor)] = _Member(name, descriptor, access_flags)
         return _ParsedClass(this_class, major, minor, methods, fields, referenced_classes, class_flags,
-                            sandbox_forbidden(referenced_classes, data))
+                            sandbox_forbidden(referenced_classes, data), utf8.get(class_name_index.get(super_index, -1), ""), interfaces)
     except (IndexError, KeyError, UnicodeDecodeError):
         return None
 
@@ -288,25 +294,58 @@ def _diff_members(kind: str, old: dict[tuple[str, str], _Member], new: dict[tupl
         if kind == "method" and (old_member.access_flags ^ new_member.access_flags) == _ACC_SYNCHRONIZED:
             expected.append(f"{kind} {_label(key)}: synchronized modifier changed (expected -- lock-object refactor)")
         else:
-            modified.append({"member": _label(key), "before_flags": old_member.access_flags, "after_flags": new_member.access_flags})
+            modified.append({"member": _label(key), "name": key[0], "before_flags": old_member.access_flags, "after_flags": new_member.access_flags})
     return removed, added, modified, expected
 
 
-def _diff_class(class_name: str, old: _ParsedClass, new: _ParsedClass) -> dict | None:
+def _closed_to_others(old: _ParsedClass, new: _ParsedClass) -> tuple[str, bool] | None:
+    """(how the class's kind changed, whether that breaks another class), or None. `new A()` of a class made abstract throws, a subclass of one
+    made final does not load, and a class made an interface is called another way (106.3, second review). Losing final harms nobody."""
+    def words(flags: int) -> str:
+        return " ".join([word for bit, word in ((0x0400, "abstract"), (0x0010, "final")) if flags & bit] + ["interface" if flags & 0x0200 else "class"])
+
+    was, now = old.access_flags & 0x0610, new.access_flags & 0x0610
+    return (f"{words(was)} -> {words(now)}", bool(now & ~was or (was ^ now) & 0x0200)) if was != now else None
+
+
+def _header_changes(old: _ParsedClass, new: _ParsedClass, allowed: set[str]) -> list[str]:
+    """Another superclass or interface set: every member is there and the class is no longer what the game casts it to (106.3 G8)."""
+    changes = []
+    kind = _closed_to_others(old, new)
+    if kind and kind[1] and new.class_name not in allowed:
+        changes.append(kind[0])
+    if old.super_class != new.super_class and new.super_class not in allowed:
+        changes.append(f"extends {old.super_class} -> {new.super_class}")
+    if [name for name in set(old.interfaces) ^ set(new.interfaces) if name not in allowed]:
+        changes.append(f"implements {list(old.interfaces)} -> {list(new.interfaces)}")
+    return changes
+
+
+def _set_aside_named(modified: list[dict], allowed: set[str], expected: list[str]) -> list[dict]:
+    """The modifier changes the caller did not name; the named ones go to `expected`."""
+    named = [entry for entry in modified if allowed & {entry["member"], entry["member"].partition("(")[0], entry["name"]}]
+    expected += [f"{entry['member']}: modifiers changed (named by --allow-changed)" for entry in named]
+    return [{k: v for k, v in entry.items() if k != "name"} for entry in modified if entry not in named]
+
+
+def _diff_class(class_name: str, old: _ParsedClass, new: _ParsedClass, allowed: set[str] | None = None) -> dict | None:
     expected: list[str] = []
+    header = _header_changes(old, new, allowed or set())
     if (old.major_version, old.minor_version) != (new.major_version, new.minor_version):
         expected.append(f"class-file version {old.major_version}.{old.minor_version} -> {new.major_version}.{new.minor_version} (expected -- different compiler/JDK)")
     methods_removed, methods_added, methods_modified, method_expected = _diff_members("method", old.methods, new.methods)
     fields_removed, fields_added, fields_modified, field_expected = _diff_members("field", old.fields, new.fields)
+    methods_modified = _set_aside_named(methods_modified, allowed or set(), expected)
+    fields_modified = _set_aside_named(fields_modified, allowed or set(), expected)
     expected += method_expected + field_expected
     # What the shipped class already named is no change of the rebuild: refusing it stopped every relink of a class that logs
     # through a StringWriter (review 106.3 area 3, 2026-12-28). It is said, not judged.
     forbidden = [name.replace("/", ".") for name in new.sandbox_refused if name not in old.sandbox_refused]
     kept = [name.replace("/", ".") for name in new.sandbox_refused if name in old.sandbox_refused]
-    if not (methods_removed or methods_added or methods_modified or fields_removed or fields_added or fields_modified or expected or forbidden or kept):
+    if not (header or methods_removed or methods_added or methods_modified or fields_removed or fields_added or fields_modified or expected or forbidden or kept):
         return None
     return {
-        "class": class_name,
+        "class": class_name, "header_changes": header,
         "methods_removed": methods_removed, "methods_added": methods_added, "methods_modified": methods_modified,
         "fields_removed": fields_removed, "fields_added": fields_added, "fields_modified": fields_modified,
         "expected_differences": expected,
@@ -320,8 +359,17 @@ def _classes_from_jar(data: bytes) -> dict[str, bytes]:
         return {info.filename.replace("\\", "/"): read_limited(archive, info, MAX_CLASS_BYTES) for info in archive.infolist() if not info.is_dir() and info.filename.lower().endswith(".class")}
 
 
-def compare_jars(original_bytes: bytes, new_bytes: bytes) -> dict:
-    """Compare a rebuilt jar with the original: class list added/removed, per-class member diff."""
+def _code_differs(javap: Path, original_bytes: bytes, new_bytes: bytes) -> dict[str, str]:
+    """{class: its first difference in code} between the two jars, or one entry saying why that could not be read."""
+    old, new = _classes_from_jar(original_bytes), _classes_from_jar(new_bytes)
+    try:
+        return differences(javap, {name: (old[name], new[name]) for name in sorted(old.keys() & new.keys())})
+    except ClassCodeError as exc:
+        return {"(not compared)": str(exc)}
+
+
+def compare_jars(original_bytes: bytes, new_bytes: bytes, allow_changed: list[str] | None = None) -> dict:
+    """Compare a rebuilt jar with the original: class list added/removed, per-class header and member diff."""
     original_classes = _classes_from_jar(original_bytes)
     new_classes = _classes_from_jar(new_bytes)
     added_classes = sorted(set(new_classes) - set(original_classes))
@@ -337,7 +385,7 @@ def compare_jars(original_bytes: bytes, new_bytes: bytes) -> dict:
         if old_info is None or new_info is None:
             unparseable.append(name)
             continue
-        diff = _diff_class(name, old_info, new_info)
+        diff = _diff_class(name, old_info, new_info, {given.replace(".", "/") for given in allow_changed or []})
         if diff is not None:
             class_changes.append(diff)
             if diff["forbidden_sandbox_references"]:
@@ -358,6 +406,7 @@ def compare_jars(original_bytes: bytes, new_bytes: bytes) -> dict:
         "added_classes": added_classes, "removed_classes": removed_classes,
         "class_changes": class_changes, "unparseable_classes": sorted(unparseable),
         "forbidden_sandbox_references": forbidden_overall,
+        "header_changes": {entry["class"]: entry["header_changes"] for entry in class_changes if entry["header_changes"]},
         "unexpected_member_or_class_loss": bool(removed_classes) or unexpected_member_loss,
         "has_unreviewed_additions": unexpected_addition,
     }
@@ -397,7 +446,7 @@ def _is_kept(name: str, pattern: str) -> bool:
 def _comparison_status(comparison: dict) -> str:
     if comparison["unexpected_member_or_class_loss"]:
         return "FAIL"
-    if comparison.get("classes_without_source") or comparison["unparseable_classes"] or comparison["forbidden_sandbox_references"] or comparison["has_unreviewed_additions"]:
+    if comparison.get("classes_without_source") or comparison["unparseable_classes"] or comparison["forbidden_sandbox_references"] or comparison["has_unreviewed_additions"] or comparison.get("header_changes"):
         return "REVIEW"
     return "PASS"
 
@@ -406,11 +455,11 @@ def _comparison_status(comparison: dict) -> str:
 
 def _package_jar(original_jar: Path, classes_dir: Path, output_jar: Path) -> list[str]:
     """Rebuild original_jar's content, replacing/adding compiled classes; every other entry (the
-    manifest included) is copied through unchanged. Mirrors build.py's package_compiled_jar."""
+    manifest included) but a signature is copied through unchanged. Mirrors build.py's package_compiled_jar."""
     class_files = sorted(path for path in classes_dir.rglob("*.class") if path.is_file())
     replacements = {path.relative_to(classes_dir).as_posix(): path for path in class_files}
     with zipfile.ZipFile(original_jar) as original:
-        original_entries = {info.filename: read_limited(original, info) for info in original.infolist() if not info.is_dir()}
+        original_entries = {info.filename: read_limited(original, info) for info in original.infolist() if not info.is_dir() and not is_signature_file(info.filename)}
     contents = {name: (replacements[name].read_bytes() if name in replacements else data) for name, data in original_entries.items()}
     contents.update({name: path.read_bytes() for name, path in replacements.items()})
     output_jar.parent.mkdir(parents=True, exist_ok=True)
@@ -437,9 +486,10 @@ def rebuild_jar(
     mod: Path, sources: str, jar: str, *,
     vanilla_core: Path | None = None, jdk: Path | None = None,
     provider_roots: list[Path] | None = None, output: Path | None = None, install: bool = False,
-    keep_classes: list[str] | None = None,
+    keep_classes: list[str] | None = None, allow_changed: list[str] | None = None,
 ) -> dict:
-    """`keep_classes` names what may be taken over from the old jar without source: a bundled library's folder, or a class."""
+    """`keep_classes` names what may be taken over from the old jar without source: a bundled library's folder, or a class.
+    `allow_changed` names members whose modifiers, and superclasses or interfaces that, may change."""
     keep = _keep_patterns(keep_classes or [])
     workspace, working = _resolve_workspace(Path(mod))
     sources_dir = _resolve_sources_dir(workspace, working, sources)
@@ -486,7 +536,8 @@ def rebuild_jar(
 
     new_jar_path = output_dir / original_jar.name
     _package_jar(original_jar, classes_dir, new_jar_path)
-    comparison = compare_jars(original_jar.read_bytes(), new_jar_path.read_bytes())
+    comparison = compare_jars(original_jar.read_bytes(), new_jar_path.read_bytes(), allow_changed)
+    comparison["code_differs"] = _code_differs(jdk_info.javap, original_jar.read_bytes(), new_jar_path.read_bytes())
     built = {path.relative_to(classes_dir).as_posix() for path in classes_dir.rglob("*.class")}
     unbuilt, comparison["synthetic_classes_kept"] = classes_without_source(original_jar.read_bytes(), built)
     comparison["classes_kept_on_request"] = [name for name in unbuilt if any(_is_kept(name, pattern) for pattern in keep)]

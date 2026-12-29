@@ -212,3 +212,38 @@ was called broken except one severity: a utility mod's bundled library (Fast Eng
 
 **Found by CI, not by the reviewers:** 37 folder walks in `scan/` took the file system's own order, so two machines could list a mod's findings in another order, and a check that keeps the first
 find could keep another one. All are sorted, and so are the 99 in the other packages (106.4, kind "order"); `tests/test_walk_order.py` fails on a new one.
+
+## Phase 3, area 4: saves and bytecode
+
+Reviewed 2026-12-29 at 8328aa5e by two fresh read-only agents, one for `bytecode/` (G), one for `save/` (S). All shown on made-up mods and saves, some also on real saves.
+
+| # | Kind | Fault | Verdict |
+|---|---|---|---|
+| G1 | K4 | relink, port-interfaces, patch-jar-sources and jar-packets call a source faithful when its text, numbers or branches differ from the jar | fixed: one comparison of the whole code, `class_code.py` |
+| G2 | stale | relink builds from left-over sources, or from a decompile of an older jar | fixed |
+| G3 | K6 | src-to-jar undoes a change made only in the jar, such as a translation, and says PASS | fixed: refused unless named |
+| G4 | K7 | a source that is not UTF-8 puts replacement characters into the jar, or stops the queue | fixed |
+| G5, G6 | K4 | a second class in a source, and one of two sources of one name, are installed unproved | fixed |
+| G7, G8 | K4, K6 | less access, a static change or another superclass passes | fixed: reported, and refused unless named |
+| G9, G10 | stale | a relink queue and `java-matrix --skip-known` reuse answers for another core or mod version | fixed |
+| G11, G12 | K4 | the code digest misses switch targets; a bytecode rule leaves method references behind | fixed |
+| S1 | K4 | "safe to remove" for a save full of the mod's ids | fixed: ids are read under the names the game writes (RC8-101, RC8-102) |
+| S2, S7 | K4, order | save-doctor passes a save whose class the new version dropped; a snapshot restore can lose the save | fixed |
+| S3, S9, S10 | K4, K7 | save-compat says LOADS for a dropped package, an unreadable jar, an alias it did not see | fixed |
+| S4, S11 | K7 | classes in `defined-in=` and `enum-type=`, and NaN in attributes and vectors, are not seen | fixed; what NaN does on load is not proven |
+| S5 | K4 | the release gate's content half never ran | fixed |
+| S6, S13, S15 | K1, K7 | script counts, save comparison and fingerprint miss objects | fixed |
+| S8, S14 | K1 | VERIFIED and CURRENT without anything compared | fixed |
+| S12, S16, S17 | K8, K1, K7 | false alarms without a descriptor; a removal plan that leaves a dangling reference; `#` rows count as defined | fixed |
+
+**Did they happen?** Read-only over all 188 steps of the 130 jar patch folders on record (87 mods, 789 changed classes), 2026-12-29. Text and number constants of every changed class: each difference
+is a repair made on purpose or the compiler's way of joining text; no replacement characters. For the 287 classes that came from relinked, ported or decompiled sources also calls, fields and
+arithmetic: the same. **Limit:** the order of steps and the sense of a branch were not compared, and two jars that exist twice in their mod (Erexeus 1.3.0, Special Hullmod Upgrades) were left out.
+No stored save verdict exists in `Done/` or `In operation/`.
+
+**Second review.** Two fresh agents reviewed the fixes: 15 more faults, all fixed, except that a method's `throws` list is still not compared. The costliest: the new comparison ignored a class's own header, so an edit never built was recorded as built (made by
+the fix); "safe to remove" did not name enabled mods that need the mod, and stood when a data file could not be read; the release gate gave a false FAIL over another mod's ids (made by the fix).
+
+**Measured on real files.** 359 sources of 25 mods compiled and compared with their jars: 320 the same, 10 really different (Mirfak: the jar was translated, its source was not), 11 do not compile, 18 honest
+ones refused (Arkships and RotcesRats, built with Eclipse's compiler; use `patch-jar-class` there). Six real saves keep or improve their verdict; Nexerelin's false "will fail" is gone.
+**Limits.** Removed or transient fields are not checked, and the answers say so. A CSV broken after a good header is not noticed. A process killed between the two renames of a restore leaves the old save under its `.replaced-` name.

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from bridgeforge.bytecode.bytecode import inspect_bytecode, rewrite_class
 from bridgeforge.bytecode.bytecode_diff import diff_bytecode
-from bridgeforge.zipsafe import read_limited
+from bridgeforge.zipsafe import is_signature_file, read_limited
 
 
 @dataclass(frozen=True)
@@ -85,6 +85,18 @@ def plan_bytecode(inputs: list[Path], rules_path: Path) -> dict[str, object]:
     return {"schema_version": 1, "mode": "PLAN_ONLY", "rules": [asdict(rule) for rule in rules], "planned": planned, "rejected": rejected}
 
 
+def _refuse_leftovers(data: bytes, rules: list[BytecodeRule], where: str) -> None:
+    """A rule rewrites invoke and field instructions. A method reference (`O::r`) names the member through a method handle, which
+    stayed on the old owner while the result said every reference was moved (106.3 G12)."""
+    from .class_code import handles
+
+    found = handles(data)
+    for rule in rules:
+        if rule.action in ("remap-method-reference", "remap-field-reference") and (rule.owner, rule.name, rule.descriptor) in found:
+            raise ValueError(f"{where} still names {rule.owner}.{rule.name}{rule.descriptor} after rule {rule.id}, through a method reference "
+                             f"({rule.owner.rsplit('/', 1)[-1]}::{rule.name}) that no rule rewrites; output was discarded.")
+
+
 def apply_bytecode_class(input_path: Path, output_path: Path, rules_path: Path, approved_rule_ids: set[str]) -> dict[str, object]:
     """Apply explicitly approved exact rules to an output copy, never in place."""
     source, output = input_path.expanduser().resolve(), output_path.expanduser().resolve()
@@ -100,6 +112,7 @@ def apply_bytecode_class(input_path: Path, output_path: Path, rules_path: Path, 
             next_path = Path(directory) / f"rewrite-{index}.class"
             rewrite_class(current, next_path, rule)
             current = next_path
+        _refuse_leftovers(current.read_bytes(), selected, source.name)
         semantic = diff_bytecode([source], [current])
         if len(semantic["changed_classes"]) != 1:
             raise ValueError("Bytecode rewrite changed an unexpected class set.")
@@ -130,6 +143,7 @@ def apply_bytecode_jar(input_path: Path, output_path: Path, rules_path: Path, ap
         original_members: dict[str, bytes] = {}
         with zipfile.ZipFile(source) as original, zipfile.ZipFile(candidate_jar, "w") as rewritten:
             for info in original.infolist():
+                if is_signature_file(info.filename): continue
                 data = read_limited(original, info.filename)
                 original_members[info.filename] = data
                 if info.filename in entry_rules:
@@ -137,6 +151,7 @@ def apply_bytecode_jar(input_path: Path, output_path: Path, rules_path: Path, ap
                     for index, (rule, _) in enumerate(entry_rules[info.filename]):
                         next_path = temporary / f"rewrite-{index}.class"; rewrite_class(current, next_path, rule); current = next_path
                     data = current.read_bytes()
+                if info.filename.endswith(".class") and any(rule.owner.encode() in data for rule in selected): _refuse_leftovers(data, selected, info.filename)
                 rewritten.writestr(info, data)
         with zipfile.ZipFile(candidate_jar) as rewritten:
             if any(read_limited(rewritten, name) != data for name, data in original_members.items() if name not in entry_rules):

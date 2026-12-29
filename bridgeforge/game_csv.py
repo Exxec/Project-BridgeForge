@@ -48,6 +48,13 @@ def game_rows(path: Path) -> list[dict[str, str]] | None:
     return [row for row, commented in zip(rows, flags, strict=True) if not commented]
 
 
+def game_ids(path: Path) -> set[str]:
+    """The `id` of every row the game keeps: a line starting with `#` is dropped, whichever column holds the id (RC8-47). Empty
+    when the file is absent or cannot be read."""
+    ids = ((row.get("id") or "").strip() for row in game_rows(path) or ())
+    return {value for value in ids if value and not value.startswith("#")}
+
+
 def _header(line: str) -> list[str]:
     """The header cells: split at every comma, trimmed, one quote taken off each end."""
     cells = (cell.strip(_JAVA_TRIM) for cell in line.split(","))

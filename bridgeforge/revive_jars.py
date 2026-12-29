@@ -67,6 +67,9 @@ def approved_rebuilds(workspace: Path, findings: list[dict], *, approved: set[st
         except BytecodeUnavailable as exc:
             refused.append(refusal("jar-linkage-unresolved", f"relink: {exc}", unavailable=True))
             relinked = {"state": None, "jars": []}
+        except (OSError, ValueError) as exc:  # one source or jar that cannot be read must not stop the revive (106.3 G4)
+            refused.append(refusal("jar-linkage-unresolved", f"relink: {exc}"))
+            relinked = {"state": None, "jars": []}
         if relinked["state"] in ("RELINKED", "PARTIAL") and any(j.get("state") == "RELINKED" for j in relinked["jars"]):
             steps.append(({"finding": "jar-linkage-unresolved", "files": [j["jar"] for j in relinked["jars"] if j.get("state") == "RELINKED"],
                            "why": "approved (relink)"}, len(findings)))
@@ -79,6 +82,9 @@ def approved_rebuilds(workspace: Path, findings: list[dict], *, approved: set[st
             done = [j["jar"] for j in port_interfaces(workspace, vanilla_core, apply=True)["jars"] if j.get("state") == "PORTED"]
         except BytecodeUnavailable as exc:
             refused.append(refusal("jar-interface-method-missing", f"port-interfaces: {exc}", unavailable=True))
+            done = []
+        except (OSError, ValueError) as exc:
+            refused.append(refusal("jar-interface-method-missing", f"port-interfaces: {exc}"))
             done = []
         if done:
             steps.append(({"finding": "jar-interface-method-missing", "files": done, "why": "approved (port-interfaces)"}, len(findings)))
@@ -155,31 +161,6 @@ def _source_root(working: Path, source: str) -> str:
     return root.as_posix()
 
 
-def _patched_apart(workspace: Path, jar: str, source: str) -> bool:
-    """Was the class in the working jar changed without its source (a translated string, a relink)? A rebuild would undo that."""
-    import zipfile
-
-    from .bytecode.src_to_jar import class_sha, original_root, read_ledger
-    from .jar_backed import class_entry
-    from .linkage import _class_names
-    from .zipsafe import read_class
-
-    original, entry = original_root(workspace), class_entry(workspace / "working" / source)
-    if original is None or not (original / jar).is_file():
-        return False
-    if source in read_ledger(workspace / "working"):  # built since: only an edit of the class after that build would be lost
-        then = {key.rpartition("|")[0]: sha for key, sha in read_ledger(workspace / "working", "classes").items() if key.endswith(f"|{source}")}
-        built = then.get(Path(jar).as_posix())
-        if built is not None:
-            return class_sha(workspace / "working" / jar, entry) != built
-        if not then:  # a ledger from before 104.61 does not say
-            return False  # and when only another jar was built, this one is compared with the original as before
-    if not all(entry in _class_names(path) for path in (original / jar, workspace / "working" / jar)):
-        return False
-    with zipfile.ZipFile(original / jar) as before, zipfile.ZipFile(workspace / "working" / jar) as now:
-        return read_class(before, f"{entry}.class") != read_class(now, f"{entry}.class")
-
-
 def _rebuild_one(workspace: Path, packet: dict, jar: str, sources: list[str], reference_core: Path | None, libs: list[Path] | None) -> list[str]:
     """The classes put into `jar`. Raises _Refused."""
     from .bytecode.src_to_jar import src_to_jar
@@ -197,9 +178,6 @@ def _rebuild_one(workspace: Path, packet: dict, jar: str, sources: list[str], re
     if reference is None:
         raise _Refused("the game version the mod was made for is not known: give --reference-core CORE here, or run "
                        f'`bridgeforge src-to-jar "{workspace}" --jar {jar} --vanilla-core "{core}" --reference-core CORE --apply`')
-    apart = [source for source in sources if _patched_apart(workspace, jar, source)]
-    if apart:
-        raise _Refused(f"the class of {', '.join(apart)} was changed in the jar without its source (a translation or a relink), and a rebuild would undo that")
     libraries = [*(libs or [Path(p) for p in packet.get("libs") or []]), *other_mod_jars(working, (read_mod_info(working) or {}).get("id"), reference, None)]
     classes: list[str] = []
     for root in sorted({_source_root(working, source) for source in sources}):

@@ -9,7 +9,8 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from bridgeforge.bytecode.src_to_jar import (SrcToJarError, _javap_text, changed_sources, confirm_built, layout_free_javap, read_ledger,
+from bridgeforge.bytecode.class_code import ClassCodeError, differences, layout_free_javap
+from bridgeforge.bytecode.src_to_jar import (changed_sources, confirm_built, read_ledger,
                                              src_to_jar, unbuilt_sources)
 from bridgeforge.scan.scanner import scan_mod
 from tests.support import javac_path, resolved_temp_dir, stub_core
@@ -108,12 +109,12 @@ class SrcToJarTests(unittest.TestCase):
             hostile = "data/scripts/Spawner$/" + "../" * 12 + victim.relative_to(victim.anchor).as_posix()
             with mock.patch.object(module, "original_root", return_value=module.original_root(ws)), \
                     mock.patch.object(module, "_class_entries", return_value={**real, hostile: b"hostile bytes"}), \
-                    mock.patch.object(module, "_javap_text", return_value="same"), \
-                    mock.patch.object(Path, "is_file", lambda path: True):
+                    mock.patch.object(module, "differences", return_value={}):
                 problems = module.prove_authoritative(ws, "jars/mod.jar", ["data/scripts/Spawner.java"],
                                                       reference_core=root / "core", jdk=Path(self.javac).resolve().parent.parent)
             self.assertEqual(victim.read_bytes(), b"untouched")
-        self.assertTrue(any("points outside the proof's folder" in problem for problem in problems), problems)
+        # Since 106.3 G5 the jar's classes reach the disk under a number (`class_code._listings`), never under their entry's name.
+        self.assertEqual(problems, [f"{hostile}: in the jar but not produced by the original source"])
 
     def test_only_plain_class_entries_are_read_for_the_proof(self) -> None:
         from bridgeforge.bytecode.src_to_jar import _class_entries
@@ -521,7 +522,7 @@ class LayoutFreeJavapTests(unittest.TestCase):
 
 
 class JavapTextTests(unittest.TestCase):
-    """`_javap_text` on real classes (review of 100.24): what the proof sees must tell different constants apart."""
+    """`class_code.differences` on real classes (review of 100.24): what the proof sees must tell different constants apart."""
 
     def setUp(self) -> None:
         from bridgeforge.bytecode.java_toolchain import find_jdk
@@ -543,7 +544,7 @@ class JavapTextTests(unittest.TestCase):
 
     def _differ(self, first: str, second: str) -> bool:
         with resolved_temp_dir() as root:
-            return _javap_text(self.javap, self._class(root, "a", first)) != _javap_text(self.javap, self._class(root, "b", second))
+            return bool(differences(self.javap, {"K": (self._class(root, "a", first).read_bytes(), self._class(root, "b", second).read_bytes())}))
 
     def test_non_ascii_strings_of_the_same_length_differ(self) -> None:
         # cp1252 javap output turned both CJK pairs into "??" and 'é'/'ê' into one replacement character.
@@ -560,11 +561,8 @@ class JavapTextTests(unittest.TestCase):
         self.assertFalse(self._differ('String d() { return "東方 #1"; }', 'String d() { return "東方 #1"; }'))
 
     def test_a_class_javap_cannot_read_is_an_error_not_an_empty_match(self) -> None:
-        with resolved_temp_dir() as root:
-            broken = root / "K.class"
-            broken.write_bytes(b"not a class")
-            with self.assertRaises(SrcToJarError):
-                _javap_text(self.javap, broken)
+        with self.assertRaises(ClassCodeError):
+            differences(self.javap, {"K": (b"not a class", b"nor this one")})
 
 
 if __name__ == "__main__":

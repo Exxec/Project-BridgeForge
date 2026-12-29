@@ -241,6 +241,8 @@ def render(result: dict) -> str:
         state = "installed" if row.get("installed") else ("NOT installed: " + "; ".join(row["errors"]) if row.get("errors") else row["status"])
         lines.append(f"- {row['jar']}: {row['status']} ({state}); classes {', '.join(row['classes_to_rewrite']) or 'none'}"
                      + (f"; blocked by {', '.join(row['blocked_classes'])}" if row["blocked_classes"] else ""))
+    if result.get("unreadable"):  # said, not judged: what such a class names is not known (106.3)
+        lines += ["", "## Not read, so not relinked", ""] + [f"- {text}" for text in result["unreadable"]]
     renamed = [(o, c) for o, c in result["classes"].items() if c["renamed"]]
     if renamed:
         lines += ["", "## Classes", ""]

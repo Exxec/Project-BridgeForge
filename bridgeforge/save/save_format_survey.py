@@ -71,8 +71,8 @@ def survey_save(save: Path | str) -> dict[str, object]:
 
     player_ref = None
     for element in iter_elements(campaign):
-        if element.tag == "playerFleet" and "ref" in element.attrs:
-            player_ref = element.attrs["ref"]
+        if element.tag == "playerFleet" and ("ref" in element.attrs or "z" in element.attrs):
+            player_ref = element.attrs.get("ref") or element.attrs["z"]  # written in place when nothing before it held the fleet
             break
     if player_ref is None:
         notes.append("no playerFleet reference found")

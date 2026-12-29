@@ -22,7 +22,7 @@
       "write_text": 1
     },
     "bytecode/jar_batch.py": {
-      "write_text": 4
+      "write_text": 1
     },
     "bytecode/jar_patch.py": {
       "write_text": 2
@@ -179,9 +179,6 @@
       "write_text": 3
     },
     "save/save_risk.py": {
-      "write_text": 1
-    },
-    "save/save_snapshot.py": {
       "write_text": 1
     },
     "save/save_summary.py": {

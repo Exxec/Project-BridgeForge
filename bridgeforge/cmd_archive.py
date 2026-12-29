@@ -66,6 +66,8 @@ def add_parser(subcommands) -> None:
     release_cmd.add_argument("--vanilla-core", type=Path)
     release_cmd.add_argument("--rig", type=Path, help="rig copy of the mod for the copy-drift gate")
     release_cmd.add_argument("--corpus-dir", type=Path, help="save corpus to re-check (default: In operation/save_corpus/<mod-id>/)")
+    for command in (promote_cmd, release_cmd):
+        command.add_argument("--mods", type=Path, help="the mods folder the corpus saves are loaded with, so the names of their other mods are recognised")
     release_cmd.add_argument("--policy", type=Path, help="licence policy JSON (default: bundled release_policy.json)")
     release_cmd.add_argument("--behavior-diff", type=Path, help="D5 behavior-diff JSON; required by the D-series release gate")
     release_cmd.add_argument("--behavior-risks", type=Path, help="D1 risks.json consumed by the behavior release gate")
@@ -257,6 +259,9 @@ def _run_relink(args: argparse.Namespace) -> int:
     except BytecodeUnavailable as exc:  # the bytecode route's helper could not build or run (104.6)
         print(f"bridgeforge: relink could not run its bytecode helper: {exc}", file=sys.stderr)
         return 1
+    except (OSError, ValueError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
@@ -264,9 +269,12 @@ def _run_relink(args: argparse.Namespace) -> int:
         print(f"{row['state']:13} {row['workspace']}" + "".join(f"\n  {j['jar']}: {j['state']} ({j['classes']} class(es)"
                                                           + (f", {j['route']} {j['classification']}" if j.get("route") else "")
                                                           + (f", replaced by the {j['superseded_by']} route" if j.get("superseded_by") else "") + ")"
+                                                          + "".join(f"\n    why: {why}" for why in j.get("why") or [] if not j.get("refused"))
                                                           + "".join(f"\n    refused {r['class']}: {r['why']}" for r in j.get("refused") or [])
                                                           for j in row.get("jars") or [])
               + (f"\n  no source: {', '.join(row['missing_source'])}" if row.get("missing_source") else "")
+              + "".join(f"\n  unread: {text}" for text in row.get("unreadable_source") or [])
+              + (f"\n  error: {row['error']}" if row.get("error") else "")
               + (f"\n  removed in RC8: {', '.join(row['port'])}" if row.get("port") else ""))
     if "counts" in result:
         print("counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())))
@@ -332,7 +340,7 @@ def _run_promote(args: argparse.Namespace) -> int:
         result = promote_mod(args.mod, args.repo_root, original=args.original, baseline=args.baseline,
             behavior_diff=args.behavior_diff, behavior_risks=args.behavior_risks,
             behavior_unknowns=args.behavior_unknowns, expected_changes=args.expected_changes,
-            vanilla_core=args.vanilla_core, rig=args.rig, corpus_dir=args.corpus_dir,
+            vanilla_core=args.vanilla_core, rig=args.rig, corpus_dir=args.corpus_dir, mods_dir=args.mods,
             policy=args.policy, apply=args.apply)
     except (ValueError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
@@ -474,6 +482,7 @@ def _run_release(args: argparse.Namespace) -> int:
             vanilla_core=args.vanilla_core,
             rig=args.rig,
             corpus_dir=args.corpus_dir,
+            mods_dir=args.mods,
             policy_path=args.policy,
             behavior_diff_path=args.behavior_diff,
             behavior_risks_path=args.behavior_risks,

@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import unittest
+import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -10,7 +11,7 @@ from unittest import mock
 from bridgeforge import boot_test
 from bridgeforge.bytecode import java_matrix
 from bridgeforge.cli import main
-from tests.support import link_dir, resolved_temp_dir
+from tests.support import link_dir, resolved_temp_dir, write_text
 
 
 def _fake_jdk(root: Path, name: str, version: str) -> Path:
@@ -27,6 +28,11 @@ def _rig(root: Path) -> Path:
     target = root / "core"
     target.mkdir()
     link_dir(target, rig / "starsector-core")
+    # What the ledger and the checkpoint go by: the core's build and the mods' content (106.3 G10).
+    with zipfile.ZipFile(target / "starfarer_obf.jar", "w") as archive:
+        archive.writestr("V.class", "Starsector 0.98.5a-RC10")
+    for mod in ("m", "new_mod"):
+        write_text(rig / "mods" / mod / "mod_info.json", '{"id": "%s", "version": "1"}' % mod)
     return rig
 
 

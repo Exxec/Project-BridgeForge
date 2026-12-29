@@ -99,6 +99,16 @@ def find_jdk(explicit: Path | None = None, repo_root: Path | None = None, prefer
     return found[0] if found else None
 
 
+def comparison_jdks(vanilla_core: Path | None, explicit: Path | None = None) -> list[JdkInfo]:
+    """The JDKs to rebuild a class with when it is compared with a jar's, the usual one first, then the game's own Java 17 (its `jre/bin`
+    has javac since 0.98.5a-RC9). One source can give other code: javac 25 switches on an enum of the same file without the
+    `$SwitchMap$` table javac 17 makes (67 of 3670 classes of the game's API compiled with both, 2026-12-29)."""
+    first = find_jdk(explicit)
+    game = Path(vanilla_core).expanduser().resolve().parent / "jre" if vanilla_core is not None and explicit is None else None
+    second = find_jdk(game) if game is not None and game.is_dir() else None
+    return [jdk for jdk in (first, second if second and first and second.home != first.home and second.javap.is_file() else None) if jdk is not None]
+
+
 _RELEASE_VERSION = re.compile(r'^JAVA_VERSION="(?:1\.)?(\d+)', re.MULTILINE)
 
 

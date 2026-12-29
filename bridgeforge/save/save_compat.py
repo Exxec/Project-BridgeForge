@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import re
-import zipfile
 from pathlib import Path
 
-from bridgeforge.bytecode.jar_audit import _is_jar_zip, _resolve_jar_classes
+from bridgeforge.scan.scanner import _load_lenient_json_file
+
 from ..build_tag import BuildTagError, _find_mod_info
-from bridgeforge.scan.scanner import _load_lenient_json_file, _loaded_mod_jars
+from .save_aliases import CLASS_ATTRIBUTES
+from .save_class_index import (  # noqa: F401  # re-exported: Salvor and the other save modules take them from here
+    HELD, MISSING, OPEN, UNSURE, ClassProviders, ModClassIndex, SaveCompatError, _entry_names, _package_of,
+)
+from .save_reader import _decode_element_name
 
 """Save/build class-reference compatibility check (roadmap P3b-B).
 
@@ -32,18 +36,16 @@ vanilla) registered a short XStream alias for it:
      appears as the tag
      `<com.fs.starfarer.api.impl.campaign.shared.WormholeManager_-WormholeData>`.
 
-2. **`cl="..."` attributes.** When a field's *actual* runtime type differs
+2. **`cl="..."` attributes** (and `defined-in`, `enum-type`, `resolves-to`:
+   `save_aliases.CLASS_ATTRIBUTES`). When a field's *actual* runtime type differs
    from its *declared* type (the common XStream "resolve polymorphism"
    case — e.g. a `List` field holding a `Market` instance, or an interface
    field holding a specific plugin implementation), XStream instead keeps the
    declared-type element tag and adds a `cl="..."` attribute naming the real
    class. Confirmed real forms:
    - A short vanilla alias for vanilla types the game itself aliased
-     (`cl="Sstm"`, `cl="Plnt"`, `cl="CCEnt"`, `cl="COrbt"`, ...). These are
-     cryptic and collide across totally unrelated vanilla classes, so they
-     must never be treated as belonging to a mod. There is no general way to
-     decode them without a curated alias table, so this module never invents
-     package/class attribution from a short alias alone.
+     (`cl="Sstm"`, `cl="Plnt"`, `cl="CCEnt"`, `cl="COrbt"`, ...). They are
+     listed in `save_aliases.GAME_ALIASES` and are never a mod's class.
    - The mod's own simple name, when aliased that way
      (`cl="ExipiratedAvestaSubmarketPlugin"`).
    - The dotted FQN **with a literal `$`** (attribute values are ordinary
@@ -67,9 +69,7 @@ forms: a numeric "simple name" is not a legal identifier to concatenate.
 
 ## Attribution: telling "this mod's class" from vanilla noise
 
-Because short vanilla aliases are indistinguishable from arbitrary strings
-without a curated table, this module never guesses that a short/cryptic
-token belongs to a mod. A save reference is attributed to the mod under test
+This module never guesses that a short name belongs to a mod. A save reference is attributed to the mod under test
 only when:
   - it exactly matches one of the mod's own computed aliases (above) — this
     resolves whether the class the save needs is present in the build being
@@ -79,6 +79,8 @@ only when:
     how a class the build **removed entirely** (so it has no aliases of its
     own left to match) is still caught, via its still-present siblings'
     shared package.
+The second rule is a guess at the owner: `data.scripts` belongs to dozens of mods. It gives `missing` only when `mods_dir` is given and
+every mod the save ever had is there (`unknown_owners` is empty); otherwise the name is a limitation, marked `package_of_this_mod`.
 Anything else -- a short alias, or a dotted/simple candidate whose package
 can't be tied to the mod (and, when `vanilla_core` is supplied, isn't
 resolvable as vanilla either) -- is reported under `limitations`, never
@@ -89,174 +91,7 @@ silently claimed as a pass or a failure.
 _TAG_PATTERN = re.compile(
     r"<(/?)([A-Za-z_][\w.\-]*)((?:\s+[\w:.\-]+=\"[^\"]*\")*)\s*(/?)>"
 )
-_CL_ATTR_PATTERN = re.compile(r'\bcl="([^"]*)"')
-
-# A bare (non-dotted) token is only worth considering as a class name if it
-# looks like a Java simple class name: starts uppercase, and is not an
-# ALL-CAPS field name like "WAYPOINTS" (real save data uses those for map/
-# list field tags; no vanilla or mod class is ever referenced that way).
-_PLAUSIBLE_SIMPLE_NAME = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
-
-
-def _looks_like_bare_class_name(token: str) -> bool:
-    return bool(_PLAUSIBLE_SIMPLE_NAME.match(token)) and not token.isupper()
-
-
-def _aliases_for_class(dotted_dollar: str) -> set[str]:
-    """All save-alias forms a class's dotted-with-`$` name can appear as."""
-    aliases = {dotted_dollar}
-    if "$" in dotted_dollar:
-        aliases.add(dotted_dollar.replace("$", "_-"))
-    parts = dotted_dollar.split("$")
-    first_simple = parts[0].rsplit(".", 1)[-1]
-    simple_parts = [first_simple, *parts[1:]]
-    if not any(part.isdigit() for part in simple_parts):
-        if len(simple_parts) == 1:
-            # Top-level class: its own bare simple name is a legitimate alias.
-            aliases.add(simple_parts[0])
-        else:
-            # Nested class: only the outer+inner concatenation names *this*
-            # class. The bare outer name alone names the outer class, not
-            # this one, and must not be added here (it would make the outer
-            # class's alias falsely ambiguous with every one of its inner
-            # classes).
-            aliases.add("".join(simple_parts))
-    return aliases
-
-
-def _package_of(dotted_dollar: str) -> str:
-    base = dotted_dollar.split("$", 1)[0]
-    return base.rsplit(".", 1)[0] if "." in base else ""
-
-
-class SaveCompatError(ValueError):
-    """Raised when a save or mod/jar path cannot be resolved for this check."""
-
-
-def _entry_names(jar_path: Path) -> dict[str, Path]:
-    """Map each class entry in one jar/zip-containing-jar to that jar's path.
-
-    Only entry *names* are needed for save-compat (unlike jar-audit, which
-    also diffs bytecode), so the common case -- a real jar -- lists
-    zip-member names without reading any class bytes. `_resolve_jar_classes`
-    (which does read bytes) is reused only for the rarer "a .zip archive
-    containing a .jar" release-package shape it already knows how to unwrap.
-    """
-    try:
-        if not zipfile.is_zipfile(jar_path):
-            return {}
-        with zipfile.ZipFile(jar_path) as archive:
-            if _is_jar_zip(archive):
-                return {
-                    info.filename.replace("\\", "/"): jar_path
-                    for info in archive.infolist()
-                    if not info.is_dir() and info.filename.lower().endswith(".class")
-                }
-        entries = _resolve_jar_classes(jar_path, None, "jar")
-    except (ValueError, zipfile.BadZipFile, OSError):
-        return {}
-    return {name: jar_path for name in entries}
-
-
-def _class_index(source: Path) -> dict[str, Path]:
-    """internal class entry name (e.g. 'pkg/Outer$Inner.class') -> jar it was found in.
-
-    `source` may be a mod directory (its loaded jars, per `_loaded_mod_jars`)
-    or a single jar file / a .zip archive containing one.
-    """
-    source = Path(source).expanduser().resolve()
-    if not source.exists():
-        raise SaveCompatError(f"{source} does not exist.")
-    entries: dict[str, Path] = {}
-    if source.is_dir():
-        for jar in _loaded_mod_jars(source):
-            entries.update(_entry_names(jar))
-    else:
-        entries.update(_entry_names(source))
-    return entries
-
-
-def _dotted(entry_name: str) -> str:
-    """'pkg/Outer$Inner.class' -> 'pkg.Outer$Inner'."""
-    posix = entry_name.replace("\\", "/")
-    if posix.lower().endswith(".class"):
-        posix = posix[: -len(".class")]
-    return posix.replace("/", ".")
-
-
-_ALIAS_NAME = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+")
-
-
-def _xstream_aliases(mod_dir: Path, entries: dict[str, Path]) -> dict[str, str]:
-    """Save names a mod's plugin registers in `configureXStream` (alias name -> plugin class).
-
-    The game writes an XStream alias into the save instead of the class name: Star Lords' LordsModPlugin aliases its
-    classes to `faction.LawProposal`, `ai.LordAI` and more (owner's RC8 saves, 2026-11-17), which read as unresolved
-    classes. Only the class mod_info names as `modPlugin` is read, and only when it declares `configureXStream`; its
-    string literals shaped like dotted class names are taken as aliases. A plugin that registers them in a helper class
-    is not seen."""
-    from bridgeforge.scan.scan_classfile import _parse_class_file
-    from bridgeforge.zipsafe import read_class
-
-    try:
-        info = _load_lenient_json_file(_find_mod_info(mod_dir))
-    except BuildTagError:
-        return {}
-    plugin = info.get("modPlugin") if isinstance(info, dict) else None
-    if not isinstance(plugin, str) or not plugin.strip():
-        return {}
-    plugin = plugin.strip()
-    entry = plugin.replace(".", "/") + ".class"
-    jar = entries.get(entry)
-    if jar is None:
-        return {}
-    try:
-        with zipfile.ZipFile(jar) as archive:
-            data = read_class(archive, entry)
-    except (OSError, zipfile.BadZipFile, KeyError):
-        return {}
-    parsed = _parse_class_file(data) if data else None
-    if parsed is None or "configureXStream" not in parsed.utf8_values:
-        return {}
-    return {name: plugin for name in parsed.string_constants if _ALIAS_NAME.fullmatch(name)}
-
-
-class ModClassIndex:
-    """Alias index for one mod build, built from its loaded jars."""
-
-    def __init__(self, source: Path):
-        self.source = Path(source).expanduser().resolve()
-        self.entries = _class_index(self.source)
-        self.canonical: set[str] = {_dotted(name) for name in self.entries}
-        if self.source.is_dir():
-            # Loose .java scripts the game compiles at load are classes too: Emergent Threats' data/scripts/vice/listeners
-            # read as CLASS_UNRESOLVED in the owner's RC8 save, its jar holding only patches (2026-11-17).
-            from bridgeforge.scan.scan_jarchecks import _vanilla_loose_script_fqns
-
-            self.canonical |= _vanilla_loose_script_fqns(self.source)
-        self.alias_to_classes: dict[str, set[str]] = {}
-        self.packages: set[str] = set()
-        for canonical in self.canonical:
-            package = _package_of(canonical)
-            if package:
-                self.packages.add(package)
-            for alias in _aliases_for_class(canonical):
-                self.alias_to_classes.setdefault(alias, set()).add(canonical)
-        if self.source.is_dir():
-            for alias, plugin in _xstream_aliases(self.source, self.entries).items():
-                self.alias_to_classes.setdefault(alias, set()).add(plugin)
-                if _package_of(alias):
-                    self.packages.add(_package_of(alias))
-
-    @property
-    def is_empty(self) -> bool:
-        return not self.canonical
-
-    def resolve(self, token: str) -> set[str] | None:
-        return self.alias_to_classes.get(token)
-
-    def owns_package(self, package: str) -> bool:
-        return package in self.packages
+_CLASS_ATTR_PATTERN = re.compile(r'(?<![\w:.\-])(?:' + "|".join(CLASS_ATTRIBUTES) + r')="([^"]*)"')
 
 
 def _mod_id(mod_dir: Path) -> str | None:
@@ -312,18 +147,9 @@ def _sample_path(state: _StreamState, tag: str) -> str:
     return "/" + "/".join([*ancestors, tag])
 
 
-_XSTREAM_ESCAPE = re.compile(r"_([_-])")
-
-
-def _decode_element_name(name: str) -> str:
-    """XStream's XmlFriendlyNameCoder writes `_` as `__` and `$` as `_-` in element names (not in attribute values): Epta's
-    `industries_and_buildings.seven_proelefsi_industry` is saved as `industries__and__buildings.seven__proelefsi__industry`, and
-    reading it literally made save-doctor call the save WILL_LIKELY_FAIL (EPTA213-20261013)."""
-    return _XSTREAM_ESCAPE.sub(lambda m: "_" if m.group(1) == "_" else "$", name)
-
-
 def _scan_save_tokens(campaign_xml: Path):
-    """Stream campaign.xml line-by-line, yielding (token, is_cl_attr, sample_path) for each candidate.
+    """Stream campaign.xml line-by-line, yielding (token, is_class_attr, sample_path) for each candidate: every element name, and
+    the value of every attribute that names a class (CLASS_ATTRIBUTES). An array's `-array` suffix is left out.
 
     Never loads the whole ~10MB file into memory at once; a plain per-line
     readline() scan is enough because the game's XStream writer emits one
@@ -341,159 +167,226 @@ def _scan_save_tokens(campaign_xml: Path):
                     if state.stack and state.stack[-1] == name:
                         state.stack.pop()
                     continue
-                yield _decode_element_name(name), False, _sample_path(state, name)
-                for cl_match in _CL_ATTR_PATTERN.finditer(attrs):
-                    yield cl_match.group(1), True, _sample_path(state, name)
+                yield _decode_element_name(name).removesuffix("-array"), False, _sample_path(state, name)
+                for cl_match in _CLASS_ATTR_PATTERN.finditer(attrs):
+                    yield cl_match.group(1).removesuffix("-array"), True, _sample_path(state, name)
                 if not self_closing:
                     state.stack.append(name)
 
 
-def _vanilla_lookup(vanilla_core: Path | None) -> ModClassIndex | None:
+FIELDS_NOT_CHECKED = "only class names are checked: a field removed or made transient can still stop the load (RC8-32)"
+
+
+def _vanilla_lookup(vanilla_core: Path | None, notes: list[str]) -> ModClassIndex | None:
     if vanilla_core is None:
         return None
     try:
-        return ModClassIndex(vanilla_core)
-    except SaveCompatError:
+        index = ModClassIndex(vanilla_core)
+    except SaveCompatError as exc:
+        notes.append(f"the core could not be read, so the game's own classes were not ruled out: {exc}")
         return None
+    if index.is_empty:
+        notes.append(f"no class was found in the core {vanilla_core}, so the game's own classes were not ruled out")
+        return None
+    return index
 
 
-def check_save_compat(save_path: Path, mod_dir: Path, *, vanilla_core: Path | None = None) -> dict:
+def enabled_mod_folders(save: Path, mods_dir: Path, notes: list[str]) -> dict[str, Path]:
+    """The installed folder of every mod the save has enabled, by id; of all installed mods when it has no readable mod list."""
+    from .save_doctor import installed_mods
+    from .save_reader import SaveReadError, parse_descriptor
+
+    installed = installed_mods(mods_dir)
+    try:
+        wanted = [str(mod.get("id") or "") for mod in parse_descriptor(save)["enabled_mods"]]  # type: ignore[attr-defined]
+    except SaveReadError:
+        wanted = sorted(installed)
+        notes.append("the save's mod list could not be read: every installed mod was counted")
+    absent = [mod_id for mod_id in wanted if mod_id not in installed]
+    if absent:
+        notes.append("not in the mods folder: " + ", ".join(absent))
+    return {mod_id: installed[mod_id]["folder"] for mod_id in wanted if mod_id in installed}
+
+
+NO_MODS_FOLDER = "no mods folder was given (--mods), so a name nobody has can be another mod's"
+
+
+def unknown_owners(save: Path, mods_dir: Path | None, own: str | None) -> list[str]:
+    """Why a name mod `own` seems to own, by its prefix or package, may be another mod's; empty when every mod the save was ever
+    loaded with is enabled and installed, and it is one of them."""
+    from .save_doctor import installed_mods
+    from .save_reader import SaveReadError, parse_descriptor
+
+    if mods_dir is None:
+        return [NO_MODS_FOLDER]
+    try:
+        descriptor = parse_descriptor(save)
+    except SaveReadError:
+        return ["the save's mod list could not be read, so a name nobody has can be another mod's"]
+    ever, enabled = ({str(mod.get("id") or "") for mod in descriptor[key]} for key in ("all_mods_ever_enabled", "enabled_mods"))  # type: ignore[attr-defined]
+    if own not in enabled:
+        return ["the save does not have this mod enabled, so a name nobody has is another mod's or a leftover"]
+    absent = sorted((ever | enabled) - (enabled & {*installed_mods(mods_dir), own}))
+    return [f"the save was also loaded with {', '.join(absent)}, not enabled or not installed now: a name nobody has can be theirs"] if absent else []
+
+
+def class_indexes(folders: dict[str, Path], notes: list[str]) -> dict[str, ModClassIndex]:
+    """The class index of each mod folder. A mod that cannot be read is named in `notes` and left out."""
+    indexes: dict[str, ModClassIndex] = {}
+    for mod_id, folder in folders.items():
+        try:
+            indexes[mod_id] = ModClassIndex(folder)
+        except SaveCompatError as exc:
+            notes.append(f"{mod_id}: its classes could not be read ({exc})")
+    return indexes
+
+
+def _count(found: dict[str, dict], key: str, times: int, sample_path: str, **more: object) -> dict:
+    entry = found.setdefault(key, {"occurrences": 0, "sample_path": sample_path, **more})
+    entry["occurrences"] += times
+    return entry
+
+
+def _tokens_with_counts(campaign_xml: Path) -> dict[str, tuple[int, str, bool]]:
+    """Each class-name candidate of the save, how often it stands there, where first, and whether an attribute that names a class
+    holds it (an element can be named after a field)."""
+    in_attribute: set[str] = set()
+    counts: dict[str, int] = {}
+    where: dict[str, str] = {}
+    for token, is_attr, sample_path in _scan_save_tokens(campaign_xml):
+        if token not in counts:
+            counts[token], where[token] = 0, sample_path
+        counts[token] += 1
+        if is_attr:
+            in_attribute.add(token)
+    return {token: (times, where[token], token in in_attribute) for token, times in counts.items()}
+
+
+def _field_names(names: set[str], providers: ClassProviders) -> set[str]:
+    """Those of the open names that are fields of a class of the core or a mod."""
+    found: set[str] = set()
+    for index in (*providers.mods.values(), *([providers.vanilla] if providers.vanilla is not None else [])):
+        if names - found:
+            found |= index.declared_fields(names - found)
+    return found
+
+
+def _status(missing: dict, referenced: dict, open_names: dict) -> str:
+    """See `check_save_compat`. An UNKNOWN can have limitations: names of a package of this mod that nobody provides."""
+    if missing:
+        return "WILL_FAIL"
+    if not referenced:
+        return "UNKNOWN"
+    return "LOADS_WITH_LIMITATIONS" if open_names else "LOADS"
+
+
+def _rows(found: dict[str, dict], key: str) -> list[dict]:
+    return [{key: token, **entry} for token, entry in sorted(found.items())]
+
+
+def check_save_compat(save_path: Path, mod_dir: Path, *, vanilla_core: Path | None = None, mods_dir: Path | None = None) -> dict:
     """Check whether a save's referenced classes for `mod_dir`'s mod are present in its loaded jars.
 
-    Returns a dict with `status` (LOADS / WILL_FAIL / UNKNOWN), `referenced`,
-    `missing`, `ambiguous`, `mod_id`, `build_tag`, and `limitations`. See the
-    module docstring for exactly how save class references are decoded and
-    attributed.
+    Returns a dict with `status`, `referenced`, `missing`, `ambiguous`, `mod_id`, `build_tag`, `limitations` and `notes`:
+    - WILL_FAIL: the save names a class this mod should have and has not: one its plugin registers a name for, or, with `mods_dir`,
+      one of its package;
+    - LOADS: it names classes of this mod, all are there, and every other class name in it has a provider;
+    - LOADS_WITH_LIMITATIONS: as LOADS, but the save also names classes nobody here provides (`limitations`): another mod's, or this
+      mod's from a package the build dropped whole. `mods_dir`, the mods folder the save is loaded with, settles most of them;
+    - UNKNOWN: it names no class of this mod.
+    See the module docstring for how save class references are decoded and attributed.
     """
     campaign_xml = _resolve_save_path(save_path)
     mod_dir = Path(mod_dir).expanduser().resolve()
     index = ModClassIndex(mod_dir)
-    vanilla_index = _vanilla_lookup(vanilla_core)
+    notes = [FIELDS_NOT_CHECKED, *index.notes]
+    mod_id = _mod_id(mod_dir)
+    own = mod_id or str(mod_dir)
+    folders = enabled_mod_folders(campaign_xml, mods_dir, notes) if mods_dir is not None else {}
+    others = class_indexes({other: folder for other, folder in folders.items() if other != own}, notes)
+    doubts = [*unknown_owners(campaign_xml, mods_dir, mod_id), *(f"{other} could not be read" for other in folders if other != own and other not in others)]
+    providers = ClassProviders({own: index, **others}, _vanilla_lookup(vanilla_core, notes))
 
-    referenced: dict[str, dict[str, object]] = {}
-    missing: dict[str, dict[str, object]] = {}
+    referenced: dict[str, dict] = {}
+    missing: dict[str, dict] = {}
     ambiguous: dict[str, list[str]] = {}
-    limitations: dict[str, dict[str, object]] = {}
-
-    for token, _is_cl, sample_path in _scan_save_tokens(campaign_xml):
-        classes = index.resolve(token)
-        if classes:
+    limitations: dict[str, dict] = {}
+    tokens = _tokens_with_counts(campaign_xml)
+    for token, (times, sample_path, _is_class) in tokens.items():
+        judged = providers.judge(token)
+        if judged.kind in (HELD, UNSURE) and own in judged.owners:
+            classes = index.resolve(token.replace("_-", "$")) or {index.broken_aliases.get(token, token)}
             if len(classes) > 1:
-                ambiguous.setdefault(token, sorted(classes))
+                ambiguous[token] = sorted(classes)
             for class_name in classes:
-                entry = referenced.setdefault(class_name, {"occurrences": 0, "aliases": set(), "sample_path": sample_path})
-                entry["occurrences"] += 1
-                entry["aliases"].add(token)
-            continue
-
-        if "." in token or "_-" in token or "$" in token:
-            package = _package_of(token.replace("_-", "$"))
-            if index.owns_package(package):
-                entry = missing.setdefault(token, {"occurrences": 0, "sample_path": sample_path})
-                entry["occurrences"] += 1
-                continue
-            if vanilla_index is not None and vanilla_index.owns_package(package):
-                continue
-            entry = limitations.setdefault(token, {"reason": "unattributed dotted reference", "occurrences": 0, "sample_path": sample_path})
-            entry["occurrences"] += 1
-            continue
-
-        if not _looks_like_bare_class_name(token):
-            continue
-        if vanilla_index is not None:
-            if vanilla_index.resolve(token):
-                continue
-            entry = limitations.setdefault(token, {"reason": "unattributed non-vanilla simple name", "occurrences": 0, "sample_path": sample_path})
-            entry["occurrences"] += 1
-        else:
-            entry = limitations.setdefault(token, {"reason": "unattributed simple name (no vanilla_core to rule out vanilla)", "occurrences": 0, "sample_path": sample_path})
-            entry["occurrences"] += 1
-
-    if missing:
-        status = "WILL_FAIL"
-    elif referenced:
-        status = "LOADS"
-    else:
-        status = "UNKNOWN"
-
+                _count(referenced, class_name, times, sample_path, aliases=set())["aliases"].add(token)
+        if judged.kind == MISSING and own in judged.owners and (judged.registered or not doubts):
+            _count(missing, token, times, sample_path, reason=judged.reason)
+        elif judged.kind in (MISSING, OPEN, UNSURE):
+            _count(limitations, token, times, sample_path, reason=judged.reason, package_of_this_mod=own in judged.owners)
+    fields = _field_names({name for name in limitations if "." not in name and not tokens[name][2]}, providers)
+    for name in fields:
+        del limitations[name]
+    if fields:
+        notes.append(f"{len(fields)} name(s) that look like classes are fields of an installed class: " + ", ".join(sorted(fields)[:8]))
+    if any(row["package_of_this_mod"] for row in limitations.values()):
+        notes += doubts
+    if index.unpaired_aliases:
+        notes.append(f"{len(index.unpaired_aliases)} name(s) the plugin registers could not be tied to a class: " + ", ".join(sorted(index.unpaired_aliases)[:5]))
     return {
         "schema_version": 1,
         "mode": "READ_ONLY_SAVE_COMPAT",
         "save": str(campaign_xml),
         "mod_dir": str(mod_dir),
-        "mod_id": _mod_id(mod_dir),
+        "mod_id": mod_id,
         "build_tag": _build_tag_display(mod_dir),
-        "status": status,
-        "referenced": {
-            "count": len(referenced),
-            "classes": [
-                {
-                    "class": name,
-                    "occurrences": entry["occurrences"],
-                    "aliases": sorted(entry["aliases"]),
-                }
-                for name, entry in sorted(referenced.items())
-            ],
-        },
-        "missing": [
-            {
-                "reference": token,
-                "occurrences": entry["occurrences"],
-                "sample_path": entry["sample_path"],
-            }
-            for token, entry in sorted(missing.items())
-        ],
-        "ambiguous": [
-            {"alias": alias, "classes": classes}
-            for alias, classes in sorted(ambiguous.items())
-        ],
-        "limitations": [
-            {
-                "reference": token,
-                "reason": entry["reason"],
-                "occurrences": entry["occurrences"],
-                "sample_path": entry["sample_path"],
-            }
-            for token, entry in sorted(limitations.items())
-        ],
+        "status": _status(missing, referenced, limitations),
+        "classes_indexed": len(index.canonical),
+        "referenced": _referenced(referenced),
+        "missing": _rows(missing, "reference"),
+        "ambiguous": [{"alias": alias, "classes": classes} for alias, classes in sorted(ambiguous.items())],
+        "limitations": _rows(limitations, "reference"),
+        "index_notes": list(index.notes),
+        "notes": notes,
     }
+
+
+def _referenced(found: dict[str, dict]) -> dict:
+    return {"count": len(found), "classes": [{"class": name, "occurrences": entry["occurrences"], "aliases": sorted(entry["aliases"])}
+                                             for name, entry in sorted(found.items())]}
+
+
+def _still_named(token: str, class_name: str, new: ModClassIndex) -> bool:
+    """Whether the new build still gives `token` a class: the same one, or the one its plugin registers the name for (a moved class
+    keeps loading under its old alias)."""
+    return class_name in new.canonical or new.explicit_aliases.get(token) in new.canonical
 
 
 def compare_builds(save_path: Path, old_jar_or_mod: Path, new_jar_or_mod: Path) -> dict:
     """Which classes a save references that exist in `old_jar_or_mod` but not `new_jar_or_mod`.
 
     Pairs with `jar-audit`'s removed-class list: this narrows that list down
-    to only the classes a *specific save* actually needs.
+    to only the classes a *specific save* actually needs. UNKNOWN when the save names no class of the old build: then nothing was compared.
     """
     campaign_xml = _resolve_save_path(save_path)
-    old_index = ModClassIndex(old_jar_or_mod)
-    new_index = ModClassIndex(new_jar_or_mod)
+    old_index, new_index = ModClassIndex(old_jar_or_mod), ModClassIndex(new_jar_or_mod)
 
-    referenced_old: dict[str, dict[str, object]] = {}
-    for token, _is_cl, sample_path in _scan_save_tokens(campaign_xml):
-        classes = old_index.resolve(token)
-        if not classes:
-            continue
-        for class_name in classes:
-            entry = referenced_old.setdefault(class_name, {"occurrences": 0, "aliases": set(), "sample_path": sample_path})
-            entry["occurrences"] += 1
-            entry["aliases"].add(token)
-
-    dropped = sorted(name for name in referenced_old if name not in new_index.canonical)
-
+    referenced_old: dict[str, dict] = {}
+    dropped: set[str] = set()
+    for token, (times, sample_path, _is_class) in _tokens_with_counts(campaign_xml).items():
+        for class_name in old_index.resolve(token) or ():
+            _count(referenced_old, class_name, times, sample_path, aliases=set())["aliases"].add(token)
+            if not _still_named(token, class_name, new_index):
+                dropped.add(class_name)
     return {
         "schema_version": 1,
         "mode": "READ_ONLY_SAVE_COMPAT_COMPARE",
         "save": str(campaign_xml),
         "old": str(Path(old_jar_or_mod).expanduser().resolve()),
         "new": str(Path(new_jar_or_mod).expanduser().resolve()),
-        "referenced_in_old": {
-            "count": len(referenced_old),
-            "classes": [
-                {"class": name, "occurrences": entry["occurrences"], "aliases": sorted(entry["aliases"])}
-                for name, entry in sorted(referenced_old.items())
-            ],
-        },
-        "dropped_in_new": dropped,
-        "status": "WILL_FAIL" if dropped else "LOADS",
+        "referenced_in_old": _referenced(referenced_old),
+        "dropped_in_new": sorted(dropped),
+        "status": "WILL_FAIL" if dropped else "LOADS" if referenced_old else "UNKNOWN",
+        "notes": [FIELDS_NOT_CHECKED, *(f"{index.source} holds no class" for index in (old_index, new_index) if index.is_empty),
+                  *old_index.notes, *new_index.notes],
     }
