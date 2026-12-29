@@ -103,6 +103,13 @@ def add_parser(subcommands) -> None:
     wait = actions.add_parser("wait", help="wait until nobody uses this computer: exit 0 when a run may start, 3 when not in time, 4 when paused")
     wait.add_argument("--checks", type=int, default=12, metavar="N", help="how often to look (default 12)")
     wait.add_argument("--every", type=float, default=300, metavar="SECONDS", help="at most this long between two looks (default 300)")
+    queue = actions.add_parser("run-queue", help="play live runs of any kind one after another, each behind the idle gate: exit 0 when all passed (ROADMAP-3 128.3)")
+    queue.add_argument("plan", type=Path, help="JSON: {\"runs\": [{\"id\", \"command\": [words], \"minutes\", \"after\": [ids], \"put_back\": [words], \"when_passed\": [words]}]}")
+    queue.add_argument("--write", type=Path, required=True, metavar="FILE", help="the summary; each run's output goes beside it as <FILE>.<id>.log")
+    queue.add_argument("--record", action="store_true", help="also run `when_passed` (record, archive) after a pass; only on the owner's word")
+    queue.add_argument("--checks", type=int, default=12, metavar="N", help="looks at the computer before each run (default 12)")
+    queue.add_argument("--every", type=float, default=300, metavar="SECONDS", help="at most this long between two looks (default 300)")
+    queue.add_argument("--quiet", action="store_true", help="no progress lines")
 
 
 def _free_hours(hours: str | None) -> int:
@@ -119,6 +126,27 @@ def _free_hours(hours: str | None) -> int:
     return 1 if problem else 0
 
 
+def _run_queue(args: argparse.Namespace) -> int:
+    from bridgeforge.live.idle_gate import wait
+    from bridgeforge.live.run_queue import run_queue
+
+    def say(line: str) -> None:
+        if not args.quiet:
+            print(line, file=sys.stderr, flush=True)
+
+    try:
+        result = run_queue(args.plan, args.write, record=args.record, quiet=args.quiet, gate=lambda: wait(args.checks, args.every, say=say))
+    except (OSError, ValueError) as exc:
+        print(f"bridgeforge: {args.plan}: {exc}", file=sys.stderr)
+        return 2
+    for row in result["runs"]:
+        steps = "".join(f"; {key.replace('_', ' ')}: {row[key]}" for key in ("put_back", "when_passed") if key in row)
+        print(f"{row['result']:8} {row['id']}: {row['detail']}{steps}")
+    if result["stopped"]:
+        print(f"Stopped: {result['stopped']}. Not played: {', '.join(result['not_played']) or 'nothing'}. The same command goes on from here.")
+    return 1 if result["stopped"] or result["attention"] else 0
+
+
 def run_cli(args: argparse.Namespace) -> int:
     if args.live_action == "pause":
         record = pause(args.reason)
@@ -127,6 +155,8 @@ def run_cli(args: argparse.Namespace) -> int:
         print("Live testing resumed." if resume() else "Live testing was not paused.")
     elif args.live_action == "free-hours":
         return _free_hours(args.hours)
+    elif args.live_action == "run-queue":
+        return _run_queue(args)
     elif args.live_action == "wait":
         from bridgeforge.live.idle_gate import wait
         return wait(args.checks, args.every, say=lambda line: print(line, flush=True))
