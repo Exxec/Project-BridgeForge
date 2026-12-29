@@ -153,9 +153,9 @@ def _summary(report: dict) -> list[str]:
     lines.append("- Atlas vs D-series: " + ", ".join(f"{n} {rec['counts'][n]}" for n in CATEGORIES) + ".")
     naming = [f["matching_lines"] for f in report["changelogs"]["files"] if f["matching_lines"]]
     lines.append(f"- [AUTHOR CLAIM] {sum(naming)} author changelog line(s) name the feature in {len(naming)} file(s); hints, not evidence.")
-    unread = [t for t in report["trees"] if t["unread"]]
-    if unread:
-        lines.append("- unknown: not every file was read (" + ", ".join(f"{t['id']} {len(t['unread'])}" for t in unread) + "), so nothing is called absent from those trees; section 8 names the files.")
+    unread = {t["id"]: sum(u["content"] for u in t["unread"]) for t in report["trees"]}
+    if any(unread.values()):
+        lines.append("- unknown: not every file was read (" + ", ".join(f"{tree_id} {count}" for tree_id, count in unread.items() if count) + "), so nothing is called absent from those trees; section 8 names the files.")
     lines.append(f"- [STATIC] readable code: {report['decompiled']['status']}" + (f", {report['decompiled']['decompiled_classes']} class version(s)" if report["decompiled"]["status"] == "DONE" else "") + ".")
     lines.append(f"- {len(report['hypotheses'])} hypothesis(es) unproven, {len(report['unknowns'])} unknown(s) listed with their tests below.")
     return lines

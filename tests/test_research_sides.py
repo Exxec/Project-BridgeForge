@@ -104,6 +104,22 @@ class InitialiserTests(unittest.TestCase):
         self.assertEqual((found.outside_lines("a/Gun#<init> ()V"), found.outside_lines("a/Gun#fire ()V")), ([4], []))
 
 
+    def test_a_static_initialiser_leaves_out_the_lines_between_its_own(self) -> None:
+        def index(jar: Path):
+            return {"a/Gun": [{"name": "<clinit>", "descriptor": "()V", "lines": [2, 9], "body_digest": jar.stem}]}, ""
+
+        def runner(toolchain, source: Path, output: Path) -> tuple[int, str]:
+            new = b"new" in (source / "a" / "Gun.class").read_bytes()
+            _write(output / "a" / "Gun.java", f"class Gun {{\n  static int A = {2 if new else 1};\n  static final int INLINED = {8 if new else 7};\n  static int B = 3;\n}}\n")
+            _write(output / "a" / "Gun.lines.json", json.dumps({"pairs": [[2, 2], [9, 4]]}))
+            return 0, ""
+
+        with resolved_temp_dir() as root, mock.patch("bridgeforge.research.research_diff.find_toolchain", return_value=(TOOLCHAIN, "")):
+            diff = build_diff(gun_jar(root / "old.jar", "old"), gun_jar(root / "new.jar", "new"), indexer=index, runner=runner)["methods"][0]["diff"]
+        self.assertIn("+  static int A = 2;", diff)
+        self.assertFalse(any("INLINED" in line for line in diff))
+
+
 class CacheTests(unittest.TestCase):
     def test_a_class_of_another_vineflower_is_made_again_and_one_without_a_map_is_linked_again(self) -> None:
         newer = replace(TOOLCHAIN, vineflower_version="9")

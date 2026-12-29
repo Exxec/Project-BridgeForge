@@ -86,8 +86,9 @@ def _sections(side: dict[str, dict], row: dict) -> tuple[list[str], tuple[int, i
         return [], None, (status["why"] if status else (f"no method map ({method_map.index})" if method_map else "no method map")) or "unmapped"
     text = info["path"].read_text(encoding="utf-8", errors="replace").splitlines()
     # A constructor's field initialisers stand outside its body; without them a changed `range = 500f` read as "identical" (106.3 B4).
-    fields = [text[line - 1] for line in method_map.outside_lines(row["id"]) if line <= len(text)] if method_map else []
-    return fields + text[span[0] - 1:span[1]], span, ""
+    outside = [line for line in method_map.outside_lines(row["id"]) if line <= len(text)] if method_map else []
+    body = [] if status and status["basis"] == "lines" and outside else text[span[0] - 1:span[1]]
+    return [text[line - 1] for line in outside] + body, span, ""
 
 
 def _diff_row(row: dict, old_side: dict, new_side: dict, max_lines: int) -> dict:

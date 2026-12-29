@@ -128,7 +128,7 @@ def _atlas_section(trees: dict[str, dict], atlas_db: Path, matcher: Matcher) -> 
 
 def _fill_ledger(ledger: Ledger, parts: dict) -> None:
     feature_claims(ledger, parts["tree_rows"])
-    ids = removal_claims(ledger, parts["removal"], parts["drop"], any(t["label"] == "working" and t["unread"] for t in parts["tree_rows"]))
+    ids = removal_claims(ledger, parts["removal"], parts["drop"], any(t["label"] == "working" and any(u["content"] for u in t["unread"]) for t in parts["tree_rows"]))
     parity_claims(ledger, parts["parity"])
     live_claims(ledger, parts["live"])
     gate_claims(ledger, parts["gate"]["gates"])
@@ -151,9 +151,10 @@ def _unread_inputs(analysis: dict[str, dict]) -> list[dict]:
     """One input per tree that was not read whole: what it seems to lack may be in there (106.3 B8)."""
     out = []
     for tree_id, item in analysis.items():
-        if item["unread"]:
-            named = "; ".join(f"{u['file']} ({u['why']})" for u in item["unread"][:5]) + (" ..." if len(item["unread"]) > 5 else "")
-            out.append({"name": f"unread files ({tree_id})", "status": "MISSING", "path": "", "note": f"{len(item['unread'])} file(s) or jar entries were not read: {named}",
+        lost = [u for u in item["unread"] if u["content"]]
+        if lost:
+            named = "; ".join(f"{u['file']} ({u['why']})" for u in lost[:5]) + (" ..." if len(lost) > 5 else "")
+            out.append({"name": f"unread files ({tree_id})", "status": "MISSING", "path": "", "note": f"{len(lost)} file(s) or jar entries were not read: {named}",
                         "command": "open the named files by hand, or replace a damaged jar with an intact copy, then run the report again"})
     return out
 

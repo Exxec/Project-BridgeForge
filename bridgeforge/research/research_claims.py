@@ -74,12 +74,17 @@ def feature_claims(ledger: Ledger, trees: list[dict]) -> None:
             ledger.claim("feature", f"`{term}` occurs {info['hits']} time(s) in {info['files']} file(s) or jar entries of the {tree['label']} tree ({tree['rel']})", STATIC,
                          [f"{tree['rel']}/{e}" for e in info["examples"]], "text-search")
         absent = [t for t in tree["terms"] if t not in tree["term_summary"]]
-        if absent and tree["unread"]:
-            names = [f"{u['file']}" for u in tree["unread"]]
-            ledger.claim("feature", f"{_names(absent)} not found in what could be read of the {tree['label']} tree ({tree['rel']}); {len(names)} file(s) or jar entries were not read "
-                         f"({_names(names)}), so this does not say it is absent", STATIC, [tree["rel"]], "text-search")
-        elif absent:
-            ledger.claim("feature", f"no occurrence of {_names(absent)} in the {tree['label']} tree ({tree['rel']})", STATIC, [tree["rel"]], "text-search")
+        if absent:
+            ledger.claim("feature", _absence(absent, tree), STATIC, [tree["rel"]], "text-search")
+
+
+def _absence(absent: list[str], tree: dict) -> str:
+    """Absence is only said of a tree whose code and data were all read; a spreadsheet or an archive that was not is named beside it (106.3 B8)."""
+    where = f"the {tree['label']} tree ({tree['rel']})"
+    lost, others = ([u["file"] for u in tree["unread"] if u["content"] is content] for content in (True, False))
+    if lost:
+        return f"{_names(absent)} not found in what could be read of {where}; {len(lost)} file(s) or jar entries were not read ({_names(lost)}), so this does not say it is absent"
+    return f"no occurrence of {_names(absent)} in {where}" + (f"; not searched, being neither text nor code: {_names(others)}" if others else "")
 
 
 def removal_claims(ledger: Ledger, removals: dict, dropped: dict, working_unread: bool = False) -> dict[str, str]:

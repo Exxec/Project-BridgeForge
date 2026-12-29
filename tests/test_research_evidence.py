@@ -97,9 +97,10 @@ class SearchTests(unittest.TestCase):
                 archive.writestr("data/hullmods/Other.class", b"nothing")
                 archive.writestr("data/hullmods/User.class", b"Ldata/hullmods/Other;")
             _write(root / "data" / "hullmods" / "Other.java", "class Other {}")
+            _write(root / "data" / "hullmods" / "hull_mods.csv", "x,data.hullmods.Other")
             files = {h["file"] for h in search_tree(root, Matcher(("data.hullmods.Other",))).hits}
             slashed = {h["file"] for h in search_tree(root, Matcher(("data/hullmods/Other",))).hits}
-        self.assertEqual(files, {"jars/m.jar!data/hullmods/Other.class", "jars/m.jar!data/hullmods/User.class", "data/hullmods/Other.java"})
+        self.assertEqual(files, {"jars/m.jar!data/hullmods/Other.class", "jars/m.jar!data/hullmods/User.class", "data/hullmods/Other.java", "data/hullmods/hull_mods.csv"})
         self.assertEqual(slashed, files)
 
     def test_a_file_name_term_keeps_its_dot(self) -> None:
@@ -121,6 +122,9 @@ class SearchTests(unittest.TestCase):
             feature_claims(ledger, [{**tree, "unread": unread}])
             self.assertIn(expected, texts(ledger.claims))
             self.assertEqual("no occurrence" in texts(ledger.claims), not unread)
+        ledger = Ledger()
+        feature_claims(ledger, [{**tree, "unread": [{"file": "rules.xlsx", "why": "not a text file", "content": False}]}])
+        self.assertIn("no occurrence of zapper in the working tree (working); not searched, being neither text nor code: rules.xlsx", texts(ledger.claims))
 
 
 class BaselineTests(unittest.TestCase):
@@ -261,7 +265,7 @@ class RecordTests(unittest.TestCase):
         own = {"mod_id": "casemod", "workspace": "Case", "version": "1.0", "verdict": "PASS"}
         other = {"mod_id": "zapper_other", "workspace": "Other", "version": "1", "verdict": "PASS"}
         with resolved_temp_dir() as root:
-            group = self._runs(root, [own, other])
+            group = self._runs(root, [own, other], log="zapper fired")
             named = self._runs(root, [{**own, "seen": ["zapper fired"]}, other])
             alone = self._runs(root, [own], log="zapper fired")
         self.assertEqual((group["names_feature"], group["named_elsewhere"]), (False, True))

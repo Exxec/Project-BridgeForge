@@ -74,6 +74,7 @@ def resolve_methods(class_name: str, details: list[dict], pairs: list[tuple[int,
     rows = []
     for method in sorted(details, key=lambda m: (m["name"], m["descriptor"])):
         row = {"id": method_identity(class_name, method["name"], method["descriptor"]), "status": UNMAPPED, "lines": None, "outside": [], "basis": "", "why": ""}
+        initialiser = method["name"] in ("<init>", "<clinit>")
         if not method["lines"]:
             rows.append({**row, "why": "the bytecode method has no line-number table (abstract, synthetic or stripped)"})
             continue
@@ -86,10 +87,11 @@ def resolve_methods(class_name: str, details: list[dict], pairs: list[tuple[int,
             rows.append({**row, "why": f"its lines fall in {len(touched)} different decompiled methods"})
         elif touched:
             a, b = spans[touched[0]]
-            fields = [line for line in mapped if not a + 1 <= line <= b + 1] if method["name"] in ("<init>", "<clinit>") else []
+            fields = [line for line in mapped if not a + 1 <= line <= b + 1] if initialiser else []
             rows.append({**row, "status": MAPPED, "lines": [a + 1, b + 1], "outside": fields, "basis": "method"})
         else:
-            rows.append({**row, "status": MAPPED, "lines": [mapped[0], mapped[-1]], "basis": "lines"})
+            # Between two field lines of an initialiser stand others that are not its own (constants the compiler inlined): keep the list.
+            rows.append({**row, "status": MAPPED, "lines": [mapped[0], mapped[-1]], "outside": mapped if initialiser else [], "basis": "lines"})
     return rows
 
 
