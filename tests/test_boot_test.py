@@ -127,6 +127,7 @@ class BootTestLaunchTests(unittest.TestCase):
         runtime_dir = _make_rig(self.enterContext(resolved_temp_dir()))
         listing = runtime_dir / "mods" / "enabled_mods.json"
         listing.write_bytes(b"the test's")
+        _write_fake_launcher(runtime_dir, "print('booting')")
         (listing.parent / "enabled_mods.json.bootbak").write_bytes(b"the owner's")
         with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
             result = boot_test.run_boot_test(runtime_dir, ["other"], timeout=5)

@@ -60,7 +60,7 @@ None.
 
 - [109.1](../ROADMAP-3.md#L146) **Plan a targeted follow-up battle** #424
 - [112.1](../ROADMAP-3.md#L256) **Bisect regressions across revisions** #427
-- [112.2](../ROADMAP-3.md#L268) **Minimize conflicting mod sets** #428
+- [112.2](../ROADMAP-3.md#L268) **Minimize conflicting mod sets** #427
 - [113.1](../ROADMAP-3.md#L280) **Snapshot successful qualification** #424
 - [113.2](../ROADMAP-3.md#L289) **Verify, compare and restore snapshots** #425
 
