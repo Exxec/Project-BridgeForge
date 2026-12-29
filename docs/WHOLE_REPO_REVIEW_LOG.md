@@ -152,5 +152,9 @@ Reviewed 2026-12-28 at fbf55664 by a fresh read-only agent; `escalation/`, `shad
 | C11 | order | `escalation prune --apply` deletes verified work that was not applied, and ignores a live run | shown | fixed |
 | C12 | small | jar sources outside `src/`; `approve-fixer` drops other policy keys; revoked fixers as precedent; `shadow-triage` partial record; a usage limit as FAILED attempts | mostly shown | fixed: all five |
 
+**Second review.** Two fresh agents reviewed the fixes and B2: 17 more findings, all fixed except the limit below. The costliest: an acceptance without details hid new damage an agent made, and
+the edit was applied; an acceptance missed `count:43` turning 60, one more faulty line, REVIEW turning MANUAL and a removed null check; a revocation cleaned a copy and called itself done;
+one member's record covered another's exception when no mod was on the stack. **Limit:** a list a check cuts short is compared as far as it was shown, with the number of hidden items.
+
 **Did they happen?** Read-only over the real records, 2026-12-28: 337 of 339 escalation ledgers (two are locked) and all 28 rulings. C1: no failed attempt was applied. C2: no accepted
 attempt has an exit code other than 0; 22 older ones do not record it. C5: no line is unreadable, and nothing was ever revoked. Not measured: C3, C4, C7 (61 reports carry an acceptance).
