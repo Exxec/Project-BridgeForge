@@ -206,7 +206,9 @@ def select_workspaces(queue: Path, changed: list[str], validated: list[Path] | N
             continue
         status = live_status(workspace)["status"]
         if status != "CURRENT":
-            chosen[workspace.name] = f"shipped files changed since the last PASS run ({status})" if status == "STALE" else f"no recorded run hash ({status})"
+            why = {"STALE": "shipped files changed since the last PASS run", "CONTRADICTED": "the same files failed after the last PASS run",
+                   "UNREADABLE": "a line of the run log after the last PASS run cannot be read"}
+            chosen[workspace.name] = f"{why.get(status, 'no recorded run hash')} ({status})"
             continue
         summary = last_manifest_summary(queue, workspace) if rig is not None else None
         if summary is None:

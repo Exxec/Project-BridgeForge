@@ -7,7 +7,7 @@ earlier acceptance covers it for the same mod version:
 - a probe FAIL line (`check|subject`) listed in a member's `working/probe_accepted.json` (the standing, owner-written list), or in
   a `reports/live_accepted.jsonl` entry that `accept_run` wrote when it accepted that line for the member's current version;
 - a caught exception, when such an entry lists that very exception (`caught_id`), and it is an entry of every tested member on its
-  stack. Until 106.3 an entry held only how many there were; such a one still covers its own mod's exceptions, by number.
+  stack (of every tested member, when none is on it). Until 106.3 an entry held only how many there were; such a one still covers its own mod's exceptions, by number.
 
 A finding not covered leaves out the member it belongs to (`split_uncovered`, ROADMAP-3 98.23 m): the other members are
 recorded, never accepting that member's lines, and the result names it. A finding no single member owns (by
@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 from bridgeforge.corpus.corpus_releases import version_text  # an object version joined (100.6)
 from bridgeforge.jsonl_log import read_records
 from bridgeforge.live.live_accept import ACCEPTED_LOG, caught_id, probe_fail_keys
+from bridgeforge.mod_files import read_mod_info
 
 _NOT_A_CLASS = re.compile(r"\bmodule-info is not a class\b")
 
@@ -84,20 +85,14 @@ def _condition_holds(entry: dict, details: dict[str, list[str]], enabled: set[st
     return "item" not in entry or all(condition_met(entry["item"], details.get(key, []), enabled) for key in entry["keys"])
 
 
-def _mod_id(workspace: Path) -> str:
-    from bridgeforge.scan.scanner import _load_lenient_json_file
-
-    info = _load_lenient_json_file(workspace / "working" / "mod_info.json")
-    return str(info.get("id") or "") if isinstance(info, dict) else ""
-
-
 def _covering(group: dict, groups: list[dict], tested: dict[str, Path], entries: list[dict]) -> list[dict]:
     """The earlier acceptances that cover one distinct caught exception, or [] when it is not covered. The version an entry was
     given for is its own mod's, so an exception with tested members on its stack needs an entry of each of them: another
-    member's record of the same run says nothing about their version now (ROADMAP-3 106.3 C7)."""
-    named = [tested[mod_id].name for mod_id in group.get("involved") or [] if mod_id in tested]
-    listed = [e for e in entries if caught_id(group) in (e.get("caught_ids") or ()) and (not named or e.get("workspace") in named)]
-    if listed and set(named) <= {e.get("workspace") for e in listed}:
+    member's record of the same run says nothing about their version now. With no tested member on the stack any of them may be
+    the cause (its data, say), so it needs an entry of every one (ROADMAP-3 106.3 C7)."""
+    named = {tested[mod_id].name for mod_id in group.get("involved") or [] if mod_id in tested} or {workspace.name for workspace in tested.values()}
+    listed = [e for e in entries if caught_id(group) in (e.get("caught_ids") or ()) and e.get("workspace") in named]
+    if listed and named <= {e.get("workspace") for e in listed}:
         return listed
     owner = _caught_owner(group, tested)
     if owner is None:
@@ -211,7 +206,7 @@ def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None
     covered = {key for entry in entries for key in entry["keys"]}
     covered |= _covered_summaries(logged, covered | set(set_aside))
     uncovered_keys = [key for key in keys if key not in covered]
-    groups, tested = list(caught_info.get("groups") or []), {_mod_id(workspace): workspace for workspace in workspaces}
+    groups, tested = list(caught_info.get("groups") or []), {str((read_mod_info(workspace / "working") or {}).get("id") or ""): workspace for workspace in workspaces}
     covers = [_covering(group, groups, tested, entries) for group in groups]
     uncovered_caught = not all(covers)
     used = [entry for entry in entries if entry["keys"] & set(keys) or any(entry is e for cover in covers for e in cover)]
@@ -350,7 +345,8 @@ def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: 
     tangled = any(_caught_owner(group, tested) is None and set(group.get("involved") or []) & set(left) for group in groups)
     caught_entries = [entry for mod_id in tested if mod_id not in left for entry in earlier[mod_id]]
     others = [group for group in groups if _caught_owner(group, tested) in left]
-    covers = [_covering(group, groups, tested, caught_entries) for group in groups if group not in others]
+    kept_members = {mod_id: workspace for mod_id, workspace in tested.items() if mod_id not in left}
+    covers = [_covering(group, groups, kept_members, caught_entries) for group in groups if group not in others]
     unattributed_caught = tangled or not all(covers)
     others_keys = sorted({key for item in left.values() for key in item["uncovered_probe_fail"]})
     kept_keys = set(carry["keys"]) - set(others_keys)

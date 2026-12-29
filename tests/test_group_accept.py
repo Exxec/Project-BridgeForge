@@ -430,10 +430,17 @@ class CaughtExceptionIdentityTests(unittest.TestCase):
             self.assertEqual((0, False), (carry["split"]["kept_caught"], carry["split"]["unattributed_caught"]))
         self.assertEqual([caught_id(state)], newer["split"]["others_caught"])
 
-    def test_an_exception_no_member_threw_is_covered_by_any_record_that_names_it(self) -> None:
+    def test_an_exception_no_member_threw_needs_a_record_of_every_tested_member(self) -> None:
         with resolved_temp_dir() as root:
             tested = self._bench(root)
+            for workspace in tested.values():
+                self._version(workspace, "1")
             self._accept(tested["b"], self._group("NullPointerException"))
+            self.assertTrue(self._assess(root, tested, self._group("NullPointerException"))["uncovered_caught"])
+            self._accept(tested["a"], self._group("NullPointerException"))
+            self._version(tested["a"], "2")  # a changed since: it may be what throws this now
+            self.assertTrue(self._assess(root, tested, self._group("NullPointerException"))["uncovered_caught"])
+            self._version(tested["a"], "1")
             self.assertFalse(self._assess(root, tested, self._group("NullPointerException"))["uncovered_caught"])
             other = self._assess(root, tested, self._group("IllegalStateException"))
         self.assertTrue(other["uncovered_caught"])

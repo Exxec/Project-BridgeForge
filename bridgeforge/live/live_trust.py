@@ -22,7 +22,7 @@ import re
 from datetime import date
 from pathlib import Path
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
-from bridgeforge.jsonl_log import append_record, read_records
+from bridgeforge.jsonl_log import append_record, read_records, unreadable_after
 from bridgeforge.corpus.corpus_releases import version_text  # an object version joined, as the game shows it (100.6)
 
 LIVE_DIR = "_live"
@@ -171,7 +171,8 @@ def _tested_version(run: dict) -> str | None:
 
 def live_status(workspace: Path) -> dict:
     """CURRENT: the newest PASS run tested exactly the files shipped now. STALE: something changed since.
-    CONTRADICTED: the same files failed in a later run. UNKNOWN_BUILD: the report says LIVE_VALIDATED but no run record holds a hash (runs before 2026-10-04).
+    CONTRADICTED: the same files failed in a later run. UNREADABLE: a line of the run log after that PASS cannot be read, and it may
+    be such a failure. UNKNOWN_BUILD: the report says LIVE_VALIDATED but no run record holds a hash (runs before 2026-10-04).
     NOT_TESTED: neither."""
     workspace = Path(workspace)
     runs = read_records(workspace / "reports" / RUN_LOG).records
@@ -191,6 +192,10 @@ def live_status(workspace: Path) -> dict:
         if failed and current == last["shipped_sha256"]:
             return {"status": "CONTRADICTED", "test_id": last["test_id"], "tested_version": _tested_version(last), "date": last.get("date"),
                     "failed_by": failed[-1]["test_id"], "reason": f"the same files failed later, in {failed[-1]['test_id']}"}
+        lost = unreadable_after(workspace / "reports" / RUN_LOG, runs.index(last)) if current == last["shipped_sha256"] else 0
+        if lost:
+            return {"status": "UNREADABLE", "test_id": last["test_id"], "tested_version": _tested_version(last), "date": last.get("date"),
+                    "reason": f"{lost} line(s) of {workspace / 'reports' / RUN_LOG} after that run cannot be read, and one may record a failure; mend them, or run the test again"}
         return {"status": "CURRENT" if current == last["shipped_sha256"] else "STALE", "test_id": last["test_id"],
                 "tested_version": _tested_version(last), "date": last.get("date"),
                 "provenance": "BOUND" if last.get("provenance") == "BOUND" else "UNKNOWN", "manifest_id": last.get("manifest_id")}

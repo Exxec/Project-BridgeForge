@@ -137,6 +137,7 @@ def _live_line(workspace: Path) -> str:
     if live.get("test_id"):
         state = ("the shipped files are the ones tested" if live["status"] == "CURRENT"
                  else "the run was not bound to staged inputs by a pre-launch manifest" if live["status"] == "UNBOUND"
+                 else live["reason"] if live["status"] in ("CONTRADICTED", "UNREADABLE")
                  else "the shipped files changed after that run")
         return f"Live-validated {live.get('date') or 'date not recorded'} (test {live['test_id']}); {state}."
     if live["status"] == "UNKNOWN_BUILD":
