@@ -22,6 +22,13 @@ LOG_FAIL = ("1 [Thread-3] INFO  com.bridgeforge.probe.ProbeLog  - BF-PROBE|0.2.2
             "4 [Thread-3] INFO  noise\n")
 
 
+def held(*mods: str) -> str:
+    """The game's own list of the mods it runs with, as it stands at the top of a log."""
+    return "2181 [main] INFO  com.fs.starfarer.StarfarerLauncher  - Running with the following mods (in order of priority):\n" + "".join(
+        f"2181 [main] INFO  com.fs.starfarer.StarfarerLauncher  -     {mod} [id: {mod}] [version {version}] (from C:\\mods\\{mod})\n"
+        for mod, version in (item.split("=") for item in mods))
+
+
 def _world(root):
     make_vanilla(root)
     make_mod(root / "mods", "dneep", {"data/scripts/Deposits.java": DNEEP_JAVA, "data/campaign/commodities.csv": "name,id\nGrain,d_grain\nWater,d_water\n"},
@@ -56,8 +63,8 @@ class RuntimeTests(unittest.TestCase):
             _world(root)
             db, _ = build(root)
             before, after = root / "OLD.stdout.log", root / "NEW.stdout.log"
-            before.write_text(LOG_FAIL, encoding="utf-8")
-            after.write_text(fixed, encoding="utf-8")
+            before.write_text(held("dneep=1", "aotd_vok=1") + LOG_FAIL, encoding="utf-8")
+            after.write_text(held("aotd_vok=1", "dneep=1+bf.1") + fixed, encoding="utf-8")
             conn = atlas.connect(db)
             ingest(conn, [before, after])  # oldest first
             result = forecast(conn, atlas.resolve_mods(conn, ["dneep"]), atlas.group_mods(conn, "aotd"))
@@ -70,6 +77,34 @@ class RuntimeTests(unittest.TestCase):
             reopened = [f for f in forecast(conn, atlas.resolve_mods(conn, ["dneep"]), atlas.group_mods(conn, "aotd"))["findings"]
                         if f.rule == "ATLAS-RUNTIME-SUPPLY"]
             self.assertEqual([f.level for f in reopened], ["REVIEW"])
+
+    def _supply(self, root, before: str, after: str = "", extra: dict[str, str] | None = None) -> list:
+        _world(root)
+        make_mod(root / "mods", "cook", extra or {})
+        db, _ = build(root)
+        conn = atlas.connect(db)
+        for name, text in (("OLD", before), ("NEW", after)):
+            write(root / f"{name}.stdout.log", text)
+            ingest(conn, [root / f"{name}.stdout.log"])
+        return [f for f in forecast(conn, atlas.resolve_mods(conn, ["dneep", "cook"]))["findings"] if f.rule == "ATLAS-RUNTIME-SUPPLY"]
+
+    def test_a_run_with_other_mods_does_not_show_a_shortage_fixed(self) -> None:
+        supplied = "1 BF-PROBE|0.2.25|market-supply|OK|d_grain|supplied\n"
+        with temp_root() as root:
+            (alone,) = self._supply(root, held("dneep=1", "aotd_vok=1") + LOG_FAIL, held("dneep=1") + supplied)
+            self.assertEqual(alone.level, "REVIEW")
+            self.assertIn("NEW supplied it, but it held other mods", alone.summary)
+        with temp_root() as root:
+            (unlisted,) = self._supply(root, LOG_FAIL, held("dneep=1") + supplied)
+            self.assertEqual(unlisted.level, "REVIEW")
+            self.assertIn("is not recorded", unlisted.summary)
+
+    def test_a_shortage_of_an_overridden_commodity_belongs_to_a_mod_that_was_in_the_run(self) -> None:
+        food = {"data/campaign/commodities.csv": "name,id\nFood,food\n"}
+        fail = "1 BF-PROBE|0.2.25|market-supply|FAIL|food|no supply\n"
+        for mods, levels in ((held("cook=1"), ["REVIEW"]), (held("dneep=1"), []), ("", ["UNKNOWN"])):
+            with self.subTest(mods=mods), temp_root() as root:
+                self.assertEqual([f.level for f in self._supply(root, mods + fail, extra=food)], levels)
 
     def test_reingesting_a_test_replaces_its_lines_and_a_clean_run_adds_no_finding(self) -> None:
         with temp_root() as root:
