@@ -13,8 +13,9 @@ read, so they never run on `Done/` itself, and a collection that changed would m
 people's mods and their names: keep both on this machine.
 
 A time or a memory figure is compared only with rows of the same machine, Python, command, workers and collection, and only once
-there are MIN_HISTORY of them. Until then the result says how many are missing and judges nothing. Repeated work needs no history: it is always
-a fault. Exit code 1 for a figure above its limit or for repeated work, 2 when the command itself failed.
+there are MIN_HISTORY of them. Until then the result says how many are missing and judges nothing. A row that was above its limit does not count as
+usual afterwards, so a lasting slowdown stays an alert until a person starts a new history from it with --accept. Repeated work needs no history: it is always
+a fault. Exit code 1 for a figure above its limit or for repeated work, 2 when the command itself failed or could not be stopped half-way.
 """
 from __future__ import annotations
 
@@ -38,7 +39,8 @@ if __package__ in (None, ""):  # started as a file, not as tests.run_cost
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from bridgeforge.jsonl_log import append_record, read_records
-from tests.run_interrupted import COMMANDS, FROM_CHECKPOINT, JOBS, REPO, Failure, await_no_children, commit, make_collection, records
+from bridgeforge.report_status import closed_archive_status
+from tests.run_interrupted import COMMANDS, FROM_CHECKPOINT, JOBS, REPO, TRIES, Failure, await_no_children, commit, make_collection, records
 
 MIN_HISTORY = 5
 HISTORY = 20  # the newest rows; an old machine state should not hold the limit up for ever
@@ -109,6 +111,12 @@ def twice(text: str) -> list[str]:
     return sorted({name for name in names if names.count(name) > 1})
 
 
+def never_reused(checkpoint: Path) -> set[str]:
+    """Mods the commands look at again on purpose, at no cost: an archive the owner closed and a workspace that could not be scanned."""
+    found = read_records(checkpoint).records
+    return {str(row["key"]) for row in found if isinstance(row.get("value"), dict) and (row["value"].get("closed") or "unscanned" in row["value"])}
+
+
 def measure(name: str, root: Path, jobs: int = JOBS) -> dict:
     """One cold and one interrupted run: the figures of a history row."""
     command = COMMANDS[name]
@@ -120,13 +128,16 @@ def measure(name: str, root: Path, jobs: int = JOBS) -> dict:
         raise Failure("the command reported no mod")
     row = {"mods": mods, "cold_seconds": round(cold["seconds"], 2), "peak_mb": round(cold["peak"] / 2**20, 1), "resumed_seconds": None, "reused": None}
     repeated = twice(cold["text"])
-    forget_results(root)
-    if run(line, checkpoint, stop_at=max(1, mods // 2))["killed"]:
-        kept = set(records(checkpoint))
+    for _attempt in range(TRIES):  # a fast machine can finish before the kill
+        forget_results(root)
+        if not run(line, checkpoint, stop_at=max(1, mods // 2))["killed"]:
+            continue
+        kept = set(records(checkpoint)) - never_reused(checkpoint)
         resumed = run(line, checkpoint)
         reused = set(FROM_CHECKPOINT.findall(resumed["text"]))
         row |= {"resumed_seconds": round(resumed["seconds"], 2), "reused": len(reused)}
         repeated += sorted((kept - reused) | set(twice(resumed["text"])))
+        break
     forget_results(root)
     return {**row, "repeated": repeated}
 
@@ -141,7 +152,9 @@ def limit(values: list[float], least: float) -> float:
 
 def judge(row: dict, history: list[dict]) -> tuple[list[str], list[str]]:
     """(alerts, notes) for one new row against the earlier rows of the same setup."""
-    same = [old for old in history if all(old.get(key) == row[key] for key in SAME)][-HISTORY:]
+    same = [old for old in history if all(old.get(key) == row[key] for key in SAME)]
+    accepted = max((index for index, old in enumerate(same) if old.get("accepted")), default=0)
+    same = [old for old in same[accepted:] if old.get("accepted") or not old.get("alerts")][-HISTORY:]
     alerts, notes = [], []
     if row["repeated"]:
         alerts.append(f"{len(row['repeated'])} mod(s) done again though already finished: {', '.join(row['repeated'][:5])}")
@@ -173,6 +186,16 @@ def even_sample(names: list[str], wanted: int) -> list[str]:
     return names if wanted >= len(names) else [names[index * len(names) // wanted] for index in range(wanted)]
 
 
+def measurable(folder: Path, mark: str) -> bool:
+    """Not an archive the owner closed or a workspace without a mod: the commands do no work for those, and too many stop `finding-stats`."""
+    return closed_archive_status(folder) is None if mark == "Done" else (folder / "working" / "mod_info.json").is_file()
+
+
+def _links(folder: str, names: list[str]) -> set[str]:
+    """Junctions and symlinks are left out: one may lead to a game install."""
+    return {name for name in names if os.path.islink(os.path.join(folder, name)) or os.path.isjunction(os.path.join(folder, name))}
+
+
 def make_corpus(source: Path, target: Path, sample: int) -> int:
     """Copy a sample of the real mods to a new folder; the number copied. The source is only read; a folder that cannot be read is named."""
     if target.exists():
@@ -181,11 +204,11 @@ def make_corpus(source: Path, target: Path, sample: int) -> int:
         raise Failure("the copy must lie outside the folder it is taken from")
     copied = 0
     for mark in MARKS:
-        found = sorted(p.name for p in (source / mark).iterdir() if p.is_dir() and not p.name.startswith("_"))
+        found = sorted(p.name for p in (source / mark).iterdir() if p.is_dir() and not p.name.startswith("_") and measurable(p, mark))
         (target / mark).mkdir(parents=True)
         for name in even_sample(found, sample):
             try:
-                shutil.copytree(source / mark / name, target / mark / name)
+                shutil.copytree(source / mark / name, target / mark / name, ignore=_links)
                 copied += 1
             except (OSError, shutil.Error) as exc:
                 shutil.rmtree(target / mark / name, ignore_errors=True)
@@ -196,20 +219,22 @@ def make_corpus(source: Path, target: Path, sample: int) -> int:
 
 def session(names: list[str], root: Path, corpus: str, args: argparse.Namespace) -> int:
     history = read_records(args.log).records if args.log else []
-    alerts = 0
+    alerts = unmeasured = 0
     for number in range(1, args.repeat + 1):
         for name in names:
             row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": commit(), "host": platform.node(), "system": platform.system(),
                    "python": ".".join(platform.python_version_tuple()[:2]), "command": name, "jobs": args.jobs, "corpus": corpus, "note": args.note, **measure(name, root, args.jobs)}
             found, notes = judge(row, history)
+            row |= {"alerts": found, "accepted": args.accept, "judged": not any("more run(s) needed" in note or "not measured" in note for note in notes)}
+            unmeasured += row["resumed_seconds"] is None
             history.append(row)
             if args.log:
                 append_record(args.log, row)
             alerts += bool(found)
-            print(f"[{number}/{args.repeat}] {'ALERT' if found else 'ok'} {name}: {row['mods']} mods, {row['reused']} reused after the stop", flush=True)
+            print(f"[{number}/{args.repeat}] {'ALERT' if found else 'NOT MEASURED' if row['resumed_seconds'] is None else 'ok'} {name}: {row['mods']} mods, {row['reused']} reused after the stop", flush=True)
             for text in (*found, *notes):
                 print(f"    {text}", flush=True)
-    return 1 if alerts else 0
+    return 1 if alerts else 2 if unmeasured else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -220,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--corpus", type=Path, metavar="DIR", help="a fixed collection made with --make-corpus (default: invented mods)")
     parser.add_argument("--log", type=Path, metavar="FILE", help="the history: read for the limits, and each measurement is added")
     parser.add_argument("--note", default="", help="kept with each measurement")
+    parser.add_argument("--accept", action="store_true", help="this level is the usual one from now on: judge later rows only against this one and those after it")
     parser.add_argument("--make-corpus", type=Path, metavar="DIR", help="only copy a sample of real mods to this new folder")
     parser.add_argument("--from", dest="source", type=Path, metavar="DATA_ROOT", help="where Done and In operation are")
     parser.add_argument("--sample", type=int, default=24, help="mods taken from each of the two folders")

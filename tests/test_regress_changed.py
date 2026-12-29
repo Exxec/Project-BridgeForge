@@ -46,7 +46,7 @@ def _record_pass(queue: Path, name: str, verdict: str = "PASS") -> None:
 
 def _git_stub(paths: list[str]):
     def run(args: list[str], cwd: Path) -> str:
-        return "\n".join(paths) if args[0] == "diff" else "abc123\n"
+        return "\n".join(paths) if args[0] == "diff" else "" if args[0] == "ls-files" else "abc123\n"
     return run
 
 
@@ -109,6 +109,8 @@ class ChangedPathTests(unittest.TestCase):
             source.rename(root / "elsewhere.py")
             git("add", "-A")
             self.assertEqual(regress_changed.changed_paths(root, commit), ["bridgeforge/live/x.py", "elsewhere.py"])
+            (root / "n\u00e9w.py").write_text("", encoding="utf-8")  # not yet added to git, and a name git would quote
+            self.assertIn("n\u00e9w.py", regress_changed.changed_paths(root, commit))
 
     def test_an_option_like_commit_is_refused(self) -> None:
         with self.assertRaises(RegressChangedError):
@@ -144,7 +146,7 @@ class SelectionTests(unittest.TestCase):
             bare = decide_workspaces(queue, ["README.md"])[1]
         self.assertEqual((sorted(chosen), sorted(skipped)), (["B"], ["A", "C"]))
         self.assertIn("recorded no environment to compare", skipped["A"])
-        self.assertIn("its environment are unchanged", skipped["C"])
+        self.assertIn("files and environment are unchanged", skipped["C"])
         self.assertIn("the environment was not compared", bare["C"])
 
     def test_a_change_to_the_live_run_module_alone_reruns_every_validated_workspace(self) -> None:
