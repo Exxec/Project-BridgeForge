@@ -10,7 +10,10 @@ class, what it found and how recoverable that class usually is:
 - CLASS_UNRESOLVED: a class the save serializes is in no installed mod's jars nor the game's, and its package belongs
   to no installed mod: XStream will fail to load it. Same remedy.
 - CLASS_MISSING: a class nobody provides although an enabled mod (or the game) has its package or registers its name: usually a
-  class an update dropped. The entries must not simply be removed; the version of the mod that has the class loads the save.
+  class an update dropped. The entries must not simply be removed; the version of the mod that has the class loads the save. While
+  a mod of the save is not installed, the class may be that mod's as well (`data.scripts` belongs to many), and `owners` names both.
+- CLASS_IN_SCRIPT: the class is a second one in a loose .java script named after another. For review: whether the game finds it when
+  the save names it is not known.
 - VERSION_CHANGED: an installed mod's version differs from the one the save was made with; usually fine, the usual
   suspect when it is not.
 - NON_FINITE: a NaN or Infinity number in the save (a mod bug wrote it; RingBand orbits are the known case).
@@ -31,8 +34,7 @@ from pathlib import Path
 
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
-from .save_aliases import GAME_PACKAGES
-from .save_class_index import MISSING, OPEN, ClassProviders, _package_of
+from .save_class_index import MISSING, OPEN, UNSURE, ClassProviders, Judged, _package_of
 from .save_compat import _tokens_with_counts, _vanilla_lookup, class_indexes
 from .save_ids import faction_file_ids
 from .save_reader import (
@@ -44,7 +46,9 @@ RECOVERY = {
     "TRUNCATED": "low: the file is incomplete; use an older save or a backup",
     "MOD_MISSING": "high: reinstall the mod, or remove its content from a copy (Salvor stage 2)",
     "CLASS_UNRESOLVED": "high: reinstall the mod that provides it, or remove those entries from a copy",
-    "CLASS_MISSING": "medium: install the version of that mod the save was made with; the installed one no longer has the class",
+    "CLASS_MISSING": "medium: install the mods the save lacks first; if none is lacking, install the version of the named mod the save "
+                     "was made with: the installed one does not have the class",
+    "CLASS_IN_SCRIPT": "informational: whether the game finds a second class of a script is not known; look here if the save fails",
     "NON_FINITE_FIELD": "informational: whether the game accepts it on loading is not known; look here if the save fails",
     "NON_FINITE": "high for the file (reset the value on a copy); fix the mod bug that wrote it too",
     "MEMORY_CYCLE": "medium: replace the inner memory reference with an empty memory on a copy (save-doctor --break-cycle --out COPY); then fix the mod that stores the entity (RC8-31)",
@@ -215,23 +219,32 @@ def _mod_problems(enabled: list[dict], installed: dict[str, dict]) -> list[dict]
     return problems
 
 
-def _class_problems(campaign_xml: Path, providers: ClassProviders, unreadable: list[str], skipped: list[str]) -> list[dict]:
-    """CLASS_UNRESOLVED and CLASS_MISSING, one per package."""
+def _class_verdict(judged: Judged, unreadable: list[str], absent: list[str]) -> tuple[str, list[str], str]:
+    """(problem class, whose it may be, why). `absent` are the mods of the save that are not installed."""
+    if judged.kind == UNSURE:
+        return "CLASS_IN_SCRIPT", list(judged.owners), judged.reason
+    if judged.kind == MISSING:
+        if judged.registered or not absent:
+            return "CLASS_MISSING", list(judged.owners), judged.reason
+        return "CLASS_MISSING", [*judged.owners, *absent], judged.reason + "; it can as well be a class of a mod that is not installed: " + ", ".join(absent)
+    if unreadable:  # whose class it is cannot be told, so it is not one that could simply be removed
+        return "CLASS_MISSING", unreadable, "nobody provides this class, but not every enabled mod could be read"
+    return "CLASS_UNRESOLVED", [], ""
+
+
+def _class_problems(campaign_xml: Path, providers: ClassProviders, unreadable: list[str], absent: list[str], skipped: list[str]) -> list[dict]:
+    """CLASS_UNRESOLVED, CLASS_MISSING and CLASS_IN_SCRIPT, one per package."""
     found: dict[tuple[str, str], dict] = {}
     short: list[str] = []
-    for token, (times, sample_path) in _tokens_with_counts(campaign_xml).items():
+    for token, (times, sample_path, _is_class) in _tokens_with_counts(campaign_xml).items():
         judged = providers.judge(token)
-        if judged.kind not in (MISSING, OPEN):
+        if judged.kind not in (MISSING, OPEN, UNSURE):
             continue
         package = _package_of(token.replace("_-", "$"))
-        if judged.kind == OPEN and (not package or token.startswith(GAME_PACKAGES)):
+        if judged.kind == OPEN and not package:
             short.append(token)
             continue
-        kind, owners, reason = "CLASS_UNRESOLVED", [], ""
-        if judged.kind == MISSING:
-            kind, owners, reason = "CLASS_MISSING", list(judged.owners), judged.reason
-        elif unreadable:  # whose class it is cannot be told, so it is not one that could simply be removed
-            kind, owners, reason = "CLASS_MISSING", unreadable, "nobody provides this class, but not every enabled mod could be read"
+        kind, owners, reason = _class_verdict(judged, unreadable, absent)
         item = found.setdefault((kind, package), {"occurrences": 0, "classes": set(), "owners": owners, "reason": reason, "sample_path": sample_path})
         item["occurrences"] += times
         item["classes"].add(token)
@@ -242,7 +255,8 @@ def _class_problems(campaign_xml: Path, providers: ClassProviders, unreadable: l
         classes = sorted(item["classes"])
         row = {"class": kind, "package": package, "occurrences": item["occurrences"], "examples": classes[:3], "classes": classes,
                "sample_path": item["sample_path"]}
-        problems.append(row if kind == "CLASS_UNRESOLVED" else {**row, "owners": item["owners"], "reason": item["reason"]})
+        row |= {} if kind == "CLASS_UNRESOLVED" else {"owners": item["owners"], "reason": item["reason"]}
+        problems.append(row | ({"severity": "REVIEW"} if kind == "CLASS_IN_SCRIPT" else {}))
     return problems
 
 
@@ -270,14 +284,14 @@ def _cycle_problems(save: Path) -> list[dict]:
     return [{"class": "MEMORY_CYCLE", **cycle, "base_rate": base_rate} for cycle in found]
 
 
-def _content_problems(campaign_xml: Path, folders: dict[str, Path], vanilla_core: Path | None, skipped: list[str]) -> list[dict]:
+def _content_problems(campaign_xml: Path, folders: dict[str, Path], absent: list[str], vanilla_core: Path | None, skipped: list[str]) -> list[dict]:
     """The problems found by reading a complete campaign.xml: classes, factions, numbers."""
     unread: list[str] = []
     indexes = class_indexes(folders, unread)
     skipped += unread
     skipped += [f"{mod_id}: {note}" for mod_id, index in indexes.items() for note in index.notes]
     providers = ClassProviders(indexes, _vanilla_lookup(vanilla_core, skipped))
-    classes = _class_problems(campaign_xml, providers, sorted(set(folders) - set(indexes)), skipped)
+    classes = _class_problems(campaign_xml, providers, sorted(set(folders) - set(indexes)), absent, skipped)
     factions, numbers = _FactionIds(), _NonFinite()
     with open_campaign_text(campaign_xml) as handle:
         for number, line in enumerate(handle, 1):
@@ -309,7 +323,7 @@ def diagnose(save: Path, mods_dir: Path, vanilla_core: Path | None = None, cycle
         problems.append({"class": "TRUNCATED", "file": str(campaign_xml)})
     else:
         folders = {mod_id: installed[mod_id]["folder"] for mod_id in wanted if mod_id in installed}
-        problems += _content_problems(campaign_xml, folders, vanilla_core, skipped)
+        problems += _content_problems(campaign_xml, folders, sorted(set(wanted) - set(folders)), vanilla_core, skipped)
         if cycles:
             problems += _cycle_problems(save)
     blocked = any(problem["class"] in BLOCKING for problem in problems)

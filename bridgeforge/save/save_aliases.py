@@ -167,6 +167,8 @@ def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, P
             at = strings[-1] if strings else -1
             if _TAKES_NAME_AND_CLASS in descriptor and at >= 0 and at + 1 < len(pushed) and pushed[at + 1][0] == "C":
                 aliases.paired[pushed[at][1]] = pushed[at + 1][1].replace("/", ".")
+                # A table of names and classes registered in a loop: only its last pair stands beside the call.
+                aliases.unpaired |= {value for kind, value in (*pushed[:at], *pushed[at + 2:]) if kind == "S"}
             elif owner != _XSTREAM or name not in ("aliasAttribute", "aliasField", "omitField", "useAttributeFor", "addImplicitCollection"):
                 aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
             if _XSTREAM in descriptor and owner + ".class" in entries:

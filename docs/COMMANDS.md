@@ -2407,6 +2407,7 @@ check the data ids a save stores (hulls, variants, weapons, factions, ...) again
 | `mod_dir` | - | - |
 | `--json` | - | - |
 | `--vanilla-core` VANILLA_CORE | - | - |
+| `--mods` MODS | - | the mods folder the save is loaded with, so what its other mods declare is not taken for this mod's |
 
 ## save-removal
 
@@ -2418,6 +2419,7 @@ INTERNAL ONLY: everything a save still depends on for one mod; SAFE_TO_REMOVE, U
 | `mod_dir` | - | - |
 | `--json` | - | - |
 | `--vanilla-core` VANILLA_CORE | - | - |
+| `--mods` MODS | - | the mods folder the save is loaded with, so what its other mods declare is not taken for this mod's |
 
 ## save-summary
 
@@ -3603,6 +3605,7 @@ stage/audit a release and retain prior builds; dry-run by default
 | `--policy` POLICY | - | - |
 | `--apply` | - | - |
 | `--json` | - | - |
+| `--mods` MODS | - | the mods folder the corpus saves are loaded with, so the names of their other mods are recognised |
 
 ## release
 
@@ -3617,6 +3620,7 @@ run the release gates and, with --apply and all gates passing, package the mod (
 | `--vanilla-core` VANILLA_CORE | - | - |
 | `--rig` RIG | - | rig copy of the mod for the copy-drift gate |
 | `--corpus-dir` CORPUS_DIR | - | save corpus to re-check (default: In operation/save_corpus/<mod-id>/) |
+| `--mods` MODS | - | the mods folder the corpus saves are loaded with, so the names of their other mods are recognised |
 | `--policy` POLICY | - | licence policy JSON (default: bundled release_policy.json) |
 | `--behavior-diff` BEHAVIOR_DIFF | - | D5 behavior-diff JSON; required by the D-series release gate |
 | `--behavior-risks` BEHAVIOR_RISKS | - | D1 risks.json consumed by the behavior release gate |

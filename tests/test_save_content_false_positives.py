@@ -7,6 +7,7 @@ from pathlib import Path
 
 from bridgeforge.save.save_content_compat import check_save_content
 from bridgeforge.save.save_reader import campaign_xml_path
+from tests.save_fixtures import only_mod_of
 
 SAVE_XML = """<CampaignEngine>
   <factionManager><relations><e><st>fx_hegemony</st><st>fx_pirates</st></e></relations></factionManager>
@@ -59,7 +60,7 @@ class SaveContentFalsePositiveTests(unittest.TestCase):
             )
             skin.unlink()
             self.assertEqual(
-                {entry["id"] for entry in check_save_content(save, mod)["missing"]},
+                {entry["id"] for entry in check_save_content(save, mod, **only_mod_of(save, "fx"))["missing"]},
                 {"fx_hound", "fx_hound_Hull"},
             )
 
@@ -78,12 +79,13 @@ class SaveContentFalsePositiveTests(unittest.TestCase):
             self.assertEqual(result["missing"], [])
             self.assertEqual(result["present"]["ids"][0]["category"], "generated_variant")
             (mod / "data" / "hulls" / "fx_frigate.ship").unlink()
-            self.assertEqual(check_save_content(save, mod)["status"], "WILL_FAIL")
+            self.assertEqual(check_save_content(save, mod, **only_mod_of(save, "fx"))["status"], "WILL_FAIL")
 
     def test_only_a_genuinely_missing_wing_in_a_known_list_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            result = check_save_content(_save(root), _mod(root / "mod"))
+            save = _save(root)
+            result = check_save_content(save, _mod(root / "mod"), **only_mod_of(save, "fx"))
             self.assertEqual([entry["id"] for entry in result["missing"]], ["fx_gone_wing"])
             self.assertEqual(result["status"], "WILL_FAIL")
             present = {entry["id"]: entry["category"] for entry in result["present"]["ids"]}

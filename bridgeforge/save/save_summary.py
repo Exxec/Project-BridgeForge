@@ -63,6 +63,7 @@ def redacted_summary(
                 "class_names_without_provider": len(compat["limitations"]),
                 "class_missing": sorted(entry["reference"] for entry in compat["missing"]),
                 "content_compat_status": content["status"],
+                "content_ids_without_provider": content["open_ids"],
                 "content_missing": sorted(entry["id"] for entry in content["missing"]),
                 "object_counts_by_namespace": (object_counts or {}).get("by_namespace", {}),
             }

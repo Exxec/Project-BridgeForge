@@ -332,17 +332,19 @@ def _default_corpus_dir(root: Path, mod_id: str | None) -> Path | None:
     return candidate if candidate.is_dir() else None
 
 
-def _checked_half(check, save: Path, root: Path, vanilla_core: Path | None) -> tuple[str, list[str]]:
-    """(status, reasons) of save-compat or save-content for one save. A save or mod that cannot be read is ERROR, with the reason."""
+def _checked_half(check, save: Path, root: Path, vanilla_core: Path | None, mods_dir: Path | None) -> tuple[str, list[str]]:
+    """(status, reasons) of save-compat or save-content for one save; REVIEW when names are left that may be the mod's and nobody
+    provides. A save or mod that cannot be read is ERROR, with the reason."""
     from bridgeforge.save.save_compat import SaveCompatError
     from bridgeforge.save.save_reader import SaveReadError
 
     try:
-        result = check(save, root, vanilla_core=vanilla_core)
+        result = check(save, root, vanilla_core=vanilla_core, mods_dir=mods_dir)
     except (SaveCompatError, SaveReadError, ValueError, OSError) as exc:
         return "ERROR", [str(exc)]
-    names = [str(row.get("reference") or row.get("id")) for row in [*result["missing"], *result.get("limitations", [])]]
-    return result["status"], [", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")] if names else []
+    left = result["open_ids"] if "open_ids" in result else [row["reference"] for row in result["limitations"]]
+    names = [*(str(row.get("reference") or row.get("id")) for row in result["missing"]), *left]
+    return "REVIEW" if left and result["status"] in ("UNKNOWN", "LOADS") else result["status"], [", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")] if names else []
 
 
 def _corpus_verdict(classes: str, content: str) -> str:
@@ -355,7 +357,8 @@ def _corpus_verdict(classes: str, content: str) -> str:
     return "PASS" if "LOADS" in halves and halves <= {"LOADS", "UNKNOWN"} else "REVIEW"
 
 
-def _save_corpus_gate(root: Path, mod_id: str | None, corpus_dir: Path | None, vanilla_core: Path | None = None) -> dict[str, object]:
+def _save_corpus_gate(root: Path, mod_id: str | None, corpus_dir: Path | None, vanilla_core: Path | None = None,
+                      mods_dir: Path | None = None) -> dict[str, object]:
     corpus = Path(corpus_dir).expanduser().resolve() if corpus_dir is not None else _default_corpus_dir(root, mod_id)
     if corpus is None or not corpus.is_dir():
         return {"status": "SKIPPED", "not_supplied": True}
@@ -368,8 +371,8 @@ def _save_corpus_gate(root: Path, mod_id: str | None, corpus_dir: Path | None, v
 
     results = []
     for save in saves:
-        classes, class_reasons = _checked_half(check_save_compat, save, root, vanilla_core)
-        content, content_reasons = _checked_half(check_save_content, save, root, vanilla_core)
+        classes, class_reasons = _checked_half(check_save_compat, save, root, vanilla_core, mods_dir)
+        content, content_reasons = _checked_half(check_save_content, save, root, vanilla_core, mods_dir)
         entry: dict[str, object] = {"save": str(save), "status": _corpus_verdict(classes, content), "save_compat": classes, "save_content_compat": content}
         entry |= {name: reasons for name, reasons in (("save_compat_reasons", class_reasons), ("save_content_compat_reasons", content_reasons)) if reasons}
         if classes == content == "UNKNOWN":
@@ -377,7 +380,10 @@ def _save_corpus_gate(root: Path, mod_id: str | None, corpus_dir: Path | None, v
         results.append(entry)
     found = {entry["status"] for entry in results}
     overall = next(status for status in ("FAIL", "REVIEW", "PASS") if status in found)
-    return {"status": overall, "corpus_dir": str(corpus), "saves": results}
+    gate: dict[str, object] = {"status": overall, "corpus_dir": str(corpus), "saves": results}
+    if overall == "REVIEW" and mods_dir is None:
+        gate["reason"] = "names of the saves' other mods were not ruled out: pass --mods, the mods folder the saves are loaded with"
+    return gate
 
 
 # ---------------------------------------------------------------------------
@@ -460,6 +466,7 @@ def release_mod(
     vanilla_core: Path | None = None,
     rig: Path | None = None,
     corpus_dir: Path | None = None,
+    mods_dir: Path | None = None,
     policy_path: Path | None = None,
     behavior_diff_path: Path | None = None,
     behavior_risks_path: Path | None = None,
@@ -482,7 +489,7 @@ def release_mod(
     jar_gate = _jar_gate(root, scan_result.jars, original)
     build_gate = _build_tag_gate(root)
     drift_gate = _copy_drift_gate(root, rig)
-    corpus_gate = _save_corpus_gate(root, mod_id, corpus_dir, vanilla_core)
+    corpus_gate = _save_corpus_gate(root, mod_id, corpus_dir, vanilla_core, mods_dir)
     licence_gate = _licence_gate(mod_id, mod_name, policy_path)
     if behavior_diff_path is not None:
         behavior_gate = evaluate_behavior_release(behavior_diff_path, risks_path=behavior_risks_path, unknowns_path=behavior_unknowns_path)

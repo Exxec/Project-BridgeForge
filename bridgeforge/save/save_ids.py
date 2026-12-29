@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 from bridgeforge.game_csv import game_ids
+from bridgeforge.scan.scan_json import _csv_header
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 from .save_reader import Element
@@ -26,7 +28,23 @@ _CATEGORY_CSVS = {
 }
 
 
-def _declared_and_stems(directory: Path, suffix: str, key: str) -> set[str]:
+# Tables beside those of _CATEGORY_CSVS that must have an `id` column (every one has it in the 0.98.5a core; others, such as
+# factions.csv and drop_groups.csv, have none).
+_ID_TABLES = frozenset({"abilities.csv", "submarkets.csv", "ship_systems.csv", "aptitude_data.csv", "skill_data.csv"})
+
+
+def _table_ids(path: Path, unread: list[str], must_have_ids: bool = True) -> set[str]:
+    """`game_ids`; a table that is there but gives no id because it cannot be read, or has no `id` column, is named in `unread`."""
+    ids = game_ids(path)
+    if ids or not path.is_file():
+        return ids
+    header = _csv_header(path)
+    if header is None and path.stat().st_size or must_have_ids and header and "id" not in header:
+        unread.append(f"{path.name} gives no ids: it cannot be read as a table with an id column")
+    return ids
+
+
+def _declared_and_stems(directory: Path, suffix: str, key: str, unread: list[str]) -> set[str]:
     """The id each file declares, and its file name without the suffix: a save made by code may use either."""
     declared = re.compile(rf'"?\b{key}\b"?\s*:\s*"([^"]+)"')
     ids: set[str] = set()
@@ -36,40 +54,41 @@ def _declared_and_stems(directory: Path, suffix: str, key: str) -> set[str]:
         ids.add(path.stem)
         try:
             found = declared.search(path.read_text(encoding="utf-8-sig", errors="replace"))
-        except OSError:
-            continue  # the file name still counts
+        except OSError as exc:
+            unread.append(f"{path.name} cannot be read ({type(exc).__name__}): only its file name counts")
+            continue
         ids |= {found.group(1)} if found else set()
     return ids
 
 
-def _json_ids(directory: Path, pattern: str, key: str) -> set[str]:
+def _json_ids(directory: Path, pattern: str, key: str, unread: list[str]) -> set[str]:
     """`key` of every matching file under `directory`, subfolders included: factions.csv may list a path one folder down
     (Roider Union 2.3.1: data/world/factions/roider_mining/roider_dust.faction)."""
     ids: set[str] = set()
     for path in sorted(directory.rglob(pattern)) if directory.is_dir() else ():
-        try:
-            data = _load_lenient_json_file(path)
-        except (ValueError, OSError):
-            # A file nobody can parse declares no id; the scanner reports it as its own finding.
-            continue
-        if isinstance(data, dict) and isinstance(data.get(key), str) and data[key].strip():
+        data = _load_lenient_json_file(path)
+        if not isinstance(data, dict):
+            unread.append(f"{path.name} cannot be read, so its {key} is not known")
+        elif isinstance(data.get(key), str) and data[key].strip():
             ids.add(data[key].strip())
     return ids
 
 
 def faction_file_ids(directory: Path) -> set[str]:
-    return _json_ids(directory, "*.faction", "id")
+    return _json_ids(directory, "*.faction", "id", [])
 
 
-def collect_mod_id_universe(mod_dir: Path) -> dict[str, set[str]]:
-    """A mod's declared ids, grouped by category. See `save_content_compat`'s docstring for the file layout."""
+def collect_mod_id_universe(mod_dir: Path, unread: list[str] | None = None) -> dict[str, set[str]]:
+    """A mod's declared ids, grouped by category. See `save_content_compat`'s docstring for the file layout. What could not be read
+    is added to `unread`: the ids in it are missing from the answer."""
     from .save_class_index import mod_root
 
     data = mod_root(Path(mod_dir).expanduser().resolve()) / "data"
-    universe = {category: _declared_and_stems(data / folder, suffix, key) for category, (folder, suffix, key) in _CATEGORY_FILES.items()}
-    universe["hull"] |= _json_ids(data / "hulls", "*.skin", "skinHullId")
-    universe |= {category: game_ids(data / folder / name) for category, (folder, name) in _CATEGORY_CSVS.items()}
-    universe["faction"] = faction_file_ids(data / "world" / "factions")
+    unread = [] if unread is None else unread
+    universe = {category: _declared_and_stems(data / folder, suffix, key, unread) for category, (folder, suffix, key) in _CATEGORY_FILES.items()}
+    universe["hull"] |= _json_ids(data / "hulls", "*.skin", "skinHullId", unread)
+    universe |= {category: _table_ids(data / folder / name, unread) for category, (folder, name) in _CATEGORY_CSVS.items()}
+    universe["faction"] = _json_ids(data / "world" / "factions", "*.faction", "id", unread)
     return universe
 
 
@@ -78,18 +97,26 @@ _OTHER_CSV_FOLDERS = ("campaign", "characters", "shipsystems", "world")
 _OTHER_JSON = ("config/custom_entities.json", "config/planets.json", "campaign/*.json")
 
 
-def other_data_ids(mod_dir: Path) -> set[str]:
-    """Every id of the mod's remaining campaign data (removal safety only: these ids have no category of their own)."""
+def other_data_ids(mod_dir: Path, unread: list[str] | None = None) -> set[str]:
+    """Every id of the mod's remaining campaign data (abilities, submarkets, skills, planets, terrain, entities): they have no
+    category of their own. `unread` as in `collect_mod_id_universe`."""
     data = Path(mod_dir) / "data"
+    unread = [] if unread is None else unread
+    own_tables = {name for _folder, name in _CATEGORY_CSVS.values()}
     ids: set[str] = set()
     for folder in _OTHER_CSV_FOLDERS:
         for path in sorted((data / folder).rglob("*.csv")) if (data / folder).is_dir() else ():
-            if path.name != "rules.csv":  # rule ids are not saved
-                ids |= game_ids(path)
+            if path.name in own_tables:
+                ids |= game_ids(path)  # collect_mod_id_universe says when it cannot be read
+            elif path.name != "rules.csv":  # rule ids are not saved
+                ids |= _table_ids(path, unread, path.name in _ID_TABLES)
     for pattern in _OTHER_JSON:
         for path in sorted(data.glob(pattern)):
             loaded = _load_lenient_json_file(path)
-            ids |= {str(key) for key in loaded} if isinstance(loaded, dict) else set()
+            if isinstance(loaded, dict):
+                ids |= {str(key) for key in loaded}
+            else:
+                unread.append(f"{path.name} cannot be read, so its ids are not known")
     return ids
 
 
@@ -97,7 +124,15 @@ def all_ids(universe: dict[str, set[str]]) -> set[str]:
     return set().union(*universe.values())
 
 
-# Where a save keeps ids that must exist when it loads: lists of ids, named by the element around their `<st>` entries.
+# Where a save keeps an id. NO_PLACE: any other text, which can hold an id by chance. LISTED: the places of the first checks (faction
+# lists, cargo, hull mods, markets). HELD: the places found by comparing the game's 1,211 attribute aliases (javap of 0.98.5a-RC10
+# CampaignGameManager and CoreLifecyclePluginImpl) with every declared id in three real saves (InnonDeneb, AknaNivose and
+# NolanElektra, 2026-12-29): every value there was declared by the core or an enabled mod, slot names ("WS 003") and generated
+# `<hull>_Hull` names aside. What the game does when one of these is undeclared was not tried.
+# Not a place, though ids stand there: `s=` of a stat change (`fMs`, `fBs`), which is free text ("core_base", "ind_population_1").
+NO_PLACE, LISTED, HELD = 0, 1, 2
+Place = int
+
 _ID_LISTS = frozenset({
     "knownShips", "knownFighters", "knownWeapons", "knownHullMods", "knownIndustries", "shipsWhenImporting",
     "priorityShips", "priorityFighters", "priorityWeapons", "priorityHullMods",
@@ -105,11 +140,19 @@ _ID_LISTS = frozenset({
     "hM", "pM", "suM", "wng", "cond", "suppressedConditions",
 })
 # Elements and attributes: (element, attribute), and attributes that hold an id on every element.
-_ID_ATTRIBUTES = frozenset({
-    ("FMmbr", "sid"), ("MCon", "i"), ("COMkt", "c"), ("special", "i"), ("d", "i"), ("d", "d"),
-})
-_ID_ATTRIBUTE_NAMES = frozenset({"hId", "fid", "fId", "nSf", "nFF"})
-_ID_LEAVES = frozenset({"factionId", "factionIdOne", "factionIdTwo"})
+_ID_ATTRIBUTES = {
+    **dict.fromkeys((("FMmbr", "sid"), ("MCon", "i"), ("COMkt", "c"), ("special", "i"), ("d", "i"), ("d", "d")), LISTED),
+    **dict.fromkeys((("CampaignTerrain", "type"), ("Submarket", "s"), ("x", "f"), ("c", "i"), ("SLvl", "sid"), ("CQD", "c"),
+                     ("CargoManifestSpecialData", "c")), HELD),
+}
+_ID_ATTRIBUTE_NAMES = {**dict.fromkeys(("hId", "fid", "fId", "nSf", "nFF"), LISTED), **dict.fromkeys(("vId", "hVId", "tid", "dC"), HELD)}
+_ID_LEAVES = {**dict.fromkeys(("factionId", "factionIdOne", "factionIdTwo"), LISTED),
+              **dict.fromkeys(("originalVariant", "abilityId", "aiCoreId"), HELD)}
+_LEAVES_UNDER = {  # (element around it, element)
+    ("CIStack", "d"): LISTED, ("Plnt", "type"): HELD, ("f", "type"): HELD, ("t", "type"): HELD, ("Faction", "id"): HELD, ("ow", "id"): HELD,
+}
+_HELD_LISTS = frozenset({"abilities", "commanderSkills", "surveyed", "illegal", "overriddenHulls"})  # `<name><st>`
+_HELD_MAPS = frozenset({"wpn", "sM", "abilities", "abilityAI", "comp", "repData", "factions", "hullFrequency"})  # `<name><e><st>`
 # Faction relations are stored as "<factionA>_<factionB>" keys (e.g. exigency_hegemony), which look like mod-prefixed ids but
 # are not data ids at all (PRB-2: 50+ false "missing" entries).
 _SKIP_LISTS = {"relations"}
@@ -117,18 +160,32 @@ _SKIP_LISTS = {"relations"}
 _NO_ID_ATTRIBUTES = frozenset({"z", "ref", "cl", "class", "defined-in", "enum-type", "resolves-to", "sN", "n", "dN"})
 
 
-def element_values(element: Element):
-    """Yield (value, must_exist, a string entry of a list) for every attribute and leaf text of `element` that can hold an id.
-    `must_exist`: the value stands where the game looks an id up, so one that nothing declares is missing."""
+def is_plain_word(value: str) -> bool:
+    """`station`, `military`: an id that other text can equal by chance, so only an id place shows that it is one."""
+    return value.isalpha() and value.islower()
+
+
+def _leaf_place(element: Element) -> Place:
+    path = element.path
+    if element.tag == "st":
+        if not _ID_LISTS.isdisjoint(path):
+            return LISTED
+        return HELD if path[-2] in _HELD_LISTS or path[-2] == "e" and path[-3] in _HELD_MAPS else NO_PLACE
+    if path[-3:] == ("Submarket", "f", "id"):
+        return HELD
+    return _ID_LEAVES.get(element.tag) or _LEAVES_UNDER.get((path[-2], path[-1]), NO_PLACE)
+
+
+def element_values(element: Element) -> Iterator[tuple[str, Place, bool]]:
+    """Yield (value, place, a string entry of a list) for every attribute and leaf text of `element` that can hold an id. With a
+    `place` other than NO_PLACE the value is an id, so one that nothing declares is a dropped one."""
     path = element.path
     if not _SKIP_LISTS.isdisjoint(path):
         return
     for name, value in element.attrs.items():
         if name in _NO_ID_ATTRIBUTES:
             continue
-        known = name in _ID_ATTRIBUTE_NAMES or (element.tag, name) in _ID_ATTRIBUTES
-        yield value, known or name == "id" and path[-2:-1] == ("industries",), False
+        place = _ID_ATTRIBUTE_NAMES.get(name) or _ID_ATTRIBUTES.get((element.tag, name), NO_PLACE)
+        yield value, LISTED if name == "id" and path[-2:-1] == ("industries",) else place, False
     if element.text:
-        entry = element.tag == "st"
-        known = element.tag in _ID_LEAVES or element.tag == "d" and path[-2:-1] == ("CIStack",)
-        yield element.text, known or entry and not _ID_LISTS.isdisjoint(path), entry
+        yield element.text, _leaf_place(element) if len(path) > 2 else NO_PLACE, element.tag == "st"

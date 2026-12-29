@@ -617,7 +617,7 @@ python -m bridgeforge save-compat "<save>" "<mod_dir>" --compare-old "<old jar o
 ```
 
 - **jar-audit** compares a rebuilt jar with the original: class counts, removed classes, library or vanilla classes that slipped in (this is how Exigency's 40 stray GraphicsLib classes were found), and any use of reflection or file APIs.
-- **save-compat** answers "will this build load this save?": `LOADS`, `WILL_FAIL` (lists the missing classes), `LOADS_WITH_LIMITATIONS` (this mod's classes are there, but the save names others that nothing given here provides; it lists them, and `--mods` with the save's mods folder settles most) or `UNKNOWN` (the save names no class of this mod). Only class names are checked, not fields. Run it before handing anyone a rebuilt jar.
+- **save-compat** answers "will this build load this save?": `LOADS`, `WILL_FAIL` (lists the missing classes), `LOADS_WITH_LIMITATIONS` (this mod's classes are there, but the save names others that nothing given here provides; it lists them, and `--mods` with the save's mods folder settles most). Without `--mods` a name that only shares this mod's package or prefix is never `WILL_FAIL`: `save-compat` lists it as a limitation and `save-content` says `REVIEW`. `save-removal` and the release gate take `--mods` too or `UNKNOWN` (the save names no class of this mod). Only class names are checked, not fields. Run it before handing anyone a rebuilt jar.
 
 ## 9. Test alongside other mods: compat sets (P4)
 
@@ -673,7 +673,7 @@ Without `--thresholds` it only reports. A thresholds file looks like `{"spam_cou
 
 ```powershell
 python -m bridgeforge release "<mod_dir>" --original "<original.jar>" --baseline .\baselines\<mod>.json --out-dir .\release-out `
-    --vanilla-core $core [--rig "$rig\mods\<mod>"] [--corpus-dir "In operation\save_corpus\<mod-id>"]   # dry run
+    --vanilla-core $core [--rig "$rig\mods\<mod>"] [--corpus-dir "In operation\save_corpus\<mod-id>" --mods "<mods folder>"]   # dry run
 python -m bridgeforge release … --apply                                                                   # write, only if every gate passes
 ```
 
@@ -683,7 +683,7 @@ python -m bridgeforge release … --apply                                       
 | jar-audit | Library or vanilla classes are bundled, or original classes are missing. |
 | build tag | No `[BF rN]` tag. |
 | copy-drift | The rig copy differs (only checked with `--rig`). |
-| save corpus | A kept save would no longer load (`save-compat` / `save-content`). |
+| save corpus | A kept save would no longer load (`save-compat` / `save-content`). Give `--mods`, the mods folder the saves are loaded with: without it the names of their other mods make it REVIEW. |
 | licence | `bridgeforge/release_policy.json` marks the mod `local_only` (Exigency). |
 
 `--apply` writes a forward-slash zip and the `Done/`-style folder (no source, no backups, and no jars that `mod_info.json` doesn't load) to `--out-dir`, plus a release note from the build manifests. Save good test saves into `In operation/save_corpus/<mod-id>/`; every one of them is re-checked at each release.

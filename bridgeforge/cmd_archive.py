@@ -66,6 +66,8 @@ def add_parser(subcommands) -> None:
     release_cmd.add_argument("--vanilla-core", type=Path)
     release_cmd.add_argument("--rig", type=Path, help="rig copy of the mod for the copy-drift gate")
     release_cmd.add_argument("--corpus-dir", type=Path, help="save corpus to re-check (default: In operation/save_corpus/<mod-id>/)")
+    for command in (promote_cmd, release_cmd):
+        command.add_argument("--mods", type=Path, help="the mods folder the corpus saves are loaded with, so the names of their other mods are recognised")
     release_cmd.add_argument("--policy", type=Path, help="licence policy JSON (default: bundled release_policy.json)")
     release_cmd.add_argument("--behavior-diff", type=Path, help="D5 behavior-diff JSON; required by the D-series release gate")
     release_cmd.add_argument("--behavior-risks", type=Path, help="D1 risks.json consumed by the behavior release gate")
@@ -332,7 +334,7 @@ def _run_promote(args: argparse.Namespace) -> int:
         result = promote_mod(args.mod, args.repo_root, original=args.original, baseline=args.baseline,
             behavior_diff=args.behavior_diff, behavior_risks=args.behavior_risks,
             behavior_unknowns=args.behavior_unknowns, expected_changes=args.expected_changes,
-            vanilla_core=args.vanilla_core, rig=args.rig, corpus_dir=args.corpus_dir,
+            vanilla_core=args.vanilla_core, rig=args.rig, corpus_dir=args.corpus_dir, mods_dir=args.mods,
             policy=args.policy, apply=args.apply)
     except (ValueError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
@@ -474,6 +476,7 @@ def _run_release(args: argparse.Namespace) -> int:
             vanilla_core=args.vanilla_core,
             rig=args.rig,
             corpus_dir=args.corpus_dir,
+            mods_dir=args.mods,
             policy_path=args.policy,
             behavior_diff_path=args.behavior_diff,
             behavior_risks_path=args.behavior_risks,

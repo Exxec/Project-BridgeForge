@@ -125,6 +125,29 @@ def _registered_aliases(root: Path, entries: dict[str, Path]) -> tuple[str, Plug
     return plugin.strip(), plugin_aliases(plugin.strip(), entries)
 
 
+_COMMENT_OR_TEXT = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.DOTALL)
+_TYPE_OR_BRACE = re.compile(r"\b(?:class|interface|enum)\s+([A-Za-z_$][\w$]*)|[{}]")
+
+
+def _second_classes(root: Path, loose: frozenset[str]) -> dict[str, str]:
+    """Top-level classes of the loose scripts that are not named like their file -> the file. The game compiles a script when it
+    needs the class the file is named after; whether it finds the others when a save names one first is not known."""
+    found: dict[str, str] = {}
+    for path in sorted((root / "data").rglob("*.java")) if loose else ():
+        try:
+            text = _COMMENT_OR_TEXT.sub(" ", path.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue  # a script nobody can read names no second class; its own class counts by its file name
+        package = re.search(r"\bpackage\s+([\w.]+)\s*;", text)
+        depth = 0
+        for match in _TYPE_OR_BRACE.finditer(text):
+            if match.group(1) is None:
+                depth += 1 if match.group() == "{" else -1
+            elif depth == 0 and match.group(1) != path.stem:
+                found[(package.group(1) + "." if package else "") + match.group(1)] = path.name
+    return found
+
+
 class ModClassIndex:
     """Alias index for one mod build, built from its loaded jars.
 
@@ -139,6 +162,7 @@ class ModClassIndex:
         self.entries = _class_index(self.root, self.notes)
         self.canonical: set[str] = {_dotted(name) for name in self.entries}
         self.loose: frozenset[str] = frozenset()
+        self.second_classes: dict[str, str] = {}
         self.broken_aliases: dict[str, str] = {}
         self.explicit_aliases: dict[str, str] = {}
         self.unpaired_aliases: set[str] = set()
@@ -149,6 +173,7 @@ class ModClassIndex:
 
             self.loose = frozenset(_vanilla_loose_script_fqns(self.root))
             self.canonical |= self.loose
+            self.second_classes = {name: file for name, file in _second_classes(self.root, self.loose).items() if name not in self.canonical}
         self.alias_to_classes: dict[str, set[str]] = {}
         self.packages: set[str] = {package for package in map(_package_of, self.canonical) if package}
         for canonical in self.canonical:
@@ -185,6 +210,30 @@ class ModClassIndex:
             return {token}  # an inner class of a script the game compiles: only its outer class has a file
         return found
 
+    def declared_fields(self, names: set[str]) -> set[str]:
+        """Those of `names` that a class of this build declares as a field: a save writes `<IconId>` for a field too. Reads only the
+        classes that hold such a name."""
+        from bridgeforge.atlas.atlas_classfile import ClassFormatError, parse_class
+        from bridgeforge.zipsafe import read_class
+
+        wanted = {name: name.encode("utf-8") for name in names}
+        found: set[str] = set()
+        by_jar: dict[Path, list[str]] = {}
+        for entry, jar in self.entries.items():
+            by_jar.setdefault(jar, []).append(entry)
+        for jar, entries in by_jar.items():
+            with zipfile.ZipFile(jar) as archive:
+                known = set(archive.namelist())
+                for entry in entries:
+                    data = read_class(archive, entry) if entry in known else None
+                    if data is None or not any(text in data for name, text in wanted.items() if name not in found):
+                        continue
+                    try:
+                        found |= {name for name, _descriptor, _flags in parse_class(data).fields if name in wanted}
+                    except ClassFormatError:
+                        continue  # a damaged class settles no name: the name stays open
+        return found
+
     def owns_package(self, package: str) -> bool:
         return package in self.packages
 
@@ -200,16 +249,19 @@ def _looks_like_bare_class_name(token: str) -> bool:
 
 
 GAME = "the game"
-HELD, MISSING, OPEN, NOT_A_CLASS = "held", "missing", "open", "not a class"
+HELD, MISSING, OPEN, NOT_A_CLASS, UNSURE = "held", "missing", "open", "not a class", "unsure"
 
 
 class Judged(NamedTuple):
     """What the installed classes say about one name of a save. HELD: `owners` provide it. MISSING: nobody does, and `owners` have
-    its package or register it as an alias. OPEN: nobody does, and nothing says whose it is. `reason` explains the last two."""
+    its package or register it as an alias. OPEN: nobody does, and nothing says whose it is. UNSURE: `owners` have it, in a place
+    the game may not find. `reason` explains the last three. `registered`: the owner's plugin registers the name for a class of a
+    package of its own, so the owner is certain; a package alone can be shared."""
 
     kind: str
     owners: tuple[str, ...] = ()
     reason: str = ""
+    registered: bool = False
 
 
 class ClassProviders:
@@ -254,6 +306,10 @@ class ClassProviders:
     def _judge_dotted(self, token: str) -> Judged:
         if token.startswith(("java.", "javax.")) or self.vanilla is None and token.startswith(GAME_PACKAGES):
             return Judged(HELD, (GAME,))  # Java's own; or the game's, which only a core could tell more about
+        for mod_id, index in self.mods.items():
+            file = index.second_classes.get(token.split("$", 1)[0])
+            if file:
+                return Judged(UNSURE, (mod_id,), f"a second class in {mod_id}'s script {file}: whether the game finds it when a save names it is not known")
         owners = self._package_owners(_package_of(token))
         if owners:
             return Judged(MISSING, owners, "nobody provides this class; its package belongs to " + ", ".join(owners))
@@ -264,5 +320,6 @@ class ClassProviders:
         for mod_id, target in broken:
             judged = self.judge(target)
             if judged.kind != HELD:
-                return Judged(MISSING, (mod_id,), f"{mod_id} registers this name for {target}, a class nobody provides")
+                return Judged(MISSING, (mod_id,), f"{mod_id} registers this name for {target}, a class nobody provides",
+                              self.mods[mod_id].owns_package(_package_of(target)))
         return Judged(HELD, tuple(mod_id for mod_id, _target in broken))

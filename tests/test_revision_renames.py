@@ -85,14 +85,16 @@ class RequirementTests(unittest.TestCase):
             requirement = migration_requirement(ws, old, new)
             full = {field: f"{field} text" for field in PACK_FIELDS}
             full["save_compat"] = {"save": str(root / "save")}
+            (root / "save").mkdir()
+            (root / "save" / "campaign.xml").write_text("<CampaignEngine/>", encoding="utf-8")
             incomplete = {k: v for k, v in full.items() if k != "idempotence"}
             write_evidence(ws, requirement, pack=incomplete)
-            with mock.patch("bridgeforge.save.save_compat.check_save_compat", return_value={"status": "LOADS", "missing": []}):
+            with mock.patch("bridgeforge.save.save_compat.check_save_compat", return_value={"status": "LOADS", "missing": [], "limitations": []}):
                 lacking = migration_requirement(ws, old, new)
             write_evidence(ws, requirement, pack=full)
-            with mock.patch("bridgeforge.save.save_compat.check_save_compat", return_value={"status": "WILL_FAIL", "missing": [{"reference": "x"}]}):
+            with mock.patch("bridgeforge.save.save_compat.check_save_compat", return_value={"status": "WILL_FAIL", "missing": [{"reference": "x"}], "limitations": []}):
                 failing = migration_requirement(ws, old, new)
-            with mock.patch("bridgeforge.save.save_compat.check_save_compat", return_value={"status": "LOADS", "missing": []}):
+            with mock.patch("bridgeforge.save.save_compat.check_save_compat", return_value={"status": "LOADS", "missing": [], "limitations": []}):
                 good = migration_requirement(ws, old, new)
         self.assertIn("lacks idempotence", " ".join(lacking["problems"]))
         self.assertIn("save-compat says WILL_FAIL", " ".join(failing["problems"]))

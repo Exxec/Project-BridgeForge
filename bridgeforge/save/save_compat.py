@@ -8,7 +8,7 @@ from bridgeforge.scan.scanner import _load_lenient_json_file
 from ..build_tag import BuildTagError, _find_mod_info
 from .save_aliases import CLASS_ATTRIBUTES
 from .save_class_index import (  # noqa: F401  # re-exported: Salvor and the other save modules take them from here
-    HELD, MISSING, OPEN, ClassProviders, ModClassIndex, SaveCompatError, _entry_names, _package_of,
+    HELD, MISSING, OPEN, UNSURE, ClassProviders, ModClassIndex, SaveCompatError, _entry_names, _package_of,
 )
 from .save_reader import _decode_element_name
 
@@ -79,6 +79,8 @@ only when:
     how a class the build **removed entirely** (so it has no aliases of its
     own left to match) is still caught, via its still-present siblings'
     shared package.
+The second rule is a guess at the owner: `data.scripts` belongs to dozens of mods. It gives `missing` only when `mods_dir` is given and
+every mod the save ever had is there (`unknown_owners` is empty); otherwise the name is a limitation, marked `package_of_this_mod`.
 Anything else -- a short alias, or a dotted/simple candidate whose package
 can't be tied to the mod (and, when `vanilla_core` is supplied, isn't
 resolvable as vanilla either) -- is reported under `limitations`, never
@@ -206,6 +208,28 @@ def enabled_mod_folders(save: Path, mods_dir: Path, notes: list[str]) -> dict[st
     return {mod_id: installed[mod_id]["folder"] for mod_id in wanted if mod_id in installed}
 
 
+NO_MODS_FOLDER = "no mods folder was given (--mods), so a name nobody has can be another mod's"
+
+
+def unknown_owners(save: Path, mods_dir: Path | None, own: str | None) -> list[str]:
+    """Why a name mod `own` seems to own, by its prefix or package, may be another mod's; empty when every mod the save was ever
+    loaded with is enabled and installed, and it is one of them."""
+    from .save_doctor import installed_mods
+    from .save_reader import SaveReadError, parse_descriptor
+
+    if mods_dir is None:
+        return [NO_MODS_FOLDER]
+    try:
+        descriptor = parse_descriptor(save)
+    except SaveReadError:
+        return ["the save's mod list could not be read, so a name nobody has can be another mod's"]
+    ever, enabled = ({str(mod.get("id") or "") for mod in descriptor[key]} for key in ("all_mods_ever_enabled", "enabled_mods"))  # type: ignore[attr-defined]
+    if own not in enabled:
+        return ["the save does not have this mod enabled, so a name nobody has is another mod's or a leftover"]
+    absent = sorted((ever | enabled) - (enabled & {*installed_mods(mods_dir), own}))
+    return [f"the save was also loaded with {', '.join(absent)}, not enabled or not installed now: a name nobody has can be theirs"] if absent else []
+
+
 def class_indexes(folders: dict[str, Path], notes: list[str]) -> dict[str, ModClassIndex]:
     """The class index of each mod folder. A mod that cannot be read is named in `notes` and left out."""
     indexes: dict[str, ModClassIndex] = {}
@@ -223,18 +247,32 @@ def _count(found: dict[str, dict], key: str, times: int, sample_path: str, **mor
     return entry
 
 
-def _tokens_with_counts(campaign_xml: Path) -> dict[str, tuple[int, str]]:
-    """Each class-name candidate of the save, how often it stands there, and where first."""
+def _tokens_with_counts(campaign_xml: Path) -> dict[str, tuple[int, str, bool]]:
+    """Each class-name candidate of the save, how often it stands there, where first, and whether an attribute that names a class
+    holds it (an element can be named after a field)."""
+    in_attribute: set[str] = set()
     counts: dict[str, int] = {}
     where: dict[str, str] = {}
-    for token, _is_attr, sample_path in _scan_save_tokens(campaign_xml):
+    for token, is_attr, sample_path in _scan_save_tokens(campaign_xml):
         if token not in counts:
             counts[token], where[token] = 0, sample_path
         counts[token] += 1
-    return {token: (times, where[token]) for token, times in counts.items()}
+        if is_attr:
+            in_attribute.add(token)
+    return {token: (times, where[token], token in in_attribute) for token, times in counts.items()}
+
+
+def _field_names(names: set[str], providers: ClassProviders) -> set[str]:
+    """Those of the open names that are fields of a class of the core or a mod."""
+    found: set[str] = set()
+    for index in (*providers.mods.values(), *([providers.vanilla] if providers.vanilla is not None else [])):
+        if names - found:
+            found |= index.declared_fields(names - found)
+    return found
 
 
 def _status(missing: dict, referenced: dict, open_names: dict) -> str:
+    """See `check_save_compat`. An UNKNOWN can have limitations: names of a package of this mod that nobody provides."""
     if missing:
         return "WILL_FAIL"
     if not referenced:
@@ -250,7 +288,8 @@ def check_save_compat(save_path: Path, mod_dir: Path, *, vanilla_core: Path | No
     """Check whether a save's referenced classes for `mod_dir`'s mod are present in its loaded jars.
 
     Returns a dict with `status`, `referenced`, `missing`, `ambiguous`, `mod_id`, `build_tag`, `limitations` and `notes`:
-    - WILL_FAIL: the save names a class this mod should have and has not;
+    - WILL_FAIL: the save names a class this mod should have and has not: one its plugin registers a name for, or, with `mods_dir`,
+      one of its package;
     - LOADS: it names classes of this mod, all are there, and every other class name in it has a provider;
     - LOADS_WITH_LIMITATIONS: as LOADS, but the save also names classes nobody here provides (`limitations`): another mod's, or this
       mod's from a package the build dropped whole. `mods_dir`, the mods folder the save is loaded with, settles most of them;
@@ -265,24 +304,33 @@ def check_save_compat(save_path: Path, mod_dir: Path, *, vanilla_core: Path | No
     own = mod_id or str(mod_dir)
     folders = enabled_mod_folders(campaign_xml, mods_dir, notes) if mods_dir is not None else {}
     others = class_indexes({other: folder for other, folder in folders.items() if other != own}, notes)
+    doubts = [*unknown_owners(campaign_xml, mods_dir, mod_id), *(f"{other} could not be read" for other in folders if other != own and other not in others)]
     providers = ClassProviders({own: index, **others}, _vanilla_lookup(vanilla_core, notes))
 
     referenced: dict[str, dict] = {}
     missing: dict[str, dict] = {}
     ambiguous: dict[str, list[str]] = {}
     limitations: dict[str, dict] = {}
-    for token, (times, sample_path) in _tokens_with_counts(campaign_xml).items():
+    tokens = _tokens_with_counts(campaign_xml)
+    for token, (times, sample_path, _is_class) in tokens.items():
         judged = providers.judge(token)
-        if judged.kind == HELD and own in judged.owners:
+        if judged.kind in (HELD, UNSURE) and own in judged.owners:
             classes = index.resolve(token.replace("_-", "$")) or {index.broken_aliases.get(token, token)}
             if len(classes) > 1:
                 ambiguous[token] = sorted(classes)
             for class_name in classes:
                 _count(referenced, class_name, times, sample_path, aliases=set())["aliases"].add(token)
-        elif judged.kind == MISSING and own in judged.owners:
+        if judged.kind == MISSING and own in judged.owners and (judged.registered or not doubts):
             _count(missing, token, times, sample_path, reason=judged.reason)
-        elif judged.kind in (MISSING, OPEN):
-            _count(limitations, token, times, sample_path, reason=judged.reason)
+        elif judged.kind in (MISSING, OPEN, UNSURE):
+            _count(limitations, token, times, sample_path, reason=judged.reason, package_of_this_mod=own in judged.owners)
+    fields = _field_names({name for name in limitations if "." not in name and not tokens[name][2]}, providers)
+    for name in fields:
+        del limitations[name]
+    if fields:
+        notes.append(f"{len(fields)} name(s) that look like classes are fields of an installed class: " + ", ".join(sorted(fields)[:8]))
+    if any(row["package_of_this_mod"] for row in limitations.values()):
+        notes += doubts
     if index.unpaired_aliases:
         notes.append(f"{len(index.unpaired_aliases)} name(s) the plugin registers could not be tied to a class: " + ", ".join(sorted(index.unpaired_aliases)[:5]))
     return {
@@ -325,7 +373,7 @@ def compare_builds(save_path: Path, old_jar_or_mod: Path, new_jar_or_mod: Path) 
 
     referenced_old: dict[str, dict] = {}
     dropped: set[str] = set()
-    for token, (times, sample_path) in _tokens_with_counts(campaign_xml).items():
+    for token, (times, sample_path, _is_class) in _tokens_with_counts(campaign_xml).items():
         for class_name in old_index.resolve(token) or ():
             _count(referenced_old, class_name, times, sample_path, aliases=set())["aliases"].add(token)
             if not _still_named(token, class_name, new_index):

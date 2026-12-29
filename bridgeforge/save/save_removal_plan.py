@@ -12,7 +12,8 @@ ids inside it and every reference to them from outside, and classifies it:
   in the save, and its reference would dangle.
 
 A DROPPABLE object other droppable ones refer to can go only together with them (`together_with` gives their lines). Classes
-`save-doctor` reports as CLASS_MISSING are not planned (`not_planned`): the mod that should have them is installed.
+`save-doctor` reports as CLASS_MISSING are not planned (`not_planned`): an installed mod has their package or registers their name, so
+they may be its own; `not_planned_owners` names every mod they can belong to.
 
 The parent element is recorded: an entry in a list or map can usually be removed outright, while a field of a game
 object needs that field handled too. Nothing is written.
@@ -128,8 +129,10 @@ def plan_removal(save: Path, mods_dir: Path, vanilla_core: Path | None = None, *
     # The exact class names, not their packages: data.scripts is shared by many installed mods (Ward Franks).
     rows = _rows(_read_flagged(campaign_xml_path(save), {name for problem in unresolved for name in problem["classes"]}))
     droppable = sum(1 for r in rows if r["state"] == "DROPPABLE")
+    kept = [problem for problem in doctor["problems"] if problem["class"] == "CLASS_MISSING"]
     return {"schema_version": SCHEMA_VERSION, "mode": "READ_ONLY_SAVE_REMOVAL_PLAN", "save": doctor["save"],
             "packages": sorted({problem["package"] for problem in unresolved}), "objects": len(rows), "droppable": droppable,
             "blocked": len(rows) - droppable, "rows": rows[:max_listed],
-            "not_planned": sorted({name for problem in doctor["problems"] if problem["class"] == "CLASS_MISSING" for name in problem["classes"]}),
+            "not_planned": sorted({name for problem in kept for name in problem["classes"]}),
+            "not_planned_owners": sorted({owner for problem in kept for owner in problem["owners"]}),
             "note": "Read-only. A plan for a copy; nothing in the save was changed."}

@@ -283,6 +283,7 @@ def _parse_spec(spec: ET.Element) -> dict[str, object]:
         "path": dir_path,
         "version": version,
         "game_version": game_version,
+        "dependencies": [dep for dep in (_text(entry, "id") for entry in spec.findall("dependencies/ModDependency")) if dep],
         "build_tag": parse_build_tag(name, version),
     }
 

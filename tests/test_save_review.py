@@ -97,24 +97,25 @@ class ContentPlacesTests(unittest.TestCase):
             mod, core = self._full_mod(root), _core(root)
             for number, body in enumerate(places):
                 with self.subTest(body):
-                    result = check_save_content(_save(root, body, name=f"save_{number}"), mod, vanilla_core=core)
+                    save = _save(root, body, (("mm", "1.0"),), name=f"save_{number}")
+                    result = check_save_content(save, mod, vanilla_core=core, mods_dir=root / "mods")
                     self.assertEqual((result["status"], [row["id"] for row in result["missing"]]), ("WILL_FAIL", ["mm_gone"]))
 
     def test_an_id_the_game_has_too_is_no_trace_of_the_mod(self) -> None:
         with resolved_temp_dir() as root:
             mod, core = _mod(root, "mm"), _core(root)
             write_mod_data(mod, hulls=("wolf", "mm_ship"), industries=("mining",))
-            save = _save(root, '<industries z="2"><Mining z="3" id="mining"></Mining></industries>\n<savedVariant z="4" hId="wolf"></savedVariant>')
+            save = _save(root, '<industries z="2"><Mining z="3" id="mining"></Mining></industries>\n<savedVariant z="4" hId="wolf"></savedVariant>', (("mm", "1.0"),))
             self.assertEqual(removal_safety(save, mod, vanilla_core=core)["status"], "SAFE_TO_REMOVE")
 
     def test_generated_hulls_and_display_names_are_no_missing_ids(self) -> None:
         with resolved_temp_dir() as root:
             mod, core = self._full_mod(root), _core(root)
             body = ('<savedVariant z="2" hId="mm_ship_default_D"></savedVariant>\n<CCEnt z="3" n="mm_ship"></CCEnt>\n'
-                    '<PerShipData z="4" vId="mm_made_at_runtime"></PerShipData>')
+                    '<savedVariant z="4" hVId="mm_ship_Hull"></savedVariant>\n<CCEnt z="5" id="mm_made_at_runtime"></CCEnt>')
             result = check_save_content(_save(root, body), mod, vanilla_core=core)
         self.assertEqual((result["status"], result["missing"]), ("LOADS", []))
-        self.assertEqual([row["category"] for row in result["present"]["ids"]], ["generated_hull"])
+        self.assertEqual([row["category"] for row in result["present"]["ids"]], ["generated_variant", "generated_hull"])
 
     def test_the_other_things_a_save_can_hold_of_a_mod(self) -> None:
         with resolved_temp_dir() as root:
@@ -122,7 +123,7 @@ class ContentPlacesTests(unittest.TestCase):
             write_text(mod / "data" / "config" / "custom_entities.json", '{"mm_gate": {}}')
             write_text(mod / "graphics" / "mm" / "face.png", "x")
             for number, (body, wanted) in enumerate((('<CCEnt z="2" type="mm_gate"></CCEnt>', "other data id"), ('<P z="2" spr="graphics/mm/face.png"></P>', "graphics file"),
-                                                     ('<e z="2" k="$mm_seen"></e>', "memory key"))):
+                                                     ('<e z="2" k="$mm_seen"></e>', "persistent data key"))):
                 with self.subTest(body):
                     result = removal_safety(_save(root, body, name=f"save_{number}"), mod, vanilla_core=core)
                     self.assertEqual(result["status"], "UNSAFE")
@@ -140,8 +141,9 @@ class ContentPlacesTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             mod = self._full_mod(root)
             write_mod_class_jar(mod, ["mm.Plugin"])
-            code, text = _run("save-removal", str(_save(root, '<Market z="2"><factionId>pirates</factionId></Market>')), str(mod), "--vanilla-core", str(_core(root)))
+            code, text = _run("save-removal", str(_save(root, '<Market z="2"><factionId>pirates</factionId></Market>', (("mm", "1.0"),))), str(mod), "--vanilla-core", str(_core(root)))
         self.assertEqual((code, text.splitlines()[0]), (0, "Status: SAFE_TO_REMOVE"))
+        self.assertIn("not looked at: fields of the mod's classes", text)
 
 
 class SwitchedOffRowTests(unittest.TestCase):
@@ -155,7 +157,7 @@ class SwitchedOffRowTests(unittest.TestCase):
             write_text(mod / "data" / "hullmods" / "hull_mods.csv", "name,id\n#Old,m8_off\nNew,m8_on\n")
             self.assertEqual(data_ids(mod / "data")["hullmod"], {"m8_on"})
             result = check_save_content(_save(root, '<knownHullMods z="2"><st>m8_off</st><st>m8_on</st></knownHullMods>'), mod)
-        self.assertEqual([row["id"] for row in result["missing"]], ["m8_off"])
+        self.assertEqual(result["open_ids"], ["m8_off"])
         self.assertEqual([row["id"] for row in result["present"]["ids"]], ["m8_on"])
 
     def test_a_faction_file_one_folder_down_is_seen(self) -> None:
@@ -214,7 +216,7 @@ class DoctorClassTests(unittest.TestCase):
                 with self.subTest(attribute):
                     save = _save(root, f'<x {attribute}="a.b.Gone" z="2"></x>\n<x cl="a.b.Kept" z="3"></x>', (("a", "1.0"),), name=f"save_{number}")
                     self.assertEqual(_kinds(diagnose(save, root / "mods")), ["CLASS_MISSING"])
-                    self.assertEqual(check_save_compat(save, mod)["status"], "WILL_FAIL")
+                    self.assertEqual(check_save_compat(save, mod, mods_dir=root / "mods")["status"], "WILL_FAIL")
 
     def test_without_a_descriptor_every_installed_mod_counts(self) -> None:
         """S12: every installed mod's class was CLASS_UNRESOLVED."""
@@ -282,13 +284,13 @@ class CompatStatusTests(unittest.TestCase):
             mod = _mod(root, "a", ("data.scripts.Plugin",))
             _mod(root, "b", ("data.scripts.Theirs",))
             save = _save(root, '<x cl="data.scripts.Plugin" z="2"></x>\n<x cl="data.scripts.Theirs" z="3"></x>', (("a", "1.0"), ("b", "1.0")))
-            self.assertEqual(check_save_compat(save, mod)["status"], "WILL_FAIL")
+            self.assertEqual(check_save_compat(save, mod)["status"], "LOADS_WITH_LIMITATIONS")
             self.assertEqual(check_save_compat(save, mod, mods_dir=root / "mods")["status"], "LOADS")
 
     def test_a_class_named_like_the_games_alias_does_not_own_the_games_objects(self) -> None:
         with resolved_temp_dir() as root:
             mod = _mod(root, "a", ("data.scripts.Market",))
-            save = _save(root, '<Market z="2"></Market>')
+            save = _save(root, '<Market z="2"></Market>', (("a", "1.0"),))
             self.assertEqual(check_save_compat(save, mod)["status"], "UNKNOWN")
             self.assertEqual(removal_safety(save, mod)["status"], "SAFE_TO_REMOVE")
 
@@ -318,7 +320,7 @@ class UnreadableModTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             mod = _mod(root, "a")
             write_text(mod / "mod_info.json", json.dumps({"id": "a", "jars": ["jars/a.jar"]}))
-            result = removal_safety(_save(root, "<x>1</x>"), mod)
+            result = removal_safety(_save(root, "<x>1</x>", (("a", "1.0"),)), mod)
         self.assertEqual(result["status"], "UNKNOWN")
         self.assertIn("jars/a.jar", result["unchecked"][0])
 

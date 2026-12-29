@@ -18,7 +18,7 @@ from ..scenarios import list_scenarios, scenario_check, scenario_plan, ScenarioE
 
 MAX_PRINTED = 20  # open class names listed by save-compat
 # Save-tool statuses that mean "look at this" (non-zero exit).
-_SAVE_ATTENTION_STATUSES = {"WILL_FAIL", "DUPLICATES_FOUND", "GROWTH_WARNING", "STALE_BUILD", "UNSAFE"}
+_SAVE_ATTENTION_STATUSES = {"WILL_FAIL", "DUPLICATES_FOUND", "GROWTH_WARNING", "STALE_BUILD", "UNSAFE", "REVIEW"}
 
 
 def add_parser(subcommands) -> None:
@@ -75,8 +75,11 @@ def add_parser(subcommands) -> None:
     growth_cmd = _save_tool("save-growth", "per-mod object counts and file sizes across a save chain, with a growth warning (read-only)", mod_dir="optional", multi_save=True)
     growth_cmd.add_argument("--warn-ratio", type=float, default=2.0, help="growth multiplier between consecutive saves that triggers a warning (default: 2.0)")
     _save_tool("save-provenance", "compare the mod versions/BF build tags a save was made with against current working copies (read-only)", mod_dir="multi")
-    _save_tool("save-content", "check the data ids a save stores (hulls, variants, weapons, factions, ...) against the build plus vanilla (read-only)", mod_dir="positional").add_argument("--vanilla-core", type=Path)
-    _save_tool("save-removal", "INTERNAL ONLY: everything a save still depends on for one mod; SAFE_TO_REMOVE, UNSAFE, or UNKNOWN when a part could not be looked for (read-only)", mod_dir="positional").add_argument("--vanilla-core", type=Path)
+    _save_tool("save-content", "check the data ids a save stores (hulls, variants, weapons, factions, ...) against the build plus vanilla (read-only)", mod_dir="positional")
+    _save_tool("save-removal", "INTERNAL ONLY: everything a save still depends on for one mod; SAFE_TO_REMOVE, UNSAFE, or UNKNOWN when a part could not be looked for (read-only)", mod_dir="positional")
+    for name in ("save-content", "save-removal"):
+        subcommands.choices[name].add_argument("--vanilla-core", type=Path)
+        subcommands.choices[name].add_argument("--mods", type=Path, help="the mods folder the save is loaded with, so what its other mods declare is not taken for this mod's")
     summary_cmd = _save_tool("save-summary", "write a redacted, shareable save summary with no player data (local file only)", mod_dir="multi")
     summary_cmd.add_argument("--out", required=True, type=Path, help="output JSON path")
     summary_cmd.add_argument("--vanilla-core", type=Path)
@@ -202,7 +205,7 @@ def _run_save_removal_plan(args: argparse.Namespace) -> int:
               + (f"  blocked through {row['blocked_through']['class']}, line {row['blocked_through']['line']}" if "blocked_through" in row else "")
               + (f"  only together with line(s) {', '.join(map(str, row['together_with'][:5]))}" if "together_with" in row else ""))
     if result["not_planned"]:
-        print(f"Not planned, the mod that should have them is installed: {', '.join(result['not_planned'][:10])}")
+        print(f"Not planned, they can belong to {', '.join(result['not_planned_owners'])}: {', '.join(result['not_planned'][:10])}")
     return 0
 
 
@@ -310,9 +313,9 @@ def _run_save_readers(args: argparse.Namespace) -> int:
         elif args.command == "save-provenance":
             result = save_provenance(args.save, mod_dirs=args.mod_dir)
         elif args.command == "save-content":
-            result = check_save_content(args.save, args.mod_dir, vanilla_core=args.vanilla_core)
+            result = check_save_content(args.save, args.mod_dir, vanilla_core=args.vanilla_core, mods_dir=args.mods)
         elif args.command == "save-removal":
-            result = removal_safety(args.save, args.mod_dir, vanilla_core=args.vanilla_core)
+            result = removal_safety(args.save, args.mod_dir, vanilla_core=args.vanilla_core, mods_dir=args.mods)
         else:
             result = redacted_summary(args.save, args.mod_dir, out_path=args.out, vanilla_core=args.vanilla_core)
     except (SaveReadError, SaveCompatError, ValueError, OSError) as exc:
@@ -323,10 +326,12 @@ def _run_save_readers(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
     else:
         print(f"Status: {status}")
-        for key in ("missing", "duplicates", "warnings", "reasons", "unchecked", "notes"):
+        for key in ("missing", "duplicates", "warnings", "open_ids", "reasons", "unchecked", "notes"):
             items = result.get(key) or []
             for item in items[:50] if isinstance(items, list) else []:
                 print(f"  {key.upper().rstrip('S')}: {item if isinstance(item, str) else json.dumps(item, sort_keys=True, default=str)}")
+        if "not_covered" in result:
+            print(f"  NOTE: {result['not_covered']}")
         if args.command == "save-summary":
             print(f"Written: {args.out}")
     if args.command == "save-removal":
@@ -360,7 +365,7 @@ def _run_save_snapshot(args: argparse.Namespace) -> int:
     else:
         print(f"Restored {result['tag']} to {result['restored_to']} (replaced: {result['replaced']})")
         if result["old_save_left_at"]:
-            print(f"The replaced save could not be deleted and is still at {result['old_save_left_at']}")
+            print(f"The replaced save could not be deleted completely; what is left of it is at {result['old_save_left_at']}")
     return 0
 
 

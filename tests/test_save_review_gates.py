@@ -31,14 +31,17 @@ class ReleaseCorpusGateTests(unittest.TestCase):
     SHIP = '<knownShips z="2"><st>mm_ship</st></knownShips>'
     CLASS = '<x cl="mm.Plugin" z="3"></x>'
 
-    def _gate(self, root: Path, *bodies: str) -> dict:
+    def _gate(self, root: Path, *bodies: str, mods: bool = True) -> dict:
         mod = root / "mod"
         write_mod_info(mod, mod_id="mm")
         write_mod_class_jar(mod, ["mm.Plugin"])
         write_mod_data(mod, hulls=("mm_ship",))
         for number, body in enumerate(bodies):
-            _save(root / "corpus" / f"save_{number}", body)
-        return _save_corpus_gate(mod, "mm", root / "corpus")
+            _save(root / "corpus" / f"save_{number}", body, ("mm",))
+        write_mod_data(root / "core", hulls=("wolf",))
+        write_mod_class_jar(root / "core", ["com.fs.starfarer.api.Script"], jar_name="starfarer.api.jar")
+        (root / "mods").mkdir()
+        return _save_corpus_gate(mod, "mm", root / "corpus", root / "core", root / "mods" if mods else None)
 
     def test_each_verdict(self) -> None:
         cases = {
@@ -63,8 +66,9 @@ class ReleaseCorpusGateTests(unittest.TestCase):
             write_text(root / "corpus" / "descriptor.xml", "<SaveGameData/>")
             with zipfile.ZipFile(root / "corpus" / "old.zip", "w") as archive:
                 archive.writestr("campaign.xml", '<CampaignEngine z="1">\n<x cl="mm.Gone" z="4"></x>\n</CampaignEngine>')
-            gate = self._gate(root, self.SHIP)
-        self.assertEqual((gate["status"], [row["status"] for row in gate["saves"]]), ("FAIL", ["FAIL", "PASS"]))
+            gate = self._gate(root, self.SHIP, '<x cl="mm.Gone" z="4"></x>')
+        # The bare zip has no mod list, so the removed class in it can be another mod's.
+        self.assertEqual((gate["status"], [row["status"] for row in gate["saves"]]), ("FAIL", ["REVIEW", "PASS", "FAIL"]))
 
     def test_a_save_that_cannot_be_read_is_review_with_its_reason(self) -> None:
         with resolved_temp_dir() as root:

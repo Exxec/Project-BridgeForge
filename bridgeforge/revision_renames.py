@@ -88,7 +88,7 @@ def migration_requirement(workspace: Path, previous_root: Path | None, working: 
         problems.append(f"reports/{EVIDENCE_FILE} was written for a different set of removed ids or classes ({summary} now); write it again")
     elif evidence.get("pack"):
         how = "pack"
-        problems.extend(_pack_problems(evidence["pack"], Path(working), removed["classes"]))
+        problems.extend(_pack_problems(evidence["pack"], Path(working), removed))
     elif len(str(evidence.get("reason") or "").strip()) >= MIN_REASON_CHARS:
         how = "reason"
     else:
@@ -106,21 +106,41 @@ def _removed_and_named(removed_classes: list[str], result: dict) -> list[str]:
     return [name for name in removed_classes if _aliases_for_class(name) & open_names]
 
 
-def _pack_problems(pack: object, working: Path, removed_classes: list[str]) -> list[str]:
+def _removed_ids_named(removed_ids: dict[str, list[str]], save: Path) -> list[str]:
+    """The removed ids the save still names where an id stands (106.3 S3: only the classes were compared)."""
+    from bridgeforge.save.save_ids import element_values
+    from bridgeforge.save.save_reader import campaign_xml_path, iter_elements
+
+    removed = {value for ids in removed_ids.values() for value in ids}
+    if not removed:
+        return []
+    return sorted({value for element in iter_elements(campaign_xml_path(save)) for value, place, _entry in element_values(element)
+                   if place and value in removed})
+
+
+def _pack_problems(pack: object, working: Path, removed: dict) -> list[str]:
     from bridgeforge.save.save_compat import SaveCompatError, check_save_compat
 
     if not isinstance(pack, dict):
         return ["the migration pack is not an object"]
     problems = [f"migration pack lacks {field} (docs/MIGRATION_PACK_CONTRACT.md)" for field in PACK_FIELDS if not str(pack.get(field) or "").strip()]
-    save = (pack.get("save_compat") or {}).get("save") if isinstance(pack.get("save_compat"), dict) else None
+    compat = pack.get("save_compat")
+    save, mods = (compat.get("save"), compat.get("mods")) if isinstance(compat, dict) else (None, None)
     if not save:
         problems.append("migration pack names no save to check with save-compat (save_compat.save)")
         return problems
     try:
-        result = check_save_compat(Path(save), working)
+        result = check_save_compat(Path(save), working, mods_dir=Path(mods) if mods else None)
+        ids = _removed_ids_named(removed["ids"], Path(save))
     except (SaveCompatError, OSError, ValueError) as exc:
         return [*problems, f"save-compat could not check {save}: {exc}"]
-    named = _removed_and_named(removed_classes, result)
+    named = _removed_and_named(removed["classes"], result)
+    if ids:
+        problems.append(f"{save} still names {len(ids)} id(s) this revision removes: {', '.join(ids[:5])}")
+    unsettled = [row["reference"] for row in result["limitations"] if row["package_of_this_mod"]]
+    if unsettled and not named:
+        problems.append(f"{save} names {len(unsettled)} class(es) of this mod's packages that nobody provides: {', '.join(unsettled[:5])}. "
+                        "If they are another mod's, name the mods folder of the save in save_compat.mods")
     if named:
         problems.append(f"{save} still names {len(named)} class(es) this revision removes: {', '.join(named[:5])}")
     if result.get("status") not in ("LOADS", "LOADS_WITH_LIMITATIONS"):  # the other names are other mods', not this revision's
