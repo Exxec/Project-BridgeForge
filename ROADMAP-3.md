@@ -264,7 +264,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   An independent review the same day made it name wrong commits in three ways: answers kept from a call whose test script was edited since, and files or git settings that one commit's test left in
   a shared project folder or the shared `.git`. Now every commit gets new clones of all projects, the programs and files named in the command are part of the question, and an answer from an
   earlier call is seen again before a commit is named (CHANGED otherwise). A `GIT_DIR` of the caller no longer reaches git (it had pruned the caller's own worktrees), and builds count as runs.
-  Status: PR #427
+  Status: DONE 2026-12-29 (#427)
 - 112.2 (M) **Minimize conflicting mod sets.** Preserve required dependencies and the original failure signature.
   Remove groups, then individual optional mods. Prove the reduced case still fails and removing any remaining
   optional mod stops that failure, or record budget exhaustion. Include a pair that fails only together.
@@ -274,7 +274,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   the smallest set seen to fail. Tests (every pair of ten): `test_mod_set_minimize.py`. An independent review (2026-12-29) showed MINIMAL resting on
   earlier answers that no longer held, on another launcher or a mod changed meanwhile, and on a logged error that had not stopped the game: such answers are now seen again (CHANGED), asked anew or
   refused. It also found that Ctrl+C in any boot test left the rig with the test's mod list; the rig's own list now always comes back. Open: a first `--boot` run in the rig.
-  Status: PR #427
+  Status: NEEDS-LIVE (a first `minimize-mods --boot` run in the rig; built in #427)
 
 **113. Reproduce a known-good suite.** Keep manifests local when they refer to private inputs.
 - 113.1 (M) **Snapshot successful qualification.** Record all seven commits, game, Java and Python versions,
