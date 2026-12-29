@@ -137,7 +137,7 @@ def _fix_missing_custom_ui_button_pressed_callback(root: Path, options: dict) ->
         text, had_bom = _decode(raw)
         inserts = []
         blank = _blank_java_comments(text, strings=True)  # a brace in a comment or a string closes nothing
-        for match in CUSTOM_UI_PLUGIN_PATTERN.finditer(text):
+        for match in CUSTOM_UI_PLUGIN_PATTERN.finditer(blank):
             span = _body_span(blank, match.end() - 1 if text[match.end() - 1] == "{" else match.end())
             opening, closing = span or (-1, -1)
             if span is None:

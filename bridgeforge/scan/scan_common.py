@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 
 CLASS_MAJOR_TO_JAVA = {51: 7, 52: 8, 55: 11, 61: 17, 65: 21, 69: 25}
@@ -97,10 +98,16 @@ MISSION_FLEET_REFERENCE_PATTERN = re.compile(
 )
 
 
-CUSTOM_UI_PLUGIN_PATTERN = re.compile(r"\b(?:implements\s+CustomUIPanelPlugin|new\s+CustomUIPanelPlugin\s*\(\s*\)\s*\{)")
+def _implements(interface: str) -> re.Pattern:
+    """A class header naming the interface anywhere in its `implements` list. Search comment-blanked text.
+    Bounded, so a file with many such words and no `{` stays quick."""
+    return re.compile(r"\bimplements\b[^{]{0,2000}\b" + interface + r"\b")
 
 
-CUSTOM_DIALOG_DELEGATE_PATTERN = re.compile(r"\bimplements\s+CustomDialogDelegate\b")
+CUSTOM_UI_PLUGIN_PATTERN = re.compile(r"\b(?:implements\b[^{]{0,2000}\bCustomUIPanelPlugin\b|new\s+CustomUIPanelPlugin\s*\(\s*\)\s*\{)")
+
+
+CUSTOM_DIALOG_DELEGATE_PATTERN = _implements("CustomDialogDelegate")
 
 
 RELEASE_BLOCKING_TODO_PATTERN = re.compile(
@@ -115,79 +122,79 @@ ROBOT_INPUT_INJECTION_PATTERN = re.compile(r"\bnew\s+(?:java\.awt\.)?Robot\s*\("
 _INTERFACE_BASE_CLASSES = {"HullModEffect": "BaseHullMod", "ShipSystemStatsScript": "BaseShipSystemScript"}
 
 
-TARGET_INTERFACE_CONTRACTS = {
+TARGET_INTERFACE_CONTRACTS: dict[str, dict[str, Any]] = {
     "LevelupPlugin": {
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?LevelupPlugin\b"),
+        "implements": _implements("LevelupPlugin"),
         "method": re.compile(r"\bpublic\s+int\s+getBonusXPUseMultAtMaxLevel\s*\(\s*\)"),
         "signature": "int getBonusXPUseMultAtMaxLevel()",
         "suggestion": "For a settings-driven level-up curve, return (int) Global.getSettings().getFloat(\"bonusXPUseMultAtMaxLevel\").",
     },
     "OnHitEffectPlugin.onHit": {
         "interface": "OnHitEffectPlugin",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?OnHitEffectPlugin\b"),
+        "implements": _implements("OnHitEffectPlugin"),
         "method": re.compile(r"\bonHit\s*\([^)]*\bApplyDamageResultAPI\b[^)]*\)"),
         "signature": "void onHit(..., ApplyDamageResultAPI, CombatEngineAPI)",
         "suggestion": "The target callback inserts ApplyDamageResultAPI before CombatEngineAPI; preserve the existing effect body and validate it in combat.",
     },
     "AutofireAIPlugin.getTargetMissile": {
         "interface": "AutofireAIPlugin",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?AutofireAIPlugin\b"),
+        "implements": _implements("AutofireAIPlugin"),
         "method": re.compile(r"\b(?:[\w.]+\.)?MissileAPI\s+getTargetMissile\s*\(\s*\)"),
         "signature": "MissileAPI getTargetMissile()",
         "suggestion": "Return the tracked missile target when the legacy AI has one; a null return requires combat validation.",
     },
     "ShipSystemStatsScript.getActiveOverride": {
         "interface": "ShipSystemStatsScript",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?ShipSystemStatsScript\b"),
+        "implements": _implements("ShipSystemStatsScript"),
         "method": re.compile(r"\bfloat\s+getActiveOverride\s*\(\s*(?:[\w.]+\.)?ShipAPI\s+\w+\s*\)"),
         "signature": "float getActiveOverride(ShipAPI)",
         "suggestion": "Establish the intended active duration override; the target default sentinel is behavior-sensitive.",
     },
     "ShipSystemStatsScript.getInOverride": {
         "interface": "ShipSystemStatsScript",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?ShipSystemStatsScript\b"),
+        "implements": _implements("ShipSystemStatsScript"),
         "method": re.compile(r"\bfloat\s+getInOverride\s*\(\s*(?:[\w.]+\.)?ShipAPI\s+\w+\s*\)"),
         "signature": "float getInOverride(ShipAPI)",
         "suggestion": "Establish the intended activation-in duration override; the target default sentinel is behavior-sensitive.",
     },
     "ShipSystemStatsScript.getOutOverride": {
         "interface": "ShipSystemStatsScript",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?ShipSystemStatsScript\b"),
+        "implements": _implements("ShipSystemStatsScript"),
         "method": re.compile(r"\bfloat\s+getOutOverride\s*\(\s*(?:[\w.]+\.)?ShipAPI\s+\w+\s*\)"),
         "signature": "float getOutOverride(ShipAPI)",
         "suggestion": "Establish the intended activation-out duration override; the target default sentinel is behavior-sensitive.",
     },
     "ShipSystemStatsScript.getUsesOverride": {
         "interface": "ShipSystemStatsScript",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?ShipSystemStatsScript\b"),
+        "implements": _implements("ShipSystemStatsScript"),
         "method": re.compile(r"\bint\s+getUsesOverride\s*\(\s*(?:[\w.]+\.)?ShipAPI\s+\w+\s*\)"),
         "signature": "int getUsesOverride(ShipAPI)",
         "suggestion": "Establish the intended uses override; the target default sentinel is behavior-sensitive.",
     },
     "ShipSystemStatsScript.getRegenOverride": {
         "interface": "ShipSystemStatsScript",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?ShipSystemStatsScript\b"),
+        "implements": _implements("ShipSystemStatsScript"),
         "method": re.compile(r"\bfloat\s+getRegenOverride\s*\(\s*(?:[\w.]+\.)?ShipAPI\s+\w+\s*\)"),
         "signature": "float getRegenOverride(ShipAPI)",
         "suggestion": "Establish the intended regeneration override; the target default sentinel is behavior-sensitive.",
     },
     "ShipSystemStatsScript.getDisplayNameOverride": {
         "interface": "ShipSystemStatsScript",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?ShipSystemStatsScript\b"),
+        "implements": _implements("ShipSystemStatsScript"),
         "method": re.compile(r"\bString\s+getDisplayNameOverride\s*\(\s*(?:[\w.]+\.)?(?:ShipSystemStatsScript\.)?State\s+\w+\s*,\s*float\s+\w+\s*\)"),
         "signature": "String getDisplayNameOverride(ShipSystemStatsScript.State, float)",
         "suggestion": "Return the intended dynamic display name or the target default sentinel, then validate combat UI text.",
     },
     "HullModEffect.showInRefitScreenModPickerFor": {
         "interface": "HullModEffect",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?HullModEffect\b"),
+        "implements": _implements("HullModEffect"),
         "method": re.compile(r"\bboolean\s+showInRefitScreenModPickerFor\s*\(\s*(?:[\w.]+\.)?ShipAPI\s+\w+\s*\)"),
         "signature": "boolean showInRefitScreenModPickerFor(ShipAPI)",
         "suggestion": "Prefer extending the target BaseHullMod where behavior permits; otherwise establish picker visibility explicitly and run the full compile for all remaining obligations.",
     },
     "HullModEffect.isSModEffectAPenalty": {
         "interface": "HullModEffect",
-        "implements": re.compile(r"\bimplements\s+(?:[\w.]+\.)?HullModEffect\b"),
+        "implements": _implements("HullModEffect"),
         "method": re.compile(r"\bboolean\s+isSModEffectAPenalty\s*\(\s*\)"),
         "signature": "boolean isSModEffectAPenalty()",
         "suggestion": "Vanilla's own BaseHullMod returns false (an S-mod of this hullmod is a bonus, not a penalty; javap-verified, 2026-09-22). Prefer extending the target BaseHullMod where behavior permits; otherwise establish this explicitly.",
