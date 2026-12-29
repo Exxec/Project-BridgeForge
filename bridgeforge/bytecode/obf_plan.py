@@ -208,7 +208,10 @@ def build_plan(jars: list[Path], old_core: Path, new_core: Path, provider_jars: 
     provided = set(mod.uses)
     for jar in provider_jars or []:
         provided |= _class_names(jar)
-    planner = _Planner(mod, match_cores(old_core, new_core), provided, old_core, new_core)
+    matching = match_cores(old_core, new_core)
+    # A library that bundles a game class does not provide it: the game's own is loaded first (96.11, 106.3).
+    provided -= matching.old.keys() - set(mod.uses)
+    planner = _Planner(mod, matching, provided, old_core, new_core)
     used = planner.used_obf()
     all_used = set().union(*used.values()) if used else set()
     class_map = planner.class_map(all_used)
@@ -348,7 +351,8 @@ def _summarise(planner: _Planner, jars: list[Path], class_map: dict[str, str], u
                          | {c for c, n, _d in planner.overrides if c in classes and planner.overrides[(c, n, _d)].get("name") != n}
                          | {d["class"] for d in planner.dynamic if d["jar"] == jar.name and d.get("new_name") not in (None, d["name"])})
         status = "REFUSED" if blocked else ("READY" if touched else "NOTHING_TO_DO")
-        per_jar.append({"jar": jar.name, "path": str(jar), "status": status, "classes_to_rewrite": touched, "blocked_classes": blocked})
+        per_jar.append({"jar": jar.name, "path": str(jar), "status": status, "classes_to_rewrite": touched, "blocked_classes": blocked,
+                        "unreadable_classes": sum(1 for text in planner.mod.unreadable if jar.name in text)})
     classes_out = {old: {"new": class_map.get(old), "evidence": m.evidence.get(old, {}), "renamed": class_map.get(old) not in (None, old),
                          "old_name_now_names_another_class": old in collisions}
                    for old in sorted(set().union(*used.values()) if used else set())}

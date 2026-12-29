@@ -28,6 +28,7 @@ from pathlib import Path
 from bridgeforge.zipsafe import javap_class_name
 
 FLAGS = ("-c", "-p", "-constants")
+UTF8 = ("-J-Dstdout.encoding=UTF-8", "-J-Dfile.encoding=UTF-8")  # else javap prints in cp1252 on Windows; JDK 17 knows only the second
 # Windows limits a command line to 32,767 characters. Each argument is counted with a separating space and two quotes.
 COMMAND_LINE_BUDGET = 30_000
 _DECLARATION = re.compile(r"(?:^|\s)(?:class|interface)\s+([^\s<{]+)")
@@ -90,7 +91,7 @@ def class_listings(javap: Path, jar: Path, entries: list[str]) -> dict[str, str]
     for entry in entries:
         if (name := javap_class_name(entry)) is not None:
             names.setdefault(name, entry)
-    fixed = [str(javap), *FLAGS, "-cp", str(jar)]
+    fixed = [str(javap), *UTF8, *FLAGS, "-cp", str(jar)]
 
     def run(classes: list[str]) -> str:
         return subprocess.run([*fixed, *classes], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
