@@ -18,7 +18,8 @@ GATE keys (all required unless marked optional):
   updated     ISO date YYYY-MM-DD
 
 Lint rule (deliberately simple): when `source_doc.status_line` is given, the first line of the doc containing it must
-contain the gate's state word (case-insensitive, `_` and a space are the same, so LIVE_PENDING matches "LIVE PENDING").
+contain the gate's state word (case-insensitive, `_` and a space are the same, so LIVE_PENDING matches "LIVE PENDING") as a word of
+its own, and not after "not" or "no": "bypass" and "not passed" are no PASS (106.3).
 `anchor` and the doc itself must exist. Lint reads docs only and never edits them.
 """
 from __future__ import annotations
@@ -150,9 +151,9 @@ def load_gates(repo: Path) -> dict:
 
 
 def _state_matches(line: str, state: str) -> bool:
-    def normal(text: str) -> str:
-        return re.sub(r"[_\s]+", " ", text).lower()
-    return normal(state) in normal(line)
+    text = re.sub(r"[_\s]+", " ", line).lower()
+    word = re.sub(r"[_\s]+", " ", state).lower()
+    return re.search(rf"(?<!not )(?<!no )(?<!\w){re.escape(word)}(?:ed|es|s)?(?!\w)", text) is not None
 
 
 def lint_gates(repo: Path, data: dict) -> list[str]:

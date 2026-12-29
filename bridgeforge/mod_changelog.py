@@ -77,6 +77,14 @@ def pending_fragments(path: Path | None = None) -> list[Path]:
     return sorted(p for p in folder.glob("*.md") if _DATE.match("## " + p.name[:10])) if folder.is_dir() else []
 
 
+def unusable_fragments(path: Path | None = None) -> list[Path]:
+    """Fragments no reader shows and `assemble` leaves where they are: a name without its date, or a text that is not a `- ` entry.
+    `release-notes` names them (106.3: they were passed over without a word)."""
+    folder = fragments_dir(path)
+    pending = {fragment for fragment in pending_fragments(path) if fragment.read_text(encoding="utf-8").strip().startswith("- ")}
+    return sorted(p for p in folder.glob("*.md") if p not in pending and p.name.lower() != "readme.md") if folder.is_dir() else []
+
+
 def sections(path: Path | None = None) -> dict[str, list[str]]:
     """The file's entries with every pending fragment added under its date (file order first, then fragment-name order)."""
     path = Path(path or DEFAULT_PATH)

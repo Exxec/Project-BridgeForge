@@ -7,10 +7,11 @@ from pathlib import Path
 
 from .boot_test import _is_link
 from .copy_drift import _collect, _find_mod_root, compare_copies
+from .game_version import base_version, core_game_version
 from .reference_rigs import ReferenceRigError, verify_reference_rig_manifest
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
-_RC_PATTERN = re.compile(r"^0\.98a-RC(\d+)$")
+_BUILD_PATTERN = re.compile(r"\d+\.\d+(?:\.\d+)*a-RC\d+")
 
 
 class CompatSetError(ValueError):
@@ -107,13 +108,11 @@ def _index_source_mods(source_mods_dir: Path) -> dict[str, Path]:
 
 
 def _rig_game_version(runtime_dir: Path) -> str | None:
-    """Best-effort RC version already installed in the rig's own mods/, from mod_info.json gameVersion fields.
-
-    There is no single canonical version file in an isolated rig (starsector-core is a junction to a
-    real install with no exposed version marker). This looks at what's already enabled/present and
-    returns the most common '0.98a-RCn' string found, or None if none is found (in which case an
-    exact-RC-match warning simply can't be produced).
-    """
+    """The build the rig's own core names in its jar. For a core that names none, the most common whole build in the gameVersion fields of
+    the rig's mods, or None (then no base-version warning can be given). Only '0.98a-RCn' was known here, so a 0.98.5a rig never warned (106.3)."""
+    build = core_game_version(runtime_dir / "starsector-core")
+    if build:
+        return build
     mods_dir = runtime_dir / "mods"
     if not mods_dir.is_dir():
         return None
@@ -125,7 +124,7 @@ def _rig_game_version(runtime_dir: Path) -> str | None:
         if not isinstance(info, dict):
             continue
         version = info.get("gameVersion")
-        if isinstance(version, str) and _RC_PATTERN.match(version):
+        if isinstance(version, str) and _BUILD_PATTERN.fullmatch(version):
             counts[version] = counts.get(version, 0) + 1
     if not counts:
         return None
@@ -203,8 +202,7 @@ def install_compat_set(
         game_version = mod_info.get("gameVersion") if isinstance(mod_info, dict) else None
         # Only a different BASE version matters: the launcher accepts older RCs of the same version
         # (LazyLib/LunaLib 0.98a-RC5 and MagicLib 0.98a-RC7 ran in the RC8 rig).
-        base = lambda value: re.sub(r"-RC\d+$", "", value.strip(), flags=re.I).lower()
-        if rig_version and isinstance(game_version, str) and base(game_version) != base(rig_version):
+        if rig_version and isinstance(game_version, str) and base_version(game_version) != base_version(rig_version):
             warnings.append(
                 f"{mod_id}: source gameVersion '{game_version}' targets a different base version than the "
                 f"rig's '{rig_version}'; the launcher will likely uncheck it."
