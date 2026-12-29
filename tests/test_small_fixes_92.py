@@ -8,7 +8,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 
 class SmallFixesTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class CliDefaultsTests(unittest.TestCase):
 
         with resolved_temp_dir() as root:
             (root / "ws" / "working").mkdir(parents=True)
-            (root / "core").mkdir()
+            stub_core(root / "core")
             with patch("bridgeforge.scan.scanner.scan_mod") as scan, \
                     patch.object(baseline_accept_finding, "accept_selected", return_value={"accepted": []}), \
                     contextlib.redirect_stdout(io.StringIO()):

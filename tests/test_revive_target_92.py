@@ -9,7 +9,7 @@ from pathlib import Path
 
 from bridgeforge.game_version import base_version, reference_core_for
 from bridgeforge.revive import _fix_options, revive
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 
 def _core(install: Path, version: str) -> Path:
@@ -17,7 +17,7 @@ def _core(install: Path, version: str) -> Path:
     core.mkdir(parents=True)
     with zipfile.ZipFile(core / "starfarer_obf.jar", "w") as jar:
         jar.writestr("com/fs/A.class", b"\xca\xfe\xba\xbe..0.9.1a-RC8.." + version.encode())
-    return core
+    return stub_core(core)
 
 
 def _mod(root: Path, game_version: str) -> Path:

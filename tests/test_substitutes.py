@@ -24,11 +24,12 @@ from bridgeforge.substitutes import (
     save_provider_index,
     strategy,
 )
+from tests.support import stub_core
 from tests.support import write_text as _write
 
 
 def _core(root: Path) -> Path:
-    core = root / "core"
+    core = stub_core(root / "core")
     _write(core / "data" / "hullmods" / "hull_mods.csv", "name,id\nArmor,heavyarmor\n")
     _write(core / "data" / "hulls" / "wing_data.csv", "id,variant\ntalon_wing,t\n")
     _write(core / "data" / "hulls" / "lasher.ship", json.dumps({"hullId": "lasher", "hullSize": "FRIGATE"}))

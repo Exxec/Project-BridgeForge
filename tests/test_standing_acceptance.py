@@ -18,7 +18,7 @@ from bridgeforge.automation import tier_for
 from bridgeforge.revive import next_action, revive
 from bridgeforge.escalation.escalation import verify
 from bridgeforge.standing_acceptance import acceptance_for, accepted_records, blocks_when_new, standing_acceptances
-from tests.support import resolved_temp_dir, write_text as _write
+from tests.support import resolved_temp_dir, stub_core, write_text as _write
 from tests.test_rc8_variant_and_asset_checks import (
     SHIP_DATA_HEADER,
     WEAPON_DATA_HEADER,
@@ -205,7 +205,7 @@ class ReportDraftTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             workspace = _workspace(root)
             core = root / "core"
-            core.mkdir()
+            stub_core(core)
             text = draft_revival_report(workspace / "working", core)["report_text"]
         review, _, accepted = text.partition("## Accepted as authored by standing rule (5)")
         self.assertIn(DESIGN, accepted)  # both CSVs of the fixture lack the tech/manufacturer column

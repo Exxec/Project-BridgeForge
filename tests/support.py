@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import os
 import tempfile
+import zipfile
 
 # Git hooks run with GIT_DIR, GIT_INDEX_FILE and similar set to the real repository. A test that runs `git init` in a temp
 # folder under those variables re-initialises the real repository instead (2026-10-21: the pre-push hook's test run set
@@ -75,6 +76,17 @@ def write_text(path: Path, text: str) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text.encode("utf-8"))
+
+
+def stub_core(core: Path) -> Path:
+    """Make `core` pass for a starsector-core: an empty starfarer.api.jar when it has none. A scan refuses a core without
+    one (`scan_core.core_problem`, 106.3), and a fixture that compares data only has no classes to put in it."""
+    core = Path(core)
+    core.mkdir(parents=True, exist_ok=True)
+    if not (core / "starfarer.api.jar").exists():
+        with zipfile.ZipFile(core / "starfarer.api.jar", "w"):
+            pass
+    return core
 
 
 @contextmanager

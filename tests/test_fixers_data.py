@@ -14,7 +14,7 @@ from pathlib import Path
 from bridgeforge.fixers import SUPPORTED_FINDINGS, FixerError, compute_fix
 from bridgeforge.fixers.data import PROPOSALS_NAME, draft_weapon_row_proposals
 from bridgeforge.scan.scanner import scan_mod
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 FINDING = "local-weapon-spec-unregistered"
 HEADER = "name,id,tier,rarity,base value,range,damage/second,damage/shot,emp,impact,turn rate,OPs,type,hints,tags,tech/manufacturer"
@@ -205,7 +205,7 @@ class LocalWeaponRowTests(unittest.TestCase):
     def test_a_sprite_in_the_vanilla_core_counts(self) -> None:
         with resolved_temp_dir() as base:
             core = base / "core"
-            (core / "graphics" / "w").mkdir(parents=True)
+            (stub_core(core) / "graphics" / "w").mkdir(parents=True)
             (core / "graphics" / "w" / "base.png").write_bytes(b"png")
             root = _mod(base, sprite=False)
             _original(base)

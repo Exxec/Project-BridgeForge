@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.scan.scanner import scan_mod
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 INFO = '{"id":"demo","name":"Demo","version":"1.0","gameVersion":"0.98a-RC8"}'
 
@@ -76,7 +76,7 @@ class FalsePositiveTests(unittest.TestCase):
         # Scrapyard Armories: one 0x92 apostrophe (line 57) and ~34 described hulls read as undescribed.
         with resolved_temp_dir() as root:
             mod, core = root / "mod", root / "core"
-            core.mkdir()
+            stub_core(core)
             _write(mod / "mod_info.json", INFO)
             _write(mod / "data" / "hulls" / "ship_data.csv", "name,id,hitpoints\nKyresh,sa_kyresh,900\nBox,sa_box,800\n")
             _write(mod / "data" / "hulls" / "sa_kyresh.ship", '{"hullId":"sa_kyresh","hullSize":"FRIGATE"}')

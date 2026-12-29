@@ -11,7 +11,7 @@ from unittest import mock
 from bridgeforge.cli import main
 from bridgeforge.escalation.escalation import EscalationError, list_packets, load_packet, run_packet, verify
 from bridgeforge.revive import ReviveError, packet_id, render_packet, revive
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 CSV = "data/hulls/ship_data.csv"
 SETTINGS = "data/config/settings.json"
@@ -175,8 +175,7 @@ class ReviveTests(unittest.TestCase):
 
     def test_draft_report_only_when_nothing_is_left(self):
         with resolved_temp_dir() as root:
-            core = root / "core"
-            core.mkdir()
+            core = stub_core(root / "core")
             escalated = revive(_workspace(root), vanilla_core=core, draft_report=True)
             clean = root / "In operation" / "Clean"
             (clean / "working").mkdir(parents=True)
@@ -208,6 +207,8 @@ class ReviveTests(unittest.TestCase):
             named = root / "Named mods"
             for folder in (core, reference, root / "Reference" / "mods", named):
                 folder.mkdir(parents=True)
+            stub_core(core)
+            stub_core(reference)
             clean = root / "In operation" / "Clean"
             (clean / "working").mkdir(parents=True)
             (clean / "working" / "mod_info.json").write_text(json.dumps({"id": "clean", "name": "Clean", "version": "1", "gameVersion": "0.98a-RC8"}), encoding="utf-8")

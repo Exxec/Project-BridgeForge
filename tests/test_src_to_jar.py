@@ -12,7 +12,7 @@ from unittest import mock
 from bridgeforge.bytecode.src_to_jar import (SrcToJarError, _javap_text, changed_sources, confirm_built, layout_free_javap, read_ledger,
                                              src_to_jar, unbuilt_sources)
 from bridgeforge.scan.scanner import scan_mod
-from tests.support import javac_path, resolved_temp_dir
+from tests.support import javac_path, resolved_temp_dir, stub_core
 
 ORIGINAL = "package data.scripts;\npublic class Spawner {\n    public int count() { return 1; }\n}\n"
 FIXED = ORIGINAL.replace("return 1;", "return 2;")
@@ -49,7 +49,7 @@ class SrcToJarTests(unittest.TestCase):
         with zipfile.ZipFile(ws / "working" / "jars" / "mod.jar", "w") as archive:
             archive.writestr(CLASS, self._compile(root, shipped_from or original, release))
             archive.writestr("README.txt", "kept")
-        (root / "core").mkdir(exist_ok=True)
+        stub_core(root / "core")
         return ws
 
     def _agent_edit(self, ws: Path, original: str = ORIGINAL, fixed: str = FIXED) -> None:

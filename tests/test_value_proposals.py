@@ -17,7 +17,7 @@ from bridgeforge.value_proposals import (
     read_sheet,
     write_sheet,
 )
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 from tests.support import write_text as _write
 
 WING_HEADER = "id,variant,tags,tier,rarity,fleet pts,op cost,formation,range,attackRunRange,attackPositionOffset,num,role,role desc,refit,base value\n"
@@ -39,7 +39,7 @@ def _wing_workspace(root: Path) -> tuple[Path, Path]:
     _write(workspace / "working" / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
     _write(workspace / "working" / "data" / "hulls" / "wing_data.csv", MOD_WINGS)
     _write(core / "data" / "hulls" / "wing_data.csv", CORE_WINGS)
-    return workspace, core
+    return workspace, stub_core(core)
 
 
 class WingProposalTests(unittest.TestCase):

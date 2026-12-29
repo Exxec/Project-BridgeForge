@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from tests.support import javac_path
+from tests.support import javac_path, stub_core
 from bridgeforge.fixers import apply_fix, compute_fix
 from bridgeforge.scan.scanner import scan_mod
 
@@ -138,7 +138,7 @@ class TargetGatedRewriteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             mod, core = Path(directory) / "mod", Path(directory) / "core"
             (mod / "data" / "scripts").mkdir(parents=True)
-            core.mkdir()
+            stub_core(core)
             (mod / "mod_info.json").write_text('{"id": "fx", "gameVersion": "0.98a-RC8"}', encoding="utf-8")
             path = mod / "data" / "scripts" / "D.java"
             path.write_text(TARGET_OLD, encoding="utf-8")

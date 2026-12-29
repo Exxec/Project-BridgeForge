@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.scan.scanner import scan_mod
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 from tests.test_jar_linkage import _compile, _jar
 
 ENG_OLD = {"com/fs/starfarer/combat/Eng.java": "package com.fs.starfarer.combat; public class Eng { public void run() {} public int gone() { return 1; } }"}
@@ -31,6 +31,7 @@ class ObfuscatedMemberTests(unittest.TestCase):
                 _jar(_compile(self.javac, root / "new", rc8_sources), root / "starsector-core" / "starfarer_obf.jar")
             else:
                 (root / "starsector-core").mkdir()
+            stub_core(root / "starsector-core")
             mod = root / "mod"
             _jar(_compile(self.javac, root / "modbuild", mod_sources, classpath=old), mod / "jars" / "m.jar")
             (mod / "mod_info.json").write_text(json.dumps({"id": "m", "name": "m", "version": "1", "gameVersion": "0.98a-RC8",

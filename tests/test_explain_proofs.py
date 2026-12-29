@@ -14,7 +14,7 @@ from bridgeforge.live.live_trust import audit_shipped, auto_explain_shipped
 from bridgeforge.master_log import write_master_log
 from bridgeforge.release import record_policy_decision
 from bridgeforge.sibling_assets import fix_sibling_assets
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 from tests.support import write_text as _write
 
 REPO_POLICY = Path(__file__).resolve().parent.parent / "bridgeforge" / "release_policy.json"
@@ -206,7 +206,7 @@ class SiblingAssetsTests(unittest.TestCase):
             _write(a / "working" / "graphics" / "ships" / "core_ship.png", "ART")
             _write(b / "original" / "Mod v1" / "graphics" / "ships" / "core_ship.png", "ART")
             vanilla = root / "vanilla-core"
-            vanilla.mkdir()
+            stub_core(vanilla)
             dry = fix_sibling_assets(ws, vanilla)
             wrote_dry = (ws / "working" / "graphics" / "ships" / "core_ship.png").exists()
             applied = fix_sibling_assets(ws, vanilla, apply=True, today="2026-10-11")
@@ -226,7 +226,7 @@ class SiblingAssetsTests(unittest.TestCase):
             _write(a / "working" / "graphics" / "ships" / "core_ship.png", "ART-A")
             _write(b / "working" / "graphics" / "ships" / "core_ship.png", "ART-B")
             vanilla = root / "vanilla-core"
-            vanilla.mkdir()
+            stub_core(vanilla)
             result = fix_sibling_assets(ws, vanilla, apply=True)
             exists = (ws / "working" / "graphics" / "ships" / "core_ship.png").exists()
         self.assertEqual(result["files"], [])
@@ -237,7 +237,7 @@ class SiblingAssetsTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             ws, _a, _b = self._pack(root)
             vanilla = root / "vanilla-core"
-            vanilla.mkdir()
+            stub_core(vanilla)
             result = fix_sibling_assets(ws, vanilla, apply=True)
         self.assertEqual(result["files"], [])
         self.assertEqual([r["path"] for r in result["files_unresolved"]], ["graphics/ships/core_ship.png"])
@@ -252,7 +252,7 @@ class SiblingAssetsTests(unittest.TestCase):
             _write(ws / "original" / "Mod v1" / DESCRIPTIONS, header + "keep,SHIP,Kept,,,,,\n")
             _write(a / "working" / DESCRIPTIONS, header + "core_ship,SHIP,Shared text,,,,,\n")
             _write(b / "working" / DESCRIPTIONS, header + "core_ship,SHIP,Shared text,,,,,\n")
-            (root / "vanilla-core").mkdir()
+            stub_core(root / "vanilla-core")
             result = fix_sibling_assets(ws, root / "vanilla-core", apply=True)
             text = (ws / "working" / DESCRIPTIONS).read_text(encoding="utf-8")
             explained = auto_explain_shipped(ws)
@@ -268,7 +268,7 @@ class SiblingAssetsTests(unittest.TestCase):
             _write(ws / "working" / DESCRIPTIONS, header)
             _write(a / "working" / DESCRIPTIONS, header + "core_ship,SHIP,One\n")
             _write(b / "working" / DESCRIPTIONS, header + "core_ship,SHIP,Two\n")
-            (root / "vanilla-core").mkdir()
+            stub_core(root / "vanilla-core")
             result = fix_sibling_assets(ws, root / "vanilla-core", apply=True)
         self.assertEqual(result["rows"], [])
         self.assertEqual([r["id"] for r in result["rows_refused"]], ["core_ship"])

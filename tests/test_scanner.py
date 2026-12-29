@@ -8,7 +8,7 @@ from contextlib import redirect_stderr
 from unittest.mock import patch
 from pathlib import Path
 
-from bridgeforge.scan import scanner
+from bridgeforge.scan import scan_jars
 from bridgeforge.scan.scanner import scan_mod
 from bridgeforge.models import TargetProfile
 from bridgeforge.corpus.corpus_audit import audit_directories
@@ -20,7 +20,7 @@ from bridgeforge.lineage import analyze_release_lineage
 from bridgeforge.archive_intake import inspect_zip_archive, stage_zip_archive
 from bridgeforge.library_api import check_dependency_apis, inventory_library_api, match_library_imports
 from bridgeforge.cli import main
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 
 
@@ -957,12 +957,12 @@ class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object un
             (root / "mod_info.json").write_text("{}", encoding="utf-8")
             with zipfile.ZipFile(root / "large.jar", "w") as archive:
                 archive.writestr("Example.class", b"x" * 20)
-            prior = scanner.MAX_JAR_UNCOMPRESSED_BYTES
-            scanner.MAX_JAR_UNCOMPRESSED_BYTES = 10
+            prior = scan_jars.MAX_JAR_UNCOMPRESSED_BYTES
+            scan_jars.MAX_JAR_UNCOMPRESSED_BYTES = 10
             try:
                 result = scan_mod(root)
             finally:
-                scanner.MAX_JAR_UNCOMPRESSED_BYTES = prior
+                scan_jars.MAX_JAR_UNCOMPRESSED_BYTES = prior
             self.assertTrue(any(finding.id == "jar-scan-limit" for finding in result.findings))
 
 
@@ -972,12 +972,12 @@ class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object un
             (root / "mod_info.json").write_text("{}", encoding="utf-8")
             with zipfile.ZipFile(root / "compressed.jar", "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr("Example.class", b"x" * 10_000)
-            prior_ratio = scanner.MAX_JAR_COMPRESSION_RATIO
-            scanner.MAX_JAR_COMPRESSION_RATIO = 2
+            prior_ratio = scan_jars.MAX_JAR_COMPRESSION_RATIO
+            scan_jars.MAX_JAR_COMPRESSION_RATIO = 2
             try:
                 result = scan_mod(root)
             finally:
-                scanner.MAX_JAR_COMPRESSION_RATIO = prior_ratio
+                scan_jars.MAX_JAR_COMPRESSION_RATIO = prior_ratio
             self.assertTrue(any(finding.id == "jar-scan-limit" for finding in result.findings))
             with zipfile.ZipFile(root / "traversal.jar", "w") as archive:
                 archive.writestr("../Escape.class", b"\xca\xfe\xba\xbe\x00\x00\x00\x34")
@@ -1024,12 +1024,12 @@ class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object un
             (root / "src" / "Two.java").write_text(source, encoding="utf-8")
             with zipfile.ZipFile(root / "large.jar", "w") as archive:
                 archive.writestr("Example.class", b"\xca\xfe\xba\xbe\x00\x00\x00\x34")
-            prior_limit = scanner.LARGE_BUNDLED_JAR_BYTES
-            scanner.LARGE_BUNDLED_JAR_BYTES = 1
+            prior_limit = scan_jars.LARGE_BUNDLED_JAR_BYTES
+            scan_jars.LARGE_BUNDLED_JAR_BYTES = 1
             try:
                 result = scan_mod(root)
             finally:
-                scanner.LARGE_BUNDLED_JAR_BYTES = prior_limit
+                scan_jars.LARGE_BUNDLED_JAR_BYTES = prior_limit
             self.assertTrue(any(finding.id == "json-encoding-unverified" for finding in result.findings))
             self.assertTrue(any(finding.id == "csv-encoding-unverified" for finding in result.findings))
             self.assertTrue(any(finding.id == "duplicate-source-layout" for finding in result.findings))
@@ -1099,7 +1099,7 @@ class CompileCheckScanIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = self._mod(Path(directory))
             core = Path(directory) / "core"
-            core.mkdir()
+            stub_core(core)
             outcome = {"status": "UNAVAILABLE", "reason": "No JDK found."}
             with patch("bridgeforge.compile_check.compile_loose_scripts", return_value=outcome) as mocked:
                 result = scan_mod(root, vanilla_core=core, compile_check=True)
@@ -1113,7 +1113,7 @@ class CompileCheckScanIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = self._mod(Path(directory))
             core = Path(directory) / "core"
-            core.mkdir()
+            stub_core(core)
             outcome = {"status": "PASS", "errors": []}
             with patch("bridgeforge.compile_check.compile_loose_scripts", return_value=outcome):
                 result = scan_mod(root, vanilla_core=core, compile_check=True)
@@ -1123,7 +1123,7 @@ class CompileCheckScanIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = self._mod(Path(directory))
             core = Path(directory) / "core"
-            core.mkdir()
+            stub_core(core)
             bad = str(root / "data" / "scripts" / "Bad.java")
             other = str(root / "data" / "scripts" / "Other.java")
             errors = [

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from bridgeforge.models import TargetProfile
 from bridgeforge.scan.scanner import scan_mod
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 VANILLA_ENGINE_STYLES = {
     "LOW_TECH": {"engineColor": [255, 125, 25, 255], "contrailColor": [255, 125, 25, 150], "contrailCampaignColor": [255, 125, 25, 150]},
@@ -27,7 +27,7 @@ def _scan(root: Path, mod_files: dict[str, object], vanilla_files: dict[str, obj
         _write(mod / "data" / "config" / name, data)
     for name, data in vanilla_files.items():
         _write(core / "data" / "config" / name, data)
-    result = scan_mod(mod, TargetProfile("0.98a-RC8", 17), core)
+    result = scan_mod(mod, TargetProfile("0.98a-RC8", 17), stub_core(core))
     return {f.id: f for f in result.findings if f.id.startswith("preset-entry-")}
 
 

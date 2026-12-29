@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 from bridgeforge.scan.scanner import scan_mod
-from tests.support import javac_path, resolved_temp_dir
+from tests.support import javac_path, resolved_temp_dir, stub_core
 
 
 def _compile(javac: str, root: Path, sources: dict[str, str], classpath: Path | None = None) -> Path:
@@ -174,6 +174,7 @@ class RemovedSupertypeTests(unittest.TestCase):
         old_classes = _compile(self.javac, root / "oldbuild", OLD_OBF)
         _jar(old_classes, root / "old" / "starfarer_obf.jar")
         _jar(_compile(self.javac, root / "newbuild", NEW_OBF), root / "new" / "starfarer_obf.jar")
+        stub_core(root / "new")
         lib_classes = _compile(self.javac, root / "libbuild", LIB_FACE)
         _jar(lib_classes, root / "lib" / "lib.jar")
         classpath = Path(os.pathsep.join([str(old_classes), str(lib_classes)]))

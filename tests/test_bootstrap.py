@@ -7,6 +7,7 @@ from pathlib import Path
 
 from bridgeforge.bootstrap import bootstrap_mods
 from bridgeforge.baseline import load_baseline_keys
+from tests.support import stub_core
 
 
 def _snapshot(root: Path) -> dict[str, tuple[int, float]]:
@@ -40,7 +41,7 @@ class BootstrapTests(unittest.TestCase):
             baselines_dir = root / "out" / "baselines"
             manifests_dir = root / "out" / "manifests"
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
 
             summary = bootstrap_mods(
                 [mod_dir],
@@ -73,7 +74,7 @@ class BootstrapTests(unittest.TestCase):
             baselines_dir = root / "out" / "baselines"
             manifests_dir = root / "out" / "manifests"
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
             baselines_dir.mkdir(parents=True)
             existing_baseline = baselines_dir / "fixture_mod.json"
             existing_baseline.write_text(json.dumps({"findings": ["sentinel-key"]}), encoding="utf-8")
@@ -110,7 +111,7 @@ class BootstrapTests(unittest.TestCase):
             baselines_dir = root / "out" / "baselines"
             manifests_dir = root / "out" / "manifests"
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
 
             summary = bootstrap_mods(
                 [mod_a, mod_b],

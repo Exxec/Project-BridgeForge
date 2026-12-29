@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.scan.scanner import scan_mod
+from tests.support import stub_core
 from tests.support import write_text as _write
 
 
@@ -431,8 +432,7 @@ class AssetReferenceMissingTests(unittest.TestCase):
     def test_ship_sprite_missing_with_vanilla_core_is_review(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            vanilla_root = Path(directory) / "vanilla-core"
-            vanilla_root.mkdir(parents=True)
+            vanilla_root = stub_core(Path(directory) / "vanilla-core")
             _write_json(root / "data" / "hulls" / "demo_hull.ship", {"hullId": "demo_hull", "spriteName": "graphics/missing.png"})
             result = scan_mod(root, vanilla_core=vanilla_root)
             hits = _findings(result, "asset-reference-missing")
@@ -452,6 +452,7 @@ class AssetReferenceMissingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             vanilla_root = Path(directory) / "vanilla-core"
+            stub_core(vanilla_root)
             _write(vanilla_root / "graphics" / "present.png", "fake-png-bytes")
             _write_json(root / "data" / "hulls" / "demo_hull.ship", {"hullId": "demo_hull", "spriteName": "graphics/present.png"})
             result = scan_mod(root, vanilla_core=vanilla_root)
@@ -461,6 +462,7 @@ class AssetReferenceMissingTests(unittest.TestCase):
         # ROADMAP-3 104.32: Firestorm Federation named cruor.jpg, a Fatal before the main menu (RC10UNC-20261226-G1).
         with tempfile.TemporaryDirectory() as directory:
             root, vanilla_root = Path(directory) / "mod", Path(directory) / "vanilla-core"
+            stub_core(vanilla_root)
             _write(vanilla_root / "graphics" / "planets" / "arid.jpg", "fake")
             _write_json(root / "data" / "config" / "planets.json", {
                 "em_arid": {"name": "Arid", "texture": "graphics/planets/arid.jpg", "tilt": 3},
@@ -472,8 +474,7 @@ class AssetReferenceMissingTests(unittest.TestCase):
     def test_wpn_sprite_missing_fires(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            vanilla_root = Path(directory) / "vanilla-core"
-            vanilla_root.mkdir(parents=True)
+            vanilla_root = stub_core(Path(directory) / "vanilla-core")
             _write_json(root / "data" / "weapons" / "gun.wpn", {"id": "gun", "turretSprite": "graphics/gun_turret.png"})
             result = scan_mod(root, vanilla_core=vanilla_root)
             hits = _findings(result, "asset-reference-missing")
@@ -483,8 +484,7 @@ class AssetReferenceMissingTests(unittest.TestCase):
     def test_sounds_json_missing_file_fires(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            vanilla_root = Path(directory) / "vanilla-core"
-            vanilla_root.mkdir(parents=True)
+            vanilla_root = stub_core(Path(directory) / "vanilla-core")
             _write_json(root / "data" / "config" / "sounds.json", {"my_sound": [{"file": "sounds/missing.ogg"}]})
             result = scan_mod(root, vanilla_core=vanilla_root)
             hits = _findings(result, "startup-asset-missing")
@@ -494,7 +494,7 @@ class AssetReferenceMissingTests(unittest.TestCase):
     def test_a_missing_music_file_is_not_called_a_startup_crash(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root, vanilla_root = Path(directory) / "mod", Path(directory) / "core"
-            vanilla_root.mkdir()
+            stub_core(vanilla_root)
             _write_json(root / "mod_info.json", {"id": "demo", "gameVersion": "0.98a-RC8"})
             _write_json(root / "data" / "config" / "sounds.json", {"music": {"theme": [{"file": "sounds/song.ogg"}]}})
             result = scan_mod(root, vanilla_core=vanilla_root)
@@ -504,7 +504,7 @@ class AssetReferenceMissingTests(unittest.TestCase):
     def test_a_missing_file_that_is_music_and_an_effect_is_a_startup_crash(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root, vanilla_root = Path(directory) / "mod", Path(directory) / "core"
-            vanilla_root.mkdir()
+            stub_core(vanilla_root)
             song = [{"file": "sounds/song.ogg"}]
             _write_json(root / "data" / "config" / "sounds.json", {"music": {"theme": song}, "sting": song})
             result = scan_mod(root, vanilla_core=vanilla_root)
