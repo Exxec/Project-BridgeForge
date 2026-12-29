@@ -616,6 +616,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
         recorded.append(workspace.name)
         passed.append((mod_id, workspace))
     run_record = write_record(refused_ids)  # before any archive: its gate (36.11) reads this run's shipped hashes
+    unproven: list[str] = []
     for mod_id, workspace in passed if archive else []:
         apply_standing_licence(mod_id, _mod_info(workspace / "working").get("name"), live_date=today, policy_path=policy_path)
         done = Path(done_dir or Path(queue).parent / "Done")
@@ -634,6 +635,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             continue
         shutil.copy2(result["zip"], done / Path(result["zip"]).name)
         archived.append(workspace.name)
+        unproven += [f"{workspace.name}: {line}" for line in result["jars_not_proven"]]
     snapshot_note = None
     if archived:
         from bridgeforge.state_snapshot import snapshot_after_archive
@@ -642,7 +644,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
             "recorded": recorded, "archived": archived, "skipped": skipped, "stopped": stopped,
             "left_out": [{"mod_id": m, "workspace": workspaces[m].name, **left_out[m]} for m in sorted(left_out)],
             "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": snapshot_note,
-            "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow)}
+            "exercised": exercised, "hollow": hollow, "warnings": hollow_warnings(hollow) + unproven}
 
 
 NOT_ACCEPTED = "NOT_ACCEPTED"  # a member that passed the report and that the record refused: neither a PASS nor a FAIL of its files

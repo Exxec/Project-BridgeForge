@@ -115,5 +115,6 @@ def bootstrap_mods(
             "manifest_path": str(manifest_info["path"]),
             "manifest_build": manifest_info["build"],
             "manifest_file_count": manifest_info["file_count"],
+            "manifest_earlier": str(manifest_info["earlier"]) if manifest_info["earlier"] else None,
         }
     return summary

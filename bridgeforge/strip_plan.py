@@ -34,7 +34,6 @@ import re
 from pathlib import Path
 
 from .models import TargetProfile
-from .safeio import atomic_write_bytes
 from bridgeforge.scan.scanner import (
     MOUNT_OVERRIDE_FITS,
     WEAPON_SLOT_SIZE_RANK,
@@ -157,12 +156,18 @@ def vendor_copy(kind: str, ident: str, from_provider: Path, to_mod: Path, policy
     if conflicts:
         return {"schema_version": SCHEMA_VERSION, "mode": "vendor-copy", "status": "CONFLICT", "reason": f"{to_mod} already has different content at: {', '.join(conflicts)}"}
 
+    from .vendor_plan import open_quote_reason, shared_entries, write_all
+
+    if closed := open_quote_reason(target_csv):
+        return {"schema_version": SCHEMA_VERSION, "mode": "vendor-copy", "status": "REFUSED", "reason": closed}
+    missing_shared, differ = shared_entries(from_provider, [{"what": "file", "path": entry["relative"]} for entry in copy_plan], None, to_mod)
     missing_script = bool(script_class) and not files_to_copy
     result = {
         "schema_version": SCHEMA_VERSION, "mode": "vendor-copy", "status": "PLANNED" if not apply else "APPLIED",
         "kind": kind, "id": ident, "from_provider": str(from_provider), "to_mod": str(to_mod),
         "csv_row": row, "files": [entry["relative"] for entry in copy_plan],
         "script_not_vendored": script_class if missing_script else None,
+        "missing_shared": missing_shared, "shared_differ": differ,
         "must_stay_local_only": licence["must_stay_local_only"], "licence_note": licence["reason"],
         "note": (f"'{script_class}' is not a loose file under {from_provider} (jar-only or missing) - the CSV row can still be copied, but the script itself needs a separate manual port." if missing_script else None),
     }
@@ -178,12 +183,9 @@ def vendor_copy(kind: str, ident: str, from_provider: Path, to_mod: Path, policy
 
     if copy_plan and (workspace := workspace_of_working(to_mod)) is not None:
         writable_ledger(workspace)  # a damaged COPIES.json stops the copy before anything is written (106.3 C13)
-    for entry in copy_plan:
-        target_path = Path(entry["target"])
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        target_path.write_bytes(Path(entry["source"]).read_bytes())
-    _record_vendored(to_mod, [(entry["relative"], Path(entry["source"])) for entry in copy_plan], "vendor-copy")
-    atomic_write_bytes(target_csv, target_bytes + _csv_row_bytes(row, target_header or fieldnames, target_bytes, new_table=not target_header))
+    new = {entry["relative"]: Path(entry["source"]).read_bytes() for entry in copy_plan}
+    new["data/hullmods/hull_mods.csv"] = target_bytes + _csv_row_bytes(row, target_header or fieldnames, target_bytes, new_table=not target_header)
+    write_all(to_mod, new, lambda: _record_vendored(to_mod, [(entry["relative"], Path(entry["source"])) for entry in copy_plan], "vendor-copy"))
     return result
 
 

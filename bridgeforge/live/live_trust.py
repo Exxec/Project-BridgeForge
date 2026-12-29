@@ -328,10 +328,11 @@ def _recorded_changes(workspace: Path) -> dict[str, str]:
 def _still_bound(working: Path, relative: str, entry: dict) -> bool:
     """An entry `restore-from-done` bound to the restored bytes (`sha256`, ROADMAP-3 100.25) explains its file only while the
     file still has those bytes: after a rebuild it says why the file differed then, not now (as carried records do). An entry
-    `audit-explain` wrote has no `sha256` and stands as before."""
+    `audit-explain` wrote has no `sha256` and stands as before, but not an automatic one about a patched jar: `--auto` proved the jar
+    of that day, and any jar put there later would pass (106.3 C4). `--auto` proves the present one again."""
     bound = entry.get("sha256")
     if not bound:
-        return True
+        return not str(entry.get("reason")).startswith("auto-explained: jar patched in place")
     path = working / str(relative).split("!", 1)[0]
     return path.is_file() and _sha256(path) == bound
 
