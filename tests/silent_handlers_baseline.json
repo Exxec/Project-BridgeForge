@@ -313,7 +313,7 @@
       "silent": 2
     },
     "log_triage.py": {
-      "silent": 6
+      "silent": 5
     },
     "lookup.py": {
       "silent": 1

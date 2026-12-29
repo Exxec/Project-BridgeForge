@@ -43,6 +43,19 @@ def core_game_version(vanilla_core: Path | None) -> str | None:
         return None
 
 
+_LAUNCHED = re.compile(r"StarfarerLauncher\s+- Starting Starsector (\S+) launcher")
+
+
+def launched_build(log: Path) -> str | None:
+    """"0.98.5a-RC10": the build a run's own log names in the line the launcher writes first; None without that line or that file. All but 6
+    of 1,085 rig logs have it, once each (2026-12-29)."""
+    try:
+        with Path(log).open(encoding="utf-8", errors="replace") as lines:
+            return next((match[1] for match in map(_LAUNCHED.search, lines) if match), None)
+    except OSError:
+        return None  # no log to read: the caller says "not recorded"
+
+
 def base_version(version: str) -> str:
     """'0.98a-RC8' -> '0.98a'; '0.98' -> '0.98a'; '0.98.5a-RC7' -> '0.98.5a'. The launcher matches on the base version."""
     base = re.sub(r"-RC\d+$", "", (version or "").strip(), flags=re.I).lower()

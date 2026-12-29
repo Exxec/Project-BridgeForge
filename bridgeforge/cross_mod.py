@@ -60,6 +60,16 @@ def _dependency_ids(metadata: dict) -> list[str]:
     return sorted(dict.fromkeys(values), key=str.casefold)
 
 
+def _labels(directories: list[Path]) -> dict[Path, str]:
+    """One name per directory: its own, or `<Mod>/working` where several have that name, or its whole path when those are the same too.
+    Every working copy is called "working", so the graph took two of them for one mod and saw no duplicate class (106.3)."""
+    labels: dict[Path, str] = {}
+    for directory in directories:
+        short = [sum(other.name == directory.name for other in directories), sum(other.parts[-2:] == directory.parts[-2:] for other in directories)]
+        labels[directory] = directory.name if short[0] == 1 else "/".join(directory.parts[-2:]) if short[1] == 1 else directory.as_posix()
+    return labels
+
+
 def analyze_mod_set(mod_directories: list[Path], target: TargetProfile, aliases: dict[str, str] | None = None, vanilla_core: Path | None = None) -> dict:
     """Create a deterministic, read-only ownership/dependency graph.
 
@@ -74,6 +84,10 @@ def analyze_mod_set(mod_directories: list[Path], target: TargetProfile, aliases:
     unknown_aliases = sorted(set(aliases) - {directory.name for directory in directories}, key=str.casefold)
     if unknown_aliases:
         raise ValueError(f"Cross-mod aliases do not match selected directory names: {', '.join(unknown_aliases)}")
+    labels = _labels(directories)
+    shared = sorted(name for name in aliases if sum(directory.name == name for directory in directories) > 1)
+    if shared:
+        raise ValueError(f"Cross-mod aliases name several selected directories: {', '.join(shared)}")
     scans = [(directory, scan_mod(directory, target)) for directory in directories]
     nodes: list[dict[str, object]] = []
     id_owners: dict[str, list[str]] = defaultdict(list)
@@ -84,7 +98,7 @@ def analyze_mod_set(mod_directories: list[Path], target: TargetProfile, aliases:
         metadata_mod_id = str(result.metadata.get("id") or "").strip() or None
         mod_id = aliases.get(directory.name) or metadata_mod_id
         identity_source = "EXPLICIT_ALIAS" if directory.name in aliases else "METADATA" if metadata_mod_id else "UNAVAILABLE"
-        name = directory.name
+        name = labels[directory]
         key = name
         dependencies = _dependency_ids(result.metadata)
         direct_apis = result.migration_context.get("dependency_compatibility", {}).get("direct_api_dependencies", [])

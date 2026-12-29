@@ -22,6 +22,10 @@ import time
 from pathlib import Path
 
 from bridgeforge.bytecode import java_matrix
+from .boot_test import LAUNCH_NO_PROCESS
+from .file_hash import tree_state
+from .game_version import core_game_version
+from .mod_info_version import version_text
 from .progress import Checkpoint, report
 from bridgeforge.mod_files import read_mod_info
 
@@ -41,30 +45,43 @@ def _dep_ids(info: dict) -> list[str]:
 
 
 def collect_targets(done_dir: Path, only: list[str] | None = None) -> list[dict]:
-    """One target per `Done/<Name>/` archive: the shipped mod folder, its id, version, status and dependencies."""
-    targets = []
-    for archive in sorted(p for p in Path(done_dir).iterdir() if p.is_dir()):
-        if only and archive.name not in only:
+    return survey(done_dir, only)[0]
+
+
+def survey(done_dir: Path, only: list[str] | None = None) -> tuple[list[dict], list[dict]]:
+    """(targets, left out). One target per `Done/<Name>/` archive: the shipped mod folder (Done/<Name>/ itself for a flat archive, as
+    `done_audit.archived_root` reads it), its id, version, status and dependencies. Left out: {name, reason} of every archive or part of
+    one this does not test (106.3: 188 flat archives were passed over without a word)."""
+    targets: list[dict] = []
+    archives = sorted(p for p in Path(done_dir).iterdir() if p.is_dir())
+    wanted, present = {name.casefold() for name in only or []}, {p.name.casefold() for p in archives}
+    left_out = [{"name": name, "reason": "a folder of set-aside archives, not a mod" if name.casefold() in present else "no such archive"}
+                for name in only or [] if name.casefold() not in present or name.startswith("_")]
+    for archive in archives:
+        if wanted and archive.name.casefold() not in wanted:
             continue
         if archive.name.startswith("_"):
             # Done/_previous, _replaced-<date> and _wrong-archive-<date> hold set-aside archives, not a mod: the first mass run
             # (2026-10-11) "passed" `_previous` as a mod because one of its children carries a mod_info.json.
             continue
         shipped = [c for c in sorted(archive.iterdir()) if c.is_dir() and c.name not in NON_SHIPPED and (c / "mod_info.json").is_file()]
+        if (archive / "mod_info.json").is_file():
+            shipped.insert(0, archive)  # the mod itself; a mod folder inside it is an extra it carries
         if not shipped:
+            left_out.append({"name": archive.name, "reason": "no mod_info.json"})
             continue
         info = _mod_info(shipped[0])
         if info is None:
+            left_out.append({"name": archive.name, "reason": "mod_info.json is unreadable or names no id"})
             continue
+        if len(shipped) > 1:
+            left_out.append({"name": archive.name, "reason": f"several mod folders: only {shipped[0].name} is tested, not {', '.join(p.name for p in shipped[1:])}"})
         note = archive / "ARCHIVE_NOTE.md"
         match = STATUS_RE.search(note.read_text(encoding="utf-8", errors="replace")) if note.is_file() else None
-        version = info.get("version")
-        if isinstance(version, dict):
-            version = ".".join(str(version.get(k, "")) for k in ("major", "minor", "patch"))
         total_conversion = str(info.get("totalConversion", "")).strip().lower() == "true"
         replaces = bool(info.get("replace"))
-        targets.append({"name": archive.name, "id": info["id"], "version": str(version or ""), "folder": str(shipped[0]), "status": match.group(1) if match else None, "dependencies": _dep_ids(info), "bundleable": not (total_conversion or replaces)})
-    return targets
+        targets.append({"name": archive.name, "id": info["id"], "version": version_text(info.get("version")), "folder": str(shipped[0]), "status": match.group(1) if match else None, "dependencies": _dep_ids(info), "bundleable": not (total_conversion or replaces)})
+    return targets, left_out
 
 
 def index_providers(roots: list[Path]) -> dict[str, Path]:
@@ -107,13 +124,32 @@ def pick_screen_variants(variants: list[dict]) -> tuple[dict, dict]:
     return min(direct, key=lambda v: v["major"]), max(fr, key=lambda v: v["major"])
 
 
+NEVER_STARTED = ("REFUSED", LAUNCH_NO_PROCESS)  # no game ran, so such a boot says nothing about the mod
+UNTESTED = ("REFUSED", "NOT_RUN")
+
+
+def _never_started(variant: dict) -> bool:
+    return bool(variant["statuses"]) and all(status in NEVER_STARTED for status in variant["statuses"])
+
+
+def _rate(variant: dict) -> float | None:
+    """The pass rate over the boots in which a game ran."""
+    ran = [status for status in variant["statuses"] if status not in NEVER_STARTED]
+    if len(ran) == len(variant["statuses"]):
+        return variant["pass_rate"]
+    return sum(status == "PASS" for status in ran) / len(ran) if ran else None
+
+
 def classify(matrix: list[dict]) -> str:
-    """ALL_PASS | ALL_FAIL | ENVIRONMENT_SENSITIVE | FLAKY, from per-variant pass rates (assumed passes count)."""
-    rates = [m["pass_rate"] for m in matrix if m["pass_rate"] is not None]
-    if not rates:
-        return "NOT_RUN"
+    """ALL_PASS | ALL_FAIL | ENVIRONMENT_SENSITIVE | FLAKY, from per-variant pass rates (assumed passes count). A variant that failed decides
+    first; with none, REFUSED or NOT_RUN when a variant that should have booted did not. A KNOWN_FAIL variant has no vote, as in
+    `java_matrix._verdict`: it is the launcher that is known to fail there, whatever the mod."""
+    matrix = [m for m in matrix if m["statuses"] != ["KNOWN_FAIL"]]
+    rates = [rate for m in matrix if (rate := _rate(m)) is not None]
     if all(r == 1.0 for r in rates):
-        return "ALL_PASS"
+        if len(rates) == len(matrix) and rates:
+            return "ALL_PASS"
+        return "REFUSED" if any(_never_started(m) for m in matrix) else "NOT_RUN"
     if all(r == 0.0 for r in rates):
         return "ALL_FAIL"
     if any(0.0 < r < 1.0 for r in rates):
@@ -253,14 +289,20 @@ def _test_one(rig: Path, target: dict, needs: dict, variants: list[dict], screen
     return row
 
 
-def run_mass(rig: Path, targets: list[dict], variants: list[dict], providers: dict[str, Path], output: Path, screen: bool = True, skip_baseline_validated: bool = True, repeats: int = 1, timeout: int = 240, parallel: int = 3, ledger: Path | None = None, skip_known: bool = False, quiet: bool = False, limit: int | None = None, bundle: int = 1) -> dict:
+def run_mass(rig: Path, targets: list[dict], variants: list[dict], providers: dict[str, Path], output: Path, screen: bool = True, skip_baseline_validated: bool = True, repeats: int = 1, timeout: int = 240, parallel: int = 3, ledger: Path | None = None, skip_known: bool = False, quiet: bool = False, limit: int | None = None, bundle: int = 1, left_out: list[dict] | None = None) -> dict:
     """Test each target (or bundle of targets) in turn, parallel instances within a test; resumable; writes
-    MASS_TEST.json/.md. `bundle` > 1 needs `screen`: mods are booted together and only split on a failure."""
+    MASS_TEST.json/.md. `bundle` > 1 needs `screen`: mods are booted together and only split on a failure. `left_out` (from `survey`) is
+    written into the result."""
     rig = Path(rig).expanduser().resolve()
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     chosen = targets[:limit] if limit is not None else targets
-    header = {"rig": str(rig), "mods": [t["name"] for t in chosen], "variants": [v["id"] for v in variants], "screen": screen, "repeats": repeats}
+    header = {"rig": str(rig), "mods": [t["name"] for t in chosen], "variants": [v["id"] for v in variants], "screen": screen, "repeats": repeats,
+              "core": core_game_version(rig / "starsector-core")}
+    # A row of an interrupted run counts only while the mod and its dependencies are the files it was tested with (106.3).
+    needed = {t["name"]: resolve_needs(t, providers)["folders"] for t in chosen}
+    each = {folder: tree_state(folder) for folder in {folder for folders in needed.values() for folder in folders}}
+    states = {name: [each[folder] for folder in folders] for name, folders in needed.items()}
     rows: list[dict] = []
     started_all = time.monotonic()
     with Checkpoint(output / "mass-test.partial.jsonl", header) as ckpt:
@@ -272,9 +314,10 @@ def run_mass(rig: Path, targets: list[dict], variants: list[dict], providers: di
         pending = []
         for target in chosen:
             saved = ckpt.get(target["name"])
-            if saved is None:
+            if saved is None or saved.get("state") != states[target["name"]]:
                 pending.append(target)
                 continue
+            saved = {key: value for key, value in saved.items() if key != "state"}
             rows.append(saved)
             done += 1
             if not quiet:
@@ -284,7 +327,8 @@ def run_mass(rig: Path, targets: list[dict], variants: list[dict], providers: di
             settled = _settle(rig, group, providers, variants, opts)
             per_mod = (time.monotonic() - started) / max(1, len(settled))
             for row in settled:
-                ckpt.add(row["name"], row)
+                if row["verdict"] != "REFUSED":  # nothing was booted: the resumed run tries again
+                    ckpt.add(row["name"], {**row, "state": states[row["name"]]})
                 rows.append(row)
                 done += 1
                 if not quiet:
@@ -292,15 +336,19 @@ def run_mass(rig: Path, targets: list[dict], variants: list[dict], providers: di
     counts: dict[str, int] = {}
     for row in rows:
         counts[row["verdict"]] = counts.get(row["verdict"], 0) + 1
-    result = {"schema_version": 1, "mode": "MASS_TEST", "date": time.strftime("%Y-%m-%d"), "variants": [v["id"] for v in variants], "screen": screen, "tested": len(rows), "counts": counts, "elapsed_seconds": round(time.monotonic() - started_all, 1), "mods": rows}
+    result = {"schema_version": 1, "mode": "MASS_TEST", "date": time.strftime("%Y-%m-%d"), "variants": [v["id"] for v in variants], "screen": screen, "tested": len(rows), "left_out": left_out or [], "not_reached": len(targets) - len(chosen), "counts": counts, "elapsed_seconds": round(time.monotonic() - started_all, 1), "mods": rows}
     (output / "MASS_TEST.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     (output / "MASS_TEST.md").write_text(render_markdown(result), encoding="utf-8")
     (output / "mass-test.partial.jsonl").unlink(missing_ok=True)
     return result
 
 
+def coverage_line(result: dict) -> str:
+    return f"Coverage: {result['tested']} mod(s) looked at, {result.get('not_reached', 0)} beyond --limit, {len(result.get('left_out') or [])} left out."
+
+
 def render_markdown(result: dict) -> str:
-    lines = [f"# Mass test {result['date']}", "", f"Variants: {', '.join(result['variants'])}. Screening: {result['screen']}. {result['tested']} mod(s) in {result['elapsed_seconds']}s.", ""]
+    lines = [f"# Mass test {result['date']}", "", f"Variants: {', '.join(result['variants'])}. Screening: {result['screen']}. {result['tested']} mod(s) in {result['elapsed_seconds']}s.", "", coverage_line(result), ""]
     lines += ["| Verdict | Mods |", "|---|---|"] + [f"| {k} | {v} |" for k, v in sorted(result["counts"].items())] + [""]
     sensitive = [m for m in result["mods"] if m["verdict"] in ("ENVIRONMENT_SENSITIVE", "FLAKY")]
     lines += ["## Environment-sensitive (pass in some variants, fail in others)", ""]
@@ -314,8 +362,16 @@ def render_markdown(result: dict) -> str:
     lines += [f"- **{m['name']}** {m['version']}: failed on {', '.join(k for k, v in (m.get('lunalib_retry') or {}).items())} without LunaLib" for m in needs_luna] or ["None."]
     lines += ["", "## Failing everywhere (the mod itself)", ""]
     failing = [m for m in result["mods"] if m["verdict"] == "ALL_FAIL"]
-    lines += [f"- {m['name']} {m['version']}" for m in failing] or ["None."]
+    for m in failing:
+        never = [x["id"] for x in m["matrix"] if _never_started(x)]
+        lines.append(f"- {m['name']} {m['version']}" + (f" (never started on {', '.join(never)})" if never else ""))
+    if not failing:
+        lines.append("None.")
     missing = [m for m in result["mods"] if m["verdict"] == "SKIPPED_MISSING_DEPENDENCY"]
     lines += ["", "## Not tested: dependency not found", ""]
     lines += [f"- {m['name']}: {', '.join(m['missing'])}" for m in missing] or ["None."]
+    lines += ["", "## Not tested: refused or never booted", ""]
+    lines += [f"- {m['name']}: {m['verdict']}" for m in result["mods"] if m["verdict"] in UNTESTED] or ["None."]
+    lines += ["", "## Left out of this test", ""]
+    lines += [f"- {m['name']}: {m['reason']}" for m in result.get("left_out") or []] or ["None."]
     return "\n".join(lines) + "\n"

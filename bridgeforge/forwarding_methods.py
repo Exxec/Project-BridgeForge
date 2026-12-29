@@ -227,12 +227,18 @@ def _drop_stale_overrides(text: str, interface: str, core: dict, start: int, end
     return "".join(out), dropped
 
 
+def completable(text: str, core: dict) -> dict | None:
+    """The one forwarding class of a source `add_forwards` can complete. None: no class lacks a forward, several do in one file, a base class may do
+    some of it, or the class's end cannot be found: left for a person."""
+    found = missing_forwards(text, core)
+    return found[0] if len(found) == 1 and not found[0]["extends"] and found[0]["insert_at"] is not None else None
+
+
 def add_forwards(text: str, core: dict, target: str) -> tuple[str, int]:
     """Text with every missing forward appended to its class, before that class's own closing brace."""
-    found = missing_forwards(text, core)
-    if len(found) != 1 or found[0]["extends"] or found[0]["insert_at"] is None:
-        return text, 0  # none, several in one file, a base class that may do some of it, or no end to be found: left for a person
-    item = found[0]
+    item = completable(text, core)
+    if item is None:
+        return text, 0
     text, _ = _drop_stale_overrides(text, item["interface"].replace(".", "/"), core, item["start"], item["insert_at"])
     item = missing_forwards(text, core)[0]
     newline = "\r\n" if "\r\n" in text else "\n"
@@ -241,6 +247,16 @@ def add_forwards(text: str, core: dict, target: str) -> tuple[str, int]:
     at = item["insert_at"]
     head = text[:at].rstrip(" \t")
     return head + (newline if not head.endswith(("\n", "\r")) else "") + block + newline + text[at:], len(item["missing"])
+
+
+def _sources(root: Path) -> list[Path]:
+    return [path for path in sorted(root.rglob("*.java")) if "disabled_files" not in path.relative_to(root).parts]
+
+
+def any_completable(root: Path, core: dict) -> bool:
+    """Whether the fixer can complete a class of this mod (`target-impact`'s next step)."""
+    texts = (path.read_text(encoding="utf-8", errors="replace") for path in _sources(root))
+    return any("implements" in text and completable(text, core) is not None for text in texts)
 
 
 def scan_forwarding(root: Path, result, vanilla_core: Path | None) -> None:
@@ -253,7 +269,7 @@ def scan_forwarding(root: Path, result, vanilla_core: Path | None) -> None:
     core = core_index(str(Path(vanilla_core).resolve()))
     if not core:
         return
-    sources = [path for path in sorted(root.rglob("*.java")) if "disabled_files" not in path.relative_to(root).parts]
+    sources = _sources(root)
 
     def find_source(simple: str) -> str | None:
         """The one source of the mod with that file name; of two, nobody can say which is meant."""

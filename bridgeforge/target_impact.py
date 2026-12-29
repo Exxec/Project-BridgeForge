@@ -463,12 +463,10 @@ def _rule_matched(record: dict, new_core: Path) -> list[dict]:
 
 def _forwarding_fixable(folder: Path, new_core: Path) -> bool:
     """True when a source of `folder` is a forwarding class `forwarding-class-method-missing` can complete."""
-    from .forwarding_methods import missing_forwards
+    from .forwarding_methods import any_completable
     from .linkage import core_index
 
-    core = core_index(str(Path(new_core).resolve()))
-    texts = (s.read_text(encoding="utf-8", errors="replace") for s in sorted(Path(folder).rglob("*.java")))
-    return any("implements" in text and missing_forwards(text, core) for text in texts)
+    return any_completable(Path(folder), core_index(str(Path(new_core).resolve())))
 
 
 def gated_fixers(folder: Path, record: dict, new_core: Path) -> list[str]:

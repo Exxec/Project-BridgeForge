@@ -324,3 +324,13 @@ Reviewed 2026-12-29 at d9e0c4a6 by two fresh read-only agents: what reads or wri
 | B11 | K4, K2 | `content-parity` CLEAN after losses | fixed |
 | B13, B14 | K6, K7 | a release could ship local-only files or lose the mod's own jar | fixed |
 | B15, B16 | K4, K6 | mods left out without a word; duplicate classes missed | fixed |
+
+**Second review.** Four fresh agents reviewed the fixes: about 32 more faults, all fixed but those under Limits. Made by the fixes: a Western table taken for Chinese and saved with wrong characters; an empty quoted cell copied as a quote mark;
+29 false linkage lines for classes a mod bundles from the game; a run shown on the build in the folder now instead of the one its log names. Older and found late: an uncaught exception in the game's own thread passed acceptance; a class, field or method
+that became final or abstract was CLEAN; a lost picture counted as moved because another file had its name.
+
+**Measured on real files.** Linkage over 251 mod folders and 257 jars of `Done/`: no line lost and three new, each a member RC10 lacks (Void-Tec's shipped jar, and the untouched originals of FlowerGod and Tyrador). Logs: 1,471 read, none of the 339 of recorded runs
+changed; 11 other runs are newly FATAL. All 365 workspaces with a run keep their live status. `dropped-features` over 382 workspaces: no new alarm, two false ones gone. `content-parity` over 30 archives: no verdict changed.
+
+**Limits.** A bundled class reached only by name (`Class.forName`, a data file) counts as unused. A GB18030 file whose Chinese characters all stand alone is listed as unreadable. `java-matrix` still says REFUSED before a real failure, and `atlas/atlas_links.py`
+has no rule for bundled leftovers. A stored translation batch left unfinished before this change starts again. Nothing here was seen in a live run.

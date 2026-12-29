@@ -77,6 +77,23 @@ class ManifestError(ValueError):
 RUNTIME_OUTPUT_DIRS = {"starsector_prepatcher": ("logs",), "shaderLib": ("cache",)}
 
 
+def core_identity(core: Path) -> dict:
+    """{"build", "fingerprint"} of a starsector-core: the build its jar names and the hashes of its jars. The folder alone says neither:
+    RC9 was installed over RC7 in one folder (106.3)."""
+    from .game_version import core_game_version
+    from .targets import core_fingerprint
+
+    return {"build": core_game_version(core), "fingerprint": core_fingerprint(core)}
+
+
+def _core_change(recorded: dict, now: dict) -> str | None:
+    """"0.98.5a-RC9 -> 0.98.5a-RC10" when the jars differ, or None."""
+    if recorded.get("fingerprint") == now["fingerprint"]:
+        return None
+    names = [str(identity.get("build") or "build not read") for identity in (recorded, now)]
+    return " -> ".join(names) if names[0] != names[1] else f"{names[0]}, other jars"
+
+
 def _rig_hash_cache(function):
     """Run `function(rig, ...)` inside the rig's hash cache (95.5)."""
     @functools.wraps(function)
@@ -315,7 +332,7 @@ def prepare_run(rig: Path, run_id: str, kind: str, *, targets: list[str], expect
     compared = {mod_id: name for mod_id, name in staged_builds(rig).items() if mod_id in by_id}
     log = rig / "logs" / f"{run_id}.stdout.log"
     body = {"schema_version": MANIFEST_VERSION, "fileset_algorithm": FILESET_ALGORITHM, "run_id": run_id, "kind": kind,
-            "scenario": scenario, "rig": str(rig), "rig_core": str((rig / "starsector-core").resolve()),
+            "scenario": scenario, "rig": str(rig), "rig_core": str((rig / "starsector-core").resolve()), "core": core_identity(rig / "starsector-core"),
             "enabled": entries, "targets": target_rows, "runtime": runtime_hashes(rig, launcher),
             "core_baseline_sha256": _sha256_file(core_baseline) if core_baseline and Path(core_baseline).is_file() else None,
             "expected_milestones": sorted(set(expected)), "log": str(log)}
@@ -430,6 +447,10 @@ def staged_drift(rig: Path, manifest: dict, launcher: Path | None = None) -> lis
         now = {entry["id"]: entry for entry in _staged_entries(rig, _enabled_ids(rig))}
     except ManifestError as exc:
         return [str(exc)]
+    # A manifest from before 106.3 has no core identity: evaluate_run says NOT_RECORDED, and nothing here can be compared.
+    core_change = _core_change(manifest["core"], core_identity(rig / "starsector-core")) if manifest.get("core") else None
+    if core_change:
+        problems.append(f"the game core changed since launch ({core_change})")
     recorded = {entry["id"]: entry for entry in manifest["enabled"]}
     for mod_id in sorted(set(recorded) - set(now)):
         problems.append(f"{mod_id} was enabled at launch and is not now")
@@ -540,8 +561,12 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
         problems.append("no completion record for this manifest (the run was not released, or the record is for another manifest)")
     elif completed.get("drift"):
         problems.append("staged inputs drifted during the run: " + "; ".join(completed["drift"][:5]))
+    from .game_version import launched_build
     from .live.live_variants import refusal_for
 
+    recorded, launched = (manifest.get("core") or {}).get("build"), launched_build(log)
+    if recorded and launched and recorded != launched:
+        problems.append(f"the log is of a game of build {launched}, the manifest of {recorded}")
     comparison = refusal_for(manifest.get("compared_builds"))
     if comparison:
         problems.append(comparison)
@@ -577,14 +602,15 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
         problems.append("the manifest names no target")
     status = "ACCEPTABLE" if not problems and any(m["ok"] for m in members.values()) else "REFUSED"
     return {"schema_version": 1, "mode": "RUN_EVIDENCE", "status": status, "run_id": manifest["run_id"], "manifest_id": manifest["manifest_id"],
-            "kind": manifest["kind"], "log": log_info, "milestones": milestones, "manifest_echo": echo, "fingerprint": fingerprint, "expected_milestones": manifest["expected_milestones"],
+            "kind": manifest["kind"], "game_build": launched or recorded or "NOT_RECORDED", "log": log_info, "milestones": milestones, "manifest_echo": echo, "fingerprint": fingerprint, "expected_milestones": manifest["expected_milestones"],
             "problems": problems, "members": members}
 
 
 def summary_for_record(manifest: dict) -> dict:
     """What a run record keeps of the manifest so later selection can notice dependency, probe and launcher drift (regress --changed-since)."""
     targets = set(manifest["targets"])
-    return {"manifest_id": manifest["manifest_id"], "kind": manifest["kind"], "scenario": manifest["scenario"],
+    return {"manifest_id": manifest["manifest_id"], "run_id": manifest.get("run_id"), "kind": manifest["kind"], "scenario": manifest["scenario"],
+            "rig_core": manifest.get("rig_core"), "core": manifest.get("core"),
             "dependencies": {e["id"]: {"version": e["version"], "staged_sha256": e["staged_sha256"], "folder": e["folder"]}
                              for e in manifest["enabled"] if e["id"] not in targets},
             "launcher_files": manifest["runtime"].get("launcher_files"), "probe_config_sha256": manifest["runtime"].get("probe_config_sha256"),
@@ -592,13 +618,45 @@ def summary_for_record(manifest: dict) -> dict:
             "expected_milestones": manifest["expected_milestones"]}
 
 
+def build_of_run(logs: Path, run_id: object, manifest_id: object) -> str | None:
+    """The build the log of a run names, for a record that does not name it itself (before 106.3). The manifest beside the log must be the
+    recorded one: another run may have used the id since. Never what the core's folder holds today (RC9 was installed over RC7 in one)."""
+    from .game_version import launched_build
+
+    if not run_id or not manifest_id:
+        return None
+    try:
+        manifest = json.loads((Path(logs) / f"{run_id}{MANIFEST_SUFFIX}").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None  # no manifest to read: the caller says "not recorded"
+    if not isinstance(manifest, dict) or manifest.get("manifest_id") != manifest_id:
+        return None
+    return launched_build(Path(logs) / Path(str(manifest.get("log") or f"{run_id}.stdout.log")).name)
+
+
+def _core_drift(rig: Path, summary: dict) -> list[str]:
+    """How the rig's game core differs from the one a recorded run used. A summary from before 106.3 names no core; the run's own log still
+    names the build. Jars changed within one build cannot be told for such a run."""
+    from .game_version import core_game_version
+
+    core = Path(rig) / "starsector-core"
+    if summary.get("core"):
+        change = _core_change(summary["core"], core_identity(core))
+        return [f"the game core changed since the last run ({change})"] if change else []
+    build = build_of_run(Path(rig) / "logs", summary.get("run_id"), summary.get("manifest_id"))
+    if build is None:
+        return ["the game core of the last run was not recorded"]
+    now = core_game_version(core)
+    return [] if now == build else [f"the game core changed since the last run ({build} -> {now or 'build not read'})"]
+
+
 @_rig_hash_cache
 def environment_drift(rig: Path, summary: dict | None) -> list[str]:
-    """How the rig's providers, probe config and launcher files differ now from a recorded run's manifest summary."""
+    """How the rig's game core, providers, probe config and launcher files differ now from a recorded run's manifest summary."""
     if not summary:
         return ["no manifest summary recorded"]
     rig = Path(rig)
-    problems: list[str] = []
+    problems: list[str] = _core_drift(rig, summary)
     folders = _rig_folders(rig)
     for mod_id, dep in sorted((summary.get("dependencies") or {}).items()):
         found = folders.get(mod_id, [])

@@ -56,6 +56,23 @@ class ForwardingMethodTests(unittest.TestCase):
         self.assertEqual(again, [])
         self.assertEqual(built.returncode, 0, built.stderr)
 
+    def test_the_worklist_names_the_fixer_only_where_it_acts(self) -> None:
+        """`target-impact` promised it for a class with a base class too, which the fixer leaves for a person (106.3 area 7)."""
+        from bridgeforge.target_impact import _forwarding_fixable
+
+        javac = javac_path()
+        if javac is None:
+            self.skipTest("no JDK found")
+        with resolved_temp_dir() as root:
+            _jar(_compile(javac, root / "api", NEW), root / "core" / "starfarer.api.jar")
+            for name, folder, text, wanted in (("plain", "data/scripts", DRONE, True), ("based", "data/scripts", DRONE.replace("Drone implements", "Drone extends Base implements"), False),
+                                               ("off", "disabled_files", DRONE, False)):
+                source = root / name / folder / "Drone.java"
+                source.parent.mkdir(parents=True)
+                source.write_text(text, encoding="utf-8")
+                with self.subTest(name=name):
+                    self.assertEqual(_forwarding_fixable(root / name, root / "core"), wanted)
+
     def test_long_generation_lines_do_not_backtrack(self) -> None:
         # Angry Periphery 4 (2026-11-15): the scan spent 1,000 s CPU in this check on 300-line world-generation scripts.
         import time

@@ -155,7 +155,6 @@
       "genome/gene.py::_version_text",
       "graphicslib_compat.py::scan_graphicslib_compat",
       "live/live_trust.py::save_made_with",
-      "mass_test.py::collect_targets",
       "master_log.py::_version_shown",
       "save/save_reader.py::_parse_spec",
       "scan/scan_libraries.py::toolbox_version_gaps",

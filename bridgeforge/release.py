@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from . import build_tag as build_tag_module
 from .baseline import load_baseline_keys, split_by_baseline
 from .copy_drift import _collect, _find_mod_root, compare_copies
 from bridgeforge.bytecode.jar_audit import audit_jar
+from .mod_files import jar_entries
 from .models import TargetProfile
 from bridgeforge.scan.scanner import _load_lenient_json_file, scan_mod
 from .behavior_evaluation import check_expected_changes, evaluate_behavior_release
@@ -250,6 +253,19 @@ def _licence_gate(mod_id: str | None, mod_name: str | None, policy_path: Path | 
     return {"status": "FAIL" if local_only else "PASS", "local_only": local_only, "reason": entry.get("reason")}
 
 
+def _shipped_licence_gate(mod_id: str | None, mod_name: str | None, files: list[str], policy_path: Path | None) -> dict[str, object]:
+    """The licence gate of a release that holds `files`: a releasable mod may not publish the paths recorded as local-only (94.G1 WP4; 106.3:
+    the gate read the mod's own decision and never its path exceptions)."""
+    from .licence_ledger import local_only_paths  # it imports this module
+
+    gate = _licence_gate(mod_id, mod_name, policy_path)
+    held = local_only_paths(mod_id, mod_name, files, policy_path) if gate["status"] == "PASS" else []
+    if not held:
+        return gate
+    reason = f"{len(held)} file(s) are local-only: {held[0]['path']} under {held[0]['prefix']} ({held[0]['reason']})"
+    return {**gate, "status": "FAIL", "reason": reason, "local_only_paths": held}
+
+
 # ---------------------------------------------------------------------------
 # Gates
 # ---------------------------------------------------------------------------
@@ -260,8 +276,14 @@ def _scan_gate(root: Path, baseline: Path, vanilla_core: Path | None):
     baseline_keys = load_baseline_keys(baseline)
     new_findings, resolved_count = split_by_baseline(scan_result.findings, baseline_keys)
     new_manual = [f for f in new_findings if f.classification == "MANUAL"]
+    new_unknown = [f for f in new_findings if f.classification == "UNKNOWN"]
+    # REVIEW does not stop a release (as with jar-audit); it says what the scan could not look at (106.3).
+    unseen = [*(["scanned without --vanilla-core: the checks that need the game's own files did not run"] if vanilla_core is None else []),
+              *([f"{len(new_unknown)} new UNKNOWN finding(s): " + ", ".join(sorted({f.id for f in new_unknown}))] if new_unknown else [])]
     gate = {
-        "status": "FAIL" if new_manual else "PASS",
+        "status": "FAIL" if new_manual else "REVIEW" if unseen else "PASS",
+        **({"reason": "; ".join(unseen)} if unseen else {}),
+        "new_unknown_count": len(new_unknown),
         "new_finding_count": len(new_findings),
         "resolved_count": resolved_count,
         "new_manual_count": len(new_manual),
@@ -401,9 +423,10 @@ def _release_basename(mod_id: str | None, version: object, root: Path) -> str:
 
 
 def _unlisted_jars(root: Path, files: dict[str, Path], metadata: dict[str, object]) -> list[str]:
-    """jars/*.jar files mod_info.json doesn't load (e.g. Omega's `*_old.jar` leftovers): never shipped."""
-    listed = {str(entry).replace("\\", "/").lstrip("./") for entry in metadata.get("jars", []) or [] if isinstance(entry, str)}
-    return sorted(relative for relative in files if relative.startswith("jars/") and relative.endswith(".jar") and relative not in listed)
+    """jars/*.jar files mod_info.json doesn't load (e.g. Omega's `*_old.jar` leftovers): never shipped. Compared as Windows finds them: a
+    `Jars/Mod.jar` entry loads jars/mod.jar, and the release left the mod's own jar out (106.3)."""
+    listed = {posixpath.normpath(entry.replace("\\", "/")).casefold() for entry in jar_entries(metadata)}
+    return sorted(relative for relative in files if (low := relative.casefold()).startswith("jars/") and low.endswith(".jar") and low not in listed)
 
 
 def _write_release_layout(root: Path, out_dir: Path, basename: str, exclude: list[str]) -> tuple[Path, Path]:
@@ -423,12 +446,17 @@ def _write_release_layout(root: Path, out_dir: Path, basename: str, exclude: lis
     return release_dir, zip_path
 
 
+def _because(gate: Any) -> str:
+    return f"; {gate['reason']}" if gate.get("reason") else ""
+
+
 def _release_note(mod_id: str | None, mod_name: str | None, gates: dict[str, object], expected_changes: list[dict[str, object]] | None = None) -> str:
     lines = [f"# Release note: {mod_name or mod_id or '(unknown mod)'}", ""]
     build_gate = gates["build_tag"]
     if build_gate.get("build") is not None:
         lines.append(f"- Build tag: {build_tag_module.DEFAULT_LABEL} r{build_gate['build']}")
-    lines.append(f"- Gate: scan -- {gates['scan']['status']} ({gates['scan']['new_finding_count']} new finding(s), {gates['scan']['new_manual_count']} MANUAL)")
+    lines.append(f"- Gate: scan -- {gates['scan']['status']} ({gates['scan']['new_finding_count']} new finding(s), {gates['scan']['new_manual_count']} MANUAL)"
+                 + _because(gates["scan"]))
     lines.append(f"- Gate: jar-audit -- {gates['jar_audit']['status']}")
     lines.append(f"- Gate: build-tag -- {build_gate['status']}")
     lines.append(f"- Gate: copy-drift -- {gates['copy_drift']['status']}")
@@ -490,7 +518,9 @@ def release_mod(
     build_gate = _build_tag_gate(root)
     drift_gate = _copy_drift_gate(root, rig)
     corpus_gate = _save_corpus_gate(root, mod_id, corpus_dir, vanilla_core, mods_dir)
-    licence_gate = _licence_gate(mod_id, mod_name, policy_path)
+    files = _collect(root)
+    unlisted = _unlisted_jars(root, files, metadata)
+    licence_gate = _shipped_licence_gate(mod_id, mod_name, [name for name in files if name not in unlisted], policy_path)
     if behavior_diff_path is not None:
         behavior_gate = evaluate_behavior_release(behavior_diff_path, risks_path=behavior_risks_path, unknowns_path=behavior_unknowns_path)
     elif require_behavior_evidence:
@@ -529,7 +559,7 @@ def release_mod(
         "apply": apply,
         "status": "RELEASED" if (apply and all_clear) else ("BLOCKED" if blocking_gates else "DRY_RUN_READY"),
         "written": [],
-        "excluded_unlisted_jars": _unlisted_jars(root, _collect(root), metadata),
+        "excluded_unlisted_jars": unlisted,
     }
 
     if not (apply and all_clear):

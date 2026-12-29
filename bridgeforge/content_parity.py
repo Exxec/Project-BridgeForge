@@ -12,6 +12,10 @@ original has and the shipped tree lacks is classed:
   office files: the author's litter.
 - SOURCE_OMITTED: a `.java` file whose class ships in a jar.
 
+A `graphics/` or `sounds/` file that is gone in the same sense (MISSING or SHADOW_REMOVAL) is listed as `asset_missing`, one whose bytes ship
+elsewhere as `asset_moved`: REVIEW (106.3). There the same name alone is no match (`ships/base.png` is not `weapons/base.png`), and a picture or
+sound under a copy's name counts as content (`techno_rave_1(1).ogg` is what sounds.json plays).
+
 Verdicts (worst first): LOSS_SUSPECTED, REVIEW, UNDETERMINED, CLEAN. Read-only for the audited trees.
 """
 from __future__ import annotations
@@ -33,7 +37,7 @@ from .archive_intake import _normalized_member_name, inspect_zip_archive
 from .file_drops import NEVER_LOADED_GLOBS
 from .file_hash import tree_state
 from .progress import Checkpoint, report
-from .removals import RemovalsError, covers, load_removals, split_explained
+from .removals import RemovalsError, covers, explain_classes_by_files, load_removals, split_explained
 from .safeio import atomic_write_json, atomic_write_text, safe_rmtree
 from bridgeforge.zipsafe import ZipEntryTooLarge, read_limited
 
@@ -51,6 +55,10 @@ _ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar")
 _JUNK_NAMES = frozenset({"desktop.ini", "thumbs.db", ".ds_store"})
 _COPY_NAME = re.compile("копия|copy of| - copy|\\(\\d\\)\\.", re.IGNORECASE)
 _BACKUP = re.compile(r"\.bak(\.\d+)?$|\.pre-bf", re.IGNORECASE)
+ASSET_FOLDERS = ("graphics", "sounds")
+_MEDIA_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".ogg", ".wav", ".mp3")
+_ASSET_LITTER = (".tmp", ".log")  # an editor's: CjyToyBox's sounds/misc/gwv4FCE.tmp, Musashi's graphics/mm/ships/debug.log
+UNDECIDED_SHOWN = 20
 _ID = re.compile(r'"id"\s*:\s*"([^"]+)"')
 _STATUS = re.compile(r"report status:\s*\*\*([^*]+)\*\*", re.IGNORECASE)
 
@@ -164,7 +172,17 @@ def _digest(data: bytes) -> str:
 
 
 def mod_id_of(data: bytes) -> str:
-    found = _ID.search(data.decode("utf-8-sig", "replace"))
+    """The `id` of a mod_info.json, as `dropped_sweep.mod_id` reads it from a file. The first `"id"` in the text may be a dependency's (106.3)."""
+    from bridgeforge.scan.scan_json import _parse_json
+
+    text = data.decode("utf-8-sig", "replace")
+    try:
+        info = _parse_json(text)[0]
+    except ValueError:
+        info = None  # the text is searched below
+    if isinstance(info, dict):
+        return str(info.get("id") or "")
+    found = _ID.search(text)
     return found.group(1) if found else ""
 
 
@@ -185,12 +203,14 @@ def _vanilla_has(vanilla_core: Path | None, relative: str) -> bool:
     return vanilla_core is not None and (Path(vanilla_core) / relative).is_file()
 
 
-def classify_missing(old: Path, shipped: Tree, vanilla_core: Path | None = None, removals: list[dict] | None = None) -> dict:
-    """Class every `data/` file of `old` that `shipped` lacks. Returns `{CLASS: [...], "EXPLAINED": [...]}` (RENAMED as 'a -> b')."""
+def classify_missing(old: Path, shipped: Tree, vanilla_core: Path | None = None, removals: list[dict] | None = None,
+                     assets: bool = False) -> dict:
+    """Class every file of `old` below data/ (`assets`: below graphics/ and sounds/) that `shipped` lacks. Returns
+    `{CLASS: [...], "EXPLAINED": [...]}` (RENAMED as 'a -> b')."""
     removals = removals or []
     result: dict[str, list[str]] = {name: [] for name in (*CLASSES, "EXPLAINED")}
-    data = Path(old) / "data"
-    if not data.is_dir():
+    files = [path for folder in (ASSET_FOLDERS if assets else ("data",)) for path in sorted((Path(old) / folder).rglob("*")) if path.is_file()]
+    if not files:
         return result
     by_name: dict[str, list[str]] = {}
     by_size: dict[int, list[str]] = {}
@@ -198,14 +218,14 @@ def classify_missing(old: Path, shipped: Tree, vanilla_core: Path | None = None,
         by_name.setdefault(PurePosixPath(name).name.casefold(), []).append(name)
         by_size.setdefault(size, []).append(name)
     jar_classes: set[str] | None = None
-    for path in sorted(p for p in data.rglob("*") if p.is_file()):
+    for path in files:
         relative = path.relative_to(old).as_posix()
         if _BACKUP.search(relative) or shipped.has(relative):
             continue
         low = relative.lower()
         if low.endswith(".java") and jar_classes is None:
             jar_classes = _jar_classes(shipped)
-        if is_junk(relative) or _is_work_file(relative):
+        if (assets and low.endswith(_ASSET_LITTER)) or (not (assets and low.endswith(_MEDIA_SUFFIXES)) and (is_junk(relative) or _is_work_file(relative))):
             result["JUNK"].append(relative)
         elif low.endswith(".java") and path.stem in (jar_classes or ()):
             result["SOURCE_OMITTED"].append(relative)
@@ -214,7 +234,7 @@ def classify_missing(old: Path, shipped: Tree, vanilla_core: Path | None = None,
         elif any(covers(r, "files", relative) for r in removals):  # the `files` removal category, where it exists
             result["EXPLAINED"].append(relative)
         else:
-            moved = _find_moved(path, relative, shipped, by_name, by_size)
+            moved = _find_moved(path, relative, shipped, {} if assets else by_name, by_size)
             if moved:
                 result["RENAMED"].append(f"{relative} -> {moved}")
             else:
@@ -250,14 +270,72 @@ def _safe_removals(dirs: list[Path], notes: list[str]) -> list[dict]:
     return found
 
 
+def _unread_jars(root: Path) -> dict[str, str]:
+    """{jar the game loads from `root` whose classes cannot be listed: why} (what `scan_port` passes over in silence)."""
+    from bridgeforge.scan.scan_classfile import _loaded_mod_jars
+    from bridgeforge.scan.scan_common import MAX_JAR_ENTRIES
+
+    found: dict[str, str] = {}
+    for path in _loaded_mod_jars(Path(root)):
+        relative = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.name
+        try:
+            with zipfile.ZipFile(path) as jar:
+                if len(jar.namelist()) > MAX_JAR_ENTRIES:
+                    found[relative] = f"over {MAX_JAR_ENTRIES} entries"
+        except FileNotFoundError:
+            continue  # a jar that is gone is a loss, not one that cannot be read
+        except (OSError, zipfile.BadZipFile) as exc:
+            found[relative] = str(exc)
+    return found
+
+
+def _held_before(old: Path, unread: list[str]) -> set[str] | None:
+    """The classes the original's jars of the same names hold, or None when one of the `unread` jars has no readable namesake there."""
+    from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
+
+    jars: dict[str, Path] = {}
+    for path in sorted(Path(old).rglob("*.jar")):
+        jars.setdefault(path.name.casefold(), path)
+        jars[path.relative_to(old).as_posix().casefold()] = path
+    namesakes = [jars.get(relative.casefold()) or jars.get(PurePosixPath(relative).name.casefold()) for relative in unread]
+    if None in namesakes:
+        return None
+    unlisted: list[str] = []
+    held = {name[: -len(".class")].replace("/", ".") for _, name, _ in iter_class_files_in_jars(namesakes, unlisted, skipped_entries=unlisted)}
+    return None if unlisted else held
+
+
+def _set_undecided_aside(classes: dict, dropped: dict[str, list[str]], held: set[str] | None) -> list[str]:
+    """Take what a jar that cannot be read may still hold out of the losses, in place, and return its names: the lost classes in `held` (the
+    original's jar of that name; None: all of them, for nothing says what the jar holds) and the sources of those classes that did not ship."""
+    def class_of(source: str) -> str:
+        return source[: -len(".java")].replace("/", ".")
+
+    lost = [name for name in dropped.get("classes", []) if held is None or name in held]
+    sources = [name for name in classes["MISSING"] if name.lower().endswith(".java") and (held is None or class_of(name) in held)]
+    classes["MISSING"] = [name for name in classes["MISSING"] if name not in sources]
+    kept = [name for name in dropped.pop("classes", []) if name not in lost]
+    if kept:
+        dropped["classes"] = kept
+    return sorted({*lost, *map(class_of, sources)})
+
+
 def compare_root(old: Path, shipped: Tree, vanilla_core: Path | None, removals: list[dict]) -> dict:
-    from bridgeforge.scan.scan_port import dropped_features
+    from bridgeforge.scan.scan_port import class_places, dropped_features
 
     classes = classify_missing(old, shipped, vanilla_core, removals)
+    assets = classify_missing(old, shipped, vanilla_core, removals, assets=True)
     with shipped.materialized() as new_root:
-        split = split_explained(dropped_features(Path(old), new_root), removals)
-        deficit = {k: _count(old, k) - _count(new_root, k) for k in ("graphics", "sounds")}
-    return {"classes": classes, "unexplained": {c: e["unexplained"] for c, e in split.items() if e["unexplained"]},
+        dropped = dropped_features(Path(old), new_root)
+        broken = _unread_jars(new_root)
+        undecided = _set_undecided_aside(classes, dropped, _held_before(Path(old), list(broken))) if broken else []
+        # With nothing undecided the jar hides nothing: every class and source of the original that it could hold is there without it.
+        unread = [f"shipped {jar}: {why}" for jar, why in broken.items() if undecided] + [f"original {jar}: {why}" for jar, why in _unread_jars(Path(old)).items()]
+        split = explain_classes_by_files(split_explained(dropped, removals), class_places(Path(old)), removals)
+        deficit = {k: _count(old, k) - _count(new_root, k) for k in ASSET_FOLDERS}
+    # Litter, files that ship under another path and recorded removals are no loss: the count alone (`asset_deficit`) cannot tell them apart.
+    return {"classes": classes, "unread_jars": unread, "undecided": undecided, "asset_missing": sorted(assets["MISSING"] + assets["SHADOW_REMOVAL"]),
+            "asset_moved": assets["RENAMED"], "unexplained": {c: e["unexplained"] for c, e in split.items() if e["unexplained"]},
             "explained": {c: e["explained"] for c, e in split.items() if e["explained"]}, "asset_deficit": deficit}
 
 
@@ -267,9 +345,11 @@ def verdict_of(row: dict) -> str:
     unexplained = row.get("unexplained", {})
     if row["missing"] or row.get("orphans") or any(unexplained.get(c) for c in LOSS_CATEGORIES):
         return "LOSS_SUSPECTED"
-    if unexplained or row["shadow"] or row["renamed"] or row["junk"] or row["src"] or row.get("baks") or row.get("shipped_junk"):
+    if row.get("unread_jars"):
+        return "UNDETERMINED"  # before REVIEW: the classes were not compared, and the notes name the jar
+    if unexplained or row["shadow"] or row["renamed"] or row["junk"] or row["src"] or row.get("baks") or row.get("shipped_junk") or row.get("asset_missing") or row.get("asset_moved"):
         return "REVIEW"
-    return "CLEAN"
+    return "UNDETERMINED" if any(root["original"] is None for root in row.get("roots") or []) else "CLEAN"  # one mod of a pack was not compared
 
 
 def audit_shipped(shipped_path: Path, original_base: Path | None, *, name: str, vanilla_core: Path | None = None,
@@ -277,7 +357,7 @@ def audit_shipped(shipped_path: Path, original_base: Path | None, *, name: str, 
     """Compare a shipped folder or zip with the originals under `original_base`. Never raises for an unreadable archive."""
     row = {"mod": name, "shipped": Path(shipped_path).name, "verdict": "UNDETERMINED", "notes": [], "roots": [], "determined": False,
            "missing": [], "explained_missing": [], "shadow": [], "renamed": [], "junk": [], "src": [], "unexplained": {}, "explained": {},
-           "baks": [], "orphans": [], "asset_deficit": {}, "shipped_junk": []}
+           "baks": [], "orphans": [], "asset_deficit": {}, "asset_missing": [], "asset_moved": [], "shipped_junk": [], "unread_jars": []}
     try:
         with open_tree(Path(shipped_path)) as tree:
             _audit_tree(row, tree, original_base, vanilla_core, list(removals_dirs or []))
@@ -313,11 +393,19 @@ def _audit_tree(row: dict, tree: Tree, original_base: Path | None, vanilla_core:
             row["notes"].append("original matched as the only mod root (id differs)")
         row["roots"].append({"shipped": root, "id": shipped_id, "original": str(match) if match else None})
         if match is None:
+            if len(roots) > 1:
+                row["notes"].append(f"{root} ({shipped_id or 'no id'}): no original with its id, not compared")
             continue
         row["determined"] = True
         extra = [tree.directory / root] if tree.directory is not None else []
         part = compare_root(match, sub, vanilla_core, _safe_removals(removals_dirs + extra, row["notes"]))
         classes = part["classes"]
+        row["asset_missing"] += part["asset_missing"]
+        row["asset_moved"] += part["asset_moved"]
+        row["unread_jars"] += part["unread_jars"]
+        row["notes"] += [f"classes not compared, a jar cannot be read: {jar}" for jar in part["unread_jars"]]
+        if part["undecided"]:
+            row["notes"].append(f"{len(part['undecided'])} not compared: {', '.join(part['undecided'][:UNDECIDED_SHOWN])}" + (", ..." if len(part["undecided"]) > UNDECIDED_SHOWN else ""))
         for key, field in (("MISSING", "missing"), ("EXPLAINED", "explained_missing"), ("SHADOW_REMOVAL", "shadow"),
                            ("RENAMED", "renamed"), ("JUNK", "junk"), ("SOURCE_OMITTED", "src")):
             row[field] += classes[key]
@@ -413,7 +501,8 @@ def render_markdown(result: dict) -> str:
         missing = r.get("missing", [])
         shown = "; ".join(missing[:5]) + (f" (+{len(missing) - 5})" if len(missing) > 5 else "")
         drops = "; ".join(f"{k} {len(v)}" for k, v in r.get("unexplained", {}).items()) or "-"
-        notes = ("; " + "; ".join(r["notes"])) if r.get("notes") else ""
+        notes = "".join(f"; graphics/sounds {what}: {len(found)} ({'; '.join(found[:3])}{'; ...' if len(found) > 3 else ''})"
+                        for what, found in (("gone", r.get("asset_missing", [])), ("moved", r.get("asset_moved", []))) if found) + (("; " + "; ".join(r["notes"])) if r.get("notes") else "")
         counts = "/".join(str(len(r.get(k, []))) for k in ("src", "junk", "shadow", "renamed"))
         lines.append(f"| {r['verdict']} | {r['mod']} | {r.get('shipped', '')} | {r.get('status', '')[:30]} | {shown or '-'} | "
                      f"{drops}{notes} | {counts} | {len(r.get('baks', []))}+{len(r.get('orphans', []))} |")
