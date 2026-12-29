@@ -57,6 +57,16 @@ class CommentedRowTests(_Case):
             _write(table, "id,x\nstar,1\n#old,2\n #older,3\n\n")
             self.assertEqual(_csv_first_column_ids(table), {"star"})
 
+    def test_the_probe_and_the_faction_fixer_leave_out_a_row_switched_off_by_its_name(self):
+        from bridgeforge.fixers.factions import _hull_ids, _weapon_ids
+        from bridgeforge.probe.probe_config import _deployable_hulls, _wreck_pieces
+
+        with resolved_temp_dir() as root:
+            _write(root / "data/hulls/ship_data.csv", "name,id,designation,hints\nA,a,Frigate,\n#B,b,Frigate,\n#C,c,Debris,\nD,d,Debris,\n")
+            _write(root / "data/weapons/weapon_data.csv", "name,id\nGun,gun\n#Old,old\n")
+            self.assertEqual(({"a", "d"}, {"gun"}), (_hull_ids(root), _weapon_ids(root)))
+            self.assertEqual((["a"], ["d"]), (_deployable_hulls(root), _wreck_pieces(root)))
+
     def test_a_variant_with_a_commented_out_hull_mod_or_weapon_is_reported(self) -> None:
         variant = {"data/variants/boat_Std.variant": VARIANT % ("pdintegration", "gun")}
         found = self._found("content-reference-unresolved", variant)

@@ -7,7 +7,8 @@ from pathlib import Path
 from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments, _brace_body, _call_argument_count, _enclosing_method_span, _extract_call_arguments_text, _split_call_arguments
-from .scan_json import _read_csv_rows, _wing_ids_set
+from bridgeforge.game_csv import game_rows
+from .scan_json import _wing_ids_set
 from bridgeforge.zipsafe import read_class
 
 
@@ -219,7 +220,7 @@ def _scan_orbit_period_hazards(root: Path, result: ScanResult) -> None:
 def _scan_module_captain_personality_risk(root: Path, result: ScanResult) -> None:
     """RC8's Ship.getPersonality() NPEs for a module/spawned ship whose captain has no personality."""
     ship_data_path = root / "data" / "hulls" / "ship_data.csv"
-    for row in _read_csv_rows(ship_data_path) or []:
+    for row in game_rows(ship_data_path) or []:
         hull_id = (row.get("id") or "").strip()
         if not hull_id or hull_id.startswith("#"):
             continue
