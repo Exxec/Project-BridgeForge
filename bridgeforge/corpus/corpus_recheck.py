@@ -19,24 +19,37 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .. import corpus_coverage as cov
 from ..baseline import load_baseline_keys, mod_baseline_path as _mod_baseline_path, split_by_baseline
 from ..compile_check import compile_loose_scripts
 from ..models import TargetProfile
 from ..project_board import project_board
 from bridgeforge.scan.scanner import scan_mod
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: INCOMPLETE, errors, compile_failures, not_compiled, coverage (106.3)
+READY_STATUSES = ("READY", "READY_FOR_LIVE_TEST", "READY_WITH_REVIEW_ITEMS")
+NO_REPORT = cov.Reason("no REVIVAL_REPORT.md (--include-intake takes it)", cov.BY_RULE)
+SCAN_FAILED = cov.Reason("scan failed", cov.UNREAD)
 
 
-def _qualifying_mods(repo_root: Path, require_report: bool = True) -> list[dict[str, object]]:
-    board = project_board(repo_root)
-    return [row for row in board["mods"] if row["working"] and (row["evidence"]["report"] or not require_report)]
+def _qualifying_mods(repo_root: Path, require_report: bool = True) -> tuple[list[dict], list[cov.Reason]]:
+    """(the rows to scan, why each other row of the board is not scanned)."""
+    rows, skips = [], []
+    for row in project_board(repo_root)["mods"]:
+        if row["working"] and (row["evidence"]["report"] or not require_report):
+            rows.append(row)
+        elif row["working"]:
+            skips.append(NO_REPORT)
+        else:
+            flat = row["area"] == "Done" and (repo_root / "Done" / str(row["folder"]) / "mod_info.json").is_file()
+            skips.append(cov.FLAT_UNSUPPORTED if flat else cov.NO_MOD_ROOT)
+    return sorted(rows, key=lambda r: r["folder"]), skips
 
 
 def _recheck_one(name: str, working: Path, vanilla_core: Path | None, declared_status: str | None, declared_status_confidence: str | None) -> dict[str, object]:
     try:
         result = scan_mod(Path(working), TargetProfile(), vanilla_core, compile_check=False)
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         return {"mod": name, "error": str(exc)}
     findings = result.findings
     baseline_path = _mod_baseline_path(Path(working))
@@ -76,13 +89,49 @@ def _recheck_one(name: str, working: Path, vanilla_core: Path | None, declared_s
     }
 
 
+def _checked_core(vanilla_core: Path | None) -> Path | None:
+    """The core, refused when it is not one: a mistyped path ran without a core and answered OK (106.3 B6)."""
+    if vanilla_core is None:
+        return None
+    core = Path(vanilla_core).expanduser().resolve()
+    if not (core / "starfarer.api.jar").is_file():
+        raise ValueError(f"--vanilla-core {core} is not a starsector-core (no starfarer.api.jar)")
+    return core
+
+
+def _scan_rows(rows: list[dict], core: Path | None, saved, progress, jobs: int) -> list[dict]:
+    """One result per row. A saved result counts only while the working copy and its declared status are as they were: two broken
+    `.ship` files added after an interruption gave "0 findings (from checkpoint)" (106.3 B7). A failed scan is not saved."""
+    from ..genome.gene_set import fingerprint
+    from ..parallel import side_by_side
+
+    # By working copy: one folder name can be in `In operation/` and in `Done/`, and once per release there.
+    declared = {row["working"]: (row.get("declared_completion_status"), row.get("declared_completion_status_confidence")) for row in rows}
+    inputs = {copy: [fingerprint(Path(copy)), *status] for copy, status in declared.items()}
+    by_copy = {copy: record["result"] for copy in inputs if (record := saved.get(copy)) is not None and record["inputs"] == inputs[copy]}
+    if progress:
+        for number, record in enumerate(by_copy.values(), 1):
+            progress(number, len(rows), record, None)
+    pending = [(row["working"], (row["folder"], Path(row["working"]), core, *declared[row["working"]])) for row in rows if row["working"] not in by_copy]
+    for copy, result, seconds in side_by_side(_recheck_one, pending, jobs):
+        if "error" not in result:
+            saved.add(copy, {"inputs": inputs[copy], "result": result})
+        by_copy[copy] = result
+        if progress:
+            progress(len(by_copy), len(rows), result, seconds)
+    return [by_copy[row["working"]] for row in rows]
+
+
 def corpus_recheck(repo_root: Path, vanilla_core: Path | None = None, require_report: bool = True,
-                   checkpoint: Path | None = None, progress=None, jobs: int = 1) -> dict[str, object]:
+                   checkpoint: Path | None = None, progress=None, jobs: int = 1) -> dict:
     """Re-scan every mod with real revival work recorded under `repo_root`'s `In operation/`.
 
     See the module docstring for scope and the finding/compile-signal split. `vanilla_core` is
     optional (matching `scan`'s own default), but every vanilla-dependent check - which is most of
-    them - returns UNKNOWN without it, and no compile signal is produced at all.
+    them - returns UNKNOWN without it, and no compile signal is produced at all. A core that is not one is refused.
+
+    Status: REGRESSION when a mod that claims to be ready carries a MANUAL finding or a script that does not compile;
+    INCOMPLETE when a mod could not be scanned, or a core was given and no compiler could run; else OK.
 
     `require_report=False` (ROADMAP P14 item 8 triage pass) widens scope to every mod with a
     `working/mod_info.json`, report or not - the Ironclads intake queue's own 265 workspaces have
@@ -92,57 +141,50 @@ def corpus_recheck(repo_root: Path, vanilla_core: Path | None = None, require_re
     never trigger it - this widening only adds coverage, it never changes what counts as a
     regression.
     """
-    repo = repo_root.expanduser().resolve()
-    vanilla_root = vanilla_core.expanduser().resolve() if vanilla_core is not None else None
-    if vanilla_root is not None and not vanilla_root.is_dir():
-        vanilla_root = None
-    from ..parallel import side_by_side
+    from ..genome.gene_set import fingerprint
     from ..progress import Checkpoint
+    from ..scan.scan_registry import scanner_identity
 
-    rows = sorted(_qualifying_mods(repo, require_report), key=lambda r: r["folder"])
-    header = {"checkpoint": SCHEMA_VERSION, "repo": str(repo), "vanilla_core": str(vanilla_root) if vanilla_root else None,
-              "require_report": require_report, "keyed_by": "working"}
+    repo, core = repo_root.expanduser().resolve(), _checked_core(vanilla_core)
+    rows, skips = _qualifying_mods(repo, require_report)
+    header = {"checkpoint": SCHEMA_VERSION, "repo": str(repo), "vanilla_core": str(core) if core else None, "core": fingerprint(core),
+              "checks": scanner_identity(), "require_report": require_report, "keyed_by": "working"}
     with Checkpoint(checkpoint, header) as saved:
-        # By working copy: one folder name can be in `In operation/` and in `Done/`, and once per release there.
-        by_copy = {copy: record for copy in (row["working"] for row in rows) if (record := saved.get(copy)) is not None}
-        if progress:
-            for number, record in enumerate(by_copy.values(), 1):
-                progress(number, len(rows), record, None)
-        pending = [(row["working"], (row["folder"], Path(row["working"]), vanilla_root, row.get("declared_completion_status"),
-                                    row.get("declared_completion_status_confidence"))) for row in rows if row["working"] not in by_copy]
-        for copy, result, seconds in side_by_side(_recheck_one, pending, jobs):
-            saved.add(copy, result)
-            by_copy[copy] = result
-            if progress:
-                progress(len(by_copy), len(rows), result, seconds)
-        mods = [by_copy[row["working"]] for row in rows]
-    regressions = [
-        m for m in mods
-        if "error" not in m and m["declared_completion_status"] in ("READY", "READY_FOR_LIVE_TEST", "READY_WITH_REVIEW_ITEMS")
-        and m["by_classification"].get("MANUAL", 0) > 0
-    ]
+        mods = _scan_rows(rows, core, saved, progress, jobs)
+    scanned = [m for m in mods if "error" not in m]
+    errors = [m["mod"] for m in mods if "error" in m]
+    compile_failures = [m["mod"] for m in scanned if m["compile_status"] == "FAIL"]
+    not_compiled = [m["mod"] for m in scanned if core is not None and m["compile_status"] not in ("PASS", "FAIL")]
+    regressions = [m["mod"] for m in scanned if m["declared_completion_status"] in READY_STATUSES
+                   and (m["by_classification"].get("MANUAL", 0) > 0 or m["compile_status"] == "FAIL")]
     return {
         "schema_version": SCHEMA_VERSION,
         "mode": "corpus-recheck",
-        "status": "REGRESSION" if regressions else "OK",
+        "status": "REGRESSION" if regressions else "INCOMPLETE" if errors or not_compiled else "OK",
         "repo_root": str(repo),
-        "vanilla_core": str(vanilla_root) if vanilla_root is not None else None,
+        "vanilla_core": str(core) if core is not None else None,
         "mod_count": len(mods),
-        "regressions": [m["mod"] for m in regressions],
+        "regressions": regressions,
+        "errors": errors,
+        "compile_failures": compile_failures,
+        "not_compiled": not_compiled,
+        "coverage": cov.tally(len(scanned), [*skips, *(SCAN_FAILED for _ in errors)]),
         "mods": mods,
     }
 
 
-def render_markdown(recheck: dict[str, object]) -> str:
+def render_markdown(recheck: dict) -> str:
     """A roll-up table matching item 23's own hand-written format, for `--write-markdown`."""
     lines = [
         "# Corpus recheck",
         "",
         f"{recheck['mod_count']} mod(s) with real revival work recorded, under `{recheck['repo_root']}`.",
         "",
+        cov.line(recheck["coverage"]),
+        "",
     ]
     if recheck["regressions"]:
-        lines.append(f"**Regression: {len(recheck['regressions'])} mod(s) with a declared ready status now carry a MANUAL finding:** " + ", ".join(f"`{m}`" for m in recheck["regressions"]))
+        lines.append(f"**Regression: {len(recheck['regressions'])} mod(s) with a declared ready status now carry a MANUAL finding or do not compile:** " + ", ".join(f"`{m}`" for m in recheck["regressions"]))
         lines.append("")
     lines.append("| Mod | Files | MANUAL | REVIEW | Compile | Errs | Declared status | MANUAL finding ids |")
     lines.append("| --- | ---: | ---: | ---: | --- | ---: | --- | --- |")

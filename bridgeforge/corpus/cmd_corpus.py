@@ -301,9 +301,13 @@ def _run_corpus_recheck(args: argparse.Namespace) -> int:
         detail = f"ERROR {mod['error']}" if "error" in mod else ", ".join(f"{count} {name}" for name, count in sorted(mod["by_classification"].items())) or "no findings"
         print_progress(done, total, mod["mod"], detail, seconds)
 
-    result = corpus_recheck(args.repo_root, args.vanilla_core, require_report=not args.include_intake,
-                            checkpoint=checkpoint if checkpoint.parent.is_dir() else None,
-                            progress=None if args.quiet else recheck_progress, jobs=jobs_of(args))
+    try:
+        result = corpus_recheck(args.repo_root, args.vanilla_core, require_report=not args.include_intake,
+                                checkpoint=checkpoint if checkpoint.parent.is_dir() else None,
+                                progress=None if args.quiet else recheck_progress, jobs=jobs_of(args))
+    except ValueError as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if checkpoint.is_file():
         checkpoint.unlink()  # the run finished
     if args.write_markdown:
@@ -322,9 +326,16 @@ def _run_corpus_recheck(args: argparse.Namespace) -> int:
             manual = mod["by_classification"].get("MANUAL", 0)
             if manual:
                 print(f"  {mod['mod']}: {manual} MANUAL ({', '.join(mod['manual_ids'])})")
+            if mod["compile_status"] == "FAIL":
+                print(f"  {mod['mod']}: loose scripts do not compile ({mod['compile_errors']} error(s); see `compile-check`)")
+        if result["vanilla_core"] is None:
+            print("  No --vanilla-core: nothing was compiled, and most checks need one.")
+        if result["not_compiled"]:
+            print(f"  NOT compiled, no compiler could run: {', '.join(result['not_compiled'])}")
         if args.write_markdown:
             print(f"Roll-up written: {args.write_markdown}")
-    return 1 if result["status"] == "REGRESSION" else 0
+    print(corpus_coverage.line(result["coverage"]), file=sys.stderr)
+    return 0 if result["status"] == "OK" else 1
 
 
 def _run_sibling_assets(args: argparse.Namespace) -> int:

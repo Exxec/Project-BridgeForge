@@ -4,8 +4,11 @@ import contextlib
 import io
 import json
 import unittest
+import zipfile
 from pathlib import Path
+from unittest import mock
 
+import bridgeforge.corpus.corpus_recheck as recheck
 from bridgeforge.cli import main
 from bridgeforge.corpus.corpus_recheck import corpus_recheck, render_markdown
 from tests.support import resolved_temp_dir
@@ -154,10 +157,6 @@ class CorpusRecheckTests(unittest.TestCase):
             self.assertIn("| Mod | Files |", markdown)
 
     def test_checkpoint_resumes_an_interrupted_sweep(self) -> None:
-        from unittest import mock
-
-        import bridgeforge.corpus.corpus_recheck as recheck
-
         class Stop(Exception):
             pass
 
@@ -198,6 +197,124 @@ class CorpusRecheckTests(unittest.TestCase):
             payload = json.loads(out.getvalue())
             self.assertEqual(payload["status"], "REGRESSION")
             self.assertTrue(markdown_path.is_file())
+
+
+def _core(root: Path) -> Path:
+    core = root / "core"
+    core.mkdir()
+    with zipfile.ZipFile(core / "starfarer.api.jar", "w") as jar:
+        jar.writestr("x.txt", "")
+    return core
+
+
+class NotOkTests(unittest.TestCase):
+    """106.3 B6: `corpus-recheck` said OK, exit 0, when it had not looked, or when a mod did not compile."""
+
+    def cli(self, root: Path, *more: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(["corpus-recheck", "--repo-root", str(root), "--jobs", "1", *more])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_core_that_is_not_one_is_refused(self) -> None:
+        with resolved_temp_dir() as root:
+            _mod(root, "A", "READY\n")
+            (root / "empty").mkdir()
+            for name in ("gone", "empty"):  # the command line refuses a missing folder already; the function did not
+                with self.assertRaisesRegex(ValueError, "is not a starsector-core"):
+                    corpus_recheck(root, root / name)
+            code, out, err = self.cli(root, "--vanilla-core", str(root / "empty"))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("is not a starsector-core", err)
+
+    def test_a_mod_that_could_not_be_scanned_is_not_ok(self) -> None:
+        with resolved_temp_dir() as root:
+            _mod(root, "A", "IN_PROGRESS\n")
+            with mock.patch.object(recheck, "scan_mod", side_effect=OSError("disk")):
+                code, out, err = self.cli(root)
+        self.assertEqual(code, 1)
+        self.assertIn("INCOMPLETE", out)
+        self.assertIn("ERROR A: disk", out)
+        self.assertIn("could not read: scan failed 1", err)
+
+    def compiled(self, status: str, declared: str) -> tuple[int, str, str]:
+        with resolved_temp_dir() as root:
+            _mod(root, "A", declared + "\n")
+            with mock.patch.object(recheck, "compile_loose_scripts", return_value={"status": status, "error_count": int(status == "FAIL")}):
+                return self.cli(root, "--vanilla-core", str(_core(root)))
+
+    def test_a_ready_mod_that_does_not_compile_is_a_regression(self) -> None:
+        code, out, _ = self.compiled("FAIL", "READY")
+        self.assertEqual(code, 1)
+        self.assertIn("REGRESSION: A", out)
+        self.assertIn("A: loose scripts do not compile (1 error(s)", out)
+
+    def test_a_mod_still_in_progress_is_named_but_no_regression(self) -> None:
+        code, out, _ = self.compiled("FAIL", "IN_PROGRESS")
+        self.assertEqual(code, 0)
+        self.assertIn("A: loose scripts do not compile", out)
+
+    def test_a_compiler_that_could_not_run_is_not_ok(self) -> None:
+        code, out, _ = self.compiled("UNAVAILABLE", "READY")
+        self.assertEqual(code, 1)
+        self.assertIn("NOT compiled, no compiler could run: A", out)
+        self.assertEqual(self.compiled("PASS", "READY")[0], 0)
+
+    def test_the_coverage_line_names_what_was_not_looked_at(self) -> None:
+        with resolved_temp_dir() as root:
+            _mod(root, "A", "READY\n")
+            _mod(root, "Intake")
+            flat = root / "Done" / "Flat"
+            flat.mkdir(parents=True)
+            (flat / "mod_info.json").write_text('{"id":"flat"}', encoding="utf-8")
+            code, _, err = self.cli(root)
+        self.assertEqual(code, 0)
+        self.assertIn("coverage: read 1 of 3; skipped 2 (by rule: flat folder, reader does not support it (100.20) 1, no REVIVAL_REPORT.md", err)
+
+
+class ResumeTests(unittest.TestCase):
+    """106.3 B7: the checkpoint named paths only, so old answers were resumed for changed mods and a replaced core."""
+
+    def scanned(self, root: Path, core: Path, interrupt: bool = False) -> list[str]:
+        names, real = [], recheck._recheck_one
+
+        def one(name, *rest):
+            if interrupt and names:
+                raise KeyboardInterrupt
+            names.append(name)
+            return real(name, *rest)
+
+        with mock.patch.object(recheck, "_recheck_one", one), mock.patch.object(recheck, "compile_loose_scripts", return_value={"status": "PASS"}):
+            try:
+                corpus_recheck(root, core, checkpoint=root / "c.jsonl")
+            except KeyboardInterrupt:
+                self.assertTrue(interrupt)
+        return names
+
+    def test_only_an_unchanged_mod_and_core_are_resumed(self) -> None:
+        with resolved_temp_dir() as root:
+            core = _core(root)
+            alpha = _mod(root, "Alpha", "READY\n")
+            _mod(root, "Beta", "READY\n")
+            changes = {
+                "nothing": lambda: None,
+                "mod": lambda: (alpha / "new.ship").write_text("{broken", encoding="utf-8"),
+                "status": lambda: (alpha.parent / "reports" / "REVIVAL_REPORT.md").write_text("IN_PROGRESS\n", encoding="utf-8"),
+                "core": lambda: (core / "extra.jar").write_bytes(b"x"),
+            }
+            for change, apply in changes.items():
+                with self.subTest(change=change):
+                    (root / "c.jsonl").unlink(missing_ok=True)
+                    self.assertEqual(self.scanned(root, core, interrupt=True), ["Alpha"])
+                    apply()
+                    self.assertEqual(self.scanned(root, core), ["Beta"] if change == "nothing" else ["Alpha", "Beta"])
+
+    def test_a_failed_scan_is_tried_again(self) -> None:
+        with resolved_temp_dir() as root:
+            _mod(root, "A", "READY\n")
+            with mock.patch.object(recheck, "scan_mod", side_effect=OSError("locked")):
+                self.assertEqual(corpus_recheck(root, checkpoint=root / "c.jsonl")["status"], "INCOMPLETE")
+            self.assertEqual(corpus_recheck(root, checkpoint=root / "c.jsonl")["status"], "OK")
 
 
 if __name__ == "__main__":
