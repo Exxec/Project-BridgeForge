@@ -90,7 +90,11 @@ class JarPatchTests(unittest.TestCase):
         # Review of PR 408: a source in the ledger was taken as built last, so a rebuild undid a translation made in the jar afterwards.
         import shutil
 
-        from bridgeforge.revive_jars import _patched_apart
+        from bridgeforge.bytecode.java_toolchain import find_jdk
+        from bridgeforge.bytecode.src_to_jar import _lost_changes
+
+        def _patched_apart(ws: Path, jar: str, _rel: str) -> bool:
+            return bool(_lost_changes(ws / "working", jar, ws / "original" / "Mod" / jar, {"data/hullmods/Gantry.class": b"the next build"}, find_jdk(None).javap, set()))
 
         with resolved_temp_dir() as root:
             ws, rel = self._workspace(root), "src/data/hullmods/Gantry.java"

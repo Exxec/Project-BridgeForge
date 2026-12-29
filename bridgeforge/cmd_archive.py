@@ -257,6 +257,9 @@ def _run_relink(args: argparse.Namespace) -> int:
     except BytecodeUnavailable as exc:  # the bytecode route's helper could not build or run (104.6)
         print(f"bridgeforge: relink could not run its bytecode helper: {exc}", file=sys.stderr)
         return 1
+    except (OSError, ValueError) as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
@@ -264,9 +267,12 @@ def _run_relink(args: argparse.Namespace) -> int:
         print(f"{row['state']:13} {row['workspace']}" + "".join(f"\n  {j['jar']}: {j['state']} ({j['classes']} class(es)"
                                                           + (f", {j['route']} {j['classification']}" if j.get("route") else "")
                                                           + (f", replaced by the {j['superseded_by']} route" if j.get("superseded_by") else "") + ")"
+                                                          + "".join(f"\n    why: {why}" for why in j.get("why") or [] if not j.get("refused"))
                                                           + "".join(f"\n    refused {r['class']}: {r['why']}" for r in j.get("refused") or [])
                                                           for j in row.get("jars") or [])
               + (f"\n  no source: {', '.join(row['missing_source'])}" if row.get("missing_source") else "")
+              + "".join(f"\n  unread: {text}" for text in row.get("unreadable_source") or [])
+              + (f"\n  error: {row['error']}" if row.get("error") else "")
               + (f"\n  removed in RC8: {', '.join(row['port'])}" if row.get("port") else ""))
     if "counts" in result:
         print("counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())))
