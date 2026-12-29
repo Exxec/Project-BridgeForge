@@ -6,7 +6,8 @@ from ..models import ScanResult
 from pathlib import Path
 from .scan_classfile import NON_MOD_JAR_DIRS, _ClassFileInfo, _instance_fields_written_outside_constructors, _iter_jar_class_files, _parse_class_file
 from .scan_common import _relative
-from .scan_javatext import _blank_java_comments
+from .scan_javatext import _blank_java_comments, _split_call_arguments
+from .scan_supertypes import SourceType, jar_supertypes, source_supertypes, source_types, types_in
 
 
 # Plugins Starsector instantiates once PER WEAPON (or per projectile); a static field is shared by
@@ -28,10 +29,36 @@ COMBAT_STATE_TYPES = ("ShipAPI", "WeaponAPI", "ShipEngineControllerAPI", "ShipSy
 _COMBAT_STATE_DESCRIPTORS = {f"Lcom/fs/starfarer/api/combat/{name};" for name in COMBAT_STATE_TYPES}
 
 
-_SOURCE_STATIC_STATE = re.compile(r"\bstatic\s+(?!final\b)(?:(?:private|protected|public|volatile|transient)\s+)*(" + "|".join(COMBAT_STATE_TYPES) + r")\s+(\w+)\s*[;=]")
+_SOURCE_STATIC_STATE = re.compile(r"\bstatic\s+(?!final\b)(?:(?:private|protected|public|volatile|transient)\s+)*(" + "|".join(COMBAT_STATE_TYPES) + r")\s+(?=(\w+)\s*[;=,])([^;{}]*)")
+
+
+def _static_state_fields(text: str) -> list[str]:
+    """`name:Type` of every static combat-state field a source declares; one declaration may hold several (`static ShipAPI a, b;`)."""
+    found = []
+    for match in _SOURCE_STATIC_STATE.finditer(text):
+        names = [re.match(r"(\w+)\s*(?:=|$)", part) for part in _split_call_arguments(match.group(3))]
+        found += [f"{name.group(1)}:{match.group(1)}" for name in names if name]
+    return sorted(found)
+
+
+_PER_WEAPON_INTERFACE_NAMES = frozenset(name.rpartition("/")[2] for name in PER_WEAPON_PLUGIN_INTERFACES)
 
 
 _HULLMOD_BASES = {"com/fs/starfarer/api/combat/BaseHullMod"}
+
+
+_HULLMOD_NAMES = frozenset({"BaseHullMod"})
+
+
+def _declares(root: Path, text: str, wanted: frozenset[str]) -> SourceType | None:
+    """The first class of a source with one of these game types above it, through the mod's own classes (`X extends Base`,
+    `Base extends BaseHullMod`; review 106.3 area 3, 2026-12-28); one that names the game type itself comes first."""
+    declared = [one for one in types_in(text) if one.kind != "interface" and one.supertypes]
+    direct = next((one for one in declared if wanted & set(one.supertypes)), None)
+    if direct or not declared:
+        return direct
+    types = source_types(root)
+    return next((one for one in declared if wanted & source_supertypes(one, types)), None)
 
 
 # Whitespace inside a declaration is [ \t], not \s: \s crossed lines and backtracked for 13 s on AI War's
@@ -208,6 +235,7 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
         else:
             writes |= found
         classes.append((jar, member, info))
+    by_name = {info.this_class: info for _jar, _member, info in classes}
     supers = {info.this_class: info.super_class for _jar, _member, info in classes}
 
     def descends_from(name: str, ancestor: str) -> bool:
@@ -228,7 +256,7 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     # value nothing in the jar writes after construction. An array or object keeps its finding: it changes through its contents.
     shared_in_jar: dict[str, set[str]] = {}
     for jar, member, info in classes:
-        if info.super_class not in _HULLMOD_BASES:
+        if not _HULLMOD_BASES & jar_supertypes(info, by_name):  # through the mod's own base classes too (review 106.3 area 3)
             continue
         written_names = {name for owner, names in names_by_owner.items() if descends_from(owner, info.this_class) for name in names}
         shared_in_jar.setdefault(info.this_class, set()).update(
@@ -248,13 +276,12 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
-        class_match = re.search(r"\bclass\s+(\w+)\s+extends\s+BaseHullMod\b[^{]*\{", text)
-        if not class_match:
+        hull_mod = _declares(root, text, _HULLMOD_NAMES)
+        if hull_mod is None:
             continue
-        package = re.search(r"^[ \t]*package\s+([\w.]+)\s*;", text, re.M)
-        jar_fields = shared_in_jar.get((f"{package.group(1).replace('.', '/')}/" if package else "") + class_match.group(1))
+        jar_fields = shared_in_jar.get((f"{hull_mod.package.replace('.', '/')}/" if hull_mod.package else "") + hull_mod.name)
         # Only fields declared at class-body depth 1 (not locals inside methods).
-        body = text[class_match.end():]
+        body = text[hull_mod.body:]
         depth, top_level = 1, []
         for line in body.splitlines():
             if depth == 1:
@@ -332,9 +359,10 @@ def _scan_weapon_effect_static_state(root: Path, result: ScanResult) -> None:
         "read a ship with no system, which crashed the game with a Fatal dialog. Make the field an instance "
         "field, and null-check getSystem()."
     )
-    for jar, member, data in _iter_jar_class_files(root):
-        info = _parse_class_file(data)
-        if info is None or not PER_WEAPON_PLUGIN_INTERFACES.intersection(info.interfaces):
+    parsed = [(jar, member, info) for jar, member, data in _iter_jar_class_files(root) if (info := _parse_class_file(data)) is not None]
+    by_name = {info.this_class: info for _jar, _member, info in parsed}
+    for jar, member, info in parsed:
+        if not PER_WEAPON_PLUGIN_INTERFACES & jar_supertypes(info, by_name):
             continue
         shared = sorted(f"{name}:{descriptor.rsplit('/', 1)[-1].rstrip(';')}" for name, descriptor, is_static, is_final in info.fields if is_static and not is_final and descriptor in _COMBAT_STATE_DESCRIPTORS)
         if shared:
@@ -346,10 +374,8 @@ def _scan_weapon_effect_static_state(root: Path, result: ScanResult) -> None:
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
-        if not re.search(r"\bimplements\b[^{]*\b(EveryFrameWeaponEffectPlugin|OnFireEffectPlugin|OnHitEffectPlugin|WeaponEffectPluginWithInit)\b", text):
-            continue
-        shared = sorted(f"{match.group(2)}:{match.group(1)}" for match in _SOURCE_STATIC_STATE.finditer(text))
-        if shared:
+        shared = _static_state_fields(text)
+        if shared and _declares(root, text, _PER_WEAPON_INTERFACE_NAMES):
             result.add(id="weapon-effect-static-combat-state", category="scripts", severity="high", classification="MANUAL", confidence="HEURISTIC", explanation=explanation, file=_relative(root, source), evidence=[f"static:{item}" for item in shared])
 
 
@@ -380,7 +406,7 @@ def _scan_hullmod_fleet_dereference(root: Path, result: ScanResult) -> None:
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
-        if "advanceInCampaign" not in text or not re.search(r"\bextends\s+BaseHullMod\b|\bimplements\s+HullModEffect\b", text):
+        if "advanceInCampaign" not in text or _declares(root, text, _HULLMOD_NAMES | {"HullModEffect"}) is None:
             continue
         from .scan_javatext import _method_body
 

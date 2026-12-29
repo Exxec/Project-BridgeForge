@@ -196,7 +196,6 @@
     "bridgeforge/scan/scan_references.py": 1,
     "bridgeforge/scan/scan_registry.py": 5,
     "bridgeforge/scan/scan_ships.py": 7,
-    "bridgeforge/scan/scan_sources.py": 2,
     "bridgeforge/scan/scan_text.py": 1,
     "bridgeforge/scenarios.py": 8,
     "bridgeforge/screen_read.py": 1,

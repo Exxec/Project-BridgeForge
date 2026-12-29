@@ -96,7 +96,7 @@ def _scan_loose_script_janino_risk(root: Path, result: ScanResult, provider_root
             dependency_shadowed[_relative(root, source)] = dependency_classes[class_name]
             continue
         try:
-            text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
+            text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"), strings=True)  # `") ->"` is text
         except OSError:
             continue
         evidence: list[str] = []

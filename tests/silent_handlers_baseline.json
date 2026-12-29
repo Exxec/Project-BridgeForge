@@ -530,7 +530,7 @@
       "silent": 7
     },
     "scan/scan_libraries.py": {
-      "silent": 6
+      "silent": 5
     },
     "scan/scan_mission_map.py": {
       "silent": 1
@@ -551,7 +551,7 @@
       "silent": 3
     },
     "scan/scan_shadowing.py": {
-      "silent": 3
+      "silent": 2
     },
     "scan/scan_ships.py": {
       "silent": 1
