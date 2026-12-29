@@ -123,6 +123,7 @@ LONG_RUNNING_COMMANDS = (
     ("recipe-trial",),
     ("local-kit", "build"),
     ("finding-stats",),
+    ("suite-bisect",),
     ("target-bump",),
     ("dependency-graph",),
     ("corpus-recheck",),

@@ -1,0 +1,1 @@
+- `suite-bisect` finds the commit of one suite project that first broke a command: it tests the main line in throwaway checkouts while the other projects stay at a snapshot's commits, goes around commits that do not build or answer differently each time, and reports a range when no single commit is proved (item 112.1).

@@ -118,22 +118,32 @@ def render_compare(rows: list[dict], before: dict, after: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _run_git(*args: str) -> None:
+    try:
+        done = subprocess.run(["git", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=LIMIT, check=False, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except (OSError, subprocess.SubprocessError) as error:
+        raise Inaccessible(str(error)) from None
+    if done.returncode:
+        said = done.stderr.strip().splitlines()
+        raise Inaccessible(next((line for line in said if line.startswith("fatal:")), said[-1] if said else f"git {args[0]} failed"))
+
+
+def address_of(repo: str) -> str:
+    return f"https://github.com/{repo}.git"
+
+
+def clone_history(address: str, folder: Path) -> None:
+    """A new clone with its history and no files checked out."""
+    _run_git("clone", "-q", "--no-checkout", "--", address, str(folder))
+
+
 def fetch_at(repo: str, commit: str, folder: Path) -> None:
     """A new clone of `repo` with its history, at `commit`."""
     if not SHA.fullmatch(commit):
         raise Inaccessible(f"the record holds no commit but {commit[:40]!r}")
-
-    def git(*args: str) -> None:
-        done = subprocess.run(["git", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=LIMIT, check=False, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-        if done.returncode:
-            raise Inaccessible((done.stderr.strip().splitlines() or [f"git {args[0]} failed"])[-1])
-
-    try:
-        git("clone", "-q", "--no-checkout", f"https://github.com/{repo}.git", str(folder))
-        git("-C", str(folder), "fetch", "-q", "origin", commit)  # a commit no branch holds any more is still kept by GitHub for a while
-        git("-C", str(folder), "checkout", "-q", "--detach", commit)
-    except (OSError, subprocess.SubprocessError) as error:
-        raise Inaccessible(str(error)) from None
+    clone_history(address_of(repo), folder)
+    _run_git("-C", str(folder), "fetch", "-q", "origin", commit)  # a commit no branch holds any more is still kept by GitHub for a while
+    _run_git("-C", str(folder), "checkout", "-q", "--detach", commit)
 
 
 def problem_of(repo: str, row: dict, folder: Path) -> str | None:
@@ -209,4 +219,4 @@ def note_on_version(record: dict, here: Path) -> str | None:
     return None if now == commit else f"the contracts are checked with BridgeForge {now[:12]}, the record's is {str(commit)[:12]}: for an exact repeat, restore it and verify from there"
 
 
-__all__ = ["RecordError", "compare", "fetch_at", "fetch_recorded", "machine_rows", "read_record", "render_compare", "render_restore", "refusal", "restore", "without_commit"]
+__all__ = ["RecordError", "address_of", "clone_history", "compare", "fetch_at", "fetch_recorded", "machine_rows", "read_record", "render_compare", "render_restore", "refusal", "restore", "without_commit"]
