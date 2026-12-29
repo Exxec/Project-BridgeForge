@@ -151,7 +151,7 @@ def _run_delegate_method(args: argparse.Namespace) -> int:
 
 
 def _run_port_interfaces(args: argparse.Namespace) -> int:
-    from bridgeforge.bytecode.jar_batch import port_interfaces, port_interfaces_queue
+    from bridgeforge.bytecode.jar_batch import batch_exit, port_interfaces, port_interfaces_queue
     path = args.path.expanduser().resolve()
     try:
         if (path / "working" / "mod_info.json").is_file():
@@ -165,18 +165,18 @@ def _run_port_interfaces(args: argparse.Namespace) -> int:
         return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 0
+        return batch_exit(rows)
     for row in rows:
         print(f"{row['workspace']}: {row['classes']} class(es)" + "".join(f"\n  {j['jar']}: {j['state']} ({j['classes']})"
                                                                                 + "".join(f"\n    why: {why}" for why in j.get("why") or []) for j in row["jars"])
               + (f"\n  error: {row['error']}" if row.get("error") else "")
               + (f"\n  still missing a method: {', '.join(sorted(row['left'])[:6])}" if row.get("left") else "")
               + "".join(f"\n  not ported: {u['class']} ({u['why']})" for u in row["unported"][:6]))
-    return 0
+    return batch_exit(rows)
 
 
 def _run_patch_jar_sources(args: argparse.Namespace) -> int:
-    from bridgeforge.bytecode.jar_batch import patch_jar_sources
+    from bridgeforge.bytecode.jar_batch import batch_exit, patch_jar_sources
     try:
         result = patch_jar_sources(args.workspace, args.vanilla_core, apply=args.apply)
     except (OSError, ValueError) as exc:
@@ -184,21 +184,21 @@ def _run_patch_jar_sources(args: argparse.Namespace) -> int:
         return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 0
+        return batch_exit([result])
     for row in result["jars"]:
         print(f"{row['state']:20} {row['jar']}: {', '.join(row['files'])}" + "".join(f"\n  why: {why}" for why in row.get("why") or row.get("refusals") or []))
         for cls, change in (row.get("classes") or {}).items():
             print(f"  {cls}: null checks {change['null_checks']}, calls {change['calls'] or '{}'}, members {change['members'] or '{}'}")
     for name in result["not_in_any_jar"]:
         print(f"NOT IN ANY JAR       {name}")
-    return 0
+    return batch_exit([result])
 
 
 def _run_decompiler_review(args: argparse.Namespace) -> int:
     try:
         output = args.output.expanduser().resolve()
         if (output / "decompiler-review-plan.json").is_file():
-            result = run_decompiler_review(output, args.execute)
+            result = run_decompiler_review(output, args.execute, args.input)
         else:
             plan = create_decompiler_review(args.input, output, args.adapter, args.adapter_argument)
             result = {"status": "NOT_EXECUTED", "plan": plan}
@@ -209,8 +209,15 @@ def _run_decompiler_review(args: argparse.Namespace) -> int:
     return 0 if result["status"] in {"PASS", "NOT_EXECUTED"} else 1
 
 
+def _refuse_output_over_input(output: Path | None, inputs: list) -> None:
+    named = {Path(path).expanduser().resolve() for given in inputs for path in (given if isinstance(given, list) else [given]) if path is not None}
+    if output is not None and output.expanduser().resolve() in named:
+        raise ValueError(f"--output {output} is one of the inputs; the report would replace it.")
+
+
 def _run_bytecode_inspect(args: argparse.Namespace) -> int:
     try:
+        _refuse_output_over_input(args.output, [args.input])
         result = inspect_bytecode(args.input)
     except (ValueError, BytecodeUnavailable) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
@@ -227,6 +234,7 @@ def _run_bytecode_inspect(args: argparse.Namespace) -> int:
 
 def _run_bytecode_plan(args: argparse.Namespace) -> int:
     try:
+        _refuse_output_over_input(args.output, [args.input, args.rules])
         result = plan_bytecode(args.input, args.rules)
     except (ValueError, BytecodeUnavailable) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
@@ -243,6 +251,7 @@ def _run_bytecode_plan(args: argparse.Namespace) -> int:
 
 def _run_bytecode_diff(args: argparse.Namespace) -> int:
     try:
+        _refuse_output_over_input(args.output, [args.before, args.after])
         result = diff_bytecode(args.before, args.after)
     except (ValueError, BytecodeUnavailable) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)

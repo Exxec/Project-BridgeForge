@@ -50,7 +50,7 @@ def judge_workflow(workflow: dict, runs: list[dict], now: datetime) -> list[dict
         newest = {"workflow_dispatch": by_hand, **({"schedule": clock} if clock else {})}
     rows = []
     for event, run in sorted(newest.items()):
-        row = {"workflow": name, "event": event, "outcome": outcome(run), "date": str(run["created_at"])[:10], "url": run.get("html_url")}
+        row = {"workflow": name, "event": event, "outcome": outcome(run), "date": str(run["created_at"])[:10], "when": str(run["created_at"]), "commit": run.get("head_sha"), "url": run.get("html_url")}
         if event == "schedule" and now - _when(run) > STALE_AFTER:
             row.update(outcome="STOPPED", why=f"its clock last ran {(now - _when(run)).days} days ago")
         elif event == "schedule" and by_hand and "workflow_dispatch" in newest:
@@ -66,6 +66,17 @@ def _listed(runner: Runner, url: str, field: str) -> tuple[list[dict], bool]:
     if not isinstance(rows, list):
         raise PlanError(f"GitHub gave no {field} for {url}")
     return rows, int(page.get("total_count") or 0) <= len(rows)
+
+
+def _behind(rows: list[dict], head: str) -> list[dict]:
+    """No workflow ran for the main branch's newest commit: every result here is of an older one (106.3 C10). One workflow that did run for
+    it is enough: a path filter may well keep the others quiet. A repository that only a clock or a tag starts is not asked."""
+    ran = [row for row in rows if row["event"] in ("push", "workflow_dispatch")]
+    if not ran or any(row.get("commit") == head for row in rows if row["event"] != TAG):
+        return []
+    last = max(ran, key=lambda row: str(row["when"]))
+    return [{"workflow": "main branch", "event": None, "outcome": "NOT_CHECKED", "url": last["url"],
+             "why": f"its newest commit is {head[:8]}, and the last run was for {str(last.get('commit'))[:8]} on {last['date']} (a path filter may be the reason)"}]
 
 
 def read_repo(runner: Runner, repo: str, now: datetime) -> dict:
@@ -85,6 +96,8 @@ def read_repo(runner: Runner, repo: str, now: datetime) -> dict:
                 page, _ = _listed(runner, f"repos/{repo}/actions/workflows/{workflow['id']}/runs?event=push&per_page={PAGE}", "workflow_runs")
                 runs += [{**run, "event": TAG} for run in page if run.get("head_branch") in tags]
             rows += judge_workflow(workflow, runs, now)
+        if rows:
+            rows += _behind(rows, str(_gh_json(runner, ["gh", "api", f"repos/{repo}/commits/{quote(str(branch), safe='')}"])["sha"]))
         waiting, _ = _listed(runner, f"repos/{repo}/actions/runs?status=action_required&per_page={PAGE}", "workflow_runs")
         heads = {p["headRefOid"]: p["number"] for p in _gh_json(runner, ["gh", "pr", "list", "-R", repo, "--state", "open", "--limit", str(PAGE), "--json", "number,headRefOid"])}
         for run in waiting:

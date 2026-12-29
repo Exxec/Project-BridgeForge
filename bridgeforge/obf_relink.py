@@ -32,6 +32,7 @@ from pathlib import Path
 from .bytecode.java_toolchain import find_jdk
 from .bytecode.obf_plan import build_plan, rewrite_plan
 from .bytecode.obf_rewrite import Plan, describe, rewrite_class_bytes
+from .explain_proofs import record_install
 from .paths import done_dir
 from .safeio import atomic_write_json, atomic_write_text, verify_written
 from .zipsafe import entry_sha256, javap_class_name, read_class
@@ -193,6 +194,7 @@ def relink_jar(plan: dict, row: dict, jar: Path, new_core: Path, providers: list
         final = jar.with_name(jar.name + ".obf-relink.tmp")
         shutil.copy2(copy, final)
     kept = _install(jar, final, backup_dir)
+    record_install(backup_dir.parent.parent, jar, "obf-relink")  # backup_dir is <workspace>/scratch/obf-relink-<date>
     return {**row, "installed": True, "backup": str(kept), "rewritten_entries": sorted(written)}
 
 

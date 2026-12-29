@@ -291,7 +291,7 @@
       "silent": 3
     },
     "live/live_trust.py": {
-      "silent": 9
+      "silent": 8
     },
     "live/main_menu.py": {
       "broad": 2,

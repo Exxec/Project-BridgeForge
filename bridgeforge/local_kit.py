@@ -156,13 +156,16 @@ def _build_local_kit(repo: Path, wheel: Path, output: Path, *, quiet: bool, stac
     checked = verify_kit(stage)
     if checked['state'] not in {'READY_FOR_LOCAL_TRIAL', 'CODE_VERIFIED_SETUP_PENDING'}:
         raise ValueError('Prepared kit failed its code/environment verification: ' + str(checked))
-    if output.exists():
+    if output.exists() or archive_path.exists():
         raise ValueError('Kit output appeared during build; refusing replacement')
-    stage.rename(output)
-    # This archive contains only the verified source-backed code kit, never private inputs.
-    with zipfile.ZipFile(archive_path, 'x', compression=zipfile.ZIP_DEFLATED) as archive:
+    # This archive contains only the verified source-backed code kit, never private inputs. It is made before the folder gets its name: a
+    # failure then leaves the partial build, which a rerun continues, not a kit without its archive that refuses one (106.3).
+    partial_archive = _physical(output.with_name(output.name + '.zip.partial'))
+    with zipfile.ZipFile(partial_archive, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
         for name in sorted({**content['files'], 'KIT_MANIFEST.json': ''}):
-            archive.write(output / name, arcname=output.name + '/' + name)
+            archive.write(stage / name, arcname=output.name + '/' + name)
+    stage.rename(output)
+    partial_archive.rename(archive_path)
     checkpoint.finish()
     return {'state': 'LOCAL_TRIAL_KIT_READY', 'directory': str(output), 'archive': str(archive_path),
             'archive_sha256': file_digest(archive_path), 'kit_sha256': record['sha256'], 'engine_id': engine,
