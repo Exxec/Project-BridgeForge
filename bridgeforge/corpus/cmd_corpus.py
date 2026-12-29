@@ -512,6 +512,7 @@ def _run_corpus_index(args: argparse.Namespace) -> int:
             print(f"(stopped at --limit {result['limit']})")
     not_searched = ", ".join(f"{count} {reason}" for reason, count in result["not_searched"].items())
     print(f"Coverage: {result['text_files_searched']} text files searched, {result['files_listed']} files listed by name"
+          + (f" ({result['files_by_name_only']} by name only: not a text type)" if result["files_by_name_only"] else "")
           + (f"; NOT searched: {not_searched}" if not_searched else "; nothing skipped"))
     if args.corpus_index_command == "build":
         return corpus_coverage.finish(result["coverage"], corpus_coverage.limit(args))

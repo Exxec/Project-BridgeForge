@@ -53,4 +53,20 @@ class ProvenanceTests(unittest.TestCase):
             baseline.write_text(json.dumps(baseline_data), encoding="utf-8")
             self.assertEqual(compare_corpus(mod, baseline)["status"], "MISMATCH")
 
+    def test_corpus_comparison_counts_a_finding_seen_twice_in_one_file(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        twice = [SimpleNamespace(id="x", classification="REVIEW", file="a.json")] * 2
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "mod_info.json").write_bytes(b"{}")
+            baseline = {"schema_version": 1, "name": "f", "file_count": 1, "mod_info_sha256": __import__("hashlib").sha256(b"{}").hexdigest()}
+            for listed, status, extra in ((1, "MISMATCH", 1), (2, "PASS", 0)):
+                expected = [{"id": "x", "classification": "REVIEW", "file": "a.json"}] * listed
+                (root / "b.json").write_text(json.dumps({**baseline, "expected_findings": expected}), encoding="utf-8")
+                with mock.patch("bridgeforge.corpus.corpus.scan_mod", return_value=SimpleNamespace(findings=twice, files=["mod_info.json"])):
+                    result = compare_corpus(root, root / "b.json")
+                self.assertEqual((result["status"], len(result["unexpected_findings"]), result["missing_findings"]), (status, extra, []))
+
 

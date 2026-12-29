@@ -8,8 +8,9 @@ more characters can be searched in milliseconds, case-insensitively, like grep.
 
 Absence is only evidence when the index covered everything, so the index also records what it could
 not read (other archive formats, zips inside zips, oversized or undecodable files) and every
-search reports that alongside its hits. Re-running `build` re-reads only files whose size or
-modification time changed, and forgets files that are gone.
+search reports that alongside its hits. Re-running `build` re-reads files whose size or modification
+time changed, and files skipped for a reason that no longer holds (a raised `--max-bytes`, py7zr
+installed since, another reader version for an unreadable one; 106.3), and forgets files that are gone.
 
 Read-only on the archive; writes only the index database.
 """
@@ -17,18 +18,21 @@ from __future__ import annotations
 
 import io
 import sqlite3
+import sys
 import zipfile
 from pathlib import Path
 
 from .. import corpus_coverage as cov
-from bridgeforge.zipsafe import read_limited
+from bridgeforge.zipsafe import ENTRY_ERRORS, read_limited
 
 SCHEMA_VERSION = 2  # 2: content_rows maps each content rowid to its source (2026-09-27)
 DEFAULT_MAX_BYTES = 4 * 1024 * 1024
 TEXT_SUFFIXES = frozenset({
     ".csv", ".json", ".ship", ".wpn", ".variant", ".skin", ".faction", ".system", ".proj", ".java",
     ".txt", ".md", ".ini", ".xml", ".log", ".properties", ".kt", ".groovy", ".cfg", ".data", ".shader", ".frag", ".vert",
+    ".version",
 })
+FIRST_TEXT_SUFFIXES = TEXT_SUFFIXES - {".version"}  # what an index without a `text_suffixes` record read as text (before 106.3)
 # Never read. .7z is read when the optional py7zr is installed (see _index_7z); it stays listed here so a
 # .7z nested inside another archive is still reported rather than silently ignored.
 UNINDEXED_ARCHIVES = frozenset({".7z", ".rar", ".tar", ".gz", ".bz2", ".xz"})
@@ -59,13 +63,26 @@ def _connect(db: Path) -> sqlite3.Connection:
     return connection
 
 
+def _gbk_text(data: bytes) -> str | None:
+    """The text of a Chinese file in GBK, else None. Any bytes decode as something, so nearly every character found must be a
+    common one (GB2312): CP-1252 accents, which seldom come in pairs, do not pass."""
+    try:
+        text = data.decode("gbk")
+    except UnicodeDecodeError:  # not GBK: the caller reads it as CP-1252
+        return None
+    wide = "".join(c for c in text if ord(c) > 0x7F)
+    common = len(wide.encode("gb2312", errors="ignore")) // 2
+    has_hanzi = sum("\u4e00" <= c <= "\u9fff" for c in wide) >= 2
+    return text if has_hanzi and common >= 0.9 * len(wide) else None
+
+
 def _decode(data: bytes) -> str | None:
     if b"\x00" in data[:8192]:
         return None
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        return data.decode("cp1252", errors="replace")  # vanilla's own CSVs carry CP-1252 bytes
+        return _gbk_text(data) or data.decode("cp1252", errors="replace")  # vanilla's own CSVs carry CP-1252 bytes
 
 
 def _forget(connection: sqlite3.Connection, source: str) -> None:
@@ -79,13 +96,17 @@ def _forget(connection: sqlite3.Connection, source: str) -> None:
     connection.execute("DELETE FROM sources WHERE path = ?", (source,))
 
 
+def _skip(connection, source: str, location: str, reason: str) -> None:
+    connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (location, source, reason))
+
+
 def _add_text(connection, source: str, location: str, data: bytes, max_bytes: int) -> None:
     if len(data) > max_bytes:
-        connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (location, source, f"larger than {max_bytes} bytes"))
+        _skip(connection, source, location, f"larger than {max_bytes} bytes")
         return
     text = _decode(data)
     if text is None:
-        connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (location, source, "binary content"))
+        _skip(connection, source, location, "binary content")
         return
     row = connection.execute("INSERT INTO content VALUES (?, ?)", (location, text)).lastrowid
     connection.execute("INSERT INTO content_rows VALUES (?, ?)", (row, source))
@@ -101,12 +122,17 @@ def _index_zip(connection, source: str, data: bytes, max_bytes: int) -> None:
             location = f"{source}!{member}"
             suffix = Path(member).suffix.lower()
             if suffix in ZIP_SUFFIXES or suffix in UNINDEXED_ARCHIVES:
-                connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (location, source, "archive inside an archive"))
+                _skip(connection, source, location, "archive inside an archive")
             elif suffix in TEXT_SUFFIXES:
                 if info.file_size > max_bytes:
-                    connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (location, source, f"larger than {max_bytes} bytes"))
+                    _skip(connection, source, location, f"larger than {max_bytes} bytes")
+                    continue
+                try:
+                    data_read = read_limited(archive, info, max_bytes)
+                except ENTRY_ERRORS as exc:  # one bad entry (a CRC, encryption) must not hide the rest of the zip (106.3)
+                    _skip(connection, source, location, f"unreadable: {exc}")
                 else:
-                    _add_text(connection, source, location, read_limited(archive, info, max_bytes), max_bytes)
+                    _add_text(connection, source, location, data_read, max_bytes)
             else:
                 connection.execute("INSERT OR REPLACE INTO files VALUES (?, ?, ?)", (location, source, info.file_size))
 
@@ -125,13 +151,13 @@ def _index_7z(connection, source: str, path: Path, max_bytes: int) -> None:
     try:
         import py7zr
     except ImportError:
-        connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (source, source, ".7z archives are not read (pip install bridgeforge[archives] to read them)"))
+        _skip(connection, source, source, ".7z archives are not read (pip install bridgeforge[archives] to read them)")
         return
     import tempfile
 
     with py7zr.SevenZipFile(path, "r") as archive:
         if archive.needs_password():
-            connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (source, source, "encrypted .7z"))
+            _skip(connection, source, source, "encrypted .7z")
             return
         wanted = []
         for info in archive.list():
@@ -141,11 +167,11 @@ def _index_7z(connection, source: str, path: Path, max_bytes: int) -> None:
             location = f"{source}!{member}"
             suffix = Path(member).suffix.lower()
             if not _safe_member(member):
-                connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (location, source, "unsafe member path"))
+                _skip(connection, source, location, "unsafe member path")
             elif suffix in ZIP_SUFFIXES or suffix in UNINDEXED_ARCHIVES:
-                connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (location, source, "archive inside an archive"))
+                _skip(connection, source, location, "archive inside an archive")
             elif suffix in TEXT_SUFFIXES and (info.uncompressed or 0) > max_bytes:
-                connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (location, source, f"larger than {max_bytes} bytes"))
+                _skip(connection, source, location, f"larger than {max_bytes} bytes")
             elif suffix in TEXT_SUFFIXES:
                 wanted.append(info.filename)
             else:
@@ -157,13 +183,86 @@ def _index_7z(connection, source: str, path: Path, max_bytes: int) -> None:
             archive.extract(path=scratch, targets=wanted)
             for name in wanted:
                 extracted = Path(scratch) / name
+                location = f"{source}!{name.replace(chr(92), '/')}"
                 if extracted.is_file():
-                    _add_text(connection, source, f"{source}!{name.replace(chr(92), '/')}", extracted.read_bytes(), max_bytes)
+                    _add_text(connection, source, location, extracted.read_bytes(), max_bytes)
+                else:
+                    _skip(connection, source, location, "unreadable: py7zr did not extract it")
+
+
+def _py7zr_version() -> str | None:
+    try:
+        import py7zr
+    except ImportError:  # the optional extra; each .7z then says it was not read
+        return None
+    return str(getattr(py7zr, "__version__", "?"))
+
+
+def _reader() -> str:
+    """What read the files: an unreadable one is tried again when this changes."""
+    return f"1; Python {sys.version_info.major}.{sys.version_info.minor}; py7zr {_py7zr_version()}"
+
+
+def _worth_retrying(connection: sqlite3.Connection, max_bytes: int) -> set[str]:
+    """Unchanged sources holding something this build may read and an earlier one did not. Before 106.3 a skipped file stayed
+    skipped for good: installing py7zr, as the skip text advises, changed nothing."""
+    meta = dict(connection.execute("SELECT key, value FROM meta").fetchall())
+    reader_changed, seven_zip = meta.get("reader") != _reader(), _py7zr_version() is not None
+    retry = set()
+    for source, reason in connection.execute("SELECT source, reason FROM skipped"):
+        limit = reason.removeprefix("larger than ").removesuffix(" bytes")
+        if ((limit.isdigit() and int(limit) < max_bytes) or (seven_zip and reason.startswith(".7z archives are not read"))
+                or (reason.startswith("unreadable: ") and (reader_changed or "[Errno" in reason))):  # [Errno 13]: in use, that time
+            retry.add(source)
+    before = frozenset(meta["text_suffixes"].split()) if "text_suffixes" in meta else FIRST_TEXT_SUFFIXES
+    for suffix in sorted(TEXT_SUFFIXES - before):
+        retry.update(row[0] for row in connection.execute("SELECT DISTINCT source FROM files WHERE location LIKE ?", (f"%{suffix}",)))
+    return retry
+
+
+def _open_index(root: Path, db: Path) -> sqlite3.Connection:
+    """The database, made or checked: one root per index, and a schema this version can update."""
+    db.parent.mkdir(parents=True, exist_ok=True)
+    connection = _connect(db)
+    try:
+        previous_root = connection.execute("SELECT value FROM meta WHERE key = 'root'").fetchone()
+        if previous_root and previous_root[0] != str(root):
+            raise CorpusIndexError(f"{db} indexes {previous_root[0]}, not {root}; use another --db.")
+        previous_schema = connection.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+        if previous_schema and int(previous_schema[0]) < SCHEMA_VERSION and connection.execute("SELECT 1 FROM content LIMIT 1").fetchone():
+            raise CorpusIndexError(f"{db} was built by an older corpus-index (schema {previous_schema[0]}) that cannot be updated quickly; delete it or use another --db and build again.")
+        if not previous_root:  # a new index reads all of today's suffixes from the start
+            connection.execute("INSERT OR REPLACE INTO meta VALUES ('text_suffixes', ?)", (" ".join(sorted(TEXT_SUFFIXES)),))
+        connection.execute("INSERT OR REPLACE INTO meta VALUES ('root', ?)", (str(root),))
+        connection.execute("INSERT OR REPLACE INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+        connection.commit()
+    except BaseException:
+        connection.close()
+        raise
+    return connection
+
+
+def _index_source(connection: sqlite3.Connection, source: str, path: Path, size: int, max_bytes: int) -> None:
+    suffix = path.suffix.lower()
+    try:
+        if suffix in ZIP_SUFFIXES:
+            _index_zip(connection, source, path.read_bytes(), max_bytes)
+        elif suffix == ".7z":
+            _index_7z(connection, source, path, max_bytes)
+        elif suffix in UNINDEXED_ARCHIVES:
+            _skip(connection, source, source, f"{suffix} archives are not read")
+        elif suffix in TEXT_SUFFIXES:
+            _add_text(connection, source, source, path.read_bytes(), max_bytes)
+        else:
+            connection.execute("INSERT OR REPLACE INTO files VALUES (?, ?, ?)", (source, source, size))
+    except Exception as exc:  # any unreadable archive (bad zip, corrupt or unsupported 7z) is reported, never fatal
+        _skip(connection, source, source, f"unreadable: {exc}")
 
 
 def build_index(root: Path, db: Path, max_bytes: int = DEFAULT_MAX_BYTES, progress=None) -> dict:
     """Index `root` into `db`. Each source is committed as soon as it is indexed, so an interrupted
-    build keeps its work and the next run skips everything already indexed (unchanged size and mtime).
+    build keeps its work and the next run skips everything already indexed (unchanged size and mtime, and
+    nothing in it `_worth_retrying`).
     `progress(done, total, source, status, seconds)` is called after each file ("indexed" or "unchanged")."""
     import time
 
@@ -173,20 +272,11 @@ def build_index(root: Path, db: Path, max_bytes: int = DEFAULT_MAX_BYTES, progre
     db = Path(db).expanduser().resolve()
     if db == root or root in db.parents:
         raise CorpusIndexError(f"the index {db} must live outside the archive being indexed ({root}).")
-    db.parent.mkdir(parents=True, exist_ok=True)
-    connection = _connect(db)
+    connection = _open_index(root, db)
     stats = {"reindexed": 0, "unchanged": 0, "forgotten": 0}
     try:
-        previous_root = connection.execute("SELECT value FROM meta WHERE key = 'root'").fetchone()
-        if previous_root and previous_root[0] != str(root):
-            raise CorpusIndexError(f"{db} indexes {previous_root[0]}, not {root}; use another --db.")
-        previous_schema = connection.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
-        if previous_schema and int(previous_schema[0]) < SCHEMA_VERSION and connection.execute("SELECT 1 FROM content LIMIT 1").fetchone():
-            raise CorpusIndexError(f"{db} was built by an older corpus-index (schema {previous_schema[0]}) that cannot be updated quickly; delete it or use another --db and build again.")
-        connection.execute("INSERT OR REPLACE INTO meta VALUES ('root', ?)", (str(root),))
-        connection.execute("INSERT OR REPLACE INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
-        connection.commit()
         known = {row[0]: (row[1], row[2]) for row in connection.execute("SELECT path, size, mtime_ns FROM sources")}
+        retry = _worth_retrying(connection, max_bytes)
         seen: set[str] = set()
         paths = [p for p in sorted(root.rglob("*")) if p.is_file() and not p.is_symlink()]
         for done, path in enumerate(paths, 1):
@@ -194,27 +284,14 @@ def build_index(root: Path, db: Path, max_bytes: int = DEFAULT_MAX_BYTES, progre
             source = path.relative_to(root).as_posix()
             seen.add(source)
             stat = path.stat()
-            if known.get(source) == (stat.st_size, stat.st_mtime_ns):
+            if known.get(source) == (stat.st_size, stat.st_mtime_ns) and source not in retry:
                 stats["unchanged"] += 1
                 if progress:
                     progress(done, len(paths), source, "unchanged", 0.0)
                 continue
             if source in known:  # a new file has nothing to forget
                 _forget(connection, source)
-            suffix = path.suffix.lower()
-            try:
-                if suffix in ZIP_SUFFIXES:
-                    _index_zip(connection, source, path.read_bytes(), max_bytes)
-                elif suffix == ".7z":
-                    _index_7z(connection, source, path, max_bytes)
-                elif suffix in UNINDEXED_ARCHIVES:
-                    connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (source, source, f"{suffix} archives are not read"))
-                elif suffix in TEXT_SUFFIXES:
-                    _add_text(connection, source, source, path.read_bytes(), max_bytes)
-                else:
-                    connection.execute("INSERT OR REPLACE INTO files VALUES (?, ?, ?)", (source, source, stat.st_size))
-            except Exception as exc:  # any unreadable archive (bad zip, corrupt or unsupported 7z) is reported, never fatal
-                connection.execute("INSERT OR REPLACE INTO skipped VALUES (?, ?, ?)", (source, source, f"unreadable: {exc}"))
+            _index_source(connection, source, path, stat.st_size, max_bytes)
             connection.execute("INSERT INTO sources VALUES (?, ?, ?)", (source, stat.st_size, stat.st_mtime_ns))
             connection.commit()  # one source at a time: an interrupted build resumes from here
             stats["reindexed"] += 1
@@ -223,6 +300,8 @@ def build_index(root: Path, db: Path, max_bytes: int = DEFAULT_MAX_BYTES, progre
         for source in set(known) - seen:
             _forget(connection, source)
             stats["forgotten"] += 1
+        # Last: only a build that ended has retried everything these two records call for.
+        connection.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)", [("reader", _reader()), ("text_suffixes", " ".join(sorted(TEXT_SUFFIXES)))])
         connection.commit()
         return {**_coverage(connection), **stats, "db": str(db), "root": str(root)}
     finally:
@@ -256,7 +335,7 @@ def _coverage(connection: sqlite3.Connection) -> dict:
     listed = connection.execute("SELECT COUNT(*) FROM files").fetchone()[0]
     reasons = dict(connection.execute("SELECT reason, COUNT(*) FROM skipped GROUP BY reason ORDER BY reason").fetchall())
     skips = [skip_reason(text) for text, count in reasons.items() for _ in range(count)]
-    return {"text_files_searched": searched, "files_listed": listed, "not_searched": reasons, "coverage": cov.tally(listed, skips)}
+    return {"text_files_searched": searched, "files_listed": listed, "files_by_name_only": listed - searched, "not_searched": reasons, "coverage": cov.tally(listed, skips)}
 
 
 def search_index(db: Path, text: str, limit: int = 50, names_only: bool = False) -> dict:
