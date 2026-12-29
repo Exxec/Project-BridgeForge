@@ -23,7 +23,7 @@ from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
 from bridgeforge.bytecode.class_code import ClassCodeError, Rewrites, differences, member_differences
-from bridgeforge.bytecode.jar_patch import JarPatchError, _package_path, patch_jar_classes, shipped_release
+from bridgeforge.bytecode.jar_patch import JarPatchError, _package_path, patch_jar_classes, shipped_debug, shipped_release
 from bridgeforge.bytecode.java_toolchain import comparison_jdks, find_jdk, run_javac
 from bridgeforge.file_hash import sha256_file as _sha  # 96.5 A10
 from bridgeforge.mod_files import jar_files
@@ -185,7 +185,7 @@ def _reproduction_problems(jar: Path, sources: list[Path], core: Path, extra_cla
     problems = []
     with tempfile.TemporaryDirectory(prefix="bf-src2jar-") as tmp:
         out = Path(tmp) / "ref"
-        run = run_javac(jdk_info.javac, classpath, sources, out, release=shipped_release(jar, sources))
+        run = run_javac(jdk_info.javac, classpath, sources, out, release=shipped_release(jar, sources), extra_args=shipped_debug(jar, sources))
         if not run.success:
             return [f"{what} source does not compile against the {core_name} core: {e.get('file', '')}:{e.get('line', '')} "
                     f"{e.get('message', '')}" for e in run.errors[:5]] or [

@@ -13,6 +13,7 @@ Taken as equal, because javac versions differ there for one and the same source 
 - the class an Object method is called through (`CampaignFleetAPI.equals` or `Object.equals`: the same method);
 - the order in which an inner class's constructor stores what it captured;
 - a value turned into text before a string concatenation or by it (javac 19+ calls `String.valueOf` first);
+- texts joined one after the other (`x + "a" + "b"`), which newer javacs write as one;
 - an enum's array made in `$values()` (javac 15+) or in place, and IntelliJ's `$$$reportNull$$$0` argument checks.
 What a tool changes on purpose is named by its `Rewrites`, and nothing else is overlooked. Not compared: annotations, generic
 signatures, `throws` clauses, line numbers and the order of members. Other honest differences (another compiler than javac, the code javac
@@ -50,6 +51,9 @@ _BRANCH_OPS = frozenset({"ifeq", "ifne", "iflt", "ifge", "ifgt", "ifle", "if_icm
 _WIDE_FORMS = {"ldc_w": "ldc", "goto_w": "goto", "jsr_w": "jsr"}
 
 
+# Not splitlines(): a string may hold U+2028, and what followed it was not compared. On Windows javap ends the lines of a switch with
+# "\r\r\n", and a case label with a "\r" left kept its raw offset (three of 34 refused sources of real mods, 2026-12-29).
+_LINE_END = re.compile(r"\r*\n")
 _INDY_INDEX = re.compile(r"^(InvokeDynamic )#\d+:")
 
 
@@ -117,7 +121,7 @@ def layout_free_javap(text: str) -> str:
     `ldc_w`, every later offset moves and javap's padding changes. The RC10 queue revive's proofs refused four mods whose
     16 classes were otherwise identical."""
     methods: list[list[str]] = [[]]
-    for line in text.split("\n"):  # not splitlines(): a string may hold U+2028, and what followed it was not compared
+    for line in _LINE_END.split(text):
         if line.startswith("Compiled from"):
             continue
         if line.strip() == "Code:":
@@ -146,6 +150,8 @@ _PARAMETER = re.compile(r"\[*(?:L[^;]+;|[ZBCSIJFD])")
 _LOCAL = re.compile(r"^([ailfd](?:load|store)|ret|iinc)(?:_w)?(?:_(\d))?$")
 _OBJECT_METHODS = frozenset({"equals:(Ljava/lang/Object;)Z", "hashCode:()I", "toString:()Ljava/lang/String;", "getClass:()Ljava/lang/Class;"})
 _NULL_CHECKS = ("Method java/util/Objects.requireNonNull:(Ljava/lang/Object;)Ljava/lang/Object;", ".getClass:()Ljava/lang/Class;")
+_APPEND_TEXT = "Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;"
+_TARGET = re.compile(r"^\s*(?:\d+: (?:if|goto|jsr)\w*\s+|(?:-?\d+|default): )(\d+)\s*$")
 _TO_TEXT = "Method java/lang/String.valueOf:(Ljava/lang/Object;)Ljava/lang/String;"
 _CONCAT = "java/lang/invoke/StringConcatFactory.makeConcat"
 _REPORT_NULL = "$$$reportNull$$$"
@@ -171,6 +177,9 @@ class _Dynamics:
         _tag, owner, nat = self.entries[ref]
         _tag, name, descriptor = self.entries[nat]
         return str(kind), self.pool.text(self.entries[owner][1]), self.pool.text(name), self.pool.text(descriptor)
+
+    def string(self, index: int) -> str:
+        return self.pool.text(self.entries[index][1])
 
     def class_name(self, index: int) -> str:
         return self.pool.text(self.entries[index][1]) if index else ""
@@ -209,7 +218,7 @@ class _Listing:
         self.interfaces = {name(body.u2(8 + 2 * n)) for n in range(body.u2(6))}
         self.members: dict[str, tuple[str, list[str]]] = {}
         declaration, lines = "", list[str]()
-        for line in text.split("\n"):
+        for line in _LINE_END.split(text):
             if line.startswith("  ") and line[2:3].strip() and line.strip() != "}":
                 declaration = line.strip()
             elif line.startswith("    descriptor: ") and declaration:
@@ -331,6 +340,32 @@ class _Code:
     def _operand(lines: list[str], row: _Row) -> str:
         return lines[row.line].split(row.op, 1)[1].partition("//")[0].strip()
 
+    def _texts(self, lines: list[str], rows: list[_Row]) -> set[int]:
+        """Each text an instruction loads as the class holds it, for javap cuts blanks off the end of a line: `"a "` read as `"a"`. Texts joined one
+        after the other by a StringBuilder become one, as newer javacs write `x + "a" + "b"`. Returns the offsets that this drops."""
+        targets = {m.group(1) for line in lines if (m := _TARGET.match(line))}
+        gone: set[int] = set()
+
+        def loaded(at: int) -> str | None:
+            row = rows[at] if at < len(rows) else None
+            if row is None or row.op not in ("ldc", "ldc_w") or not row.comment.startswith("String"):
+                return None
+            return self.listing.dynamics.string(int(self._operand(lines, row).removeprefix("#")))
+
+        at = 0
+        while at < len(rows):
+            first, text = rows[at], loaded(at)
+            at += 1
+            if text is None:
+                continue
+            while (at + 2 < len(rows) and rows[at].comment == rows[at + 2].comment == _APPEND_TEXT and (more := loaded(at + 1)) is not None
+                   and not targets & {str(rows[n].offset) for n in (at, at + 1, at + 2)}):
+                text += more
+                gone |= {rows[at + 1].offset, rows[at + 2].offset}
+                rows[at + 1:at + 3] = []
+            lines[first.line] = f"{first.offset}: {first.op} // String {text!r}"
+        return gone
+
     def _method(self, key: str) -> list[str]:
         lines = list(self.listing.members[key][1])
         rows = [_Row(n, int(m.group(1)), m.group(2), m.group(3).partition("//")[2].strip())
@@ -338,7 +373,7 @@ class _Code:
         added = self._added_slot(key) if key in self.ported else None
         static = "static" in self.listing.members[key][0].split()
         concatenates = any(row.op == "invokedynamic" and ":makeConcat" in row.comment for row in rows)
-        dropped: set[int] = set()
+        dropped = self._texts(lines, rows)
         converted = 0
         for i, row in enumerate(rows):
             before, after = rows[i - 1].op if i else "", rows[i + 1].op if i + 1 < len(rows) else ""

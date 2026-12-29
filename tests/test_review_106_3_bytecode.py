@@ -17,7 +17,7 @@ from bridgeforge.bytecode import java_matrix
 from bridgeforge.bytecode.bytecode import BytecodeUnavailable, inspect_bytecode
 from bridgeforge.bytecode.bytecode_diff import changed_methods, diff_bytecode
 from bridgeforge.bytecode.bytecode_rules import apply_bytecode_jar
-from bridgeforge.bytecode.class_code import Rewrites, differences
+from bridgeforge.bytecode.class_code import Rewrites, differences, layout_free_javap
 from bridgeforge.bytecode.jar_audit import audit_jar
 from bridgeforge.bytecode.jar_batch import (
     _jar_named,
@@ -170,10 +170,29 @@ class SameCodeTests(_WithBench):
 
     def test_text_that_javap_or_a_line_split_hides_is_compared(self) -> None:
         body = 'package p; public class C { String s() { return "%s"; } }'
-        for old, new in (("a\u20281", "a\u20282"), ("a\u00851", "a\u00852"), ("\\ud800", "\\ud801")):
+        for old, new in (("a\u20281", "a\u20282"), ("a\u00851", "a\u00852"), ("\\ud800", "\\ud801"), ("a", "a ")):
             with self.subTest(ascii(old)):
                 first, second = (self.bench.build({"p/C.java": body % text}) for text in (old, new))
                 self.assertIn("p/C.class", self._why(first, second))
+
+    def test_texts_joined_one_after_the_other_are_one(self) -> None:
+        body = "package p; public class C { String s(String x, boolean c) { return %s; } }"
+
+        def built(text: str) -> dict[str, bytes]:
+            return self.bench.build({"p/C.java": body % text}, release="8")
+
+        # Written out as calls: this javac joins the texts of `x + "a " + "b"` itself, older ones did not.
+        split = built('new StringBuilder().append(x).append("a ").append("b").append("c").toString()')
+        self.assertEqual(self._why(split, built('new StringBuilder().append(x).append("a bc").toString()')), {})
+        self.assertIn("p/C.class", self._why(split, built('new StringBuilder().append(x).append("ab c").toString()')))
+        either = built('new StringBuilder().append(x).append(c ? "a" : "b").append("c").toString()')
+        self.assertIn("p/C.class", self._why(either, built('new StringBuilder().append(x).append(c ? "a" : "bc").toString()')))
+
+    def test_a_case_label_is_read_whatever_javap_ends_its_line_with(self) -> None:
+        listing = "  int f(int);\n    Code:\n       0: {ldc}       #{n}\n       {a}: tableswitch   { // 1\r\r\n              1: {b}\r\r\n        default: {b}\n    }\n       {b}: return"
+        texts = [listing.replace("{ldc}", ldc).replace("{n}", n).replace("{a}", a).replace("{b}", b) for ldc, n, a, b in (("ldc", "2", "2", "24"), ("ldc_w", "300", "3", "28"))]
+        self.assertEqual(*map(layout_free_javap, texts))
+        self.assertIn("1: L2", layout_free_javap(texts[0]))
 
     def test_only_the_named_rewrites_are_ignored(self) -> None:
         source = {"p/A.java": SRC % ("a", "1f")}
@@ -196,6 +215,19 @@ class SameCodeTests(_WithBench):
         # A call whose own overload still exists may not go to another one.
         kept = Rewrites(relinked=True, overloads=frozenset({API + "T.add:(I)V"}))
         self.assertIn("p/A.class", self._why(old, new, kept))
+
+
+class DebugBuildTests(_WithBench):
+    def test_a_class_built_with_its_variables_named_is_compared_with_one_built_so(self) -> None:
+        text = "package p; public class A { int f() { final float unused = 310f; int n = %s; return n; } }"
+        source = self.bench.source("p/A.java", text % 1)
+        subprocess.run([str(javac_path()), "-encoding", "UTF-8", "-g", "--release", "17", "-d", str(self.root / "g"), str(source)], check=True)
+        _jar(self.bench.jar, {"p/A.class": (self.root / "g/p/A.class").read_bytes()})
+        self.bench.source("p/A.java", text % 1, "original/M")
+        self.assertEqual(prove_authoritative(self.bench.ws, "jars/m.jar", ["p/A.java"], reference_core=self.bench.old), [])
+        self.assertEqual(patch_jar_classes(self.bench.ws, "jars/m.jar", [source], vanilla_core=self.bench.new, same_code=Rewrites())["status"], "PASS")
+        self.bench.source("p/A.java", text % 2, "original/M")
+        self.assertTrue(prove_authoritative(self.bench.ws, "jars/m.jar", ["p/A.java"], reference_core=self.bench.old))
 
 
 class RelinkTests(_WithBench):

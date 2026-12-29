@@ -95,6 +95,13 @@ def shipped_release(jar_path: Path, sources: list[Path]) -> str | None:
     return None
 
 
+def shipped_debug(jar_path: Path, sources: list[Path]) -> list[str]:
+    """`-g` when the jar's class for one of these sources names its local variables: with `-g` javac also stores a `final` local constant that nothing
+    reads, and every later slot moves (Stinger Shipyards' sex_SurveyData, 2026-12-29)."""
+    entries = ["/".join(filter(None, (_package_path(Path(source)), Path(source).stem))) + ".class" for source in sources]
+    return ["-g"] if any(b"LocalVariableTable" in data for data in _read_named(jar_path, entries).values()) else []
+
+
 _COMPILER_MADE = ("lambda$", "access$", "$$$reportNull$$$")
 _ACC_PRIVATE, _ACC_BRIDGE, _ACC_SYNTHETIC = 0x0002, 0x0040, 0x1000
 
@@ -312,7 +319,8 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
     classpath = _patch_classpath(workspace, working, vanilla_core, provider_roots, extra_classpath)
     with tempfile.TemporaryDirectory(prefix="bf-jar-patch-") as directory:
         built = Path(directory) / "classes"
-        run = run_javac(jdk_info.javac, classpath, sources, built, release=release or shipped_release(jar_path, sources))
+        run = run_javac(jdk_info.javac, classpath, sources, built, release=release or shipped_release(jar_path, sources),
+                        extra_args=shipped_debug(jar_path, sources))
         new_classes = {p.relative_to(built).as_posix(): p.read_bytes() for p in sorted(built.rglob("*.class"))}
     result = {"schema_version": SCHEMA_VERSION, "mode": "PATCH_JAR_CLASS", "workspace": str(workspace), "jar": jar,
               "sources": [str(s) for s in sources], "compile": {"success": run.success, "errors": run.errors[:20]},
