@@ -646,7 +646,8 @@ def real_hands(rig: Path, launcher_pid: int | None = None) -> Hands:
     return Hands(click=lambda fx, fy: game_click.click_fraction(geometry(), fx, fy), key=game_click.press_key,
                  scroll=lambda fx, fy, n: game_click.scroll(geometry(), fx, fy, n),
                  alive=lambda: bool(pids()), front=front, geometry=geometry,
-                 capture=lambda path: game_click.capture_client(geometry(), path), button_fills=themed_button_fills(rig))
+                 capture=lambda path: game_click.capture_client(geometry(), path), button_fills=themed_button_fills(rig),
+                 battle_extra=battle_extra(rig))
 
 
 # What a unattended live run must show in its log to count (ROADMAP item 75 R1); `drive` ends LIVE_DONE after a combat round.
@@ -781,7 +782,6 @@ def _live_run(rig: Path, test_id: str, bat_name: str, menu_timeout: float, natur
                     hands.sleep(EXIT_POLL_SECONDS)
                 outcome["await_exit"] = True
                 return LiveResult("LIVE_DONE", stages=["interactive"], log=str(log))
-            hands.battle_extra = battle_extra(rig)
             result = drive(log, hands, menu_timeout=menu_timeout, vanilla_rows=vanilla_rows, save_reload=save_reload,
                            probe_saves=probe_saves_after_checks(rig))
             outcome["await_exit"] = result.verdict == "LIVE_DONE"

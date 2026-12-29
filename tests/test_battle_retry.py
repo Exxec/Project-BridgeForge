@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from bridgeforge import run_manifest
-from bridgeforge.live import rig_config
+from bridgeforge.live import live_run, rig_config
 from bridgeforge.live.live_run import LiveResult
 from bridgeforge.probe import battle_followup, battle_retry
 from bridgeforge.probe.battle_retry import report_lines, report_path, retry
@@ -151,7 +151,7 @@ class HarnessTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             for text, expected in (('{"combat_seconds": 240}', 180), ('{"combat_seconds": 60}', 0), ('{"combat_seconds": 5}', 0), ('{"combat_seconds": NaN}', 0), ("{}", 0), ("[", 0), ("[]", 0)):
                 _write(root / run_manifest.CONFIG_RELATIVE, text)
-                self.assertEqual(rig_config.battle_extra(root), expected, text)
+                self.assertEqual((rig_config.battle_extra(root), live_run.real_hands(root).battle_extra), (expected, expected), text)
 
     def test_the_command_checks_the_build_and_says_what_is_left(self) -> None:
         from bridgeforge.cli import main
