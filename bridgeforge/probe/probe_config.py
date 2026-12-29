@@ -13,6 +13,7 @@ from bridgeforge.campaign_layout import mod_body_types, survey_systems
 from bridgeforge.probe.class_sweep import class_sweep
 from bridgeforge.probe.code_loadouts import code_loadouts
 from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks, gene_checks
+from bridgeforge.probe.probe_missions import mission_fleet_refs
 from bridgeforge.probe.probe_mod_build import RELEASE_RELATIVE
 from bridgeforge.probe.probe_sections import ship_sections, variant_index
 from bridgeforge.game_csv import game_rows  # a row whose first character is `#` does not exist for the game (RC8-47)
@@ -416,33 +417,6 @@ def _variant_by_hull(mod_root: Path, hulls: list[str]) -> dict[str, str]:
     return by_hull
 
 
-def _mission_fleet_refs(mod_root: Path) -> dict[str, list[str]]:
-    """Every fleet member the mod's missions name, by kind (ROADMAP 46c): the probe resolves each. Ironclads'
-    missions named 21 variants no Ironclads version ever shipped (2026-10-04), which content_variants (the variants the
-    mod defines) cannot see."""
-    from bridgeforge.scan.scan_javatext import _blank_mod_guarded_blocks
-    from bridgeforge.scan.scan_mission_classes import compiled_mission_members, listed_missions, mission_of
-    from bridgeforge.scan.scanner import MISSION_FLEET_REFERENCE_PATTERN, _blank_java_comments
-
-    ships: set[str] = set()
-    wings: set[str] = set()
-    sources = list((mod_root / "data" / "missions").glob("*/MissionDefinition.java")) if (mod_root / "data" / "missions").is_dir() else []
-    for source in sources:
-        try:
-            text = _blank_mod_guarded_blocks(_blank_java_comments(source.read_text(encoding="utf-8", errors="replace")))
-        except OSError:
-            continue
-        for fleet_id, member_type in MISSION_FLEET_REFERENCE_PATTERN.findall(text):
-            (wings if member_type == "FIGHTER_WING" else ships).add(fleet_id)
-    # A mission that is only in a jar. One that asks which mods are enabled may name another mod's ships behind that test, which
-    # the class file does not tell: the scanner's `mission-variant-not-defined` says so, the probe would fail it.
-    listed = listed_missions(mod_root)
-    for file, name, tests_mods in compiled_mission_members(mod_root):
-        if not tests_mods and (listed is None or mission_of(file) in listed):
-            (wings if name.endswith("_wing") else ships).add(name)
-    return {"ship": sorted(ships), "wing": sorted(wings)}
-
-
 def _content_variants(mod_root: Path, deployable_hulls: list[str]) -> dict[str, list[str]]:
     """Every variant id the mod defines, split by what the probe may do with it (ROADMAP P14 item 49).
 
@@ -652,7 +626,7 @@ def build_probe_config(
         # probe 0.3.19: the mod names systems in code, so a system of its own cannot be told from another (104.61 b)
         "mod_body_types_composed": sorted(body_types) if composed else [],
         "content_wings": sorted(_wing_ids_set(mod_root / "data" / "hulls" / "wing_data.csv")),
-        "mission_fleets": _mission_fleet_refs(mod_root),
+        "mission_fleets": mission_fleet_refs(mod_root),
         "class_sweep": class_sweep(mod_root),
         "mod_commodities": _mod_commodities(mod_root, vanilla_core),
         "expect_supply": [],

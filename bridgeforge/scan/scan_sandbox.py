@@ -1,7 +1,7 @@
 """What the game's script class loader refuses, in one place (docs/RC8_BEHAVIOUR.md RC8-40, RC8-98; ROADMAP-3 106.3).
 
 Every mod class, from a jar or a loose script, resolves the classes it names through the game's `ScriptClassLoader`. Its
-`loadClass` throws SecurityException for some names, the first time code naming one runs. `game_refuses` copies that method's
+`loadClass` throws SecurityException for some names, the first time code naming one runs, or when a class extending one loads. `game_refuses` copies that method's
 rule; the scan, `rebuild-jar`, `patch-jar-class` and `delegate-method` all ask it.
 """
 from __future__ import annotations
@@ -59,7 +59,17 @@ _PACKAGE_CLASSES: dict[str, tuple[str, ...]] = {
 
 _QUALIFIED = re.compile(r"(?<![\w$.])(?:java\.io|java\.nio\.file|javax\.script|java\.util\.prefs|java\.lang\.reflect|sun\.reflect\.misc)\.[A-Z][\w$]*")
 _WILDCARD_IMPORT = re.compile(r"(?m)^\s*import\s+(java\.io|java\.nio\.file|javax\.script|java\.util\.prefs|java\.lang\.reflect)\s*\.\s*\*\s*;")
-_FOR_NAME = re.compile(r"\bforName\s*\(\s*\"([\w.$]+)\"\s*\)")
+# A string that is exactly a class name, or an array of one (`[Ljava.lang.reflect.Field;`).
+_CLASS_NAME_TEXT = re.compile(r"\"(?:\[+L)?([a-z][\w.$]*\.[A-Z][\w$]*);?\"")
+_BOOTSTRAP = r"(?:null|(?:java\.lang\.)?(?:Class|Object|String)\.class\.getClassLoader\s*\(\s*\))"
+_BOOTSTRAP_VARIABLE = re.compile(r"\bClassLoader\s+(\w+)\s*=\s*" + _BOOTSTRAP + r"\s*;")
+_FOR_NAME_WITH_LOADER = re.compile(r"\bforName\s*\(\s*(\"[^\"]*\"|\w+)\s*,[^,()]*,\s*(" + _BOOTSTRAP + r"|\w+)\s*\)")
+_TEXT_CONSTANT = re.compile(r"\bString\s+(\w+)\s*=\s*(\"[^\"]*\")\s*;")
+_NOT_A_TYPE = r"(?:return|throws|throw|new|extends|implements|instanceof|case|import|package|else|assert)"
+_VARIABLE = re.compile(r"(?<![\w$.])(?!" + _NOT_A_TYPE + r"\b)[\w.]+(?:<[^<>;]*>)?(?:\s*\[\s*\])*\s+([A-Z]\w*)\s*[=;,):]")
+_USED_AS_TYPE = re.compile(r"(?:\bnew\s+([A-Z]\w*)|(?<![\w$.])([A-Z]\w*)(?:<[^<>;]*>)?(?:\s*\[\s*\])*\s+\w+\s*[=;,):])")
+_ENUM = re.compile(r"\benum\s+\w+[^{;]*\{")
+_CASE = re.compile(r"\bcase\s+([A-Z]\w*)\s*(?=:|->|,)")
 _SINGLE_IMPORT = re.compile(r"(?m)^\s*import\s+[\w.]+\.(\w+)\s*;")
 _SOURCE_DIRS = ("src", "jars/src", "src/src", "jars/source", "source")
 # Read whether or not a jar holds the class, as before 106.3; the folders added then leave a class in a jar to the jar check.
@@ -148,17 +158,44 @@ def source_forbidden(text: str, siblings: frozenset[str] = frozenset()) -> list[
     """The refused classes a Java source names: written out or imported, or by simple name through a wildcard import.
     `siblings`: the simple names of the classes in its own package, which win over a wildcard import."""
     code = _blank_java_comments(text, strings=True)
-    # A string counts only as the one argument of Class.forName, which asks the script loader. With another loader named, as in
-    # RC8-40's working form forName("java.lang.reflect.Field", false, bootstrap), the script loader is not asked.
-    written = _QUALIFIED.findall(code) + _FOR_NAME.findall(_blank_java_comments(text))
-    found = {name for name in written if game_refuses(name)}
+    found = {name for name in [*_QUALIFIED.findall(code), *_names_in_strings(_blank_java_comments(text))] if game_refuses(name)}
     packages = set(_WILDCARD_IMPORT.findall(code))
     if packages:
-        own = siblings | set(_SINGLE_IMPORT.findall(code)) | set(re.findall(r"\b(?:class|interface|enum)\s+(\w+)", code))
+        own = siblings | set(_SINGLE_IMPORT.findall(code)) | set(re.findall(r"\b(?:class|interface|enum)\s+(\w+)", code)) | _names_of_values(code)
         # A type name: not a member (`x.File`) and not a call (`File(`) unless it is `new File(`.
         words = set(re.findall(r"\bnew\s+([A-Z]\w*)", code)) | set(re.findall(r"(?<![\w$.])([A-Z]\w*)\b(?!\s*\()", code))
         found |= {f"{package}.{name}" for package in packages for name in _PACKAGE_CLASSES[package] if name in words - own}
     return sorted(found)
+
+
+def _names_in_strings(code: str) -> list[str]:
+    """The classes named by a string that is nothing but the name. However it gets there, such a string goes to a class loader, and that
+    is the script loader unless the call says otherwise: `forName(name)`, `getScriptClassLoader().loadClass(name)`. RC8-40's working
+    form, `forName(name, false, Class.class.getClassLoader())`, asks the bootstrap loader and is left out, with the name written in the
+    call or in a constant used only so."""
+    bootstrap = set(_BOOTSTRAP_VARIABLE.findall(code))
+    safe = [call for call in _FOR_NAME_WITH_LOADER.finditer(code) if not call.group(2).isidentifier() or call.group(2) in bootstrap | {"null"}]
+    left_out = {call.start(1) for call in safe}
+    by_constant = [call.group(1) for call in safe if call.group(1).isidentifier()]
+    for constant in _TEXT_CONSTANT.finditer(code):
+        name = constant.group(1)
+        if name in by_constant and len(re.findall(rf"\b{name}\b", code)) == by_constant.count(name) + 1:
+            left_out.add(constant.start(2))
+    return [match.group(1) for match in _CLASS_NAME_TEXT.finditer(code) if match.start() not in left_out]
+
+
+def _names_of_values(code: str) -> set[str]:
+    """Capitalised names the source gives to a variable, a field or an enum constant and never uses as a type."""
+    values = set(_VARIABLE.findall(code)) | set(_CASE.findall(code))
+    for enum in _ENUM.finditer(code):
+        depth, constants = 0, []
+        for char in code[enum.end():]:
+            depth += {"(": 1, "{": 1, ")": -1, "}": -1}.get(char, 0)
+            if depth < 0 or depth == 0 and char == ";":
+                break
+            constants.append(char if depth == 0 else " ")
+        values |= {part.split()[-1] for part in re.sub(r"[)}]", " ", "".join(constants)).split(",") if part.split()}
+    return values - {name for pair in _USED_AS_TYPE.findall(code) for name in pair if name}
 
 
 def _sandbox_sources(root: Path) -> Iterator[Path]:
@@ -207,11 +244,13 @@ def _scan_script_sandbox_forbidden_api(root: Path, result: ScanResult) -> None:
         result.add(id="script-sandbox-forbidden-api", category="bytecode", severity="critical", classification="MANUAL", confidence="HIGH",
                    explanation=_EXPLANATION, file=_relative(root, jar),
                    evidence=[f"class:{name.replace('/', '.')}", *[f"forbidden:{item.replace('/', '.')}" for item in forbidden]])
+    # A utility mod ships its libraries for the mods that depend on it, as LazyLib does Kotlin: they may load these classes.
+    for_others = str(result.metadata.get("utility", "")).strip().lower() == "true"
     for (jar, library), names in sorted(idle.items()):
-        result.add(id="sandbox-forbidden-in-unused-library", category="bytecode", severity="info", classification="REVIEW", confidence="HIGH",
+        result.add(id="sandbox-forbidden-in-unused-library", category="bytecode", severity="medium" if for_others else "info", classification="REVIEW", confidence="HIGH",
                    explanation=(f"This jar bundles {library} classes that name classes the game's script class loader refuses (RC8-98), but "
-                                "no class of the mod reaches them, directly or through the library, so the game never loads them. The "
-                                "probe's class sweep loads every class and reports them as refused all the same."),
+                                "no class of this mod reaches them, directly or through the library, so this mod never loads them. "
+                                + ("Another mod that uses the library through this one may. " if for_others else "") + "The probe's class sweep loads every class and reports them as refused all the same."),
                    file=_relative(root, jar), evidence=[f"library:{library}", f"class-count:{len(names)}", *[n.replace("/", ".") for n in sorted(names)[:10]]])
     _scan_sources_for_refused(root, result)
 

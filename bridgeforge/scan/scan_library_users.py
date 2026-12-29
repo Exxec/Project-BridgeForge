@@ -146,13 +146,15 @@ def _is_library_type(name: str, classes: dict[str, _JarClass], prefixes: tuple[s
     return False
 
 
-def _named_for_the_game(root: Path) -> set[str]:
-    """The classes the mod's data names for the game itself, and the words of rules.csv, where a command is a class's last name."""
+def _started_by_the_game(root: Path, classes: dict[str, _JarClass]) -> set[str]:
+    """The jar classes the mod's data names for the game itself (its mod plugin, a table's script), and its rule commands, which
+    rules.csv calls by the class's last name."""
     from .scan_class_references import game_class_references
 
     rules = root / "data" / "campaign" / "rules.csv"
     words = set(re.findall(r"\w+", rules.read_text(encoding="utf-8", errors="replace"))) if rules.is_file() else set()
-    return {reference[2] for reference in game_class_references(root)} | words
+    named = {reference[2].replace(".", "/") for reference in game_class_references(root)}
+    return {name for name in classes if name in named or "/rulecmd/" in name and name.rsplit("/", 1)[-1] in words}
 
 
 def jar_users_without_source(root: Path, library: str, dependency_id: str, prefixes: tuple[str, ...], optional: set[str]) -> list[str]:
@@ -166,14 +168,11 @@ def jar_users_without_source(root: Path, library: str, dependency_id: str, prefi
     if any(name.startswith(prefixes) for name in classes):
         return []  # the jar brings the library's classes along
     named = {ref for name, entry in classes.items() for ref in entry.names - {name}}
-    # Reached with no guard on the way: a class nothing refers to (the game or a data file names it), then what it refers to.
+    # Reached with no guard on the way: a class the game is told of or that nothing refers to, then what it refers to. A plugin whose
+    # own helper refers back to it (a static field) is named by a class and still started by the game.
+    by_game = _started_by_the_game(root, classes)
     exposed: set[str] = set()
-    stack = [name for name in classes if name not in named]
-    for_the_library = {name for name in stack if _is_library_type(name, classes, prefixes)}
-    if for_the_library:
-        by_game = _named_for_the_game(root)
-        for_the_library = {name for name in for_the_library if name.replace("/", ".") not in by_game and name.rsplit("/", 1)[-1] not in by_game}
-    stack = [name for name in stack if name not in for_the_library]
+    stack = [name for name in classes if name in by_game or name not in named and not _is_library_type(name, classes, prefixes)]
     while stack:
         name = stack.pop()
         if name in exposed or classes[name].guarded:

@@ -30,6 +30,7 @@ from pathlib import Path
 
 from bridgeforge.safeio import verify_written
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
+from bridgeforge.mod_files import jar_files
 from bridgeforge.rebuild_jar import _diff_class, _parse_class, _ParsedClass
 from bridgeforge.scan.scan_classfile import _parse_class_file
 from bridgeforge.scan.scan_sandbox import sandbox_forbidden
@@ -162,7 +163,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
         for info_path in sorted(Path(root).glob("*/mod_info.json")):
             info = _load_lenient_json_file(info_path) or {}
             if isinstance(info, dict):
-                extra += [str(info_path.parent / j) for j in info.get("jars") or [] if isinstance(j, str) and (info_path.parent / j).is_file()]
+                extra += [str(jar) for jar in jar_files(info_path.parent, info)]
     # Library jars named by the caller: a mod can use one it never declared (Navarchy of Tania imports LazyLib and
     # Nexerelin with no mod_info dependency, 2026-11-16; ROADMAP-3 item 92.26).
     extra += [str(Path(j)) for j in extra_classpath or [] if Path(j).is_file()]
@@ -236,6 +237,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
             "nest_calls_changed": {k: v for k, v in sorted(changed.items()) if not _NOISE.search(k) and _in_nest(k, name)},
             "null_checks": [old_null, new_null],
             "forbidden_sandbox_references": diff.get("forbidden_sandbox_references", []),
+            "forbidden_sandbox_references_kept": diff.get("forbidden_sandbox_references_kept", []),  # the shipped class names them too
         })
         if entry["forbidden_sandbox_references"]:
             refusals.append(f"{name}: forbidden sandbox references {entry['forbidden_sandbox_references']}")

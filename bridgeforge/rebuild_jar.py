@@ -299,8 +299,11 @@ def _diff_class(class_name: str, old: _ParsedClass, new: _ParsedClass) -> dict |
     methods_removed, methods_added, methods_modified, method_expected = _diff_members("method", old.methods, new.methods)
     fields_removed, fields_added, fields_modified, field_expected = _diff_members("field", old.fields, new.fields)
     expected += method_expected + field_expected
-    forbidden = [name.replace("/", ".") for name in new.sandbox_refused]
-    if not (methods_removed or methods_added or methods_modified or fields_removed or fields_added or fields_modified or expected or forbidden):
+    # What the shipped class already named is no change of the rebuild: refusing it stopped every relink of a class that logs
+    # through a StringWriter (review 106.3 area 3, 2026-12-28). It is said, not judged.
+    forbidden = [name.replace("/", ".") for name in new.sandbox_refused if name not in old.sandbox_refused]
+    kept = [name.replace("/", ".") for name in new.sandbox_refused if name in old.sandbox_refused]
+    if not (methods_removed or methods_added or methods_modified or fields_removed or fields_added or fields_modified or expected or forbidden or kept):
         return None
     return {
         "class": class_name,
@@ -308,6 +311,7 @@ def _diff_class(class_name: str, old: _ParsedClass, new: _ParsedClass) -> dict |
         "fields_removed": fields_removed, "fields_added": fields_added, "fields_modified": fields_modified,
         "expected_differences": expected,
         "forbidden_sandbox_references": sorted(forbidden),
+        "forbidden_sandbox_references_kept": sorted(kept),
     }
 
 

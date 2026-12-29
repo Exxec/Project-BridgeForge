@@ -25,6 +25,7 @@ from pathlib import Path, PurePosixPath
 from bridgeforge.bytecode.jar_patch import JarPatchError, _package_path, patch_jar_classes, shipped_release
 from bridgeforge.bytecode.java_toolchain import find_jdk, run_javac
 from bridgeforge.file_hash import sha256_file as _sha  # 96.5 A10
+from bridgeforge.mod_files import jar_files
 from bridgeforge.zipsafe import entry_sha256
 
 LEDGER = Path("reports") / "src-to-jar.json"
@@ -405,7 +406,7 @@ def unbuilt_sources(working: Path) -> list[str]:
         info = _load_lenient_json_file(info_path) if info_path.is_file() else None
     except Exception:  # noqa: BLE001 - a malformed mod_info is reported by its own check
         info = None
-    if not isinstance(info, dict) or not [j for j in info.get("jars") or [] if isinstance(j, str) and (working / j).is_file()]:
+    if not jar_files(working, info):
         return []
     ledger = read_ledger(working)
     found = []

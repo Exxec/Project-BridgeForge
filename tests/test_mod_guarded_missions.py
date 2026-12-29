@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from bridgeforge.probe.probe_config import _mission_fleet_refs
+from bridgeforge.probe.probe_missions import mission_fleet_refs
 from bridgeforge.scan.scan_javatext import _blank_java_comments, _blank_mod_guarded_blocks
 from tests.support import resolved_temp_dir
 
@@ -47,7 +47,7 @@ class GuardedBlockTests(unittest.TestCase):
             mission = root / "data" / "missions" / "m1"
             mission.mkdir(parents=True)
             (mission / "MissionDefinition.java").write_text(SOURCE, encoding="utf-8")
-            refs = _mission_fleet_refs(root)
+            refs = mission_fleet_refs(root)
         self.assertEqual(refs["ship"], ["else_ship", "negated_ship", "own_ship", "plain_ship", "unguarded_missing"])
 
 

@@ -31,6 +31,7 @@ from pathlib import Path
 from . import corpus_coverage as cov
 from .parallel import add_jobs_argument, jobs_of, side_by_side
 from .progress import Checkpoint, report
+from .mod_files import jar_files
 from .scan.scan_json import _load_lenient_json_file
 from .target_impact_inputs import checkpoint_header, mod_inputs, reusable
 
@@ -105,7 +106,7 @@ def discover_with_skips(roots: list[Path]) -> tuple[list[tuple[str, Path]], list
 
 
 def _declared_jars(folder: Path, info: dict) -> list[Path]:
-    return [folder / j for j in info.get("jars") or [] if isinstance(j, str) and (folder / j).is_file()]
+    return jar_files(folder, info)
 
 
 def _dependency_ids(info: dict) -> list[str]:

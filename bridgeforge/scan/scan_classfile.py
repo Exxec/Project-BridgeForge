@@ -357,15 +357,12 @@ def declared_mod_jars(root: Path) -> list[Path] | None:
     """The jars of the mod at `root` that the game loads: those mod_info.json's "jars" array names and that exist, so none
     without that array (javap of RC10 `ModManager.loadModSpec`: `optJSONArray("jars")` and nothing else, 2026-12-28; RC8-99).
     None when mod_info.json cannot be read: then nothing is known."""
-    from ..mod_files import read_mod_info
+    from ..mod_files import jar_files, read_mod_info
 
     info = read_mod_info(root)
     if info is None:
         return None
-    declared = info.get("jars")
-    if not isinstance(declared, list):
-        return []
-    return sorted({root / entry for entry in declared if isinstance(entry, str) and (root / entry).is_file()})
+    return sorted(set(jar_files(root, info)))
 
 
 def game_loaded_jars(root: Path) -> list[Path]:

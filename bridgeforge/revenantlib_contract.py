@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 
 from .api_diff import render_method
+from .mod_files import jar_entries
 from .rebuild_jar import _classes_from_jar, _parse_class
 
 SCHEMA_VERSION = 1
@@ -53,8 +54,8 @@ def _locate(path: Path) -> tuple[Path, Path | None]:
     if not info.is_file():
         raise RevenantLibCheckError(f"{path} is not a jar, a mod folder with mod_info.json, or a repo root holding working/.")
     try:
-        jars = json.loads(info.read_text(encoding="utf-8-sig")).get("jars") or []
-    except (json.JSONDecodeError, AttributeError) as exc:
+        jars = jar_entries(json.loads(info.read_text(encoding="utf-8-sig")))
+    except json.JSONDecodeError as exc:
         raise RevenantLibCheckError(f"{info} is not strict JSON: {exc}") from None
     if len(jars) != 1 or not (mod / jars[0]).is_file():
         raise RevenantLibCheckError(f"{info} must declare exactly one existing jar; declares {jars}.")

@@ -162,12 +162,9 @@ def loose_script_class(relative: str, text: str) -> str | None:
 def listed_jars(root: Path) -> set[str]:
     """The jars mod_info.json lists, as paths relative to the mod root: the only ones the game loads (a leftover
     `jars/old/x.jar` never runs)."""
-    from bridgeforge.mod_files import read_mod_info
+    from bridgeforge.mod_files import jar_entries, read_mod_info
 
-    entries = (read_mod_info(Path(root)) or {}).get("jars")
-    if not isinstance(entries, list):
-        return set()
-    return {Path(entry.replace("\\", "/")).as_posix().removeprefix("./") for entry in entries if isinstance(entry, str)}
+    return {Path(entry.replace("\\", "/")).as_posix().removeprefix("./") for entry in jar_entries(read_mod_info(Path(root)))}
 
 
 class _Method(NamedTuple):

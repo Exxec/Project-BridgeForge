@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from bridgeforge.models import Finding
-from bridgeforge.probe.probe_config import _mission_fleet_refs
+from bridgeforge.probe.probe_missions import mission_fleet_refs
 from bridgeforge.scan.scan_javatext import _blank_java_comments, _blank_mod_guarded_blocks
 from bridgeforge.scan.scanner import scan_mod
 from tests.support import javac_path, resolved_temp_dir
@@ -63,7 +63,7 @@ class GuardedBlockTests(unittest.TestCase):
             _write(root / "data" / "missions" / "m1" / "MissionDefinition.java",
                    f'if (!{_ENABLED}) {{ api.addToFleet(FleetSide.PLAYER, "own_ship", FleetMemberType.SHIP, true); }}\n'
                    f'if ({_ENABLED}) {{ api.addToFleet(FleetSide.PLAYER, "nex_ship", FleetMemberType.SHIP, true); }}')
-            self.assertEqual(_mission_fleet_refs(root)["ship"], ["own_ship"])
+            self.assertEqual(mission_fleet_refs(root)["ship"], ["own_ship"])
 
     def test_the_probe_checks_a_mission_that_is_only_in_a_jar(self) -> None:
         javac = javac_path()
@@ -77,7 +77,7 @@ class GuardedBlockTests(unittest.TestCase):
                 f"data/missions/{name}/MissionDefinition.java": mission % (name, member, more) for name, member, more in (
                     ("one", "one_ship", 'api.addToFleet(null, "one_wing");'), ("asks", "nex_ship", 'if (api.isModEnabled("nex")) return;'), ("off", "off_ship", ""))}})
             _scan(root, {"data/missions/mission_list.csv": "mission\none\nasks\n#off\n"}, jar=built)
-            refs = _mission_fleet_refs(root / "mod")
+            refs = mission_fleet_refs(root / "mod")
             self.assertEqual(refs, {"ship": ["one_ship"], "wing": ["one_wing"]})
             found = _of(_scan(root, {}, jar=built, core={"data/variants/x.variant": "{}"}), "mission-variant-not-defined")
         self.assertEqual({f.evidence[0]: (f.severity, "mission-not-listed" in f.evidence) for f in found},
@@ -274,8 +274,8 @@ class LibraryUserTests(unittest.TestCase):
         self.assertIn("guard:present", found[0].evidence)  # so `fix` leaves the decision to a person
 
     def test_a_class_of_the_librarys_own_type_is_the_librarys_unless_the_game_is_told_of_it(self) -> None:
-        plugin = "package data; public class Plugin extends Base { } class Base extends org.lazywizard.lazylib.MathUtils { }"
-        named = {"nothing": {}, "a table": {"data/hullmods/hull_mods.csv": "name,id,script\nA,a,data.Plugin\n"},
+        plugin = "package data.scripts.rulecmd; public class Plugin extends Base { } class Base extends org.lazywizard.lazylib.MathUtils { }"
+        named = {"nothing": {}, "a table": {"data/hullmods/hull_mods.csv": "name,id,script\nA,a,data.scripts.rulecmd.Plugin\n"},
                  "a rule": {"data/campaign/rules.csv": "id,trigger,conditions,script\na,t,,Plugin x\n"}}
         for how, data in named.items():
             with self.subTest(how):

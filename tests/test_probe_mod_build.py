@@ -4,8 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bridgeforge.bytecode.jar_audit import REFLECTION_SYMBOL_PREFIXES, _resolve_jar_classes, parse_constant_pool, referenced_class_names
+from bridgeforge.bytecode.jar_audit import _resolve_jar_classes, parse_constant_pool, referenced_class_names
 from bridgeforge.probe.probe_mod_build import ProbeModBuildError, build_probe_mod, install_release
+from bridgeforge.scan.scan_sandbox import sandbox_forbidden
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 JDK_DIR = REPO_ROOT / "In operation" / "_rig" / "jdk-25.0.4.1+1"
@@ -42,7 +43,7 @@ class ProbeModBuildTests(unittest.TestCase):
             for name, data in classes.items():
                 entries = parse_constant_pool(data)
                 refs = referenced_class_names(entries)
-                bad = sorted(r for r in refs if any(r.startswith(prefix) for prefix in REFLECTION_SYMBOL_PREFIXES))
+                bad = sandbox_forbidden(refs, data)
                 if bad:
                     flagged.append((name, bad))
             self.assertEqual(flagged, [])

@@ -16,7 +16,8 @@ File times appear only as a diagnostic (`report_mtime`); they never decide a sta
 
 Fingerprint parts: `inputs` (every file under the scanned folder except the exclusions below), `records` (the port record and the
 settings baseline, which a scan reads and the exclusions or the folder leave out), `providers` (the class names in the other mods'
-jars that linkage counts as provided, for a mod that lists a jar), `core` (the read-only core's
+jars that linkage counts as provided, for a mod that lists a jar), `references` (the older installs found for
+that core), `core` (the read-only core's
 `data/` content, root jars and the names under `graphics/` and `sounds/`; hashed once per process), `dependencies` (the folders
 that provide the mod's declared dependencies, when provider roots were given), `target`, `options`, `scanner` (every
 `bridgeforge/**/*.py` and `**/*.json`, so a changed check or rule changes it) and `tools` (Python, and javac when compile-check ran).
@@ -45,7 +46,7 @@ SCHEMA_VERSION = 1
 EXCLUSION_VERSION = 1
 REGISTRY_NAME = "scan-registry.json"
 STATES = ("CURRENT", "STALE", "UNKNOWN", "INCOMPLETE")
-_PART_ORDER = ("inputs", "records", "core", "dependencies", "providers", "target", "options", "scanner", "tools")
+_PART_ORDER = ("inputs", "records", "core", "references", "dependencies", "providers", "target", "options", "scanner", "tools")
 _CORE_CACHE: dict[tuple, str] = {}
 _SCANNER_CACHE: dict[str, str] = {}
 _TOOL_CACHE: dict[str, str] = {}
@@ -165,6 +166,22 @@ def _providers_digest(working: Path, context: dict) -> str | None:
     return _names_digest(frozenset(name for jar in jars for name in _class_names(jar)))
 
 
+def _references_digest(context: dict, incomplete: list[str]) -> str | None:
+    """The older installs the scan compares with (`reference_cores`): which, where, and the API jar of each. Naming their folder in
+    reference-installs.json left an old scan CURRENT (review 106.3 area 3, 2026-12-28)."""
+    from .scan_core import API_JAR, reference_cores
+
+    if not context["vanilla_core"]:
+        return None
+    entries = []
+    try:
+        for name, core in reference_cores(Path(context["vanilla_core"])).items():
+            entries += [(name, str(core)), (f"{name}/{API_JAR}", _sha256(core / API_JAR) if (core / API_JAR).is_file() else "")]
+    except (OSError, ValueError) as exc:
+        incomplete.append(f"reference installs: {exc}")
+    return _tree_digest(entries)
+
+
 def _names_digest(names: frozenset[str]) -> str:
     return hashlib.sha256("\n".join(sorted(names)).encode("utf-8")).hexdigest()
 
@@ -208,6 +225,7 @@ def fingerprint(working: Path, context: dict | None = None) -> dict:
     parts: dict[str, object] = {"inputs": _hash_tree(working, incomplete, skip=_excluded),
                                 "records": _records_digest(working, incomplete)}
     parts["core"] = _core_digest(Path(context["vanilla_core"]), incomplete) if context["vanilla_core"] else None
+    parts["references"] = _references_digest(context, incomplete)
     dependencies = None
     if context["provider_roots"]:
         from .scan_references import _dependency_roots

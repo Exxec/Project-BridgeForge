@@ -22,6 +22,7 @@ from pathlib import Path
 
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
+from bridgeforge.mod_files import jar_entries
 from bridgeforge.paths import data_root
 
 REPO_ROOT = data_root()  # In operation/, Done/, bridgeforge-state/ (96.5 A2)
@@ -158,12 +159,9 @@ def _mod_jars(folder: Path, loaded_only: bool = False) -> list[Path]:
     compile-check ran an annotation processor from the mod's own jar (2026-11-17)."""
     info_path = folder / "mod_info.json"
     info = _load_lenient_json_file(info_path) if info_path.is_file() else None
-    declared = info.get("jars") if isinstance(info, dict) else None
-    if isinstance(declared, list):
-        jars = [folder / entry for entry in declared
-                if isinstance(entry, str) and not _has_control_character(entry) and (folder / entry).is_file()]
-        if jars:
-            return sorted(jars)
+    jars = [folder / entry for entry in jar_entries(info) if not _has_control_character(entry) and (folder / entry).is_file()]
+    if jars:
+        return sorted(jars)
     if loaded_only and isinstance(info, dict):
         return []
     return sorted(

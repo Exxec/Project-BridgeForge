@@ -7,6 +7,7 @@ import zipfile
 from collections.abc import Mapping
 from functools import lru_cache
 from types import MappingProxyType
+from ..mod_files import jar_files
 from ..models import ScanResult
 from ..zipsafe import MAX_CLASS_BYTES, read_limited
 from collections import Counter
@@ -43,9 +44,8 @@ def _declared_jars_of_mods(vanilla_core: Path, provider_roots: tuple[Path, ...])
     for info_path in info_paths:
         info = _load_lenient_json_file(info_path) or {}
         if isinstance(info, dict):
-            declared = info.get("jars")  # a mod's own text: `"jars": 5` ended the scan of every mod beside it (review 2026-12-24)
-            jars = [info_path.parent / j for j in declared if isinstance(j, str) and (info_path.parent / j).is_file()] if isinstance(declared, list) else []
-            found.append((info_path.parent.resolve(), info.get("id"), jars))
+            # A mod's own text: `"jars": 5` ended the scan of every mod beside it (review 2026-12-24).
+            found.append((info_path.parent.resolve(), info.get("id"), jar_files(info_path.parent, info)))
     return found
 
 
@@ -55,12 +55,11 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
     draws. Over the 79 live-validated mods in Done/ (2026-09-30) it found only addImageWithText in four, the same
     return-type change on tooltip paths the probe does not open, once jars of the rig's other mods count as
     providers (SEEKER's NGCAddStartingShipsByFleetType is Nexerelin's, squatting a game package)."""
-    declared = result.metadata.get("jars")
-    if vanilla_core is None or not isinstance(declared, list):
+    if vanilla_core is None:
         return
     from ..linkage import reference_text, unresolved_references
 
-    jars = [root / entry for entry in declared if isinstance(entry, str) and (root / entry).is_file()]
+    jars = jar_files(root, result.metadata)
     if not jars:
         return
     others = other_mod_jars(root, result.metadata.get("id"), vanilla_core, provider_roots)
@@ -120,12 +119,11 @@ def _scan_jar_interface_methods(root: Path, result: ScanResult, vanilla_core: Pa
     class) without a method RC8 requires: an AbstractMethodError when the game calls it. Polaris Prime, UNGP and
     Wotani (10 on-hit classes) were found only by compiling, 2026-10-01; `bridgeforge port-interfaces` ports the
     known contract changes (onHit's ApplyDamageResultAPI, createCustomDialog's callback, buttonPressed)."""
-    declared = result.metadata.get("jars")
-    if vanilla_core is None or not isinstance(declared, list):
+    if vanilla_core is None:
         return
     from ..linkage import missing_interface_methods
 
-    jars = [root / entry for entry in declared if isinstance(entry, str) and (root / entry).is_file()]
+    jars = jar_files(root, result.metadata)
     if not jars:
         return
     others = other_mod_jars(root, result.metadata.get("id"), vanilla_core, provider_roots)
