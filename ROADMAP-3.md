@@ -1143,6 +1143,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   One workspace the user may not open (`Wide-Horizons-1.5.1b/original`) ended the draft for any mod in the queue with "Access is denied". It is now
   named and left out. Tests: `tests/test_descriptions_draft.py` `test_a_workspace_that_cannot_be_listed_is_named_and_left_out`.
   Status: OPEN
+- 104.67 **`campaign-fleet-reference-missing` reported loadouts the game makes itself** (found 2026-12-29 on Crown Constellation 0.2.0b).
+  The game makes an empty loadout `<hull>_Hull` of every hull and skin (RC8-48); the mission checks knew it, the campaign check did not (kind K6). A
+  `_Hull` name of a hull the mod lacks is still reported. Tests: `tests/test_zorg_campaign_checks.py`
+  `test_the_empty_loadout_of_a_hull_is_known_and_that_of_no_hull_is_not`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
