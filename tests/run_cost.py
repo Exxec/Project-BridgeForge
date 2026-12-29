@@ -202,6 +202,7 @@ def session(names: list[str], root: Path, corpus: str, args: argparse.Namespace)
             row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": commit(), "host": platform.node(), "system": platform.system(),
                    "python": ".".join(platform.python_version_tuple()[:2]), "command": name, "jobs": args.jobs, "corpus": corpus, "note": args.note, **measure(name, root, args.jobs)}
             found, notes = judge(row, history)
+            row |= {"alerts": found, "judged": not any("more run(s) needed" in note or "not measured" in note for note in notes)}  # read by `suite-snapshot`
             history.append(row)
             if args.log:
                 append_record(args.log, row)

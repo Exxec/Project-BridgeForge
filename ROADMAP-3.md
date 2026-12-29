@@ -253,6 +253,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 113.1 (M) **Snapshot successful qualification.** Record all seven commits, game, Java and Python versions,
   resolved dependencies, configuration and contract fingerprints, compatible artifact versions and hashes,
   test evidence and performance baselines. Refuse to label partial or stale results known-good.
+  Built 2026-12-29: `bridgeforge suite-snapshot` writes one local record under `bridgeforge-state/suite-snapshots/`: each project's commit and dependency files, the runs
+  GitHub made for exactly that commit, 111.1's links, both ends of 108.1's contracts, the target build and its core files, the rig's Java, launcher and libraries with the
+  hash of every jar, and 108.3's newest cost rows. It is KNOWN_GOOD only without a single reason; each reason is FAILED, STALE or MISSING, and what could not be read is MISSING. A pin that lags is stale
+  only when what changed since reaches the project that holds it (111.2). The first real record is NOT_KNOWN_GOOD, rightly: Salvor's pin is 61 commits behind and `bridgeforge/scan` changed
+  since, and the cost was never measured here (108.3's open part). A label therefore needs a Salvor pin that is up to date and a cost run on the same commit. Tests: `test_suite_snapshot.py`.
   Status: OPEN
 - 113.2 (M) **Verify, compare and restore snapshots.** Plan BridgeForge suite commands for snapshot, verify,
   compare, restore --dry-run and bisect (112.1). Preview changes before restoring into an isolated destination.

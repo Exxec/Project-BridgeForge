@@ -105,6 +105,7 @@ class MeasureTests(unittest.TestCase):
             self.assertEqual(run_cost.session(["finding-stats"], root, "c", args), 0)
             kept = read_records(root / "log.jsonl").records
         self.assertEqual((len(kept), kept[0]["note"], kept[0]["corpus"]), (6, "why", "c"))
+        self.assertEqual([(old["alerts"], old["judged"]) for old in kept], [([], number >= run_cost.MIN_HISTORY) for number in range(6)])
         self.assertIn("usually 10.0", out.getvalue())
 
 
