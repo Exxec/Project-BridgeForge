@@ -126,7 +126,7 @@
     "bridgeforge/move_machine.py": 2,
     "bridgeforge/novelty.py": 2,
     "bridgeforge/obf_relink.py": 4,
-    "bridgeforge/phase_sprites.py": 4,
+    "bridgeforge/phase_sprites.py": 1,
     "bridgeforge/portfolio.py": 8,
     "bridgeforge/portfolio_process.py": 6,
     "bridgeforge/portfolio_worker.py": 3,

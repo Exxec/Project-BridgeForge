@@ -9,6 +9,7 @@ from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_clas
 from .scan_common import CAMPAIGN_ENTITY_CREATION_PATTERN, CAMPAIGN_SYSTEM_CREATION_PATTERN, _relative
 from .scan_javatext import _ANY_METHOD_SIGNATURE_PATTERN, _blank_java_comments, _enclosing_method_span, _method_body_with_helpers
 from .scan_json import _load_lenient_json_file, _parse_json, _read_csv_rows_lenient
+from .scan_spec_files import specs_in
 
 
 def _declared_spec_ids(folder: Path, pattern: str, key: str) -> dict[str, Path]:
@@ -19,15 +20,13 @@ def _declared_spec_ids(folder: Path, pattern: str, key: str) -> dict[str, Path]:
     """
     specs: dict[str, Path] = {}
     # Variants load from subfolders too (RC8's own core keeps 356 there, data/variants/anubis/...; Sanguinary
-    # Autonomist Defectors' mothership variants live in data/variants/mothership/, 2026-10-05). Hulls and weapons
-    # are flat in RC8's core, so they are not searched recursively.
-    found = folder.rglob(pattern) if pattern == "*.variant" else folder.glob(pattern)
-    for path in sorted(found):
+    # Autonomist Defectors' mothership variants live in data/variants/mothership/, 2026-10-05).
+    for path in specs_in(folder / "skins" if pattern == "*.skin" else folder, pattern.removeprefix("*")):
         declared = None
         try:
-            data, _ = _parse_json(path.read_text(encoding="utf-8-sig"))
+            data, _ = _parse_json(path.read_text(encoding="utf-8-sig", errors="replace"))
             declared = data.get(key) if isinstance(data, dict) else None
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError):
             pass
         specs[declared.strip() if isinstance(declared, str) and declared.strip() else path.stem] = path
     return specs

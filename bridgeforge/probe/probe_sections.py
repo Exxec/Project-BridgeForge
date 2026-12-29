@@ -7,16 +7,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from bridgeforge.scan.scan_spec_files import spec_files
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
 
 def variant_index(mod_root: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
     """({variant id: hull id}, {variant id: the module variants its `modules` lists}) of the mod's data/variants. `modules` is a
     {slot: variant} object or a list of them."""
-    variants_root = Path(mod_root) / "data" / "variants"
     hull_of: dict[str, str] = {}
     modules_of: dict[str, list[str]] = {}
-    for path in sorted(variants_root.rglob("*.variant")) if variants_root.is_dir() else []:
+    for path in spec_files(Path(mod_root), ".variant"):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict) or not isinstance(data.get("hullId"), str):
             continue

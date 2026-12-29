@@ -34,7 +34,7 @@ def _mod(root, rows: str, ships: dict, *, files: tuple = (), systems: dict | Non
     _write(mod / "mod_info.json", json.dumps({"id": "demomod", "name": "Demo", "version": "1.0", "gameVersion": "0.98.5a-RC7"}))
     _write(mod / "data" / "hulls" / "ship_data.csv", HULLS + rows)
     for name, spec in ships.items():
-        _write(mod / "data" / "hulls" / name, json.dumps(spec))
+        _write(mod / "data" / "hulls" / ("skins" if name.endswith(".skin") else "") / name, json.dumps(spec))
     for name, spec in (systems or {}).items():
         _write(mod / "data" / "shipsystems" / f"{name}.system", json.dumps(spec))
     for path in files:

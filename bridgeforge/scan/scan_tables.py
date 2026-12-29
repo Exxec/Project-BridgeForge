@@ -165,7 +165,7 @@ def _scan_projectiles(root: Path, result: ScanResult, below: list[Path], unsure:
     places = ("data/weapons", "data/shipsystems/wpn")
     own = {f"{folder}/{name}": spec for folder in places for name, spec in _own_specs(root, below, folder, ".wpn").items()}
     guns = {file: spec for file, spec in own.items() if spec.get("specClass") in ("projectile", "pulse")
-            and isinstance(spec.get("projectileSpecId"), str) and isinstance(spec.get("id"), str)}
+            and isinstance(spec.get("id"), str)}
     if not guns:
         return
     sources = (root, *below)
@@ -174,10 +174,12 @@ def _scan_projectiles(root: Path, result: ScanResult, below: list[Path], unsure:
                    (_own_specs(root, below, folder, ".proj"), *(_specs(source, folder, ".proj") for source in below)) for spec in specs.values()}
     rows = {ident for source in sources for ident in _csv_rows_by_id(source / "data/weapons/weapon_data.csv")}
     for file, spec in guns.items():
-        if spec["projectileSpecId"] in projectiles or spec["id"].strip() not in rows:
+        name = spec.get("projectileSpecId")
+        if (isinstance(name, str) and name in projectiles) or spec["id"].strip() not in rows:
             continue  # without a row the game drops the weapon before it looks at the projectile
         result.add(
             id="weapon-projectile-undefined", category="weapons", severity="high", classification="REVIEW", confidence="MEDIUM" if unsure else "HIGH",
             explanation="This weapon fires a projectile that no .proj file in data/weapons/proj or data/shipsystems/proj defines, and the game "
-                        "stops at start-up with 'Projectile spec for weapon [...] is null - most likely not found'." + _FROM_CODE + unsure,
-            file=file, evidence=[f"weapon:{spec['id']}", f"projectile:{spec['projectileSpecId']}"])
+                        "stops at start-up with 'Projectile spec for weapon [...] is null - most likely not found'."
+                        + ("" if name else " This one has no projectileSpecId at all, which the game asks for by name.") + _FROM_CODE + unsure,
+            file=file, evidence=[f"weapon:{spec['id']}", f"projectile:{name or '(no projectileSpecId)'}"])

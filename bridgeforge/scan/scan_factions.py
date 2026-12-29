@@ -12,6 +12,7 @@ from .scan_content import _vanilla_faction_ids
 from .scan_faction_files import faction_files, listed_faction_paths
 from .scan_javatext import _blank_java_comments
 from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _wing_ids_set
+from .scan_spec_files import specs_in
 
 
 def _faction_files(root: Path, result: ScanResult, vanilla_core: Path | None) -> list[Path]:
@@ -197,7 +198,7 @@ def _scan_carrier_rework_gap(root: Path, result: ScanResult) -> None:
     variant_wings_by_hull: dict[str, bool] = {}
     variants_root = root / "data" / "variants"
     if variants_root.is_dir():
-        for path in variants_root.rglob("*.variant"):
+        for path in specs_in(variants_root, ".variant"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue

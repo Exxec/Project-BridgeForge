@@ -12,6 +12,7 @@ from bridgeforge.game_csv import game_rows
 from .scan_json import _csv_header, _csv_rows_by_id, _load_lenient_json_file, _read_csv_rows_lenient
 from .scan_core import reference_cores
 from .scan_once import once_per_scan
+from .scan_spec_files import spec_files
 
 
 def _unregistered_skill_ids(vanilla_core: Path | None) -> set[str]:
@@ -114,7 +115,7 @@ def _ship_file_index(root: Path, vanilla_core: Path | None) -> dict[str, dict]:
     for base in (vanilla_core, root):
         if base is None or not base.is_dir():
             continue
-        for path in base.rglob("*.ship"):
+        for path in spec_files(base, ".ship"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -141,7 +142,7 @@ def _skin_index(root: Path, vanilla_core: Path | None) -> dict[str, str]:
     for base in (vanilla_core, root):
         if base is None or not base.is_dir():
             continue
-        for path in base.rglob("*.skin"):
+        for path in spec_files(base, ".skin"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -167,7 +168,7 @@ def _skin_weapon_slot_changes(root: Path, vanilla_core: Path | None) -> dict[str
     for base in (vanilla_core, root):
         if base is None or not base.is_dir():
             continue
-        for path in base.rglob("*.skin"):
+        for path in spec_files(base, ".skin"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -201,7 +202,7 @@ def _wpn_type_size_index(root: Path, vanilla_core: Path | None) -> dict[str, dic
     for base in (vanilla_core, root):
         if base is None or not base.is_dir():
             continue
-        for path in base.rglob("*.wpn"):
+        for path in spec_files(base, ".wpn"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -275,8 +276,7 @@ def carrier_bays_without_evidence(root: Path, vanilla_core: Path | None) -> list
         return []
     ships = _ship_file_index(root, None)
     wings_by_hull: Counter[str] = Counter()
-    variants_root = root / "data" / "variants"
-    for variant in sorted(variants_root.rglob("*.variant")) if variants_root.is_dir() else []:
+    for variant in spec_files(root, ".variant"):
         spec = _load_lenient_json_file(variant)
         if isinstance(spec, dict) and isinstance(spec.get("hullId"), str) and isinstance(spec.get("wings"), list):
             wings_by_hull[spec["hullId"]] = max(wings_by_hull[spec["hullId"]], len(spec["wings"]))
@@ -314,8 +314,7 @@ def _scan_carrier_bays_proposal(root: Path, result: ScanResult, vanilla_core: Pa
     ships = _ship_file_index(root, None)
     systems = _system_type_index(root, vanilla_core)
     wings_by_hull: Counter[str] = Counter()
-    variants_root = root / "data" / "variants"
-    for variant in sorted(variants_root.rglob("*.variant")) if variants_root.is_dir() else []:
+    for variant in spec_files(root, ".variant"):
         spec = _load_lenient_json_file(variant)
         if isinstance(spec, dict) and isinstance(spec.get("hullId"), str) and isinstance(spec.get("wings"), list):
             wings_by_hull[spec["hullId"]] = max(wings_by_hull[spec["hullId"]], len(spec["wings"]))
@@ -428,7 +427,7 @@ def _scan_variant_validity(root: Path, result: ScanResult, vanilla_core: Path | 
         (vanilla_core / "data" / "hulls" / "wing_data.csv") if vanilla_core else None,
     )
 
-    for path in sorted(variants_root.rglob("*.variant")):
+    for path in spec_files(root, ".variant"):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             continue

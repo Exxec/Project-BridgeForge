@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from bridgeforge.probe.probe_sections import variant_index
+from bridgeforge.scan.scan_spec_files import spec_files
 
 # What a class that puts ships of its own choosing into the game calls or sets; the last two are MagicLib's fleet builder.
 BUILDERS = ("addFleetMember", "createEmptyFleet", "createFleetMember", "flagshipVariantId", "spawnShipOrWing", "setFlagshipVariant", "setSupportFleet")
@@ -58,7 +59,7 @@ def _own_hulls(mod_root: Path) -> set[str]:
     from bridgeforge.scan.scanner import _load_lenient_json_file
 
     hulls = mod_root / "data" / "hulls"
-    skins = [_load_lenient_json_file(path) for path in hulls.rglob("*.skin")] if hulls.is_dir() else []
+    skins = [_load_lenient_json_file(path) for path in spec_files(mod_root, ".skin")]
     return _csv_ids(hulls / "ship_data.csv") | {str(skin.get("skinHullId")) for skin in skins if isinstance(skin, dict)}
 
 

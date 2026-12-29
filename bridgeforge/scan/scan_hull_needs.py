@@ -23,6 +23,7 @@ from ..models import ScanResult
 from .scan_dependencies import _dependency_roots
 from .scan_faction_files import dependencies_seen
 from .scan_json import _load_lenient_json_file
+from .scan_spec_files import spec_files
 
 HULL_STYLES = "data/config/hull_styles.json"
 ENGINE_STYLES = "data/config/engine_styles.json"
@@ -102,8 +103,8 @@ def _held(relative: str, roots: list[Path]) -> bool:
 
 
 def own_hull_files(root: Path) -> list[Path]:
-    hulls = Path(root) / "data" / "hulls"
-    return sorted([*hulls.rglob("*.ship"), *hulls.rglob("*.skin")]) if hulls.is_dir() else []
+    """The .ship and .skin files the game reads."""
+    return sorted([*spec_files(root, ".ship"), *spec_files(root, ".skin")])
 
 
 def hull_style_gaps(root: Path, others: list[Path]) -> list[dict]:
@@ -217,7 +218,7 @@ def _unread(roots: list[Path]) -> set[str]:
 def scan_hull_needs(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
     """The gaps above for the mod's own hulls. A file that does not parse, and a hull whose base or system is defined nowhere, are
     other checks' findings."""
-    if vanilla_core is None or not own_hull_files(root) or not (Path(vanilla_core) / HULL_STYLES).is_file():
+    if vanilla_core is None or not (own_hull_files(root) or (root / HULL_STYLES).is_file()) or not (Path(vanilla_core) / HULL_STYLES).is_file():
         return
     from ..phase_sprites import light_index
 

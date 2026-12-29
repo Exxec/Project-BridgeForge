@@ -16,6 +16,7 @@ from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mod
 from bridgeforge.probe.probe_mod_build import RELEASE_RELATIVE
 from bridgeforge.probe.probe_sections import ship_sections, variant_index
 from bridgeforge.game_csv import game_rows  # a row whose first character is `#` does not exist for the game (RC8-47)
+from bridgeforge.scan.scan_spec_files import spec_files
 from bridgeforge.scan.scanner import _hull_hints, _load_lenient_json_file, _wing_ids_set
 
 DEFAULT_CAMPAIGN_INTERVAL_DAYS = 5.0
@@ -278,15 +279,24 @@ def _render_profile_text(profile: dict[str, object]) -> str:
 
 
 def _hull_sizes(mod_root: Path) -> dict[str, str]:
-    """hullId -> hullSize from every .ship file (keyed by the declared hullId, not the file name). Also those in subfolders, so a fighter
-    there is not planned as a ship (106.5); a file directly in data/hulls wins over a copy below it."""
+    """hullId -> hullSize from every .ship file the game reads (keyed by the declared hullId, not the file name)."""
     sizes: dict[str, str] = {}
-    hulls = mod_root / "data" / "hulls"
-    for path in sorted(hulls.rglob("*.ship"), key=lambda p: (p.parent == hulls, p)):
+    for path in spec_files(mod_root, ".ship"):
         data = _load_lenient_json_file(path)
         if isinstance(data, dict) and isinstance(data.get("hullId"), str) and isinstance(data.get("hullSize"), str):
             sizes[data["hullId"]] = data["hullSize"].strip().upper()
     return sizes
+
+
+def _spare_hulls(mod_root: Path) -> set[str]:
+    """Hulls whose only .ship file is where the game does not read it (RC8-100): it passes over their ship_data rows (106.5)."""
+    ids: dict[bool, set[str]] = {True: set(), False: set()}
+    read = set(spec_files(mod_root, ".ship"))
+    for path in (mod_root / "data" / "hulls").rglob("*.ship"):
+        data = _load_lenient_json_file(path)
+        ident = data.get("hullId") if isinstance(data, dict) else None
+        ids[path in read].add(ident if isinstance(ident, str) else path.stem)
+    return ids[False] - ids[True]
 
 
 def _hull_inventory(mod_root: Path) -> list[str]:
@@ -298,10 +308,11 @@ def _hull_inventory(mod_root: Path) -> list[str]:
     """
     path = mod_root / "data" / "hulls" / "ship_data.csv"
     sizes = _hull_sizes(mod_root)
+    spare = _spare_hulls(mod_root)
     hulls: list[str] = []
     for row in game_rows(path) or []:
         hull_id = (row.get("id") or "").strip()
-        if not hull_id or hull_id.startswith("#"):
+        if not hull_id or hull_id.startswith("#") or hull_id in spare:
             continue
         hints = _hull_hints(row)  # whole names: SHIP_WITH_MODULES is the parent ship, and as text it holds MODULE (93.11)
         if "MODULE" in hints or "FIGHTER" in hints or sizes.get(hull_id) == "FIGHTER":
@@ -348,7 +359,7 @@ def _skin_hulls(mod_root: Path, deployable: list[str]) -> list[str]:
     own = {(row.get("id") or "").strip() for row in game_rows(hulls_dir / "ship_data.csv") or []}
     allowed = set(deployable)
     bases: dict[str, str] = {}
-    for path in sorted(hulls_dir.rglob("*.skin")):
+    for path in spec_files(mod_root, ".skin"):
         data = _load_lenient_json_file(path)
         if isinstance(data, dict) and isinstance(data.get("skinHullId"), str) and data["skinHullId"] \
                 and isinstance(data.get("baseHullId"), str):
@@ -388,7 +399,7 @@ def _variant_by_hull(mod_root: Path, hulls: list[str]) -> dict[str, str]:
     if not variants_root.is_dir():
         return by_hull
     wanted = set(hulls)
-    for path in sorted(variants_root.rglob("*.variant")):
+    for path in spec_files(mod_root, ".variant"):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             continue
@@ -445,7 +456,7 @@ def _content_variants(mod_root: Path, deployable_hulls: list[str]) -> dict[str, 
     other: set[str] = set()
     if variants_root.is_dir():
         deployable = set(deployable_hulls)
-        for path in sorted(variants_root.rglob("*.variant")):
+        for path in spec_files(mod_root, ".variant"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -513,7 +524,7 @@ def _content_ship_hulls(mod_root: Path, deployable_hulls: list[str]) -> dict[str
     variants_root = mod_root / "data" / "variants"
     if variants_root.is_dir():
         deployable = set(deployable_hulls)
-        for path in sorted(variants_root.rglob("*.variant")):
+        for path in spec_files(mod_root, ".variant"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict) or data.get("hullId") not in deployable:
                 continue

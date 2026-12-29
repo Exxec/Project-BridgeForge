@@ -15,6 +15,7 @@ from .scan_javatext import _blank_java_comments
 from .scan_json import _csv_first_column_ids, _emit_json_tolerance_findings, _json_encoding_finding, _json_trailing_data_finding, _load_lenient_json_file, _parse_json, _repair_missing_commas, _unverified_json_syntax_finding
 from .scan_json_load import emit_comment_load_findings
 from .scan_missions import _is_mission_source
+from .scan_spec_files import specs_in
 
 
 def _scan_assets(root: Path, result: ScanResult) -> None:
@@ -275,10 +276,10 @@ def _scan_content_graph(root: Path, result: ScanResult) -> None:
     variants_root = root / "data" / "variants"
     variant_ids = set(_declared_spec_ids(variants_root, "*.variant", "variantId"))
     misplaced: list[dict[str, str]] = []
-    for path in sorted(variants_root.rglob("*.variant")):
+    for path in specs_in(variants_root, ".variant"):
         try:
-            data, _ = _parse_json(path.read_text(encoding="utf-8-sig"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            data, _ = _parse_json(path.read_text(encoding="utf-8-sig", errors="replace"))
+        except (OSError, json.JSONDecodeError):
             continue
         if not isinstance(data, dict):
             continue

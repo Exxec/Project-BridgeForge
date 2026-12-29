@@ -17,6 +17,7 @@ from .scan_hull_needs import UNSEEN_DEPENDENCY
 from .scan_json import _load_lenient_json_file
 from .scan_once import once_per_scan
 from .scan_ships import _ship_file_index, _skin_index
+from .scan_spec_files import spec_files
 
 _VARIANT_ID = re.compile(r'^[^#\n]*?variantId"?\s*:\s*(?:"([^"\n]+)"|([^",\s}]+))', re.MULTILINE)  # not on a commented-out line
 PORTRAIT_LISTS = ("player_male", "player_female", "standard_male", "standard_female")
@@ -44,12 +45,12 @@ def _json(path: Path) -> dict:
 @once_per_scan
 def variant_files(folder: Path) -> dict[str, str]:
     """{loadout id: its file's name} of one mod or the game. A loadout is its `variantId`, not its file name (104.41)."""
-    return {_named_id(path) or path.stem: path.stem for path in (folder / "data" / "variants").rglob("*.variant")}
+    return {_named_id(path) or path.stem: path.stem for path in spec_files(folder, ".variant")}
 
 
 @once_per_scan
 def _system_ids(folder: Path) -> list[str]:
-    systems = [(_json(path).get("id"), path.stem) for path in (folder / "data" / "shipsystems").rglob("*.system")]
+    systems = [(_json(path).get("id"), path.stem) for path in spec_files(folder, ".system")]
     return [ident if isinstance(ident, str) and ident else stem for ident, stem in systems]
 
 
@@ -62,7 +63,7 @@ def _wing_links(root: Path) -> Iterator[Link]:
 
 
 def _module_links(root: Path) -> Iterator[Link]:
-    for path in sorted((root / "data" / "variants").rglob("*.variant")):
+    for path in spec_files(root, ".variant"):
         modules = _json(path).get("modules")
         for block in modules if isinstance(modules, list) else [modules]:
             for slot, variant in block.items() if isinstance(block, dict) else ():
@@ -76,7 +77,7 @@ def _system_links(root: Path, hulls: set[str]) -> Iterator[Link]:
         system, hull = (row.get("system id") or "").strip(), (row.get("id") or "").strip()
         if system and hull in hulls:  # the game leaves out a row without a .ship file
             yield "hull-system-missing", system, table, f"hull:{hull}"
-    for path in sorted((root / "data" / "hulls").rglob("*.skin")):
+    for path in spec_files(root, ".skin"):
         skin = _json(path)
         named = skin.get("systemId")
         if isinstance(named, str) and named.strip():

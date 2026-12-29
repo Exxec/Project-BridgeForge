@@ -11,6 +11,7 @@ from .scan_common import _relative
 from .scan_dependencies import _dependency_roots
 from .scan_json import _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
 from .scan_ships import _csv_id_index, _ship_file_index, _skin_index, _wpn_type_size_index
+from .scan_spec_files import spec_files
 
 
 _RULE_COMMAND_PATTERN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)")
@@ -229,11 +230,11 @@ def _scan_description_missing(root: Path, result: ScanResult, vanilla_core: Path
     for base in (root,):
         if base is None or not Path(base).is_dir():
             continue
-        for path in Path(base).rglob("*.wpn"):
+        for path in spec_files(base, ".wpn"):
             spec = _load_lenient_json_file(path)
             spec_id = spec.get("id") if isinstance(spec, dict) and isinstance(spec.get("id"), str) else path.stem
             weapon_specs[spec_id] = str(spec.get("type", "")).upper() if isinstance(spec, dict) else ""
-        for path in Path(base).rglob("*.system"):
+        for path in spec_files(base, ".system"):
             spec = _load_lenient_json_file(path)
             system_specs.add(spec["id"] if isinstance(spec, dict) and isinstance(spec.get("id"), str) else path.stem)
 
@@ -385,7 +386,7 @@ _IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif")
 
 def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: Path | None) -> None:
     """A sprite/sound path named in mod data that resolves to no file in the mod or vanilla."""
-    for path in sorted(root.rglob("*.ship")):
+    for path in spec_files(root, ".ship"):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             continue
@@ -394,14 +395,14 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
             _report_asset_reference_missing(result, root, vanilla_core, _relative(root, path), "spriteName", sprite)
 
     # A skin without a sprite of its own shows its base hull's. Without a core this would name every vanilla picture a skin reuses.
-    for path in sorted(root.rglob("*.skin")) if vanilla_core is not None else []:
+    for path in spec_files(root, ".skin") if vanilla_core is not None else []:
         data = _load_lenient_json_file(path)
         sprite = data.get("spriteName") if isinstance(data, dict) else None
         if isinstance(sprite, str) and sprite.strip():
             _report_asset_reference_missing(result, root, vanilla_core, _relative(root, path), "spriteName", sprite)
 
     wpn_fields = ("turretSprite", "hardpointSprite", "turretUnderSprite", "hardpointUnderSprite", "turretGunSprite", "hardpointGunSprite")
-    for path in sorted(root.rglob("*.wpn")):
+    for path in spec_files(root, ".wpn"):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             continue
@@ -410,7 +411,7 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
             if isinstance(value, str) and value.strip():
                 _report_asset_reference_missing(result, root, vanilla_core, _relative(root, path), field, value)
 
-    for path in sorted(root.rglob("*.proj")):
+    for path in spec_files(root, ".proj"):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             continue

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from pathlib import Path
 
+from ..game_csv import game_rows
 from .scan_once import once_per_scan
 
 FACTIONS = Path("data", "world", "factions")
@@ -17,10 +18,8 @@ def listed_faction_paths(folders: Iterable[Path]) -> set[str]:
         listing = Path(folder) / FACTIONS / "factions.csv"
         if not listing.is_file():
             continue
-        for line in listing.read_text(encoding="utf-8-sig", errors="replace").splitlines()[1:]:
-            cell = line.split(",")[0].strip().strip('"').replace("\\", "/")
-            if cell and not line.startswith("#"):
-                paths.add(cell.lower())
+        cells = [(row.get("faction") or "").strip().replace("\\", "/") for row in game_rows(listing) or []]
+        paths |= {cell.lower() for cell in cells if cell}
     return paths
 
 
@@ -50,8 +49,9 @@ def _mod_ids(folder: Path) -> set[str]:
 
 
 def dependencies_seen(root: Path, dependencies: list[Path]) -> bool:
-    """Every dependency the mod declares is among the given folders, so what none of them has is nowhere."""
+    """Every dependency the mod declares, and every one those declare, is among the given folders, so what none of them has is
+    nowhere."""
     from bridgeforge.bytecode.java_toolchain import declared_dependencies
 
-    declared = set(declared_dependencies(root) or [])
-    return not declared or declared <= {ident for folder in dependencies for ident in _mod_ids(folder)}
+    declared = {ident for folder in (root, *dependencies) for ident in declared_dependencies(folder) or []}
+    return declared <= {ident for folder in (root, *dependencies) for ident in _mod_ids(folder)}

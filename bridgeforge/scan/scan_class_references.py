@@ -10,15 +10,17 @@ from .scan_classfile import _dependency_jar_class_names, game_loaded_jars, iter_
 from .scan_common import _relative
 from .scan_content import _source_class_index
 from .scan_dependencies import _dependency_roots
+from .scan_faction_files import dependencies_seen
 from .scan_jarchecks import _vanilla_api_jar_class_info, _vanilla_loose_script_fqns
 from .scan_json import _load_lenient_json_file
+from .scan_spec_files import spec_files
 
 _EXTERNAL_DEPENDENCY_PREFIXES = ("org.lazywizard", "org.magiclib", "org.dark", "lunalib", "exerelin")
 # (file, field): the tables and lists whose classes the game loads while it starts (RC8-94), or for weapons as they are read.
 CLASS_COLUMNS = (
     ("data/hullmods/hull_mods.csv", "script"), ("data/shipsystems/ship_systems.csv", "script"), ("data/campaign/submarkets.csv", "script"),
     ("data/campaign/industries.csv", "plugin"), ("data/campaign/market_conditions.csv", "script"), ("data/campaign/special_items.csv", "plugin"),
-    ("data/campaign/abilities.csv", "plugin"))
+    ("data/campaign/abilities.csv", "plugin"), ("data/campaign/abilities.csv", "ai"), ("data/world/generators.csv", "className"))
 _ENTITIES = "data/config/custom_entities.json"
 CLASS_KEYS = ((_ENTITIES, "pluginClass"), ("data/config/battle_objectives.json", "effectClass"),
               ("data/campaign/terrain.json", "plugin"), ("data/campaign/events.json", "script"))
@@ -66,9 +68,8 @@ def _table_references(root: Path) -> list[Reference]:
 
 def _spec_references(root: Path) -> list[Reference]:
     references: list[Reference] = []
-    systems = root / "data" / "shipsystems"
-    groups = ((systems.rglob("*.system") if systems.is_dir() else (), ("statsScript", "aiScript")),
-              *((root.rglob(pattern), ("onHitEffect", "everyFrameEffect", "onFireEffect")) for pattern in ("*.wpn", "*.proj")))
+    groups = ((spec_files(root, ".system"), ("statsScript", "aiScript")),
+              *((spec_files(root, suffix), ("onHitEffect", "everyFrameEffect", "onFireEffect")) for suffix in (".wpn", ".proj")))
     for paths, fields in groups:
         for path in paths:
             references += [(_relative(root, path), field, value) for field, value in _named(_load_lenient_json_file(path), fields)]
@@ -109,9 +110,6 @@ def _entities_never_loaded(root: Path, vanilla_core: Path | None, provider_roots
     """{class: entity} of the custom_entities.json entries whose `baseId` leads to no entity. The game tries such an entry ten times
     and then leaves it out without a word, so its class is never asked for (javap of RC10 `SpecStore`, 2026-12-28; Epta Consortium's
     entry names itself). Empty when an entry may be based on a mod or a core this scan did not see."""
-    from ..bytecode.java_toolchain import declared_dependencies
-    from ..mod_files import read_mod_info
-
     own = _load_lenient_json_file(root / _ENTITIES) if (root / _ENTITIES).is_file() else None
     if not isinstance(own, dict):
         return {}
@@ -121,8 +119,7 @@ def _entities_never_loaded(root: Path, vanilla_core: Path | None, provider_roots
         data = _load_lenient_json_file(folder / _ENTITIES) if (folder / _ENTITIES).is_file() else None
         entries.update(data if isinstance(data, dict) else {})
     entries.update(own)
-    unseen = set(declared_dependencies(root) or []) - {(read_mod_info(folder) or {}).get("id") for folder in providers}
-    all_seen = vanilla_core is not None and (vanilla_core / _ENTITIES).is_file() and not unseen
+    all_seen = vanilla_core is not None and (vanilla_core / _ENTITIES).is_file() and dependencies_seen(root, providers)
     lost: dict[str, str] = {}
     asked_for: set[str] = set()
     for ident, entry in own.items():
@@ -134,16 +131,18 @@ def _entities_never_loaded(root: Path, vanilla_core: Path | None, provider_roots
         looped = isinstance(current, str) and current in seen
         classes = {value for _field, value in _named(entry, ("pluginClass",))}
         if current and (looped or all_seen):
-            lost |= dict.fromkeys(classes, ident)
+            lost.update({value: ident for value in classes})
         else:
             asked_for |= classes
     return {name: ident for name, ident in lost.items() if name not in asked_for}
 
 
 def _loadable_sources(root: Path, sources: dict[str, str]) -> set[str]:
-    """The source classes the game compiles by itself: those under data/, or anywhere at the path their package names. A source
-    under src/ is for the build alone."""
-    return {name for name, file in sources.items() if file.startswith("data/") or file == name.replace(".", "/") + ".java"}
+    """The source classes the game compiles by itself: those at the path their package names. A source under src/ is for the build
+    alone."""
+    from ..system_reachability import loadable_source
+
+    return {name for name, file in sources.items() if loadable_source(root, root / file)}
 
 
 def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]:
@@ -211,7 +210,7 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
             beyond = _provider_classes(root, provider_roots) if beyond is None else beyond
             if class_name in beyond:
                 continue
-        if class_name not in sources and _is_external_dependency_class(class_name) and not _library_was_read(class_name, beyond or set()):
+        if _is_external_dependency_class(class_name) and not _library_was_read(class_name, beyond or set()):
             _report_unverified(result, reference, "external")
             continue
         _report_missing(result, reference, sources.get(class_name), vanilla_core is not None, _is_external_dependency_class(class_name))

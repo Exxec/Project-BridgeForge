@@ -12,6 +12,7 @@ from .scan_drone_variants import _rows
 from .scan_faction_files import FACTIONS, faction_files, listed_faction_paths
 from .scan_json import _wing_ids_set
 from .scan_dependencies import _dependency_roots
+from .scan_spec_files import spec_files
 from .scan_spec_links import _json, _named_id, variant_files
 
 ROLES = FACTIONS / "default_ship_roles.json"
@@ -37,7 +38,7 @@ def _variant_hulls(sources: Iterable[Path], wanted: set[str]) -> set[str]:
     kite_Interceptor.variant is `kite_hegemony_Interceptor` (104.41)."""
     hulls: dict[str, str] = {}
     for source in sources:
-        for path in (source / "data" / "variants").rglob("*.variant"):
+        for path in spec_files(source, ".variant"):
             data = _json(path) if path.stem in wanted or _named_id(path) in wanted else {}
             ident, hull = data.get("variantId", path.stem), data.get("hullId")
             if isinstance(ident, str) and ident in wanted and isinstance(hull, str):
@@ -95,8 +96,8 @@ def _loaded_factions(root: Path, below: Iterable[Path]) -> list[Path]:
 
 
 def _role_names(root: Path, below: list[Path], wings: set[str]) -> dict[str, list[tuple[Path, str]]]:
-    """{name: [(file, role)]} of every name the mod's fleet roles hold. A defined wing written without `_wing` in a .faction is left
-    to shiproles-wing-id, which reads those files."""
+    """{name: [(file, role)]} of every name the mod's fleet roles hold. `wings`: those of the mod and the game. One of them written
+    without `_wing` in a .faction is left to shiproles-wing-id, which knows no others."""
     tables = [(root / ROLES, _json(root / ROLES)), *((path, _table(_json(path).get("shipRoles"))) for path in _loaded_factions(root, below))]
     named: dict[str, list[tuple[Path, str]]] = {}
     for path, roles in tables:
@@ -115,7 +116,7 @@ def _scan_role_variants(root: Path, result: ScanResult, vanilla_core: Path | Non
     below = [vanilla_core, *_dependency_roots(root, provider_roots)]
     sources = [*below, root]
     wings = set().union(*(_wing_ids_set(source / "data" / "hulls" / "wing_data.csv") for source in sources))
-    named = _role_names(root, below, wings)
+    named = _role_names(root, below, set().union(*(_wing_ids_set(source / "data" / "hulls" / "wing_data.csv") for source in (root, vanilla_core))))
     if not named:
         return
     ids, renamed = _defined_variants(sources)

@@ -141,7 +141,7 @@ def _scan_mission_local_fleet_references(root: Path, result: ScanResult, vanilla
     prefix = f"{mod_id}_"
     variant_paths = _declared_spec_ids(root / "data" / "variants", "*.variant", "variantId")
     variants = set(variant_paths)
-    hulls = set(_ship_file_index(root, None))  # subfolders too, as the game reads them
+    hulls = set(_ship_file_index(root, None))
     weapons = set(_declared_spec_ids(root / "data" / "weapons", "*.wpn", "id"))
     # A mission variant's hullId commonly targets a .skin's id rather than a bare .ship's, the
     # same pattern _scan_variant_validity already resolves (Leon-Heavy-Industries' four
