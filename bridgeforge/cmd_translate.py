@@ -394,7 +394,8 @@ def _run_renamed_ids(args: argparse.Namespace) -> int:
         for r in results:
             extra = (" -> " + ", ".join(r["renamed_to"])) if r.get("renamed_to") else ""
             near = ("; similar: " + ", ".join(f"{s['id']} ({s['name']})" for s in r["similar"])) if r.get("similar") else ""
-            print(f"{r['verdict']:<16} {r['id']}{extra}{near}")
+            why = f": {r['why']}" if r.get("why") else ""
+            print(f"{r['verdict']:<16} {r['id']}{extra}{near}{why}")
     return 0
 
 

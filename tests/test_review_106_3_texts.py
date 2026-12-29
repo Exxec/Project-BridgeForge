@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from bridgeforge.cmd_translate import _run_translate_batch
+from bridgeforge.cmd_translate import _run_renamed_ids, _run_translate_batch
 from bridgeforge.descriptions import DescriptionsError, apply_draft, parse_draft_sources
 from bridgeforge.descriptions_draft import DRAFT_RELATIVE, draft_workspace
 from bridgeforge.game_csv import loader_records, loader_rows, loader_table
@@ -312,6 +312,15 @@ class DescriptionCopyTests(unittest.TestCase):
                 apply_draft(workspace, _put(root / "d.md", row + row.replace("One", "Two")))
             apply_draft(workspace, _put(root / "d.md", row + row))
             self.assertEqual([r["text1"] for r in self._rows(workspace)], ["One."])
+
+
+class RenamedIdsOutputTests(unittest.TestCase):
+    def test_the_reason_of_a_verdict_is_printed(self) -> None:
+        rows = [{"verdict": "UNREADABLE_TABLE", "id": "hull:a", "why": "ship_data.csv is not UTF-8"}, {"verdict": "STILL_DEFINED", "id": "hull:b"}]
+        out = io.StringIO()
+        with mock.patch("bridgeforge.renamed_ids.find_renamed", return_value=rows), contextlib.redirect_stdout(out):
+            _run_renamed_ids(mock.Mock(json=False))
+        self.assertEqual(out.getvalue().splitlines(), ["UNREADABLE_TABLE hull:a: ship_data.csv is not UTF-8", "STILL_DEFINED    hull:b"])
 
 
 class ProposedValueTests(unittest.TestCase):
