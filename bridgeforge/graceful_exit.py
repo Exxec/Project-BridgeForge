@@ -8,9 +8,8 @@ the caller then kills the tree, as before. A code is never inferred.
 
 None of the 368 automated runs of the 0.98.5a rigs left by itself up to 2026-12-29: 347 of _rig-0985a's 350 were still up after the
 60 s. LWJGL, which owns the window, does not know WM_CLOSE; it takes SC_CLOSE, which the title bar's button sends
-(docs/RC8_BEHAVIOUR.md RC8-112). SC_CLOSE was never tried on the game, and a game that really shuts down may log errors or crash on the way out,
-which triage would hold against a finished run. So it is asked for only with BRIDGEFORGE_GRACEFUL_CLOSE=title-bar until one live run
-has shown a clean exit (docs/LOCAL_HANDOFF.md); then `close_message`'s default changes.
+(docs/RC8_BEHAVIOUR.md RC8-112). SC_CLOSE is the default since DIAG-A8-20261229-GRP, the first automated run that ended by itself: NATURAL,
+code 0, no ERROR, no Fatal. BRIDGEFORGE_GRACEFUL_CLOSE=wm-close asks the old way.
 """
 from __future__ import annotations
 
@@ -23,7 +22,7 @@ from pathlib import Path
 
 DONE_FILE = "bf_probe_done.data"  # SettingsAPI appends ".data" to the name the probe writes ("bf_probe_done")
 WM_CLOSE, WM_SYSCOMMAND, SC_CLOSE = 0x0010, 0x0112, 0xF060
-CLOSE_VARIABLE, TITLE_BAR = "BRIDGEFORGE_GRACEFUL_CLOSE", "title-bar"
+CLOSE_VARIABLE, TITLE_BAR, OLD_WAY = "BRIDGEFORGE_GRACEFUL_CLOSE", "title-bar", "wm-close"
 DONE_WAIT_SECONDS = 20.0
 CLOSE_WAIT_SECONDS = 60.0
 DONE_POLL_SECONDS = 1.0
@@ -64,9 +63,9 @@ def wait_for_done(rig: Path, manifest_id: str, timeout: float = DONE_WAIT_SECOND
 
 def close_message() -> tuple[str, int, int]:
     """(name for the exit record, message, wParam) of the close request."""
-    if os.environ.get(CLOSE_VARIABLE, "").strip() == TITLE_BAR:  # `set X=y & ...` in a .cmd keeps the space
-        return TITLE_BAR, WM_SYSCOMMAND, SC_CLOSE
-    return "wm-close", WM_CLOSE, 0
+    if os.environ.get(CLOSE_VARIABLE, "").strip() == OLD_WAY:  # `set X=y & ...` in a .cmd keeps the space
+        return OLD_WAY, WM_CLOSE, 0
+    return TITLE_BAR, WM_SYSCOMMAND, SC_CLOSE
 
 
 def post_close(pids: set[int]) -> bool:

@@ -135,7 +135,7 @@ class RunningGameTests(unittest.TestCase):
                     mock.patch("bridgeforge.launcher_click.descendant_pids", return_value=set()), \
                     mock.patch.object(graceful_exit, "sys", mock.Mock(platform="win32")), \
                     mock.patch.object(graceful_exit, "CLOSE_WAIT_SECONDS", 0), \
-                    mock.patch.dict("os.environ", {graceful_exit.CLOSE_VARIABLE: "title-bar" if title_bar else ""}), \
+                    mock.patch.dict("os.environ", {graceful_exit.CLOSE_VARIABLE: "" if title_bar else "wm-close "}), \
                     mock.patch("bridgeforge.game_click.game_window", return_value=(77, 0, 0, 10, 10) if window else None), \
                     mock.patch("bridgeforge.game_click._user32", return_value=mock.Mock(PostMessageW=post_message)), \
                     mock.patch.object(live_run, "_terminate_tree", create=True), \
@@ -161,10 +161,11 @@ class RunningGameTests(unittest.TestCase):
             self._run(marker=False)
         self.assertEqual(self.why, {"reason": NO_MARKER})
 
-    def test_the_default_request_is_still_wm_close(self) -> None:
-        # The title bar's request waits for a live run that shows a clean exit; flip this with `close_message`.
-        with mock.patch.dict("os.environ", {graceful_exit.CLOSE_VARIABLE: ""}):
-            self.assertEqual(graceful_exit.close_message(), ("wm-close", 0x0010, 0))
+    def test_the_default_request_is_the_title_bars(self) -> None:
+        # DIAG-A8-20261229-GRP ended by itself with it; WM_CLOSE never ended one of 368 runs (RC8-112).
+        for value, asked in (("", ("title-bar", 0x0112, 0xF060)), ("wm-close", ("wm-close", 0x0010, 0))):
+            with mock.patch.dict("os.environ", {graceful_exit.CLOSE_VARIABLE: value}):
+                self.assertEqual(graceful_exit.close_message(), asked)
 
     def test_default_run_with_the_marker_records_natural_with_the_code(self) -> None:
         self.assertEqual(self._run(marker=True), (NATURAL, 5))

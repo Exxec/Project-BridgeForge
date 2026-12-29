@@ -372,3 +372,50 @@ were looked for in a folder no workspace has.
 383 workspaces, none before. The one stored behaviour comparison (Flu-X) must be made again; it was not a PASS before either.
 
 **Limits.** A sound named only by jar code is not listed by a copy plan. An empty `In operation/` does not stop a snapshot, only a missing one. `balance-record` refuses to combine runs with different probe settings, also where the difference may not matter. Recipe trials stored before this change are not corrected until they are run again. Nothing here was seen in a live run.
+
+## Phase 3, area 8: the Java code
+
+Reviewed 2026-12-29 at 609d5952 by one fresh read-only agent: the probe mod, the Janino harness, the capacity mod and what reads their output.
+
+| # | Kind | Fault | Verdict |
+|---|---|---|---|
+| 1 | K1, K4, K7 | a loose script Janino could not load, or one whose package is not its folder, counted as compiled | fixed: judged by its place, as the game does (RC8-108); NOT_LOADED and "never asked for" are UNKNOWN |
+| 2 | K1, K6 | factions the game does not know, and hull mod descriptions, passed without having been looked at | fixed: a line for each; tallies count only what answered; warnings shown per mod |
+| 3 | K1 | the bounty check did not compare the flagship or the number of escorts | fixed |
+| 4 | K1, K8 | a reload that lost entities was put down to "one system with fewer entities" | fixed: every differing system is named; asteroids and junk are listed, not compared (RC8-109) |
+| 5 | K1 | days without a frame were missing from the performance lines | fixed |
+| 6, 7 | K1, K6 | capacity and raid results | fixed with area 7, second part |
+| 8 | order | scenario steps were lost after a reload | fixed |
+
+**Could an earlier decision be wrong? Checked on this machine, 2026-12-29.** Of 383 workspaces 185 have loose scripts: 121 PASS and 64 FAIL before, now 117 PASS, 64 FAIL and four UNKNOWN (Content-Unlocking-Missions, Disassemble Reassemble,
+Militarized Odyssey 2, Musashi Manufactorum), each for files nothing was seen to ask for. In 361 recorded passes no mod lacked a fleet line for a faction of its own. The hull mod description check had looked at nothing in 383 of 386 logged runs, so
+no earlier record shows that those descriptions work.
+
+**Second review.** Two fresh agents: about 20 more faults, most of them near variants of 1 (rule commands, a `#` inside quotes, a package that is only the end of the path), and warnings that no report showed.
+
+**Limits.** Hyperspace is not part of the save fingerprint. A class name built in code cannot be followed, so such a file stays UNKNOWN. **Seen in the game, 2026-12-29 (probe 0.3.20).** RC10Y-20261229-VOID2 passed. DIAG-A8-20261229-GRP, with a reload: 14 hull mod descriptions looked at, 0 failed; 18 bounties built and two that need a mod the run did not have; the
+entity Corvus loses at every reload is `magiclib_campaign_trail_tracker_object`, MagicLib's own, not a revived mod's (RC8-109). The first run without the console mod could not load two optional command classes and was repeated.
+
+## Phase 3, area 9: tests, CI, hooks and scripts
+
+Reviewed 2026-12-29 at ec5b3fc8 by one fresh read-only agent: what the stand-ins for the game, git and Java promise, what CI and the hooks can miss, and the scripts of the skills.
+
+| # | Kind | Fault | Verdict |
+|---|---|---|---|
+| 1 | K4 | the probe's Java was compiled by no test in CI; a file that cannot be parsed stayed green | fixed: parsed in CI |
+| 2 | K5 | no automated run had ever left the game by itself, while the stand-in always did | fixed: the reason is recorded, and the close request is the one the game's window reads (RC8-112) |
+| 3 | K5, K9 | the stand-in for the game started a battle on any click | fixed: it has screens |
+| 4 | K4 | a crashed suite was quoted as OK | fixed: DID NOT FINISH |
+| 5 | K4 | test files with a byte order mark counted as importing nothing, so 28 modules had no selected tests | fixed |
+| 6 | K4 | nothing noticed tests skipped for want of a JDK; the coverage floor was nine points low | fixed: CI fails without a JDK, floor 88 |
+| 7 | K4 | the nightly contract check could be green having checked nothing | fixed: only the two projects it cannot read may be left out, by name |
+| 8 | order, K4 | a merge could come before the coverage job existed, and take a commit nobody had checked | fixed: named jobs, head commit |
+| 9 | K2 | a known failure excused every test of the same name | fixed: full id |
+| 13-21 | K4, K5 | smaller ones in scripts, hooks and the shard runner | fixed |
+| 10-12 | K2, K4, K8 | ratchets that count per file, miss some ways of writing, or accept a negative mention | open, 106.4 |
+
+**Could an earlier decision be wrong? Checked on this machine, 2026-12-29.** None of the 60 pull requests merged last was merged before its checks had finished. No verdict rested on a natural exit, but two roadmap closures said that one had been recorded; both are corrected.
+
+**Seen in the game, 2026-12-29.** DIAG-A8-20261229-GRP was asked to close the new way and ended by itself: NATURAL, code 0, the first of 368 automated runs. It is the default now and saves about a minute per run.
+
+**Limits.** Not reached: the stand-ins of `rig_doctor`, the skill scripts `sweep_check.py`, `read_results.py` and `scratch_mods.py`, and each `test_review_106_3_*` module one by one.

@@ -221,12 +221,7 @@ Built and unit-tested offline; nothing below has been run. Order matters: R1 fir
    `process_exit_observed`. Check the code is the launcher's (`cmd /c run-j25-direct.bat`): it equals Java's only if the bat ends
    on the java call; confirm that in the bat before Project Go treats it as Java's exit. `bf-test.ps1 launch` and `boot_test`
    still kill the tree and record nothing.
-   Closing request, one live run (106.3 area 9, 2026-12-29): no automated run ever left by itself, because the harness posts WM_CLOSE and the
-   game's window only knows SC_CLOSE (RC8-112). Put `set BRIDGEFORGE_GRACEFUL_CLOSE=title-bar` in the `.cmd` of the next ordinary
-   `probe-group live` run. Read: `logs/<TESTID>.exit.json` (`asked` must be `title-bar`; done is NATURAL with code 0, within about 15 s of the log's
-   `|done|` line); the lines after `|done|` in the stdout log, and its log-triage (no new ERROR, Fatal dialog or `hs_err_pid` file against the
-   mod's last run). When all hold, make `title-bar` the default in `graceful_exit.close_message`: about one minute less per run. `still-up` means the
-   game ignores this request too on that screen; look at the window then. Errors on the way out: leave the default and drop `CLOSE_WAIT_SECONDS`.
+   Closing request: done 2026-12-29 (DIAG-A8-20261229-GRP, NATURAL, code 0; RC8-112). `title-bar` is the default; an automated run now ends by itself.
 2. **R2 registry.** `finding-stats --rescan-stale --write bridgeforge-state/finding-stats/<date> --vanilla-core $core` in the
    background (every real workspace reads UNKNOWN until registered). Then `auto-open "In operation"` and
    `finding-stats --promotion <dir>`; put UNEXPLAINED cases and promotion shapes into ROADMAP 73. Check the EPTA follow-up scan
