@@ -108,7 +108,7 @@
     "bridgeforge/launch.py": 5,
     "bridgeforge/library_api.py": 3,
     "bridgeforge/lineage.py": 8,
-    "bridgeforge/linkage.py": 2,
+    "bridgeforge/linkage.py": 1,
     "bridgeforge/live/direct_start.py": 2,
     "bridgeforge/live/live_accept.py": 12,
     "bridgeforge/live/live_content_parity.py": 5,

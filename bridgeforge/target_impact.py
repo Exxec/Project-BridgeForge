@@ -401,10 +401,10 @@ def worklist(folder: Path, record: dict, new_core: Path, old_core: Path | None =
 
 
 def _obf_relink_ready(folder: Path, old_core: Path | None, new_core: Path, problem: dict) -> bool:
-    """`obf-relink`'s plan for the mod's jars maps every jar (none REFUSED), for a problem naming a game internal."""
+    """`obf-relink`'s plan for the mod's jars maps every jar (none REFUSED), for a problem naming a game internal (or inherited from one)."""
     from .obfuscated_members import is_internal
 
-    if old_core is None or not is_internal(problem["owner"]):
+    if old_core is None or not is_internal(problem.get("inherited_from") or problem["owner"]):
         return False
     return _obf_plan_ready(str(folder), str(old_core), str(new_core))
 
