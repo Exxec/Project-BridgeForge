@@ -11,7 +11,7 @@ from unittest import mock
 from bridgeforge import boot_test, run_manifest
 from bridgeforge.live import live_run, pause, rig_config
 from bridgeforge.live.live_run import LiveResult
-from bridgeforge.probe import battle_followup, battle_retry
+from bridgeforge.probe import battle_followup, battle_retry, cmd_probe_group
 from bridgeforge.probe.battle_retry import report_lines, report_path, retry
 from bridgeforge.probe.fix_coverage import FixCoverageError, fix_coverage
 from tests.bound_runs import make_rig, stage
@@ -62,7 +62,7 @@ class RetryFixture(Fixture):
         return [target["id"] for target in report["left"]]
 
     def config_is_back(self) -> bool:
-        return json.loads(self.config.read_text(encoding="utf-8")) == self.CONFIG and not (self.rig / "logs" / battle_retry.KEPT_CONFIG).exists()
+        return json.loads(self.config.read_text(encoding="utf-8")) == self.CONFIG and not (self.rig / "logs" / rig_config.LENT).exists()
 
 
 class StopTests(RetryFixture):
@@ -123,7 +123,7 @@ class StopTests(RetryFixture):
             self.change(self.ws, Fix="3-rewritten")
 
         with resolved_temp_dir() as root:
-            for name, how in (("before", {"before": edit}), ("after", {"after": edit}), ("launcher", {"bat": "other.bat"}), ("staged", {"after": lambda: _write(self.rig / "mods/Ws/data/new.txt", "x")})):
+            for name, how in (("before", {"before": edit}), ("after", {"after": edit}), ("launcher", {"bat": "other.bat"}), ("config", {"before": lambda: _write(self.config, json.dumps(self.CONFIG))}), ("staged", {"after": lambda: _write(self.rig / "mods/Ws/data/new.txt", "x")})):
                 with self.subTest(how=name):
                     self.setup(root / name)
                     _write(self.rig / "other.bat", "java -Xmx1g")
@@ -158,6 +158,16 @@ class PersonTests(RetryFixture):
         self.assertEqual((report["stop"], self.left(report), [row["item"] for row in report["person"]]), ("SEEN", [], ["class p.Fix"]))
         self.assertIn("no log shows this change itself", report["person"][0]["why"])
 
+    def test_a_class_whose_system_is_too_short_to_see_was_not_seen_in_use(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.fsf(root)
+            for tree in (ws / "original/M", ws / "working"):
+                _write(tree / "data/shipsystems/ship_systems.csv", "id,name,active,cooldown\ns_a,S,1,5\ns_b,S,1,5\ns_c,S,1,5\ns_d,S,0,0\ns_e,S,0,0\n")
+            with mock.patch.object(self, "fsf", return_value=ws):
+                self.setup(root, {"Fix": "2", "Other": "2"})
+            why = {row["item"]: row["why"] for row in self.play([BOTH])["person"]}
+        self.assertIn("no battle can show all that runs it", why["class p.Other"])
+
     def test_what_no_battle_shows_stays_in_the_packet(self) -> None:
         with resolved_temp_dir() as root:
             self.setup(root, {"Fix": "2", "Alone": "2"})
@@ -167,9 +177,10 @@ class PersonTests(RetryFixture):
 
 class RefusalTests(RetryFixture):
     def _refused(self, words: str, **more: object) -> None:
+        started: list[int] = []
         with self.assertRaisesRegex(ValueError, words):
-            self.play([BOTH], **more)
-        self.assertEqual(self.ran, [])
+            self.play([BOTH], before=lambda: started.append(1), **more)
+        self.assertEqual(started, [])  # refused before the config was touched, not by the launch
 
     def test_a_rig_that_holds_something_else_is_refused_before_any_start(self) -> None:
         with resolved_temp_dir() as root:
@@ -236,14 +247,64 @@ class RefusalTests(RetryFixture):
             with self.assertRaises(IndexError):
                 self.play([""])
             self.assertTrue(self.config_is_back())
-            self.assertEqual(len(json.loads(report_path(self.rig, "T-1", "Ws").read_text(encoding="utf-8"))["attempts"]), 1)
+            self.assertEqual([row["verdict"] for row in json.loads(report_path(self.rig, "T-1", "Ws").read_text(encoding="utf-8"))["attempts"]], ["LIVE_DONE", "NOT_FINISHED"])
 
     def test_a_killed_calls_battle_is_taken_out_of_the_config(self) -> None:
         with resolved_temp_dir() as root:
             self.setup(root)
-            (self.rig / "logs" / battle_retry.KEPT_CONFIG).write_bytes(self.config.read_bytes())
-            _write(self.config, json.dumps({**self.CONFIG, "combat_seconds": 240}))
+            rig_config.lend_config(self.rig, json.dumps({**self.CONFIG, "combat_seconds": 240}).encode())
             self.assertEqual((self.play([BOTH])["stop"], self.config_is_back()), ("SEEN", True))
+
+    def test_what_a_killed_call_kept_never_replaces_a_config_installed_since(self) -> None:
+        with resolved_temp_dir() as root:
+            self.setup(root)
+            _write(self.config, json.dumps({"other": "group"}))
+            rig_config.lend_config(self.rig, b'{"battle": 1}')
+            _write(self.config, json.dumps(self.CONFIG))  # another group was installed after the kill
+            self.assertEqual((self.play([BOTH])["stop"], self.config_is_back()), ("SEEN", True))
+            _write(self.rig / "logs" / rig_config.LENT, "{")
+            with self.assertRaisesRegex(ValueError, "cannot be read"):
+                rig_config.give_back_config(self.rig)
+            self.assertEqual(json.loads(self.config.read_text(encoding="utf-8")), self.CONFIG)
+
+    def test_a_usual_live_run_takes_a_left_battle_out_only_while_the_rig_is_free(self) -> None:
+        from bridgeforge.cli import main
+
+        with resolved_temp_dir() as root:
+            self.setup(root)
+            rig_config.lend_config(self.rig, b'{"battle": 1}')
+            run_manifest.prepare_run(self.rig, "OTHER", "live", targets=["m"], expected=["main_menu"])
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()), mock.patch.object(cmd_probe_group, "_play", side_effect=InterruptedError):
+                self.assertEqual(main(["probe-group", "live", "T-9", "--rig", str(self.rig)]), 2)
+                self.assertEqual(self.config.read_bytes(), b'{"battle": 1}')
+                run_manifest.release_run(self.rig, "OTHER")
+                with contextlib.suppress(InterruptedError):
+                    main(["probe-group", "live", "T-9", "--rig", str(self.rig)])
+            self.assertTrue(self.config_is_back())
+
+    def test_a_crash_is_not_forgotten_when_the_call_itself_ends_in_an_error(self) -> None:
+        def stopped() -> None:
+            raise KeyboardInterrupt
+
+        with resolved_temp_dir() as root:
+            self.setup(root)
+            with self.assertRaises(KeyboardInterrupt):
+                self.play([BOTH + FATAL], after=stopped)
+            self.assertTrue(self.config_is_back())
+            again = self.play([BOTH])
+            self.assertEqual((again["stop"], self.ran, self.left(again)), ("CRASH", [], ["s_b", "s_c"]))
+
+    def test_a_battle_nobody_judged_is_played_again(self) -> None:
+        def stopped() -> None:
+            raise KeyboardInterrupt
+
+        with resolved_temp_dir() as root:
+            self.setup(root)
+            with self.assertRaises(KeyboardInterrupt):
+                self.play([BOTH], after=stopped)
+            first = self.configs[0]
+            again = self.play([BOTH])
+            self.assertEqual((again["stop"], self.ran, self.configs[0]), ("SEEN", ["T-1-F2"], first))
 
 
 class HarnessTests(unittest.TestCase):

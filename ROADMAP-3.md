@@ -156,7 +156,7 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   Built 2026-12-29: `probe-group followup --run` plays 109.1's battles as live runs of their own (`<TESTID>-F1`, `-F2`), rechecks the binding and the log after each, and stops when
   everything was seen, on a crash, a failed run, changed files, only battles already played, or a used-up time or attempt budget. The probe's config is put back; no log is written over; what is left
   goes to a person in `<TESTID>.<workspace>.followup.json`. It refuses before writing anything while the rig is in use, paused or holds other files, another core or another launcher than the
-  first run, or when that run itself crashed (independent review 2026-12-29, 11 findings). A change only shown through its user (an inner class) goes to a person. `fix-coverage` now also says when the rig
+  first run, or when that run itself crashed (independent review 2026-12-29, 11 findings, and four from the review of the fixes). A change only shown through its user (an inner class) goes to a person. `fix-coverage` now also says when the rig
   did not hold the working copy's files. Reading the harness for it showed that a battle longer than 90 s would have been paused by the harness's own SPACE and given up on at 255 s: it now
   waits as long as the config's battle. Tests: `test_battle_retry.py`, `test_live_run.py`.
   Status: NEEDS-LIVE (a first real follow-up on the rig)

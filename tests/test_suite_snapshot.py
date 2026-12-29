@@ -62,6 +62,11 @@ class ProjectTests(unittest.TestCase):
         for repo, name in suite_snapshot.TEST_WORKFLOW.items():
             self.assertEqual((suite_snapshot.judge_project(repo, _project({**RUN, "name": name})), kinds(suite_snapshot.judge_project(repo, _project(RUN)))), ([], [MISSING]))
 
+    def test_our_own_pull_request_run_may_have_skipped_the_tests(self) -> None:
+        for event, wanted in (("pull_request", [MISSING]), ("push", []), ("workflow_dispatch", [])):
+            self.assertEqual(kinds(suite_snapshot.judge_project(BRIDGEFORGE, _project({**RUN, "event": event}))), wanted, event)
+        self.assertEqual(suite_snapshot.judge_project(SALVOR, _project({**RUN, "event": "pull_request"})), [])
+
     def test_a_newer_run_of_the_same_workflow_decides(self) -> None:
         again = {**RUN, "id": 2, "created_at": "2026-12-29T01:00:00Z"}
         self.assertEqual(suite_snapshot.judge_project("Exxec/SPW", _project({**RUN, "conclusion": "failure"}, again)), [])

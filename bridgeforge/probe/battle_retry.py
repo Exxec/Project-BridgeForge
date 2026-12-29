@@ -25,14 +25,15 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from bridgeforge.safeio import atomic_write_bytes, atomic_write_json
+from bridgeforge.live.rig_config import give_back_config, lend_config
+from bridgeforge.safeio import atomic_write_json
 
 from .battle_followup import ATTEMPTS, BATTLE_KEYS, DONE, followup, not_staged, not_the_run, plan
 from .fix_coverage import FixCoverageError, _mod_id
 
 SEEN, CRASH, RUN_FAILED, UNBOUND, REPEATED, TIME, ATTEMPTS_USED = "SEEN", "CRASH", "RUN_FAILED", "UNBOUND", "REPEATED", "TIME", "ATTEMPTS"
 MINUTES = 45.0
-KEPT_CONFIG = "followup-config.keep"  # the rig's own config while an attempt has another in its place
+NOT_FINISHED = "NOT_FINISHED"  # the verdict of a row whose battle nobody judged: written before the start, replaced after the end
 ROW = {"test_id": str, "fingerprint": str, "seen": list, "shown": list, "verdict": str}
 Launch = Callable[[str, str | None], Any]  # test id, launcher -> a LiveResult
 
@@ -53,9 +54,16 @@ def _earlier(rig: Path, first: dict) -> list[dict]:
             raise ValueError("an attempt in it is not one of this command's")
         if (report["workspace"], report["log_sha256"]) != (first["workspace"], first["log_sha256"]):
             raise ValueError("it is about another run")
-        return attempts
+        return [_settled(rig, row) for row in attempts]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise FixCoverageError(f"{path} cannot be used ({exc}); move it aside to start again") from exc
+
+
+def _settled(rig: Path, row: dict) -> dict:
+    """A row whose battle ended in an error of this command, with the crash its log may still show."""
+    if row["verdict"] != NOT_FINISHED or not (crash := _crashed(Path(rig) / "logs" / f"{row['test_id']}.stdout.log")):
+        return row
+    return {**row, "stop": CRASH, "why": crash}
 
 
 def _crashed(log: Path, result: Any = None) -> str | None:
@@ -105,29 +113,33 @@ def _other_files(workspace: Path, rig: Path, manifest: dict, first: dict) -> str
     return "; ".join(run_manifest.staged_drift(rig, manifest)[:3]) or None
 
 
+def _started(attempt_id: str, battle: dict) -> dict:
+    return {"test_id": attempt_id, "seed": battle["seed"], "fingerprint": battle["fingerprint"], "seen": [], "shown": [], "verdict": NOT_FINISHED,
+            "stop": RUN_FAILED, "why": "the battle was started and nothing judged it; look at its log"}
+
+
 def _play(workspace: Path, rig: Path, attempt_id: str, battle: dict, config: bytes, first: dict, launch: Launch) -> dict:
     """One attempt: put its battle in the config, play it, judge it, put the config back. The row it leaves names its own stop reason, or none."""
-    from bridgeforge.run_manifest import CONFIG_RELATIVE, read_manifest
+    from bridgeforge.run_manifest import read_manifest, run_inputs
 
     own = {**json.loads(config.decode("utf-8")), **{key: battle[key] for key in BATTLE_KEYS}}
-    row = {"test_id": attempt_id, "seed": battle["seed"], "fingerprint": battle["fingerprint"], "seen": [], "shown": [], "stop": None, "why": None}
-    log, kept = Path(rig) / "logs" / f"{attempt_id}.stdout.log", Path(rig) / "logs" / KEPT_CONFIG
-    atomic_write_bytes(kept, config)
+    row, log, battle_config = _started(attempt_id, battle), Path(rig) / "logs" / f"{attempt_id}.stdout.log", json.dumps(own, ensure_ascii=False).encode("utf-8")
     try:
-        atomic_write_bytes(Path(rig) / CONFIG_RELATIVE, json.dumps(own, ensure_ascii=False).encode("utf-8"))
+        lend_config(rig, battle_config)
         result = launch(attempt_id, next(iter(first["runtime"].get("launcher_files") or {}), None))
-        row["verdict"] = result.verdict
+        row |= {"verdict": result.verdict, "stop": None, "why": None}
         if crash := _crashed(log, result):
             return {**row, "stop": CRASH, "why": crash}
         if result.verdict != "LIVE_DONE":
             return {**row, "stop": RUN_FAILED, "why": f"{result.verdict} at {result.stage}: {result.detail}"}
         if other := _other_files(workspace, rig, read_manifest(rig, attempt_id), first):
             return {**row, "stop": UNBOUND, "why": other}
+        if run_inputs(rig, attempt_id)["config"] != battle_config:
+            return {**row, "stop": UNBOUND, "why": "it was played with another probe config than this battle's"}
         found = plan(workspace, log.read_text(encoding="utf-8", errors="replace"), own, attempts=1)
         return {**row, "seen": [[target["kind"], target["id"]] for target in found["targets"] if target["state"] == DONE], "shown": [item["item"] for item in found["items"] if item["shown"]]}
     finally:
-        atomic_write_bytes(Path(rig) / CONFIG_RELATIVE, config)
-        kept.unlink(missing_ok=True)
+        give_back_config(rig)
 
 
 def _left(first: dict, attempts: list[dict]) -> list[dict]:
@@ -139,7 +151,14 @@ def _only_its_user(first: dict, attempts: list[dict], left: list[dict]) -> list[
     """The changes no log showed although all that runs them was seen: a person has to say whether they worked."""
     open_now = {(target["kind"], target["id"]) for target in left}
     shown = {name for row in attempts for name in row["shown"]}
-    return [{"item": item["item"], "why": f"what runs it was seen in use, but no log shows this change itself: {item['why']}"} for item in first["items"]
+    seen = {(target["kind"], target["id"]) for target in first["targets"] if target["state"] == DONE} | {tuple(pair) for row in attempts for pair in row["seen"]}
+
+    def why(item: dict) -> str:
+        if all(tuple(pair) in seen for pair in item["reach"]):
+            return "what runs it was seen in use, but no log shows this change itself"
+        return "no battle can show all that runs it"
+
+    return [{"item": item["item"], "why": f"{why(item)}: {item['why']}"} for item in first["items"]
             if item["reach"] and not item["shown"] and item["item"] not in shown and not any(tuple(pair) in open_now for pair in item["reach"])]
 
 
@@ -147,15 +166,12 @@ def _own_config(rig: Path, test_id: str, manifest: dict) -> bytes:
     """The rig's probe config, once the rig is known to hold what the first run started with. A killed call's battle is taken out first."""
     from bridgeforge import run_manifest
 
-    kept, current = Path(rig) / "logs" / KEPT_CONFIG, Path(rig) / run_manifest.CONFIG_RELATIVE
-    if kept.is_file():
-        atomic_write_bytes(current, kept.read_bytes())
-        kept.unlink()
+    give_back_config(rig)
     if drift := run_manifest.staged_drift(rig, manifest):
         raise FixCoverageError(f"the rig no longer holds what {test_id} ran with ({'; '.join(drift[:3])}); install that group again first")
     if str((Path(rig) / "starsector-core").resolve()) != manifest.get("rig_core"):
         raise FixCoverageError(f"the rig's game core is not the one {test_id} ran on; play the usual run on it first")
-    return current.read_bytes()
+    return (Path(rig) / run_manifest.CONFIG_RELATIVE).read_bytes()
 
 
 def _answer(played: list[dict], left: list[dict]) -> tuple[str | None, str | None]:
@@ -195,6 +211,7 @@ def retry(workspace: Path, rig: Path, test_id: str, launch: Launch, *, seed: int
         _ready(rig)
         attempt_id, number = _free_id(rig, test_id, number)
         said(f"{attempt_id}: seed {battle['seed']}, {battle['combat_seconds']:.0f} s, for {', '.join(target['id'] for target in left[:4])}")
+        _keep(rig, first, [*played, _started(attempt_id, battle)], left, None, None)  # before the start: an error or a kill must not hide a crash
         row = _play(workspace, rig, attempt_id, battle, config, manifest, launch)
         played = [*played, row]
         left = _left(first, played)

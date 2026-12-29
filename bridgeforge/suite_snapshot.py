@@ -35,6 +35,7 @@ FAILED, STALE, MISSING = "FAILED", "STALE", "MISSING"
 DEPENDENCY_FILES = re.compile(r"(^|/)(uv\.lock|pyproject\.toml|requirements[^/]*\.txt|gradle\.lockfile|libs\.versions\.toml|gradle-wrapper\.properties|build\.gradle(\.kts)?)$")
 OUR_JAR = "working/jars/RevenantLib.jar"
 TEST_WORKFLOW = {VOIDSMITH: "tests", GO: "build"}  # every other project's is called CI; a pin or release job that passed says nothing about the tests
+FULL_RUNS = {BRIDGEFORGE: {"push", "workflow_dispatch"}}  # its CI skips the tests of a pull request that changes only documents (96.5 C3)
 COST_COMMANDS = ("done-audit", "finding-stats")
 
 Reason = dict[str, str]
@@ -83,7 +84,7 @@ def judge_project(repo: str, row: dict) -> list[Reason]:
     for run in row["ci"]["runs"]:
         if run["outcome"] != "GREEN":
             found.append(reason(FAILED if run["outcome"] == "FAILED" else MISSING, about, f"{run['workflow']} ({run['event']}) is {run['outcome']}: {run['url']}"))
-    if not any(run["conclusion"] == "success" and run["workflow"] == TEST_WORKFLOW.get(repo, "CI") for run in row["ci"]["runs"]):
+    if not any(run["conclusion"] == "success" and run["workflow"] == TEST_WORKFLOW.get(repo, "CI") and run["event"] in FULL_RUNS.get(repo, {run["event"]}) for run in row["ci"]["runs"]):
         found.append(reason(MISSING, about, f"no test run passed for commit {row['commit'][:8]}"))
     return found
 

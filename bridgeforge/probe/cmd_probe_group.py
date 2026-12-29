@@ -317,6 +317,8 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
     """`probe-group live`: its result, or an exit code when it stops early."""
     from bridgeforge.live.input_recorder import describe as describe_desktop
     from bridgeforge.live.prepatcher_log import describe as describe_prepatcher
+    from bridgeforge.live.rig_config import give_back_config
+    from bridgeforge.run_manifest import refuse_if_owned
     if args.interactive:
         print("Starting the game: play, then close it; nothing is clicked for you after the launcher's Play button.", file=sys.stderr)
     else:
@@ -327,6 +329,8 @@ def _probe_live(args: argparse.Namespace, queue: Path, rig: Path) -> dict | int:
         return 2
     try:
         direct = _direct_from(args)
+        refuse_if_owned(rig, "a live run")
+        give_back_config(rig)  # a killed follow-up battle's
     except ValueError as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
