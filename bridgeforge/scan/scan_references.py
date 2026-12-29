@@ -5,222 +5,15 @@ import re
 from ..models import ScanResult
 from collections import Counter
 from pathlib import Path
-from .scan_classfile import _dependency_jar_class_names
+from .scan_class_references import (  # noqa: F401
+    _EXTERNAL_DEPENDENCY_PREFIXES, _collect_csv_column_class_refs, _is_external_dependency_class, _scan_data_class_references_missing)
 from .scan_common import _relative
-from .scan_content import _source_class_index
-from .scan_jarchecks import _vanilla_api_jar_class_info, _vanilla_loose_script_fqns
-from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
-from .scan_once import once_per_scan
+from .scan_dependencies import _dependency_roots
+from .scan_json import _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
 from .scan_ships import _csv_id_index, _ship_file_index, _skin_index, _wpn_type_size_index
 
 
-_EXTERNAL_DEPENDENCY_PREFIXES = ("org.lazywizard", "org.magiclib", "org.dark", "lunalib", "exerelin")
-
-
 _RULE_COMMAND_PATTERN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)")
-
-
-def _is_external_dependency_class(fqn: str) -> bool:
-    """True when a FQN matches a known third-party library/mod API package we cannot see the jar for."""
-    lower = fqn.lower()
-    if lower.startswith(_EXTERNAL_DEPENDENCY_PREFIXES):
-        return True
-    if lower.startswith("data.scripts.util."):
-        simple_name = fqn.rsplit(".", 1)[-1]
-        if simple_name.lower().startswith("magic"):
-            return True
-    return False
-
-
-def _collect_csv_column_class_refs(path: Path, column: str, root: Path, references: list[tuple[str, str, str]]) -> None:
-    header = _csv_header(path)
-    if not header or column not in header:
-        return
-    rows = _read_csv_rows(path)
-    if not rows:
-        return
-    relative = _relative(root, path)
-    for row in rows:
-        values = list(row.values())
-        if values and str(values[0] or "").strip().startswith("#"):
-            continue
-        value = (row.get(column) or "").strip()
-        if not value or value.startswith("#"):
-            continue
-        references.append((relative, column, value))
-
-
-def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]:
-    """Every class of the mod's dependencies and of theirs, in jars and loose sources: the game loads them all together (104.61 e)."""
-    from .scan_classfile import _iter_jar_class_files
-
-    from ..mod_files import read_mod_info
-    from ..system_reachability import loadable_source
-
-    seen: set[Path] = set()
-    own_id = (read_mod_info(root) or {}).get("id")
-    waiting = _dependency_roots(root, provider_roots)
-    names: set[str] = set()
-    while waiting:
-        provider = waiting.pop()
-        if provider in seen or provider == root:
-            continue
-        seen.add(provider)
-        if own_id and (read_mod_info(provider) or {}).get("id") == own_id:  # an older copy of this mod, through a cycle: it is not loaded with it
-            continue
-        waiting += _dependency_roots(provider, provider_roots)
-        names |= {member.removesuffix(".class").replace("/", ".") for _jar, member, _data in _iter_jar_class_files(provider)}
-        names |= {name for name, file in _source_class_index(provider).items() 
-                  if file.startswith("data/") and loadable_source(provider, provider / file)}  # what the game can find by name
-    return names
-
-
-def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
-    """Every fully qualified class named in mod data must resolve to a class Starsector can actually load.
-
-    Checked against: this mod's loaded jars (result.compiled_class_names), a loose data/scripts .java source
-    (FQN via package+class name), vanilla (when vanilla_core is supplied), or a known third-party library
-    package (classified UNKNOWN/external, since that dependency's jar is not visible to BridgeForge). A row
-    or line commented out with '#' is skipped, so it never fires for a deliberately disabled reference (e.g.
-    Exigency's commented-out exigency_RepulsorRenderer combat_radar_plugins.csv row).
-    """
-    references: list[tuple[str, str, str]] = []
-
-    _collect_csv_column_class_refs(root / "data" / "hullmods" / "hull_mods.csv", "script", root, references)
-    _collect_csv_column_class_refs(root / "data" / "shipsystems" / "ship_systems.csv", "script", root, references)
-    _collect_csv_column_class_refs(root / "data" / "campaign" / "submarkets.csv", "script", root, references)
-    _collect_csv_column_class_refs(root / "data" / "campaign" / "industries.csv", "plugin", root, references)
-
-    weapon_data_path = root / "data" / "weapons" / "weapon_data.csv"
-    weapon_header = _csv_header(weapon_data_path) or []
-    for column in weapon_header:
-        if column and "script" in column.lower():
-            _collect_csv_column_class_refs(weapon_data_path, column, root, references)
-
-    for suffix in ("*.system",):
-        for path in (root / "data" / "shipsystems").rglob(suffix) if (root / "data" / "shipsystems").is_dir() else []:
-            data = _load_lenient_json_file(path)
-            if not isinstance(data, dict):
-                continue
-            for field in ("statsScript", "aiScript"):
-                value = data.get(field)
-                if isinstance(value, str) and value.strip() and not value.strip().startswith("#"):
-                    references.append((_relative(root, path), field, value.strip()))
-
-    for suffix in ("*.wpn", "*.proj"):
-        for path in root.rglob(suffix):
-            data = _load_lenient_json_file(path)
-            if not isinstance(data, dict):
-                continue
-            for field in ("onHitEffect", "everyFrameEffect", "onFireEffect"):
-                value = data.get(field)
-                if isinstance(value, str) and value.strip() and not value.strip().startswith("#"):
-                    references.append((_relative(root, path), field, value.strip()))
-
-    # .skill files name their effect classes under effectGroups[].effects[].script (Ironclads' ordnance_expert.skill named
-    # data.characters.skills.scripts.OrdnanceExpertEffect1, a 0.7.2 vanilla loose script RC8 no longer has: Fatal
-    # 'Error loading [...]' at startup, GRP10L-20261005).
-    for skill in root.rglob("*.skill"):
-        if "disabled_files" in skill.relative_to(root).parts:
-            continue
-        spec = _load_lenient_json_file(skill)
-        for group in (spec.get("effectGroups") if isinstance(spec, dict) else None) or []:
-            for effect in (group.get("effects") if isinstance(group, dict) else None) or []:
-                script = effect.get("script") if isinstance(effect, dict) else None
-                if isinstance(script, str) and script.strip() and not script.strip().startswith("#"):
-                    references.append((_relative(root, skill), "skill-effect-script", script.strip()))
-
-    # rules.csv commands are judged by scan_rule_commands (rule-command-not-provided, item 100.9).
-
-    settings_path = root / "data" / "config" / "settings.json"
-    settings = _load_lenient_json_file(settings_path)
-    if isinstance(settings, dict):
-        plugins = settings.get("plugins")
-        relative = _relative(root, settings_path)
-        if isinstance(plugins, dict):
-            for key, value in plugins.items():
-                if isinstance(value, str) and value.strip():
-                    references.append((relative, f"plugins.{key}", value.strip()))
-        elif isinstance(plugins, list):
-            for value in plugins:
-                if isinstance(value, str) and value.strip():
-                    references.append((relative, "plugins", value.strip()))
-
-    mod_info_path = root / "mod_info.json"
-    mod_info = _load_lenient_json_file(mod_info_path)
-    if isinstance(mod_info, dict):
-        mod_plugin = mod_info.get("modPlugin")
-        if isinstance(mod_plugin, str) and mod_plugin.strip():
-            references.append((_relative(root, mod_info_path), "modPlugin", mod_plugin.strip()))
-
-    local_source_fqns = set(_source_class_index(root))
-    vanilla_jar_classes = _vanilla_api_jar_class_info(vanilla_core) if vanilla_core is not None else {}
-    vanilla_loose_fqns = _vanilla_loose_script_fqns(vanilla_core) if vanilla_core is not None else set()
-
-    # A declared dependency's own jar (SEEKER 0.6.6's weapons name MagicLib's data.scripts.weapons.MagicVectorThruster,
-    # which MagicLib 1.5.6 still ships for compatibility; 2026-09-28). Needs explicit provider_roots.
-    dependency_classes = _dependency_jar_class_names(root, provider_roots)
-    beyond: set[str] | None = None  # read only when a class is still missing
-
-    def resolve(fqn: str) -> str:
-        if fqn in result.compiled_class_names or fqn in local_source_fqns or fqn in dependency_classes:
-            return "resolved"
-        if vanilla_core is not None and (fqn in vanilla_jar_classes or fqn in vanilla_loose_fqns):
-            return "resolved"
-        if _is_external_dependency_class(fqn):
-            return "external"
-        if vanilla_core is None and (fqn.startswith("com.fs.starfarer.") or fqn.startswith("com.fs.")):
-            # This is plausibly a vanilla engine class; without vanilla_core we cannot tell a genuine
-            # vanilla reference (normal) from a removed/renamed API (a real bug) apart.
-            return "vanilla-unverified"
-        return "missing"
-
-    seen: set[tuple[str, str, str]] = set()
-    for file, field, class_name in references:
-        key = (file, field, class_name)
-        if key in seen:
-            continue
-        seen.add(key)
-        status = resolve(class_name)
-        if status in ("missing", "external") and provider_roots:
-            beyond = _provider_classes(root, provider_roots) if beyond is None else beyond
-            status = "resolved" if class_name in beyond else status
-        if status == "resolved":
-            continue
-        if status == "external":
-            result.add(
-                id="data-class-reference-missing",
-                category="content",
-                severity="low",
-                classification="UNKNOWN",
-                confidence="LOW",
-                explanation="This class reference matches a known third-party library/mod API package (LazyLib, MagicLib, org.dark, LunaLib, Nexerelin). BridgeForge cannot see that dependency's jar, so this cannot be verified as present; treat it as an external dependency reference, unverified, not a defect.",
-                file=file,
-                evidence=[f"field:{field}", f"class:{class_name}", "external dependency, unverified"],
-            )
-            continue
-        if status == "vanilla-unverified":
-            result.add(
-                id="data-class-reference-missing",
-                category="content",
-                severity="low",
-                classification="UNKNOWN",
-                confidence="LOW",
-                explanation="This class reference is under com.fs.* (Starsector's own package namespace) and could not be checked against the mod's jars or sources. No --vanilla-core was supplied, so BridgeForge cannot distinguish an ordinary vanilla-engine class reference from a genuinely removed/renamed API; supply --vanilla-core to verify.",
-                file=file,
-                evidence=[f"field:{field}", f"class:{class_name}", "vanilla class, unverified (no vanilla core supplied)"],
-            )
-            continue
-        result.add(
-            id="data-class-reference-missing",
-            category="content",
-            severity="critical",
-            classification="MANUAL",
-            confidence="HIGH" if vanilla_core is not None else "MEDIUM",
-            explanation="A fully qualified class named in mod data does not resolve to any class in this mod's loaded jars, a loose data/scripts source file, or (when supplied) the vanilla core. Loading this row/field at runtime throws a class-not-found-class crash. Confirm whether the class was removed, renamed, or simply not rebuilt into the jar, then restore it or remove the reference.",
-            file=file,
-            evidence=[f"field:{field}", f"class:{class_name}"],
-        )
 
 
 VANILLA_RULE_COMMAND_PACKAGE = "com.fs.starfarer.api.impl.campaign.rulecmd"
@@ -245,25 +38,6 @@ def _rule_command_packages(root: Path, vanilla_core: Path | None, provider_roots
     return packages or {VANILLA_RULE_COMMAND_PACKAGE}
 
 
-
-def _dependency_roots(root: Path, provider_roots: list[Path] | None) -> list[Path]:
-    """Every folder, in any provider root, that provides one of the mod's declared dependencies. All copies count
-    (ROADMAP 34.25, 2026-10-04): the queue's revived Scy Nation lacked ids the modpack's newer copy defines, and
-    keeping one copy per id hid them; 16 addons' content and 6 mods' art were in installed providers."""
-    if not provider_roots:
-        return []
-    return _roots_of_dependencies(Path(root), tuple(Path(r) for r in provider_roots))
-
-
-@once_per_scan
-def _roots_of_dependencies(root: Path, provider_roots: tuple[Path, ...]) -> list[Path]:
-    from bridgeforge.bytecode.java_toolchain import declared_dependencies
-    from ..substitutes import provider_index
-
-    deps = set(declared_dependencies(root) or [])
-    return [Path(p.path) for p in provider_index(list(provider_roots), exclude=root, contents=False) if p.mod_id in deps] if deps else []
-
-
 def _dependency_content_ids(root: Path, provider_roots: list[Path] | None) -> dict[str, set[str]]:
     """Hull mod, weapon, wing and hull ids a declared dependency defines (SEEKER 0.6.6 builds MagicLib's
     ML_interferenceWarning into its hulls; 2026-09-28). Explicit provider_roots only, like _dependency_jar_class_names;
@@ -273,7 +47,7 @@ def _dependency_content_ids(root: Path, provider_roots: list[Path] | None) -> di
         found["hullmod"] |= set(_csv_id_index(dep / "data" / "hullmods" / "hull_mods.csv", None))
         found["weapon"] |= set(_csv_id_index(dep / "data" / "weapons" / "weapon_data.csv", None))
         found["wing"] |= set(_csv_id_index(dep / "data" / "hulls" / "wing_data.csv", None))
-        found["hull"] |= {p.stem for p in (dep / "data" / "hulls").rglob("*.ship")} if (dep / "data" / "hulls").is_dir() else set()
+        found["hull"] |= set(_ship_file_index(dep, None)) | set(_skin_index(dep, None))  # by the id inside the file, skins too (106.3, E11)
     return found
 
 
@@ -285,6 +59,11 @@ def _scan_unresolved_content_references(root: Path, result: ScanResult, vanilla_
     """
     if vanilla_core is None:
         return
+    from .scan_hull_needs import scan_hull_needs
+    from .scan_spec_links import scan_spec_links
+
+    scan_hull_needs(root, result, vanilla_core, provider_roots)
+    scan_spec_links(root, result, vanilla_core, provider_roots)
     weapons = set(_csv_id_index(root / "data" / "weapons" / "weapon_data.csv", vanilla_core / "data" / "weapons" / "weapon_data.csv")) | set(_wpn_type_size_index(root, vanilla_core))
     hull_mods = set(_csv_id_index(root / "data" / "hullmods" / "hull_mods.csv", vanilla_core / "data" / "hullmods" / "hull_mods.csv"))
     wings = set(_csv_id_index(root / "data" / "hulls" / "wing_data.csv", vanilla_core / "data" / "hulls" / "wing_data.csv"))
@@ -611,6 +390,13 @@ def _scan_asset_reference_missing(root: Path, result: ScanResult, vanilla_core: 
         if not isinstance(data, dict):
             continue
         sprite = data.get("spriteName")
+        if isinstance(sprite, str) and sprite.strip():
+            _report_asset_reference_missing(result, root, vanilla_core, _relative(root, path), "spriteName", sprite)
+
+    # A skin without a sprite of its own shows its base hull's. Without a core this would name every vanilla picture a skin reuses.
+    for path in sorted(root.rglob("*.skin")) if vanilla_core is not None else []:
+        data = _load_lenient_json_file(path)
+        sprite = data.get("spriteName") if isinstance(data, dict) else None
         if isinstance(sprite, str) and sprite.strip():
             _report_asset_reference_missing(result, root, vanilla_core, _relative(root, path), "spriteName", sprite)
 

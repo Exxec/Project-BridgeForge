@@ -7,6 +7,7 @@ import re
 from ..models import ScanResult
 from pathlib import Path
 from .scan_common import _relative
+from .scan_faction_files import _loaded_faction_paths, dependencies_seen
 from .scan_json import _csv_header, _load_lenient_json_file, _parse_json
 
 
@@ -337,32 +338,19 @@ def _json_duplicate_keys(text: str) -> list[str]:
     return repeats
 
 
-def _loaded_faction_paths(root: Path, vanilla_core: Path | None) -> set[str] | None:
-    """data-relative paths of the faction files the game loads for this mod: those its factions.csv lists plus vanilla's
-    (a mod file at a vanilla path replaces it). None when vanilla is unknown, meaning "treat every faction as loaded"."""
-    if vanilla_core is None:
-        return None
-    paths: set[str] = set()
-    for base in (root, Path(vanilla_core)):
-        listing = base / "data" / "world" / "factions" / "factions.csv"
-        if listing.is_file():
-            for line in listing.read_text(encoding="utf-8-sig", errors="replace").splitlines()[1:]:
-                cell = line.split(",")[0].strip().strip('"').replace("\\", "/")
-                if cell:
-                    paths.add(cell.lower())
-    return paths
-
-
 def _scan_json_duplicate_key(root: Path, result: ScanResult, vanilla_core: Path | None = None) -> None:
     """org.json (RC8's loader) refuses a key repeated in one object: Fatal 'Duplicate key "knownFighters"' on Ironclads'
     pirates.faction, which BridgeForge's own known-lists fixer had given a second copy (GRP10E-20261005). Python's json
     keeps the last copy silently, so nothing else here notices."""
-    loaded_factions = _loaded_faction_paths(root, vanilla_core)
+    dependencies = [Path(folder) for folder in result.migration_context.get("dependency_roots") or []]
+    loaded_factions = _loaded_faction_paths(root, vanilla_core, dependencies)
+    all_seen = dependencies_seen(root, dependencies)
     for path in sorted(root.rglob("*")):
         if path.suffix.lower() not in _DUPLICATE_KEY_SUFFIXES or not path.is_file():
             continue
-        if (path.suffix.lower() == ".faction" and loaded_factions is not None
-                and path.relative_to(root).as_posix().lower() not in loaded_factions):
+        listed = (path.suffix.lower() != ".faction" or loaded_factions is None
+                  or path.relative_to(root).as_posix().lower() in loaded_factions)
+        if not listed and all_seen:
             continue  # never loaded: GMDA's gmda_patrol.faction is in no factions.csv (checked 2026-10-05)
         relative = path.relative_to(root)
         if relative.parts and relative.parts[0].lower() in ("reports", "scratch", "disabled_files"):
@@ -380,9 +368,11 @@ def _scan_json_duplicate_key(root: Path, result: ScanResult, vanilla_core: Path 
                 category="content",
                 severity="high",
                 classification="REVIEW",
-                confidence="DETERMINISTIC",
+                confidence="DETERMINISTIC" if listed else "LOW",
                 explanation="A key appears twice in one JSON object. RC8's org.json loader stops at startup with a Fatal "
-                            "'Duplicate key' dialog. Keep the copy the mod means and remove the other.",
+                            "'Duplicate key' dialog. Keep the copy the mod means and remove the other."
+                            + ("" if listed else " No factions.csv this scan can see lists this faction, but a declared dependency it "
+                               "cannot see may, and the game then reads this file."),
                 file=_relative(root, path),
                 evidence=[f"key:{key}" for key in repeats[:10]],
             )

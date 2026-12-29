@@ -255,6 +255,14 @@
     "texture-name-undefined": "decision",
     "faction-doctrine-not-read": "decision",
     "ship-role-variant-missing": "decision",
+    "hull-style-undefined": "decision",
+    "hull-style-file-missing": "decision",
+    "hull-phase-sprite-missing": "decision",
+    "engine-style-undefined": "decision",
+    "hull-style-sound-undefined": "decision",
+    "wing-variant-missing": "decision",
+    "module-variant-missing": "decision",
+    "hull-system-missing": "decision",
     "weapon-spec-without-id": "decision"
   }
 }

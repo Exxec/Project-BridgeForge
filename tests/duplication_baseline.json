@@ -135,7 +135,6 @@
       "scan/scan_libraries.py::_scan_undeclared_library_dependency",
       "scan/scan_libraries.py::toolbox_version_gaps",
       "scan/scan_mission_variants.py::_mod_folders",
-      "scan/scan_references.py::_scan_data_class_references_missing",
       "scan/scan_settings.py::_scan_replace_array",
       "scan/scan_shadowing.py::_scan_replace_drops_rc8_entries",
       "scan/scan_shadowing.py::_scan_vanilla_path_shadowing",

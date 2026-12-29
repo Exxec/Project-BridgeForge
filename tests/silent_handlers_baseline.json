@@ -391,7 +391,7 @@
       "silent": 1
     },
     "provider_renamed_ids.py": {
-      "silent": 4
+      "silent": 3
     },
     "rebuild_jar.py": {
       "silent": 1
@@ -515,7 +515,7 @@
       "silent": 1
     },
     "scan/scan_factions.py": {
-      "silent": 6
+      "silent": 4
     },
     "scan/scan_fleets.py": {
       "silent": 8

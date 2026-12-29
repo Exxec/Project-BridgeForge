@@ -178,6 +178,10 @@
    "date": "2026-08-31",
    "commit": "7157aaa1"
   },
+  "engine-style-undefined": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "event-minimum-above-maximum": {
    "date": "2026-12-22",
    "commit": null
@@ -301,6 +305,26 @@
   "hulk-death-effect-repeats": {
    "date": "2026-10-11",
    "commit": "f97b824a"
+  },
+  "hull-phase-sprite-missing": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "hull-style-file-missing": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "hull-style-sound-undefined": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "hull-style-undefined": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "hull-system-missing": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "hullmod-fleet-dereference-unguarded": {
    "date": "2026-10-13",
@@ -565,6 +589,10 @@
   "module-captain-personality-risk": {
    "date": "2026-09-11",
    "commit": "d6372d32"
+  },
+  "module-variant-missing": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "new-game-plugin-override": {
    "date": "2026-10-11",
@@ -957,6 +985,10 @@
   "wing-op-cost-blank": {
    "date": "2026-09-11",
    "commit": "d6372d32"
+  },
+  "wing-variant-missing": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "working-copy-tool-debris": {
    "date": "2026-09-21",
