@@ -193,10 +193,13 @@ class RenameTests(unittest.TestCase):
         other = self.root / "other" / "lib.jar"
         _jar(other, MOD, self.core / "starfarer.api.jar")
         before = other.read_bytes()
-        for named in ("../../other/lib.jar", "../other/lib.jar", other.as_posix()):
+        # The game joins an entry to the mod folder, so "/tmp/lib.jar" (Linux) names a file inside the mod, "C:/lib.jar" does not (RC8-99).
+        absolute = "a jar that is not there" if other.as_posix().startswith("/") else "a jar outside its own folder"
+        for named, refusal in (("../../other/lib.jar", "a jar outside its own folder"), ("../other/lib.jar", "a jar outside its own folder"),
+                               (other.as_posix(), absolute)):
             _write(self.mod / "mod_info.json", json.dumps({"id": "m", "jars": [named], "modPlugin": "data.scripts.Plug"}))
             with self.subTest(named):
-                self.refused("a jar outside its own folder")
+                self.refused(refusal)
                 self.assertEqual(other.read_bytes(), before)
 
     def test_a_missing_or_undeclared_jar_is_refused_and_a_stray_one_never_used(self) -> None:
