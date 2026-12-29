@@ -5,7 +5,7 @@ against a wrong delete or an overwrite (it is not a disk-failure backup unless t
 changed file's previous copy moves to `versions/<stamp>/` before the new one lands. A file gone from its source stays in `current/`, and
 `snapshot-<stamp>.json` names it under `gone` (a whole source under `gone_sources`), so a restore can leave it out (106.3 B8). The same
 record counts each source's files (`files`), so a restore sees one that is missing, and names the folders it was not let into (`unlisted`).
-A run from another folder than the last one's, or without the Done/ the snapshot holds, is refused: every source would read as deleted. Per-source progress lines and a resumable
+A run from another folder than the last one's, or without the Done/, bridgeforge-state/ or In operation/ the snapshot holds, is refused: every source would read as deleted. Per-source progress lines and a resumable
 checkpoint follow the long-running-command rule; `--quiet` turns the lines off.
 """
 from __future__ import annotations
@@ -192,8 +192,32 @@ def _refuse_another_root(root: Path, destination: Path, sources: dict[str, Path]
     how = "Give the right --root, another --to, or --new-root when this is meant"
     if last is not None and os.path.normcase(Path(last).resolve()) != os.path.normcase(root):
         raise ValueError(f"{destination} holds snapshots of {last}, not of {root}. {how}")
-    if "Done" not in sources and (destination / "current" / "Done").is_dir():
+    current = destination / "current"
+    if "Done" not in sources and (current / "Done").is_dir():
         raise ValueError(f"{root} has no Done/ folder, and the snapshot in {destination} holds one: it would read as deleted. {how}")
+    for name in ("bridgeforge-state", "In operation"):
+        if (current / name).is_dir() and not (root / name).exists() and _offline_link(root / name) is None:  # an offline link is an error later
+            raise ValueError(f"{root} has no {name}/ folder, and the snapshot in {destination} holds one: it would read as deleted. {how}")
+    if _all_gone(root / "Done", current / "Done"):
+        raise ValueError(f"{root / 'Done'} has none of the files that the snapshot in {destination} holds of it: all would read as deleted. {how}")
+
+
+def _all_gone(folder: Path, copied: Path) -> bool:
+    """Whether `copied` holds files and `folder` has not one of them. It ends at the first that is there, so a sound source costs little."""
+    any_file = False
+    for here, _dirs, names in os.walk(copied):
+        for name in names:
+            if name.endswith(".bfpartial"):
+                continue
+            any_file = True
+            try:
+                (folder / (Path(here) / name).relative_to(copied)).lstat()
+            except (FileNotFoundError, NotADirectoryError):  # gone; the next file may be there
+                continue
+            except OSError:  # there, or not to be told: `_gone` makes it an error, never a deletion
+                return False
+            return False
+    return any_file
 
 
 def take_snapshot(root: Path, destination: Path, claude_home: Path, quiet: bool = False, stamp: str | None = None, new_root: bool = False) -> dict:
@@ -252,7 +276,7 @@ def add_parser(subcommands) -> None:
     command = subcommands.add_parser("state-snapshot", help="append-only copy of Done/, bridgeforge-state/, every In operation/*/working and the Claude memory folder to --to; changed files keep their older version, nothing is deleted")
     command.add_argument("--to", type=Path, required=True, help="destination folder, outside every source")
     command.add_argument("--root", type=Path, default=data_root(), help="the folder holding Done/, bridgeforge-state/ and In operation/ (default: BridgeForge's data folder)")
-    command.add_argument("--new-root", action="store_true", help="go on although the last snapshot in --to was of another folder, or this one has no Done/ and the snapshot does")
+    command.add_argument("--new-root", action="store_true", help="go on although the last snapshot in --to was of another folder, or a folder of this one is gone or its Done/ is empty and the snapshot holds them")
     command.add_argument("--claude-home", type=Path, help="Claude config folder holding projects/ (default: ~/.claude)")
     command.add_argument("--quiet", action="store_true", help="no per-source progress lines on stderr")
     command.add_argument("--json", action="store_true")

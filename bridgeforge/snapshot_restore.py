@@ -146,11 +146,19 @@ def _completeness(identity: dict, name: str, files: dict[str, dict], gone: dict[
         raise RestoreRefused(f"{name}: its file counts are damaged")
     problems = []
     for label, count in sorted(counts.items()):
-        wanted, held = count + (len(gone.get(label, ())) if with_deleted else 0), len(files.get(label, {}))
+        # An earlier run may have copied files of a folder this run could not open: they are neither counted nor deleted, only older.
+        closed = [folder.removeprefix(f"{label}/") for folder in unlisted if isinstance(folder, str) and folder.startswith(f"{label}/")]
+        seen = [name for name in files.get(label, {}) if not _under(name, closed)]
+        deleted = [name for name in gone.get(label, ()) if not _under(name, closed)] if with_deleted else []
+        wanted, held = count + len(deleted), len(seen)
         if held != wanted:
             problems.append(f"{label}: the snapshot recorded {wanted} file(s) and current/ holds {held}")
     return {"status": "FAIL" if problems else "INCOMPLETE" if unlisted else "PASS", "problems": problems, "unlisted": unlisted,
-            "note": f"{len(unlisted)} folder(s) of the source could not be opened when the snapshot was taken" if unlisted else ""}
+            "note": f"{len(unlisted)} folder(s) of the source could not be opened when the snapshot was taken; what an earlier snapshot copied of them is restored" if unlisted else ""}
+
+
+def _under(name: str, folders: list[str]) -> bool:
+    return any(folder == "." or name.startswith(f"{folder}/") for folder in folders)
 
 
 def _hash_label(current: Path, label: str, gone: set[str]) -> dict:

@@ -18,6 +18,7 @@ from __future__ import annotations
 import functools
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from bridgeforge.class_uses import ClassNames
@@ -248,28 +249,34 @@ def _mentions(root: Path, source: _Index, closure: Closure) -> tuple[list[dict],
     return suspects, used_by
 
 
-def _shared_entries(root: Path, closure: Closure, vanilla_core: Path | None, target: Path | None) -> list[str]:
-    """What the piece needs from the provider's sounds.json, engine_styles.json and hull_styles.json, one MISSING line each: a plan
-    copies whole files and CSV rows, never one entry of a shared file. Without them the game stops (RC8-49, RC8-52, RC8-53, RC8-87;
-    106.3 C5). A gene carries these itself (`genome/gene.py`)."""
+def shared_entries(root: Path, include: list[dict], vanilla_core: Path | None, target: Path | None) -> tuple[list[str], list[str]]:
+    """What the files of `include` need from the provider's sounds.json, engine_styles.json and hull_styles.json: (one MISSING line
+    for each entry, the entries the target has with other content). A plan copies whole files and CSV rows, never one entry of a
+    shared file, and without them the game stops (RC8-49, RC8-52, RC8-53, RC8-87; 106.3 C5). A gene carries these itself (`genome/gene.py`)."""
     from bridgeforge.genome.combat_needs import donor_needs
     from bridgeforge.scan.scan_hull_needs import HULL_STYLES, _json_object
 
     # donor_needs opens a jar class by its jar's path in the mod, which a plan for RevenantLib shortens: its code is looked at by a person
-    members = [entry for entry in closure.include.values() if entry["what"] != "jar-class"]
+    members = [entry for entry in include if entry["what"] == "file" and (root / entry["path"]).is_file()]
     needs = donor_needs(root, members, vanilla_core)
     wanted = [entry.partition("#/")[::2] for entry in needs["donor"] if "#/" in entry]
     provided = _json_object(root / HULL_STYLES)
     known = _json_object(Path(vanilla_core) / HULL_STYLES) if vanilla_core else {}
-    hulls = [_json_object(root / m["path"]) for m in members if m["what"] == "file" and m["path"].lower().endswith((".ship", ".skin"))]
-    wanted += [(HULL_STYLES, style) for style in sorted({str(spec.get("style")) for spec in hulls}) if style in provided and style not in known]
-    held = {file: _json_object(target / file) for file, _key in wanted} if target else {}
-    lines = []
+    hulls = [_json_object(root / m["path"]) for m in members if m["path"].lower().endswith((".ship", ".skin"))]
+    styles = sorted({spec["style"] for spec in hulls if isinstance(spec.get("style"), str)} - set(known))
+    wanted += [(HULL_STYLES, style.replace("~", "~0").replace("/", "~1")) for style in styles if style in provided]
+    held = {file: _json_object(target / file) for file in {HULL_STYLES, *(file for file, _key in wanted)}} if target else {}
+    given = {file: _json_object(root / file) for file, _key in wanted}
+    lines, differ = [], []
     for file, pointer in wanted:
         key = pointer.replace("~1", "/").replace("~0", "~")
         if key not in held.get(file, {}):
             lines.append(f"{file} [{key}]: the provider defines it in this shared file: copy the entry, and the files it names, by hand")
-    return lines + (needs["missing"] if vanilla_core else [])
+        elif held[file][key] != given[file].get(key):
+            differ.append(f"{file} [{key}]")
+    if known:  # without the core's own styles, or with a core that cannot be read, none can be called undefined
+        lines += [f"hull style {style}: no hull_styles.json defines it (RC8-49)" for style in styles if style not in provided and style not in held.get(HULL_STYLES, {})]
+    return lines + (needs["missing"] if vanilla_core else []), differ
 
 
 def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, vanilla_core: Path | None = None,
@@ -296,6 +303,9 @@ def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, v
                 same = (target_root / entry["path"]).read_bytes() == (root / entry["path"]).read_bytes()
                 collisions.append({"path": entry["path"], "identical": same})
 
+    shared, differ = ([], []) if loaded else shared_entries(root, list(closure.include.values()), vanilla_core, target_root)
+    collisions += [{"path": entry, "identical": False} for entry in differ]
+
     from .substitutes import revival_licence
 
     return {
@@ -303,7 +313,8 @@ def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, v
         "requested": [f"{kind}:{ident}" for kind, ident in requested], "target": str(target_root) if target_root else None,
         "closure_ids": sorted(f"{kind}:{ident}" for kind, ident in closure.ids),
         "include": sorted(closure.include.values(), key=lambda entry: (entry["what"], entry["path"])),
-        "suspects": suspects + closure.suspects, "used_by": used_by, "missing": closure.missing + ([] if loaded else _shared_entries(root, closure, vanilla_core, target_root)),
+        "suspects": suspects + closure.suspects, "used_by": used_by, "missing": closure.missing + shared, "missing_shared": shared,
+        "vanilla_core": str(vanilla_core) if vanilla_core else None,
         "provided_by_vanilla": sorted(set(closure.from_vanilla)),
         "already_in_target": sorted(set(already)), "target_collisions": sorted(collisions, key=lambda entry: entry["path"]),
         "licence": revival_licence(mod_id, mod_name, policy_path),
@@ -363,14 +374,30 @@ def _with_rows(table: Path, header: list[str], rows: list[dict[str, str]]) -> tu
     return raw + prefix + buffer.getvalue().encode("utf-8"), sorted({column for row in rows for column in row} - set(columns) - {None})
 
 
-def _write_all(target: Path, new: dict[str, bytes]) -> None:
-    """Every file of `new`, or none: when one cannot be written, those before it are put back (106.3 C6)."""
+def _outside(root: Path, names: list[str]) -> list[str]:
+    """The names that do not lie in `root` once resolved: a plan is a file anybody may have edited, and `../x` left the mod (106.3)."""
+    top = root.resolve()
+    return [name for name in names if not (root / name).resolve().is_relative_to(top)]
+
+
+def open_quote_reason(table: Path) -> str | None:
+    """Why no row can be appended to `table`: the game takes everything after an unclosed quote as text of one cell."""
+    from .game_csv import loader_table
+
+    line = loader_table(table.read_bytes().decode("utf-8-sig", errors="replace")).open_quote if table.is_file() else None
+    return None if line is None else f"{table}: a quote is still open at the end (the last one is on line {line}), and the game would not read a row after it; close it first. Nothing was copied."
+
+
+def write_all(target: Path, new: dict[str, bytes], record: Callable[[], None]) -> None:
+    """Every file of `new` and then `record`, or none: when one cannot be written, or the copies cannot be recorded, the files are put
+    back (106.3 C6)."""
     before = {name: (target / name).read_bytes() if (target / name).is_file() else None for name in new}
     try:
         for name, data in new.items():
             (target / name).parent.mkdir(parents=True, exist_ok=True)
             atomic_write_bytes(target / name, data)
-    except OSError:
+        record()
+    except (OSError, ValueError):
         for name, old in before.items():
             if old is None:
                 (target / name).unlink(missing_ok=True)
@@ -399,11 +426,18 @@ def copy_plan(plan: dict, to_mod: Path, *, apply: bool = False, allow_partial: b
     info = _load_lenient_json_file(provider / "mod_info.json") if provider.is_dir() else None
     if not isinstance(info, dict):
         return {**base, "status": "STALE", "reason": f"the plan's provider {provider} is no longer a mod folder"}
+    named = [match["table"] if (match := _CSV_ROW.match(entry["path"])) else entry["path"] for entry in plan.get("include", []) if entry["what"] != "jar-class"]
+    if outside := sorted({*_outside(target, named), *_outside(provider, named)}):
+        return {**base, "status": "REFUSED", "reason": f"the plan names a path outside the mod: {', '.join(outside[:3])}"}
     licence = vendoring(info.get("id"), info.get("name"), target, policy_path,
                         [entry["path"] for entry in plan.get("include", [])])
     if not licence["allowed"]:
         return {**base, "status": "REFUSED", "reason": licence["reason"]}
-    left_out = ([f"MISSING {item}" for item in plan.get("missing", [])]
+    # Looked up again: the target may have the entries by now, and a plan from before 106.3 never named them.
+    core = Path(plan["vanilla_core"]) if plan.get("vanilla_core") and Path(plan["vanilla_core"]).is_dir() else None
+    shared, differ = shared_entries(provider, plan.get("include", []), core, target)
+    missing = [item for item in plan.get("missing", []) if item not in plan.get("missing_shared", [])]
+    left_out = ([f"MISSING {item}" for item in dict.fromkeys(missing + shared)]
                 + [f"SUSPECT {entry['path']}" for entry in plan.get("suspects", [])]
                 + [f"COMPILED ONLY {entry['path']}" for entry in plan.get("include", []) if entry["what"] == "jar-class"])
     if left_out and not allow_partial:
@@ -437,11 +471,13 @@ def copy_plan(plan: dict, to_mod: Path, *, apply: bool = False, allow_partial: b
                 rows_by_table.setdefault(table, []).extend(source_rows)
     if stale:
         return {**base, "status": "STALE", "stale": stale, "reason": "the provider changed since the plan was made; run vendor-plan again"}
+    if closed := next(filter(None, (open_quote_reason(target / table) for table in rows_by_table)), None):
+        return {**base, "status": "REFUSED", "reason": closed}
     if conflicts:
         return {**base, "status": "CONFLICT", "conflicts": conflicts, "reason": f"{target} already has different content for these; nothing was written"}
     result = {**base, "status": "APPLIED" if apply else "PLANNED", "provider": str(provider), "to_mod": str(target),
               "files": files, "rows": {table: [row.get("id") for row in rows] for table, rows in rows_by_table.items()},
-              "skipped_identical": skipped, "left_out": left_out,
+              "skipped_identical": skipped, "left_out": left_out, "shared_differ": differ,
               "must_stay_local_only": licence["must_stay_local_only"], "licence_note": licence["reason"],
               "provenance": [{"path": name, "sha256": _sha256(provider / name)} for name in files],
               "note": "Record the provenance (source path, licence status, SHA-256 per file) in the target's PROVENANCE.md, as every RevenantLib fold does."}
@@ -458,8 +494,7 @@ def copy_plan(plan: dict, to_mod: Path, *, apply: bool = False, allow_partial: b
             new[table], lost = _with_rows(target / table, header, rows)
             if lost:
                 dropped[table] = lost
-        _write_all(target, new)
-        _record_vendored(target, [(name, provider / name) for name in files], "vendor-copy --plan")
+        write_all(target, new, lambda: _record_vendored(target, [(name, provider / name) for name in files], "vendor-copy --plan"))
         if dropped:
             result["dropped_csv_columns"] = dropped
     return result

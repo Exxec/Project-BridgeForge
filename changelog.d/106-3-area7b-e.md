@@ -5,3 +5,7 @@
   loses an earlier manifest (`--replace-manifest`). `vendor-copy` names shared sounds and styles still to be copied and writes all or nothing; `translate-export` never
   drops a filled translation. `merge-plan`, `suite-health`, `contract-check` and `agent-diff-check` no longer pass what they did not look at, and `relink`,
   `port-interfaces`, `patch-jar-sources`, `validate`, `compile`, `archive-preflight` and `archive` no longer exit 0 after a refusal.
+  After the second review: `build-tag` searches only `working/` when there is one; `state-snapshot` also refuses a data folder that lost `In operation/`,
+  `bridgeforge-state/` or everything in `Done/`; `archive` and `record --archive` name each jar not proven by content; `vendor-copy KIND ID` names shared entries,
+  writes all or nothing, and refuses a plan that leaves the mod or a table with an open quote; `test-plan` warns about a manifest of another folder and reads a kept
+  one (`--since r0.earlier-1`); `merge-plan` keeps two runs of one workflow apart.

@@ -56,6 +56,8 @@ def judge_workflow(workflow: dict, runs: list[dict], now: datetime) -> list[dict
         elif event == "schedule" and by_hand and "workflow_dispatch" in newest:
             continue  # still ticking; the later run by hand decides
         rows.append(row)
+    if rows and by_hand:
+        rows[0]["by_hand"] = by_hand.get("head_sha")  # also when a later run of another event decides
     return rows or [{"workflow": name, "event": None, "outcome": NEVER_RUN, "url": workflow.get("html_url")}]
 
 
@@ -69,10 +71,11 @@ def _listed(runner: Runner, url: str, field: str) -> tuple[list[dict], bool]:
 
 
 def _behind(rows: list[dict], head: str) -> list[dict]:
-    """No workflow ran for the main branch's newest commit: every result here is of an older one (106.3 C10). One workflow that did run for
-    it is enough: a path filter may well keep the others quiet. A repository that only a clock or a tag starts is not asked."""
+    """No push or run by hand checked the main branch's newest commit: every such result here is of an older one (106.3 C10). One workflow
+    that did run for it is enough: a path filter may well keep the others quiet. A clock's run says nothing about the push checks, and a
+    repository that only a clock or a tag starts is not asked."""
     ran = [row for row in rows if row["event"] in ("push", "workflow_dispatch")]
-    if not ran or any(row.get("commit") == head for row in rows if row["event"] != TAG):
+    if not ran or head in {row.get("commit") for row in ran} | {row.get("by_hand") for row in rows}:
         return []
     last = max(ran, key=lambda row: str(row["when"]))
     return [{"workflow": "main branch", "event": None, "outcome": "NOT_CHECKED", "url": last["url"],

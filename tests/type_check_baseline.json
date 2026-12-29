@@ -160,7 +160,7 @@
     "bridgeforge/revive_jars.py": 1,
     "bridgeforge/revive_queue.py": 3,
     "bridgeforge/revive_version.py": 1,
-    "bridgeforge/rig/cmd_rig.py": 44,
+    "bridgeforge/rig/cmd_rig.py": 42,
     "bridgeforge/rig/prepatcher_namespace.py": 4,
     "bridgeforge/rig/rig_doctor.py": 7,
     "bridgeforge/rig/rig_prefs.py": 1,

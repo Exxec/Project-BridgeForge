@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
 import re
 from pathlib import Path
 
@@ -110,12 +111,11 @@ class TestPlanError(ValueError):
 
 
 def _normalize_tag(since_tag: str | int) -> str:
-    text = str(since_tag).strip()
-    if text.lower().startswith("r"):
-        text = text[1:]
-    if not text.isdigit():
-        raise TestPlanError(f"since_tag must look like a build number or 'rN' (got {since_tag!r}).")
-    return f"r{int(text)}"
+    """`3` or `r3`; `r3.earlier-1` names a manifest that `build_tag` kept when another took its place (106.3 C14)."""
+    match = re.fullmatch(r"[rR]?(\d+)(\.earlier-\d+)?", str(since_tag).strip())
+    if match is None:
+        raise TestPlanError(f"since_tag must look like a build number, 'rN' or 'rN.earlier-1' (got {since_tag!r}).")
+    return f"r{int(match[1])}{match[2] or ''}"
 
 
 def _mod_id(root: Path) -> str | None:
@@ -151,6 +151,15 @@ def _load_manifest(manifests_dir: Path, mod_id: str | None, root: Path, tag: str
         if candidate.is_file():
             return json.loads(candidate.read_text(encoding="utf-8"))
     raise TestPlanError(f"No build manifest found for tag {tag} under {manifests_dir} (tried {[str(c) for c in candidates]}).")
+
+
+def _other_folder(manifest: dict[str, object], root: Path) -> str | None:
+    """A warning when the manifest was made of another folder than `root`: two workspaces may hold a mod of one id, and the difference
+    between them is not what changed since the build."""
+    recorded = manifest.get("mod_dir")
+    if not isinstance(recorded, str) or os.path.normcase(Path(recorded).resolve()) == os.path.normcase(root):
+        return None
+    return f"this manifest was recorded of {recorded}, not of {root}: the list compares two folders, which need not be what changed since the build"
 
 
 def _diff_files(old_hashes: dict[str, str], new_hashes: dict[str, str]) -> dict[str, list[str]]:
@@ -278,6 +287,7 @@ def plan_tests(
         "mod_name": mod_name,
         "since_tag": tag,
         "manifest_build": manifest.get("build"),
+        "warning": _other_folder(manifest, root),
         "changed_files": diff,
         "changed_file_count": len(changed_files),
         "file_features": file_features,

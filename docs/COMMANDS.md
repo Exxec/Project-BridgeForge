@@ -1368,7 +1368,7 @@ append-only copy of Done/, bridgeforge-state/, every In operation/*/working and 
 |---|---|---|
 | `--to` TO | required | destination folder, outside every source |
 | `--root` ROOT | default current directory | the folder holding Done/, bridgeforge-state/ and In operation/ (default: BridgeForge's data folder) |
-| `--new-root` | - | go on although the last snapshot in --to was of another folder, or this one has no Done/ and the snapshot does |
+| `--new-root` | - | go on although the last snapshot in --to was of another folder, or a folder of this one is gone or its Done/ is empty and the snapshot holds them |
 | `--claude-home` CLAUDE_HOME | - | Claude config folder holding projects/ (default: ~/.claude) |
 | `--quiet` | - | no per-source progress lines on stderr |
 | `--json` | - | - |
@@ -2759,7 +2759,7 @@ list the minimal live tests and probe assertions for what changed since a build 
 | Argument | Notes | Help |
 |---|---|---|
 | `mod_dir` | - | - |
-| `--since` TAG | required | build tag to diff against, e.g. r3 or 3 |
+| `--since` TAG | required | build tag to diff against, e.g. r3 or 3, or a kept manifest, e.g. r3.earlier-1 |
 | `--manifests-dir` MANIFESTS_DIR | - | - |
 | `--live-test-instructions` LIVE_TEST_INSTRUCTIONS | - | default: In operation/LIVE_TEST_INSTRUCTIONS.md |
 | `--json` | - | - |

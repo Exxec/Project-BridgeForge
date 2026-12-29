@@ -374,7 +374,7 @@ def _run_vendor_copy(args: argparse.Namespace) -> int:
             print(json.dumps(result, indent=2, ensure_ascii=False))
         else:
             print(f"{result['status']}" + (f": {result['reason']}" if result.get("reason") else ""))
-            for label in ("files", "skipped_identical", "conflicts", "stale", "left_out"):
+            for label in ("files", "skipped_identical", "conflicts", "stale", "left_out", "shared_differ"):
                 for item in result.get(label) or []:
                     print(f"  {label.replace('_', ' ')}: {item}")
             for table, ids in (result.get("rows") or {}).items():
@@ -401,6 +401,10 @@ def _run_vendor_copy(args: argparse.Namespace) -> int:
             print(f"  files: {', '.join(result['files'])}")
         if result.get("note"):
             print(f"  note: {result['note']}")
+        for item in result.get("missing_shared") or []:
+            print(f"  MISSING {item}")
+        for item in result.get("shared_differ") or []:
+            print(f"  TARGET HAS {item} (DIFFERENT content)")
         if result.get("must_stay_local_only"):
             print(f"  LICENCE: {result['licence_note']}")
     return 0 if result["status"] in ("PLANNED", "APPLIED") else 1

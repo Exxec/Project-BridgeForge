@@ -16,20 +16,29 @@ class BuildTagError(ValueError):
 
 
 def _find_mod_info(mod_dir: Path) -> Path:
-    """Locate mod_info.json at `mod_dir` itself or a child/grandchild directory (depth <= 2). Of a workspace's folders `working/` comes
-    first: `original` sorts before it, and the author's file was the one that got the tag (106.3 C1)."""
+    """Locate mod_info.json at `mod_dir` itself or a child/grandchild directory (depth <= 2). A folder with a `working/` is a workspace:
+    only `working/` is searched, since a copy in original/ or scratch/ lies nearer to the top than working/<Mod>/ (106.3 C1)."""
     root = Path(mod_dir).expanduser().resolve()
     if not root.is_dir():
         raise BuildTagError(f"{root} is not an existing directory.")
-    direct = root / "mod_info.json"
-    if direct.is_file():
-        return direct
+    working = root / "working"
+    found = _search_mod_info(working if working.is_dir() else root)
+    if found is None and (root / "mod_info.json").is_file():
+        return root / "mod_info.json"  # a mod folder that happens to hold a folder of that name
+    if found is None:
+        raise BuildTagError(f"No mod_info.json found under {working if working.is_dir() else root} (searched to depth 2).")
+    return found
+
+
+def _search_mod_info(root: Path) -> Path | None:
+    if (root / "mod_info.json").is_file():
+        return root / "mod_info.json"
     frontier = [root]
     for _ in range(2):
         next_frontier: list[Path] = []
         for parent in frontier:
             try:
-                children = sorted((child for child in parent.iterdir() if child.is_dir()), key=lambda child: (child.name != "working", child))
+                children = sorted(child for child in parent.iterdir() if child.is_dir())
             except OSError:
                 continue
             for child in children:
@@ -38,13 +47,16 @@ def _find_mod_info(mod_dir: Path) -> Path:
                     return candidate
                 next_frontier.append(child)
         frontier = next_frontier
-    raise BuildTagError(f"No mod_info.json found under {root} (searched to depth 2).")
+    return None
 
 
 def _revived_mod_info(mod_dir: Path) -> Path:
-    """`_find_mod_info` for a build tag or its manifest, which are about the working copy, never the author's original."""
-    found = _find_mod_info(mod_dir)
-    if any(part.lower() == "original" for part in found.parts[:-1]):
+    """`_find_mod_info` for a build tag or its manifest, which are about the working copy, never the author's original. A folder named
+    `original` above the given one counts only when it stands beside a `working/`: a drive may well keep its games under one."""
+    found, given = _find_mod_info(mod_dir), Path(mod_dir).expanduser().resolve()
+    below = found.relative_to(given).parts[:-1]
+    if any(part.lower() == "original" for part in below) or any(
+            folder.name.lower() == "original" and (folder.parent / "working").is_dir() for folder in (given, *given.parents)):
         raise BuildTagError(f"{found} lies under original/, the author's copy, which is never edited or recorded as a build; name the working copy.")
     return found
 

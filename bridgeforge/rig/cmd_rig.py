@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import cast
 
 from bridgeforge.bootstrap import bootstrap_mods
 from bridgeforge.build_tag import BuildTagError, DEFAULT_LABEL
@@ -148,7 +149,7 @@ def add_parser(subcommands) -> None:
     locks_cmd.add_argument("--json", action="store_true")
     test_plan_cmd = subcommands.add_parser("test-plan", help="list the minimal live tests and probe assertions for what changed since a build tag (read-only)")
     test_plan_cmd.add_argument("mod_dir", type=Path)
-    test_plan_cmd.add_argument("--since", required=True, metavar="TAG", help="build tag to diff against, e.g. r3 or 3")
+    test_plan_cmd.add_argument("--since", required=True, metavar="TAG", help="build tag to diff against, e.g. r3 or 3, or a kept manifest, e.g. r3.earlier-1")
     test_plan_cmd.add_argument("--manifests-dir", type=Path)
     test_plan_cmd.add_argument("--live-test-instructions", type=Path, help="default: In operation/LIVE_TEST_INSTRUCTIONS.md")
     test_plan_cmd.add_argument("--json", action="store_true")
@@ -551,9 +552,12 @@ def _run_bootstrap(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
     else:
-        for label, entry in result.items():
+        for label, entry in cast("dict[str, dict]", result).items():
             kept = " (kept existing)" if entry["baseline_kept_existing"] else ""
             print(f"{label}: baseline {entry['baseline_path']}{kept} - {entry['finding_count']} findings, {entry['manual_finding_count']} MANUAL; manifest r{entry['manifest_build']} ({entry['manifest_file_count']} files)")
+            if entry["manifest_earlier"]:
+                earlier = Path(entry["manifest_earlier"]).stem
+                print(f"  an earlier r{entry['manifest_build']} recorded other files; it is kept: `test-plan --since {earlier}` shows what changed since it")
     return 0
 
 
@@ -628,6 +632,8 @@ def _run_test_plan(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
     else:
+        if result["warning"]:
+            print(f"WARNING: {result['warning']}")
         print(f"Changed since {result['since_tag']}: {result['changed_file_count']} file(s)")
         print(f"Features to re-test: {', '.join(result['features']) or 'none'}")
         for assertion in result["probe_assertions"]:
