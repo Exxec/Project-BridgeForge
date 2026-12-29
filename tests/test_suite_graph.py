@@ -6,6 +6,7 @@ import io
 import json
 import subprocess
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -16,6 +17,7 @@ from tests.support import resolved_temp_dir, write_text as _write
 
 REPO = Path(__file__).resolve().parent.parent
 DIGEST = "a" * 64
+DAY_22 = datetime(2026, 12, 22, 13, tzinfo=timezone.utc)
 
 
 def _git(folder: Path, *args: str, day: int = 1) -> str:
@@ -86,6 +88,7 @@ class CheckTests(unittest.TestCase):
             (root / "bf/made.py").unlink()
             (root / "spw/tests/test_it.py").unlink()
             row = self._rows(folders)["rows"][0]
+            self.assertEqual(graph.exit_code(self._rows(folders)), 1)
         self.assertEqual(row["outcome"], graph.MISSING)
         self.assertIn(f"{BRIDGEFORGE}: made.py", row["detail"])
         self.assertIn(f"{SPW}: tests/test_it.py", row["detail"])
@@ -99,7 +102,9 @@ class CheckTests(unittest.TestCase):
                     self.assertEqual(graph.exit_code(result), 2)
 
     def test_a_link_nobody_recorded_is_named_and_talk_about_a_project_is_not_a_link(self) -> None:
-        cases = {"salvor/x.py": "import json\nfrom bridgeforge.save import a\n", ".github/workflows/ci.yml": "      - uses: a\n        with:\n          repository: Exxec/Project-BridgeForge\n",
+        cases = {"salvor/a.py": "import json, bridgeforge.scan\n", "salvor/b.py": "run([sys.executable, '-m', 'bridgeforge', 'x'])\n",
+                 "pyproject.toml": 'dependencies = ["bridgeforge @ git+https://github.com/Exxec/Project-BridgeForge.git@main"]\n',
+                 "salvor/x.py": "import json\nfrom bridgeforge.save import a\n", ".github/workflows/ci.yml": "      - uses: a\n        with:\n          repository: Exxec/Project-BridgeForge\n",
                  "bridgeforge.pin": "a" * 40, "bridgeforge-pins/x.sha256": DIGEST}
         with resolved_temp_dir() as root:
             for number, (name, text) in enumerate(cases.items()):
@@ -110,6 +115,13 @@ class CheckTests(unittest.TestCase):
                     found = [(row["producer"], row["detail"]) for row in result["rows"] if row["outcome"] == graph.UNDECLARED]
                     self.assertEqual(found, [(BRIDGEFORGE, name)])
                     self.assertEqual(graph.exit_code(result), 1)
+
+    def test_a_link_recorded_one_way_does_not_cover_the_other_way(self) -> None:
+        with resolved_temp_dir() as root:
+            folders = self._folders(root)
+            _commit(root / "bf", {"takes.py": "import spw.interchange\n"})
+            found = [(row["producer"], row["consumer"]) for row in self._rows(folders)["rows"] if row["outcome"] == graph.UNDECLARED]
+        self.assertEqual(found, [(SPW, BRIDGEFORGE)])
 
     def test_a_project_without_links_is_named(self) -> None:
         with resolved_temp_dir() as root:
@@ -127,6 +139,17 @@ class CheckTests(unittest.TestCase):
             _write(root / "go/fixtures/a/more.txt", "x")
             row = self._rows(folders, edge)["rows"][0]
             self.assertEqual((row["outcome"], row["detail"]), (graph.STALE, "its copy is not the original: more.txt is only in the copy"))
+            (root / "go/fixtures/a/more.txt").unlink()
+            (root / "go/fixtures/a/two.txt").unlink()
+            self.assertIn("two.txt is only in the original", self._rows(folders, edge)["rows"][0]["detail"])
+
+    def test_a_copy_of_one_file_is_compared_too(self) -> None:
+        edge = Edge("shared", BRIDGEFORGE, GO, ("a.json",), ("reads.py",), (), graph.COPY, "b.json")
+        with resolved_temp_dir() as root:
+            _commit(root / "bf", {"a.json": "1"})
+            for text, state in (("1", graph.OK), ("2", graph.STALE)):
+                _commit(root / "go", {"reads.py": "", "b.json": text})
+                self.assertEqual(self._rows({BRIDGEFORGE: root / "bf", GO: root / "go"}, edge)["rows"][0]["outcome"], state)
 
     def test_a_table_per_game_build_needs_the_target_build(self) -> None:
         edge = Edge("fields", graph.GAME, SALVOR, (), ("reads.py",), (), graph.BUILD, "data")
@@ -141,8 +164,14 @@ class CommitPinTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             old, late = _commit(root / "p", {"a": "1"}, day=1), _commit(root / "p", {"a": "2"}, day=12)
             now = _commit(root / "p", {"a": "3"}, day=15)
-            self.assertEqual([graph.commit_state(pin, root / "p")[0] for pin in (now, late, old)], [graph.OK, graph.BEHIND, graph.STALE])
-            self.assertIn("2 commit(s) and 14 day(s) behind", graph.commit_state(old, root / "p")[1])
+            self.assertEqual([graph.commit_state(pin, root / "p", DAY_22)[0] for pin in (now, late, old)], [graph.OK, graph.BEHIND, graph.STALE])
+            self.assertIn("2 commit(s) and 10 day(s) behind", graph.commit_state(old, root / "p", DAY_22)[1])
+
+    def test_a_quiet_spell_before_the_first_new_commit_does_not_count(self) -> None:
+        with resolved_temp_dir() as root:
+            old = _commit(root / "p", {"a": "1"}, day=1)
+            _commit(root / "p", {"a": "2"}, day=20)
+            self.assertEqual(graph.commit_state(old, root / "p", DAY_22)[0], graph.BEHIND)
 
     def test_a_commit_the_producer_lacks_and_one_from_another_branch_are_stale(self) -> None:
         with resolved_temp_dir() as root:
@@ -172,7 +201,8 @@ class DownstreamTests(unittest.TestCase):
         self.assertEqual(graph.affected("Y", self.EDGES), [])
 
     def test_two_things_used_from_one_producer_are_both_listed(self) -> None:
-        self.assertEqual([row["what"] for row in graph.affected(BRIDGEFORGE) if row["consumer"] == SALVOR], ["gene contract", "save reader and live runner (Python code)"])
+        self.assertEqual([row["what"] for row in graph.affected(BRIDGEFORGE) if row["consumer"] == SALVOR], ["gene contract", "save reader and live runner (Python code)",
+                         "in-game probe, built with `-m bridgeforge build-probe-mod`"])
 
     def test_a_change_in_spw_reaches_salvor_only_through_bridgeforge(self) -> None:
         ways = {tuple(row["way"]) for row in graph.affected(SPW) if row["consumer"] == SALVOR}
@@ -215,6 +245,9 @@ class CommandTests(unittest.TestCase):
             self.assertEqual([repo for repo, folder in folders.items() if folder], [BRIDGEFORGE])
             with mock.patch.object(graph, "fetch_all", return_value={**folders, BRIDGEFORGE: None}):
                 self.assertEqual((self._run()[0], self._run("--allow-unchecked")[0]), (2, 0))
+            broken = {"rows": [{"producer": SPW, "consumer": BRIDGEFORGE, "what": "w", "outcome": graph.MISSING, "detail": "d"}], "use_each_other": [], "no_links": []}
+            with mock.patch.object(graph, "fetch_all", return_value={}), mock.patch.object(graph, "check", return_value=broken):
+                self.assertEqual(self._run("--allow-unchecked")[0], 1)
 
 
 if __name__ == "__main__":

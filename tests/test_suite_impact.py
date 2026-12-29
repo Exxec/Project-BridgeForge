@@ -10,7 +10,7 @@ from unittest import mock
 
 from bridgeforge import suite_graph as graph
 from bridgeforge.suite_graph import BRIDGEFORGE, GO, SALVOR, SPW, Edge
-from bridgeforge.suite_impact import code_behind, impact, render, taken_from
+from bridgeforge.suite_impact import code_behind, impact, in_project, render, taken_from
 from tests.support import resolved_temp_dir, write_text as _write
 
 # SPW hands a fixture to BridgeForge, whose reader of it is part of what Salvor imports. Go only gets a file of BridgeForge.
@@ -21,8 +21,8 @@ EDGES = (Edge("fixture", SPW, BRIDGEFORGE, ("fixtures/report",), ("bridgeforge/r
 
 def _projects(root: Path, **more: str) -> dict[str, Path | None]:
     files = {"bf/bridgeforge/__init__.py": "", "bf/bridgeforge/doctor.py": "def f():\n    from . import middle\n", "bf/bridgeforge/middle.py": "from .reader import read\n",
-             "bf/bridgeforge/reader.py": "", "bf/bridgeforge/other.py": "import json\n", "bf/bridgeforge/data.json": "{}", "bf/tests/test_doctor.py": "",
-             "salvor/salvor/__init__.py": "", "salvor/salvor/use.py": "from bridgeforge.doctor import f\n", "salvor/tests/test_use.py": "import bridgeforge.other\n", "spw/spw/__init__.py": ""}
+             "bf/bridgeforge/reader.py": "", "bf/bridgeforge/other.py": "import json\n", "bf/bridgeforge/data.json": "{}", "bf/tests/test_doctor.py": "", "bf/docs/notes/a.md": "",
+             "salvor/salvor/__init__.py": "", "salvor/salvor/use.py": "from bridgeforge.doctor import f\n", "salvor/tests/test_use.py": "", "spw/spw/__init__.py": ""}
     for name, text in {**files, **more}.items():
         _write(root / name, text)
     return {BRIDGEFORGE: root / "bf", SALVOR: root / "salvor", SPW: root / "spw", GO: None}
@@ -63,9 +63,32 @@ class ImpactTests(unittest.TestCase):
             _write(root / "bf/bridgeforge/middle.py", "def broken(:\n")
             self.assertIn("bridgeforge/middle.py cannot be read as Python", self._reached(folders, BRIDGEFORGE, "bridgeforge/other.py")["code"]["why"])
 
-    def test_without_the_consumer_the_recorded_files_stand_for_what_it_imports(self) -> None:
+    def test_a_consumer_that_could_not_be_read_is_reached_by_any_change_to_the_code(self) -> None:
         with resolved_temp_dir() as root:
-            self.assertEqual(sorted(self._reached({**_projects(root), SALVOR: None}, BRIDGEFORGE, "bridgeforge/reader.py")), ["code"])
+            folders = {**_projects(root), SALVOR: None}
+            self.assertIn("the consumer could not be read", self._reached(folders, BRIDGEFORGE, "bridgeforge/other.py")["code"]["why"])
+            self.assertEqual(self._reached(folders, BRIDGEFORGE, "README.md"), {})
+
+    def test_what_only_the_consumers_code_or_tests_import_counts_besides_the_recorded_files(self) -> None:
+        more = {"bf/bridgeforge/facade.py": "", "bf/bridgeforge/for_tests.py": "", "salvor/salvor/use.py": "from bridgeforge import facade\n",
+                "salvor/tests/deep/test_more.py": "import bridgeforge.for_tests\n"}
+        with resolved_temp_dir() as root:
+            folders = _projects(root, **more)
+            for name in ("facade", "for_tests", "doctor"):
+                self.assertEqual(sorted(self._reached(folders, BRIDGEFORGE, f"bridgeforge/{name}.py")), ["code"], name)
+
+    def test_the_copy_a_consumer_holds_is_handed_on(self) -> None:
+        edges = (Edge("copy", SPW, BRIDGEFORGE, ("fixtures",), ("bridgeforge/other.py",), ("T",), graph.COPY, "shared"),
+                 Edge("next", BRIDGEFORGE, GO, ("shared/report",), ("Main.java",), ("T",), graph.COPY, "x"))
+        with resolved_temp_dir() as root:
+            result = impact(SPW, ["fixtures/a"], _projects(root), edges)
+        self.assertEqual([row["what"] for row in result["reached"]], ["copy", "next"])
+
+    def test_another_game_build_reaches_everything_made_from_the_game(self) -> None:
+        edges = (Edge("api", graph.GAME, SPW, (), ("spw/x.py",), ("T",)),)
+        with resolved_temp_dir() as root:
+            result = impact(graph.GAME, ["0.98.5a-RC11"], _projects(root), edges)
+        self.assertEqual([row["why"] for row in result["reached"]], ["another game build"])
 
     def test_a_longer_way_replaces_an_earlier_no(self) -> None:
         # BridgeForge's own link is looked at first with nothing that leads to it, then again with what came back from Salvor.
@@ -84,8 +107,27 @@ class ImpactTests(unittest.TestCase):
         self.assertIn("spare Project-BridgeForge -> Project-Go: notes: nothing that changed in Project-BridgeForge leads to it", text)
 
 
+class PathTests(unittest.TestCase):
+    TRACKED = ["bridgeforge/save/reader.py", "docs/contracts/gene/a.json"]
+
+    def test_every_spelling_of_a_path_is_the_projects_own(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "bridgeforge/save/reader.py", "")
+            for name in ("./bridgeforge/save/reader.py", ".\\bridgeforge\\save\\reader.py", "Bridgeforge/save/Reader.py", str(root / "bridgeforge/save/reader.py")):
+                self.assertEqual(in_project(root, [name], self.TRACKED), ["bridgeforge/save/reader.py"], name)
+            self.assertEqual(in_project(root, ["docs/", "bridgeforge/save/removed.py"], self.TRACKED), ["docs", "bridgeforge/save/removed.py"])
+            for name in ("../x.py", ".", "typo/reader.py", str(root.parent / "x.py")):
+                with self.assertRaises(ValueError, msg=name):
+                    in_project(root, [name], self.TRACKED)
+
+    def test_a_changed_folder_reaches_what_is_recorded_inside_it(self) -> None:
+        with resolved_temp_dir() as root:
+            result = impact(BRIDGEFORGE, ["docs"], _projects(root), EDGES)
+        self.assertEqual([row["what"] for row in result["reached"]], ["notes"])
+
+
 class ImportTests(unittest.TestCase):
-    def test_imports_are_followed_through_packages_and_not_through_the_consumers_tests(self) -> None:
+    def test_imports_are_followed_through_packages(self) -> None:
         more = {"bf/bridgeforge/sub/__init__.py": "from ..other import x\n", "bf/bridgeforge/sub/deep.py": "", "bf/bridgeforge/doctor.py": "import bridgeforge.sub.deep\n"}
         with resolved_temp_dir() as root:
             _projects(root, **more)
@@ -101,6 +143,18 @@ class CommandTests(unittest.TestCase):
         nobody = {name: None for name in graph.SUITE}
         with mock.patch.object(graph, "fetch_all", return_value=nobody), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as said:
             return main(["suite-graph", *args]), out.getvalue(), said.getvalue()
+
+    def test_options_that_do_not_go_together_are_refused(self) -> None:
+        self.assertEqual(self._run("--project", "salvor", "--changed-since", "HEAD")[0], 2)
+        self.assertEqual(self._run("--changed-since", "")[0], 2)
+        with self.assertRaises(SystemExit):
+            self._run("--changed", "a", "--changed-since", "HEAD")
+
+    def test_the_recorded_uses_the_import_walk_cannot_see(self) -> None:
+        for project, path, consumer in (("bridgeforge", "probe-mod/src/x.java", SALVOR), ("bridgeforge", "bridgeforge/cli_commands.py", SALVOR),
+                                        ("go", "ssmt-cli/src/main/java/com/ssmt/cli/AssessCommand.java", BRIDGEFORGE)):
+            reached = json.loads(self._run("--project", project, "--changed", path, "--json")[1])["reached"]
+            self.assertIn(consumer, [row["consumer"] for row in reached], path)
 
     def test_named_files_of_another_project(self) -> None:
         code, text, _said = self._run("--project", "go", "--changed", "fixtures/coverage-manifest/x.json", "--json")

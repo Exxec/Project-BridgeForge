@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -143,14 +144,14 @@ def changed_paths(repo_root: Path, commit: str, git: Callable[[list[str], Path],
     try:
         run(["rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"], repo_root)
         # --no-renames: a file moved out of the harness would otherwise be listed under its new name only
-        out = run(["diff", "--name-only", "--no-renames", commit, "--"], repo_root)
+        out = run(["diff", "--name-only", "--no-renames", "-z", commit, "--"], repo_root) + "\0" + run(["ls-files", "-z", "--others", "--exclude-standard"], repo_root)
     except (OSError, subprocess.CalledProcessError) as exc:
         raise RegressChangedError(f"cannot diff against {commit!r}: {exc}") from exc
-    return sorted({line.strip().replace("\\", "/") for line in out.splitlines() if line.strip()})
+    return sorted({line.strip().replace("\\", "/") for line in re.split("[\0\n]", out) if line.strip()})
 
 
 def _git(args: list[str], cwd: Path) -> str:
-    return subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, check=True, timeout=120).stdout
+    return subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=120).stdout
 
 
 def probe_or_harness_changes(paths: list[str]) -> list[str]:
@@ -223,14 +224,14 @@ def decide_workspaces(queue: Path, changed: list[str], validated: list[Path] | N
             continue
         summary = last_manifest_summary(queue, workspace) if rig is not None else None
         if summary is None:  # a legacy run has no recorded environment to compare; git and the shipped hash are all there is
-            skipped[workspace.name] = "the probe, the harness and its shipped files are unchanged since its last PASS run; " + (
+            skipped[workspace.name] = "no probe or harness file is among the changes, and its shipped files are unchanged since its last PASS run; " + (
                 "that run recorded no environment to compare" if rig is not None else "the environment was not compared")
             continue
         drift = environment_drift(rig, summary)
         if drift:
             chosen[workspace.name] = "environment changed since the last bound run (" + "; ".join(drift[:3]) + ")"
         else:
-            skipped[workspace.name] = "the probe, the harness, its shipped files and its environment are unchanged since its last PASS run"
+            skipped[workspace.name] = "no probe or harness file is among the changes, and its shipped files and environment are unchanged since its last PASS run"
     return chosen, skipped
 
 

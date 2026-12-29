@@ -9,8 +9,8 @@ the producer (its pin). The command clones the projects and checks the record ag
 - a repository that could not be fetched: INACCESSIBLE, never counted as fine;
 - pinned commits that wait for each other: a CYCLE. Projects that use each other's files without such a pin are only noted.
 
-It finds imports, workflow checkouts and pin files. A format written again by hand on the other side shows none of these, so such an
-edge is known only because it is recorded here. With `--affected PROJECT` it lists who is downstream, directly and through others, and
+It finds imports, `-m` calls, workflow checkouts, installs from GitHub and pin files, and looks per direction whether any link is recorded: a second kind of use between
+the same two projects is not named. A format written again by hand on the other side shows none of these, so such an edge is known only because it is recorded here. With `--affected PROJECT` it lists who is downstream, directly and through others, and
 their tests, without a network. With `--changed-since COMMIT` (or `--changed PATH ...`) it follows the changed files instead and says which
 links they reach and why each other one is spared (`suite_impact.py`, 111.2). It changes nothing.
 """
@@ -25,7 +25,7 @@ import tempfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .contract_check import PIN, Inaccessible, clone, commit_of
@@ -64,21 +64,25 @@ EDGES = (
          (f"{GO_TESTS}/BridgeForgeGeneContractTest.java",), CONTRACT, PIN),
     Edge("gene contract", BRIDGEFORGE, SALVOR, (GENE, "bridgeforge/genome/contract.py"), ("salvor/gene_saves.py",), ("tests/test_gene_saves.py",), CONTRACT, PIN),
     Edge("save reader and live runner (Python code)", BRIDGEFORGE, SALVOR, ("bridgeforge/save", "bridgeforge/live", "bridgeforge/scan"), ("salvor/diagnosis.py", "salvor/repair.py"),
-         ("tests/test_provider_contract.py",), COMMIT, "bridgeforge.pin"),
+         ("tests/test_provider_contract.py", "tests/test_cycles.py", "tests/test_no_descriptor.py"), COMMIT, "bridgeforge.pin"),
+    Edge("in-game probe, built with `-m bridgeforge build-probe-mod`", BRIDGEFORGE, SALVOR,
+         ("probe-mod", "bridgeforge/__main__.py", "bridgeforge/cli.py", "bridgeforge/cli_commands.py", "bridgeforge/rig/cmd_rig.py", "bridgeforge/probe"),
+         ("salvor/rig_probe_build.py",), ("tests/test_rig_probe_build.py",), COMMIT, "bridgeforge.pin"),
     Edge("performance report", SPW, BRIDGEFORGE, ("spw/interchange.py",), ("bridgeforge/spw_bridge.py",), ("tests/test_spw_bridge.py", "tests/test_contract_check.py")),
     Edge("translation method", BRIDGEFORGE, GO, ("fixtures/translation-conformance", "bridgeforge/translation.py"),
          ("ssmt-cli/src/main/java/com/ssmt/cli/BridgeForgeTranslationCommand.java",), (f"{GO_TESTS}/BridgeForgeTranslationConformanceTest.java",), COPY, "fixtures/translation-conformance"),
     Edge("run record", BRIDGEFORGE, GO, ("fixtures/runtime-context", "bridgeforge/run_manifest.py"), ("ssmt-cli/src/main/java/com/ssmt/cli/AssuranceCommand.java",),
          (f"{GO_TESTS}/RuntimeContextConformanceTest.java", f"{GO_TESTS}/RunRecordImportTest.java"), COPY, "fixtures/runtime-context"),
-    Edge("localization coverage manifest", GO, BRIDGEFORGE, ("fixtures/coverage-manifest",), ("bridgeforge/localization_coverage.py",), ("tests/test_go_coverage_manifest_contract.py",)),
+    Edge("localization coverage manifest", GO, BRIDGEFORGE, ("fixtures/coverage-manifest", "ssmt-cli/src/main/java/com/ssmt/cli/AssessCommand.java"), ("bridgeforge/localization_coverage.py",), ("tests/test_go_coverage_manifest_contract.py",)),
     Edge("methods the fixers call (jar)", REVENANTLIB, BRIDGEFORGE, ("working/jars/RevenantLib.jar",), ("bridgeforge/revenantlib_contract.py", "bridgeforge/fixers"),
          ("tests/test_revenantlib_contract.py",)),
     Edge("game API", GAME, REVENANTLIB, (), ("working/jars/RevenantLib.jar",), ()),
     Edge("industry fields of the game's classes", GAME, SALVOR, (), ("salvor/industry_fields.py",), (), BUILD, "salvor/data/industry_fields"),
 )
 
-CHECKOUT = re.compile(r"^\s*(?:-\s*)?repository:\s*[\"']?Exxec/([\w.-]+)", re.M | re.I)
-IMPORT = re.compile(rf"^\s*(?:from|import)\s+({'|'.join(PACKAGES)})\b", re.M)
+CHECKOUT = re.compile(r"(?:^\s*(?:-\s*)?repository:\s*[\"']?|git\+(?:https|ssh)://(?:git@)?github\.com/)Exxec/([\w-]+(?:\.(?!git\b)[\w-]+)*)", re.M | re.I)
+_ONE_OF = "|".join(PACKAGES)
+IMPORT = re.compile(rf"^\s*(?:from\s+|import\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*)({_ONE_OF})\b|[\"']-m[\"']\s*,\s*[\"']({_ONE_OF})\b", re.M)
 READ_LIMIT = 2_000_000
 
 
@@ -102,12 +106,12 @@ def links_in_code(repo: str, folder: Path) -> dict[str, str]:
             if owner := PACKAGES.get(top.removesuffix("-pins").removesuffix(".pin")):
                 note(owner, name)
             continue
-        workflow = name.startswith(".github/") and name.endswith((".yml", ".yaml"))
+        workflow = (name.startswith(".github/") and name.endswith((".yml", ".yaml"))) or name == "pyproject.toml"
         if not (workflow or name.endswith(".py")) or not path.is_file() or path.stat().st_size > READ_LIMIT:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         for match in (CHECKOUT if workflow else IMPORT).finditer(text):
-            if owner := (by_name.get(match[1].lower()) if workflow else PACKAGES.get(match[1])):
+            if owner := (by_name.get(match[1].lower()) if workflow else PACKAGES.get(match[1] or match[2])):
                 note(owner, name)
     return found
 
@@ -117,6 +121,8 @@ def _first_other(ours: Path, theirs: Path) -> str | None:
     def files(root: Path) -> dict[str, Path]:
         return {path.relative_to(root).as_posix(): path for path in sorted(root.rglob("*")) if path.is_file()}
 
+    if ours.is_file():
+        return None if theirs.is_file() and ours.read_bytes().replace(b"\r\n", b"\n") == theirs.read_bytes().replace(b"\r\n", b"\n") else f"{ours.name} differs"
     left, right = files(ours), files(theirs)
     for name in sorted(left.keys() | right.keys()):
         if name not in left or name not in right:
@@ -131,7 +137,7 @@ def _git(folder: Path, *args: str) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
-def commit_state(pinned: str, producer: Path) -> tuple[str, str]:
+def commit_state(pinned: str, producer: Path, now: datetime | None = None) -> tuple[str, str]:
     """How far a pinned commit lies behind the producer. `producer` needs its history: this checkout has it, a shallow clone does not."""
     if not re.fullmatch(r"[0-9a-f]{40}", pinned):
         return STALE, "the pin holds no commit"
@@ -142,9 +148,10 @@ def commit_state(pinned: str, producer: Path) -> tuple[str, str]:
         return STALE, f"commit {pinned[:8]} is not in the producer's history here"
     if behind == "0":
         return OK, f"pinned to the current commit {pinned[:8]}"
-    then, now = (datetime.fromisoformat(_git(producer, "log", "-1", "--format=%cI", commit) or "") for commit in (pinned, "HEAD"))
-    text = f"pinned to {pinned[:8]}, {behind} commit(s) and {(now - then).days} day(s) behind"
-    return (STALE if now - then > PIN_MAY_LAG else BEHIND), text
+    # Since the first commit it lacks: after a quiet month the first new commit does not make the pin a month old, and a robot that died shows although no more follow.
+    missed = [datetime.fromisoformat(line) for line in (_git(producer, "log", "--format=%cI", f"{pinned}..HEAD") or "").split()]
+    late = (now or datetime.now(timezone.utc)) - min(missed)
+    return (STALE if late > PIN_MAY_LAG else BEHIND), f"pinned to {pinned[:8]}, {behind} commit(s) and {late.days} day(s) behind"
 
 
 def pin_state(edge: Edge, producer: Path | None, consumer: Path, digest: str, build: str | None) -> tuple[str, str]:
@@ -206,13 +213,13 @@ def _downstream(start: str, pairs: set[tuple[str, str]]) -> set[str]:
 def check(folders: dict[str, Path | None], digest: str, build: str | None, edges: tuple[Edge, ...] = EDGES) -> dict:
     """Judge the record against the projects' folders; None stands for a project that could not be fetched."""
     rows = [judge(edge, folders, digest, build) for edge in edges]
-    recorded = {frozenset((edge.producer, edge.consumer)) for edge in edges}
+    recorded = {(edge.producer, edge.consumer) for edge in edges}
     for repo, folder in sorted(folders.items()):
         if folder is None:
             rows.append({"what": "links in its code", "producer": None, "consumer": repo, "pin": None, "outcome": INACCESSIBLE, "detail": "could not be read"})
             continue
         for other, where in sorted(links_in_code(repo, folder).items()):
-            if frozenset((repo, other)) not in recorded:
+            if (other, repo) not in recorded:
                 rows.append({"what": "a link the record does not have", "producer": other, "consumer": repo, "pin": None, "outcome": UNDECLARED, "detail": where})
     for group in cycles({(edge.producer, edge.consumer) for edge in edges if edge.pin == COMMIT}):
         rows.append({"what": "pinned commits", "producer": None, "consumer": None, "pin": COMMIT, "outcome": CYCLE, "detail": "each waits for the other: " + ", ".join(group)})
@@ -300,9 +307,10 @@ def add_parser(subcommands) -> None:
     parser = subcommands.add_parser("suite-graph", help="which of the seven projects uses what of which other one: clones them and names a stale pin, a missing file or test, a link nobody "
                                     "recorded and a cycle of pins; exit 1 for one of these, 2 when a project could not be read")
     parser.add_argument("--affected", type=project_name, metavar="PROJECT", help="only list who is downstream of PROJECT, directly or through others, with their tests (no network)")
-    parser.add_argument("--changed-since", metavar="COMMIT", help="which links the files changed in this checkout since COMMIT reach, with the tests to run, and why the others are spared")
-    parser.add_argument("--changed", nargs="+", metavar="PATH", help="the same for these files of --project")
-    parser.add_argument("--project", type=project_name, default=BRIDGEFORGE, help="whose files --changed names (default: BridgeForge)")
+    which = parser.add_mutually_exclusive_group()
+    which.add_argument("--changed-since", metavar="COMMIT", help="which links the files changed in this checkout since COMMIT reach, with the tests to run, and why the others are spared")
+    which.add_argument("--changed", nargs="+", metavar="PATH", help="the same for these files of --project")
+    parser.add_argument("--project", type=project_name, help="whose files --changed names (default: BridgeForge)")
     parser.add_argument("--build", help="the game build to compare with (default: this machine's target)")
     parser.add_argument("--allow-unchecked", action="store_true", help="exit 0 when the only trouble is a project that could not be read (a CI job without access to the private ones)")
     parser.add_argument("--json", action="store_true")
@@ -310,16 +318,23 @@ def add_parser(subcommands) -> None:
 
 def _run_changed(args: argparse.Namespace, here: Path) -> int:
     from .regress_changed import RegressChangedError, changed_paths
-    from .suite_impact import impact
+    from .suite_impact import impact, in_project
     from .suite_impact import render as render_impact
 
+    start = args.project or BRIDGEFORGE
     try:
-        changed = args.changed or changed_paths(here, args.changed_since)
-    except RegressChangedError as error:
+        if args.changed is None and args.project:
+            raise ValueError("--project goes with --changed; --changed-since reads this checkout")
+        changed = changed_paths(here, args.changed_since) if args.changed is None else args.changed
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            folders = fetch_all(Path(folder).resolve(), here)
+            if args.changed is not None and start != GAME:
+                own = folders.get(start)
+                changed = in_project(own, changed, tracked(own) if own is not None else [])
+            result = impact(start, changed, folders, EDGES)
+    except (RegressChangedError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 2
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        result = impact(args.project if args.changed else BRIDGEFORGE, changed, fetch_all(Path(folder).resolve(), here), EDGES)
     print(json.dumps(result, indent=2) + "\n" if args.json else render_impact(result), end="")
     return 0
 
@@ -333,7 +348,7 @@ def run_cli(args: argparse.Namespace) -> int:
         print(json.dumps({"schema_version": 1, "project": args.affected, "affected": rows}, indent=2) + "\n" if args.json else render_affected(args.affected, rows), end="")
         return 0
     here = checkout_root()
-    if args.changed_since or args.changed:
+    if args.changed_since is not None or args.changed is not None:
         return _run_changed(args, here)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         result = check(fetch_all(Path(folder).resolve(), here), contract_sha256(contract_files()), args.build or _target_build())
