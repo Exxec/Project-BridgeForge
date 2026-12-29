@@ -6,7 +6,8 @@ earlier acceptance covers it for the same mod version:
 
 - a probe FAIL line (`check|subject`) listed in a member's `working/probe_accepted.json` (the standing, owner-written list), or in
   a `reports/live_accepted.jsonl` entry that `accept_run` wrote when it accepted that line for the member's current version;
-- caught exceptions, when such an entry of the current version accepted at least as many distinct ones.
+- a caught exception, when such an entry lists that very exception (`caught_id`), and it is an entry of every tested member on its
+  stack. Until 106.3 an entry held only how many there were; such a one still covers its own mod's exceptions, by number.
 
 A finding not covered leaves out the member it belongs to (`split_uncovered`, ROADMAP-3 98.23 m): the other members are
 recorded, never accepting that member's lines, and the result names it. A finding no single member owns (by
@@ -20,7 +21,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from bridgeforge.corpus.corpus_releases import version_text  # an object version joined (100.6)
-from bridgeforge.live.live_accept import ACCEPTED_LOG, probe_fail_keys
+from bridgeforge.jsonl_log import read_records
+from bridgeforge.live.live_accept import ACCEPTED_LOG, caught_id, probe_fail_keys
 
 _NOT_A_CLASS = re.compile(r"\bmodule-info is not a class\b")
 
@@ -55,18 +57,13 @@ def _earlier_entries(workspace: Path, context: dict | None = None) -> list[dict]
 
     entries: list[dict] = []
     version = _current_version(workspace)
-    log = workspace / "reports" / ACCEPTED_LOG
-    if log.is_file():
-        for line in log.read_text(encoding="utf-8").splitlines():
-            try:
-                item = json.loads(line)
-            except ValueError:
-                continue
-            # An entry without a recorded context (written before R1) never matches: a version alone is not the same circumstances.
-            if (isinstance(item, dict) and stored_version(item.get("version")) == version and str(item.get("reason") or "").strip()
-                    and context is not None and item.get("context") == context):
-                entries.append({"keys": set(item.get("keys") or []), "caught": int(item.get("caught_distinct") or 0),
-                                "reason": str(item["reason"]).strip(), "source": f"{workspace.name} {item.get('test_id')}", "workspace": workspace.name})
+    for item in read_records(workspace / "reports" / ACCEPTED_LOG).records:
+        # An entry without a recorded context (written before R1) never matches: a version alone is not the same circumstances.
+        if (stored_version(item.get("version")) == version and str(item.get("reason") or "").strip()
+                and context is not None and item.get("context") == context):
+            entries.append({"keys": set(item.get("keys") or []), "caught": int(item.get("caught_distinct") or 0),
+                            "caught_ids": set(item["caught"]) if isinstance(item.get("caught"), list) else None,
+                            "reason": str(item["reason"]).strip(), "source": f"{workspace.name} {item.get('test_id')}", "workspace": workspace.name})
     standing = workspace / "working" / ACCEPTED_PROBE_FILE
     if standing.is_file():
         try:
@@ -85,6 +82,28 @@ def _condition_holds(entry: dict, details: dict[str, list[str]], enabled: set[st
     from bridgeforge.probe.probe_record import condition_met
 
     return "item" not in entry or all(condition_met(entry["item"], details.get(key, []), enabled) for key in entry["keys"])
+
+
+def _mod_id(workspace: Path) -> str:
+    from bridgeforge.scan.scanner import _load_lenient_json_file
+
+    info = _load_lenient_json_file(workspace / "working" / "mod_info.json")
+    return str(info.get("id") or "") if isinstance(info, dict) else ""
+
+
+def _covering(group: dict, groups: list[dict], tested: dict[str, Path], entries: list[dict]) -> list[dict]:
+    """The earlier acceptances that cover one distinct caught exception, or [] when it is not covered. The version an entry was
+    given for is its own mod's, so an exception with tested members on its stack needs an entry of each of them: another
+    member's record of the same run says nothing about their version now (ROADMAP-3 106.3 C7)."""
+    named = [tested[mod_id].name for mod_id in group.get("involved") or [] if mod_id in tested]
+    listed = [e for e in entries if caught_id(group) in (e.get("caught_ids") or ()) and (not named or e.get("workspace") in named)]
+    if listed and set(named) <= {e.get("workspace") for e in listed}:
+        return listed
+    owner = _caught_owner(group, tested)
+    if owner is None:
+        return []
+    own = sum(1 for other in groups if _caught_owner(other, tested) == owner)
+    return [e for e in entries if e.get("caught_ids") is None and e.get("workspace") == tested[owner].name and e["caught"] >= own]
 
 
 def _fail_details(log: Path) -> dict[str, list[str]]:
@@ -192,12 +211,13 @@ def assess_group(log: Path, workspaces: list[Path], mods_dir: Path | None = None
     covered = {key for entry in entries for key in entry["keys"]}
     covered |= _covered_summaries(logged, covered | set(set_aside))
     uncovered_keys = [key for key in keys if key not in covered]
-    caught_cover = max((entry["caught"] for entry in entries), default=0)
-    uncovered_caught = caught > caught_cover
-    used = [entry for entry in entries if (entry["keys"] & set(keys)) or (caught and entry["caught"] and not uncovered_caught)]
+    groups, tested = list(caught_info.get("groups") or []), {_mod_id(workspace): workspace for workspace in workspaces}
+    covers = [_covering(group, groups, tested, entries) for group in groups]
+    uncovered_caught = not all(covers)
+    used = [entry for entry in entries if entry["keys"] & set(keys) or any(entry is e for cover in covers for e in cover)]
     return {"keys": keys, "caught": caught, "uncovered_keys": uncovered_keys, "uncovered_caught": uncovered_caught,
             "reason": _carried_reason(used) if keys or caught else None, "covered_by": sorted({entry["source"] for entry in used}),
-            "caught_groups": list(caught_info.get("groups") or []), "entries": entries}
+            "caught_groups": groups, "entries": entries}
 
 
 def _covered_summaries(keys: list[str], covered: set[str]) -> set[str]:
@@ -291,15 +311,15 @@ def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: 
     can still be recorded.
 
     A probe FAIL key goes to the one member that owns it (`_key_owner`); a distinct caught exception to the one member every mod
-    frame of its stack belongs to (`_caught_owner`). A member is left out for an uncovered key, or for more caught exceptions of
-    its own than its own earlier acceptances of the same version cover. Every caught exception of a left-out member, whatever
+    frame of its stack belongs to (`_caught_owner`). A member is left out for an uncovered key, or for a caught exception of its
+    own that no earlier acceptance of its same version covers (`_covering`). Every caught exception of a left-out member, whatever
     left it out, is taken from the rest; what remains must be covered by a recorded member's own acceptance, never a left-out
     member's. What cannot be given to one member stays the group's (`unattributed_*`), and then nothing is recorded, as before.
     `config` (the group's probe config) and `accepted` (accepted_probe_findings) give `_key_owner` group_report's attribution
     (100.21); without `config`, `group_members` alone is used.
     Returns {"left_out": {mod id: {"uncovered_probe_fail", "uncovered_caught_exceptions"}}, "unattributed_keys",
-    "unattributed_caught", "others_keys" (the left-out members' keys, which no recorded member accepts), "kept_caught" (the
-    distinct caught exceptions left to the recorded members), "reason" (their carried reason)}."""
+    "unattributed_caught", "others_keys" and "others_caught" (the left-out members' keys and `caught_id`s, which no recorded member
+    accepts), "kept_caught" (the distinct caught exceptions left to the recorded members), "reason" (their carried reason)}."""
     def leave(mod_id: str) -> dict:
         return left.setdefault(mod_id, {"uncovered_probe_fail": [], "uncovered_caught_exceptions": []})
 
@@ -318,8 +338,9 @@ def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: 
         owner = _caught_owner(group, tested)
         if owner:
             by_mod.setdefault(owner, []).append(group)
+    earlier = {mod_id: _earlier_entries(workspace, context) for mod_id, workspace in tested.items()}
     for mod_id, own in sorted(by_mod.items()):
-        if len(own) > max((entry["caught"] for entry in _earlier_entries(tested[mod_id], context)), default=0):
+        if not all(_covering(group, groups, tested, earlier[mod_id]) for group in own):
             leave(mod_id)
     unattributed += _uncover_left_out_cover(carry, left, leave, member_failures, tested, owners)
     for mod_id in left:
@@ -327,16 +348,18 @@ def split_uncovered(carry: dict, member_failures: dict[str, list[str]], tested: 
     kept_caught = int(carry["caught"]) - sum(len(by_mod.get(mod_id, [])) for mod_id in left)
     # A trace with no single owner that runs through a left-out member cannot be given to the recorded ones.
     tangled = any(_caught_owner(group, tested) is None and set(group.get("involved") or []) & set(left) for group in groups)
-    caught_entries = [entry for mod_id, workspace in tested.items() if mod_id not in left for entry in _earlier_entries(workspace, context)]
-    unattributed_caught = tangled or kept_caught > max((entry["caught"] for entry in caught_entries), default=0)
+    caught_entries = [entry for mod_id in tested if mod_id not in left for entry in earlier[mod_id]]
+    others = [group for group in groups if _caught_owner(group, tested) in left]
+    covers = [_covering(group, groups, tested, caught_entries) for group in groups if group not in others]
+    unattributed_caught = tangled or not all(covers)
     others_keys = sorted({key for item in left.values() for key in item["uncovered_probe_fail"]})
     kept_keys = set(carry["keys"]) - set(others_keys)
     recorded = {tested[mod_id].name for mod_id in tested if mod_id not in left}
     used = [entry for entry in carry.get("entries") or [] if entry.get("workspace") in recorded and entry["keys"] & kept_keys]
     if kept_caught > 0 and not unattributed_caught:
-        used += [entry for entry in caught_entries if entry["caught"] >= kept_caught and entry not in used]
+        used += [entry for entry in caught_entries if any(entry is e for cover in covers for e in cover) and entry not in used]
     return {"left_out": left, "unattributed_keys": unattributed, "unattributed_caught": unattributed_caught,
-            "others_keys": others_keys, "kept_caught": max(kept_caught, 0),
+            "others_keys": others_keys, "others_caught": [caught_id(group) for group in others], "kept_caught": max(kept_caught, 0),
             "reason": _carried_reason(used) if kept_keys or kept_caught > 0 else None}
 
 

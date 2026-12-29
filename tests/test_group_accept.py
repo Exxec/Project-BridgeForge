@@ -4,9 +4,11 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.group_accept import assess_group, context_of, split_uncovered, sweep_artefact_keys
-from bridgeforge.live.live_accept import accept_run
+from bridgeforge.live.live_accept import accept_run, caught_id, remember_accepted
+from bridgeforge.log_triage import triage_log
 from bridgeforge.probe.probe_config import build_probe_config
 from bridgeforge.run_manifest import read_manifest
 from bridgeforge.probe.probe_group import ProbeGroupError, merge_configs
@@ -382,6 +384,98 @@ class ConditionalBountyRecordTests(unittest.TestCase):
         self.assertEqual(ungated["recorded"], ["A"])
 
 
+class CaughtExceptionIdentityTests(unittest.TestCase):
+    """106.3 C7: an acceptance covers the exceptions it was given for, not any equal number of them."""
+
+    CONTEXT = {"probe_config_sha256": "x"}
+
+    def _group(self, exception: str, *mods: str) -> dict:
+        return {"exception": f"java.lang.{exception}", "message": "m", "first_frame": f"at {mods[0] if mods else 'com.fs'}.X.run(X.java:1)",
+                "suspect": mods[0] if mods else None, "involved": sorted(mods)}
+
+    def _bench(self, root: Path) -> dict[str, Path]:
+        return {m: _workspace(root / "In operation", m.upper(), m, f"hull_{m}").parent for m in ("a", "b")}
+
+    def _version(self, workspace: Path, version: str) -> None:
+        path = workspace / "working" / "mod_info.json"
+        path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "version": version}), encoding="utf-8")
+
+    def _accept(self, workspace: Path, *groups: dict) -> None:
+        remember_accepted(workspace, "RUN1", [], {"distinct": len(groups), "groups": list(groups)}, "harmless", "2026-12-01", self.CONTEXT)
+
+    def _assess(self, root: Path, tested: dict[str, Path], *groups: dict) -> dict:
+        log = root / "log.txt"
+        log.write_text("", encoding="utf-8")
+        with mock.patch("bridgeforge.log_triage.triage_log", return_value={"caught_exceptions": {"distinct": len(groups), "groups": list(groups)}}):
+            carry = assess_group(log, list(tested.values()), context=self.CONTEXT)
+        return {**carry, "split": split_uncovered(carry, {m: [] for m in tested}, tested, context=self.CONTEXT)}
+
+    def test_another_exception_or_another_version_is_not_covered_by_the_other_members_record(self) -> None:
+        null, state = self._group("NullPointerException", "a"), self._group("IllegalStateException", "a")
+        with resolved_temp_dir() as root:
+            tested = self._bench(root)
+            for workspace in tested.values():
+                self._version(workspace, "1")
+                self._accept(workspace, null)
+            same = self._assess(root, tested, null)
+            other = self._assess(root, tested, state)
+            self._version(tested["a"], "2")
+            newer = self._assess(root, tested, state)
+            newer_same = self._assess(root, tested, null)
+        self.assertFalse(same["uncovered_caught"])
+        self.assertIn("harmless", same["reason"])
+        for carry in (other, newer, newer_same):
+            self.assertTrue(carry["uncovered_caught"])
+            self.assertEqual(["a"], list(carry["split"]["left_out"]))
+            self.assertEqual((0, False), (carry["split"]["kept_caught"], carry["split"]["unattributed_caught"]))
+        self.assertEqual([caught_id(state)], newer["split"]["others_caught"])
+
+    def test_an_exception_no_member_threw_is_covered_by_any_record_that_names_it(self) -> None:
+        with resolved_temp_dir() as root:
+            tested = self._bench(root)
+            self._accept(tested["b"], self._group("NullPointerException"))
+            self.assertFalse(self._assess(root, tested, self._group("NullPointerException"))["uncovered_caught"])
+            other = self._assess(root, tested, self._group("IllegalStateException"))
+        self.assertTrue(other["uncovered_caught"])
+        self.assertTrue(other["split"]["unattributed_caught"])
+
+    def test_an_exception_through_two_members_needs_a_record_of_both(self) -> None:
+        both = self._group("NullPointerException", "a", "b")
+        with resolved_temp_dir() as root:
+            tested = self._bench(root)
+            self._accept(tested["b"], both)
+            self.assertTrue(self._assess(root, tested, both)["uncovered_caught"])
+            self._accept(tested["a"], both)
+            self.assertFalse(self._assess(root, tested, both)["uncovered_caught"])
+
+    def test_a_record_without_the_exceptions_covers_only_its_own_mod(self) -> None:
+        with resolved_temp_dir() as root:
+            tested = self._bench(root)
+            path = tested["b"] / "reports" / "live_accepted.jsonl"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"test_id": "OLD", "version": "1.0", "keys": [], "caught_distinct": 1, "reason": "old",
+                                        "context": self.CONTEXT}) + "\n", encoding="utf-8")
+            self._version(tested["b"], "1.0")
+            own = self._assess(root, tested, self._group("NullPointerException", "b"))
+            others = self._assess(root, tested, self._group("NullPointerException", "a"))
+        self.assertFalse(own["uncovered_caught"])
+        self.assertEqual(["a"], list(others["split"]["left_out"]))
+
+    def test_a_left_out_members_exceptions_are_not_remembered_for_a_recorded_one(self) -> None:
+        a, b = self._group("NullPointerException", "a"), self._group("IllegalStateException", "b")
+        with resolved_temp_dir() as root:
+            fx = _Fixture(root, [OK])
+            workspace = fx.queue / "B"
+            triage = {**triage_log(fx.log), "caught_exceptions": {"total_events": 2, "distinct": 2, "groups": [a, b]}}
+            with mock.patch("bridgeforge.live.live_accept.triage_log", return_value=triage):
+                manifest = read_manifest(fx.rig, "GRP-A")
+                accept_run(workspace, fx.log, test_id="GRP-A", note="n", accept_findings="b's is harmless", write_record=False,
+                           evidence={"status": "ACCEPTABLE", "members": {"mod_b": {"ok": True}}}, manifest=manifest,
+                           others={"members": ["A"], "keys": [], "caught": 1, "caught_ids": [caught_id(a)]})
+            remembered = json.loads((workspace / "reports" / "live_accepted.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual([caught_id(b)], remembered["caught"])
+
+
 class SplitUncoveredTests(unittest.TestCase):
     """98.23 (m): uncovered caught exceptions go to the member whose frame threw; the rest stop the group as before."""
 
@@ -511,7 +605,6 @@ class RecordExitCodeTests(unittest.TestCase):
     def test_record_exits_non_zero_when_a_member_was_left_out(self) -> None:
         import contextlib
         import io
-        from unittest import mock
 
         from bridgeforge.cli import main
 

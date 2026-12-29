@@ -574,7 +574,8 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
                         "run_record": str(Path(queue) / "_live" / f"{test_id}.json"), "known_noise": run_record["known_noise"], "snapshot": None}
             left_out = split["left_out"]
             names = [workspaces[m].name for m in sorted(left_out)]
-            others = {"members": names, "keys": split["others_keys"], "caught": int(carry["caught"]) - split["kept_caught"]}
+            others = {"members": names, "keys": split["others_keys"], "caught": int(carry["caught"]) - split["kept_caught"],
+                      "caught_ids": split["others_caught"]}
             carry = {**carry, "reason": split["reason"]}
     refused_ids = set(left_out)
     for mod_id, verdict in sorted(report["members"].items()):
