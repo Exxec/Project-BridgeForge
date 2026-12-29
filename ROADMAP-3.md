@@ -188,6 +188,10 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   under its untracked `generated/`. Every result gets a rating: weak, balanced, strong, overtuned (owner: "Too strong but not impossible"), and anything
   above that is stated as beyond overtuned, never hidden. The owner agreed to the first goal: a Normal Missile Haywire turns about a third of a 30-missile
   salvo and at most a tenth of 100. The thresholds are first guesses, moved by the verdicts. Test: on invented data with a known answer it finds the value; with too few samples it says so instead of guessing.
+  (a) built 2026-12-28: `balance-record LOG... --targets FILE` turns the `BALANCE` lines of one or more played runs of the same game and mod build into a
+  versioned record under `bridgeforge-state/balance/`, each setting rated from the target file; a target nobody played gives no rating, fewer than three
+  battles is said, and different builds are refused. The first record (EXORENDER-12, 48 battles) gives the ratings worked out by hand. Tests: `test_balance_record.py`.
+  Open: the person's verdicts (b), VoidSmith's side (c) and the carry-over (d).
   Status: OPEN
 
 **111. Map changes to affected projects.** Use the seven-project scope in 107.
