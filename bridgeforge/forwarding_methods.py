@@ -105,8 +105,20 @@ def _closing_brace(blank: str, start: int) -> int | None:
     return None
 
 
+def _own_level(body: str) -> str:
+    """A class body with everything inside its inner braces blanked, offsets kept: what is left is the class's own members. A nested
+    class's `isAlive()` is not the outer one's, and it hid that the outer one lacks it (106.3)."""
+    out, depth = [], 0
+    for char in body:
+        depth -= char == "}"
+        out.append(char if depth <= 0 or char in "\r\n" else " ")
+        depth += char == "{"
+    return "".join(out)
+
+
 def _declared(body: str) -> Methods:
-    return {(m.group(1), _param_count(m.group(2))) for m in _METHOD.finditer(body)}
+    """The methods the class with this (blanked) body declares itself."""
+    return {(m.group(1), _param_count(m.group(2))) for m in _METHOD.finditer(_own_level(body))}
 
 
 def _core_methods(name: str, core: dict) -> Methods | None:
@@ -161,7 +173,7 @@ def missing_forwards(text: str, core: dict, find_source: FindSource | None = Non
             interface = _resolve(simple, text, core)
             if interface is None:
                 continue
-            fields = re.findall(_FIELD.format(type=re.escape(simple)), blank)
+            fields = re.findall(_FIELD.format(type=re.escape(simple)), _own_level(blank))
             counts = {f: len(re.findall(rf"\b{re.escape(f)}\s*\.\s*\w+\s*\(", blank)) for f in set(fields)}
             delegate = max(counts, key=counts.get) if counts else None
             if delegate is None or counts[delegate] < FORWARDS_MIN:
@@ -190,6 +202,8 @@ def _drop_stale_overrides(text: str, interface: str, core: dict, start: int, end
     """Remove `@Override` from methods no supertype has any more (dl_DroneAPI's `isBeingIgnored()`, gone in 0.98.5a, which
     javac rejects with @Override). Only for a class whose supertypes are the core interface alone: anything else could
     supply the method. Only between `start` and `end`, the class itself: another class of the file has other supertypes."""
+    from .scan.scan_javatext import _blank_java_comments
+
     match = _CLASS.search(text, start)
     if match is None or "extends" in text[match.start():match.end()] or "," in match.group(2):
         return text, 0
@@ -202,9 +216,11 @@ def _drop_stale_overrides(text: str, interface: str, core: dict, start: int, end
         known |= {(name, len(_types(desc)[0])) for name, desc in core[current].methods}
         stack += list(core[current].interfaces)
     out, last, dropped = [], 0, 0
+    body = text.index("{", match.start()) + 1
+    own = _own_level(_blank_java_comments(text, strings=True)[body:end])
     for m in _OVERRIDE.finditer(text, start, end):
-        if (m.group(1), _param_count(m.group(2))) in known:
-            continue
+        if (m.group(1), _param_count(m.group(2))) in known or m.start() < body or own[m.start() - body] != "@":
+            continue  # a method of a supertype, or one of a nested class, which has supertypes of its own
         out.append(text[last:m.start()])
         last, dropped = m.end(), dropped + 1
     out.append(text[last:])

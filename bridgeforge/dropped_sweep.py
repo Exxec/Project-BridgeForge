@@ -5,8 +5,9 @@ Read-only. The old tree is chosen so a multi-mod pack is never compared as a who
 working copy's; else the only mod root in `original/`; else UNDETERMINED. Drops covered by `reports/REMOVALS.json` count as
 explained.
 
-A port's old tree may hold only the files the port replaced. The content folders it lacks are then judged from the same mod in `original/`;
-with none there, a sweep that finds nothing is UNDETERMINED, as is one in which a jar could not be read (106.3).
+A port's old tree may hold only the files the port replaced. Each file it lacks is then judged from the same mod in `original/`; with none
+there, a sweep that finds nothing is UNDETERMINED, as is one in which a jar could not be read. A class counts as kept when a jar the game
+loads or a script below `data/` holds it: one left in `src/` or in an unlisted jar is lost, and the row says where it still lies (106.3).
 
 Verdicts: DROPS_UNEXPLAINED, UNDETERMINED, REVIEW (only files the game also has are gone, `sounds.json` or a faction file), EXPLAINED,
 CLEAN (listed in that order, worst first).
@@ -20,17 +21,19 @@ import sys
 import time
 from pathlib import Path
 
-from .content_folders import content_folder, folder_gaps
+from .content_folders import Gap, file_gaps, is_whole
 from .file_hash import tree_state
+from .mod_files import read_mod_info
 from .progress import Checkpoint, report
 from .file_drops import lost_overlays, split_dropped_files
 from .removals import CATEGORIES, FILES_CATEGORY, RemovalsError, explain_classes_by_files, load_removals, split_explained
 from .safeio import atomic_write_json, atomic_write_text
 from bridgeforge.scan.scan_json import _load_lenient_json_file
-from bridgeforge.scan.scan_port import class_places, dropped_features, load_port_source, resolve_old_tree
+from bridgeforge.scan.scan_port import class_drops, dropped_features, load_port_source, resolve_old_tree
 
 VERDICTS = ("DROPS_UNEXPLAINED", "UNDETERMINED", "REVIEW", "EXPLAINED", "CLEAN")
-CATEGORY_FOLDERS = {"events.json": "data/campaign", "reports.csv": "data/campaign", "rules.csv": "data/campaign", "settings": "data/config"}
+CATEGORY_FILES = {"events.json": "data/campaign/events.json", "reports.csv": "data/campaign/reports.csv", "rules.csv": "data/campaign/rules.csv",
+                  "settings": "data/config/settings.json"}
 SEARCH_DEPTH = 4
 CHECKPOINT_NAME = "DROPPED_FEATURES.partial.jsonl"
 SHOWN_PER_CATEGORY = 12
@@ -98,40 +101,39 @@ def _relative(path: Path, base: Path) -> str:
         return str(path)
 
 
-def _completion(workspace: Path, choice: dict) -> tuple[dict[Path, frozenset[str]], str]:
-    """({an original of this mod: the content folders the port's old tree lacks and it has}, why the old tree may still not be the whole past)."""
+def _completion(workspace: Path, choice: dict) -> tuple[dict[Path, Gap], str]:
+    """({an original of this mod: the files the port's old tree lacks and it has}, why the old tree may still not be the whole past)."""
     tree, original = choice["tree"], workspace / "original"
-    if choice["origin"] != "PORT_SOURCE.json":
+    if choice["origin"] != "PORT_SOURCE.json" or is_whole(tree, original):
         return {}, ""
     roots = [root for root in (mod_roots(original) if original.is_dir() else []) if root.resolve() != tree.resolve()]
     wanted = mod_id(workspace / "working" / "mod_info.json")
     same = [root for root in roots if wanted and mod_id(root / "mod_info.json") == wanted] or (roots if len(roots) == 1 else [])
-    if same or (tree / "mod_info.json").is_file():
-        return folder_gaps(tree, same), ""
-    return {}, "the port's old tree is part of a mod (it has no mod_info.json), and original/ holds no copy of the mod to complete it from"
+    if same:
+        return file_gaps(tree, same, original), ""
+    return {}, "the port's old tree may be part of a mod only (docs/PORT_SOURCE_FORMAT.md), and original/ holds no copy of the mod to complete it from"
 
 
-def _compare(old: Path, working: Path, core: Path | None, folders: frozenset[str] | None = None) -> dict:
-    """What `old` had that `working` lacks: `{"dropped", "places", "junk", "overlays", "unread"}`; with `folders`, of those content folders only."""
-    unread: list[str] = []
-    old_unread: list[str] = []
-    dropped = dropped_features(old, working, unread)
-    places = class_places(old, old_unread)
-    gone = set(places) - set(class_places(working)) if unread else set(dropped.get("classes", ()))
-    unread = unread if gone else []  # a jar that cannot be read hides nothing when every class the old tree has is there without it
-    files, junk = split_dropped_files(old, working, core, gone)
+def _compare(old: Path, working: Path, core: Path | None, gap: Gap | None = None) -> dict:
+    """What `old` had that `working` lacks: `{"dropped", "places", "unshipped", "undecided", "junk", "overlays", "unread"}`; with `gap`, of
+    those files only. `undecided` holds the old classes not found while a jar of the working copy could not be read."""
+    classes = class_drops(old, working)
+    dropped = dropped_features(old, working, classes)
+    files, junk = split_dropped_files(old, working, core, set(classes.lost))
     dropped = {**dropped, **({FILES_CATEGORY: files} if files else {})}
-    overlays = lost_overlays(old, working, core)
-    if folders is not None:
+    overlays, lost = lost_overlays(old, working, core), classes.lost
+    if gap is not None:
         def within(category: str, item: str) -> bool:
             if category == "classes":
-                return any(content_folder(file) in folders for file in places[item])
-            return CATEGORY_FOLDERS.get(category, content_folder(item)) in folders
+                return any(file.lower() in gap.files for file in classes.places[item])
+            return CATEGORY_FILES.get(category, item.lower()) in gap.files
 
         dropped = {category: kept for category, items in dropped.items() if (kept := [item for item in items if within(category, item)])}
-        junk, overlays = ([file for file in found if content_folder(file) in folders] for found in (junk, overlays))
-    return {"dropped": dropped, "places": places, "junk": junk, "overlays": overlays,
-            "unread": [f"working/{jar}" for jar in unread] + [f"{old.name}/{jar}" for jar in old_unread]}
+        junk, overlays = ([file for file in found if file.lower() in gap.files] for found in (junk, overlays))
+        lost = {name: held for name, held in lost.items() if within("classes", name)}
+    return {"dropped": dropped, "places": classes.places, "unshipped": {name: held for name, held in lost.items() if held},
+            "undecided": sorted(lost) if classes.unread else [], "junk": junk, "overlays": overlays,
+            "unread": [f"working/{jar}" for jar in classes.unread] + [f"{old.name}/{jar}" for jar in classes.old_unread]}
 
 
 def _merged(parts: list[dict]) -> dict:
@@ -143,7 +145,8 @@ def _merged(parts: list[dict]) -> dict:
             dropped[category] = sorted({*dropped.get(category, ()), *items})
         for name, files in part["places"].items():
             places[name] = places.get(name, set()) | files
-    return {"dropped": dropped, "places": places, **{key: sorted({item for part in parts for item in part[key]}) for key in ("junk", "overlays", "unread")}}
+    return {"dropped": dropped, "places": places, "unshipped": {name: held for part in parts for name, held in part["unshipped"].items()},
+            **{key: sorted({item for part in parts for item in part[key]}) for key in ("undecided", "junk", "overlays", "unread")}}
 
 
 def _verdict(row: dict) -> str:
@@ -156,11 +159,20 @@ def _verdict(row: dict) -> str:
     return "EXPLAINED" if row["total"] else "CLEAN"
 
 
+def _core_for(working: Path, vanilla_core: Path | None, auto_core: bool) -> Path | None:
+    """The game folder a workspace is judged against: the given one, else with `auto_core` the registered rig of its gameVersion."""
+    if vanilla_core is not None or not auto_core:
+        return vanilla_core
+    from .reference_rigs import reference_core_for_game_version
+
+    return reference_core_for_game_version((read_mod_info(working) or {}).get("gameVersion"))
+
+
 def check_workspace(workspace: Path, vanilla_core: Path | None = None, *, auto_core: bool = False) -> dict:
     """The dropped-feature record of one workspace; reads only."""
     working = workspace / "working"
     row: dict = {"workspace": workspace.name, "verdict": "UNDETERMINED", "old_tree": None, "origin": "", "reason": "", "completed_from": {},
-                 "dropped": {}, "files_core": "skipped", "junk_dropped": [], "overlays": {"unexplained": [], "explained": []}, "unread_jars": [],
+                 "dropped": {}, "files_core": "skipped", "junk_dropped": [], "overlays": {"unexplained": [], "explained": []}, "unread_jars": [], "undecided_classes": [], "unshipped": {},
                  "total": 0, "explained": 0, "unexplained": 0, "removals_error": ""}
     choice = select_old_tree(workspace)
     if choice["tree"] is None:
@@ -171,16 +183,11 @@ def check_workspace(workspace: Path, vanilla_core: Path | None = None, *, auto_c
         removals = load_removals(working)
     except RemovalsError as exc:
         removals, row["removals_error"] = [], str(exc)
-    core = vanilla_core
-    if core is None and auto_core:
-        from .reference_rigs import reference_core_for_game_version
-
-        info = _load_lenient_json_file(working / "mod_info.json")
-        core = reference_core_for_game_version(info.get("gameVersion") if isinstance(info, dict) else None)
+    core = _core_for(working, vanilla_core, auto_core)
     row["files_core"] = "checked" if core is not None else "skipped"
     gaps, partial = _completion(workspace, choice)
-    row["completed_from"] = {_relative(root, workspace): sorted(folders) for root, folders in gaps.items()}
-    found = _merged([_compare(choice["tree"], working, core), *(_compare(root, working, core, folders) for root, folders in gaps.items())])
+    row["completed_from"] = {_relative(root, workspace): list(gap.names) for root, gap in gaps.items()}
+    found = _merged([_compare(choice["tree"], working, core), *(_compare(root, working, core, gap) for root, gap in gaps.items())])
     row["junk_dropped"] = found["junk"]
     row["overlays"] = split_explained({FILES_CATEGORY: found["overlays"]}, removals)[FILES_CATEGORY]
     split = explain_classes_by_files(split_explained(found["dropped"], removals), found["places"], removals)
@@ -188,16 +195,19 @@ def check_workspace(workspace: Path, vanilla_core: Path | None = None, *, auto_c
     row["explained"] = sum(len(v["explained"]) for v in split.values())
     row["unexplained"] = sum(len(v["unexplained"]) for v in split.values())
     row["total"] = row["explained"] + row["unexplained"]
-    row["unread_jars"] = found["unread"]
+    row["unread_jars"], row["undecided_classes"], row["unshipped"] = found["unread"], found["undecided"], found["unshipped"]
     row["reason"] = "; ".join([*([partial] if partial else []), *(f"classes not compared, a jar cannot be read: {jar}" for jar in found["unread"])])
     row["verdict"] = _verdict(row)
     return row
 
 
-def _state(workspace: Path) -> str:
-    """What a row was computed from: every file of the working copy, of original/ and of the old tree. A resumed sweep repeats a row only for it."""
+def _state(workspace: Path, core: Path | None, cores: dict[Path, str]) -> str:
+    """What a row was computed from: every file of the working copy, of original/, of the old tree and of the game's data/ it was judged
+    against (`cores` keeps those between rows). A resumed sweep repeats a row only for it: the registered rig of a game version can change."""
     tree = select_old_tree(workspace)["tree"]
-    return tree_state(workspace / "working", workspace / "original", *([tree] if tree is not None else []))
+    if core is not None and core not in cores:
+        cores[core] = f"{Path(core).resolve()} {tree_state(Path(core) / 'data')}"
+    return f"{tree_state(workspace / 'working', workspace / 'original', *([tree] if tree is not None else []))} {cores[core] if core is not None else 'no core'}"
 
 
 def discover(queue: Path) -> list[Path]:
@@ -211,12 +221,13 @@ def sort_rows(rows: list[dict]) -> list[dict]:
 def sweep_queue(queue: Path, *, checkpoint: Path | None = None, quiet: bool = False, vanilla_core: Path | None = None,
                 auto_core: bool = False) -> dict:
     workspaces = discover(queue)
-    header = {"checkpoint": 2, "queue": str(queue.resolve()), "workspaces": [w.name for w in workspaces],  # 2: each row keeps the state it was made from
+    header = {"checkpoint": 3, "queue": str(queue.resolve()), "workspaces": [w.name for w in workspaces],  # 3: a row's state names its core too
               "vanilla_core": str(Path(vanilla_core).resolve()) if vanilla_core else None, "auto_core": auto_core}
     rows: list[dict] = []
+    cores: dict[Path, str] = {}
     with Checkpoint(checkpoint, header) as saved:
         for index, workspace in enumerate(workspaces, 1):
-            started, kept, state = time.monotonic(), saved.get(workspace.name), _state(workspace)
+            started, kept, state = time.monotonic(), saved.get(workspace.name), _state(workspace, _core_for(workspace / "working", vanilla_core, auto_core), cores)
             resumed = kept is not None and kept["state"] == state
             row = kept["row"] if kept is not None and resumed else check_workspace(workspace, vanilla_core, auto_core=auto_core)
             if not resumed:
@@ -262,6 +273,9 @@ def render_row(row: dict) -> list[str]:
         lines.append(f"- info, junk not counted ({len(row['junk_dropped'])}): " + ", ".join(shown) + (", ..." if len(row["junk_dropped"]) > len(shown) else ""))
     for category, entry in row["dropped"].items():
         lines += _item_lines(category, entry)
+    held = [f"{name} ({', '.join(row['unshipped'][name][:2])})" for name in row["dropped"].get("classes", {}).get("unexplained", ()) if name in row["unshipped"]]
+    if held:
+        lines.append(f"- source or unlisted jar present, class not shipped ({len(held)}): " + "; ".join(held[:SHOWN_PER_CATEGORY]) + ("; ..." if len(held) > SHOWN_PER_CATEGORY else ""))
     return lines
 
 

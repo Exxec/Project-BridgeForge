@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import date
@@ -47,6 +48,7 @@ PROBE_ACCEPTED = Path("working") / "reports" / "probe_accepted.json"
 SHIPPED_CHANGES = Path("reports") / "SHIPPED_CHANGES.json"
 WHY = "every file it names is byte-identical (sha256) in both working copies"
 WHOLE = "the whole shipped copy"
+SHOWN_ENTRY = 100  # characters of an unusable entry shown in its left-behind row
 SHOWN_CHANGED = 5  # changed files named per left-behind record
 
 
@@ -54,14 +56,25 @@ def _is_link(path: Path) -> bool:
     return path.is_symlink() or bool(getattr(os.path, "isjunction", lambda _p: False)(path))
 
 
-def file_state(ws: Path, name: str) -> str | None:
-    """SHA-256 of `ws/working/<name>` (None when absent, "folder" for a folder). A jar member (`jars/x.jar!pkg/A.class`, as
-    baseline keys and the ledger name them) is the jar's state. Raises ValueError for a name that leaves the working copy,
+def _named_path(ws: Path, name: str) -> Path:
+    """The file or folder `name` means in the working copy. A jar member (`jars/x.jar!pkg/A.class`, as baseline keys and the ledger name
+    them) means its jar: the name is cut at a `!` only where the part before it is a file, since `data/!hulls/x.ship` is a path of its own
+    and was read as the folder `data/` (106.3). Raises ValueError for a name that leaves the working copy,
     through `..` or through a link: the old workspace is untrusted input (review 2026-12-17)."""
     base = Path(os.path.realpath(ws / "working"))
-    path = Path(os.path.realpath(base / name.split("!", 1)[0]))
+    cuts = [name[:mark.start()] for mark in re.finditer("!", name)]
+    path = base / name
+    if not path.exists():
+        path = next((base / cut for cut in cuts if cut and (base / cut).is_file()), path)
+    path = Path(os.path.realpath(path))
     if os.path.commonpath([str(path), str(base)]) != str(base):
         raise ValueError(name)
+    return path
+
+
+def file_state(ws: Path, name: str) -> str | None:
+    """SHA-256 of what `name` means in `ws/working` (None when absent, "folder" for a folder); ValueError as `_named_path`."""
+    path = _named_path(ws, name)
     if path.is_file():
         return sha256_file(path)
     return "folder" if path.exists() else None
@@ -102,7 +115,7 @@ class _Files:
             except ValueError:
                 out.append(f"{name} (outside the workspace)")
                 continue
-            if before != after or (before == "folder" and not _same_tree(self.old / "working" / name, self.new / "working" / name)):
+            if before != after or (before == "folder" and not _same_tree(_named_path(self.old, name), _named_path(self.new, name))):
                 out.append(name)
             elif before is None and absent_leaves:
                 out.append(f"{name} (file absent)")
@@ -173,11 +186,18 @@ def _names(value: object) -> list[str] | None:
     return _strings(value) or None
 
 
+def _shown(entry: object) -> str:
+    """A record entry nobody can use, short enough to find it by."""
+    return json.dumps(entry, ensure_ascii=False)[:SHOWN_ENTRY]
+
+
 def _plan_probe(old: Path, new: Path, files: _Files) -> list[dict]:
     have = {(e.get("check"), e.get("subject")) for e in _entries(new / PROBE_ACCEPTED, "accepted") if isinstance(e, dict)}
     rows = []
     for entry in _entries(old / PROBE_ACCEPTED, "accepted"):
-        if isinstance(entry, dict) and entry.get("check") and entry.get("subject"):
+        if not isinstance(entry, dict) or not entry.get("check") or not entry.get("subject"):
+            rows.append(_row("probe-acceptance", _shown(entry), [], files, blocked="the entry names no check and subject, so it accepts nothing"))
+        else:
             rows.append(_row("probe-acceptance", f"{entry['check']}|{entry['subject']}", _names(entry.get("files")), files, entry,
                              present=(entry["check"], entry["subject"]) in have, absent_leaves=True))
     return rows
@@ -292,10 +312,13 @@ def _plan_history(old: Path, new: Path, files: _Files) -> list[dict]:
 def _plan_shipped(old: Path, new: Path, files: _Files) -> list[dict]:
     data, have = _read_json(old / SHIPPED_CHANGES), _read_json(new / SHIPPED_CHANGES)
     rows = []
-    for relative, entry in (data.get("files") or {}).items():
-        if isinstance(entry, dict):
-            rows.append(_row("shipped-change", relative, [relative], files, ("files", relative, entry),
-                             present=relative in (have.get("files") or {})))
+    listed, known = data.get("files") or {}, have.get("files") or {}
+    for where, value in ((old, listed), (new, known)):
+        if not isinstance(value, dict):
+            raise ValueError(f"{where / SHIPPED_CHANGES}: `files` is no object; mend it first, nothing was carried")
+    for relative, entry in listed.items():
+        blocked = None if isinstance(entry, dict) else "the entry is no object with a reason, so nothing reads it"
+        rows.append(_row("shipped-change", relative, [relative], files, ("files", relative, entry), present=relative in known, blocked=blocked))
     for waiver in ("live", "baseline"):
         given = data.get(waiver)
         entry = {"reason": given.strip()} if isinstance(given, str) and given.strip() else given  # the archive gate takes a plain text too

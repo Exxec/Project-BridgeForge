@@ -26,9 +26,10 @@ import csv
 import re
 import zipfile
 from pathlib import Path
+from typing import NamedTuple
 
 from ..models import ScanResult
-from .scan_classfile import NON_MOD_JAR_DIRS, _loaded_mod_jars
+from .scan_classfile import NON_MOD_JAR_DIRS, _loaded_mod_jars, declared_mod_jars
 from .scan_common import MAX_JAR_ENTRIES
 from .scan_json import _load_lenient_json_file
 
@@ -104,6 +105,32 @@ def class_places(tree: Path, unread: list[str] | None = None) -> dict[str, set[s
     return names
 
 
+class ClassDrops(NamedTuple):
+    lost: dict[str, list[str]]  # {class the old tree has and the new one does not ship: where the new one still holds it, out of the game's reach}
+    places: dict[str, set[str]]  # `class_places` of the old tree
+    unread: list[str]  # the jars of the new tree the game loads that cannot be listed: with one, `lost` is only what cannot be decided
+    old_unread: list[str]
+
+
+def _shipped(files: set[str], jars: set[str]) -> bool:
+    """Whether the game finds a class in one of these files: a jar it loads, or a loose script below `data/`. A source in `src/` or a jar
+    mod_info.json does not list ships nothing (RC8-99); a class kept there alone was called kept (106.3)."""
+    return any(file in jars or (file.lower().startswith("data/") and file.lower().endswith(".java")) for file in files)
+
+
+def class_drops(old: Path, new: Path) -> ClassDrops:
+    """The classes `old` has and `new` does not ship. One the old tree did not ship either is lost only when `new` holds it nowhere."""
+    unread: list[str] = []
+    old_unread: list[str] = []
+    before, after = class_places(old, old_unread), class_places(new, unread)
+    old_jars, new_jars = ({jar.relative_to(tree).as_posix() for jar in _loaded_mod_jars(tree)} for tree in (old, new))
+    if declared_mod_jars(old) and not declared_mod_jars(new) and (new / "mod_info.json").is_file():
+        new_jars = set()  # it names no jar any more, so the game loads none
+    lost = {name: sorted(after.get(name, ())) for name, files in sorted(before.items())
+            if name not in after or (_shipped(files, old_jars) and not _shipped(after[name], new_jars))}
+    return ClassDrops(lost, before, unread, old_unread)
+
+
 def _events(tree: Path) -> set[str]:
     data = _load_lenient_json_file(tree / "data/campaign/events.json")
     return {str(key) for key in data} if isinstance(data, dict) else set()
@@ -141,17 +168,25 @@ def _settings(tree: Path) -> set[str]:
     return keys
 
 
-def describe_tree(tree: Path, unread: list[str] | None = None) -> dict[str, set[str]]:
-    return {"classes": set(class_places(tree, unread)), "events.json": _events(tree), "reports.csv": _reports(tree),
+def describe_tree(tree: Path) -> dict[str, set[str]]:
+    """What the tree has per category, classes aside (`class_drops`)."""
+    return {"events.json": _events(tree), "reports.csv": _reports(tree),
             "settings": _settings(tree), "rules.csv": _triggers(tree)}
 
 
-def dropped_features(old: Path, new: Path, unread: list[str] | None = None) -> dict[str, list[str]]:
-    """Per category, what `old` has that `new` lacks (sorted); empty categories are left out. With `unread` given, a jar of `new` that cannot
-    be listed is named there and the classes are left out: which of them are gone cannot be told. Without it they count as lost."""
-    after = describe_tree(new, unread)
-    before = describe_tree(old)
-    return {name: sorted(before[name] - after[name]) for name in CATEGORIES if before[name] - after[name] and not (name == "classes" and unread)}
+def dropped_features(old: Path, new: Path, classes: ClassDrops | None = None) -> dict[str, list[str]]:
+    """Per category, what `old` has that `new` lacks (sorted); empty categories are left out. With `classes` (`class_drops` of the two) and a
+    jar in it that cannot be listed, the classes are left out: which of them are gone cannot be told. Without it they count as lost."""
+    before, after = describe_tree(old), describe_tree(new)
+    drops = class_drops(old, new) if classes is None else classes
+    lost = [] if classes is not None and classes.unread else sorted(drops.lost)
+    found = {"classes": lost, **{name: sorted(before[name] - after[name]) for name in CATEGORIES if name != "classes"}}
+    return {name: items for name, items in found.items() if items}
+
+
+def kept_unshipped(drops: ClassDrops, names: list[str]) -> str:
+    """The lost classes the mod still holds where the game does not look, with the place; "" for none."""
+    return "; ".join(f"{name} ({', '.join(files[:2])})" for name in names if (files := drops.lost.get(name)))
 
 
 def _class_lines(names: list[str]) -> list[str]:
@@ -171,11 +206,14 @@ def _scan_port_dropped_feature(root: Path, result: ScanResult) -> None:
         return
     old_version, onto = str(record.get("old_version") or "the older version"), str(record.get("onto") or "the newer code")
     # With a jar that cannot be opened nothing is said of classes: `unreadable-jar` names the jar (106.3).
-    for category, items in dropped_features(old, Path(root), []).items():
+    drops = class_drops(old, Path(root))
+    for category, items in dropped_features(old, Path(root), drops).items():
         lines = _class_lines(items) if category == "classes" else items
         shown = [f"{category}: {line}" for line in lines[:MAX_ITEMS_SHOWN]]
         if len(lines) > MAX_ITEMS_SHOWN:
             shown.append(f"{category}: ... and {len(lines) - MAX_ITEMS_SHOWN} more")
+        if category == "classes" and (held := [name for name in items if drops.lost[name]]):
+            shown += [f"source or unlisted jar present, class not shipped: {kept_unshipped(drops, held[:MAX_ITEMS_SHOWN])}"]
         result.add(
             id="port-dropped-feature", category="campaign", severity="medium", classification="REVIEW", confidence="DETERMINISTIC",
             explanation=(f"This mod was ported: {old_version} was moved onto {onto} (reports/PORT_SOURCE.json). {len(items)} item(s) in "

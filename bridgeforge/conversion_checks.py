@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 from .cut_list import first_items
-from .game_csv import game_ids
+from .game_csv import id_rows
 from bridgeforge.scan.scan_json_load import blank_comments
 from bridgeforge.scan.scanner import ScanResult, _load_lenient_json_file, _parse_json, _relative, _resolve_hull_id, _skin_index
 
@@ -29,10 +29,19 @@ def replace_list(root: Path) -> set[str]:
     return {str(item).replace("\\", "/").lower() for item in entries or [] if isinstance(item, str)}
 
 
-def _hull_ids(root: Path, vanilla_core: Path | None) -> set[str]:
+def _table_ids(path: Path) -> set[str] | None:
+    """The ids of a replaced table; None when it cannot be judged (absent, unreadable, no `id` column). Read as a table without rows, such a
+    file had every id of 11 factions called missing, and the fixer planned faction copies without a weapon (106.3)."""
+    rows = id_rows(path)
+    return None if rows is None else {ident for row in rows if (ident := (row.get("id") or "").strip()) and not ident.startswith("#")}
+
+
+def _hull_ids(root: Path, vanilla_core: Path | None) -> set[str] | None:
     """The hulls the mod's replaced ship_data.csv leaves: its rows, and every skin, the game's or the mod's, that ends at one of them. A skin has
-    no row of its own: a table that kept all of RC10's rows was said to lack `wolf_hegemony` and `enforcer_xiv` (106.3)."""
-    rows = game_ids(root / REPLACED_HULLS)
+    no row of its own: a table that kept all of RC10's rows was said to lack `wolf_hegemony` and `enforcer_xiv` (106.3). None as in `_table_ids`."""
+    rows = _table_ids(root / REPLACED_HULLS)
+    if rows is None:
+        return None
     skins = _skin_index(root, vanilla_core)
     return rows | {skin for skin in skins if _resolve_hull_id(skin, skins) in rows}
 
@@ -76,6 +85,8 @@ def factions_naming_removed_hulls(root: Path, vanilla_core: Path | None) -> dict
         return {}
     core_data = Path(vanilla_core) / "data"
     hulls = _hull_ids(root, Path(vanilla_core))
+    if hulls is None:
+        return {}  # `unjudged_tables` names it
     variant_hull = _variant_hulls(Path(vanilla_core), root)
     result: dict[str, list[str]] = {}
     for vanilla_file in sorted((core_data / "world" / "factions").glob("*.faction")):
@@ -117,10 +128,23 @@ _ARRAY_ITEM = re.compile(r'^\s*"([^"]+)"\s*,?\s*(?:#.*)?$')
 
 
 def replaced_table_ids(root: Path, vanilla_core: Path | None = None) -> dict[str, set[str]]:
-    """{'hulls'|'fighters'|'weapons': ids the game finds} for each table the mod replaces: its rows, and for hulls the skins of a kept hull."""
+    """{'hulls'|'fighters'|'weapons': ids the game finds} for each table the mod replaces: its rows, and for hulls the skins of a kept hull.
+    A table that cannot be judged is left out; `unjudged_tables` names it."""
     root, replaced = Path(root), replace_list(root)
-    return {kind: _hull_ids(root, vanilla_core) if kind == "hulls" else game_ids(root / path)
-            for kind, path in REPLACED_TABLES.items() if path in replaced}
+    found = {kind: _hull_ids(root, vanilla_core) if kind == "hulls" else _table_ids(root / path)
+             for kind, path in REPLACED_TABLES.items() if path in replaced}
+    return {kind: ids for kind, ids in found.items() if ids is not None}
+
+
+def unjudged_tables(root: Path) -> list[str]:
+    """The replaced tables whose ids nobody can tell. The faction checks say nothing about those, and the fixers refuse to write."""
+    root, replaced = Path(root), replace_list(root)
+    return [path for path in REPLACED_TABLES.values() if path in replaced and _table_ids(root / path) is None]
+
+
+def _array_closes(line: str) -> bool:
+    """Whether this line ends an array: a `]` outside quotes and comments, also behind the last item (`"wolf"],`)."""
+    return "]" in re.sub(r'"[^"]*"|#.*', "", line)
 
 
 def _array_ids(text: str) -> list[tuple[str, str]]:
@@ -130,7 +154,7 @@ def _array_ids(text: str) -> list[tuple[str, str]]:
         opened = _ARRAY_OPEN.match(line)
         if opened:
             kind = opened.group(1)
-        elif kind and re.match(r"^\s*\]", line):
+        elif kind and _array_closes(line):
             kind = None
         elif kind and (item := _ARRAY_ITEM.match(line)):
             found.append((kind, item.group(1)))
@@ -213,8 +237,8 @@ def faction_copy_without_content(source: bytes, tables: dict[str, set[str]], hea
         opened = _ARRAY_OPEN.match(line)
         if opened:
             kind = opened.group(1)
-        elif kind and re.match(r"^\s*\]", line):
-            kind = None
+        elif kind and _array_closes(line):
+            kind = None  # an item before the `]` stays, and is refused below when the mod lacks it
         elif kind in tables and (item := _ARRAY_ITEM.match(line)) and item.group(1) not in tables[kind]:
             dropped += 1
             continue

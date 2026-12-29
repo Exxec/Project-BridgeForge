@@ -55,6 +55,16 @@ def game_ids(path: Path) -> set[str]:
     return {value for value in ids if value and not value.startswith("#")}
 
 
+def id_rows(path: Path) -> list[dict[str, str]] | None:
+    """`game_rows` of a table whose rows have an `id`; None when it says nothing about ids: it is absent, cannot be read (a UTF-16 file, a cell
+    over the csv module's limit) or has no `id` column. `game_ids` calls such a table empty, and an empty table is said to lack every id (106.3)."""
+    rows = game_rows(path)
+    if rows is None:
+        return None
+    header = next(records(Path(path).read_text(encoding="utf-8-sig", errors="replace")), None)
+    return rows if header is not None and "id" in header[0] else None
+
+
 def _header(line: str) -> list[str]:
     """The header cells: split at every comma, trimmed, one quote taken off each end."""
     cells = (cell.strip(_JAVA_TRIM) for cell in line.split(","))

@@ -798,10 +798,11 @@ in the copy.
   purpose with `remove WORKSPACE PATH... --reason "..."`: it moves to `scratch/removed/<date>/`, is recorded in `REMOVALS.json`, and
   is refused while other files still reference it (`--force-dangling` records the references). A reference is also the id inside the
   file, its path in other letter case, a phase hull's glow image and a later frame of an animated weapon. A port's old tree may hold
-  only the replaced files: the folders it lacks are judged from `original/`. REVIEW means only files the game has too are gone (a
+  only the replaced files: each file it lacks is judged from `original/`. A class left only in `src/` or in a jar mod_info.json does not
+  list counts as dropped, and the row says where it lies. REVIEW means only files the game has too are gone (a
   `sounds.json`); a jar that cannot be read, or a partial old tree with no original, gives UNDETERMINED with the reason.
 - **Archive gate.** `archive` and `revise finalize` run that sweep plus the content-parity audit first. DROPS_UNEXPLAINED and
-  LOSS_SUSPECTED refuse, UNDETERMINED warns (it refuses when a jar of the working copy cannot be read); `--allow-unexplained REASON` (20+ characters) goes ahead and writes the reason to
+  LOSS_SUSPECTED refuse, UNDETERMINED warns (it refuses when a jar of the working copy cannot be read and old classes may be gone with it); `--allow-unexplained REASON` (20+ characters) goes ahead and writes the reason to
   `ARCHIVE_NOTE.md`. On probe 0.3.0 or later (current 0.3.3), `probe-group record --accept` prints the archive command for each
   passing workspace.
 - **Owner decisions.** `decision template port-dropped-feature` prints a draft; `decision apply DRAFT [--dry-run]` runs the ticked

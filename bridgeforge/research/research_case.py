@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from ..dropped_sweep import check_workspace, mod_id, mod_roots, select_old_tree
-from ..content_folders import folder_gaps
+from ..content_folders import Gap, file_gaps
 from ..content_parity import RESULT_JSON, pick_zip
 from bridgeforge.live.live_trust import comparison_root
 from ..removals import REMOVALS_FILE, RemovalsError, load_removals
@@ -52,13 +52,13 @@ def locate_trees(workspace: Path) -> tuple[list[dict], dict | None]:
     return list(out.values()), _left_out_input(original, left_out, why)
 
 
-def baseline_gaps(trees: dict[str, dict], base_id: str | None) -> dict[str, frozenset[str]]:
-    """{another original of this mod: the content folders it has and the baseline lacks}. A port's old tree may hold its code only: a ship is not "added"
+def baseline_gaps(workspace: Path, trees: dict[str, dict], base_id: str | None) -> dict[str, Gap]:
+    """{another original of this mod: the content files it has and the baseline lacks}. A port's old tree may hold its code only: a ship is not "added"
     because that tree has no `data/hulls` (106.3)."""
     if base_id is None:
         return {}
     others = {tree["path"]: tree_id for tree_id, tree in trees.items() if tree["label"] == "original" and tree_id != base_id}
-    return {others[path]: folders for path, folders in folder_gaps(trees[base_id]["path"], list(others)).items()}
+    return {others[path]: gap for path, gap in file_gaps(trees[base_id]["path"], list(others), workspace / "original").items()}
 
 
 def _left_out_input(original: Path, left_out: list[Path], why: str) -> dict | None:

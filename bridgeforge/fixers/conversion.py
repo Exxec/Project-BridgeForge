@@ -78,6 +78,16 @@ def _vanilla_label(vanilla_core: Path) -> str:
     return f"{build}'s own" if build else "vanilla's own"
 
 
+def _refuse_unjudged(root: Path, tables: tuple[str, ...]) -> None:
+    """Refuse when one of these replaced tables cannot be read: which ids the mod kept is then unknown, and a copy would lose them all."""
+    from .. import conversion_checks as cc
+
+    unjudged = [path for path in cc.unjudged_tables(root) if path in tables]
+    if unjudged:
+        raise FixerError(f"{', '.join(unjudged)}: this mod replaces the table, and it is absent, unreadable or has no `id` column, so "
+                         "which ids are gone cannot be judged. Mend the table first.")
+
+
 def _fix_conversion_faction_names_removed_hull(root: Path, options: dict) -> list[FileChange]:
     """Replace each vanilla faction file that names variants of removed hulls with a copy lacking those lines, and list
     the copies in mod_info.json `replace` (Ironclads, GRP10B-GRP10F 2026-10-05; see bridgeforge.conversion_checks).
@@ -89,6 +99,7 @@ def _fix_conversion_faction_names_removed_hull(root: Path, options: dict) -> lis
     if not vanilla_core:
         raise FixerError("--vanilla-core is required for conversion-faction-names-removed-hull.")
     vanilla_core = Path(vanilla_core).expanduser().resolve()
+    _refuse_unjudged(root, (cc.REPLACED_HULLS,))
     hits = cc.factions_naming_removed_hulls(root, vanilla_core)
     if not hits:
         raise FixerError("No faction file names a variant of a removed hull.")
@@ -145,6 +156,7 @@ def _fix_conversion_faction_names_missing_content(root: Path, options: dict) -> 
     if not vanilla_core:
         raise FixerError("--vanilla-core is required for conversion-faction-names-missing-content.")
     vanilla_core = Path(vanilla_core).expanduser().resolve()
+    _refuse_unjudged(root, tuple(cc.REPLACED_TABLES.values()))
     hits = cc.factions_naming_missing_content(root, vanilla_core)
     if not hits:
         raise FixerError("No faction file lists a hull, fighter or weapon the mod's replaced tables removed.")

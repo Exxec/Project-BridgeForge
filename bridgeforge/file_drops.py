@@ -13,6 +13,7 @@ import re
 import zipfile
 from pathlib import Path
 
+from .game_csv import game_rows
 from bridgeforge.scan.scan_classfile import _loaded_mod_jars
 
 DATA = "data"
@@ -72,19 +73,32 @@ def _class_name(old: Path, relative: str) -> str:
     return ""
 
 
+def _adds_nothing(old: Path, relative: str, core_file: Path, replaced: set[str]) -> bool:
+    """Whether a table that lies at one of the game's paths added nothing to it: it is the game's file, or it has no rows. A table
+    without rows that mod_info.json lists under `replace` empties the game's, so that one counts."""
+    table = Path(old) / relative
+    if filecmp.cmp(table, core_file, shallow=False):
+        return True
+    return relative.lower() not in replaced and game_rows(table) == []
+
+
 def split_dropped_files(old: Path, working: Path, vanilla_core: Path | None = None,
                         dropped_classes: frozenset[str] | set[str] = frozenset()) -> tuple[list[str], list[str]]:
     """`(files, junk)`: sorted `data/...` paths `old` has and `working` lacks, minus vanilla-core paths, sources shipped as classes
     and sources/`.class` files whose class is already in `dropped_classes` (the `classes` category lists them). Junk is split off."""
+    from .conversion_checks import replace_list  # its scanner import needs this module's neighbours first
+
     present = {path.casefold() for path in _data_files(working)}
+    replaced = replace_list(old) if vanilla_core is not None else set()
     jars: set[str] | None = None
     dropped: list[str] = []
     junk: list[str] = []
     for relative in _data_files(old):
         if relative.casefold() in present:
             continue
-        if vanilla_core is not None and not relative.lower().endswith(".csv") and (Path(vanilla_core) / relative).is_file():
-            continue
+        if vanilla_core is not None and (core_file := Path(vanilla_core) / relative).is_file():
+            if not relative.lower().endswith(".csv") or _adds_nothing(old, relative, core_file, replaced):
+                continue
         if is_junk_file(relative):
             junk.append(relative)
             continue

@@ -7,8 +7,8 @@ until a person read the file. For each preset this reports:
   no installed rig mod has.
 - WARNING: an enabled library that no enabled mod declares (a leftover, or an optional library worth a
   comment in the script).
-A script in which no preset line is recognised, or one line that looks like a preset is not, is a FAIL
-that says so: nothing was checked there (106.3).
+A script in which no preset line is recognised, or one entry that looks like a preset is not (written over
+several lines, or behind another one on its line), is a FAIL that says so: nothing was checked there (106.3).
 Read-only: it never edits the script or the rig.
 """
 
@@ -33,18 +33,37 @@ LIBRARY_IDS = frozenset(LIBRARY_PACKAGES)
 _PRESET_LINE = re.compile(r'^\s*"(?P<name>[^"]+)"\s*=\s*@\{\s*Folder\s*=\s*"(?P<folder>[^"]+)"\s*;\s*Mods\s*=\s*@\((?P<mods>[^)]*)\)', re.M)
 _PRESET_LIKE = re.compile(r"""^[ \t]*["']?(?P<name>[\w .-]+?)["']?[ \t]*=[ \t]*@\{[^}\n]*\b(?:Folder|Mods)[ \t]*=.*$""", re.M | re.I)
 
+_PRESET_ENTRY = re.compile(r"""["']?(?P<name>[\w .-]+?)["']?\s*=\s*(?:\[\w+\]\s*)?@\{(?P<body>[^{}]*)\}""")
+_FOLDER_LITERAL = re.compile(r"""\bFolder["']?\s*=\s*["']""", re.I)
+# Strings are matched to pass over them: a `#` in one starts no comment.
+_COMMENT = re.compile(r"""@"\r?\n.*?\n"@|@'\r?\n.*?\n'@|"(?:[^"`]|`.)*"|'[^']*'|(?P<comment><#.*?#>|\#[^\n]*)""", re.S)
+
+
+def _without_comments(script_text: str) -> str:
+    """The script with its comments blanked, offsets and line ends kept."""
+    return _COMMENT.sub(lambda m: re.sub(r"[^\r\n]", " ", m.group()) if m.group("comment") else m.group(), script_text)
+
 
 def parse_presets(script_text: str) -> dict[str, dict[str, object]]:
     presets = {}
-    for match in _PRESET_LINE.finditer(script_text):
+    for match in _PRESET_LINE.finditer(_without_comments(script_text)):
         presets[match.group("name")] = {"folder": match.group("folder"), "mods": re.findall(r'"([^"]+)"', match.group("mods"))}
     return presets
 
 
 def unread_presets(script_text: str) -> list[str]:
-    """The lines that set a Folder or Mods and that `parse_presets` does not read."""
-    read = {match.start("name") for match in _PRESET_LINE.finditer(script_text)}
-    return [match.group().strip() for match in _PRESET_LIKE.finditer(script_text) if match.start("name") not in read]
+    """The entries that set a Folder or Mods and that `parse_presets` does not read, each on one line, in the order of the script."""
+    text = _without_comments(script_text)
+    taken = [match.span() for match in _PRESET_LINE.finditer(text)]
+    unread: list[tuple[int, str]] = []
+    entries = [m for m in _PRESET_ENTRY.finditer(text) if re.search(r"\b(?:Folder|Mods)[\"']?\s*=", m.group("body"), re.I)]
+    for match in [*entries, *_PRESET_LIKE.finditer(text), *_FOLDER_LITERAL.finditer(text)]:
+        if any(start < match.end() and match.start() < end for start, end in taken):
+            continue  # read, or named already
+        taken.append(match.span())
+        whole = match.group() if match.re is not _FOLDER_LITERAL else text[match.start():].splitlines()[0]
+        unread.append((match.start(), " ".join(whole.split())))
+    return [line for _start, line in sorted(unread)]
 
 
 def _missing_dependencies(starts: list[str], enabled: list[str], by_id: dict[str, list[str]]) -> list[str]:
@@ -112,7 +131,7 @@ def check_presets(script: Path, rig_mods: Path | None = None) -> dict[str, Any]:
     rig_mods = Path(rig_mods).expanduser().resolve() if rig_mods else script.parent / "_rig" / "mods"
     text = script.read_text(encoding="utf-8-sig", errors="replace")
     presets, unread = parse_presets(text), unread_presets(text)
-    script_errors = [f"this line looks like a preset and was not read, so it was not checked: {line[:120]}" for line in unread]
+    script_errors = [f"this looks like a preset and was not read, so it was not checked: {line[:120]}" for line in unread]
     if not presets:
         script_errors.append("no preset was read from the script, so nothing was checked")
     by_id, by_folder = installed_mods(rig_mods)

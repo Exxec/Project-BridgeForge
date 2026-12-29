@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .game_csv import game_rows, records
+from .game_csv import game_rows, id_rows, records
 
 TABLES = {
     "hull": ("data/hulls/ship_data.csv", ("name", "designation"), ()),
@@ -32,16 +32,19 @@ def _commented_rows(path: Path) -> list[dict[str, str]]:
 def _rows(root: Path, kind: str, alternates: bool = False) -> dict[str, dict]:
     """The rows of the kind's table that the game keeps (a line starting with `#` is gone whatever its id, RC8-47: such a row was called
     STILL_DEFINED, 106.3). With `alternates`, also the retired ones: rows commented out, and those of same-folder copies such as
-    ship_data_old.csv (Traverser's Scholar survives only there). ValueError when a table cannot be read."""
+    ship_data_old.csv (Traverser's Scholar survives only there). ValueError when a table cannot be read, or the
+    mod has none in which to look: a table that says nothing was taken for one without the id."""
     main = Path(root) / TABLES[kind][0]
     paths = [main] + (sorted(p for p in main.parent.glob(main.stem + "_*.csv")) if alternates else [])
     rows: dict[str, dict] = {}
     for path in paths:
         if not path.is_file():
-            continue
-        kept = game_rows(path)
+            if alternates:
+                continue  # the old copy may define the id elsewhere: NOT_IN_OLD_COPY says so
+            raise ValueError(f"{path} does not exist, so nothing can be said about its ids")
+        kept = id_rows(path) if path == main else game_rows(path)
         if kept is None:
-            raise ValueError(f"{path} cannot be read, so nothing can be said about its ids")
+            raise ValueError(f"{path} cannot be read as a table with ids, so nothing can be said about them")
         for r in kept + (_commented_rows(path) if alternates else []):
             if (r.get("id") or "").strip() and not r["id"].startswith("#"):
                 rows.setdefault(r["id"].strip(), r)

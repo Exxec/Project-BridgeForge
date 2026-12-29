@@ -15,7 +15,7 @@ import fnmatch
 from collections import Counter
 from typing import Callable
 
-from ..content_folders import content_folder
+from ..content_folders import Gap
 from .research_reconcile import Concept, container
 from .research_terms import STATIC, concept_key
 
@@ -48,18 +48,18 @@ def baseline_label(trees: dict[str, dict[str, Concept]], labels: dict[str, str])
     return None
 
 
-def _within(concept: Concept, folders: frozenset[str]) -> Concept | None:
-    """What the concept is in these folders alone; None when it is not in them."""
-    files = {file for file in concept.files if content_folder(file) in folders}
+def _within(concept: Concept, gap: Gap) -> Concept | None:
+    """What the concept is in the files of this gap alone; None when it is not in them."""
+    files = {file for file in concept.files if file.lower() in gap.files}
     if not files:
         return None
     defines = {text: where & files for text, where in concept.defines.items() if where & files}
     return Concept(set(concept.names), set(concept.roles), set(concept.kinds), files, [loc for loc in concept.locations if container(loc) in files], set(concept.terms), defines)
 
 
-def _past(trees: dict[str, dict[str, Concept]], base_id: str, gaps: dict[str, frozenset[str]]) -> tuple[dict[str, Concept], dict[str, list[str]]]:
-    """(what the baseline holds, with the folders it lacks taken from the other originals, {concept: the other originals it was found in})."""
-    lent = {tree_id: {key: part for key, concept in trees[tree_id].items() if (part := _within(concept, folders))} for tree_id, folders in gaps.items()}
+def _past(trees: dict[str, dict[str, Concept]], base_id: str, gaps: dict[str, Gap]) -> tuple[dict[str, Concept], dict[str, list[str]]]:
+    """(what the baseline holds, with the files it lacks taken from the other originals, {concept: the other originals it was found in})."""
+    lent = {tree_id: {key: part for key, concept in trees[tree_id].items() if (part := _within(concept, gap))} for tree_id, gap in gaps.items()}
     return merge(trees[base_id], *lent.values()), {key: [t for t in lent if key in lent[t]] for part in lent.values() for key in part}
 
 
@@ -167,10 +167,10 @@ def _with_text_only(rows: list[dict], find_names: Callable[[list[str]], dict[str
 
 
 def compare(trees: dict[str, dict[str, Concept]], labels: dict[str, str], peers: list[dict], records: list[dict], all_records: list[dict] | None = None,
-            unread: frozenset[str] = frozenset(), gaps: dict[str, frozenset[str]] | None = None, find_names: Callable[[list[str]], dict[str, list[str]]] | None = None) -> dict:
+            unread: frozenset[str] = frozenset(), gaps: dict[str, Gap] | None = None, find_names: Callable[[list[str]], dict[str, list[str]]] | None = None) -> dict:
     """The concept matrix. `trees` maps tree id -> concepts, `labels` tree id -> working/original/old-tree, `peers` Atlas database mods, `records` the
     removals naming a term, `all_records` every removal (one may explain a concept without naming a term), `unread` the trees not read whole,
-    `gaps` the content folders the baseline lacks and another original has, `find_names` looks names up in the working copy's text."""
+    `gaps` the content files the baseline lacks and another original has, `find_names` looks names up in the working copy's text."""
     base_id = baseline_label(trees, labels)
     work_id = next((t for t in trees if labels[t] == "working"), None)
     peer_keys = {f"atlas:{p['mod']} {p['version']}": set(p["concept_keys"]) for p in peers}
@@ -190,5 +190,5 @@ def compare(trees: dict[str, dict[str, Concept]], labels: dict[str, str], peers:
         theirs = peer_keys[f"atlas:{peer['mod']} {peer['version']}"]
         overlap.append({"mod": peer["mod"], "version": peer["version"], "shared": len(set(work) & theirs), "case_only": len(set(work) - theirs),
                         "peer_only": len(theirs - set(work)), "shared_examples": sorted(set(work) & theirs)[:MAX_SHARED_LISTED], "label": STATIC})
-    return {"baseline": base_id, "baseline_gaps": {t: sorted(folders) for t, folders in sorted(gaps.items())}, "working": work_id, "subjects": list(trees), "rows": rows, "change_counts": dict(sorted(counts.items())),
+    return {"baseline": base_id, "baseline_gaps": {t: list(gap.names) for t, gap in sorted(gaps.items())}, "working": work_id, "subjects": list(trees), "rows": rows, "change_counts": dict(sorted(counts.items())),
             "peers_only_concepts": len(peers_only), "peer_overlap": overlap, "replacement_links": replacement_links(work, records), "label": STATIC}

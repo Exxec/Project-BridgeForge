@@ -22,6 +22,7 @@ import re
 import zipfile
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from bridgeforge.scan.scan_once import once_per_scan
@@ -561,7 +562,7 @@ def _graph_checkpoint(queue_root: Path, provider_roots: list[Path], vanilla_core
         return [str(path), path.stat().st_mtime_ns] if path and path.exists() else None
 
     held = json.dumps([_serialize_provider(provider) for provider in provider_index(provider_roots)], sort_keys=True)
-    return {"checkpoint": 2, "queue": str(queue_root), "providers": [str(Path(r).resolve()) for r in provider_roots],  # 2: each record keeps its mod's state
+    return {"checkpoint": 3, "queue": str(queue_root), "providers": [str(Path(r).resolve()) for r in provider_roots],  # 3: a record keeps the state of its mod and of its providers' workspaces
             "providers_hold": hashlib.sha256(held.encode("utf-8", "surrogatepass")).hexdigest(), "vanilla_core": str(vanilla_core) if vanilla_core else None,
             "index": stamp(index_path), "policy": stamp(policy_path), "write_reports": write_reports}
 
@@ -589,13 +590,16 @@ def dependency_graph(queue_root: Path, provider_roots: list[Path], *, vanilla_co
     from .file_hash import tree_state
     from .progress import Checkpoint
 
+    revival_state = lru_cache(maxsize=None)(lambda mod_id: _workspace_state(queue_root, mod_id))
     saved = Checkpoint(checkpoint, _graph_checkpoint(queue_root, provider_roots, vanilla_core, index_path, policy_path, write_reports) if checkpoint else {})
     try:
         results = []
         for number, working in enumerate(workspaces, 1):
             started = time.monotonic()
             kept, state = saved.get(working.parent.name), tree_state(working) if checkpoint else ""
-            resumed = kept is not None and kept["state"] == state
+            # A provider under revival here is in the row with its status and MANUAL count: a rescan of it changes the row (106.3).
+            resumed = kept is not None and kept["state"] == state and all(
+                item["workspace"] == revival_state(item["mod_id"]) for item in kept["report"]["provider_set"] if "workspace" in item)
             report = kept["report"] if kept is not None and resumed else None
             if report is None:
                 report = dependency_substitutes(working, provider_roots, vanilla_core=vanilla_core, ops=queue_root,

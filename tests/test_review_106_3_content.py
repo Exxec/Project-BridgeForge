@@ -239,10 +239,10 @@ class RenamedIdTests(unittest.TestCase):
     def test_a_table_that_cannot_be_read_is_said(self) -> None:
         with resolved_temp_dir() as root:
             self._tables(root, "Old Ship,new_ship,Frigate\n")
-            with mock.patch("bridgeforge.renamed_ids.game_rows", return_value=None):
-                self.assertEqual(find_renamed(root / "old", root / "new", ["hull:old_ship"])[0]["verdict"], "UNREADABLE_TABLE")
-                with self.assertRaises(ProposalError):
-                    propose(root / "new", root / "new", reference_core=root / "old", unresolved={"hull": {"old_ship": []}})
+            _write(root / "new/data/hulls/ship_data.csv", "name,id,designation\n" + "x" * 140_000 + ",new_ship,Frigate\n")  # a cell over the csv module's limit
+            self.assertEqual(find_renamed(root / "old", root / "new", ["hull:old_ship"])[0]["verdict"], "UNREADABLE_TABLE")
+            with self.assertRaises(ProposalError):
+                propose(root / "new", root / "new", reference_core=root / "old", unresolved={"hull": {"old_ship": []}})
 
 
 class PresetTests(unittest.TestCase):

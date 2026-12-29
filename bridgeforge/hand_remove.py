@@ -25,6 +25,8 @@ MAX_REFERENCES_SHOWN = 8
 # The key by which a spec file names itself. The game knows it by that id, not by the file's name (RC8-104).
 OWN_ID_KEYS = {".variant": "variantId", ".ship": "hullId", ".skin": "skinHullId", ".wpn": "id", ".proj": "id", ".system": "id", ".faction": "id"}
 
+UNKNOWN_ID_NOTE = " [the file does not parse and its own id cannot be told, so files that use it by that id were not looked for]"
+
 
 class RemoveError(ValueError):
     """The removal was refused; nothing was moved."""
@@ -66,8 +68,8 @@ def find_references(working: Path, relatives: list[str]) -> dict[str, list[str]]
     its path in any letter case (`Icon.png` finds `icon.png` on Windows), the specs that need it as an image the game derives, and the jar
     classes that name it. Files removed together ignore each other."""
     skip = {r.casefold() for r in relatives}
-    ids = {r: _own_ids(working, r) for r in relatives}
-    patterns = {r: re.compile(rf"(?<!\w)(?:{'|'.join(map(re.escape, ids[r]))})(?!\w)|(?i:{re.escape(r)}|(?<!\w){re.escape(PurePosixPath(r).name)}(?!\w))")
+    ids = {r: _own_ids(working, r, skip) for r in relatives}
+    patterns = {r: re.compile((rf"(?<!\w)(?:{'|'.join(map(re.escape, ids[r]))})(?!\w)|" if ids[r] else "") + rf"(?i:{re.escape(r)}|(?<!\w){re.escape(PurePosixPath(r).name)}(?!\w))")
                 for r in relatives}
     hits: dict[str, list[str]] = {r: [] for r in relatives}
     for relative, path in _text_files(working, skip):
@@ -85,16 +87,53 @@ def find_references(working: Path, relatives: list[str]) -> dict[str, list[str]]
     return {r: files for r, files in hits.items() if files}
 
 
-def _own_ids(working: Path, removed: str) -> list[str]:
-    """The ids that may name this file: its name without extension, and the id the file gives itself when that is another one.
-    `khopesh.variant` holds `hop_Escort`, and wing_data.csv says `hop_Escort` (RC8-104, RC8-95)."""
+def _inner_id(path: Path, *, whole: bool = False) -> str | None:
+    """The id a spec file gives itself: "" when it has none, None when it cannot be told. From one that does not parse, the first text behind
+    its id's key: a damaged `khopesh.variant` that wing_data.csv uses was said to be used by nothing (106.3).
+    With `whole`, None for such a file: the game does not read it, so it keeps no id alive."""
     from .scan.scan_json import _load_lenient_json_file
 
-    path = PurePosixPath(removed)
     key = OWN_ID_KEYS.get(path.suffix.lower())
-    data = _load_lenient_json_file(working / removed) if key else None
-    inner = data.get(key) if key and isinstance(data, dict) else None
-    return list(dict.fromkeys([path.stem, *([inner.strip()] if isinstance(inner, str) and inner.strip() else [])]))
+    if key is None:
+        return ""
+    data = _load_lenient_json_file(path)
+    if isinstance(data, dict):
+        inner = data.get(key)
+        return inner.strip() if isinstance(inner, str) else ""
+    if whole:
+        return None
+    try:
+        found = re.search(rf"""(?m)^[^#\n]*?(?<!\w){key}["']?\s*:\s*["']?([\w.-]+)""", path.read_text(encoding="utf-8-sig", errors="replace"))
+    except OSError:
+        return None  # `unknown_ids` says so in the record
+    return found.group(1) if found else None
+
+
+def _specs(working: Path, suffix: str) -> list[Path]:
+    """The files of this kind the game reads: of two with one id, a spare in another folder keeps nothing alive."""
+    from .scan.scan_spec_files import SPEC_FOLDERS, spec_files
+
+    if suffix in SPEC_FOLDERS:
+        return spec_files(working, suffix)
+    return sorted((working / "data" / "world" / "factions").glob(f"*{suffix}"))
+
+
+def _own_ids(working: Path, removed: str, skip: set[str]) -> list[str]:
+    """The ids by which only this file is known: its name without extension, and the id the file gives itself when that is another one
+    (`khopesh.variant` holds `hop_Escort`, and wing_data.csv says `hop_Escort`; RC8-104, RC8-95). An id that another file of the kind, which
+    stays, gives itself too is not lost with this one: removing the copy of a loadout was refused for the loadout's users (106.3)."""
+    path = PurePosixPath(removed)
+    inner = _inner_id(working / removed)
+    own = list(dict.fromkeys([path.stem, *([inner] if inner else [])]))
+    if not inner:
+        return own
+    stays = (other for other in _specs(working, path.suffix.lower()) if other.relative_to(working).as_posix().casefold() not in skip)
+    return [ident for ident in own if ident != inner] if any(_inner_id(other, whole=True) == inner for other in stays) else own
+
+
+def unknown_ids(working: Path, relatives: list[str]) -> list[str]:
+    """The files whose own id cannot be told, so that nothing could be looked up by it."""
+    return [removed for removed in relatives if _inner_id(working / removed) is None]
 
 
 def _derived_images(working: Path, relatives: list[str], skip: set[str]) -> dict[str, list[str]]:
@@ -161,7 +200,7 @@ def _jar_references(working: Path, patterns: dict[str, re.Pattern[str]], ids: di
     from .scan.scan_classfile import _loaded_mod_jars, _parse_class_file, iter_class_files_in_jars
 
     hits: dict[str, list[str]] = {removed: [] for removed in patterns}
-    marks = {removed: [_mutf8_encode(ident).lower() for ident in ids[removed]] for removed in patterns}
+    marks = {removed: [_mutf8_encode(ident).lower() for ident in {PurePosixPath(removed).stem, *ids[removed]}] for removed in patterns}
     jars = [jar for jar in _loaded_mod_jars(working) if jar.relative_to(working).as_posix().casefold() not in skip]
     scripts = {removed: removed[:-len(".java")] for removed in patterns if removed.lower().endswith(".java")}
     held: set[str] = set()  # the scripts whose class a jar holds
@@ -196,7 +235,7 @@ def _move(source: Path, destination: Path, working: Path) -> None:
 
 def remove_files(workspace: Path, paths: list[str], *, reason: str, source: str = "owner", force_dangling: bool = False,
                  when: str | None = None) -> list[dict]:
-    """Move `paths` out of working/ and record them; returns the recorded entries. Raises RemoveError (nothing moved) on refusal."""
+    """Move `paths` out of working/ and record them; returns the recorded entries. One whose own id cannot be told has that in its reason. Raises RemoveError (nothing moved) on refusal."""
     working = Path(workspace) / "working"
     if not working.is_dir():
         raise RemoveError(f"{workspace} has no working/ folder")
@@ -218,7 +257,9 @@ def remove_files(workspace: Path, paths: list[str], *, reason: str, source: str 
             raise RemoveError("refusing, other files still reference what you remove (remove them together, repoint them, or "
                               "pass --force-dangling): " + "; ".join(lines))
         note = " [dangling references accepted: " + "; ".join(lines) + "]"
-    entries = [make_entry(FILES_CATEGORY, item=r, reason=reason.strip() + note, source=source, when=day) for r in relatives]
+    unknown = set(unknown_ids(working, relatives))
+    entries = [make_entry(FILES_CATEGORY, item=r, reason=reason.strip() + note + (UNKNOWN_ID_NOTE if r in unknown else ""), source=source, when=day)
+               for r in relatives]
     target_root = Path(workspace) / REMOVED_DIR / day
     taken = [str(target_root / relative) for relative in relatives if (target_root / relative).exists()]
     if taken:
@@ -281,6 +322,6 @@ def run_cli(args) -> int:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     for entry in entries:
-        print(f"removed {entry['item']} -> {REMOVED_DIR}/{entry['date']}/{entry['item']}")
+        print(f"removed {entry['item']} -> {REMOVED_DIR}/{entry['date']}/{entry['item']}" + (UNKNOWN_ID_NOTE if entry["reason"].endswith(UNKNOWN_ID_NOTE) else ""))
     print(f"Recorded {len(entries)} file removal(s) in working/{REMOVALS_FILE}")
     return 0
