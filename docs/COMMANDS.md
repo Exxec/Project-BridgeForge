@@ -4035,7 +4035,7 @@ the static halves of a gene's subtraction and isolation proofs (94.G2), written 
 | `mod` | - | mod folder or workspace (working/ is used) |
 | `anchor` | - | kind:id, kind one of hullmod, weapon, wing, hull, variant, shipsystem, combat-plugin, star-system, faction, custom-start |
 | `--out` OUT | required | a new or empty folder outside the repository (it holds copies of the mod) |
-| `--vanilla-core` VANILLA_CORE | - | starsector-core, for vanilla needs and the scans |
+| `--vanilla-core` VANILLA_CORE | required | starsector-core, for vanilla needs and the scans |
 | `--provider-root` PROVIDER_ROOT | repeatable | a mods/ folder holding the libraries the donor's sources import, for cutting a star system's registration from its plugin (repeatable) |
 
 ## gene prove-set
@@ -4066,6 +4066,8 @@ check an evidence file's header against a gene manifest and, with --root, recomp
 | `file` | - | the evidence file (JSON) |
 | `--gene` GENE | required | the gene.json the evidence is about |
 | `--root` ROOT | - | the folder the inputs' paths are relative to (a mod or workspace); without it the inputs are not re-hashed |
+| `--vanilla-core` VANILLA_CORE | - | a starsector-core: also check that the evidence was made against this one |
+| `--provider-root` PROVIDER_ROOT | repeatable | a mods/ folder: also check that the evidence was made against the libraries in it (repeatable) |
 
 ## gene boot
 

@@ -13,10 +13,14 @@ PASS when every new reference is a dependent (advisor review 2026-11-19). Depend
 are kept in the proof, not in gene.json.
 
 **Isolation.** A carrier mod holding only the gene's members (its own mod_info.json with the donor's gameVersion and the
-gene's mod needs as dependencies) is scanned. A finding the donor has for the same file is inherited; one about the
-carrier's own mod_info.json is the carrier's. Anything else fails it, and so does a reference left unresolved that is
-neither provided by the gene nor among its needs. The rule was chosen against P1's real carrier scan, which shows exactly
+gene's mod needs as dependencies) is scanned. What a finding names is inherited when the donor's scan names it too (since
+106.3 each reference is compared, `genome/isolation.py`); a finding about the carrier's own mod_info.json is the carrier's.
+Anything else fails it, and so does a reference left unresolved that is neither provided by the gene nor among its needs, and
+a part the gene lists as missing that the donor has. The rule was chosen against P1's real carrier scan, which shows exactly
 two findings: an inherited Janino risk and the carrier's mod_info version.
+
+Both files say what they were made against (`genome/made_against.py`) and the hash of the work copy that was scanned
+(`work_tree_sha256`), so a boot of another copy is refused (106.3).
 
 The copies are made without disturbing what the gene does not own: a CSV row is cut out of the table's text, a settings
 key's line out of settings.json, so the rest of each file reads exactly as before. A key whose value spans lines is
@@ -48,14 +52,15 @@ from bridgeforge.genome import carrier_plugin
 from bridgeforge.genome.carrier_plugin import CarrierPluginRefused
 from bridgeforge.genome.evidence import header
 from bridgeforge.genome.gene import TABLE_KEYS, describe, dumps
+from bridgeforge.genome.isolation import CARRIER_FILES, classify_isolation, judge_missing, missing_parts
+from bridgeforge.genome.isolation import id_named as _id_named
 from bridgeforge.licence_ledger import member_file
 from bridgeforge.mod_files import read_mod_info
 from bridgeforge.safeio import atomic_write_text
 from bridgeforge.scan.scan_json import _parse_json
 
-CARRIER_FILES = ("mod_info.json",)
 # The value must start on the key's line and not open an array or object (`\s*` must not backtrack past a `[`).
-_KEY_LINE = r'^\s*"{key}"\s*:\s*(?![\s\[{{]).*?,?\s*(?:#.*|//.*)?$'
+_KEY_LINE = r'^[^\S\n]*"{key}"\s*:\s*(?![\s\[{{]).*?,?[^\S\n]*(?:#.*|//.*)?$'
 
 
 class ProofError(ValueError):
@@ -82,14 +87,31 @@ def cut_csv_row(text: str, ident: str, key: str = "id") -> tuple[str, str]:
 
 
 def cut_json_key(text: str, key: str) -> str | None:
-    """settings.json without the line of one top-level key whose value fits on that line, or None when it does not."""
+    """settings.json without the line of one top-level key whose value fits on that line, or None when cutting the line would change
+    anything else: a neighbour on the same line, a nested key of the same name, or a brace went with it (106.3), so what is left is
+    read back and compared."""
     pattern = re.compile(_KEY_LINE.format(key=re.escape(key)), re.MULTILINE)
     matches = list(pattern.finditer(text))
     if len(matches) != 1:
         return None
     match = matches[0]
     end = match.end() + (1 if text[match.end():match.end() + 1] == "\n" else 0)
-    return text[:match.start()] + text[end:]
+    left = text[:match.start()] + text[end:]
+    try:
+        before, after = _parse_json(text)[0], _parse_json(left)[0]
+    except ValueError:  # the caller re-writes the file from its parsed values and says so in the proof
+        return None
+    if not isinstance(before, dict) or key not in before:
+        return None
+    return left if after == {name: value for name, value in before.items() if name != key} else None
+
+
+def _table_text(path: Path) -> str:
+    """A table or settings file with its line ends as they are; ProofError naming the file when it is not UTF-8."""
+    try:
+        return path.read_text(encoding="utf-8-sig", newline="")
+    except UnicodeDecodeError as exc:
+        raise ProofError(f"{path} is not UTF-8 (byte {exc.start}): {exc.reason}") from exc
 
 
 def pointer_tokens(ptr: str) -> list[str]:
@@ -167,12 +189,12 @@ def subtract(root: Path, gene: dict, dest: Path) -> list[str]:
         elif member["what"] == "csv-row":
             table, _, ident = path.partition(" [")
             target = dest / table
-            text, _row = cut_csv_row(target.read_text(encoding="utf-8-sig"), ident.rstrip("]"))
+            text, _row = cut_csv_row(_table_text(target), ident.rstrip("]"))
             atomic_write_text(target, text, newline="")
         elif member["what"] == "json-entry":
             file, _, ptr = path.partition("#")
             target, tokens = dest / file, pointer_tokens(ptr)
-            text = target.read_text(encoding="utf-8-sig")
+            text = _table_text(target)
             cut = cut_json_key(text, tokens[0]) if len(tokens) == 1 else None  # a nested key's line is not cut by text
             if cut is None:
                 data, _ = _parse_json(text)
@@ -180,7 +202,8 @@ def subtract(root: Path, gene: dict, dest: Path) -> list[str]:
                 # Non-ASCII stays text: escaped, Eridani's CJK designTypeColors key stopped matching its manufacturer
                 # (P3, 2026-11-20).
                 cut = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-                why = "a nested key" if len(tokens) > 1 else "its value spans lines"
+                cut = cut.replace("\n", "\r\n") if "\r\n" in text else cut
+                why = "a nested key" if len(tokens) > 1 else "its value spans lines, or its line holds more than this key"
                 notes.append(f"{file} re-written whole to remove {ptr} ({why})")
             atomic_write_text(target, cut, newline="")
     return notes
@@ -234,7 +257,7 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
         elif member["what"] == "csv-row":
             table, _, ident = path.partition(" [")
             # Line ends as they are: a quoted cell keeps its own, and they are part of the row's hash (94.G7).
-            text = (root / table).read_text(encoding="utf-8-sig", newline="")
+            text = _table_text(root / table)
             _rest, row = cut_csv_row(text, ident.rstrip("]"), TABLE_KEYS.get(table, "id"))
             target = dest / table
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -245,7 +268,7 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
                 out.write(row if row.endswith("\n") else row + "\n")
         elif member["what"] == "json-entry":
             file, _, ptr = path.partition("#")
-            data, _ = _parse_json((root / file).read_text(encoding="utf-8-sig"))
+            data, _ = _parse_json(_table_text(root / file))
             tokens = pointer_tokens(ptr)
             _nested_set(settings.setdefault(file, {}), tokens, _nested_get(data, tokens))
         elif member["what"] == "jar-class":
@@ -304,11 +327,6 @@ def _references(result) -> dict[tuple[str, str], set[str]]:
 def _new_references(before, after) -> list[tuple[tuple[str, str], str]]:
     old = _references(before)
     return sorted((key, line) for key, lines in _references(after).items() for line in lines - old.get(key, set()))
-
-
-def _id_named(line: str, ident: str) -> bool:
-    """`ident` as a whole word of `line`; a dot before it is a boundary, so `data.hullmods.tank_script` names `tank_script`."""
-    return re.search(rf"(?<!\w){re.escape(ident)}(?!\w)", line) is not None
 
 
 def _gene_names(gene: dict) -> list[str]:
@@ -377,106 +395,112 @@ def classify_subtraction(before, after, gene: dict, used_by: list[dict]) -> dict
             "summaries": summaries, "registrations": registrations, "registration_sites": sites, "context": context}
 
 
-def classify_isolation(donor, carrier, gene: dict) -> dict:
-    donor_keys = set(_references(donor))
-    allowed = set(gene["provides"]) | set(gene["needs"]["vanilla"]) | set(gene["needs"].get("genes") or [])
-    inherited, carrier_own, failures = [], [], []
-    for (finding, file), lines in sorted(_references(carrier).items()):
-        if file in CARRIER_FILES:
-            carrier_own.append({"finding": finding, "file": file})
-        elif (finding, file) in donor_keys:
-            inherited.append({"finding": finding, "file": file})
-        elif finding == "content-reference-unresolved":
-            unresolved = [line for line in sorted(lines) if not any(_id_named(line, ident) for ident in allowed)]
-            failures += [{"finding": finding, "file": file, "reference": line} for line in unresolved]
-        else:
-            failures += [{"finding": finding, "file": file, "reference": line} for line in sorted(lines)]
-    return {"verdict": "FAIL" if failures else "PASS", "inherited": inherited, "carrier_own": carrier_own, "failures": failures}
+def work_tree(folder: Path) -> str:
+    """The hash of a work copy as staging takes it (`boot.stage`, a run manifest's `staged_sha256`)."""
+    from bridgeforge.run_manifest import ManifestError, _tree_hash
+
+    try:
+        return _tree_hash(folder)
+    except ManifestError as exc:
+        raise ProofError(str(exc)) from exc
+
+
+def _refuse_start(out: Path, anchor: str) -> None:
+    if out.exists() and any(out.iterdir()):
+        raise ProofError(f"{out} is not empty: proofs go into a fresh folder")
+    if anchor.startswith("faction:"):
+        raise ProofError("a faction gene's own proofs are not built (its subtraction cuts a factions.csv row keyed by its "
+                         "`faction` column): `gene describe` closes it, and `gene prove-set` carries it with every gene it needs")
+
+
+def _add_load_gaps(subtraction: dict, isolation: dict, root: Path, work: Path, core: Path, deps: list[Path]) -> None:
+    """Slice 19: what the game needs to load each copy (RC8-49); a declared dependency's styles and files count."""
+    from bridgeforge.genome.carrier_load import load_gaps
+
+    isolation["load_gaps"] = load_gaps(work / "carrier", core, deps)
+    # Slice 20 review: the subtraction copy must load as the donor does. Only gaps the donor lacks count: one it already
+    # has is not the gene's to fix.
+    before = {json.dumps(g, sort_keys=True) for g in load_gaps(root, core, deps, carrier_only=False)}
+    subtraction["load_gaps"] = [g for g in load_gaps(work / "subtraction", core, deps, carrier_only=False)
+                                if json.dumps(g, sort_keys=True) not in before]
+    for half in (subtraction, isolation):
+        if half["load_gaps"]:
+            half["verdict"] = "FAIL"
+
+
+def _judge(root: Path, work: Path, anchor: str, gene: dict, used_by: list[dict], core: Path, roots: list[Path]) -> tuple[dict, dict]:
+    """(subtraction, isolation) from the scans of the donor and of the two copies."""
+    from bridgeforge.genome.carrier_load import dependency_folders
+    from bridgeforge.genome.dependents import graded
+    from bridgeforge.genome.gene_set import unresolved_in_carrier
+    from bridgeforge.models import TargetProfile
+    from bridgeforge.scan.scanner import scan_mod
+
+    donor_scan = scan_mod(root, TargetProfile(), core)
+    subtraction = classify_subtraction(donor_scan, scan_mod(work / "subtraction", TargetProfile(), core), gene, used_by)
+    subtraction["dependents"] = graded(gene, subtraction["dependents"], core, roots, root)
+    isolation = classify_isolation(donor_scan, scan_mod(work / "carrier", TargetProfile(), core), gene)
+    # Slice 15: the scan alone passed knock-outs (slice 12), so the carrier must also define everything the gene provides. Its
+    # needs.genes are not carried by a single gene's carrier, by design.
+    isolation["unresolved_in_carrier"] = unresolved_in_carrier(work / "carrier", {anchor: {**gene, "needs": {**gene["needs"], "genes": []}}})
+    if isolation["unresolved_in_carrier"]:
+        isolation["verdict"] = "FAIL"
+    _add_load_gaps(subtraction, isolation, root, work, core, dependency_folders(roots, gene["needs"]["mods"]))
+    return subtraction, judge_missing(isolation, missing_parts(root, [gene]))
+
+
+def _inputs(gene: dict) -> list[tuple[str, str]]:
+    inputs = [("member", path) for path in sorted({member_file(m["path"]) for m in gene["members"]})]
+    # Slice 20: the donor parts it needs are inputs too: they are not in the identity, so a changed style would leave stale
+    # evidence looking valid (advisor 2026-11-23).
+    return inputs + [("need", path) for path in sorted({member_file(p) for p in gene["needs"].get("donor") or []} - {i[1] for i in inputs})]
 
 
 def prove(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None) -> dict:
     """Write gene.json and the static subtraction and isolation proofs of one gene into `out` (outside the repository). For a
     star system the registration is cut from the subtraction copy when every step can be shown (slice 8,
     genome/registration_cut.py; `provider_roots` hold the libraries its source imports)."""
-    from bridgeforge.models import TargetProfile
-    from bridgeforge.scan.scanner import scan_mod
-    from bridgeforge.vendor_plan import vendor_plan
+    from bridgeforge.genome import made_against
+    from bridgeforge.vendor_plan import KINDS, vendor_plan
 
-    out, mod = Path(out), Path(mod)
-    vanilla_core = Path(vanilla_core) if vanilla_core is not None else None
-    if out.exists() and any(out.iterdir()):
-        raise ProofError(f"{out} is not empty: proofs go into a fresh folder")
-    if anchor.startswith("faction:"):
-        raise ProofError("a faction gene's own proofs are not built (its subtraction cuts a factions.csv row keyed by its "
-                         "`faction` column): `gene describe` closes it, and `gene prove-set` carries it with every gene it needs")
-    gene = describe(mod, anchor, vanilla_core=vanilla_core)
+    out, mod, roots = Path(out), Path(mod), [Path(p) for p in provider_roots or []]
+    _refuse_start(out, anchor)
+    if vanilla_core is None:  # 106.3: without it the scan judges no content reference at all, and the proof still read PASS
+        raise ProofError("give --vanilla-core: without the core no content reference is judged, so nothing would be proved")
+    core = Path(vanilla_core)
+    gene = describe(mod, anchor, vanilla_core=core)
     # Who in the donor uses the gene: vendor-plan from the gene's content ids and the classes it registers (a combat
     # plugin's anchor is not a vendor-plan id).
-    from bridgeforge.vendor_plan import KINDS
-
-    plan = vendor_plan(mod, [p for p in gene["provides"] if p.split(":", 1)[0] in KINDS], vanilla_core=vanilla_core,
-                       classes=registered_classes(gene))
-    root = Path(plan["provider"])
-    work = out / "work"
-    notes = subtract(root, gene, work / "subtraction")
-    cut = None
+    plan = vendor_plan(mod, [p for p in gene["provides"] if p.split(":", 1)[0] in KINDS], vanilla_core=core, classes=registered_classes(gene))
+    root, work = Path(plan["provider"]), out / "work"
+    notes, cut = subtract(root, gene, work / "subtraction"), None
     if gene["kind"] == "star-system":
         from bridgeforge.genome.registration_cut import cut_registrations
 
-        cut = cut_registrations(root, work / "subtraction", gene, vanilla_core, [Path(p) for p in provider_roots or []])
+        cut = cut_registrations(root, work / "subtraction", gene, core, roots)
     try:
-        plugin = build_carrier(root, gene, work / "carrier", vanilla_core=vanilla_core, work=work)
+        plugin = build_carrier(root, gene, work / "carrier", vanilla_core=core, work=work)
     except CarrierPluginRefused as refused:
         raise ProofError(f"the carrier cannot make the gene's registered call: {refused}") from refused
-    donor_scan = scan_mod(root, TargetProfile(), vanilla_core)
-    subtraction = classify_subtraction(donor_scan, scan_mod(work / "subtraction", TargetProfile(), vanilla_core), gene, plan["used_by"])
-    from bridgeforge.genome.dependents import graded
-
-    subtraction["dependents"] = graded(gene, subtraction["dependents"], vanilla_core, [Path(p) for p in provider_roots or []], root)
+    trees = {half: work_tree(work / half) for half in ("subtraction", "carrier")}  # as scanned: a boot of another copy is refused
+    subtraction, isolation = _judge(root, work, anchor, gene, plan["used_by"], core, roots)
     if cut and cut.get("cut"):
         for site in subtraction["registration_sites"]:
             site["status"] = "cut from the copy's build source and class (registration_cut)"
-    isolation = classify_isolation(donor_scan, scan_mod(work / "carrier", TargetProfile(), vanilla_core), gene)
-    # Slice 15: the scan alone passed knock-outs (slice 12), so the carrier must also define everything the gene provides. Its
-    # needs.genes are not carried by a single gene's carrier, by design.
-    from bridgeforge.genome.gene_set import unresolved_in_carrier
-
-    isolation["unresolved_in_carrier"] = unresolved_in_carrier(work / "carrier", {anchor: {**gene, "needs": {**gene["needs"], "genes": []}}})
-    if isolation["unresolved_in_carrier"]:
-        isolation["verdict"] = "FAIL"
-    from bridgeforge.genome.carrier_load import dependency_folders, load_gaps
-
-    # Slice 19: what the game needs to load the carrier (RC8-49). Without the core a vanilla style cannot be told from an
-    # undefined one, so the check does not run (review of slice 19); a declared dependency's styles and files count.
-    if vanilla_core is None:
-        isolation["load_gaps"] = subtraction["load_gaps"] = ("NOT_RUN: no --vanilla-core, so a hull's vanilla style cannot be "
-                                                             "told from an undefined one")
-    else:
-        deps = dependency_folders([Path(p) for p in provider_roots or []], gene["needs"]["mods"])
-        isolation["load_gaps"] = load_gaps(work / "carrier", vanilla_core, deps)
-        if isolation["load_gaps"]:
-            isolation["verdict"] = "FAIL"
-        # Slice 20 review: the subtraction copy must load as the donor does. Only gaps the donor lacks count: one it already
-        # has is not the gene's to fix.
-        before = {json.dumps(g, sort_keys=True) for g in load_gaps(root, vanilla_core, deps, carrier_only=False)}
-        subtraction["load_gaps"] = [g for g in load_gaps(work / "subtraction", vanilla_core, deps, carrier_only=False)
-                                    if json.dumps(g, sort_keys=True) not in before]
-        if subtraction["load_gaps"]:
-            subtraction["verdict"] = "FAIL"
-    inputs = [("member", path) for path in sorted({member_file(m["path"]) for m in gene["members"]})]
-    # Slice 20: the donor parts it needs are inputs too: they are not in the identity, so a changed style would leave stale
-    # evidence looking valid (advisor 2026-11-23).
-    inputs += [("need", path) for path in sorted({member_file(p) for p in gene["needs"].get("donor") or []} - {i[1] for i in inputs})]
+    against = made_against.record(core, roots, gene["needs"]["mods"])
+    inputs = _inputs(gene)
     atomic_write_text(out / "gene.json", dumps(gene), newline="")
     written = {}
-    halves = (("subtraction-proof", subtraction, {"rewritten": notes, **({"registration_cut": cut} if cut else {})}),
-              ("isolation-proof", isolation, {"carrier_plugin": plugin} if plugin else {}))
-    for kind, body, extra in halves:
-        made = {**header(kind, gene, root=root, inputs=inputs, verdict=body["verdict"]), "half": "static", **body, **extra,
-                "boot": boot_note(kind, gene, cut)}
+    halves = (("subtraction-proof", "subtraction", subtraction, {"rewritten": notes, **({"registration_cut": cut} if cut else {})}),
+              ("isolation-proof", "carrier", isolation, {"carrier_plugin": plugin} if plugin else {}))
+    for kind, copy, body, extra in halves:
+        made = {**header(kind, gene, root=root, inputs=inputs, verdict=body["verdict"]), made_against.FIELD: against,
+                "work_tree_sha256": trees[copy], "half": "static", **body, **extra, "boot": boot_note(kind, gene, cut)}
         atomic_write_text(out / f"{kind}.json", json.dumps(made, indent=2, ensure_ascii=False) + "\n", newline="")
         written[kind] = body["verdict"]
-    return {"gene": gene["identity"], "root": str(root), "verdicts": written, "out": str(out)}
+    return {"gene": gene["identity"], "root": str(root), "verdicts": written, "out": str(out),
+            "stated": {"subtraction-proof": subtraction["verdict"], "isolation-proof": isolation["stated"]}}
 
 
-__all__ = ["ProofError", "boot_note", "build_carrier", "registered_classes", "classify_isolation", "classify_subtraction", "cut_csv_row", "cut_json_key", "pointer_tokens", "prove", "subtract"]
+__all__ = ["CARRIER_FILES", "ProofError", "boot_note", "build_carrier", "registered_classes", "classify_isolation", "classify_subtraction",
+           "cut_csv_row", "cut_json_key", "pointer_tokens", "prove", "subtract", "work_tree"]

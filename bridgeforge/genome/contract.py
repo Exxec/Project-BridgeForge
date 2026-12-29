@@ -1,7 +1,7 @@
 """94.G1 WP2 (GR-1): the gene.json contract as files a sister repository pins by hash.
 
 `gene contract --write` puts three things in `docs/contracts/gene/`:
-- `gene.schema.json`: a JSON Schema (2020-12) of manifest schema 2, for repositories that validate with a library;
+- `gene.schema.json`: a JSON Schema (2020-12) of the current manifest schema (`GENE_SCHEMA_VERSION`), for repositories that validate with a library;
 - `fixtures/`: manifests every consumer must judge as BridgeForge does: the `valid-*` ones pass, each `invalid-*` one
   fails, and `valid-*` identities must come out equal from the identity rule;
 - `CONTRACT.json`: the schema id and version, the identity rule in words, every file's SHA-256 and each fixture's verdict;
@@ -37,7 +37,7 @@ _STRINGS = {"type": "array", "items": {"type": "string"}}
 
 
 def json_schema() -> dict:
-    """Manifest schema 2 as a JSON Schema. The identity's agreement with the members, and local-only members being members,
+    """The current manifest schema as a JSON Schema. The identity's agreement with the members, and local-only members being members,
     are checked by the identity rule and `validate`, not here. Elements allow more fields than they require."""
     member = {"type": "object", "required": ["what", "path", "sha256"],
               "properties": {"what": {"enum": list(MEMBER_KINDS)}, "path": {"type": "string", "minLength": 1},

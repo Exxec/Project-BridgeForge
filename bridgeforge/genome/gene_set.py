@@ -39,7 +39,8 @@ from pathlib import Path
 from bridgeforge.genome.carrier_plugin import CarrierPluginRefused
 from bridgeforge.genome.evidence import header
 from bridgeforge.genome.gene import GeneError, describe, dumps
-from bridgeforge.genome.proof import ProofError, build_carrier, classify_isolation
+from bridgeforge.genome.isolation import classify_isolation, judge_missing, missing_parts
+from bridgeforge.genome.proof import ProofError, build_carrier, work_tree
 from bridgeforge.licence_ledger import member_file
 from bridgeforge.progress import Checkpoint, report
 from bridgeforge.safeio import atomic_write_text
@@ -62,7 +63,10 @@ def fingerprint(folder: Path | None) -> str | None:
 def walk(mod: Path, anchor: str, vanilla_core: Path | None, *, checkpoint_path: Path | None = None,
          quiet: bool = False) -> tuple[dict[str, dict], dict[str, str]]:
     """({anchor: manifest}, {anchor: why describe refused it}) for `anchor` and every gene its needs.genes name, in turn."""
-    head = {"command": "gene prove-set", "mod": str(Path(mod).resolve()), "anchor": anchor,
+    from bridgeforge.scan.scan_registry import scanner_identity
+
+    # The code that describes is part of the head: an update between two runs mixed old and new manifests (106.3).
+    head = {"command": "gene prove-set", "checks": scanner_identity(), "mod": str(Path(mod).resolve()), "anchor": anchor,
             "vanilla_core": str(Path(vanilla_core).resolve()) if vanilla_core else None}
     if checkpoint_path is not None:
         from bridgeforge.vendor_plan import VendorPlanError, _mod_root
@@ -231,24 +235,17 @@ def _manifest_name(number: int, anchor: str) -> str:
     return f"{number:03d}-{kind}-{re.sub(r'[^A-Za-z0-9_.-]', '_', ident)[:80]}.json"
 
 
-def prove_set(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None, quiet: bool = False,
-              provider_roots: list[Path] | None = None) -> dict:
-    """Write the anchor's gene.json, each carried manifest under closure/, the set carrier under work/carrier and
-    set-isolation-proof.json into `out` (a new or empty folder outside the repository)."""
-    from bridgeforge.models import TargetProfile
-    from bridgeforge.scan.scanner import scan_mod
-    from bridgeforge.vendor_plan import _mod_root
+def _carrier_gene(anchor: str, genes: dict[str, dict], merged: list[dict]) -> tuple[dict, str | None]:
+    """(the whole set as one gene for `build_carrier`, the star system whose registration it makes)."""
+    system = next((a for a in sorted(genes) if genes[a]["kind"] == "star-system"), None)
+    return {"identity": set_identity(genes), "anchors": [f"{anchor} and the {len(genes) - 1} genes it needs"], "members": merged,
+            "needs": {"mods": sorted({m for g in genes.values() for m in g["needs"]["mods"]}),
+                      "donor": sorted({d for g in genes.values() for d in g["needs"].get("donor") or []})},
+            "kind": "star-system" if system else "set", "registrations": genes[system]["registrations"] if system else []}, system
 
-    out, mod = Path(out), Path(mod)
-    if out.exists() and any(out.iterdir()):
-        raise ProofError(f"{out} is not empty: proofs go into a fresh folder")
-    if vanilla_core is None:
-        raise ProofError("give --vanilla-core: a set's needs are judged against the core")
-    vanilla_core = Path(vanilla_core)
-    checkpoint_path = out.parent / f"{out.name}.closure.partial.jsonl"
-    genes, refused = walk(mod, anchor, vanilla_core, checkpoint_path=checkpoint_path, quiet=quiet)
-    if anchor in refused:
-        raise ProofError(refused[anchor])
+
+def _merged(genes: dict[str, dict]) -> list[dict]:
+    """The set's members, each path once; ProofError when one carrier cannot hold them."""
     systems = sorted(a for a, g in genes.items() if g["kind"] == "star-system")
     if len(systems) > 1:
         raise ProofError(f"the set holds {len(systems)} star systems ({', '.join(systems)}); the carrier plugin makes one system's "
@@ -257,52 +254,79 @@ def prove_set(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None, q
     if conflicts:
         raise ProofError("carried genes hold one path with different contents: "
                          + "; ".join(f"{c['path']} ({', '.join(c['genes'])})" for c in conflicts))
-    root, digest = _mod_root(mod), set_identity(genes)
-    made_by = systems[0] if systems else None
-    carrier_gene = {"identity": digest, "anchors": [f"{anchor} and the {len(genes) - 1} genes it needs"], "members": merged,
-                    "needs": {"mods": sorted({m for g in genes.values() for m in g["needs"]["mods"]}),
-                              "donor": sorted({d for g in genes.values() for d in g["needs"].get("donor") or []})},
-                    "kind": "star-system" if made_by else "set", "registrations": genes[made_by]["registrations"] if made_by else []}
-    work = out / "work"
-    try:
-        plugin = build_carrier(root, carrier_gene, work / "carrier", vanilla_core=vanilla_core, work=work)
-    except CarrierPluginRefused as refusal:
-        raise ProofError(f"the carrier cannot make the star system's registered call: {refusal}") from refusal
+    return merged
+
+
+def _judge_set(root: Path, carrier: Path, genes: dict[str, dict], refused: dict[str, str], core: Path, deps: list[Path]) -> dict:
+    """The isolation half: the scan, the anchors the carrier must define, the load gaps, the refusals and the missing parts."""
+    from bridgeforge.genome.carrier_load import load_gaps
+    from bridgeforge.models import TargetProfile
+    from bridgeforge.scan.scanner import scan_mod
+
     allowed = {"provides": sorted({p for g in genes.values() for p in g["provides"]}),
                "needs": {"vanilla": sorted({v for g in genes.values() for v in g["needs"]["vanilla"]}), "genes": []}}
-    isolation = classify_isolation(scan_mod(root, TargetProfile(), vanilla_core),
-                                   scan_mod(work / "carrier", TargetProfile(), vanilla_core), allowed)
-    unresolved = unresolved_in_carrier(work / "carrier", genes)
-    from bridgeforge.genome.carrier_load import dependency_folders, load_gaps
-
+    isolation = classify_isolation(scan_mod(root, TargetProfile(), core), scan_mod(carrier, TargetProfile(), core), allowed)
+    unresolved = unresolved_in_carrier(carrier, genes)
     # Slice 19: what the game needs to load the carrier (RC8-49); slice 22 review: a declared dependency's styles, sounds and
     # files count, as in `gene prove` (a set whose hulls use a library's engine style failed without them).
-    deps = dependency_folders([Path(p) for p in provider_roots or []], carrier_gene["needs"]["mods"])
-    gaps = load_gaps(work / "carrier", vanilla_core, deps)
-    verdict = "FAIL" if isolation["failures"] or refused or unresolved or gaps else "PASS"
-    buckets, not_carried = suspect_buckets(genes)
-    anchor_gene = genes[anchor]
-    atomic_write_text(out / "gene.json", dumps(anchor_gene), newline="")
-    order = carried_order(anchor, genes)
-    for number, carried in enumerate(order, 1):
+    gaps = load_gaps(carrier, core, deps)
+    if refused or unresolved or gaps:
+        isolation["verdict"] = "FAIL"
+    return judge_missing({"refused": [{"anchor": a, "reason": refused[a]} for a in sorted(refused)], "unresolved_in_carrier": unresolved,
+                          "load_gaps": gaps, **isolation}, missing_parts(root, list(genes.values())))
+
+
+def _write_set(out: Path, anchor: str, genes: dict[str, dict], proof: dict) -> None:
+    atomic_write_text(out / "gene.json", dumps(genes[anchor]), newline="")
+    for number, carried in enumerate(carried_order(anchor, genes), 1):
         atomic_write_text(out / "closure" / _manifest_name(number, carried), dumps(genes[carried]), newline="")
+    atomic_write_text(out / f"{SET_PROOF}.json", json.dumps(proof, indent=2, ensure_ascii=False) + "\n", newline="")
+
+
+def prove_set(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None, quiet: bool = False,
+              provider_roots: list[Path] | None = None) -> dict:
+    """Write the anchor's gene.json, each carried manifest under closure/, the set carrier under work/carrier and
+    set-isolation-proof.json into `out` (a new or empty folder outside the repository)."""
+    from bridgeforge.genome import made_against
+    from bridgeforge.genome.carrier_load import dependency_folders
+    from bridgeforge.vendor_plan import _mod_root
+
+    out, mod, roots = Path(out), Path(mod), [Path(p) for p in provider_roots or []]
+    if out.exists() and any(out.iterdir()):
+        raise ProofError(f"{out} is not empty: proofs go into a fresh folder")
+    if vanilla_core is None:
+        raise ProofError("give --vanilla-core: a set's needs are judged against the core")
+    core = Path(vanilla_core)
+    checkpoint_path = out.parent / f"{out.name}.closure.partial.jsonl"
+    genes, refused = walk(mod, anchor, core, checkpoint_path=checkpoint_path, quiet=quiet)
+    if anchor in refused:
+        raise ProofError(refused[anchor])
+    merged = _merged(genes)
+    root, work = _mod_root(mod), out / "work"
+    carrier_gene, made_by = _carrier_gene(anchor, genes, merged)
+    try:
+        plugin = build_carrier(root, carrier_gene, work / "carrier", vanilla_core=core, work=work)
+    except CarrierPluginRefused as refusal:
+        raise ProofError(f"the carrier cannot make the star system's registered call: {refusal}") from refusal
+    tree, mods = work_tree(work / "carrier"), carrier_gene["needs"]["mods"]
+    judged = _judge_set(root, work / "carrier", genes, refused, core, dependency_folders(roots, mods))
+    buckets, not_carried = suspect_buckets(genes)
     inputs = [("member", path) for path in sorted({member_file(m["path"]) for m in merged})]
     inputs += [("need", path) for path in sorted({member_file(p) for p in carrier_gene["needs"]["donor"]} - {i[1] for i in inputs})]
-    proof = {**header(SET_PROOF, anchor_gene, root=root, inputs=inputs, verdict=verdict), "half": "static",
-             "carrier": {"id": f"gene_carrier_{digest[:12]}", "set_identity": digest, "members": len(merged),
-                         **({"plugin": plugin} if plugin else {})},
-             "carried": [{"anchor": a, "identity": genes[a]["identity"]} for a in order],
-             "refused": [{"anchor": a, "reason": refused[a]} for a in sorted(refused)],
-             "unresolved_in_carrier": unresolved, "load_gaps": gaps,
-             "registrations_not_made": registrations_not_made(genes, made_by),
-             **{k: v for k, v in isolation.items() if k != "verdict"}, "verdict": verdict,
+    proof = {**header(SET_PROOF, genes[anchor], root=root, inputs=inputs, verdict=judged["verdict"]),
+             made_against.FIELD: made_against.record(core, roots, mods), "work_tree_sha256": tree, "half": "static",
+             "carrier": {"id": f"gene_carrier_{carrier_gene['identity'][:12]}", "set_identity": carrier_gene["identity"],
+                         "members": len(merged), **({"plugin": plugin} if plugin else {})},
+             "carried": [{"anchor": a, "identity": genes[a]["identity"]} for a in carried_order(anchor, genes)],
+             "registrations_not_made": registrations_not_made(genes, made_by), **judged,
              "suspects": buckets, "not_carried": not_carried,
              "boot": "NOT_RUN: needs the test rig; the carrier boots alone, with its needs.mods, in place of the donor"}
-    atomic_write_text(out / f"{SET_PROOF}.json", json.dumps(proof, indent=2, ensure_ascii=False) + "\n", newline="")
+    _write_set(out, anchor, genes, proof)
     if checkpoint_path.is_file():
         checkpoint_path.unlink()  # the checkpoint goes only once the full result is on disk
-    return {"gene": anchor_gene["identity"], "carried": len(genes), "refused": len(refused), "failures": len(isolation["failures"]),
-            "unresolved": len(unresolved), "load_gaps": len(gaps), "verdict": verdict, "out": str(out)}
+    return {"gene": genes[anchor]["identity"], "carried": len(genes), "refused": len(refused), "failures": len(judged["failures"]),
+            "unresolved": len(judged["unresolved_in_carrier"]), "load_gaps": len(judged["load_gaps"]),
+            "missing": len(judged["missing_parts"]), "verdict": judged["verdict"], "stated": judged["stated"], "out": str(out)}
 
 
 __all__ = ["SET_PROOF", "merge_members", "prove_set", "registrations_not_made", "set_identity", "suspect_buckets",

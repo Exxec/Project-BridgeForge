@@ -46,7 +46,7 @@ def add_parser(subcommands) -> None:
     prove_cmd.add_argument("mod", type=Path, help="mod folder or workspace (working/ is used)")
     prove_cmd.add_argument("anchor", help=f"kind:id, kind one of {', '.join(CLOSABLE_KINDS)}")
     prove_cmd.add_argument("--out", type=Path, required=True, help="a new or empty folder outside the repository (it holds copies of the mod)")
-    prove_cmd.add_argument("--vanilla-core", type=Path, help="starsector-core, for vanilla needs and the scans")
+    prove_cmd.add_argument("--vanilla-core", type=Path, required=True, help="starsector-core, for vanilla needs and the scans")
     prove_cmd.add_argument("--provider-root", type=Path, action="append", default=[],
                            help="a mods/ folder holding the libraries the donor's sources import, for cutting a star system's "
                                 "registration from its plugin (repeatable)")
@@ -70,6 +70,9 @@ def add_parser(subcommands) -> None:
     check_cmd.add_argument("--gene", type=Path, required=True, help="the gene.json the evidence is about")
     check_cmd.add_argument("--root", type=Path, help="the folder the inputs' paths are relative to (a mod or workspace); without it "
                                                      "the inputs are not re-hashed")
+    check_cmd.add_argument("--vanilla-core", type=Path, help="a starsector-core: also check that the evidence was made against this one")
+    check_cmd.add_argument("--provider-root", type=Path, action="append", default=[],
+                           help="a mods/ folder: also check that the evidence was made against the libraries in it (repeatable)")
     boot_cmd = gene_sub.add_parser("boot", help="the boot halves of a gene's proofs (94.G2): stage a half's work copy for a live run "
                                                 "on the test rig, then read the run back into the proof as evidence")
     boot_sub = boot_cmd.add_subparsers(dest="boot_command", required=True)
@@ -117,12 +120,15 @@ def _run_boot(args: argparse.Namespace) -> int:
     if args.boot_command == "stage":
         moved = f"; the older copy moved to {result['replaced']}" if result["replaced"] else ""
         print(f"Staged {args.half} of gene {result['gene']['identity'][:16]} as {result['workspace']}{moved}")
+        print(f"Static half: {result['static']}; work copy: {result['work_copy']}")
         print(f"Next: probe-group plan --queue {args.queue} --rig {args.rig} --retest {result['workspace']} --write <plan>")
         return 0
     if args.json:
         print(json.dumps(result, indent=2))
     else:
         print(f"{args.half} boot {args.test_id}: {result['verdict']} ({result['boot_verdict']}): {result['why']}")
+        print(f"  static half: {result['static']}; work copy: {result['work_copy']}")
+        print(f"  {result['cores']}")
         for row in result.get("unexplained") or []:
             print(f"  unexplained: {row}")
         for ref, seen in sorted((result.get("provided") or {}).items()):
@@ -153,12 +159,22 @@ def _run_evidence(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
-    problems = check(made, gene if isinstance(gene, dict) else {}, args.root)
+    from .isolation import stated_of
+    from .made_against import FIELD, in_words
+
+    try:
+        problems = check(made, gene if isinstance(gene, dict) else {}, args.root, core=args.vanilla_core, provider_roots=args.provider_root)
+    except OSError as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     for problem in problems:
         print(f"PROBLEM {problem}")
     if not problems:
         rehashed = f", {len(made['inputs'])} input(s) re-hashed" if args.root else ", inputs not re-hashed (no --root)"
-        print(f"OK {made['kind']} {made['verdict']} about gene {made['gene']['identity'][:16]}{rehashed}")
+        isolation = made["kind"] in ("isolation-proof", "set-isolation-proof") and "composition" not in made
+        verdict = stated_of(made, [gene]) if isolation else made["verdict"]
+        compared = "compared" if args.vanilla_core else "not compared (no --vanilla-core)"
+        print(f"OK {made['kind']} {verdict} about gene {made['gene']['identity'][:16]}{rehashed}; {in_words(made.get(FIELD))}, {compared}")
     return 1 if problems else 0
 
 
@@ -183,8 +199,8 @@ def _run_prove(args: argparse.Namespace) -> int:
     except (ProofError, GeneError, VendorPlanError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
-    for kind, verdict in result["verdicts"].items():
-        print(f"{kind}: {verdict} (static half; boot half NOT_RUN)")
+    for kind, stated in result["stated"].items():
+        print(f"{kind}: {stated} (static half; boot half NOT_RUN)")
     print(f"gene {result['gene'][:16]}; evidence in {result['out']}")
     return 0 if all(v == "PASS" for v in result["verdicts"].values()) else 1
 
@@ -199,9 +215,9 @@ def _run_prove_set(args: argparse.Namespace) -> int:
     except (ProofError, GeneError, VendorPlanError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
-    print(f"set-isolation-proof: {result['verdict']} (static half; boot half NOT_RUN): {result['carried']} gene(s) carried, "
+    print(f"set-isolation-proof: {result['stated']} (static half; boot half NOT_RUN): {result['carried']} gene(s) carried, "
           f"{result['refused']} refused, {result['failures']} unresolved reference(s), "
-          f"{result['unresolved']} anchor(s) the carrier does not define, {result.get('load_gaps', 0)} load gap(s)")
+          f"{result['unresolved']} anchor(s) the carrier does not define, {result['load_gaps']} load gap(s), {result['missing']} part(s) the genes list as missing")
     print(f"gene {result['gene'][:16]}; evidence in {result['out']}")
     return 0 if result["verdict"] == "PASS" else 1
 

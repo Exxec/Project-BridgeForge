@@ -129,7 +129,9 @@ an empty carrier: scans clean, boots).
 carries the evidence header (WP5) and passes `gene evidence check` against its gene. Subtraction passes when every reference
 left dangling names an id the gene provides: another feature of the donor depending on the gene (P1's Ebirah hull has the
 lobster tanks built in) is recorded as a dependent, not a failure; a reference to anything else of the gene is a leak
-(2026-11-19).
+(2026-11-19). Isolation compares each reference with the donor's own, and a part the gene lists as missing fails it unless the
+donor lacks it too; then the proof's `stated` field says which ("PASS, the donor lacks these too: ..."). Each proof names the core
+and libraries it was made against (`made_against`) and the hash of the copy it scanned (`work_tree_sha256`) (106.3, 2026-12-29).
 
 **G3. Gene bank.** A content-addressed store of manifests and payloads, indexed by kind, anchor, build, licence and allele;
 duplicates across the 300+ mod corpus found; lineage (which mod copied which feature) recorded. RevenantLib is the
