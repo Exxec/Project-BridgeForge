@@ -5,12 +5,14 @@ import io
 import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 
 from bridgeforge.atlas import atlas
-from bridgeforge.atlas.atlas_rules import forecast
-from bridgeforge.atlas.atlas_runtime import ingest
+from bridgeforge.atlas.atlas_rules import Finding, forecast
+from bridgeforge.atlas.atlas_runtime import confirmed_by_runtime, ingest, run_mods
 from bridgeforge.atlas.atlas_sweep import read_pack, sweep, sweep_text
 from bridgeforge.cli import main
+from bridgeforge.probe.probe_config import PROBE_MOD_ID
 from tests.test_atlas import INDUSTRIES_HEADER, build, make_mod, make_vanilla, temp_root, write
 
 DNEEP_JAVA = ('package data.scripts;\npublic class Deposits {\n  void run(MarketAPI market) {\n'
@@ -98,6 +100,41 @@ class RuntimeTests(unittest.TestCase):
             (unlisted,) = self._supply(root, LOG_FAIL, held("dneep=1") + supplied)
             self.assertEqual(unlisted.level, "REVIEW")
             self.assertIn("is not recorded", unlisted.summary)
+
+    def test_a_version_with_a_space_is_no_part_of_the_mod_id(self) -> None:
+        supplied = "1 BF-PROBE|0.2.25|market-supply|OK|d_grain|supplied\n"
+        food = {"data/campaign/commodities.csv": "name,id\nFood,food\n"}
+        with temp_root() as root:
+            (fixed,) = self._supply(root, held("dneep=1.0 beta") + LOG_FAIL, held("dneep=1.1 beta") + supplied)
+            self.assertEqual(fixed.level, "SAFE")
+        with temp_root() as root:
+            (short,) = self._supply(root, held("cook=1.0 beta") + "1 BF-PROBE|0.2.25|market-supply|FAIL|food|no supply\n", extra=food)
+            self.assertEqual(short.level, "REVIEW")
+
+    def test_a_run_kept_in_the_first_form_counts_as_not_recorded(self) -> None:
+        with temp_root() as root:
+            _world(root)
+            db, _ = build(root)
+            conn = atlas.connect(db)
+            write(root / "OLD.stdout.log", held("dneep=1") + LOG_FAIL)
+            write(root / "NEW.stdout.log", held("dneep=1") + "1 BF-PROBE|0.2.25|market-supply|OK|d_grain|supplied\n")
+            ingest(conn, [root / "OLD.stdout.log", root / "NEW.stdout.log"])
+            with conn:
+                conn.execute("UPDATE runtime_mods SET mods = '[\"dneep 1\"]'")
+            (found,) = [f for f in forecast(conn, atlas.resolve_mods(conn, ["dneep"]))["findings"] if f.rule == "ATLAS-RUNTIME-SUPPLY"]
+            self.assertEqual((found.level, "is not recorded" in found.summary), ("REVIEW", True))
+
+    def test_the_probes_own_mod_is_no_part_of_a_run(self) -> None:
+        self.assertEqual(run_mods(held("b=1", f"{PROBE_MOD_ID}=0.2.25", "a=2 rc")), [["a", "2 rc"], ["b", "1"]])
+        self.assertIsNone(run_mods(LOG_FAIL))
+
+    def test_a_shortage_that_may_be_anothers_confirms_nothing(self) -> None:
+        found = [Finding("ATLAS-READS-REPLACED", "REVIEW", "c", "reads farming", ["m"], [], ["farming"]),
+                 Finding("ATLAS-RUNTIME-SUPPLY", "UNKNOWN", "c", "m: live run T1 found food unsupplied", ["m"], [], ["food"])]
+        confirmed_by_runtime(found)
+        self.assertEqual(found[0].summary, "reads farming")
+        confirmed_by_runtime([found[0], replace(found[1], level="REVIEW")])
+        self.assertIn("[confirmed live: T1]", found[0].summary)
 
     def test_a_shortage_of_an_overridden_commodity_belongs_to_a_mod_that_was_in_the_run(self) -> None:
         food = {"data/campaign/commodities.csv": "name,id\nFood,food\n"}

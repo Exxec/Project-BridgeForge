@@ -24,15 +24,15 @@ KEPT = {"FAIL"}
 KEPT_ANY_STATUS = {"market-supply"}
 RUNTIME_SCHEMA = ("CREATE TABLE IF NOT EXISTS runtime (test TEXT, probe TEXT, chk TEXT, status TEXT, subject TEXT, detail TEXT);"
                   "CREATE INDEX IF NOT EXISTS runtime_by_test ON runtime (test);"
-                  "CREATE TABLE IF NOT EXISTS runtime_mods (test TEXT PRIMARY KEY, mods TEXT);")  # a JSON list of `id version`
+                  "CREATE TABLE IF NOT EXISTS runtime_mods (test TEXT PRIMARY KEY, mods TEXT);")  # a JSON list of [id, version]
 
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(RUNTIME_SCHEMA)
 
 
-def run_mods(log_text: str) -> list[str] | None:
-    """`id version` of every mod the run held, the probe's own mod left out, from the game's own list at the top of its log; None
+def run_mods(log_text: str) -> list[list[str]] | None:
+    """[id, version] of every mod the run held, the probe's own mod left out, from the game's own list at the top of its log; None
     without one."""
     from ..live.live_run import _MOD_LINE
     from ..probe.probe_config import PROBE_MOD_ID
@@ -40,7 +40,7 @@ def run_mods(log_text: str) -> list[str] | None:
     block = _MOD_LINE.search(log_text)
     if not block:
         return None
-    return sorted({f"{ident} {version}" for ident, version in RUN_MOD.findall(block.group("body")) if ident != PROBE_MOD_ID})
+    return [list(pair) for pair in sorted({pair for pair in RUN_MOD.findall(block.group("body")) if pair[0] != PROBE_MOD_ID})]
 
 
 def ingest(conn: sqlite3.Connection, logs: list[Path]) -> dict:
@@ -77,20 +77,27 @@ def _commodity_owners(conn: sqlite3.Connection, mods: list[dict]) -> dict[str, l
     return owners
 
 
-def _mods_by_run(conn: sqlite3.Connection) -> dict[str, list[str]]:
-    return {row["test"]: json.loads(row["mods"]) for row in conn.execute("SELECT test, mods FROM runtime_mods")}
+def _mods_by_run(conn: sqlite3.Connection) -> dict[str, set[str]]:
+    """The mod ids each run held. A run kept as `id version` texts (106.3's first form) is left out, so it counts as not recorded: a
+    version may hold a space, and then the id cannot be told from it."""
+    found = {}
+    for row in conn.execute("SELECT test, mods FROM runtime_mods"):
+        held = json.loads(row["mods"])
+        if all(isinstance(item, list) for item in held):
+            found[row["test"]] = {ident for ident, _version in held}
+    return found
 
 
 RUN_MOD = re.compile(r"\[id: ([^\]]+)\] \[version ([^\]]*)\]")
 SUPPLIED_IN = re.compile(r"supplied in (\d+) market")
 
 
-def _same_mods(earlier: list[str] | None, later: list[str] | None) -> bool | None:
+def _same_mods(earlier: set[str] | None, later: set[str] | None) -> bool | None:
     """Whether two runs held the same mods, whatever their versions (the fix is a new version of one of them); None when a run's list
     is not recorded."""
     if earlier is None or later is None:
         return None
-    return {item.rpartition(" ")[0] for item in earlier} == {item.rpartition(" ")[0] for item in later}
+    return earlier == later
 
 
 def _supplied_since(conn: sqlite3.Connection, rowid: int, subject: str) -> list[str]:
@@ -105,7 +112,7 @@ def _supplied_since(conn: sqlite3.Connection, rowid: int, subject: str) -> list[
     return found
 
 
-def _later_runs(conn: sqlite3.Connection, row: sqlite3.Row, runs: dict[str, list[str]]) -> tuple[str | None, str]:
+def _later_runs(conn: sqlite3.Connection, row: sqlite3.Row, runs: dict[str, set[str]]) -> tuple[str | None, str]:
     """(the later run that shows the shortage of `row` fixed, what to add to the finding)."""
     supplied = _supplied_since(conn, row["rid"], row["subject"])
     same = {test: _same_mods(runs.get(row["test"]), runs.get(test)) for test in supplied}
@@ -134,7 +141,7 @@ def runtime_findings(conn: sqlite3.Connection, subjects: list[dict]) -> list[Fin
         for mod, how in owners.get(commodity, []):
             key = (mod, row["subject"], row["test"])
             held = runs.get(row["test"])
-            if key in seen or (how == "overrides" and held is not None and mod not in {item.rpartition(" ")[0] for item in held}):
+            if key in seen or (how == "overrides" and held is not None and mod not in held):
                 continue
             seen.add(key)
             fixed, note = _later_runs(conn, row, runs)
