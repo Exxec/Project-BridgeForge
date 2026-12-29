@@ -180,7 +180,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
     if not run.success:
         return {**result, "status": "FAIL", "reason": "compile failed"}
 
-    new_classes = {p.relative_to(out_dir / "classes").as_posix(): p.read_bytes() for p in (out_dir / "classes").rglob("*.class")}
+    new_classes = {p.relative_to(out_dir / "classes").as_posix(): p.read_bytes() for p in sorted((out_dir / "classes").rglob("*.class"))}
     shipped = _read_named(jar_path, new_classes)
     allowed = set(allow_removed or [])
     refusals = []
@@ -387,7 +387,7 @@ def prepare_jar_packets(workspace: Path, *, vanilla_core: Path | None = None, pr
     workspace = Path(workspace).expanduser().resolve()
     working = workspace / "working"
     sources_by_name: dict[str, list[Path]] = {}
-    for path in working.rglob("*.java"):
+    for path in sorted(working.rglob("*.java")):
         sources_by_name.setdefault(path.name, []).append(path)
     rows = []
     for packet in (p for p in list_packets(workspace) if p["kind"] == "agent" and jar_only(p)):

@@ -14,7 +14,7 @@ def mission_fleet_refs(mod_root: Path) -> dict[str, list[str]]:
     mod defines) cannot see."""
     ships: set[str] = set()
     wings: set[str] = set()
-    sources = list((mod_root / "data" / "missions").glob("*/MissionDefinition.java")) if (mod_root / "data" / "missions").is_dir() else []
+    sources = sorted((mod_root / "data" / "missions").glob("*/MissionDefinition.java")) if (mod_root / "data" / "missions").is_dir() else []
     for source in sources:
         try:
             text = _blank_mod_guarded_blocks(_blank_java_comments(source.read_text(encoding="utf-8", errors="replace")))

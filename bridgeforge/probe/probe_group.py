@@ -518,7 +518,7 @@ def incomplete_provider_copies(rig: Path, enabled: list[str]) -> list[dict]:
 
 
 def _reset_combat_round(common: Path) -> None:
-    for stale in Path(common).glob("bf_probe_combat_round*"):
+    for stale in sorted(Path(common).glob("bf_probe_combat_round*")):
         stale.unlink()
 
 

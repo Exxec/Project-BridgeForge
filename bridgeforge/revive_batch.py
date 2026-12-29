@@ -76,7 +76,7 @@ def _existing_workspace(source: str, queue: Path) -> Path | None:
     path = Path(source).expanduser()
     if path.name != source and path.resolve().parent != queue:
         return None
-    return next((p for p in queue.iterdir() if p.name.casefold() == path.name.casefold() and (p / "working" / "mod_info.json").is_file()), None)
+    return next((p for p in sorted(queue.iterdir()) if p.name.casefold() == path.name.casefold() and (p / "working" / "mod_info.json").is_file()), None)
 
 
 def _take_in(source: str, queue: Path, repo_root: Path, *, strip_junk: bool) -> str:

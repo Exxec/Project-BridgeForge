@@ -67,7 +67,7 @@ def _build_local_kit(repo: Path, wheel: Path, output: Path, *, quiet: bool, stac
     assets = _assets(repo)
     sources = {str(path): file_digest(path) for path in assets}
     resources = Path(__file__).parent / 'kit_resources'
-    sources.update({str(path): file_digest(path) for path in [repo / 'LICENSE', *resources.iterdir()]
+    sources.update({str(path): file_digest(path) for path in [repo / 'LICENSE', *sorted(resources.iterdir())]
                     if path.is_file() and path.suffix != '.pyc'})
     version = importlib.metadata.version('psutil')
     header = {'schema_version': 1, 'engine': engine, 'wheel_sha256': wheel_hash, 'wheel_name': wheel.name,

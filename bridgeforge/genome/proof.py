@@ -192,7 +192,7 @@ _PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
 def _build_sources(root: Path, classes: set[str]) -> list[Path]:
     """The `.java` files under `root` whose package and name are one of `classes` (internal names, `a/b/C`)."""
     found = []
-    for source in Path(root).rglob("*.java"):
+    for source in sorted(Path(root).rglob("*.java")):
         package = _PACKAGE.search(source.read_text(encoding="utf-8-sig", errors="replace"))
         name = (package.group(1).replace(".", "/") + "/" if package else "") + source.stem
         if name in classes:

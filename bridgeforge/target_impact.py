@@ -202,7 +202,7 @@ def data_hits(folder: Path, old_core: Path, new_core: Path) -> list[dict]:
         own = _load_lenient_json_file(folder / "data" / "config" / "settings.json") if (folder / "data" / "config" / "settings.json").is_file() else None
         own_keys = set(own) if isinstance(own, dict) else set()
         read: set[str] = set()
-        for source in folder.rglob("*.java"):
+        for source in sorted(folder.rglob("*.java")):
             try:
                 read |= set(_SETTINGS_READ.findall(source.read_text(encoding="utf-8", errors="replace")))
             except OSError:
@@ -241,7 +241,7 @@ def meaning_hits(folder: Path, old_core: Path, new_core: Path, jars: list[Path])
         for info in jar_classes(jar).values():
             refs |= {(owner, name, _descriptor_arity(desc)) for kind, owner, name, desc in info.refs if kind == "method" and desc.startswith("(")}
     texts = []
-    for source in folder.rglob("*.java"):
+    for source in sorted(folder.rglob("*.java")):
         try:
             texts.append((source, source.read_text(encoding="utf-8", errors="replace")))
         except OSError:
@@ -438,7 +438,7 @@ def _forwarding_fixable(folder: Path, new_core: Path) -> bool:
     from .linkage import core_index
 
     core = core_index(str(Path(new_core).resolve()))
-    texts = (s.read_text(encoding="utf-8", errors="replace") for s in Path(folder).rglob("*.java"))
+    texts = (s.read_text(encoding="utf-8", errors="replace") for s in sorted(Path(folder).rglob("*.java")))
     return any("implements" in text and missing_forwards(text, core) for text in texts)
 
 

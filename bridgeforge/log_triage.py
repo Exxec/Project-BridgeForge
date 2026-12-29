@@ -304,7 +304,7 @@ def class_owner_index(mods_dir: Path, enabled_only: bool = True) -> dict[str, st
         # Loose scripts the game compiles at load (ROADMAP 53): a crash in data/scripts/... named no mod, because
         # only jar classes were indexed (the EPTA report's data.scripts.combat.hydrofoil class, 2026-10-04).
         # Exact class names only: the shared data.* packages never feed the package fallback.
-        for source in child.glob("data/**/*.java"):
+        for source in sorted(child.glob("data/**/*.java")):
             try:
                 head = source.read_text(encoding="utf-8", errors="replace")[:4000]
             except OSError:

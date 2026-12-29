@@ -214,11 +214,11 @@ def original_root(workspace: Path) -> Path | None:
     original = Path(workspace) / "original"
     if (original / "mod_info.json").is_file():
         return original
-    nested = [p for p in original.iterdir() if p.is_dir() and (p / "mod_info.json").is_file()] if original.is_dir() else []
+    nested = [p for p in sorted(original.iterdir()) if p.is_dir() and (p / "mod_info.json").is_file()] if original.is_dir() else []
     if len(nested) == 1:
         return nested[0]
     # original/archive/ + original/extracted/<Mod Name>/ (yunruindustries, 2026-10-05)
-    extracted_in_original = [p for p in (original / "extracted").iterdir() if p.is_dir() and (p / "mod_info.json").is_file()] \
+    extracted_in_original = [p for p in sorted((original / "extracted").iterdir()) if p.is_dir() and (p / "mod_info.json").is_file()] \
         if (original / "extracted").is_dir() else []
     if len(extracted_in_original) == 1:
         return extracted_in_original[0]
@@ -254,19 +254,19 @@ def _recorded_changes(workspace: Path) -> dict[str, str]:
     workspace = Path(workspace)
     working = workspace / "working"
     found: dict[str, str] = {}
-    for backup in working.rglob("*.pre-bf-fix-*.bak*"):
+    for backup in sorted(working.rglob("*.pre-bf-fix-*.bak*")):
         relative = backup.relative_to(working).as_posix()
         target, _, rest = relative.partition(".pre-bf-fix-")
         found.setdefault(target, f"fixer {rest.split('.bak', 1)[0]}")
     # Any other BridgeForge backup (`.pre-bf-<tag>.bak`: declare-providers, the jar-source edits): the file beside it was
     # edited by that tool (60b). Not `crafted`: that is the descriptions apply backup, proven separately.
-    for backup in working.rglob("*.pre-bf-*"):
+    for backup in sorted(working.rglob("*.pre-bf-*")):
         relative = backup.relative_to(working).as_posix()
         target, _, rest = relative.partition(".pre-bf-")
         tag = rest.split(".bak", 1)[0]
         if target and not tag.startswith(("fix-", "crafted")) and (working / target).is_file():
             found.setdefault(target, f"tool edit {tag} (backup {backup.name})")
-    for record in (workspace / "scratch").glob("jar-patch-*/PATCH-*.json"):
+    for record in sorted((workspace / "scratch").glob("jar-patch-*/PATCH-*.json")):
         try:
             data = json.loads(record.read_text(encoding="utf-8"))
         except (OSError, ValueError):

@@ -17,7 +17,7 @@ def analyze_opportunities(workspace: Path) -> dict:
     workspace = workspace.expanduser().resolve()
     _, working, _ = workspace_paths(workspace)
     findings = []
-    for source in working.rglob("*.java"):
+    for source in sorted(working.rglob("*.java")):
         text = source.read_text(encoding="utf-8", errors="replace").lower()
         for library, kind, terms, explanation in SIGNALS:
             matched = [term for term in terms if term in text]

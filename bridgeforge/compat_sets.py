@@ -118,7 +118,7 @@ def _rig_game_version(runtime_dir: Path) -> str | None:
     if not mods_dir.is_dir():
         return None
     counts: dict[str, int] = {}
-    for child in mods_dir.iterdir():
+    for child in sorted(mods_dir.iterdir()):
         if not child.is_dir():
             continue
         info = _load_lenient_json_file(child / "mod_info.json")

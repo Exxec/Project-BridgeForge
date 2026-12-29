@@ -16,7 +16,7 @@ def _hull_ids(root: Path) -> set[str]:
             ids.add(hull_id)
     skins_dir = root / "data" / "hulls" / "skins"
     if skins_dir.is_dir():
-        for path in skins_dir.glob("*.skin"):
+        for path in sorted(skins_dir.glob("*.skin")):
             data = _load_lenient_json_file(path)
             if isinstance(data, dict):
                 skin_hull_id = data.get("skinHullId")
@@ -45,7 +45,7 @@ def _load_variant(search_roots: list[Path], variant_id: str) -> dict | None:
         variants_root = search_root / "data" / "variants"
         if not variants_root.is_dir():
             continue
-        for path in variants_root.rglob(f"{variant_id}.variant"):
+        for path in sorted(variants_root.rglob(f"{variant_id}.variant")):
             data = _load_lenient_json_file(path)
             if isinstance(data, dict):
                 return data

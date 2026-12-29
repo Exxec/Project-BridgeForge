@@ -101,7 +101,7 @@ def _rig_mod_ids(rig: Path) -> set[str]:
     if not mods.is_dir():
         raise BootError(f"{rig} has no mods folder: not a test rig")
     ids = set()
-    for folder in mods.iterdir():
+    for folder in sorted(mods.iterdir()):
         info = read_mod_info(folder) if folder.is_dir() else None
         if isinstance(info, dict) and isinstance(info.get("id"), str):
             ids.add(info["id"])

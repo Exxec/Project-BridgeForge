@@ -56,7 +56,7 @@ def _shipped_top_dirs(root: Path) -> list[str]:
     # Folder names are matched case-insensitively and walked under their on-disk spelling: on Windows root/"data"
     # also opens a "Data" folder, which the extra list then walked a second time, so Faction Relationships
     # Uniquified's rules.csv was listed (and zipped) as both Data/ and data/ (2026-10-04).
-    on_disk = {child.name.lower(): child.name for child in root.iterdir() if child.is_dir()}
+    on_disk = {child.name.lower(): child.name for child in sorted(root.iterdir()) if child.is_dir()}
     included_lower = {name.lower() for name in INCLUDED_DIRS}
     included = [on_disk.get(name.lower(), name) for name in INCLUDED_DIRS]
     extra = sorted(child.name for child in root.iterdir() if child.is_dir() and child.name.lower() not in included_lower
@@ -68,7 +68,7 @@ def _shipped_top_dirs(root: Path) -> list[str]:
 def _collect(root: Path) -> dict[str, Path]:
     files: dict[str, Path] = {}
     for name in _shipped_top_dirs(root):
-        for item in (root / name).rglob("*"):
+        for item in sorted((root / name).rglob("*")):
             if not item.is_file():
                 continue
             # Judged only by its path from the mod root: judging it again without its top folder too (as before 104.9)
@@ -76,7 +76,7 @@ def _collect(root: Path) -> dict[str, Path]:
             relative = item.relative_to(root).as_posix()
             if not _is_excluded(relative):
                 files[relative] = item
-    for item in root.iterdir():
+    for item in sorted(root.iterdir()):
         if not item.is_file() or not any(fnmatch.fnmatch(item.name.lower(), pattern) for pattern in INCLUDED_ROOT_FILE_GLOBS):
             continue
         if not _is_excluded(item.name):
@@ -110,7 +110,7 @@ def dropped_resources(root: Path, collected: dict[str, Path] | None = None) -> l
     shipped = _collect(root) if collected is None else collected
     dropped = []
     for name in _shipped_top_dirs(root):
-        for item in (root / name).rglob("*"):
+        for item in sorted((root / name).rglob("*")):
             relative = item.relative_to(root).as_posix()
             if not item.is_file() or relative in shipped or item.suffix.lower() in NON_RESOURCE_SUFFIXES:
                 continue

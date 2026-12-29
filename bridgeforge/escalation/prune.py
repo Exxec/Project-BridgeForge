@@ -35,7 +35,7 @@ def _changed(attempt: Path, entry: dict) -> list[str]:
     except (OSError, ValueError):
         start = None
     if isinstance(start, dict):
-        for path in working.rglob("*"):
+        for path in sorted(working.rglob("*")):
             if path.is_file() and ".pre-bf-" not in path.name:
                 rel = path.relative_to(working).as_posix()
                 if start.get(rel) != hashlib.sha256(path.read_bytes()).hexdigest():

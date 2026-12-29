@@ -293,7 +293,7 @@ def _spare_hulls(mod_root: Path) -> set[str]:
     """Hulls whose only .ship file is where the game does not read it (RC8-100): it passes over their ship_data rows (106.5)."""
     ids: dict[bool, set[str]] = {True: set(), False: set()}
     read = set(spec_files(mod_root, ".ship"))
-    for path in (mod_root / "data" / "hulls").rglob("*.ship"):
+    for path in sorted((mod_root / "data" / "hulls").rglob("*.ship")):
         data = _load_lenient_json_file(path)
         ident = data.get("hullId") if isinstance(data, dict) else None
         ids[path in read].add(ident if isinstance(ident, str) else path.stem)

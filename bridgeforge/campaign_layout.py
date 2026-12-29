@@ -112,7 +112,7 @@ def survey_systems(root: Path) -> tuple[list[str], list[str], bool]:
     classes = jar_classes(root)
     names: set[str] = set()
     composed = False
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         if "disabled_files" in source.relative_to(root).parts:
             continue
         # With jars, bytecode is authoritative: a source the game cannot load (src/...) or a class the jar ships is skipped.
@@ -194,7 +194,7 @@ def mod_placed_types(root: Path, types: set[str]) -> set[str]:
     """Types whose id appears as a string in the mod's code: placed by the mod itself, by id."""
     root = Path(root)
     placed: set[str] = set()
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         if "disabled_files" in source.relative_to(root).parts:
             continue
         try:

@@ -120,7 +120,7 @@ def match_library_imports(mod_directory: Path, inventory: dict, target: TargetPr
     uncertainty = []
     wildcard_imports = []
     reflective_files = []
-    for source in mod_directory.expanduser().resolve().rglob("*.java"):
+    for source in sorted(mod_directory.expanduser().resolve().rglob("*.java")):
         text = source.read_text(encoding="utf-8", errors="replace")
         wildcard_imports.extend(item for item in re.findall(r"(?m)^\s*import\s+(?:static\s+)?([\w.]+\.\*)\s*;", text) if any(item.startswith(package + ".") for package in packages))
         if any(package in text for package in packages) and any(marker in text for marker in ("Class.forName", "getMethod(", "Method.invoke")):

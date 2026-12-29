@@ -112,7 +112,7 @@ def _private_copy(source: Path, base: Path, name: str) -> Path:
     shutil.copytree(source, working)
     original = Path(source).parent / "original"
     if Path(source).name == "working" and original.is_dir():  # the author's build, which some rules ask for (100.22)
-        for info in [*original.glob("*/mod_info.json"), *original.glob("*/*/mod_info.json")]:
+        for info in [*sorted(original.glob("*/mod_info.json")), *sorted(original.glob("*/*/mod_info.json"))]:
             target = base / name / "original" / info.relative_to(original)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(info, target)

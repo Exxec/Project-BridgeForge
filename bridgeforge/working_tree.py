@@ -33,7 +33,7 @@ def analyze_working_tree(mod_directory: Path) -> dict:
     root = mod_directory.expanduser().resolve()
     if not root.is_dir():
         raise ValueError("Working-tree layout requires an existing directory.")
-    files = [path for path in root.rglob("*") if path.is_file()]
+    files = [path for path in sorted(root.rglob("*")) if path.is_file()]
     classified = {"GENERATED_CANDIDATE": [], "BACKUP_CANDIDATE": [], "SOURCE_OR_CONTENT_CANDIDATE": []}
     for path in files:
         relative = path.relative_to(root).as_posix()

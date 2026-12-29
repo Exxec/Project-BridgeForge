@@ -65,7 +65,7 @@ def _folder_name(name: str) -> str:
 def _relocate_reports(reports: Path, stage: Path, destination: Path) -> None:
     replacements = [(str(stage), str(destination)), (stage.as_posix(), destination.as_posix()),
                     (json.dumps(str(stage))[1:-1], json.dumps(str(destination))[1:-1])]
-    for path in reports.rglob("*"):
+    for path in sorted(reports.rglob("*")):
         if path.is_file() and path.suffix in {".json", ".md"}:
             text = path.read_text(encoding="utf-8")
             for old, new in sorted(replacements, key=lambda item: len(item[0]), reverse=True):

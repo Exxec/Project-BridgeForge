@@ -298,7 +298,7 @@ def _fix_ship_data_supplies_legacy_column(root: Path, options: dict) -> list[Fil
     id_at, day_at = header.index("id"), header.index("supplies/day")
     width = len(header)
     sizes = {}
-    for ship in (root / "data" / "hulls").glob("*.ship"):
+    for ship in sorted((root / "data" / "hulls").glob("*.ship")):
         data = _load_lenient_json_file(ship)
         if isinstance(data, dict) and isinstance(data.get("hullId"), str):
             sizes[data["hullId"]] = data.get("hullSize")

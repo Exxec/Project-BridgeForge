@@ -110,7 +110,7 @@ def _findings_to_accept(queue: Path, finding_id: str, only_mods: set[str] | None
         if not record or record["status"] != "ESCALATED" or (only_mods is not None and workspace.name not in only_mods):
             continue
         named = []
-        for path in (workspace / "reports" / "escalations").glob("*--*.json"):
+        for path in sorted((workspace / "reports" / "escalations").glob("*--*.json")):
             packet = json.loads(path.read_text(encoding="utf-8"))
             if finding_id in (packet.get("merged") or [packet.get("finding") or path.name.split("--", 1)[0]]):
                 named += [f for f in packet.get("findings") or []

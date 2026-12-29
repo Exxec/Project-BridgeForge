@@ -349,7 +349,7 @@ def _apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = Non
         shutil.copytree(mod_dir, target)
         # copytree keeps the read-only attribute, and Mirfak's source has read-only files: writing the
         # translation into our own copy then failed half-way (2026-09-14). The source is left as it is.
-        for path in target.rglob("*"):
+        for path in sorted(target.rglob("*")):
             if path.is_file() and not os.access(path, os.W_OK):
                 path.chmod(path.stat().st_mode | stat.S_IWRITE)
     applied: Counter = Counter()
@@ -412,7 +412,7 @@ def _mirror_jar_strings_to_sources(target: Path, in_jars: list[dict], applied: C
     translated while src/ kept the Chinese, so a later src-to-jar rebuild would have reverted them (ROADMAP-3 item 92.33,
     2026-11-16). Only an exact Java literal of the source string, in `<any source root>/<class path>.java`, is replaced."""
     sources: dict[str, list[Path]] = defaultdict(list)
-    for path in target.rglob("*.java"):
+    for path in sorted(target.rglob("*.java")):
         rel = path.relative_to(target).as_posix()
         if not rel.startswith("data/"):  # loose scripts under data/ are translated as java units already
             sources[path.stem].append(path)

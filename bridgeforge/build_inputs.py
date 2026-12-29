@@ -14,7 +14,7 @@ def build_input_manifest(mod_directory: Path, source_root: str | None = None) ->
     if source_root is not None and source_root not in candidates:
         raise ValueError("Selected source root is not a non-generated Java source candidate.")
     selected = source_root or (candidates[0] if len(candidates) == 1 else None)
-    source_paths = list((root / selected).rglob("*.java")) if selected else []
+    source_paths = sorted((root / selected).rglob("*.java")) if selected else []
     lombok_imports = sorted({match.group(0) for path in source_paths for match in re.finditer(r"(?m)^\s*import\s+(lombok\.[\w.]+)\s*;", path.read_text(encoding="utf-8", errors="replace"))})
     build_files = sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file() and path.name in {"pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"})
     processor_jars = sorted(path.relative_to(root).as_posix() for path in root.rglob("*.jar") if "lombok" in path.name.casefold())

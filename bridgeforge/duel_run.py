@@ -37,7 +37,7 @@ def install_duel_mod(rig: Path, source: Path = DUEL_SOURCE) -> Path:
     shutil.copytree(source, target)
     # A mission's icon is read from its own folder. Vanilla's is copied in here, in the rig only, so no game file is ever committed.
     icon = rig / "starsector-core" / "data" / "missions" / "ambush" / "icon.jpg"
-    for mission in (target / "data" / "missions").iterdir():
+    for mission in sorted((target / "data" / "missions").iterdir()):
         if mission.is_dir() and icon.is_file():
             shutil.copy2(icon, mission / "icon.jpg")
     enabled_path = rig / "mods" / "enabled_mods.json"

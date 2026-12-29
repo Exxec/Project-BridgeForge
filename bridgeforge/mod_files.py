@@ -68,7 +68,7 @@ def nearest_mod_root(path: Path) -> Path | None:
     folder = Path(path)
     if (folder / MOD_INFO).is_file():
         return folder
-    nested = [p for p in folder.iterdir() if p.is_dir() and (p / MOD_INFO).is_file()] if folder.is_dir() else []
+    nested = [p for p in sorted(folder.iterdir()) if p.is_dir() and (p / MOD_INFO).is_file()] if folder.is_dir() else []
     return nested[0] if len(nested) == 1 else None
 
 

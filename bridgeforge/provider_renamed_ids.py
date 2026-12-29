@@ -58,7 +58,7 @@ def _candidate(literal: str) -> bool:
 def used_ids_by_kind(root: Path) -> dict[str, dict[str, list[str]]]:
     """{kind: {candidate id: where}} from classes in jars and loose .java files that call an API method of that kind."""
     used: dict[str, dict[str, list[str]]] = {kind: {} for kind in KIND_APIS}
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         try:
             text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -76,7 +76,7 @@ def used_ids_by_kind(root: Path) -> dict[str, dict[str, list[str]]]:
             for literal in literals:
                 if _candidate(literal):
                     used[kind].setdefault(literal, []).append(where)
-    for jar in root.rglob("*.jar"):
+    for jar in sorted(root.rglob("*.jar")):
         try:
             with zipfile.ZipFile(jar) as archive:
                 for item in archive.infolist():

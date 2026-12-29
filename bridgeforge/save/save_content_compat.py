@@ -99,7 +99,7 @@ def _faction_ids(directory: Path) -> set[str]:
     from bridgeforge.scan.scanner import _load_lenient_json_file
 
     ids: set[str] = set()
-    for path in directory.glob("*.faction"):
+    for path in sorted(directory.glob("*.faction")):
         try:
             data = _load_lenient_json_file(path)
         except (ValueError, OSError):
@@ -115,7 +115,7 @@ def _skin_hull_ids(directory: Path) -> set[str]:
     from bridgeforge.scan.scanner import _load_lenient_json_file
 
     ids: set[str] = set()
-    for path in directory.rglob("*.skin"):
+    for path in sorted(directory.rglob("*.skin")):
         if not path.is_file():
             continue
         try:

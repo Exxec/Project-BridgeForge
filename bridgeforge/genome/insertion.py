@@ -268,7 +268,7 @@ def _spelled(root: Path, named: str) -> str:
     """`named` with the folders and file `root` already has spelled as `root` spells them: Windows reads them as the same."""
     here, parts = root, []
     for part in named.split("/"):
-        held = {entry.name.lower(): entry.name for entry in here.iterdir()} if here.is_dir() else {}
+        held = {entry.name.lower(): entry.name for entry in sorted(here.iterdir())} if here.is_dir() else {}
         parts.append(held.get(part.lower(), part))
         here = here / parts[-1]
     return "/".join(parts)
@@ -342,7 +342,7 @@ def differences(host: Path, copy: Path) -> set[str]:
     """The files whose bytes differ between the two folders, or that only one of them has."""
     from bridgeforge.file_hash import sha256_file
 
-    trees = [{p.relative_to(root).as_posix(): sha256_file(p) for p in root.rglob("*") if p.is_file()} for root in (host, copy)]
+    trees = [{p.relative_to(root).as_posix(): sha256_file(p) for p in sorted(root.rglob("*")) if p.is_file()} for root in (host, copy)]
     return {rel for rel in {*trees[0], *trees[1]} if trees[0].get(rel) != trees[1].get(rel)}
 
 
@@ -377,7 +377,7 @@ def _check_host(bank, host: Path, gene: dict, core: Path, policy_path: Path | No
     info = read_mod_info(host) if (host / "mod_info.json").is_file() else None
     if not info:
         raise InsertionError(f"{host} is not a mod folder (no readable mod_info.json)")
-    linked = next((p for p in [host, *host.rglob("*")] if is_link(p)), None)
+    linked = next((p for p in [host, *sorted(host.rglob("*"))] if is_link(p)), None)
     if linked is not None:
         raise InsertionError(f"{linked} is a link; a copy could not be told from what it leads to")
     declared = {str(d.get("id")) for d in info.get("dependencies") or [] if isinstance(d, dict)} | {str(info.get("id"))}
