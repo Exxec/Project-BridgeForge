@@ -7,7 +7,7 @@ the proof only never used them. This turns those suspects, and the dependents th
 
 - `grade`: `reference` when the file's loader is evidenced, else `mention` (a description, a comment, a file nothing loads);
 - `loaded`, from evidence only:
-  - `always`: the core has the same path (`data/world/factions/default_ship_roles.json`, `data/config/title_screen_variants.csv`),
+  - `always`: the core has the same path or table (`data/world/factions/default_ship_roles.json`, `data/config/title_screen_variants.csv`),
     or it is a spec under a folder the game scans (`SPEC_FOLDERS`, the ones vendor-plan indexes: a `.ship` under `data/hulls`,
     a `.variant` anywhere under `data/variants`);
   - `on mission start`: a `data/missions/<name>/MissionDefinition.java`, as the core's own missions are (CLAUDE.md: a
@@ -26,24 +26,29 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+
+from bridgeforge.scan.scan_spec_files import ONE_LEVEL_DOWN, SPEC_FOLDERS
 
 ALWAYS, ON_MISSION, UNKNOWN = "always", "on mission start", "unknown"
 _MISSION = re.compile(r"^data/missions/[^/]+/MissionDefinition\.java$")
 _PLACEHOLDER = "\x01"  # the slot javac's string concatenation (makeConcatWithConstants) leaves in a recipe
 
 
-# The folders whose specs the game finds by scanning, with the suffix it reads there: vendor-plan's `_Index` walks the same
-# ones (data/weapons .wpn and .proj, data/hulls .ship and .skin, data/variants .variant, data/shipsystems .system), and its
-# closure has stood on them through every live run. Anywhere else only the exact path the core has shows a loader: a core
-# folder holding `settings.json` does not make `data/config/x.json` loaded (review 2026-11-20).
-SPEC_FOLDERS = (("data/weapons/", ".wpn"), ("data/weapons/", ".proj"), ("data/hulls/", ".ship"), ("data/hulls/", ".skin"),
-                ("data/variants/", ".variant"), ("data/shipsystems/", ".system"))
+def _is_listed_spec(relative: str) -> bool:
+    """A spec file where the game lists its kind (RC8-100: `scan_spec_files.SPEC_FOLDERS`, and for skins and loadouts one folder
+    down). Anywhere else only the exact path the core has shows a loader: a core folder holding `settings.json` does not make
+    `data/config/x.json` loaded (review 2026-11-20)."""
+    path = PurePosixPath(relative)
+    folders = SPEC_FOLDERS.get(path.suffix, ())
+    folder = path.parent
+    return folder.as_posix() in folders or (path.suffix in ONE_LEVEL_DOWN and folder.parent.as_posix() in folders
+                                            and not folder.name.startswith("."))
 
 
 def _core_loads(vanilla_core: Path | None, relative: str) -> bool:
     """True when vanilla's own loader reads `relative`: the core has that very path, or it is a spec under a scanned folder."""
-    if any(relative.startswith(folder) and relative.endswith(suffix) for folder, suffix in SPEC_FOLDERS):
+    if _is_listed_spec(relative):
         return True
     return vanilla_core is not None and (Path(vanilla_core) / relative).is_file()
 
@@ -104,15 +109,32 @@ def _named(text: str, ident: str) -> bool:
     return re.search(rf"(?<![\w$]){re.escape(ident)}(?![\w$])", text) is not None
 
 
-def _jar_users(gene: dict, root: Path, provided: dict[str, list[str]]) -> dict[tuple[str, str], dict]:
+def _field_users(gene: dict, index) -> dict[tuple[str, str], dict]:
+    """The donor's other rows and spec files that name a member part in a field only the closure follows (`vendor_closure.row_links`,
+    `spec_links`). A cloak shared by two phase hulls was a member of the first one's gene, and the subtraction passed with the second
+    naming a system that was gone (106.3). The scanner judges none of these fields but a skin's and a module's."""
+    from bridgeforge.scan.scanner import _load_lenient_json_file
+    from bridgeforge.vendor_closure import row_links, spec_links
+
+    held = {member["path"] for member in gene.get("members") or []}
+    parts = set(gene["provides"]) | {f"projectile:{ident}" for ident, path in index.proj.items()
+                                     if path.relative_to(index.root).as_posix() in held}
+    named = [(f"data/hulls/ship_data.csv [{ident}]", row_links(row)) for ident, row in index.rows["hull"].items()]
+    for specs in (index.skin, index.system, index.wpn, index.proj, index.variant):
+        for path in specs.values():
+            spec = _load_lenient_json_file(path)
+            named.append((path.relative_to(index.root).as_posix(), spec_links(path.suffix.lower(), spec) if isinstance(spec, dict) else []))
+    return {(user, f"{kind}:{ident}"): {"from": user, "to": f"{kind}:{ident}", "field": field}
+            for user, links in named if user not in held for kind, ident, field in links if f"{kind}:{ident}" in parts}
+
+
+def _jar_users(gene: dict, index, provided: dict[str, list[str]]) -> dict[tuple[str, str], dict]:
     """The donor's loaded classes, outside the gene, that hold a provided id as a string: `variant.addMod("x")`. The gene's record
     said "no dependents" although such a class breaks without it (106.3). Who runs the class, and when, is not known: grade
     `mention`, loaded `unknown`. An id counts only as a whole string: inside a longer one it is a path or a message."""
-    from bridgeforge.vendor_plan import _Index
-
     held = {member["path"] for member in gene.get("members") or []}
     rows: dict[tuple[str, str], dict] = {}
-    for path, info in _Index(Path(root), loaded=True).jar_classes.values():
+    for path, info in index.jar_classes.values():
         if path in held:
             continue
         for ident in sorted(set(info.string_constants or ()) & set(provided)):
@@ -142,15 +164,19 @@ def graded(gene: dict, located: list[dict], vanilla_core: Path | None, provider_
         for ident in idents:
             for anchor in provided[ident]:
                 rows.setdefault((path, anchor), {"from": path, "to": anchor})
-    for key, row in (_jar_users(gene, Path(root), provided) if root is not None else {}).items():
-        rows.setdefault(key, row)
+    if root is not None:
+        from bridgeforge.vendor_plan import _Index
+
+        index = _Index(Path(root), loaded=True)
+        for key, row in (*_field_users(gene, index).items(), *_jar_users(gene, index, provided).items()):
+            rows[key] = {**row, **rows.get(key, {})}
     result = []
     for (source, to), row in sorted(rows.items()):
-        loaded = UNKNOWN if source == "(not located)" else load_condition(source, vanilla_core, provider_roots)
+        loaded = UNKNOWN if source == "(not located)" else load_condition(source.split(" [", 1)[0], vanilla_core, provider_roots)
         result.append({**row, "grade": "mention" if loaded == UNKNOWN else "reference", "loaded": loaded})
     # A `(not located)` row yields only to a located reference: a mere mention elsewhere does not explain it (review 2026-11-20).
     referenced = {row["to"] for row in result if row["grade"] == "reference"}
     return [row for row in result if not (row["from"] == "(not located)" and row["to"] in referenced)]
 
 
-__all__ = ["ALWAYS", "ON_MISSION", "SPEC_FOLDERS", "UNKNOWN", "graded", "literal_matches", "load_condition"]
+__all__ = ["ALWAYS", "ON_MISSION", "UNKNOWN", "graded", "literal_matches", "load_condition"]

@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 from bridgeforge.class_uses import used_by_class, used_by_source
 from bridgeforge.phase_sprites import phase_sprite_paths
-from bridgeforge.scan.scan_class_references import _is_external_dependency_class
+from bridgeforge.scan.scan_class_references import SPEC_CLASS_FIELDS, SYSTEM_CLASS_FIELDS, _is_external_dependency_class
 from bridgeforge.scan.scan_javatext import _blank_java_comments
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -25,7 +25,9 @@ DESCRIPTION_TYPES = {"hull": "SHIP", "weapon": "WEAPON", "shipsystem": "SHIP_SYS
 _ASSET = re.compile(r"\.(png|jpg|jpeg|ogg|wav|frag|vert|json)$", re.IGNORECASE)
 _CLASS_NAME = re.compile(r"^[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)+$")
 _FRAME = re.compile(r"^(.*?)(\d+)(\.[A-Za-z]+)$")
-_CLASS_FIELDS = frozenset({"onHitEffect", "everyFrameEffect", "onFireEffect", "statsScript", "aiScript"})  # of a spec
+# The fields of a spec that name a class: the scanner's, and two only vanilla's own files showed (9 .wpn, 4 .proj; RC10).
+_CLASS_FIELDS = frozenset({*SPEC_CLASS_FIELDS, *SYSTEM_CLASS_FIELDS, "beamEffect", "onExplosionEffect"})
+Link = tuple[str, str, str]  # (kind, id, the field that names it)
 
 
 def _strings(value: object) -> list[str]:
@@ -40,6 +42,37 @@ def _dicts(value: object) -> list[dict]:
 
 def _dict(value: object) -> dict:
     return value if isinstance(value, dict) else {}
+
+
+def _links(source: dict, fields: tuple[tuple[str, str], ...], prefix: str = "") -> list[Link]:
+    return [(kind, value.strip(), f"{prefix}{field}") for field, kind in fields
+            if isinstance(value := source.get(field), str) and value.strip()]
+
+
+def row_links(row: dict[str, str]) -> list[Link]:
+    """The ship systems a ship_data.csv row names beside `system id`. The game builds the defense system only for a PHASE shield
+    (RC8-105); any other hull's is read by nothing."""
+    phase = (row.get("shield type") or "").strip().upper() == "PHASE"
+    return _links(row, (("travel drive", "shipsystem"), *((("defense id", "shipsystem"),) if phase else ())))
+
+
+def spec_links(suffix: str, spec: dict) -> list[Link]:
+    """The ids of other parts one spec file names in fields only it has. The closure follows them and `genome/dependents.py` finds
+    a removed part's other users by them: one list, so a part cannot become a member whose neighbours nobody looks for."""
+    if suffix == ".skin":
+        return _links(spec, (("systemId", "shipsystem"),))
+    if suffix == ".system":
+        return _links(spec, (("droneVariant", "variant"), ("weaponDataId", "weapon")))
+    if suffix == ".wpn":
+        return _links(spec, (("projectileSpecId", "projectile"),))
+    if suffix == ".proj":
+        return _links(_dict(spec.get("behaviorSpec")), (("projectileSpec", "projectile"), ("payloadWeaponId", "weapon"),
+                                                         ("targetingLaserId", "weapon")), "behaviorSpec.")
+    if suffix == ".variant":
+        modules = spec.get("modules")  # a list of {slot: variant}, or one such object (RC8-95)
+        blocks = _dicts(modules if isinstance(modules, list) else [modules])
+        return [("variant", named.strip(), "modules") for block in blocks for named in _strings(block) if named.strip()]
+    return []
 
 
 class Closure:
@@ -100,6 +133,13 @@ class Closure:
         as missing on its account."""
         if isinstance(ident, str) and (self.core_known or self.source.loaded or self.source.defines(kind, ident.strip())):
             self._need(kind, ident, why)
+
+    def _follow(self, links: list[Link], key: str) -> None:
+        for kind, ident, field in links:
+            if kind == "projectile":
+                self.queue.append(("projectile", ident, f"{key} {field}"))
+            else:
+                self._need_known(kind, ident, f"{key} {field}")
 
     def _need_value(self, value: object, why: str) -> None:
         """Follow a JSON/CSV value the way the game would: asset paths and class names."""
@@ -186,18 +226,11 @@ class Closure:
             spec = _load_lenient_json_file(path)
             if isinstance(spec, dict):
                 self._need_value(spec, f"projectile {ident}")
-                behaviour = _dict(spec.get("behaviorSpec"))
-                self._need_projectile(behaviour.get("projectileSpec"), f"projectile {ident} behaviorSpec.projectileSpec")
-                for field in ("payloadWeaponId", "targetingLaserId"):
-                    self._need_known("weapon", behaviour.get(field), f"projectile {ident} behaviorSpec.{field}")
+                self._follow(spec_links(".proj", spec), f"projectile {ident}")
         elif ident in self.vanilla.proj:
             self.from_vanilla.append(f"projectile:{ident}")
         elif self.core_known or self.source.loaded:
             self.missing.append(f"projectile:{ident} ({why})")
-
-    def _need_projectile(self, ident: object, why: str) -> None:
-        if isinstance(ident, str) and ident.strip():
-            self.queue.append(("projectile", ident.strip(), why))
 
     def _id(self, key: str, why: str) -> None:
         kind, ident = key.split(":", 1)
@@ -213,6 +246,8 @@ class Closure:
         row = source.rows.get(kind, {}).get(ident)
         if row is not None:
             self._row(kind, ident, key, row, why)
+        elif kind in ("hull", "shipsystem") and ident not in source.skin:
+            self._row_of_the_game(kind, ident, key)
         self._description(kind, ident, key)
         specs = {"weapon": source.wpn, "variant": source.variant, "shipsystem": source.system,
                  "hull": {**source.skin, **source.ship}}.get(kind, {})
@@ -225,7 +260,18 @@ class Closure:
         if isinstance(spec, dict):
             self._need_value(spec, f"{key} spec")
             self._animation_frames(spec, key)
-            {"weapon": self._weapon, "hull": self._hull, "variant": self._variant, "shipsystem": self._system}[kind](ident, spec, key)
+            self._follow(spec_links(path.suffix.lower(), spec), key)
+            if kind == "hull":
+                self._hull(ident, spec, key)
+            elif kind == "variant":
+                self._variant(spec, key)
+
+    def _row_of_the_game(self, kind: str, ident: str, key: str) -> None:
+        """A changed copy of a vanilla hull or system: the file is the mod's, its row the game's."""
+        if ident in self.vanilla.rows.get(kind, {}):
+            self.from_vanilla.append(key)
+        else:
+            self._unjudged(self.table_of[kind], ident, f"{key} has no row in the mod's table: undecided without the core, whose own row it may use")
 
     def _no_spec(self, kind: str, ident: str, key: str, has_row: bool, why: str) -> None:
         if not has_row:
@@ -250,10 +296,12 @@ class Closure:
             self._need("variant", row.get("variant", ""), f"{key} row column 'variant'")
         if kind == "hull":
             self._need("shipsystem", row.get("system id", ""), f"{key} row column 'system id'")
-            self._need_known("shipsystem", row.get("travel drive", ""), f"{key} row column 'travel drive'")
-            # The game builds the defense system only for a PHASE shield (RC8-105); any other hull's is read by nothing.
-            if (row.get("shield type") or "").strip().upper() == "PHASE":
-                self._need_known("shipsystem", row.get("defense id", ""), f"{key} row column 'defense id'")
+            for link_kind, named, column in row_links(row):
+                self._need_known(link_kind, named, f"{key} row column '{column}'")
+            shown = (row.get("codex variant id") or "").strip()
+            if self.source.defines("variant", shown):
+                self._unjudged(f"{self.table_of[kind]} [{ident}]", shown, "the loadout the codex shows for this hull (`codex variant id`): not "
+                               "carried, and what the game does without it is not known")
 
     def _description(self, kind: str, ident: str, key: str) -> None:
         types = self.source.description_types.get(ident)
@@ -269,16 +317,8 @@ class Closure:
 
     # ---------------------------------------------------------------- what each spec names
 
-    def _weapon(self, _ident: str, spec: dict, key: str) -> None:
-        self._need_projectile(spec.get("projectileSpecId"), f"{key} projectileSpecId")
-
-    def _system(self, _ident: str, spec: dict, key: str) -> None:
-        self._need_known("variant", spec.get("droneVariant"), f"{key} droneVariant")
-        self._need_known("weapon", spec.get("weaponDataId"), f"{key} weaponDataId")
-
     def _hull(self, ident: str, spec: dict, key: str) -> None:
         self._need("hull", spec.get("baseHullId", ""), f"{key} skin baseHullId")
-        self._need_known("shipsystem", spec.get("systemId"), f"{key} skin systemId")
         for field, kind in (("builtInMods", "hullmod"), ("builtInWeapons", "weapon"), ("builtInWings", "wing")):
             for named in _strings(spec.get(field)):
                 self._need(kind, named, f"{key} {field}")
@@ -292,7 +332,7 @@ class Closure:
         self.queue += [("file", path, f"{key} phase sprite: {why} (RC8-51)")
                        for path, why in phase_sprite_paths(ident, [source, vanilla], source.phase_systems(vanilla))]
 
-    def _variant(self, _ident: str, spec: dict, key: str) -> None:
+    def _variant(self, spec: dict, key: str) -> None:
         self._need("hull", spec.get("hullId", ""), f"{key} hullId")
         for field, kind in (("hullMods", "hullmod"), ("permaMods", "hullmod"), ("sMods", "hullmod"), ("wings", "wing")):
             for named in _strings(spec.get(field)):
@@ -300,10 +340,6 @@ class Closure:
         for group in _dicts(spec.get("weaponGroups")):
             for named in _strings(_dict(group.get("weapons"))):
                 self._need("weapon", named, f"{key} weaponGroups")
-        modules = spec.get("modules")  # a list of {slot: variant}, or one such object (RC8-95)
-        for block in _dicts(modules if isinstance(modules, list) else [modules]):
-            for named in _strings(block):
-                self._need_known("variant", named, f"{key} modules")
 
     def _animation_frames(self, spec: dict, key: str) -> None:
         """An animated spec names frame 0 (`...generic00.png`) plus `numFrames`; the game loads the rest.
@@ -328,4 +364,4 @@ def jar_label(member: str) -> str:
     return f"{PurePosixPath(jar).name}!{entry}"
 
 
-__all__ = ["DESCRIPTIONS", "DESCRIPTION_TYPES", "Closure", "jar_label"]
+__all__ = ["DESCRIPTIONS", "DESCRIPTION_TYPES", "Closure", "Link", "jar_label", "row_links", "spec_links"]

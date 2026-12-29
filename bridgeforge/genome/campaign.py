@@ -259,7 +259,8 @@ def _mod_parts(root: Path, index: _CampaignIndex, literal: str, kind: str, detai
         member = {"what": "json-entry", "path": f"{detail}#{pointer(literal)}", "sha256": value_sha256(value),
                   "reason": f"{kind} the gene's code names"}
         members, classes = _value_parts(root, strings(value), f"{detail} entry {literal}", loaded)
-        return {"members": [member, *members], "classes": classes, "provides": [f"{kind}:{literal}"]}
+        return {"members": [member, *members], "classes": classes, "provides": [f"{kind}:{literal}"],
+                "bases": [value["baseId"]] if kind == "entity-type" and isinstance(value, dict) and isinstance(value.get("baseId"), str) else []}
     if kind == "faction":
         return {"genes": [f"faction:{literal}"]}
     value = index.graphics[(detail, literal)]
@@ -271,18 +272,42 @@ def _mod_parts(root: Path, index: _CampaignIndex, literal: str, kind: str, detai
     return {"members": members}
 
 
+def _with_bases(root: Path, mod: _CampaignIndex, core: _CampaignIndex, literal: str, loaded: dict) -> list[dict]:
+    """The parts of entity `literal` and of every entry its `baseId` leads to. The game builds an entity from its base; one whose
+    base is nowhere is left out without a message (RC8-94)."""
+    table = CAMPAIGN_JSON["entity-type"]
+    found, seen, waiting = [], set(), [literal]
+    while waiting:
+        ident = waiting.pop()
+        if ident in seen:
+            continue
+        seen.add(ident)
+        if ident in mod.keys["entity-type"]:
+            found.append(_mod_parts(root, mod, ident, "entity-type", table, loaded))
+            waiting += found[-1]["bases"]
+        elif ident in core.keys.get("entity-type", {}):
+            found.append({"vanilla": [f"entity-type:{ident}"]})
+        elif core.root is not None:
+            found.append({"missing": [f"entity-type:{ident} (the baseId behind {literal}, which no custom_entities.json defines: so the game leaves it out (RC8-94))"]})
+        else:
+            found.append({"suspects": [{"path": f"{table}#{pointer(literal)}", "mentions": [ident], "reason": "the entity's baseId leads to an "
+                                        "entry the mod does not define; without the core it cannot be told whether the game has it"}]})
+    return found
+
+
 def campaign_ids(root: Path, code_members: list[dict], vanilla_core: Path | None) -> dict:
-    """{members, classes, provides, vanilla, genes, suspects, industries} for the campaign ids the gene's code names."""
+    """{members, classes, provides, vanilla, genes, suspects, industries, missing} for the campaign ids the gene's code names."""
     root = Path(root)
     literals = code_literals(root, code_members)
     mod = _CampaignIndex(root)
     core = _CampaignIndex(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)
     loaded = _loaded_classes(root)
-    result: dict[str, list] = {key: [] for key in ("members", "classes", "provides", "vanilla", "genes", "suspects", "industries")}
+    result: dict[str, list] = {key: [] for key in ("members", "classes", "provides", "vanilla", "genes", "suspects", "industries", "missing", "bases")}
     for literal in sorted(literals):
         own, core_hits = mod.hits(literal, literals), core.hits(literal, literals)
         for kind, detail in own:
-            for key, values in _mod_parts(root, mod, literal, kind, detail, loaded).items():
+            parts = _with_bases(root, mod, core, literal, loaded) if kind == "entity-type" else [_mod_parts(root, mod, literal, kind, detail, loaded)]
+            for key, values in (item for part in parts for item in part.items()):
                 result[key] += values
             if kind == "industry":
                 result["industries"].append(literal)
@@ -293,7 +318,7 @@ def campaign_ids(root: Path, code_members: list[dict], vanilla_core: Path | None
             result["suspects"].append({"path": literal, "mentions": sorted({kind for kind, _ in own + core_hits}),
                                        "reason": "a literal several campaign tables define: every kind is named; check "
                                                  "which one the code means"})
-    for key in ("classes", "provides", "vanilla", "genes", "industries"):
+    for key in ("classes", "provides", "vanilla", "genes", "industries", "missing"):
         result[key] = sorted(set(result[key]))
     return result
 

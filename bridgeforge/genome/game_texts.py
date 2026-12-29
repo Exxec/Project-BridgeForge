@@ -6,6 +6,10 @@ and no scan would notice it gone.
 
 Many mods read their texts through a helper, `txt("tip")`, whose call names no constant id. Then a text counts when its category
 and its id are both literals of the gene's code, and a suspect says that the call was not followed.
+
+Only the game's own `getString` counts. LunaLib's `LunaSettings` and MagicLib's `MagicSettings` have one with the same two arguments, which
+reads a mod's settings (javap of LunaLib 2.1.0 and MagicLib 1.6.4, 2026-12-29).
+A text nobody defines is a suspect, not a missing part: it stops nothing in the game, so it must not stop a composition.
 """
 from __future__ import annotations
 
@@ -17,23 +21,46 @@ from bridgeforge.scan.scan_javatext import _blank_java_comments, _call_argument_
 
 STRINGS_FILE = "data/strings/strings.json"
 _CALL = re.compile(r"\.\s*getString\s*(?=\()")
+_GETTER_BEFORE = re.compile(r"\bgetSettings\s*\(\s*\)\s*\Z")
+_NAME_BEFORE = re.compile(r"(\w+)\s*\Z")
+_SETTINGS_VARIABLE = re.compile(r"\bSettingsAPI\s+(\w+)")
+_SETTINGS_LIBRARIES = frozenset({"LunaSettings", "MagicSettings"})
+_NEAR = 200  # characters before a call that are searched for its receiver
 _CONSTANT_CALL = re.compile(r'\(\s*(?:"([^"\\]+)"|([A-Za-z_][\w.]*))\s*,\s*(?:"([^"\\]+)"|([A-Za-z_][\w.]*))\s*\)')
 _DESCRIPTOR = "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
 Pair = tuple[str, str]
 
 
+def _receiver(code: str, dot: int, variables: set[str]) -> bool | None:
+    """Whether the `getString` whose dot stands at `dot` is SettingsAPI's: False for a known settings library or the class's own
+    method, None when the receiver is not known."""
+    before = code[max(0, dot - _NEAR):dot]
+    if _GETTER_BEFORE.search(before):
+        return True
+    name = _NAME_BEFORE.search(before)
+    if name is None:
+        return None
+    if name.group(1) in variables:
+        return True
+    return False if name.group(1) in _SETTINGS_LIBRARIES or name.group(1) == "this" else None
+
+
 def texts_read_by_source(text: str, constants: dict[str, str]) -> tuple[set[Pair], bool]:
-    """({(category, id)} the source reads by constants, whether it reads others)."""
+    """({(category, id)} the source reads by constants, whether it reads others or may: a call on a receiver nobody knows)."""
     code = _blank_java_comments(text)
     pairs, computed = set(), False
+    variables = set(_SETTINGS_VARIABLE.findall(code))
     for match in _CALL.finditer(code):
+        ours = _receiver(code, match.start(), variables)
+        if ours is False:
+            continue
         call = _CONSTANT_CALL.match(code, match.end())
         if call is None:
             computed = computed or _call_argument_count(_blank_java_comments(text, strings=True), match.end()) == 2
             continue
         category = call.group(1) or constants.get(call.group(2).rsplit(".", 1)[-1])
         ident = call.group(3) or constants.get(call.group(4).rsplit(".", 1)[-1])
-        if category and ident:
+        if category and ident and ours:
             pairs.add((category, ident))
         else:
             computed = True
@@ -78,10 +105,10 @@ def _texts(root: Path | None) -> dict[Pair, str]:
 
 
 def text_needs(root: Path, pairs: set[Pair], computed: list[str], literals: set[str], vanilla_core: Path | None) -> dict:
-    """{"donor", "vanilla", "missing", "suspects"}. `computed`: the members with a call whose texts are built at run time."""
+    """{"donor", "vanilla", "suspects"}. `computed`: the members with a call whose texts are built at run time."""
     from bridgeforge.genome.closure import pointer
 
-    result: dict[str, list] = {"donor": [], "vanilla": [], "missing": [], "suspects": []}
+    result: dict[str, list] = {"donor": [], "vanilla": [], "suspects": []}
     if not pairs and not computed:
         return result
     own, core = _texts(root), _texts(vanilla_core)
@@ -91,10 +118,13 @@ def text_needs(root: Path, pairs: set[Pair], computed: list[str], literals: set[
             result["donor"].append(f"{STRINGS_FILE}#{pointer(category)}{pointer(ident)}")
         elif (category, ident) in core:
             result["vanilla"].append(f"string:{category}/{ident}")
-        elif vanilla_core is not None:
-            result["missing"].append(f"string:{category}/{ident} (shown by a member script; in neither the mod's nor the core's strings.json)")
+        else:
+            where = "in neither the mod's nor the core's" if vanilla_core is not None else "not in the mod's own (without the core, the game's cannot be read)"
+            result["suspects"].append({"path": f"{STRINGS_FILE}#{pointer(category)}{pointer(ident)}", "mentions": [ident], "reason":
+                                       f"a text a member script shows, {where} strings.json: undefined, the player reads \"Missing string: "
+                                       f"[{ident}]\" and nothing stops (RC8-106)"})
     if own:
-        result["suspects"] = [{"path": path, "mentions": [], "reason": "shows texts of strings.json whose category or id it builds at run time, or its code could not be read: "
+        result["suspects"] += [{"path": path, "mentions": [], "reason": "shows texts of strings.json whose category or id it builds at run time, or calls a getString that may not be the game's, or its code could not be read: "
                                f"the {len(guessed)} whose category and id both stand in the gene's code are carried, any other is not"}
                               for path in computed]
     return result
