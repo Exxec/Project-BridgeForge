@@ -107,22 +107,22 @@ class AgentTimeout(RuntimeError):
         self.output = output
 
 
-def run_text_agent(command: list[str] | str, prompt: str, folder: Path, timeout: float) -> str:
-    """Run an agent in `folder` with `prompt` on its stdin; returns what it printed (its errors too), or raises AgentTimeout.
+def run_to_end(command: list[str] | str, folder: Path, timeout: float, *, said_to_it: str = "", env: dict[str, str] | None = None) -> tuple[int | None, str]:
+    """Run a shell command in `folder` with `said_to_it` on its stdin; (its exit code, or None when it was stopped at the timeout; what it printed, its errors too).
 
     Its output goes to a file, not a pipe: `subprocess.run(capture_output=True, timeout=...)` ends only the shell, then waits for the
     pipe that the agent under it still holds, so a 2 s timeout returned after the agent's own 25 s (ROADMAP-3 106.3 C8). What it
     started and left running is ended too: it could go on writing in the folder after its answer was read."""
     with tempfile.TemporaryFile() as said, tempfile.TemporaryFile() as asked:
-        asked.write(prompt.encode("utf-8"))
+        asked.write(said_to_it.encode("utf-8"))
         asked.seek(0)
         process = subprocess.Popen(command, shell=True, cwd=folder, stdin=asked, stdout=said, stderr=subprocess.STDOUT,  # noqa: S602 - the operator's own --agent
-                                   env=agent_environment(), start_new_session=os.name != "nt")
+                                   env=agent_environment() if env is None else env, start_new_session=os.name != "nt")
         family = _Family(process)
         try:
             process.wait(timeout=timeout)
             finished = True
-        except subprocess.TimeoutExpired:  # raised as AgentTimeout below, with what the agent had said
+        except subprocess.TimeoutExpired:  # the caller gets None, with what it had said
             finished = False
         finally:
             if process.poll() is None:  # the timeout, or Ctrl+C: nothing the agent started may go on writing
@@ -130,7 +130,13 @@ def run_text_agent(command: list[str] | str, prompt: str, folder: Path, timeout:
             family.end()
         said.seek(0)
         output = said.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
-    if not finished:
+    return (process.returncode if finished else None), output
+
+
+def run_text_agent(command: list[str] | str, prompt: str, folder: Path, timeout: float) -> str:
+    """Run an agent in `folder` with `prompt` on its stdin; returns what it printed (its errors too), or raises AgentTimeout."""
+    ended, output = run_to_end(command, folder, timeout, said_to_it=prompt)
+    if ended is None:
         raise AgentTimeout(timeout, output)
     return output
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .safeio import atomic_write_text
+from .safeio import atomic_write_bytes, atomic_write_text
 
 import json
 import subprocess
@@ -164,12 +164,12 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
 
     mods_dir = runtime_dir / "mods"
     enabled_mods_path = mods_dir / "enabled_mods.json"
-    original_text: str | None = None
-    if enabled_mods_path.is_file():
-        original_text = enabled_mods_path.read_text(encoding="utf-8")
+    original = enabled_mods_path.read_bytes() if enabled_mods_path.is_file() else None
     backup_path = enabled_mods_path.with_suffix(".json.bootbak")
-    if original_text is not None:
-        atomic_write_text(backup_path, original_text)
+    if backup_path.exists():  # writing over it would lose the rig's own list for good (112.2)
+        return _result("REFUSED", f"{backup_path} is the mod list of a boot test that was killed: copy it over enabled_mods.json if that is still the test's, then delete it.")
+    if original is not None:
+        atomic_write_bytes(backup_path, original)
     mods_dir.mkdir(parents=True, exist_ok=True)
     atomic_write_text(enabled_mods_path, json.dumps({"enabledMods": list(mods)}))
 
@@ -181,8 +181,8 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
                 pass
             return False
         try:
-            if original_text is not None:
-                atomic_write_text(enabled_mods_path, original_text)
+            if original is not None:
+                atomic_write_bytes(enabled_mods_path, original)
             else:
                 enabled_mods_path.unlink(missing_ok=True)
         finally:
@@ -198,101 +198,107 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
     log_path = logs_dir / f"{name}.stdout.log"
     err_path = logs_dir / f"{name}.stderr.log"
 
-    if bind:
-        # R1: a boot run records its staged inputs too (kind boot: it can show the main menu and nothing more).
-        from . import launch
-        from .run_manifest import ManifestError
-
-        try:
-            launch.prepare_manifest(runtime_dir, name, "boot", targets=[], expected=["main_menu"], scenario="boot-test", bat=bat_path)
-        except ManifestError as exc:
-            return _result("REFUSED", f"no pre-launch manifest: {exc}", log_path, err_path, 0.0, None, _restore(keep_mods))
     prefs = None
-    if auto_click:
-        # An unattended boot goes through the launcher: pin its resolution and give the owner's own back afterwards (rig_prefs).
-        from bridgeforge.rig.rig_prefs import PINNED, kept_file, pinned_launcher_prefs
-
-        # 95.4: a direct start pins its own resolution; the launcher is skipped and the window placed instead of clicked.
-        prefs = pinned_launcher_prefs(direct.pinned_prefs(PINNED) if direct is not None else None, kept_file(runtime_dir))
-        prefs.__enter__()
-    started = time.monotonic()
     try:
-        process = launch.start_game(runtime_dir, bat_path, log_path, err_path, env=direct.env() if direct is not None else None)
-    except OSError as exc:
+        if bind:
+            # R1: a boot run records its staged inputs too (kind boot: it can show the main menu and nothing more).
+            from . import launch
+            from .run_manifest import ManifestError
+
+            try:
+                launch.prepare_manifest(runtime_dir, name, "boot", targets=[], expected=["main_menu"], scenario="boot-test", bat=bat_path)
+            except ManifestError as exc:
+                return _result("REFUSED", f"no pre-launch manifest: {exc}", log_path, err_path, 0.0, None, _restore(keep_mods))
+        if auto_click:
+            # An unattended boot goes through the launcher: pin its resolution and give the owner's own back afterwards (rig_prefs).
+            from bridgeforge.rig.rig_prefs import PINNED, kept_file, pinned_launcher_prefs
+
+            # 95.4: a direct start pins its own resolution; the launcher is skipped and the window placed instead of clicked.
+            prefs = pinned_launcher_prefs(direct.pinned_prefs(PINNED) if direct is not None else None, kept_file(runtime_dir))
+            prefs.__enter__()
+        started = time.monotonic()
+        try:
+            process = launch.start_game(runtime_dir, bat_path, log_path, err_path, env=direct.env() if direct is not None else None)
+        except OSError as exc:
+            if bind:
+                launch.release_manifest(runtime_dir, name, bat_path)
+            restored = _restore(keep_mods)
+            if prefs is not None:
+                prefs.__exit__(None, None, None)
+            return _result(LAUNCH_NO_PROCESS, f"Failed to launch {bat_path}: {exc}", log_path, err_path, 0.0, None, restored)
+
+        watcher = launch.watch_windows(runtime_dir, name, process)
+        status = "FAIL"
+        reason: str | None = None
+        click_note: str | None = None
+        next_click_try = 2.0
+        java_state: dict = {}
+        try:
+            while True:
+                elapsed = time.monotonic() - started
+                if auto_click and click_note is None and elapsed >= next_click_try:
+                    # The launcher window waits for a click (owner, 2026-10-11); see launcher_click.
+                    next_click_try = elapsed + 3.0
+                    if direct is not None:
+                        from bridgeforge.live.direct_start import place_window
+
+                        click_note = place_window(runtime_dir, process, direct.client_top)
+                    else:
+                        click_note = launch.click_launcher(runtime_dir, process)
+                marker_found = False
+                if log_path.is_file():
+                    try:
+                        text = log_path.read_text(encoding="utf-8", errors="replace")
+                    except OSError:
+                        text = ""
+                    marker_found = MAIN_MENU_MARKER in text
+                if marker_found:
+                    status = "PASS"
+                    reason = "Main-menu music marker observed in the boot log."
+                    break
+                if process.poll() is not None:
+                    status = "FAIL"
+                    reason = f"Process exited (code {process.returncode}) before the main-menu marker appeared."
+                    break
+                if launch.watchdog_tripped(runtime_dir, process, started, java_state, name):
+                    status = LAUNCH_NO_PROCESS
+                    reason = watchdog_message(runtime_dir, LAUNCH_WATCHDOG_SECONDS)
+                    break
+                if elapsed >= timeout:
+                    if process.poll() is None:
+                        status = "SUSPECT_FATAL_DIALOG"
+                        reason = FATAL_DIALOG_REASON
+                    else:
+                        status = "FAIL"
+                        reason = f"Process exited (code {process.returncode}) before the main-menu marker appeared."
+                    break
+                time.sleep(POLL_INTERVAL_SECONDS)
+        finally:
+            elapsed = time.monotonic() - started
+            # ROADMAP 77.21: the exit is observed before anything is killed (NATURAL only if the game quit by itself); the test does not wait.
+            launch.stop_game(runtime_dir, name, process, record_exit=natural_exit, await_exit=True, exit_wait=0, watcher=watcher)
+
+        triage_summary = None
+        if log_path.is_file():
+            try:
+                triage_summary = triage_log(log_path)
+            except ValueError:
+                triage_summary = None
+
         if bind:
             launch.release_manifest(runtime_dir, name, bat_path)
         restored = _restore(keep_mods)
         if prefs is not None:
             prefs.__exit__(None, None, None)
-        return _result(LAUNCH_NO_PROCESS, f"Failed to launch {bat_path}: {exc}", log_path, err_path, 0.0, None, restored)
 
-    watcher = launch.watch_windows(runtime_dir, name, process)
-    status = "FAIL"
-    reason: str | None = None
-    click_note: str | None = None
-    next_click_try = 2.0
-    java_state: dict = {}
-    try:
-        while True:
-            elapsed = time.monotonic() - started
-            if auto_click and click_note is None and elapsed >= next_click_try:
-                # The launcher window waits for a click (owner, 2026-10-11); see launcher_click.
-                next_click_try = elapsed + 3.0
-                if direct is not None:
-                    from bridgeforge.live.direct_start import place_window
-
-                    click_note = place_window(runtime_dir, process, direct.client_top)
-                else:
-                    click_note = launch.click_launcher(runtime_dir, process)
-            marker_found = False
-            if log_path.is_file():
-                try:
-                    text = log_path.read_text(encoding="utf-8", errors="replace")
-                except OSError:
-                    text = ""
-                marker_found = MAIN_MENU_MARKER in text
-            if marker_found:
-                status = "PASS"
-                reason = "Main-menu music marker observed in the boot log."
-                break
-            if process.poll() is not None:
-                status = "FAIL"
-                reason = f"Process exited (code {process.returncode}) before the main-menu marker appeared."
-                break
-            if launch.watchdog_tripped(runtime_dir, process, started, java_state, name):
-                status = LAUNCH_NO_PROCESS
-                reason = watchdog_message(runtime_dir, LAUNCH_WATCHDOG_SECONDS)
-                break
-            if elapsed >= timeout:
-                if process.poll() is None:
-                    status = "SUSPECT_FATAL_DIALOG"
-                    reason = FATAL_DIALOG_REASON
-                else:
-                    status = "FAIL"
-                    reason = f"Process exited (code {process.returncode}) before the main-menu marker appeared."
-                break
-            time.sleep(POLL_INTERVAL_SECONDS)
-    finally:
-        elapsed = time.monotonic() - started
-        # ROADMAP 77.21: the exit is observed before anything is killed (NATURAL only if the game quit by itself); the test does not wait.
-        launch.stop_game(runtime_dir, name, process, record_exit=natural_exit, await_exit=True, exit_wait=0, watcher=watcher)
-
-    triage_summary = None
-    if log_path.is_file():
-        try:
-            triage_summary = triage_log(log_path)
-        except ValueError:
-            triage_summary = None
-
-    if bind:
-        launch.release_manifest(runtime_dir, name, bat_path)
-    restored = _restore(keep_mods)
-    if prefs is not None:
-        prefs.__exit__(None, None, None)
-
-    outcome = _result(status, reason, log_path, err_path, elapsed, triage_summary, restored)
-    outcome["launcher_click"] = click_note
-    return outcome
+        outcome = _result(status, reason, log_path, err_path, elapsed, triage_summary, restored)
+        outcome["launcher_click"] = click_note
+        return outcome
+    except BaseException:  # Ctrl+C in a start that takes minutes: the rig keeps its own list and the launcher its own settings
+        _restore(keep_mods)
+        if prefs is not None:
+            prefs.__exit__(None, None, None)
+        raise
 
 
 def _find_mod_id(runtime_dir: Path, mod_id: str) -> dict | None:
