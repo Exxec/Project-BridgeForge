@@ -104,6 +104,22 @@ def _named(text: str, ident: str) -> bool:
     return re.search(rf"(?<![\w$]){re.escape(ident)}(?![\w$])", text) is not None
 
 
+def _jar_users(gene: dict, root: Path, provided: dict[str, list[str]]) -> dict[tuple[str, str], dict]:
+    """The donor's loaded classes, outside the gene, that hold a provided id as a string: `variant.addMod("x")`. The gene's record
+    said "no dependents" although such a class breaks without it (106.3). Who runs the class, and when, is not known: grade
+    `mention`, loaded `unknown`. An id counts only as a whole string: inside a longer one it is a path or a message."""
+    from bridgeforge.vendor_plan import _Index
+
+    held = {member["path"] for member in gene.get("members") or []}
+    rows: dict[tuple[str, str], dict] = {}
+    for path, info in _Index(Path(root), loaded=True).jar_classes.values():
+        if path in held:
+            continue
+        for ident in sorted(set(info.string_constants or ()) & set(provided)):
+            rows.update({(path, anchor): {"from": path, "to": anchor} for anchor in provided[ident]})
+    return rows
+
+
 def graded(gene: dict, located: list[dict], vanilla_core: Path | None, provider_roots: list[Path], root: Path | None = None) -> list[dict]:
     """The subtraction proof's dependents: those the scanner located plus the gene's mention suspects, each with grade and
     loaded. A `(not located)` dependent goes when a reference was found for the same provided id. With the donor `root`, a suspect
@@ -118,7 +134,7 @@ def graded(gene: dict, located: list[dict], vanilla_core: Path | None, provider_
     for suspect in gene["unknowns"]["suspects"]:
         path = suspect.get("path") or ""
         if "!" in path or "#" in path or not Path(path).suffix:
-            continue  # a jar class or a settings key mentioning an id is judged elsewhere
+            continue  # a jar class is read by `_jar_users`; a settings key mentioning an id is judged elsewhere
         idents = [i for i in suspect.get("mentions") or [] if i in provided]
         if root is not None and (Path(root) / path).is_file():
             text = (Path(root) / path).read_text(encoding="utf-8", errors="replace")
@@ -126,6 +142,8 @@ def graded(gene: dict, located: list[dict], vanilla_core: Path | None, provider_
         for ident in idents:
             for anchor in provided[ident]:
                 rows.setdefault((path, anchor), {"from": path, "to": anchor})
+    for key, row in (_jar_users(gene, Path(root), provided) if root is not None else {}).items():
+        rows.setdefault(key, row)
     result = []
     for (source, to), row in sorted(rows.items()):
         loaded = UNKNOWN if source == "(not located)" else load_condition(source, vanilla_core, provider_roots)

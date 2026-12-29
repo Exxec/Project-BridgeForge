@@ -37,15 +37,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
-import re
-import zipfile
 from pathlib import Path
 
 from bridgeforge.file_hash import sha256_file
+from bridgeforge.genome.class_members import _code_members, _jar_member, _loaded_classes, _loaded_member, _nested_classes, uncarried_classes
 from bridgeforge.mod_files import read_mod_info
 from bridgeforge.vendor_plan import _TEXT_SUFFIXES, KINDS, _rows, vendor_plan
-from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
 GENE_SCHEMA = "bridgeforge-gene"
 GENE_SCHEMA_VERSION = 4
@@ -157,61 +154,6 @@ def _row_member(root: Path, entry_path: str) -> dict:
     return {"what": "csv-row", "path": entry_path, "sha256": hashlib.sha256(json.dumps(cells, sort_keys=True).encode("utf-8")).hexdigest()}
 
 
-def _plain_files(root: Path, name: str) -> list[Path]:
-    """Files called exactly `name` under `root`, not following links or junctions out of the mod."""
-    found = []
-    for folder, folders, files in os.walk(root):
-        folders[:] = sorted(d for d in folders if not (Path(folder, d).is_symlink() or Path(folder, d).is_junction()))
-        found += [Path(folder, f) for f in files if f == name and not Path(folder, f).is_symlink()]
-    return sorted(found, key=lambda path: path.relative_to(root).as_posix())
-
-
-def _jar_member(root: Path, member: str) -> dict:
-    """A class in one of the mod's jars, named by the jar's path in the mod: two jars of one name stay apart."""
-    jar_name, _, entry = member.partition("!")
-    for jar in _plain_files(root, jar_name):
-        try:
-            with zipfile.ZipFile(jar) as archive:
-                if entry not in archive.namelist():
-                    continue
-                data = read_limited(archive, entry, MAX_CLASS_BYTES)
-        except (OSError, zipfile.BadZipFile, ValueError):
-            continue  # an unreadable or oversized jar is not this member's home
-        relative = f"{jar.relative_to(root).as_posix()}!{entry}"
-        return {"what": "jar-class", "path": relative, "sha256": hashlib.sha256(data).hexdigest()}
-    raise GeneError(f"{member}: the jar entry the closure names was not found in a readable jar of the mod")
-
-
-def _nested_classes(root: Path, members: list[dict]) -> list[dict]:
-    """The nested and anonymous classes (`Outer$Inner.class`, `Outer$1.class`) of the gene's jar classes, from the same jar,
-    that it does not hold yet. They are part of their outer class: javac writes them beside it and the JVM loads them when it
-    first uses them, but vendor-plan follows source imports, which never name them. P4 (2026-11-22): `bt_murtach_start$1`,
-    the Script the custom start's execute() adds, was missing, and so were 7 listener and enum classes in P3's set closure
-    (a hull mod's listener, a controller's side enum, ...), so its carrier lacked them."""
-    from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
-
-    have = {m["path"] for m in members if m["what"] == "jar-class"}
-    outers: dict[str, list[str]] = {}
-    for path in sorted(have):
-        jar, _, entry = path.partition("!")
-        outers.setdefault(jar, []).append(entry[: -len(".class")])
-    found = []
-    for jar, stems in outers.items():
-        unreadable: list[str] = []
-        skipped: list[str] = []
-        for _path, name, data in iter_class_files_in_jars([Path(root) / jar], unreadable, skipped_entries=skipped):
-            # the longest outer first, so a class nested twice names its nearest member; `Outer$` alone is not nested
-            outer = max((stem for stem in stems if name.startswith(stem + "$") and len(name) > len(stem) + len("$.class")),
-                        key=len, default=None)
-            if outer is not None and f"{jar}!{name}" not in have:
-                found.append({"what": "jar-class", "path": f"{jar}!{name}", "sha256": hashlib.sha256(data).hexdigest(),
-                              "reason": f"a nested class of {outer.replace('/', '.')}"})
-        unread = unreadable + [entry for entry in skipped if any(stem + "$" in entry for stem in stems)]
-        if unread:  # a gene silently missing a nested class would boot into NoClassDefFoundError
-            raise GeneError(f"{jar}: the nested classes of its members could not all be read: {'; '.join(unread[:3])}")
-    return sorted(found, key=lambda m: m["path"])
-
-
 def _style_needs(root: Path, members: list[dict], vanilla_core: Path | None) -> dict:
     """Slice 20 (owner 2026-11-23, "Separate, needed"): the hull styles the gene's hulls use, as donor parts it needs and does not
     own: {"donor": [`data/config/hull_styles.json#/<style>` and the style's own files], "missing": [...], "suspects": [...]}.
@@ -270,34 +212,22 @@ def _other_style_users(root: Path, style: str, own: set[str]) -> int:
     return count
 
 
-_PACKAGE_DECL = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
-
-
-def _loaded_classes(root: Path) -> dict[str, str]:
-    """{entry `a/B.class`: the loaded jar's path in the mod} for the jars the game loads (a jar class beats a loose script)."""
-    from bridgeforge.scan.scan_classfile import _loaded_mod_jars, iter_class_files_in_jars
-
-    found: dict[str, str] = {}
-    for jar, member, _data in iter_class_files_in_jars(_loaded_mod_jars(root)):  # the canonical walk (WP6)
-        found.setdefault(member, Path(jar).relative_to(root).as_posix())
-    return found
-
-
-def _loaded_member(root: Path, entry: dict, loaded: dict[str, str]) -> dict | None:
-    """What the game loads for a `.java` vendor-plan names (94.G2, P2 2026-11-19): the class from a loaded jar when one has
-    it; else the file, only when it sits at its package path (the loose-script loader resolves `a.b.C` to `a/b/C.java`);
-    else nothing. vendor-plan prefers the source on purpose (RevenantLib rebuilds from it); a gene names what runs."""
-    path = entry["path"]
-    text = (root / path).read_text(encoding="utf-8-sig", errors="replace")
-    package = _PACKAGE_DECL.search(text)
-    stem = Path(path).stem
-    expected = (package.group(1).replace(".", "/") + "/" if package else "") + stem
-    if f"{expected}.class" in loaded:
-        member = _jar_member(root, f"{Path(loaded[expected + '.class']).name}!{expected}.class")
-        return {**member, "reason": f"{entry['reason']}; the game loads the jar class (source {path} is not a member)"}
-    if path == f"{expected}.java":
-        return _file_member(root, path)
-    return None
+def _one_per_file(root: Path, members: list[dict]) -> list[dict]:
+    """One member per part: a jar class reached twice, or a file named in two letter cases (`Gun.png` and `gun.png` are one
+    file on Windows, and taking it out twice failed; ROADMAP-3 106.3). The first spelling stays."""
+    kept: dict[tuple[str, str], dict] = {}
+    for member in members:
+        key = (member["what"], member["path"])
+        folded = (member["what"], member["path"].casefold())
+        held = kept.get(folded)
+        if member["what"] == "file" and held is not None and held["path"] != member["path"]:
+            if (root / held["path"]).samefile(root / member["path"]):
+                continue
+            folded = key  # two files, where the system tells the letter cases apart
+        elif member["what"] != "file":
+            folded = key
+        kept[folded] = member
+    return list(kept.values())
 
 
 def identity(kind: str, members: list[dict]) -> str:
@@ -357,13 +287,14 @@ def describe(mod: Path, anchor: str, *, vanilla_core: Path | None = None, policy
         else:
             raise GeneError(f"vendor-plan named a part of an unknown kind: {entry['what']!r}")
         members.append({**member, "reason": member.pop("reason", None) or entry["reason"]})
-    members = list({(m["what"], m["path"]): m for m in members}.values())  # a jar class reached twice is one member
+    members = _one_per_file(root, members)
     members += _nested_classes(root, members)
     from bridgeforge.genome.closure import SETTINGS_FILE, extend, mods_needed
 
     extra = extend(root, members, vanilla_core, [closure_id.split(":", 1)[1] for closure_id in plan["closure_ids"]])
     members += extra["members"]
     members.sort(key=lambda m: (m["what"], m["path"]))
+    missing_classes += uncarried_classes(root, members)
     # The whole-file settings.json SUSPECT is replaced by key-level ones (a key no member reads), or by nothing.
     from bridgeforge.genome.closure import mention_findings
 
@@ -375,7 +306,7 @@ def describe(mod: Path, anchor: str, *, vanilla_core: Path | None = None, policy
     from bridgeforge.genome.combat_needs import donor_needs
 
     combat = donor_needs(root, members, vanilla_core)  # slice 22: engine styles and sounds (RC8-52, RC8-53)
-    donor = sorted(set(style["donor"]) | set(combat["donor"]))
+    donor = sorted(set(style["donor"]) | set(combat["donor"]) | set(extra["donor"]))
     info = read_mod_info(root) or {}
     licence = _licence(plan["licence"], info, [m["path"] for m in members], policy_path)
     dependencies = sorted(d["id"] for d in info.get("dependencies") or [] if isinstance(d, dict) and isinstance(d.get("id"), str))
@@ -427,7 +358,7 @@ def _closed_plan(mod: Path, anchor: str, seeds: list[str], classes: list[str], v
     from bridgeforge.vendor_plan import _Index
 
     needed: set[str] = set()
-    plan = vendor_plan(mod, seeds, vanilla_core=vanilla_core, policy_path=policy_path, classes=classes)
+    plan = vendor_plan(mod, seeds, vanilla_core=vanilla_core, policy_path=policy_path, classes=classes, loaded=True)
     own = _Index(Path(plan["provider"])) if named_are_needs else None
     for _round in range(8):
         root = Path(plan["provider"])
@@ -443,7 +374,7 @@ def _closed_plan(mod: Path, anchor: str, seeds: list[str], classes: list[str], v
             campaign["genes"] = sorted({*campaign["genes"], *needed})
             return plan, campaign
         seeds, classes = sorted({*seeds, *named}), [*classes, *more]
-        plan = vendor_plan(mod, seeds, vanilla_core=vanilla_core, policy_path=policy_path, classes=classes)
+        plan = vendor_plan(mod, seeds, vanilla_core=vanilla_core, policy_path=policy_path, classes=classes, loaded=True)
     root = Path(plan["provider"])
     campaign = campaign_ids(root, _code_members(root, plan), vanilla_core)
     campaign["genes"] = sorted({*campaign["genes"], *needed})
@@ -464,25 +395,6 @@ def _saved_state(system: dict | None, campaign: dict, members: list[dict]) -> li
             state.append({"name": f"industry {ident}",
                           "via": "its plugin class, saved by class name as an element of every market's industries"})
     return state
-
-
-def _code_members(root: Path, plan: dict) -> list[dict]:
-    """The code a plan names, as the members the game loads (a jar class beats its source)."""
-    loaded = _loaded_classes(root)
-    found = []
-    for entry in plan["include"]:
-        if entry["what"] == "file" and entry["path"].endswith(".java"):
-            member = _loaded_member(root, entry, loaded)
-            if member is not None:
-                found.append(member)
-        elif entry["what"] == "jar-class":
-            # vendor-plan names a jar class by the jar's file name (`x.jar!a/B.class`); the readers open it from the mod root,
-            # so resolve the jar's path in the mod. Before P3 (2026-11-20) a class with no source under src/ was skipped
-            # silently and its literals named nothing.
-            found.append(_jar_member(root, entry["path"]))
-    # Review of P4: a nested class's literals and campaign rows count as the gene's code too (an anonymous Script may name
-    # an id its outer class does not), so the closure follows them.
-    return found + _nested_classes(root, found)
 
 
 def _combat_plugin(mod: Path, key: str) -> tuple[str, dict]:

@@ -226,21 +226,31 @@ def _inside_file(root: Path, value: str) -> str | None:
         return None
 
 
-def _row_parts(root: Path, table: str, ident: str, loaded: dict) -> tuple[list[dict], list[str]]:
-    """The row member, the files its cells name and the mod classes its cells name (an industry's plugin and icon)."""
-    members = [{**_row_member(root, f"{table} [{ident}]"), "reason": f"{table} row the gene's code names"}]
+def _value_parts(root: Path, values: list[str], what: str, loaded: dict) -> tuple[list[dict], list[str]]:
+    """(members, classes): the mod's files and classes that the cells of a row or the strings of a JSON entry name."""
+    members: list[dict] = []
     classes: list[str] = []
-    for value in (v.strip() for v in _rows(root, table)[ident].values() if isinstance(v, str)):
+    for value in (v.strip() for v in values):
         internal = value.replace(".", "/")
         if _DOTTED_CLASS.match(value) and (f"{internal}.class" in loaded or (root / f"{internal}.java").is_file()):
             classes.append(value)
         elif (relative := _inside_file(root, value)) is not None:
-            members.append({**_file_member(root, relative), "reason": f"file the {table} row {ident} names"})
+            members.append({**_file_member(root, relative), "reason": f"file the {what} names"})
     return members, classes
 
 
+def _row_parts(root: Path, table: str, ident: str, loaded: dict) -> tuple[list[dict], list[str]]:
+    """The row member, the files its cells name and the mod classes its cells name (an industry's plugin and icon)."""
+    cells = [v for v in _rows(root, table)[ident].values() if isinstance(v, str)]
+    members, classes = _value_parts(root, cells, f"{table} row {ident}", loaded)
+    return [{**_row_member(root, f"{table} [{ident}]"), "reason": f"{table} row the gene's code names"}, *members], classes
+
+
 def _mod_parts(root: Path, index: _CampaignIndex, literal: str, kind: str, detail: str, loaded: dict) -> dict:
-    """What one mod definition of `literal` adds to the gene."""
+    """What one mod definition of `literal` adds to the gene. A JSON entry brings the files and classes it names, as a row does:
+    a planet's `texture`, an entity's `pluginClass`, whose absence stops the game at start (RC8-94, 106.3)."""
+    from bridgeforge.genome.combat_needs import strings
+
     if kind in CAMPAIGN_CSV:
         members, classes = _row_parts(root, detail, literal, loaded)
         return {"members": members, "classes": classes, "provides": [f"{kind}:{literal}"]}
@@ -248,7 +258,8 @@ def _mod_parts(root: Path, index: _CampaignIndex, literal: str, kind: str, detai
         value = index.keys[kind][literal]
         member = {"what": "json-entry", "path": f"{detail}#{pointer(literal)}", "sha256": value_sha256(value),
                   "reason": f"{kind} the gene's code names"}
-        return {"members": [member], "provides": [f"{kind}:{literal}"]}
+        members, classes = _value_parts(root, strings(value), f"{detail} entry {literal}", loaded)
+        return {"members": [member, *members], "classes": classes, "provides": [f"{kind}:{literal}"]}
     if kind == "faction":
         return {"genes": [f"faction:{literal}"]}
     value = index.graphics[(detail, literal)]

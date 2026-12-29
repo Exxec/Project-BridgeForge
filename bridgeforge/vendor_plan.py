@@ -15,22 +15,22 @@ that mentions one of the closure's ids as SUSPECT, for a person to decide. Nothi
 """
 from __future__ import annotations
 
+import functools
 import json
 import re
 from pathlib import Path
 
+from bridgeforge.class_uses import ClassNames
+from bridgeforge.scan.scan_classfile import _ClassFileInfo, _loaded_mod_jars, declared_mod_jars
+from bridgeforge.scan.scan_spec_files import spec_files
 from bridgeforge.scan.scanner import _load_lenient_json_file, _parse_class_file, _read_csv_rows_lenient, iter_class_files_in_jars
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
 from bridgeforge.game_csv import game_rows
-from bridgeforge.phase_sprites import VANILLA_PHASE_SYSTEMS, phase_sprite_paths, phase_systems
+from bridgeforge.phase_sprites import VANILLA_PHASE_SYSTEMS, phase_systems
+from bridgeforge.vendor_closure import DESCRIPTIONS, Closure, jar_label
 
 SCHEMA_VERSION = 1
 KINDS = ("hullmod", "weapon", "wing", "hull", "variant", "shipsystem")
-_ASSET = re.compile(r"\.(png|jpg|jpeg|ogg|wav|frag|vert|json)$", re.IGNORECASE)
-_CLASS_NAME = re.compile(r"^[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)+$")
-_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+)\s*;", re.MULTILINE)
-# Char literals first, so '"' does not open a string that hides the rest of the line (review 2026-11-20).
-_STRING_LITERALS = re.compile(r"""'(?:[^'\\\n]|\\.)+'|"(?:[^"\\\n]|\\.)*\"""")
 _PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
 _COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 _TABLES = {
@@ -79,60 +79,90 @@ def _specs(root: Path, folder: str, pattern: str, key: str) -> dict[str, Path]:
     return found
 
 
-_FRAME = re.compile(r"^(.*?)(\d+)(\.[A-Za-z]+)$")
+def _spec_index(root: Path, suffix: str, key: str) -> dict[str, Path]:
+    """{declared id: file} of the specs the game reads (RC8-100: weapons and projectiles stand under data/shipsystems too)."""
+    found: dict[str, Path] = {}
+    for path in spec_files(root, suffix):
+        data = _load_lenient_json_file(path)
+        declared = data.get(key) if isinstance(data, dict) else None
+        found.setdefault(declared if isinstance(declared, str) and declared else path.stem, path)
+    return found
 
 
-def _animation_frames(spec: dict, queue, key: str) -> None:
-    """An animated spec names frame 0 (`...generic00.png`) plus `numFrames`; the game loads the rest.
-
-    Evidence: thruster_fighter_sm.wpn has numFrames 5 on f_engine_sm_generic00.png, and RevenantLib's
-    hand-traced closure (PROVENANCE.md, 2026-09-14) needed frames 00-04.
-    """
-    frames = spec.get("numFrames")
-    if not isinstance(frames, int) or frames < 2:
-        return
-    for field, value in spec.items():
-        match = _FRAME.match(value.replace("\\", "/")) if isinstance(value, str) and _ASSET.search(value) else None
-        if match:
-            prefix, digits, suffix = match.groups()
-            for frame in range(frames):
-                queue(f"{prefix}{frame:0{len(digits)}d}{suffix}", f"{key} {field} frame {frame} of numFrames {frames}")
+def _through_link(root: Path, path: Path) -> bool:
+    """Whether a folder between `root` and `path` is a link or junction, which leads out of the mod."""
+    folders = [root.joinpath(*path.relative_to(root).parts[:depth]) for depth in range(1, len(path.relative_to(root).parts))]
+    return any(folder.is_symlink() or folder.is_junction() for folder in folders)
 
 
-def _phase_sprite_files(ident: str, key: str, source: "_Index", vanilla: "_Index") -> list[tuple[str, str, str]]:
-    """Queue entries for the images the game derives from phase hull `ident`'s sprite (RC8-51, 94.G2 slice 21)."""
-    return [("file", path, f"{key} phase sprite: {why} (RC8-51)")
-            for path, why in phase_sprite_paths(ident, [source, vanilla], source.phase_systems(vanilla))]
+def loaded_jars(root: Path) -> list[Path]:
+    """The jars a gene's classes come from: those the game loads. Without a list in mod_info.json every jar of the mod counts,
+    as for the scanner's checks, but not one behind a link."""
+    jars = _loaded_mod_jars(root)
+    return jars if declared_mod_jars(root) else [jar for jar in jars if not _through_link(root, jar)]
+
+
+def jar_path(root: Path, jar: Path) -> str:
+    """The jar's path in the mod, spelled as on disk (mod_info.json may write another letter case)."""
+    try:
+        return jar.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:  # reached through a link
+        return jar.relative_to(root).as_posix()
 
 
 class _Index:
-    """What one mod folder defines, keyed the way the game resolves it."""
+    """What one mod folder defines, keyed the way the game resolves it. With `loaded`, its code is what the game runs: classes only
+    from the jars it loads (an old jar left beside the listed one gave a gene the old class, ROADMAP-3 106.3), and of two
+    sources of one class the one at its package path."""
 
-    def __init__(self, root: Path | None):
+    def __init__(self, root: Path | None, *, loaded: bool = False):
         self.root = root
+        self.loaded = loaded
         present = root is not None and root.is_dir()
         self.rows = {kind: _rows(root, table) for kind, table in _TABLES.items()} if present else {kind: {} for kind in _TABLES}
-        self.descriptions = _rows(root, "data/strings/descriptions.csv") if present else {}
-        self.wpn = _specs(root, "data/weapons", "*.wpn", "id") if present else {}
-        self.proj = _specs(root, "data/weapons", "*.proj", "id") if present else {}
-        self.ship = _specs(root, "data/hulls", "*.ship", "hullId") if present else {}
-        self.skin = _specs(root, "data/hulls", "*.skin", "skinHullId") if present else {}
-        self.variant = _specs(root, "data/variants", "*.variant", "variantId") if present else {}
-        self.system = _specs(root, "data/shipsystems", "*.system", "id") if present else {}
+        self.description_types: dict[str, list[str]] = {}
+        for row in (game_rows(root / DESCRIPTIONS) or []) if present else []:
+            self.description_types.setdefault((row.get("id") or "").strip(), []).append((row.get("type") or "").strip().upper())
+        self.wpn = _spec_index(root, ".wpn", "id") if present else {}
+        self.proj = _spec_index(root, ".proj", "id") if present else {}
+        self.ship = _spec_index(root, ".ship", "hullId") if present else {}
+        self.skin = _spec_index(root, ".skin", "skinHullId") if present else {}
+        self.variant = _spec_index(root, ".variant", "variantId") if present else {}
+        self.system = _spec_index(root, ".system", "id") if present else {}
         self.sources: dict[str, Path] = {}
-        self.jar_classes: dict[str, tuple[str, object]] = {}
+        self.jar_classes: dict[str, tuple[str, _ClassFileInfo]] = {}
         self._phase: dict[str, tuple[str, str]] | None = None
         if present:
-            # Every .java in the mod: loose scripts under data/ and a jar's own source (commonly src/),
-            # so a jar class whose source ships with the mod is vendored as source.
-            for source in sorted(root.rglob("*.java")):
-                text = _COMMENTS.sub("", source.read_text(encoding="utf-8-sig", errors="replace"))
-                package = _PACKAGE.search(text)
-                self.sources[f"{package.group(1)}.{source.stem}" if package else source.stem] = source
-            for jar, member, data in iter_class_files_in_jars(sorted(root.rglob("*.jar"))):
-                info = _parse_class_file(data)
-                if info is not None and info.this_class:
-                    self.jar_classes.setdefault(info.this_class.replace("/", "."), (f"{Path(jar).name}!{member}", info))
+            self._read_sources(root)
+            self._read_jars(root)
+
+    def _read_sources(self, root: Path) -> None:
+        # Every .java in the mod: loose scripts under data/ and a jar's own source (commonly src/),
+        # so a jar class whose source ships with the mod is vendored as source.
+        for source in sorted(root.rglob("*.java")):
+            text = _COMMENTS.sub("", source.read_text(encoding="utf-8-sig", errors="replace"))
+            package = _PACKAGE.search(text)
+            name = f"{package.group(1)}.{source.stem}" if package else source.stem
+            held = self.sources.get(name)
+            if held is None or not (self.loaded and held == root / f"{name.replace('.', '/')}.java"):
+                self.sources[name] = source
+
+    def _read_jars(self, root: Path) -> None:
+        listed = declared_mod_jars(root) or []  # first, so a copy of a class in a spare jar is not taken for it
+        jars = loaded_jars(root) if self.loaded else [*listed, *(jar for jar in sorted(root.rglob("*.jar")) if jar not in listed)]
+        for jar, member, data in iter_class_files_in_jars(jars):
+            info = _parse_class_file(data)
+            if info is not None and info.this_class:
+                self.jar_classes.setdefault(info.this_class.replace("/", "."), (f"{jar_path(root, Path(jar))}!{member}", info))
+
+    @functools.cached_property
+    def classes(self) -> ClassNames:
+        return ClassNames({*self.sources, *self.jar_classes})
+
+    def member_name(self, name: str) -> str:
+        """How a plan names compiled class `name`: a gene by its jar's path in the mod, vendor-plan by the jar's name."""
+        member = self.jar_classes[name][0]
+        return member if self.loaded else jar_label(member)
 
     def phase_systems(self, vanilla: "_Index") -> dict[str, tuple[str, str]]:
         """The phase systems of this mod and `vanilla` (RC8-51), read once, at the first hull that asks."""
@@ -145,7 +175,7 @@ class _Index:
         if kind == "variant":
             return ident in self.variant
         if kind == "hull":
-            return ident in self.rows["hull"] or ident in self.ship or ident in self.skin
+            return ident in self.rows["hull"] or ident in self.skin  # the game drops a .ship without its row (RC8-97)
         if kind == "weapon":
             return ident in self.rows["weapon"] or ident in self.wpn
         return ident in self.rows.get(kind, {})
@@ -154,177 +184,30 @@ class _Index:
         return self.root is not None and (self.root / relative).is_file()
 
 
-def _same_package_uses(key: str, text: str, source: _Index) -> list[str]:
-    """The classes of `key`'s package its source (comments stripped) names in code. Not inside a string or a char literal:
-    Eridani's hull mods test hasHullMod for one hull mod's id, which equals a class name in data.hullmods (94.G2
-    slice 13)."""
-    package = key.rsplit(".", 1)[0]
-    code = _STRING_LITERALS.sub(lambda m: m.group(0)[0] * 2, text)
-    return [other for other in list(source.sources) + list(source.jar_classes)
-            if other != key and other.rsplit(".", 1)[0] == package and re.search(rf"\b{re.escape(other.rsplit('.', 1)[1])}\b", code)]
-
-
-def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, vanilla_core: Path | None = None,
-                policy_path: Path | None = None, classes: list[str] | None = None) -> dict:
-    """`classes` (dotted names) also seed the closure: a combat-plugin gene starts from its class (ROADMAP-3 94.G2 schema 4)."""
-    root = _mod_root(provider)
+def _requested(ids: list[str]) -> list[tuple[str, str]]:
     requested = []
     for item in ids:
         kind, _, ident = item.partition(":")
         if kind not in KINDS or not ident:
             raise VendorPlanError(f"--id expects kind:id with kind one of {', '.join(KINDS)}; got {item!r}")
         requested.append((kind, ident))
-    info = _load_lenient_json_file(root / "mod_info.json")
-    mod_id = info.get("id") if isinstance(info, dict) else None
-    mod_name = info.get("name") if isinstance(info, dict) else None
-    source, vanilla = _Index(root), _Index(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)
-    target_root = _mod_root(target) if target else None
-    destination = _Index(target_root) if target_root else None
+    return requested
 
-    include: dict[str, dict] = {}     # key -> entry
-    missing: list[str] = []
-    from_vanilla: list[str] = []
-    already: list[str] = []
-    closure_ids: set[tuple[str, str]] = set()
-    queue: list[tuple[str, str, str]] = [("id", f"{kind}:{ident}", "requested") for kind, ident in requested]
-    queue += [("class", name, "requested") for name in classes or []]
-    seen: set[tuple[str, str]] = set()
 
-    def add(what: str, path: str, reason: str) -> None:
-        include.setdefault(f"{what}:{path}", {"what": what, "path": path, "reason": reason})
+def _dependency_ids(info: object) -> list[str]:
+    listed = info.get("dependencies") if isinstance(info, dict) else None
+    return [d["id"] for d in listed if isinstance(d, dict) and isinstance(d.get("id"), str)] if isinstance(listed, list) else []
 
-    def need_id(kind: str, ident: str, why: str) -> None:
-        if isinstance(ident, str) and ident.strip():
-            queue.append(("id", f"{kind}:{ident.strip()}", why))
 
-    def need_value(value: object, why: str) -> None:
-        """Follow a JSON/CSV value the way the game would: asset paths and class names."""
-        if isinstance(value, dict):
-            for key, item in value.items():
-                need_value(item, f"{why}.{key}")
-        elif isinstance(value, list):
-            for item in value:
-                need_value(item, why)
-        elif isinstance(value, str) and value.strip():
-            text = value.strip().replace("\\", "/")
-            if _ASSET.search(text) and "/" in text:
-                queue.append(("file", text, why))
-            elif _CLASS_NAME.match(text) and (text in source.sources or text in source.jar_classes):
-                queue.append(("class", text, why))
-
-    def row_values(kind: str, row: dict[str, str], why: str) -> None:
-        for column, value in row.items():
-            if column and value:
-                need_value(value, f"{why} column '{column}'")
-
-    while queue:
-        what, key, why = queue.pop(0)
-        if (what, key) in seen:
-            continue
-        seen.add((what, key))
-        if what == "file":
-            if source.has_file(key):
-                add("file", key, why)
-            elif vanilla.has_file(key):
-                from_vanilla.append(f"file {key}")
-            else:
-                missing.append(f"file {key} ({why})")
-            continue
-        if what == "class":
-            if key in source.sources and key in source.jar_classes:
-                member, _info = source.jar_classes[key]
-                why = f"{why}; source of {member}"
-            if key in source.sources:
-                path = source.sources[key]
-                add("file", path.relative_to(root).as_posix(), f"class {key} ({why})")
-                text = _COMMENTS.sub("", path.read_text(encoding="utf-8-sig", errors="replace"))
-                for imported in _IMPORT.findall(text):
-                    if imported in source.sources or imported in source.jar_classes:
-                        queue.append(("class", imported, f"imported by {key}"))
-                for other in _same_package_uses(key, text, source):
-                    queue.append(("class", other, f"same-package use in {key}"))
-                for literal in re.findall(r'"([^"\n]+)"', text):
-                    need_value(literal, f"string in {key}")
-            elif key in source.jar_classes:
-                member, class_info = source.jar_classes[key]
-                add("jar-class", member, f"class {key} ({why}); compiled only, no loose source in the mod: RevenantLib builds from source, so its source must be found or decompiled")
-                # Types named only in field/method descriptors (a field of type Listener) are no
-                # CONSTANT_Class entry, so read them from the descriptors too.
-                descriptors = [desc for _name, desc, *_rest in list(class_info.methods) + list(class_info.fields or [])]
-                named = {match for desc in descriptors for match in re.findall(r"L([\w/$]+);", desc)}
-                for referenced in sorted(set(class_info.referenced_classes) | named):
-                    dotted = referenced.replace("/", ".")
-                    if dotted != key and (dotted in source.sources or dotted in source.jar_classes):
-                        queue.append(("class", dotted, f"referenced by {key}"))
-                for literal in sorted(class_info.string_constants or ()):
-                    need_value(literal, f"string in {key}")
-            else:
-                missing.append(f"class {key} ({why})")
-            continue
-        kind, ident = key.split(":", 1)
-        if not source.defines(kind, ident):
-            if vanilla.defines(kind, ident):
-                from_vanilla.append(key)
-            else:
-                missing.append(f"{key} ({why})")
-            continue
-        closure_ids.add((kind, ident))
-        if destination is not None and destination.defines(kind, ident):
-            already.append(key)
-        table = _TABLES.get(kind)
-        row = source.rows.get(kind, {}).get(ident)
-        if row is not None:
-            add("csv-row", f"{table} [{ident}]", why)
-            row_values(kind, row, f"{key} row")
-            if kind == "wing":
-                need_id("variant", row.get("variant", ""), f"{key} row column 'variant'")
-            if kind == "hull":
-                need_id("shipsystem", row.get("system id", ""), f"{key} row column 'system id'")
-        if ident in source.descriptions:
-            add("csv-row", f"data/strings/descriptions.csv [{ident}]", f"{key} description")
-        spec_path = {"weapon": source.wpn, "variant": source.variant, "shipsystem": source.system}.get(kind, {}).get(ident)
-        if kind == "hull":
-            spec_path = source.ship.get(ident) or source.skin.get(ident)
-        if spec_path is not None:
-            add("file", spec_path.relative_to(root).as_posix(), why if row is None else f"{key} spec")
-            spec = _load_lenient_json_file(spec_path)
-            if isinstance(spec, dict):
-                need_value(spec, f"{key} spec")
-                _animation_frames(spec, lambda path, reason: queue.append(("file", path, reason)), key)
-                if kind == "weapon" and isinstance(spec.get("projectileSpecId"), str):
-                    proj = source.proj.get(spec["projectileSpecId"])
-                    if proj is not None:
-                        add("file", proj.relative_to(root).as_posix(), f"{key} projectileSpecId")
-                        need_value(_load_lenient_json_file(proj), f"{key} projectile")
-                if kind == "hull":
-                    need_id("hull", spec.get("baseHullId", ""), f"{key} skin baseHullId")
-                    for ident_ in spec.get("builtInMods") or []:
-                        need_id("hullmod", ident_, f"{key} builtInMods")
-                    for ident_ in (spec.get("builtInWeapons") or {}).values() if isinstance(spec.get("builtInWeapons"), dict) else []:
-                        need_id("weapon", ident_, f"{key} builtInWeapons")
-                    for ident_ in spec.get("builtInWings") or []:
-                        need_id("wing", ident_, f"{key} builtInWings")
-                    queue += _phase_sprite_files(ident, key, source, vanilla)
-                if kind == "variant":
-                    need_id("hull", spec.get("hullId", ""), f"{key} hullId")
-                    for field in ("hullMods", "permaMods", "sMods"):
-                        for ident_ in spec.get(field) or []:
-                            need_id("hullmod", ident_, f"{key} {field}")
-                    for ident_ in spec.get("wings") or []:
-                        need_id("wing", ident_, f"{key} wings")
-                    for group in spec.get("weaponGroups") or []:
-                        for ident_ in (group.get("weapons") or {}).values() if isinstance(group, dict) and isinstance(group.get("weapons"), dict) else []:
-                            need_id("weapon", ident_, f"{key} weaponGroups")
-        if row is None and spec_path is None:
-            missing.append(f"{key}: defined by a file this tracer does not read ({why})")
-
-    included_files = {entry["path"] for entry in include.values() if entry["what"] == "file"}
+def _mentions(root: Path, source: _Index, closure: Closure) -> tuple[list[dict], list[dict]]:
+    """(suspects, used_by): the mod's other files and compiled classes that mention one of the closure's ids."""
+    included_files = {entry["path"] for entry in closure.include.values() if entry["what"] == "file"}
     included_classes = {name for name, path in source.sources.items() if path.relative_to(root).as_posix() in included_files}
-    included_classes |= {name for name, (member, _) in source.jar_classes.items() if f"jar-class:{member}" in include}
+    included_classes |= {name for name in source.jar_classes if f"jar-class:{source.member_name(name)}" in closure.include}
     suspects = []
     used_by = []
-    needles = sorted({ident for _kind, ident in closure_ids}, key=len, reverse=True)
-    tables = set(_TABLES.values()) | {"data/strings/descriptions.csv"}
+    needles = sorted({ident for _kind, ident in closure.ids}, key=len, reverse=True)
+    tables = set(_TABLES.values()) | {DESCRIPTIONS}
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root).as_posix()
         if not path.is_file() or path.suffix.lower() not in _TEXT_SUFFIXES or relative in included_files or relative in tables or relative == "mod_info.json":
@@ -337,16 +220,35 @@ def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, v
             used_by.append({"path": relative, "mentions": hits})
         elif hits:
             suspects.append({"path": relative, "mentions": hits, "reason": "mentions a closure id but nothing in the closure references this file: decide whether it is part of the piece (it may implement the piece's effect, as FormShieldPlugin did)"})
-    for name, (member, class_info) in sorted(source.jar_classes.items()):
+    for name, (_member, class_info) in sorted(source.jar_classes.items()):
         if name in included_classes:
             continue
         hits = [needle for needle in needles if any(needle in constant for constant in class_info.string_constants or ())]
         if hits:
-            suspects.append({"path": member, "mentions": hits, "reason": "compiled class whose string constants mention a closure id; nothing in the closure references it"})
+            suspects.append({"path": source.member_name(name), "mentions": hits, "reason": "compiled class whose string constants mention a closure id; nothing in the closure references it"})
+    return suspects, used_by
+
+
+def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, vanilla_core: Path | None = None,
+                policy_path: Path | None = None, classes: list[str] | None = None, loaded: bool = False) -> dict:
+    """`classes` (dotted names) also seed the closure: a combat-plugin gene starts from its class (ROADMAP-3 94.G2 schema 4).
+    `loaded`: follow the code the game runs instead of the shipped source (a gene; vendor_closure.py)."""
+    root = _mod_root(provider)
+    requested = _requested(ids)
+    info = _load_lenient_json_file(root / "mod_info.json")
+    mod_id = info.get("id") if isinstance(info, dict) else None
+    mod_name = info.get("name") if isinstance(info, dict) else None
+    source, vanilla = _Index(root, loaded=loaded), _Index(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)
+    target_root = _mod_root(target) if target else None
+    destination = _Index(target_root) if target_root else None
+    closure = Closure(source, vanilla, _TABLES, dependencies=_dependency_ids(info))
+    closure.walk(requested, classes or [])
+    already = [f"{kind}:{ident}" for kind, ident in closure.ids if destination is not None and destination.defines(kind, ident)]
+    suspects, used_by = _mentions(root, source, closure)
 
     collisions = []
-    if destination is not None and target_root is not None:
-        for entry in include.values():
+    if target_root is not None:
+        for entry in closure.include.values():
             if entry["what"] == "file" and (target_root / entry["path"]).is_file():
                 same = (target_root / entry["path"]).read_bytes() == (root / entry["path"]).read_bytes()
                 collisions.append({"path": entry["path"], "identical": same})
@@ -356,9 +258,10 @@ def vendor_plan(provider: Path, ids: list[str], *, target: Path | None = None, v
     return {
         "schema_version": SCHEMA_VERSION, "mode": "VENDOR_PLAN", "provider": str(root), "provider_mod_id": mod_id,
         "requested": [f"{kind}:{ident}" for kind, ident in requested], "target": str(target_root) if target_root else None,
-        "closure_ids": sorted(f"{kind}:{ident}" for kind, ident in closure_ids),
-        "include": sorted(include.values(), key=lambda entry: (entry["what"], entry["path"])),
-        "suspects": suspects, "used_by": used_by, "missing": missing, "provided_by_vanilla": sorted(set(from_vanilla)),
+        "closure_ids": sorted(f"{kind}:{ident}" for kind, ident in closure.ids),
+        "include": sorted(closure.include.values(), key=lambda entry: (entry["what"], entry["path"])),
+        "suspects": suspects + closure.suspects, "used_by": used_by, "missing": closure.missing,
+        "provided_by_vanilla": sorted(set(closure.from_vanilla)),
         "already_in_target": sorted(set(already)), "target_collisions": sorted(collisions, key=lambda entry: entry["path"]),
         "licence": revival_licence(mod_id, mod_name, policy_path),
         "note": "A plan only: nothing is copied. Resolve every SUSPECT (part of the piece, or not) and every MISSING entry before folding into RevenantLib; record the decision in its PROVENANCE.md.",
