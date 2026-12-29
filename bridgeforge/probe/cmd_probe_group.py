@@ -183,11 +183,17 @@ def add_parser(subcommands) -> None:
     group_coverage.add_argument("--queue", type=Path)
     group_coverage.add_argument("--json", action="store_true")
     group_followup = group_sub.add_parser("followup", help="plan the next battles for the changed weapons, systems and ships a live run did not show working: "
-                                          "which ships, how long, why, and what only a person can check; launches nothing (ROADMAP-3 109.1)")
+                                          "which ships, how long, why, and what only a person can check; launches nothing without --run (ROADMAP-3 109.1, 109.2)")
     group_followup.add_argument("workspace", type=Path)
     group_followup.add_argument("test_id", help="a run of this mod on the rig")
     group_followup.add_argument("--seed", type=int, default=1, help="chooses the other ships of each battle (default 1); the game's own AI has no seed")
     group_followup.add_argument("--attempts", type=int, default=3, help="the most battles to plan (default 3)")
+    group_followup.add_argument("--run", action="store_true", help="play the planned battles on the rig, each as its own live run <TESTID>-F1, -F2, ..., until every "
+                                "open item was seen, a run crashes or fails, or a limit is reached; the rig must still hold what TESTID ran with; records nothing")
+    group_followup.add_argument("--minutes", type=float, default=45.0, help="with --run: start no further battle after this many minutes (default 45)")
+    group_followup.add_argument("--bat", help=BAT_HELP)
+    _add_direct_args(group_followup)
+    group_followup.add_argument("--other-build", metavar="REASON", help="with --run: the rig's core is not the target build, on purpose; say why")
     group_followup.add_argument("--rig", type=Path)
     group_followup.add_argument("--queue", type=Path)
     group_followup.add_argument("--json", action="store_true")
@@ -601,10 +607,23 @@ def _probe_class_rule(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
     return 1 if result["unowned"] or any(mod["left"] for mod in result["mods"]) else 0
 
 
+def _run_followup(args: argparse.Namespace, rig: Path) -> int:
+    from bridgeforge.live.live_run import live_run
+    from bridgeforge.probe.battle_retry import SEEN, report_lines, report_path, retry
+
+    direct = _direct_from(args)
+    report = retry(args.workspace, rig, args.test_id, lambda run_id: live_run(rig, run_id, bat_name=args.bat, scenario="probe-group followup", direct=direct),
+                   seed=args.seed, attempts=args.attempts, minutes=args.minutes, said=lambda line: print(line, file=sys.stderr, flush=True))
+    print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else "\n".join([*report_lines(report), f"Report: {report_path(rig, args.test_id)}"]))
+    return 0 if report["stop"] == SEEN else 1
+
+
 def _probe_followup(args: argparse.Namespace, _queue: Path, rig: Path) -> dict | int:
-    """`probe-group followup`: the plan."""
+    """`probe-group followup`: the plan, or with --run the battles played (109.2)."""
     from bridgeforge.probe.battle_followup import followup, plan_lines
 
+    if args.run:
+        return _run_followup(args, rig)
     try:
         result = followup(args.workspace, rig, args.test_id, seed=args.seed, attempts=args.attempts)
     except (OSError, ValueError) as exc:
@@ -747,7 +766,7 @@ def _run_probe_group(args: argparse.Namespace) -> int:
     queue = (args.queue or REPO_ROOT / "In operation").expanduser().resolve()
     rig = (args.rig or queue / "_rig").expanduser().resolve()
     try:
-        if args.probe_group_command in RUNS_THE_RIG and not getattr(args, "rejudge", None):  # --rejudge reads old logs only
+        if (args.probe_group_command in RUNS_THE_RIG or getattr(args, "run", False)) and not getattr(args, "rejudge", None):  # --rejudge reads old logs only
             _refuse_other_build(rig, args.other_build)
         outcome = _SUB_COMMANDS.get(args.probe_group_command, _probe_report)(args, queue, rig)
     except (ProbeGroupError, ProbeConfigError, OSError, ValueError, StopIteration) as exc:

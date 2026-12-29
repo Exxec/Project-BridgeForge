@@ -1,0 +1,1 @@
+- `probe-group followup --run` plays the planned battles within a time and attempt limit, keeps every attempt and lists what a person still has to check; the live harness waits as long as the battle it was given (item 109.2).

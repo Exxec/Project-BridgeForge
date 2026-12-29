@@ -28,7 +28,8 @@ START, END, FIRE, DEPLOY = "start", "end", "fire", "deploy"
 DONE, STARTED_ONLY, NOT_SEEN = "DONE", "STARTED_ONLY", "NOT_SEEN"
 ATTEMPTS = 3
 COMPANY = 6  # other ships per attempt, so the ones under test have something to fight
-LONGEST = 300.0  # seconds; the harness's own limit for a battle is longer
+LONGEST = 300.0  # seconds; live.rig_config.battle_extra makes the harness wait as long
+BATTLE_KEYS = ("variants", "extra_loadouts", "combat_seconds")  # the part of the probe's config a planned battle replaces
 Loadout = tuple[str, str]  # hull, variant
 
 
@@ -76,6 +77,10 @@ def _fleet(config: dict, ships: _Ships) -> tuple[list[Loadout], list[Loadout]]:
     return planned, [loadout for loadout in others if loadout not in planned]
 
 
+def _fingerprint(battle: dict) -> str:
+    return hashlib.sha256(json.dumps(battle, sort_keys=True).encode()).hexdigest()[:16]
+
+
 def _battle(focus: list[Loadout], company: list[Loadout], seed: int, seconds: float) -> dict:
     """The part of the probe's config that decides a battle. One loadout per hull is `variants`; a second one on the same hull is an extra loadout."""
     chosen = random.Random(seed).sample(company, min(COMPANY, len(company)))  # noqa: S311 - a choice to repeat, not a secret
@@ -85,7 +90,7 @@ def _battle(focus: list[Loadout], company: list[Loadout], seed: int, seconds: fl
         if variants.setdefault(hull, variant) != variant:
             extra[variant] = hull
     battle = {"variants": variants, "extra_loadouts": extra, "combat_seconds": seconds}
-    return {"seed": seed, **battle, "fingerprint": hashlib.sha256(json.dumps(battle, sort_keys=True).encode()).hexdigest()[:16]}
+    return {"seed": seed, **battle, "fingerprint": _fingerprint(battle)}
 
 
 def _why_not(kind: str, ident: str) -> str:
