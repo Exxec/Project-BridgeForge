@@ -15,6 +15,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .cut_list import first_items
+
 FORWARDS_MIN = 5
 _CLASS = re.compile(r"\bclass\s+(\w+)[^{]*?\bimplements\s+([\w.,\s<>]+?)\s*\{")
 _PACKAGE = re.compile(r"(?m)^\s*package\s+([\w.]+)\s*;")
@@ -191,5 +193,5 @@ def scan_forwarding(root: Path, result, vanilla_core: Path | None) -> None:
                              f"{len(item['missing'])} method(s) the target requires (an AbstractMethodError when the game calls "
                              "one; javac refuses the class). The fixer appends forwards to the same field."),
                 file=_relative(root, source),
-                evidence=[f"{n}{d}" for n, d in item["missing"]][:12],
+                evidence=first_items([f"{n}{d}" for n, d in item["missing"]], 12),
             )

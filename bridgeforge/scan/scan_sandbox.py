@@ -11,6 +11,7 @@ import struct
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from .scan_classfile import _iter_jar_class_files, _parse_class_file, mod_jar_class_names
 from .scan_common import _relative
@@ -251,7 +252,7 @@ def _scan_script_sandbox_forbidden_api(root: Path, result: ScanResult) -> None:
                    explanation=(f"This jar bundles {library} classes that name classes the game's script class loader refuses (RC8-98), but "
                                 "no class of this mod reaches them, directly or through the library, so this mod never loads them. "
                                 + ("Another mod that uses the library through this one may. " if for_others else "") + "The probe's class sweep loads every class and reports them as refused all the same."),
-                   file=_relative(root, jar), evidence=[f"library:{library}", f"class-count:{len(names)}", *[n.replace("/", ".") for n in sorted(names)[:10]]])
+                   file=_relative(root, jar), evidence=[f"library:{library}", f"class-count:{len(names)}", *first_items([n.replace("/", ".") for n in sorted(names)], 10)])
     _scan_sources_for_refused(root, result)
 
 
@@ -267,7 +268,7 @@ def _scan_sources_for_refused(root: Path, result: ScanResult) -> None:
         names = source_forbidden(text, folders[source.parent])
         if names:
             result.add(id="script-sandbox-forbidden-api", category="bytecode", severity="critical", classification="MANUAL", confidence="HIGH",
-                       explanation=_EXPLANATION, file=_relative(root, source), evidence=[f"forbidden:{name}" for name in names[:10]])
+                       explanation=_EXPLANATION, file=_relative(root, source), evidence=first_items([f"forbidden:{name}" for name in names], 10))
 
 
 def _library_of(name: str) -> str:

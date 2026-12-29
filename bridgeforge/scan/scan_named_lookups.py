@@ -17,6 +17,7 @@ import struct
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from .scan_classfile import _iter_jar_class_files, iter_class_files_in_jars
 from .scan_common import _relative
@@ -191,7 +192,7 @@ def _scan_named_lookups(root: Path, result: ScanResult, vanilla_core: Path | Non
             explanation=f"Code asks for a place named '{name}', which neither the mod nor the game names anything. getEntityByName then returns null, and "
                         "using it stops the game (Gekelonians' station orbited null: a Fatal at New Game, RC10M-20261226-G3)."
                         + (f" The game now calls it '{renamed}'." if renamed else " A name put together in code is not seen here.") + (maybe if unsure(files) else "") + hint,
-            file=files[0].partition("!")[0], evidence=[f"name:{name}", *(f"used-in:{file}" for file in files[:5])])
+            file=files[0].partition("!")[0], evidence=[f"name:{name}", *first_items([f"used-in:{file}" for file in files], 5)])
     pairs = {literals for method, literals in where if _CALLS[method] == 2}
     for (category, key), throws in sorted(_missing_textures(pairs, [root, vanilla_core], dependencies).items() if pairs else ()):
         files = sorted({file for (method, literals), found in where.items() if literals == (category, key) for file in found})
@@ -203,4 +204,4 @@ def _scan_named_lookups(root: Path, result: ScanResult, vanilla_core: Path | Non
                            "RC10M-20261226-G7)." if throws else "No settings.json has that category either, so the code gets null and nothing is drawn.")
                         + (" The game's rings are now rings_dust0, rings_ice0, rings_asteroids0 and rings_special0." if key.startswith("rings") else "")
                         + (maybe if unsure(files) else "") + hint,
-            file=files[0].partition("!")[0], evidence=[f"texture:{category}/{key}", *(f"used-in:{file}" for file in files[:5])])
+            file=files[0].partition("!")[0], evidence=[f"texture:{category}/{key}", *first_items([f"used-in:{file}" for file in files], 5)])

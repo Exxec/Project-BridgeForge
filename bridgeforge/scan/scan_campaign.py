@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from pathlib import Path, PureWindowsPath
 from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file
@@ -482,7 +483,7 @@ def _scan_hardcoded_hyperspace_coordinates(root: Path, result: ScanResult) -> No
             pairs.append((line, x, y))
         if len(pairs) < 3:
             continue
-        evidence = [f"line:{line}:({x},{y})" for line, x, y in pairs[:5]]
+        evidence = first_items([f"line:{line}:({x},{y})" for line, x, y in pairs], 5)
         evidence.append(f"total_coordinate_pairs:{len(pairs)}")
         result.add(
             id="hardcoded-hyperspace-coordinates",
@@ -675,5 +676,5 @@ def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
                     + ", ".join(f"{cid} -> {LEGACY_MARKET_CONDITIONS[cid] or 'no direct successor'}" for cid in ids)
                     + "), plus population and a spaceport, which every RC8 market needs.",
         file=sorted(hits)[0],
-        evidence=[f"{where}: {', '.join(sorted(found))}" for where, found in sorted(hits.items())][:10],
+        evidence=first_items([f"{where}: {', '.join(sorted(found))}" for where, found in sorted(hits.items())], 10),
     )

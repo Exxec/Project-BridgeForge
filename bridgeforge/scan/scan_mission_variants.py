@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from ..provider_renamed_ids import ids_in_csv
 from .scan_campaign import _declared_spec_ids
@@ -156,5 +157,5 @@ def scan_mission_variants_not_defined(root: Path, result: ScanResult, vanilla_co
                          f"dependencies do not define; {who}. RC8 stops with a Fatal when the mission is started. Add the defining mod as a "
                          "dependency, guard the line with an isModEnabled test, or drop the entry."
                          + ("" if startable else " No player can start it now: mission_list.csv does not list it.")),
-            file=ref["files"][0], evidence=[f"{ref['type']}:{name}", who, guard, *[f"mission:{f}" for f in sorted(set(ref["files"]))[:3]],
+            file=ref["files"][0], evidence=[f"{ref['type']}:{name}", who, guard, *first_items([f"mission:{f}" for f in sorted(set(ref["files"]))], 3),
                       *([] if startable else ["mission-not-listed"])])

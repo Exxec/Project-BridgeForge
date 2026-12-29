@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from pathlib import Path
 from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file, iter_class_files_in_jars
@@ -99,7 +100,7 @@ def _scan_bare_market_fleet_source(root: Path, result: ScanResult) -> None:
                 "Stats.FLEET_QUALITY_MOD flat FleetFactoryV3.BASE_QUALITY_WHEN_NO_MARKET), or pass a null source with a "
                 "hyperspace location."
             ),
-            evidence=sorted(set(callers))[:12],
+            evidence=first_items(sorted(set(callers)), 12),
         )
 
 

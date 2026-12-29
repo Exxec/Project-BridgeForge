@@ -7,6 +7,7 @@ import zipfile
 from collections.abc import Mapping
 from functools import lru_cache
 from types import MappingProxyType
+from bridgeforge.cut_list import first_items
 from ..mod_files import jar_files
 from ..models import ScanResult
 from ..zipsafe import MAX_CLASS_BYTES, read_limited
@@ -89,14 +90,14 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
                              "rewrites each listed call to the documented equivalent in the jar's bytecode; no source or "
                              "recompile needed."),
                 file=f"{jar_rel}!{member}",
-                evidence=[rule.label() for rule in rules][:8],
+                evidence=first_items([rule.label() for rule in rules], 8),
             )
         problems = [p for p in all_problems if not any(p is q for q, _ in fixable)]
         if not problems:
             continue
         relink = all(p.get("return_type_only") for p in problems)
-        evidence = [reference_text(p) + (f" (RC8: {', '.join(p['candidates'])})" if p.get("candidates") else "")
-                    + {"class": " [class missing]", "supertype": " [supertype missing]"}.get(p["kind"], "") for p in problems][:12]
+        shown = [reference_text(p) + (f" (RC8: {', '.join(p['candidates'])})" if p.get("candidates") else "")
+                    + {"class": " [class missing]", "supertype": " [supertype missing]"}.get(p["kind"], "") for p in problems]
         result.add(
             id="jar-linkage-unresolved",
             category="bytecode",
@@ -110,7 +111,7 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
                          "NoSuchFieldError or NoClassDefFoundError when that code runs). The RC8 candidates are listed; "
                          "port the call, then recompile the class (`bridgeforge jar-packets`, then `patch-jar-class`)."),
             file=f"{jar_rel}!{member}",
-            evidence=evidence,
+            evidence=first_items(shown, 12),
         )
 
 
@@ -140,7 +141,7 @@ def _scan_jar_interface_methods(root: Path, result: ScanResult, vanilla_core: Pa
                          "AbstractMethodError when the game calls it). Known contract changes are ported by "
                          "`bridgeforge port-interfaces`; others need the method added by hand, then `patch-jar-class`."),
             file=f"{jar_rel}!{member}",
-            evidence=[m.replace("/", ".") for m in methods][:8],
+            evidence=first_items([m.replace("/", ".") for m in methods], 8),
         )
 
 
@@ -162,7 +163,7 @@ def scan_jar_not_listed(root: Path, result: ScanResult) -> None:
                          "instead. Findings about the jar's classes describe code that does not run as the mod is now. List the "
                          "jar if the mod needs it, or remove it."),
             file="mod_info.json",
-            evidence=unlisted[:20],
+            evidence=first_items(unlisted, 20),
         )
 
 
@@ -329,7 +330,7 @@ def _scan_vanilla_duplicated_classes(root: Path, result: ScanResult, vanilla_cor
                     )
                 ),
                 file=_relative(root, jar),
-                evidence=[f"class:{fqn}", "vanilla-source:api-jar", *[f"missing-public-method:{m}" for m in missing[:10]]],
+                evidence=[f"class:{fqn}", "vanilla-source:api-jar", *first_items([f"missing-public-method:{m}" for m in missing], 10)],
             )
         elif fqn in vanilla_loose_fqns:
             result.add(
@@ -386,9 +387,9 @@ def _scan_obfuscated_internal_api_use(root: Path, result: ScanResult, vanilla_co
                     explanation=("Every com.fs.starfarer internal (non-api) class and member this compiled class references exists in RC8's "
                                  "core jars (name and descriptor, read from the class files). Informational: existence is not proof of "
                                  "behaviour."),
-                    file=_relative(root, jar), evidence=[f"class:{class_name}", f"resolved:{len(checked['resolved'])}", *[f"internal:{n}" for n in internal_refs[:15]]])
+                    file=_relative(root, jar), evidence=[f"class:{class_name}", f"resolved:{len(checked['resolved'])}", *first_items([f"internal:{n}" for n in internal_refs], 15)])
                 continue
-            verdict = [f"missing:{m}" for m in missing[:15]] + [f"unverified:{u}" for u in checked["unverified"][:5]] + [f"resolved:{len(checked['resolved'])}"]
+            verdict = first_items([f"missing:{m}" for m in missing], 15) + first_items([f"unverified:{u}" for u in checked["unverified"]], 5) + [f"resolved:{len(checked['resolved'])}"]
         result.add(
             id="obfuscated-internal-api-use",
             category="bytecode",
@@ -402,7 +403,7 @@ def _scan_obfuscated_internal_api_use(root: Path, result: ScanResult, vanilla_co
                 "testing."
             ),
             file=_relative(root, jar),
-            evidence=[f"class:{class_name}", *[f"internal:{name}" for name in internal_refs[:15]], *(verdict or [])],
+            evidence=[f"class:{class_name}", *first_items([f"internal:{name}" for name in internal_refs], 15), *(verdict or [])],
         )
 
 
@@ -539,7 +540,7 @@ def _scan_bundled_source_stale(root: Path, result: ScanResult) -> None:
                          "is what runs: findings on these source files may describe code that never runs, and a "
                          "source fix must be compiled into the jar (patch-jar-class)."),
             file=None,
-            evidence=[f"differ:{len(differing)}", f"source-only:{len(source_only)}", *differing[:4], *[f"not in jar: {s}" for s in source_only[:3]]],
+            evidence=[f"differ:{len(differing)}", f"source-only:{len(source_only)}", *first_items(differing, 4), *first_items([f"not in jar: {s}" for s in source_only], 3)],
         )
 
 

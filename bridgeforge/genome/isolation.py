@@ -14,7 +14,8 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-from bridgeforge.escalation.new_damage import _MORE, evidence_items, is_note
+from bridgeforge.cut_list import is_cut_line
+from bridgeforge.escalation.new_damage import evidence_items, is_note
 
 CARRIER_FILES = ("mod_info.json",)
 # About the dependencies the generated mod_info.json declares, though the finding names no file: a needed library no carried code calls
@@ -51,7 +52,7 @@ def references(result) -> Held:
                          for ident, files in table.items()})
             continue
         for line in finding.evidence or [finding.explanation]:
-            if _MORE.search(str(line)):
+            if is_cut_line(line):
                 cut.add(key)
                 held[str(line)] = str(line)
             else:
@@ -75,7 +76,7 @@ def classify_isolation(donor, carrier, gene: dict) -> dict:
         for shape, line in sorted(items.items()):
             row = {"finding": finding, "file": file, "reference": line}
             known = shape in allowed if ours.full_ids else any(id_named(line, ident) for ident in allowed)
-            if _MORE.search(line):
+            if is_cut_line(line):
                 undecided.append(row)
             elif held is not None and shape in held:
                 shared.append(shape)

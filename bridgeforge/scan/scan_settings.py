@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import re
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from pathlib import Path
 from .scan_common import SETTINGS_ACCEPT_LIMIT, SETTINGS_BASELINE_FILE, _relative
@@ -109,7 +110,7 @@ def _scan_fleet_type_names(root: Path, result: ScanResult, vanilla_core: Path | 
             confidence="DETERMINISTIC",
             explanation=f"Fleets are created with type \"{fleet_type}\" for faction \"{faction_id}\", but neither the faction file's fleetTypeNames nor default_fleet_type_names.json names it, so every encounter shows \"no name for type [{fleet_type}]\". Add a fleetTypeNames entry to the faction file.",
             file=f"data/world/factions/{faction_id}.faction",
-            evidence=[f"type:{fleet_type}", f"faction:{faction_id}", *sorted(set(files))[:5]],
+            evidence=[f"type:{fleet_type}", f"faction:{faction_id}", *first_items(sorted(set(files)), 5)],
         )
 
 
@@ -184,7 +185,7 @@ def _scan_replace_array(root: Path, result: ScanResult, vanilla_core: Path | Non
                 "declared override set untrustworthy as a record of what the mod actually replaces."
             ),
             file="mod_info.json",
-            evidence=[f"count:{len(stale)}", *stale[:25]],
+            evidence=[f"count:{len(stale)}", *first_items(stale, 25)],
         )
     _scan_settings_overrides(root, result, vanilla_core)
 
@@ -212,7 +213,7 @@ def _scan_settings_overrides(root: Path, result: ScanResult, vanilla_core: Path 
                          "to RC8's or lists vanilla already has. Not an override, so not judged."),
             file="data/config/settings.json",
             evidence=[f"add:{len(merged['add'])}", f"same:{len(merged['same'])}",
-                      *[f"add:{k}" for k in merged["add"][:INFO_KEYS_SHOWN]], *[f"same:{k}" for k in merged["same"][:INFO_KEYS_SHOWN]]])
+                      *first_items([f"add:{k}" for k in merged["add"]], INFO_KEYS_SHOWN), *first_items([f"same:{k}" for k in merged["same"]], INFO_KEYS_SHOWN)])
     overridden = sorted(k for k, c in classes.items() if c == "change")
     if not overridden:
         return
@@ -254,7 +255,7 @@ def _scan_settings_overrides(root: Path, result: ScanResult, vanilla_core: Path 
             "this is blast radius, not a verdict."
         ) + baseline_note,
         file="data/config/settings.json",
-        evidence=[f"overridden:{len(overridden)}", f"vanilla-keys:{len(vanilla_settings)}", *overridden[:25]],
+        evidence=[f"overridden:{len(overridden)}", f"vanilla-keys:{len(vanilla_settings)}", *first_items(overridden, 25)],
     )
 
 

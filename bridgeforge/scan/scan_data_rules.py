@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from pathlib import Path
 from .scan_common import _relative
@@ -110,7 +111,7 @@ def _scan_rules_csv_duplicate_id(root: Path, result: ScanResult) -> None:
             explanation=f"{len(repeats)} rules.csv row(s) repeat an earlier row's id. RC8 stops at startup with a Fatal 'Duplicate key' "
                         "dialog. `fix` renames each later copy to <id>_2, <id>_3; the rule's conditions and text are untouched.",
             file=_relative(root, path),
-            evidence=sorted({f"id:{key}" for _s, _e, key, _q, _n in repeats})[:20],
+            evidence=first_items(sorted({f"id:{key}" for _s, _e, key, _q, _n in repeats}), 20),
         )
 
 
@@ -205,7 +206,7 @@ def _scan_rules_csv_whitespace_only_line(root: Path, result: ScanResult) -> None
                         "stops at startup on one with spaces (RuleException 'No tokens found in string: []', Ironclads "
                         "GRP10K-20261005). `fix` empties those lines; nothing else changes.",
             file=_relative(root, path),
-            evidence=[f"{name}-cell-at:{start}" for start, _e, name, _v in cells][:20],
+            evidence=first_items([f"{name}-cell-at:{start}" for start, _e, name, _v in cells], 20),
         )
 
 
@@ -290,7 +291,7 @@ def _scan_rules_csv_curly_quotes(root: Path, result: ScanResult) -> None:
                         "changes only the curly double quotes of those alternatives to straight ones, the same punctuation; "
                         "balanced pairs without a comma are left alone.",
             file=_relative(root, path),
-            evidence=[f"text-cell-at:{start}" for start, _e, _v in cells][:20],
+            evidence=first_items([f"text-cell-at:{start}" for start, _e, _v in cells], 20),
         )
 
 
@@ -312,7 +313,7 @@ def _scan_person_names_duplicate_row(root: Path, result: ScanResult) -> None:
             explanation=f"{len(repeats)} row(s) repeat an earlier row of person_names.csv. RC8 stops at startup with a "
                         "Fatal 'Duplicate key' dialog. Removing the repeat keeps the name; `fix` does it.",
             file=_relative(root, path),
-            evidence=[f"line:{number}" for number in repeats[:20]],
+            evidence=first_items([f"line:{number}" for number in repeats], 20),
         )
 
 
@@ -374,7 +375,7 @@ def _scan_json_duplicate_key(root: Path, result: ScanResult, vanilla_core: Path 
                             + ("" if listed else " No factions.csv this scan can see lists this faction, but a declared dependency it "
                                "cannot see may, and the game then reads this file."),
                 file=_relative(root, path),
-                evidence=[f"key:{key}" for key in repeats[:10]],
+                evidence=first_items([f"key:{key}" for key in repeats], 10),
             )
 
 

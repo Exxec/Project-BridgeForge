@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from collections import Counter
 from pathlib import Path
@@ -71,7 +72,7 @@ def _scan_unregistered_skill_set(root: Path, result: ScanResult, vanilla_core: P
                     "code runs. Pick the RC8 successor (a commented-out skill's .skill file names the scripts it runs) and "
                     "RC8's level range. In a jar, a class that also only reads the skill is included; confirm the set.",
         file=sorted(hits)[0],
-        evidence=[f"{where}: {', '.join(sorted(found))}" for where, found in sorted(hits.items())][:10],
+        evidence=first_items([f"{where}: {', '.join(sorted(found))}" for where, found in sorted(hits.items())], 10),
     )
 
 

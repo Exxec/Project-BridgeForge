@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from pathlib import Path
 
+from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from .scan_common import FACTION_SPECIAL_ROLE_KEYS, _relative
 from .scan_content import _vanilla_faction_ids
@@ -141,7 +142,7 @@ def _report_role_name(root: Path, result: ScanResult, name: str, places: list[tu
                     + (" The game makes a bare-hull loadout of this form for a hull; whether a role finds it is not proven." if bare else "")
                     + (" A declared dependency may define it; confirm." if declares else ""),
         file=_relative(root, places[0][0]),
-        evidence=[f"{'wing' if wing else 'variant'}:{name}", *(f"role:{_relative(root, path)}:{role}" for path, role in places[:5])])
+        evidence=[f"{'wing' if wing else 'variant'}:{name}", *first_items([f"role:{_relative(root, path)}:{role}" for path, role in places], 5)])
 
 
 # The keys of a `factionDoctrine` since 0.9; a block that has them was written for today's game and only carries the old name.
