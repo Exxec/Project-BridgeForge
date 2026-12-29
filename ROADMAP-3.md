@@ -232,6 +232,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   run targeted tests and contract checks, and explain selections. Expand coverage when impact is unknown. After
   merges propagate changes to downstream queues, invalidate affected evidence and run 108.5. Prove a changed
   fixture reaches an indirect consumer without invalidating an unrelated result.
+  First part built 2026-12-29: `suite-graph --changed-since COMMIT`, or `--project NAME --changed PATH...`, follows a change along 111.1's links, also through
+  another project, by what the Python files really import. It names the tests to run with the way there and the reason, and says why each other link is spared. A deleted module, a
+  data file beside the code, a file that does not parse and a project that could not be read all count as reached. Real trial: the 97 files of 106.3's area 6 reach one
+  link (Salvor's save reader) and spare eleven. The proof asked for is `test_a_changed_fixture_reaches_an_indirect_consumer_and_not_an_unrelated_one`. Tests: `test_suite_impact.py`.
+  Open: running the selected tests in the other checkouts, binding evidence to the content it was made from so that only affected results lapse, propagation after a merge, and 108.5.
   Status: OPEN
 
 **112. Isolate reproducible failures.** Use 108.4 replay inputs and a qualified 113 baseline.

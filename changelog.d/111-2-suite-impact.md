@@ -1,0 +1,1 @@
+- `suite-graph --changed-since COMMIT` (or `--project NAME --changed PATH...`) names the links to other projects a change can reach, also through a third project, with the tests to run and the reason, and says why the rest are spared. What cannot be read counts as reached (item 111.2, first part).

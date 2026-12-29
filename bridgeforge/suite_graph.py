@@ -11,7 +11,8 @@ the producer (its pin). The command clones the projects and checks the record ag
 
 It finds imports, workflow checkouts and pin files. A format written again by hand on the other side shows none of these, so such an
 edge is known only because it is recorded here. With `--affected PROJECT` it lists who is downstream, directly and through others, and
-their tests, without a network. It changes nothing.
+their tests, without a network. With `--changed-since COMMIT` (or `--changed PATH ...`) it follows the changed files instead and says which
+links they reach and why each other one is spared (`suite_impact.py`, 111.2). It changes nothing.
 """
 from __future__ import annotations
 
@@ -299,9 +300,28 @@ def add_parser(subcommands) -> None:
     parser = subcommands.add_parser("suite-graph", help="which of the seven projects uses what of which other one: clones them and names a stale pin, a missing file or test, a link nobody "
                                     "recorded and a cycle of pins; exit 1 for one of these, 2 when a project could not be read")
     parser.add_argument("--affected", type=project_name, metavar="PROJECT", help="only list who is downstream of PROJECT, directly or through others, with their tests (no network)")
+    parser.add_argument("--changed-since", metavar="COMMIT", help="which links the files changed in this checkout since COMMIT reach, with the tests to run, and why the others are spared")
+    parser.add_argument("--changed", nargs="+", metavar="PATH", help="the same for these files of --project")
+    parser.add_argument("--project", type=project_name, default=BRIDGEFORGE, help="whose files --changed names (default: BridgeForge)")
     parser.add_argument("--build", help="the game build to compare with (default: this machine's target)")
     parser.add_argument("--allow-unchecked", action="store_true", help="exit 0 when the only trouble is a project that could not be read (a CI job without access to the private ones)")
     parser.add_argument("--json", action="store_true")
+
+
+def _run_changed(args: argparse.Namespace, here: Path) -> int:
+    from .regress_changed import RegressChangedError, changed_paths
+    from .suite_impact import impact
+    from .suite_impact import render as render_impact
+
+    try:
+        changed = args.changed or changed_paths(here, args.changed_since)
+    except RegressChangedError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        result = impact(args.project if args.changed else BRIDGEFORGE, changed, fetch_all(Path(folder).resolve(), here), EDGES)
+    print(json.dumps(result, indent=2) + "\n" if args.json else render_impact(result), end="")
+    return 0
 
 
 def run_cli(args: argparse.Namespace) -> int:
@@ -313,6 +333,8 @@ def run_cli(args: argparse.Namespace) -> int:
         print(json.dumps({"schema_version": 1, "project": args.affected, "affected": rows}, indent=2) + "\n" if args.json else render_affected(args.affected, rows), end="")
         return 0
     here = checkout_root()
+    if args.changed_since or args.changed:
+        return _run_changed(args, here)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         result = check(fetch_all(Path(folder).resolve(), here), contract_sha256(contract_files()), args.build or _target_build())
     result["bridgeforge_commit"] = commit_of(here)
