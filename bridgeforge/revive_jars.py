@@ -92,9 +92,10 @@ def _src_to_jar(workspace: Path, working: Path, vanilla_core: Path, reference_co
     source is refused, never overwritten. Returns the jars installed."""
     from bridgeforge.bytecode.jar_batch import _info
     from bridgeforge.bytecode.src_to_jar import SrcToJarError, src_to_jar
+    from bridgeforge.mod_files import jar_entries
 
     built = []
-    for jar_rel in [j for j in _info(working).get("jars") or [] if isinstance(j, str) and (working / j).is_file()]:
+    for jar_rel in [j for j in jar_entries(_info(working)) if (working / j).is_file()]:
         try:
             run = src_to_jar(workspace, jar_rel, vanilla_core=Path(vanilla_core), reference_core=reference_core,
                              extra_classpath=libs, apply=True)

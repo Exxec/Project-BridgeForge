@@ -29,6 +29,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from bridgeforge.live.live_trust import original_root, shipped_files
+from bridgeforge.mod_files import jar_entries
 from bridgeforge.probe.probe_record import LOADOUT
 from bridgeforge.zipsafe import entry_sha256
 
@@ -113,7 +114,7 @@ def _jar(path: Path) -> dict[str, str] | None:
 def _named_jars(files: dict[str, Path], tree: Path) -> list[str]:
     """The shipped files mod_info's `jars` names, in its order, however it spells them (`./jars/m.jar`, another case)."""
     spelled = {name.lower(): name for name in files}
-    wanted = [str(j).replace("\\", "/").removeprefix("./").lower() for j in _mod_info(tree).get("jars") or []]
+    wanted = [j.replace("\\", "/").removeprefix("./").lower() for j in jar_entries(_mod_info(tree))]
     return [spelled[name] for name in dict.fromkeys(wanted) if name in spelled]
 
 

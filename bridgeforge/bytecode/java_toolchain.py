@@ -22,6 +22,7 @@ from pathlib import Path
 
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
+from bridgeforge.mod_files import jar_entries
 from bridgeforge.paths import data_root
 
 REPO_ROOT = data_root()  # In operation/, Done/, bridgeforge-state/ (96.5 A2)
@@ -149,20 +150,20 @@ def _has_control_character(text: str) -> bool:
     return any(ord(character) < 32 or ord(character) == 127 for character in text)
 
 
-def _mod_jars(folder: Path) -> list[Path]:
-    """Jars one mod folder ships: its own mod_info.json "jars" list, else every jar under it.
+def _mod_jars(folder: Path, loaded_only: bool = False) -> list[Path]:
+    """Jars one mod folder ships: its own mod_info.json "jars" list, else every jar under it. `loaded_only`: just the listed ones,
+    which are all the game loads (RC8-99), unless mod_info.json cannot be read.
 
     A path holding a control character is left out (ROADMAP-3 93.46). The entry "x\\n-proc:full\\n-Afoo=/../jars/lib.jar" passed
     is_file() on Windows, because the ".." cancels the line-break component, and its line breaks split javac's argument file:
     compile-check ran an annotation processor from the mod's own jar (2026-11-17)."""
     info_path = folder / "mod_info.json"
     info = _load_lenient_json_file(info_path) if info_path.is_file() else None
-    declared = info.get("jars") if isinstance(info, dict) else None
-    if isinstance(declared, list):
-        jars = [folder / entry for entry in declared
-                if isinstance(entry, str) and not _has_control_character(entry) and (folder / entry).is_file()]
-        if jars:
-            return sorted(jars)
+    jars = [folder / entry for entry in jar_entries(info) if not _has_control_character(entry) and (folder / entry).is_file()]
+    if jars:
+        return sorted(jars)
+    if loaded_only and isinstance(info, dict):
+        return []
     return sorted(
         jar for jar in folder.rglob("*.jar")
         if not _NON_MOD_JAR_DIRS.intersection(part.lower() for part in jar.relative_to(folder).parts[:-1])
@@ -220,13 +221,15 @@ def _folders_by_id_cached(key: tuple[tuple[str, int], ...]) -> tuple[tuple[str, 
     return tuple(found.items())
 
 
-def assemble_classpath(mod_dir: Path, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> ClasspathResult:
+def assemble_classpath(mod_dir: Path, vanilla_core: Path | None, provider_roots: list[Path] | None = None, *,
+                       loaded_only: bool = False) -> ClasspathResult:
     """Every jar in the core folder, the mod's own jars, and each declared dependency's jars.
 
     Dependency folders are found by mod id (`_folders_by_id`, the candidates provider_index walks), using
     `provider_roots` (default: <repo>/In operation and its rig's mods folder) -- the same default
     `dependency-substitutes` uses. A declared dependency with no matching provider, or a provider
-    folder with no jars, is reported in `dependencies_missing` rather than silently dropped.
+    folder with no jars, is reported in `dependencies_missing` rather than silently dropped. `loaded_only` leaves out the jars
+    the game does not load, for a caller that asks what the game would do (compile-check), not what a rebuild can use.
     """
     mod_dir = Path(mod_dir).expanduser().resolve()
     result = ClasspathResult()
@@ -235,7 +238,7 @@ def assemble_classpath(mod_dir: Path, vanilla_core: Path | None, provider_roots:
         if not core.is_dir():
             raise JavaToolchainError(f"{core} is not an existing directory; is this a starsector-core path?")
         result.core_jars = sorted(str(jar) for jar in core.glob("*.jar"))
-    result.mod_jars = sorted(str(jar) for jar in _mod_jars(mod_dir))
+    result.mod_jars = sorted(str(jar) for jar in _mod_jars(mod_dir, loaded_only))
     deps = declared_dependencies(mod_dir)
     if deps:
         roots = [Path(entry) for entry in (provider_roots if provider_roots else DEFAULT_PROVIDER_ROOTS)]
@@ -243,7 +246,7 @@ def assemble_classpath(mod_dir: Path, vanilla_core: Path | None, provider_roots:
         result.providers_indexed = len(by_id)
         for dep_id in deps:
             folder = by_id.get(dep_id)
-            jars = sorted(str(jar) for jar in _mod_jars(folder)) if folder is not None else []
+            jars = sorted(str(jar) for jar in _mod_jars(folder, loaded_only)) if folder is not None else []
             if jars:
                 result.dependency_jars[dep_id] = jars
             else:

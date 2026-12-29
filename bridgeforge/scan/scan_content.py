@@ -15,102 +15,132 @@ from .scan_javatext import _blank_java_comments
 from .scan_json import _csv_first_column_ids, _emit_json_tolerance_findings, _json_encoding_finding, _json_trailing_data_finding, _load_lenient_json_file, _parse_json, _repair_missing_commas, _unverified_json_syntax_finding
 from .scan_json_load import emit_comment_load_findings
 from .scan_missions import _is_mission_source
+from .scan_spec_files import specs_in
 
 
 def _scan_assets(root: Path, result: ScanResult) -> None:
-    for path in root.rglob("*.json"):
+    _scan_json_assets(root, result)
+    _scan_spec_files(root, result)
+    _scan_csv_assets(root, result)
+    _scan_wing_roles(root, result)
+    _scan_content_graph(root, result)
+
+
+def _read_as_the_game(path: Path, newline: str | None = None) -> tuple[str, UnicodeDecodeError | None]:
+    """The text with each byte that is not UTF-8 replaced, as the game reads it (RC8-63), and the error when there was one."""
+    try:
+        return path.read_text(encoding="utf-8-sig", newline=newline), None
+    except UnicodeDecodeError as exc:
+        return path.read_text(encoding="utf-8-sig", errors="replace", newline=newline), exc
+
+
+def _scan_json_assets(root: Path, result: ScanResult) -> None:
+    for path in sorted(root.rglob("*.json")):
         if path.name == "mod_info.json":
             continue
         try:
-            text = path.read_text(encoding="utf-8-sig")
-        except UnicodeDecodeError as exc:
-            _json_encoding_finding(result, "assets", _relative(root, path), exc)
-            continue
+            text, error = _read_as_the_game(path)
+            if error is not None:
+                _json_encoding_finding(result, "assets", _relative(root, path), error)
         except OSError as exc:
             result.add(id="unreadable-json", category="assets", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation=f"JSON could not be read: {exc}", file=_relative(root, path))
             continue
         try:
             _, tolerances = _parse_json(text)
         except json.JSONDecodeError as exc:
-            repaired = _repair_missing_commas(text)
-            if repaired:
-                result.add(id="json-missing-comma", category="assets", severity="high", classification="REVIEW", confidence="DETERMINISTIC",
-                           explanation="Two values sit on consecutive lines with no comma between them. Starsector's org.json loader rejects that (\"Expected a ',' or ']'\"), so the file fails to load. With a comma at the end of each listed line the file parses as RC8 reads it.",
-                           file=_relative(root, path), evidence=[f"line:{n}" for n in repaired[1]])
-            else:
-                _unverified_json_syntax_finding(result, "assets", _relative(root, path), exc)
+            _report_broken_json(root, result, path, text, exc)
         else:
             _emit_json_tolerance_findings(result, "assets", _relative(root, path), tolerances)
         emit_comment_load_findings(result, "assets", _relative(root, path), text)
-    # Starsector's other JSON-like files: only the trailing-data result (content after the root
-    # never loads) and comments the game cannot read are reported here; their other tolerances are routine and checked elsewhere.
+
+
+def _report_broken_json(root: Path, result: ScanResult, path: Path, text: str, error: json.JSONDecodeError) -> None:
+    repaired = _repair_missing_commas(text)
+    if not repaired:
+        _unverified_json_syntax_finding(result, "assets", _relative(root, path), error)
+        return
+    result.add(id="json-missing-comma", category="assets", severity="high", classification="REVIEW", confidence="DETERMINISTIC",
+               explanation="Two values sit on consecutive lines with no comma between them. Starsector's org.json loader rejects that (\"Expected a ',' or ']'\"), so the file fails to load. With a comma at the end of each listed line the file parses as RC8 reads it.",
+               file=_relative(root, path), evidence=[f"line:{n}" for n in repaired[1]])
+
+
+def _scan_spec_files(root: Path, result: ScanResult) -> None:
+    """Starsector's other JSON-like files: trailing data (content after the root never loads), comments the game cannot read, and a
+    file no parser gets through, which every other check passes over in silence. Their other tolerances are routine and checked
+    elsewhere. A .faction that does not parse is `faction-file-unparsed`; outside data/ the game reads none of them."""
     for suffix in ("*.faction", "*.ship", "*.skin", "*.variant", "*.wpn", "*.proj", "*.system"):
-        for path in root.rglob(suffix):
+        for path in sorted(root.rglob(suffix)):
             try:
-                text = path.read_text(encoding="utf-8-sig")
-            except (OSError, UnicodeDecodeError):
+                text = path.read_text(encoding="utf-8-sig", errors="replace")
+            except OSError:
                 continue
             emit_comment_load_findings(result, "assets", _relative(root, path), text)
             try:
                 _, tolerances = _parse_json(text)
-            except json.JSONDecodeError:
+            except json.JSONDecodeError as exc:
+                if suffix != "*.faction" and path.relative_to(root).parts[0] == "data":
+                    _report_broken_json(root, result, path, text, exc)
                 continue
             if "trailing-data" in tolerances:
                 _json_trailing_data_finding(result, "assets", _relative(root, path), tolerances)
-    for path in root.rglob("*.csv"):
+
+
+def _scan_csv_assets(root: Path, result: ScanResult) -> None:
+    for path in sorted(root.rglob("*.csv")):
         try:
-            with path.open("r", encoding="utf-8-sig", newline="") as handle:
-                rows = csv.reader(handle)
-                header = next(rows, [])
-                if not header or not any(cell.strip() for cell in header):
-                    raise ValueError("CSV has no header row")
-                game: dict[int, _GameCsvRecord] | None = None
-                lines: list[str] = []
-                next_line = rows.line_num + 1
-                for line_number, row in enumerate(rows, start=2):
-                    first_line, next_line = next_line, rows.line_num + 1
-                    if len(row) <= len(header) or not any(cell.strip() for cell in row):
-                        continue
-                    if row[0].lstrip().startswith("#"):
-                        continue  # a comment row Starsector skips (Industrial Evolution's printing_whitelist.csv notes)
-                    if game is None:
-                        text = path.read_bytes().decode("utf-8-sig")  # line ends as the reader above counts them
-                        game, lines = _game_csv_records(text), list(io.StringIO(text, newline=""))
-                    record = game.get(first_line)
-                    if record is not None and len(record.cells) <= len(header):
-                        if _only_a_space_before_a_quote(record, "".join(lines[first_line - 1:record.end_line])):
-                            continue
-                        result.add(
-                            id="csv-field-bare-quote", category="assets", severity="low", classification="REVIEW", confidence="DETERMINISTIC",
-                            explanation=("A quoted field holds a bare quote pair (`\"word\"`). Strict CSV readers split the row, but RC8 "
-                                         "toggles quoting on each bare quote, so the row loads whole and only the quote marks vanish (RC8-39). "
-                                         "Write them doubled (`\"\"word\"\"`) to show them; nothing is in the wrong column."),
-                            file=_relative(root, path), evidence=[f"line:{line_number}", f"id:{row[0]}"])
-                        continue
-                    # Content beyond the header is a spilled row (loads into the wrong columns). Only
-                    # empty trailing cells (spreadsheet padding; Mirfak's hull_mods rows reach 14,726
-                    # cells) are ignored by Starsector but rejected by strict tools; that is SAFE to trim.
-                    spilled = any(cell.strip() for cell in row[len(header):])
-                    result.add(
-                        id="csv-row-extra-columns",
-                        category="assets",
-                        severity="high" if spilled else "low",
-                        classification="MANUAL" if spilled else "SAFE",
-                        confidence="DETERMINISTIC",
-                        explanation=(
-                            "A CSV row has more fields than its header. Live revival testing showed that spilled description and hullmod rows can pass superficial parsing but load into the wrong columns; restore the intended row structure from authoritative data."
-                            if spilled else
-                            "A CSV row has empty cells beyond its header (spreadsheet padding). Starsector ignores them, but strict tools such as Project Go reject the file. `fix csv-row-extra-columns` trims them without changing any value."
-                        ),
-                        file=_relative(root, path),
-                        evidence=[f"line:{line_number}", f"header-columns:{len(header)}", f"row-columns:{len(row)}", *[f"extra:{value}" for value in row[len(header):len(header) + 3]]],
-                    )
-        except UnicodeDecodeError as exc:
-            result.add(id="csv-encoding-unverified", category="assets", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"CSV could not be decoded as UTF-8 ({exc}). Encoding is separate from CSV structure; verify the target loader before conversion.", file=_relative(root, path))
+            text, error = _read_as_the_game(path, newline="")
+            if error is not None:
+                result.add(id="csv-encoding-unverified", category="assets", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"CSV could not be decoded as UTF-8 ({error}). Encoding is separate from CSV structure; verify the target loader before conversion.", file=_relative(root, path))
+            _scan_csv_rows(root, result, path, text)
         except (OSError, csv.Error, ValueError) as exc:
             result.add(id="invalid-csv", category="assets", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation=f"CSV could not be read: {exc}", file=_relative(root, path))
-    _scan_wing_roles(root, result)
-    _scan_content_graph(root, result)
+
+
+def _scan_csv_rows(root: Path, result: ScanResult, path: Path, text: str) -> None:
+    rows = csv.reader(io.StringIO(text, newline=""))
+    header = next(rows, [])
+    if not header or not any(cell.strip() for cell in header):
+        raise ValueError("CSV has no header row")
+    game: dict[int, _GameCsvRecord] | None = None
+    lines: list[str] = []
+    next_line = rows.line_num + 1
+    for line_number, row in enumerate(rows, start=2):
+        first_line, next_line = next_line, rows.line_num + 1
+        if len(row) <= len(header) or not any(cell.strip() for cell in row):
+            continue
+        if row[0].lstrip().startswith("#"):
+            continue  # a comment row Starsector skips (Industrial Evolution's printing_whitelist.csv notes)
+        if game is None:
+            game, lines = _game_csv_records(text), list(io.StringIO(text, newline=""))
+        record = game.get(first_line)
+        if record is not None and len(record.cells) <= len(header):
+            if _only_a_space_before_a_quote(record, "".join(lines[first_line - 1:record.end_line])):
+                continue
+            result.add(
+                id="csv-field-bare-quote", category="assets", severity="low", classification="REVIEW", confidence="DETERMINISTIC",
+                explanation=("A quoted field holds a bare quote pair (`\"word\"`). Strict CSV readers split the row, but RC8 "
+                             "toggles quoting on each bare quote, so the row loads whole and only the quote marks vanish (RC8-39). "
+                             "Write them doubled (`\"\"word\"\"`) to show them; nothing is in the wrong column."),
+                file=_relative(root, path), evidence=[f"line:{line_number}", f"id:{row[0]}"])
+            continue
+        # Content beyond the header is a spilled row (loads into the wrong columns). Only
+        # empty trailing cells (spreadsheet padding; Mirfak's hull_mods rows reach 14,726
+        # cells) are ignored by Starsector but rejected by strict tools; that is SAFE to trim.
+        spilled = any(cell.strip() for cell in row[len(header):])
+        result.add(
+            id="csv-row-extra-columns",
+            category="assets",
+            severity="high" if spilled else "low",
+            classification="MANUAL" if spilled else "SAFE",
+            confidence="DETERMINISTIC",
+            explanation=(
+                "A CSV row has more fields than its header. Live revival testing showed that spilled description and hullmod rows can pass superficial parsing but load into the wrong columns; restore the intended row structure from authoritative data."
+                if spilled else
+                "A CSV row has empty cells beyond its header (spreadsheet padding). Starsector ignores them, but strict tools such as Project Go reject the file. `fix csv-row-extra-columns` trims them without changing any value."
+            ),
+            file=_relative(root, path),
+            evidence=[f"line:{line_number}", f"header-columns:{len(header)}", f"row-columns:{len(row)}", *[f"extra:{value}" for value in row[len(header):len(header) + 3]]],
+        )
 
 
 @dataclass(frozen=True)
@@ -246,10 +276,10 @@ def _scan_content_graph(root: Path, result: ScanResult) -> None:
     variants_root = root / "data" / "variants"
     variant_ids = set(_declared_spec_ids(variants_root, "*.variant", "variantId"))
     misplaced: list[dict[str, str]] = []
-    for path in sorted(variants_root.glob("*.variant")):
+    for path in specs_in(variants_root, ".variant"):
         try:
-            data, _ = _parse_json(path.read_text(encoding="utf-8-sig"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            data, _ = _parse_json(path.read_text(encoding="utf-8-sig", errors="replace"))
+        except (OSError, json.JSONDecodeError):
             continue
         if not isinstance(data, dict):
             continue
@@ -290,8 +320,9 @@ def _scan_content_graph(root: Path, result: ScanResult) -> None:
 
 
 def _source_class_index(root: Path) -> dict[str, str]:
+    """{class: its source}. When a class has two, the one under data/ is given, since the game compiles that one."""
     names: dict[str, str] = {}
-    for path in root.rglob("*.java"):
+    for path in sorted(root.rglob("*.java")):
         if "disabled_files" in path.relative_to(root).parts:
             continue
         try:
@@ -302,14 +333,16 @@ def _source_class_index(root: Path) -> dict[str, str]:
         # Comments blanked: "// Only class allowed to import ..." came before Flu-X NexCompat's declaration.
         declared = re.search(r"\b(?:public\s+)?(?:class|interface|enum)\s+(\w+)", _blank_java_comments(text, strings=True))
         if package and declared:
-            names[f"{package.group(1)}.{declared.group(1)}"] = _relative(root, path)
+            name = f"{package.group(1)}.{declared.group(1)}"
+            if not names.get(name, "").startswith("data/"):
+                names[name] = _relative(root, path)
     return names
 
 
 def _scan_configured_class_integrity(root: Path, result: ScanResult) -> None:
     local_classes = _source_class_index(root)
     references: set[str] = set()
-    for path in root.rglob("*"):
+    for path in sorted(root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in {".csv", ".json", ".faction", ".ship", ".variant", ".system"}:
             continue
         try:
@@ -392,7 +425,7 @@ def _scan_star_type_undefined(root: Path, result: ScanResult, vanilla_core: Path
     if not defined:
         return
     used: dict[str, list[str]] = {}
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         try:
             text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -439,7 +472,7 @@ def _scan_procgen_rows(root: Path, result: ScanResult, vanilla_core: Path | None
     campaign_ids_used: dict[str, list[str]] = {}
     mission_ids_used: set[str] = set()
     jar_present = bool(list(root.rglob("*.jar")))
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         try:
             text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -520,7 +553,7 @@ def _faction_ids(faction_dir: str, _stamp: int | None) -> frozenset[str]:
     folder = Path(faction_dir)
     if not folder.is_dir():
         return frozenset()
-    for path in folder.glob("*.faction"):
+    for path in sorted(folder.glob("*.faction")):
         data = _load_lenient_json_file(path)
         if isinstance(data, dict):
             faction_id = data.get("id")
@@ -574,7 +607,7 @@ def _scan_rules_condition_defects(root: Path, result: ScanResult, vanilla_core: 
     if vanilla_core is None or not faction_refs:
         return
     known = _vanilla_faction_ids(vanilla_core)
-    for path in (root / "data" / "world" / "factions").glob("*.faction"):
+    for path in sorted((root / "data" / "world" / "factions").glob("*.faction")):
         data = _load_lenient_json_file(path)
         known.add(data["id"] if isinstance(data, dict) and isinstance(data.get("id"), str) else path.stem)
     unknown = sorted({f"rule:{rule_id} -> {faction}" for rule_id, faction in faction_refs if faction not in known})

@@ -1462,7 +1462,7 @@ class RefuseShadowedEditTests(unittest.TestCase):
     def test_refuses_when_the_mods_own_jar_shadows_the_edited_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
+            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a","jars":["jars/fixture.jar"]}')
             _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
             write_jar(root / "jars" / "fixture.jar", {"data/hullmods/Tow.class": build_class_file("data/hullmods/Tow")})
             self.assertEqual(len(_findings(scan_mod(root), "target-interface-method-missing")), 2)
@@ -1476,7 +1476,7 @@ class RefuseShadowedEditTests(unittest.TestCase):
     def test_allow_shadowed_edit_overrides_the_refusal(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
+            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a","jars":["jars/fixture.jar"]}')
             _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
             write_jar(root / "jars" / "fixture.jar", {"data/hullmods/Tow.class": build_class_file("data/hullmods/Tow")})
             plan = compute_fix(root, "target-interface-method-missing", {"allow_shadowed_edit": True})
@@ -1486,7 +1486,7 @@ class RefuseShadowedEditTests(unittest.TestCase):
     def test_no_jar_present_is_not_refused(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
+            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a","jars":["jars/fixture.jar"]}')
             _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
             plan = compute_fix(root, "target-interface-method-missing")
             apply_fix(plan)
@@ -1495,7 +1495,7 @@ class RefuseShadowedEditTests(unittest.TestCase):
     def test_cli_surfaces_the_refusal_and_the_override_flag_clears_it(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')
+            _write(root / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a","jars":["jars/fixture.jar"]}')
             _write(root / "data" / "hullmods" / "Tow.java", self.MOD)
             write_jar(root / "jars" / "fixture.jar", {"data/hullmods/Tow.class": build_class_file("data/hullmods/Tow")})
             exit_code = main(["fix", str(root), "--finding", "target-interface-method-missing", "--apply"])
@@ -1515,7 +1515,7 @@ class RefuseCrossModShadowedEditTests(unittest.TestCase):
 
     def _provider(self, root: Path) -> Path:
         provider = root / "providers" / "basemod"
-        _write(provider / "mod_info.json", '{"id":"basemod","name":"Base Mod"}')
+        _write(provider / "mod_info.json", '{"id":"basemod","name":"Base Mod","jars":["jars/base.jar"]}')
         write_jar(provider / "jars" / "base.jar", {"data/hullmods/Tow.class": build_class_file("data/hullmods/Tow")})
         return provider
 

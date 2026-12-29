@@ -10,12 +10,13 @@ from ..lazylib_compat import scan_lazylib_compat
 from ..magiclib_compat import scan_magiclib_compat
 from ..models import ScanResult
 from pathlib import Path
-from .scan_campaign import _lookup_null_guarded, _scan_core_campaign_plugin_reregistered, _scan_removed_market_condition_ids, _scan_system_generation_unguarded, _system_lookup_null_guarded
+from .scan_campaign import _lookup_null_guarded, _scan_core_campaign_plugin_reregistered, _scan_removed_market_condition_ids, _scan_system_generation_unguarded
 from .scan_combat import _scan_hulk_death_effect_repeats, _scan_hullmod_fleet_dereference, _scan_hullmod_instance_state, _scan_rules_firebest_populate_options, _scan_saved_object_holds_market_ref, _scan_weapon_effect_static_state
-from .scan_common import CUSTOM_DIALOG_DELEGATE_PATTERN, CUSTOM_UI_PLUGIN_PATTERN, EXTERNAL_CAMPAIGN_MEMORY_PREFIXES, EXTERNAL_MOD_API_PACKAGES, HARDCODED_ENTITY_LOOKUP_PATTERN, HARDCODED_SYSTEM_LOOKUP_PATTERN, LEGACY_API_RULES, LIBRARY_PACKAGES, MEMORY_SELF_STORE_PATTERN, PERCENT_MULTIPLIER_PATTERN, RELEASE_BLOCKING_TODO_PATTERN, ROBOT_INPUT_INJECTION_PATTERN, RUNTIME_PLACEHOLDER_PATTERN, TARGET_INTERFACE_CONTRACTS, _INTERFACE_BASE_CLASSES, _relative
+from .scan_common import EXTERNAL_CAMPAIGN_MEMORY_PREFIXES, EXTERNAL_MOD_API_PACKAGES, HARDCODED_ENTITY_LOOKUP_PATTERN, HARDCODED_SYSTEM_LOOKUP_PATTERN, LEGACY_API_RULES, LIBRARY_PACKAGES, MEMORY_SELF_STORE_PATTERN, PERCENT_MULTIPLIER_PATTERN, RELEASE_BLOCKING_TODO_PATTERN, ROBOT_INPUT_INJECTION_PATTERN, RUNTIME_PLACEHOLDER_PATTERN, _relative
 from .scan_compile import _scan_dependency_version_major, _scan_loose_script_janino_risk
 from .scan_factions import _scan_faction_trait_weight_legacy_personality_ids, _scan_personality_ids
 from .scan_fleets import _external_memory_keys_harmless, _scan_bare_market_fleet_source, _scan_legacy_event_report
+from .scan_interface_contracts import _scan_interface_contracts
 from .scan_jarchecks import LEGACY_VANILLA_CLASSES, VANILLA_LOOSE_SCRIPT_CLASSES, _console_command_classes, _scan_jar_interface_methods, _scan_jar_linkage
 from .scan_javatext import _blank_java_comments, _extract_call_arguments_text, _split_call_arguments
 from .scan_libraries import _local_class_names, _mod_info_declares_dependency, _scan_aotd_toolbox_version, _sources_mentioning
@@ -33,7 +34,7 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
     imports: set[str] = set()
     import_locations: dict[str, tuple[str, int | None]] = {}
     content_owners: dict[str, list[str]] = {}
-    for source in root.rglob("*.java"):
+    for source in sorted(root.rglob("*.java")):
         relative = _relative(root, source)
         try:
             raw_bytes = source.read_bytes()
@@ -49,7 +50,7 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
             for fact in file_import_facts:
                 import_locations.setdefault(fact["value"], (relative, fact.get("line")))
         else:
-            found_imports = re.findall(r"^\s*import\s+([\w.]+(?:\.\*)?)\s*;", text, re.M)
+            found_imports = re.findall(r"^\s*import\s+(?:static\s+)?([\w.]+(?:\.\*)?)\s*;", text, re.M)
             imports.update(found_imports)
             for name in found_imports:
                 import_locations.setdefault(name, (relative, None))
@@ -69,49 +70,7 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                 evidence=["throw new UnsupportedOperationException"],
             )
         if active_source:
-            for contract_id, contract in TARGET_INTERFACE_CONTRACTS.items():
-                if contract["implements"].search(text) and not contract["method"].search(text):
-                    interface = contract.get("interface", contract_id)
-                    # A class extending RC8's base class inherits the method (javap 2026-10-05: BaseHullMod has
-                    # showInRefitScreenModPickerFor/isSModEffectAPenalty, BaseShipSystemScript all six overrides).
-                    # Grytpype & Moriarty's hull mods "extends BaseHullMod implements HullModEffect" were flagged.
-                    base = _INTERFACE_BASE_CLASSES.get(interface)
-                    if base and re.search(r"\bextends\s+(?:[\w.]+\.)?" + base + r"\b", text):
-                        continue
-                    result.add(
-                        id="target-interface-method-missing",
-                        category="source-api",
-                        severity="critical",
-                        classification="MANUAL",
-                        confidence="DETERMINISTIC",
-                        explanation=f"This source implements Starsector's {interface} but lacks the 0.98a-required {contract['signature']}. It will fail Janino/Javac loading before the mod can start. {contract['suggestion']}",
-                        file=relative,
-                        evidence=[interface, contract["signature"]],
-                    )
-        if active_source:
-            missing_callbacks = _custom_ui_plugins_missing_button_callback(text)
-            if missing_callbacks:
-                result.add(
-                    id="missing-custom-ui-button-pressed-callback",
-                    category="source-api",
-                    severity="high",
-                    classification="REVIEW",
-                    confidence="HIGH",
-                    explanation="CustomUIPanelPlugin implementations in 0.98a require buttonPressed(Object). Add a no-op callback when the panel has no button handling, then runtime-test the UI.",
-                    file=relative,
-                    evidence=[f"{missing_callbacks} plugin block(s) missing buttonPressed(Object)"],
-                )
-        if active_source and CUSTOM_DIALOG_DELEGATE_PATTERN.search(text) and re.search(r"\bcreateCustomDialog\s*\(\s*CustomPanelAPI\s+\w+\s*\)", text):
-            result.add(
-                id="legacy-custom-dialog-delegate-signature",
-                category="source-api",
-                severity="high",
-                classification="REVIEW",
-                confidence="HIGH",
-                explanation="CustomDialogDelegate#createCustomDialog now receives CustomDialogCallback in 0.98a. Update the signature and preserve any required callback behavior before runtime-testing the dialog.",
-                file=relative,
-                evidence=["createCustomDialog(CustomPanelAPI)"],
-            )
+            _scan_interface_contracts(root, text, relative, result)
         if active_source and RELEASE_BLOCKING_TODO_PATTERN.search(text):
             result.add(
                 id="release-blocking-source-todo",
@@ -162,10 +121,11 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
         if active_source:
             # A commented-out lookup never runs (Kingdom of Terra's KTModPlugin, 2026-12-26; ROADMAP-3 104.37).
             code = _blank_java_comments(text)
-            for system_name in HARDCODED_SYSTEM_LOOKUP_PATTERN.findall(code):
+            for match in HARDCODED_SYSTEM_LOOKUP_PATTERN.finditer(code):
+                system_name = match.group(1)
                 # Zorg18's spawner and Flu-X's plugin both null-check the lookup (2026-09-14): a guarded
                 # lookup already survives a missing system, so it isn't a review item.
-                guarded = _system_lookup_null_guarded(code, system_name)
+                guarded = _lookup_null_guarded(code, "getStarSystem", system_name, match.start())
                 result.add(
                     id="hard-coded-campaign-system-reference",
                     category="campaign",
@@ -176,8 +136,9 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                     file=relative,
                     evidence=[system_name] + (["null-guarded"] if guarded else []),
                 )
-            for entity_id in HARDCODED_ENTITY_LOOKUP_PATTERN.findall(code):
-                guarded = _lookup_null_guarded(code, "getEntityById", entity_id)
+            for match in HARDCODED_ENTITY_LOOKUP_PATTERN.finditer(code):
+                entity_id = match.group(1)
+                guarded = _lookup_null_guarded(code, "getEntityById", entity_id, match.start())
                 result.add(
                     id="hard-coded-campaign-entity-reference",
                     category="campaign",
@@ -594,34 +555,3 @@ def _scan_source_build_dependencies(root: Path, result: ScanResult, import_locat
                 file=first_file,
                 evidence=evidence,
             )
-
-
-def _custom_ui_plugins_missing_button_callback(text: str) -> int:
-    """Return plugin blocks that lack the 0.98a button callback.
-
-    This is deliberately brace-aware rather than file-wide: an anonymous
-    plugin can be missing the callback even when another implementation in the
-    same source file defines one. Java parsing is not required for this narrow
-    structural check, and an unmatched brace simply leaves that block for
-    manual review.
-    """
-    missing = 0
-    for match in CUSTOM_UI_PLUGIN_PATTERN.finditer(text):
-        opening = match.end() - 1 if text[match.end() - 1] == "{" else text.find("{", match.end())
-        if opening < 0:
-            missing += 1
-            continue
-        depth = 0
-        closing = -1
-        for index in range(opening, len(text)):
-            if text[index] == "{":
-                depth += 1
-            elif text[index] == "}":
-                depth -= 1
-                if depth == 0:
-                    closing = index
-                    break
-        block = text[opening: closing + 1] if closing >= 0 else text[opening:]
-        if not re.search(r"\bbuttonPressed\s*\(", block):
-            missing += 1
-    return missing

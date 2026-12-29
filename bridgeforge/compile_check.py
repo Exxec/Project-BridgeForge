@@ -284,7 +284,7 @@ def compile_loose_scripts(root: Path, vanilla_core: Path | None = None, jdk: Pat
         }
 
     sources = discover_loose_scripts(root)
-    classpath_result = assemble_classpath(root, vanilla_core, provider_roots)
+    classpath_result = assemble_classpath(root, vanilla_core, provider_roots, loaded_only=True)
     base["jdk"] = {"home": str(jdk_info.home), "source": jdk_info.source}
     base["classpath"] = classpath_result.summary()
 

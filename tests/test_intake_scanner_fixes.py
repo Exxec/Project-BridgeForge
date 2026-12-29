@@ -68,7 +68,7 @@ class CrossModLooseScriptShadowTests(unittest.TestCase):
 
     def _base_mod(self, root: Path, class_name: str) -> Path:
         base = root / "providers" / "basemod"
-        _write(base / "mod_info.json", json.dumps({"id": "basemod", "name": "Base Mod"}))
+        _write(base / "mod_info.json", json.dumps({"id": "basemod", "name": "Base Mod", "jars": ["jars/base.jar"]}))
         (base / "jars").mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(base / "jars" / "base.jar", "w") as archive:
             archive.writestr(f"{class_name.replace('.', '/')}.class", _class(class_name.replace(".", "/")))

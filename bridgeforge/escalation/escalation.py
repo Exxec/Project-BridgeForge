@@ -576,10 +576,10 @@ def _lost_with_their_source(without_source: list[str], before: Path, after: Path
 def _rebuild_attempt_jar(workspace: Path, packet: dict, attempt_dir: Path, source_root: str) -> dict:
     """Rebuild the mod's jar from the attempt's own sources, in the attempt folder (ROADMAP P15 31.7). A source edit in a
     compiled mod changes nothing until the jar is rebuilt; refuse unless the build passes and loses no class or member."""
-    from bridgeforge.mod_files import read_mod_info
+    from bridgeforge.mod_files import jar_entries, read_mod_info
     from bridgeforge.rebuild_jar import rebuild_jar
 
-    jars = (read_mod_info(workspace / "working") or {}).get("jars") or []
+    jars = jar_entries(read_mod_info(workspace / "working"))
     if len(jars) != 1:
         raise EscalationError(f"--rebuild-jar needs exactly one jar in mod_info.json (found {len(jars)}); rebuild by hand.")
     result = rebuild_jar(attempt_dir, sources=f"working/{source_root.rstrip('/')}", jar=f"working/{jars[0]}",
@@ -653,10 +653,10 @@ def _patch_into_jars(workspace: Path, packet: dict, sandbox: Path, changed: list
 
     from bridgeforge.bytecode.jar_patch import patch_jar_classes
     from bridgeforge.jar_backed import class_entry
-    from bridgeforge.mod_files import read_mod_info
+    from bridgeforge.mod_files import jar_entries, read_mod_info
 
     working = workspace / "working"
-    jars = [j for j in (read_mod_info(working) or {}).get("jars") or [] if isinstance(j, str) and (working / j).is_file()]
+    jars = [j for j in jar_entries(read_mod_info(working)) if (working / j).is_file()]
     held = {}
     for jar in jars:
         with zipfile.ZipFile(working / jar) as archive:

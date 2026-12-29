@@ -9,6 +9,7 @@ from .scan_common import _relative
 from .scan_json import _parse_json, _read_csv_rows_lenient
 from .scan_mission_variants import _folder_content
 from .scan_references import _dependency_roots
+from .scan_spec_files import spec_files
 
 FINDING = "drone-system-variant-missing"
 _SYSTEMS = Path("data") / "shipsystems"
@@ -32,7 +33,7 @@ def _rows(path: Path) -> list[dict[str, str]]:
 def _systems_carried(source: Path) -> set[str]:
     """Ship system ids the hulls and skins of one folder carry: `system id`, a skin's `systemId`, and a phase ship's
     `defense id`, which the Ship constructor builds as a system too (RC10 javap 2026-12-22)."""
-    carried = {_load(path).get("systemId") for path in (source / "data" / "hulls").rglob("*.skin")}
+    carried = {_load(path).get("systemId") for path in spec_files(source, ".skin")}
     for row in _rows(source / "data" / "hulls" / "ship_data.csv"):
         carried.add(row.get("system id"))
         if (row.get("shield type") or "").upper() == "PHASE":

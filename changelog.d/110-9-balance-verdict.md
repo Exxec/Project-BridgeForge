@@ -1,0 +1,1 @@
+- `balance-verdict` records what a person who played a balance setting said about it (too weak, right, too strong) beside its measured rating, and says when the two disagree (ROADMAP-3 110.9 b).

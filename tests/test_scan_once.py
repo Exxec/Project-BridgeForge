@@ -92,7 +92,7 @@ class OncePerScanTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             mod = _mod(root / "mods/M", "m")
             _write(mod / "data/hulls/h.ship", '{"hullId": "h"}')
-            _write(mod / "data/hulls/s.skin", '{"skinHullId": "s", "baseHullId": "h"}')
+            _write(mod / "data/hulls/skins/s.skin", '{"skinHullId": "s", "baseHullId": "h"}')
             _write(mod / "data/weapons/w.wpn", '{"id": "w"}')
             for ask, module in ((lambda: scan_ships._ship_file_index(mod, None), scan_ships), (lambda: scan_ships._skin_index(mod, None), scan_ships),
                                 (lambda: scan_ships._wpn_type_size_index(mod, None), scan_ships),

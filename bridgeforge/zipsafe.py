@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import zipfile
+import zlib
 
 MAX_ENTRY_BYTES = 200 * 1024 * 1024  # any resource a real mod ships is far below this
 MAX_CLASS_BYTES = 32 * 1024 * 1024  # a compiled class is a few hundred KB at most
@@ -30,6 +31,11 @@ _PLAIN_BINARY_NAME = re.compile(r"[A-Za-z0-9_$]+(?:\.[A-Za-z0-9_$]+)*")
 
 class ZipEntryTooLarge(OSError):
     """An archive entry is larger than the limit the caller allows."""
+
+
+# What reading one entry can raise: a bad CRC, a compression Python lacks (Deflate64), an encrypted entry (RuntimeError), a corrupt
+# or a truncated deflate stream. A walk that catches these loses that entry only, not the rest of the jar (106.3).
+ENTRY_ERRORS = (OSError, zipfile.BadZipFile, KeyError, NotImplementedError, RuntimeError, zlib.error, EOFError)
 
 
 def read_limited(archive: zipfile.ZipFile, member: str | zipfile.ZipInfo, max_bytes: int = MAX_ENTRY_BYTES) -> bytes:

@@ -20,8 +20,10 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 1 done 2026-12-28, the code that rewrites mods (A1-A16, #415) and the workspace life cycle (B1-B17, #416): 33 groups of faults, 32 fixed, each set of fixes
   reviewed again (20 more findings, fixed). No archived mod shows a fault that could be looked for. B2, an accepted finding that lists several ids remembers only the
   first: fixed 2026-12-28 as the owner chose ("Yes to both"): new acceptances record everything, the 2,925 old ones keep working and are counted as not fully recorded.
-  Area 2 done 2026-12-28, `escalation/` and the agent commands: 12 groups, all fixed (C1-C12); the two costliest never happened in the real ledgers. Next: the areas left in
-  `docs/WHOLE_REPO_REVIEW_PLAN.md`.
+  Area 2 done 2026-12-28, `escalation/` and the agent commands: 12 groups, all fixed (C1-C12); the two costliest never happened in the real ledgers.
+  Area 3 done 2026-12-28, the scanner: 28 groups (D1-D17, E1-E11), all fixed, and 20 more from the second review. A comparison over 374 workspaces found missions in jars that name
+  ships nothing defines in three archived mods; they are repaired and wait for their live test. Left: one rig boot to settle whether `shiproles-wing-id` is a fault at all (E11).
+  Next: `save/` and `bytecode/`, then the areas left in `docs/WHOLE_REPO_REVIEW_PLAN.md`.
   Status: OPEN
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Status: OPEN
@@ -193,7 +195,10 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   (a) built 2026-12-28: `balance-record LOG... --targets FILE` turns the `BALANCE` lines of one or more played runs of the same game and mod build into a
   versioned record under `bridgeforge-state/balance/`, each setting rated from the target file; a target nobody played gives no rating, fewer than three
   battles is said, and different builds are refused. The first record (EXORENDER-12, 48 battles) gives the ratings worked out by hand. Tests: `test_balance_record.py`.
-  Open: the person's verdicts (b), VoidSmith's side (c) and the carry-over (d).
+  (b) built 2026-12-28: the target file came with (a); `balance-verdict RECORD --setting ... --verdict too-weak|right|too-strong --by ... --words "..."` appends what the person who
+  played it said to `bridgeforge-state/balance/VERDICTS.jsonl`, beside the rating, and says when the two disagree (then the thresholds are the likely error). A setting nobody
+  played is refused; without RECORD it lists the newest verdicts. It moves no threshold. Tests: `test_balance_verdict.py`.
+  Open: VoidSmith's side (c) and the carry-over (d).
   (e) Added 2026-12-28, for later (owner: "we may have to set voidsmith to produce scenarios to test via bridgeforge then adjust balance based on that"): VoidSmith writes the
   battles to play as a versioned scenario file (setup, settings to try, repeats, what to measure, and why this battle tells the most); BridgeForge checks the file, refuses
   what its test mod cannot stage, plays it behind the usual idle gate and returns a balance record; VoidSmith proposes the next values. A person approves every change of numbers, and a

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import threading
 from collections import OrderedDict
+from functools import lru_cache
 
 
 def _method_body(text: str, name: str) -> str:
@@ -110,34 +111,37 @@ def _split_call_arguments(args_text: str) -> list[str]:
     return args
 
 
-def _enclosing_method_span(text: str, position: int) -> tuple[int, int]:
+# As above, and a method with no modifier (`void generate(SectorAPI sector) {`). Apart, because the guard fixer edits only what
+# the pattern above recognises.
+_ANY_METHOD_SIGNATURE_PATTERN = re.compile(
+    _METHOD_SIGNATURE_PATTERN.pattern
+    + r"|(?<![\w.$])(?:void|boolean|byte|char|short|int|long|float|double|[A-Z]\w*(?:<[^;{}()]{0,200}>)?)(?:\[\])*\s+[\w$]+\s*\([^()]*\)"
+      r"\s*(?:throws\s+[\w.,\s]+)?\{")
+
+
+def _enclosing_method_span(text: str, position: int, signature: re.Pattern = _METHOD_SIGNATURE_PATTERN) -> tuple[int, int]:
     """Return the (start, end) offsets of the innermost method body enclosing `position`.
 
     Uses a simple signature regex plus brace counting; falls back to the whole file when no
     enclosing method is recognized (still safe: guard detection then just looks file-wide).
     """
-    best: tuple[int, int] | None = None
-    for match in _METHOD_SIGNATURE_PATTERN.finditer(text):
-        body_start = match.end() - 1
-        if body_start > position:
-            continue
-        depth = 0
-        end = None
-        for index in range(body_start, len(text)):
-            if text[index] == "{":
-                depth += 1
-            elif text[index] == "}":
-                depth -= 1
-                if depth == 0:
-                    end = index + 1
-                    break
-        if end is None or not (body_start <= position < end):
-            continue
-        if best is None or match.start() > best[0]:
-            best = (match.start(), end)
-    if best is None:
-        return 0, len(text)
-    return best
+    enclosing = [(start, end) for start, body, end in _method_spans(text, signature) if body <= position < end]
+    return max(enclosing) if enclosing else (0, len(text))
+
+
+@lru_cache(maxsize=8)
+def _method_spans(text: str, signature: re.Pattern) -> tuple[tuple[int, int, int], ...]:
+    """(signature start, body start, body end) of each recognised method whose braces close; kept because a generator class
+    asks once per lookup it holds."""
+    spans = []
+    for match in signature.finditer(text):
+        depth, body = 0, match.end() - 1
+        for index in range(body, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[index], 0)
+            if depth == 0:
+                spans.append((match.start(), body, index + 1))
+                break
+    return tuple(spans)
 
 
 # ROADMAP-3 96.5 P4: some 40 source checks each blank every .java file again (a Sunrider scan: 4,523 calls for 86 files,
@@ -183,6 +187,10 @@ def _blank_java_comments(text: str, strings: bool = False) -> str:
     return result
 
 
+# Java 15's text block opens with three quotes and the end of the line; an escape inside may hold a quote.
+_TEXT_BLOCK = re.compile(r'"""[ \t\f]*\r?\n((?:[^"\\]|\\.|"(?!""))*)"""', re.S)
+
+
 def _blank_java_comments_uncached(text: str, strings: bool = False) -> str:
     """Blank out // and /* */ comment text with spaces, keeping newlines so offsets and line numbers hold.
 
@@ -190,12 +198,18 @@ def _blank_java_comments_uncached(text: str, strings: bool = False) -> str:
     commented-out code (a disabled setCircularOrbit block in Legacy of Arkgneisis's procgen generator).
     With strings=True the literals' contents are blanked too (quotes kept): declaration matchers need it,
     since Xenoargh's AI Overhaul logs "couldn't find the class for a System" and archaeology read a class
-    named `for` out of it (2026-09-14).
+    named `for` out of it (2026-09-14). A text block (three quotes to three quotes) is one literal: `//` in it is text.
     """
     out = list(text)
     index, length = 0, len(text)
     while index < length:
         char = text[index]
+        block = _TEXT_BLOCK.match(text, index) if char == '"' else None
+        if block:
+            if strings:
+                out[block.start(1):block.end(1)] = re.sub(r"[^\n]", " ", block.group(1))
+            index = block.end()
+            continue
         if char in "\"'":
             index += 1
             while index < length and text[index] != char and text[index] != "\n":
@@ -258,26 +272,86 @@ def _call_argument_count(text: str, index: int) -> int:
     return 0
 
 
-_MOD_GUARD_VARIABLE = re.compile(r"\bboolean\s+(\w+)\s*=[^;]*isModEnabled\s*\(")
+_MOD_GUARD_VARIABLE = re.compile(r"\bboolean\s+(\w+)\s*=([^;]*\bisModEnabled\s*\([^;]*);")
 _IF_BLOCK = re.compile(r"\bif\s*\(([^{};]*)\)\s*\{")
+_ENABLED_CALL = re.compile(r"[\w.()\s]*\bisModEnabled\s*\((?:[^()]|\([^()]*\))*\)")
+_BOOLEAN_COMPARISON = re.compile(r"(.*?)([!=])=\s*(true|false)", re.S)
+_REVERSED_COMPARISON = re.compile(r"(true|false)\s*([!=])=(.*)", re.S)
+_BOOLEAN_CHOICE = re.compile(r"(.*?)\?\s*(true|false)\s*:\s*(true|false)", re.S)
+
+
+def _split_operator(condition: str, operator: str) -> list[str]:
+    """The operands of `||` or `&&` outside parentheses."""
+    parts, depth, start, index = [], 0, 0, 0
+    while index < len(condition):
+        depth += {"(": 1, ")": -1}.get(condition[index], 0)
+        if depth == 0 and condition.startswith(operator, index):
+            parts.append(condition[start:index])
+            index += len(operator)
+            start = index
+            continue
+        index += 1
+    return [*parts, condition[start:]]
+
+
+def _needs_other_mod(condition: str, value: bool, variables: dict[str, set[bool]]) -> bool:
+    """True when `condition` can be `value` only with another mod enabled. `variables`: {name: the values of it that need one}."""
+    condition = condition.strip()
+    if choice := _BOOLEAN_CHOICE.fullmatch(condition):  # `x ? true : false` is x, `x ? false : true` its opposite
+        asked = value == (choice.group(2) == "true")
+        return choice.group(2) != choice.group(3) and _needs_other_mod(choice.group(1), asked, variables)
+    for operator, all_needed in (("||", value), ("&&", not value)):
+        terms = _split_operator(condition, operator)
+        if len(terms) > 1:
+            answers = [_needs_other_mod(term, value, variables) for term in terms]
+            return all(answers) if all_needed else any(answers)
+    if comparison := _BOOLEAN_COMPARISON.fullmatch(condition):
+        same = (comparison.group(2) == "=") == (comparison.group(3) == "true")
+        return _needs_other_mod(comparison.group(1), value == same, variables)
+    if comparison := _REVERSED_COMPARISON.fullmatch(condition):
+        same = (comparison.group(2) == "=") == (comparison.group(1) == "true")
+        return _needs_other_mod(comparison.group(3), value == same, variables)
+    if condition.startswith("!"):
+        return _needs_other_mod(condition[1:], not value, variables)
+    if condition.startswith("(") and condition.endswith(")") and _closes_at_end(condition):
+        return _needs_other_mod(condition[1:-1], value, variables)
+    name = condition.removeprefix("this.")
+    return value in variables.get(name, set()) or (value and _ENABLED_CALL.fullmatch(condition) is not None)
+
+
+def _closes_at_end(text: str) -> bool:
+    depth = 0
+    for index, char in enumerate(text):
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        if depth == 0:
+            return index == len(text) - 1
+    return False
+
+
+def _guard_variables(text: str) -> dict[str, set[bool]]:
+    """{boolean variable: its values that need another mod}, by what every declaration of that name agrees on."""
+    found: dict[str, set[bool]] = {}
+    for name, value in _MOD_GUARD_VARIABLE.findall(text):
+        needs = {wanted for wanted in (True, False) if _needs_other_mod(value, wanted, {})}
+        found[name] = found[name] & needs if name in found else needs
+    return found
 
 
 def _blank_mod_guarded_blocks(text: str) -> str:
-    """`text` with the body of every `if (...) { }` whose condition tests that another mod is enabled replaced by spaces (newlines kept).
+    """`text` with the body of every `if (...) { }` that runs only with another mod enabled replaced by spaces (newlines kept).
 
     A mission that names `swp_gryphon_xiv_eli` inside `if (swp) { }`, `swp` being `boolean swp = ...isModEnabled("swp")`, never
     reaches the game without that mod, so its variants are not this mod's missing references (Vayra's Ship Pack and Kadur Remnant,
-    REG-20261012). A negated test (`!swp`) guards nothing and an `else` branch is left as it is. Call on comment-blanked text."""
-    guard_variables = set(_MOD_GUARD_VARIABLE.findall(text))
+    REG-20261012). A block that also runs without the mod is kept: `!Global...isModEnabled("x")`, `... == false`, and
+    `a || isModEnabled("x")` (review 106.3 area 3, 2026-12-28); an `else` branch is left as it is. Call on comment-blanked text."""
+    code = _blank_java_comments(text, strings=True)  # an operator or a brace inside a string is text
+    variables = _guard_variables(code)
     blanked = list(text)
-    for match in _IF_BLOCK.finditer(text):
-        condition = match.group(1)
-        positive_variable = any(re.search(rf"(?<![!\w]){re.escape(name)}\b", condition) for name in guard_variables)
-        if "isModEnabled" not in condition.replace("!isModEnabled", "") and not positive_variable:
+    for match in _IF_BLOCK.finditer(code):
+        if not _needs_other_mod(match.group(1), True, variables):
             continue
-        end = match.end() - 1 + len(_brace_body(text, match.end() - 1)) - 1
+        end = match.end() - 1 + len(_brace_body(code, match.end() - 1)) - 1
         for index in range(match.end(), end):
             if blanked[index] != "\n":
                 blanked[index] = " "
     return "".join(blanked)
-

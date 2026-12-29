@@ -75,6 +75,7 @@ def _process_paths(target: Path) -> tuple[list[dict[str, object]], list[str]]:
         return [], ["psutil unavailable: current-directory and open-file checks not performed"]
     found, limitations = [], []
     denied = 0
+    unread = ""
     for process in psutil.process_iter():
         sources = []
         try:
@@ -91,6 +92,8 @@ def _process_paths(target: Path) -> tuple[list[dict[str, object]], list[str]]:
             denied += 1
         except (psutil.NoSuchProcess, OSError):
             pass
+        except RuntimeError as problem:  # psutil's "SystemExtendedHandleInformation buffer too big": one process held 7.5 million handles
+            unread = str(problem)
         if sources:
             try:
                 name, command = process.name(), process.cmdline()
@@ -101,6 +104,8 @@ def _process_paths(target: Path) -> tuple[list[dict[str, object]], list[str]]:
                 "get-content" in text and "-wait" in text)
             found.append({"pid": process.pid, "name": name, "command": command,
                           "sources": sources, "watcher_candidate": watcher})
+    if unread:
+        limitations.append(f"open files could not be read ({unread}); absence of results is not proof of no locks")
     if denied:
         limitations.append(f"{denied} process queries denied; absence of results is not proof of no locks")
     return found, limitations

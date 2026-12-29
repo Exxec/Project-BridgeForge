@@ -106,6 +106,10 @@
    "date": "2026-09-14",
    "commit": "0512260a"
   },
+  "csv-duplicate-key": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "csv-encoding-unverified": {
    "date": "2026-08-31",
    "commit": "7157aaa1"
@@ -122,9 +126,21 @@
    "date": "2026-09-11",
    "commit": "d6372d32"
   },
+  "csv-quote-left-open": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "csv-required-number-missing": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "csv-row-extra-columns": {
    "date": "2026-09-09",
    "commit": "5de24ac5"
+  },
+  "csv-row-without-key": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "csv-slash-quote-escape": {
    "date": "2026-09-29",
@@ -177,6 +193,10 @@
   "duplicate-source-layout": {
    "date": "2026-08-31",
    "commit": "7157aaa1"
+  },
+  "engine-style-undefined": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "event-minimum-above-maximum": {
    "date": "2026-12-22",
@@ -302,6 +322,26 @@
    "date": "2026-10-11",
    "commit": "f97b824a"
   },
+  "hull-phase-sprite-missing": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "hull-style-file-missing": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "hull-style-sound-undefined": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "hull-style-undefined": {
+   "date": "2026-12-28",
+   "commit": null
+  },
+  "hull-system-missing": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "hullmod-fleet-dereference-unguarded": {
    "date": "2026-10-13",
    "commit": "09a84412"
@@ -330,6 +370,10 @@
    "date": "2026-11-15",
    "commit": "d9b3850c"
   },
+  "jar-class-not-parsed": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "jar-entry-unreadable": {
    "date": "2026-09-14",
    "commit": "966297c2"
@@ -341,6 +385,10 @@
   "jar-linkage-unresolved": {
    "date": "2026-10-11",
    "commit": "f97b824a"
+  },
+  "jar-not-listed": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "jar-path-traversal": {
    "date": "2026-08-31",
@@ -482,6 +530,10 @@
    "date": "2026-09-27",
    "commit": "2b0a613c"
   },
+  "loose-script-janino-not-run": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "loose-script-janino-risk": {
    "date": "2026-09-13",
    "commit": "dab9e168"
@@ -565,6 +617,10 @@
   "module-captain-personality-risk": {
    "date": "2026-09-11",
    "commit": "d6372d32"
+  },
+  "module-variant-missing": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "new-game-plugin-override": {
    "date": "2026-10-11",
@@ -746,6 +802,10 @@
    "date": "2026-09-01",
    "commit": "f9d897a3"
   },
+  "sandbox-forbidden-in-unused-library": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "saved-object-holds-market-ref": {
    "date": "2026-10-11",
    "commit": "e6a23407"
@@ -789,6 +849,10 @@
   "ship-role-variant-missing": {
    "date": "2026-11-23",
    "commit": "416e46dd"
+  },
+  "ship-system-without-row": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "shippable-work-file": {
    "date": "2026-09-14",
@@ -946,6 +1010,10 @@
    "date": "2026-12-27",
    "commit": null
   },
+  "weapon-projectile-undefined": {
+   "date": "2026-12-28",
+   "commit": null
+  },
   "weapon-spec-without-id": {
    "date": "2026-12-28",
    "commit": null
@@ -957,6 +1025,10 @@
   "wing-op-cost-blank": {
    "date": "2026-09-11",
    "commit": "d6372d32"
+  },
+  "wing-variant-missing": {
+   "date": "2026-12-28",
+   "commit": null
   },
   "working-copy-tool-debris": {
    "date": "2026-09-21",

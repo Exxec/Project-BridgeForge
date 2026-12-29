@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.scan.scanner import scan_mod
+from tests.support import stub_core
 from tests.support import write_text as _write
 
 
@@ -115,7 +116,7 @@ class DataClassReferenceMissingTests(unittest.TestCase):
         # rules.csv command was expanded only to rulecmd.<Name> and falsely flagged (Legacy of Arkgneisis).
         with tempfile.TemporaryDirectory() as mod_dir, tempfile.TemporaryDirectory() as vanilla_dir:
             root = Path(mod_dir)
-            vanilla = Path(vanilla_dir)
+            vanilla = stub_core(Path(vanilla_dir))
             _write(
                 vanilla / "data" / "campaign" / "rulecmd" / "AddBarEvent.java",
                 "package com.fs.starfarer.api.impl.campaign.rulecmd.salvage;\npublic class AddBarEvent {}\n",
@@ -140,7 +141,7 @@ class DataClassReferenceMissingTests(unittest.TestCase):
                 "id,trigger,conditions,script,text,options,notes\n"
                 'fixtureCond,PopulateOptions,"$isPerson\n!$player.flag\n!Nex_Commission hasFactionCommission",,,,\n',
             )
-            result = scan_mod(root, vanilla_core=Path(vanilla_dir))
+            result = scan_mod(root, vanilla_core=stub_core(Path(vanilla_dir)))
             commands = [item for hit in _findings(result, "rule-command-not-provided") for item in hit.evidence if item.startswith("command:")]
             self.assertEqual(commands, ["command:Nex_Commission"])
             # Judged by rule-command-not-provided alone (item 100.9): no second finding for the same command.
@@ -151,7 +152,7 @@ class DataClassReferenceMissingTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            vanilla_root = Path(directory) / "vanilla-core"
+            vanilla_root = stub_core(Path(directory) / "vanilla-core")
             _write(
                 root / "data" / "config" / "settings.json",
                 '{"plugins":{"newGameDialogPlugin":"com.fs.starfarer.api.impl.campaign.NewGameDialogPluginImpl"}}',
@@ -175,7 +176,7 @@ class DataClassReferenceMissingTests(unittest.TestCase):
         """
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            vanilla_root = Path(directory) / "vanilla-core"
+            vanilla_root = stub_core(Path(directory) / "vanilla-core")
             _write(
                 root / "data" / "shipsystems" / "demo.system",
                 '{"statsScript":"data.shipsystems.scripts.SensorDroneStats"}',

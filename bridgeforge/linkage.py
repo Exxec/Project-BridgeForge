@@ -11,6 +11,9 @@ This is the method in the 2026-09-08 linkage measurement, as a check:
   the core (java.lang.Object and other JDK types) is not judged: unknown, never reported.
 - Report what does not resolve, with a same-name member of another descriptor as the likely successor. A change of
   return type alone is fixed by recompiling the class against RC8 (`patch-jar-class`).
+- A call to an inherited game member on `this` names the mod's own class as its owner (javac writes `gone()` in a class
+  extending BaseHullMod as `Mine.gone()V`). It is walked through the mod's classes into the core, and reported when that
+  hierarchy ends there without the member (`inherited_from` names the game class; review 106.3 area 3, 2026-12-28).
 - Check each mod class's own superclass and interfaces too: a game-package supertype the core lacks is a
   NoClassDefFoundError when the class loads, and the class may name none of its members. Station Augments' shield-AI
   wrapper implements the obfuscated `combat/ai/F`, which 0.98.5a-RC9 renamed to `G`. No reference reached the checks,
@@ -21,12 +24,13 @@ from __future__ import annotations
 import struct
 import zipfile
 import zlib
-from dataclasses import dataclass, field
+from collections import ChainMap
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
-from .zipsafe import MAX_CLASS_BYTES, ZipEntryTooLarge, read_limited
-
+MAX_LINKAGE_ENTRIES = 1_000_000  # no jar is left out for its size here (Salvage Everything bundles 3000 API classes)
 CORE_JARS = ("starfarer.api.jar", "starfarer_obf.jar", "fs.common_obf.jar", "fs.sound_obf.jar", "json.jar", "log4j-1.2.9.jar",
              "lwjgl.jar", "lwjgl_util.jar", "xstream-1.4.10.jar", "janino.jar", "commons-compiler.jar", "commons-compiler-jdk.jar",
              "jinput.jar", "jogg-0.0.7.jar", "jorbis-0.0.15.jar", "txw2-2.3.0.jar", "txw2-3.0.2.jar", "webp-imageio-0.1.6.jar")  # RC8 and 0.98.5a ship txw2-3.0.2 (2026-11-15)
@@ -131,19 +135,17 @@ def parse_class(data: bytes) -> ClassInfo | None:
 
 
 def jar_classes(jar: Path) -> dict[str, ClassInfo]:
+    """The classes of `jar` by internal name. An entry that cannot be read is left out and the rest of the jar is still read:
+    a bad CRC in A.class used to hide every broken call after it (106.3). `jar_read_error` says whether anything was left out."""
+    from .scan.scan_classfile import iter_class_files_in_jars
+
     found: dict[str, ClassInfo] = {}
-    try:
-        with zipfile.ZipFile(jar) as archive:
-            for name in archive.namelist():
-                if name.endswith(".class"):
-                    try:
-                        info = parse_class(read_limited(archive, name, MAX_CLASS_BYTES))  # hardening rule: untrusted mod jars
-                    except ZipEntryTooLarge:
-                        continue
-                    if info and info.name:
-                        found[info.name] = info
-    except (OSError, zipfile.BadZipFile):
-        pass
+    for _jar, member, data in iter_class_files_in_jars([jar], max_entries=MAX_LINKAGE_ENTRIES):
+        if member.startswith("META-INF/"):
+            continue  # a multi-release jar's copy for a newer Java version must not replace the normal class
+        info = parse_class(data)
+        if info and info.name:
+            found[info.name] = info
     return found
 
 
@@ -205,7 +207,7 @@ def core_index(vanilla_core: str) -> dict[str, ClassInfo]:
     return index
 
 
-def _resolve(core: dict[str, ClassInfo], owner: str, kind: str, name: str, descriptor: str) -> bool | None:
+def _resolve(core: Mapping[str, ClassInfo], owner: str, kind: str, name: str, descriptor: str) -> bool | None:
     """True if found, False if the whole hierarchy is in the core and it is not there, None if the hierarchy leaves it.
 
     A constructor is not inherited: it resolves on the owner alone. Walking up to Object.<init>()V called every removed
@@ -229,7 +231,65 @@ def _resolve(core: dict[str, ClassInfo], owner: str, kind: str, name: str, descr
     return None if left_core else False
 
 
-def _same_name(core: dict[str, ClassInfo], owner: str, kind: str, name: str) -> list[str]:
+# Every method name of the JDK interfaces mod classes add most (javap of JDK 25, 2026-12-28).
+_JDK_INTERFACE_METHODS: dict[str, frozenset[str]] = {
+    "java/io/Serializable": frozenset(), "java/lang/Cloneable": frozenset(), "java/util/EventListener": frozenset(),
+    "java/lang/Runnable": frozenset({"run"}), "java/util/concurrent/Callable": frozenset({"call"}),
+    "java/lang/Comparable": frozenset({"compareTo"}),
+    "java/util/Comparator": frozenset({"compare", "equals", "reversed", "thenComparing", "thenComparingInt", "thenComparingLong",
+                                       "thenComparingDouble"}),
+    "java/util/Iterator": frozenset({"hasNext", "next", "remove", "forEachRemaining"}),
+    "java/lang/Iterable": frozenset({"iterator", "forEach", "spliterator"}),
+}
+
+
+def _jdk_may_supply(interface: str, name: str, descriptor: str) -> bool:
+    """Could this JDK interface declare the member? Not when the descriptor names a game type, nor when its names are known."""
+    if "Lcom/fs/" in descriptor:
+        return False
+    known = _JDK_INTERFACE_METHODS.get(interface)
+    return known is None or name in known
+
+
+def _inherited_problem(world: Mapping[str, ClassInfo], core: dict[str, ClassInfo], ref: tuple[str, str, str, str]) -> dict | None:
+    """The problem of a reference whose owner is the mod's own class, or None: the member exists, or its hierarchy leaves the
+    mod and the core (a library or JDK superclass), or never reaches the core. A constructor is not inherited."""
+    kind, owner, name, descriptor = ref
+    if name == "<init>":
+        return None
+    seen: set[str] = set()
+    stack, game, jdk = [(owner, False)], [], []
+    while stack:
+        current, as_interface = stack.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        info = world.get(current)
+        if info is None:
+            if not (as_interface and current.startswith("java/")):
+                return None
+            jdk.append(current)
+            continue
+        if (name, descriptor) in (info.fields if kind == "field" else info.methods):
+            return None
+        if current in core and current != "java/lang/Object":
+            game.append(current)
+        # The superclass is walked first, so the game class named is the one the mod's class extends.
+        stack += [(c, True) for c in reversed(info.interfaces)] + ([(info.super_name, False)] if info.super_name else [])
+    if not game or any(_jdk_may_supply(interface, name, descriptor) for interface in jdk):
+        return None
+    candidates = list(dict.fromkeys(c for ancestor in game for c in _same_name(core, ancestor, kind, name)))
+    return {**_member_problem(ref, candidates), "inherited_from": game[0]}
+
+
+def _member_problem(ref: tuple[str, str, str, str], candidates: list[str]) -> dict:
+    kind, owner, name, descriptor = ref
+    returns_only = kind == "method" and any(c.split(")")[0] == descriptor.split(")")[0] for c in candidates)
+    return {"kind": kind, "owner": owner, "name": name, "descriptor": descriptor, "candidates": candidates[:4],
+            "return_type_only": returns_only}
+
+
+def _same_name(core: Mapping[str, ClassInfo], owner: str, kind: str, name: str) -> list[str]:
     seen, stack, found = set(), [owner], []
     while stack:
         current = stack.pop()
@@ -246,12 +306,21 @@ def _same_name(core: dict[str, ClassInfo], owner: str, kind: str, name: str) -> 
 
 def reference_text(problem: dict, descriptor: bool = True) -> str:
     """One unresolved reference as text: `owner.name(desc)`, a missing class's member without the descriptor, or the
-    supertype's class name (callers say whether it is missing or, in a version comparison, newly found)."""
+    supertype's class name (callers say whether it is missing or, in a version comparison, newly found). A member the mod's
+    own class inherits also names the game class it came from."""
     owner = problem["owner"].replace("/", ".")
     if problem["kind"] == "supertype":
         return owner
     with_descriptor = descriptor and problem["kind"] != "class"
-    return f"{owner}.{problem['name']}{problem['descriptor'] if with_descriptor else ''}"
+    return f"{owner}.{problem['name']}{problem['descriptor'] if with_descriptor else ''}" + (
+        f" inherited from {problem['inherited_from'].replace('/', '.')}" if problem.get("inherited_from") else "")
+
+
+def _with_members_of(info: ClassInfo, copy: ClassInfo) -> ClassInfo:
+    """The class with the members of another jar's copy added. The game loads one copy, but a class built beside the other one
+    is a leftover of that jar: United Aurora Federation's second jar keeps `$Companion` classes whose owners the first jar holds
+    rewritten, and nothing calls them (2026-12-28)."""
+    return replace(info, methods=info.methods | copy.methods, fields=info.fields | copy.fields)
 
 
 def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: list[Path] | None = None) -> dict[str, list[dict]]:
@@ -261,9 +330,11 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
     if not core:
         return {}
     mod_classes: dict[str, tuple[Path, ClassInfo]] = {}
+    declared: dict[str, ClassInfo] = {}  # what a reference to the class may find
     for jar in mod_jars:
         for class_name, info in jar_classes(jar).items():
             mod_classes.setdefault(class_name, (jar, info))
+            declared[class_name] = _with_members_of(declared[class_name], info) if class_name in declared else info
     provided = set(mod_classes)
     for jar in extra_jars or []:
         # Another mod's copy of a class the core defines provides nothing: the game puts its own jars on the launch classpath
@@ -271,21 +342,24 @@ def unresolved_references(mod_jars: list[Path], vanilla_core: Path, extra_jars: 
         # enabled. Salvage Everything bundles 3000 API classes; as a queue neighbour it hid Vayra's Sector's
         # reportSuccess()V break from every scan (ROADMAP-3 item 96.11, 2026-12-19).
         provided |= _class_names(jar) - core.keys()
+    world = ChainMap(core, declared)  # a class the core defines is the core's
     result: dict[str, list[dict]] = {}
     for class_name, (jar, info) in sorted(mod_classes.items()):
-        problems = []
+        problems, inherited = [], []
         for kind, owner, name, descriptor in sorted(info.refs):
+            if owner in mod_classes and owner not in core:
+                problem = _inherited_problem(world, core, (kind, owner, name, descriptor))
+                inherited += [problem] if problem else []
+                continue
             if owner in provided or not (owner in core or owner.startswith("com/fs/")):
                 continue
             if owner not in core:
                 problems.append({"kind": "class", "owner": owner, "name": name, "descriptor": descriptor, "candidates": []})
                 continue
             if _resolve(core, owner, kind, name, descriptor) is False:
-                candidates = _same_name(core, owner, kind, name)
-                returns_only = kind == "method" and any(c.split(")")[0] == descriptor.split(")")[0] for c in candidates)
-                problems.append({"kind": kind, "owner": owner, "name": name, "descriptor": descriptor, "candidates": candidates[:4],
-                                 "return_type_only": returns_only})
+                problems.append(_member_problem((kind, owner, name, descriptor), _same_name(core, owner, kind, name)))
         # After the references, so a finding's first evidence line (part of an accepted finding's key) stays what it was.
+        problems += inherited
         # A missing superclass is already a `class` problem through the constructor's super() call; name each owner once.
         missing_classes = {p["owner"] for p in problems if p["kind"] == "class"}
         problems += [{"kind": "supertype", "owner": supertype, "name": "", "descriptor": "", "candidates": []}
@@ -302,7 +376,8 @@ def missing_interface_methods(mod_jars: list[Path], vanilla_core: Path, extra_ja
     that nothing in its hierarchy implements, an AbstractMethodError when the game calls it. Found 2026-10-01 only by
     compiling: Polaris Prime and Unofficial New Game Plus implement CustomDialogDelegate.createCustomDialog(panel) (RC8
     added a callback parameter), Wotani the old OnHitEffectPlugin.onHit. A hierarchy that reaches a class outside the
-    core and the mod's own jars (a library) is not judged. A game-package supertype the core lacks is not judged here
+    core and the mod's own jars (a library, a JDK superclass) is not judged. A JDK interface cannot implement a method that
+    names a game type, so `implements OnHitEffectPlugin, Serializable` is judged (review 106.3 area 3, 2026-12-28). A game-package supertype the core lacks is not judged here
     either: `unresolved_references` reports it as a `supertype` problem, because the class cannot even load (98.7)."""
     core = core_index(str(Path(vanilla_core).resolve()))
     if not core:
@@ -324,25 +399,31 @@ def missing_interface_methods(mod_jars: list[Path], vanilla_core: Path, extra_ja
             continue
         implemented: set[tuple[str, str]] = set()
         required: dict[tuple[str, str], str] = {}
-        seen, stack, unknown, touches_core = set(), [name], False, False
+        seen: set[str] = set()
+        jdk: list[str] = []
+        stack, unknown, touches_core = [(name, False)], False, False
         while stack:
-            current = stack.pop()
+            current, as_interface = stack.pop()
             if current in seen or current == "java/lang/Object":
                 continue
             seen.add(current)
             node = lookup(current)
+            if node is None and as_interface and current.startswith("java/"):
+                jdk.append(current)
+                continue
             if node is None:
-                unknown = True  # a library or JDK supertype: could implement anything
+                unknown = True  # a library supertype or a JDK superclass: could implement anything
                 break
             if current in core:
                 touches_core = True
                 for method in node.abstract_methods:
                     required.setdefault(method, current)
             implemented |= node.methods - node.abstract_methods
-            stack += [c for c in (node.super_name, *node.interfaces) if c]
+            stack += [(c, True) for c in node.interfaces] + ([(node.super_name, False)] if node.super_name else [])
         if unknown or not touches_core:
             continue
-        missing = sorted(f"{owner}.{m[0]}{m[1]}" for m, owner in required.items() if m not in implemented)
+        missing = sorted(f"{owner}.{m[0]}{m[1]}" for m, owner in required.items()
+                         if m not in implemented and not any(_jdk_may_supply(interface, *m) for interface in jdk))
         if missing:
             result[f"{jar.name}!{name}.class"] = missing
     return result

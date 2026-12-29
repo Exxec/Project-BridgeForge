@@ -7,6 +7,7 @@ from ..models import ScanResult
 from .scan_common import _relative
 from .scan_json import _load_lenient_json_file
 from .scan_references import _dependency_roots
+from .scan_spec_files import spec_files
 
 FIRE_SOUNDS = ("fireSoundOne", "fireSoundTwo")
 # Which of them each kind of weapon uses with no null check (javap of RC10's three weapon classes, 2026-12-26). A gun's own shot is
@@ -44,7 +45,7 @@ def _scan_fire_sounds(root: Path, result: ScanResult, vanilla_core: Path | None,
         return  # a sounds.json that cannot be read is another check's finding; what it defines is unknown
     known: set[str] = set().union(*readable)
     declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
-    for path in sorted(weapons.rglob("*.wpn")):
+    for path in spec_files(root, ".wpn"):
         spec = {**_spec(vanilla_core / path.relative_to(root)), **_spec(path)}
         kind = str(spec.get("specClass", "")).lower()
         missing = [(key, spec[key]) for key in FATAL_SOUNDS.get(kind, ()) if isinstance(spec.get(key), str) and spec[key] not in known]
@@ -67,7 +68,7 @@ def _scan_weapon_without_id(root: Path, result: ScanResult, vanilla_core: Path |
         return
     below = [vanilla_core, *_dependency_roots(root, provider_roots)]
     declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
-    for path in sorted(weapons.rglob("*.wpn")):
+    for path in spec_files(root, ".wpn"):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict) or "id" in data or any("id" in _spec(source / path.relative_to(root)) for source in below):
             continue  # a file that does not parse is another check's finding

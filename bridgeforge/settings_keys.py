@@ -26,12 +26,10 @@ and a missed one costs an acceptance, so every uncertain case below counts as a 
 from __future__ import annotations
 
 import re
-import zipfile
 from pathlib import Path
 from typing import NamedTuple
 
 from bridgeforge.bytecode.javap_batch import class_listings
-from bridgeforge.zipsafe import read_class
 
 GETTERS = ("getFloat", "getInt", "getBoolean", "getString", "getColor", "getDouble", "getLong")
 SETTERS = ("setFloat", "setBoolean")
@@ -164,12 +162,9 @@ def loose_script_class(relative: str, text: str) -> str | None:
 def listed_jars(root: Path) -> set[str]:
     """The jars mod_info.json lists, as paths relative to the mod root: the only ones the game loads (a leftover
     `jars/old/x.jar` never runs)."""
-    from bridgeforge.mod_files import read_mod_info
+    from bridgeforge.mod_files import jar_entries, read_mod_info
 
-    entries = (read_mod_info(Path(root)) or {}).get("jars")
-    if not isinstance(entries, list):
-        return set()
-    return {Path(entry.replace("\\", "/")).as_posix().removeprefix("./") for entry in entries if isinstance(entry, str)}
+    return {Path(entry.replace("\\", "/")).as_posix().removeprefix("./") for entry in jar_entries(read_mod_info(Path(root)))}
 
 
 class _Method(NamedTuple):
@@ -325,11 +320,9 @@ def jar_settings(jar: Path, javap: Path) -> JarSettings:
     """Settings reads (class, getter, key) and written keys of the classes in a jar that use SettingsAPI, from one javap launch
     per jar (96.5 P1). A class whose entry name is not a plain binary name is skipped: javap would read it as an option or a
     path (93.45)."""
-    try:
-        with zipfile.ZipFile(jar) as archive:
-            names = [n for n in archive.namelist() if n.endswith(".class") and b"com/fs/starfarer/api/SettingsAPI" in (read_class(archive, n) or b"")]
-    except (OSError, zipfile.BadZipFile):
-        return JarSettings([], frozenset())
+    from .scan.scan_classfile import iter_class_files_in_jars
+
+    names = [name for _jar, name, data in iter_class_files_in_jars([jar]) if b"com/fs/starfarer/api/SettingsAPI" in data]
     reads: list[tuple[str, str, str]] = []
     writes: set[tuple[str, str]] = set()
     for name, listing in class_listings(javap, jar, names).items():

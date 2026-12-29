@@ -10,7 +10,7 @@ from bridgeforge.cli import main
 from bridgeforge.content_diff import ContentDiffError, annotate_removed_content, diff_content
 from bridgeforge.models import TargetProfile
 from bridgeforge.scan.scanner import scan_mod
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 from tests.support import write_text as _write
 
 
@@ -73,6 +73,7 @@ class ContentDiffTests(unittest.TestCase):
     def test_cli_catalogue_round_trip_into_scan(self):
         with resolved_temp_dir() as root:
             reference, rc8 = _cores(root)
+            stub_core(rc8)
             catalogue = root / "state" / "removed.json"
             mod = root / "mod"
             _write(mod / "mod_info.json", '{"id":"fixture","name":"Fixture","gameVersion":"0.98a"}')

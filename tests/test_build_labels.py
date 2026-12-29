@@ -8,7 +8,7 @@ from bridgeforge.game_version import revival_build, rig_label
 from bridgeforge.master_log import GENERIC, _revived_for
 from bridgeforge.mod_changelog import archived_text, note_build, seed_from_archives
 from tests.bound_runs import write_core_build
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 from bridgeforge.mod_changelog import merged_text
 
 
@@ -128,10 +128,9 @@ class ReportDraftTests(unittest.TestCase):
 
         with resolved_temp_dir() as root:
             core = root / "core"
-            core.mkdir()
-            write_core_build(core, "0.98.5a-RC7")
+            write_core_build(stub_core(core), "0.98.5a-RC7")
             named = draft_revival_report(_clean_mod(root / "A"), vanilla_core=core)
-            (root / "unread").mkdir()
+            stub_core(root / "unread")
             unread = draft_revival_report(_clean_mod(root / "B"), vanilla_core=root / "unread")
         self.assertIn("# Revival Report: Fixture (0.98.5a-RC7)\n", named["report_text"])
         self.assertIn("compiled against 0.98.5a-RC7)", named["report_text"])

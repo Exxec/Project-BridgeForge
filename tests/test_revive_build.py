@@ -18,7 +18,7 @@ from bridgeforge.bytecode.bytecode import BytecodeUnavailable
 from bridgeforge.bytecode.java_toolchain import find_jdk
 from bridgeforge.revive import _try_fixers, render, revive
 from bridgeforge.revive_build import exact_core_for, internal_breaks, linked_core
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 from tests import test_obf_relink
 from tests.test_revive_target_92 import _core
 
@@ -43,6 +43,7 @@ class ReviveObfRelinkTests(unittest.TestCase):
     def _setup(self, root: Path, source: str = "ws-chain") -> dict[str, Path]:
         for name in ("old-core", "new-core"):
             shutil.copytree(self._built / name, root / name)
+            stub_core(root / name)
         workspace = root / "In operation" / "Mod"
         shutil.copytree(self._built / source, workspace)
         return {"old": root / "old-core", "new": root / "new-core", "ws": workspace, "jar": workspace / "working" / "jars" / "mod.jar"}

@@ -146,12 +146,11 @@ def _entries(jar: Path) -> dict[str, bytes]:
 def _own_jars(copy: Path) -> list[Path]:
     """The jars the copy loads. mod_info.json may name one by any path; one outside the copy would be another mod's or the game's.
     The path decides, not whether a file is there: a relative one means another file from the mod's folder than from the copy's."""
-    from bridgeforge.mod_files import read_mod_info
+    from bridgeforge.mod_files import jar_entries, read_mod_info
     from bridgeforge.scan.scan_classfile import _loaded_mod_jars
 
     jars = {jar.resolve(): None for jar in _loaded_mod_jars(copy)}
-    named = (read_mod_info(copy) or {}).get("jars")
-    declared = [(copy / entry).resolve() for entry in named if isinstance(entry, str)] if isinstance(named, list) else []
+    declared = [(copy / entry).resolve() for entry in jar_entries(read_mod_info(copy))]
     if not declared:
         raise RenameError("mod_info.json declares no jar")
     outside = next((jar for jar in [*declared, *jars] if not jar.is_relative_to(copy)), None)

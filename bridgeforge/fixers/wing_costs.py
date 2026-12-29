@@ -149,13 +149,19 @@ def _fix_json_missing_comma(root: Path, options: dict) -> list[FileChange]:
     from bridgeforge.scan.scanner import _repair_missing_commas
 
     changes: list[FileChange] = []
+    not_utf8: list[str] = []
     for rel in sorted({f.file for f in _findings_of(root, options, "json-missing-comma") if f.file}):
         path = root / rel
         raw = path.read_bytes()
-        text, had_bom = _decode(raw)
+        try:
+            text, had_bom = _decode(raw)
+        except UnicodeDecodeError:  # `data-file-not-utf8` makes it UTF-8 first; the other files are repaired now
+            not_utf8.append(rel)
+            continue
         repaired = _repair_missing_commas(text)
         if repaired:
             changes.append(FileChange(path=path, before=raw, after=_encode(repaired[0], had_bom)))
     if not changes:
-        raise FixerError("No flagged JSON file parses after adding the missing commas.")
+        raise FixerError("No flagged JSON file parses after adding the missing commas."
+                         + (f" Not UTF-8, so convert first: {', '.join(not_utf8)}." if not_utf8 else ""))
     return changes

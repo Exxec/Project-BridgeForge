@@ -6,7 +6,7 @@ from pathlib import Path
 
 from bridgeforge.probe.probe_group import sync_working_copy
 from bridgeforge.run_manifest import prepare_run, record_candidates, release_run
-from tests.support import link_dir
+from tests.support import link_dir, stub_core
 
 MENU = "100 [Thread-8] INFO  sound.H  - Playing music with id [miscallenous_main_menu.ogg]"
 LOAD = "150 [Thread-2] INFO  com.fs.starfarer.campaign.save.CampaignGameManager  - Loading C:\\rig\\saves\\save_Test_1..."
@@ -32,8 +32,7 @@ def make_rig(root: Path, providers: dict[str, list[str]] | None = None, core_bui
     a core that reports that game build."""
     rig = root / "rig"
     (rig / "mods").mkdir(parents=True)
-    core = root / "core_real"
-    core.mkdir(exist_ok=True)
+    core = stub_core(root / "core_real")
     if core_build:
         write_core_build(core, core_build)
     link_dir(core, rig / "starsector-core")

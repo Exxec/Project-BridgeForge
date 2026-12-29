@@ -8,8 +8,11 @@ from pathlib import Path
 from .scan_classfile import _iter_jar_class_files, _parse_class_file
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
-from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
+from bridgeforge.game_csv import game_rows
+from .scan_json import _csv_header, _csv_rows_by_id, _load_lenient_json_file, _read_csv_rows_lenient
+from .scan_core import reference_cores
 from .scan_once import once_per_scan
+from .scan_spec_files import spec_files
 
 
 def _unregistered_skill_ids(vanilla_core: Path | None) -> set[str]:
@@ -21,8 +24,9 @@ def _unregistered_skill_ids(vanilla_core: Path | None) -> set[str]:
     rows = _read_csv_rows_lenient(skills / "skill_data.csv") or []
     registered = {(r.get("id") or "").strip() for r in rows if not (r.get("id") or "").strip().startswith("#")}
     known = {p.stem for p in skills.glob("*.skill")} | {(r.get("id") or "").strip().lstrip("#") for r in rows}
-    reference = Path(vanilla_core).parent.parent / "Starsector8.1" / "starsector-core" / "data" / "characters" / "skills" / "skill_data.csv"
-    known |= {(r.get("id") or "").strip() for r in _read_csv_rows_lenient(reference) or []}
+    reference = reference_cores(vanilla_core).get("Starsector8.1")
+    if reference is not None:
+        known |= {(r.get("id") or "").strip() for r in _read_csv_rows_lenient(reference / "data" / "characters" / "skills" / "skill_data.csv") or []}
     return {s for s in known - registered if s}
 
 
@@ -31,7 +35,7 @@ def _scan_unregistered_skill_set(root: Path, result: ScanResult, vanilla_core: P
     CharacterStats.refreshCharacterStatsEffects (FlowerGod's bounty officer, FG-SOLO2-20260928). Reads
     (getSkillLevel) are not flagged: nothing shows they fail."""
     bad = _unregistered_skill_ids(vanilla_core) - {
-        (r.get("id") or "").strip() for r in _read_csv_rows_lenient(root / "data" / "characters" / "skills" / "skill_data.csv") or []}
+        (r.get("id") or "").strip() for r in game_rows(root / "data" / "characters" / "skills" / "skill_data.csv") or []}
     if not bad:
         return
     setters = ("setSkillLevel", "increaseSkill")
@@ -86,15 +90,11 @@ HULL_MOD_COST_COLUMN_BY_SIZE = {
 
 
 def _csv_id_index(mod_path: Path, vanilla_path: Path | None) -> dict[str, dict[str, str]]:
-    """Merge a mod CSV's 'id'-keyed rows over the matching vanilla CSV (vanilla first, mod wins)."""
+    """Merge a mod CSV's 'id'-keyed rows, those the game keeps, over the matching vanilla CSV (vanilla first, mod wins)."""
     index: dict[str, dict[str, str]] = {}
     for path in (vanilla_path, mod_path):
-        if path is None or not path.is_file():
-            continue
-        for row in _read_csv_rows(path) or []:
-            row_id = (row.get("id") or "").strip()
-            if row_id and not row_id.startswith("#"):
-                index[row_id] = row
+        if path is not None and path.is_file():
+            index.update(_csv_rows_by_id(path))
     return index
 
 
@@ -115,7 +115,7 @@ def _ship_file_index(root: Path, vanilla_core: Path | None) -> dict[str, dict]:
     for base in (vanilla_core, root):
         if base is None or not base.is_dir():
             continue
-        for path in base.rglob("*.ship"):
+        for path in spec_files(base, ".ship"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -142,7 +142,7 @@ def _skin_index(root: Path, vanilla_core: Path | None) -> dict[str, str]:
     for base in (vanilla_core, root):
         if base is None or not base.is_dir():
             continue
-        for path in base.rglob("*.skin"):
+        for path in spec_files(base, ".skin"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -168,7 +168,7 @@ def _skin_weapon_slot_changes(root: Path, vanilla_core: Path | None) -> dict[str
     for base in (vanilla_core, root):
         if base is None or not base.is_dir():
             continue
-        for path in base.rglob("*.skin"):
+        for path in spec_files(base, ".skin"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -202,7 +202,7 @@ def _wpn_type_size_index(root: Path, vanilla_core: Path | None) -> dict[str, dic
     for base in (vanilla_core, root):
         if base is None or not base.is_dir():
             continue
-        for path in base.rglob("*.wpn"):
+        for path in spec_files(base, ".wpn"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -276,13 +276,12 @@ def carrier_bays_without_evidence(root: Path, vanilla_core: Path | None) -> list
         return []
     ships = _ship_file_index(root, None)
     wings_by_hull: Counter[str] = Counter()
-    variants_root = root / "data" / "variants"
-    for variant in sorted(variants_root.rglob("*.variant")) if variants_root.is_dir() else []:
+    for variant in spec_files(root, ".variant"):
         spec = _load_lenient_json_file(variant)
         if isinstance(spec, dict) and isinstance(spec.get("hullId"), str) and isinstance(spec.get("wings"), list):
             wings_by_hull[spec["hullId"]] = max(wings_by_hull[spec["hullId"]], len(spec["wings"]))
     found = []
-    for row in _read_csv_rows_lenient(path) or []:
+    for row in game_rows(path) or []:
         normalized = {str(key).strip().lower(): (value or "").strip() for key, value in row.items() if key}
         hull_id = normalized.get("id", "")
         if not hull_id or hull_id.startswith("#") or normalized.get("fighter bays"):
@@ -311,12 +310,11 @@ def _scan_carrier_bays_proposal(root: Path, result: ScanResult, vanilla_core: Pa
     columns = [cell.strip().lower() for cell in header]
     if "fighter bays" in columns and "hangar" not in columns:
         return  # 0.8+ schema: a blank bay count there is the author's choice
-    rows = _read_csv_rows_lenient(path) or []
+    rows = game_rows(path) or []
     ships = _ship_file_index(root, None)
     systems = _system_type_index(root, vanilla_core)
     wings_by_hull: Counter[str] = Counter()
-    variants_root = root / "data" / "variants"
-    for variant in sorted(variants_root.rglob("*.variant")) if variants_root.is_dir() else []:
+    for variant in spec_files(root, ".variant"):
         spec = _load_lenient_json_file(variant)
         if isinstance(spec, dict) and isinstance(spec.get("hullId"), str) and isinstance(spec.get("wings"), list):
             wings_by_hull[spec["hullId"]] = max(wings_by_hull[spec["hullId"]], len(spec["wings"]))
@@ -429,7 +427,7 @@ def _scan_variant_validity(root: Path, result: ScanResult, vanilla_core: Path | 
         (vanilla_core / "data" / "hulls" / "wing_data.csv") if vanilla_core else None,
     )
 
-    for path in sorted(variants_root.rglob("*.variant")):
+    for path in spec_files(root, ".variant"):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             continue

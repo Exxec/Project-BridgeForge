@@ -559,11 +559,10 @@ LUNALIB_REFERENCE = b"lunalib/lunaSettings/"
 def graphicslib_needs_lunalib(graphicslib: Path) -> bool:
     """Whether a class in GraphicsLib's listed jars references LunaLib's settings classes. 1.12.1 and 1.12.3 both do
     (GraphicsLibSettings, GraphicsLibSettingsListener); a version number said nothing about 1.12.3 (98.15, RC9NC-LIVE5)."""
+    from bridgeforge.mod_files import jar_entries
     from bridgeforge.scan.scan_classfile import iter_class_files_in_jars
 
-    entries = _mod_info(graphicslib).get("jars")
-    jars = [Path(graphicslib) / str(entry).replace("\\", "/")  # mod_info.json may write Windows separators
-            for entry in (entries if isinstance(entries, list) else [])]
+    jars = [Path(graphicslib) / entry.replace("\\", "/") for entry in jar_entries(_mod_info(graphicslib))]  # Windows separators too
     # The shared walker skips a jar it cannot open and an entry it cannot read (corrupt, truncated, unknown method, encrypted,
     # oversize) and reads on: a corrupt entry's zlib.error crashed probe-group install and rig-up here (review, 2026-11-27).
     return any(LUNALIB_REFERENCE in data for _jar, _name, data in iter_class_files_in_jars([jar for jar in jars if jar.is_file()]))

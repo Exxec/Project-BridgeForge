@@ -28,14 +28,24 @@ VANILLA_PHASE_SYSTEMS = {"phasecloak": ("_glow1", "_glow2")}
 
 def light_index(root: Path | None) -> SimpleNamespace:
     """The hull rows and the `.ship`, `.skin` and `.system` specs of one folder, without vendor-plan's class walk."""
-    from bridgeforge.vendor_plan import _rows, _specs
+    from bridgeforge.scan.scan_json import _load_lenient_json_file
+    from bridgeforge.scan.scan_spec_files import spec_files
+    from bridgeforge.vendor_plan import _rows
+
+    def specs(suffix: str, key: str) -> dict[str, Path]:
+        found: dict[str, Path] = {}
+        for path in spec_files(Path(str(root)), suffix):
+            data = _load_lenient_json_file(path)
+            declared = data.get(key) if isinstance(data, dict) else None
+            found.setdefault(declared if isinstance(declared, str) and declared else path.stem, path)
+        return found
 
     present = root is not None and Path(root).is_dir()
     return SimpleNamespace(
         rows={"hull": _rows(Path(root), "data/hulls/ship_data.csv") if present else {}},
-        ship=_specs(Path(root), "data/hulls", "*.ship", "hullId") if present else {},
-        skin=_specs(Path(root), "data/hulls", "*.skin", "skinHullId") if present else {},
-        system=_specs(Path(root), "data/shipsystems", "*.system", "id") if present else {})
+        ship=specs(".ship", "hullId") if present else {},
+        skin=specs(".skin", "skinHullId") if present else {},
+        system=specs(".system", "id") if present else {})
 
 
 def phase_systems(indexes: list) -> dict[str, tuple[str, str]]:

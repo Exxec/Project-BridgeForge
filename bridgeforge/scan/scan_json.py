@@ -5,6 +5,7 @@ import csv
 import json
 import re
 from ..analysis_reuse import parsed_facts
+from ..game_csv import game_rows
 from ..models import ScanResult
 from pathlib import Path
 
@@ -568,7 +569,7 @@ def _root_file_unreferenced(root: Path, file: str) -> bool:
     if "/" in file.replace("\\", "/") or file.lower() == "mod_info.json":
         return False
     needle = file.encode("utf-8")
-    for path in Path(root).rglob("*"):
+    for path in sorted(Path(root).rglob("*")):
         if not path.is_file() or path.parent == Path(root) or path.suffix.lower() not in (".java", ".jar", ".json", ".csv", ".kt"):
             continue
         try:
@@ -588,10 +589,13 @@ def _json_encoding_finding(result: ScanResult, category: str, file: str, exc: Un
 
 
 def _load_lenient_json_file(path: Path) -> object | None:
-    """Read a Starsector-legacy JSON file (# comments, trailing commas) or return None."""
+    """Read a Starsector-legacy JSON file (# comments, trailing commas) or return None.
+
+    A byte that is not UTF-8 becomes U+FFFD and the file is read on, as the game does (RC8-63): one accented letter in a name
+    must not hide every reference in the file. The byte itself is `data-file-not-utf8`'s finding."""
     try:
-        text = path.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError):
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
         return None
     try:
         data, _ = _parse_json(text)
@@ -602,28 +606,17 @@ def _load_lenient_json_file(path: Path) -> object | None:
 
 def _csv_header(path: Path) -> list[str] | None:
     try:
-        with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        with path.open("r", encoding="utf-8-sig", newline="", errors="replace") as handle:
             return next(csv.reader(handle), None)
-    except (OSError, UnicodeDecodeError, csv.Error):
+    except (OSError, csv.Error):
         return None
 
 
 def _read_csv_rows(path: Path) -> list[dict[str, str]] | None:
-    try:
-        with path.open("r", encoding="utf-8-sig", newline="") as handle:
-            return list(csv.DictReader(handle))
-    except (OSError, UnicodeDecodeError, csv.Error):
-        return None
+    """Every data row, those the game drops for a leading `#` included: `game_csv.game_rows` gives the ones it keeps.
 
-
-def _read_csv_rows_lenient(path: Path) -> list[dict[str, str]] | None:
-    """Like _read_csv_rows, but tolerates non-UTF-8 bytes (errors='replace').
-
-    Vanilla's own data/strings/descriptions.csv is not valid UTF-8 (it has stray CP-1252 curly-quote
-    bytes). Vanilla content is only ever consulted here as fallback lookup data, never audited for
-    its own encoding, so a byte-level decode error must not silently drop the whole file (which would
-    make every id it describes look undescribed).
-    """
+    A byte that is not UTF-8 is replaced, as the game does (RC8-63). Vanilla's own data/strings/descriptions.csv has stray
+    CP-1252 quotes, and a decode error made every id of such a file look undefined."""
     try:
         with path.open("r", encoding="utf-8-sig", newline="", errors="replace") as handle:
             return list(csv.DictReader(handle))
@@ -631,49 +624,32 @@ def _read_csv_rows_lenient(path: Path) -> list[dict[str, str]] | None:
         return None
 
 
+_read_csv_rows_lenient = _read_csv_rows  # its name from when _read_csv_rows gave up on such a byte
+
+
 def _csv_first_column_ids(path: Path) -> set[str]:
-    """IDs from a procgen CSV's first column (data rows only, comments skipped)."""
-    if not path.is_file():
-        return set()
-    ids: set[str] = set()
+    """IDs from a procgen CSV's first column, of the rows the game keeps."""
     try:
-        with path.open("r", encoding="utf-8-sig", newline="") as handle:
-            rows = csv.reader(handle)
-            next(rows, None)
-            for row in rows:
-                if not row:
-                    continue
-                first = row[0].strip()
-                if not first or first.startswith("#"):
-                    continue
-                ids.add(first)
-    except (OSError, UnicodeDecodeError, csv.Error):
+        with path.open("r", encoding="utf-8-sig", newline="", errors="replace") as handle:
+            first_cells = [cells[0].strip() for cells in list(csv.reader(handle))[1:] if cells]
+    except (OSError, csv.Error):
         return set()
-    return ids
+    return {ident for ident in first_cells if ident and not ident.startswith("#")}
 
 
 def _wing_ids_set(path: Path) -> set[str]:
-    rows = _read_csv_rows(path)
-    if not rows:
-        return set()
-    ids: set[str] = set()
-    for row in rows:
-        wing_id = (row.get("id") or "").strip()
-        if wing_id and not wing_id.startswith("#"):
-            ids.add(wing_id)
-    return ids
+    return set(_csv_rows_by_id(path))
 
 
 def _wing_id_variant_map(path: Path) -> dict[str, str]:
     """wing_data.csv's own `id` -> `variant` columns: the correct `shipRoles` replacement for a
     wing id (`shiproles-wing-id`'s fixer)."""
-    rows = _read_csv_rows(path)
-    if not rows:
-        return {}
-    mapping: dict[str, str] = {}
-    for row in rows:
-        wing_id = (row.get("id") or "").strip()
-        variant_id = (row.get("variant") or "").strip()
-        if wing_id and variant_id and not wing_id.startswith("#"):
-            mapping[wing_id] = variant_id
-    return mapping
+    variants = {wing_id: (row.get("variant") or "").strip() for wing_id, row in _csv_rows_by_id(path).items()}
+    return {wing_id: variant for wing_id, variant in variants.items() if variant}
+
+
+def _csv_rows_by_id(path: Path) -> dict[str, dict[str, str]]:
+    """{id: row} of the rows the game keeps. The `#` that drops a row is its first character, which in a table that starts with
+    `name` is not in the id: vanilla's `#Point Defense Integration,pdintegration` is no hull mod (RC8-47)."""
+    rows = {(row.get("id") or "").strip(): row for row in game_rows(path) or []}
+    return {ident: row for ident, row in rows.items() if ident and not ident.startswith("#")}

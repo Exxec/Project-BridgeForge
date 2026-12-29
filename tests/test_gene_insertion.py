@@ -21,7 +21,7 @@ from bridgeforge.genome.evidence import header
 from bridgeforge.genome.insertion import InsertionError, add_keys, add_row, differences, insert, unsupported
 from bridgeforge.scan.scan_json_load import comment_load_problems
 from tests.bound_runs import write_core_build
-from tests.support import resolved_temp_dir, write_text as _write
+from tests.support import resolved_temp_dir, stub_core, write_text as _write
 
 BUILD = "0.98.5a-RC10"
 LOG = "boot/R1/R1.stdout.log"
@@ -46,7 +46,7 @@ class InsertionCase(unittest.TestCase):
         self.core = self.root / "game" / "starsector-core"
         _write(self.core / TABLE, "name,id,tier,cost_frigate,script,desc,sprite\nVanilla,vanilla_mod,1,2,,text,\n")
         _write(self.core / SETTINGS, '{"vanilla_key": 1}\n')
-        write_core_build(self.core, BUILD)
+        write_core_build(stub_core(self.core), BUILD)
         self.donor = self.root / "donor"
         _write(self.donor / "mod_info.json", json.dumps({"id": "don", "name": "Donor", "author": "Ann", "version": "1.2", "gameVersion": BUILD}))
         _write(self.donor / TABLE, 'name,id,script,desc,cost_frigate,sprite\n'

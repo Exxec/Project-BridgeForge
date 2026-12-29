@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from bridgeforge.compile_check import _janino_gap_warnings, compile_loose_scripts, discover_loose_scripts
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 
 class DiscoverLooseScriptsTests(unittest.TestCase):
@@ -241,7 +241,7 @@ class UnplacedJavacFailureTests(unittest.TestCase):
                   mock.patch("bridgeforge.compile_check.janino_compile", return_value={"status": "PASS", "failures": {}, "checked": 0})):
                 mod = self._mod(root / "mod")
                 result = compile_loose_scripts(mod)
-                (root / "core").mkdir()
+                stub_core(root / "core")
                 draft = draft_revival_report(mod, root / "core", [])
             self.assertEqual((result["status"], result["javac_returncode"]), ("UNAVAILABLE", 2))
             self.assertIn("file not found: A.java", result["reason"])
@@ -276,7 +276,7 @@ class ScanCompileCheckProviderRootsTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             provider = root / "providers" / "BaseLib"
             (provider / "jars").mkdir(parents=True)
-            (provider / "mod_info.json").write_text('{"id":"baselib","name":"BaseLib"}', encoding="utf-8")
+            (provider / "mod_info.json").write_text('{"id":"baselib","name":"BaseLib","jars":["jars/BaseLib.jar"]}', encoding="utf-8")
             src = root / "provider-src"
             (src / "lib").mkdir(parents=True)
             (src / "lib" / "Helper.java").write_text("package lib;\npublic class Helper { public static void go() {} }", encoding="utf-8")
@@ -294,7 +294,7 @@ class ScanCompileCheckProviderRootsTests(unittest.TestCase):
                 "package data.scripts;\npublic class Uses { void go() { lib.Helper.go(); } }", encoding="utf-8",
             )
             vanilla_core = root / "core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
 
             # A provider_roots that does NOT include our temp provider: the dependency cannot
             # resolve and the mod's own genuine symbol reference fails to compile.
@@ -304,7 +304,8 @@ class ScanCompileCheckProviderRootsTests(unittest.TestCase):
             # With the real provider root supplied explicitly, it resolves and compiles clean.
             with_providers = scan_mod(mod, TargetProfile(), vanilla_core, compile_check=True, provider_roots=[root / "providers"])
             compile_findings = [f for f in with_providers.findings if f.category == "build"]
-            self.assertEqual(compile_findings, [], compile_findings)
+            # This made-up core has no janino.jar, and the scan says that Janino did not run.
+            self.assertEqual([f.id for f in compile_findings], ["loose-script-janino-not-run"], compile_findings)
     def test_script_a_dependency_jar_already_compiles_is_reported_and_its_errors_set_aside(self) -> None:
         # E8 (2026-09-20): Maelstrom's Titan scripts were shadowed by base Interstellar Imperium's II.jar.
         from tests.save_fixtures import build_class_file, write_jar
@@ -342,7 +343,7 @@ class DependencyShadowScanFindingTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             mod, core = root / "mod", root / "core"
             (mod / "data" / "scripts").mkdir(parents=True)
-            core.mkdir()
+            stub_core(core)
             (mod / "mod_info.json").write_text('{"id":"m1","name":"M","gameVersion":"0.98a"}', encoding="utf-8")
             with patch("bridgeforge.compile_check.compile_loose_scripts", return_value=outcome):
                 result = scan_mod(mod, TargetProfile("0.98a-RC8", 17), core, compile_check=True)

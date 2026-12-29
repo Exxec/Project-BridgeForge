@@ -5,7 +5,7 @@ from pathlib import Path
 
 from bridgeforge.revival_report_draft import draft_revival_report, write_revival_report_draft
 from bridgeforge.revival_audit import audit_revival
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 OLD_BUMPED = "# old\n\n## 1.0+bf.2 (2026-12-17) (BridgeForge by Exxec)\n\nnote\n\nVersion 1.0+bf.1 -> 1.0+bf.2.\n\nREADY_FOR_LIVE_TEST\n"
 
@@ -30,7 +30,7 @@ class DraftHonoursBaselineTests(unittest.TestCase):
 
         with resolved_temp_dir() as root:
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
             mod_dir = _clean_mod(root / "Fixture")
             (mod_dir / "data" / "weapons" / "weapon_data.csv").write_text("id,name\nfixture_gun,Fixture Gun,extra,more\n", encoding="utf-8")
             manual = [f for f in scan_mod(mod_dir, TargetProfile()).findings if f.classification == "MANUAL"]
@@ -58,7 +58,7 @@ class DraftRevivalReportTests(unittest.TestCase):
     def test_without_manual_findings_and_with_a_real_vanilla_core_stub_drafts_ok(self) -> None:
         with resolved_temp_dir() as root:
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
             mod_dir = _clean_mod(root / "Fixture")
             draft = draft_revival_report(mod_dir, vanilla_core=vanilla_core)
             self.assertEqual(draft["status"], "OK")
@@ -75,7 +75,7 @@ class DraftRevivalReportTests(unittest.TestCase):
 
         with resolved_temp_dir() as root:
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
             write_core_build(vanilla_core, "0.98.5a-RC10")
             mod_dir = _clean_mod(root / "Fixture")
             info = mod_dir / "mod_info.json"
@@ -89,7 +89,7 @@ class DraftRevivalReportTests(unittest.TestCase):
     def test_a_manual_finding_blocks_the_draft(self) -> None:
         with resolved_temp_dir() as root:
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
             mod_dir = root / "Fixture"
             (mod_dir).mkdir(parents=True)
             # No mod_info.json at all -> missing-mod-info, a MANUAL finding.
@@ -100,7 +100,7 @@ class DraftRevivalReportTests(unittest.TestCase):
     def test_write_creates_both_files_and_refuses_to_clobber_without_force(self) -> None:
         with resolved_temp_dir() as root:
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
             mod_dir = _clean_mod(root / "Fixture")
             written = write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)
             self.assertEqual(written["status"], "WRITTEN")
@@ -122,7 +122,7 @@ class DraftRevivalReportTests(unittest.TestCase):
 
         with resolved_temp_dir() as root:
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
             mod_dir = _clean_mod(root / "Mod" / "working")
             info = mod_dir / "mod_info.json"
             info.write_text(info.read_text(encoding="utf-8").replace('"name":"Fixture"', '"name":"Fixture","version":"1.0+bf.1"'),
@@ -145,7 +145,7 @@ class DraftRevivalReportTests(unittest.TestCase):
     def test_a_second_redraft_of_the_same_bump_never_overwrites_the_kept_copy(self) -> None:
         with resolved_temp_dir() as root:
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
             mod_dir = _clean_mod(root / "Fixture")
             info = mod_dir / "mod_info.json"
             info.write_text(info.read_text(encoding="utf-8").replace('"name":"Fixture"', '"name":"Fixture","version":"1.0+bf.2"'),
@@ -162,7 +162,7 @@ class DraftRevivalReportTests(unittest.TestCase):
 
     def _bumped_fixture(self, root: Path, report: str) -> tuple[Path, Path]:
         vanilla_core = root / "vanilla-core"
-        vanilla_core.mkdir()
+        stub_core(vanilla_core)
         mod_dir = _clean_mod(root / "Fixture")
         info = mod_dir / "mod_info.json"
         info.write_text(info.read_text(encoding="utf-8").replace('"name":"Fixture"', '"name":"Fixture","version":"1.0+bf.1"'),
@@ -207,7 +207,7 @@ class DraftRevivalReportTests(unittest.TestCase):
         audit_revival should report REVIEW (a warning about the missing archive), never FAIL."""
         with resolved_temp_dir() as root:
             vanilla_core = root / "vanilla-core"
-            vanilla_core.mkdir()
+            stub_core(vanilla_core)
             mod_dir = _clean_mod(root / "Fixture")
             write_revival_report_draft(mod_dir, vanilla_core=vanilla_core)
             audit = audit_revival(mod_dir)

@@ -1,7 +1,8 @@
 from __future__ import annotations
 import re
 from pathlib import Path
-from bridgeforge.scan.scanner import CUSTOM_UI_PLUGIN_PATTERN, _blank_java_comments
+from bridgeforge.scan.scan_interface_contracts import custom_ui_blocks_without_callback
+from bridgeforge.scan.scanner import _blank_java_comments
 from .common import FileChange, FixerError, _decode, _encode, _findings_of
 
 
@@ -121,8 +122,9 @@ def _fix_missing_custom_ui_button_pressed_callback(root: Path, options: dict) ->
     RC8's CustomUIPanelPlugin declares buttonPressed(Object) (the scanner's evidence), so an
     implementation without it fails to compile and the panel never opens. A panel with no buttons
     never receives the call, so an empty body keeps behaviour; a panel that has buttons needed a
-    handler the old API didn't have, and the live test says whether it matters. Each block is found
-    with the scanner's own brace-aware walk; an unbalanced block is refused. Loose data/ scripts
+    handler the old API didn't have, and the live test says whether it matters. The blocks are the
+    scanner's own (`custom_ui_blocks_without_callback`); an unbalanced one is refused, and one whose
+    superclass is not in the mod's sources is left, since that class may have the method. Loose data/ scripts
     only: jar sources need the jar rebuilt.
     """
 
@@ -130,28 +132,33 @@ def _fix_missing_custom_ui_button_pressed_callback(root: Path, options: dict) ->
     loose = [rel for rel in files if rel.startswith("data/")]
     if not loose:
         raise FixerError("No loose data/ script lacks buttonPressed(Object)" + (f" (jar sources need a rebuild: {', '.join(files[:5])})" if files else "") + ".")
-    changes = []
+    changes: list[FileChange] = []
+    unseen: list[str] = []
     for rel in loose:
         path = root / rel
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
         inserts = []
         blank = _blank_java_comments(text, strings=True)  # a brace in a comment or a string closes nothing
-        for match in CUSTOM_UI_PLUGIN_PATTERN.finditer(text):
-            span = _body_span(blank, match.end() - 1 if text[match.end() - 1] == "{" else match.end())
-            opening, closing = span or (-1, -1)
-            if span is None:
+        for panel in custom_ui_blocks_without_callback(root, blank):
+            if panel.closing < 0:
                 raise FixerError(f"{path}: a CustomUIPanelPlugin block has unbalanced braces; add buttonPressed(Object) by hand.")
-            if not re.search(r"\bbuttonPressed\s*\(", blank[opening:closing]):
-                line_start = text.rfind("\n", 0, closing) + 1
-                indent = re.match(r"[ \t]*", text[line_start:]).group(0)
-                inserts.append((closing, f"{indent}    // Required by the 0.98a CustomUIPanelPlugin interface; added by BridgeForge as a no-op (the old API had no button callback).\n"
-                                         f"{indent}    public void buttonPressed(Object buttonId) {{}}\n{indent}"))
+            if panel.superclass:
+                unseen.append(f"{rel} extends {panel.superclass}")
+                continue
+            line_start = text.rfind("\n", 0, panel.closing) + 1
+            indent = re.match(r"[ \t]*", text[line_start:]).group(0)
+            inserts.append((panel.closing, f"{indent}    // Required by the 0.98a CustomUIPanelPlugin interface; added by BridgeForge as a no-op (the old API had no button callback).\n"
+                                           f"{indent}    public void buttonPressed(Object buttonId) {{}}\n{indent}"))
         new = text
         for position, snippet in sorted(inserts, reverse=True):
             before = new[:position].rstrip(" \t")
             new = before + ("" if before.endswith("\n") else "\n") + snippet + new[position:]
-        changes.append(FileChange(path=path, before=raw, after=_encode(new, had_bom)))
+        if inserts:
+            changes.append(FileChange(path=path, before=raw, after=_encode(new, had_bom)))
+    if not changes:
+        raise FixerError("No block was changed. " + ("The superclass is not in the mod's sources and may have buttonPressed(Object) already, which an empty one "
+                                                     f"would replace: {'; '.join(unseen[:5])}." if unseen else "None lacks buttonPressed(Object) now."))
     return changes
 
 

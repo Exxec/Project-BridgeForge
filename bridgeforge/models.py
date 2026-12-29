@@ -42,6 +42,8 @@ class ScanResult:
     declared_starsector: str | None = None
     estimated_starsector: str = "UNKNOWN"
     estimated_java: str = "UNKNOWN"
+    vanilla_core: str | None = None  # the game core the scan compared with
+    notes: list[str] = field(default_factory=list)  # what the scan could not check, for the report's summary
 
     def add(self, **kwargs: Any) -> None:
         self.findings.append(Finding(**kwargs))
@@ -57,6 +59,8 @@ class ScanResult:
                 "starsector": self.estimated_starsector,
                 "java": self.estimated_java,
             },
+            "vanilla_core": self.vanilla_core,
+            "notes": self.notes,
             "inventory": self.files,
             "jars": self.jars,
             "library_usage": self.library_usage,

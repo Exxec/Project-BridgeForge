@@ -6,7 +6,7 @@ from pathlib import Path
 from bridgeforge.fixers import FixerError, apply_fix, compute_fix
 from bridgeforge.reference_rigs import reference_core_for_game_version
 from bridgeforge.shadow_triage import REMOVED_SHADOW_FOLDER, read_rulings, record_ruling, triage
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 from tests.support import write_text as _write
 
 OLD_SYSTEM = '{"id":"damper","type":"STAT_MOD","regen":1}'
@@ -79,7 +79,7 @@ class ShadowTriageTests(unittest.TestCase):
             working, rc8, reference, workspace = _layout(root)
             said = io.StringIO()
             with contextlib.redirect_stderr(said):
-                code = main(["shadow-triage", str(workspace), "--vanilla-core", str(rc8), "--reference-core", str(reference), "--reason", "old copy",
+                code = main(["shadow-triage", str(workspace), "--vanilla-core", str(stub_core(rc8)), "--reference-core", str(reference), "--reason", "old copy",
                              "--approve", DAMPER, "--approve", "data/none.system"])
             recorded = [entry["file"] for entry in read_rulings(root / "ESCALATION_RULINGS.jsonl")]
         self.assertEqual((2, [DAMPER]), (code, recorded))

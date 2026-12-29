@@ -1,6 +1,7 @@
 """Vanilla shadowing and override checks: preset entries, path shadowing, shared hooks, replace-drops."""
 from __future__ import annotations
 
+from ..game_csv import game_rows
 from ..models import ScanResult
 from pathlib import Path
 from .scan_classfile import NON_MOD_JAR_DIRS
@@ -101,7 +102,7 @@ def _scan_vanilla_path_shadowing(root: Path, result: ScanResult, vanilla_core: P
     total_conversion = isinstance(mod_info, dict) and mod_info.get("totalConversion") is True
     shadowed: dict[str, list[tuple[Path, Path]]] = {}
     identical: list[str] = []
-    for path in data_root.rglob("*"):
+    for path in sorted(data_root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in SHADOW_PATH_EXTENSIONS:
             continue
         relative = path.relative_to(root)
@@ -288,17 +289,9 @@ def _scan_shared_hook_overrides(root: Path, result: ScanResult, vanilla_core: Pa
 
 
 def _industry_plugins(path: Path) -> dict[str, str]:
-    import csv as _csv
-    import io as _io
-
-    if not path.is_file():
-        return {}
-    try:
-        rows = _csv.DictReader(_io.StringIO(path.read_text(encoding="utf-8-sig", errors="replace")))
-        return {r["id"].strip(): (r.get("plugin") or "").strip() for r in rows if (r.get("id") or "").strip()
-                and not r["id"].strip().startswith("#")}
-    except (_csv.Error, KeyError):
-        return {}
+    """{industry id: its plugin}, of the rows the game keeps (RC8-47: a row whose raw text starts with `#` is not there)."""
+    return {row["id"].strip(): (row.get("plugin") or "").strip() for row in game_rows(path) or []
+            if (row.get("id") or "").strip() and not row["id"].strip().startswith("#")}
 
 
 def _scan_replace_drops_rc8_entries(root: Path, result: ScanResult, vanilla_core: Path | None) -> None:
@@ -307,9 +300,6 @@ def _scan_replace_drops_rc8_entries(root: Path, result: ScanResult, vanilla_core
     deposit condition and 92 hull mods (64 used by RC8's own code); nothing flagged it (2026-10-05)."""
     if vanilla_core is None:
         return
-    import csv as _csv
-    import io as _io
-
     info = _load_lenient_json_file(root / "mod_info.json") if (root / "mod_info.json").is_file() else None
     replaced = info.get("replace") if isinstance(info, dict) else None
     for rel in replaced if isinstance(replaced, list) else []:
@@ -323,8 +313,7 @@ def _scan_replace_drops_rc8_entries(root: Path, result: ScanResult, vanilla_core
             if not path.is_file():
                 return set()
             if path.suffix.lower() == ".csv":
-                text = path.read_text(encoding="utf-8-sig", errors="replace")
-                rows = list(_csv.DictReader(_io.StringIO(text)))
+                rows = game_rows(path) or []  # a commented-out row is a lost one (RC8-47)
                 key = "id" if rows and "id" in rows[0] else (next(iter(rows[0])) if rows else None)
                 return {(r.get(key) or "").strip() for r in rows if key and (r.get(key) or "").strip()
                         and not (r.get(key) or "").strip().startswith("#")}

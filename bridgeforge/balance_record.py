@@ -142,13 +142,16 @@ def build_record(logs: list[Path], targets: dict) -> dict:
             "mod_sha256": runs[0]["mod_sha256"], "runs": runs, "targets": targets, "ratings": summarise(battles, targets), "battles": battles}
 
 
+def setting_name(numbers: dict) -> str:
+    return ", ".join(f"{key} {value}" for key, value in numbers.items()) or "as shipped"
+
+
 def render_text(record: dict) -> str:
     lines = [f"{record['subject']} on {record['game']}: {len(record['battles'])} battle(s) in {len(record['runs'])} run(s)"]
     lines += [f"  {run['run_id']} did not finish: its battles count, but some may be missing" for run in record["runs"] if not run["finished"]]
     for row in record["ratings"]:
-        name = ", ".join(f"{key} {value}" for key, value in row["settings"].items()) or "as shipped"
-        parts = [f"{', '.join(f'{k} {v}' for k, v in part['when'].items())}: " + ("not played" if part["share"] is None else f"{part['share']:.0%}") for part in row["targets"]]
-        lines.append(f"  {row['rating'].upper():<18} {name} ({'; '.join(parts)}){' [few battles]' if row['few_battles'] else ''}")
+        parts = [f"{setting_name(part['when'])}: " + ("not played" if part["share"] is None else f"{part['share']:.0%}") for part in row["targets"]]
+        lines.append(f"  {row['rating'].upper():<18} {setting_name(row['settings'])} ({'; '.join(parts)}){' [few battles]' if row['few_battles'] else ''}")
     return "\n".join(lines) + "\n"
 
 

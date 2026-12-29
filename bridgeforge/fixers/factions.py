@@ -3,13 +3,14 @@ import json
 import re
 from pathlib import Path
 from ..build_tag import _find_top_level_key, _structural_depths
-from bridgeforge.scan.scanner import FACTION_SPECIAL_ROLE_KEYS, _load_lenient_json_file, _parse_json, _read_csv_rows, _wing_ids_set
+from bridgeforge.game_csv import game_rows  # a row whose first character is `#` does not exist for the game (RC8-47)
+from bridgeforge.scan.scanner import FACTION_SPECIAL_ROLE_KEYS, _load_lenient_json_file, _parse_json, _wing_ids_set
 from .common import FileChange, FixerError, _decode, _encode
 
 
 def _hull_ids(root: Path) -> set[str]:
     ids: set[str] = set()
-    for row in _read_csv_rows(root / "data" / "hulls" / "ship_data.csv") or []:
+    for row in game_rows(root / "data" / "hulls" / "ship_data.csv") or []:
         hull_id = (row.get("id") or "").strip()
         if hull_id and not hull_id.startswith("#"):
             ids.add(hull_id)
@@ -26,7 +27,7 @@ def _hull_ids(root: Path) -> set[str]:
 
 def _weapon_ids(root: Path) -> set[str]:
     ids: set[str] = set()
-    for row in _read_csv_rows(root / "data" / "weapons" / "weapon_data.csv") or []:
+    for row in game_rows(root / "data" / "weapons" / "weapon_data.csv") or []:
         weapon_id = (row.get("id") or "").strip()
         if weapon_id and not weapon_id.startswith("#"):
             ids.add(weapon_id)

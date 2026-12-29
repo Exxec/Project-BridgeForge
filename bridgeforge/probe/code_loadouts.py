@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from bridgeforge.probe.probe_sections import variant_index
+from bridgeforge.scan.scan_spec_files import spec_files
 
 # What a class that puts ships of its own choosing into the game calls or sets; the last two are MagicLib's fleet builder.
 BUILDERS = ("addFleetMember", "createEmptyFleet", "createFleetMember", "flagshipVariantId", "spawnShipOrWing", "setFlagshipVariant", "setSupportFleet")
@@ -58,7 +59,7 @@ def _own_hulls(mod_root: Path) -> set[str]:
     from bridgeforge.scan.scanner import _load_lenient_json_file
 
     hulls = mod_root / "data" / "hulls"
-    skins = [_load_lenient_json_file(path) for path in hulls.rglob("*.skin")] if hulls.is_dir() else []
+    skins = [_load_lenient_json_file(path) for path in spec_files(mod_root, ".skin")]
     return _csv_ids(hulls / "ship_data.csv") | {str(skin.get("skinHullId")) for skin in skins if isinstance(skin, dict)}
 
 
@@ -66,7 +67,7 @@ def code_loadouts(mod_root: Path, fleet: dict[str, str]) -> dict[str, str]:
     """{variant id: hull id} of the mod's own variants its fleet-building code names and the plan does not deploy. `fleet` is the plan,
     {hull: variant}. A variant of one of the mod's hulls outside the plan is a fighter's, a module's or a wreck's and gets no fleet slot; one of
     a hull the mod does not define is on a vanilla ship and fights, unless a wing or another variant's `modules` lists it."""
-    from bridgeforge.probe.probe_config import _read_csv_rows
+    from bridgeforge.game_csv import game_rows
 
     root = Path(mod_root)
     hull_of, modules_of = variant_index(root)
@@ -75,7 +76,7 @@ def code_loadouts(mod_root: Path, fleet: dict[str, str]) -> dict[str, str]:
         return {}
     own = _own_hulls(root)
     parts = {module for modules in modules_of.values() for module in modules}
-    parts |= {str(row.get("variant") or "").strip() for row in _read_csv_rows(root / "data" / "hulls" / "wing_data.csv") or []}
+    parts |= {str(row.get("variant") or "").strip() for row in game_rows(root / "data" / "hulls" / "wing_data.csv") or []}
     return {v: hull_of[v] for v in sorted(named) if hull_of[v] in fleet or (hull_of[v] not in own and v not in parts)}
 
 

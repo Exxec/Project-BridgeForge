@@ -13,9 +13,12 @@ from bridgeforge.campaign_layout import mod_body_types, survey_systems
 from bridgeforge.probe.class_sweep import class_sweep
 from bridgeforge.probe.code_loadouts import code_loadouts
 from bridgeforge.probe.probe_expectations import bounty_ids, bounty_required_mods, entity_checks, gene_checks
+from bridgeforge.probe.probe_missions import mission_fleet_refs
 from bridgeforge.probe.probe_mod_build import RELEASE_RELATIVE
 from bridgeforge.probe.probe_sections import ship_sections, variant_index
-from bridgeforge.scan.scanner import _first_value_commented, _hull_hints, _load_lenient_json_file, _read_csv_rows, _wing_ids_set
+from bridgeforge.game_csv import game_rows  # a row whose first character is `#` does not exist for the game (RC8-47)
+from bridgeforge.scan.scan_spec_files import spec_files
+from bridgeforge.scan.scanner import _hull_hints, _load_lenient_json_file, _wing_ids_set
 
 DEFAULT_CAMPAIGN_INTERVAL_DAYS = 5.0
 DEFAULT_COMBAT_SECONDS = 60.0
@@ -277,15 +280,24 @@ def _render_profile_text(profile: dict[str, object]) -> str:
 
 
 def _hull_sizes(mod_root: Path) -> dict[str, str]:
-    """hullId -> hullSize from every .ship file (keyed by the declared hullId, not the file name). Also those in subfolders, so a fighter
-    there is not planned as a ship (106.5); a file directly in data/hulls wins over a copy below it."""
+    """hullId -> hullSize from every .ship file the game reads (keyed by the declared hullId, not the file name)."""
     sizes: dict[str, str] = {}
-    hulls = mod_root / "data" / "hulls"
-    for path in sorted(hulls.rglob("*.ship"), key=lambda p: (p.parent == hulls, p)):
+    for path in spec_files(mod_root, ".ship"):
         data = _load_lenient_json_file(path)
         if isinstance(data, dict) and isinstance(data.get("hullId"), str) and isinstance(data.get("hullSize"), str):
             sizes[data["hullId"]] = data["hullSize"].strip().upper()
     return sizes
+
+
+def _spare_hulls(mod_root: Path) -> set[str]:
+    """Hulls whose only .ship file is where the game does not read it (RC8-100): it passes over their ship_data rows (106.5)."""
+    ids: dict[bool, set[str]] = {True: set(), False: set()}
+    read = set(spec_files(mod_root, ".ship"))
+    for path in (mod_root / "data" / "hulls").rglob("*.ship"):
+        data = _load_lenient_json_file(path)
+        ident = data.get("hullId") if isinstance(data, dict) else None
+        ids[path in read].add(ident if isinstance(ident, str) else path.stem)
+    return ids[False] - ids[True]
 
 
 def _hull_inventory(mod_root: Path) -> list[str]:
@@ -297,10 +309,11 @@ def _hull_inventory(mod_root: Path) -> list[str]:
     """
     path = mod_root / "data" / "hulls" / "ship_data.csv"
     sizes = _hull_sizes(mod_root)
+    spare = _spare_hulls(mod_root)
     hulls: list[str] = []
-    for row in _read_csv_rows(path) or []:
+    for row in game_rows(path) or []:
         hull_id = (row.get("id") or "").strip()
-        if not hull_id or hull_id.startswith("#") or _first_value_commented(row):  # the game skips a row whose first cell starts with #
+        if not hull_id or hull_id.startswith("#") or hull_id in spare:
             continue
         hints = _hull_hints(row)  # whole names: SHIP_WITH_MODULES is the parent ship, and as text it holds MODULE (93.11)
         if "MODULE" in hints or "FIGHTER" in hints or sizes.get(hull_id) == "FIGHTER":
@@ -327,7 +340,7 @@ def _is_wreck_piece(row: dict[str, str]) -> bool:
 
 def _wreck_pieces(mod_root: Path) -> list[str]:
     path = mod_root / "data" / "hulls" / "ship_data.csv"
-    return sorted({(row.get("id") or "").strip() for row in _read_csv_rows(path) or [] if (row.get("id") or "").strip() and _is_wreck_piece(row)})
+    return sorted({(row.get("id") or "").strip() for row in game_rows(path) or [] if (row.get("id") or "").strip() and _is_wreck_piece(row)})
 
 
 # Every hull spec has an empty variant `<hullId>_Hull`: RC7's own code builds such ids for any hull, a skin included
@@ -344,10 +357,10 @@ def _skin_hulls(mod_root: Path, deployable: list[str]) -> list[str]:
     hulls_dir = mod_root / "data" / "hulls"
     if not hulls_dir.is_dir():
         return []
-    own = {(row.get("id") or "").strip() for row in _read_csv_rows(hulls_dir / "ship_data.csv") or []}
+    own = {(row.get("id") or "").strip() for row in game_rows(hulls_dir / "ship_data.csv") or []}
     allowed = set(deployable)
     bases: dict[str, str] = {}
-    for path in sorted(hulls_dir.rglob("*.skin")):
+    for path in spec_files(mod_root, ".skin"):
         data = _load_lenient_json_file(path)
         if isinstance(data, dict) and isinstance(data.get("skinHullId"), str) and data["skinHullId"] \
                 and isinstance(data.get("baseHullId"), str):
@@ -371,7 +384,7 @@ def _wing_or_module_hulls(mod_root: Path) -> set[str]:
     hull_of, modules_of = variant_index(mod_root)
     module_variants = {module for modules in modules_of.values() for module in modules}
     wing_variants = {(row.get("variant") or "").strip()
-                     for row in _read_csv_rows(mod_root / "data" / "hulls" / "wing_data.csv") or []}
+                     for row in game_rows(mod_root / "data" / "hulls" / "wing_data.csv") or []}
     return {hull_of[v] for v in (wing_variants | module_variants) if v in hull_of}
 
 
@@ -387,7 +400,7 @@ def _variant_by_hull(mod_root: Path, hulls: list[str]) -> dict[str, str]:
     if not variants_root.is_dir():
         return by_hull
     wanted = set(hulls)
-    for path in sorted(variants_root.rglob("*.variant")):
+    for path in spec_files(mod_root, ".variant"):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             continue
@@ -404,26 +417,6 @@ def _variant_by_hull(mod_root: Path, hulls: list[str]) -> dict[str, str]:
     return by_hull
 
 
-def _mission_fleet_refs(mod_root: Path) -> dict[str, list[str]]:
-    """Every fleet member the mod's missions name, by kind (ROADMAP 46c): the probe resolves each. Ironclads'
-    missions named 21 variants no Ironclads version ever shipped (2026-10-04), which content_variants (the variants the
-    mod defines) cannot see."""
-    from bridgeforge.scan.scan_javatext import _blank_mod_guarded_blocks
-    from bridgeforge.scan.scanner import MISSION_FLEET_REFERENCE_PATTERN, _blank_java_comments
-
-    ships: set[str] = set()
-    wings: set[str] = set()
-    sources = list((mod_root / "data" / "missions").glob("*/MissionDefinition.java")) if (mod_root / "data" / "missions").is_dir() else []
-    for source in sources:
-        try:
-            text = _blank_mod_guarded_blocks(_blank_java_comments(source.read_text(encoding="utf-8", errors="replace")))
-        except OSError:
-            continue
-        for fleet_id, member_type in MISSION_FLEET_REFERENCE_PATTERN.findall(text):
-            (wings if member_type == "FIGHTER_WING" else ships).add(fleet_id)
-    return {"ship": sorted(ships), "wing": sorted(wings)}
-
-
 def _content_variants(mod_root: Path, deployable_hulls: list[str]) -> dict[str, list[str]]:
     """Every variant id the mod defines, split by what the probe may do with it (ROADMAP P14 item 49).
 
@@ -437,7 +430,7 @@ def _content_variants(mod_root: Path, deployable_hulls: list[str]) -> dict[str, 
     other: set[str] = set()
     if variants_root.is_dir():
         deployable = set(deployable_hulls)
-        for path in sorted(variants_root.rglob("*.variant")):
+        for path in spec_files(mod_root, ".variant"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -463,7 +456,7 @@ def _content_special_items(mod_root: Path, vanilla_core: Path | None = None) -> 
 def _blueprint_templates(path: Path) -> set[str]:
     """The rows that are one blueprint's empty template: tag `single_bp`, no plugin params. The game never makes one without the hull,
     weapon or wing it is for; built empty, Tiandong's fighter template threw on its null wing (RC10P-20261226-G14, a false FAIL)."""
-    return {(row.get("id") or "").strip() for row in _read_csv_rows(path) or []
+    return {(row.get("id") or "").strip() for row in game_rows(path) or []
             if "single_bp" in {tag.strip() for tag in (row.get("tags") or "").split(",")} and not (row.get("plugin params") or "").strip()}
 
 
@@ -505,7 +498,7 @@ def _content_ship_hulls(mod_root: Path, deployable_hulls: list[str]) -> dict[str
     variants_root = mod_root / "data" / "variants"
     if variants_root.is_dir():
         deployable = set(deployable_hulls)
-        for path in sorted(variants_root.rglob("*.variant")):
+        for path in spec_files(mod_root, ".variant"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict) or data.get("hullId") not in deployable:
                 continue
@@ -633,7 +626,7 @@ def build_probe_config(
         # probe 0.3.19: the mod names systems in code, so a system of its own cannot be told from another (104.61 b)
         "mod_body_types_composed": sorted(body_types) if composed else [],
         "content_wings": sorted(_wing_ids_set(mod_root / "data" / "hulls" / "wing_data.csv")),
-        "mission_fleets": _mission_fleet_refs(mod_root),
+        "mission_fleets": mission_fleet_refs(mod_root),
         "class_sweep": class_sweep(mod_root),
         "mod_commodities": _mod_commodities(mod_root, vanilla_core),
         "expect_supply": [],

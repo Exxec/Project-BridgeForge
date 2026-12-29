@@ -16,8 +16,6 @@
     "magiclib-activators-package",
     "magiclib-add-activator",
     "magiclib-combat-activator",
-    "security-manager",
-    "target-bytecode-exceeds-profile",
     "unreadable-mod-info",
     "unreadable-source"
   ]

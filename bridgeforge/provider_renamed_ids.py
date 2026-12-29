@@ -7,14 +7,14 @@ suggestion always comes from a declared provider's own table, never from vanilla
 """
 from __future__ import annotations
 
-import csv
 import difflib
 import re
 import zipfile
 from pathlib import Path
 
 from bridgeforge.bytecode.jar_audit import ClassFileError, parse_constant_pool
-from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
+from bridgeforge.game_csv import game_rows
+from bridgeforge.zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
 
 # kind -> (API method names whose string argument is an id of that kind, table relative to the mod root)
 KIND_APIS: dict[str, tuple[frozenset[str], str]] = {
@@ -33,12 +33,8 @@ MIN_RATIO = 0.75
 
 
 def ids_in_csv(path: Path) -> set[str]:
-    try:
-        with path.open(encoding="utf-8-sig", errors="replace", newline="") as handle:
-            rows = list(csv.DictReader(handle))
-    except OSError:
-        return set()
-    return {(row.get("id") or "").strip() for row in rows if (row.get("id") or "").strip() and not (row.get("id") or "").startswith("#")}
+    """The ids of the rows the game keeps: a row whose line starts with `#` is not there (RC8-47)."""
+    return {(row.get("id") or "").strip() for row in game_rows(path) or [] if (row.get("id") or "").strip() and not (row.get("id") or "").startswith("#")}
 
 
 industry_ids_in_csv = ids_in_csv
@@ -88,7 +84,7 @@ def used_ids_by_kind(root: Path) -> dict[str, dict[str, list[str]]]:
                         continue
                     try:
                         pool = parse_constant_pool(read_limited(archive, item, MAX_CLASS_BYTES))
-                    except (ClassFileError, OSError, zipfile.BadZipFile):
+                    except (ClassFileError, *ENTRY_ERRORS):
                         continue
                     utf8 = {i: e[1] for i, e in enumerate(pool) if e is not None and e[0] == 1}
                     values = set(utf8.values())

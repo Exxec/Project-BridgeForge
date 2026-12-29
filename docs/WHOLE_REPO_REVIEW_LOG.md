@@ -158,3 +158,57 @@ one member's record covered another's exception when no mod was on the stack. **
 
 **Did they happen?** Read-only over the real records, 2026-12-28: 337 of 339 escalation ledgers (two are locked) and all 28 rulings. C1: no failed attempt was applied. C2: no accepted
 attempt has an exit code other than 0; 22 older ones do not record it. C5: no line is unreadable, and nothing was ever revoked. Not measured: C3, C4, C7 (61 reports carry an acceptance).
+
+## Phase 3, area 3: the scanner
+
+Reviewed 2026-12-28 at 0aeb6292 by two fresh read-only agents, one for jars and Java (D), one for data files (E). A claim about the game rests on javap of RC10 unless a run is named.
+
+| # | Kind | Fault | Basis | Verdict |
+|---|---|---|---|---|
+| D1 | K7 | the list of classes the game refuses is not the game's: `StringWriter`, `ByteArrayOutputStream` and others missed, `FileReader`, nio `Path` and `InvocationTargetException` wrongly refused | shown | fixed: one copy of the game's rule (RC8-98, seen live in RC10LV-G25) for the scan and the jar tools |
+| D2 | K4 | loose scripts outside `data/scripts` and `src`, and wildcard imports, are not checked for refused classes | shown | fixed |
+| D3 | K4 | a removed game method called on the mod's own class is never judged | shown | fixed: followed up the mod's classes into the core; unknown when a library is in between |
+| D4 | K4 | a class that also implements a JDK interface is not checked for missing game methods | shown | fixed |
+| D5 | K7 | a jar mod_info.json does not list still hides loose scripts | shown | fixed: only listed jars count (RC8-99); a mod with jars of which none is listed gets `jar-not-listed` |
+| D6 | K7 | the same for a dependency's spare jars, with the advice to delete a working script | shown | fixed |
+| D7 | K8 | code that runs *without* another mod is skipped as guarded by it | shown | fixed: the condition is read; the probe uses the same function |
+| D8 | K4 | a mistyped `--vanilla-core` gives a cleaner scan with no word about it | shown | fixed: refused; the report names the core or says there was none |
+| D9 | K4 | one damaged jar entry hides the rest of the jar from linkage, or ends the scan | shown | fixed, and in five other jar readers |
+| D10 | K4 | an optional-library verdict ignores jar classes without source | shown | fixed |
+| D11 | K2 | interface checks see the first interface only, and count commented-out methods | shown | fixed |
+| D12 | stale | a stored scan stays current after its inputs change | shown | fixed |
+| D13 | K4 | `retired-vanilla-class-copy` finds no reference install on this machine and says nothing | shown | fixed: a configured folder; the report says when none is found |
+| D14 | K2 | shared-state checks see direct children of the game's classes only | shown | fixed: the mod's own base classes are followed |
+| D15 | K8 | a null check on another method's variable of the same name makes a lookup SAFE | shown | fixed |
+| D16 | K8 | a partly ported class hides a removed market condition | shown | fixed |
+| D17 | K7 | a commented-out row counts as present in `replace-drops-rc8-entries` | shown | fixed |
+| E1 | K7 | rows switched off by a `#` in their name column count as defined | shown | fixed, also in the probe, the faction fixer, the fleet and the carrier checks |
+| E2 | K4 | one byte that is not UTF-8, or one broken file, switches off every check on that file | shown | fixed: read as the game reads it; a spec file that does not parse is reported |
+| E3 | K6 | a repeated key, a row without a key and an open quote are checked in two tables only | shown | fixed: 29 tables (RC8-97) |
+| E4 | K6 | a `.system` without a row, and a projectile nothing defines, are not reported | shown | fixed |
+| E5 | K6 | required numbers left blank are not reported | shown | fixed |
+| E6 | K4, K8 | script classes in seven more tables are never read; a class only in `src/` counts as present | shown | fixed (RC8-94) |
+| E7 | K8 | wings in `default_ship_roles.json` are never checked | shown | fixed (RC8-93) |
+| E8 | K6 | hull and engine styles and phase sprites are checked for genes, not for mods | shown | fixed: one module for both |
+| E9 | K8 | faction files laid over a dependency's faction are skipped | shown | fixed |
+| E10 | K6 | a wing's variant, a module's variant, a hull's system and several images are checked by nobody | shown | fixed (RC8-95, RC8-96), as REVIEW |
+| E11 | K6 | false alarms: a mission naming `<hull>_Hull`; a dependency's skins and hulls | shown | fixed; whether `shiproles-wing-id` is a real fault at all needs one rig boot |
+
+**Second review.** Two fresh agents reviewed the fixes, 2026-12-28: 20 more faults (11 in jars and Java, 9 in data files), all fixed. The costliest were made by the first fixes: an old
+game method an abstract class passes on was hidden, the `buttonPressed` fixer could replace a working inherited handler, `patch-jar-class` refused classes that had shipped with a refused name,
+one file that is not UTF-8 stopped the comma fix for all, and spec files were read from folders the game never lists (RC8-100). Twelve fixes had no test that noticed their removal; each has one now.
+
+**Did they happen?** Read-only over 374 workspaces, the scanner before (0aeb6292) against the one after the first fixes. Real: compiled missions of five mods name ships nothing defines, a Fatal when
+the mission is started, which no live run had seen because the probe read only missions with a source: Arkgneisis, Zorg18, KIND STRANGER Disassemble Reassemble (archived), Yuri Expedition and the old
+Exigency copy (not archived). The probe reads them now. Four kinds of false alarm came out of the same comparison and are fixed: a skin of a game hull, one class in two jars, a class of a library's
+own type, an entity the game leaves out. The refused-class list over Done/ (459 copies, 37,580 classes, 305 jars): only bundled libraries hold classes the old list missed; 18 archives hold
+classes it wrongly refused.
+
+**Limits.** A subclass in a jar without source is not seen by the contract check. A quote opened in one row and closed in a later one swallows the rows between without a finding. Icons of submarkets,
+conditions and special items are not checked. `obfuscated_members` skips the mod's own classes. The start-up faults of RC8-94 to RC8-97 are read from the game's code, not seen in a run.
+
+**After the second review**, the same 374 workspaces again (6f830a5f): no scan failed, the false alarms are gone, and the summed scan time is 5,543 s against 6,894 s before the review. Nothing new
+was called broken except one severity: a utility mod's bundled library (Fast Engine Rendering's JOML) is medium, since a mod that needs it may load it.
+
+**Found by CI, not by the reviewers:** 37 folder walks in `scan/` took the file system's own order, so two machines could list a mod's findings in another order, and a check that keeps the first
+find could keep another one. All are sorted; `tests/test_walk_order.py` fails on a new one in `scan/`. The other packages are still to be looked at (106.4, kind "order").

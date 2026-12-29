@@ -31,6 +31,19 @@ def read_mod_info(folder: Path) -> dict | None:
     return info if isinstance(info, dict) else None
 
 
+def jar_entries(info: object) -> list[str]:
+    """The paths a mod_info.json object's "jars" array names, relative to the mod folder. The game joins them as `modPath + "/" + entry`
+    (javap of RC10 `StarfarerLauncher`, 2026-12-28; RC8-99), so a leading slash means nothing there, while `Path("mod") / "/jars/m.jar"`
+    leaves the mod folder."""
+    declared = info.get("jars") if isinstance(info, dict) else None
+    return [entry.lstrip("/\\") for entry in declared if isinstance(entry, str)] if isinstance(declared, list) else []
+
+
+def jar_files(folder: Path, info: object) -> list[Path]:
+    """The jars `jar_entries` names that exist. An entry with a drive (`C:/m.jar`) names nothing inside the mod."""
+    return [path for entry in jar_entries(info) if ":" not in entry and (path := Path(folder) / entry).is_file()]
+
+
 def _candidates(root: Path) -> list[Path]:
     return sorted(child for child in root.iterdir() if child.is_dir() and (child / MOD_INFO).is_file())
 

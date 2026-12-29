@@ -123,7 +123,7 @@ def is_fullwidth_punctuation(char: str) -> bool:
 
 
 def fullwidth_punctuation_files(root: Path) -> list[Path]:
-    paths = [root / "mod_info.json"] + ([p for p in (root / "data").rglob("*") if p.suffix.lower() in _PLAYER_TEXT_SUFFIXES]
+    paths = [root / "mod_info.json"] + ([p for p in sorted((root / "data").rglob("*")) if p.suffix.lower() in _PLAYER_TEXT_SUFFIXES]
                                         if (root / "data").is_dir() else [])
     return [p for p in paths if p.is_file()]
 
@@ -160,7 +160,7 @@ def _scan_non_english_text(root: Path, result: ScanResult) -> None:
     counted here; translate-check covers them.
     """
     counts: Counter[str] = Counter()
-    paths = [root / "mod_info.json"] + [path for path in (root / "data").rglob("*") if path.suffix.lower() in _PLAYER_TEXT_SUFFIXES]
+    paths = [root / "mod_info.json"] + [path for path in sorted((root / "data").rglob("*")) if path.suffix.lower() in _PLAYER_TEXT_SUFFIXES]
     briefings = set(mission_briefings(root))
     for path in (*paths, *briefings):
         if not path.is_file():
@@ -243,7 +243,7 @@ def _scan_data_encoding(root: Path, result: ScanResult) -> None:
     """
     bad: list[str] = []
     data = root / "data"
-    paths = [root / "mod_info.json"] + ([path for path in data.rglob("*") if path.suffix.lower() in _PLAYER_TEXT_SUFFIXES] if data.is_dir() else [])
+    paths = [root / "mod_info.json"] + ([path for path in sorted(data.rglob("*")) if path.suffix.lower() in _PLAYER_TEXT_SUFFIXES] if data.is_dir() else [])
     for path in sorted([*paths, *mission_briefings(root)]):
         try:
             raw = path.read_bytes()

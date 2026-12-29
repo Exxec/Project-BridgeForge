@@ -11,37 +11,21 @@ check is narrow, only what a run showed to be Fatal:
 - a sound id that carried code passes to `SoundPlayerAPI.playSound`, `playUISound`, `playLoop` or `playUILoop`, which
   nothing defines (DIAG-P4-S22A).
 
-The engine-slot rule comes from javap of RC7's `ShipHullSpecLoader`, 2026-11-23:
-- A slot's `style` is read as the engine enum.
-- A value outside the enum is taken as the `styleId` of a CUSTOM style.
-- A CUSTOM slot names its style by `styleId`, or carries an inline `styleSpec`, which needs nothing.
-- An enum name takes the core's `engine_styles.json` entry of that name when there is one.
-- A `styleId` nothing defines leaves the slot without a style. The hull loads, and the ship is Fatal when it is built for
-  combat.
+The engine-slot rule and the checks a scan makes too are in scan/scan_hull_needs.py (ROADMAP-3 106.3).
 """
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
-ENGINE_STYLES = "data/config/engine_styles.json"
-SOUNDS = "data/config/sounds.json"
-# RC7 `com.fs.starfarer.loading.specs.E$o` (javap 2026-11-23).
-ENGINE_ENUM = frozenset({"LOW_TECH", "MIDLINE", "HIGH_TECH", "COBRA_BOMBER", "ATTACK_SWARM", "THREAT", "ONSLAUGHT_MKI",
-                         "MISSILE_LOW_TECH", "MISSILE_MIDLINE", "MISSILE_HIGH_TECH", "LOW_TECH_FIGHTER", "TORPEDO",
-                         "TORPEDO_ATROPOS", "ROCKET_LOW_TECH", "OMEGA", "DWELLER", "CUSTOM"})
+from bridgeforge.scan.scan_hull_needs import (
+    ENGINE_ENUM, ENGINE_STYLES, SOUNDS, _json_object, _styles, combat_style_gaps, engine_style_ids, style_sound_ids)
+
 # RC7 `starfarer.api.jar` SoundPlayerAPI: the methods whose first argument is a sounds.json id (javap 2026-11-23).
 SOUND_SINKS = frozenset(f"com/fs/starfarer/api/SoundPlayerAPI.{m}#0" for m in ("playSound", "playUISound", "playLoop", "playUILoop"))
 _JAVA_PLAY = re.compile(r'\.play(?:Sound|UISound|Loop|UILoop)\s*\(\s*"([^"\\]+)"')
 _SPEC_SUFFIXES = (".ship", ".skin", ".wpn", ".proj", ".system", ".variant", ".wing")
 _SOUND_FILES = (".ogg", ".wav")
-
-
-def _json_object(path: Path) -> dict:
-    from bridgeforge.scan.scanner import _load_lenient_json_file
-
-    data = _load_lenient_json_file(path) if path.is_file() else None
-    return data if isinstance(data, dict) else {}
 
 
 def strings(value: object) -> list[str]:
@@ -53,31 +37,6 @@ def strings(value: object) -> list[str]:
     if isinstance(value, list):
         return [s for v in value for s in strings(v)]
     return []
-
-
-def engine_style_ids(spec: object) -> list[str]:
-    """The engine style ids a `.ship`'s engine slots, or a `.skin`'s `engineSlotChanges`, name (RC8-52)."""
-    if not isinstance(spec, dict):
-        return []
-    slots = list(spec.get("engineSlots") or []) if isinstance(spec.get("engineSlots"), list) else []
-    changes = spec.get("engineSlotChanges")
-    slots += list(changes.values()) if isinstance(changes, dict) else []
-    found = set()
-    for slot in slots:
-        style = slot.get("style") if isinstance(slot, dict) else None
-        if not isinstance(style, str) or not style:
-            continue
-        if style == "CUSTOM":
-            ident = slot.get("styleId")
-            found |= {ident} if isinstance(ident, str) and ident else set()
-        elif style not in ENGINE_ENUM:
-            found.add(style)
-    return sorted(found)
-
-
-def style_sound_ids(style: object) -> list[str]:
-    """The sound ids a hull style's `*Set` keys name (`engineLoopSet`, `shieldRaiseSet`, ...)."""
-    return sorted({v for k, v in style.items() if k.endswith("Set") and isinstance(v, str) and v}) if isinstance(style, dict) else []
 
 
 def _files(entry: object, root: Path, core: Path | None, suffixes: tuple[str, ...]) -> set[str]:
@@ -116,7 +75,6 @@ def donor_needs(root: Path, members: list[dict], vanilla_core: Path | None) -> d
     """{"donor": member paths, "missing": [...]}: the engine styles and sounds the gene uses that the mod defines (and the
     files those entries name that the mod has and the core lacks), and the keyed ones nothing defines. Without the core only
     the mod's own entries are judged."""
-    from bridgeforge.genome.carrier_load import _styles
     from bridgeforge.genome.closure import code_literals, pointer
 
     root = Path(root)
@@ -156,31 +114,10 @@ def donor_needs(root: Path, members: list[dict], vanilla_core: Path | None) -> d
 def combat_gaps(carrier: Path, others: list[Path], *, code: bool = True) -> list[dict]:
     """The carrier check's part for combat (RC8-52, RC8-53): `engine-style-undefined`, `hull-style-sound-undefined` and,
     with `code`, `sound-play-undefined`. `others` are the declared dependencies' folders and the core."""
-    from bridgeforge.genome.carrier_load import HULL_STYLES, _styles
-
     carrier = Path(carrier)
-    roots = [carrier, *others]
-    engines = {k for root in roots for k in _json_object(root / ENGINE_STYLES)}
-    sounds = {k for root in roots for k in _json_object(root / SOUNDS)}
-    styles: dict = {}
-    for root in roots:
-        styles.update({k: v for k, v in _styles(root).items() if k not in styles})
-    gaps: list[dict] = []
-    hulls = carrier / "data" / "hulls"
-    used: dict[str, str] = {}
-    for path in sorted([*hulls.rglob("*.ship"), *hulls.rglob("*.skin")]) if hulls.is_dir() else []:
-        spec = _json_object(path)
-        relative = path.relative_to(carrier).as_posix()
-        for ident in engine_style_ids(spec):
-            if ident not in engines:
-                gaps.append({"finding": "engine-style-undefined", "file": relative, "style": ident})
-        if isinstance(spec.get("style"), str):
-            used.setdefault(spec["style"], relative)
-    for name in sorted(used):
-        for ident in style_sound_ids(styles.get(name)):
-            if ident not in sounds:  # against the styles file, not a hull: the subtraction compares gaps whole (review)
-                gaps.append({"finding": "hull-style-sound-undefined", "file": HULL_STYLES, "style": name, "sound": ident})
+    gaps = combat_style_gaps(carrier, others)
     if code:
+        sounds = {k for root in [carrier, *others] for k in _json_object(root / SOUNDS)}
         for ident, where in sorted(_played_ids(carrier).items()):
             if ident not in sounds:
                 gaps.append({"finding": "sound-play-undefined", "file": where, "sound": ident})

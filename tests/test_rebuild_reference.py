@@ -8,7 +8,7 @@ from pathlib import Path
 
 from bridgeforge.cli import main
 from bridgeforge.rebuild_reference import RebuildReferenceError, merge_file, rebuild_from_reference
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 # A 0.9a-style vanilla weapon, the mod's edit of it, and what RC8 later did to the same file.
 REFERENCE = {"id": "lightmg", "type": "BALLISTIC", "range": 500, "damage": {"amount": 25, "type": "KINETIC"},
@@ -113,7 +113,7 @@ class RebuildFromReferenceTests(unittest.TestCase):
     def test_cli_exit_code_follows_conflicts(self):
         with resolved_temp_dir() as root:
             mod, ref, cur = self._layout(root)
-            args = ["rebuild-from-reference", str(mod), "--reference-core", str(ref), "--vanilla-core", str(cur)]
+            args = ["rebuild-from-reference", str(mod), "--reference-core", str(ref), "--vanilla-core", str(stub_core(cur))]
             out = io.StringIO()
             with redirect_stdout(out):
                 self.assertEqual(main(args), 0)

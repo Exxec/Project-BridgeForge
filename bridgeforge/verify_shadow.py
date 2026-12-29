@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from bridgeforge.scan.scanner import _loaded_mod_jars, _parse_class_file, iter_class_files_in_jars
+from bridgeforge.scan.scanner import _parse_class_file, game_loaded_jars, iter_class_files_in_jars
 
 SCHEMA_VERSION = 1
 _PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
@@ -54,7 +54,7 @@ def _jars(target: Path) -> list[Path]:
     if target.is_file():
         return [target]
     if (target / "mod_info.json").is_file():
-        return list(_loaded_mod_jars(target))
+        return game_loaded_jars(target)  # a jar mod_info.json does not list shadows nothing (RC8-99)
     return sorted(target.rglob("*.jar"))
 
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from bridgeforge.cli import main
 from bridgeforge.behavior_evaluation import _change_matches, check_expected_changes
 from bridgeforge.strip_plan import StripPlanError, propose_expected_changes, strip_plan
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 
 
 def _write(path: Path, data: object) -> None:
@@ -31,7 +31,7 @@ def _core(root: Path) -> Path:
     _write(core / "data/hulls/wolf.ship", {"hullId": "wolf", "hullSize": "FRIGATE", "weaponSlots": [
         {"id": "WS1", "type": "BALLISTIC", "size": "SMALL"}, {"id": "WS2", "type": "HYBRID", "size": "SMALL"},
         {"id": "WS3", "type": "DECORATIVE", "size": "SMALL"}]})
-    return core
+    return stub_core(core)
 
 
 def _mod(root: Path) -> Path:

@@ -6,10 +6,23 @@ import re
 from ..models import ScanResult
 from pathlib import Path
 from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file
+from ..game_csv import game_rows
 from .scan_common import BLACK_HOLE_HINT_PATTERN, FACTION_SPECIAL_ROLE_KEYS, OBSOLETE_FIGHTER_ROLE_NAMES, _relative
 from .scan_content import _vanilla_faction_ids
+from .scan_faction_files import faction_files, listed_faction_paths
 from .scan_javatext import _blank_java_comments
 from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _wing_ids_set
+from .scan_spec_files import specs_in
+
+
+def _faction_files(root: Path, result: ScanResult, vanilla_core: Path | None) -> list[Path]:
+    folders = [root, *([vanilla_core] if vanilla_core else []), *(Path(d) for d in result.migration_context.get("dependency_roots") or [])]
+    return faction_files(root, listed_faction_paths(folders))
+
+
+def _lists_nothing(block: object) -> bool:
+    """A known-list block that is there and names nothing: `{"tags": []}`."""
+    return isinstance(block, dict) and bool(block) and not any(block.values())
 
 
 def _scan_faction_known_lists(root: Path, result: ScanResult, vanilla_core: Path | None) -> None:
@@ -18,7 +31,7 @@ def _scan_faction_known_lists(root: Path, result: ScanResult, vanilla_core: Path
     if not faction_dir.is_dir():
         return
     vanilla_ids: set[str] | None = _vanilla_faction_ids(vanilla_core) if vanilla_core is not None else None
-    for path in sorted(faction_dir.glob("*.faction")):
+    for path in _faction_files(root, result, vanilla_core):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             # Never skip silently: an unchecked faction file must not read as a clean one.
@@ -38,7 +51,8 @@ def _scan_faction_known_lists(root: Path, result: ScanResult, vanilla_core: Path
         if vanilla_ids is not None and faction_id in vanilla_ids:
             continue
         missing = [key for key in ("knownShips", "knownWeapons", "knownFighters") if not data.get(key)]
-        if not missing:
+        empty = [key for key in ("knownShips", "knownWeapons", "knownFighters") if _lists_nothing(data.get(key))]
+        if not missing and not empty:
             continue
         ship_roles = data.get("shipRoles")
         role_variant_count = 0
@@ -46,7 +60,7 @@ def _scan_faction_known_lists(root: Path, result: ScanResult, vanilla_core: Path
             for block in ship_roles.values():
                 if isinstance(block, dict):
                     role_variant_count += sum(1 for key in block if key not in FACTION_SPECIAL_ROLE_KEYS)
-        evidence = [f"missing:{','.join(missing)}", f"shipRoles-present:{isinstance(ship_roles, dict)}", f"role-variant-keys:{role_variant_count}"]
+        evidence = [*([f"missing:{','.join(missing)}"] if missing else []), *([f"empty:{','.join(empty)}"] if empty else []), f"shipRoles-present:{isinstance(ship_roles, dict)}", f"role-variant-keys:{role_variant_count}"]
         if vanilla_ids is None:
             evidence.append("vanilla-faction-list:unavailable; merge-fragment exemption could not be checked")
         # Zorg18 (2026-09-14): no markets, no shipRoles, fleets assembled member by member. Nothing reads
@@ -63,11 +77,13 @@ def _scan_faction_known_lists(root: Path, result: ScanResult, vanilla_core: Path
         result.add(
             id="faction-known-lists-missing",
             category="factions",
-            severity="low" if unused else "high",
+            severity="low" if unused else "high" if missing else "medium",
             classification="SAFE" if unused else "REVIEW",
-            confidence="HIGH",
+            confidence="HIGH" if missing else "MEDIUM",  # an author may empty a list on purpose, for a faction without fighters
             explanation=(
-                "This faction is missing one or more of knownShips/knownWeapons/knownFighters. Since 0.8a, "
+                ("This faction is missing one or more of knownShips/knownWeapons/knownFighters." if missing else
+                 "One or more of this faction's knownShips/knownWeapons/knownFighters is there but names nothing, as if it were missing; "
+                 "keep it if the author meant that.") + " Since 0.8a, "
                 "market stocking (BaseSubmarketPlugin.addWeapons/addFighters/addShips) and fleet generation "
                 "(FleetFactoryV3) only draw from a faction's known lists, so a missing list silently produces "
                 "empty market stock or empty fleets instead of an error."
@@ -82,13 +98,13 @@ def _faction_market_evidence(root: Path, faction_id: str) -> str:
     """'found' when the faction owns or configures a market, 'none' when sources rule it out, else 'unknown'."""
     quoted = f'"{faction_id}"'
     econ = root / "data" / "campaign" / "econ"
-    for path in econ.rglob("*.json") if econ.is_dir() else []:
+    for path in sorted(econ.rglob("*.json")) if econ.is_dir() else []:
         data = _load_lenient_json_file(path)
         if isinstance(data, dict) and data.get("faction") == faction_id:
             return "found"
     if (root / "data" / "config" / "exerelinFactionConfig" / f"{faction_id}.json").is_file():
         return "found"
-    sources = [path for path in root.rglob("*.java") if "disabled_files" not in path.relative_to(root).parts]
+    sources = [path for path in sorted(root.rglob("*.java")) if "disabled_files" not in path.relative_to(root).parts]
     for path in sources:
         try:
             text = _blank_java_comments(path.read_text(encoding="utf-8", errors="replace"))
@@ -119,7 +135,7 @@ def _scan_shiproles(root: Path, result: ScanResult, vanilla_core: Path | None) -
     wing_ids = _wing_ids_set(root / "data" / "hulls" / "wing_data.csv")
     if vanilla_core is not None:
         wing_ids |= _wing_ids_set(vanilla_core / "data" / "hulls" / "wing_data.csv")
-    for path in sorted(faction_dir.glob("*.faction")):
+    for path in _faction_files(root, result, vanilla_core):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             continue
@@ -182,7 +198,7 @@ def _scan_carrier_rework_gap(root: Path, result: ScanResult) -> None:
     variant_wings_by_hull: dict[str, bool] = {}
     variants_root = root / "data" / "variants"
     if variants_root.is_dir():
-        for path in variants_root.rglob("*.variant"):
+        for path in specs_in(variants_root, ".variant"):
             data = _load_lenient_json_file(path)
             if not isinstance(data, dict):
                 continue
@@ -355,7 +371,7 @@ def _scan_faction_trait_weight_legacy_personality_ids(root: Path, result: ScanRe
         "hard-coded setPersonality() call. Rename the key (suggested: "
         + ", ".join(f"{old}->{new}" for old, new in LEGACY_PERSONALITY_IDS.items()) + ")."
     )
-    for path in sorted(faction_dir.glob("*.faction")):
+    for path in _faction_files(root, result, None):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
             continue
@@ -384,39 +400,18 @@ _KNOWN_LISTS = {"knownShips": ("data/hulls/ship_data.csv",), "priorityShips": ("
                 "knownWeapons": ("data/weapons/weapon_data.csv",), "knownFighters": ("data/hulls/wing_data.csv",)}
 
 
-def _mod_items(root: Path, key: str) -> tuple[set[str], set[str]]:
-    """(ids, tags) of the mod's own hulls, weapons or wings for one known-list key."""
-    import csv as _csv
-    import io as _io
+def _row_tags(row: dict[str, str]) -> set[str]:
+    return {tag.strip() for tag in (row.get("tags") or "").split(",") if tag.strip()}
 
-    ids: set[str] = set()
-    tags: set[str] = set()
-    for rel in _KNOWN_LISTS[key]:
-        path = root / rel
-        if not path.is_file():
-            continue
-        try:
-            for row in _csv.DictReader(_io.StringIO(path.read_text(encoding="utf-8-sig", errors="replace"))):
-                item = (row.get("id") or "").strip()
-                if item and not item.startswith("#"):
-                    ids.add(item)
-                    tags |= {t.strip() for t in (row.get("tags") or "").split(",") if t.strip()}
-        except _csv.Error:
-            continue
-    return ids, tags
+
+def _mod_items(root: Path, key: str) -> tuple[set[str], set[str]]:
+    """(ids, tags) of the mod's own hulls, weapons or wings for one known-list key, from the rows the game keeps (RC8-47)."""
+    rows = [row for table in _KNOWN_LISTS[key] for row in game_rows(root / table) or [] if (row.get("id") or "").strip()]
+    return {row["id"].strip() for row in rows}, set().union(*(_row_tags(row) for row in rows))
 
 
 def _csv_tags(path: Path) -> set[str]:
-    import csv as _csv
-    import io as _io
-
-    if not path.is_file():
-        return set()
-    try:
-        rows = _csv.DictReader(_io.StringIO(path.read_text(encoding="utf-8-sig", errors="replace")))
-        return {t.strip() for r in rows for t in (r.get("tags") or "").split(",") if t.strip()}
-    except _csv.Error:
-        return set()
+    return set().union(*(_row_tags(row) for row in game_rows(path) or []))
 
 
 def _scan_faction_known_tags(root: Path, result: ScanResult, vanilla_core: Path | None) -> None:
@@ -426,7 +421,7 @@ def _scan_faction_known_tags(root: Path, result: ScanResult, vanilla_core: Path 
     tagged), so its ships could not be bought (owner report 2026-10-04)."""
     if vanilla_core is None:
         return
-    factions = sorted((root / "data" / "world" / "factions").glob("*.faction")) if (root / "data" / "world" / "factions").is_dir() else []
+    factions = _faction_files(root, result, vanilla_core)
     if not factions:
         return
     bases = [root, vanilla_core, *[Path(d) for d in result.migration_context.get("dependency_roots") or []]]

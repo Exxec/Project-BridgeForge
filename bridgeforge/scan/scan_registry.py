@@ -14,7 +14,10 @@ comparison of content:
 
 File times appear only as a diagnostic (`report_mtime`); they never decide a state, and a new time never blesses a legacy scan.
 
-Fingerprint parts: `inputs` (every file under the scanned folder except the exclusions below), `core` (the read-only core's
+Fingerprint parts: `inputs` (every file under the scanned folder except the exclusions below), `records` (the port record and the
+settings baseline, which a scan reads and the exclusions or the folder leave out), `providers` (the class names in the other mods'
+jars that linkage counts as provided, for a mod that lists a jar), `references` (the older installs found for
+that core), `core` (the read-only core's
 `data/` content, root jars and the names under `graphics/` and `sounds/`; hashed once per process), `dependencies` (the folders
 that provide the mod's declared dependencies, when provider roots were given), `target`, `options`, `scanner` (every
 `bridgeforge/**/*.py` and `**/*.json`, so a changed check or rule changes it) and `tools` (Python, and javac when compile-check ran).
@@ -29,12 +32,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+from ..mod_files import read_mod_info
 from ..safeio import atomic_write_json
 from ..source_paths import python_sources
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
@@ -43,7 +46,7 @@ SCHEMA_VERSION = 1
 EXCLUSION_VERSION = 1
 REGISTRY_NAME = "scan-registry.json"
 STATES = ("CURRENT", "STALE", "UNKNOWN", "INCOMPLETE")
-_PART_ORDER = ("inputs", "core", "dependencies", "target", "options", "scanner", "tools")
+_PART_ORDER = ("inputs", "records", "core", "references", "dependencies", "providers", "target", "options", "scanner", "tools")
 _CORE_CACHE: dict[tuple, str] = {}
 _SCANNER_CACHE: dict[str, str] = {}
 _TOOL_CACHE: dict[str, str] = {}
@@ -122,20 +125,76 @@ def scanner_identity() -> str:
     """Digest of the checks and rules themselves: every `*.py` and `**/*.json` in the bridgeforge package."""
     if "value" not in _SCANNER_CACHE:
         package = Path(__file__).resolve().parent.parent
-        rules = [p for p in package.rglob("*.json") if p.is_file() and "__pycache__" not in p.relative_to(package).parts]
+        rules = [p for p in sorted(package.rglob("*.json")) if p.is_file() and "__pycache__" not in p.relative_to(package).parts]
         sources = sorted([*python_sources(package), *rules])
         _SCANNER_CACHE["value"] = _tree_digest([(p.relative_to(package).as_posix(), _sha256(p)) for p in sources])
     return _SCANNER_CACHE["value"]
+
+
+def _javac_version(javac: Path) -> str:
+    """javac's own version line. Java 9 and later print it to stdout, Java 8 to stderr."""
+    run = subprocess.run([str(javac), "-version"], capture_output=True, text=True, timeout=30)
+    return run.stdout.strip() or run.stderr.strip() or "javac ?"
+
+
+def _records_digest(working: Path, incomplete: list[str]) -> str:
+    """The records a scan reads that `_excluded` or the folder leaves out of `inputs`: the port record (scan_port) and the
+    settings baseline (scan_settings). 106.3: adding one left an old scan CURRENT."""
+    from .scan_common import SETTINGS_BASELINE_FILE
+    from .scan_port import PORT_SOURCE_FILE
+
+    entries = []
+    for path in (working / PORT_SOURCE_FILE, working.parent / SETTINGS_BASELINE_FILE):
+        try:
+            entries += [(path.name, _sha256(path))] if path.is_file() else []
+        except OSError as exc:
+            incomplete.append(f"{path.name}: {exc}")
+    return _tree_digest(entries)
+
+
+def _providers_digest(working: Path, context: dict) -> str | None:
+    """The classes of the other mods' jars the linkage checks count as provided (`other_mod_jars`): the names, which is all they
+    read. None for a mod that lists no jar, whose linkage is not checked."""
+    from ..linkage import _class_names
+    from .scan_classfile import declared_mod_jars
+    from .scan_jarchecks import other_mod_jars
+
+    if not context["vanilla_core"] or not declared_mod_jars(working):
+        return None
+    mod_id = (read_mod_info(working) or {}).get("id")
+    jars = other_mod_jars(working, mod_id, Path(context["vanilla_core"]), [Path(p) for p in context["provider_roots"] or []])
+    return _names_digest(frozenset(name for jar in jars for name in _class_names(jar)))
+
+
+def _references_digest(context: dict, incomplete: list[str]) -> str | None:
+    """The older installs the scan compares with (`reference_cores`): which, where, and the API jar of each. Naming their folder in
+    reference-installs.json left an old scan CURRENT (review 106.3 area 3, 2026-12-28)."""
+    from .scan_core import API_JAR, reference_cores
+
+    if not context["vanilla_core"]:
+        return None
+    entries = []
+    try:
+        for name, core in reference_cores(Path(context["vanilla_core"])).items():
+            entries += [(name, str(core)), (f"{name}/{API_JAR}", _sha256(core / API_JAR) if (core / API_JAR).is_file() else "")]
+    except (OSError, ValueError) as exc:
+        incomplete.append(f"reference installs: {exc}")
+    return _tree_digest(entries)
+
+
+def _names_digest(names: frozenset[str]) -> str:
+    return hashlib.sha256("\n".join(sorted(names)).encode("utf-8")).hexdigest()
 
 
 def _tools(compile_check: bool, incomplete: list[str]) -> str:
     parts = [f"python {sys.version_info.major}.{sys.version_info.minor}"]
     if compile_check:
         if "javac" not in _TOOL_CACHE:
-            javac = shutil.which("javac")
+            from ..bytecode.java_toolchain import find_jdk
+
+            jdk = find_jdk()  # the JDK compile-check uses
             try:
-                _TOOL_CACHE["javac"] = (subprocess.run([javac, "-version"], capture_output=True, text=True, timeout=30).stderr.strip()
-                                        or "javac ?") if javac else "no javac"
+                _TOOL_CACHE["javac"] = _javac_version(jdk.javac) if jdk else "no javac"
             except (OSError, subprocess.SubprocessError) as exc:
                 _TOOL_CACHE["javac"] = f"unreadable: {exc}"
         if _TOOL_CACHE["javac"].startswith("unreadable"):
@@ -163,8 +222,10 @@ def fingerprint(working: Path, context: dict | None = None) -> dict:
     working = Path(working).expanduser().resolve()
     context = normalise_context(context)
     incomplete: list[str] = []
-    parts: dict[str, object] = {"inputs": _hash_tree(working, incomplete, skip=_excluded)}
+    parts: dict[str, object] = {"inputs": _hash_tree(working, incomplete, skip=_excluded),
+                                "records": _records_digest(working, incomplete)}
     parts["core"] = _core_digest(Path(context["vanilla_core"]), incomplete) if context["vanilla_core"] else None
+    parts["references"] = _references_digest(context, incomplete)
     dependencies = None
     if context["provider_roots"]:
         from .scan_references import _dependency_roots
@@ -172,6 +233,7 @@ def fingerprint(working: Path, context: dict | None = None) -> dict:
         roots = _dependency_roots(working, [Path(p) for p in context["provider_roots"]])
         dependencies = _tree_digest([(str(Path(r).resolve()), _hash_tree(Path(r), incomplete, skip=_excluded)) for r in roots])
     parts["dependencies"] = dependencies
+    parts["providers"] = _providers_digest(working, context)
     parts["target"] = context["target"]
     removed = context["removed_content"]
     try:

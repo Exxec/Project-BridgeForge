@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.scan.scanner import scan_mod
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 from tests.support import write_text as _write
 
 FINDING = "faction-ships-without-role"
@@ -137,7 +137,7 @@ class OldDoctrineTests(unittest.TestCase):
     def _found(self, faction: dict, listed: bool = True, below: dict | None = None, core: bool = True) -> list[tuple]:
         with resolved_temp_dir() as root:
             mod, game = root / "mod", root / "core"
-            game.mkdir()
+            stub_core(game)
             _write(mod / "mod_info.json", json.dumps({"id": "m", "name": "M", "version": "1", "gameVersion": "0.98.5a-RC10"}))
             _write(mod / "data" / "world" / "factions" / "x.faction", json.dumps({"id": "x", **faction}))
             _write(mod / "data" / "world" / "factions" / "factions.csv", "faction\n" + ("data/world/factions/x.faction\n" if listed else ""))
