@@ -92,7 +92,6 @@
     "bridgeforge/genome/campaign.py": 4,
     "bridgeforge/genome/census.py": 4,
     "bridgeforge/genome/closure.py": 2,
-    "bridgeforge/genome/collisions.py": 2,
     "bridgeforge/genome/combat_needs.py": 1,
     "bridgeforge/genome/dependents.py": 1,
     "bridgeforge/genome/faction.py": 2,

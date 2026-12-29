@@ -14,7 +14,7 @@ from unittest import mock
 from bridgeforge.atlas import atlas
 from bridgeforge.atlas import atlas_code
 from bridgeforge.atlas.atlas_classfile import ClassFormatError, parse_class
-from bridgeforge.atlas.atlas_rules import analyze, build_profile, forecast, load_facts
+from bridgeforge.atlas.atlas_rules import analyze, build_profile, forecast, load_facts, rule_dup_define
 from bridgeforge.cli import main
 from tests.support import resolved_temp_dir
 
@@ -158,6 +158,24 @@ class DataFactTests(unittest.TestCase):
             self.assertIn(("faction", "alpha_f", "defines"), rows)
             self.assertIn(("faction", "hegemony", "patches"), rows)
             self.assertIn(("mission", "alpha_m", "defines"), rows)
+
+    def test_two_mods_variants_clash_by_variant_id_not_by_file_name(self):
+        with temp_root() as root:
+            make_vanilla(root)
+            for number, (mod, ident) in enumerate((("alpha", "same_var"), ("beta", "same_var"), ("gamma", "own_var"))):
+                make_mod(root / "mods", mod, {f"data/variants/file_{number // 2}{mod}.variant": json.dumps({"variantId": ident}),
+                                              "data/variants/shared_name.variant": json.dumps({"variantId": f"{mod}_v"}),
+                                              "data/weapons/proj/p.proj": '{"id": "shot"}'})
+            conn = atlas.connect(build(root)[0])
+            found = rule_dup_define(load_facts(conn, atlas.latest_mods(conn)), {})
+            self.assertEqual([(f.ids, f.mods) for f in found], [(["same_var"], ["alpha", "beta"])])  # and no finding for the projectile
+
+    def test_a_changed_projectile_file_is_indexed_again(self):
+        with temp_root() as root:
+            mod = make_mod(root, "alpha", {"data/weapons/proj/p.proj": '{"id": "a"}'})
+            before = atlas.mod_hash(mod)
+            write(mod / "data/weapons/proj/p.proj", '{"id": "longer"}')
+            self.assertNotEqual(atlas.mod_hash(mod), before)
 
     def test_atlas_dup_define_flags_different_hull_rows_as_manual(self):
         with temp_root() as root:
