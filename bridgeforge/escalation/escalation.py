@@ -399,6 +399,28 @@ def ledger_entries(result: dict) -> list[dict]:
 JAR_SOURCE_ROOTS = ("jars/src/", "jar/src/", "src/")
 
 
+def _lost_with_their_source(without_source: list[str], before: Path, after: Path) -> list[str]:
+    """The classes without source that `before` (the mod's source tree) still declared in a file the attempt (`after`) changed or removed.
+    The rebuilt jar keeps their old bytes, so nothing else shows that the attempt dropped them. An anonymous or local class (`A$1`) is not
+    counted (its number is in no source): nothing outside its own file can name it, and an edit of that file may well end one."""
+    from bridgeforge.bytecode.jar_patch import _package_path
+
+    declared: set[tuple[str, str]] = set()
+    for source in before.rglob("*.java"):
+        now = after / source.relative_to(before)
+        if now.is_file() and now.read_bytes() == source.read_bytes():
+            continue
+        names = re.findall(r"\b(?:class|interface|enum|record)\s+([\w$]+)", source.read_text(encoding="utf-8", errors="replace"))
+        declared |= {(_package_path(source), name) for name in names}
+    lost = []
+    for entry in without_source:
+        package, _, name = entry.removesuffix(".class").rpartition("/")
+        parts = name.split("$")
+        if (package, name) in declared or ((package, parts[0]) in declared and (package, parts[-1]) in declared):
+            lost.append(entry)
+    return lost
+
+
 def _rebuild_attempt_jar(workspace: Path, packet: dict, attempt_dir: Path, source_root: str) -> dict:
     """Rebuild the mod's jar from the attempt's own sources, in the attempt folder (ROADMAP P15 31.7). A source edit in a
     compiled mod changes nothing until the jar is rebuilt; refuse unless the build passes and loses no class or member."""
@@ -414,8 +436,14 @@ def _rebuild_attempt_jar(workspace: Path, packet: dict, attempt_dir: Path, sourc
     comparison = result.get("comparison") or {}
     if result.get("status") not in ("PASS", "REVIEW") or comparison.get("unexpected_member_or_class_loss"):
         raise EscalationError(f"the attempt's jar rebuild is {result.get('status')}: " + str(result.get("reason") or comparison.get("removed_classes") or "a class or member was lost"))
+    without_source = comparison.get("classes_without_source") or []
+    lost = _lost_with_their_source(without_source, workspace / "working" / source_root, attempt_dir / "working" / source_root)
+    if lost:
+        raise EscalationError(f"the attempt removed the source of {len(lost)} class(es) the jar still holds: {', '.join(lost[:10])}. Other code may use them; "
+                              "put the source back, or remove the class by hand.")
     return {"jar": jars[0], "new_jar": result["new_jar"], "status": result["status"],
-            "changed_classes": [c["class"] for c in comparison.get("class_changes") or []], "added_classes": comparison.get("added_classes") or []}
+            "changed_classes": [c["class"] for c in comparison.get("class_changes") or []], "added_classes": comparison.get("added_classes") or [],
+            "classes_without_source": without_source}
 
 
 def apply_verified(workspace: Path, packet_name: str, *, attempt: int | None = None, now=None, rebuild_jar: bool = False,

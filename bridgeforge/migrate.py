@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import difflib
+import hashlib
 import json
 import os
 from dataclasses import asdict, dataclass
@@ -87,15 +88,23 @@ def _value_for(rule: MigrationRule, target: TargetProfile) -> str:
     raise ValueError(f"Unsupported rule value source: {rule.value_from_target}")
 
 
-def _render_json(data: dict[str, Any]) -> str:
-    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+def _render_json(data: dict[str, Any], original: str) -> str:
+    """The document with the byte order mark and the line ends of `original`."""
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    return ("\ufeff" if original.startswith("\ufeff") else "") + (text.replace("\n", "\r\n") if "\r\n" in original else text)
+
+
+def _read_exact(path: Path) -> str:
+    """A file's text with its line ends and byte order mark: `read_text` and `write_text` turned LF into CRLF on Windows and dropped
+    the mark (106.3 B17)."""
+    return path.read_bytes().decode("utf-8")
 
 
 def _planned(rule: MigrationRule, file: str, before: str, after: str, path: Path) -> PlannedMigration:
     return PlannedMigration(
         rule_id=rule.id, pack_id=rule.pack_id, classification=rule.classification, confidence=rule.confidence,
         description=rule.description, file=file, before_sha256=sha256_file(path),
-        after_sha256=__import__("hashlib").sha256(after.encode("utf-8")).hexdigest(), before_content=before,
+        after_sha256=hashlib.sha256(after.encode("utf-8")).hexdigest(), before_content=before,
         after_content=after, diff="".join(difflib.unified_diff(before.splitlines(keepends=True), after.splitlines(keepends=True), fromfile=f"a/{file}", tofile=f"b/{file}")),
     )
 
@@ -127,7 +136,7 @@ def build_plan(workspace: Path, target: TargetProfile, rules_paths: list[Path] |
                     conflicts.append({"rule_id": rule.id, "file": relative, "reason": "A previous planned migration already targets this file; composition is not yet supported."})
                     continue
                 path = _working_target(working, relative)
-                before = path.read_text(encoding="utf-8")
+                before = _read_exact(path)
                 lines = before.splitlines(keepends=True)
                 line_index = int(fact["line"]) - 1
                 marker = f"import {rule.from_import};"
@@ -150,7 +159,7 @@ def build_plan(workspace: Path, target: TargetProfile, rules_paths: list[Path] |
                     conflicts.append({"rule_id": rule.id, "file": relative, "reason": "A previous planned migration already targets this file; composition is not yet supported."})
                     continue
                 path = _working_target(working, relative)
-                before = path.read_text(encoding="utf-8")
+                before = _read_exact(path)
                 position = utf16_offset_to_index(before, int(fact["position"]))
                 if before[position:position + len(rule.from_invocation)] != rule.from_invocation:
                     continue
@@ -167,15 +176,15 @@ def build_plan(workspace: Path, target: TargetProfile, rules_paths: list[Path] |
         if not path.is_file():
             continue
         try:
-            original = path.read_text(encoding="utf-8-sig")
-            document = json.loads(original)
+            original = _read_exact(path)
+            document = json.loads(original.removeprefix("\ufeff"))
         except (OSError, json.JSONDecodeError):
             continue
         desired = _value_for(rule, target)
         if document.get(rule.json_key) == desired:
             continue
         document[rule.json_key] = desired
-        updated = _render_json(document)
+        updated = _render_json(document, original)
         migrations.append(_planned(rule, rule.file, original, updated, path))
         planned_files.add(rule.file)
     plan = {
@@ -214,12 +223,15 @@ def apply_plan(workspace: Path, approved_rule_ids: set[str], apply_safe: bool = 
         path = _working_target(working, migration["file"])
         if not path.is_file() or sha256_file(path) != migration["before_sha256"]:
             raise ValueError(f"Working copy changed since planning: {migration['file']}. Re-plan before applying.")
+        if hashlib.sha256(migration["before_content"].encode("utf-8")).hexdigest() != migration["before_sha256"]:
+            raise ValueError(f"The plan does not hold the exact bytes of {migration['file']} (made before 106.3, it lost its line ends or "
+                             "byte order mark). Re-plan before applying.")
         approved_migrations.append((migration, path))
     original_contents = {path: path.read_bytes() for _, path in approved_migrations}
     try:
         for migration, path in approved_migrations:
             temp_path = path.with_suffix(path.suffix + ".bridgeforge-tmp")
-            temp_path.write_text(migration["after_content"], encoding="utf-8")
+            temp_path.write_bytes(migration["after_content"].encode("utf-8"))
             os.replace(temp_path, path)
             applied.append({key: migration[key] for key in ("rule_id", "pack_id", "classification", "confidence", "file", "before_sha256", "after_sha256")})
             diff_chunks.append(migration["diff"])

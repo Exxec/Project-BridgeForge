@@ -84,6 +84,7 @@ def add_parser(subcommands) -> None:
     rebuild_jar_cmd.add_argument("--jdk", type=Path, help="JDK home (default: this repo's rig JDK, else JAVA_HOME, else PATH)")
     rebuild_jar_cmd.add_argument("--providers", type=Path, action="append", default=[], help="mods folder, mod folder or In operation tree to search for declared dependencies; repeatable (default: <repo>/In operation and its rig's mods)")
     rebuild_jar_cmd.add_argument("--output", type=Path, help="where the rebuilt jar and compiled classes go (default: a new temp directory)")
+    rebuild_jar_cmd.add_argument("--keep-class", action="append", default=[], metavar="PACKAGE/|CLASS", help="a package folder (lib/) or class (lib/L) that may be taken over from the old jar without source, for a library the jar bundles; recorded; repeatable. Any other class without source is REVIEW and not installed")
     rebuild_jar_cmd.add_argument("--install", action="store_true", help="only when status is PASS: move the working copy's current jar to scratch/moved-<date>/ (logged in MOVES.log) and copy the rebuilt jar in")
     rebuild_jar_cmd.add_argument("--json", action="store_true")
     dj_cmd = subcommands.add_parser("decompile-jar", help="decompile a jar (Vineflower) into an editable source tree, the first step before rebuild-jar")
@@ -422,7 +423,7 @@ def _run_rebuild_jar(args: argparse.Namespace) -> int:
     from .rebuild_jar import RebuildJarError, rebuild_jar
     try:
         result = rebuild_jar(args.mod, args.sources, args.jar, vanilla_core=args.vanilla_core, jdk=args.jdk,
-                              provider_roots=args.providers, output=args.output, install=args.install)
+                              provider_roots=args.providers, output=args.output, install=args.install, keep_classes=args.keep_class)
     except (RebuildJarError, ValueError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
@@ -437,6 +438,10 @@ def _run_rebuild_jar(args: argparse.Namespace) -> int:
             print(f"  classes: +{len(comparison['added_classes'])} -{len(comparison['removed_classes'])}; changed: {len(comparison['class_changes'])}")
             if comparison["forbidden_sandbox_references"]:
                 print(f"  forbidden sandbox references: {len(comparison['forbidden_sandbox_references'])} class(es)")
+            if comparison["classes_without_source"]:
+                print(f"  no source, the original's bytes kept: {', '.join(comparison['classes_without_source'][:10])}")
+            if comparison["classes_kept_on_request"]:
+                print(f"  no source, kept by --keep-class: {len(comparison['classes_kept_on_request'])} class(es)")
         if result.get("installed"):
             print(f"  installed: {result.get('installed_to')} (previous jar: {result.get('moved_original_to') or 'none'})")
         elif result.get("install_note"):

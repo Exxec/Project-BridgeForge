@@ -105,23 +105,23 @@ made-up mod; "code" means it follows from the lines. The verdict column is fille
 | A14 | order | `hand_remove.py`: files can be moved with no record; references inside jars are not checked | part shown | fixed: destinations and the record are checked first, a failure puts the files back or names those it could not, and class uses and strings in loaded jars that hold the path, the file name or exactly the id count as references |
 | A15 | K2 | smaller: spaces before quotes in a text, line endings of a Java source, a local path written into `weapon_data.csv` | part shown | fixed: all three; the evidence note also holds no comma, which would have made its comment row a real one |
 | A16 | K6 | most fixers do not say which files they left alone | code | fixed: the named fixers use the 104.10 notes, as do `dependency-version-major-mismatch`, `local-weapon-spec-unregistered` and the `supplies/day` conversion |
-| B1 | K4 | `src_to_jar.py`: a source with no original is skipped by the proof, and the proof passes | shown | |
-| B2 | K8 | `baseline.py`: an accepted finding that lists several ids hides later ids; `done_audit` and `revive` read keys without the version stamp | shown | |
-| B3 | K6 | `archive.py`, `src_to_jar.py`, `supersession.py`: in a pack the first mod is taken as the original, not the one with the same id | shown | |
-| B4 | root | `rebuild_jar.py`: `--install` can write to `working/working/` or `working/original/` and says installed | shown | |
-| B5 | K4 | `rebuild_jar.py`: a class the sources lack is copied in before the comparison, so it passes | shown | |
-| B6 | K4 | `intake.py`: a raw zip is reused when only the file names match | shown | |
-| B7 | stale | `state_snapshot.py`: after one failed file the next snapshot skips a new archive | shown | |
-| B8 | stale | `state_snapshot.py`: deletions are never recorded, so a restore mixes old and new | shown | |
-| B9 | K6 | `cmd_archive.py`: `archive --json` takes no snapshot | code | |
-| B10 | stale | `revive_queue.py`, `done_audit.py`: a resumed run accepts a result for another core, or for an archive replaced since | shown | |
-| B11 | order | `revise.py`, `workspace_tools.py`: a failed run still raises the version | shown | |
-| B12 | K6 | `revise.py`: the previous archive is missed when its folder has another name | shown | |
-| B13 | K4 | `revision_renames.py`: an unshipped old jar hides a removed class from the save check | shown | |
-| B14 | order | `revise.py`: resuming `finalize` can record the wrong zip | shown | |
-| B15 | K7 | `copy_drift.py`: a jar named in another case is shipped twice; a commented-out `jars` line is read | shown | |
-| B16 | loud | `done_audit.py`: one broken zip ends the audit | shown | |
-| B17 | small | `move_machine.py` line endings; `mod_changelog.py` loses lines on assemble; `descriptions.py` line ends and an old author-only copy; `explain_proofs.py` half an extraction; `build.py` old classes; records not archived; `migrate.py` line endings and BOM | mostly shown | |
+| B1 | K4 | `src_to_jar.py`: a source with no original is skipped by the proof, and the proof passes | shown | fixed: a source original/ lacks refuses the build and is named |
+| B2 | K8 | `baseline.py`: an accepted finding that lists several ids hides later ids; `done_audit` and `revive` read keys without the version stamp | shown | left: an old key names one id, and no record says which later ids were accepted with it; the owner decides how it is read (options in the PR) |
+| B3 | K6 | `archive.py`, `src_to_jar.py`, `supersession.py`: in a pack the first mod is taken as the original, not the one with the same id | shown | fixed: one lookup (`live_trust.comparison_root`), by id in a pack; no match means nothing is compared; `rebuild-jar` refuses a jar several folders of original/ hold when none is this mod's |
+| B4 | root | `rebuild_jar.py`: `--install` can write to `working/working/` or `working/original/` and says installed | shown | fixed: the place inside the mod is worked out from every spelling; a jar outside the mod is not installed |
+| B5 | K4 | `rebuild_jar.py`: a class the sources lack is copied in before the comparison, so it passes | shown | fixed: such classes are named and make the result REVIEW, which is not installed, unless `--keep-class` names them (a bundled library); compiler-made ones do not count; each run compiles into its own folder; `escalation apply --rebuild-jar` refuses a class whose source the attempt removed |
+| B6 | K4 | `intake.py`: a raw zip is reused when only the file names match | shown | fixed: compared byte for byte |
+| B7 | stale | `state_snapshot.py`: after one failed file the next snapshot skips a new archive | shown | fixed: a finished source is skipped only when its files are unchanged |
+| B8 | stale | `state_snapshot.py`: deletions are never recorded, so a restore mixes old and new | shown | fixed: deleted files stay in the copy, are listed in the snapshot's record (whole source folders too) and left out of a restore; what lies behind a link that leads nowhere is an error, not a deletion |
+| B9 | K6 | `cmd_archive.py`: `archive --json` takes no snapshot | code | fixed |
+| B10 | stale | `revive_queue.py`, `done_audit.py`: a resumed run accepts a result for another core, or for an archive replaced since | shown | fixed: `content_parity.py` too |
+| B11 | order | `revise.py`, `workspace_tools.py`: a failed run still raises the version | shown | fixed: the files are put back on failure; `revise` moves the `[BF rN]` tag |
+| B12 | K6 | `revise.py`: the previous archive is missed when its folder has another name | shown | fixed: `archive.py` too, and only a folder of the same mod id; a flat Done/ folder still counts as no previous archive |
+| B13 | K4 | `revision_renames.py`: an unshipped old jar hides a removed class from the save check | shown | fixed: only shipped jars that mod_info.json names |
+| B14 | order | `revise.py`: resuming `finalize` can record the wrong zip | shown | fixed: the zip is found by its name, and a resume finishes the copies |
+| B15 | K7 | `copy_drift.py`: a jar named in another case is shipped twice; a commented-out `jars` line is read | shown | fixed |
+| B16 | loud | `done_audit.py`: one broken zip ends the audit | shown | fixed: reported as a packaging problem |
+| B17 | small | `move_machine.py` line endings; `mod_changelog.py` loses lines on assemble; `descriptions.py` line ends and an old author-only copy; `explain_proofs.py` half an extraction; `build.py` old classes; records not archived; `migrate.py` line endings and BOM | mostly shown | fixed: all eight |
 
 **Not looked at:** `shadow_triage`, `vendor_plan`, `linkage`, `obf_plan`, `obf_rewrite` beyond the lines needed, the Java helper sources, the
 catalogue half of `target_bump.py`, and K9. The listed places have no verdict each.

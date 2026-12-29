@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import zipfile
+import zlib
 from datetime import date
 from pathlib import Path
 from bridgeforge.zipsafe import read_limited
@@ -218,6 +219,33 @@ def _safe_extract(archive: zipfile.ZipFile, destination: Path) -> int:
     return count
 
 
+def _extract_original(zips: list[Path], extracted: Path) -> list[str]:
+    """Extract the zips that hold a mod beside `extracted`, and give the folder that name only when all of them are complete: half an
+    extraction was taken as the author's original by every later run (106.3 B17)."""
+    from .intake import _rename_with_retry
+    from .safeio import safe_rmtree
+
+    done: list[str] = []
+    partial = extracted.with_name(extracted.name + ".partial")
+    safe_rmtree(partial, [extracted.parent])
+    for archive_path in zips:
+        try:
+            with zipfile.ZipFile(archive_path) as archive:
+                if not any(Path(n).name == "mod_info.json" for n in archive.namelist()):
+                    continue
+                try:
+                    count = _safe_extract(archive, partial / archive_path.stem)
+                except (OSError, zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as exc:
+                    safe_rmtree(partial, [extracted.parent])
+                    return [f"{archive_path.name} could not be extracted whole, so original/ stays uncompared: {exc}"]
+        except (OSError, zipfile.BadZipFile):
+            continue  # not a zip
+        done.append(f"extracted {archive_path.name} ({count} files) into scratch/original-extracted/{archive_path.stem}/")
+    if done:
+        _rename_with_retry(partial, extracted)
+    return done
+
+
 def prepare_for_audit(workspace: Path) -> list[str]:
     """Do the copy-only archive steps once and say what was done. original/ is never touched."""
     workspace = Path(workspace)
@@ -225,16 +253,7 @@ def prepare_for_audit(workspace: Path) -> list[str]:
     original = workspace / "original"
     extracted = workspace / "scratch" / "original-extracted"
     if original.is_dir() and not extracted.exists() and not any(original.rglob("mod_info.json")):
-        zips = sorted(p for p in original.rglob("*.zip") if p.is_file())
-        for archive_path in zips:
-            try:
-                with zipfile.ZipFile(archive_path) as archive:
-                    if not any(Path(n).name == "mod_info.json" for n in archive.namelist()):
-                        continue
-                    count = _safe_extract(archive, extracted / archive_path.stem)
-                done.append(f"extracted {archive_path.name} ({count} files) into scratch/original-extracted/{archive_path.stem}/")
-            except (OSError, zipfile.BadZipFile):
-                continue
+        done += _extract_original(sorted(p for p in original.rglob("*.zip") if p.is_file()), extracted)
     source = workspace / "scratch" / "translation"
     target = workspace / "reports" / "translation"
     if source.is_dir():

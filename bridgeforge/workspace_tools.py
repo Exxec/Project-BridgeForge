@@ -14,8 +14,10 @@ import difflib
 import json
 import re
 import shutil
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
+from typing import Iterator
 
 from bridgeforge.build_tag import DEFAULT_LABEL, build_tag
 from bridgeforge.file_hash import sha256_file
@@ -40,16 +42,34 @@ def bump_version(workspace: Path, note: str, *, day: str | None = None, changelo
     except VersionFormError as exc:
         raise ValueError(f"{info_path}: {exc}.") from exc
     new = next_version(old)
-    new_name = _write_bumped_mod_info(working, info_path, info, new)
     day = day or date.today().isoformat()
     report = working / "reports" / "REVIVAL_REPORT.md"
-    report.parent.mkdir(parents=True, exist_ok=True)
-    body = report.read_text(encoding="utf-8").rstrip() if report.is_file() else "# Revival report"
-    atomic_write_text(report, body + f"\n\n## {new} ({day}) (BridgeForge by Exxec)\n\n{note.strip()}\n\nVersion {old} -> {new}.\n\n"
-                      "READY_FOR_LIVE_TEST\n")
-    name = new_name or str(info.get("name") or Path(workspace).name)
-    line = add_entry(name, note.strip().split("\n")[0], version=new, day=day, path=changelog)
+    try:
+        body = report.read_text(encoding="utf-8").rstrip() if report.is_file() else "# Revival report"
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{report} is not UTF-8 ({exc}); save it as UTF-8 first. The version is still {old}.") from exc
+    with _restored_on_failure(info_path, report):  # a failed bump that kept the new version bumped again on the next try (106.3 B11)
+        new_name = _write_bumped_mod_info(working, info_path, info, new)
+        atomic_write_text(report, body + f"\n\n## {new} ({day}) (BridgeForge by Exxec)\n\n{note.strip()}\n\nVersion {old} -> {new}.\n\n"
+                          "READY_FOR_LIVE_TEST\n")
+        name = new_name or str(info.get("name") or Path(workspace).name)
+        line = add_entry(name, note.strip().split("\n")[0], version=new, day=day, path=changelog)
     return {"workspace": str(workspace), "old": old, "new": new, "new_name": new_name, "report": str(report), "changelog": line}
+
+
+@contextmanager
+def _restored_on_failure(*paths: Path) -> Iterator[None]:
+    """Put these files back as they were (or remove one that was not there) when the block fails."""
+    before = {path: path.read_bytes() if path.is_file() else None for path in paths}
+    try:
+        yield
+    except BaseException:
+        for path, data in before.items():
+            if data is None:
+                path.unlink(missing_ok=True)
+            elif path.read_bytes() != data:
+                atomic_write_bytes(path, data)
+        raise
 
 
 _NAME_BUILD_TAG = re.compile(rf"\[{re.escape(DEFAULT_LABEL)}\s+r\d+\]\s*$")
@@ -89,6 +109,22 @@ def _shipped_folder(done_mod: Path) -> Path:
         return found[0]
     detail = f"{len(found)} folders with a mod_info.json ({', '.join(d.name for d in found)})" if found else "no mod folder"
     raise ValueError(f"{done_mod}: {detail}; not an archive made by `bridgeforge archive`.")
+
+
+def previous_shipped_folder(done_mod: Path, working: Path) -> Path | None:
+    """`_shipped_folder`, or None when there is no archive, or one with no single inner mod folder (a flat folder, which `archive`
+    did not make). `revise` and `archive` looked for `Done/<X>/<X>` only and read Station Augments as never archived (106.3 B12). A folder of
+    another name must hold the mod in `working` (the same id): it may be another mod's."""
+    if not Path(done_mod).is_dir():
+        return None
+    try:
+        found = _shipped_folder(Path(done_mod))
+    except ValueError:  # no inner mod folder, or several: nothing here can be compared with
+        return None
+    if found.name == Path(done_mod).name:
+        return found
+    mod_id = (read_mod_info(found) or {}).get("id")
+    return found if mod_id and mod_id == (read_mod_info(Path(working)) or {}).get("id") else None
 
 
 def _move_aside(ws: Path, day: str) -> Path:

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
+import os
+import posixpath
 import re
 import shutil
 from pathlib import Path
@@ -86,10 +88,16 @@ def _collect(root: Path) -> dict[str, Path]:
         # "jar/SEEKER.jar" (singular), which the fixed INCLUDED_DIRS never saw: drift reported PASS,
         # --sync never copied a patched jar, and a release would have shipped without its code
         # (live bug BF-DRIFT-01, 2026-09-13).
+        spelled = {relative.casefold(): relative for relative in files}
         for relative in _declared_jars(mod_info):
             item = root / relative
-            if item.is_file() and not _is_excluded(relative):
+            if not item.is_file() or _is_excluded(relative):
+                continue
+            # "Jars/X.jar" for jars/X.jar on disk is one file on Windows and was listed, and zipped, twice (106.3 B15).
+            twin = spelled.get(relative.casefold())
+            if twin is None or not os.path.samefile(files[twin], item):
                 files[relative] = item
+                spelled.setdefault(relative.casefold(), relative)  # a jar outside the walked folders, declared in two spellings
     return files
 
 
@@ -117,15 +125,22 @@ _JARS_ARRAY = re.compile(r'"jars"\s*:\s*\[([^\]]*)\]', re.DOTALL)
 
 
 def _declared_jars(mod_info: Path) -> list[str]:
-    """Relative jar paths from mod_info.json's "jars" array (tolerant of comments/odd JSON)."""
-    try:
-        text = mod_info.read_text(encoding="utf-8-sig", errors="replace")
-    except OSError:
-        return []
-    match = _JARS_ARRAY.search(text)
-    if not match:
-        return []
-    return [entry.replace("\\", "/").lstrip("./") for entry in re.findall(r'"([^"]+)"', match.group(1))]
+    """Relative jar paths from mod_info.json's "jars" array, as the game reads it: a commented-out line above the real one was
+    taken instead (106.3 B15). Text the lenient reader refuses is searched for the array, its `#` lines left out."""
+    from .mod_files import read_mod_info
+
+    info = read_mod_info(mod_info.parent)
+    if info is not None:
+        jars = info.get("jars")
+        entries = [entry for entry in jars if isinstance(entry, str)] if isinstance(jars, list) else []
+    else:
+        try:
+            text = mod_info.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            return []
+        match = _JARS_ARRAY.search("\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#")))
+        entries = re.findall(r'"([^"]+)"', match.group(1)) if match else []
+    return [path for entry in entries if entry.strip() and (path := posixpath.normpath(entry.replace("\\", "/").lstrip("./"))).split("/")[0] != ".."]
 
 
 def compare_copies(working_copy: Path, deployed_copy: Path) -> dict[str, object]:

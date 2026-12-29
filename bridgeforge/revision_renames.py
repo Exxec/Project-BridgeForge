@@ -23,20 +23,23 @@ MIN_REASON_CHARS = 20
 
 
 def class_names(root: Path) -> set[str]:
-    """Dotted class names a mod folder provides: class entries of its jars and its loose .java scripts."""
+    """Dotted class names the game gets from a mod folder: the class entries of the jars mod_info.json names and the shipped loose
+    .java scripts. An old jar left in working/build/, or beside the real one, still held a class the revision had dropped, so the
+    migration check never named it (106.3 B13). A mod_info.json that names no jar gives every shipped jar."""
     from bridgeforge.save.save_compat import _entry_names
+    from .copy_drift import _collect, _declared_jars
 
     root = Path(root)
+    shipped = _collect(root) if root.is_dir() else {}
+    declared = {path.casefold() for path in _declared_jars(root / "mod_info.json")}
+    jars = {relative: path for relative, path in shipped.items() if relative.lower().endswith(".jar")}
+    loaded = {relative: path for relative, path in jars.items() if relative.casefold() in declared} or jars
     names: set[str] = set()
-    for jar in sorted(root.rglob("*.jar")) if root.is_dir() else []:
+    for _relative, jar in sorted(loaded.items()):
         for entry in _entry_names(jar):
             if entry.lower().endswith(".class"):
                 names.add(entry[: -len(".class")].replace("/", "."))
-    for java in sorted(root.rglob("*.java")) if root.is_dir() else []:
-        relative = java.relative_to(root).as_posix()
-        if relative.lower().startswith(("src/", "scratch/", "reports/")):
-            continue
-        names.add(relative[: -len(".java")].replace("/", "."))
+    names |= {relative[: -len(".java")].replace("/", ".") for relative in shipped if relative.endswith(".java")}
     return names
 
 

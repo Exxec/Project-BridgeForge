@@ -50,7 +50,14 @@ def _version_text(version: object) -> str:
 
 
 
+def shipped_zip_name(folder: str, version: str) -> str:
+    """The name of the zip `archive` writes of the shipped mod; the copies beside it add to its stem."""
+    safe_version = re.sub(r"[^\w.+-]", "_", version)
+    return f"{folder}-{safe_version}.zip"
+
+
 MAX_LISTED = 40
+KEPT_RECORDS = ("REMOVALS.json", "src-to-jar.json")  # working/reports records a restored workspace needs (106.3 B17)
 
 
 def _previous_version(previous_root: Path) -> str:
@@ -114,11 +121,6 @@ def _since_previous_section(previous_version: str, diff: dict) -> str:
                     lines.append(f"  {label}:\n{listing(items)}\n")
     lines.append("\nCheck this list against the changelog: a file that changed back to an earlier state, or a class that vanished, is a regression until explained.\n")
     return "".join(lines)
-
-
-def _original_root(workspace: Path) -> Path | None:
-    infos = sorted((workspace / "original").rglob("mod_info.json"), key=lambda p: len(p.parts)) if (workspace / "original").is_dir() else []
-    return infos[0].parent if infos else None
 
 
 def _final_status(report: Path) -> str | None:
@@ -230,6 +232,7 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     from .explain_proofs import prepare_for_audit
     from .master_log import write_master_log
     from .substitutes import revival_licence
+    from .workspace_tools import previous_shipped_folder
 
     workspace = Path(workspace).expanduser().resolve()
     reason = _allow_reason(allow_unexplained)
@@ -272,7 +275,7 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     gates = pre_archive_checks(workspace)  # nothing under Done/ is written before this: a refusal leaves the archive folder untouched
     if gates["problems"] and reason is None:
         raise ArchiveError(_gate_refusal(workspace, gates["problems"]))
-    previous_root = target / workspace.name
+    previous_root = previous_shipped_folder(target, working) or target / workspace.name
     previous_digests = _digest_tree(previous_root)  # taken before the previous archive is moved aside or removed
     previous_version = _previous_version(previous_root)
     previous_jars = {r: _jar_entries(previous_root / r) for r in previous_digests if r.lower().endswith(".jar")}
@@ -294,8 +297,7 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     for relative, source in files.items():
         (folder / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, folder / relative)
-    safe_version = re.sub(r"[^\w.+-]", "_", version)
-    zip_path = target / f"{workspace.name}-{safe_version}.zip"
+    zip_path = target / shipped_zip_name(workspace.name, version)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for relative in sorted(files):
             archive.write(folder / relative, f"{workspace.name}/{relative}")
@@ -308,7 +310,7 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     alt = rebuild_original_descriptions_copy(workspace) or workspace / "alt-original-descriptions" / workspace.name
     if alt.is_dir():
         shutil.copytree(alt, target / "alt-original-descriptions" / workspace.name)
-        with zipfile.ZipFile(target / f"{workspace.name}-{safe_version}-original-descriptions.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(zip_path.with_name(f"{zip_path.stem}-original-descriptions.zip"), "w", zipfile.ZIP_DEFLATED) as archive:
             for item in sorted(p for p in alt.rglob("*") if p.is_file()):
                 archive.write(item, f"{workspace.name}/{item.relative_to(alt).as_posix()}")
     kept = target / "workspace"
@@ -317,15 +319,16 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
         if not source_dir.is_dir():
             continue
         for item in sorted(source_dir.iterdir()):
-            if item.is_file() and (item.suffix.lower() == ".md" or item.name.startswith("baseline")) and not (kept / item.name).exists():
+            wanted = item.suffix.lower() == ".md" or item.name.startswith("baseline") or (item.name in KEPT_RECORDS and source_dir.parent == working)
+            if item.is_file() and wanted and not (kept / item.name).exists():
                 shutil.copy2(item, kept / item.name)
     # Why each shipped file differs (audit-explain), which the note below cites; `restore-from-done` puts it back (100.25).
     if (workspace / "reports" / SHIPPED_CHANGES).is_file():
         shutil.copy2(workspace / "reports" / SHIPPED_CHANGES, kept / SHIPPED_CHANGES)
 
-    from bridgeforge.live.live_trust import original_root
+    from bridgeforge.live.live_trust import comparison_root
 
-    original = _original_root(workspace) or original_root(workspace)
+    original = comparison_root(workspace)  # in a pack, the mod with this id: never just the first one (106.3 B3)
     changed, added, jars_identical, jar_names = [], [], None, []
     warnings = _missing_data_warnings(original, folder, working) + gates["warnings"]
     if original is not None:
@@ -499,7 +502,7 @@ def _render_note(info: dict, name: str, version: str, licence: dict, status: str
     if provenance:
         lines += [provenance, ""]
     if not has_original:
-        lines.append("`original/` holds no unpacked mod (only the download as archives, or nothing), so the changes cannot be "
+        lines.append("`original/` holds no unpacked mod (only the download as archives, or nothing), or several and none with this mod's id, so the changes cannot be "
                      "listed file by file here; see `workspace/REVIVAL_REPORT.md`.")
     else:
         lines.append(f"{len(changed)} shipped file(s) changed and {len(added)} added, compared byte for byte with `original/`:")

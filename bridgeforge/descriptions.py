@@ -13,7 +13,7 @@ scratchpad scripts; this is that workflow:
 """
 from __future__ import annotations
 
-from .safeio import safe_rmtree
+from .safeio import atomic_write_text, safe_rmtree
 
 import csv
 import io
@@ -56,8 +56,58 @@ def rebuild_original_descriptions_copy(workspace: Path) -> Path | None:
         (alt / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, alt / relative)
     (alt / "data" / "strings").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(backup, alt / "data" / "strings" / "descriptions.csv")
+    current = working / "data" / "strings" / "descriptions.csv"
+    (alt / "data" / "strings" / "descriptions.csv").write_bytes(_author_rows(
+        backup.read_bytes(), current.read_bytes() if current.is_file() else b"", {(cid, kind.upper()) for cid, kind in _crafted_from_credits(working)}))
     return alt
+
+
+def _author_rows(saved: bytes, current: bytes, crafted: set[tuple[str, str]]) -> bytes:
+    """The author's descriptions as they read now: `current` without the rows whose id and type the saved author file lacks. The saved
+    file was copied as it stood when the descriptions were applied, so a later repair of the author's rows never reached the
+    author-only copy (106.3 B17). A row the credits file calls `crafted`, or whose saved text was blank, holds our words now: it is
+    taken as saved. The saved file is still what is copied when nothing but added rows differ, or when `current` cannot be read as a CSV."""
+    if current.startswith(saved):
+        return saved
+    try:
+        before = _records(saved.decode("utf-8-sig"))
+        theirs = {key for key, _lines, _text in before}
+        now = _records(current.decode("utf-8-sig"))
+    except (UnicodeDecodeError, csv.Error, ValueError):
+        return saved
+    if not theirs <= {key for key, _lines, _text in now} | {None}:
+        return saved  # an author's row is not in the current file under its own id: a repair does not take rows away
+    as_saved = {key: "" for key, _lines, text in before if key is not None and (key in crafted or not text)}
+    for key, lines, _text in before:
+        if key in as_saved:
+            as_saved[key] += lines if lines.endswith("\n") else lines + ("\r\n" if b"\r\n" in current else "\n")
+    rows, placed = [], set()
+    for key, lines, _text in now:
+        if key in as_saved:
+            rows.append("" if key in placed else as_saved[key])
+            placed.add(key)
+        elif key is None or key in theirs:
+            rows.append(lines)
+    return (b"\xef\xbb\xbf" if current.startswith(b"\xef\xbb\xbf") else b"") + "".join(rows).encode("utf-8")
+
+
+def _records(text: str) -> list[tuple[tuple[str, str] | None, str, bool]]:
+    """((id, TYPE), the record's own lines, whether a text column is filled) for each record of a descriptions.csv; None for the header, a blank or a commented row."""
+    lines = io.StringIO(text, newline="\n").readlines()
+    reader = csv.reader(iter(lines))
+    header = [cell.strip() for cell in next(reader)] if lines else []
+    if "id" not in header:
+        raise ValueError("no id column")
+    id_column, type_column = header.index("id"), header.index("type") if "type" in header else 1
+    text_columns = [index for index, name in enumerate(header) if name.startswith("text")]
+    records: list[tuple[tuple[str, str] | None, str, bool]] = [(None, "".join(lines[:reader.line_num]), True)]
+    start = reader.line_num
+    for row in reader:
+        cid = row[id_column].strip() if len(row) > id_column else ""
+        key = (cid, row[type_column].strip().upper() if len(row) > type_column else "") if cid and not cid.startswith("#") else None
+        records.append((key, "".join(lines[start:reader.line_num]), any(row[index].strip() for index in text_columns if index < len(row))))
+        start = reader.line_num
+    return records
 
 
 def _index(path: Path) -> dict[str, dict]:
@@ -132,7 +182,7 @@ def _credits(working: Path, crafted: list[tuple[str, str]]) -> None:
              "A copy of the mod with only the author's original descriptions is kept beside this revival",
              "(alt-original-descriptions/).", ""]
     lines += [f"- {kind:12} {cid}" for cid, kind in crafted] + [""]
-    (working / CREDITS_FILE).write_text("\r\n".join(lines), encoding="utf-8")
+    atomic_write_text(working / CREDITS_FILE, "\r\n".join(lines), newline="")  # as written: write_text made each line end CR CR LF
 
 
 def _crafted_from_credits(working: Path) -> list[tuple[str, str]]:
