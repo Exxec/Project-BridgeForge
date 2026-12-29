@@ -113,6 +113,26 @@ class BootTestLaunchTests(unittest.TestCase):
             self.assertEqual(result["status"], "FAIL")
             self.assertTrue(result["restored"])
 
+    def test_an_interrupted_start_gives_the_rig_its_own_list_back(self) -> None:
+        runtime_dir = _make_rig(self.enterContext(resolved_temp_dir()))
+        listing = runtime_dir / "mods" / "enabled_mods.json"
+        own = b'{"enabledMods": ["mine"]}\n'
+        listing.write_bytes(own)
+        _write_fake_launcher(runtime_dir, "import time\ntime.sleep(20)\n")
+        with mock.patch.object(boot_test, "_running_java_under", return_value=[]), mock.patch("bridgeforge.launch.watchdog_tripped", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            boot_test.run_boot_test(runtime_dir, ["other"], timeout=20)
+        self.assertEqual((listing.read_bytes(), sorted(path.name for path in listing.parent.glob("*.bootbak"))), (own, []))
+
+    def test_the_list_of_a_killed_boot_test_is_not_written_over(self) -> None:
+        runtime_dir = _make_rig(self.enterContext(resolved_temp_dir()))
+        listing = runtime_dir / "mods" / "enabled_mods.json"
+        listing.write_bytes(b"the test's")
+        (listing.parent / "enabled_mods.json.bootbak").write_bytes(b"the owner's")
+        with mock.patch.object(boot_test, "_running_java_under", return_value=[]):
+            result = boot_test.run_boot_test(runtime_dir, ["other"], timeout=5)
+        self.assertEqual((result["status"], listing.read_bytes(), (listing.parent / "enabled_mods.json.bootbak").read_bytes()), ("REFUSED", b"the test's", b"the owner's"))
+        self.assertIn("was killed", str(result["reason"]))
+
     def test_keep_mods_leaves_new_enabled_mods_in_place(self) -> None:
         with resolved_temp_dir() as directory:
             runtime_dir = _make_rig(Path(directory))

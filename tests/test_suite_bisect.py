@@ -215,6 +215,7 @@ class CommandTests(unittest.TestCase):
     def test_what_a_test_leaves_in_git_or_read_only_does_not_reach_the_next_commit(self) -> None:
         with resolved_temp_dir() as out:
             run_it = self._script(out, "odd = subprocess.run(['git', 'config', 'test.mode'], capture_output=True, text=True).stdout\nsubprocess.run(['git', 'config', 'test.mode', 'odd'], check=True)\n"
+                                       "odd += subprocess.run(['git', 'branch', '-r', '--list', '*odd'], capture_output=True, text=True).stdout\nsubprocess.run(['git', 'push', '-q', 'origin', 'HEAD:refs/heads/odd'])\n"
                                        "locked = pathlib.Path('sub/locked'); locked.parent.mkdir(); locked.write_text('x'); locked.chmod(0o444)\nsys.exit(5 if bad or odd else 0)\n")
             code, said, errors = self._main(out / "to", "--run", run_it)
             self.assertIn(f"first bad commit: {self.commits[3][:12]}", said, errors)

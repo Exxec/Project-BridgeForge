@@ -1,0 +1,1 @@
+- A boot test that is interrupted gives the rig its own mod list and the launcher its own settings back, and one that was killed is reported instead of its backup being written over (item 112.2).

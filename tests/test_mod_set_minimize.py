@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from bridgeforge import boot_test, mod_set_minimize
+from bridgeforge import boot_test
 from bridgeforge.cli import main
 from bridgeforge.mod_set_minimize import error_text, minimize, without
 from bridgeforge.suite_bisect import FAILED, FLAKY, OTHER_FAILURE, PASSED
@@ -32,7 +32,7 @@ class SearchTests(unittest.TestCase):
             self.asked.append("".join(json.loads(key)))
             word = fails(mods)
             return {"mods": sorted(mods), "outcome": word if isinstance(word, str) else FAILED if word else PASSED, "runs": repeat, "exit": 1, "said": ""}
-        return minimize(ids, links, keep, test, runs=runs, repeat=repeat)
+        return minimize(ids, links, keep, test, runs=runs, repeat=repeat, again=test)
 
     def test_every_pair_that_fails_only_together_is_found(self) -> None:
         for pair in itertools.combinations(IDS, 2):
@@ -139,10 +139,10 @@ class CommandTests(unittest.TestCase):
         self.assertIn("two folders hold the mod beta", self._main("--run", self.run_it, "--match", "x")[2])
         self.assertFalse((self.root / "out").exists())
 
-    def _boots(self, answer) -> tuple[int, str, str]:
+    def _boots(self, answer, *more: str) -> tuple[int, str, str]:
         with mock.patch.object(boot_test, "run_boot_test", side_effect=lambda rig, mods, **_more: answer(set(mods))) as started:
-            result = self._main("--boot")
-        self.assertEqual({call.args[0] for call in started.call_args_list}, {self.root})
+                result = self._main("--boot", *more)
+        self.assertLessEqual({call.args[0] for call in started.call_args_list}, {self.root})
         return result
 
     def test_a_start_is_judged_by_its_error_text(self) -> None:
@@ -155,14 +155,64 @@ class CommandTests(unittest.TestCase):
         self.assertIn("3 of 6 mods still fail: alpha, beta, lib\nthe failure: Duplicate hull *\n", said)
 
     def test_a_start_that_shows_no_error_or_never_happened_is_no_answer(self) -> None:
-        silent = {"status": "SUSPECT_FATAL_DIALOG", "reason": "no menu", "triage": {"fatal": []}}
-        self.assertIn("ENDS: the full set is TIMED_OUT", self._boots(lambda mods: silent)[1])
+        logged = [{"message": "version checker: uncaught exception", "level": "ERROR"}]  # it did not stop the game
+        for triage in ({"fatal": []}, {"fatal": logged}, {"fatal": [{"message": "Fatal: x", "level": "DIALOG"}], "unknown_dialogs": [{"title": "Odd", "message": "what is this"}]}):
+            silent = {"status": "SUSPECT_FATAL_DIALOG", "reason": "no menu", "triage": triage}
+            self.assertIn("ENDS: the full set is TIMED_OUT", self._boots(lambda mods, silent=silent: silent)[1])
+        [kept] = (self.root / "out").iterdir()
+        self.assertIn("Odd: what is this", json.loads(kept.read_text(encoding="utf-8"))["tested"][0]["said"])
         for status in ("REFUSED", boot_test.LAUNCH_NO_PROCESS):
             self.assertEqual(self._boots(lambda mods, status=status: {"status": status, "reason": "paused"})[0::2], (2, "minimize-mods: paused\n"))
 
     def test_the_error_text_leaves_out_what_changes_from_start_to_start(self) -> None:
-        self.assertEqual(error_text({"triage": {"fatal": [{"message": "Exception in Thread-12: x@1a2b3c4d", "top_mod_frame": "at mod.A"}]}}), "Exception in *: x* | at mod.A")
-        self.assertEqual((error_text({"triage": None}), mod_set_minimize.MINIMAL), ("", "MINIMAL"))
+        self.assertEqual(error_text({"status": "FAIL", "triage": {"fatal": [{"message": "Exception in Thread-12: x@1a2b3c4d", "top_mod_frame": "at mod.A"}]}}), "Exception in *: x* | at mod.A")
+        self.assertEqual(error_text({"status": "FAIL", "triage": {"fatal": [{"message": "crash pid=1234, tid=1238"}]}}), "crash pid=*, tid=*")
+        self.assertEqual(error_text({"status": "FAIL", "triage": None}), "")
+
+    def test_an_error_that_a_good_start_logs_too_is_not_the_failure(self) -> None:
+        def boot(mods: set[str]) -> dict:
+            return {"status": "FAIL" if "beta" in mods else "PASS", "reason": "exited", "triage": {"fatal": [{"message": "version checker: uncaught exception"}]}}
+        code, said, _errors = self._boots(boot)
+        self.assertEqual((code, said.split(", ")[0]), (1, "UNRESOLVED: a start that passed shows the same error text"))
+
+    def test_another_launcher_or_window_is_another_question(self) -> None:
+        def boot(mods: set[str]) -> dict:
+            return {"status": "FAIL" if {"alpha", "beta"} <= mods else "PASS", "reason": "", "triage": {"fatal": [{"message": "Duplicate hull"}] if {"alpha", "beta"} <= mods else []}}
+        bat = self.root / "run.bat"
+        _write(bat, "one")
+        ask = ("--bat", "run.bat", "--runs", "2")
+        self.assertEqual(self._boots(boot, *ask)[1].split(":")[0], "BUDGET")
+        self.assertEqual(self._boots(boot, *ask)[2].count("(from checkpoint)"), 2)
+        self.assertEqual(self._boots(boot, *ask, "--direct")[2].count("(from checkpoint)"), 0)
+        self.assertEqual(self._boots(boot, *ask, "--direct", "--resolution", "1280x720")[2].count("(from checkpoint)"), 0)
+        _write(bat, "two")
+        self.assertEqual(self._boots(boot, *ask)[2].count("(from checkpoint)"), 0)
+
+    def test_a_mod_that_changes_during_the_search_ends_it(self) -> None:
+        starts: list[set[str]] = []
+
+        def boot(mods: set[str]) -> dict:
+            starts.append(mods)
+            if len(starts) == 3:
+                _write(self.mods / "folder beta" / "new.csv", "x")
+            return {"status": "FAIL", "reason": "", "triage": {"fatal": [{"message": "Duplicate hull"}]}} if "beta" in mods else {"status": "PASS", "reason": "", "triage": {"fatal": []}}
+        code, said, errors = self._boots(boot)
+        self.assertEqual((code, said, len(starts)), (2, "", 3))
+        self.assertIn("changed during the search: stamps; ask again", errors)
+
+    def test_an_earlier_answer_is_seen_again_before_the_set_is_called_minimal(self) -> None:
+        _write(self.root / "pair", "alpha delta")  # a file the command does not name
+        _write(self.root / "check.py", "import json, sys\nfrom pathlib import Path\nmods = set(json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))['enabledMods'])\n"
+                                       "if set(Path(__file__).with_name('pair').read_text().split()) <= mods: print('same id twice'); sys.exit(3)\n")
+        more = ("--run", self.run_it, "--match", "same id")
+        rows = json.loads(self._main(*more, "--json")[1])["runs"]
+        self.assertEqual(self._main(*more, "--runs", str(rows - 1))[1].split(":")[0], "BUDGET")
+        again = self._main(*more, "--runs", "3")[1]
+        self.assertIn("must be seen again before the set is called minimal: that takes ", again)
+        _write(self.root / "pair", "epsilon")
+        code, said, _errors = self._main(*more)
+        self.assertEqual((code, said.split(":")[0]), (1, "CHANGED"))
+        self.assertIn("1 of 6 mods still fail: epsilon", self._main(*more)[1])
 
 
 if __name__ == "__main__":

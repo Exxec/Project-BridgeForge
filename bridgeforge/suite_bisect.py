@@ -126,12 +126,12 @@ def judge(exits: Sequence[tuple[int | str | None, str]], match: re.Pattern | Non
 def _discard(folder: Path, work: Path) -> None:
     """Delete one commit's folder. A test may leave read-only files (every git object is one) or a program that still holds one: what cannot be deleted
     stays until the whole temporary folder goes."""
-    for current, folders, files in os.walk(folder):
-        folders[:] = [name for name in folders if not _is_link(Path(current) / name)]
-        for path in (Path(current) / name for name in files):
-            if not _is_link(path) and not os.access(path, os.W_OK):
-                path.chmod(stat.S_IWRITE | stat.S_IREAD)
     try:
+        for current, folders, files in os.walk(folder):
+            folders[:] = [name for name in folders if not _is_link(Path(current) / name)]
+            for path in (Path(current) / name for name in files):
+                if not _is_link(path) and not os.access(path, os.W_OK):
+                    path.chmod(stat.S_IWRITE | stat.S_IREAD)
         safe_rmtree(folder, [work])
     except OSError as error:
         print(f"suite-bisect: {folder.name} is left for the end: {error}", file=sys.stderr)

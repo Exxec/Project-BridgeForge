@@ -271,7 +271,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-29: `bridgeforge minimize-mods MODS_DIR` takes mods out of a failing `enabled_mods.json`, halves first, then smaller groups, then single mods, and says MINIMAL only when the
   set left fails and passes without each optional mod. A library leaves only together with the mods that declare it; `--keep` mods stay with theirs. `--run COMMAND --match TEXT` tests with any
   command, `--boot` with a start of the game in a rig, compared by its error text. Another failure, a flaky or a stopped run takes nothing out and ends as UNRESOLVED; `--runs` ends as BUDGET with
-  the smallest set seen to fail. Tests (every pair of ten): `test_mod_set_minimize.py`. `suite-bisect` now also asks that the runs of the bad end end alike. Open: a first `--boot` run in the rig.
+  the smallest set seen to fail. Tests (every pair of ten): `test_mod_set_minimize.py`. An independent review (2026-12-29) showed MINIMAL resting on
+  earlier answers that no longer held, on another launcher or a mod changed meanwhile, and on a logged error that had not stopped the game: such answers are now seen again (CHANGED), asked anew or
+  refused. It also found that Ctrl+C in any boot test left the rig with the test's mod list; the rig's own list now always comes back. Open: a first `--boot` run in the rig.
   Status: PR #428
 
 **113. Reproduce a known-good suite.** Keep manifests local when they refer to private inputs.

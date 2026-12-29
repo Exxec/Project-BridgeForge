@@ -9,9 +9,11 @@ nothing out.
 - UNRESOLVED: the set that is left fails, but without the named mods it fails in another way, is stopped or does not answer the same twice.
 - BUDGET: --runs is used up; the same command goes on from there. The set named is the smallest one that was seen to fail.
 - ENDS: the full set did not fail, so nothing was taken out.
+- CHANGED: an answer of an earlier call that MINIMAL rests on did not come again; that call is forgotten.
 
 Minimal means that no single mod can go, not that no smaller set fails: another pair may fail too, and is not looked for. --boot sees only what stops the
-game before its main menu; a fault at New Game or in combat needs --run. The mods are only read; with --boot the game runs in a rig, one start at a time.
+game before its main menu; a fault at New Game or in combat needs --run. The mods are only read; with --boot the game runs in a rig, one start at a time, and
+with the launcher the rig uses now: keep a mod that this launcher itself loads (`--keep starsector_prepatcher`). The search ends when a mod, the rig or the test changes under it.
 """
 from __future__ import annotations
 
@@ -27,10 +29,11 @@ from pathlib import Path
 
 from .agent_command import agent_environment, run_to_end
 from .bytecode.java_toolchain import declared_dependencies
+from .file_hash import sha256_file
 from .mod_files import read_mod_info
 from .progress import Checkpoint
 from .safeio import atomic_write_json
-from .suite_bisect import BUDGET, ENDS, FAILED, KEPT_OUTPUT, NO_CURRENT_FOLDER, PASSED, REPEAT, RUNS, UNRESOLVED, Row, Test, judge, named_files, remembering
+from .suite_bisect import BUDGET, CHANGED, ENDS, FAILED, KEPT_OUTPUT, NO_CURRENT_FOLDER, PASSED, REPEAT, RUNS, UNRESOLVED, Row, Test, judge, named_files, remembering
 
 MINIMAL = "MINIMAL"
 MINUTES = 10.0
@@ -64,8 +67,9 @@ def _groups(mods: list[str], number: int) -> list[list[str]]:
     return [mods[start:start + size] for start in range(0, len(mods), size)]
 
 
-def minimize(order: Sequence[str], needs: Needs, keep: Iterable[str], test: Test, *, runs: int, repeat: int) -> dict:
-    """{"stop", "why", "mods": the smallest set seen to fail, "optional": those of it that may go, "undecided", "tested", "runs"}. `test` gets a JSON list of ids."""
+def minimize(order: Sequence[str], needs: Needs, keep: Iterable[str], test: Test, *, runs: int, repeat: int, again: Test) -> dict:
+    """{"stop", "why", "mods": the smallest set seen to fail, "optional": those of it that may go, "undecided", "tested", "runs"}. `test` gets a JSON list of ids. What
+    MINIMAL rests on and came from an earlier call (a row without runs) is asked `again` first."""
     base = with_needs(keep, needs)
     rows: dict[str, Row] = {}
     used, code = 0, None
@@ -106,6 +110,16 @@ def minimize(order: Sequence[str], needs: Needs, keep: Iterable[str], test: Test
                 break
             number *= 2
         open_ones = [mod for mod in listed(current - base) if outcome(without(current, [mod], needs)) != PASSED]
+        proof = [current, *(without(current, [mod], needs) for mod in listed(current - base))]
+        old = [key for key in dict.fromkeys(json.dumps(listed(mods)) for mods in proof) if not rows[key]["runs"]] if not open_ones else []
+        if used + len(old) * repeat > runs:
+            return answer(BUDGET, f"what earlier calls found out must be seen again before the set is called minimal: that takes {len(old) * repeat} runs in one call")
+        for key in old:
+            row = again(key, code)
+            used += row["runs"]
+            if row["outcome"] != rows[key]["outcome"]:
+                return answer(CHANGED, f"a set of {len(json.loads(key))} mods was {rows[key]['outcome']} in an earlier call and is {row['outcome']} now; ask again to start anew")
+            rows[key] = row
     except _Spent:
         return answer(BUDGET, f"{used} of {runs} runs used") if rows else answer(BUDGET, "not even the full set could be tested")
     if open_ones:
@@ -117,12 +131,14 @@ class _Spent(Exception):
     """No runs are left for another set."""
 
 
-def tester(run: OneRun, match: re.Pattern | None, repeat: int) -> Test:
+def tester(run: OneRun, match: re.Pattern | None, repeat: int, unchanged: Callable[[], None] = lambda: None) -> Test:
+    """`unchanged` raises when what is tested is no longer what was asked about: that answer is not kept."""
     def test(key: str, code: int | str | None) -> Row:
         mods: list[str] = json.loads(key)
         exits: list[tuple[int | str | None, str]] = []
         while len(exits) < repeat and (not exits or judge(exits, match, code) in (PASSED, FAILED)):
             exits.append(run(mods))
+        unchanged()
         return {"mods": mods, "outcome": judge(exits, match, code), "runs": len(exits), "exit": exits[0][0], "said": exits[-1][1][-KEPT_OUTPUT:]}
     return test
 
@@ -140,14 +156,22 @@ def by_command(command: str, folder: Path, seconds: float) -> OneRun:
     return run
 
 
-def error_text(boot: dict) -> str:
-    """What stopped a boot, without what differs from one start to the next: the last Fatal, an on-screen one first."""
+def error_texts(boot: dict) -> list[str]:
+    """What each Fatal of a boot says, without what differs from one start to the next."""
     fatals = (boot.get("triage") or {}).get("fatal") or []
-    if not fatals:
+    texts = (" | ".join(str(each[key]) for key in ("message", "top_mod_frame") if each.get(key)) for each in fatals)
+    return [re.sub(r"(@|0x)[0-9a-fA-F]{4,}\b|\bThread-\d+|(?<=\b[pt]id=)\d+", "*", text) for text in texts]
+
+
+def error_text(boot: dict) -> str:
+    """What stopped a boot: the last error on the screen, or the last Fatal in the log when the game ended by itself. A game that still ran logs errors that
+    did not stop it, so without a dialog that could be read there is no answer."""
+    triage = boot.get("triage") or {}
+    texts, levels = error_texts(boot), [each.get("level") for each in triage.get("fatal") or []]
+    shown = [text for text, level in zip(texts, levels, strict=True) if level == "DIALOG"]
+    if triage.get("unknown_dialogs"):
         return ""
-    last = ([each for each in fatals if each.get("level") == "DIALOG"] or fatals)[-1]
-    text = " | ".join(str(last[key]) for key in ("message", "top_mod_frame") if last.get(key))
-    return re.sub(r"(@|0x)[0-9a-fA-F]{4,}\b|\bThread-\d+", "*", text)
+    return (shown or (texts if boot["status"] == "FAIL" else []) or [""])[-1]
 
 
 def by_boot(rig: Path, seconds: float, bat: str | None, direct: object) -> OneRun:
@@ -164,9 +188,10 @@ def by_boot(rig: Path, seconds: float, bat: str | None, direct: object) -> OneRu
         if boot["status"] in ("REFUSED", LAUNCH_NO_PROCESS):
             raise MinimizeError(boot["reason"])
         if boot["status"] == "PASS":
-            return 0, ""
+            return 0, "\n".join(error_texts(boot))
         text = error_text(boot)
-        return text or None, text or str(boot["reason"])  # no error text: a slow start and a dialog nobody could read look the same
+        seen = [f"{dialog['title']}: {dialog['message']}" for dialog in (boot.get("triage") or {}).get("unknown_dialogs") or []]
+        return text or None, text or "\n".join([str(boot["reason"]), *seen])  # no error text: a slow start and a dialog nobody could read look the same
     return run
 
 
@@ -257,25 +282,55 @@ def _asked(args: argparse.Namespace, folder: Path) -> tuple[OneRun, re.Pattern |
         raise MinimizeError(f"--match: {error}") from None
 
 
+def _rig_now(args: argparse.Namespace) -> dict:
+    """What a start in the rig depends on beside the mods."""
+    from .rig.default_launcher import launcher_for
+    from .run_manifest import core_identity
+
+    rig = args.mods_dir.parent
+    bat = rig / launcher_for(rig, args.bat)
+    return {"launcher": bat.name, "launcher_sha256": sha256_file(bat) if bat.is_file() else None, "core": core_identity(rig / "starsector-core"), "resolution": args.resolution, "client_top": args.client_top}
+
+
+def _question(args: argparse.Namespace) -> tuple[dict, dict[str, frozenset[str]], list[str]]:
+    """(everything an answer depends on, what each mod needs, notes)."""
+    order, needs, stamps, notes = read_mods(args.mods_dir, args.enabled or args.mods_dir / "enabled_mods.json")
+    return {"mods_dir": str(args.mods_dir), "enabled": order, "stamps": stamps, "keep": sorted(set(args.keep)), "run": args.run, "files": named_files(args.run, Path.cwd()) if args.run else {},
+            "rig": _rig_now(args) if args.boot else None, "direct": args.direct, "match": args.match, "repeat": args.repeat, "minutes": args.minutes}, needs, notes
+
+
 def _minimize(args: argparse.Namespace, work: Path, out: Path) -> dict:
     args.mods_dir = args.mods_dir.expanduser().resolve()
     if not args.mods_dir.is_dir():
         raise MinimizeError(f"{args.mods_dir} is no folder")
     run, match = _asked(args, work)
-    order, needs, stamps, notes = read_mods(args.mods_dir, args.enabled or args.mods_dir / "enabled_mods.json")
+    asked, needs, notes = _question(args)
+    order = asked["enabled"]
     if unknown := [mod for mod in args.keep if mod not in needs]:
         raise MinimizeError(f"--keep names what is not enabled: {', '.join(unknown)}")
-    asked = {"mods_dir": str(args.mods_dir), "enabled": order, "stamps": stamps, "keep": sorted(set(args.keep)), "run": args.run,
-             "files": named_files(args.run, Path.cwd()) if args.run else {}, "bat": args.bat, "direct": args.direct, "match": args.match,
-             "repeat": args.repeat, "minutes": args.minutes}
+
+    def unchanged() -> None:
+        now = _question(args)[0]
+        if parts := [part for part in asked if now[part] != asked[part]]:
+            raise MinimizeError(f"changed during the search: {', '.join(parts)}; ask again")
+
     name = f"{len(order)}-mods-{hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:12]}"
     with Checkpoint(out / f"{name}.partial.jsonl", {"asked": name}) as saved:  # the name stands for all of it: a longer mod list is another question
-        test = remembering(tester(run, match, args.repeat), saved, max(1, args.runs // args.repeat), args.quiet, lambda key: f"{len(json.loads(key))} mods")
-        result = {"schema_version": 1, **asked, "notes": notes, **minimize(order, needs, args.keep, test, runs=args.runs, repeat=args.repeat)}
+        once = tester(run, match, args.repeat, unchanged)
+        test = remembering(once, saved, max(1, args.runs // args.repeat), args.quiet, lambda key: f"{len(json.loads(key))} mods")
+        result = {"schema_version": 1, **asked, "notes": notes, **minimize(order, needs, args.keep, test, runs=args.runs, repeat=args.repeat, again=once)}
+        _distrust(result)
         result["written"] = str(atomic_write_json(out / f"{name}.json", result, indent=2))
         if result["stop"] != BUDGET:
             saved.finish()
     return result
+
+
+def _distrust(result: dict) -> None:
+    """An error text that a start which passed logged too does not say what stopped the others."""
+    text = next((row["exit"] for row in result["tested"] if row["outcome"] == FAILED), None)
+    if result["stop"] == MINIMAL and isinstance(text, str) and any(text in row["said"].splitlines() for row in result["tested"] if row["outcome"] == PASSED):
+        result.update(stop=UNRESOLVED, why="a start that passed shows the same error text")
 
 
 def run_cli(args: argparse.Namespace) -> int:
@@ -292,4 +347,4 @@ def run_cli(args: argparse.Namespace) -> int:
     return 0 if result["stop"] == MINIMAL else 1
 
 
-__all__ = ["MinimizeError", "by_boot", "by_command", "error_text", "minimize", "read_mods", "render", "tester", "with_needs", "without"]
+__all__ = ["MinimizeError", "by_boot", "by_command", "error_text", "error_texts", "minimize", "read_mods", "render", "tester", "with_needs", "without"]

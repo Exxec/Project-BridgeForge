@@ -138,8 +138,9 @@ def clone_history(address: str, folder: Path) -> None:
 
 
 def clone_at(source: Path, commit: str, folder: Path) -> None:
-    """A new clone of a clone on this disk, at `commit`. It has its own settings and names, and reads the history from `source` without being able to change it there."""
+    """A new clone of a clone on this disk, at `commit`. It has its own settings and names, reads the history from `source`, and does not push there."""
     _run_git("clone", "-q", "--shared", "--no-checkout", "--", str(source), str(folder))
+    _run_git("-C", str(folder), "config", "remote.origin.pushurl", "no-push")  # a branch pushed by one commit's test would be in the next one's clone
     _run_git("-C", str(folder), "checkout", "-q", "--detach", commit)
 
 
