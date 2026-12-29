@@ -37,13 +37,15 @@ def diff_bytecode(before_inputs: list, after_inputs: list) -> dict[str, object]:
             "same_branch_counts": _method_shape(previous["methods"], "branch_count") == _method_shape(current["methods"], "branch_count"),
             "same_exception_tables": _method_shape(previous["methods"], "exception_table_count") == _method_shape(current["methods"], "exception_table_count"),
         }
-        if reference_changes or any(value is False for value in invariants.values()): changed.append({"class_name": name, "reference_changes": reference_changes, "invariants": invariants})
+        bodies = changed_methods(previous, current)["changed"]  # a string, a number or a case label: no reference and no opcode shows it (106.3 G11)
+        if reference_changes or bodies or any(value is False for value in invariants.values()):
+            changed.append({"class_name": name, "reference_changes": reference_changes, "changed_methods": bodies, "invariants": invariants})
     return {"schema_version": 1, "mode": "SEMANTIC_DIFF_ONLY", "added_classes": sorted(set(new) - set(old)), "removed_classes": sorted(set(old) - set(new)), "changed_classes": changed}
 
 
 def changed_methods(before: dict[str, object], after: dict[str, object]) -> dict[str, list[dict[str, str]]]:
     """Method-level verdict for one class present in two inspections (ROADMAP-3 82.9): methods keyed by (name, descriptor), compared by `body_digest`
-    (opcodes plus every operand; never line numbers). Bytecode decides here; a decompiled diff only explains."""
+    (opcodes plus every operand, switch targets and try ranges too; never line numbers). Bytecode decides here; a decompiled diff only explains."""
     old = {(m["name"], m["descriptor"]): m for m in before.get("method_details", [])}
     new = {(m["name"], m["descriptor"]): m for m in after.get("method_details", [])}
     as_row = lambda key: {"name": key[0], "descriptor": key[1]}

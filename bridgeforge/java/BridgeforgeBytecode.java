@@ -39,7 +39,7 @@ public final class BridgeforgeBytecode {
     }
 
     private static void inspect(Path input, List<Object> classes) throws Exception {
-        if (input.getFileName().toString().endsWith(".jar")) {
+        if (input.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) {
             try (JarFile jar = new JarFile(input.toFile())) {
                 var entries = jar.entries();
                 while (entries.hasMoreElements()) {
@@ -67,6 +67,7 @@ public final class BridgeforgeBytecode {
                 List<Object> opcodes = new ArrayList<>(); method.put("instruction_count", 0); method.put("opcode_sequence", opcodes); method.put("branch_count", 0); method.put("exception_table_count", 0); methods.add(method);
                 Map<String, Object> detail = new LinkedHashMap<>(); detail.put("name", name); detail.put("descriptor", descriptor); detail.put("access", access); details.add(detail);
                 return new MethodVisitor(Opcodes.ASM9) {
+                    private String target(org.objectweb.asm.Label label) { return "L" + labels.computeIfAbsent(label, k -> labels.size()); }
                     private void opcode(int value) { opcodes.add(value); method.put("instruction_count", ((Integer) method.get("instruction_count")) + 1); }
                     private void branch(int value) { opcode(value); method.put("branch_count", ((Integer) method.get("branch_count")) + 1); }
                     @Override public void visitInsn(int opcode) { opcode(opcode); body.append(opcode).append(';'); }
@@ -81,10 +82,10 @@ public final class BridgeforgeBytecode {
                     @Override public void visitLineNumber(int line, org.objectweb.asm.Label start) { lines.add(line); }
                     @Override public void visitLdcInsn(Object value) { opcode(Opcodes.LDC); body.append("ldc ").append(value.getClass().getSimpleName()).append(' ').append(value).append(';'); if (value instanceof String) strings.add(value); }
                     @Override public void visitIincInsn(int variable, int increment) { opcode(Opcodes.IINC); body.append("iinc ").append(variable).append(' ').append(increment).append(';'); }
-                    @Override public void visitTableSwitchInsn(int min, int max, org.objectweb.asm.Label defaultLabel, org.objectweb.asm.Label... labels) { branch(Opcodes.TABLESWITCH); body.append("tableswitch ").append(min).append(' ').append(max).append(' ').append(labels.length).append(';'); }
-                    @Override public void visitLookupSwitchInsn(org.objectweb.asm.Label defaultLabel, int[] keys, org.objectweb.asm.Label[] labels) { branch(Opcodes.LOOKUPSWITCH); body.append("lookupswitch ").append(java.util.Arrays.toString(keys)).append(';'); }
+                    @Override public void visitTableSwitchInsn(int min, int max, org.objectweb.asm.Label defaultLabel, org.objectweb.asm.Label... cases) { branch(Opcodes.TABLESWITCH); body.append("tableswitch ").append(min).append(' ').append(max).append(' ').append(target(defaultLabel)); for (var label : cases) body.append(',').append(target(label)); body.append(';'); }
+                    @Override public void visitLookupSwitchInsn(org.objectweb.asm.Label defaultLabel, int[] keys, org.objectweb.asm.Label[] cases) { branch(Opcodes.LOOKUPSWITCH); body.append("lookupswitch ").append(java.util.Arrays.toString(keys)).append(' ').append(target(defaultLabel)); for (var label : cases) body.append(',').append(target(label)); body.append(';'); }
                     @Override public void visitMultiANewArrayInsn(String descriptor, int dimensions) { opcode(Opcodes.MULTIANEWARRAY); body.append("multianewarray ").append(descriptor).append(' ').append(dimensions).append(';'); }
-                    @Override public void visitTryCatchBlock(org.objectweb.asm.Label start, org.objectweb.asm.Label end, org.objectweb.asm.Label handler, String type) { method.put("exception_table_count", ((Integer) method.get("exception_table_count")) + 1); body.append("try ").append(type).append(';'); }
+                    @Override public void visitTryCatchBlock(org.objectweb.asm.Label start, org.objectweb.asm.Label end, org.objectweb.asm.Label handler, String type) { method.put("exception_table_count", ((Integer) method.get("exception_table_count")) + 1); body.append("try ").append(type).append(' ').append(target(start)).append('-').append(target(end)).append(' ').append(target(handler)).append(';'); }
                     @Override public void visitEnd() { detail.put("lines", new ArrayList<>(lines)); detail.put("body_digest", digest(body.toString())); }
                 };
             }
