@@ -52,7 +52,6 @@
     "bridgeforge/corpus/cmd_corpus.py": 4,
     "bridgeforge/corpus/corpus_audit.py": 11,
     "bridgeforge/corpus/corpus_recheck.py": 8,
-    "bridgeforge/corpus/corpus_releases.py": 1,
     "bridgeforge/corpus_coverage.py": 2,
     "bridgeforge/crash_log.py": 1,
     "bridgeforge/cross_mod.py": 8,

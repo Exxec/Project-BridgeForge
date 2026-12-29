@@ -6,8 +6,13 @@ more versions). `--write DIR` writes `releases.csv`, `RELEASES.md` and `pairs.js
 `atlas migrations --pairs-json`.
 
 Safety: archive content is untrusted. Only `mod_info.json` and `.version` members are read, always into memory (nothing is
-extracted to disk), after a member-path check and a size cap; archives inside archives are not opened. `.rar` needs 7-Zip's
-`7z.exe` (found on PATH or in Program Files); without it the archive is listed as "not read".
+extracted to disk), after a member-path check and a size cap. `.rar` needs 7-Zip's `7z.exe` (found on PATH or in Program Files),
+and so does `.7z` without py7zr; without a reader the archive is listed as "not read". Archives inside archives are not opened:
+each archive holding some gets a row saying how many, and one without any mod_info.json gets a row saying that (106.3).
+
+Order: `version_order.compare_releases`, game version first. Neighbours whose order it cannot tell are listed under "order
+unclear" and are never a pair: a pair written backwards would be mined as an author's change (106.3). BridgeForge's own builds
+(`+bf.N`) are no author's release and are not paired either.
 
 Pairs: a pair needs two folders, so only copies that sit in a folder are pairable. A version found only inside an archive is
 listed under "not pairable" in pairs.json and RELEASES.md; extract it into a folder and run the command again to pair it.
@@ -33,7 +38,9 @@ from .. import progress
 from .corpus_index import _safe_member
 from ..safeio import atomic_write_json, atomic_write_text
 from bridgeforge.scan.scan_json import _parse_json
-from ..zipsafe import read_limited
+from bridgeforge.scan.scan_registry import scanner_identity
+from ..version_order import NEWER, OLDER, SAME, UNCLEAR, compare_releases, game_version_key, has_number, is_our_build, mod_version_key
+from ..zipsafe import ENTRY_ERRORS, read_limited
 
 ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar")
 MAX_INFO_BYTES = 1024 * 1024  # a mod_info.json or .version file is a few hundred bytes
@@ -42,6 +49,8 @@ SEVEN_ZIP_TIMEOUT = 120
 SEVEN_ZIP_FALLBACK = Path(r"C:\Program Files\7-Zip\7z.exe")
 FORUM_URL = "https://fractalsoftworks.com/forum/index.php?topic="
 PAIRS_FORMAT = "bridgeforge-pairs/1"
+ORDER_UNCLEAR = "the mod versions and the game versions disagree, or name no order: a person decides which is older"
+NO_INFO = "no mod_info.json in it"  # read, and no mod: the one status without an id that is not a gap
 CSV_FIELDS = ("id", "name", "version", "gameVersion", "source", "kind", "status", "forum", "repo", "master")
 _REPO_HOSTS = (
     (re.compile(r"https?://raw\.githubusercontent\.com/([^/]+)/([^/]+)/"), "https://github.com/{0}/{1}"),
@@ -167,29 +176,41 @@ def select_members(entries: list[tuple[str, int]]) -> list[tuple[str, str | None
     return pairs
 
 
-def _zip_backend(path: Path) -> tuple[list[tuple[str, int]], Callable[[list[str]], dict[str, bytes]]]:
+# What a backend gives: the (name, size) list, and a reader of named members. The reader answers with the bytes, or with why one
+# member could not be read: a bad member loses that member, not its siblings (106.3).
+Fetched = dict[str, "bytes | ArchiveNotRead"]
+Backend = tuple[list[tuple[str, int]], Callable[[list[str]], Fetched]]
+
+
+def _zip_backend(path: Path) -> Backend:
     try:
         archive = zipfile.ZipFile(path)
-    except (zipfile.BadZipFile, OSError, NotImplementedError) as exc:
+    except ENTRY_ERRORS as exc:
         raise ArchiveNotRead(f"not a readable zip ({exc})") from None
     infos = {i.filename.replace("\\", "/"): i for i in archive.infolist() if not i.is_dir()}
 
-    def fetch(names: list[str]) -> dict[str, bytes]:
+    def read(name: str) -> bytes | ArchiveNotRead:
         try:
-            return {name: read_limited(archive, infos[name], MAX_INFO_BYTES) for name in names}
-        except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError) as exc:
-            raise ArchiveNotRead(f"member could not be read ({exc})") from None
+            return read_limited(archive, infos[name], MAX_INFO_BYTES)
+        except ENTRY_ERRORS as exc:
+            return ArchiveNotRead(f"member could not be read ({exc})")
+
+    def fetch(names: list[str]) -> Fetched:
+        try:
+            return {name: read(name) for name in names}
         finally:
             archive.close()
     return [(n, i.file_size) for n, i in infos.items()], fetch
 
 
-def _7z_backend(path: Path) -> tuple[list[tuple[str, int]], Callable[[list[str]], dict[str, bytes]]]:
+def _7z_backend(path: Path) -> Backend:
     try:
         import py7zr
         from py7zr.io import BytesIOFactory
     except ImportError:
-        raise ArchiveNotRead(".7z not read: pip install bridgeforge[archives] (py7zr)") from None
+        if find_seven_zip():
+            return _seven_zip_backend(path)  # the .rar reader takes .7z too
+        raise ArchiveNotRead(".7z not read: pip install bridgeforge[archives] (py7zr), or install 7-Zip") from None
     try:
         archive = py7zr.SevenZipFile(path, "r")
         if archive.needs_password():
@@ -201,7 +222,7 @@ def _7z_backend(path: Path) -> tuple[list[tuple[str, int]], Callable[[list[str]]
     except Exception as exc:  # py7zr raises its own and many stdlib errors on a damaged archive
         raise ArchiveNotRead(f"not a readable .7z ({type(exc).__name__}: {exc})") from None
 
-    def fetch(names: list[str]) -> dict[str, bytes]:
+    def fetch(names: list[str]) -> Fetched:
         factory = BytesIOFactory(MAX_INFO_BYTES + 1)  # in memory: nothing is written to disk
         try:
             if not names:
@@ -233,7 +254,7 @@ def _seven_zip_run(exe: str, args: list[str]) -> bytes:
     return done.stdout
 
 
-def _rar_entries(listing: str) -> list[tuple[str, int]]:
+def _listed_entries(listing: str) -> list[tuple[str, int]]:
     entries = []
     for block in listing.split("----------")[-1].split("\n\n"):
         fields = dict(line.split(" = ", 1) for line in block.splitlines() if " = " in line)
@@ -242,33 +263,58 @@ def _rar_entries(listing: str) -> list[tuple[str, int]]:
     return entries
 
 
-def _rar_backend(path: Path) -> tuple[list[tuple[str, int]], Callable[[list[str]], dict[str, bytes]]]:
+def _seven_zip_backend(path: Path) -> Backend:
     exe = find_seven_zip()
     if not exe:
-        raise ArchiveNotRead(".rar not read: 7-Zip (7z.exe) not found")
+        raise ArchiveNotRead(f"{path.suffix.lower()} not read: 7-Zip (7z.exe) not found")
     listing = _seven_zip_run(exe, ["l", "-slt", "-p-", "-sccUTF-8", "--", str(path)]).decode("utf-8", errors="replace")
-    entries = _rar_entries(listing.replace("\r\n", "\n"))
+    entries = _listed_entries(listing.replace("\r\n", "\n"))
 
-    def fetch(names: list[str]) -> dict[str, bytes]:
-        # -spd: names are literal (no wildcards); output goes to memory through -so
-        return {name: _seven_zip_run(exe, ["e", "-so", "-p-", "-spd", "--", str(path), name])[:MAX_INFO_BYTES + 1] for name in names}
+    def read(name: str) -> bytes | ArchiveNotRead:
+        try:
+            # -spd: names are literal (no wildcards); output goes to memory through -so
+            return _seven_zip_run(exe, ["e", "-so", "-p-", "-spd", "--", str(path), name])[:MAX_INFO_BYTES + 1]
+        except ArchiveNotRead as exc:
+            return exc
+
+    def fetch(names: list[str]) -> Fetched:
+        return {name: read(name) for name in names}
     return entries, fetch
 
 
-_BACKENDS = {".zip": _zip_backend, ".7z": _7z_backend, ".rar": _rar_backend}
+_BACKENDS = {".zip": _zip_backend, ".jar": _zip_backend, ".7z": _7z_backend, ".rar": _seven_zip_backend}
+
+
+def _not_looked_at(path: Path, kind: str, entries: list[tuple[str, int]], chosen: list[tuple[str, str | None]]) -> list[Copy]:
+    """Rows for what an archive holds and this scan leaves alone, so "0 unread" means it (area 6 B17)."""
+    names = {name.replace("\\", "/") for name, _size in entries}
+    infos = [name for name in sorted(names) if name.rsplit("/", 1)[-1].lower() == "mod_info.json"]
+    refused = [name for name in infos if name not in {info for info, _version in chosen}]
+    rows = [Copy(source=f"{path} :: {name}", kind=kind, status="unreadable: mod_info.json over the size cap, or an unsafe member path")
+            for name in refused]
+    nested = sum(name.lower().endswith(ARCHIVE_SUFFIXES) for name in names)
+    if nested:
+        rows.append(Copy(source=str(path), kind=kind, status=f"{'' if infos else 'no mod_info.json; '}{nested} archive(s) inside it not opened"))
+    elif not infos:
+        rows.append(Copy(source=str(path), kind=kind, status=NO_INFO))
+    return rows
 
 
 def scan_archive(path: Path) -> list[Copy]:
+    """One Copy per mod_info.json, and one without an id for everything in it that was not read."""
     kind = path.suffix.lower().lstrip(".")
     try:
         entries, fetch = _BACKENDS[path.suffix.lower()](path)
         chosen = select_members(entries)
-        wanted = sorted({n for pair in chosen for n in pair if n})
-        data = fetch(wanted)
+        data = fetch(sorted({n for pair in chosen for n in pair if n}))
     except ArchiveNotRead as exc:
         return [Copy(source=str(path), kind=kind, status=f"unreadable: {exc}")]
-    return [make_copy(data[info], data.get(version) if version else None, f"{path} :: {info.rpartition('/')[0] or '/'}", kind)
-            for info, version in chosen]
+    copies = []
+    for info, version in chosen:
+        source, found, extra = f"{path} :: {info.rpartition('/')[0] or '/'}", data[info], data.get(version) if version else None
+        copies.append(make_copy(found, extra if isinstance(extra, bytes) else None, source, kind) if isinstance(found, bytes)
+                      else Copy(source=source, kind=kind, status=f"unreadable: {found}"))
+    return copies + _not_looked_at(path, kind, entries, chosen)
 
 
 # ---------------------------------------------------------------- scan driver
@@ -306,12 +352,6 @@ def scan_roots(roots: list[Path], checkpoint: progress.Checkpoint | None = None,
 
 # ---------------------------------------------------------------- grouping and output
 
-def version_key(version: str) -> tuple:
-    """Natural order for version strings: 1.9 < 1.10, numbers before words."""
-    tokens = re.findall(r"\d+|[A-Za-z]+", version)
-    return tuple((0, int(t), "") if t.isdigit() else (1, 0, t.lower()) for t in tokens) or ((2, 0, ""),)  # unknown ("?") last
-
-
 def group_by_id(copies: list[Copy]) -> dict[str, list[Copy]]:
     groups: dict[str, list[Copy]] = defaultdict(list)
     for copy in copies:
@@ -321,13 +361,13 @@ def group_by_id(copies: list[Copy]) -> dict[str, list[Copy]]:
 
 
 def versions_of(copies: list[Copy]) -> list[str]:
-    return sorted({c.version or "?" for c in copies}, key=version_key)
+    return sorted({c.version or "?" for c in copies}, key=lambda v: (not has_number(v), mod_version_key(v), v))  # "?" last
 
 
 def revival_ids(repo_root: Path) -> frozenset[str]:
-    """Ids BridgeForge already works on: In operation/*/working and Done/*/* (lowercase)."""
+    """Ids BridgeForge already works on: In operation/*/working, Done/*/* and a flat Done/* (lowercase)."""
     ids = set()
-    for pattern in ("In operation/*/working/mod_info.json", "Done/*/*/mod_info.json"):
+    for pattern in ("In operation/*/working/mod_info.json", "Done/*/*/mod_info.json", "Done/*/mod_info.json"):
         for path in sorted(repo_root.glob(pattern)):
             data = _read_small(path)
             info = _json_object(data) if data else None
@@ -336,23 +376,44 @@ def revival_ids(repo_root: Path) -> frozenset[str]:
     return frozenset(ids)
 
 
-def build_pairs(groups: dict[str, list[Copy]]) -> tuple[list[dict], list[dict]]:
-    """Adjacent-version pairs of folder copies per id, and the multi-version ids that cannot be paired (with why)."""
-    pairs, unpairable = [], []
-    for mod_id, copies in groups.items():
+def _releases_in_folders(copies: list[Copy]) -> list[Copy]:
+    """One folder copy per author's release, by mod version. Of several copies of one release the one naming the oldest game
+    stands for it: a modpack edits `gameVersion` upwards to make an old mod load."""
+    declared = sorted((c for c in copies if c.folder), key=lambda c: (game_version_key(c.gameVersion) or (99, ""), c.source))
+    by_version: dict[str, Copy] = {}
+    for copy in declared:
+        by_version.setdefault(copy.version or "?", copy)
+    ordered: list[Copy] = []
+    for version in versions_of(list(by_version.values())):
+        copy = by_version[version]
+        if not ordered or compare_releases(ordered[-1].version, "", version, "") != SAME:  # "1.0" and "1.0.0" are one release
+            ordered.append(copy)
+    return ordered
+
+
+def build_pairs(groups: dict[str, list[Copy]]) -> tuple[list[dict], list[dict], list[dict]]:
+    """(neighbouring releases of folder copies per id, older first; the multi-version ids that cannot be paired and why; the
+    neighbours whose order is not known). Our own builds are left out: their changes are no author's (area 6 B18)."""
+    pairs, unpairable, unclear = [], [], []
+    for mod_id, every_copy in groups.items():
+        copies = [c for c in every_copy if not is_our_build(c.version)]
         if len({c.version or "?" for c in copies}) < 2:
             continue
-        by_version = {}
-        for copy in copies:
-            if copy.folder:
-                by_version.setdefault(copy.version or "?", copy)
-        ordered = sorted(by_version, key=version_key)
+        ordered = _releases_in_folders(copies)
         for older, newer in zip(ordered, ordered[1:]):
-            pairs.append({"label": f"{mod_id} {older} -> {newer}", "old": by_version[older].folder, "new": by_version[newer].folder,
-                          "old_version": older, "new_version": newer})
+            order = compare_releases(older.version, older.gameVersion, newer.version, newer.gameVersion)
+            if order == NEWER:
+                older, newer = newer, older
+            entry = {"label": f"{mod_id} {older.version or '?'} -> {newer.version or '?'}", "old": older.folder, "new": newer.folder,
+                     "old_version": older.version or "?", "new_version": newer.version or "?"}
+            if order in (OLDER, NEWER):
+                pairs.append(entry)
+            elif order == UNCLEAR:
+                unclear.append({"id": mod_id, "versions": [older.version or "?", newer.version or "?"], "folders": [older.folder, newer.folder],
+                                "game_versions": [older.gameVersion, newer.gameVersion], "reason": ORDER_UNCLEAR})
         if len(ordered) < 2:
             unpairable.append({"id": mod_id, "versions": versions_of(copies), "reason": "fewer than two versions sit in a folder; extract the archive copies first"})
-    return pairs, unpairable
+    return pairs, unpairable, unclear
 
 
 def csv_text(copies: list[Copy]) -> str:
@@ -372,10 +433,12 @@ def _row(mod_id: str, copies: list[Copy], revived: frozenset[str]) -> str:
     return f"| `{mod_id}` | {name} | {', '.join(versions_of(copies))} | {', '.join(games)} | {'yes' if mod_id in revived else ''} | {len(copies)} | {links} |"
 
 
-def releases_markdown(copies: list[Copy], groups: dict[str, list[Copy]], revived: frozenset[str], unpairable: list[dict], pair_count: int) -> str:
+def releases_markdown(copies: list[Copy], groups: dict[str, list[Copy]], revived: frozenset[str], unpairable: list[dict], pair_count: int,
+                      unclear: list[dict] | None = None) -> str:
     multi = {k: v for k, v in groups.items() if len(versions_of(v)) > 1}
     single = {k: v for k, v in groups.items() if k not in multi}
     unread = sorted((c for c in copies if not c.id), key=lambda c: c.source)
+    unclear = unclear or []
     head = "| Mod id | Name | Versions found | Game versions | In BridgeForge | Copies | Links |\n|---|---|---|---|---|---|---|"
     order = lambda d: sorted(d, key=lambda k: (k not in revived, k))  # noqa: E731
     lines = [
@@ -391,6 +454,8 @@ def releases_markdown(copies: list[Copy], groups: dict[str, list[Copy]], revived
         f"## Multi-version ids not pairable ({len(unpairable)})", "",
         "A pair needs two folders; extract the archive copies and run the command again.", "",
         *[f"- `{u['id']}`: {', '.join(u['versions'])}" for u in unpairable], "",
+        f"## Order unclear ({len(unclear)})", "", f"Not in pairs.json: {ORDER_UNCLEAR}.", "",
+        *[f"- `{u['id']}`: " + " / ".join(f"{v} (game {g or 'not declared'})" for v, g in zip(u["versions"], u["game_versions"])) for u in unclear], "",
         f"## Archives or files with no mod_info.json read ({len(unread)})", "",
         *[f"- {c.source}: {c.status}" for c in unread],
     ]
@@ -399,12 +464,12 @@ def releases_markdown(copies: list[Copy], groups: dict[str, list[Copy]], revived
 
 def write_outputs(copies: list[Copy], repo_root: Path, folder: Path) -> list[Path]:
     groups = group_by_id(copies)
-    pairs, unpairable = build_pairs(groups)
+    pairs, unpairable, unclear = build_pairs(groups)
     revived = revival_ids(repo_root)
     return [
         atomic_write_text(folder / "releases.csv", csv_text(copies), newline=""),
-        atomic_write_text(folder / "RELEASES.md", releases_markdown(copies, groups, revived, unpairable, len(pairs))),
-        atomic_write_json(folder / "pairs.json", {"format": PAIRS_FORMAT, "pairs": pairs, "not_pairable": unpairable}),
+        atomic_write_text(folder / "RELEASES.md", releases_markdown(copies, groups, revived, unpairable, len(pairs), unclear)),
+        atomic_write_json(folder / "pairs.json", {"format": PAIRS_FORMAT, "pairs": pairs, "not_pairable": unpairable, "order_unclear": unclear}),
     ]
 
 
@@ -412,7 +477,8 @@ def summary(copies: list[Copy]) -> dict:
     groups = group_by_id(copies)
     multi = sum(1 for v in groups.values() if len(versions_of(v)) > 1)
     return {"copies": len(copies), "ids": len(groups), "multi_version": multi, "single_version": len(groups) - multi,
-            "unread": sum(1 for c in copies if not c.id)}
+            "unread": sum(1 for c in copies if not c.id and c.status != NO_INFO),
+            "order_unclear": len(build_pairs(groups)[2])}
 
 
 # ---------------------------------------------------------------- command
@@ -434,7 +500,8 @@ def run_cli(args) -> int:
     checkpoint_path = args.write / "releases.partial.jsonl" if args.write else None
     if checkpoint_path and args.restart and checkpoint_path.is_file():
         checkpoint_path.unlink()
-    header = {"command": "corpus releases", "roots": sorted(str(r.resolve()) for r in roots)}
+    # The reading code is part of the run: what an older version did not read must not be resumed as read (106.3).
+    header = {"command": "corpus releases", "roots": sorted(str(r.resolve()) for r in roots), "checks": scanner_identity()}
     try:
         with progress.Checkpoint(checkpoint_path, header) as checkpoint:
             copies = scan_roots(roots, checkpoint, args.quiet)
@@ -448,7 +515,7 @@ def run_cli(args) -> int:
     if args.json:
         print(json.dumps({**counts, "written": [str(p) for p in written]}, indent=2))
         return 0
-    print(f"{counts['copies']} copies, {counts['ids']} ids, {counts['multi_version']} multi-version, {counts['single_version']} single, {counts['unread']} unread")
+    print(f"{counts['copies']} copies, {counts['ids']} ids, {counts['multi_version']} multi-version, {counts['single_version']} single, {counts['unread']} unread, {counts['order_unclear']} order unclear")
     for path in written:
         print(f"wrote {path}")
     return 0
