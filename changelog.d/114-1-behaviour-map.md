@@ -1,0 +1,1 @@
+- CI names each command no test runs, each command no test sees fail, each test that checks nothing and each refusal no test reaches; what was already so is counted and may only become less (114.1).

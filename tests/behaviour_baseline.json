@@ -1,0 +1,18 @@
+{
+ "about": "What no test touched when tests/behaviour_map.py was made (ROADMAP-3 114.1). The lists may only become shorter; `boundaries` names the programs BridgeForge starts and what it asks of them.",
+ "boundaries": {
+  "gh": "GitHub's runs, pull requests and releases; the tests answer from texts",
+  "git": "commits, worktrees and clones",
+  "jar": "packing a mod's jar again",
+  "java": "Janino, the graft tool and the game",
+  "javac": "building a mod's jar from its source",
+  "javap": "reading what a jar and the game hold",
+  "powershell": "pictures of the screen and which window is in front",
+  "taskkill": "ending a game that hangs",
+  "tasklist": "whether a game runs"
+ },
+ "commands_never_run": [],
+ "commands_that_never_fail": [],
+ "tests_without_a_check": [],
+ "unreached_refusals": {}
+}
