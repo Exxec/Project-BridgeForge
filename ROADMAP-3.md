@@ -349,7 +349,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   `atomic_write_json` say they take and give, which cleared 73 more in files nobody touched. By hand: checkpoints, run and probe records, archives, the audit of `Done/`, cases, promotion, save
   and atlas commands. One fault came out: a bound probe or dependency without a readable `mod_info.json` ended in "NoneType is not subscriptable"
   (now `identified` names it); a scenario whose own mod has no id is refused there too. Still to do: 141 files with one to six errors each.
-  Status: OPEN (300 errors left)
+  Status: PR #446 (300 errors left)
 
 **115. Qualify packaged releases and new game builds.**
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in
