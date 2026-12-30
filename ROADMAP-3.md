@@ -541,7 +541,7 @@ or failed case against the owning project's tools.
   files, notes with a day, no fragment and no tag there, and the very packages that were tried (commit, names, SHA-256); with `--github` also the tag and the checks of the commit there. When every line is OK it
   prints the commands that would tag and publish; it runs none. Skill `release-manager`. Proved: a ready version and twenty-one refusals, among them a changed, an older and an untried package.
   Tests: `test_release_preview.py`. The other projects' packages come with 115.1.
-  Status: OPEN
+  Status: DONE 2026-12-30 (#451)
 
 **126. Maintain skills and verified knowledge.**
 - 126.1 (M) **Add skill-maintainer.** Check paths, versions, CLI examples, discovery parity and approval rules.
@@ -559,14 +559,14 @@ or failed case against the owning project's tools.
   `suite-finish --known ID` keeps a record's name and hash in the handoff; `suite-start` shows it as it is now and says when it was changed. Handoffs stay in `bridgeforge-state/`. Of 159 records, 71 of the 113
   facts name no RC10. Two rows of the facts' table were malformed and are repaired; a malformed row is an error now. Its review (14 findings, all repaired) found that only the RC number was compared,
   so the next game version's RC10 would have passed for this one, and that a damaged table or a half-merged test read as "nothing on file" or crashed. Tests: `test_knowledge.py`.
-  Status: OPEN
+  Status: DONE 2026-12-30 (#451)
 
 **127. Schedule development and maintenance.**
 - 127.1 (M) **Connect session, task, PR and merge events.** Preview triggers for 120–124. Check prerequisites,
   deduplicate retries, honor pause controls and record skipped work. Test a duplicate event and an interrupted job.
   Built 2026-12-30: `maintenance run --event session-start|task|pull-request|merge --key KEY` does what follows an event, each job once per key; `--preview` says what would run and why the rest would not. A job
   that could not do its work, or was cut off, is done again; one that was passed over is recorded with the reason. Nothing calls it by itself: a session does. Tests: `test_maintenance.py`.
-  Status: OPEN
+  Status: DONE 2026-12-30 (#451)
 - 127.2 (M) **Coordinate periodic jobs.** Combine nightly investigations, weekly worktree, skill, dependency and
   mutation audits, and monthly recovery, coverage and architecture reviews with 108 and 118. Dry-run the calendar,
   check resource conflicts and produce one health report. Enable only approved schedules.
@@ -575,7 +575,7 @@ or failed case against the owning project's tools.
   holds for that very command and rhythm. A job that wants the machine for itself does not start beside a game, a live queue, a pause or a full disk. Dependencies, mutants, coverage and the reversed suite
   run weekly at GitHub already; the `github` job sees them. Its review found that most of the called commands end with 0 also when they found something, so the calendar would have said
   NOTHING FOUND; now each job names what its codes and its output mean, and one whose command cannot say is shown to be read. **No job is approved and no schedule is set up: that is the owner's to say.** Tests: `test_maintenance.py`.
-  Status: OPEN
+  Status: NEEDS-OWNER (which jobs of the calendar may run, and any schedule; built in #451)
 
 **128. Suggestions the owner approved on 2026-12-29.** Asked for "roadmap additions, skills, automation, enhancements" for every project except Exotica; of fifteen
 proposals the owner took the five recommended first ("Yes they sound good"). The fifth, moving 110.9 (c) up, is noted at the end.
