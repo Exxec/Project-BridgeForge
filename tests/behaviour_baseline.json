@@ -136,8 +136,6 @@
   "rig-up",
   "risk-register",
   "rollback",
-  "run-manifest prepare",
-  "run-manifest release",
   "runtime-profile",
   "runtime-smoke",
   "save-baseline",
