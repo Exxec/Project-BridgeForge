@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from .agent_command import TEXT_AGENT
 from .fixers import apply_fix, compute_fix, FixerError, SUPPORTED_FINDINGS, unified_diff_for_change
@@ -129,7 +130,7 @@ def _run_translate_export(args: argparse.Namespace) -> int:
         return 2
     try:
         document = export_translation(args.mod_dir)
-        prefill: dict[str, object] = {}
+        prefill: dict[str, Any] = {}
         if args.record:
             prefill["record"] = prefill_from_record(document, args.record)
         if args.reference:

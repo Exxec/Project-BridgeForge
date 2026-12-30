@@ -224,7 +224,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   library takes from another mod. What the library itself offers is compared between two versions of it by
   `library-users --against` (128.4). Real run, 2026-12-30: RevenantLib is OK on RC3, RC7, RC9 and RC10; on 0.98a-RC8 its drone classes lack `ShipAPI.getBlockedCommands2` and five more, and the three calls of the
   fixers stay OK. The three outcomes: `test_a_removed_method_an_unchanged_consumer_and_a_missing_build`. With `--users` over the 455 readable mods of `Done/`: eight use the library, all OK on RC7, RC9 and RC10. Tests: `test_library_builds.py`.
-  Status: PR #445
+  Status: DONE 2026-12-30 (#445)
 - 110.9 (L) **Learn balance from played battles, with VoidSmith.** Owner, 2026-12-28: "I'd like to combine this with void Smith so it can 'learn' to
   balance things somewhat." BridgeForge plays, VoidSmith judges (it does not simulate combat). First subject: Exotica's Missile Haywire.
   (a) BridgeForge writes each played balance table as a versioned record: subject, build, settings, scenario, samples, what was measured.
@@ -353,7 +353,12 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
   The 2026-12-26 check counted 1,073 existing errors in 222 files. Track resolved errors by module, shrink the
   baseline after verified fixes and retain the no-new-errors check. Reject broad suppressions as progress.
-  Status: OPEN
+  First part 2026-12-30: 921 known errors became 300, without a `# type: ignore` or a looser option. 387 went because values read from JSON are now said to be `dict[str, Any]` where they are looked into, instead of
+  `dict[str, object]` (73 files; no gain in safety, only less noise). The other 234 went with a second commit: 36 files gone through by hand, and what the JSON loader and
+  `atomic_write_json` say they take and give, which cleared 73 more in files nobody touched. By hand: checkpoints, run and probe records, archives, the audit of `Done/`, cases, promotion, save
+  and atlas commands. One fault came out: a bound probe or dependency without a readable `mod_info.json` ended in "NoneType is not subscriptable"
+  (now `identified` names it); a scenario whose own mod has no id is refused there too. Still to do: 141 files with one to six errors each.
+  Status: PR #446 (300 errors left)
 
 **115. Qualify packaged releases and new game builds.**
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in

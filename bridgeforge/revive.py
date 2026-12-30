@@ -388,12 +388,12 @@ def import_resolution(findings: list[dict], providers: list, catalogue: dict | N
                 imports.append(str(item))
             elif str(item).startswith("... "):
                 unexamined += int(next(iter(re.findall(r"\d+", str(item))), 0))
-    entries, by_provider = [], {}
+    entries, by_provider = list[dict](), dict[str, dict]()
     for name in sorted(set(imports)):
-        needed = {kind: set() for kind in KINDS}
+        needed: dict[str, set[str]] = {kind: set() for kind in KINDS}
         needed["class"].add(name)
         found = [p for p in providers if _covers(p, needed)]
-        entry = {"import": name, "providers": [{"mod_id": p.mod_id, "name": p.name, "version": getattr(p, "version", "")} for p in found]}
+        entry: dict = {"import": name, "providers": [{"mod_id": p.mod_id, "name": p.name, "version": getattr(p, "version", "")} for p in found]}
         if len(found) == 1:
             by_provider.setdefault(found[0].mod_id, {"provider": entry["providers"][0], "covers": []})["covers"].append(name)
         elif not found:
@@ -459,7 +459,7 @@ def _excerpt(path: Path, evidence: list[str]) -> str:
         return ""
     wanted = sorted({int(n) for text in evidence for n in _LINE_REFS.findall(text) if 0 < int(n) <= len(lines)})
     if not wanted and len(lines) <= EXCERPT_MAX_LINES:
-        shown = range(1, len(lines) + 1)
+        shown = list(range(1, len(lines) + 1))
     else:
         keep = {n for line in (wanted or [1]) for n in range(max(1, line - EXCERPT_CONTEXT), min(len(lines), line + EXCERPT_CONTEXT) + 1)}
         shown = sorted(keep)[:EXCERPT_MAX_LINES]
@@ -579,7 +579,7 @@ def _merge_same_file(packets: list[dict], working: Path) -> list[dict]:
     for packet in packets:
         if packet["kind"] == "agent" and packet["file"] and len(packet["allowed_files"]) == 1:
             by_file.setdefault(packet["file"], []).append(packet)
-    drop = set()
+    drop: set[int] = set()
     for group in by_file.values():
         if len(group) < 2:
             continue
@@ -685,7 +685,7 @@ def revive(workspace: Path, *, target: str | None = None, vanilla_core: Path | N
     approved = set(approve or []) | set(policy["approved_fixers"])
     if reference_core is None and vanilla_core is not None:
         reference_core = _resolve_reference_core(workspace, Path(vanilla_core))
-    rounds, applied_all, linked_build = [], [], declared_build(working)  # the build the jars link against, before any stamp (96.11)
+    rounds, applied_all, linked_build = [], list[dict](), declared_build(working)  # the build the jars link against, before any stamp (96.11)
     last: dict = {}  # the newest scan of working/, registered as revive's scan (96.5 P3)
     findings = _scan(working, vanilla_core, target, reference_core, keep=last, extra_providers=providers)
     first = [dict(f) for f in findings]

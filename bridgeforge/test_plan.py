@@ -5,6 +5,7 @@ import json
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 from .build_tag import compute_working_copy_hashes, default_manifests_dir
 from .copy_drift import _find_mod_root
@@ -27,7 +28,7 @@ MAX_NAMED_FILES = 20  # in the text line; the JSON result lists every one
 
 # Ordered so a file can be matched by more than one rule (e.g. a faction file is also under
 # data/campaign in some mods) -- every matching rule's features are unioned, never short-circuited.
-FEATURE_RULES: list[dict[str, object]] = [
+FEATURE_RULES: list[dict[str, Any]] = [
     {
         "name": "faction-file",
         "patterns": ["data/world/factions/*.faction", "data/world/factions/**/*.faction"],
@@ -170,7 +171,7 @@ def _mod_name(root: Path) -> str | None:
     return None
 
 
-def _load_manifest(manifests_dir: Path, mod_id: str | None, root: Path, tag: str) -> dict[str, object]:
+def _load_manifest(manifests_dir: Path, mod_id: str | None, root: Path, tag: str) -> dict[str, Any]:
     candidates = []
     if mod_id:
         candidates.append(manifests_dir / mod_id / f"{tag}.json")
@@ -181,7 +182,7 @@ def _load_manifest(manifests_dir: Path, mod_id: str | None, root: Path, tag: str
     raise TestPlanError(f"No build manifest found for tag {tag} under {manifests_dir} (tried {[str(c) for c in candidates]}).")
 
 
-def _other_folder(manifest: dict[str, object], root: Path) -> str | None:
+def _other_folder(manifest: dict[str, Any], root: Path) -> str | None:
     """A warning when the manifest was made of another folder than `root`: two workspaces may hold a mod of one id, and the difference
     between them is not what changed since the build."""
     recorded = manifest.get("mod_dir")
@@ -290,7 +291,7 @@ def plan_tests(
     *,
     manifests_dir: Path | None = None,
     live_test_instructions: Path | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Map changed files since `since_tag` to the minimal tests worth re-running.
 
     `manifests_dir` defaults to `build_tag.default_manifests_dir()`. `live_test_instructions`

@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Any
 from .helper_cache import build_helper, helper_built, helper_directory
 
 ASM_SHA256 = "8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281"
@@ -65,7 +66,7 @@ def _rewrite_helper() -> Path:
     return _compiled(output, marker, source, asm)
 
 
-def inspect_bytecode(inputs: list[Path]) -> dict[str, object]:
+def inspect_bytecode(inputs: list[Path]) -> dict[str, Any]:
     """Return symbolic class-file inventory; this function never writes inputs."""
     selected = [path.expanduser().resolve() for path in inputs]
     if not selected or any(not path.is_file() or path.suffix.lower() not in {".class", ".jar"} for path in selected):

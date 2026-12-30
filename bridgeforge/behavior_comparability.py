@@ -76,7 +76,7 @@ def comparability(before: Mapping[str, Any], after: Mapping[str, Any], compared:
     return problems
 
 
-def made_with(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, object]:
+def made_with(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, Any]:
     """Whether both saves had the same mods. Said beside the result and not counted: a revival is always compared across game builds."""
     from .live.live_trust import compare_made_with
 

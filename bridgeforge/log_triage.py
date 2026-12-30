@@ -164,7 +164,7 @@ def _first_mod_frame(event: _Event, mod_prefixes: tuple[str, ...]) -> str | None
     return None
 
 
-def _classify_event(event: _Event, mod_prefixes: tuple[str, ...], game_threads: frozenset[str] = frozenset({"main"})) -> dict[str, object]:
+def _classify_event(event: _Event, mod_prefixes: tuple[str, ...], game_threads: frozenset[str] = frozenset({"main"})) -> dict[str, Any]:
     # Fatal patterns first: the haystack also holds the unprefixed lines after the head line, so a noise rule matched
     # first would hide a Fatal printed right after a line it knows (104.13 review; vanilla's factory-null submarket
     # line is in every RC10 run).
@@ -189,11 +189,11 @@ def _classify_event(event: _Event, mod_prefixes: tuple[str, ...], game_threads: 
 
 def _iter_events_and_milestones(
     lines: list[str],
-) -> tuple[list[_Event], dict[str, object], list[dict[str, object]], list[dict[str, object]]]:
+) -> tuple[list[_Event], dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     events: list[_Event] = []
-    milestones = {"main_menu_reached": False, "finished_saving_count": 0, "campaign_loads": [], "mission_variant_preloads": []}
-    shadow_symptoms: list[dict[str, object]] = []
-    probe_entries: list[dict[str, object]] = []
+    milestones: dict[str, Any] = {"main_menu_reached": False, "finished_saving_count": 0, "campaign_loads": [], "mission_variant_preloads": []}
+    shadow_symptoms: list[dict[str, Any]] = []
+    probe_entries: list[dict[str, Any]] = []
     current: _Event | None = None
     for line_no, raw in enumerate(lines, start=1):
         line = raw.rstrip("\n")
@@ -247,7 +247,7 @@ def _iter_events_and_milestones(
     return events, milestones, shadow_symptoms, probe_entries
 
 
-def _summarize_probe(entries: list[dict[str, object]]) -> dict[str, object]:
+def _summarize_probe(entries: list[dict[str, Any]]) -> dict[str, Any]:
     counts_by_status: dict[str, int] = {}
     counts_by_check: dict[str, int] = {}
     for entry in entries:
@@ -352,9 +352,9 @@ def class_owner_index(mods_dir: Path, enabled_only: bool = True) -> dict[str, st
     # class's own immediate package, only when exactly one mod uses it, and never the loose-script
     # `data.*` packages (data.scripts, data.hullmods, data.shipsystems...) that nearly every old mod
     # shares -- those once pinned Exigency's frames on SEEKER.
-    for package, owners in package_owners.items():
-        if len(owners) == 1 and not (package == "data" or package.startswith("data.")):
-            index.setdefault(package, next(iter(owners)))
+    for name, owners in package_owners.items():
+        if len(owners) == 1 and not (name == "data" or name.startswith("data.")):
+            index.setdefault(name, next(iter(owners)))
     return index
 
 
@@ -383,7 +383,7 @@ def _frame_owner(line: str, owner_index: dict[str, str]) -> str | None:
     return None
 
 
-def _attribute_event(event: _Event, owner_index: dict[str, str]) -> dict[str, object]:
+def _attribute_event(event: _Event, owner_index: dict[str, str]) -> dict[str, Any]:
     frames_by_mod: list[str] = []
     top_mod_frame: str | None = None
     suspect: str | None = None
@@ -406,7 +406,7 @@ def _attribute_event(event: _Event, owner_index: dict[str, str]) -> dict[str, ob
     }
 
 
-def _summarize_attribution(entries: list[dict[str, object]]) -> dict[str, object]:
+def _summarize_attribution(entries: list[dict[str, Any]]) -> dict[str, Any]:
     counts_by_suspect: dict[str, int] = {}
     unattributed = 0
     for entry in entries:
@@ -434,7 +434,7 @@ def _exception_of(event: _Event) -> tuple[str, str] | None:
     return name.strip() or "(no class named)", message.strip()
 
 
-def _caught_exceptions(events: list[_Event], categories: list[str], owner_index: dict[str, str] | None) -> dict[str, object]:
+def _caught_exceptions(events: list[_Event], categories: list[str], owner_index: dict[str, str] | None) -> dict[str, Any]:
     """Group the logged-but-survived exceptions (ROADMAP item 4 of the 2026-10-06 ideas).
 
     A game that logs an ERROR with a stack trace and carries on never shows in a crash check: Nexerelin's
@@ -490,10 +490,10 @@ def _file_beside(path: Path, ending: str) -> Path | None:
     return None
 
 
-def _dialogs(windows_log: Path) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+def _dialogs(windows_log: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(fatal dialogs, dialogs no rule knows). The second kind is listed for a person and never counted: what it means is not known (106.3)."""
-    fatals: list[dict[str, object]] = []
-    unknown: list[dict[str, object]] = []
+    fatals: list[dict[str, Any]] = []
+    unknown: list[dict[str, Any]] = []
     for number, line in enumerate(windows_log.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         match = _DIALOG_LINE.match(line.strip())
         if not match:
@@ -512,7 +512,7 @@ def unknown_dialog_lines(triage: dict[str, Any]) -> list[str]:
     return [f"Unknown dialog {d['source']} (not counted; read it): '{d['title']}': {d['message']}" for d in triage["unknown_dialogs"]]
 
 
-def _dialog_fatals(windows_log: Path) -> list[dict[str, object]]:
+def _dialog_fatals(windows_log: Path) -> list[dict[str, Any]]:
     return _dialogs(windows_log)[0]
 
 
@@ -529,7 +529,7 @@ def _stderr_events(log: Path) -> list[_Event]:
 SESSION_START = "StarfarerLauncher  - Starting Starsector"
 
 
-def _rig_fingerprint(mods_dir: Path) -> dict[str, object]:
+def _rig_fingerprint(mods_dir: Path) -> dict[str, Any]:
     """What the triaged run ran on (ROADMAP 36.10): the enabled mods with their versions, and the SHA-256 of the
     recorded core baseline file (None when no baseline was recorded), so a pasted result describes itself."""
     import hashlib
@@ -547,7 +547,7 @@ def _rig_fingerprint(mods_dir: Path) -> dict[str, object]:
     return {"enabled_mods": dict(sorted(versions.items())), "core_baseline_sha256": core}
 
 
-def _jvm_crashes_beside(log: Path, owner_index: dict[str, str] | None) -> list[dict[str, object]]:
+def _jvm_crashes_beside(log: Path, owner_index: dict[str, str] | None) -> list[dict[str, Any]]:
     """hs_err logs in the log's folder (the JVM's working directory, starsector-core for a game launch; ROADMAP
     35.10). One written after the log was started is a FATAL of this session; older ones are listed, not counted."""
     from .crash_log import attribute_frames, find_crash_logs, parse_crash_log
@@ -568,7 +568,7 @@ def _jvm_crashes_beside(log: Path, owner_index: dict[str, str] | None) -> list[d
             written = crash_path.stat().st_mtime
         except OSError:
             continue
-        entry: dict[str, object] = {
+        entry: dict[str, Any] = {
             "kind": "jvm-crash", "matched_rule": "JVM crash (hs_err)", "source": crash_path.name, "file": crash_path.name, "message": "; ".join(crash.get("problem_summary") or [])[:400],
             # Without a creation time, a crash ends the session: its file and the log's last write land together.
             "during_this_log": (written >= started) if started is not None else abs(written - info.st_mtime) <= 300, "command_line": crash.get("command_line"),
@@ -581,7 +581,7 @@ def _jvm_crashes_beside(log: Path, owner_index: dict[str, str] | None) -> list[d
 
 
 def triage_log(log_path: Path, mod_prefixes: list[str] | None = None, mods_dir: Path | None = None, all_mods: bool = False,
-               last_sessions: int | None = None) -> dict[str, object]:
+               last_sessions: int | None = None) -> dict[str, Any]:
     """Classify a Starsector log into FATAL / MOD-ERROR / KNOWN-NOISE / OTHER without modifying it.
 
     Pass `mods_dir` (a `mods/` directory -- the rig's own or a foreign modpack's) to additionally
@@ -605,13 +605,13 @@ def triage_log(log_path: Path, mod_prefixes: list[str] | None = None, mods_dir: 
     events, milestones, shadow_symptoms, probe_entries = _iter_events_and_milestones(lines)
     game_threads = _game_threads(lines)
     events += _stderr_events(path)
-    classified: dict[str, list[dict[str, object]]] = {"FATAL": [], "MOD-ERROR": [], "KNOWN-NOISE": [], "OTHER": []}
+    classified: dict[str, list[dict[str, Any]]] = {"FATAL": [], "MOD-ERROR": [], "KNOWN-NOISE": [], "OTHER": []}
     event_categories: list[str] = []
     for event in events:
         outcome = _classify_event(event, prefixes, game_threads)
         category = outcome.pop("category")
         event_categories.append(category)
-        entry: dict[str, object] = {"line": event.line_no, "level": event.level, "logger": event.logger, "message": event.head_message}
+        entry: dict[str, Any] = {"line": event.line_no, "level": event.level, "logger": event.logger, "message": event.head_message}
         entry.update(outcome)
         if event.source:
             entry.update(line=None, source=f"{event.source}:{event.line_no}")
@@ -643,7 +643,7 @@ def triage_log(log_path: Path, mod_prefixes: list[str] | None = None, mods_dir: 
         "unknown_dialogs": unknown_dialogs,
         "caveat": FATAL_ABSENCE_CAVEAT,
     }
-    if owner_index is not None:
+    if owner_index is not None and mods_dir is not None:
         result["mods_dir"] = str(Path(mods_dir).expanduser().resolve())
         result["rig_fingerprint"] = _rig_fingerprint(Path(mods_dir))
         result["attribution"] = _summarize_attribution(classified["FATAL"] + classified["MOD-ERROR"] + classified["OTHER"])

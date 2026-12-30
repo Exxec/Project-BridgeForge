@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from .build import compile_feedback, create_build_profile, run_compile
 from .library_registry import LibraryRegistryEntry
@@ -51,7 +52,7 @@ def run_pipeline(workspace: Path, target: TargetProfile, rules: list[Path] | Non
     (workspace / "pipeline-result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report = ["# Bridgeforge V1.0 modernization report", "", f"- Target: Starsector {target.starsector}, Java {target.java}", f"- Planned migrations: {len(plan['migrations'])}", f"- Applied migrations: {len(applied['applied'])}", f"- Bytecode artifact: {'NOT RUN' if bytecode is None else bytecode['output']}", f"- Compile: {'NOT RUN' if compile_status is None else compile_status}", f"- Structural validation: {validation['structural_validation']['status']}", f"- Runtime validation: {validation['runtime_validation']['status']}", f"- Save risk: {save_risk['risk']}", "", "## Scope boundary", "", "This pipeline preserves the original reference, applies only explicitly authorized changes, and does not claim runtime or behavioral correctness when runtime validation is unconfigured.", ""]
     if build is not None and build["compile_validation"]["status"] == "UNAVAILABLE":
-        def _label(finding: dict[str, object]) -> str:
+        def _label(finding: dict[str, Any]) -> str:
             return f"Missing {finding['jar_kind']} JAR: `{finding['jar']}`" if "jar" in finding else f"Unregistered {finding['jar_kind']} library: {finding['library_id']!r}"
         report[9:9] = ["## Unresolved compile-validation JARs", "", *[f"- [{finding['classification']}] {_label(finding)}" for finding in build["compile_validation"]["findings"]], ""]
     (workspace / "MODERNIZATION_REPORT.md").write_text("\n".join(report), encoding="utf-8")

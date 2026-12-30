@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+from typing import Any
 
 from .behavior_evaluation import DECIDED_RISK_STATUSES
 from .boot_test import _is_link
@@ -87,7 +88,7 @@ def _object(path: Path | None, warnings: list[str]) -> dict | None:
         return None
 
 
-def _row(area: str, folder: Path, working: Path | None) -> dict[str, object]:
+def _row(area: str, folder: Path, working: Path | None) -> dict[str, Any]:
     warnings: list[str] = []
     metadata = _load_lenient_json_file(working / "mod_info.json") if working is not None else None
     metadata = metadata if isinstance(metadata, dict) else {}
@@ -204,7 +205,7 @@ def _row(area: str, folder: Path, working: Path | None) -> dict[str, object]:
                          "last_test": str(test_path) if test_path is not None else None}}
 
 
-def _backup_status(repo: Path, operation: Path) -> dict[str, object]:
+def _backup_status(repo: Path, operation: Path) -> dict[str, Any]:
     """Whether revived work has anywhere else to be (ROADMAP-3 item 92.37, 2026-11-16): on White_Legion six workspaces reached
     UNATTENDED_DONE with no `bridgeforge-state/snapshot.json`, so their only copy was the working disk."""
     from .state_snapshot import CONFIG_RELATIVE
@@ -232,7 +233,7 @@ def _backup_status(repo: Path, operation: Path) -> dict[str, object]:
     return {"snapshot_configured": configured, "config_problem": problem, "revived_unbacked": [] if configured else revived}
 
 
-def project_board(repo_root: Path) -> dict[str, object]:
+def project_board(repo_root: Path) -> dict[str, Any]:
     repo = repo_root.expanduser().resolve()
     operation = operation_root(repo)
     rows = []
@@ -276,7 +277,7 @@ def _backup_lines(backup: dict) -> list[str]:
     return ["", "## Backup", "", " ".join(said).replace("\n", " ")] if said else []
 
 
-def render_board(board: dict[str, object]) -> str:
+def render_board(board: dict[str, Any]) -> str:
     def cell(value):
         return str(value if value is not None else "unknown").replace("|", "\\|").replace("\n", " ").replace("\r", " ")
     lines = ["# BridgeForge generated status board", "", str(board["note"]), "",
@@ -316,7 +317,7 @@ def render_board(board: dict[str, object]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_board(board: dict[str, object], repo_root: Path) -> list[str]:
+def write_board(board: dict[str, Any], repo_root: Path) -> list[str]:
     operation = operation_root(repo_root, create=True)
     files = [(operation / "STATUS.generated.json", json.dumps(board, indent=2, sort_keys=True) + "\n"),
              (operation / "STATUS.generated.md", render_board(board))]

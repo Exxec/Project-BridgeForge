@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from .models import TargetProfile
 from bridgeforge.scan.scanner import scan_mod
@@ -49,7 +50,7 @@ def check_campaign_identity_references(mod_directory: Path, inventory: dict, tar
     owners: dict[tuple[str, str], list[str]] = {}
     for item in inventory["entries"]:
         owners.setdefault((item["kind"], item["id"]), []).append(item["source"])
-    checks: list[dict[str, object]] = []
+    checks: list[dict[str, Any]] = []
     lookups = result.migration_context.get("campaign_identifier_context", {}).get("lookups", [])
     for lookup in lookups:
         key = (lookup["kind"], lookup["id"])

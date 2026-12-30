@@ -21,6 +21,7 @@ multi-release cases.
 """
 from __future__ import annotations
 
+from collections.abc import Set
 import re
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def top_level(binary: str) -> str:
     return f"{package}.{outer}" if package else outer
 
 
-def is_nested(binary: str, known: set[str]) -> bool:
+def is_nested(binary: str, known: Set[str]) -> bool:
     """Whether a `$` name is a nested class: its outer class is among `known` (the binary names beside it)."""
     return "$" in binary.rpartition(".")[2] and top_level(binary) != binary and top_level(binary) in known
 
@@ -75,7 +76,7 @@ def source_class_names(text: str, stem: str) -> list[str]:
     return [package + stem] + [package + name for name in others]
 
 
-def dropped_class_fact(entry: str, why: str, known: set[str] = frozenset()) -> Fact | None:
+def dropped_class_fact(entry: str, why: str, known: Set[str] = frozenset()) -> Fact | None:
     """The fact for a top-level jar class entry the extractor could not read or parse; its file is set by the caller. A
     nested entry (its outer class among `known`) gives none: its outer class has its own entry."""
     name = entry_class_name(entry)

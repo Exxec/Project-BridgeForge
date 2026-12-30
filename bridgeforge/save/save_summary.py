@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 from .save_compat import check_save_compat
 from .save_content_compat import check_save_content
@@ -51,10 +52,10 @@ def redacted_summary(
         for mod in descriptor["enabled_mods"]
     ]
 
-    checks: list[dict[str, object]] = []
+    checks: list[dict[str, Any]] = []
     for mod_dir in mod_dirs:
-        compat = check_save_compat(save, mod_dir, vanilla_core=vanilla_core)
-        content = check_save_content(save, mod_dir, vanilla_core=vanilla_core)
+        compat = check_save_compat(save, Path(mod_dir), vanilla_core=vanilla_core)
+        content = check_save_content(save, Path(mod_dir), vanilla_core=vanilla_core)
         object_counts = inspect_save(save, mod_dir=mod_dir)["mod_object_counts"]
         checks.append(
             {

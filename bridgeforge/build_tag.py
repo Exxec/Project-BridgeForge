@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.safeio import atomic_write_json
 from bridgeforge.scan.scanner import _parse_json
@@ -178,7 +179,7 @@ def _bump_version(version: str, set_value: int | None) -> tuple[str, int]:
     return f"{base}+bf.{build}", build
 
 
-def build_tag(mod_dir: Path, label: str = DEFAULT_LABEL, set_value: int | None = None) -> dict[str, object]:
+def build_tag(mod_dir: Path, label: str = DEFAULT_LABEL, set_value: int | None = None) -> dict[str, Any]:
     """Compute an iterated build tag for a revived mod's mod_info.json name/version.
 
     Edits the file text surgically: only the "name" and "version" string values are replaced
@@ -297,7 +298,7 @@ def record_build_manifest(
     *,
     manifests_dir: Path | None = None,
     replace: bool = True,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Write `<manifests_dir>/<mod-id>/r<build>.json`: a per-tag hash manifest for `test_plan`'s diff.
 
     Always written outside the mod folder (default `<repo>/bridgeforge-state/build-manifests/`, or a
@@ -362,7 +363,7 @@ def record_current_manifest(
     *,
     manifests_dir: Path | None = None,
     replace: bool = True,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Record a hash manifest for the CURRENT build number, without bumping or writing mod_info.json.
 
     If the mod has no `[BF rN]` name suffix yet (never build-tagged), the current build is treated
@@ -383,7 +384,7 @@ def apply_build_tag(
     *,
     manifests_dir: Path | None = None,
     record_manifest: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Compute the build tag and, unless `dry_run`, write it back to mod_info.json. Never one under original/.
 
     Pass `record_manifest=True` (roadmap P5) to also record a per-tag working-copy hash manifest

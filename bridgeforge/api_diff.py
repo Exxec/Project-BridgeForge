@@ -104,8 +104,8 @@ def _visible(member) -> bool:
     return member.name != "<clinit>"
 
 
-def _load(jar: Path) -> tuple[dict[str, object], list[str]]:
-    classes: dict[str, object] = {}
+def _load(jar: Path) -> tuple[dict[str, Any], list[str]]:
+    classes: dict[str, Any] = {}
     unparseable: list[str] = []
     for entry, data in sorted(_classes_from_jar(jar.read_bytes()).items()):
         internal = entry[:-len(".class")]

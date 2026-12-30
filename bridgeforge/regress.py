@@ -36,7 +36,7 @@ def validated_workspaces(queue: Path) -> list[Path]:
 
 def perf_lines(log: Path) -> list[dict]:
     """The probe's combat-perf lines (frame times, peak hulks, runaway FAIL) from a run's log."""
-    found = []
+    found: list[dict] = []
     try:
         text = Path(log).read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -67,7 +67,8 @@ def run_regression(queue: Path, rig: Path, out: Path, *, bat: str | None = None,
 
     queue, rig, out = Path(queue).expanduser().resolve(), Path(rig).expanduser().resolve(), Path(out)
     if play is None:
-        from bridgeforge.live.live_run import live_run as play
+        from bridgeforge.live.live_run import live_run
+        play = live_run
     extras = enable_for(rig, bat)
     install = install or (lambda plan, n: install_group(plan, n, queue, rig, stage=True, also_enable=extras))
     judge = judge or (lambda log, config: group_report(log, config, mods_dir=rig / "mods",
@@ -160,8 +161,8 @@ def rejudge(queue: Path, rig: Path, source: Path, out: Path) -> dict:
         members = row.get("members")
         log = row.get("log")
         if isinstance(members, dict) and log and Path(log).is_file():
-            workspaces = [owners.get(mod) for mod in members]
-            if all(w is not None for w in workspaces):
+            workspaces = [found for mod in members if (found := owners.get(mod)) is not None]
+            if len(workspaces) == len(members):
                 config = merge_configs([build_probe_config(Path(w) / "working") for w in workspaces])
                 _judge_row(row, group_report(Path(log), config, mods_dir=rig / "mods", accepted=accepted), Path(log))
                 row["summary"] = _summary(row)

@@ -19,6 +19,7 @@ import tempfile
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -146,7 +147,7 @@ class ClasspathResult:
     def classpath(self, exclude: set[str] | None = None) -> str:
         return os.pathsep.join(self.entries(exclude))
 
-    def summary(self) -> dict[str, object]:
+    def summary(self) -> dict[str, Any]:
         return {
             "core_jar_count": len(self.core_jars),
             "mod_jars": list(self.mod_jars),
@@ -315,15 +316,15 @@ def _classify_error(message: str) -> str:
     return "other"
 
 
-def parse_javac_errors(stderr: str) -> list[dict[str, object]]:
+def parse_javac_errors(stderr: str) -> list[dict[str, Any]]:
     """Parse javac's stderr into structured records: file, line, kind, message, detail lines.
 
     Needs no JDK to run -- it operates purely on captured text, so it can be unit tested with a
     fixture string. Only "error:" lines are recorded; warnings are ignored (-nowarn suppresses
     most, and `compile-check`/`rebuild-jar` only need failures).
     """
-    errors: list[dict[str, object]] = []
-    current: dict[str, object] | None = None
+    errors: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
     for line in stderr.splitlines():
         if _JAR_EMBEDDED_HEADER.match(line):
             current = None
@@ -353,7 +354,7 @@ class JavacRun:
     returncode: int
     stdout: str
     stderr: str
-    errors: list[dict[str, object]]
+    errors: list[dict[str, Any]]
 
     @property
     def success(self) -> bool:

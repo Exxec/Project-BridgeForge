@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 from .save_aliases import SCRIPT_CONTAINERS
 from .save_compat import ModClassIndex, _mod_id, _package_of, _resolve_save_path
@@ -124,7 +125,7 @@ def inspect_save(
     track_ids: list[str] | None = None,
     mod_dir: Path | str | None = None,
     vanilla_core: Path | str | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Stream `campaign.xml` and report tracked objects/ids, known-list sizes, and per-mod counts.
 
     - `track_classes`: class aliases to fully capture, as an element's name or its `cl` (e.g. `ExipiratedAvestaMovement`
@@ -195,7 +196,7 @@ def diff_saves(
     track_ids: list[str] | None = None,
     mod_dir: Path | str | None = None,
     vanilla_core: Path | str | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Compare `inspect_save(a, ...)` against `inspect_save(b, ...)`.
 
     Tracked objects are matched by `(class, path)`, **not** `(class, z)`: XStream's `z=` id is
@@ -212,9 +213,9 @@ def diff_saves(
     left = inspect_save(a, track_classes=track_classes, track_ids=track_ids, mod_dir=mod_dir, vanilla_core=vanilla_core)
     right = inspect_save(b, track_classes=track_classes, track_ids=track_ids, mod_dir=mod_dir, vanilla_core=vanilla_core)
 
-    changed: list[dict[str, object]] = []
-    added: list[dict[str, object]] = []
-    removed: list[dict[str, object]] = []
+    changed: list[dict[str, Any]] = []
+    added: list[dict[str, Any]] = []
+    removed: list[dict[str, Any]] = []
     for key, index, lone, a_obj, b_obj in _paired(left["tracked_objects"], right["tracked_objects"], ("class", "path")):
         if a_obj is None or b_obj is None:
             (removed if b_obj is None else added).append(a_obj or b_obj)
@@ -250,7 +251,7 @@ def diff_saves(
     }
 
 
-def audit_scripts(save: Path | str, mod_dir: Path | str, *, vanilla_core: Path | str | None = None) -> dict[str, object]:
+def audit_scripts(save: Path | str, mod_dir: Path | str, *, vanilla_core: Path | str | None = None) -> dict[str, Any]:
     """Count mod-owned script and listener instances per holder, and flag duplicates.
 
     Scripts stand in the lists `save_aliases.SCRIPT_CONTAINERS` names: `scripts` and the listener lists of the sector, `scr` of a
@@ -270,8 +271,8 @@ def audit_scripts(save: Path | str, mod_dir: Path | str, *, vanilla_core: Path |
     for instance in instances:
         key = (instance["holder"], instance["class"], instance["container"], instance["holder_z"] or "", instance["list"])
         counts[key] = counts.get(key, 0) + 1
-    per_holder: dict[str, list[dict[str, object]]] = {}
-    duplicates: list[dict[str, object]] = []
+    per_holder: dict[str, list[dict[str, Any]]] = {}
+    duplicates: list[dict[str, Any]] = []
     for (holder, class_name, container, holder_z, _list), count in sorted(counts.items()):
         row = {"class": class_name, "count": count, "container": container, "holder_z": holder_z or None}
         per_holder.setdefault(holder, []).append(row)
@@ -294,7 +295,7 @@ def audit_scripts(save: Path | str, mod_dir: Path | str, *, vanilla_core: Path |
     }
 
 
-def growth_trend(saves: list[Path | str], *, mod_dir: Path | str | None = None, growth_rate_warning: float = 2.0) -> dict[str, object]:
+def growth_trend(saves: list[Path | str], *, mod_dir: Path | str | None = None, growth_rate_warning: float = 2.0) -> dict[str, Any]:
     """Per-mod object counts and file sizes across an ordered chain of saves, with a growth warning.
 
     `saves` should be given oldest-first (e.g. day 1, day 30, day 90). `growth_rate_warning` is a
@@ -302,7 +303,7 @@ def growth_trend(saves: list[Path | str], *, mod_dir: Path | str | None = None, 
     on either axis is reported (never silently), catching leaks like an ever-growing list that
     never gets cleaned up.
     """
-    points: list[dict[str, object]] = []
+    points: list[dict[str, Any]] = []
     for save in saves:
         campaign_xml = campaign_xml_path(save)
         size = campaign_size(campaign_xml)
@@ -321,7 +322,7 @@ def growth_trend(saves: list[Path | str], *, mod_dir: Path | str | None = None, 
             }
         )
 
-    warnings: list[dict[str, object]] = []
+    warnings: list[dict[str, Any]] = []
     for prev, curr in zip(points, points[1:]):
         for axis, prev_v, curr_v in (
             ("file_size_bytes", prev["file_size_bytes"], curr["file_size_bytes"]),
@@ -353,12 +354,12 @@ def growth_trend(saves: list[Path | str], *, mod_dir: Path | str | None = None, 
     }
 
 
-def _mod_version_lookup(mod_dirs: list[Path | str]) -> dict[str, dict[str, object]]:
+def _mod_version_lookup(mod_dirs: list[Path | str]) -> dict[str, dict[str, Any]]:
     from ..build_tag import BuildTagError, _find_mod_info
     from bridgeforge.corpus.corpus_releases import version_text
     from bridgeforge.scan.scanner import _load_lenient_json_file
 
-    lookup: dict[str, dict[str, object]] = {}
+    lookup: dict[str, dict[str, Any]] = {}
     for mod_dir in mod_dirs:
         mod_dir = Path(mod_dir).expanduser().resolve()
         try:
@@ -382,7 +383,7 @@ def _mod_version_lookup(mod_dirs: list[Path | str]) -> dict[str, dict[str, objec
     return lookup
 
 
-def save_provenance(save: Path | str, *, mod_dirs: list[Path | str]) -> dict[str, object]:
+def save_provenance(save: Path | str, *, mod_dirs: list[Path | str]) -> dict[str, Any]:
     """Compare a save's recorded mod versions/build tags against the current working copies.
 
     Reads `descriptor.xml`'s `enabled_mods` (see `save_reader.parse_descriptor`) and, for every
@@ -394,8 +395,8 @@ def save_provenance(save: Path | str, *, mod_dirs: list[Path | str]) -> dict[str
     descriptor = parse_descriptor(save)
     current = _mod_version_lookup(mod_dirs)
 
-    comparisons: list[dict[str, object]] = []
-    warnings: list[dict[str, object]] = []
+    comparisons: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
     reasons: list[str] = []
     for mod in descriptor["enabled_mods"]:
         mod_id = mod.get("id")

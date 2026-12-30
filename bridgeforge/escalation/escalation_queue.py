@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.baseline import finding_dict_baseline_key, load_baseline_keys, mod_baseline_path
 from bridgeforge.escalation.escalation_precedent import RULINGS_FILE, load_log, predicate_hash, question_shape, ruling_id
@@ -25,11 +26,11 @@ RESULT_MD = "ESCALATIONS_BY_FINDING.md"
 CHECKPOINT_FILE = "ESCALATIONS_BY_FINDING.partial.jsonl"
 
 
-def _workspace_packets(workspace: Path) -> dict | None:
-    revive = workspace / "reports" / "revive" / "REVIVE.json"
-    if not revive.is_file():
-        return None
-    data = json.loads(revive.read_text(encoding="utf-8"))
+REVIVE_RECORD = Path("reports") / "revive" / "REVIVE.json"
+
+
+def _workspace_packets(workspace: Path) -> dict[str, Any]:
+    data = json.loads((workspace / REVIVE_RECORD).read_text(encoding="utf-8"))
     if data.get("status") != "ESCALATED":
         return {"status": data.get("status"), "blockers": []}
     blockers = sorted({(finding, p.get("tier"), p.get("kind")) for p in data.get("packets") or [] if p.get("finding")
@@ -39,16 +40,16 @@ def _workspace_packets(workspace: Path) -> dict | None:
 
 def summarize_queue(queue: Path, quiet: bool = False) -> dict:
     queue = Path(queue).expanduser().resolve()
-    workspaces = sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_") and (p / "reports" / "revive" / "REVIVE.json").is_file() and not is_closed(p))
+    workspaces = sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_") and (p / REVIVE_RECORD).is_file() and not is_closed(p))
     header = {"schema_version": SCHEMA_VERSION, "queue": str(queue),
-              "revive_mtimes": {w.name: (w / "reports" / "revive" / "REVIVE.json").stat().st_mtime for w in workspaces}}
+              "revive_mtimes": {w.name: (w / REVIVE_RECORD).stat().st_mtime for w in workspaces}}
     by_finding: dict[tuple, dict] = {}
     escalated = 0
     with Checkpoint(queue / CHECKPOINT_FILE, header) as checkpoint:
         for number, workspace in enumerate(workspaces, 1):
             started = time.perf_counter()
             cached = checkpoint.get(workspace.name)
-            record = cached if cached is not None else _workspace_packets(workspace)
+            record: dict[str, Any] = cached if cached is not None else _workspace_packets(workspace)
             if cached is None:
                 checkpoint.add(workspace.name, record)
             if not quiet:
@@ -106,7 +107,7 @@ def _findings_to_accept(queue: Path, finding_id: str, only_mods: set[str] | None
     written: the mods before it would hold keys that no ruling line could take back."""
     found = {}
     for workspace in sorted(p for p in queue.iterdir() if p.is_dir() and not p.name.startswith("_") and not is_closed(p)):
-        record = _workspace_packets(workspace)
+        record = _workspace_packets(workspace) if (workspace / REVIVE_RECORD).is_file() else None
         if not record or record["status"] != "ESCALATED" or (only_mods is not None and workspace.name not in only_mods):
             continue
         named = []
@@ -185,7 +186,7 @@ def rule(queue: Path, finding_id: str, *, accept: bool = False, approve_fixer: b
     if accept and not named:
         raise _nothing_to_accept(queue, finding_id, only_mods)
     baseline_keys = {mod: sorted({finding_dict_baseline_key(f) for f in found}) for mod, found in named.items()}
-    entry = {"date": today, "finding": finding_id, "ruling": "accept" if accept else "approve-fixer", "reason": reason, "mods": list(baseline_keys)}
+    entry: dict[str, Any] = {"date": today, "finding": finding_id, "ruling": "accept" if accept else "approve-fixer", "reason": reason, "mods": list(baseline_keys)}
     if shape is not None:
         entry["shape"] = shape
     if baseline_keys:

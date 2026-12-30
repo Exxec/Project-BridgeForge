@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.baseline_audit import audit_workspace
-from bridgeforge.carry_records import CARRIED_RECORDS, carry_records
+from bridgeforge.carry_records import CARRIED_RECORDS, _apply_baseline, carry_records
 from bridgeforge.live.live_trust import _recorded_changes
 from bridgeforge.workspace_tools import restore_from_done
 from tests.support import resolved_temp_dir
@@ -386,6 +386,15 @@ class RestoreCarriesTests(unittest.TestCase):
             _mod(done / "Mod")
             result = restore_from_done(done, root / "In operation", for_retarget=True, day=DAY)
         self.assertIsNone(result["carried"])
+
+    def test_a_baseline_that_is_gone_is_named_and_nothing_is_written(self) -> None:
+        with resolved_temp_dir() as root:
+            old, new = _pair(root)
+            (old / "working" / "reports" / "baseline.json").unlink()
+            before = _tree(new)
+            with self.assertRaisesRegex(ValueError, "has no baseline to carry from"):
+                _apply_baseline(["id-a|data/a.csv|ev"], old, new, {})
+            self.assertEqual(_tree(new), before)
 
 
 if __name__ == "__main__":

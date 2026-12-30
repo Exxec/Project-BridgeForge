@@ -1,23 +1,24 @@
 from __future__ import annotations
+from typing import Any
 
 from bridgeforge.bytecode.bytecode import inspect_bytecode
 
 
-def _shape(reference: dict[str, object]) -> tuple[object, object]:
+def _shape(reference: dict[str, Any]) -> tuple[object, object]:
     return reference.get("kind"), reference.get("opcode")
 
 
-def _method_shape(method: dict[str, object], key: str) -> list[object]:
+def _method_shape(method: dict[str, Any], key: str) -> list[object]:
     return [item.get(key) for item in method]
 
 
-def diff_bytecode(before_inputs: list, after_inputs: list) -> dict[str, object]:
+def diff_bytecode(before_inputs: list, after_inputs: list) -> dict[str, Any]:
     """Compare normalized symbolic inventories; never compare raw class bytes."""
     before = inspect_bytecode(before_inputs)
     after = inspect_bytecode(after_inputs)
     old = {item["class_name"]: item for item in before["classes"]}
     new = {item["class_name"]: item for item in after["classes"]}
-    changed: list[dict[str, object]] = []
+    changed: list[dict[str, Any]] = []
     for name in sorted(set(old) & set(new)):
         previous, current = old[name], new[name]
         old_refs, new_refs = previous["references"], current["references"]
@@ -43,7 +44,7 @@ def diff_bytecode(before_inputs: list, after_inputs: list) -> dict[str, object]:
     return {"schema_version": 1, "mode": "SEMANTIC_DIFF_ONLY", "added_classes": sorted(set(new) - set(old)), "removed_classes": sorted(set(old) - set(new)), "changed_classes": changed}
 
 
-def changed_methods(before: dict[str, object], after: dict[str, object]) -> dict[str, list[dict[str, str]]]:
+def changed_methods(before: dict[str, Any], after: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
     """Method-level verdict for one class present in two inspections (ROADMAP-3 82.9): methods keyed by (name, descriptor), compared by `body_digest`
     (opcodes plus every operand, switch targets and try ranges too; never line numbers). Bytecode decides here; a decompiled diff only explains."""
     old = {(m["name"], m["descriptor"]): m for m in before.get("method_details", [])}

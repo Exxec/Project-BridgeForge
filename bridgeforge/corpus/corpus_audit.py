@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import asdict
 import json
 from pathlib import Path
+from typing import Any
 
 from ..models import TargetProfile
 from bridgeforge.scan.scanner import scan_mod
@@ -24,7 +25,7 @@ def _source_layout(inventory: list[dict], finding_counts: Counter) -> dict:
 
 def audit_directories(mod_directories: list[Path], target: TargetProfile, continue_on_error: bool = False, max_files_per_mod: int | None = None, max_jars_per_mod: int | None = None) -> dict:
     """Create a deterministic, read-only compatibility summary for explicit mod roots."""
-    rows = []
+    rows: list[dict[str, Any]] = []
     requested = [path.expanduser().resolve() for path in mod_directories]
     directories = sorted(dict.fromkeys(requested), key=lambda path: path.name.casefold())
     for directory in directories:
@@ -61,7 +62,7 @@ def audit_directories(mod_directories: list[Path], target: TargetProfile, contin
             "dependency_compatibility": result.migration_context.get("dependency_compatibility", {}),
             "migration_context": result.migration_context,
         })
-    aggregate = Counter()
+    aggregate: Counter[str] = Counter()
     for row in rows:
         aggregate.update(row.get("finding_counts", {}))
     return {

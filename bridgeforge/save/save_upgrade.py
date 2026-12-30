@@ -23,6 +23,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 from ..safeio import atomic_write_json
 from ..scenarios import _condition_holds
@@ -46,7 +47,7 @@ LOAD_STAGES = ("load_old_with_new", "reload_saved")
 ALWAYS_REQUIRED = {"unrelated_state_unchanged": True}
 
 # case -> what migration_check must observe (scenarios._condition_holds conditions)
-CASES: dict[str, dict[str, object]] = {
+CASES: dict[str, dict[str, Any]] = {
     "missing-colonies": {"migration_applied": True, "colonies_created": {"min": 1}, "market_trade_visible": True, "duplicates_created": 0},
     "existing-colonies": {"migration_applied": False, "existing_colonies_preserved": True, "duplicates_created": 0},
     "captured-ownership": {"ownership_preserved": True, "ownership_reclaimed": False},

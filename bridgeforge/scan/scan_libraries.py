@@ -7,6 +7,7 @@ from bridgeforge.cut_list import first_items
 from ..mod_files import jar_entries
 from ..models import ScanResult
 from pathlib import Path
+from typing import Any
 from .scan_classfile import _iter_jar_class_files, _parse_class_file, mod_jar_class_names
 from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, LIBRARY_DEPENDENCY_IDS, LIBRARY_PACKAGES, LIBRARY_PATTERNS, _java_for_major, _relative
 from .scan_game_version import _base_game_version, _game_major, _scan_mod_info_game_version, _version_series  # noqa: F401
@@ -191,7 +192,7 @@ def _dependency_compatibility_context(result: ScanResult) -> None:
             dependency_name = None
         declared.append({"id": dependency_id, "name": dependency_name})
         normalized.update(re.sub(r"[^a-z0-9]", "", value.lower()) for value in (dependency_id, dependency_name) if value)
-    direct_apis: list[dict[str, object]] = []
+    direct_apis: list[dict[str, Any]] = []
     for finding in result.findings:
         # external-mod-api-import-declared (SAFE): the same direct-API-usage evidence, just for a
         # dependency mod_info.json already declares - still real for a consumer reasoning about

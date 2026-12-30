@@ -129,7 +129,7 @@ def _load_save_aliases(path: Path | None) -> set[str]:
     return aliases
 
 
-def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None) -> dict[str, object]:
+def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None) -> dict[str, Any]:
     root = _resolved_directory(mod_directory, "mod directory")
     aliases = _load_save_aliases(save_aliases)
     mod_info = _load_lenient_json_file(root / "mod_info.json") if (root / "mod_info.json").is_file() else None
@@ -138,16 +138,16 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
         (path for path in root.rglob("*") if path.is_file() and path.suffix.lower() in DISCOVERY_SUFFIXES),
         key=lambda path: _relative(root, path).lower(),
     )
-    nodes: dict[str, dict[str, object]] = {}
+    nodes: dict[str, dict[str, Any]] = {}
     edges: set[tuple[str, str, str, str]] = set()
     unread: set[str] = set()  # files, or jars with entries, that could not be read: their references are unknown
     source_classes: dict[str, str] = {}
     package_classes: dict[str, set[str]] = defaultdict(set)
     bytecode_methods: dict[str, set[str]] = defaultdict(set)
     source_methods: dict[str, set[str]] = defaultdict(set)
-    lifecycle: list[dict[str, object]] = []
-    registrations: list[dict[str, object]] = []
-    persistent_candidates: list[dict[str, object]] = []
+    lifecycle: list[dict[str, Any]] = []
+    registrations: list[dict[str, Any]] = []
+    persistent_candidates: list[dict[str, Any]] = []
     # With vanilla_core, assets a mod borrows from vanilla resolve instead of reading as missing
     # (Flu-X: 9 false HIGH "asset-reference-missing" risks without it).
     scan_result = (scan_mod(root, TargetProfile(), vanilla_core) if provider_roots is None
@@ -373,7 +373,7 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                 "not_verified": [*UNVERIFIED_DOMAINS, *(f"{domain} (not all files could be read)" for domain in CHECKED_DOMAINS if domain in not_read)],
                 "note": "This is not a dead-code verdict.",
             })
-    routes: dict[tuple[str, str], list[dict[str, object]]] = defaultdict(list)
+    routes: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for entry in registrations:
         routes[(str(entry["call"]), str(entry["target"]))].append(entry)
     duplicate_risks = [
@@ -386,7 +386,7 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
         source_set, bytecode_set = source_methods.get(class_name, set()), bytecode_methods.get(class_name, set())
         if source_set != bytecode_set:
             method_divergence.append({"class": class_name, "source_only_methods": sorted(source_set - bytecode_set), "bytecode_only_methods": sorted(bytecode_set - source_set), "status": "REVIEW_SOURCE_BYTECODE_DIVERGENCE"})
-    result: dict[str, object] = {
+    result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "bridgeforge_version": __version__,
         "input_mod": str(root),
@@ -474,7 +474,7 @@ def write_archaeology(mod_directory: Path, output: Path, *, save_aliases: Path |
     return {"architecture": str(architecture), "cross_reference": str(cross_reference), "markdown": str(markdown)}
 
 
-def _load_object(path: Path, label: str) -> dict[str, object]:
+def _load_object(path: Path, label: str) -> dict[str, Any]:
     resolved = path.expanduser().resolve()
     if not resolved.is_file():
         raise DiscoveryError(f"{label} does not exist: {resolved}")
@@ -484,12 +484,12 @@ def _load_object(path: Path, label: str) -> dict[str, object]:
     return payload
 
 
-def build_behavior_model(architecture_path: Path) -> dict[str, object]:
+def build_behavior_model(architecture_path: Path) -> dict[str, Any]:
     architecture = _load_object(architecture_path, "architecture map")
     if architecture.get("schema_version") != SCHEMA_VERSION:
         raise DiscoveryError("unsupported architecture schema_version")
     mod_id = re.sub(r"[^A-Za-z0-9]+", "", str(architecture.get("mod_id") or "MOD").upper())[:8] or "MOD"
-    behavior_seeds: list[dict[str, object]] = []
+    behavior_seeds: list[dict[str, Any]] = []
     for hook in architecture.get("lifecycle", {}).get("hooks", []):
         behavior_seeds.append({"subsystem": "campaign-lifecycle", "entry_point": f"{hook['class']}#{hook['hook']}", "trigger": hook["hook"], "java_classes": [hook["class"]], "data_files": [], "lifecycle": hook["hook"], "evidence": [f"{hook['file']}@{hook['offset']}"]})
     for registration in architecture.get("lifecycle", {}).get("registrations", []):
@@ -516,14 +516,14 @@ def build_behavior_model(architecture_path: Path) -> dict[str, object]:
             "lifecycle": "unknown", "evidence": [str(finding.get("explanation"))],
             "scanner_finding": {key: finding.get(key) for key in ("id", "severity", "classification", "confidence")},
         })
-    merged_seeds: dict[tuple[str, str], dict[str, object]] = {}
+    merged_seeds: dict[tuple[str, str], dict[str, Any]] = {}
     for seed in behavior_seeds:
         key = (str(seed["subsystem"]), str(seed["entry_point"]))
         if key not in merged_seeds:
             merged_seeds[key] = seed
         else:
             merged_seeds[key]["evidence"] = sorted(set(merged_seeds[key]["evidence"]) | set(seed["evidence"]))
-    behaviors: list[dict[str, object]] = []
+    behaviors: list[dict[str, Any]] = []
     graph_edges = [item for item in architecture.get("edges", []) if isinstance(item, dict)]
     known_classes = {str(node.get("name")) for node in architecture.get("nodes", []) if isinstance(node, dict) and node.get("kind") == "class"}
     for seed in sorted(merged_seeds.values(), key=lambda item: (str(item["subsystem"]), str(item["entry_point"]))):
@@ -540,9 +540,9 @@ def build_behavior_model(architecture_path: Path) -> dict[str, object]:
             "confidence": "STATIC_EVIDENCE", "runtime_verified": False,
         })
     duplicate_targets = {(entry["call"], entry["target"]) for entry in architecture.get("lifecycle", {}).get("possible_duplicates", [])}
-    risks: list[dict[str, object]] = []
-    hypotheses: list[dict[str, object]] = []
-    unknowns: list[dict[str, object]] = []
+    risks: list[dict[str, Any]] = []
+    hypotheses: list[dict[str, Any]] = []
+    unknowns: list[dict[str, Any]] = []
     for behavior in behaviors:
         risk_items = ["runtime side effects are not established by static evidence"]
         scanner_finding = behavior.get("scanner_finding") if isinstance(behavior.get("scanner_finding"), dict) else None
@@ -570,7 +570,7 @@ def build_behavior_model(architecture_path: Path) -> dict[str, object]:
     return {"schema_version": SCHEMA_VERSION, "input_architecture": str(architecture_path.expanduser().resolve()), "mod_key": mod_id, "behaviors": behaviors, "risks": risks, "hypotheses": hypotheses, "unknowns": unknowns, "coverage_seed": coverage_seed}
 
 
-def _behavior_markdown(title: str, entries: list[dict[str, object]], fields: tuple[str, ...]) -> str:
+def _behavior_markdown(title: str, entries: list[dict[str, Any]], fields: tuple[str, ...]) -> str:
     lines = [f"# {title}", "", "Generated deterministically from static archaeology; runtime claims remain open.", ""]
     for entry in entries:
         lines.append(f"## {entry['id']}")

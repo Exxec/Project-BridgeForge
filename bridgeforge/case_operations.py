@@ -14,7 +14,7 @@ import zipfile
 
 from .archive import archive_mod
 from .case_identity import digest, file_digest, require_digest, tree_digest, tree_files
-from .case_qualification import engine_identity, qualify_case
+from .case_qualification import engine_identity, identified, qualify_case
 from .case_store import CaseStore
 from .case_workspace import _physical
 from .copy_drift import _collect
@@ -253,7 +253,6 @@ def prepare_case_run(store: CaseStore, case_id: str, operation_id: str, *, rig: 
     from .run_manifest import (_enabled_ids, _staged_entries, check_run_id, prepare_run, read_manifest,
                                OWNER_FILE, manifest_path, refuse_if_owned, rig_owner, runtime_hashes,
                                _launcher_files, _resolve_java_executable)
-    from .scan.scanner import _load_lenient_json_file
     require_digest(operation_id)
     store.load_case(case_id)
     check_run_id(run_id)
@@ -275,7 +274,7 @@ def prepare_case_run(store: CaseStore, case_id: str, operation_id: str, *, rig: 
         if unresolved:
             return {'state': 'REFUSED', 'operation_id': operation_id, 'unresolved': unresolved}
         working = store.workspace(case_id).working
-        info = _load_lenient_json_file(working / 'mod_info.json')
+        info = identified(working)
         launcher = _binding(body, 'launcher', 'game', 'file')
         reference = root / 'runs' / (digest({'rig': str(rig), 'run_id': run_id}) + '.json')
         if reference.exists():

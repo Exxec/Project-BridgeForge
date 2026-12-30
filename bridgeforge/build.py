@@ -9,6 +9,7 @@ import zipfile
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from .library_registry import LibraryRegistryEntry
 from .models import TargetProfile
@@ -58,7 +59,7 @@ def read_jdk(home: Path | None) -> JdkDescriptor | None:
     return JdkDescriptor(home=str(home), metadata=metadata, javac=str(javac) if javac.is_file() else None)
 
 
-def resolve_registered_dependency_jars(working: Path, target: TargetProfile, registry: dict[str, LibraryRegistryEntry] | None) -> tuple[list[Path], list[dict[str, object]]]:
+def resolve_registered_dependency_jars(working: Path, target: TargetProfile, registry: dict[str, LibraryRegistryEntry] | None) -> tuple[list[Path], list[dict[str, Any]]]:
     """Auto-resolve a mod's declared dependency ids to local jars via a library registry.
 
     Reuses scan_mod's own tolerant mod_info.json parsing rather than
@@ -72,7 +73,7 @@ def resolve_registered_dependency_jars(working: Path, target: TargetProfile, reg
     scan = scan_mod(working, target)
     dependencies = scan.metadata.get("dependencies") or scan.metadata.get("requiredDependencies") or []
     resolved: list[Path] = []
-    findings: list[dict[str, object]] = []
+    findings: list[dict[str, Any]] = []
     for dependency in dependencies:
         library_id = dependency.get("id") if isinstance(dependency, dict) else None
         if not library_id:
@@ -104,9 +105,9 @@ def resolve_registered_dependency_jars(working: Path, target: TargetProfile, reg
     return resolved, findings
 
 
-def _classpath_ambiguity_findings(jars: list[Path]) -> list[dict[str, object]]:
+def _classpath_ambiguity_findings(jars: list[Path]) -> list[dict[str, Any]]:
     owners: dict[str, list[str]] = {}
-    findings: list[dict[str, object]] = []
+    findings: list[dict[str, Any]] = []
     for jar in jars:
         try:
             with zipfile.ZipFile(jar) as archive:

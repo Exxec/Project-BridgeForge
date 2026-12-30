@@ -187,7 +187,7 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
     """
     mod_dir, reference_dir = Path(mod_dir).resolve(), Path(reference_dir).resolve()
     csv_cache: dict[str, dict] = {}
-    json_cache: dict[str, object] = {}
+    json_cache: dict[str, Any] = {}
     jar_cache: dict[tuple, dict | None] = {}
     filled = 0
     unreadable: set[str] = set()
@@ -328,7 +328,7 @@ def _resolved(document: dict) -> tuple[dict[str, dict], list[str]]:
     return by_file, problems
 
 
-def apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = None, in_place: bool = False) -> dict[str, object]:
+def apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = None, in_place: bool = False) -> dict[str, Any]:
     """Validate source-bound extensions before applying; linked copies publish as one staged operation."""
     from .translation_contract import apply_with_contract
     try:
@@ -337,7 +337,7 @@ def apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = None
         raise TranslationError(str(exc)) from exc
 
 
-def _apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = None, in_place: bool = False) -> dict[str, object]:
+def _apply_translation(mod_dir: Path, document: dict, out_dir: Path | None = None, in_place: bool = False) -> dict[str, Any]:
     """Write translations into a copy of mod_dir (or into mod_dir itself with in_place=True)."""
     mod_dir = Path(mod_dir).expanduser().resolve()
     if (out_dir is None) == (not in_place):
@@ -421,7 +421,7 @@ def _without_enum_names(mod_dir: Path, by_file: dict[str, dict], problems: list[
 _AUTHOR_PROVENANCE = {"record", "reference", "reference-same-text"}
 
 
-def export_project_go_tm(document: dict, context: str = "") -> dict[str, object]:
+def export_project_go_tm(document: dict, context: str = "") -> dict[str, Any]:
     """Project Go (SSMT) translation-memory JSON for `ssmt tm import <db> json <file>`.
 
     One entry per distinct Chinese source that has a translation (entry translation or glossary).

@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from . import corpus_coverage as cov
 from .file_hash import tree_state
@@ -307,9 +308,9 @@ def done_audit(done: Path, queue: Path, vanilla_core: Path | None = None, quiet:
             # a run was interrupted wins over the record cached before it, and a reopened archive is audited again (review).
             closed = closed_archive_status(folder)
             if closed:
-                record = {"mod": folder.name, "status": closed, "stale": None, "findings": [], "closed": True}
-                checkpoint.add(folder.name, record)
-                finished(record, 0.0)
+                closed_record: dict[str, Any] = {"mod": folder.name, "status": closed, "stale": None, "findings": [], "closed": True}
+                checkpoint.add(folder.name, closed_record)
+                finished(closed_record, 0.0)
             elif cached is not None and not cached.get("closed") and cached.get("state") == _archive_state(folder, queue):
                 finished(cached, None)
             else:

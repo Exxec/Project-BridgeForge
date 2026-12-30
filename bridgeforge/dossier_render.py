@@ -1,8 +1,9 @@
 """The dossier's markdown: the index page and each part (split from dossier.py, ROADMAP-3 96.5 A6)."""
 from __future__ import annotations
+from typing import Any
 
 
-def _render_finding_line(entry: dict[str, object]) -> list[str]:
+def _render_finding_line(entry: dict[str, Any]) -> list[str]:
     loc = f"{entry['file']}:{entry['line']}" if entry["file"] and entry["line"] is not None else (entry["file"] or "(no file)")
     lines = [f"### {entry['id']} [{entry['classification']}/{entry['severity']}] - {loc}", "", entry["explanation"], "", f"- fixer available: {entry['fixer_available']}", f"- evidence: {', '.join(entry['evidence']) or '(none)'}"]
     snippet = entry.get("snippet")
@@ -18,7 +19,7 @@ def _render_finding_line(entry: dict[str, object]) -> list[str]:
     return lines
 
 
-def _render_part_markdown(mod_id: str | None, part_number: int, total_parts: int, entries: list[dict[str, object]]) -> str:
+def _render_part_markdown(mod_id: str | None, part_number: int, total_parts: int, entries: list[dict[str, Any]]) -> str:
     lines = [f"# Dossier findings part {part_number}/{total_parts} - {mod_id or '(unknown mod)'}", ""]
     for entry in entries:
         lines.extend(_render_finding_line(entry))
@@ -57,7 +58,7 @@ def _format_kv(value: object) -> str:
     return ", ".join(parts) if parts else "(none)"
 
 
-def _render_identity_markdown(identity: dict[str, object]) -> list[str]:
+def _render_identity_markdown(identity: dict[str, Any]) -> list[str]:
     name = identity.get("name") or identity.get("id") or "(unknown mod)"
     mod_id = identity.get("id") or "unknown"
     header = f"{name} ({mod_id})"
@@ -80,7 +81,7 @@ def _render_identity_markdown(identity: dict[str, object]) -> list[str]:
     ]
 
 
-def _render_inventory_markdown(inventory: dict[str, object]) -> list[str]:
+def _render_inventory_markdown(inventory: dict[str, Any]) -> list[str]:
     lines = []
     if inventory.get("detail_part"):
         lines.append(f"(full id lists moved to {inventory['detail_part']} to keep the index within --max-kb)")
@@ -91,7 +92,7 @@ def _render_inventory_markdown(inventory: dict[str, object]) -> list[str]:
     return lines
 
 
-def _render_parts_table(parts: list[dict[str, object]]) -> list[str]:
+def _render_parts_table(parts: list[dict[str, Any]]) -> list[str]:
     lines = ["| Part | Findings | Size | Classifications | Severities |", "| --- | --- | --- | --- | --- |"]
     for part in parts:
         size_kb = round(part["size_bytes"] / 1024, 1)
@@ -101,7 +102,7 @@ def _render_parts_table(parts: list[dict[str, object]]) -> list[str]:
     return lines
 
 
-def _render_jar_audit_line(data: dict[str, object]) -> str:
+def _render_jar_audit_line(data: dict[str, Any]) -> str:
     if data.get("not_supplied"):
         return "jar_audit: not supplied"
     if data.get("error"):
@@ -117,7 +118,7 @@ def _render_jar_audit_line(data: dict[str, object]) -> str:
     )
 
 
-def _render_copy_drift_line(data: dict[str, object]) -> str:
+def _render_copy_drift_line(data: dict[str, Any]) -> str:
     if data.get("not_supplied"):
         return "copy_drift: not supplied"
     if data.get("error"):
@@ -129,7 +130,7 @@ def _render_copy_drift_line(data: dict[str, object]) -> str:
     )
 
 
-def _render_log_triage_line(data: dict[str, object]) -> str:
+def _render_log_triage_line(data: dict[str, Any]) -> str:
     if data.get("not_supplied"):
         return "log_triage: not supplied"
     if data.get("error"):
@@ -140,7 +141,7 @@ def _render_log_triage_line(data: dict[str, object]) -> str:
     )
 
 
-def _render_runtime_footprint_line(data: dict[str, object]) -> str:
+def _render_runtime_footprint_line(data: dict[str, Any]) -> str:
     if data.get("not_supplied"):
         return "runtime_footprint: not supplied"
     classes = data.get("classes") or {}
@@ -152,7 +153,7 @@ def _render_runtime_footprint_line(data: dict[str, object]) -> str:
     return f"runtime_footprint: {class_part}; {objects_part}"
 
 
-def _render_performance_line(data: dict[str, object]) -> str:
+def _render_performance_line(data: dict[str, Any]) -> str:
     if data.get("not_supplied"):
         return "performance: not supplied"
     if not data.get("available", True):
@@ -169,7 +170,7 @@ def _render_performance_line(data: dict[str, object]) -> str:
     return "performance: " + ("; ".join(parts) if parts else "(no data)")
 
 
-def _render_index_markdown(index: dict[str, object]) -> str:
+def _render_index_markdown(index: dict[str, Any]) -> str:
     identity = index["identity"]
     inventory = index["inventory"]
     lines = [f"# BridgeForge dossier - {identity.get('name') or identity.get('id') or '(unknown mod)'}", ""]

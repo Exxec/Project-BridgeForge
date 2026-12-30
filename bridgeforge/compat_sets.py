@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 from .boot_test import _is_link
 from .copy_drift import _collect, _find_mod_root, compare_copies
@@ -22,7 +23,7 @@ def bundled_compat_sets_path() -> Path:
     return Path(__file__).with_name("compat_sets") / "standard.json"
 
 
-def load_compat_sets(path: Path | None = None) -> dict[str, object]:
+def load_compat_sets(path: Path | None = None) -> dict[str, Any]:
     """Load the named compat-set definitions (own file, not Starsector-lenient JSON)."""
     data_path = Path(path) if path is not None else bundled_compat_sets_path()
     try:
@@ -36,7 +37,7 @@ def load_compat_sets(path: Path | None = None) -> dict[str, object]:
     return raw
 
 
-def resolve_set(data: dict[str, object], name: str, _seen: frozenset[str] = frozenset()) -> dict[str, dict[str, object]]:
+def resolve_set(data: dict[str, Any], name: str, _seen: frozenset[str] = frozenset()) -> dict[str, dict[str, Any]]:
     """Resolve a named set to {mod_id: info}, merging any sets it 'extends' (its own entries win)."""
     sets = data.get("sets")
     if not isinstance(sets, dict) or name not in sets:
@@ -46,7 +47,7 @@ def resolve_set(data: dict[str, object], name: str, _seen: frozenset[str] = froz
     entry = sets[name]
     if not isinstance(entry, dict):
         raise CompatSetError(f"Compat set '{name}' is malformed.")
-    merged: dict[str, dict[str, object]] = {}
+    merged: dict[str, dict[str, Any]] = {}
     for parent in entry.get("extends", []) or []:
         merged.update(resolve_set(data, parent, _seen | {name}))
     mods = entry.get("mods")
@@ -56,11 +57,11 @@ def resolve_set(data: dict[str, object], name: str, _seen: frozenset[str] = froz
     return merged
 
 
-def set_mod_ids(data: dict[str, object], name: str) -> list[str]:
+def set_mod_ids(data: dict[str, Any], name: str) -> list[str]:
     return sorted(resolve_set(data, name))
 
 
-def lib_mod_ids(data: dict[str, object], name: str) -> list[str]:
+def lib_mod_ids(data: dict[str, Any], name: str) -> list[str]:
     """Ids within the resolved set whose role is 'lib'."""
     return sorted(mod_id for mod_id, info in resolve_set(data, name).items() if isinstance(info, dict) and info.get("role") == "lib")
 
@@ -142,7 +143,7 @@ def _copy_missing_mod(source_root: Path, dest: Path) -> list[str]:
     return copied
 
 
-def _copy_drifted_files(source_root: Path, dest: Path, drift: dict[str, object]) -> list[str]:
+def _copy_drifted_files(source_root: Path, dest: Path, drift: dict[str, Any]) -> list[str]:
     """Copy only the files copy_drift reports missing/different from source_root -> dest. Never touches extras."""
     copied: list[str] = []
     relatives = list(drift.get("missing_in_deployed", [])) + [entry["path"] for entry in drift.get("different", [])]
@@ -164,7 +165,7 @@ def install_compat_set(
     data_path: Path | None = None,
     dry_run: bool = False,
     reference_manifest: Path | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Copy every mod in a named compat set from source_mods_dir into <runtime_dir>/mods/.
 
     Refuses unless runtime_dir/starsector-core is a junction/symlink (same rig-only guard as
@@ -183,7 +184,7 @@ def install_compat_set(
 
     missing: list[str] = []
     warnings: list[str] = []
-    plan: list[dict[str, object]] = []
+    plan: list[dict[str, Any]] = []
     skipped_identical: list[str] = []
 
     for mod_id in sorted(resolved):
@@ -220,7 +221,7 @@ def install_compat_set(
         files = drift["missing_in_deployed"] + [entry["path"] for entry in drift["different"]]
         plan.append({"id": mod_id, "source": str(source_root), "destination": str(dest), "reason": "drift", "files": files})
 
-    result: dict[str, object] = {
+    result: dict[str, Any] = {
         "schema_version": 1,
         "mode": "COMPAT_SET_INSTALL",
         "set": set_name,
@@ -240,7 +241,7 @@ def install_compat_set(
     if dry_run:
         return result
 
-    installed: list[dict[str, object]] = []
+    installed: list[dict[str, Any]] = []
     for item in plan:
         source_root = Path(item["source"])
         dest = Path(item["destination"])
