@@ -126,9 +126,9 @@ def _duplicates(prs: list[dict]) -> list[dict]:
 
 
 def _ancestors(number: int, parent: dict[int, int | None]) -> list[int]:
-    chain = []
-    while parent.get(number) is not None:
-        number = parent[number]
+    chain: list[int] = []
+    while (above := parent.get(number)) is not None:
+        number = above
         chain.insert(0, number)
     return chain
 
@@ -174,7 +174,7 @@ def build_plan(prs: list[dict], first: tuple[int, ...] = ()) -> dict:
 
     def rank(n: int) -> tuple:
         r = by_number[n]
-        return (depth[n], CI_RANK[r["ci"]], MERGEABLE_RANK.get(r.get("mergeable"), 1), r["createdAt"], n)
+        return (depth[n], CI_RANK[r["ci"]], MERGEABLE_RANK.get(str(r.get("mergeable")), 1), r["createdAt"], n)
 
     ordered: list[int] = []
     for pin in first:
@@ -187,7 +187,7 @@ def build_plan(prs: list[dict], first: tuple[int, ...] = ()) -> dict:
         if waits and not reasons[n]:
             reasons[n] = [f"waits on blocked #{waits[-1]}"]
     overlaps = _overlaps(prs)
-    plan, placed = [], []
+    plan, placed = list[dict](), list[int]()
     for n in ordered:
         r = by_number[n]
         if reasons[n]:

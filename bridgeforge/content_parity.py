@@ -355,7 +355,7 @@ def verdict_of(row: dict) -> str:
 def audit_shipped(shipped_path: Path, original_base: Path | None, *, name: str, vanilla_core: Path | None = None,
                   removals_dirs: list[Path] | None = None) -> dict:
     """Compare a shipped folder or zip with the originals under `original_base`. Never raises for an unreadable archive."""
-    row = {"mod": name, "shipped": Path(shipped_path).name, "verdict": "UNDETERMINED", "notes": [], "roots": [], "determined": False,
+    row: dict = {"mod": name, "shipped": Path(shipped_path).name, "verdict": "UNDETERMINED", "notes": [], "roots": [], "determined": False,
            "missing": [], "explained_missing": [], "shadow": [], "renamed": [], "junk": [], "src": [], "unexplained": {}, "explained": {},
            "baks": [], "orphans": [], "asset_deficit": {}, "asset_missing": [], "asset_moved": [], "shipped_junk": [], "unread_jars": []}
     try:

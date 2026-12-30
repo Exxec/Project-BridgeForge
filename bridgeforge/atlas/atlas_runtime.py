@@ -46,7 +46,7 @@ def run_mods(log_text: str) -> list[list[str]] | None:
 def ingest(conn: sqlite3.Connection, logs: list[Path]) -> dict:
     """Read each log into the runtime table, replacing whatever the same test id (the log's stem) held before."""
     ensure_schema(conn)
-    stats = {"logs": 0, "lines": 0, "tests": []}
+    stats: dict = {"logs": 0, "lines": 0, "tests": []}
     for log in logs:
         test = Path(log).name.removesuffix(".stdout.log").removesuffix(".log")
         rows, text = [], Path(log).read_text(encoding="utf-8", errors="replace")

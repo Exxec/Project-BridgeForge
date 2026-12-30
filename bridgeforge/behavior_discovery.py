@@ -212,7 +212,7 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                                         registrations.append(entry)
                                         reg_id = _stable_id("REG", class_name, method_name, member)
                                         add_node(f"registration:{reg_id}", "registration", **entry)
-                                        edges.add((class_id, f"registration:{reg_id}", "registers", entry["evidence"]))
+                                        edges.add((class_id, f"registration:{reg_id}", "registers", str(entry["evidence"])))
                         elif not member.endswith("/"):
                             resource_id = f"resource:{member}"
                             add_node(resource_id, "resource", path=member)
@@ -252,7 +252,7 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                         registrations.append(entry)
                         reg_id = _stable_id("REG", class_name, method_name, rel)
                         add_node(f"registration:{reg_id}", "registration", **entry)
-                        edges.add((f"class:{class_name}", f"registration:{reg_id}", "registers", entry["evidence"]))
+                        edges.add((f"class:{class_name}", f"registration:{reg_id}", "registers", str(entry["evidence"])))
             continue
         text = _read_text(path)
         if text is None:

@@ -209,10 +209,10 @@ def fingerprint_judgement(spec: dict, evidence: object, run_id: object) -> dict:
             why = "the reload's compare line was not observed (milestones.reload_after_save is not true)"
         if why:
             verdict["rejected"].append(f"{label}: {why}")
-        elif block.get("equal") is True:
+        elif isinstance(block, dict) and block.get("equal") is True:
             verdict["counted"].append(label)
         else:
-            verdict["failures"].append(f"reload_saved: fingerprint differs after reload in {', '.join(block.get('diff_sections') or ['(unspecified)'])}")
+            verdict["failures"].append(f"reload_saved: fingerprint differs after reload in {', '.join((block or {}).get('diff_sections') or ['(unspecified)'])}")
     return verdict
 
 
@@ -220,7 +220,7 @@ def evaluate_upgrade(spec: object, evidence: object, run_identity: object = None
     """Judge a run's evidence against the scenario. `evidence` may be None/empty: that is LIVE_PENDING, not a pass."""
     plan = plan_upgrade(spec)
     spec = validate_spec(spec)
-    result = {"schema_version": SCHEMA_VERSION, "mode": "SAVE_UPGRADE_EVALUATE", "case": spec["case"], "refusals": [], "failures": [],
+    result: dict = {"schema_version": SCHEMA_VERSION, "mode": "SAVE_UPGRADE_EVALUATE", "case": spec["case"], "refusals": [], "failures": [],
               "proxy_stages": [], "stages_seen": []}
     stages = evidence.get("stages") if isinstance(evidence, dict) else None
     if not stages:

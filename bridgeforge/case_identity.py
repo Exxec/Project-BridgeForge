@@ -143,7 +143,7 @@ def _working(view: WorkspaceView) -> dict:
 def _context(inputs: dict[str, dict[str, Path] | None]) -> dict:
     if not isinstance(inputs, dict) or set(inputs) - set(CONTEXT_ROLES):
         raise ValueError('Unknown context role')
-    groups, missing = {}, []
+    groups, missing = dict[str, dict | None](), []
     for role in CONTEXT_ROLES:
         group = inputs.get(role)
         if group is None:

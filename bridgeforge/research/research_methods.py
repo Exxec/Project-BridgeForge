@@ -73,7 +73,7 @@ def resolve_methods(class_name: str, details: list[dict], pairs: list[tuple[int,
         decompiled_for.setdefault(original, set()).add(new)
     rows = []
     for method in sorted(details, key=lambda m: (m["name"], m["descriptor"])):
-        row = {"id": method_identity(class_name, method["name"], method["descriptor"]), "status": UNMAPPED, "lines": None, "outside": [], "basis": "", "why": ""}
+        row: dict = {"id": method_identity(class_name, method["name"], method["descriptor"]), "status": UNMAPPED, "lines": None, "outside": [], "basis": "", "why": ""}
         initialiser = method["name"] in ("<init>", "<clinit>")
         if not method["lines"]:
             rows.append({**row, "why": "the bytecode method has no line-number table (abstract, synthetic or stripped)"})

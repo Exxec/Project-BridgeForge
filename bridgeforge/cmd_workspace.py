@@ -251,7 +251,7 @@ def run_cli(args: argparse.Namespace) -> int:
         return 0
     if args.command == "runtime-profile":
         try:
-            scenario_markers = {}
+            scenario_markers: dict = {}
             for item in args.scenario_expect:
                 scenario, separator, marker = item.partition("=")
                 if not separator or not scenario or not marker:

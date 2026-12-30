@@ -276,7 +276,7 @@ def _mod_info_declares_dependency(result: ScanResult, dependency_id: str) -> boo
     target = dependency_id.strip().lower()
     for item in dependencies:
         if isinstance(item, dict):
-            candidates = (str(item.get("id") or ""), str(item.get("name") or ""))
+            candidates: tuple[str, ...] = (str(item.get("id") or ""), str(item.get("name") or ""))
         else:
             candidates = (str(item),)
         if any(candidate.strip().lower() == target for candidate in candidates):

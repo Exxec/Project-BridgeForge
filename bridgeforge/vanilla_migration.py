@@ -53,7 +53,7 @@ def _is_declaration(text: str, start: int) -> bool:
 
 def call_sites(sources: dict[str, str], simple_class: str, name: str) -> dict[str, list[dict]]:
     """{file: [{"line", "args"}]} for calls (not declarations) of `name` (or `new SimpleClass(`)."""
-    pattern, found = _pattern(simple_class, name), {}
+    pattern, found = _pattern(simple_class, name), dict()
     for file, text in sources.items():
         if (simple_class if name == "<init>" else name) not in text:
             continue

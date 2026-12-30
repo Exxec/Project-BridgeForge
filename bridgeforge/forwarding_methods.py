@@ -174,8 +174,8 @@ def missing_forwards(text: str, core: dict, find_source: FindSource | None = Non
             if interface is None:
                 continue
             fields = re.findall(_FIELD.format(type=re.escape(simple)), _own_level(blank))
-            counts = {f: len(re.findall(rf"\b{re.escape(f)}\s*\.\s*\w+\s*\(", blank)) for f in set(fields)}
-            delegate = max(counts, key=counts.get) if counts else None
+            counts = {f: len(re.findall(rf"\b{re.escape(f)}\s*\.\s*\w+\s*\(", blank)) for f in dict.fromkeys(fields)}  # of two called as often the first declared: a set gave another one in another run
+            delegate = max(counts, key=counts.__getitem__) if counts else None
             if delegate is None or counts[delegate] < FORWARDS_MIN:
                 continue
             missing = [(n, d) for n, d in _required(interface, core) if (n, len(_types(d)[0])) not in declared]

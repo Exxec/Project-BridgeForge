@@ -82,7 +82,7 @@ def _write_bumped_mod_info(working: Path, info_path: Path, info: dict, new: str)
     Bytes in, bytes out: only the version (or an object version's patch) and the tagged name change (100.6)."""
     raw, new_name = info_path.read_bytes(), None
     if _NAME_BUILD_TAG.search(str(info.get("name") or "")):
-        build = int(re.search(r"\+bf\.(\d+)$", new).group(1))
+        build = int(new.rpartition("+bf.")[2])
         tagged = build_tag(working, set_value=build)
         if tagged["mod_info"] != str(info_path) or not (tagged["version_is_object"] or tagged["new_version"] == new):
             raise ValueError(f"{info_path}: the build tag and version would not agree ({tagged['new_version']} vs {new}); set them by hand.")
@@ -307,7 +307,7 @@ def declare_providers(workspace: Path, *, apply: bool = False) -> dict:
 
     workspace = Path(workspace).expanduser().resolve()
     info_path = workspace / "working" / "mod_info.json"
-    result = {"workspace": workspace.name, "state": "NO_PACKET", "declared": []}
+    result: dict = {"workspace": workspace.name, "state": "NO_PACKET", "declared": []}
     for packet_path in sorted((workspace / "reports" / "escalations").glob("content-reference-unresolved--*.json")):
         subs = (json.loads(packet_path.read_text(encoding="utf-8")).get("options") or {}).get("substitutes") or {}
         if subs.get("strategy") != "SWAP" or subs.get("uncovered"):

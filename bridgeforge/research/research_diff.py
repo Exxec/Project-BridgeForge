@@ -95,7 +95,7 @@ def _sections(side: dict[str, dict], row: dict) -> tuple[list[str], tuple[int, i
 
 
 def _diff_row(row: dict, old_side: dict, new_side: dict, max_lines: int) -> dict:
-    result = {**row, "label": STATIC, "status": "UNMAPPED", "old_lines": None, "new_lines": None, "diff": [], "truncated": 0, "why": ""}
+    result: dict = {**row, "label": STATIC, "status": "UNMAPPED", "old_lines": None, "new_lines": None, "diff": [], "truncated": 0, "why": ""}
     old_text, old_span, old_why = _sections(old_side, row) if row["change"] in ("changed", "removed") else ([], None, "")
     new_text, new_span, new_why = _sections(new_side, row) if row["change"] in ("changed", "added") else ([], None, "")
     result["old_lines"], result["new_lines"] = list(old_span) if old_span else None, list(new_span) if new_span else None
@@ -226,7 +226,7 @@ def render_markdown(result: dict) -> str:
 
 def stdout_summary(result: dict, written: list[str]) -> str:
     bc = result["bytecode"]
-    shown = {}
+    shown: dict = {}
     for row in result["methods"]:
         shown[row["status"]] = shown.get(row["status"], 0) + 1
     out = [f"research diff (STATIC, {result['status']}): bytecode {bc['methods_changed']} changed / {bc['methods_added']} added / {bc['methods_removed']} removed method(s) in "

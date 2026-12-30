@@ -116,9 +116,8 @@ def _imported_class(name: str, available: set[str]) -> str:
 
 def match_library_imports(mod_directory: Path, inventory: dict, target: TargetProfile) -> dict:
     result = scan_mod(mod_directory, target)
-    classes = inventory.get("classes")
     available = _inventory_classes(inventory)
-    class_parts = [item.split(".") for item in classes]
+    class_parts = [item.split(".") for item in inventory["classes"]]
     shared = class_parts[0][:-1] if class_parts else []
     for parts in class_parts[1:]:
         next_shared = []
@@ -132,7 +131,7 @@ def match_library_imports(mod_directory: Path, inventory: dict, target: TargetPr
     imports = [item for item in result.imports if not item.endswith(".*") and any(item.startswith(package + ".") for package in packages)]
     missing = sorted(item for item in imports if _imported_class(item, available) not in available)
     uncertainty = []
-    wildcard_imports = []
+    wildcard_imports: list[str] = []
     reflective_files = []
     for source in sorted(mod_directory.expanduser().resolve().rglob("*.java")):
         text = source.read_text(encoding="utf-8", errors="replace")

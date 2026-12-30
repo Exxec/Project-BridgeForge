@@ -66,7 +66,7 @@ def _id_keyed(items: list) -> dict[str, dict] | None:
 
 
 def _scalar_key(value: object) -> tuple[str, object]:
-    return ("number", float(value)) if _is_number(value) else (type(value).__name__, value)
+    return ("number", float(value)) if isinstance(value, (int, float)) and _is_number(value) else (type(value).__name__, value)
 
 
 def _diff(a: object, b: object, path: str, changes: list[dict]) -> None:

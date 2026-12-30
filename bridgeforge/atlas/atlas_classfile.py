@@ -380,7 +380,7 @@ def _instruction_length(code: bytes, pc: int) -> int:
 
 def _has_string_param(descriptor: str) -> bool:
     match = _PARAMS.match(descriptor)
-    return bool(match) and any(kind in match.group(1) for kind in _STRINGISH)
+    return match is not None and any(kind in match.group(1) for kind in _STRINGISH)
 
 
 def _has_params(descriptor: str) -> bool:

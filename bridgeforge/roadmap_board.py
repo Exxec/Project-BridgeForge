@@ -125,7 +125,8 @@ def _stacked(pulls: list[dict]) -> Callable[[int, int], bool]:
 
     def ancestors(number: int) -> set[int]:
         seen: set[int] = set()
-        while (number := parent.get(number)) is not None and number not in seen:
+        while (above := parent.get(number)) is not None and above not in seen:
+            number = above
             seen.add(number)
         return seen
 
@@ -202,9 +203,9 @@ def run_cli(args: argparse.Namespace, gh_runner: Runner = run_gh) -> int:
     board = render(text, args.roadmap, target, read_raw(archive) if archive.is_file() else None)
     code = 0
     if args.check:
-        current = read_raw(target) if Path(target).is_file() else None
+        current = read_raw(target) if target and Path(target).is_file() else None
         if current is None or current.replace("\r\n", "\n") != board:
-            print(f"{target} is stale: run `bridgeforge roadmap-board --write {Path(target).as_posix()}`")
+            print(f"{target} is stale: run `bridgeforge roadmap-board --write {Path(str(target)).as_posix()}`")
             code = 1
         else:
             print(f"{target} is current")
@@ -218,7 +219,7 @@ def run_cli(args: argparse.Namespace, gh_runner: Runner = run_gh) -> int:
             pulls = json.loads(gh_runner(list(GH_LIST)))
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f"roadmap-board --gh: could not read the pull requests: {error}")
-            return 1
+            return 2
         findings = gh_findings(text, pulls)
         print(f"{len(findings)} disagreement(s) between Status lines and pull requests")
         for finding in findings:

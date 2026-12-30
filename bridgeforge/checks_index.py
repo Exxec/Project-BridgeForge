@@ -64,7 +64,7 @@ def _values(node: ast.AST | None) -> set[str]:
     if isinstance(node, ast.IfExp):
         return _values(node.body) | _values(node.orelse)
     if isinstance(node, ast.JoinedStr):
-        return {"".join(part.value if isinstance(part, ast.Constant) else "{...}" for part in node.values)}
+        return {"".join(str(part.value) if isinstance(part, ast.Constant) else "{...}" for part in node.values)}
     return {"(computed)"}
 
 
@@ -75,7 +75,7 @@ def _render_text(node: ast.AST | None) -> str:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     if isinstance(node, ast.JoinedStr):
-        return "".join(part.value if isinstance(part, ast.Constant) else "{...}" for part in node.values)
+        return "".join(str(part.value) if isinstance(part, ast.Constant) else "{...}" for part in node.values)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         return _render_text(node.left) + _render_text(node.right)
     if isinstance(node, ast.IfExp):

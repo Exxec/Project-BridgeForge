@@ -58,7 +58,7 @@ def bank_side(bank: Bank) -> tuple[dict[str, set[str]], dict[str, list[dict]], s
     members: dict[str, list[dict]] = defaultdict(list)
     donor: set[str] = set()
     for rid, record in records.items():
-        anchor_mods[record.get("anchor")].add(_mod_key(rid, record))
+        anchor_mods[str(record.get("anchor"))].add(_mod_key(rid, record))
         for path, digest in sorted((record.get("members") or {}).items()):
             members[digest].append(_holder(rid, record, path))
         donor.update((record.get("donor") or {}).values())
@@ -124,7 +124,7 @@ def _describe(base: Path, row: dict, anchors: list[str], vanilla_core: Path) -> 
 def _classify(bank: Bank, genes: dict[str, dict], mod: str, members: dict[str, list[dict]], donor: set[str],
               vanilla: set[str]) -> tuple[list[dict], dict[str, list[str]]]:
     """(the shared blobs with their bank holders of other mods, {bucket: digests counted apart}); each digest once."""
-    shared, buckets, seen = [], {name: [] for name in BUCKETS}, set()
+    shared, buckets, seen = [], dict[str, list]((name, []) for name in BUCKETS), set()
     for gene_anchor, gene in sorted(genes.items()):
         for member in gene.get("members") or []:
             digest = member.get("sha256")

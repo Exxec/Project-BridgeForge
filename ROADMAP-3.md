@@ -357,8 +357,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   `dict[str, object]` (73 files; no gain in safety, only less noise). The other 234 went with a second commit: 36 files gone through by hand, and what the JSON loader and
   `atomic_write_json` say they take and give, which cleared 73 more in files nobody touched. By hand: checkpoints, run and probe records, archives, the audit of `Done/`, cases, promotion, save
   and atlas commands. One fault came out: a bound probe or dependency without a readable `mod_info.json` ended in "NoneType is not subscriptable"
-  (now `identified` names it); a scenario whose own mod has no id is refused there too. Still to do: 141 files with one to six errors each.
-  Status: OPEN (921 of the errors became 300 in #446; still open: the other 300)
+  (now `identified` names it); a scenario whose own mod has no id is refused there too. 141 files with one to six errors each were left.
+  Second part 2026-12-30 (#453): 300 became 106 over about a hundred files, again without an ignore or a looser option. Most were lists and dictionaries that never said what they hold. One fault came out: where a class
+  has two fields that are called as often, `forwarding-class-method-missing` took its delegate from a set, so another run could write the forwards to the other field; now the first declared one gets them
+  (`test_forwarding_methods.py`). Left are mostly calls that only exist on Linux and options that may be missing by their type alone.
+  Status: OPEN (921 of the errors became 300 in #446 and 106 in #453; still open: the other 106)
 
 **115. Qualify packaged releases and new game builds.**
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in
@@ -540,7 +543,11 @@ or failed case against the owning project's tools.
   Status: OPEN
 - 125.4 (M) **Add release-manager.** Assemble notes, packages, installation proofs and publication previews using
   115. Reject a mismatched artifact and keep publication and tagging subject to authorization.
-  Status: OPEN
+  Built 2026-12-30: `tools/release_preview.py V --packages FOLDER` takes what `package_smoke.py --keep` left and says whether this commit is ready as version V: committed, in main, one version in all three
+  files, notes with a day, no fragment and no tag there, and the very packages that were tried (commit, names, SHA-256); with `--github` also the tag and the checks of the commit there. When every line is OK it
+  prints the commands that would tag and publish; it runs none. Skill `release-manager`. Proved: a ready version and twenty-one refusals, among them a changed, an older and an untried package.
+  Tests: `test_release_preview.py`. The other projects' packages come with 115.1.
+  Status: DONE 2026-12-30 (#451)
 
 **126. Maintain skills and verified knowledge.**
 - 126.1 (M) **Add skill-maintainer.** Check paths, versions, CLI examples, discovery parity and approval rules.
@@ -553,16 +560,28 @@ or failed case against the owning project's tools.
   Status: DONE 2026-12-30 (#449)
 - 126.2 (S) **Add suite-knowledge.** Connect the 116 index to session handoffs. Retrieve a verified solution
   with its scope and reject a stale match. Keep machine-private data local.
-  Status: OPEN
+  Built 2026-12-30: `bridgeforge knowledge WORDS` searches the failure records (116.1), the facts in `docs/RC8_BEHAVIOUR.md`, the bug classes and this machine's handoffs. Each find is HOLDS (a test proves its
+  remedy and it was seen on the target build), NAMES IT (its text names the target; read it, exit 3), OTHER BUILD, STALE (remedy, test or test file is not the proved one any more) or ONLY SAID (a suggestion, a handoff).
+  `suite-finish --known ID` keeps a record's name and hash in the handoff; `suite-start` shows it as it is now and says when it was changed. Handoffs stay in `bridgeforge-state/`. Of 159 records, 71 of the 113
+  facts name no RC10. Two rows of the facts' table were malformed and are repaired; a malformed row is an error now. Its review (14 findings, all repaired) found that only the RC number was compared,
+  so the next game version's RC10 would have passed for this one, and that a damaged table or a half-merged test read as "nothing on file" or crashed. Tests: `test_knowledge.py`.
+  Status: DONE 2026-12-30 (#451)
 
 **127. Schedule development and maintenance.**
 - 127.1 (M) **Connect session, task, PR and merge events.** Preview triggers for 120–124. Check prerequisites,
   deduplicate retries, honor pause controls and record skipped work. Test a duplicate event and an interrupted job.
-  Status: OPEN
+  Built 2026-12-30: `maintenance run --event session-start|task|pull-request|merge --key KEY` does what follows an event, each job once per key; `--preview` says what would run and why the rest would not. A job
+  that could not do its work, or was cut off, is done again; one that was passed over is recorded with the reason. Nothing calls it by itself: a session does. Tests: `test_maintenance.py`.
+  Status: DONE 2026-12-30 (#451)
 - 127.2 (M) **Coordinate periodic jobs.** Combine nightly investigations, weekly worktree, skill, dependency and
   mutation audits, and monthly recovery, coverage and architecture reviews with 108 and 118. Dry-run the calendar,
   check resource conflicts and produce one health report. Enable only approved schedules.
-  Status: OPEN
+  Built 2026-12-30: `bridgeforge maintenance` holds the calendar: 14 jobs, each one a command that looks and repairs nothing (`writes` says what one leaves behind). It shows what is approved, due and in the way, and the days ahead with the minutes that want the
+  machine for themselves against the free hours. `run` does the approved ones that are due, one runner at a time; `report` puts the newest result of each on one page. An approval keeps the owner's words and
+  holds for that very command and rhythm. A job that wants the machine for itself does not start beside a game, a live queue, a pause or a full disk. Dependencies, mutants, coverage and the reversed suite
+  run weekly at GitHub already; the `github` job sees them. Its review found that most of the called commands end with 0 also when they found something, so the calendar would have said
+  NOTHING FOUND; now each job names what its codes and its output mean, and one whose command cannot say is shown to be read. **No job is approved and no schedule is set up: that is the owner's to say.** Tests: `test_maintenance.py`.
+  Status: NEEDS-OWNER (which jobs of the calendar may run, and any schedule; built in #451)
 
 **128. Suggestions the owner approved on 2026-12-29.** Asked for "roadmap additions, skills, automation, enhancements" for every project except Exotica; of fifteen
 proposals the owner took the five recommended first ("Yes they sound good"). The fifth, moving 110.9 (c) up, is noted at the end.

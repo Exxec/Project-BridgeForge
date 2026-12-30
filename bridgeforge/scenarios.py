@@ -226,7 +226,7 @@ def _evaluate_save_assertion(assertion: dict[str, Any], inspection: dict[str, An
         class_name = assertion.get("class")
         field = assertion.get("field")
         condition = assertion.get("condition")
-        bucket = inspection.get(class_name) if isinstance(inspection, dict) else None
+        bucket = inspection.get(str(class_name)) if isinstance(inspection, dict) else None
         if not isinstance(bucket, dict):
             return {"assertion": assertion, "status": "FAIL", "reason": f"No '{class_name}' section in save-inspect output"}
         value = bucket.get(field)

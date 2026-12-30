@@ -53,7 +53,7 @@ def port_hullmod_state(text: str, fields: list[str], class_name: str) -> str:
     missing = [f for f in fields if f not in declarations]
     if missing:
         raise HullModStateError(f"no single-field declaration for {', '.join(missing)} (shared line or other type)")
-    methods = []
+    methods: list[tuple] = []
     for match in _METHOD.finditer(blank):
         if match.group(1) in {"if", "for", "while", "switch", "catch", "synchronized"}:
             continue

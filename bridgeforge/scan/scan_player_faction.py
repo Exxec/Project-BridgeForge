@@ -73,12 +73,14 @@ def limits_reversed(root: Path, core: Path) -> list[tuple[str, int, str, int]]:
     """(minimum key, its value, maximum key, its value) for each pair the mod touches whose minimum ends up above its maximum. The
     game reads whole numbers (getInt)."""
     mine, vanilla = _object(root / SETTINGS), _object(core / SETTINGS)
-    found = []
-    for low, high in LIMIT_PAIRS if mine and vanilla else ():
+    found: list[tuple[str, int, str, int]] = []
+    if not mine or not vanilla:
+        return found
+    for low, high in LIMIT_PAIRS:
         values = [mine.get(key, vanilla.get(key)) for key in (low, high)]
-        numbers = all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in values)
-        if numbers and (low in mine or high in mine) and int(values[0]) > int(values[1]):
-            found.append((low, int(values[0]), high, int(values[1])))
+        numbers = [int(value) for value in values if isinstance(value, (int, float)) and not isinstance(value, bool)]
+        if len(numbers) == 2 and (low in mine or high in mine) and numbers[0] > numbers[1]:
+            found.append((low, numbers[0], high, numbers[1]))
     return found
 
 

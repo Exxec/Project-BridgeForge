@@ -110,7 +110,7 @@ def inventory(candidate):
     for ancestor in (root, *root.parents):
         _safe_stat(ancestor)
     _require(root.is_dir(), 'Candidate must be a directory')
-    rows, states, budget, pending = [], [], 0, [root]
+    rows, states, budget, pending = list[tuple](), list[tuple](), 0, [root]
     while pending:
         path = pending.pop()
         before = _safe_stat(path)

@@ -1,0 +1,1 @@
+- `tools/release_preview.py` says whether a commit is ready as a version, refuses packages that are not the ones that were tried, and prints what would be published without doing it; skill `release-manager` (125.4).

@@ -13,5 +13,7 @@ description: "Begin or resume a BridgeForge work session: read the last handoff 
    was begun is gone on with or taken over, not made a second time (119-122 were begun twice, 2026-12-26 and 2026-12-29).
 4. `bridgeforge worktree take ITEM --by WHO` for a folder of its own. Two to four items at once at the most.
 5. While a live run plays: no suites, no big searches, and the checkout the run uses stays as it is.
+6. **Before solving a fault or asserting something about the game:** `bridgeforge knowledge WORDS`. HOLDS: the failure was seen on the target and a test
+   proves the remedy (not the game). NAMES IT (exit 3): read the text, it may say "by javap only". OTHER BUILD and STALE have to be tried again. It prints handoffs too: not for a pull request.
 
 What the owner has to decide is in `bridgeforge owner-inbox`. A green light from a tool is not the owner's yes.

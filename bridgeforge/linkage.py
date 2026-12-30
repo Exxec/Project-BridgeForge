@@ -464,7 +464,7 @@ def missing_interface_methods(mod_jars: list[Path], vanilla_core: Path, extra_ja
         for name, info in jar_classes(jar).items():
             if name not in core:  # the game loads its own class, never the mod's copy (RC8-107)
                 mod.setdefault(name, (jar, info))
-    others = set()
+    others: set[str] = set()
     for jar in extra_jars or []:
         others |= _class_names(jar)
 

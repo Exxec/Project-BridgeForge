@@ -323,7 +323,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
         run = run_javac(jdk_info.javac, classpath, sources, built, release=release or shipped_release(jar_path, sources),
                         extra_args=shipped_debug(jar_path, sources))
         new_classes = {p.relative_to(built).as_posix(): p.read_bytes() for p in sorted(built.rglob("*.class"))}
-    result = {"schema_version": SCHEMA_VERSION, "mode": "PATCH_JAR_CLASS", "workspace": str(workspace), "jar": jar,
+    result: dict = {"schema_version": SCHEMA_VERSION, "mode": "PATCH_JAR_CLASS", "workspace": str(workspace), "jar": jar,
               "sources": [str(s) for s in sources], "compile": {"success": run.success, "errors": run.errors[:20]},
               "classes": [], "installed": False}
     if not run.success:
@@ -501,7 +501,7 @@ def _decompiled_tree(workspace: Path, jar: str, java: Path, decompiler: Path) ->
 
 def _packet_row(workspace: Path, row: dict, source: Path, outer: str, check: dict) -> dict:
     """What `jar-packets` says about one packet whose source was found and compiled as it is."""
-    main_class = next((c for c in check["classes"] if c["class"] == outer + ".class"), {})
+    main_class: dict = next((c for c in check["classes"] if c["class"] == outer + ".class"), {})
     target = workspace / "scratch" / "jar-packets" / row["packet"] / source.name
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.exists():

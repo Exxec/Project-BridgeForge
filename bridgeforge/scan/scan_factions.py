@@ -67,7 +67,7 @@ def _scan_faction_known_lists(root: Path, result: ScanResult, vanilla_core: Path
         # its known lists, so HIGH overstated it. Keep HIGH whenever market use can't be ruled out.
         market_use = _faction_market_evidence(root, faction_id)
         compositions = data.get("fleetCompositions") if isinstance(data.get("fleetCompositions"), dict) else {}
-        fleet_ships = sum(len(c["ships"]) for c in compositions.values() if isinstance(c, dict) and isinstance(c.get("ships"), dict))
+        fleet_ships = sum(len(c["ships"]) for c in (compositions or {}).values() if isinstance(c, dict) and isinstance(c.get("ships"), dict))
         unused = role_variant_count == 0 and fleet_ships == 0 and market_use == "none"
         evidence.append(f"market-evidence:{market_use}")
         if unused:

@@ -234,7 +234,7 @@ def _scan_description_missing(root: Path, result: ScanResult, vanilla_core: Path
         for path in spec_files(base, ".wpn"):
             spec = _load_lenient_json_file(path)
             spec_id = spec.get("id") if isinstance(spec, dict) and isinstance(spec.get("id"), str) else path.stem
-            weapon_specs[spec_id] = str(spec.get("type", "")).upper() if isinstance(spec, dict) else ""
+            weapon_specs[str(spec_id)] = str(spec.get("type", "")).upper() if isinstance(spec, dict) else ""
         for path in spec_files(base, ".system"):
             spec = _load_lenient_json_file(path)
             system_specs.add(spec["id"] if isinstance(spec, dict) and isinstance(spec.get("id"), str) else path.stem)

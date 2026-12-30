@@ -404,7 +404,7 @@ def run_cli(args: argparse.Namespace) -> int:
     from .substitutes import REPO_ROOT
 
     workspace = Path(args.workspace).expanduser().resolve()
-    done = (args.done or REPO_ROOT / "Done") if args.revise_command != "status" else None
+    done = getattr(args, "done", None) or REPO_ROOT / "Done"  # `status` has no --done
     try:
         if args.revise_command == "prepare":
             result = prepare(workspace, args.reason, done_dir=done, refresh_candidate=args.refresh_candidate, keep_version=args.keep_version)

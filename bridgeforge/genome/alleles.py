@@ -274,7 +274,7 @@ def _jar_mentions(path: Path, root: Path, text_pattern, class_pattern, unread: l
     from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
     found: set[str] = set()
-    whole, entries = [], []
+    whole, entries = list[str](), list[str]()
     for _jar, _member, data in iter_class_files_in_jars([path], whole, skipped_entries=entries):
         found.update(m.decode("utf-8") for m in class_pattern.findall(data))
     unread.extend(problem.replace(str(path), _rel(path, root), 1) for problem in whole + entries)
@@ -296,7 +296,7 @@ def scan_root(root: Path, anchors: list[str], patterns) -> dict:
     """{defines, mentions, unreadable, error} of one root. A failure other than an unreadable file is an `error`, which the
     acceptance needs explained (advisor 2026-11-23); defines found before a failed mention search are kept."""
     kinds = {a.partition(":")[0] for a in anchors}
-    errors, defines, named, unreadable = [], [], set(), []
+    errors, defines, named, unreadable = [], [], set[str](), list[str]()
     try:
         index = RootIndex(root, kinds)
         defines = [a for a in anchors if index.defines(a)]
@@ -332,7 +332,7 @@ def bank_anchors(bank: Path | None = None) -> tuple[list[str], list[str]]:
 def _zip_rows(zips: list[Path], scanned: set[str], base: Path) -> list[dict]:
     """Each zip and its mod_info.json files. A packaged copy is one whose every mod_info.json is byte for byte a scanned
     copy's; any failure to read it is recorded, never fatal (review 2026-11-23: one Deflate64 zip ended the run)."""
-    rows = []
+    rows: list[dict] = []
     for path in zips:
         try:
             infos = zip_mod_infos(path)

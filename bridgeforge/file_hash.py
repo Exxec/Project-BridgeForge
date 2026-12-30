@@ -147,10 +147,10 @@ def sha256_many(paths: list[Path]) -> dict[Path, str]:
     if todo:
         with ThreadPoolExecutor(max_workers=min(HASH_WORKERS, len(todo))) as pool:
             digests = list(pool.map(lambda item: sha256_file(item[0]), todo))
-        for (path, stamp), digest in zip(todo, digests):
+        for (path, kept_as), digest in zip(todo, digests):
             result[path] = digest
-            if cache is not None and stamp is not None:
-                cache.store(stamp, digest)
+            if cache is not None and kept_as is not None:
+                cache.store(kept_as, digest)
     return result
 
 
