@@ -1,0 +1,1 @@
+- `bridgeforge maintenance` holds nine jobs instead of fourteen: archives and evidence once per game version, shared formats when one changed, a restore every three months at night; `suite-start` names a job that is due (127.2).

@@ -94,15 +94,14 @@ class MaintenanceTests(unittest.TestCase):
     def test_how_a_job_ended_is_read_as_its_command_means_it(self) -> None:
         board = "1 disagreement(s) between Status lines and pull requests\n  5 is merged"
         for name, code, said, expected in (
-                ("machine", 0, "", mt.CLEAN), ("machine", 1, "", mt.FOUND), ("machine", 2, "", mt.FAILED), ("machine", 3, "", mt.FAILED), ("machine", mt.CRASHED, "", mt.FAILED), ("machine", None, "", mt.FAILED), ("github", 1, "", mt.FOUND),
-                ("skills", 1, "", mt.FOUND), ("clones", 0, "x BEHIND by 3", mt.READ_IT), ("clones", 1, "", mt.FAILED), ("roadmap", 0, board, mt.FOUND), ("roadmap", 0, board.replace("1 dis", "12 dis"), mt.FOUND),
-                ("roadmap", 0, board.replace("1 dis", "0 dis"), mt.CLEAN), ("roadmap", 2, "could not read", mt.FAILED), ("contracts", 1, "", mt.FOUND), ("contracts", 2, "", mt.PARTLY), ("evidence", 0, "", mt.READ_IT), ("evidence", 1, "", mt.FOUND),
+                ("recovery", 2, "", mt.FAILED), ("contracts", 3, "", mt.FAILED), ("recovery", mt.CRASHED, "", mt.FAILED), ("recovery", None, "", mt.FAILED),
+                ("after-merge", 0, "x BEHIND by 3", mt.READ_IT), ("after-merge", 1, "", mt.FAILED), ("after-merge-board", 0, board, mt.FOUND), ("after-merge-board", 0, board.replace("1 dis", "12 dis"), mt.FOUND),
+                ("after-merge-board", 0, board.replace("1 dis", "0 dis"), mt.CLEAN), ("after-merge-board", 2, "could not read", mt.FAILED), ("contracts", 1, "", mt.FOUND), ("contracts", 2, "", mt.PARTLY), ("evidence", 0, "", mt.READ_IT), ("evidence", 1, "", mt.FOUND),
                 ("archives", 0, "Counts: STALE 1", mt.READ_IT), ("archives", 3, "", mt.READ_IT), ("archives", 1, "", mt.FAILED), ("recovery", 0, "", mt.CLEAN), ("recovery", 1, "", mt.FOUND), ("recovery", 3, "2 NOT CHECKED", mt.PARTLY),
-                ("recovery", 3, "bridgeforge: a game is running: nothing was rehearsed, ask again later", mt.SKIPPED), ("start", 0, "", mt.READ_IT), ("start", 2, "", mt.FAILED), ("task", 0, "", mt.READ_IT), ("reviews", 0, "3 not read", mt.READ_IT),
-                ("after-merge", 0, "", mt.READ_IT), ("after-merge-board", 0, board, mt.FOUND)):
+                ("recovery", 3, "bridgeforge: a game is running: nothing was rehearsed, ask again later", mt.SKIPPED), ("start", 0, "", mt.READ_IT), ("start", 2, "", mt.FAILED), ("task", 0, "", mt.READ_IT), ("reviews", 0, "3 not read", mt.READ_IT)):
             with self.subTest(name, code=code, said=said):
                 self.assertEqual(mt.outcome(REAL[name], code, said)[0], expected)
-        self.assertEqual(set(REAL), {"machine", "github", "skills", "clones", "roadmap", "contracts", "evidence", "archives", "recovery", "start", "task", "reviews", "after-merge", "after-merge-board"})
+        self.assertEqual(set(REAL), {"contracts", "evidence", "archives", "recovery", "start", "task", "reviews", "after-merge", "after-merge-board"})
 
     def test_a_job_is_due_again_after_its_time(self) -> None:
         self.book(LOOK, WEEKLY)
@@ -163,7 +162,7 @@ class MaintenanceTests(unittest.TestCase):
             with self.subTest(said), mock.patch(name, return_value=value):
                 self.assertEqual(self.at(only=("weekly",))[0], [("weekly", mt.SKIPPED)])
                 self.assertIn(said, self.book().records[-1]["detail"])
-                self.assertIsNone(mt.hindrance(self.book(), LOOK))  # it needs seconds only
+                self.assertIsNone(mt.hindrance(self.book(), LOOK, NOW))  # it needs seconds only
         _write(self.root / "machine" / "live-hold", "")
         self.assertEqual(self.at(only=("weekly",))[0], [("weekly", mt.SKIPPED)])
         self.assertIn("live runs are held", self.book().records[-1]["detail"])
@@ -200,12 +199,28 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(self.at()[0], [("look", mt.CLEAN)])
         self.assertIn("2 line(s) of the record are damaged or from a day to come", mt.render_report(mt.Book(self.root, NOW), NOW))
 
+    def test_a_night_job_waits_for_the_free_hours(self) -> None:
+        nightly = mt.Job("restore", "quarter", ("restore",), 60, "restores", night=True)
+        with mock.patch.object(mt, "CALENDAR", (nightly,)):
+            self.book(nightly)
+            self.assertEqual(self.at(0.5)[0], [("restore", mt.SKIPPED)])
+            self.assertIn("at night only: 00:00 to 06:00", self.book().records[-1]["detail"])
+            hours = ((datetime(1, 1, 1, 13).time(), datetime(1, 1, 1, 15).time()), None)
+            with mock.patch("bridgeforge.live.idle_gate.read_hours", return_value=hours):
+                self.assertEqual(self.at(1)[0], [("restore", mt.SKIPPED)])
+                self.assertEqual(self.at(1.5)[0], [("restore", mt.CLEAN)])
+            self.assertEqual(self.at(91), ([], ["restore: due 2027-04-01 08:00"]))
+            self.assertEqual(self.at(93)[0], [("restore", mt.CLEAN)])
+            # Approved for the night: allowed by day it would be another thing.
+            with mock.patch.object(mt, "CALENDAR", (mt.Job("restore", "quarter", ("restore",), 60, "restores"),)):
+                self.assertIn("for another command", self.at(200)[1][0])
+
     def test_a_pause_and_a_missing_need_stop_a_job(self) -> None:
         book = self.book(LOOK)
         needy = mt.Job("x", "day", ("x",), 1, "", needs=("Done", "nosuchprogram"))
-        self.assertEqual(mt.hindrance(book, needy), "not here: Done, nosuchprogram")
+        self.assertEqual(mt.hindrance(book, needy, NOW), "not here: Done, nosuchprogram")
         (self.root / "Done").mkdir()
-        self.assertEqual(mt.hindrance(book, needy), "not here: nosuchprogram")
+        self.assertEqual(mt.hindrance(book, needy, NOW), "not here: nosuchprogram")
         self.assertEqual(self.run_it("pause", "--reason", "moving house")[0], 0)
         self.assertEqual(self.at()[0], [("look", mt.SKIPPED)])
         self.assertIn("Paused: moving house", self.run_it()[1])
@@ -320,7 +335,7 @@ class CalendarTests(unittest.TestCase):
                 self.assertTrue(job.why and job.minutes)
                 self.assertEqual(job.id in ("contracts", "evidence", "archives", "recovery"), job.alone)
                 self.assertFalse({"--apply", "--write", "--forward", "--remember", "--accept"} & set(job.command), "a job only looks")
-        self.assertEqual({job.when for job in mt.CALENDAR}, {*mt.EVERY, *mt.EVENTS})
+        self.assertEqual({job.when for job in mt.CALENDAR}, {"quarter", *mt.EVENTS})
 
     def test_a_job_runs_as_a_program_of_its_own_and_ends_at_its_limit(self) -> None:
         with resolved_temp_dir() as root:
@@ -328,7 +343,7 @@ class CalendarTests(unittest.TestCase):
             self.assertIn("--days must be at least 1", (root / "a.txt").read_text(encoding="utf-8"))
             with mock.patch.object(mt, "start_family", side_effect=lambda command, **more: mt_start([sys.executable, "-c", "import time; time.sleep(60)"], **more)):
                 self.assertIsNone(mt._play(["x"], root, root / "b.txt", 0.5))
-            self.assertEqual(mt._play(["maintenance", "approve", "machine", "--words", "yes"], root, root / "c.txt", 60), 0)
+            self.assertEqual(mt._play(["maintenance", "approve", "recovery", "--words", "yes"], root, root / "c.txt", 60), 0)
             self.assertTrue((root / mt.FOLDER / mt.APPROVED).is_file())  # it worked in the folder it was given
             with mock.patch.object(mt, "STARTER", mt.STARTER.replace("sys.exit(main(sys.argv[1:]))", "raise RuntimeError('boom')")):
                 self.assertEqual(mt._play(["x"], root, root / "d.txt", 60), mt.CRASHED)

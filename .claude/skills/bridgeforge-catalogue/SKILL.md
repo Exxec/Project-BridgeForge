@@ -51,6 +51,7 @@ Follow CLAUDE.md "When a new game version appears":
 - `target-bump`;
 - the gated fixers the catalogue lists;
 - `retarget` for the CLEAN workspaces, which carries current baselines (95.10);
-- per-mod revivals with the `bridgeforge-revive` skill.
+- per-mod revivals with the `bridgeforge-revive` skill;
+- last, on a free machine, `bridgeforge maintenance run --event game-version --key <BUILD>`: every archive and the test evidence once against the new build (approved by the owner 2026-12-30).
 
 Record the decisions in the memory note for this catalogue.
