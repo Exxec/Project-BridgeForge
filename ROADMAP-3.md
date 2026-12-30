@@ -359,6 +359,15 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 116.1 (M) **Index reproductions and verified resolutions.** Link normalized signatures to 108.4 cases, affected
   versions, root causes, fixes and regression tests. Match a repeat despite changed paths, separate similar failures
   and revalidate a proposed remedy on a copy. Keep unverified suggestions and manual decisions explicit.
+  Built 2026-12-30: `failures` (`bridgeforge/failure_index.py`), one record per failure in `docs/failures.d/`. A signature is the
+  unwrapped exception, its message without paths, numbers and object ids, and the frames of its innermost cause without the
+  library's and without names only the obfuscator gave. `match` answers SAME, ALIKE (with what differs) or NEW, also against the
+  messages quoted in `docs/BUG_CLASSES.md`, which can only be ALIKE; exit 0 needs SAME with a remedy that is VERIFIED or MANUAL.
+  `verify` runs the record's test on throwaway clones: it must fail on the commit before the remedy and pass on the remedy and on
+  today's commit; a fixer is tried on a copy of a mod and the copy is scanned again. The five start-up crashes of the RC10 runs of
+  December are filed and VERIFIED this way (missing `logo`, two runs; `orbital_station`; LunaSettingsListener; `hii_tarii_wing`;
+  `swp_shieldbypass`). Tests: `tests/test_failure_index.py` (14). Open: 108.4's scenario cases are not linked, since none holds a
+  crash yet; later crashes are filed when they are repaired.
   Status: OPEN
 
 **117. Check that tests catch broken behavior.**

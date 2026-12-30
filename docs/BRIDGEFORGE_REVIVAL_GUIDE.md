@@ -600,6 +600,9 @@ gate reads. A run without its manifest (`<rig>/logs/<TESTID>.manifest.json`) is 
 python -m bridgeforge log-triage "$rig\logs\<run>.stdout.log" [--mod-prefix <mod package or id>] [--json]
 ```
 
+A crash that is on file is named with its cause and remedy. `failures match LOG...` asks for several logs at once, and once a crash is
+repaired `failures add` files it and `failures verify ID` proves the remedy (records: `docs/failures.d/`).
+
 Add `--mods-dir "$rig\mods"` to **name the culprit**. Each exception gets:
 - `suspect`: the mod whose code threw
 - `involved`: every mod on its stack

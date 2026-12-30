@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "kind": "failure",
+  "id": "F-d7754f6530",
+  "signature": {
+    "exception": "RuntimeException",
+    "message": "Ship hull variant [hii_tarii_wing] not found!",
+    "frames": [
+      "com.fs.starfarer.loading.~.~",
+      "com.fs.starfarer.loading.~.~",
+      "com.fs.starfarer.combat.systems.~.advanceImpl",
+      "com.fs.starfarer.combat.systems.~.advance"
+    ]
+  },
+  "seen": [
+    {
+      "run": "RC10LV-G34-0985a-20261222",
+      "build": "0.98.5a-RC10",
+      "mods": {
+        "hiigaran_descendants": "2.1+bf.2"
+      }
+    }
+  ],
+  "cause": "A drone system's droneVariant names something that is no variant, here a wing's id. The game looks it up only when a ship launches the drones in combat (RC8-73).",
+  "remedy": {
+    "kind": "code",
+    "what": "Name the wing's own variant in the .system file. drone-system-variant-missing finds it before a run, and its fixer writes the variant when the value is a wing's id (104.21).",
+    "commit": "56764844934fdb5aa607ab35be670021c3150852"
+  },
+  "test": "tests.test_drone_variants.DroneVariantTests.test_a_wing_id_is_high_on_a_ships_system_and_names_the_wings_variant",
+  "state": "VERIFIED",
+  "verified": {
+    "date": "2026-12-30",
+    "how": "tests.test_drone_variants.DroneVariantTests.test_a_wing_id_is_high_on_a_ships_system_and_names_the_wings_variant fails on 56764844934f^ and passes on it and on 386f80348b1f"
+  }
+}

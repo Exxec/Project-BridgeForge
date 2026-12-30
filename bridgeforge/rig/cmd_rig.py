@@ -244,6 +244,18 @@ def _run_soak_report(args: argparse.Namespace) -> int:
     return 0 if result["verdict"] == "PASS" else 1
 
 
+def _seen_before(log: Path) -> list[str]:
+    """What is on file about this log's failures (ROADMAP-3 116.1). Nothing for one that is new: the triage above already shows it."""
+    from ..failure_index import NEW, lines_of, match
+    from ..paths import checkout_root
+
+    try:
+        judged = [failure for failure in match(checkout_root(), [log])[0]["failures"] if failure["answer"] != NEW]
+    except (OSError, ValueError, KeyError, TypeError) as exc:  # a package without docs/, or a damaged record: the triage stands without it
+        return [f"Not compared with the failures on file: {exc}"]
+    return ["On file (`bridgeforge failures`):", *(line for failure in judged for line in lines_of(failure))] if judged else []
+
+
 def _run_log_triage(args: argparse.Namespace) -> int:
     try:
         result = triage_log(args.log, args.mod_prefix, mods_dir=args.mods_dir, all_mods=args.all_mods, last_sessions=args.last_sessions)
@@ -271,7 +283,7 @@ def _run_log_triage(args: argparse.Namespace) -> int:
                 print(f"  top mod frame: {event['top_mod_frame']}")
             if event.get("kind") == "jvm-crash" and event.get("top_mod"):
                 print(f"  nearest mod frame: {event['top_mod']} ({event['mod_frames'][0]['class']})")
-        for line in unknown_dialog_lines(result):
+        for line in [*unknown_dialog_lines(result), *(_seen_before(args.log) if result["fatal"] else [])]:
             print(line)
         for event in result["mod_errors"]:
             print(f"MOD-ERROR {event.get('source') or 'line ' + str(event['line'])}: {event.get('top_mod_frame') or event['message']}")
