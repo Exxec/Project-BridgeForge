@@ -1476,7 +1476,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
 - 104.69 **`requalify` stopped on a locked folder and called eight passed mods failed** (found 2026-12-30 on its first run with the live gate on real data).
   A workspace whose folder Windows has locked ended the command. It is now named and left out, and counts against the gate only when a run is missing somewhere.
   The eight: recording one mod of a group again wrote the run's record anew with that mod alone, so the record no longer named the others (34 of 629 run lines). `write_run_record` now keeps the other members of the
-  same run (same manifest) and what was observed of it. For the records already written, `evidence-audit` lets the run's manifest decide when the mod's own line is BOUND to that very manifest: it must name the mod, with
+  same launch (same manifest and log) and what was observed of it; a second launch of the same plan writes over the log, so then the others are only named, as `replaced_members`. For the records already written, `evidence-audit` lets the run's manifest decide when the mod's own line is BOUND to that very manifest: it must name the mod, with
   these files. Real data after the fix: 267 of 292 mods RC10 touches have a passing run of today's files, 0 failed, 2 changed since (Erexeus 1.3.0, Nightcross Armory 2.2.0), 23 without a run, nearly all copies of
   other people's current mods. Tests: `test_requalify.py`, `test_live_trust.py`, `test_evidence_audit.py`.
   Status: PR #459

@@ -52,18 +52,23 @@ def _record(path: Path) -> tuple[dict | None, tuple[str, str] | None]:
     return (data, None) if isinstance(data, dict) else (None, (INCOMPLETE, f"the run record {path.name} holds no object"))
 
 
-def _against_record(run: dict, record: dict, workspace: str) -> list[tuple[str, str]]:
-    members = [m for m in record.get("members") or [] if isinstance(m, dict) and m.get("workspace") == workspace]
-    if not members:
-        if run.get("provenance") == "BOUND" and run.get("manifest_id") and run["manifest_id"] == record.get("manifest_id"):
-            return []  # recorded again for another mod, before a record kept the rest (2026-12-30): the manifest decides
+def _member(record: dict, workspace: str) -> dict | None:
+    return next((m for m in record.get("members") or [] if isinstance(m, dict) and m.get("workspace") == workspace), None)
+
+
+def _against_record(run: dict, record: dict, workspace: str, mod_id: object) -> list[tuple[str, str]]:
+    member = _member(record, workspace)
+    if workspace in (record.get("replaced_members") or []):
+        return [(CONTRADICTORY, "the run was played again under the same id without recording this mod: the files are the second run's")]
+    # Until 2026-12-30 recording one mod again dropped the others from the record. The manifest then says whether this mod was in the run.
+    if member is None and not (run.get("provenance") == "BOUND" and run.get("manifest_id") and run["manifest_id"] == record.get("manifest_id")):
         return [(CONTRADICTORY, "the run record does not name this mod")]
-    found = [(CONTRADICTORY, f"{key}: this mod's line says {run.get(key)}, the run record {members[0].get(key)}")
-             for key in _COMPARED if run.get(key) is not None and run.get(key) != members[0].get(key)]
+    found = [(CONTRADICTORY, f"{key}: this mod's line says {run.get(key)}, the run record {member.get(key)}")
+             for key in _COMPARED if member is not None and run.get(key) is not None and run.get(key) != member.get(key)]
     if run.get("verdict") != "PASS":
         found.append((CONTRADICTORY, f"the run passed, and was then recorded again as {run.get('verdict')}"))
-    if not members[0].get("mod_id"):
-        found.append((INCOMPLETE, "the run record does not give this mod's id, so the manifest could not be compared"))
+    if not mod_id:
+        found.append((INCOMPLETE, "the mod's id is not known, so the manifest could not be compared"))
     if record.get("jvm_crashes"):
         found.append((CONTRADICTORY, "the run record lists a crash of Java during the run"))
     if run.get("manifest_id") != record.get("manifest_id"):
@@ -125,9 +130,9 @@ def _of_the_run(workspace: Path, run: dict, logs: list[Path]) -> tuple[str, list
     found = [trouble] if trouble else []
     kind = None
     if record is not None:
-        found += _against_record(run, record, workspace.name) + _against_log(record, logs)
-        named = [m for m in record.get("members") or [] if isinstance(m, dict) and m.get("workspace") == workspace.name]
-        mod_id = named[0].get("mod_id") if named else (read_mod_info(workspace / "working") or {}).get("id")
+        named = _member(record, workspace.name)
+        mod_id = (named if named is not None else read_mod_info(workspace / "working") or {}).get("id" if named is None else "mod_id")
+        found += _against_record(run, record, workspace.name, mod_id) + _against_log(record, logs)
         kind = BOOT if (record.get("manifest") or {}).get("kind") == "boot" else LIVE
     if mod_id is not None or not run.get("manifest_id"):
         found += _against_manifest(run, mod_id, logs)
