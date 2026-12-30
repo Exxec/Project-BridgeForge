@@ -10,7 +10,11 @@ from types import SimpleNamespace
 from unittest import mock
 
 from bridgeforge.live_queue import CONFIG_RELATIVE, INTERRUPTED_LINE, live_queue
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, room_on_disk
+
+
+def setUpModule() -> None:
+    room_on_disk()
 
 
 class LiveQueueTests(unittest.TestCase):

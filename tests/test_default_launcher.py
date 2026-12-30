@@ -10,7 +10,11 @@ from bridgeforge.live import live_run
 from bridgeforge.probe import probe_record
 from bridgeforge.rig.default_launcher import DIRECT_BAT, FRPP_BAT, enable_for, launcher_for
 from bridgeforge.save import save_reload_run
-from tests.support import link_dir, resolved_temp_dir
+from tests.support import link_dir, resolved_temp_dir, room_on_disk
+
+
+def setUpModule() -> None:
+    room_on_disk()
 
 
 def _rig(base: Path, *, enabled: list[str], frpp: bool = True) -> Path:

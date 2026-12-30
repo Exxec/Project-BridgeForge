@@ -12,7 +12,11 @@ from unittest import mock
 
 import tests.support  # noqa: F401  (registry guard, environment, and the suite's own pause-flag path)
 from bridgeforge.live import pause
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, room_on_disk
+
+
+def setUpModule() -> None:
+    room_on_disk()
 
 
 class PauseFlagTests(unittest.TestCase):

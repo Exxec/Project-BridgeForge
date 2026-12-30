@@ -42,6 +42,40 @@ class PackageSmokeTests(unittest.TestCase):
                 _write(root / "translated/data/hulls/ship_data.csv", "name,id\n旗舰,smoke_ship\n")
                 ps.put_back(root, command, lambda step: root / f"{step}.log")
 
+    def test_the_installed_copy_must_come_from_the_environment_and_match_the_commit(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "env/bridgeforge/__init__.py", "")
+            _write(root / "env/bridgeforge/part.py", "")
+            _write(root / "digests.json", json.dumps(ps.hashes_of(root / "env")))
+
+            def ask(home: str) -> str:
+                return ps.run([sys.executable, "-c", ps.INSIDE, str(root / home), str(root / "digests.json")], root / "env", root / "modules.log")
+
+            with mock.patch.dict(os.environ, {"PYTHONOPTIMIZE": "1"}):
+                self.assertEqual(ask("env").strip(), "1 modules")
+                with self.assertRaisesRegex(ps.SmokeError, "comes from"):
+                    ask("elsewhere")
+                _write(root / "env/bridgeforge/part.py", "x = 1")
+                with self.assertRaisesRegex(ps.SmokeError, "missing or different.*part.py"):
+                    ask("env")
+                (root / "env/bridgeforge/part.py").unlink()
+                with self.assertRaisesRegex(ps.SmokeError, "missing or different.*part.py"):
+                    ask("env")
+
+    def test_any_file_or_folder_that_was_not_there_before_is_left_over(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / "lib/own.py", "")
+            before = ps.files_of(root)
+            _write(root / "lib/bridgeforge/__pycache__/a.pyc", "")
+            ps.refuse_leftovers(before, root)
+            for left in ("lib/tests/support.py", "lib/rules.json"):
+                _write(root / left, "")
+                with self.assertRaisesRegex(ps.SmokeError, left):
+                    ps.refuse_leftovers(before, root)
+                (root / left).unlink()
+            with self.assertRaisesRegex(ps.SmokeError, "lib/tests"):
+                ps.refuse_leftovers(before, root)
+
     def _smoke(self, root: Path, held: list[str], use=None) -> dict:
         """`smoke` with the build and the installation replaced: only what it judges itself is left."""
         def run(command: list[str], _folder: Path, _log: Path) -> str:

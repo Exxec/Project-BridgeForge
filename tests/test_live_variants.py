@@ -17,8 +17,12 @@ from bridgeforge.probe.probe_record import accepted_probe_findings, record_group
 from bridgeforge.run_manifest import prepare_run, release_run
 from bridgeforge.safeio import safe_rmtree
 from tests.bound_runs import CONTENT_IDS, LOAD, MENU, SAVED
-from tests.support import link_dir, resolved_temp_dir
+from tests.support import link_dir, resolved_temp_dir, room_on_disk
 from tests.support import write_text as _write
+
+
+def setUpModule() -> None:
+    room_on_disk()
 
 
 def _build(folder: Path, hull: str, mod_id: str = "mod_a", deps: list[str] | None = None) -> Path:
