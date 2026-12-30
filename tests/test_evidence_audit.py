@@ -116,7 +116,55 @@ class EvidenceAuditTests(unittest.TestCase):
 
     def test_the_line_and_the_record_must_say_the_same(self) -> None:
         self._says(self._case(lambda p: p.record(verdict="FAIL")), "CONTRADICTORY", "verdict")
-        self._says(self._case(lambda p: p.record(workspace="Else")), "CONTRADICTORY", "does not name this mod")
+        def another_manifest(p: Played) -> None:
+            p.manifest_id = "0" * 64
+            p.record(workspace="Else")
+
+        self._says(self._case(another_manifest), "CONTRADICTORY", "the run record does not name this mod")
+
+    def test_a_record_written_again_for_another_mod_leaves_this_one_to_the_manifest(self) -> None:
+        def again(mod_id: str = "m", digest: str | None = None, **line):
+            def change(p: Played) -> None:
+                p.manifest_id = p.manifest(mod_id, digest)
+                p.line(**line)
+                p.record(workspace="Else", mod_id="else")
+            return change
+
+        self.assertEqual(self._case(again())["verdict"], "SOUND")
+        self._says(self._case(again("someone")), "CONTRADICTORY", "does not name this mod as one it tests")
+        self._says(self._case(again(digest="0" * 64)), "CONTRADICTORY", "other files")
+        self._says(self._case(again(provenance="LEGACY")), "CONTRADICTORY", "the run record does not name this mod")
+
+        def refused_later(p: Played) -> None:
+            again()(p)
+            runs = p.workspace / "reports" / "live_runs.jsonl"
+            passed = runs.read_text(encoding="utf-8")
+            _write(runs, passed + json.dumps({**json.loads(passed), "verdict": "NOT_ACCEPTED"}) + "\n")
+
+        self._says(self._case(refused_later), "CONTRADICTORY", "recorded again as NOT_ACCEPTED")
+
+    def test_what_the_record_says_of_the_whole_run_counts_for_a_mod_it_does_not_name(self) -> None:
+        def says(**change):
+            def make(p: Played) -> None:
+                p.record(workspace="Else", mod_id="else")
+                path = p.queue / "_live" / "RUN-1.json"
+                data = json.loads(path.read_text(encoding="utf-8"))
+                _put(path, {**data, **change, "evidence": {**data["evidence"], **change.get("evidence", {})}})
+            return make
+
+        self._says(self._case(says(jvm_crashes=[{"file": "x"}])), "CONTRADICTORY", "crash of Java")
+        self._says(self._case(says(evidence={"status": "REFUSED"})), "CONTRADICTORY", "judged REFUSED")
+        self._says(self._case(says(evidence={"milestones": {}})), "INCOMPLETE", "did not show: combat")
+        self._says(self._case(says(replaced_members=["Mod"])), "CONTRADICTORY", "played again under the same id")
+
+        def nameless(p: Played) -> None:
+            _write(p.working / "mod_info.json", '{"version": "1"}')
+            p.digest = shipped_hash(p.working)
+            p.manifest_id = p.manifest()
+            p.line()
+            p.record(workspace="Else", mod_id="else")
+
+        self._says(self._case(nameless), "INCOMPLETE", "id is not known")
 
     def test_a_report_that_does_not_say_what_the_run_showed(self) -> None:
         self._says(self._case(lambda p: p.report("READY_FOR_LIVE_TEST")), "CONTRADICTORY", "READY_FOR_LIVE_TEST")
@@ -187,7 +235,7 @@ class EvidenceAuditTests(unittest.TestCase):
 
         self._says(self._case(changed(jvm_crashes=["hs_err_pid7.log"])), evidence_audit.CONTRADICTORY, "a crash of Java")
         self._says(self._case(changed(evidence={"status": "UNACCEPTABLE", "problems": ["cut off"]})), evidence_audit.CONTRADICTORY, "UNACCEPTABLE: cut off")
-        self._says(self._case(lambda p: p.record(mod_id=None)), evidence_audit.INCOMPLETE, "does not give this mod's id")
+        self._says(self._case(lambda p: p.record(mod_id=None)), evidence_audit.INCOMPLETE, "id is not known")
 
     def test_a_queue_with_nothing_to_look_at_is_not_well(self) -> None:
         from bridgeforge.cli import main

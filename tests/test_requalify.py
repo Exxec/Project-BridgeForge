@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from bridgeforge import requalify as rq
+from bridgeforge import requalify as rq, target_impact
 from bridgeforge.cli import main
 from bridgeforge.targets import core_identity, load_build, record_build, registry, set_target
 from tests.support import resolved_temp_dir
@@ -169,6 +169,22 @@ class RequalifyTests(unittest.TestCase):
     def test_a_missing_rig_is_no_matter_when_everything_was_played(self) -> None:
         self.made.rig(_core(self.made.root, "old", RC9))
         self.assertEqual(self.made.gate("live")[0], rq.PASSED)
+
+    def test_a_locked_workspace_is_named_and_counts_only_when_a_run_is_missing(self) -> None:
+        _write(self.made.queue / "Locked" / "working" / "mod_info.json", json.dumps({"id": "else", "version": "1"}))
+        folders = target_impact._mod_folders
+
+        def refused(place: Path) -> list[Path]:
+            if place.name == "Locked":
+                raise PermissionError(5, "Access is denied", str(place))
+            return folders(place)
+
+        with mock.patch.object(target_impact, "_mod_folders", refused), contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(self.made.gate("live")[0], rq.PASSED)
+            self.assertNotIn("Locked", self.made.gate("live")[1])
+            self.made.line(game_build=RC10, verdict="FAIL")
+            self._is("live", rq.NOT_DONE, "1 open workspace(s) could not be read, and may hold a missing run: Locked")
+        self.assertIn("Locked is left out", said.getvalue())
 
     def test_what_a_workspace_is_worth(self) -> None:
         def row(verdict: str, evidence: str) -> dict:

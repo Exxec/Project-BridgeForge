@@ -280,8 +280,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 110.11 (M) **The same battles with modded fleets.** Owner 2026-12-29: "do another round of testing with modded fleets from the most popular 5 mods. Especially UAF, diable avianics, arma armetura, scalar tech and possibly
   interstellar imperium ... I'd like to see if it makes any difference". 110.10's battles, each mod's fleet of its own standard loadouts (80 to 90 deployment points) against its mirror image, with the mark on the first
   cruiser. After the vanilla round, which it is compared with. Test: a mark's lead over the same fleets without one, per mod, beside the vanilla lead; a difference counts only beyond chance.
-  Prepared 2026-12-29: the battle mod reads its fleets from a file and says when a variant is missing. Not played yet.
-  Status: NEEDS-LIVE (after 110.10's night)
+  Prepared 2026-12-29: the battle mod reads its fleets from a file and says when a variant is missing.
+  Played 2026-12-30: 104 battles (a trial of 14 and three rounds of 30) beside the 216 with vanilla fleets, until the owner ended live testing. Won with modded fleets: no mark 8 of 18, core system 11 of 18, Scrambler 8 of 17,
+  Lance 5 of 17, Sleeper 12 of 17, Detonator 12 of 17. Compared inside each fleet, no mark's lead over the same fleets without one is beyond chance (+-0.38 of a fleet; vanilla +-0.27), and no modded lead differs from its vanilla
+  one beyond chance (+-0.47). Both together, Detonator comes closest: +0.19 +-0.22. Three or four battles per mark and mod say nothing about one mod. Three more rounds are prepared; the queue goes on from there.
+  Status: DONE 2026-12-30 (played; no difference shown, a small one is not ruled out)
 
 **111. Map changes to affected projects.** Use the seven-project scope in 107.
 - 111.1 (M) **Build a dependency graph.** Record producers, consumers, pins, shared fixtures, game APIs and owning
@@ -384,7 +387,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   (`test_forwarding_methods.py`). Left are mostly calls that only exist on Linux and options that may be missing by their type alone.
   Third part 2026-12-30: the last 106 went, again without an ignore or a looser option, so the baseline is empty and any fault fails. What only Linux has is now behind `sys.platform`, which mypy understands. No wrong result came out;
   a worker that never started now ends in a sentence instead of "'NoneType' object has no attribute 'pid'".
-  Status: PR #458
+  Status: DONE 2026-12-30 (#458)
 
 **115. Qualify packaged releases and new game builds.**
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in
@@ -1470,6 +1473,13 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   reference prefill compared placeholders only. In a CSV's `options` column they now also compare the ids, in order. The pattern reads 8,059 of vanilla RC10's 8,082 option lines; most of the others are comments. Project Go #23 has the
   same rule. Nightcross itself is active upstream and not ours to repair. Tests: `test_translation.py` `test_a_changed_option_id_is_reported_and_not_applied`, `test_translate_batch.py`.
   Status: DONE 2026-12-30 (#454)
+- 104.69 **`requalify` stopped on a locked folder and called eight passed mods failed** (found 2026-12-30 on its first run with the live gate on real data).
+  A workspace whose folder Windows has locked ended the command. It is now named and left out, and counts against the gate only when a run is missing somewhere.
+  The eight: recording one mod of a group again wrote the run's record anew with that mod alone, so the record no longer named the others (34 of 629 run lines). `write_run_record` now keeps the other members of the
+  same launch (same manifest and log) and what was observed of it; a second launch of the same plan writes over the log, so then the others are only named, as `replaced_members`. For the records already written, `evidence-audit` lets the run's manifest decide when the mod's own line is BOUND to that very manifest: it must name the mod, with
+  these files. Real data after the fix: 267 of 292 mods RC10 touches have a passing run of today's files, 0 failed, 2 changed since (Erexeus 1.3.0, Nightcross Armory 2.2.0), 23 without a run, nearly all copies of
+  other people's current mods. Tests: `test_requalify.py`, `test_live_trust.py`, `test_evidence_audit.py`.
+  Status: PR #459
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
