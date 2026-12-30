@@ -1,0 +1,1 @@
+- `minimize-mods --boot`: a log that a mod writes into its own folder at every start (Prepatcher) no longer ends the search (ROADMAP-3 112.2).

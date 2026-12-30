@@ -164,7 +164,9 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   first run, or when that run itself crashed (independent review 2026-12-29, 11 findings, and four from the review of the fixes). A change only shown through its user (an inner class) goes to a person. `fix-coverage` now also says when the rig
   did not hold the working copy's files. Reading the harness for it showed that a battle longer than 90 s would have been paused by the harness's own SPACE and given up on at 255 s: it now
   waits as long as the config's battle. Tests: `test_battle_retry.py`, `test_live_run.py`.
-  Status: NEEDS-LIVE (a first real follow-up on the rig)
+  First real follow-up 2026-12-29 (DIAG-FU-20261230-DARA, Disassemble Reassemble): the run had not shown `dara_manta_Freight`; one battle was planned, played and showed it, and the four classes no battle reaches
+  went to a person. Their reason now says what to play (a mission by name, or the data file that names the class).
+  Status: DONE 2026-12-29 (#439)
 - 109.3 (M) **Try unfamiliar complex mods before expanding.** Select two unfamiliar mods with different dependencies.
   Compare manual and targeted runs for observed behaviors, retries, elapsed time and human interventions. Record
   live evidence separately from fixture results and use the gaps to reprioritize 110 before starting it.
@@ -240,6 +242,12 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   shows the results to Shark. Test: two runs without a mark on either side show how far equal fleets differ by chance, and a mark's effect counts only beyond that.
   Status: OPEN
 
+- 110.11 (M) **The same battles with modded fleets.** Owner 2026-12-29: "do another round of testing with modded fleets from the most popular 5 mods. Especially UAF, diable avianics, arma armetura, scalar tech and possibly
+  interstellar imperium ... I'd like to see if it makes any difference". 110.10's battles, each mod's fleet of its own standard loadouts (80 to 90 deployment points) against its mirror image, with the mark on the first
+  cruiser. After the vanilla round, which it is compared with. Test: a mark's lead over the same fleets without one, per mod, beside the vanilla lead; a difference counts only beyond chance.
+  Prepared 2026-12-29: the battle mod reads its fleets from a file and says when a variant is missing. Not played yet.
+  Status: NEEDS-LIVE (after 110.10's night)
+
 **111. Map changes to affected projects.** Use the seven-project scope in 107.
 - 111.1 (M) **Build a dependency graph.** Record producers, consumers, pins, shared fixtures, game APIs and owning
   tests. Check VoidSmith and SpriteForge pins when their integrations start. Detect cycles, unknown edges and
@@ -285,7 +293,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   the smallest set seen to fail. Tests (every pair of ten): `test_mod_set_minimize.py`. An independent review (2026-12-29) showed MINIMAL resting on
   earlier answers that no longer held, on another launcher or a mod changed meanwhile, and on a logged error that had not stopped the game: such answers are now seen again (CHANGED), asked anew or
   refused. It also found that Ctrl+C in any boot test left the rig with the test's mod list; the rig's own list now always comes back. Open: a first `--boot` run in the rig.
-  Status: NEEDS-LIVE (a first `minimize-mods --boot` run in the rig; built in #427)
+  First real run 2026-12-29 (MINIMIZE-20261230, a made-up mod naming a missing sound): the game's Fatal was read rightly, then the search ended as "changed", because Prepatcher writes its log into its own folder at every
+  start. Logs no longer count as a change of a mod.
+  Status: NEEDS-LIVE (the same run again with the fix of #439; built in #427)
 
 **113. Reproduce a known-good suite.** Keep manifests local when they refer to private inputs.
 - 113.1 (M) **Snapshot successful qualification.** Record all seven commits, game, Java and Python versions,

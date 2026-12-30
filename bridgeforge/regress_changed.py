@@ -116,6 +116,7 @@ SHARED_CODE = {
     "bridgeforge/report_status.py": "decides whether a mod is ready to run",
     "bridgeforge/revenantlib_contract.py": "checks RevenantLib",
     "bridgeforge/safeio.py": "writes and deletes files",
+    "bridgeforge/scan/scan_class_references.py": "lists the classes a mod's data names",
     "bridgeforge/scan/scan_classfile.py": "reads class files",
     "bridgeforge/scan/scan_common.py": "holds names the checks share",
     "bridgeforge/scan/scan_game_version.py": "reads the core's version",

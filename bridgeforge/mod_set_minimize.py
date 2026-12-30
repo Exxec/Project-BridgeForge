@@ -218,9 +218,13 @@ def read_mods(folder: Path, enabled: Path) -> tuple[list[str], dict[str, frozens
     return order, needs, {mod: _stamp(folders[mod]) for mod in order}, notes
 
 
+_LOG = re.compile(r"\.log(\.\d+)?$", re.IGNORECASE)
+
+
 def _stamp(folder: Path) -> str:
-    """Changes with any file of the mod that is written, added or taken away; the contents are not read."""
-    files = sorted((path.relative_to(folder).as_posix(), path.stat().st_size, path.stat().st_mtime_ns) for path in folder.rglob("*") if path.is_file())
+    """Changes with any file of the mod that is written, added or taken away; the contents are not read. A log is no part of the mod: Prepatcher
+    writes `logs/prepatcher.log` into its own folder at every start, which ended the first real search after one run (MINIMIZE-20261230)."""
+    files = sorted((path.relative_to(folder).as_posix(), path.stat().st_size, path.stat().st_mtime_ns) for path in folder.rglob("*") if path.is_file() and not _LOG.search(path.name))
     return hashlib.sha256(json.dumps(files).encode()).hexdigest()[:16]
 
 
