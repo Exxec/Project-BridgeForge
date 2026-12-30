@@ -116,6 +116,10 @@ def java_seen() -> bool | None:
     """Whether a game or any other Java program runs, or None when the list of programs cannot be read."""
     try:
         listed = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace", timeout=60, check=False)
+    except FileNotFoundError:  # no Windows
+        import psutil
+
+        return not {f"{(process.info['name'] or '').lower()}.exe" for process in psutil.process_iter(["name"])}.isdisjoint(GAME_PROGRAMS)
     except (OSError, subprocess.TimeoutExpired):
         return None  # not known: `game_running` takes it for a game, `machine-ready` says so
     names = {line.split('","')[0].strip('"').lower() for line in listed.stdout.splitlines()}
