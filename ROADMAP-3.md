@@ -537,6 +537,11 @@ or failed case against the owning project's tools.
 **126. Maintain skills and verified knowledge.**
 - 126.1 (M) **Add skill-maintainer.** Check paths, versions, CLI examples, discovery parity and approval rules.
   Run safe examples on fixtures. Detect a removed flag and the published-branch conflict in 123.2.
+  Built 2026-12-30: `bridgeforge skill-check` reads CLAUDE.md, the revival guide, this repository's skills and the machine's own as a session would: every command, subcommand and option must exist, a whole
+  line of a code block is parsed as the command line would, scripts with their flags and paths must be there, `ruff@` must be the pinned one, and advice to rewrite a pushed branch, merge an unnamed head, use the
+  shared stash or throw work away is named unless the words around it forbid it. A command that is taken away is kept in `tests/retired_commands.json`, so a text that still names it is found. The first run over
+  18 files found nothing stale. Its review changed every real mention in them one at a time: options alone in a span, subcommands without a flag and names taken away had gone unseen; now they are seen.
+  Examples are parsed, never run: whether a command works is 114.1's question. The `skill-maintainer` skill says when to use it. Tests: `test_skill_check.py`, which also holds this repository's own texts to it in CI.
   Status: OPEN
 - 126.2 (S) **Add suite-knowledge.** Connect the 116 index to session handoffs. Retrieve a verified solution
   with its scope and reject a stale match. Keep machine-private data local.

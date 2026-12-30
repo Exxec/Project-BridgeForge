@@ -58,6 +58,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "machine_ready": ("machine-ready",),
     "failure_index": ("failures",),
     "suite_skills": ("suite-skills",),
+    "skill_check": ("skill-check",),
     "cmd_battle_scenario": ("battle-scenario",),
     "probe.revalidate_plan": ("revalidate-plan",),
     "obf_relink": ("obf-relink",),

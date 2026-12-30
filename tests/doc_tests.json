@@ -72,6 +72,7 @@
       ".agents/skills/bridgeforge-pr/SKILL.md",
       ".agents/skills/bridgeforge-revive/SKILL.md",
       ".agents/skills/bridgeforge-rule-experiment/SKILL.md",
+      ".agents/skills/skill-maintainer/SKILL.md",
       ".agents/skills/suite-finish/SKILL.md",
       ".agents/skills/suite-start/SKILL.md",
       ".claude/skills/bridgeforge-catalogue/SKILL.md",
@@ -80,8 +81,31 @@
       ".claude/skills/bridgeforge-pr/SKILL.md",
       ".claude/skills/bridgeforge-revive/SKILL.md",
       ".claude/skills/bridgeforge-rule-experiment/SKILL.md",
+      ".claude/skills/skill-maintainer/SKILL.md",
       ".claude/skills/suite-finish/SKILL.md",
       ".claude/skills/suite-start/SKILL.md"
+    ],
+    "test_skill_check": [
+      ".agents/skills/bridgeforge-catalogue/SKILL.md",
+      ".agents/skills/bridgeforge-new-check/SKILL.md",
+      ".agents/skills/bridgeforge-parallel-items/SKILL.md",
+      ".agents/skills/bridgeforge-pr/SKILL.md",
+      ".agents/skills/bridgeforge-revive/SKILL.md",
+      ".agents/skills/bridgeforge-rule-experiment/SKILL.md",
+      ".agents/skills/skill-maintainer/SKILL.md",
+      ".agents/skills/suite-finish/SKILL.md",
+      ".agents/skills/suite-start/SKILL.md",
+      ".claude/skills/bridgeforge-catalogue/SKILL.md",
+      ".claude/skills/bridgeforge-new-check/SKILL.md",
+      ".claude/skills/bridgeforge-parallel-items/SKILL.md",
+      ".claude/skills/bridgeforge-pr/SKILL.md",
+      ".claude/skills/bridgeforge-revive/SKILL.md",
+      ".claude/skills/bridgeforge-rule-experiment/SKILL.md",
+      ".claude/skills/skill-maintainer/SKILL.md",
+      ".claude/skills/suite-finish/SKILL.md",
+      ".claude/skills/suite-start/SKILL.md",
+      "CLAUDE.md",
+      "docs/BRIDGEFORGE_REVIVAL_GUIDE.md"
     ],
     "test_source_paths": [
       "docs/BUG_CLASSES.md"
@@ -106,6 +130,7 @@
     "test_runtime_context_interop",
     "test_scan_port",
     "test_shared_skills",
+    "test_skill_check",
     "test_source_paths",
     "test_standing_acceptance"
   ]
