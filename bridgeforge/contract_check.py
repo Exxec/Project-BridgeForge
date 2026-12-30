@@ -266,7 +266,7 @@ def run_cli(args: argparse.Namespace) -> int:
 
         try:
             kept = remember(rows, state_dir(), _is_on_the_main_line(checkout_root()))
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             print(f"bridgeforge: the pairs that fit could not be kept: {error}", file=sys.stderr)
             return 2
         print(f"kept as fitting: {', '.join(kept)}" if kept else "nothing kept: this checkout has changes or is not at a commit of origin's main line, or no pair fits", file=sys.stderr)

@@ -411,6 +411,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   plan tests and reserve worktrees within 110.6 budgets. Detect overlapping edits and resume interrupted work.
   Built 2026-12-30: `bridgeforge roadmap-next [ITEM]`, which reads and changes nothing. An open item can start when no unfinished item is named in its task and no worktree holds work for it; a task that speaks of the owner
   or an approval is marked. Work under way is found by the owner note of `worktree take`, the branch name or the commits, with what is not committed, so an interrupted item is gone on with where it lies.
+  A branch without a folder counts too, also one only on GitHub. Its reviewer found that way that 106, 119, 120, 121 and 122 had been begun on 2026-12-26 on branches nobody opened a pull request for (`feat/106-review-inventory` holds them all).
   Files changed in two worktrees are named, except what one branch has from the other. With an item it gives the tests of the changed files. At most four at once until 110.6 has measured it; reserving stays
   `worktree take`. That an item is named does not prove that it must come first: the line says which, and a person decides. Tests: `test_roadmap_next.py`.
   Status: PR #441
