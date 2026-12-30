@@ -52,7 +52,7 @@ def _is_number(value: object) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _normalize_samples_entry(entry: dict) -> dict[str, object]:
+def _normalize_samples_entry(entry: dict) -> dict[str, Any]:
     """One mod of a `spw-performance-1` report. `attributed_samples` stays None where SPW could not tell: never 0."""
     samples = entry.get("attributed_samples")
     confidence = entry.get("attribution_confidence")
@@ -65,7 +65,7 @@ def _normalize_samples_entry(entry: dict) -> dict[str, object]:
             "limitations": limitations}
 
 
-def _normalize_mod_entry(entry: dict) -> dict[str, object]:
+def _normalize_mod_entry(entry: dict) -> dict[str, Any]:
     _id_key, mod_id = _first_present(entry, _MOD_ID_KEYS)
     cpu_key, cpu_value = _first_present(entry, _CPU_SHARE_KEYS)
     scripts_key, scripts_value = _first_present(entry, _TOP_SCRIPTS_KEYS)
@@ -74,7 +74,7 @@ def _normalize_mod_entry(entry: dict) -> dict[str, object]:
         limitations.append("no recognized mod-identifier key on this entry")
     if cpu_key is None:
         limitations.append("no recognized CPU-share key on this entry")
-    scripts: list[dict[str, object]] = []
+    scripts: list[dict[str, Any]] = []
     if isinstance(scripts_value, list):
         for script in scripts_value:
             if isinstance(script, dict):
@@ -92,9 +92,9 @@ def _normalize_mod_entry(entry: dict) -> dict[str, object]:
     }
 
 
-def _normalize_startup(data: dict) -> dict[str, object]:
+def _normalize_startup(data: dict) -> dict[str, Any]:
     top_key, top_value = _first_present(data, _STARTUP_TOP_KEYS)
-    per_mod: dict[str, object] = {}
+    per_mod: dict[str, Any] = {}
     limitations: list[str] = []
     if isinstance(top_value, dict):
         _pm_key, pm_value = _first_present(top_value, _STARTUP_PER_MOD_KEYS)
@@ -110,7 +110,7 @@ def _normalize_startup(data: dict) -> dict[str, object]:
     return {"total_ms": total, "per_mod_ms": per_mod, "limitations": limitations}
 
 
-def ingest_spw_report(path: Path) -> dict[str, object]:
+def ingest_spw_report(path: Path) -> dict[str, Any]:
     """Read SPW's `performance-report.json` and normalize it into per-mod CPU share, top scripts
     and startup time. Never writes, never imports SPW code -- see the module docstring."""
     report_path = Path(path).expanduser().resolve()
@@ -127,7 +127,7 @@ def ingest_spw_report(path: Path) -> dict[str, object]:
     counts_samples = raw.get("schema_version") == SPW_PERFORMANCE_SCHEMA
     normalize = _normalize_samples_entry if counts_samples else _normalize_mod_entry
     list_key, mod_list = _first_present(raw, _MOD_LIST_KEYS)
-    per_mod: list[dict[str, object]] = []
+    per_mod: list[dict[str, Any]] = []
     if isinstance(mod_list, list):
         for entry in mod_list:
             if isinstance(entry, dict):
@@ -170,7 +170,7 @@ def _normalize_message(message: str) -> str:
     return _ADDRESS_SUFFIX_RE.sub("@*", message).strip()
 
 
-def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -> dict[str, object]:
+def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -> dict[str, Any]:
     """Count repeated identical (post-normalization) log lines per mod prefix.
 
     Real motivation (`docs/REVIVAL_ASSURANCE_PLAN.md` P6): Arkgneisis's
@@ -182,7 +182,7 @@ def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -
     if not path.is_file():
         raise SpwBridgeError(f"{path} is not an existing file.")
     prefixes = list(mod_prefixes or [])
-    counts: dict[str, dict[str, dict[str, object]]] = {prefix: {} for prefix in prefixes}
+    counts: dict[str, dict[str, dict[str, Any]]] = {prefix: {} for prefix in prefixes}
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     for line_no, raw in enumerate(lines, start=1):
         match = _LOG_LINE_RE.match(raw)
@@ -197,7 +197,7 @@ def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -
             bucket["count"] += 1
             bucket["last_line"] = line_no
 
-    by_prefix: dict[str, list[dict[str, object]]] = {}
+    by_prefix: dict[str, list[dict[str, Any]]] = {}
     total_spam_lines = 0
     for prefix, messages in counts.items():
         entries = [
@@ -295,8 +295,8 @@ def _check(metric: str, value: float | None, bounds: object, reason: str | None,
     return {"metric": metric, "value": value, "warn_at": warn_at, "fail_at": fail_at, "result": result, "reason": reason}
 
 
-def perf_gate(summary: dict[str, object], thresholds: dict[str, object] | None,
-              not_measured: dict[str, str] | None = None, at_most: dict[str, float] | None = None) -> dict[str, object]:
+def perf_gate(summary: dict[str, Any], thresholds: dict[str, Any] | None,
+              not_measured: dict[str, str] | None = None, at_most: dict[str, float] | None = None) -> dict[str, Any]:
     """PASS / WARN / NOT_MEASURED / FAIL a performance summary against owner-set thresholds.
 
     `summary` carries flat numeric metrics (e.g. `attributed_samples`, `startup_ms`, `spam_count`). `thresholds` maps a metric

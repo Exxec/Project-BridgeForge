@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 import zipfile
+from typing import Any
 
 from .archive_unpack import PACKED_SUFFIXES, as_zip
 from .archive_intake import _normalized_member_name, _sha256, _tree_sha256, inspect_zip_archive, stage_zip_archive
@@ -129,7 +130,7 @@ def strip_junk_members(archive: Path, entries: list[str]) -> Path:
 
 
 def intake_archive(archive: Path, repo_root: Path, *, name: str | None = None,
-                   selected_root: str | None = None, archaeology: bool = False, strip_junk: bool = False) -> dict[str, object]:
+                   selected_root: str | None = None, archaeology: bool = False, strip_junk: bool = False) -> dict[str, Any]:
     archive = archive.expanduser().resolve()
     raw_archive, stripped = None, []
     if archive.suffix.lower() in PACKED_SUFFIXES:  # the ZIP made of it is what is kept; the record names the download (88.5)

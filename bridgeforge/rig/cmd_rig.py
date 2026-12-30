@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from bridgeforge.bootstrap import bootstrap_mods
 from bridgeforge.build_tag import BuildTagError, DEFAULT_LABEL
@@ -676,7 +676,7 @@ def _run_perf_gate(args: argparse.Namespace) -> int:
         print("bridgeforge: give --perf-report and/or --log", file=sys.stderr)
         return 2
     try:
-        summary: dict[str, object] = {}
+        summary: dict[str, Any] = {}
         not_measured: dict[str, str] = {}
         at_most: dict[str, float] = {}
         report = ingest_spw_report(args.perf_report) if args.perf_report else None

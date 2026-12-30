@@ -7,6 +7,7 @@ import tempfile
 import zipfile
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.bytecode.bytecode import inspect_bytecode, rewrite_class
 from bridgeforge.bytecode.bytecode_diff import diff_bytecode
@@ -60,12 +61,12 @@ def load_bytecode_rules(path: Path) -> list[BytecodeRule]:
     return rules
 
 
-def plan_bytecode(inputs: list[Path], rules_path: Path) -> dict[str, object]:
+def plan_bytecode(inputs: list[Path], rules_path: Path) -> dict[str, Any]:
     selected = [path.expanduser().resolve() for path in inputs]
     rules = load_bytecode_rules(rules_path)
     inventory = inspect_bytecode(selected)
-    planned: list[dict[str, object]] = []
-    rejected: list[dict[str, object]] = []
+    planned: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
     hashes = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in selected}
     for rule in rules:
         kind = {"remap-class-reference": "type", "remap-method-reference": "method", "remap-field-reference": "field"}[rule.action]
@@ -97,7 +98,7 @@ def _refuse_leftovers(data: bytes, rules: list[BytecodeRule], where: str) -> Non
                              f"({rule.owner.rsplit('/', 1)[-1]}::{rule.name}) that no rule rewrites; output was discarded.")
 
 
-def apply_bytecode_class(input_path: Path, output_path: Path, rules_path: Path, approved_rule_ids: set[str]) -> dict[str, object]:
+def apply_bytecode_class(input_path: Path, output_path: Path, rules_path: Path, approved_rule_ids: set[str]) -> dict[str, Any]:
     """Apply explicitly approved exact rules to an output copy, never in place."""
     source, output = input_path.expanduser().resolve(), output_path.expanduser().resolve()
     if source == output: raise ValueError("Bytecode output must differ from input; in-place replacement is forbidden.")
@@ -124,7 +125,7 @@ def apply_bytecode_class(input_path: Path, output_path: Path, rules_path: Path, 
     return {"schema_version": 1, "mode": "REVIEW_APPLIED_TO_OUTPUT_COPY", "applied_rule_ids": [rule.id for rule in selected], "output": str(output), "semantic_diff": semantic}
 
 
-def apply_bytecode_jar(input_path: Path, output_path: Path, rules_path: Path, approved_rule_ids: set[str]) -> dict[str, object]:
+def apply_bytecode_jar(input_path: Path, output_path: Path, rules_path: Path, approved_rule_ids: set[str]) -> dict[str, Any]:
     """Write a replacement JAR copy while preserving non-class members byte-for-byte."""
     source, output = input_path.expanduser().resolve(), output_path.expanduser().resolve()
     if source == output or source.suffix.lower() != ".jar": raise ValueError("Bytecode JAR output must be a distinct .jar path.")

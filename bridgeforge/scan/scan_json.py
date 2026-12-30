@@ -8,6 +8,7 @@ from ..analysis_reuse import parsed_facts
 from ..game_csv import game_rows
 from ..models import ScanResult
 from pathlib import Path
+from typing import Any
 
 
 def _without_trailing_commas(text: str) -> str:
@@ -382,7 +383,7 @@ def _quote_barewords_and_keys(text: str) -> tuple[str, set[str]]:
     return _BAREWORD_TOKEN_PATTERN.sub(replace, text), tolerances
 
 
-def _parse_json(text: str, object_pairs_hook=None) -> tuple[object, set[str]]:
+def _parse_json(text: str, object_pairs_hook=None) -> tuple[Any, set[str]]:
     # Hooks may have caller-specific state or side effects; never reuse them.
     if object_pairs_hook is not None:
         return _parse_json_uncached(text, object_pairs_hook)
@@ -390,7 +391,7 @@ def _parse_json(text: str, object_pairs_hook=None) -> tuple[object, set[str]]:
                         lambda: _parse_json_uncached(text))
 
 
-def _parse_json_uncached(text: str, object_pairs_hook=None) -> tuple[object, set[str]]:
+def _parse_json_uncached(text: str, object_pairs_hook=None) -> tuple[Any, set[str]]:
     """Parse JSON the way Starsector's lenient (org.json-based) loader does.
 
     Strict `json.loads` is tried first so the common, well-formed case is not
@@ -588,7 +589,7 @@ def _json_encoding_finding(result: ScanResult, category: str, file: str, exc: Un
     result.add(id="json-encoding-unverified", category=category, severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"JSON could not be decoded as UTF-8 ({exc}). Encoding is separate from JSON structure; verify the target loader before conversion.", file=file)
 
 
-def _load_lenient_json_file(path: Path) -> object | None:
+def _load_lenient_json_file(path: Path) -> Any | None:
     """Read a Starsector-legacy JSON file (# comments, trailing commas) or return None.
 
     A byte that is not UTF-8 becomes U+FFFD and the file is read on, as the game does (RC8-63): one accented letter in a name

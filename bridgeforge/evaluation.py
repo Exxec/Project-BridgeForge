@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from .models import ScanResult, TargetProfile
 from bridgeforge.scan.scanner import scan_mod
@@ -22,7 +23,7 @@ def _finding_records(items: set[tuple[str, str, str | None]]) -> list[dict[str, 
     return [{"id": identifier, "classification": classification, "file": file} for identifier, classification, file in sorted(items, key=lambda item: (item[0], item[1], item[2] or ""))]
 
 
-def _release_inventory(scan: ScanResult) -> dict[str, object]:
+def _release_inventory(scan: ScanResult) -> dict[str, Any]:
     return {
         "file_count": len(scan.files),
         "java_source_count": sum(item["path"].endswith(".java") for item in scan.files),
@@ -32,7 +33,7 @@ def _release_inventory(scan: ScanResult) -> dict[str, object]:
     }
 
 
-def evaluate_releases(before_directory: Path, after_directory: Path, target: TargetProfile | None = None) -> dict[str, object]:
+def evaluate_releases(before_directory: Path, after_directory: Path, target: TargetProfile | None = None) -> dict[str, Any]:
     """Compare two mod releases without changing either input or claiming runtime equivalence."""
     before, after = before_directory.expanduser().resolve(), after_directory.expanduser().resolve()
     if before == after:

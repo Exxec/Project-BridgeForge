@@ -32,6 +32,11 @@ class PauseFlagTests(unittest.TestCase):
         self.assertIn(record["paused_at"], text)
         self.assertIn("live resume", text)
 
+    def test_the_first_pause_on_a_machine_makes_its_folder(self) -> None:
+        with resolved_temp_dir() as root:
+            pause.pause("owner", state=root / "a" / "b")
+            self.assertIn("owner", pause.refusal(state=root / "a" / "b"))
+
     def test_an_unreadable_flag_still_pauses(self) -> None:
         with resolved_temp_dir() as state:
             pause.pause_file(state).write_text("{not json", encoding="utf-8")

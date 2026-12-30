@@ -26,6 +26,7 @@ import re
 import shutil
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.scan.scan_spec_files import SPEC_FOLDERS, specs_in
 
@@ -247,7 +248,7 @@ def _game_json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False).replace("#", "\\u0023")
 
 
-def add_keys(text: str, values: dict[str, object], label: str) -> str:
+def add_keys(text: str, values: dict[str, Any], label: str) -> str:
     """`text`, a JSON object with the game's leniences, with `values` added right after its opening brace. The rest of the text,
     comments included, is kept as it is."""
     from bridgeforge.scan.scan_json import _parse_json
@@ -305,7 +306,7 @@ def _place(bank, gene: dict, copy: Path, core: Path) -> set[str]:
     from bridgeforge.target_impact import _core_data
 
     written: set[str] = set()
-    keys: dict[str, dict[str, object]] = {}
+    keys: dict[str, dict[str, Any]] = {}
     for member in gene["members"]:
         path = member["path"]
         data = _blob(bank, member["sha256"])

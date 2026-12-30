@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from .api_diff import render_method
 from .mod_files import jar_entries
@@ -66,7 +67,7 @@ def _locate(path: Path) -> tuple[Path, Path | None]:
 def check_revenantlib(path: Path) -> dict:
     jar, src = _locate(path)
     classes = _classes_from_jar(jar.read_bytes())
-    parsed: dict[str, object] = {}
+    parsed: dict[str, Any] = {}
     contract = []
     for owner, name, descriptor, replaces in CONTRACT:
         entry = {"call": f"{owner.replace('/', '.')}.{render_method(owner, name, descriptor).split(' ', 1)[-1]}", "replaces": replaces}

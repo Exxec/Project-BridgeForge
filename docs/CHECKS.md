@@ -371,7 +371,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_fleet_type_names` | `(path: Path) -> set[str]` | - |
 | `_float_or` | `(value: object, default: float=0.0) -> float` | - |
 | `_folder_content` | `(folder: Path) -> tuple[set[str], set[str], set[str]]` | (variant ids, wing ids, hull and skin ids) a mod folder defines. |
-| `_format_compile_error` | `(error: dict[str, object]) -> str` | - |
+| `_format_compile_error` | `(error: dict[str, Any]) -> str` | - |
 | `_game_csv_records` | `(text: str) -> dict[int, _GameCsvRecord]` | {first line: record} as the game's CSV reader splits a file: an unpaired `"` toggles quoting and `""` inside quotes is a literal quote, so a bare `"word"` inside a quoted field never ends it (RC8-39, live 2026-10-26). Keyed by line, not by id: ids repeat (a ship and a weapon description may share one) and the first row answered for the others. |
 | `_game_major` | `(version: str) -> str` | The launcher's major version, split as RC9's `ModManager$VersionInfo.setFromString` does (on `.`, `a-RC` and `a`; the first two parts, RC8-64): '0.98.5a-RC9' -> '0.98', '0.97a-RC11' -> '0.97', '0.9.1a' -> '0.9'. |
 | `_given_conditions` | `(data: bytes, found: set[str]) -> set[str]` | Those of a class's removed condition ids that it does more with than ask about them or take them off. |
@@ -422,7 +422,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_list` | `(value: object) -> list` | - |
 | `_lists_nothing` | `(block: object) -> bool` | A known-list block that is there and names nothing: `{"tags": []}`. |
 | `_load` | `(path: Path) -> dict` | The file's object, or {}. A stray non-UTF-8 byte (`data-file-not-utf8`) does not hide it. |
-| `_load_lenient_json_file` | `(path: Path) -> object \| None` | Read a Starsector-legacy JSON file (# comments, trailing commas) or return None. |
+| `_load_lenient_json_file` | `(path: Path) -> Any \| None` | Read a Starsector-legacy JSON file (# comments, trailing commas) or return None. |
 | `_load_rc8_vanilla_loose_script_classes` | `() -> frozenset[str]` | RC8's loose vanilla scripts (all 116: hull mods, ship systems, missions, world generation). |
 | `_loadable_sources` | `(root: Path, sources: dict[str, str]) -> set[str]` | The source classes the game compiles by itself: those at the path their package names. A source under src/ is for the build alone. |
 | `_loaded_faction_paths` | `(root: Path, vanilla_core: Path \| None, dependencies: Iterable[Path]=()) -> set[str] \| None` | `listed_faction_paths` of the mod, the game and the visible dependencies. None when the game is unknown, meaning "treat every faction as loaded". |
@@ -477,8 +477,8 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_own_specs` | `(root: Path, below: list[Path], folder: str, suffix: str) -> dict[str, dict]` | The mod's spec files, each laid over the files of the same path below it, as the game merges them. |
 | `_parse_class_file` | `(data: bytes) -> _ClassFileInfo \| None` | - |
 | `_parse_class_file_uncached` | `(data: bytes) -> _ClassFileInfo \| None` | Parse a .class file's constant pool and method table. |
-| `_parse_json` | `(text: str, object_pairs_hook=None) -> tuple[object, set[str]]` | - |
-| `_parse_json_uncached` | `(text: str, object_pairs_hook=None) -> tuple[object, set[str]]` | Parse JSON the way Starsector's lenient (org.json-based) loader does. |
+| `_parse_json` | `(text: str, object_pairs_hook=None) -> tuple[Any, set[str]]` | - |
+| `_parse_json_uncached` | `(text: str, object_pairs_hook=None) -> tuple[Any, set[str]]` | Parse JSON the way Starsector's lenient (org.json-based) loader does. |
 | `_part` | `(data: dict, key: str) -> dict` | - |
 | `_person_names_duplicate_lines` | `(path: Path) -> list[int]` | 1-based line numbers of rows that repeat an earlier row of the same file (blank rows ignored). |
 | `_planet_types` | `(folders: list[Path]) -> set[str]` | - |

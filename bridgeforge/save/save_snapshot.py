@@ -7,6 +7,7 @@ import shutil
 import stat
 import time
 from pathlib import Path
+from typing import Any
 
 from ..safeio import UnsafePathError, _replace, atomic_write_json, safe_rmtree
 from ..boot_test import _is_link, _running_java_under
@@ -130,7 +131,7 @@ def _validate_save_name(name: str, *, what: str) -> None:
         raise SaveSnapshotError(f"Refusing to use {name!r} as a {what} (not a real save name).")
 
 
-def snapshot_tag(runtime_dir: Path, save_name: str, tag: str) -> dict[str, object]:
+def snapshot_tag(runtime_dir: Path, save_name: str, tag: str) -> dict[str, Any]:
     """Copy <runtime_dir>/saves/<save_name>/ into <runtime_dir>/save_snapshots/<tag>/<save_name>/.
 
     Writes a manifest.json alongside the copy: tag, source save, any BF-style build tags found in the
@@ -155,7 +156,7 @@ def snapshot_tag(runtime_dir: Path, save_name: str, tag: str) -> dict[str, objec
     if snapshot_root.exists():
         raise SaveSnapshotError(f"{snapshot_root} already exists; choose a different tag.")
 
-    manifest: dict[str, object] = {
+    manifest: dict[str, Any] = {
         "schema_version": 1,
         "tag": tag,
         "source_save": save_name,
@@ -186,16 +187,16 @@ def snapshot_tag(runtime_dir: Path, save_name: str, tag: str) -> dict[str, objec
     }
 
 
-def snapshot_list(runtime_dir: Path) -> list[dict[str, object]]:
+def snapshot_list(runtime_dir: Path) -> list[dict[str, Any]]:
     """List every snapshot tag under <runtime_dir>/save_snapshots/, each with its parsed manifest."""
     runtime_dir = Path(runtime_dir).expanduser().resolve()
     root = _snapshots_root(runtime_dir)
     if not root.is_dir():
         return []
-    results: list[dict[str, object]] = []
+    results: list[dict[str, Any]] = []
     for child in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")):
         manifest_path = child / MANIFEST_FILE
-        manifest: dict[str, object] | None = None
+        manifest: dict[str, Any] | None = None
         if manifest_path.is_file():
             try:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -253,7 +254,7 @@ def snapshot_restore(
     *,
     as_name: str | None = None,
     replace: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Copy a tagged snapshot's save folder back into <runtime_dir>/saves/<as_name or source_save>/.
 
     Never overwrites an existing save unless replace=True, and never touches saves/common (refused as

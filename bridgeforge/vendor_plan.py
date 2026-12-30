@@ -20,6 +20,7 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.class_uses import ClassNames
 from bridgeforge.scan.scan_classfile import _ClassFileInfo, _loaded_mod_jars, declared_mod_jars
@@ -63,7 +64,7 @@ def _mod_root(path: Path) -> Path:
 
 def _rows(root: Path, table: str) -> dict[str, dict[str, str]]:
     """{id: first row} of the rows the game keeps: a row whose line starts with '#' is not there (RC8-47, 94.G2 slice 16)."""
-    rows = {}
+    rows: dict[str, dict[str, str]] = {}
     for row in game_rows(root / table) or []:
         ident = (row.get("id") or "").strip()
         if ident and not ident.startswith("#"):
@@ -72,7 +73,7 @@ def _rows(root: Path, table: str) -> dict[str, dict[str, str]]:
 
 
 def _specs(root: Path, folder: str, pattern: str, key: str) -> dict[str, Path]:
-    found = {}
+    found: dict[str, Path] = {}
     base = root / folder
     for path in sorted(base.rglob(pattern)) if base.is_dir() else []:
         data = _load_lenient_json_file(path)
@@ -120,24 +121,24 @@ class _Index:
     def __init__(self, root: Path | None, *, loaded: bool = False):
         self.root = root
         self.loaded = loaded
-        present = root is not None and root.is_dir()
-        self.rows = {kind: _rows(root, table) for kind, table in _TABLES.items()} if present else {kind: {} for kind in _TABLES}
+        present = root if root is not None and root.is_dir() else None
+        self.rows = {kind: _rows(present, table) for kind, table in _TABLES.items()} if present else {kind: {} for kind in _TABLES}
         self.description_types: dict[str, list[str]] = {}
-        for row in (game_rows(root / DESCRIPTIONS) or []) if present else []:
+        for row in (game_rows(present / DESCRIPTIONS) or []) if present else []:
             self.description_types.setdefault((row.get("id") or "").strip(), []).append((row.get("type") or "").strip().upper())
-        self.wpn = _spec_index(root, ".wpn", "id") if present else {}
-        self.proj = _spec_index(root, ".proj", "id") if present else {}
-        self.ship = _spec_index(root, ".ship", "hullId") if present else {}
-        self.skin = _spec_index(root, ".skin", "skinHullId") if present else {}
-        self.variant = _spec_index(root, ".variant", "variantId") if present else {}
-        self.system = _spec_index(root, ".system", "id") if present else {}
+        self.wpn = _spec_index(present, ".wpn", "id") if present else {}
+        self.proj = _spec_index(present, ".proj", "id") if present else {}
+        self.ship = _spec_index(present, ".ship", "hullId") if present else {}
+        self.skin = _spec_index(present, ".skin", "skinHullId") if present else {}
+        self.variant = _spec_index(present, ".variant", "variantId") if present else {}
+        self.system = _spec_index(present, ".system", "id") if present else {}
         self.sources: dict[str, Path] = {}
         self.jar_classes: dict[str, tuple[str, _ClassFileInfo]] = {}
         self._phase: dict[str, tuple[str, str]] | None = None
         self.below: _Index | None = None  # the game's own index, when it is known (`index_pair`)
         if present:
-            self._read_sources(root)
-            self._read_jars(root)
+            self._read_sources(present)
+            self._read_jars(present)
 
     def _read_sources(self, root: Path) -> None:
         # Every .java in the mod: loose scripts under data/ and a jar's own source (commonly src/),
@@ -446,7 +447,9 @@ def copy_plan(plan: dict, to_mod: Path, *, apply: bool = False, allow_partial: b
         return {**base, "status": "INCOMPLETE", "left_out": left_out,
                 "reason": "resolve every MISSING and SUSPECT entry and find source for compiled-only classes, or pass --allow-partial to copy the rest"}
 
-    files, rows_by_table, stale, conflicts, skipped = [], {}, [], [], []
+    rows_by_table: dict[str, Any] = {}
+    conflicts: list[Any] = []
+    files, stale, skipped = [], [], []
     for entry in plan.get("include", []):
         if entry["what"] == "file":
             source, destination = provider / entry["path"], target / entry["path"]

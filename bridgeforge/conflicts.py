@@ -4,6 +4,7 @@ import json
 import zipfile
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 from .workspace import workspace_paths
 
@@ -11,7 +12,7 @@ from .workspace import workspace_paths
 def detect_conflicts(workspace: Path) -> dict:
     workspace = workspace.expanduser().resolve()
     _, working, _ = workspace_paths(workspace)
-    findings: list[dict[str, object]] = []
+    findings: list[dict[str, Any]] = []
     plan_path = workspace / "migration-plan.json"
     if plan_path.is_file():
         for conflict in json.loads(plan_path.read_text(encoding="utf-8")).get("conflicts", []):

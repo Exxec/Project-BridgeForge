@@ -20,11 +20,11 @@ from .behavior_comparability import comparability, diff_problems, is_later, is_s
 from .behavior_discovery import SCHEMA_VERSION, DiscoveryError, _load_object, _resolved_directory, _stable_id, _write_json
 
 
-def _normalized_observations(payload: object) -> list[dict[str, object]]:
+def _normalized_observations(payload: object) -> list[dict[str, Any]]:
     raw = payload.get("observations") if isinstance(payload, dict) else payload
     if not isinstance(raw, list):
         raise DiscoveryError("observation input must be a list or an object with an observations list")
-    normalized: list[dict[str, object]] = []
+    normalized: list[dict[str, Any]] = []
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
             raise DiscoveryError(f"observation {index} must be an object")
@@ -46,7 +46,7 @@ def _normalized_observations(payload: object) -> list[dict[str, object]]:
     return sorted(normalized, key=lambda item: (str(item.get("behavior_id") or ""), str(item["observation"]), str(item["subject"]), json.dumps(item["fields"], sort_keys=True)))
 
 
-def build_probe_baseline(observation_input: Path, *, build: str, scenario: str, reference_kind: str = "build") -> dict[str, object]:
+def build_probe_baseline(observation_input: Path, *, build: str, scenario: str, reference_kind: str = "build") -> dict[str, Any]:
     if not build.strip() or not scenario.strip():
         raise DiscoveryError("build and scenario must be non-empty")
     path = observation_input.expanduser().resolve()
@@ -91,7 +91,7 @@ def build_save_baseline(
     track_classes: Iterable[str] = (),
     track_ids: Iterable[str] = (),
     mod_dir: Path | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Convert read-only historical-save evidence into the same no-verdict D2 contract."""
     if not build.strip() or not scenario.strip():
         raise DiscoveryError("build and scenario must be non-empty")
@@ -101,7 +101,7 @@ def build_save_baseline(
         track_ids=list(track_ids),
         mod_dir=mod_dir,
     )
-    observations: list[dict[str, object]] = []
+    observations: list[dict[str, Any]] = []
     for item in inspected["tracked_objects"]:
         observations.append({
             "behavior_id": None,
@@ -177,12 +177,12 @@ def write_save_baseline(save: Path, output: Path, **kwargs: Any) -> Path:
     return _write_json(Path(output).expanduser().resolve(), result)
 
 
-def synthesize_tests(hypotheses_path: Path) -> dict[str, object]:
+def synthesize_tests(hypotheses_path: Path) -> dict[str, Any]:
     payload = _load_object(hypotheses_path, "hypotheses")
     hypotheses = payload.get("hypotheses")
     if payload.get("schema_version") != SCHEMA_VERSION or not isinstance(hypotheses, list):
         raise DiscoveryError("hypotheses file has an unsupported schema or no hypotheses list")
-    tests: list[dict[str, object]] = []
+    tests: list[dict[str, Any]] = []
     for hypothesis in sorted(hypotheses, key=lambda item: str(item.get("id", ""))):
         hyp_id = str(hypothesis.get("id", ""))
         behavior_id = str(hypothesis.get("behavior_id", ""))
@@ -217,13 +217,13 @@ def _artifact_ids(paths: Iterable[Path]) -> set[str]:
     return result
 
 
-def check_expected_changes(expected_path: Path, *, linked_artifacts: Iterable[Path] = (), known_builds: Iterable[str] = ()) -> dict[str, object]:
+def check_expected_changes(expected_path: Path, *, linked_artifacts: Iterable[Path] = (), known_builds: Iterable[str] = ()) -> dict[str, Any]:
     path = expected_path.expanduser().resolve()
     payload = _load_lenient_json_file(path)
     if not isinstance(payload, dict):
         raise DiscoveryError("expected-changes file must contain a JSON object")
-    errors: list[dict[str, object]] = []
-    warnings: list[dict[str, object]] = []
+    errors: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
     if payload.get("schema_version") != SCHEMA_VERSION:
         errors.append({"code": "unsupported-schema", "value": payload.get("schema_version")})
     changes = payload.get("changes")
@@ -277,7 +277,7 @@ def check_expected_changes(expected_path: Path, *, linked_artifacts: Iterable[Pa
     return {"schema_version": SCHEMA_VERSION, "file": str(path), "status": "PASS" if not errors else "FAIL", "change_count": len(changes), "errors": errors, "warnings": warnings, "changes": changes}
 
 
-def _write_expected_decision(path: Path, payload: dict[str, object]) -> None:
+def _write_expected_decision(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_file():
         backup = path.with_suffix(path.suffix + ".before-last-edit")
@@ -294,10 +294,10 @@ def add_expected_change(
     layer: str,
     summary: str,
     why: str,
-    match: dict[str, object],
+    match: dict[str, Any],
     links: dict[str, list[str]] | None = None,
     proposed_by: str = "agent",
-) -> dict[str, object]:
+) -> dict[str, Any]:
     if not re.fullmatch(r"EXP-[A-Za-z0-9]+-\d{3,}", change_id):
         raise DiscoveryError("expected-change id must match EXP-<MOD>-nnn")
     if layer not in {"runtime", "save", "static"}:
@@ -330,7 +330,7 @@ def add_expected_change(
     return {"status": "UPDATED", "action": "add", "id": change_id, "file": str(path), "backup": str(path.with_suffix(path.suffix + ".before-last-edit")) if path.with_suffix(path.suffix + ".before-last-edit").exists() else None}
 
 
-def update_expected_change_status(expected_path: Path, change_id: str, *, status: str, actor: str, on: str | None = None, why: str | None = None) -> dict[str, object]:
+def update_expected_change_status(expected_path: Path, change_id: str, *, status: str, actor: str, on: str | None = None, why: str | None = None) -> dict[str, Any]:
     if status not in {"APPROVED", "RETIRED"}:
         raise DiscoveryError(f"unsupported expected-change transition: {status}")
     path = expected_path.expanduser().resolve()
@@ -358,7 +358,7 @@ def update_expected_change_status(expected_path: Path, change_id: str, *, status
     return {"status": "UPDATED", "action": key, "id": change_id, "file": str(path), "backup": str(path.with_suffix(path.suffix + ".before-last-edit"))}
 
 
-def _flat_observations(baseline: dict[str, object]) -> dict[tuple[str, str, str, str], object]:
+def _flat_observations(baseline: dict[str, Any]) -> dict[tuple[str, str, str, str], object]:
     result: dict[tuple[str, str, str, str], object] = {}
     for item in baseline.get("observations", []):
         if not isinstance(item, dict) or not isinstance(item.get("fields"), dict):
@@ -390,7 +390,7 @@ def _glob_matches(pattern: object, value: str) -> bool:
     return bool(re.match(regex, value))
 
 
-def _change_matches(change: dict[str, object], delta: dict[str, object]) -> bool:
+def _change_matches(change: dict[str, Any], delta: dict[str, Any]) -> bool:
     match = change.get("match")
     if not isinstance(match, dict):
         return False
@@ -417,7 +417,7 @@ def _change_matches(change: dict[str, object], delta: dict[str, object]) -> bool
     return kind == "any"
 
 
-def _flat_static_map(payload: dict[str, object]) -> dict[tuple[str, str, str], object]:
+def _flat_static_map(payload: dict[str, Any]) -> dict[tuple[str, str, str], object]:
     result: dict[tuple[str, str, str], object] = {}
     for node in payload.get("nodes", []):
         if isinstance(node, dict) and node.get("kind") in {"class", "data", "resource"}:
@@ -457,7 +457,7 @@ def _usable_expectations(expected_path: Path | None, after_build: object) -> tup
     return [item for item in entries if not order[str(item["id"])]], problems, sorted(ident for ident, later in order.items() if later), unclear
 
 
-def _classified(layer: str, before: dict, after: dict, key: tuple, expected: list[dict[str, Any]]) -> dict[str, object]:
+def _classified(layer: str, before: dict, after: dict, key: tuple, expected: list[dict[str, Any]]) -> dict[str, Any]:
     """One delta in its bucket. `key` ends in (observation, subject, field); a runtime key starts with the behavior id."""
     behavior_id, observation, subject, field = key if layer == "runtime" else (None, *key)
     old, new = before.get(key), after.get(key)
@@ -478,7 +478,7 @@ def _classified(layer: str, before: dict, after: dict, key: tuple, expected: lis
     return delta
 
 
-def behavior_diff(before_path: Path, after_path: Path, *, expected_path: Path | None = None, before_map_path: Path | None = None, after_map_path: Path | None = None) -> dict[str, object]:
+def behavior_diff(before_path: Path, after_path: Path, *, expected_path: Path | None = None, before_map_path: Path | None = None, after_map_path: Path | None = None) -> dict[str, Any]:
     before: dict[str, Any] = _load_object(before_path, "before baseline")
     after: dict[str, Any] = _load_object(after_path, "after baseline")
     for label, payload in (("before", before), ("after", after)):
@@ -512,7 +512,7 @@ def behavior_diff(before_path: Path, after_path: Path, *, expected_path: Path | 
             "builds": builds, "compared": compared, "problems": problems, "expected_for_later_builds": later, "made_with": made_with(before, after)}
 
 
-def evaluate_behavior_release(diff_path: Path, *, risks_path: Path | None = None, unknowns_path: Path | None = None) -> dict[str, object]:
+def evaluate_behavior_release(diff_path: Path, *, risks_path: Path | None = None, unknowns_path: Path | None = None) -> dict[str, Any]:
     diff = _load_object(diff_path, "behavior diff")
     if diff.get("schema_version") != SCHEMA_VERSION:
         raise DiscoveryError("behavior diff has an unsupported schema_version")
@@ -568,7 +568,7 @@ def _decision_selects(select: dict, item: dict, behavior: dict) -> bool:
     return True
 
 
-def apply_behavior_decisions(discovery_dir: Path, decisions_path: Path) -> dict[str, object]:
+def apply_behavior_decisions(discovery_dir: Path, decisions_path: Path) -> dict[str, Any]:
     """Apply written decisions to a D1 model's risks and unknowns, leaving the generated files untouched.
 
     Each decision selects items (by risk/unknown/behavior id, lifecycle, subsystem or entry-point
@@ -626,7 +626,7 @@ def apply_behavior_decisions(discovery_dir: Path, decisions_path: Path) -> dict[
     }
 
 
-def write_behavior_decisions(discovery_dir: Path, decisions_path: Path, output: Path | None = None) -> dict[str, object]:
+def write_behavior_decisions(discovery_dir: Path, decisions_path: Path, output: Path | None = None) -> dict[str, Any]:
     """Write risks.decided.json / unknowns.decided.json for the release gate."""
     result = apply_behavior_decisions(discovery_dir, decisions_path)
     out = Path(output or discovery_dir).expanduser().resolve()
@@ -635,7 +635,7 @@ def write_behavior_decisions(discovery_dir: Path, decisions_path: Path, output: 
     return {"schema_version": SCHEMA_VERSION, "risks": str(risks_path), "unknowns": str(unknowns_path), **result["summary"]}
 
 
-def build_coverage(behavior_path: Path, *, baselines: Iterable[Path] = (), diff_path: Path | None = None, tests_path: Path | None = None, unknowns_path: Path | None = None) -> dict[str, object]:
+def build_coverage(behavior_path: Path, *, baselines: Iterable[Path] = (), diff_path: Path | None = None, tests_path: Path | None = None, unknowns_path: Path | None = None) -> dict[str, Any]:
     behavior_payload = _load_object(behavior_path, "behavior map")
     if behavior_payload.get("schema_version") != SCHEMA_VERSION or not isinstance(behavior_payload.get("behaviors"), list):
         raise DiscoveryError("behavior map has an unsupported schema or no behaviors list")

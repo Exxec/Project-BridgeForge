@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import io
+import subprocess
+import sys
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -49,8 +52,10 @@ class HoursTests(unittest.TestCase):
             self.assertEqual(inside(over_midnight, datetime.strptime(text, "%H:%M").time()), free, text)
 
     def test_hours_are_kept_shown_and_taken_away(self) -> None:
-        with resolved_temp_dir() as state:
+        with resolved_temp_dir() as root:
+            state = root / "not" / "there yet"
             self.assertEqual(read_hours(state=state), (None, None))
+            write_hours(None, state=state)
             write_hours("00:00-06:00", state=state)
             self.assertEqual(read_hours(state=state), (NIGHT, None))
             write_hours(None, state=state)
@@ -146,6 +151,25 @@ class WaitTests(unittest.TestCase):
             self.assertEqual(paused_meanwhile.wait(folder, checks=1, running=lambda: bool(paused_meanwhile.sleep(1)),
                                                    paused=lambda: "paused" if paused_meanwhile.elapsed else None), PAUSED)
 
+    def test_the_time_since_the_last_input_is_the_tick_clocks(self) -> None:
+        for last, tick, seconds in ((5000, 7500, 2.5), (0, 1000, 1.0), (2 ** 32 - 1000, 500, 1.5), (None, 9000, None)):  # the third: the clock began again after 49 days
+            with self.subTest(last=last), mock.patch.object(idle_gate.sys, "platform", "win32"), mock.patch.object(idle_gate, "_at_the_screen", return_value=True), \
+                    mock.patch("bridgeforge.live.input_recorder._User32", return_value=mock.Mock(**{"last_input.return_value": last, "tick.return_value": tick})):
+                self.assertEqual(idle_gate.quiet_seconds(), seconds)
+                with mock.patch.object(idle_gate.sys, "platform", "linux"):
+                    self.assertIsNone(idle_gate.quiet_seconds())
+
+    def test_only_the_session_on_the_screen_counts(self) -> None:
+        def kernel(own: int, at_the_screen: int, answers: int = 1) -> mock.Mock:
+            made = mock.Mock()
+            made.ProcessIdToSessionId.side_effect = lambda _pid, held: setattr(held._obj, "value", own) or answers
+            made.WTSGetActiveConsoleSessionId.return_value = at_the_screen
+            return made
+
+        for own, screen, answers, expected in ((1, 1, 1, True), (0, 1, 1, False), (1, 1, 0, False)):
+            with self.subTest(own=own, screen=screen, answers=answers), mock.patch.object(ctypes, "WinDLL", create=True, return_value=kernel(own, screen, answers)):
+                self.assertIs(idle_gate._at_the_screen(), expected)
+
     def test_input_is_unknown_outside_the_session_at_the_screen(self) -> None:
         with mock.patch.object(idle_gate.sys, "platform", "win32"), mock.patch.object(idle_gate, "_at_the_screen", return_value=False):
             self.assertIsNone(idle_gate.quiet_seconds())
@@ -159,6 +183,43 @@ class WaitTests(unittest.TestCase):
     def test_a_run_queue_at_work_keeps_every_other_run_waiting(self) -> None:
         with resolved_temp_dir() as folder:
             self.assertEqual(_Computer("14:00", idle=9999).wait(folder, queued=lambda: True), NOT_IDLE)
+
+    def test_a_queue_is_seen_by_its_lock(self) -> None:
+        from bridgeforge.live.run_queue import LOCK_FOLDER
+        from bridgeforge.portfolio import output_lease
+
+        with resolved_temp_dir() as state, mock.patch.object(idle_gate, "machine_dir", return_value=state):
+            self.assertIs(idle_gate.queue_at_work(), False)
+            self.assertFalse((state / LOCK_FOLDER).exists())  # asking leaves nothing behind
+            with output_lease(state / LOCK_FOLDER):
+                self.assertIs(idle_gate.queue_at_work(), True)
+            self.assertIs(idle_gate.queue_at_work(), False)
+
+    def test_a_marker_can_be_put_in_a_new_folder_and_taken_away_twice(self) -> None:
+        with resolved_temp_dir() as root:
+            idle_gate.set_marker("m", True, folder=root / "a" / "b")
+            self.assertTrue((root / "a" / "b" / "m").is_file())
+            for _ in range(2):
+                idle_gate.set_marker("m", False, folder=root / "a" / "b")
+            self.assertFalse((root / "a" / "b" / "m").exists())
+
+    def test_it_waits_as_long_as_the_looks_say_and_no_longer(self) -> None:
+        with resolved_temp_dir() as folder:
+            for checks, waited in ((1, 0), (2, 300), (4, 900)):
+                computer = _Computer("14:00", idle=0)
+                self.assertEqual(computer.wait(folder, checks=checks, running=lambda: True), NOT_IDLE)
+                self.assertEqual(computer.elapsed, waited)
+            computer = _Computer("14:00", idle=0)
+            wait(3, 0.5, folder=folder, now=computer.now, quiet=computer.quiet, running=lambda: True, queued=lambda: False, paused=lambda: None, sleep=computer.sleep, say=computer.said.append)
+            self.assertEqual(computer.elapsed, 1.0)
+
+    def test_the_answers_are_the_exit_codes_the_help_names(self) -> None:
+        self.assertEqual((READY, NOT_IDLE, PAUSED), (0, 3, 4))
+        with resolved_temp_dir() as state, mock.patch.object(idle_gate, "machine_dir", return_value=state):
+            for answer in (READY, NOT_IDLE, PAUSED):
+                with mock.patch.object(idle_gate, "wait", return_value=answer) as asked:
+                    self.assertEqual(_cli("wait")[0], answer)
+                self.assertEqual(asked.call_args.args, (12, 300))
 
     def test_a_hold_uses_up_no_check(self) -> None:
         with resolved_temp_dir() as folder:
@@ -198,6 +259,21 @@ class WaitTests(unittest.TestCase):
         self.assertTrue(listed('"notepad.exe","9"\n', 1))
         with mock.patch.object(idle_gate.subprocess, "run", side_effect=OSError):
             self.assertTrue(idle_gate.game_running())
+
+    def test_the_list_is_really_read_from_another_program(self) -> None:
+        real = subprocess.run
+        for said, code, answer in (('"JAVAW.EXE","12"', 0, True), ('"notepad.exe","9"', 0, False), ('"java.exe","9"', 1, None)):
+            def lists(_words, said=said, code=code, **options) -> subprocess.CompletedProcess:
+                return real([sys.executable, "-c", f"print({said!r}); raise SystemExit({code})"], **options)
+
+            with self.subTest(said, code=code), mock.patch.object(idle_gate.subprocess, "run", side_effect=lists):
+                self.assertIs(idle_gate.java_seen(), answer)
+
+    def test_without_windows_the_programs_are_asked_of_psutil(self) -> None:
+        for names, answer in ((["bash", None, "java"], True), (["bash", None], False)):
+            with self.subTest(names), mock.patch.object(idle_gate.subprocess, "run", side_effect=FileNotFoundError), \
+                    mock.patch("psutil.process_iter", return_value=[mock.Mock(info={"name": name}) for name in names]):
+                self.assertIs(idle_gate.java_seen(), answer)
 
 
 if __name__ == "__main__":

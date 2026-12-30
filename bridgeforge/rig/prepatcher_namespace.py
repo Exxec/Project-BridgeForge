@@ -21,6 +21,7 @@ from __future__ import annotations
 import re
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.zipsafe import read_class, read_limited
 
@@ -146,12 +147,12 @@ def predicted_table(agent_jar: Path, core: Path) -> dict:
     return found
 
 
-def check(runtime_dir: Path) -> dict[str, object]:
+def check(runtime_dir: Path) -> dict[str, Any]:
     """rig-doctor's `prepatcher_namespace` check: PASS when the agent will load a table whose classes all exist in the core (or
     the core is the canonical build), FAIL when the table it will load names classes the core lacks, WARN when its detector
     throws or matches no table or several (the agent then fails open and the game runs unpatched), SKIPPED without the agent
     or with one that binds the names itself at start-up (0.23.0 and later)."""
-    def result(status: str, detail: str) -> dict[str, object]:
+    def result(status: str, detail: str) -> dict[str, Any]:
         return {"name": "prepatcher_namespace", "status": status, "detail": detail}
 
     agent = Path(runtime_dir) / AGENT_RELATIVE

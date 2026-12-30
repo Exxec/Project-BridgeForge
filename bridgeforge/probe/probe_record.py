@@ -13,6 +13,7 @@ import json
 import re
 from collections.abc import Collection
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.live.live_content_parity import apply_acceptances as apply_parity_acceptances
 from bridgeforge.live.live_content_parity import parity_failure_lines, parity_findings
@@ -316,12 +317,13 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
 
     members = config.get("group_members") or {}
     owners = LineOwners(config, accepted)
-    verdicts = {mod_id: {"failures": [], "crashes": []} for mod_id in members}
-    unattributed, seen_content, filler_sides, optional_integrations, sweep_artefacts, conditional_bounties = [], False, [], [], [], []
+    verdicts: dict[str, dict[str, Any]] = {mod_id: {"failures": [], "crashes": []} for mod_id in members}
+    unattributed: list[str] = []
+    seen_content, filler_sides, optional_integrations, sweep_artefacts, conditional_bounties = False, [], [], [], []
     other_bounty_fails: set[str] = set()
     unattributed_warnings: list[str] = []
     # `enabled`: the run's own enabled ids (its manifest's, 93.29 review); without them, the rig's enabled_mods.json now
-    enabled = set(enabled) if enabled is not None else _enabled_mod_ids(mods_dir)
+    active = set(enabled) if enabled is not None else _enabled_mod_ids(mods_dir)
     log_text = Path(log).read_text(encoding="utf-8", errors="replace")
     for line in log_text.splitlines():
         match = _PROBE_LINE.search(line)
@@ -331,14 +333,14 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
             if _SWEEP_ARTEFACT.search(match["detail"]):
                 sweep_artefacts.append(match["subject"])
                 continue
-            library = _missing_optional_library(match["detail"], enabled) if enabled is not None else None
+            library = _missing_optional_library(match["detail"], active) if active is not None else None
             if library:
                 # A class of a mod's optional integration (Console Commands commands, LunaLib refit buttons) that extends a library nobody
                 # enabled: the game never loads it, so this is not a defect (REG-20261012-G2, Bionic Alteration).
                 optional_integrations.append({"class": match["subject"], "library": library})
                 continue
-        if match["status"] == "FAIL" and match["check"] == "bounty" and enabled is not None and _BOUNTY_NOT_LOADED in match["detail"]:
-            missing = _missing_bounty_mods(config, match["subject"], enabled)
+        if match["status"] == "FAIL" and match["check"] == "bounty" and active is not None and _BOUNTY_NOT_LOADED in match["detail"]:
+            missing = _missing_bounty_mods(config, match["subject"], active)
             if missing:
                 # Owner 2026-12-21 (104.17): a bounty whose required_mods_id the run did not enable is conditional, not a failure;
                 # MagicLib loads it only with those mods (Locked and Loaded, RC10LV-G24-0985a-20261221; YunruCore 2026-11-19).
@@ -362,13 +364,13 @@ def group_report(log: Path, config: dict, mods_dir: Path | None = None, accepted
             continue  # a summary line repeating the per-item FAIL lines above it
         mod_id = owners.owner(match["check"], match["subject"])
         entry = f"{match['check']}|{match['subject']}|{match['detail'].strip()[:200]}"
-        if mod_id and any(a["check"] == match["check"] and a["subject"] == match["subject"] and condition_met(a, [match["detail"]], enabled)
+        if mod_id and any(a["check"] == match["check"] and a["subject"] == match["subject"] and condition_met(a, [match["detail"]], active)
                           for a in (accepted or {}).get(mod_id, [])):
             verdicts[mod_id].setdefault("accepted", []).append(entry)
             continue
         (verdicts[mod_id]["failures"] if mod_id else unattributed).append(entry)
     # A member the game could not load fails, whatever else passed; another mod that did not load is the group's problem.
-    for failure in mod_load_failures(log_text, mods_dir, enabled):
+    for failure in mod_load_failures(log_text, mods_dir, active):
         entry = f"mod-load|{failure['folder']}|{failure['reason']}"
         (verdicts[failure["mod_id"]]["failures"] if failure["mod_id"] in verdicts else unattributed).append(entry)
     # 77.17: a shortfall between what the working copy defines and what the game loaded fails that member (excess is information).
@@ -502,7 +504,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
     report = group_report(log, config, mods_dir=Path(rig) / "mods", accepted=accepted, enabled=enabled)
     text = Path(log).read_text(encoding="utf-8", errors="replace")
     version = (re.search(r"BF-PROBE\|(\d+\.\d+\.\d+)\|", text) or [None, "?"])[1]
-    workspaces = _workspaces_by_mod_id(queue, Path(rig) / "mods")
+    workspaces = {mod_id: found for mod_id, found in _workspaces_by_mod_id(queue, Path(rig) / "mods").items() if found is not None}  # None: two hold the id
     # ROADMAP 36.6: one run record joining inputs and outputs (`write_record` below).
     from bridgeforge.live.live_accept import records_run
     from bridgeforge.live.live_trust import archive_gate, auto_explain_shipped, save_made_with, write_run_record
@@ -510,14 +512,14 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
     from bridgeforge.log_triage import triage_log
     from bridgeforge.rig.rig_doctor import DEFAULT_CORE_BASELINE_RELATIVE, _repo_root
 
-    tested = [workspaces[m] for m in sorted(report["members"]) if workspaces.get(m) is not None]
+    tested = [workspaces[m] for m in sorted(report["members"]) if m in workspaces]
     from bridgeforge.genome.boot import staged_boot_workspaces
 
     boot = staged_boot_workspaces(tested)
     if boot:  # a gene boot run is evidence about a gene, never a revival's validation (94.G2)
         raise ProbeGroupError(f"{', '.join(w.name for w in boot)}: a gene boot copy (gene boot stage); read the run with "
                               f"`gene boot evaluate`, never record or archive it.")
-    scenario_blocks = evaluate_member_scenarios(log, {m: workspaces[m] for m in sorted(report["members"]) if workspaces.get(m) is not None})
+    scenario_blocks = evaluate_member_scenarios(log, {m: workspaces[m] for m in sorted(report["members"]) if m in workspaces})
     if scenario_blocks:
         from bridgeforge.probe.probe_scenario import apply_to_verdicts
 
@@ -582,7 +584,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
         if carry["uncovered_keys"] or carry["uncovered_caught"]:
             # 98.23 (m): leave out only the members the uncovered lines belong to; a line no one member owns still stops the group.
             split = split_uncovered(carry, {m: v.get("failures") or [] for m, v in report["members"].items()},
-                                    {m: workspaces[m] for m in sorted(report["members"]) if workspaces.get(m) is not None},
+                                    {m: workspaces[m] for m in sorted(report["members"]) if m in workspaces},
                                     context=context_of(manifest), config=config, accepted=accepted)  # group_report's attribution (100.21)
             if split["unattributed_keys"] or split["unattributed_caught"]:
                 stopped = {"why": "findings no earlier acceptance of the same mod version covers, and no single member owns",
@@ -602,7 +604,7 @@ def record_group(log: Path, config: dict, queue: Path, rig: Path, *, test_id: st
         workspace = workspaces.get(mod_id)
         if mod_id in left_out:
             item = left_out[mod_id]
-            skipped.append({"mod_id": mod_id, "verdict": verdict["verdict"], "workspace": workspace.name, "archive": "left out: "
+            skipped.append({"mod_id": mod_id, "verdict": verdict["verdict"], "workspace": workspaces[mod_id].name, "archive": "left out: "
                             + "; ".join(item["uncovered_probe_fail"] + item["uncovered_caught_exceptions"]) + " (no acceptance covers it)"})
             continue
         if verdict["verdict"] != "PASS" or workspace is None:

@@ -21,6 +21,7 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from typing import Any
 from bridgeforge.file_hash import sha256_file as _sha256  # 96.5 A10
 from bridgeforge.jsonl_log import append_record, read_records, unreadable_after
 from bridgeforge.corpus.corpus_releases import version_text  # an object version joined, as the game shows it (100.6)
@@ -113,11 +114,11 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
         info = _mod_info(working)
         digest = shipped_hash(working)
         judged = ((evidence or {}).get("members") or {}).get(str(info.get("id"))) if (evidence or {}).get("status") == "ACCEPTABLE" else None
-        bound = bool(judged and judged.get("ok") and judged.get("candidate_sha256") == digest)
+        bound = judged is not None and bool(judged.get("ok")) and judged.get("candidate_sha256") == digest
         members.append({"workspace": workspace.name, "mod_id": info.get("id"), "version": version_text(info.get("version")),
                         "shipped_sha256": digest, "verdict": verdicts.get(str(info.get("id")), "UNKNOWN"),
                         "provenance": "BOUND" if bound else "UNKNOWN",
-                        **({"staged_additions": judged["staged_additions"]} if bound and judged.get("staged_additions") else {})})
+                        **({"staged_additions": judged["staged_additions"]} if judged is not None and bound and judged.get("staged_additions") else {})})
     counts = dict(triage.get("counts") or {})
     noise = counts.get("KNOWN-NOISE", 0)
     previous = _previous_noise(live_dir, [m["workspace"] for m in members], test_id)
@@ -380,7 +381,7 @@ def explain_shipped(workspace: Path, files: list[str], reason: str, today: str |
         # a relative name resolved against the wrong folder once created a stray <name>/reports/ in the repository root (2026-10-12)
         raise ValueError(f"{workspace} is not a workspace (no working/ folder); give the path, e.g. \"In operation/<name>\".")
     path = Path(workspace) / "reports" / SHIPPED_CHANGES
-    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"schema_version": 1, "files": {}}
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"schema_version": 1, "files": {}}
     if live:
         data["live"] = {"reason": reason.strip(), "date": today or date.today().isoformat()}
     for relative in files:
@@ -428,7 +429,7 @@ def _translation_only(before: Path, after: Path) -> bool:
             return False
         if len(rows_a) != len(rows_b):
             return False
-        changed = []
+        changed: list[Any] = []
         for row_a, row_b in zip(rows_a, rows_b):
             width = max(len(row_a), len(row_b))
             changed += [old for old, new in zip(row_a + [""] * (width - len(row_a)), row_b + [""] * (width - len(row_b))) if old != new]
@@ -436,9 +437,10 @@ def _translation_only(before: Path, after: Path) -> bool:
         from bridgeforge.scan.scanner import _load_lenient_json_file
 
         a, b = _load_lenient_json_file(before), _load_lenient_json_file(after)
-        changed = _changed_values(a, b) if a is not None and b is not None else None
-        if changed is None:
+        values = _changed_values(a, b) if a is not None and b is not None else None
+        if values is None:
             return False
+        changed = values
     return bool(changed) and all(isinstance(old, str) and _CJK.search(old) for old in changed)
 
 
@@ -632,7 +634,8 @@ def save_made_with(save_dir: Path) -> dict | None:
         spec = entry.find("spec")
         if spec is not None and spec.get("ref"):
             spec = by_z.get(spec.get("ref"))
-        if spec is None or not (spec.findtext("id") or "").strip():
+        mod_id = (spec.findtext("id") or "").strip() if spec is not None else ""
+        if spec is None or not mod_id:
             continue
         version = spec.find("versionInfo")
         if version is not None and version.get("ref"):
@@ -642,7 +645,7 @@ def save_made_with(save_dir: Path) -> dict | None:
             # A mod_info "version" given as {major, minor, patch} has no <string> (MagicLib 1.5.6 on a rig save).
             text = (version.findtext("string") or "").strip() or ".".join(
                 part for part in ((version.findtext(k) or "").strip() for k in ("major", "minor", "patch")) if part)
-        mods[spec.findtext("id").strip()] = text
+        mods[mod_id] = text
     return {"game_version": (root.findtext("gameVersion") or "").strip() or None, "mods": dict(sorted(mods.items()))}
 
 

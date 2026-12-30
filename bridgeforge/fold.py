@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.scan.scanner import _load_lenient_json_file
 from .substitutes import SUCCESSORS_PATH, load_successors
@@ -183,7 +184,7 @@ def fold(
     dry_run: bool = False,
     overwrite: bool = False,
     successors_path: Path | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Fold `source` (a library-like mod's own directory) into `target` (a RevenantLib-shaped
     directory). See the module docstring for exactly what gets written and when.
     """
@@ -200,7 +201,7 @@ def fold(
     metadata = _mod_metadata(source_root)
     dest_root = target_root / "original" / _origin_folder_name(source_root)
 
-    result: dict[str, object] = {
+    result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "mode": "FOLD",
         "dry_run": dry_run,

@@ -38,7 +38,7 @@ class ReleaseError(ValueError):
 # ---------------------------------------------------------------------------
 
 
-def _load_policy(policy_path: Path | None) -> dict[str, object]:
+def _load_policy(policy_path: Path | None) -> dict[str, Any]:
     path = Path(policy_path).expanduser().resolve() if policy_path is not None else DEFAULT_POLICY_PATH
     if not path.is_file():
         raise ReleaseError(f"Required release licence policy is missing: {path}")
@@ -148,7 +148,7 @@ def assemble_policy(policy_path: Path | None = None, *, dry_run: bool = False) -
 COMPOSITION_PREFIX = "bf_comp_"  # the ids `gene compose` gives; without this the default would release them (review 2026-12-23)
 
 
-def policy_entry(policy: dict[str, object], mod_id: str | None, mod_name: str | None) -> dict[str, object] | None:
+def policy_entry(policy: dict[str, Any], mod_id: str | None, mod_name: str | None) -> dict[str, Any] | None:
     """The mod's own release_policy.json entry (matched by id or name, case-insensitively), or None."""
     mods = policy.get("mods") or {}
     needles = [needle.lower() for needle in (mod_id, mod_name) if needle]
@@ -158,7 +158,7 @@ def policy_entry(policy: dict[str, object], mod_id: str | None, mod_name: str | 
     return None
 
 
-def composition_entry(policy: dict[str, object], mod_id: str | None) -> dict[str, object] | None:
+def composition_entry(policy: dict[str, Any], mod_id: str | None) -> dict[str, Any] | None:
     """For a composition's id: its recorded entry, matched by id only (its name is free text), else local-only. None for other mods."""
     if not str(mod_id or "").lower().startswith(COMPOSITION_PREFIX):
         return None
@@ -166,13 +166,13 @@ def composition_entry(policy: dict[str, object], mod_id: str | None) -> dict[str
     return policy_entry(policy, mod_id, None) or held
 
 
-def _policy_for_mod(policy: dict[str, object], mod_id: str | None, mod_name: str | None) -> dict[str, object]:
+def _policy_for_mod(policy: dict[str, Any], mod_id: str | None, mod_name: str | None) -> dict[str, Any]:
     entry = composition_entry(policy, mod_id) or policy_entry(policy, mod_id, mod_name)
     return entry if entry is not None else (policy.get("default") or {"local_only": False, "reason": None})
 
 
 def record_policy_decision(mod_id: str, *, local_only: bool, reason: str, on: str | None = None,
-                           policy_path: Path | None = None, paths: list[dict] | None = None) -> dict[str, object]:
+                           policy_path: Path | None = None, paths: list[dict] | None = None) -> dict[str, Any]:
     """Record one mod's publishing decision (read by the release gate and dependency-substitutes) as a fragment,
     release_policy.d/<mod>.json beside release_policy.json (96.5 A7). An existing entry, matched case-insensitively, keeps
     its key."""
@@ -208,7 +208,7 @@ def record_policy_decision(mod_id: str, *, local_only: bool, reason: str, on: st
 
 
 def record_path_exception(mod_id: str, prefix: str, *, reason: str | None = None, remove: bool = False,
-                          policy_path: Path | None = None) -> dict[str, object]:
+                          policy_path: Path | None = None) -> dict[str, Any]:
     """Mark `prefix` of a mod local-only (or remove that mark), keeping its recorded decision (94.G1 WP4). The mod needs a
     recorded decision first: an exception refines a decision, it does not stand in for one."""
     problem = _prefix_problem(prefix)
@@ -246,14 +246,14 @@ def apply_standing_licence(mod_id: str | None, name: str | None, *, live_date: s
     return True
 
 
-def _licence_gate(mod_id: str | None, mod_name: str | None, policy_path: Path | None) -> dict[str, object]:
+def _licence_gate(mod_id: str | None, mod_name: str | None, policy_path: Path | None) -> dict[str, Any]:
     policy = _load_policy(policy_path)
     entry = _policy_for_mod(policy, mod_id, mod_name)
     local_only = bool(entry.get("local_only"))
     return {"status": "FAIL" if local_only else "PASS", "local_only": local_only, "reason": entry.get("reason")}
 
 
-def _shipped_licence_gate(mod_id: str | None, mod_name: str | None, files: list[str], policy_path: Path | None) -> dict[str, object]:
+def _shipped_licence_gate(mod_id: str | None, mod_name: str | None, files: list[str], policy_path: Path | None) -> dict[str, Any]:
     """The licence gate of a release that holds `files`: a releasable mod may not publish the paths recorded as local-only (94.G1 WP4; 106.3:
     the gate read the mod's own decision and never its path exceptions)."""
     from .licence_ledger import local_only_paths  # it imports this module
@@ -292,7 +292,7 @@ def _scan_gate(root: Path, baseline: Path, vanilla_core: Path | None):
     return gate, scan_result
 
 
-def _jar_gate(root: Path, jars: list[dict[str, object]], original: Path) -> dict[str, object]:
+def _jar_gate(root: Path, jars: list[dict[str, Any]], original: Path) -> dict[str, Any]:
     if not jars:
         return {"status": "REVIEW", "reason": "mod has no loaded jar to audit against --original", "jars": []}
     results = []
@@ -326,7 +326,7 @@ def _jar_gate(root: Path, jars: list[dict[str, object]], original: Path) -> dict
     return {"status": overall, "jars": results}
 
 
-def _build_tag_gate(root: Path) -> dict[str, object]:
+def _build_tag_gate(root: Path) -> dict[str, Any]:
     try:
         computed = build_tag_module.build_tag(root, label=build_tag_module.DEFAULT_LABEL)
     except build_tag_module.BuildTagError as exc:
@@ -337,7 +337,7 @@ def _build_tag_gate(root: Path) -> dict[str, object]:
     return {"status": "PASS", "build": build - 1}
 
 
-def _copy_drift_gate(root: Path, rig: Path | None) -> dict[str, object]:
+def _copy_drift_gate(root: Path, rig: Path | None) -> dict[str, Any]:
     if rig is None:
         return {"status": "SKIPPED", "not_supplied": True}
     try:
@@ -380,7 +380,7 @@ def _corpus_verdict(classes: str, content: str) -> str:
 
 
 def _save_corpus_gate(root: Path, mod_id: str | None, corpus_dir: Path | None, vanilla_core: Path | None = None,
-                      mods_dir: Path | None = None) -> dict[str, object]:
+                      mods_dir: Path | None = None) -> dict[str, Any]:
     corpus = Path(corpus_dir).expanduser().resolve() if corpus_dir is not None else _default_corpus_dir(root, mod_id)
     if corpus is None or not corpus.is_dir():
         return {"status": "SKIPPED", "not_supplied": True}
@@ -395,14 +395,14 @@ def _save_corpus_gate(root: Path, mod_id: str | None, corpus_dir: Path | None, v
     for save in saves:
         classes, class_reasons = _checked_half(check_save_compat, save, root, vanilla_core, mods_dir)
         content, content_reasons = _checked_half(check_save_content, save, root, vanilla_core, mods_dir)
-        entry: dict[str, object] = {"save": str(save), "status": _corpus_verdict(classes, content), "save_compat": classes, "save_content_compat": content}
+        entry: dict[str, Any] = {"save": str(save), "status": _corpus_verdict(classes, content), "save_compat": classes, "save_content_compat": content}
         entry |= {name: reasons for name, reasons in (("save_compat_reasons", class_reasons), ("save_content_compat_reasons", content_reasons)) if reasons}
         if classes == content == "UNKNOWN":
             entry["reason"] = "the save names nothing of this mod, so it shows nothing about the build"
         results.append(entry)
     found = {entry["status"] for entry in results}
     overall = next(status for status in ("FAIL", "REVIEW", "PASS") if status in found)
-    gate: dict[str, object] = {"status": overall, "corpus_dir": str(corpus), "saves": results}
+    gate: dict[str, Any] = {"status": overall, "corpus_dir": str(corpus), "saves": results}
     if overall == "REVIEW" and mods_dir is None:
         gate["reason"] = "names of the saves' other mods were not ruled out: pass --mods, the mods folder the saves are loaded with"
     return gate
@@ -422,7 +422,7 @@ def _release_basename(mod_id: str | None, version: object, root: Path) -> str:
     return base
 
 
-def _unlisted_jars(root: Path, files: dict[str, Path], metadata: dict[str, object]) -> list[str]:
+def _unlisted_jars(root: Path, files: dict[str, Path], metadata: dict[str, Any]) -> list[str]:
     """jars/*.jar files mod_info.json doesn't load (e.g. Omega's `*_old.jar` leftovers): never shipped. Compared as Windows finds them: a
     `Jars/Mod.jar` entry loads jars/mod.jar, and the release left the mod's own jar out (106.3)."""
     listed = {posixpath.normpath(entry.replace("\\", "/")).casefold() for entry in jar_entries(metadata)}
@@ -450,7 +450,7 @@ def _because(gate: Any) -> str:
     return f"; {gate['reason']}" if gate.get("reason") else ""
 
 
-def _release_note(mod_id: str | None, mod_name: str | None, gates: dict[str, object], expected_changes: list[dict[str, object]] | None = None) -> str:
+def _release_note(mod_id: str | None, mod_name: str | None, gates: dict[str, Any], expected_changes: list[dict[str, Any]] | None = None) -> str:
     lines = [f"# Release note: {mod_name or mod_id or '(unknown mod)'}", ""]
     build_gate = gates["build_tag"]
     if build_gate.get("build") is not None:
@@ -467,7 +467,7 @@ def _release_note(mod_id: str | None, mod_name: str | None, gates: dict[str, obj
     approved = [item for item in (expected_changes or []) if item.get("status") == "APPROVED"]
     if approved:
         lines.extend(["", "## Changes from the original", ""])
-        by_build: dict[str, list[dict[str, object]]] = {}
+        by_build: dict[str, list[dict[str, Any]]] = {}
         for item in approved:
             by_build.setdefault(str(item.get("build")), []).append(item)
         for build in sorted(by_build):
@@ -502,7 +502,7 @@ def release_mod(
     expected_changes_path: Path | None = None,
     require_behavior_evidence: bool = False,
     apply: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Run every release gate read-only; write the packaged release only if `apply` and all pass."""
     root = _find_mod_root(mod_dir)
     metadata = _load_lenient_json_file(root / "mod_info.json")
@@ -527,7 +527,7 @@ def release_mod(
         behavior_gate = {"status": "FAIL", "blocking_reasons": ["behavior-evidence-not-supplied"]}
     else:
         behavior_gate = {"status": "SKIPPED", "not_supplied": True}
-    expected_entries: list[dict[str, object]] = []
+    expected_entries: list[dict[str, Any]] = []
     if expected_changes_path is not None:
         expected_gate = check_expected_changes(expected_changes_path)
         expected_entries = expected_gate.pop("changes")
@@ -549,7 +549,7 @@ def release_mod(
                       if gate["status"] == "FAIL" or (name == "behavior" and require_behavior_evidence and gate["status"] != "PASS")]
     all_clear = not blocking_gates
 
-    result: dict[str, object] = {
+    result: dict[str, Any] = {
         "schema_version": 1,
         "mode": "RELEASE_PIPELINE",
         "mod_dir": str(root),

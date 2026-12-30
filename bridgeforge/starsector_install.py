@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Any
 
 
-def inventory_starsector_install(install_root: Path) -> tuple[list[Path], dict[str, object]]:
+def inventory_starsector_install(install_root: Path) -> tuple[list[Path], dict[str, Any]]:
     """Return a hash-recorded, local-only Starsector core compile classpath.
 
     The selected install is never modified.  Every non-source JAR directly in

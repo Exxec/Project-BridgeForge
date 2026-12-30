@@ -204,7 +204,7 @@ def run(path: Path, old_core: Path, new_core: Path, *, apply: bool = False, prov
     if apply and workspace is None:
         raise ObfRelinkError(f"--apply works on a workspace (In operation/<Mod> with working/), not {path}: "
                              "restore an archive with restore-from-done first")
-    if apply and _inside(workspace, done_dir()):
+    if workspace is not None and apply and _inside(workspace, done_dir()):
         raise ObfRelinkError(f"--apply never writes into Done/ ({workspace}): restore-from-done makes a workspace")
     jars = declared_jars(folder)
     if not jars:
@@ -212,7 +212,7 @@ def run(path: Path, old_core: Path, new_core: Path, *, apply: bool = False, prov
     providers = list(provider_jars or [])
     plan = build_plan(jars, old_core, new_core, providers)
     result = {**plan, "mode": "OBF_RELINK", "path": str(folder), "applied": False}
-    if apply:
+    if workspace is not None and apply:
         backup_dir = workspace / "scratch" / f"obf-relink-{date.today().isoformat()}"
         rows = []
         try:

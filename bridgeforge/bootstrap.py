@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from .baseline import details_by_key, finding_baseline_key
 from .build_tag import default_manifests_dir, record_current_manifest
@@ -62,7 +63,7 @@ def bootstrap_mods(
     baselines_dir: Path | None = None,
     manifests_dir: Path | None = None,
     overwrite: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Give each of `mod_dirs` a starting baseline and an `r0` manifest, without touching the mod itself.
 
     For every mod dir: run `scan_mod` against `vanilla_core` and write its finding keys to
@@ -80,7 +81,7 @@ def bootstrap_mods(
     baselines_root = Path(baselines_dir).expanduser().resolve() if baselines_dir is not None else default_baselines_dir()
 
     _refuse_shared_ids(mod_dirs)
-    summary: dict[str, object] = {}
+    summary: dict[str, Any] = {}
     for mod_dir in mod_dirs:
         scan_result = scan_mod(Path(mod_dir), vanilla_core=vanilla_root)
         mod_id = None

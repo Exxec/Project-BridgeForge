@@ -127,10 +127,10 @@ def _ship_file_index(root: Path, vanilla_core: Path | None) -> dict[str, dict]:
                 # A .ship with no hullId is a partial file the game merges over the same-path vanilla one:
                 # Militarized Odyssey's odyssey.ship adds only a decorative "WS 020" (2026-09-28), and replacing
                 # vanilla's entry made every stock slot look missing. weaponSlots merge by id.
-                base = index[path.stem]
-                slots = {s.get("id"): s for s in base.get("weaponSlots") or [] if isinstance(s, dict)}
+                whole = index[path.stem]
+                slots = {s.get("id"): s for s in whole.get("weaponSlots") or [] if isinstance(s, dict)}
                 slots.update({s.get("id"): s for s in data.get("weaponSlots") or [] if isinstance(s, dict)})
-                index[path.stem] = {**base, **data, "weaponSlots": list(slots.values())}
+                index[path.stem] = {**whole, **data, "weaponSlots": list(slots.values())}
             else:
                 index[path.stem] = data
     return index

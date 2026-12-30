@@ -6,6 +6,7 @@ import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from bridgeforge.cut_list import first_items
 from ..models import ScanResult
@@ -40,7 +41,7 @@ def _scan_jars(root: Path, result: ScanResult) -> list[Path]:
     loaded = set(game_loaded_jars(root))
     bundled: Counter[str] = Counter()
     for jar in jars:
-        entry: dict[str, object] = {"path": _relative(root, jar), "class_file_majors": [], "java_levels": []}
+        entry: dict[str, Any] = {"path": _relative(root, jar), "class_file_majors": [], "java_levels": []}
         try:
             with zipfile.ZipFile(jar) as archive:
                 _scan_open_jar(archive, jar, root, result, entry, jar in loaded)
@@ -58,7 +59,7 @@ def _scan_jars(root: Path, result: ScanResult) -> list[Path]:
     return jars
 
 
-def _scan_open_jar(archive: zipfile.ZipFile, jar: Path, root: Path, result: ScanResult, entry: dict[str, object], is_loaded: bool) -> None:
+def _scan_open_jar(archive: zipfile.ZipFile, jar: Path, root: Path, result: ScanResult, entry: dict[str, Any], is_loaded: bool) -> None:
     entries = archive.infolist()
     uncompressed_bytes = sum(item.file_size for item in entries)
     ratio = uncompressed_bytes / max(sum(item.compress_size for item in entries), 1)

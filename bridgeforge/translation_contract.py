@@ -90,7 +90,7 @@ def prepare_document(root: Path, document: dict, current: dict) -> tuple[dict, l
                 protected.append(f"{entry['id']}: protected identifier is not translated")
             entry["translation"] = ""
             prepared.get("glossary", {}).pop(entry["source"], None)
-    targets = {}
+    targets: dict[str, str] = {}
     translated_groups = False
     for group, members in groups.items():
         sources = {entry["source"] for entry in members}

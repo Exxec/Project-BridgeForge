@@ -36,6 +36,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 from ..mod_files import read_mod_info
 from ..safeio import atomic_write_json
@@ -222,7 +223,7 @@ def fingerprint(working: Path, context: dict | None = None) -> dict:
     working = Path(working).expanduser().resolve()
     context = normalise_context(context)
     incomplete: list[str] = []
-    parts: dict[str, object] = {"inputs": _hash_tree(working, incomplete, skip=_excluded),
+    parts: dict[str, Any] = {"inputs": _hash_tree(working, incomplete, skip=_excluded),
                                 "records": _records_digest(working, incomplete)}
     parts["core"] = _core_digest(Path(context["vanilla_core"]), incomplete) if context["vanilla_core"] else None
     parts["references"] = _references_digest(context, incomplete)

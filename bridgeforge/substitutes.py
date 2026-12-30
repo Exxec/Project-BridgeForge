@@ -24,6 +24,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.scan.scan_once import once_per_scan
 from bridgeforge.scan.scanner import _base_game_version, _load_lenient_json_file
@@ -475,7 +476,7 @@ def strategy(needed: dict[str, set[str]], files: dict[str, int], chosen: list[di
     return "ESCALATE", f"{len(hard)} id(s)/class(es) in {hard_places} place(s) have no practical provider: {left}{heavy_note}. Other ids: {'; '.join(plan) or 'none'}. Revive, remap, or rebuild without it. Owner decision."
 
 
-def revival_licence(mod_id: str | None, name: str | None, policy_path: Path | None = None) -> dict[str, object]:
+def revival_licence(mod_id: str | None, name: str | None, policy_path: Path | None = None) -> dict[str, Any]:
     """What release_policy.json says about publishing a mod we would revive (ROADMAP P14 item 9).
 
     LOCAL_ONLY: a revival may be used here but not published, so a mod that needs it cannot ship with

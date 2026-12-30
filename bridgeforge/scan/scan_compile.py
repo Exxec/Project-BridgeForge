@@ -6,6 +6,7 @@ import textwrap
 from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from pathlib import Path
+from typing import Any
 from .scan_classfile import _dependency_jar_class_names, mod_jar_class_names
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
@@ -139,7 +140,7 @@ def _scan_loose_script_janino_risk(root: Path, result: ScanResult, provider_root
         )
 
 
-def _format_compile_error(error: dict[str, object]) -> str:
+def _format_compile_error(error: dict[str, Any]) -> str:
     detail = error.get("detail") or []
     symbol = next((str(item).split(":", 1)[1].strip() for item in detail if str(item).startswith("symbol:")), None)
     text = f"line {error.get('line')}: {error.get('message')}"
@@ -201,7 +202,7 @@ def _scan_compile_check(root: Path, result: ScanResult, vanilla_core: Path | Non
     _apply_janino_outcome(root, result, outcome.get("janino") or {})
     if not outcome.get("errors"):
         return
-    errors_by_file: dict[str, list[dict[str, object]]] = {}
+    errors_by_file: dict[str, list[dict[str, Any]]] = {}
     for error in outcome["errors"]:
         errors_by_file.setdefault(str(error["file"]), []).append(error)
     for file_path, errors in sorted(errors_by_file.items()):

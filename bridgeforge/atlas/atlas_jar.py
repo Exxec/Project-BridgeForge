@@ -33,7 +33,8 @@ class Registered(NamedTuple):
 
 
 def registered_classes(infos: list[ClassInfo]) -> Registered:
-    persistent, transient = set(), set()
+    persistent: set[str] = set()
+    transient: set[str] = set()
     for info in infos:
         for method, target in info.registrations:
             (persistent if method in _PERSISTENT_REGISTER else transient).add(target)
@@ -135,7 +136,7 @@ def _jar_literals(info: ClassInfo, rel: str) -> list[tuple[str, int, str, str]]:
 
 
 def _read_classes(archive: zipfile.ZipFile, names: list[str], known: frozenset[str]) -> list[tuple[str, str, ClassInfo | None, list[Fact]]]:
-    classes = []
+    classes: list[tuple[str, str, ClassInfo | None, list[Fact]]] = []
     for name in names:
         try:
             data = read_limited(archive, name, MAX_CLASS_BYTES)  # bounded: a jar is untrusted input

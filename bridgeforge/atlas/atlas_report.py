@@ -11,6 +11,7 @@ import sqlite3
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 from .atlas import DEFAULT_DB, ORIGINAL_SUFFIX, AtlasError, build_atlas, connect, default_roots, default_vanilla, group_mods, latest_mods, original_roots, resolve_mods
 from .atlas_rules import AFact, build_profile, forecast, load_facts
@@ -325,6 +326,7 @@ def run_cli(args) -> int:
             from .atlas_migrations import run_migrations
 
             return run_migrations(args, _emit, lambda text: print(text, file=sys.stderr))
+        data: Any  # its shape is the subcommand's
         conn = connect(args.db)
         if unfinished(conn):
             print(f"bridgeforge: WARN: {UNFINISHED}", file=sys.stderr)

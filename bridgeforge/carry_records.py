@@ -367,6 +367,8 @@ def _apply(rows: list[dict], old: Path, new: Path, note: dict) -> None:
 
 def _apply_baseline(keys: list[str], old: Path, new: Path, note: dict) -> None:
     old_path = mod_baseline_path(old / "working")
+    if old_path is None:
+        raise ValueError(f"{old} has no baseline to carry from")
     source = normalised(_read_json(old_path))
     new_path = mod_baseline_path(new / "working")
     if new_path is None:

@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 from bridgeforge.file_hash import sha256_file_or_none as file_sha256  # 96.5 A10
 
 # Helpers are imported at call time (`from . import fixers as _f`): fixers.py imports this module.
@@ -58,7 +59,7 @@ def _line_end(text: str, index: int) -> int:
     return len(text)
 
 
-def _entry_edits(text: str, key: str, missing: dict[str, object], depths: list[int]) -> list[tuple[int, str]] | None:
+def _entry_edits(text: str, key: str, missing: dict[str, Any], depths: list[int]) -> list[tuple[int, str]] | None:
     """Insertions (position, text) that add `missing` to the top-level entry `key`, or None when it cannot be placed."""
     from .. import fixers as _f
 

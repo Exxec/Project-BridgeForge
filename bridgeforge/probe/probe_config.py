@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.boot_test import _is_link
 from bridgeforge.build_tag import _find_mod_info
@@ -166,7 +167,7 @@ def _profile_body_to_spec(source: str, line_no: int, body: str) -> str:
     )
 
 
-def parse_profile(text: str, *, source: str = "<profile>") -> dict[str, object]:
+def parse_profile(text: str, *, source: str = "<profile>") -> dict[str, Any]:
     """Parse a Notepad-editable probe profile (roadmap P3c-1) into {apply, setups, disabled}.
 
     Grammar, one instruction per line (case-insensitive keywords, extra spaces tolerated):
@@ -218,7 +219,7 @@ def parse_profile(text: str, *, source: str = "<profile>") -> dict[str, object]:
     return {"apply": apply_mode, "setups": setups, "disabled": disabled}
 
 
-def load_profile(name_or_path: str | Path) -> dict[str, object]:
+def load_profile(name_or_path: str | Path) -> dict[str, Any]:
     """Resolve name_or_path to a profile file and parse it (roadmap P3c-1).
 
     Tries name_or_path as a literal path first, then as a bundled name under
@@ -263,7 +264,7 @@ def _spec_to_profile_line(spec: str) -> str:
     return spec  # pragma: no cover - unreachable, every spec here already passed validate_setup_spec
 
 
-def _render_profile_text(profile: dict[str, object]) -> str:
+def _render_profile_text(profile: dict[str, Any]) -> str:
     """The raw text write_probe_config writes to the rig's bf_probe_profile common file.
 
     Prefers the profile's original file text verbatim (present whenever the profile came from
@@ -557,9 +558,9 @@ def build_probe_config(
     campaign_interval_days: float = DEFAULT_CAMPAIGN_INTERVAL_DAYS,
     combat_cap_per_side: int = DEFAULT_COMBAT_CAP_PER_SIDE,
     setups: list[str] | None = None,
-    profile: dict[str, object] | None = None,
+    profile: dict[str, Any] | None = None,
     vanilla_core: Path | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Build the bf_probe_config payload from a mod's scanner/dossier-style inventory.
 
     Never modifies the mod directory; this only reads ship_data.csv, mod_info.json, and
@@ -661,10 +662,10 @@ def write_probe_config(
     campaign_interval_days: float = DEFAULT_CAMPAIGN_INTERVAL_DAYS,
     combat_cap_per_side: int = DEFAULT_COMBAT_CAP_PER_SIDE,
     setups: list[str] | None = None,
-    profile: dict[str, object] | None = None,
+    profile: dict[str, Any] | None = None,
     dry_run: bool = False,
     install: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Write bf_probe_config (and bf_probe_profile, bf_probe_rig) into <runtime_dir>/saves/common/,
     and optionally install the probe mod.
 
@@ -696,7 +697,7 @@ def write_probe_config(
     marker_path = common_dir / RIG_MARKER_FILE
     profile_path = common_dir / PROFILE_FILE
 
-    result: dict[str, object] = {
+    result: dict[str, Any] = {
         "schema_version": 1,
         "mode": "PROBE_CONFIG",
         "runtime_dir": str(runtime_dir),
@@ -744,7 +745,7 @@ def retire_profile(common_dir: Path) -> Path | None:
     return retired
 
 
-def _apply_scenario(mod_dir: Path, runtime_dir: Path, config: dict[str, object], dry_run: bool) -> dict[str, object] | None:
+def _apply_scenario(mod_dir: Path, runtime_dir: Path, config: dict[str, Any], dry_run: bool) -> dict[str, Any] | None:
     """A candidate's reports/PROBE_SCENARIO.json (docs/PROBE_SCENARIOS.md): put its steps into `config` and, unless `dry_run`,
     apply its `settings` to the rig's copy of the mod (found by mod id under <runtime_dir>/mods), never to `mod_dir`."""
     from bridgeforge.probe.probe_scenario import ScenarioError, load_for_working, probe_config_keys, stage_settings
@@ -755,7 +756,7 @@ def _apply_scenario(mod_dir: Path, runtime_dir: Path, config: dict[str, object],
         if scenario is None:
             return None
         config.update(probe_config_keys([scenario]))
-        staged: list[dict[str, object]] = []
+        staged: list[dict[str, Any]] = []
         if scenario["settings"] and not dry_run:
             from bridgeforge.probe.probe_group import rig_mod_ids
 
@@ -772,7 +773,7 @@ NO_ICON = ("the probe's mission has no icon and the rig's core has none to copy:
            "Run build-probe-mod --core CORE --install-release.")
 
 
-def _install_probe_mod(runtime_dir: Path) -> dict[str, object]:
+def _install_probe_mod(runtime_dir: Path) -> dict[str, Any]:
     """Copy the built runtime-only release copy of bridgeforge-probe into <runtime_dir>/mods/.
 
     The probe mission's icon is the game's own art, which the repository never carries, and a mission without its icon is a Fatal
