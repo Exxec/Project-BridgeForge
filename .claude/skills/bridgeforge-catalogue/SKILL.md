@@ -1,6 +1,6 @@
 ---
 name: bridgeforge-catalogue
-description: Catalogue what every archived mod in Done/ needs on a new Starsector build, read-only: run `target-impact` from the old core to the new one over Done/, then summarise the verdicts, the shared game members, the next step per mod and the time savers for the owner. Use it whenever a new game build or release candidate appears, when the owner asks to "scan the revived mods", "check what the new version breaks" or "catalogue what needs doing", or before any retarget or target-bump.
+description: "Catalogue what every archived mod in Done/ needs on a new Starsector build, read-only: run `target-impact` from the old core to the new one over Done/, then summarise the verdicts, the shared game members, the next step per mod and the time savers for the owner. Use it whenever a new game build or release candidate appears, when the owner asks to \"scan the revived mods\", \"check what the new version breaks\" or \"catalogue what needs doing\", or before any retarget or target-bump."
 ---
 
 # Cataloguing Done/ against a new build

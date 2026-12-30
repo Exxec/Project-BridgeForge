@@ -1,0 +1,1 @@
+- The project's skills are offered to Codex too: `tools/sync_skills.py` keeps `.agents/skills/` in step with `.claude/skills/`, checked in CI; `suite-skills` lists what each project and this machine offer (119).

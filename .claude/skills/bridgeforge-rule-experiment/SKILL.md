@@ -1,6 +1,6 @@
 ---
 name: bridgeforge-rule-experiment
-description: Settle whether a BridgeForge fixer or check is needed, by evidence, the way ROADMAP-3 item 99 requires. Covers javap of the target core first, then (only if javap cannot settle it) one rig-only scratch-mod boot on the 0.98.5a rig: building the scratch mods and a logging plugin with the core's own javac, installing them with a backup, the idle gate and one direct smoke boot, reading the prefixed result lines, restoring the rig, and recording an RC8-NN row. Use it whenever the owner or the roadmap asks whether a standing rule, fixer, approval or finding is "really needed", to "reassess", "prove" or "test" a rule, or for any 99.x experiment.
+description: "Settle whether a BridgeForge fixer or check is needed, by evidence, the way ROADMAP-3 item 99 requires. Covers javap of the target core first, then (only if javap cannot settle it) one rig-only scratch-mod boot on the 0.98.5a rig: building the scratch mods and a logging plugin with the core's own javac, installing them with a backup, the idle gate and one direct smoke boot, reading the prefixed result lines, restoring the rig, and recording an RC8-NN row. Use it whenever the owner or the roadmap asks whether a standing rule, fixer, approval or finding is \"really needed\", to \"reassess\", \"prove\" or \"test\" a rule, or for any 99.x experiment."
 ---
 
 # Settling a rule by evidence (item 99)

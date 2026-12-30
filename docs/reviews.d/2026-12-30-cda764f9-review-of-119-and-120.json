@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "cda764f9a06dea937a77dacd7ac7d9403ecbe517",
+  "date": "2026-12-30",
+  "by": "review of 119 and 120",
+  "scope": [
+    "bridgeforge/suite_session.py",
+    "bridgeforge/suite_sync.py",
+    "bridgeforge/suite_skills.py",
+    "tools/sync_skills.py",
+    "tests/test_suite_session.py",
+    "tests/test_suite_sync.py",
+    "tests/test_shared_skills.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The repairs themselves (5aa94283) had no second reader."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "K1",
+      "fault": "the main checkout is not looked at, so loose files in it are no open end",
+      "case": "a new file in the main checkout",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_session: test_the_main_checkout_is_always_looked_at",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "K1",
+      "fault": "IN MAIN is said of a tree whose work was never committed",
+      "case": "a draft file, then the branch merged",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_session: test_work_that_was_not_committed_is_never_said_to_be_in_main",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/suite_sync.py",
+      "kind": "K1",
+      "fault": "a clone is moved while its branch is checked out in a second worktree, whose files then look taken back",
+      "case": "worktree add --force main",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_sync: test_a_branch_open_in_a_second_worktree_is_not_moved_under_it",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/suite_sync.py",
+      "kind": "K1",
+      "fault": "a clone git cannot read counts as missing",
+      "case": "a damaged .git/config",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_sync: test_a_clone_git_cannot_read_is_not_a_missing_one",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/suite_sync.py",
+      "kind": "K1",
+      "fault": "a failed fetch, or one of another branch, is given as the time main was fetched",
+      "case": "GitHub not reached",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_sync: test_a_failed_fetch_leaves_no_time",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/suite_sync.py",
+      "kind": "K1",
+      "fault": "a branch deleted on GitHub is still CURRENT after a fetch",
+      "case": "push origin :feature",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_sync: test_a_branch_deleted_on_github_is_not_up_to_date",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "K1",
+      "fault": "open findings, a suite not run in the tree itself and unpushed branches without a folder are no open ends",
+      "case": "a branch whose worktree was removed",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_session: test_a_branch_without_a_folder_that_was_not_pushed_is_an_open_end, test_an_open_finding_on_a_changed_file_is_named",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "other",
+      "fault": "no handoff is written when the roadmap cannot be read",
+      "case": "a half edited ROADMAP-3.md",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_session: test_a_roadmap_that_cannot_be_read_still_gives_a_handoff",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "K1",
+      "fault": "a tree or clone that cannot be looked at leaves the exit code 0",
+      "case": "a broken .git pointer",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_session: test_a_tree_that_cannot_be_looked_at_makes_the_exit_code_2, test_a_clone_that_cannot_be_read_is_said",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "other",
+      "fault": "a handoff with damaged parts is a traceback",
+      "case": "trees: [{}]",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_session: test_a_note_with_damaged_parts_is_refused",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "other",
+      "fault": "in a worktree without a named data folder the handoff goes where no other session looks",
+      "case": "BRIDGEFORGE_DATA_ROOT unset",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_session: test_the_data_folder_is_the_main_checkouts_unless_one_is_named",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/suite_sync.py",
+      "kind": "other",
+      "fault": "a name or token in an address is printed with git's error",
+      "case": "https://name:token@github.com",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_sync: test_a_name_in_an_address_is_not_printed",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/suite_sync.py",
+      "kind": "other",
+      "fault": "a hook of the clone runs when it is moved",
+      "case": "post-merge",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_sync: test_no_hook_of_the_clone_runs",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/suite_skills.py",
+      "kind": "K1",
+      "fault": "an entry by hand that mentions the mark is taken for a generated one",
+      "case": "the mark in the text",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_shared_skills: test_what_each_project_and_this_machine_offers, test_drift_and_conflict",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "15",
+      "file": "tools/sync_skills.py",
+      "kind": "other",
+      "fault": "a description with bad quotes is a traceback",
+      "case": "a missing end quote",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_shared_skills: test_drift_and_conflict",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "other",
+      "fault": "a line break in a quoted note makes a line that looks like the page's own",
+      "case": "--next with a line break",
+      "status": "FIXED",
+      "evidence": "5aa94283; test_suite_session: test_a_line_break_in_a_note_makes_no_line_of_its_own",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "17",
+      "file": "bridgeforge/suite_skills.py",
+      "kind": "other",
+      "fault": "a generated entry whose source is gone is shown as CODEX ONLY",
+      "case": "a skill deleted in .claude only",
+      "status": "LEFT",
+      "evidence": "tools/sync_skills.py names it as orphaned, and Lint runs that",
+      "settled": "2026-12-30"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+- `suite-sync`: where the seven projects are cloned on this machine, how each clone stands to GitHub and to its main branch, which are missing or there twice; `--forward` moves only what cannot lose anything (120.1).

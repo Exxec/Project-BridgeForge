@@ -1,7 +1,7 @@
 """`ci-triage PR`: why a pull request's checks are not green, and whether that shows here too (ROADMAP-3 123.1).
 
 It starts from `pr-runs` (every run of the head commit; one that waits for approval, one the head lacks, an older commit's run that does not
-count) and reads the log of each failed job. A failing test is named once, with the jobs it failed in: failing on one system only is another
+count) and reads the log of each failed job, also while the other jobs of its run go on. A failing test is named once, with the jobs it failed in: failing on one system only is another
 fault than failing everywhere. A job that failed without naming a test (a list that could not be made, a runner that was lost) keeps its last lines.
 
 `--run-in CHECKOUT` runs the named tests there. On the PR's own commit that is the reproduction; after a change it is the check of the fix, and
@@ -119,19 +119,27 @@ def _alike(jobs: list[dict]) -> list[tuple[dict, list[str]]]:
     return list(found.values())
 
 
+def _log_of(runner: Runner, repo: str, job: str) -> str | None:
+    """The job's log. While other jobs of its run go on, `gh run view` gives none, and the API does."""
+    for command in (["gh", "run", "view", "-R", repo, "--job", job, "--log-failed"], ["gh", "api", "--allow-escape-sequences", f"repos/{repo}/actions/jobs/{job}/logs"]):
+        log = runner(command)
+        if log.returncode == 0 and log.stdout.strip():
+            return log.stdout
+    return None
+
+
 def triage(runner: Runner, repo: str, pr: int, expect: tuple[tuple[str, str], ...] = ()) -> dict:
     runs = read(runner, repo, pr, expect)
     jobs: list[dict] = []
     for run in runs["runs"]:
-        if run["outcome"] != "FAILED":
+        if run["outcome"] not in ("FAILED", "PENDING"):  # one still running may have jobs that have failed already
             continue
         number = str(run["url"]).rstrip("/").rsplit("/", 1)[-1]
         page = _gh_json(runner, ["gh", "api", f"repos/{repo}/actions/runs/{number}/jobs?per_page={PAGE}"])
         for job in page.get("jobs") or []:
             if job.get("conclusion") in (None, "success", "skipped", "neutral"):
                 continue
-            log = runner(["gh", "run", "view", "-R", repo, "--job", str(job.get("id")), "--log-failed"])
-            jobs.append({**judge_job(job, log.stdout if log.returncode == 0 and log.stdout.strip() else None), "workflow": run["workflow"]})
+            jobs.append({**judge_job(job, _log_of(runner, repo, str(job.get("id")))), "workflow": run["workflow"]})
     return {"schema_version": 1, "mode": "CI_TRIAGE", "runs": runs, "jobs": jobs, "tests": by_test(jobs)}
 
 
