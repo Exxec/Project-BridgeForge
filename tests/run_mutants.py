@@ -198,15 +198,13 @@ def answer_of(code: int | None, text: str) -> str:
 
 def run_tests(clone: Path, tests: list[str], limit: float) -> tuple[str, float, str]:
     """(answer, seconds, the end of what the tests said) for the code as it lies in the clone."""
-    from bridgeforge.agent_command import _Family, kill_tree
+    from bridgeforge.agent_command import kill_tree, start_family
 
     started = time.monotonic()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as held:
         said_file = Path(held) / "said.txt"
         with said_file.open("wb") as said:
-            process = subprocess.Popen([sys.executable, "-m", "unittest", "-f", *(f"tests.{name}" for name in tests)], cwd=clone, stdout=subprocess.DEVNULL, stderr=said,
-                                       env=_own_folders(Path(held)), start_new_session=os.name != "nt")
-            family = _Family(process)
+            process, family = start_family([sys.executable, "-m", "unittest", "-f", *(f"tests.{name}" for name in tests)], cwd=clone, stdout=subprocess.DEVNULL, stderr=said, env=_own_folders(Path(held)))
             try:
                 code: int | None = process.wait(limit)
             except subprocess.TimeoutExpired:

@@ -75,7 +75,7 @@ class RecorderTests(unittest.TestCase):
             self.assertEqual(recorder.commands, {"live wait": {ended}})
 
     def test_the_program_a_test_starts(self) -> None:
-        for executable, args, name in ((None, ["C:\\jdk\\bin\\javac.exe", "x"], "javac"), ("/usr/bin/git", ["git"], "git"), (None, '"C:\\Program Files\\jdk\\java.exe" -jar x', "java"), (None, "gh run list", "gh"), (None, 5, None)):
+        for executable, args, name in ((None, ("C:\\jdk\\bin\\javac.exe", "x"), "javac"), ("/usr/bin/git", ["git"], "git"), (None, '"C:\\Program Files\\jdk\\java.exe" -jar x', "java"), (None, "gh run list", "gh"), (None, 5, None)):
             self.assertEqual(behaviour._program(executable, args), name)
 
     def test_a_shard_writes_what_its_tests_did(self) -> None:

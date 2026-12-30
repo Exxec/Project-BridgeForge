@@ -24,7 +24,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
+_CREATE_SUSPENDED = 0x00000004  # Windows' own; `subprocess` has no name for it
 AGENT_TOOLS = ("Read", "Edit", "Write", "Grep", "Glob")
 # --restricted: no command-running tools, file tools confined to the folder, no user/project/local settings files.
 # --safe-mode: no CLAUDE.md, hooks, skills or plugins. --strict-mcp-config: no MCP servers.
@@ -77,16 +79,12 @@ class _Family:
         self._group, self._job = process.pid, None
         if os.name != "nt":
             return
-        import psutil
-
         from .portfolio_process import _WindowsJob
 
         try:
             self._job = _WindowsJob()
             self._job.assign(process.pid)
-            for child in psutil.Process(process.pid).children(recursive=True):  # started before the assignment
-                self._job.assign(child.pid)
-        except (OSError, psutil.Error):  # the agent ended before it could be put in the job; kill_tree still covers a timeout
+        except OSError:  # Windows refused the job; kill_tree still covers a timeout
             pass
 
     def end(self) -> None:
@@ -97,6 +95,25 @@ class _Family:
                 os.killpg(self._group, signal.SIGKILL)
         except OSError:  # nothing is left in the group
             pass
+
+
+def start_family(command: list[str] | str, **options: Any) -> tuple[subprocess.Popen, _Family]:
+    """`subprocess.Popen` with everything it will ever start in one family. On Windows the program is held still until it is in the job: the
+    `python.exe` of a virtual environment starts the real one at once and puts it in a job of its own, and what that one started then
+    outlived us (117.1, 2026-12-30)."""
+    if sys.platform != "win32":
+        process = subprocess.Popen(command, start_new_session=True, **options)
+        return process, _Family(process)
+    import psutil
+
+    process = subprocess.Popen(command, creationflags=_CREATE_SUSPENDED, **options)
+    try:
+        family = _Family(process)
+        psutil.Process(process.pid).resume()
+    except BaseException:
+        process.kill()  # it would stand still for ever
+        raise
+    return process, family
 
 
 class AgentTimeout(RuntimeError):
@@ -116,9 +133,8 @@ def run_to_end(command: list[str] | str, folder: Path, timeout: float, *, said_t
     with tempfile.TemporaryFile() as said, tempfile.TemporaryFile() as asked:
         asked.write(said_to_it.encode("utf-8"))
         asked.seek(0)
-        process = subprocess.Popen(command, shell=True, cwd=folder, stdin=asked, stdout=said, stderr=subprocess.STDOUT,  # noqa: S602 - the operator's own --agent
-                                   env=agent_environment() if env is None else env, start_new_session=os.name != "nt")
-        family = _Family(process)
+        process, family = start_family(command, shell=True, cwd=folder, stdin=asked, stdout=said, stderr=subprocess.STDOUT,  # noqa: S604 - the operator's own --agent
+                                       env=agent_environment() if env is None else env)
         try:
             process.wait(timeout=timeout)
             finished = True
