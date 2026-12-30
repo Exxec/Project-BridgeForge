@@ -214,7 +214,7 @@ def _play(command: list[str], root: Path, log: Path, seconds: float) -> int | No
         try:
             return process.wait(timeout=seconds)
         except subprocess.TimeoutExpired:
-            return None
+            return None  # `run` records that it was ended and after how long
         finally:
             if process.poll() is None:
                 kill_tree(process)
