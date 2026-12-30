@@ -49,12 +49,20 @@ class PackageSmokeTests(unittest.TestCase):
             _write(root / "digests.json", json.dumps(ps.hashes_of(root / "env")))
 
             def ask(home: str) -> str:
-                return ps.run([sys.executable, "-c", ps.INSIDE, str(root / home), str(root / "digests.json")], root / "env", root / "modules.log")
+                return ps.run([sys.executable, "-c", ps.INSIDE, str(root / home), str(root / "digests.json"), "bridgeforge", "PySide6"], root / "env", root / "modules.log")
 
             with mock.patch.dict(os.environ, {"PYTHONOPTIMIZE": "1"}):
                 self.assertEqual(ask("env").strip(), "1 modules")
                 with self.assertRaisesRegex(ps.SmokeError, "comes from"):
                     ask("elsewhere")
+                for text, known in (("import PySide6.QtCore", True), ("import another_thing", False)):
+                    _write(root / "env/bridgeforge/part.py", text)
+                    _write(root / "digests.json", json.dumps(ps.hashes_of(root / "env")))
+                    if known:
+                        self.assertEqual(ask("env").strip(), "0 modules; not imported: bridgeforge.part (needs PySide6)")
+                    else:
+                        with self.assertRaisesRegex(ps.SmokeError, "another_thing"):
+                            ask("env")
                 _write(root / "env/bridgeforge/part.py", "x = 1")
                 with self.assertRaisesRegex(ps.SmokeError, "missing or different.*part.py"):
                     ask("env")
@@ -84,8 +92,10 @@ class PackageSmokeTests(unittest.TestCase):
 
                 _write(root / "made/bridgeforge/a.py", "")
                 _write(root / "made/bridgeforge/b.json", "{}")
+                _write(root / "made/pyproject.toml", '[project]\nname = "bridgeforge"\n')
                 with tarfile.open(command[4], "w") as packed:
                     packed.add(root / "made/bridgeforge", "bridgeforge")
+                    packed.add(root / "made/pyproject.toml", "pyproject.toml")
             if command[1] == "build":
                 (root / "work/dist").mkdir()
                 (root / "work/dist/b.tar.gz").write_bytes(b"")
@@ -110,6 +120,51 @@ class PackageSmokeTests(unittest.TestCase):
             self.assertIn("bridgeforge/b.json", next(row for row in report["packages"] if row["name"] == "b.whl")["problem"])
         with resolved_temp_dir() as root:
             self.assertFalse(self._smoke(root, both, use=ps.SmokeError("left after the uninstall"))["passed"])
+
+
+class OtherProjectTests(unittest.TestCase):
+    def test_a_project_is_known_by_its_own_name_and_another_is_refused(self) -> None:
+        with resolved_temp_dir() as root:
+            for text, name in (('[project]\nname = "voidsmith"\n', "voidsmith"), ('[project]\nname = "other"\n', None), ("", None)):
+                _write(root / "pyproject.toml", text)
+                if name:
+                    self.assertEqual(ps.project_of(root), name)
+                else:
+                    with self.assertRaisesRegex(ps.SmokeError, "is not one of bridgeforge, salvor"):
+                        ps.project_of(root)
+
+    def test_a_package_below_src_is_named_as_it_is_installed_and_only_the_named_file_is_left_out(self) -> None:
+        with resolved_temp_dir() as root:
+            for name in ("src/pack/a.py", "src/pack/picture.webp", "src/pack/table.json", "src/pack/mod/x.json", "src/other/b.py"):
+                _write(root / name, "")
+            self.assertEqual(list(ps.hashes_of(root / "src", "pack", ("pack/picture.webp", "pack/mod/"))), ["pack/a.py", "pack/table.json"])
+
+    def test_a_tool_that_ends_well_but_did_nothing_does_not_pass(self) -> None:
+        said = {"fingerprint": '{"original": {"markets": {"comparable": true, "count": 0}}}'}
+        for name, project in ps.PROJECTS.items():
+            with self.subTest(name), resolved_temp_dir() as root:
+                with mock.patch.object(ps, "run", side_effect=lambda command, *_: said.get(command[1], "") if len(command) > 1 else ""):
+                    with self.assertRaises(ps.SmokeError):
+                        project.use(root, ["tool"], ["python"], lambda step, at=root: at / f"{step}.log", root)
+
+    def test_salvor_is_installed_together_with_this_checkouts_bridgeforge(self) -> None:
+        packed: list[tuple] = []
+
+        def pack(repo: Path, commit: str, work: Path) -> tuple[Path, Path, str]:
+            packed.append((repo, commit))
+            name = "salvor" if len(packed) == 1 else "bridgeforge"
+            _write(work / f"src/{name}/a.py", "")
+            _write(work / "src/pyproject.toml", f'[project]\nname = "{name}"\n')
+            _write(work / f"dist/{name}.tar.gz", "")
+            with zipfile.ZipFile(work / f"dist/{name}.whl", "w") as held:
+                held.writestr(f"{name}/a.py", "")
+            return work / "src", work / "dist", f"commit of {name}"
+
+        with resolved_temp_dir() as root, mock.patch.object(ps, "pack", side_effect=pack), mock.patch.object(ps, "use", return_value=[]) as use:
+            report = ps.smoke(root / "salvor", "abc", root / "work")
+        self.assertEqual(packed, [(root / "salvor", "abc"), (ps.HERE, "HEAD")])
+        self.assertEqual((report["project"], report["commit"], report["bridgeforge_commit"]), ("salvor", "commit of salvor", "commit of bridgeforge"))
+        self.assertEqual([[path.name for path in call.args[4]] for call in use.call_args_list], [["bridgeforge.whl"]] * 2)
 
 
 if __name__ == "__main__":

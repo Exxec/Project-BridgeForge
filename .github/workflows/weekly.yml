@@ -79,6 +79,34 @@ jobs:
             ${{ runner.temp }}/package-smoke/dist
           if-no-files-found: ignore
 
+  other-packages:
+    # The same for the public projects of the suite, from their main branches.
+    name: Packages of ${{ matrix.project }}
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [SPW, Project-VoidSmith]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          repository: Exxec/${{ matrix.project }}
+          path: other-project
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bridgeforge
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+      - run: python tools/package_smoke.py --project other-project --keep "${{ runner.temp }}/package-smoke"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: package-smoke-${{ matrix.project }}
+          path: |
+            ${{ runner.temp }}/package-smoke/*.log
+            ${{ runner.temp }}/package-smoke/report.json
+          if-no-files-found: ignore
+
   mutants:
     # ROADMAP-3 117.1: the week's share of small faults in critical code; the summary names the ones no test noticed.
     name: Small faults in critical code (windows)
