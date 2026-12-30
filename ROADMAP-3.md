@@ -489,7 +489,9 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
 out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6, 129.3 and 129.1.
 - 129.1 (M) **Playtest kit.** One shortcut opens a battle with a chosen Missile Haywire mark; a key says too weak, right or too strong, and that becomes a `balance-verdict` with who said it. It uses a rig copy, never
   the player's own saves. Test: a key press gives one verdict for the setting that was played.
-  Status: OPEN
+  Built 2026-12-29: `balance-verdict --from-log LOG --mod ID --subject NAME --by WHO` turns `PLAYTEST|VERDICT|...` lines into one verdict per setting (a second key press in the same run corrects the first; reading a
+  log twice adds nothing), with the build and the mod's files from the run's manifest. Tests: `test_balance_verdict.py`. The battle itself (fly the marked ship, F6 to F11) is a local test mod beside the marks' notes.
+  Status: NEEDS-LIVE (a rehearsal in which the kit presses its own keys)
 - 129.2 (S) **Do 124.2, the decision inbox, early.** The work and its test are in 124.2.
   Status: DONE 2026-12-29 (#436)
 - 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always

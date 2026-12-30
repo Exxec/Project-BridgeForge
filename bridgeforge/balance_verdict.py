@@ -3,22 +3,28 @@
 A rating only says where a number falls between thresholds that were guessed. The verdict says how it felt to play, and where
 the two disagree the thresholds, not the person, are the likely error. Verdicts are appended, never changed: a person who
 thinks again gives a new one, and the newest counts. No threshold and no mod is changed here.
+
+A playtest mod can take the verdict in the game (129.1): each key press logs one line,
+`PLAYTEST|VERDICT|too-weak|mark=Lance fleet=MIXED|turned=12 uses=3`, and `--from-log` turns the run's lines into verdicts.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
 
-from .balance_record import BEYOND, NOT_ENOUGH, SCHEMA_VERSION, BalanceError, setting_name
+from .balance_record import BEYOND, NOT_ENOUGH, SCHEMA_VERSION, BalanceError, played_run, read_numbers, setting_name
 from .jsonl_log import append_record, read_records
 from .paths import state_dir
 
 VERDICTS_FILE = "VERDICTS.jsonl"
 # Owner, 2026-12-28: "overtuned which is Too strong but not impossible".
 AGREES = {"too-weak": ("weak",), "right": ("balanced", "strong"), "too-strong": ("overtuned", BEYOND)}
+_PLAYTEST = re.compile(r"\bPLAYTEST\|VERDICT\|([^|]*)\|([^|]*)\|([^|]*)$")
+KEY_PRESSED = "pressed a key while playing"
 
 
 def read_record(path: Path) -> dict:
@@ -64,6 +70,37 @@ def make_verdict(record: dict, setting: list[str], when: list[str], verdict: str
             "agrees": None if rating == NOT_ENOUGH else rating in AGREES[verdict]}
 
 
+def playtest_verdicts(log: Path, mod: str, subject: str, by: str, today: str | None = None) -> list[dict]:
+    """The key presses of a playtest as verdicts, one for each setting: whoever presses again in the same run has corrected it."""
+    if not by.strip() or not subject.strip():
+        raise BalanceError("a verdict needs --by (who played) and --subject (what was judged)")
+    run, text = played_run(log, mod)
+    found: dict[str, dict] = {}
+    for line in text.split("\n"):
+        pressed = _PLAYTEST.search(line.rstrip("\r"))
+        if not pressed:
+            continue
+        said, settings = pressed[1], read_numbers(pressed[2])
+        if said not in AGREES or not settings:
+            raise BalanceError(f"{run['run_id']}: this PLAYTEST line names no verdict or no setting: {pressed[0]}")
+        found[json.dumps(settings, sort_keys=True)] = {
+            "schema_version": SCHEMA_VERSION, "date": today or str(run["played"] or date.today().isoformat())[:10], "subject": subject.strip(), "mod": mod,
+            "mod_sha256": run["mod_sha256"], "game": run["game"], "runs": [run["run_id"]], "settings": settings, "when": None, "verdict": said, "by": by.strip(),
+            "words": KEY_PRESSED, "rating": NOT_ENOUGH, "shares": [], "measured": read_numbers(pressed[3]), "agrees": None}
+    if not found:
+        raise BalanceError(f"{run['run_id']}: no verdict key was pressed in this run")
+    return list(found.values())
+
+
+def _add_new(path: Path, verdicts: list[dict]) -> list[dict]:
+    """Append what the file does not have yet: reading one log twice must not count its verdicts twice."""
+    known = read_records(path)[0]
+    new = [verdict for verdict in verdicts if verdict not in known]
+    for verdict in new:
+        append_record(path, verdict)
+    return new
+
+
 def newest(verdicts: list[dict]) -> list[dict]:
     """The last verdict of each person on each setting and battle of one build of the mod and of the game."""
     kept = {json.dumps([v.get(key) for key in ("subject", "game", "mod_sha256", "settings", "when", "by")], sort_keys=True): v for v in verdicts}
@@ -85,6 +122,9 @@ def add_parser(subcommands) -> None:
     parser.add_argument("--verdict", choices=tuple(AGREES))
     parser.add_argument("--by", default="", help="who played it and said so")
     parser.add_argument("--words", default="", help="their own words; a verdict nobody gave must not be written")
+    parser.add_argument("--from-log", type=Path, metavar="LOG", help="take the verdicts from the key presses in a playtest's rig log (<TESTID>.stdout.log); needs --mod, --subject and --by")
+    parser.add_argument("--mod", default="", help="with --from-log: the id of the mod that was judged")
+    parser.add_argument("--subject", default="", help="with --from-log: what was judged, as the balance record names it")
     parser.add_argument("--to", type=Path, help="folder of the verdicts (default: bridgeforge-state/balance)")
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
 
@@ -92,7 +132,14 @@ def add_parser(subcommands) -> None:
 def run_cli(args: argparse.Namespace) -> int:
     path = (args.to or state_dir() / "balance") / VERDICTS_FILE
     try:
-        if args.record is None:
+        if args.from_log:
+            if args.record or args.verdict or args.setting or args.when or args.words:
+                raise BalanceError("--from-log takes the setting and the verdict from the log: leave out the record, --setting, --when, --verdict and --words")
+            shown = _add_new(path, playtest_verdicts(args.from_log, args.mod, args.subject, args.by))
+            if not shown:
+                print("The verdicts of this run are recorded already.")
+                return 0
+        elif args.record is None:
             if args.verdict or args.setting:
                 raise BalanceError("name the balance record the setting is in")
             found, unreadable = read_records(path)

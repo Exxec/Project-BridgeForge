@@ -4117,6 +4117,9 @@ record what a person who played a setting said about it (too weak, right, too st
 | `--verdict` VERDICT | one of too-weak, right, too-strong | - |
 | `--by` BY | default  | who played it and said so |
 | `--words` WORDS | default  | their own words; a verdict nobody gave must not be written |
+| `--from-log` LOG | - | take the verdicts from the key presses in a playtest's rig log (<TESTID>.stdout.log); needs --mod, --subject and --by |
+| `--mod` MOD | default  | with --from-log: the id of the mod that was judged |
+| `--subject` SUBJECT | default  | with --from-log: what was judged, as the balance record names it |
 | `--to` TO | - | folder of the verdicts (default: bridgeforge-state/balance) |
 | `--json` | - | print JSON instead of text |
 
