@@ -66,6 +66,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "obf_relink": ("obf-relink",),
     "target_bump": ("target", "target-bump", "retarget"),
     "requalify": ("requalify",),
+    "measured_run": ("measured-run",),
     "vanilla_migration": ("vanilla-migration",),
     "move_machine": ("migrate-inventory", "relocate", "migrate-verify"),
     "state_snapshot": ("state-snapshot",),
