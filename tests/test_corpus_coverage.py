@@ -92,6 +92,7 @@ class DoneAuditCoverageTests(unittest.TestCase):
     def test_the_cli_fails_when_most_archives_have_no_mod_root(self) -> None:
         with resolved_temp_dir() as root:
             done, queue = root / "Done", root / "queue"
+            queue.mkdir()
             _write(done / "Mod" / "mod_info.json", '{"id": "m", "version": "1"}')
             _write(done / "Tool" / "readme.txt", "not a mod")
             _write(done / "Cache" / "x.dds", "not a mod")
