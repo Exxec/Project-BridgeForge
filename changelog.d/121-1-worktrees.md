@@ -1,0 +1,1 @@
+- `worktrees` lists every git working folder of a repository, says which can be removed and why the others stay, and removes nothing (121.1).

@@ -22,6 +22,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from bridgeforge.suite_review import TOPS, area_of  # noqa: E402  the areas are those of the record of reviews
+
 KINDS = {
     "K1": "nothing found in a file is taken as an answer",
     "K2": "a name is looked for as a piece of text",
@@ -33,8 +36,6 @@ KINDS = {
     "K8": "a rule that sets a finding aside",
     "K9": "a test that also passes when nothing happened",
 }
-PACKAGES = ("fixers", "escalation", "scan", "save", "bytecode", "genome", "atlas", "corpus", "research", "live", "rig", "probe")
-TOPS = ("bridgeforge", "tests", "tools", "probe-mod", ".claude", ".github")
 SKIPPED = {"__pycache__", "releases", ".git", ".venv"}
 
 STARTERS = {"Popen", "Thread", "Timer", "Process", "ProcessPoolExecutor", "ThreadPoolExecutor", "Pool"}
@@ -61,13 +62,6 @@ class Suspect:
     line: int
     where: str
     what: str
-
-
-def area_of(relative: str) -> str:
-    parts = relative.split("/")
-    if parts[0] == "bridgeforge":
-        return parts[1] if len(parts) > 2 and parts[1] in PACKAGES else "root"
-    return {"tests": "tests", "tools": "tools", "probe-mod": "probe-mod"}.get(parts[0], parts[0].strip("."))
 
 
 def _language(path: Path) -> str:

@@ -37,6 +37,16 @@ class RigUpTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_a_rig_still_lent_to_fleet_battles_is_not_staged(self) -> None:
+        from bridgeforge.battle_scenario import BEFORE
+
+        with resolved_temp_dir() as root:
+            _workspace(root / "q", "A", "mod_a", "hull_a", deps=["lw_lazylib"])
+            rig = _isolated_rig(root, "lw_lazylib")
+            (rig / "mods" / BEFORE).write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(RigUpError, "battle-scenario put-back"):
+                rig_up(rig, root / "q", ["mod_a"], doctor=_fake_doctor())
+
     def test_syncs_a_workspace_enables_it_with_its_dependencies_and_records_the_state(self) -> None:
         with resolved_temp_dir() as root:
             queue = root / "q"

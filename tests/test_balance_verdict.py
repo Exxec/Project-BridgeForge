@@ -46,6 +46,24 @@ class BalanceVerdictTests(unittest.TestCase):
         other = verdict(("limit=50",), "right", by="Shark")
         self.assertEqual([second, other], bv.newest([first, other, second]))
 
+    def test_a_log_read_late_does_not_replace_a_later_playtest(self):
+        def played(said, at, day="2026-12-29"):
+            return {**verdict(("limit=50",), said), "date": day, "played": at}
+
+        early, late = played("right", "2026-12-29T20:00:00"), played("too-strong", "2026-12-29T23:00:00")
+        self.assertEqual([late], bv.newest([late, early]))
+        self.assertEqual([late], bv.newest([early, late]))
+        self.assertEqual([late], bv.newest([late, played("right", None, "2026-12-28")]))
+        written = {**verdict(("limit=50",), "too-weak"), "date": "2026-12-29"}  # by hand, no time: its place in the file counts
+        self.assertEqual([written], bv.newest([late, early, written]))
+
+    def test_a_setting_with_a_blank_in_it_is_refused(self):
+        with resolved_temp_dir() as root:
+            log = self.playtest(root, "right|mark=Lance Two fleet=MIXED|turned=1")
+            code, _, err = self.run_cli("--from-log", log, "--mod", "invented", "--subject", "T", "--by", "owner", "--to", root)
+        self.assertEqual(2, code)
+        self.assertIn("one word", err)
+
     def run_cli(self, *args):
         out, err = StringIO(), StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -69,6 +87,36 @@ class BalanceVerdictTests(unittest.TestCase):
             self.assertEqual(1, len((root / bv.VERDICTS_FILE).read_text(encoding="utf-8").splitlines()))
             _write(root / "old.json", json.dumps({**RECORD, "schema_version": 9}))
             self.assertIn("not a balance record", self.run_cli(root / "old.json", "--verdict", "right", "--to", root)[2])
+
+    def playtest(self, root, *presses: str, run_id: str = "P1"):
+        log = root / f"{run_id}.stdout.log"
+        _write(log, "0 [main] INFO - Starting Starsector 0.98.5a-RC10 launcher\n" + "".join(f"9 [Thread-3] INFO exotest - PLAYTEST|VERDICT|{press}\r\n" for press in presses))
+        _write(root / f"{run_id}.manifest.json", json.dumps({"manifest_id": "m", "created_at": "2026-12-29T23:00:00", "enabled": [{"id": "invented", "staged_sha256": "aa"}]}))
+        return log
+
+    def test_a_key_press_gives_one_verdict_for_the_setting_that_was_played(self):
+        with resolved_temp_dir() as root:
+            log = self.playtest(root, "too-weak|mark=Lance fleet=MIXED|turned=12 uses=3", "right|mark=Sleeper fleet=MIXED|turned=4 uses=1", "right|mark=Lance fleet=MIXED|turned=20 uses=4")
+            args = ("--from-log", log, "--mod", "invented", "--subject", "Test system", "--by", "owner", "--to", root)
+            code, out, _ = self.run_cli(*args, "--json")
+            shown = json.loads(out)
+            self.assertEqual((0, [("Lance", "right", 20), ("Sleeper", "right", 4)]), (code, [(v["settings"]["mark"], v["verdict"], v["measured"]["turned"]) for v in shown]))
+            self.assertEqual([("aa", "0.98.5a-RC10", ["P1"], "2026-12-29", "owner", None)] * 2, [(v["mod_sha256"], v["game"], v["runs"], v["date"], v["by"], v["agrees"]) for v in shown])
+            self.assertIn("recorded already", self.run_cli(*args)[1])
+            self.assertEqual(2, len((root / bv.VERDICTS_FILE).read_text(encoding="utf-8").splitlines()))
+            self.assertIn("too few battles for a rating", self.run_cli("--to", root)[1])
+
+    def test_a_playtest_log_that_names_no_clear_verdict_is_refused(self):
+        with resolved_temp_dir() as root:
+            good = self.playtest(root, "right|mark=Lance|turned=1")
+            for log, extra, why in ((self.playtest(root, run_id="P2"), (), "no verdict key was pressed"), (self.playtest(root, "great|mark=Lance|", run_id="P3"), (), "names no verdict"),
+                                    (self.playtest(root, "right||", run_id="P4"), (), "names no verdict or no setting"), (good, ("--by", ""), "who played"), (good, ("--mod", "other"), "not enabled"),
+                                    (good, ("--verdict", "right"), "leave out")):
+                with self.subTest(why=why):
+                    code, _, err = self.run_cli("--from-log", log, "--mod", "invented", "--subject", "Test system", "--by", "owner", "--to", root, *extra)
+                    self.assertEqual(2, code)
+                    self.assertIn(why, err)
+            self.assertFalse((root / bv.VERDICTS_FILE).exists())
 
     def test_no_verdict_yet(self):
         with resolved_temp_dir() as root:

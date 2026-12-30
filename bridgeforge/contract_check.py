@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
+from .paths import DATA_ROOT_ENV
 from .safeio import atomic_write_bytes, safe_rmtree
 from .spw_bridge import SpwBridgeError, ingest_spw_report
 
@@ -73,10 +74,15 @@ def git_environment(environment: Mapping[str, str]) -> dict[str, str]:
     return {name: value for name, value in environment.items() if name.upper() not in GIT_PLACE}
 
 
+def project_environment() -> dict[str, str]:
+    """For code of another project or another time: no secrets, not our modules, and not this machine's data folder."""
+    env = {key: value for key, value in git_environment(os.environ).items() if key.upper() not in {*SECRETS, "PYTHONPATH", DATA_ROOT_ENV}}
+    return {**env, "GIT_TERMINAL_PROMPT": "0", "PYTHONDONTWRITEBYTECODE": "1"}
+
+
 def _run(command: list[str], cwd: Path | None = None, given: str = "") -> subprocess.CompletedProcess[str]:
-    env = {key: value for key, value in git_environment(os.environ).items() if key.upper() not in SECRETS and key.upper() != "PYTHONPATH"}
     return subprocess.run(command, cwd=cwd, input=given, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIMIT, check=False,
-                          env={**env, "GIT_TERMINAL_PROMPT": "0", "PYTHONDONTWRITEBYTECODE": "1"})
+                          env=project_environment())
 
 
 def clone(repo: str, folder: Path) -> str:
@@ -234,7 +240,18 @@ def add_parser(subcommands) -> None:
                                     "reader, and the readers of the gene contract against this checkout's contract; exit 1 when a pair is broken, 2 when one could not be checked")
     parser.add_argument("--allow-unchecked", action="append", default=[], metavar="REPO", choices=sorted({SPW, *(consumer.repo for consumer in GENE_CONSUMERS)}),
                         help="exit 0 when the only trouble is that this project could not be checked (a CI job without access to the private ones); repeatable")
+    parser.add_argument("--remember", action="store_true", help="keep the commits of each pair that fits in bridgeforge-state, where contract-hunt starts from when one breaks later; not from a checkout with changes")
     parser.add_argument("--json", action="store_true")
+
+
+def _is_on_the_main_line(checkout: Path) -> bool:
+    """Only there does contract-hunt find a commit again: a branch may never be pushed, and its commits are no step of the main line once it is merged."""
+    from .worktrees import default_branch
+
+    if (target := default_branch(checkout)) is None:
+        return False
+    clean, line = _run(["git", "status", "--porcelain"], checkout), _run(["git", "rev-list", "--first-parent", target, "--"], checkout)
+    return clean.returncode == line.returncode == 0 and not clean.stdout.strip() and commit_of(checkout) in line.stdout.split()
 
 
 def run_cli(args: argparse.Namespace) -> int:
@@ -243,6 +260,16 @@ def run_cli(args: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         rows = check(clone, commit_of(checkout_root()), Path(folder).resolve())
     print(json.dumps({"schema_version": 1, "pairs": rows}, indent=2) + "\n" if args.json else render(rows), end="")
+    if args.remember:
+        from .contract_hunt import remember
+        from .paths import state_dir
+
+        try:
+            kept = remember(rows, state_dir(), _is_on_the_main_line(checkout_root()))
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            print(f"bridgeforge: the pairs that fit could not be kept: {error}", file=sys.stderr)
+            return 2
+        print(f"kept as fitting: {', '.join(kept)}" if kept else "nothing kept: this checkout has changes or is not at a commit of origin's main line, or no pair fits", file=sys.stderr)
     code = exit_code(rows)
     if code != 2 or not args.allow_unchecked:
         return code

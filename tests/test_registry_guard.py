@@ -61,7 +61,7 @@ class RegistryGuardTests(unittest.TestCase):
 
     def test_the_computers_name_is_known_before_the_guard(self) -> None:
         with mock.patch.object(platform, "win32_ver", side_effect=RegistryGuardError("asked again")):
-            self.assertIsInstance(platform.node() + platform.system(), str)
+            self.assertIsInstance(platform.node() + platform.system() + platform.platform(), str)
 
     def test_a_patched_call_replaces_the_guard(self) -> None:
         import winreg

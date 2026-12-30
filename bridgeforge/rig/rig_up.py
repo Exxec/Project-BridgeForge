@@ -146,6 +146,9 @@ def rig_up(rig: Path, queue: Path, mod_ids: list[str], *, probe_config: bool = F
     if SPEEDUP_MOD_ID in installed and SPEEDUP_MOD_ID not in enabled and not vanilla:
         enabled.append(SPEEDUP_MOD_ID)
     enabled_path = mods_dir / "enabled_mods.json"
+    lent = enabled_path.with_name("enabled_mods.json.pre-battles.bak")  # battle_scenario.BEFORE
+    if lent.is_file():
+        raise RigUpError(f"fleet battles were cut off and the rig's own mod list is in {lent.name}: run `bridgeforge battle-scenario put-back --rig RIG` first")
     backup = enabled_path.with_name("enabled_mods.json.pre-bftest.bak")
     if enabled_path.is_file() and not backup.exists():
         atomic_write_text(backup, enabled_path.read_text(encoding="utf-8"))

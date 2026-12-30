@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "fbf55664d0cba2162eaeb537a23026169df3a5a7",
+  "date": "2026-12-28",
+  "by": "106.3 area 2",
+  "scope": [
+    "bridgeforge/escalation/",
+    "bridgeforge/shadow_triage.py",
+    "bridgeforge/group_accept.py",
+    "bridgeforge/translate_batch.py",
+    "bridgeforge/descriptions_draft.py",
+    "bridgeforge/recipe_trial.py",
+    "bridgeforge/auto_open.py",
+    "bridgeforge/automation.py",
+    "bridgeforge/baseline.py",
+    "bridgeforge/baseline_accept_finding.py",
+    "bridgeforge/cmd_revive.py",
+    "bridgeforge/cmd_shadow.py",
+    "bridgeforge/revive_batch.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+  ],
+  "findings": []
+}

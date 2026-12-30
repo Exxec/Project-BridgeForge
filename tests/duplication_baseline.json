@@ -83,7 +83,6 @@
       "descriptions_draft.py::_mod_id",
       "descriptions_draft.py::draft_workspace",
       "done_audit.py::packaging_problems",
-      "escalation/escalation_policy.py::_scope_check",
       "fixers/conversion.py::_fix_conversion_faction_names_missing_content",
       "fixers/conversion.py::_fix_conversion_faction_names_removed_hull",
       "fixers/conversion.py::_fix_dependency_version_major_mismatch",

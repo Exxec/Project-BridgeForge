@@ -9,12 +9,13 @@ script written for each evening, and each script judged, waited and cleaned up i
                "put_back": ["cmd", "/c", "C:/.../restore.cmd"], "when_passed": ["cmd", "/c", "C:/.../record.cmd"]}]}
 
 - each run waits for the idle gate (`idle_gate.wait`), then plays; its whole output goes to `<out>.<id>.log`;
-- exit code 0 is a pass, anything else a failure. `probe-group live` ends with 0 when the game finished, whatever the mods did, so a
+- exit code 0 is a pass, 40 a run that finished and left something a person must decide (129.6: its dependents play, it is never
+  recorded), anything else a failure. `probe-group live` ends with 0 when the game finished, whatever the mods did, so a
   command that judges mods must end with `probe-group report --strict` (or be `live-queue --strict`);
 - a failure stops only the runs that name it in `after`;
 - `put_back` runs after the command whatever its result, but never under a game that is still open;
 - `when_passed` (record, archive) runs only after a pass, only once the rig is put back, and only with `--record`: that option is the
-  owner's word for the queue, and a comparison or diagnosis simply names no such command;
+  owner's word for the queue, and a comparison or diagnosis simply names no such command (a `DIAG-` run that names one is refused);
 - a pause, a computer in use, a person at the keys during a run (LIVE_INTERRUPTED) or a rig that could not be put back stops the
   whole queue. The same command goes on from there, and first does what was still owed. A run that failed is not played again (never
   re-run a failed run blind): give it a new id.
@@ -40,6 +41,7 @@ from bridgeforge.agent_command import _Family, kill_tree
 from bridgeforge.live import idle_gate
 from bridgeforge.live.interruption import VERDICT as INTERRUPTED
 from bridgeforge.live.pause import machine_dir
+from bridgeforge.probe.strict_exit import NEEDS_PERSON_EXIT
 from bridgeforge.progress import Checkpoint, report
 from bridgeforge.run_manifest import ManifestError, release_run, rig_owner
 from bridgeforge.safeio import append_child_output, atomic_write_json
@@ -49,7 +51,9 @@ MAX_MINUTES = 12 * 60
 SMALL_STEP_MINUTES = 60  # an archive with its snapshot took 10 minutes on 2026-12-29
 CLOSING_LOOKS, CLOSING_SECONDS = 7, 10  # a game that is on its way out has a minute
 KEYS = frozenset({"id", "command", "minutes", "after", "put_back", "when_passed", "note"})
-PASSED, FAILED, SKIPPED, STOPPED = "PASSED", "FAILED", "SKIPPED", "STOPPED"
+PASSED, FAILED, SKIPPED, STOPPED, NEEDS_PERSON = "PASSED", "FAILED", "SKIPPED", "STOPPED", "NEEDS_PERSON"
+_BY_EXIT: dict[int | None, str] = {0: PASSED, NEEDS_PERSON_EXIT: NEEDS_PERSON}
+NEVER_RECORDED = "diag-"  # a diagnosis changes what it runs, so its pass says nothing about the mod
 NOT_ASKED = "not asked for (--record)"
 PAUSED_TEXT = b"live testing is paused"  # how `pause.refusal` begins: the harness did not start the game
 LOCK_FOLDER, OWED_FILE = "live-run-queue", "owed.json"
@@ -90,6 +94,8 @@ def _run_problem(run: object, earlier: set[str]) -> str | None:
         problem = _command_problem(run, key, required)
         if problem:
             return f"{name}: {problem}"
+    if "when_passed" in run and name.lower().startswith(NEVER_RECORDED):
+        return f"{name}: a diagnosis is never recorded or archived: leave out when_passed"
     minutes = run.get("minutes", DEFAULT_MINUTES)
     if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or not 0 < minutes <= MAX_MINUTES:
         return f"{name}: minutes must be above 0 and at most {MAX_MINUTES}"
@@ -219,7 +225,7 @@ class _Queue:
             idle_gate.set_marker(idle_gate.SKIP_NAME, False)
         elif code != 0 and PAUSED_TEXT in said:  # it was refused, which says nothing about the mod
             stop = f"live testing was paused during {run['id']}"
-        row.update(result=STOPPED if stop else PASSED if code == 0 else FAILED, detail="; ".join(filter(None, [row.pop("before", ""), detail])))
+        row.update(result=STOPPED if stop else _BY_EXIT.get(code, FAILED), detail="; ".join(filter(None, [row.pop("before", ""), detail])))
         row["cut_off"] = code is None
         self.note(row, _Step.PLAYED)
         return stop
@@ -356,7 +362,7 @@ def run_queue(plan: Path, out: Path, *, record: bool = False, quiet: bool = Fals
             row, started = checkpoint.get(run["id"]), None
             if row is None or row["step"] != _Step.DONE:
                 started = time.monotonic()
-                failed = [other for other in run.get("after", []) if rows[other]["result"] != PASSED]
+                failed = [other for other in run.get("after", []) if rows[other]["result"] not in (PASSED, NEEDS_PERSON)]
                 if failed:
                     row = {"id": run["id"], "command": _fingerprint(run), "result": SKIPPED, "detail": f"needs {', '.join(failed)}"}
                     queue.note(row, _Step.DONE)

@@ -133,7 +133,11 @@ def _run_docs_index(args: argparse.Namespace) -> int:
 
 def _run_preset_check(args: argparse.Namespace) -> int:
     from ..preset_check import check_presets
-    result = check_presets(args.script, args.rig_mods)
+    try:
+        result = check_presets(args.script, args.rig_mods)
+    except OSError as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2))
     else:
@@ -159,7 +163,7 @@ def _run_scan_coverage(args: argparse.Namespace) -> int:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else render(report, checks=args.checks))
-    return 0
+    return 0 if report["files"] else 2  # nothing was there to read, and that is no answer about a mod (106.4)
 
 
 def _run_scan(args: argparse.Namespace) -> int:
@@ -267,10 +271,17 @@ def _run_integration_scenarios(args: argparse.Namespace) -> int:
     return 0
 
 
+def _must_be_a_mod(folder: Path) -> None:
+    if not (Path(folder).expanduser() / "mod_info.json").is_file():
+        raise ValueError(f"{folder} holds no script and no mod_info.json, so nothing was compiled: is the mod one folder down?")
+
+
 def _run_compile_check(args: argparse.Namespace) -> int:
     from ..compile_check import compile_loose_scripts
     try:
         result = compile_loose_scripts(args.mod, vanilla_core=args.vanilla_core, jdk=args.jdk, provider_roots=args.providers)
+        if not result.get("files"):
+            _must_be_a_mod(args.mod)
         if args.api_diff:
             from ..api_diff import annotate_errors
             result["api_diff_annotated"] = annotate_errors(result.get("errors", []), json.loads(args.api_diff.read_text(encoding="utf-8")))
@@ -358,6 +369,9 @@ def _run_check_impact(args: argparse.Namespace) -> int:
             if row["verdict"] in ("CLEARED", "REDUCED", "NEW"):
                 print(f"{row['verdict']:9} {row['workspace']} ({row['before']} -> {row['now']})")
         print("Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())) + f". Written: {result['result_path']}")
+    if not result["mods"]:
+        print(f"check-impact: no workspace in {args.queue} has {args.finding} in an open packet, so nothing was scanned: check the id, or use --all", file=sys.stderr)
+        return 2
     return 0
 
 

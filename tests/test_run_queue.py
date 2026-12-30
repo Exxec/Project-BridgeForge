@@ -14,7 +14,7 @@ from unittest import mock
 from bridgeforge import run_manifest
 from bridgeforge.cli import main
 from bridgeforge.live import idle_gate
-from bridgeforge.live.run_queue import FAILED, PASSED, SKIPPED, STOPPED, execute, read_plan, run_queue
+from bridgeforge.live.run_queue import FAILED, NEEDS_PERSON, PASSED, SKIPPED, STOPPED, execute, read_plan, run_queue
 from bridgeforge.probe.strict_exit import finish
 from tests.support import resolved_temp_dir
 
@@ -298,6 +298,22 @@ class RunQueueTests(unittest.TestCase):
                 self.assertEqual(rig.started, expected)
                 self.assertEqual([row["id"] for row in result["attention"]], ["B"])
 
+    def test_a_run_that_leaves_a_question_is_not_a_failure_and_is_never_recorded(self):
+        """129.6: a pass, a pass with an open finding, a crash, a DIAG- run: only what needs a decision comes back."""
+        runs = [{"id": "A", "command": ["a"], "when_passed": ["record-a"]}, {"id": "B", "command": ["b"], "when_passed": ["record-b"]}, {"id": "B-RELOAD", "command": ["b2"], "after": ["B"]},
+                {"id": "C", "command": ["c"], "when_passed": ["record-c"]}, {"id": "DIAG-1", "command": ["d"]}]
+        with resolved_temp_dir() as root:
+            rig = _Rig(root, runs, b=40, c=3)
+            result = rig.queue(record=True)
+            self.assertEqual(_results(result), {"A": PASSED, "B": NEEDS_PERSON, "B-RELOAD": PASSED, "C": FAILED, "DIAG-1": PASSED})
+            self.assertEqual(rig.started, ["a", "record-a", "b", "b2", "c", "d"])
+            self.assertEqual([row["id"] for row in result["attention"]], ["B", "C"])
+        with resolved_temp_dir() as root:
+            rig = _Rig(root, [{"id": "Diag-1", "command": ["d"], "when_passed": ["record"]}])
+            with self.assertRaisesRegex(ValueError, "a diagnosis is never recorded"):
+                rig.queue(record=True)
+            self.assertEqual(rig.started, [])
+
     def test_a_record_that_fails_is_brought_to_attention_and_the_queue_goes_on(self):
         runs = [{"id": "A", "command": ["a"], "when_passed": ["record"]}, {"id": "B", "command": ["b"]}]
         with resolved_temp_dir() as root:
@@ -358,7 +374,7 @@ class CommandTests(unittest.TestCase):
             return code, out.getvalue()
 
         row = {"id": "A", "result": PASSED, "detail": "exit code 0", "put_back": "done"}
-        self.assertEqual(said({"runs": [row]}, "--record"), (0, "PASSED   A: exit code 0; put back: done\n"))
+        self.assertEqual(said({"runs": [row]}, "--record"), (0, "PASSED       A: exit code 0; put back: done\n"))
         self.assertEqual(said({"runs": [row], "attention": [row]})[0], 1)
         code, text = said({"runs": [], "stopped": "why", "not_played": ["A"]})
         self.assertEqual(code, 1)
@@ -375,8 +391,9 @@ class StrictTests(unittest.TestCase):
 
     def test_only_a_complete_pass_is_0(self):
         passed, failed = {"m": {"verdict": "PASS"}}, {"m": {"verdict": "PASS"}, "n": {"verdict": "UNCLEAR"}}
-        cases = [({"members": passed}, 0), ({"members": failed}, 1), ({"members": {}}, 1), ({"members": passed, "interruption": {"foreign": 1}}, 1),
-                 ({"members": passed, "fatal": 1}, 1), ({"members": passed, "unattributed": ["FAIL x"]}, 1),
+        finding = {"m": {"verdict": "PASS"}, "n": {"verdict": "FAIL"}}
+        cases = [({"members": passed}, 0), ({"members": failed}, 1), ({"members": finding}, 40), ({"members": finding, "fatal": 1}, 1), ({"members": {"m": {"verdict": "FAIL", "crashes": ["x"]}}}, 1), ({"members": finding, "interruption": {"foreign": 1}}, 1), ({"members": {}}, 1), ({"members": passed, "interruption": {"foreign": 1}}, 1),
+                 ({"members": passed, "fatal": 1}, 1), ({"members": passed, "unattributed": ["FAIL x"]}, 1), ({"members": finding, "content_ids_ran": False}, 1), ({"members": finding, "content_ids_ran": True}, 40),
                  ({"groups": [{"unattributed": ["FAIL x"]}], "attention": []}, 1), ({"groups": [{}], "attention": []}, 0), ({"groups": [{}], "attention": [{}]}, 1),
                  ({"groups": [], "attention": []}, 1), ({"groups": [{}], "attention": [], "stopped": "paused"}, 1)]
         for result, expected in cases:

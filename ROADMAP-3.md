@@ -33,12 +33,17 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 8 done 2026-12-29, the Java code (#429): 8 groups and about 20 more from the second review, all fixed; probe 0.3.20 played on RC10 the same day. 117 of 185 mods with loose scripts still PASS, four became UNKNOWN.
   Area 9, tests, CI, hooks and scripts: reviewed 2026-12-29, 21 faults, 18 fixed; three ratchets are left to 106.4. An automated run now closes the game by itself (RC8-112).
   Next: 106.4.
-  Status: OPEN
+  Status: PR #441
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.
   Kind K7, 2026-12-29: 70 hand-written CSV reads in 38 modules; `test_csv_reader_ratchet.py` lets the number only shrink, so a new question about what the
-  game sees goes through `game_csv.py`. The JSON half of K7 is left, and K4, K6, K8.
-  Status: OPEN
+  game sees goes through `game_csv.py`.
+  JSON half of K7, 2026-12-29: of the functions that name a game file and read strict JSON, three were wrong (the standing-approval scope check, the GraphicsLib and AshLib version readers: a `#` comment made
+  the file "unreadable"); fixed, and `test_game_json_reader_ratchet.py` names the ones that are right and fails on a new one.
+  Kind K4, 2026-12-29: `test_checks_on_nothing.py` runs every command whose name says it judges something on an empty folder; it must not end with 0 or a traceback. Four did the
+  first (`scan-coverage`, `check-impact`, `evidence-audit`, `compile-check`) and three the second (`done-audit`, `preset-check`, `roadmap-lint`); fixed. A new command is covered without being listed.
+  K6 and K8 have no form a search can find, so the reviewer brief of `bridgeforge-parallel-items` asks for them by name, with K1 and K4. Of review area 9, only the ratchets that count per file are left as they are.
+  Status: PR #441
 - 106.5 (S) **What the pilot left.** Built 2026-12-28: (a) a run keeps the owner's pinned launcher values in the rig's `logs/owner_launcher_prefs.json`
   (never the licence key), and the next start or `rig-reset --apply` gives back what a killed run left, except a value the owner has changed since; (b) `class_sweep` names a jar
   it cannot read; (c) `boot-test`, its pack matrix and `prepare-test` click Play; (d) a fighter's `.ship` in a subfolder is no longer planned as a ship;
@@ -390,36 +395,63 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 - 121.1 (M) **Inventory worktrees with worktree-manager.** Distinguish the primary checkout, locked, dirty, missing,
   detached, merged and unmerged work. Check reachability, active jobs and PRs before recommending cleanup.
   Report duplicate checkouts and estimated reclaimable space weekly. Unknown state protects the tree.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge worktrees [REPO ...] [--sizes]`: REMOVABLE only without a changed, new or ignored file, with every commit in the remote's default branch, no program in it, not locked and unused for a day;
+  any doubt is KEEP with the reason. It removes nothing and prints the commands. On Test1: 44 trees in 15 s, 9 removable. An open PR's tree is kept by its unmerged commits. Tests: `test_worktrees.py`.
+  Status: PR #441
 - 121.2 (M) **Allocate worktrees and preview retirement.** Assign isolated worktrees to tasks and record ownership.
   Recheck unique commits, ignored evidence, local changes and live sessions immediately before approved cleanup.
   Test concurrent allocation and a tree that becomes dirty after preview.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge worktree take ITEM --by WHO` makes a folder and a branch and records whose it is, inside the repository's own files for that tree; of two at once one is refused. `worktree preview FILE`
+  writes down what can go; `worktree retire FILE --yes` judges each again just before removing it, and keeps one that changed, moved, is in use or holds a link to another folder. The branch stays, and git is never forced.
+  A taken tree with nothing committed yet is kept. Tests: `test_worktree_tasks.py`. No existing tree has been removed with it.
+  Status: PR #441
 
 **122. Coordinate dependency-aware development.**
 - 122.1 (M) **Build roadmap-executor.** Select eligible tasks using 111, explain dependencies and approval gates,
   plan tests and reserve worktrees within 110.6 budgets. Detect overlapping edits and resume interrupted work.
-  Status: OPEN
+  Built 2026-12-30: `bridgeforge roadmap-next [ITEM]`, which reads and changes nothing. An open item can start when no unfinished item is named in its task and no worktree holds work for it; a task that speaks of the owner
+  or an approval is marked. Work under way is found by the owner note of `worktree take`, the branch name or the commits, with what is not committed, so an interrupted item is gone on with where it lies.
+  A branch without a folder counts too, also one only on GitHub. Its reviewer found that way that 106, 119, 120, 121 and 122 had been begun on 2026-12-26 on branches nobody opened a pull request for (`feat/106-review-inventory` holds them all).
+  Files changed in two worktrees are named, except what one branch has from the other. With an item it gives the tests of the changed files. At most four at once until 110.6 has measured it; reserving stays
+  `worktree take`. That an item is named does not prove that it must come first: the line says which, and a person decides. Tests: `test_roadmap_next.py`.
+  Status: PR #441
 - 122.2 (M) **Add suite-review.** Use the 106 inventory and log to assign independent review, verify findings
   and record unresolved gaps. Demonstrate that changed code invalidates an earlier review.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge suite-review`. A review is a file in `docs/reviews.d/`: its commit, the files it covered, what it did not look at, its findings. A file counts as reviewed only while it is
+  byte for byte the one that was read, so a change takes the review away (`test_a_change_takes_the_review_of_that_file_away_and_no_other`). `next` writes the brief for a fresh reviewer and an empty record,
+  `record` checks the answer, a finding stays UNVERIFIED until `settle` says with what evidence, and `gaps` lists what is open and what no review looked at. The fourteen reviews of 106 and the one of 2026-12-29 are entered,
+  their files taken from the briefs the reviewers had. First answer: outside the tests, 203 files as reviewed, 318 changed since, 135 in no review. Tests: `test_suite_review.py`.
+  Status: PR #441
 
 **123. Investigate CI and coordinate PRs.**
 - 123.1 (M) **Add ci-triage.** Classify failed, missing and action-required checks by exact SHA. Reproduce a
   failure locally, propose a fix and validate it. Exercise the Salvor example in 108.6.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge ci-triage PR` starts from `pr-runs` (missing runs, runs waiting for approval), reads each failed job's log and names every failed test once with its reason, its jobs and,
+  when only one system failed, that system; known list checks say how they are usually mended. `--run-in CHECKOUT` runs those tests there and says whether that is the PR's commit (a reproduction) or a changed one
+  (the check of the fix). Tried on six failed runs of 2026-12-29: every cause was named. Tests: `test_ci_triage.py`, with the Salvor #29 case.
+  Status: PR #441
 - 123.2 (M) **Align merge-train with the PR skill.** Replace published-branch rebases and force pushes with
   main merges. Regenerate outputs, retest and require review of changed commits. Stop on substantive conflicts.
   Verify the reviewed SHA before authorized merges and synchronize clean checkouts afterward.
-  Status: OPEN
+  Built 2026-12-29: main is merged into the branch, pushed plainly; no rebase and no force-push is left in the tool. Each PR needs `--reviewed PR=SHA`: a head, an unpushed commit or an uncommitted
+  change beyond it stops the train. `--sync CHECKOUT` brings a clean checkout of main forward, never while a game runs. A conflict outside `CHANGELOG.md` and the generated files is left for a person. Tests:
+  `test_merge_train.py`, one of them on real repositories.
+  Status: PR #441
 - 123.3 (M) **Add contract-guardian and regression-hunter.** Use 108, 111 and 112 to trace an incompatible export
   to affected consumers, minimize the case and identify the offending change with replay evidence.
-  Status: OPEN
+  Built 2026-12-29: `contract-check --remember` keeps the commits of each pair that fits, and `bridgeforge contract-hunt CONTRACT PROJECT` starts from there when one breaks. It moves one side alone (the smallest
+  case; when neither alone is enough it says that it takes both), searches that side's main line with 112.1's search while the other is held still, and runs the pair before the commit and the pair with it once more
+  before it names it. The report lists who else reads what that project makes, with tests, and `--replay` runs the two pairs again later. A pair that breaks in another way, or cannot be run, is gone around.
+  Trial on the real BridgeForge and SPW: a renamed field planted third of five commits was named. For game mods the same two halves are `minimize-mods` (112.2) and `suite-bisect` (112.1). Tests: `test_contract_hunt.py`.
+  Status: PR #441
 
 **124. Audit evidence and collect decisions.**
 - 124.1 (S) **Add evidence-auditor.** Identify incomplete, contradictory and stale evidence. Report fixture,
   live and unavailable results separately. Test a mismatched run manifest.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge evidence-audit` compares, for each open workspace, the report's status, the mod's run line, the run record, the
+  run's manifest and its log, and says CONTRADICTORY, STALE (files changed, or tested on another build than the target), INCOMPLETE, UNAVAILABLE (recorded, but the file is not on this
+  machine) or SOUND. Mods that were played, only started, never run, and unreadable here are listed apart. It changes nothing. Tests: `test_evidence_audit.py`.
+  Status: PR #441
 - 124.2 (M) **Add owner-inbox.** Group decisions with recommendations, evidence and blocked work. Reuse standing
   rulings only within scope and preview existing decision drafts. Test a changed dependency that needs fresh review.
   Built 2026-12-29: `bridgeforge owner-inbox` lists the open findings of escalated mods (grouped, with the earlier answers and where a standing ruling covers a mod), the NEEDS-OWNER items and the questions kept with
@@ -469,14 +501,18 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
   Status: DONE 2026-12-29 (#435)
 - 128.2 (M) **Let the test battle read its scenarios from a file.** The duel and exotic test mods are compiled Java, so every new battle is a build. One test mod reads ships, missiles, settings, steps and
   what to measure from a versioned file, and refuses what it cannot stage. 110.9 (e) needs it. Test: the same battle from the file and from Java gives the same result.
-  Status: OPEN
+  Built 2026-12-29: `battle-scenario check|play|summary|put-back` and `probe-mod/battle-mod`: fleets, the settings the first ship of one side carries (hull mods, or an adapter class of the tested mod's own test jar),
+  rounds and limits from a JSON file; every ship, hull mod, class and mod the rig lacks is named before a start; only the listed mods are enabled and the rig's list comes back also after a failure. It plays fleet battles; ships
+  standing still with pinned missiles (108.3's checks) stay Java. The mod's scripts compile with the game's own compiler (`compile-check`, RC10). Tests: `test_battle_scenario.py`.
+  Status: NEEDS-LIVE (one scenario of 110.10's fleets, and the same battles from Java)
 - 128.3 (M) **One queue for every kind of live run.** `probe-group live-queue` plays the groups of one plan. Reloads, duels, exotic battles and diagnoses are chained by hand-written scripts. Extend it: runs of
   any kind in order, each behind the idle gate, checked before the next one, the rig put back, passes recorded and archived where the owner's standing word covers them, and a resume after a stop.
   Test: a failed run stops what depends on it and nothing else; a pause stops all.
   Built 2026-12-29: `bridgeforge live run-queue PLAN --write FILE` (`live/run_queue.py`): a run is any command with an id; exit code 0 is a pass. The rig is put back after each run, never under an open game; `--record` runs a
   pass's record step; an interrupted run is played again, a failed one is not. After review: each step is written down first, so a queue that died does what it owes; what a run started ends with it; `report`, `live-queue`
   and `regress` have `--strict`, because they end with 0 also for a FAIL. Tests: `test_run_queue.py`. Not done: `live-queue` itself behind the gate for each group; the first real evening's queue.
-  Status: NEEDS-LIVE (the first evening's queue on Test1)
+  Seen 2026-12-29: queues of a diagnosis with its follow-up, a mod-list bisection and trial battles ran on Test1 and put the rig back; tonight's queue has six runs.
+  Status: NEEDS-LIVE (a whole night's queue on Test1)
 - 128.4 (M) **Build RevenantLib against the target and list who uses what.** Compile it against the target core, correct its game version, and keep a table of revived mods by the classes and methods they call, so
   that a change names the mods to test again. The owning change is made in RevenantLib. Uses 110.8 and 111.1. Test: a removed method names its callers.
   Built 2026-12-29: `bridgeforge library-users LIBRARY [--against NEW]` (`library_users.py`, `library_changes.py`), for any library with a jar. Every use is looked up in both versions as Java does: a call through
@@ -489,7 +525,9 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
 out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6, 129.3 and 129.1.
 - 129.1 (M) **Playtest kit.** One shortcut opens a battle with a chosen Missile Haywire mark; a key says too weak, right or too strong, and that becomes a `balance-verdict` with who said it. It uses a rig copy, never
   the player's own saves. Test: a key press gives one verdict for the setting that was played.
-  Status: OPEN
+  Built 2026-12-29: `balance-verdict --from-log LOG --mod ID --subject NAME --by WHO` turns `PLAYTEST|VERDICT|...` lines into one verdict per setting (a second key press in the same run corrects the first; reading a
+  log twice adds nothing), with the build and the mod's files from the run's manifest. Tests: `test_balance_verdict.py`. The battle itself (fly the marked ship, F6 to F11) is a local test mod beside the marks' notes.
+  Status: NEEDS-LIVE (a rehearsal in which the kit presses its own keys)
 - 129.2 (S) **Do 124.2, the decision inbox, early.** The work and its test are in 124.2.
   Status: DONE 2026-12-29 (#436)
 - 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always
@@ -507,7 +545,9 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
 - 129.6 (M) **Finish a run without a person.** After a run: judge it, record and archive a pass under the owner's standing word (never a comparison, gene, composition, experiment or `DIAG-` run), and bring back only what
   needs a decision. Test: a pass, a pass with an open finding, a crash, a `DIAG-` run.
   Found 2026-12-29: `probe-group live-queue --archive` already judges, records and archives a plan's groups. What is left is every other kind of run, which comes with 128.3.
-  Status: OPEN
+  Built 2026-12-29: a queue run that finished and leaves a question ends with 40 (`report --strict` with only failed checks, `followup --run` with items for a person) and reads NEEDS_PERSON: its dependents play, it is
+  never recorded, and `morning-report` lists it. A crash stays FAILED. A plan that would record a `DIAG-` run is refused whole. Tests: `test_run_queue.py` (all four cases), `test_battle_retry.py`.
+  Status: NEEDS-LIVE (a revival's run through `live run-queue --record`)
 - 129.7 (S) **Morning report.** One page: what ran overnight, what passed, what was archived, what needs the owner. Built on `suite-health` and the live ledger. Test: a night with a crash and an interrupted run.
   Built 2026-12-29: `bridgeforge morning-report` (`morning_report.py`), with how each run ended (a Fatal, a person at the computer, cut off), its recorded verdict, the run queues (`live run-queue` now remembers where
   it wrote), the archives, the projects' checks and what waits for the owner. An independent review found nine gaps, the worst a stuck run called finished; on the runs since 26 December the fixed

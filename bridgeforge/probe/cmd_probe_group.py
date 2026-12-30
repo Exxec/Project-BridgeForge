@@ -613,13 +613,16 @@ def _probe_class_rule(args: argparse.Namespace, queue: Path, rig: Path) -> dict 
 
 def _run_followup(args: argparse.Namespace, rig: Path) -> int:
     from bridgeforge.live.live_run import live_run
-    from bridgeforge.probe.battle_retry import SEEN, report_lines, report_path, retry
+    from bridgeforge.probe.battle_retry import CRASH, RUN_FAILED, SEEN, UNBOUND, report_lines, report_path, retry
+    from bridgeforge.probe.strict_exit import NEEDS_PERSON_EXIT
 
     direct = _direct_from(args)
     report = retry(args.workspace, rig, args.test_id, lambda run_id, bat: live_run(rig, run_id, bat_name=bat, scenario="probe-group followup", direct=direct),
                    seed=args.seed, attempts=args.attempts, minutes=args.minutes, said=lambda line: print(line, file=sys.stderr, flush=True))
     print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else "\n".join([*report_lines(report), f"Report: {report_path(rig, args.test_id, report['workspace'])}"]))
-    return 0 if report["stop"] == SEEN and not report["person"] else 1
+    if report["stop"] == SEEN and not report["person"]:
+        return 0
+    return 1 if report["stop"] in (CRASH, RUN_FAILED, UNBOUND) else NEEDS_PERSON_EXIT  # the battles were played; what they did not show is a person's
 
 
 def _probe_followup(args: argparse.Namespace, _queue: Path, rig: Path) -> dict | int:

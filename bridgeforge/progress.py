@@ -125,6 +125,7 @@ LONG_RUNNING_COMMANDS = (
     ("finding-stats",),
     ("suite-bisect",),
     ("minimize-mods",),
+    ("contract-hunt",),
     ("target-bump",),
     ("dependency-graph",),
     ("corpus-recheck",),
@@ -146,6 +147,7 @@ LONG_RUNNING_COMMANDS = (
     ("translate-batch",),
     ("descriptions", "draft"),
     ("done-audit",),
+    ("evidence-audit",),  # progress only: a resumed run would answer from files read before the change it is asked about
     ("dropped-features",),
     ("mods-compat",),
     ("java-matrix", "run"),

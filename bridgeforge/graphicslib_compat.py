@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 
@@ -11,6 +10,8 @@ LEGACY_SETTINGS = "shaderSettings.json"
 
 def scan_graphicslib_compat(root: Path, result) -> None:
     """Read-only GraphicsLib compatibility findings from its published 0.98a notes."""
+    from bridgeforge.scan.scan_json import _parse_json
+
     imports = sorted({fact["value"] for fact in result.source_facts if fact["kind"] == "import" and fact["value"].startswith("org.dark.shaders.")})
     if imports:
         result.add(id="graphicslib-api-usage", category="graphicslib-compatibility", severity="info", classification="SAFE", confidence="DETERMINISTIC", explanation="AST import evidence shows direct GraphicsLib (ShaderLib) API use. Verify the installed library version against the selected target; this observation does not infer an API rewrite.", evidence=imports)
@@ -25,8 +26,8 @@ def scan_graphicslib_compat(root: Path, result) -> None:
         for version_file in sorted(root.rglob(marker_name)):
             relative = version_file.relative_to(root).as_posix()
             try:
-                raw = version_file.read_text(encoding="utf-8", errors="replace")
-                marker = json.loads(re.sub(r",\s*([}\]])", r"\1", raw))
+                raw = version_file.read_text(encoding="utf-8-sig", errors="replace")
+                marker, _ = _parse_json(raw)  # version files carry `#` comments
             except (OSError, json.JSONDecodeError) as exc:
                 result.add(id="graphicslib-version-marker-unreadable", category="dependencies", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation="A GraphicsLib/ShaderLib version marker exists but could not be structurally read. Confirm the supplied library version manually; no source migration is inferred.", file=relative, evidence=[str(exc)])
                 continue

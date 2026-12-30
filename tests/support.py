@@ -66,9 +66,10 @@ def install_registry_guard() -> None:
             setattr(winreg, name, _guarded(name, current))
 
 
-# Python asks Windows for its name and version once and keeps the answer. When that times out on a busy machine it reads HKLM instead,
+# Python asks Windows for its name and version once each and keeps the answers. When that times out on a busy machine it reads HKLM instead,
 # and the guard then failed whichever test asked first (two modules in a 20-part suite, 2026-12-29). So it is asked before the guard.
 platform.uname()
+platform.platform()
 install_registry_guard()
 
 

@@ -41,6 +41,19 @@ def _value(text: str) -> int | float | str:
     return text
 
 
+def read_numbers(text: str) -> dict:
+    """The name=value words of a line; what is none is left out, unless `read_only_numbers` is asked."""
+    return {key: _value(value) for key, value in _PAIR.findall(text)}
+
+
+def read_only_numbers(text: str) -> dict:
+    """As `read_numbers`, for a field that must hold nothing else: a name with a blank in it would lose its second half and be taken for another."""
+    numbers = read_numbers(text)
+    if len(numbers) != len(text.split()) or not all(_PAIR.fullmatch(word) for word in text.split()):
+        raise BalanceError(f"write each as name=value, one word, each name once: {text}")
+    return numbers
+
+
 def read_targets(path: Path) -> dict:
     """The person's target file, checked: a rating from a half-written file would look as good as a real one."""
     try:
@@ -71,7 +84,7 @@ def read_battles(text: str, targets: dict, run_id: str) -> list[dict]:
         found = _LINE.search(line.rstrip("\r"))
         if not found:
             continue
-        numbers = {key: _value(value) for key, value in _PAIR.findall(found[1])}
+        numbers = read_numbers(found[1])
         measured, whole = numbers.get(targets["measured"]), numbers.get(targets["out_of"])
         if battle_keys - set(numbers) or not isinstance(measured, (int, float)) or not isinstance(whole, (int, float)) or whole <= 0:
             raise BalanceError(f"{run_id}: this BALANCE line lacks a number the target file names: {found[1]}")
@@ -109,7 +122,16 @@ def summarise(battles: list[dict], targets: dict) -> list[dict]:
 
 
 def read_run(log: Path, targets: dict) -> tuple[dict, list[dict]]:
-    """What was played: the build, the mod's exact files and whether the run finished."""
+    """What was played and its battles."""
+    run, text = played_run(log, targets["mod"])
+    battles = read_battles(text, targets, run["run_id"])
+    if not battles:
+        raise BalanceError(f"{run['run_id']}: the log has no BALANCE line")
+    return run, battles
+
+
+def played_run(log: Path, mod_id: str) -> tuple[dict, str]:
+    """The build, the mod's exact files and whether the run finished, and the log's text."""
     if not log.name.endswith(".stdout.log"):
         raise BalanceError(f"{log}: expected a rig log named <TESTID>.stdout.log")
     run_id = log.name.removesuffix(".stdout.log")
@@ -118,12 +140,9 @@ def read_run(log: Path, targets: dict) -> tuple[dict, list[dict]]:
         manifest = json.loads((log.parent / f"{run_id}.manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise BalanceError(f"{run_id}: cannot read the log or its manifest: {error}") from error
-    mod = next((entry for entry in manifest.get("enabled", []) if entry.get("id") == targets["mod"]), None)
+    mod = next((entry for entry in manifest.get("enabled", []) if entry.get("id") == mod_id), None)
     if mod is None:
-        raise BalanceError(f"{run_id}: the mod {targets['mod']} was not enabled in this run")
-    battles = read_battles(text, targets, run_id)
-    if not battles:
-        raise BalanceError(f"{run_id}: the log has no BALANCE line")
+        raise BalanceError(f"{run_id}: the mod {mod_id} was not enabled in this run")
     if manifest.get("run_id", run_id) != run_id:
         raise BalanceError(f"{run_id}: the manifest beside the log is of run {manifest['run_id']}")
     echo, problem = echo_state(text, str(manifest.get("manifest_id")))
@@ -135,7 +154,7 @@ def read_run(log: Path, targets: dict) -> tuple[dict, list[dict]]:
     finished = (log.parent / f"{run_id}.completed.json").is_file()
     return {"run_id": run_id, "manifest_id": manifest.get("manifest_id"), "played": manifest.get("created_at"), "finished": finished,
             "game": build[1] if build else "unknown", "mod_sha256": mod.get("staged_sha256"),
-            "manifest_echo": echo, "other_mods": others, "probe_config_sha256": (manifest.get("runtime") or {}).get("probe_config_sha256")}, battles
+            "manifest_echo": echo, "other_mods": others, "probe_config_sha256": (manifest.get("runtime") or {}).get("probe_config_sha256")}, text
 
 
 def build_record(logs: list[Path], targets: dict) -> dict:

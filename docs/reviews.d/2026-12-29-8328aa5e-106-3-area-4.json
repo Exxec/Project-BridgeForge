@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "8328aa5e8dc0fa56b1b960a242cfeda78fcf7763",
+  "date": "2026-12-29",
+  "by": "106.3 area 4",
+  "scope": [
+    "bridgeforge/bytecode/",
+    "bridgeforge/save/"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
+    "Limits. Removed or transient fields are not checked, and the answers say so. A CSV broken after a good header is not noticed. A process killed between the two renames of a restore leaves the old save under its .replaced- name."
+  ],
+  "findings": []
+}

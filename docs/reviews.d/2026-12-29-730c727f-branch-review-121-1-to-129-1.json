@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "730c727f89a7e0eec350b6a60ef60a5e771e2a7c",
+  "date": "2026-12-29",
+  "by": "branch review 121.1 to 129.1",
+  "scope": [
+    "bridgeforge/balance_record.py",
+    "bridgeforge/balance_verdict.py",
+    "bridgeforge/battle_scenario.py",
+    "bridgeforge/ci_triage.py",
+    "bridgeforge/cmd_battle_scenario.py",
+    "bridgeforge/evidence_audit.py",
+    "bridgeforge/merge_train.py",
+    "bridgeforge/worktree_tasks.py",
+    "bridgeforge/worktrees.py",
+    "bridgeforge/probe/strict_exit.py"
+  ],
+  "not_looked_at": [
+    "bridgeforge/balance_record.py",
+    "bridgeforge/balance_verdict.py",
+    "bridgeforge/merge_train.py",
+    "bridgeforge/probe/strict_exit.py"
+  ],
+  "limits": [
+    "Files that were there before the branch (bridgeforge/balance_record.py, bridgeforge/balance_verdict.py, bridgeforge/merge_train.py, bridgeforge/probe/strict_exit.py) were read only where the branch changed them."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/merge_train.py",
+      "kind": "K1",
+      "fault": "the reviewed commit is checked once, and whatever the branch holds later is pushed and merged",
+      "case": "another session commits or stages a file while the train regenerates",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_what_nobody_reviewed_is_not_pushed"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/evidence_audit.py",
+      "kind": "K1",
+      "fault": "a mod is SOUND although its run record does not say PASS, lists a crash or names no mod",
+      "case": "a run recorded as passed and again as NOT_ACCEPTED",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_run_that_was_not_a_clean_pass_contradicts"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/worktrees.py",
+      "kind": "K1",
+      "fault": "the prune command is printed for a gone tree that alone holds a commit",
+      "case": "a detached tree on a drive that is not connected",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_gone_tree_that_alone_holds_a_commit_is_not_pruned"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/battle_scenario.py",
+      "kind": "other",
+      "fault": "the rig's mod list is not put back when the battle mod's folder is in use",
+      "case": "the game is still closing",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_folder_that_cannot_be_deleted_yet_does_not_keep_the_list"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/battle_scenario.py",
+      "kind": "other",
+      "fault": "Ctrl+C while the battles are set up leaves the rig changed",
+      "case": "Ctrl+C after the list was written",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_battle_cut_off_while_it_is_set_up_gives_the_rig_back"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/battle_scenario.py",
+      "kind": "other",
+      "fault": "a late put-back writes over a newer mod list",
+      "case": "a killed run, then the rig staged for another mod",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_list_staged_since_the_battles_is_not_replaced and test_a_rig_still_lent_to_fleet_battles_is_not_staged"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/balance_verdict.py",
+      "kind": "K2",
+      "fault": "a verdict goes to the wrong mark when a name has a blank in it",
+      "case": "mark=Haywire Lance, then mark=Haywire ITU",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_setting_with_a_blank_in_it_is_refused"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/ci_triage.py",
+      "kind": "K4",
+      "fault": "a skipped test is reported as passing",
+      "case": "a test for another system",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_skipped_test_and_one_whose_subtest_fails_have_not_passed"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/ci_triage.py",
+      "kind": "K4",
+      "fault": "--run-in ends with 0 while other checks are red",
+      "case": "a failed lint job beside a test that passes here",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_the_command_ends_with_what_was_found"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/probe/strict_exit.py",
+      "kind": "K1",
+      "fault": "exit code 40 for a run that did not finish, or with a crash nobody owns",
+      "case": "content_ids_ran false; unattributed lines",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_only_a_complete_pass_is_0"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/balance_verdict.py",
+      "kind": "K1",
+      "fault": "an older verdict replaces a newer one",
+      "case": "two logs read in the wrong order",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_log_read_late_does_not_replace_a_later_playtest"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/worktrees.py",
+      "kind": "K1",
+      "fault": "a taken tree is removable once main was taken in",
+      "case": "a fast-forward to main and a quiet day",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_taking_main_in_is_no_work_and_the_item_can_be_given_back"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/worktrees.py",
+      "kind": "K1",
+      "fault": "changes git does not show are not seen",
+      "case": "--skip-worktree; status.showUntrackedFiles=no",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_what_git_status_does_not_show_keeps_the_tree"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/battle_scenario.py",
+      "kind": "other",
+      "fault": "an adapter's own number replaces a measured one",
+      "case": "an adapter that answers left=6",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_what_an_adapter_adds_does_not_replace_what_was_measured"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/evidence_audit.py",
+      "kind": "K4",
+      "fault": "a workspace without a working copy is left out and named nowhere",
+      "case": "a raw folder in the queue",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_queue_with_nothing_to_look_at_is_not_well"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/worktree_tasks.py",
+      "kind": "other",
+      "fault": "what was already removed is not told when one tree raises",
+      "case": "git runs into its time limit",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_a_tree_that_cannot_be_looked_at_does_not_hide_what_was_removed"
+    },
+    {
+      "id": "17",
+      "file": "bridgeforge/worktrees.py",
+      "kind": "K6",
+      "fault": "the printed remove command skips the link check retire makes",
+      "case": "a junction inside an ignored folder",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_what_git_status_does_not_show_keeps_the_tree"
+    },
+    {
+      "id": "18",
+      "file": "bridgeforge/cmd_battle_scenario.py",
+      "kind": "other",
+      "fault": "a log named twice counts double",
+      "case": "summary with the same log twice",
+      "status": "FIXED",
+      "evidence": "45de27c5; test_the_command"
+    }
+  ]
+}

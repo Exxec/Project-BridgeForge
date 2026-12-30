@@ -1,0 +1,1 @@
+- `contract-hunt`: when two projects no longer fit, it finds which side's change is enough, which commit it is, proves it by running the two decisive pairs again, and lists who else reads that format; `contract-check --remember` keeps where to start (123.3).

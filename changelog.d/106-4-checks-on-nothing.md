@@ -1,0 +1,1 @@
+- `scan-coverage`, `check-impact`, `evidence-audit` and `compile-check` end with 2 when there was nothing to look at; `done-audit`, `preset-check` and `roadmap-lint` say what is missing instead of a traceback. A test runs every checking command on an empty folder (106.4).

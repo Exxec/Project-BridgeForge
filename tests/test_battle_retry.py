@@ -324,8 +324,11 @@ class HarnessTests(unittest.TestCase):
                 code = main(["probe-group", "followup", str(root), "T-1", "--rig", str(root), "--run", "--minutes", "45"])
             report |= {"stop": "SEEN", "person": [{"item": "class p.X", "why": "w"}]}
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(main(["probe-group", "followup", str(root), "T-1", "--rig", str(root), "--run"]), 1)  # seen, and still something for a person
-        self.assertEqual((code, build.called, run.call_args.kwargs["minutes"]), (1, True, 45.0))
+                self.assertEqual(main(["probe-group", "followup", str(root), "T-1", "--rig", str(root), "--run"]), 40)  # seen, and still something for a person
+                report |= {"stop": "CRASH"}
+                self.assertEqual(main(["probe-group", "followup", str(root), "T-1", "--rig", str(root), "--run"]), 1)
+        self.assertEqual((code, build.called), (40, True))
+        self.assertEqual(run.call_args_list[0].kwargs["minutes"], 45.0)
         self.assertIn("Ws after T-1: TIME: 46 of 45 minutes used", out.getvalue())
 
 

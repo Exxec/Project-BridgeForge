@@ -1,0 +1,8 @@
+{
+	"id":"bf_battle",
+	"name":"zz BridgeForge Battles",
+	"author":"BridgeForge by Exxec",
+	"version":"0.1.0",
+	"description":"Rig-only: plays the fleet battles of a scenario file one after the other and logs one BALANCE line for each.",
+	"gameVersion":"0.98.5a-RC10"
+}

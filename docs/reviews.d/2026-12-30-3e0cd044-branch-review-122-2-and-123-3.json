@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "3e0cd04490e52bc7be1db26975ed15b518acfcb3",
+  "date": "2026-12-30",
+  "by": "branch review 122.2 and 123.3",
+  "scope": [
+    "bridgeforge/suite_review.py",
+    "bridgeforge/contract_hunt.py",
+    "tests/test_suite_review.py",
+    "tests/test_contract_hunt.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "contract_check.py was read only where the branch changed it. The generated files were not read. No hunt against the real SPW was run by the reviewer."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/contract_hunt.py",
+      "kind": "K1",
+      "fault": "an unproven commit is printed in the words of a proven one",
+      "case": "both sides break the contract alone and the second search runs out of runs",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_a_side_that_was_found_is_only_suspected_while_the_other_is_not",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/suite_review.py",
+      "kind": "K1",
+      "fault": "the kept review of area 9 calls three skill scripts read that the log says were not reached",
+      "case": "suite-review status",
+      "status": "FIXED",
+      "evidence": "7d872e91; the three are in its not_looked_at",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/suite_review.py",
+      "kind": "K1",
+      "fault": "a review may name a moving commit, so code nobody read becomes reviewed",
+      "case": "commit HEAD, and a commit made before `record` runs",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_an_answer_that_does_not_say_enough_is_refused",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/contract_hunt.py",
+      "kind": "other",
+      "fault": "a check that hangs ends the hunt in a traceback, long after its limit",
+      "case": "the reader's tests start a process that does not end",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_a_check_that_hangs_gives_no_answer_and_leaves_nothing_running",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/suite_review.py",
+      "kind": "other",
+      "fault": "a finding with a number as id can never be settled",
+      "case": "id 1",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_an_answer_that_does_not_say_enough_is_refused",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/suite_review.py",
+      "kind": "other",
+      "fault": "a finding whose file is a list stops every command that reads the reviews",
+      "case": "one such file in docs/reviews.d",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_an_answer_that_does_not_say_enough_is_refused",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/suite_review.py",
+      "kind": "K1",
+      "fault": "`next` does not say which reviews it could not read",
+      "case": "a damaged review, or a shallow clone",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_a_review_that_cannot_be_read_covers_nothing_and_is_named",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/contract_check.py",
+      "kind": "other",
+      "fault": "--remember on a feature branch replaces a starting point that works with one that does not",
+      "case": "a clean commit of a branch",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_only_a_commit_of_the_main_line_is_remembered",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/contract_hunt.py",
+      "kind": "other",
+      "fault": "the answers of a hunt are thrown away before its report is written",
+      "case": "the disk is full",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_a_report_that_cannot_be_written_keeps_the_answers",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/contract_check.py",
+      "kind": "other",
+      "fault": "old code and other projects' tests see this machine's data folder",
+      "case": "BRIDGEFORGE_DATA_ROOT is set",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_old_code_does_not_see_this_machines_data",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/suite_review.py",
+      "kind": "K1",
+      "fault": "the kept review of area 8 covers Java helpers that no log says were read",
+      "case": "suite-review status",
+      "status": "FIXED",
+      "evidence": "7d872e91; they are in its not_looked_at",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/suite_review.py",
+      "kind": "K1",
+      "fault": "the branch review of 2026-12-29 covers whole files it read only where they changed",
+      "case": "merge_train.py",
+      "status": "FIXED",
+      "evidence": "7d872e91; the four older files are in its not_looked_at, with the reason in its limits",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/suite_review.py",
+      "kind": "K4",
+      "fault": "`gaps` does not hold what the log says was not looked at",
+      "case": "K9 in the pilot and area 1",
+      "status": "FIXED",
+      "evidence": "7d872e91; each area's Limits text is in its kept review",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/contract_hunt.py",
+      "kind": "other",
+      "fault": "--runs is no maximum below 4",
+      "case": "--runs 1 ran four pairs",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_the_commit_is_found_and_the_report_can_be_replayed: refused",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/contract_check.py",
+      "kind": "K1",
+      "fault": "a damaged contract-last-good.json ends with the exit code of a broken pair",
+      "case": "contract-check --remember",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_a_damaged_record_is_no_broken_pair",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/contract_hunt.py",
+      "kind": "other",
+      "fault": "--replay of JSON that is no object ends in a traceback",
+      "case": "a list",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_the_commit_is_found_and_the_report_can_be_replayed: refused",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "17",
+      "file": "bridgeforge/contract_hunt.py",
+      "kind": "other",
+      "fault": "a hunt is offered for projects that contract-check never calls broken",
+      "case": "Exxec/Project-Go",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_the_other_sides_and_the_readers_are_those_of_contract_check_and_the_graph",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "18",
+      "file": "bridgeforge/contract_hunt.py",
+      "kind": "K4",
+      "fault": "the side that gave no answer is not mentioned beside the named commit",
+      "case": "the other side skipped its tests",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_a_side_without_an_answer_is_told_beside_the_commit",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "19",
+      "file": "bridgeforge/suite_review.py",
+      "kind": "K1",
+      "fault": "a reviewer can close their own finding while handing it in",
+      "case": "REFUTED with evidence 'fine'",
+      "status": "FIXED",
+      "evidence": "7d872e91; test_an_answer_that_does_not_say_enough_is_refused",
+      "settled": "2026-12-30"
+    }
+  ]
+}

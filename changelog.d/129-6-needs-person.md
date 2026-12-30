@@ -1,0 +1,1 @@
+- `live run-queue` tells a run that finished with an open question (`NEEDS_PERSON`, exit code 40 from `report --strict` and `followup --run`) from one that failed; a diagnosis can no longer name a record step (129.6).

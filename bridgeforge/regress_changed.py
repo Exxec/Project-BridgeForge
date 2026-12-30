@@ -76,6 +76,7 @@ NOT_HARNESS = {
     "bridgeforge/probe/revalidate_steps.py": "plans which groups to run",
     "bridgeforge/rig/queue_rig.py": "finds a rig for commands that play nothing",
     "probe-mod/README.md": "documentation",
+    "probe-mod/battle-mod/": "fleet battles of a scenario file; no mod's validation plays them",
 }
 # What the harness imports besides itself, with why a change there selects no archive. A test follows every import of every harness
 # file and fails for one that is neither listed above nor here, so a new helper is decided about and not forgotten.
@@ -159,8 +160,12 @@ def _git(args: list[str], cwd: Path) -> str:
     return subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=120).stdout
 
 
+def _left_out(path: str) -> bool:
+    return path in NOT_HARNESS or any(entry.endswith("/") and path.startswith(entry) for entry in NOT_HARNESS)
+
+
 def probe_or_harness_changes(paths: list[str]) -> list[str]:
-    return [p for p in paths if p not in NOT_HARNESS
+    return [p for p in paths if not _left_out(p)
             and any(p == prefix or (prefix.endswith("/") and p.startswith(prefix)) for prefix in PROBE_HARNESS_PREFIXES)]
 
 
@@ -172,7 +177,7 @@ def harness_digest(repo_root: Path) -> str:
     files = {path for prefix in PROBE_HARNESS_PREFIXES for path in ((root / prefix).rglob("*") if prefix.endswith("/") else [root / prefix])
              if path.is_file() and "__pycache__" not in path.parts}
     for relative, path in sorted((path.relative_to(root).as_posix(), path) for path in files):
-        if relative not in NOT_HARNESS:
+        if not _left_out(relative):
             digest.update(f"{relative}\0{sha256_file(path)}\n".encode("utf-8"))
     return digest.hexdigest()
 
