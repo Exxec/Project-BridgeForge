@@ -329,8 +329,8 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   executed assertions, skipped cases and untested behavior. Seed an uncovered command and a missing failure check
   and confirm both appear in the weekly health report.
   Built 2026-12-30: `tests/run_partitioned.py --behaviour` writes down which commands the tests run through the command line and how those end, which programs they really start and how many checks each test
-  makes; `tests/behaviour_map.py` joins the shards of both systems with the coverage and names a command no test runs, one no test sees fail, a test that ran and checked nothing, and per module the
-  refusals (`raise`, `return 2`, `parser.error`) no test reaches. What was so at the start is in `tests/behaviour_baseline.json` and may only become less. It runs in CI's coverage job, on every change
+  makes; `tests/behaviour_map.py` joins the shards of both systems with the coverage and names a command no test runs, one no test sees fail or work, a test that ran and checked nothing, and the
+  refusals (`raise`, `return 2`, `parser.error`) no test reaches. A record of every shard must be there. What was so at the start is in `tests/behaviour_baseline.json` and may only become less. It runs in CI's coverage job, on every change
   instead of once a week: anything new makes that job red, its summary names it, and `suite-health` shows a red main branch in the weekly report. Skipped tests and programs only stand-ins speak for are
   listed without a limit. The seeded command and failure check: `test_an_uncovered_command_and_a_missing_failure_check_are_named`. Tests: `test_behaviour_map.py`.
   Status: OPEN

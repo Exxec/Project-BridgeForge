@@ -3,16 +3,21 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Iterator
+import functools
 import json
 import os
 from pathlib import Path
+import sys
 import time
 import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:  # the pre-push hook starts this file by its path
+    sys.path.insert(0, str(ROOT))
 
 from bridgeforge.test_guard import FINISHED_ENV
 from tests.behaviour import Recorder
 
-ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / 'tests' / 'slow_tests.json'
 
 
@@ -51,10 +56,9 @@ def module_cases(modules: list[str]) -> list[unittest.TestCase]:
 
 
 class TimedResult(unittest.TextTestResult):
-    recorder: Recorder | None = None  # 114.1: with --behaviour, what the tests really do
-
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, recorder: Recorder | None = None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.recorder = recorder  # 114.1: with --behaviour, what the tests really do
         self.seconds: dict[str, float] = {}
         self.started: float = 0
 
@@ -117,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
                         help='only these test modules (tests.test_x or test_x), as the pre-push selects them (96.5 C5)')
     parser.add_argument('--behaviour', type=Path, metavar='FILE', help='write down what the tests run, start and check, for tests/behaviour_map.py (114.1)')
     args = parser.parse_args(argv)
-    recorder = TimedResult.recorder = Recorder() if args.behaviour else None
+    recorder = Recorder() if args.behaviour else None
     if recorder:
         recorder.install()  # before discovery: a test module takes `main` by name
     finished = os.environ.pop(FINISHED_ENV, None)  # not for the test runs that tests start
@@ -135,12 +139,13 @@ def main(argv: list[str] | None = None) -> int:
     label = args.partition + (f' shard {args.shard}' if args.shard else '')
     print(f'{label}: {len(chosen)} / {len(cases)} discovered cases', flush=True)
     started = time.perf_counter()
-    result = unittest.TextTestRunner(verbosity=1, resultclass=TimedResult, buffer=True).run(unittest.TestSuite(chosen))
+    result = unittest.TextTestRunner(verbosity=1, resultclass=functools.partial(TimedResult, recorder=recorder), buffer=True).run(unittest.TestSuite(chosen))
     elapsed = time.perf_counter() - started
     if finished:  # test_guard looks for it: a test may end this process with exit code 0
         Path(finished).touch()
     print(f'{args.partition} suite wall time: {elapsed:.3f}s', flush=True)
     if recorder:
+        recorder.shard = args.shard or '1/1'
         recorder.skipped = {test.id(): why for test, why in result.skipped}
         recorder.write(args.behaviour)
     if args.timings:
