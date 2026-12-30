@@ -20,7 +20,6 @@ GAME_FILE = re.compile(r"mod_info\.json|settings\.json|\.(ship|wpn|variant|skin|
 KNOWN = {
     "atlas/atlas_migrations.py:json_pairs": "a pairs file of ours, one of whose names is mod_info.json",
     "corpus/corpus.py:compare_corpus": "our baseline",
-    "escalation/escalation_policy.py:write": "our journal",
     "fixers/data.py:_approved_row": "our proposals",
     "fixtures.py:discover_compatibility_fixtures": "our expected results",
     "game_version.py:revival_build": "our revive report",

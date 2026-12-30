@@ -1,0 +1,1 @@
+BridgeForge battles. Rig only: plays the battles of data/config/bf_battle.json by itself.

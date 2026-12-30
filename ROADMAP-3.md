@@ -471,7 +471,10 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
   Status: DONE 2026-12-29 (#435)
 - 128.2 (M) **Let the test battle read its scenarios from a file.** The duel and exotic test mods are compiled Java, so every new battle is a build. One test mod reads ships, missiles, settings, steps and
   what to measure from a versioned file, and refuses what it cannot stage. 110.9 (e) needs it. Test: the same battle from the file and from Java gives the same result.
-  Status: OPEN
+  Built 2026-12-29: `battle-scenario check|play|summary|put-back` and `probe-mod/battle-mod`: fleets, the settings the first ship of one side carries (hull mods, or an adapter class of the tested mod's own test jar),
+  rounds and limits from a JSON file; every ship, hull mod, class and mod the rig lacks is named before a start; only the listed mods are enabled and the rig's list comes back also after a failure. It plays fleet battles; ships
+  standing still with pinned missiles (108.3's checks) stay Java. The mod's scripts compile with the game's own compiler (`compile-check`, RC10). Tests: `test_battle_scenario.py`.
+  Status: NEEDS-LIVE (one scenario of 110.10's fleets, and the same battles from Java)
 - 128.3 (M) **One queue for every kind of live run.** `probe-group live-queue` plays the groups of one plan. Reloads, duels, exotic battles and diagnoses are chained by hand-written scripts. Extend it: runs of
   any kind in order, each behind the idle gate, checked before the next one, the rig put back, passes recorded and archived where the owner's standing word covers them, and a resume after a stop.
   Test: a failed run stops what depends on it and nothing else; a pause stops all.

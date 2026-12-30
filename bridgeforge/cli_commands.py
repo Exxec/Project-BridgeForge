@@ -45,6 +45,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "hand_remove": ("remove",),
     "target_impact": ("target-impact",),
     "library_users": ("library-users",),
+    "cmd_battle_scenario": ("battle-scenario",),
     "probe.revalidate_plan": ("revalidate-plan",),
     "obf_relink": ("obf-relink",),
     "target_bump": ("target", "target-bump", "retarget"),

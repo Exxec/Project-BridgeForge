@@ -13,6 +13,7 @@ import dataclasses
 import json
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 from bridgeforge.live import live_run as lr
@@ -24,6 +25,15 @@ DUEL_MISSIONS = ("seeker", "baseline", "overwhelm", "ubique", "probestop")
 DUEL_SOURCE = checkout_root() / "probe-mod" / "duel-mod" / DUEL_MOD_ID
 _LINE = re.compile(r"BF-DUEL\|(?P<label>[^|]+)\|(?P<what>[^|]+)\|(?P<detail>.*)$")
 _FIELD = re.compile(r"(\w+)=(-?\d+(?:\.\d+)?)")
+
+
+@dataclasses.dataclass(frozen=True)
+class DuelMod:
+    """A test mod whose missions are played one after another: its plugin logs `BF-DUEL|<label>|...` lines, an END line last."""
+
+    mod_id: str
+    missions: tuple[str, ...]  # the labels, in the order of the mission list
+    install: Callable[[Path], object]
 
 
 def install_duel_mod(rig: Path, source: Path = DUEL_SOURCE) -> Path:
@@ -47,6 +57,10 @@ def install_duel_mod(rig: Path, source: Path = DUEL_SOURCE) -> Path:
         enabled.append(DUEL_MOD_ID)
     enabled_path.write_text(json.dumps({"enabledMods": enabled}), encoding="utf-8")
     return target
+
+
+def _own_mod() -> DuelMod:
+    return DuelMod(DUEL_MOD_ID, DUEL_MISSIONS, install_duel_mod)
 
 
 def parse_duel_log(text: str) -> dict[str, dict]:
@@ -225,8 +239,9 @@ def back_to_mission_list(hands) -> bool:
 
 
 def _play_duels(log: Path, hands, vanilla_rows: int, combat_timeout: float, only: tuple[str, ...] | None, played: list[str],
-                rig: Path, test_id: str) -> str | None:
+                rig: Path, test_id: str, mod: DuelMod | None = None) -> str | None:
     """From the main menu: open the mission list, play each duel mission, appending to `played`; the run's problem, or None."""
+    mod = mod or _own_mod()
     hands.sleep(20)
     hands.front()
     try:
@@ -236,14 +251,14 @@ def _play_duels(log: Path, hands, vanilla_rows: int, combat_timeout: float, only
     hands.sleep(3)
     if lr.mission_list_up(hands) is False:
         return "mission-list: the mission list is not on screen after the click on Missions, so nothing more was clicked"
-    layout = lr.mission_list_layout(lr._log_text(log), vanilla_rows, DUEL_MOD_ID)
+    layout = lr.mission_list_layout(lr._log_text(log), vanilla_rows, mod.mod_id)
     below, total = layout if layout else (0, None)
-    rows_in_mod = len(DUEL_MISSIONS)
+    rows_in_mod = len(mod.missions)
     # The mod is named "zz ..." so the launcher lists it last and its missions sit at the bottom of the list; a mission more
     # than MAX_ROWS_REACHABLE rows up is off-screen and a click there replays whatever was selected (DUEL12-20261011).
     if below + rows_in_mod - 1 > lr.MAX_ROWS_REACHABLE:
         return f"the duel missions sit {below} rows above the bottom of the mission list; only {lr.MAX_ROWS_REACHABLE} are reachable"
-    wanted = [(position, label) for position, label in enumerate(DUEL_MISSIONS) if not only or label in only]
+    wanted = [(position, label) for position, label in enumerate(mod.missions) if not only or label in only]
     for position, label in wanted:
         # 104.65: one lost click on Continue left EXORENDER-15-20261229 waiting out the whole 900 s of a battle that never began.
         if played and not back_to_mission_list(hands):
@@ -259,30 +274,32 @@ def _play_duels(log: Path, hands, vanilla_rows: int, combat_timeout: float, only
     return None
 
 
-def run_duel(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", combat_timeout: float = 600, only: tuple[str, ...] | None = None) -> dict:
+def run_duel(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", combat_timeout: float = 600, only: tuple[str, ...] | None = None,
+             mod: DuelMod | None = None, direct=None) -> dict:
     """Install the duel mod, start the game, play each duel mission from the main menu, stop the game, return the summary."""
-    install_duel_mod(rig)
+    mod = mod or _own_mod()
+    mod.install(rig)
     played: list[str] = []
     problem: str | None = None
     from bridgeforge.live.input_recorder import summary as desktop_summary
     from bridgeforge.live.prepatcher_log import run_started, safe_summary
 
     since = run_started()  # 98.18: the duel launch carries Prepatcher's summary too
-    with lr.running_game(rig, test_id, bat_name) as (log, hands, vanilla_rows):
+    with lr.running_game(rig, test_id, bat_name, **({"direct": direct} if direct else {})) as (log, hands, vanilla_rows):
         hands = dataclasses.replace(hands, front=lr.checked_front(hands.front))  # stop when the game will not come to the front (98.12)
         # MENU_READY, not MENU_LOADED: the main menu writes "Reading save data from" only when `continue` names a save the
         # rig has, so twice the slot-fit runs were reported as never reaching a menu that was up (98.23 j). Live runs
         # accept the menu music line too.
         try:
             if lr.wait_for(log, lr.MENU_READY, 240, hands):
-                problem = _play_duels(log, hands, vanilla_rows, combat_timeout, only, played, rig, test_id)
+                problem = _play_duels(log, hands, vanilla_rows, combat_timeout, only, played, rig, test_id, mod)
             else:
                 problem = "main-menu: the game never logged that the main menu was up"
         except lr.GameNotInFront as exc:  # nothing more was sent to a window that is not in front (98.12)
             problem = f"front: {exc}"
         except lr.GameWindowGone as exc:  # it closed, crashed or shows its Fatal dialog (104.42): the text says which
             problem = f"window: {exc}"
-    if only is None or "probestop" in only:  # its mission carries the probe's combat plugin, which moved the next live run on to round 2
+    if "probestop" in mod.missions and (only is None or "probestop" in only):  # its mission carries the probe's combat plugin, which moved the next live run on to round 2
         from bridgeforge.probe.probe_group import _reset_combat_round
 
         _reset_combat_round(Path(rig) / "saves" / "common")
