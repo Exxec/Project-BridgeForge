@@ -174,8 +174,9 @@ class KnowledgeTests(unittest.TestCase):
         for wrong in ("RC8-99", "W"):
             self.assertEqual(self.run_it("suite-finish", "--next", "go on", "--known", wrong)[0], 2)
         self.assertEqual(self.run_it("suite-finish", "--next", "go on", "--known", name, "--known", "RC8-01")[0], 1)
-        self.assertIn(f"known: {kn.NAMES_IT}", self.run_it("suite-finish", "--next", "go on", "--known", "RC8-01")[1])
-        self.assertEqual(self.run_it("suite-finish", "--next", "go on", "--known", name, "--known", "RC8-01")[0], 1)
+        code, said = self.run_it("suite-finish", "--next", "go on", "--known", name, "--known", "RC8-01")  # once: a second one in the same second is refused
+        self.assertEqual(code, 1)
+        self.assertIn(f"known: {kn.NAMES_IT}", said)
         note = ss.newest(self.root / "data" / "bridgeforge-state")
         assert note is not None
 
