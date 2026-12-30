@@ -814,8 +814,9 @@ snapshots; pass `--new-root` when the move is meant.
   (only that file). `board --live-pending --repos DIR... [--write FILE]` groups open gates into the fewest rig configurations and
   prints one session plan. Never change a gate's state without recorded evidence.
 - **Agent sessions and merging.** `hygiene [REPO_DIR]` is a read-only preflight (exit 0 clean, 1 findings, 2 cannot check).
-  `merge-train PR... [--worktree PR=PATH] [--dry-run]` merges pull requests in the given order, rebasing each, regenerating the
-  generated files and waiting for checks; it skips a PR that is already merged.
+  `merge-train PR... --reviewed PR=SHA [--worktree PR=PATH] [--sync CHECKOUT] [--dry-run]` merges pull requests in the given order. It takes main into
+  each branch (never a rebase or a force-push), regenerates the generated files, tests, waits for checks and merges only the commit that was reviewed
+  plus what it added itself; it skips a PR that is already merged.
 - **Research over indexed mods (STATIC, what code references, not what runs).** After `atlas build`: `atlas api-usage PREFIX`,
   `atlas save-risk [MOD]`, `atlas libraries`, `atlas migrations OLD NEW` (or `--pairs-from QUEUE`, `--pairs-installed QUEUE
   --installed MODS_DIR`), `atlas exemplars FEATURE`, and `api how OLD_SYMBOL --old-api JAR --new-api JAR`. Findings are proposals,

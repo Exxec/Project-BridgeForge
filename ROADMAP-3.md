@@ -415,6 +415,9 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 - 123.2 (M) **Align merge-train with the PR skill.** Replace published-branch rebases and force pushes with
   main merges. Regenerate outputs, retest and require review of changed commits. Stop on substantive conflicts.
   Verify the reviewed SHA before authorized merges and synchronize clean checkouts afterward.
+  Built 2026-12-29: main is merged into the branch, pushed plainly; no rebase and no force-push is left in the tool. Each PR needs `--reviewed PR=SHA`: a head, an unpushed commit or an uncommitted
+  change beyond it stops the train. `--sync CHECKOUT` brings a clean checkout of main forward, never while a game runs. A conflict outside `CHANGELOG.md` and the generated files is left for a person. Tests:
+  `test_merge_train.py`, one of them on real repositories.
   Status: OPEN
 - 123.3 (M) **Add contract-guardian and regression-hunter.** Use 108, 111 and 112 to trace an incompatible export
   to affected consumers, minimize the case and identify the offending change with replay evidence.

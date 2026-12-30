@@ -1,0 +1,1 @@
+- `merge-train` takes main into a branch with a merge instead of a rebase and a force-push, merges only the commit named with `--reviewed PR=SHA`, and can bring clean checkouts of main forward afterwards (`--sync`) (123.2).

@@ -1,10 +1,15 @@
 """`merge-train PR...`: merge pull requests one after another without hand-resolving the same conflicts (ROADMAP-3 item 80.1).
 
-For each PR in the order given: wait until its checks are registered (polling up to 10 minutes), watch them, merge with
-`--merge --delete-branch --match-head-commit` on success, once the run's last job has passed too (FINAL_CHECKS). Before each following PR, rebase its branch (in the worktree given with
-`--worktree PR=PATH`) onto origin/main. Conflicts are resolved automatically only in CHANGELOG.md (keep both sides) and in the
-generated files (taken from origin/main, then regenerated); any other conflict stops the train with the rebase left in place.
-The cross-cutting tests plus the test modules of the touched files run before a force-push with lease.
+A pushed branch is never rebased and never force-pushed (123.2): others may stand on it, and a review names a commit that a rebase would
+take away. For each PR in the order given, in the worktree given with `--worktree PR=PATH`: take origin/main in with a merge, regenerate
+the generated files, run the cross-cutting tests plus the test modules of the touched files, push. Conflicts are resolved automatically
+only in CHANGELOG.md (keep both sides) and in the generated files (main's, then regenerated); any other stops the train, the merge left in
+place for a person. Then wait until the checks are registered (polling up to 10 minutes), watch them, and merge with
+`--merge --delete-branch --match-head-commit` once the run's last job has passed too (FINAL_CHECKS).
+
+`--reviewed PR=SHA` names the commit somebody reviewed, and each PR needs one: a branch with a commit made after its review is not merged.
+Only what the train itself adds (main, regenerated files) goes in on top. Afterwards `--sync CHECKOUT` brings a checkout of main forward,
+when it is clean and no game is running (a run may be reading from it).
 
 `gh` and `git` are reached only through a runner, so the tests use a fake and never touch the network.
 """
@@ -21,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Protocol
 
+from .live.idle_gate import game_running
 from .safeio import atomic_write_text
 from .source_paths import python_sources
 
@@ -41,7 +47,7 @@ FINAL_CHECKS = ("Coverage (ubuntu / Python 3.15)", "Documentation tests")
 CHANGELOG = "CHANGELOG.md"
 CHECKS_TIMEOUT_SECONDS = 600
 POLL_SECONDS = 15
-MAX_REBASE_STEPS = 100
+SHA = re.compile(r"[0-9a-f]{7,40}")
 CONFLICT_MARKER = re.compile(r"^(<{7}( .*)?|={7}|>{7}( .*)?)$")
 
 
@@ -159,9 +165,10 @@ def keep_both_sides(text: str) -> str:
 class Train:
     def __init__(self, runner: Runner = subprocess_runner, sleep: Callable[[float], None] = time.sleep,
                  clock: Callable[[], float] = time.monotonic, python: str = sys.executable,
-                 timeout: float = CHECKS_TIMEOUT_SECONDS, poll: float = POLL_SECONDS, log: Callable[[str], None] = print) -> None:
+                 timeout: float = CHECKS_TIMEOUT_SECONDS, poll: float = POLL_SECONDS, log: Callable[[str], None] = print,
+                 game_running: Callable[[], bool] = game_running) -> None:
         self.run, self.sleep, self.clock, self.python = runner, sleep, clock, python
-        self.timeout, self.poll, self.log = timeout, poll, log
+        self.timeout, self.poll, self.log, self.game_running = timeout, poll, log, game_running
 
     # --- gh side -------------------------------------------------------------------------------------------------
     def _wait_head(self, pr: str, sha: str) -> None:
@@ -203,13 +210,22 @@ class Train:
                 raise TrainStop(f"PR {pr}: neither {' nor '.join(FINAL_CHECKS)} passed within {self.timeout:.0f}s of the other checks; not merged")
             self.sleep(self.poll)
 
-    def merge_when_green(self, pr: str, head_sha: str | None = None) -> None:
-        if head_sha:
-            self._wait_head(pr, head_sha)
-        else:  # read before the checks are watched: GitHub then refuses to merge a commit pushed after them
-            head_sha = self.run(["gh", "pr", "view", pr, "--json", "headRefOid", "-q", ".headRefOid"]).stdout.strip()
-            if not head_sha:
-                raise TrainStop(f"PR {pr}: its head commit could not be read; not merged")
+    def _head_of(self, pr: str) -> str:
+        head = self.run(["gh", "pr", "view", pr, "--json", "headRefOid", "-q", ".headRefOid"]).stdout.strip()
+        if not head:
+            raise TrainStop(f"PR {pr}: its head commit could not be read; not merged")
+        return head
+
+    def _reviewed_head(self, pr: str, reviewed: str) -> str:
+        """The PR's head, which must be the commit that was reviewed."""
+        head = self._head_of(pr)
+        if not head.startswith(reviewed):
+            raise TrainStop(f"PR {pr}: {reviewed[:10]} was reviewed, but its head is {head[:10]}; review what changed, then name the new commit")
+        return head
+
+    def merge_when_green(self, pr: str, head_sha: str) -> None:
+        """Merge the commit named: GitHub refuses when another was pushed after the checks were watched."""
+        self._wait_head(pr, head_sha)
         self._watch(pr)
         merged = self.run(["gh", "pr", "merge", pr, "--merge", "--delete-branch", "--match-head-commit", head_sha])
         if merged.returncode != 0:
@@ -225,36 +241,27 @@ class Train:
         if done.returncode != 0:
             raise TrainStop(f"git {' '.join(args)} failed in {worktree}: {done.stderr.strip() or done.stdout.strip()}")
 
-    def _resolve_conflicts(self, worktree: Path) -> bool:
-        """Resolve the current conflict if it is only CHANGELOG.md / generated files. Returns True when generated files were touched."""
+    def _resolve_conflicts(self, worktree: Path) -> None:
+        """Resolve the current conflict if it is only CHANGELOG.md / generated files."""
         names = [n for n in self._git(worktree, "diff", "--name-only", "--diff-filter=U").stdout.split() if n]
         other = [n for n in names if n != CHANGELOG and n not in GENERATED_FILES]
         if not names or other:
-            raise TrainStop(f"rebase stopped on a conflict in {', '.join(other) or 'unknown files'}; resolve it in {worktree}")
-        regenerate = False
+            raise TrainStop(f"taking main in stopped on a conflict in {', '.join(other) or 'unknown files'}; resolve it in {worktree}")
         for name in names:
             if name == CHANGELOG:
                 target = Path(worktree) / name
                 atomic_write_text(target, keep_both_sides(target.read_text(encoding="utf-8")), newline="")
             else:
-                # during a rebase "ours" is the branch being rebased onto, i.e. origin/main; regenerated afterwards
-                self._git_or_stop(worktree, "checkout", "--ours", "--", name)
-                regenerate = True
+                # in a merge "theirs" is what is taken in, i.e. origin/main; regenerated afterwards
+                self._git_or_stop(worktree, "checkout", "--theirs", "--", name)
             self._git_or_stop(worktree, "add", "--", name)
-        return regenerate
 
-    def rebase(self, worktree: Path) -> bool:
-        """Rebase the worktree's branch onto origin/main. Returns True when generated files need regenerating."""
-        if self._git(worktree, "fetch", "origin").returncode != 0:
-            raise TrainStop("git fetch origin failed")
-        regenerate = False
-        result = self._git(worktree, "rebase", "origin/main")
-        for _ in range(MAX_REBASE_STEPS):
-            if result.returncode == 0:
-                return regenerate
-            regenerate = self._resolve_conflicts(worktree) or regenerate
-            result = self.run(["git", "-c", "core.editor=true", "rebase", "--continue"], worktree)
-        raise TrainStop("rebase did not finish")
+    def take_main(self, worktree: Path) -> None:
+        """Merge origin/main into the worktree's branch."""
+        if self._git(worktree, "merge", "--no-edit", "origin/main").returncode == 0:
+            return
+        self._resolve_conflicts(worktree)
+        self._git_or_stop(worktree, "commit", "--no-edit")
 
     def regenerate(self, worktree: Path) -> None:
         for step in REGENERATE_STEPS:
@@ -262,7 +269,7 @@ class Train:
                 raise TrainStop(f"regeneration failed: python {' '.join(step)}")
         self._git_or_stop(worktree, "add", "--", *GENERATED_FILES)
         if self._git(worktree, "diff", "--cached", "--quiet").returncode != 0:
-            self._git_or_stop(worktree, "commit", "-m", "chore: regenerate generated files after rebase")
+            self._git_or_stop(worktree, "commit", "-m", "chore: regenerate generated files after taking main in")
 
     def test(self, worktree: Path) -> None:
         changed = self._git(worktree, "diff", "--name-only", "origin/main...HEAD").stdout.split()
@@ -271,66 +278,112 @@ class Train:
         if self.run([self.python, "-m", "unittest", *modules, "-q"], worktree).returncode != 0:
             raise TrainStop(f"tests failed in {worktree}; not pushed")
 
-    def prepare(self, pr: str, worktree: Path) -> str:
-        """Rebase, regenerate, test, force-push with lease. Returns the pushed head sha.
+    def _is_the_pr(self, pr: str, worktree: Path, head: str) -> None:
+        """The worktree holds exactly the PR's commit: nothing uncommitted and nothing unpushed would go in unseen."""
+        self._git_or_stop(worktree, "fetch", "origin")
+        status = self._git(worktree, "status", "--porcelain")
+        if status.returncode != 0 or status.stdout.strip():
+            raise TrainStop(f"PR {pr}: {worktree} has uncommitted changes, or its state cannot be read")
+        here = self._git(worktree, "rev-parse", "HEAD").stdout.strip()
+        if here != head:
+            raise TrainStop(f"PR {pr}: {worktree} is at {here[:10] or 'no commit'}, the PR at {head[:10]}; bring them together first")
 
-        Generated files are regenerated after every rebase, not only after a conflict: two PRs that each add a command
-        rebase cleanly yet leave the CLI golden and COMMANDS.md listing only one side's commands (2026-10-21, #42/#43).
+    def prepare(self, pr: str, worktree: Path, head: str) -> str:
+        """Take main in, regenerate, test, push. Returns the pushed head sha, or `head` when main held nothing new.
+
+        Generated files are regenerated after every merge of main, not only after a conflict: two PRs that each add a command
+        merge cleanly yet leave the CLI golden and COMMANDS.md listing only one side's commands (2026-10-21, #42/#43).
         `regenerate` commits only when the files actually changed."""
-        self.rebase(worktree)
+        self._is_the_pr(pr, worktree, head)
+        self.take_main(worktree)
         self.regenerate(worktree)
+        now = self._git(worktree, "rev-parse", "HEAD").stdout.strip()
+        if now == head:
+            return head
         self.test(worktree)
-        if self._git(worktree, "push", "--force-with-lease").returncode != 0:
-            raise TrainStop(f"PR {pr}: force-push with lease failed")
-        return self._git(worktree, "rev-parse", "HEAD").stdout.strip()
+        self._git_or_stop(worktree, "push")
+        return now
 
     # --- the whole train -----------------------------------------------------------------------------------------
-    def go(self, prs: list[str], worktrees: dict[str, Path]) -> None:
-        head_sha: str | None = None
-        for index, pr in enumerate(prs):
-            # A PR merged by hand while the train ran rebases to no commits; waiting for its head then never ends (#49).
+    def go(self, prs: list[str], worktrees: dict[str, Path], reviewed: dict[str, str]) -> None:
+        for pr in prs:
+            # A PR merged by hand while the train ran has nothing left to take in; waiting for its head then never ends (#49).
             if self.run(["gh", "pr", "view", pr, "--json", "state", "-q", ".state"]).stdout.strip() == "MERGED":
                 self.log(f"PR {pr}: already merged, skipped")
                 continue
-            # The first PR is rebased too when its worktree is given: main may have moved since it was pushed (#48, 2026-10-21).
+            if pr not in reviewed:
+                raise TrainStop(f"PR {pr}: no reviewed commit named; not merged")
+            head = self._reviewed_head(pr, reviewed[pr])
+            # The first PR takes main in too when its worktree is given: main may have moved since it was pushed (#48, 2026-10-21).
             if pr in worktrees:
-                head_sha = self.prepare(pr, worktrees[pr])
-            elif index > 0:
-                self.log(f"PR {pr}: no --worktree given, merging without a rebase")
-                head_sha = None
-            self.merge_when_green(pr, head_sha)
-            head_sha = None
-
-
-def plan(prs: list[str], worktrees: dict[str, Path]) -> list[str]:
-    lines: list[str] = []
-    for index, pr in enumerate(prs):
-        if pr in worktrees or index > 0:
-            if pr in worktrees:
-                lines += [f"PR {pr}: in {worktrees[pr]}: git fetch origin; git rebase origin/main",
-                          "  conflicts: CHANGELOG.md keep both sides; generated files take origin/main; generated files are regenerated after every rebase; anything else stops",
-                          "  run tests: " + ", ".join(CROSS_CUTTING_TESTS) + " + modules of touched bridgeforge/*.py",
-                          "  git push --force-with-lease"]
+                head = self.prepare(pr, worktrees[pr], head)
             else:
-                lines.append(f"PR {pr}: no --worktree given, no rebase")
-        lines.append(f"PR {pr}: wait for checks (up to {CHECKS_TIMEOUT_SECONDS // 60} min to register), gh pr checks --watch, then {' or '.join(FINAL_CHECKS)} passed, gh pr merge --merge --delete-branch --match-head-commit HEAD")
+                self.log(f"PR {pr}: no --worktree given, merged as it is")
+            self.merge_when_green(pr, head)
+
+    def sync(self, checkout: Path) -> bool:
+        """Bring a checkout of main forward. True when it is at origin/main; otherwise it is left alone and the reason said."""
+        def left(why: str) -> bool:
+            self.log(f"{checkout}: left as it is ({why})")
+            return False
+
+        if self.game_running():
+            return left("a game is running, and a run may read from it")
+        if self._git(checkout, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() != "main":
+            return left("it is not on main")
+        status = self._git(checkout, "status", "--porcelain")
+        if status.returncode != 0 or status.stdout.strip():
+            return left("it has uncommitted changes, or its state cannot be read")
+        for step in (("fetch", "origin"), ("merge", "--ff-only", "origin/main")):
+            done = self._git(checkout, *step)
+            if done.returncode != 0:
+                return left(done.stderr.strip() or f"git {step[0]} failed")
+        self.log(f"{checkout}: at origin/main")
+        return True
+
+
+def plan(prs: list[str], worktrees: dict[str, Path], reviewed: dict[str, str]) -> list[str]:
+    lines: list[str] = []
+    for pr in prs:
+        lines.append(f"PR {pr}: its head must be the reviewed {reviewed[pr]}" if pr in reviewed else f"PR {pr}: STOPS here, no --reviewed {pr}=SHA given")
+        if pr in worktrees:
+            lines += [f"  in {worktrees[pr]}, which must be clean and at that commit: git fetch origin; git merge origin/main",
+                      "  conflicts: CHANGELOG.md keep both sides; generated files take main's and are regenerated; anything else stops",
+                      "  when main held something new: run tests " + ", ".join(CROSS_CUTTING_TESTS) + " + modules of touched files; git push"]
+        else:
+            lines.append("  no --worktree given: main is not taken in")
+        lines.append(f"  wait for checks (up to {CHECKS_TIMEOUT_SECONDS // 60} min to register), gh pr checks --watch, then {' or '.join(FINAL_CHECKS)} passed, gh pr merge --merge --delete-branch --match-head-commit HEAD")
     return lines
 
 
-def parse_worktrees(values: list[str]) -> dict[str, Path]:
-    found: dict[str, Path] = {}
+def _pairs(values: list[str], option: str, wanted: str) -> dict[str, str]:
+    found: dict[str, str] = {}
     for value in values:
-        pr, separator, path = value.partition("=")
-        if not separator or not pr or not path:
-            raise ValueError(f"--worktree wants PR=PATH, got {value!r}")
-        found[pr.lstrip("#")] = Path(path)
+        pr, separator, rest = value.partition("=")
+        if not separator or not pr or not rest:
+            raise ValueError(f"{option} wants {wanted}, got {value!r}")
+        found[pr.lstrip("#")] = rest
+    return found
+
+
+def parse_worktrees(values: list[str]) -> dict[str, Path]:
+    return {pr: Path(path) for pr, path in _pairs(values, "--worktree", "PR=PATH").items()}
+
+
+def parse_reviewed(values: list[str]) -> dict[str, str]:
+    found = {pr: sha.lower() for pr, sha in _pairs(values, "--reviewed", "PR=SHA").items()}
+    for pr, sha in found.items():
+        if not SHA.fullmatch(sha):
+            raise ValueError(f"--reviewed {pr}={sha}: a commit is 7 to 40 hexadecimal digits")
     return found
 
 
 def add_parser(subcommands) -> None:
-    train = subcommands.add_parser("merge-train", help="merge pull requests in order with gh: wait for checks, merge, rebase the next branch onto origin/main (CHANGELOG.md keeps both sides, generated files regenerate), test, force-push with lease")
+    train = subcommands.add_parser("merge-train", help="merge pull requests in order with gh: take origin/main into each branch (CHANGELOG.md keeps both sides, generated files regenerate), test, push, wait for checks, merge the reviewed commit; never rebases, never force-pushes")
     train.add_argument("prs", nargs="+", metavar="PR", help="pull request numbers, in merge order")
-    train.add_argument("--worktree", action="append", default=[], metavar="PR=PATH", help="the worktree where that PR's branch is checked out (needed to rebase it)")
+    train.add_argument("--worktree", action="append", default=[], metavar="PR=PATH", help="the worktree where that PR's branch is checked out (needed to take main in)")
+    train.add_argument("--reviewed", action="append", default=[], metavar="PR=SHA", help="the commit of that PR that was reviewed; every PR needs one, and a later commit stops the train")
+    train.add_argument("--sync", action="append", type=Path, default=[], metavar="CHECKOUT", help="afterwards bring this checkout of main forward, if it is clean and no game is running; may be repeated")
     train.add_argument("--dry-run", action="store_true", help="print the plan, run nothing")
     train.add_argument("--python", default=None, help="interpreter for the tests and the regeneration (default: the one running this command)")
     train.add_argument("--timeout-minutes", type=float, default=CHECKS_TIMEOUT_SECONDS / 60, help="how long to wait for checks to register")
@@ -338,22 +391,29 @@ def add_parser(subcommands) -> None:
 
 def run_cli(args: argparse.Namespace) -> int:
     try:
-        worktrees = parse_worktrees(args.worktree)
+        worktrees, reviewed = parse_worktrees(args.worktree), parse_reviewed(args.reviewed)
     except ValueError as error:
         print(f"merge-train: {error}")
         return 2
     prs = [p.lstrip("#") for p in args.prs]
-    unknown = sorted(set(worktrees) - set(prs))
+    unknown = sorted((set(worktrees) | set(reviewed)) - set(prs))
     if unknown:
-        print(f"merge-train: --worktree names PR(s) not in the train: {', '.join(unknown)}")
+        print(f"merge-train: --worktree or --reviewed names PR(s) not in the train: {', '.join(unknown)}")
         return 2
     if args.dry_run:
-        print("\n".join(plan(prs, worktrees)))
+        print("\n".join(plan(prs, worktrees, reviewed)))
         return 0
+    unnamed = [pr for pr in prs if pr not in reviewed]
+    if unnamed:
+        print(f"merge-train: name the reviewed commit of PR {', '.join(unnamed)} with --reviewed PR=SHA; nothing was done")
+        return 2
+    train = Train(python=args.python or sys.executable, timeout=args.timeout_minutes * 60)
     try:
-        Train(python=args.python or sys.executable, timeout=args.timeout_minutes * 60).go(prs, worktrees)
+        train.go(prs, worktrees, reviewed)
     except TrainStop as stop:
         print(f"merge-train: stopped: {stop}")
         return 1
     print(f"merge-train: {len(prs)} PR(s) merged")
+    for checkout in args.sync:
+        train.sync(checkout)
     return 0
