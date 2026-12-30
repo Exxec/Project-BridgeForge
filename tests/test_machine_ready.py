@@ -246,6 +246,11 @@ class MachineReadyTests(unittest.TestCase):
             with mock.patch.object(idle_gate.subprocess, "run", **({"side_effect": answer} if isinstance(answer, OSError) else {"return_value": answer})):
                 self.assertEqual((idle_gate.java_seen(), idle_gate.game_running()), (seen, seen is not False))
 
+    def test_a_system_without_that_list_is_asked_another_way(self) -> None:
+        for name, seen in (("java", True), ("bash", False), (None, False)):
+            with mock.patch.object(idle_gate.subprocess, "run", side_effect=FileNotFoundError), mock.patch("psutil.process_iter", return_value=[SimpleNamespace(info={"name": name})]):
+                self.assertIs(idle_gate.java_seen(), seen)
+
     def test_the_morning_page_names_it(self) -> None:
         for name in ("rig/logs", "queue/_live", "done"):
             (self.root / name).mkdir(parents=True)
