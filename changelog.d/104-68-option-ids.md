@@ -1,0 +1,1 @@
+- `translate-apply` and `translate-batch` refuse a translation that renames or reorders a dialogue's options (104.68).

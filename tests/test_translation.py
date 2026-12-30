@@ -290,6 +290,25 @@ class ApplyTests(unittest.TestCase):
             with self.assertRaises(TranslationError):
                 apply_translation(root, doc, out_dir=Path(directory) / "out")
 
+    def test_a_changed_option_id_is_reported_and_not_applied(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "mod"
+            _write(root / "mod_info.json", '{"id":"fx"}')
+            _write(root / "data" / "campaign" / "rules.csv", 'id,trigger,text,options\nask,,,na_ask:问\ntwo,,,"0:na_ask:问\n1:na_go:走"\n')
+            doc = export_translation(root)
+            wanted = {"问": "Ask: now?", "走": "Leave"}
+            for entry in doc["entries"]:
+                entry["translation"] = entry["source"].replace("问", wanted["问"]).replace("走", wanted["走"])
+            good = apply_translation(root, doc, out_dir=Path(directory) / "good")
+            doc["entries"][0]["translation"] = "ask:Ask"
+            doc["entries"][1]["translation"] = "1:na_go:Leave\n0:na_ask:Ask"
+            bad = apply_translation(root, doc, out_dir=Path(directory) / "bad")
+            text = (Path(directory) / "bad" / "data" / "campaign" / "rules.csv").read_text(encoding="utf-8")
+        self.assertEqual(good["problems"], [])
+        self.assertEqual(len(bad["problems"]), 2)
+        self.assertIn("option ids differ (['na_ask'] vs ['ask'])", bad["problems"][0])
+        self.assertIn("na_ask:问", text)
+
     def test_lost_placeholder_is_reported_and_not_applied(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = _mod(Path(directory) / "mod")

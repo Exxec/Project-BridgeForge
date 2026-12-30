@@ -28,7 +28,7 @@ from .progress import Checkpoint, report
 from .safeio import atomic_write_text
 from .translation_memory import load_memory, prefill_from_memory, update_memory
 from .translation_formats import _has_cjk
-from .translation import _placeholders, apply_translation, check_translation, export_translation, prefill_from_record, prefill_from_reference
+from .translation import _placeholders, apply_translation, check_translation, export_translation, option_id_problem, prefill_from_record, prefill_from_reference
 
 DEFAULT_CHUNK = 120
 LIMIT_PATTERN = re.compile(r"hit your session limit|usage limit", re.I)
@@ -57,6 +57,8 @@ def verify_chunk(original: list[dict], returned: list[dict]) -> list[str]:
             problems.append(f"{entry['id']}: CJK left")
         elif _placeholders(value) != _placeholders(entry["source"]):
             problems.append(f"{entry['id']}: placeholders differ")
+        elif option_problem := option_id_problem(entry, value):
+            problems.append(f"{entry['id']}: {option_problem}")
     return problems
 
 
