@@ -120,6 +120,7 @@ LONG_RUNNING_COMMANDS = (
     ("gene", "bank", "put-plan"),
     ("gene", "bank", "lineage-scan"),
     ("portfolio-scan",),
+    ("recovery-rehearsal",),  # its restore keeps a checkpoint of its own, in a folder that goes with an interrupted run
     ("recipe-trial",),
     ("local-kit", "build"),
     ("finding-stats",),

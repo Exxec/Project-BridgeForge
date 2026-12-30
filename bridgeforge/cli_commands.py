@@ -68,6 +68,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "move_machine": ("migrate-inventory", "relocate", "migrate-verify"),
     "state_snapshot": ("state-snapshot",),
     "snapshot_restore": ("snapshot-restore-check",),
+    "recovery_rehearsal": ("recovery-rehearsal",),
     "save.save_upgrade": ("save-upgrade",),
     "value_proposals": ("value-proposals",),
     "cmd_workspace": ("workspace", "plan", "apply", "rollback", "build-plan", "compile", "package-jar", "compile-feedback", "review-bundle", "validate", "save-risk", "pipeline", "packs", "migration-pack-candidate", "runtime-profile", "runtime-smoke", "inspect", "export-patch", "opportunities", "doctor", "conflicts", "provenance"),
