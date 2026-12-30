@@ -403,7 +403,10 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Status: OPEN
 - 124.2 (M) **Add owner-inbox.** Group decisions with recommendations, evidence and blocked work. Reuse standing
   rulings only within scope and preview existing decision drafts. Test a changed dependency that needs fresh review.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge owner-inbox` lists the open findings of escalated mods (grouped, with the earlier answers and where a standing ruling covers a mod), the NEEDS-OWNER items and the questions kept with
+  `owner-inbox ask`, which were lost with each conversation before. `answer --depends-on FILE` asks again when the file changed; `park MOD` leaves a mod out on the owner's word. `--draft FILE` previews a decision draft. It
+  accepts nothing itself. An independent review found eight gaps (an unreadable question left out, an earlier answer written over, advice that hid rulings which disagreed), all fixed. Tests: `test_owner_inbox.py`.
+  Status: PR #436
 
 **125. Add project-specific operating skills.** Each skill must demonstrate one successful case and one refusal
 or failed case against the owning project's tools.
@@ -444,7 +447,7 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
   Test: a project on the target, one behind it, one without the file.
   Built 2026-12-29: each project keeps `bridgeforge-pins/target-build.json` (build, day, what was run); `suite-health` reads it from its main branch and names a project that is BEHIND this machine's target or that
   keeps none. Tests: `test_suite_health.py`. The projects' own files follow, each only after its check on RC10.
-  Status: PR #435
+  Status: DONE 2026-12-29 (#435)
 - 128.2 (M) **Let the test battle read its scenarios from a file.** The duel and exotic test mods are compiled Java, so every new battle is a build. One test mod reads ships, missiles, settings, steps and
   what to measure from a versioned file, and refuses what it cannot stage. 110.9 (e) needs it. Test: the same battle from the file and from Java gives the same result.
   Status: OPEN
@@ -465,7 +468,7 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   the player's own saves. Test: a key press gives one verdict for the setting that was played.
   Status: OPEN
 - 129.2 (S) **Do 124.2, the decision inbox, early.** The work and its test are in 124.2.
-  Status: OPEN
+  Status: PR #436
 - 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always
   wins and input still stops the queue. The gate moves from a personal skill into BridgeForge, with tests. Test: both edges of the window, input inside it, a pause inside it.
   Built 2026-12-29: `bridgeforge live free-hours HH:MM-HH:MM` and `live wait` (`live/idle_gate.py`): 60 s in the hours, 600 s outside, never while a game or Java runs or the idle time is unknown; `live hold`
@@ -486,7 +489,7 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   Built 2026-12-29: `bridgeforge morning-report` (`morning_report.py`), with how each run ended (a Fatal, a person at the computer, cut off), its recorded verdict, the run queues (`live run-queue` now remembers where
   it wrote), the archives, the projects' checks and what waits for the owner. An independent review found nine gaps, the worst a stuck run called finished; on the runs since 26 December the fixed
   page names every known stuck, crashed and interrupted one. Tests: `test_morning_report.py`.
-  Status: PR #435
+  Status: DONE 2026-12-29 (#435)
 - 129.8 (M) **Shorten the full suite.** `test_review_106_3_bytecode`, `test_behavior_observations` and `test_case_operations` take 1,321 of 6,884 s (`tests/module_timings.json`). Find what they repeat, most likely starting Java
   for the same input, and share it without weakening a test. Test: the same tests run, the mutation checks still catch what they caught.
   Measured 2026-12-29: no single repeat stands out (the slowest module is 4% of the time), and the parts ran 8 at a time on 36 cores. `test_guard --jobs [N]` runs CI's shards at once and records one result; the same

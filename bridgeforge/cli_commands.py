@@ -20,6 +20,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "baseline_accept_finding": ("baseline-accept-finding",),
     "carry_records": ("carry-records",),
     "decision": ("decision",),
+    "owner_inbox": ("owner-inbox",),
     "rig.rig_reset": ("rig-reset",),
     "rig.rig_up": ("rig-up",),
     "rig.rig_create": ("rig-create-test",),
