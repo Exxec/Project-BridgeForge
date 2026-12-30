@@ -224,7 +224,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   library takes from another mod. What the library itself offers is compared between two versions of it by
   `library-users --against` (128.4). Real run, 2026-12-30: RevenantLib is OK on RC3, RC7, RC9 and RC10; on 0.98a-RC8 its drone classes lack `ShipAPI.getBlockedCommands2` and five more, and the three calls of the
   fixers stay OK. The three outcomes: `test_a_removed_method_an_unchanged_consumer_and_a_missing_build`. With `--users` over the 455 readable mods of `Done/`: eight use the library, all OK on RC7, RC9 and RC10. Tests: `test_library_builds.py`.
-  Status: PR #445
+  Status: DONE 2026-12-30 (#445)
 - 110.9 (L) **Learn balance from played battles, with VoidSmith.** Owner, 2026-12-28: "I'd like to combine this with void Smith so it can 'learn' to
   balance things somewhat." BridgeForge plays, VoidSmith judges (it does not simulate combat). First subject: Exotica's Missile Haywire.
   (a) BridgeForge writes each played balance table as a versioned record: subject, build, settings, scenario, samples, what was measured.
