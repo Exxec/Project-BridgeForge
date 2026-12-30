@@ -4,6 +4,8 @@ weekly.yml kept its own copy of the setup steps, drifted from ci.yml's and faile
 2026-11-16). ruff was unpinned in CI and in the hooks, so a ruff release could fail one and not the other."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import re
 import tomllib
@@ -11,6 +13,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.source_paths import python_sources
+from tests import run_reversed
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -125,6 +128,19 @@ class BufferedRunnerTests(unittest.TestCase):
         self.assertEqual(len(runs), 2)  # the Ubuntu shards under coverage, the Windows ones without (96.5 C2)
         for run in runs:
             self.assertIn("tests.run_partitioned --shard", run)
+
+    def test_the_reversed_suite_runs_whole_in_its_parts(self) -> None:
+        cases = list(range(11))
+        self.assertEqual([case for part in ("1/3", "2/3", "3/3") for case in run_reversed.stretch(cases, part)], cases)
+        self.assertEqual(run_reversed.stretch(cases, "1/1"), cases)
+        for wrong in ("0/3", "4/3", "3", "a/b", "1/0"):
+            with self.subTest(wrong), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as left:
+                run_reversed.main(["--part", wrong])
+            self.assertEqual(left.exception.code, 2)
+        weekly = jobs((WORKFLOWS / "weekly.yml").read_text(encoding="utf-8"))["reversed-order"]
+        parts = [int(part) for part in weekly.split("part: [")[1].split("]")[0].split(",")]
+        self.assertEqual(parts, list(range(1, len(parts) + 1)))
+        self.assertIn(f"run_reversed.py --part ${{{{ matrix.part }}}}/{len(parts)}\n", weekly)
 
 
 if __name__ == "__main__":
