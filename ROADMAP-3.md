@@ -39,7 +39,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Kind K7, 2026-12-29: 70 hand-written CSV reads in 38 modules; `test_csv_reader_ratchet.py` lets the number only shrink, so a new question about what the
   game sees goes through `game_csv.py`. K4, K6 and K8 are left.
   JSON half of K7, 2026-12-29: of the functions that name a game file and read strict JSON, three were wrong (the standing-approval scope check, the GraphicsLib and AshLib version readers: a `#` comment made
-  the file "unreadable"); fixed, and `test_game_json_reader_ratchet.py` names the 15 that are right and fails on a new one.
+  the file "unreadable"); fixed, and `test_game_json_reader_ratchet.py` names the ones that are right and fails on a new one.
   Status: OPEN
 - 106.5 (S) **What the pilot left.** Built 2026-12-28: (a) a run keeps the owner's pinned launcher values in the rig's `logs/owner_launcher_prefs.json`
   (never the licence key), and the next start or `rig-reset --apply` gives back what a killed run left, except a value the owner has changed since; (b) `class_sweep` names a jar
@@ -423,6 +423,9 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 **124. Audit evidence and collect decisions.**
 - 124.1 (S) **Add evidence-auditor.** Identify incomplete, contradictory and stale evidence. Report fixture,
   live and unavailable results separately. Test a mismatched run manifest.
+  Built 2026-12-29: `bridgeforge evidence-audit` compares, for each open workspace, the report's status, the mod's run line, the run record, the
+  run's manifest and its log, and says CONTRADICTORY, STALE (files changed, or tested on another build than the target), INCOMPLETE, UNAVAILABLE (recorded, but the file is not on this
+  machine) or SOUND. Mods that were played, only started, never run, and unreadable here are listed apart. It changes nothing. Tests: `test_evidence_audit.py`.
   Status: OPEN
 - 124.2 (M) **Add owner-inbox.** Group decisions with recommendations, evidence and blocked work. Reuse standing
   rulings only within scope and preview existing decision drafts. Test a changed dependency that needs fresh review.
