@@ -411,7 +411,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   that the snapshot lies on the data's own drive, as Test1's does, and lists what no program can put back. First real run of an earlier form: 1,532 files came back whole in 134 s beside a full test suite, so
   roughly 19 hours for all 776,289. Its review found that a file missing from an archive passed unseen; 20 findings, all repaired. Tests: `test_recovery_rehearsal.py`.
   Still open: its monthly start and the nightly 109 follow-ups (127.2, whose schedules the owner approves), and the pace on a quiet machine.
-  Status: OPEN (built; the monthly start comes with 127.2)
+  Status: PR #447 (its monthly start comes with 127.2)
 
 **119. Share repository skills between Claude and Codex.** Owner 2026-12-26: "ok add to roadmap then begin implementing
 in recommended order." Start this tooling track with 119, 120 and 121 in that order. Keep the seven-project scope in 107
