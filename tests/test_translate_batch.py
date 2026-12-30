@@ -159,6 +159,13 @@ class TranslateBatchTests(unittest.TestCase):
         self.assertEqual(result["prefilled"]["memory"], {"reused": 0, "skipped": 1})
         self.assertEqual(result["sent_to_agent"], 3)
 
+    def test_verify_chunk_refuses_a_changed_option_id_in_an_options_cell_only(self) -> None:
+        def problems(column: str) -> list[str]:
+            entry = {"id": f"csv:data/campaign/rules.csv#a:{column}", "source": "na_ask:问"}
+            return verify_chunk([entry], [{**entry, "translation": "ask:Ask"}])
+        self.assertIn("option ids differ", " ".join(problems("options")))
+        self.assertEqual(problems("text"), [])
+
     def test_verify_chunk_refuses_reordered_entries(self) -> None:
         original = [{"id": "a", "source": "一"}, {"id": "b", "source": "二"}]
         self.assertTrue(verify_chunk(original, [{"id": "b", "source": "二", "translation": "Two"}, {"id": "a", "source": "一", "translation": "One"}]))

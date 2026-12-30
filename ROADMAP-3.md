@@ -192,16 +192,24 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 110.3 (M) **Check Project Go translations across revisions and mods.** Flag stale translations, broken placeholders,
   inconsistent terminology against a shared glossary and overflow in constrained UI fields. Test two mod versions
   and a second mod sharing terms. Preserve unchanged translations and allow documented exceptions.
-  Status: OPEN
+  Built 2026-12-30 (Project Go #23): `check-translations` reads one project per mod and, given their previous versions, names stale and lost translations and approved ones that changed; broken placeholders and
+  option ids; terms that differ from a shared glossary or between mods; lines over a quarter longer than the longest the game ships in that field (measured on RC10). Exceptions need a reason and hold for one
+  text. Three real translations (2,815 texts): 13 broken, 43 glossary, 27 wording, 23 length. Not seen: whether a long line is really cut off. Tests there: `TranslationCheckServiceTest`, `CheckTranslationsCommandTest`.
+  Status: PR #23
 - 110.4 (M) **Rehearse Salvor migrations on a versioned save corpus.** Use local copies only. Validate expected
   changes and unchanged sections after migration, save and reload. Inject a failed migration and prove recovery
   by fingerprint and reload with the original untouched.
-  Status: OPEN
+  Built 2026-12-30 (Salvor #36): `salvor rehearse` runs a migration on copies of each listed save, compares it with what the case expects, stops it at each stage and proves that the original is untouched
+  and that the next try succeeds. Its review found that a rehearsal could pass without comparing enough; repaired before the merge. Still missing: a pack of real saves, and loading, saving and reloading one in the game.
+  Status: NEEDS-LIVE (a pack of real saves, loaded, saved and reloaded in the game)
 - 110.5 (M) **Constrain SpriteForge respriting.** Check dimensions, anchors and mount positions against source
   geometry. Compose removable overlays and verify a round trip restores the base. Pin the Genome contract when integration starts.
   Record seed, model, settings and input hashes. Compare with reference renders using explicit tolerances and
   catch shifted mounts, alignment errors and transparent-edge artifacts on controlled fixtures.
-  Status: OPEN
+  Built 2026-12-30 (SpriteForge #6): `spriteforge respray` compares a finished sprite with the one it replaces (size, outline, painted detail, mounts, edge colour, an earlier render), each with a named tolerance;
+  `overlay` puts painted pixels on and takes them off again, back to the same base; `finish.json` holds seed, model and input hashes. On 325 real sprites it named two renders one pixel off. Where a hull has too little
+  detail to tell, it warns instead of passing. The Genome contract is pinned when integration starts, not before.
+  Status: DONE 2026-12-30 (SpriteForge #6)
 - 110.6 (M) **Share a resource budget and benchmark Genome extraction first.** Compare serial and parallel
   `genome/bank.py` output for identical ordering and hashes. Start trials at 4–6 gene workers, 4–8 scanners,
   2–4 extractors, 3–4 Java jobs and 2–4 coding agents. Measure 108.3 costs before choosing defaults. Child pools
@@ -254,7 +262,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   shows the results to Shark. Test: two runs without a mark on either side show how far equal fleets differ by chance, and a mark's effect counts only beyond that.
   2026-12-29: three short trials. In the first two every ship flew home without a shot, because ships made by a script have no crew (RC8-113); the third plays real battles of about two minutes. The first night: three fleets
   with no mark, the plain system and four marks, twelve rounds with the sides swapped, 216 battles.
-  Status: NEEDS-LIVE (the night's 216 battles)
+  Played 2026-12-30, all six runs passed. Against 36 battles without a mark (lead -0.06): the plain system -0.03, Scrambler +0.11, Lance +0.06, Sleeper +0.04, Detonator +0.14, none beyond chance, in no single fleet either.
+  Only a difference of about 0.26 (a quarter of a fleet) would show with so many battles. The AI used a mark once or twice in a battle. The table is in the owner's `HAYWIRE-MARKS.md`.
+  Status: DONE 2026-12-30 (played, no pull request)
 
 - 110.11 (M) **The same battles with modded fleets.** Owner 2026-12-29: "do another round of testing with modded fleets from the most popular 5 mods. Especially UAF, diable avianics, arma armetura, scalar tech and possibly
   interstellar imperium ... I'd like to see if it makes any difference". 110.10's battles, each mod's fleet of its own standard loadouts (80 to 90 deployment points) against its mirror image, with the mark on the first
@@ -1432,6 +1442,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `_Hull` name of a hull the mod lacks is still reported. Tests: `tests/test_zorg_campaign_checks.py`
   `test_the_empty_loadout_of_a_hull_is_known_and_that_of_no_hull_is_not`.
   Status: DONE 2026-12-29 (#421)
+
+- 104.68 **A translation could rename a dialogue's option** (found 2026-12-30 by Project Go's `check-translations` in Nightcross's translation).
+  `na_zgr_makePitch11:...` came back as `zgr_makePitch11:...`; the rule that answers an option is found by that id. `translate-apply`, `translate-batch` and the
+  reference prefill compared placeholders only. In a CSV's `options` column they now also compare the ids, in order. The pattern reads 8,059 of vanilla RC10's 8,082 option lines; most of the others are comments. Project Go #23 has the
+  same rule. Nightcross itself is active upstream and not ours to repair. Tests: `test_translation.py` `test_a_changed_option_id_is_reported_and_not_applied`, `test_translate_batch.py`.
+  Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

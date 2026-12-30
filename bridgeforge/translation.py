@@ -228,7 +228,7 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
                     json_cache[entry["file"]] = None
             english = _lookup_path(json_cache[entry["file"]], tuple(entry["context"]["path"]))
         if isinstance(english, str) and english.strip() and not _has_cjk(english):
-            if _placeholders(english) != _placeholders(entry["source"]):
+            if _placeholders(english) != _placeholders(entry["source"]) or option_id_problem(entry, english):
                 # The port changed this text since the English copy (e.g. Blackrock's brfluxmod
                 # description gained a %s): the old English is stale. Keep it only as a hint.
                 entry["reference_hint"] = english
@@ -255,6 +255,20 @@ def _placeholders(text: str) -> Counter:
     # Format specifiers count by the argument each one consumes (_format_arguments), so "%1$s" and "%s" match.
     return Counter(token for token in _PLACEHOLDER.findall(text) if token != "%%" and not token.startswith("%")) \
         + Counter(f"%{index}{conversion}" for index, conversion in _format_arguments(text))
+
+
+# "id:text" or "order:id:text", one option per line or per "|". 8,059 of vanilla RC10's 8,082 option lines read so;
+# most of the others are comments (2026-12-30).
+_OPTION_ID = re.compile(r"(?:^|[\n|])\s*((?:\d+:)?\$?[A-Za-z_][A-Za-z0-9_.]*)\s*:")
+
+
+def option_id_problem(entry: dict, value: str) -> str | None:
+    """What a translation of a dialogue's options cell did to their ids, or None. The rule that answers an option is found by its id:
+    Nightcross's `na_zgr_makePitch11` came back as `zgr_makePitch11`, an option nothing answers (104.68)."""
+    if not (entry["id"].startswith("csv:") and entry["id"].endswith(":options")):
+        return None
+    before, after = _OPTION_ID.findall(entry["source"]), _OPTION_ID.findall(value)
+    return None if before == after else f"option ids differ ({before} vs {after})"
 
 
 _FORMAT_SPEC = re.compile(r"%(?:(\d+)\$)?[-#+0,(]*\d*(?:\.\d+)?([sdfxXeEgGcbhno%])")
@@ -323,6 +337,9 @@ def _resolved(document: dict) -> tuple[dict[str, dict], list[str]]:
                 value = reindexed
         if _placeholders(value) != _placeholders(entry["source"]):
             problems.append(f"{entry['id']}: placeholders differ ({sorted(_placeholders(entry['source']).elements())} vs {sorted(_placeholders(value).elements())})")
+            continue
+        if option_problem := option_id_problem(entry, value):
+            problems.append(f"{entry['id']}: {option_problem}")
             continue
         by_file[entry["file"]][entry["id"]] = {**entry, "translation": value}
     return by_file, problems
