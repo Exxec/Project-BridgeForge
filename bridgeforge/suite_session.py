@@ -152,7 +152,7 @@ def _one_line(text: str) -> str:
     return " ".join(str(text).split())
 
 
-def finish(repo: Path, state: Path, next_step: str, evidence: list[str], pending: list[str], now: datetime | None = None) -> dict:
+def finish(repo: Path, state: Path, next_step: str, evidence: list[str], pending: list[str], now: datetime | None = None, known: list[dict] | None = None) -> dict:
     if not next_step.strip():
         raise HandoffError("say the next step (--next)")
     trees, branches, problems = work_here(repo)
@@ -161,7 +161,7 @@ def finish(repo: Path, state: Path, next_step: str, evidence: list[str], pending
     ends[ROADMAP] = [*problems, *_asked(partial(_board, repo))]
     ends |= {f"branch {branch['branch']} ({', '.join(branch['items'])}), no folder": _asked(partial(_only_here, repo, str(branch["head"]))) for branch in branches}
     readers = sorted({said for tree in trees if not tree["problem"] for said in _asked(partial(_downstream, Path(tree["path"]), tree["changed"]))})
-    note = {"schema_version": 1, "kind": "handoff", "created": moment.isoformat(timespec="seconds"), "next": _one_line(next_step), "evidence": list(map(_one_line, evidence)), "pending": list(map(_one_line, pending)),
+    note = {"schema_version": 1, "kind": "handoff", "created": moment.isoformat(timespec="seconds"), "next": _one_line(next_step), "evidence": list(map(_one_line, evidence)), "pending": list(map(_one_line, pending)), "known": known or [],
             "trees": [capture(tree) for tree in trees], "open_ends": {place: said for place, said in ends.items() if said}, "readers": readers}
     path = state / FOLDER / f"{moment.strftime('%Y%m%dT%H%M%SZ')}.json"
     if path.exists():
@@ -173,6 +173,7 @@ def finish(repo: Path, state: Path, next_step: str, evidence: list[str], pending
 def _is_note(note: object) -> bool:
     texts = lambda value: isinstance(value, list) and all(isinstance(text, str) for text in value)  # noqa: E731
     return (isinstance(note, dict) and note.get("schema_version") == 1 and note.get("kind") == "handoff" and isinstance(note.get("next"), str) and texts(note.get("evidence")) and texts(note.get("pending"))
+            and isinstance(note.get("known", []), list) and all(isinstance(one, dict) and isinstance(one.get("id"), str) and isinstance(one.get("hash"), str) for one in note.get("known", []))
             and isinstance(note.get("trees"), list) and all(isinstance(tree, dict) and TREE_FIELDS <= tree.keys() and isinstance(tree["loose"], dict) and texts(tree["items"]) for tree in note["trees"]))
 
 
@@ -218,6 +219,20 @@ def _is_in(repo: Path, commit: str, target: str) -> bool:
     return True
 
 
+def _known_lines(repo: Path, known: list[dict], unread: list[str]) -> list[str]:
+    """The records a handoff named, as they are now: a proof that no longer holds must not be followed because it held then."""
+    if not known:
+        return []
+    from .knowledge import compared, records, target_build
+
+    try:
+        rows = records(repo, target_build())
+    except CANNOT as exc:
+        unread.append(f"the records the handoff names could not be read: {exc}")
+        return []
+    return [f"  known: {_one_line(compared(rows, one))}" for one in known]
+
+
 def _handoff_lines(repo: Path, state: Path, unread: list[str]) -> list[str]:
     found = newest(state)
     if found is None:
@@ -228,6 +243,7 @@ def _handoff_lines(repo: Path, state: Path, unread: list[str]) -> list[str]:
     unread += [f"{row['path']} {row['note']}" for row in rows if row.get("failed")]
     lines = [f"Handoff of {_one_line(note.get('created', ''))} ({path.name}). What was written then, to be checked and not to be followed blindly:", f"  next: {_one_line(note['next'])}"]
     lines += [f"  evidence: {_one_line(text)}" for text in note["evidence"]] + [f"  pending: {_one_line(text)}" for text in note["pending"]]
+    lines += _known_lines(repo, note.get("known", []), unread)
     return lines + [f"  {row['state']:9} {', '.join(row['items']) or 'no item'}: {row['path']} [{row['branch'] or 'detached'}]{': ' + row['note'] if row['note'] else ''}" for row in rows]
 
 
@@ -309,8 +325,18 @@ def add_parser(subcommands) -> None:
     end.add_argument("--next", required=True, metavar="TEXT", help="the next step")
     end.add_argument("--evidence", action="append", default=[], metavar="TEXT", help="what was seen to work: a test run, a pull request, a live run; repeatable")
     end.add_argument("--pending", action="append", default=[], metavar="TEXT", help="a job still running or a question still open; repeatable")
+    end.add_argument("--known", action="append", default=[], metavar="ID", help="a record the work rests on, as `knowledge` names it (F-..., RC8-57); suite-start says whether it still holds; repeatable")
     for one in (begin, end):
         one.add_argument("--repo", type=Path, help="a checkout of the repository (default: this one)")
+
+
+def _named(repo: Path, names: list[str]) -> list[dict]:
+    if not names:
+        return []
+    from .knowledge import named, records, target_build
+
+    rows = records(repo, target_build())
+    return [{"id": row["id"], "hash": row["hash"]} for row in (named(rows, name) for name in names)]
 
 
 def run_cli(args: argparse.Namespace) -> int:
@@ -325,7 +351,7 @@ def run_cli(args: argparse.Namespace) -> int:
         print("\n".join([*lines, *unread]))
         return 2 if unread else 0
     try:
-        note = finish(repo, home / STATE_DIR_NAME, args.next, args.evidence, args.pending)
+        note = finish(repo, home / STATE_DIR_NAME, args.next, args.evidence, args.pending, known=_named(repo, args.known))
     except CANNOT as exc:
         print(f"suite-finish: {exc}", file=sys.stderr)
         return 2
