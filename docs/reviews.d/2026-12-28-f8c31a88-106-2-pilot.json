@@ -11,7 +11,8 @@
   ],
   "not_looked_at": [],
   "limits": [
-    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
+    "Not looked at: save_reload_run.py, mass_test.py, java_matrix.py, prepare_test.py, bf-test.ps1; K9 (whether the area's tests fail without their fix); the probe's Java beyond the lines that were needed. The 316 listed places were read with the files, but only the fault places have a written verdict each."
   ],
   "findings": []
 }

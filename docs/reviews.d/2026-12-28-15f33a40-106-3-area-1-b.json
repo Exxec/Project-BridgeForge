@@ -50,7 +50,8 @@
   ],
   "not_looked_at": [],
   "limits": [
-    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
+    "Not looked at: shadow_triage, vendor_plan, linkage, obf_plan, obf_rewrite beyond the lines needed, the Java helper sources, the catalogue half of target_bump.py, and K9. The listed places have no verdict each."
   ],
   "findings": []
 }

@@ -46,7 +46,8 @@
   ],
   "not_looked_at": [],
   "limits": [
-    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
+    "Limits. A bundled class reached only by name (Class.forName, a data file) counts as unused. A GB18030 file whose Chinese characters all stand alone is listed as unreadable. java-matrix still says REFUSED before a real failure, and atlas/atlas_links.py has no rule for bundled leftovers. A stored translation batch left unfinished before this change starts again. Nothing here was seen in a live run."
   ],
   "findings": []
 }

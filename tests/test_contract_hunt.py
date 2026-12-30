@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -76,6 +77,22 @@ class HuntTests(unittest.TestCase):
         around = self.hunt(ours, other={("b4", "o0"): elsewhere, ("b5", "o0"): nothing})
         self.assertEqual((around["stop"], around["guilty"][0]["first_bad"]), ("FOUND", "b3"))
 
+    def test_a_side_that_was_found_is_only_suspected_while_the_other_is_not(self) -> None:
+        nothing = {"outcome": "NOT_RUN", "detail": "skipped"}
+        both = lambda ours, theirs: ours >= 3 or theirs >= 5  # noqa: E731
+        for stop, kwargs in (("BUDGET", {"runs": 7}), ("UNRESOLVED", {"other": {("b0", "o4"): nothing, ("b0", "o5"): nothing}})):
+            with self.subTest(stop):
+                found = self.hunt(both, **kwargs)
+                self.assertEqual((found["stop"], [(one["first_bad"], one["suspected"]) for one in found["guilty"]]), (stop, [(None, "b3"), (None, None)]))
+                text = ch.render({**found, "repo": SPW, "subjects": {}, "readers": []})
+                self.assertIn("suspected, not confirmed: b3", text)
+                self.assertNotIn("fits;", text)
+
+    def test_a_side_without_an_answer_is_told_beside_the_commit(self) -> None:
+        found = self.hunt(lambda ours, _theirs: ours >= 3, other={("b0", "o7"): {"outcome": "NOT_RUN", "detail": "skipped"}})
+        self.assertEqual(found["stop"], "FOUND")
+        self.assertIn("not looked into: with only the other project moved there is no clear answer: skipped", ch.render({**found, "repo": SPW, "subjects": {}, "readers": []}))
+
     def test_a_fault_that_does_not_come_every_time_is_not_named(self) -> None:
         seen: set[ch.Pair] = set()
 
@@ -85,7 +102,7 @@ class HuntTests(unittest.TestCase):
             return FITS if again or int(pair[0][1:]) < 3 else BREAKS
 
         found = ch.hunt(("b0", "o0"), ("b7", "o7"), (lambda: OURS, lambda: THEIRS), ask)
-        self.assertEqual(found["stop"], "CHANGED")
+        self.assertEqual((found["stop"], found["guilty"][0]["first_bad"], found["guilty"][0]["suspected"]), ("CHANGED", None, "b3"))
         self.assertIn("does not come every time", found["why"])
 
     def test_the_fault_is_told_without_what_differs_per_commit(self) -> None:
@@ -94,7 +111,7 @@ class HuntTests(unittest.TestCase):
         self.assertEqual(ch.signature("commit 0123456789abcdef"), "commit #")
 
     def test_the_other_sides_and_the_readers_are_those_of_contract_check_and_the_graph(self) -> None:
-        self.assertEqual(ch.OTHER_SIDES, {"spw-performance": (contract_check.SPW,), "bridgeforge-gene": tuple(sorted(consumer.repo for consumer in contract_check.GENE_CONSUMERS))})
+        self.assertEqual(ch.OTHER_SIDES, {"spw-performance": (contract_check.SPW,), "bridgeforge-gene": tuple(sorted(consumer.repo for consumer in contract_check.GENE_CONSUMERS if consumer.tests))})
         readers = {row["consumer"]: row["way"] for row in ch.readers_of("spw-performance", SPW)}
         self.assertEqual(readers[BRIDGEFORGE], [SPW, BRIDGEFORGE])
         self.assertEqual(readers["Exxec/Project-Salvor"][:2], [SPW, BRIDGEFORGE])
@@ -142,7 +159,8 @@ class CommandTests(unittest.TestCase):
             code, text = self._run(root, "--replay", str(root / "wrong.json"))
             self.assertEqual(code, 1)
             self.assertIn("the report says FAILED", text)
-            for wrong in (("--good", ours[0], "nothing"), ("--good", "main", "main"), ("--replay", str(root / "none.json")), ("--from", "elsewhere=x")):
+            _write(root / "list.json", "[]")
+            for wrong in (("--good", ours[0], "nothing"), ("--good", "main", "main"), ("--replay", str(root / "none.json")), ("--replay", str(root / "list.json")), ("--good", ours[0], theirs[0], "--runs", "3"), ("--from", "elsewhere=x")):
                 with self.subTest(wrong):
                     self.assertEqual(self._run(root, *wrong)[0], 2)
 
@@ -156,6 +174,54 @@ class CommandTests(unittest.TestCase):
             code, text = self._run(root, *first)
             self.assertEqual((code, text.count("[")), (0, 4), text)  # two new ones, and the two decisive pairs once more
             self.assertFalse(list((root / "out").glob("*.partial.jsonl")))
+
+    def test_a_report_that_cannot_be_written_keeps_the_answers(self) -> None:
+        with resolved_temp_dir() as root:
+            made = self._projects(root)
+            first = ("--good", made["ours"][0], made["theirs"][0])
+            with mock.patch.object(ch, "atomic_write_json", side_effect=OSError("the disk is full")):
+                self.assertEqual(self._run(root, *first)[0], 2)
+            code, text = self._run(root, *first)
+            self.assertEqual((code, text.count("[")), (0, 2), text)  # only the two decisive pairs
+
+    def test_a_check_that_hangs_gives_no_answer_and_leaves_nothing_running(self) -> None:
+        with resolved_temp_dir() as root:
+            made = self._projects(root)
+            child = "import subprocess, sys\nsubprocess.run([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            _write(root / "ours" / "bridgeforge" / "contract_check.py", child)
+            git(root / "ours", "commit", "-qam", "hangs")
+            ask = ch.asker("spw-performance", SPW, root / "ours", root / "theirs", root, quiet=True)
+            began = time.monotonic()
+            with mock.patch.object(ch, "LIMIT", 2), mock.patch.object(ch, "STARTING", 1):
+                row = ask((git(root / "ours", "rev-parse", "HEAD").strip(), made["theirs"][0]))
+            self.assertEqual(row, {"outcome": ch.NO_ANSWER, "detail": "no answer within 3 s"})
+            self.assertLess(time.monotonic() - began, 40)
+
+    def test_old_code_does_not_see_this_machines_data(self) -> None:
+        with mock.patch.dict("os.environ", {"BRIDGEFORGE_DATA_ROOT": "x", "GH_TOKEN": "y", "KEPT": "z"}):
+            seen = contract_check.project_environment()
+        self.assertEqual([name in seen for name in ("BRIDGEFORGE_DATA_ROOT", "GH_TOKEN", "KEPT")], [False, False, True])
+
+    def test_only_a_commit_of_the_main_line_is_remembered(self) -> None:
+        with resolved_temp_dir() as root:
+            repo = made_there.WorktreeTests().repository(root)
+            self.assertTrue(contract_check._is_on_the_main_line(repo))
+            _write(repo / "one.txt", "changed")
+            self.assertFalse(contract_check._is_on_the_main_line(repo))
+            git(repo, "commit", "-qam", "not pushed")
+            self.assertFalse(contract_check._is_on_the_main_line(repo))
+            git(repo, "push", "-q")
+            self.assertTrue(contract_check._is_on_the_main_line(repo))
+
+    def test_a_damaged_record_is_no_broken_pair(self) -> None:
+        with resolved_temp_dir() as root:
+            _write(root / ch.LAST_GOOD, "{")
+            row = {"contract": "spw-performance", "repo": SPW, "bridgeforge_commit": "a", "commit": "b", "outcome": "OK", "detail": "", "older_pin": False}
+            err = io.StringIO()
+            with mock.patch.object(contract_check, "check", return_value=[row]), mock.patch("bridgeforge.paths.state_dir", return_value=root), \
+                    mock.patch.object(contract_check, "_is_on_the_main_line", return_value=True), contextlib.redirect_stdout(err), contextlib.redirect_stderr(err):
+                self.assertEqual(main(["contract-check", "--remember"]), 2)
+            self.assertIn("could not be kept", err.getvalue())
 
     def test_the_last_pair_that_fitted_is_where_it_starts(self) -> None:
         with resolved_temp_dir() as root:

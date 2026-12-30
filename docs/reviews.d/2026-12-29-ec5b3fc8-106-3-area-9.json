@@ -11,11 +11,16 @@
     "tests/run_partitioned.py",
     "tests/support.py"
   ],
-  "not_looked_at": [],
+  "not_looked_at": [
+    ".claude/skills/bridgeforge-new-check/scripts/sweep_check.py",
+    ".claude/skills/bridgeforge-rule-experiment/scripts/read_results.py",
+    ".claude/skills/bridgeforge-rule-experiment/scripts/scratch_mods.py"
+  ],
   "limits": [
     "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
     "The test modules were searched for stand-ins and not read one by one, so they are not in the scope.",
-    "Not reached: the stand-ins of rig_doctor."
+    "Not reached: the stand-ins of rig_doctor.",
+    "Limits. Not reached: the stand-ins of rig_doctor, the skill scripts sweep_check.py, read_results.py and scratch_mods.py, and each test_review_106_3_* module one by one."
   ],
   "findings": []
 }

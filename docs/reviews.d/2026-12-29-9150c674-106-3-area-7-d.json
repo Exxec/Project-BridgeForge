@@ -49,7 +49,8 @@
   ],
   "not_looked_at": [],
   "limits": [
-    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
+    "Limits. A sound named only by jar code is not listed by a copy plan. An empty In operation/ does not stop a snapshot, only a missing one. balance-record refuses to combine runs with different probe settings, also where the difference may not matter. Recipe trials stored before this change are not corrected until they are run again. Nothing here was seen in a live run."
   ],
   "findings": []
 }

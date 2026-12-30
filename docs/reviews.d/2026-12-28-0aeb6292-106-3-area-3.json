@@ -9,7 +9,8 @@
   ],
   "not_looked_at": [],
   "limits": [
-    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
+    "Limits. A subclass in a jar without source is not seen by the contract check. A quote opened in one row and closed in a later one swallows the rows between without a finding. Icons of submarkets, conditions and special items are not checked. obfuscated_members skips the mod's own classes. The start-up faults of RC8-94 to RC8-97 are read from the game's code, not seen in a run."
   ],
   "findings": []
 }

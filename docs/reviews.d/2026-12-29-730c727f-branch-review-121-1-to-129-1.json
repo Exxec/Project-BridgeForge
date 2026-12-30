@@ -16,8 +16,15 @@
     "bridgeforge/worktrees.py",
     "bridgeforge/probe/strict_exit.py"
   ],
-  "not_looked_at": [],
-  "limits": [],
+  "not_looked_at": [
+    "bridgeforge/balance_record.py",
+    "bridgeforge/balance_verdict.py",
+    "bridgeforge/merge_train.py",
+    "bridgeforge/probe/strict_exit.py"
+  ],
+  "limits": [
+    "Files that were there before the branch (bridgeforge/balance_record.py, bridgeforge/balance_verdict.py, bridgeforge/merge_train.py, bridgeforge/probe/strict_exit.py) were read only where the branch changed them."
+  ],
   "findings": [
     {
       "id": "1",

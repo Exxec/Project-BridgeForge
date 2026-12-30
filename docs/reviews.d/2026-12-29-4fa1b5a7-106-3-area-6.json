@@ -11,7 +11,8 @@
   ],
   "not_looked_at": [],
   "limits": [
-    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
+    "Limits. A data id stays \"checked\" when a host's jar cannot be read, though that jar might use it. The corpus index and the atlas must be built again before their answers are used. py7zr and tables inside a real .7z or .rar were not tested."
   ],
   "findings": []
 }

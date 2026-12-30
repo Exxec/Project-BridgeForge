@@ -64,10 +64,11 @@ class SuiteReviewTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             repo = self.repository(root)
             good = self.answer(repo)["findings"][0]
-            for change, why in (({"by": " "}, "who reviewed"), ({"commit": "0" * 40}, "cannot be used"), ({"commit": None}, "cannot be used"), ({"date": "today"}, "cannot be used"), ({"scope": []}, "empty scope"),
+            for change, why in (({"by": " "}, "who reviewed"), ({"commit": "0" * 40}, "cannot be used"), ({"commit": None}, "full 40 digits"), ({"commit": "HEAD"}, "full 40 digits"), ({"date": "today"}, "cannot be used"), ({"scope": []}, "empty scope"),
                                 ({"scope": ["bridgeforge/gone.py"]}, "gone.py"), ({"scope": "bridgeforge/"}, "list of texts"), ({"findings": None}, "must be a list"), ({"schema_version": 2}, "schema"),
                                 ({"findings": [good, good]}, "same id"), ({"findings": [{**good, "file": "bridgeforge/data.json"}]}, "no code"), ({"findings": [{**good, "case": ""}]}, "the case"),
-                                ({"findings": [{**good, "status": "FIXED"}]}, "needs its evidence"), ({"findings": [{**good, "status": "fine"}]}, "the status is one of"), ({"findings": [{**good, "id": "a b"}]}, "needs an id")):
+                                ({"findings": [{**good, "status": "FIXED"}]}, "needs its evidence"), ({"findings": [{**good, "status": "REFUTED", "evidence": "fine"}]}, "starts UNVERIFIED"),
+                                ({"findings": [{**good, "id": 1}]}, "needs an id"), ({"findings": [{**good, "file": ["bridgeforge/a.py"]}]}, "no code"), ({"findings": [{**good, "status": "fine"}]}, "the status is one of"), ({"findings": [{**good, "id": "a b"}]}, "needs an id")):
                 with self.subTest(change), self.assertRaisesRegex(sr.ReviewError, why):
                     self.keep(repo, **change)
             self.assertFalse((repo / sr.FOLDER).exists())
@@ -121,6 +122,9 @@ class SuiteReviewTests(unittest.TestCase):
                 self.assertEqual(main(["suite-review", "status", "--repo", str(repo)]), 2)
             self.assertIn("could not be used: 2026-12-29-", out.getvalue())
             self.assertEqual(self.states(repo)["bridgeforge/a.py"][0], sr.NEVER)
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                self.assertEqual(main(["suite-review", "next", "--repo", str(repo)]), 2)
+            self.assertIn("so what it read is called never reviewed: 2026-12-29-", out.getvalue())
 
 
 class KeptReviewsTests(unittest.TestCase):

@@ -8,9 +8,16 @@
     "probe-mod/",
     "bridgeforge/java/"
   ],
-  "not_looked_at": [],
+  "not_looked_at": [
+    "bridgeforge/java/BridgeforgeAst.java",
+    "bridgeforge/java/BridgeforgeBytecode.java",
+    "bridgeforge/java/BridgeforgeBytecodeRewrite.java",
+    "bridgeforge/java/BridgeforgeDelegateMethod.java"
+  ],
   "limits": [
-    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
+    "Limits. Hyperspace is not part of the save fingerprint. A class name built in code cannot be followed, so such a file stays UNKNOWN. Seen in the game, 2026-12-29 (probe 0.3.20). RC10Y-20261229-VOID2 passed. DIAG-A8-20261229-GRP, with a reload: 14 hull mod descriptions looked at, 0 failed; 18 bounties built and two that need a mod the run did not have; the entity Corvus loses at every reload is magiclib_campaign_trail_tracker_object, MagicLib's own, not a revived mod's (RC8-109). The first run without the console mod could not load two optional command classes and was repeated.",
+    "The other Java helpers are named neither in the log of area 8 nor in area 4's, and area 1 says they were not read; so they count as not read."
   ],
   "findings": []
 }

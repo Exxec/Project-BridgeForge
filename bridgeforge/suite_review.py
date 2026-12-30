@@ -36,6 +36,7 @@ UNVERIFIED, OPEN, FIXED, REFUTED, LEFT = "UNVERIFIED", "OPEN", "FIXED", "REFUTED
 SETTLED = (OPEN, FIXED, REFUTED, LEFT)
 NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git's name for the empty tree, the same in every repository
 LINES = 3000
+_COMMIT = re.compile(r"[0-9a-f]{40}")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,30}")
 KINDS = {
     "K1": "a missing log line, file or row is read as proof of something",
@@ -107,6 +108,8 @@ def checked(review: object, repo: Path) -> dict:
         raise ReviewError("not a review of schema version 1")
     if not str(review.get("by") or "").strip():
         raise ReviewError("by: who reviewed it?")
+    if not _COMMIT.fullmatch(str(review.get("commit"))):
+        raise ReviewError(f"commit: the full 40 digits of the one that was read, not {review.get('commit')}: a name moves on to code nobody read")
     try:
         date.fromisoformat(str(review.get("date")))
         commit = git_of(repo, "rev-parse", "--verify", "--quiet", f"{review.get('commit')}^{{commit}}").strip()
@@ -130,10 +133,10 @@ def checked(review: object, repo: Path) -> dict:
 
 
 def _check_finding(finding: object, there: dict[str, str]) -> None:
-    if not isinstance(finding, dict) or not _ID.fullmatch(str(finding.get("id"))):
-        raise ReviewError(f"a finding needs an id of letters, digits, '.' and '-': {finding}")
+    if not isinstance(finding, dict) or not isinstance(finding.get("id"), str) or not _ID.fullmatch(finding["id"]):
+        raise ReviewError(f"a finding needs an id, a text of letters, digits, '.' and '-': {finding}")
     name = finding["id"]
-    if finding.get("file") not in there:
+    if not isinstance(finding.get("file"), str) or finding["file"] not in there:
         raise ReviewError(f"{name}: {finding.get('file')} is no code of that commit")
     if not str(finding.get("fault") or "").strip() or not str(finding.get("case") or "").strip():
         raise ReviewError(f"{name}: say the fault, and the case in which it does harm")
@@ -237,7 +240,10 @@ def record(repo: Path, source: Path) -> Path:
         review = checked(json.loads(source.read_text(encoding="utf-8")), repo)
     except json.JSONDecodeError as exc:
         raise ReviewError(f"{source} is no JSON: {exc}") from exc
-    kept = {**review, "findings": [{**finding, "status": finding.get("status", UNVERIFIED)} for finding in review["findings"]]}
+    judged = [finding["id"] for finding in review["findings"] if finding.get("status", UNVERIFIED) != UNVERIFIED]
+    if judged:
+        raise ReviewError(f"{', '.join(judged)}: a finding starts {UNVERIFIED}; whoever checks it says with `settle` what that showed")
+    kept = {**review, "findings": [{**finding, "status": UNVERIFIED} for finding in review["findings"]]}
     slug = re.sub(r"[^a-z0-9]+", "-", str(review["by"]).lower()).strip("-")[:30] or "review"
     target = repo / FOLDER / f"{review['date']}-{review['commit'][:8]}-{slug}.json"
     if target.exists():
@@ -312,16 +318,18 @@ def _run(args: argparse.Namespace) -> int:
     if args.action == "next":
         if args.area and args.area not in {row["area"] for row in state["files"]}:
             raise ReviewError(f"no area {args.area}: {', '.join(sorted({row['area'] for row in state['files']}))}")
-        chosen = choose(state, args.area, args.lines)
+        for text in state["unread"]:
+            print(f"bridgeforge: this review could not be used, so what it read is called never reviewed: {text}", file=sys.stderr)
+        code, chosen = 2 if state["unread"] else 0, choose(state, args.area, args.lines)
         if not chosen:
             print("Every file is as it was when it was reviewed.")
-            return 0
+            return code
         if args.write:
             if args.write.exists():
                 raise ReviewError(f"{args.write} is there already")
             atomic_write_json(args.write, template(state, chosen))
         print(brief(state, chosen, args.write))
-        return 0
+        return code
     print(json.dumps(state, indent=2, ensure_ascii=False) if args.json else "\n".join(table(state) if args.action == "status" else gap_lines(state)))
     return 2 if state["unread"] else 0
 
