@@ -375,6 +375,10 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 117.1 (M) **Run weekly mutation tests.** Extend the existing mutation scripts with a rotating, bounded sample
   of critical paths. Require a passing baseline. Report surviving changes separately from timeouts, invalid runs
   and skipped tests. Demonstrate a seeded bug survives a weak assertion and fails after strengthening it.
+  Built 2026-12-30: `tests/run_mutants.py` finds every place in the critical modules of `tests/mutation_targets.json` where one small change is possible (a comparison, `and`/`or`, `not`, a number, a
+  left-out refusal, a turned result), tries the week's share in throwaway clones and tells CAUGHT, SURVIVED, TIMED OUT, INVALID, SKIPPED and NOT RUN apart; a module whose tests do not pass unbroken is
+  not judged. A mutant that changes nothing is left out under `equivalent`, with its reason. Survivors are named in the run's summary with a warning and do not make it red. The weekly workflow runs it on
+  a thrown-away machine, because a broken deletion guard is really run. The seeded bug: `test_a_weak_test_lets_a_fault_live_and_a_strengthened_one_does_not`. Tests: `test_run_mutants.py`.
   Status: OPEN
 
 **118. Keep unattended work recoverable.**

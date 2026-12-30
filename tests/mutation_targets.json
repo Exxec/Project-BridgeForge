@@ -1,0 +1,16 @@
+{
+  "about": "Critical modules and the tests that must notice when they break (tests/run_mutants.py, ROADMAP-3 117.1): what deletes, writes or reads untrusted files, decides what is played, recorded or called known, and what is accepted for good.",
+  "targets": {
+    "bridgeforge/safeio.py": ["test_safeio"],
+    "bridgeforge/zipsafe.py": ["test_untrusted_input"],
+    "bridgeforge/run_manifest.py": ["test_run_manifest"],
+    "bridgeforge/baseline_audit.py": ["test_baseline_audit"],
+    "bridgeforge/live/run_queue.py": ["test_run_queue", "test_machine_ready"],
+    "bridgeforge/live/idle_gate.py": ["test_idle_gate"],
+    "bridgeforge/live/pause.py": ["test_live_pause"],
+    "bridgeforge/machine_ready.py": ["test_machine_ready"],
+    "bridgeforge/failure_index.py": ["test_failure_index"],
+    "bridgeforge/failure_signature.py": ["test_failure_index"]
+  },
+  "equivalent": {}
+}
