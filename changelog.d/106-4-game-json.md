@@ -1,0 +1,1 @@
+- The standing-approval check and the GraphicsLib and AshLib version readers read a commented mod file as the game does; a new strict read of a game file fails a test (106.4).

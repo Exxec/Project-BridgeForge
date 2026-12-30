@@ -466,7 +466,7 @@ class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object un
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "mod_info.json").write_text('{"id":"fixture"}', encoding="utf-8")
-            (root / "ashlib.version").write_text('{"modVersion":{"major":2,"minor":2,"patch":3}}', encoding="utf-8")
+            (root / "ashlib.version").write_text('# a comment, as the game allows\n{"modVersion":{"major":2,"minor":2,"patch":3,},}', encoding="utf-8")
             source = root / "data" / "scripts" / "Fixture.java"
             source.parent.mkdir(parents=True)
             source.write_text("import ashlib.data.plugins.misc.AshMisc; class Fixture {}", encoding="utf-8")
@@ -479,7 +479,7 @@ class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object un
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "mod_info.json").write_text('{"id":"fixture"}', encoding="utf-8")
-            (root / "shaderlib.version").write_text('{"modVersion":{"major":1,"minor":10,"patch":0}}', encoding="utf-8")
+            (root / "shaderlib.version").write_text('{\n# a comment, as the game allows\n"modVersion":{"major":1,"minor":10,"patch":0,}}', encoding="utf-8")
             config = root / "data" / "config"
             config.mkdir(parents=True)
             (config / "no_self_destruct.csv").write_text("id\nfixture_missile\n", encoding="utf-8")

@@ -34,6 +34,7 @@ from pathlib import Path
 
 from bridgeforge import __version__
 from bridgeforge.escalation.new_damage import added_damage
+from bridgeforge.mod_files import read_mod_info
 from bridgeforge.safeio import atomic_write_json
 from bridgeforge.file_hash import sha256_file_or_none as _sha  # 96.5 A10
 
@@ -147,10 +148,9 @@ def _scope_check(packet: dict, workspace: Path, changed: list[str], policy: dict
             return _check("scope", FAIL, f"`{fid}` is save-migration or lifecycle work (matches '{part}'); a person reviews it")
     if policy is None:
         return _check("scope", FAIL, f"no standing auto-accept policy ({POLICY_NAME} in the queue folder) approves `{finding}`", inputs=policy_sha)
-    try:
-        mod_id = json.loads((Path(workspace) / "working" / "mod_info.json").read_text(encoding="utf-8")).get("id")
-    except (OSError, ValueError, AttributeError):
-        return _check("scope", INCOMPLETE, "working/mod_info.json is unreadable, so maintained third-party status is unknown", inputs=policy_sha)
+    mod_id = (read_mod_info(Path(workspace) / "working") or {}).get("id")
+    if not mod_id:
+        return _check("scope", INCOMPLETE, "working/mod_info.json is unreadable or names no id, so maintained third-party status is unknown", inputs=policy_sha)
     if mod_id in (policy.get("maintained_third_party_mods") or []):
         return _check("scope", FAIL, f"mod `{mod_id}` is listed as maintained third-party: wrapper plugins only, never in-place edits", inputs=policy_sha)
     missing = sorted(i for i in ids if i not in policy["approved"])

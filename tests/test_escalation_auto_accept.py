@@ -158,6 +158,11 @@ class EligibilityReportTests(unittest.TestCase):
             info = json.loads((workspace / "working" / "mod_info.json").read_text(encoding="utf-8"))
             maintained = {**POLICY, "maintained_third_party_mods": [info["id"]]}
             self.assertEqual(_scope_check(packet, workspace, [SETTINGS], maintained, "x")["status"], FAIL)
+            # The game reads a commented mod_info.json, so the maintained list must be asked about that mod too
+            (workspace / "working" / "mod_info.json").write_text("# note\n" + json.dumps(info)[:-1] + ",}", encoding="utf-8")
+            self.assertIn("maintained third-party", _scope_check(packet, workspace, [SETTINGS], maintained, "x")["reason"])
+            (workspace / "working" / "mod_info.json").write_text('{"name": "no id"}', encoding="utf-8")
+            self.assertEqual(_scope_check(packet, workspace, [SETTINGS], POLICY, "x")["status"], INCOMPLETE)
 
     def test_a_new_manual_finding_of_tier_none_still_blocks(self) -> None:
         from bridgeforge.automation import tier_for
