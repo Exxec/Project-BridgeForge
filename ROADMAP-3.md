@@ -118,8 +118,12 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   median plus four spreads, at least a fifth above it); repeated work is always a fault. Real mods are measured on a fixed copy made once (`--make-corpus`), never on `Done/`.
   `probe-group regress --changed-since` already chose by changed code and compared with the last verdict; it now also gives the reason for
   every workspace it leaves out. Tests: `test_run_cost.py`, `test_regress_changed.py`.
-  Open: the fixed copy, its first history and a weekly start on this machine, then the overnight rerun.
-  Status: OPEN (first part in #423; still open: the fixed copy of real mods, its first history, the weekly start, the overnight rerun)
+  Measured 2026-12-30 on Test1: a fixed copy of 24 archived mods (12 per command) outside `Done/`, six rounds, which is enough history to judge the next one.
+  `done-audit`: 23.3 s from nothing, 14.4 s after a stop half-way, 325 MB. `finding-stats`: 25.4 s, 23.7 s, 366 MB (medians). No mod was done twice.
+  The limits are a fifth above that (memory of `finding-stats`: a quarter). Tests of other work ran beside the first rounds, so the first limits may be a little wide.
+  Resuming `finding-stats` saves almost nothing on so few mods.
+  Open: a weekly start on this machine, then the overnight rerun.
+  Status: OPEN (first part in #423, first history in #463; still open: the weekly start, the overnight rerun)
 - 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
   hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data
   before sharing a report.
@@ -1503,7 +1507,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   systems and weapons their base mod defines. The rig whose core is the given one now comes first, `_rig` after it. Rerun on the 461 archives: 145 findings in 12 mods are gone (62 hull styles, 55 engine styles,
   28 weapons, systems and ids), and one is new and real: Bingus Sustem declares IndEvo 4.1.b where the RC10 rig has 5.1.d, so the launcher would switch it off (RC8-23); its passing run did not show that, since runs start the game directly. A lookup the scan calls SAFE because the mod null-checks it no longer keeps an archive from CLEAN (17 of the owner's revivals).
   `campaign-spawn-registration-disabled` leaves out the commented-out pirate spawns the game's own `SectorGen.java` has (line 161 on RC10); Adjusted Sector starts from a copy of it. Tests: `test_queue_rig.py`, `test_scanner.py`, `test_done_audit.py`.
-  Status: PR #462
+  Status: DONE 2026-12-30 (#462)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
