@@ -1,0 +1,1 @@
+- `done-audit` over this machine's own `Done/` judges against the recorded target build when no core is named. Without one it now says on the screen that the checks against the game do not run; before, archives simply read `NO_CORE`.
