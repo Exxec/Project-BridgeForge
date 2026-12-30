@@ -53,5 +53,6 @@ Follow CLAUDE.md "When a new game version appears":
 - `retarget` for the CLEAN workspaces, which carries current baselines (95.10);
 - per-mod revivals with the `bridgeforge-revive` skill;
 - last, on a free machine, `bridgeforge maintenance run --event game-version --key <BUILD>`: every archive and the test evidence once against the new build (approved by the owner 2026-12-30).
+- then `bridgeforge requalify <BUILD>`: one answer per gate, with the next step for what is missing. `--promote` sets QUALIFIED when all hold; `--except GATE=REASON` only on the owner's word (115.2).
 
 Record the decisions in the memory note for this catalogue.

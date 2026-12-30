@@ -149,6 +149,7 @@ LONG_RUNNING_COMMANDS = (
     ("translate-batch",),
     ("descriptions", "draft"),
     ("done-audit",),
+    ("requalify",),  # its live gate is evidence-audit's, for the same reason
     ("evidence-audit",),  # progress only: a resumed run would answer from files read before the change it is asked about
     ("dropped-features",),
     ("mods-compat",),

@@ -1,0 +1,1 @@
+- `bridgeforge requalify [BUILD]` says for a new game build which proofs are there, failed, outdated, missing or not possible on this machine: the core, the API comparison, the archives, the live runs of the mods the build touches, and migrations on copied saves. Only `--promote` sets a build to QUALIFIED now; `target set --status QUALIFIED` refuses (115.2).

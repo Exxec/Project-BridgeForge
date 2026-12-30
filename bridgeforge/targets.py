@@ -103,6 +103,8 @@ def record_build(state: Path, core: Path, *, status: str | None = None, previous
              "save_versions": old.get("save_versions", []), "status": status or old.get("status", "OBSERVED"),
              "previous": previous if previous is not None else old.get("previous"),
              "recorded": old.get("recorded", date.today().isoformat())}
+    if old.get("qualified") and entry["status"] == "QUALIFIED":
+        entry["qualified"] = old["qualified"]  # what `requalify --promote` let go, and why
     atomic_write_json(build_dir(state, build) / "build.json", entry, indent=2)
     return entry
 
@@ -179,4 +181,4 @@ def registry(state: Path) -> dict:
     builds = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((Path(state) / "targets").glob("*/build.json"))]
     target = load_target(state)
     return {"schema_version": SCHEMA_VERSION, "target": target["build"] if target else None,
-            "builds": [{k: v for k, v in b.items() if k != "core"} for b in builds]}  # local paths stay local
+            "builds": [{k: v for k, v in b.items() if k not in ("core", "qualified")} for b in builds]}  # local paths and the owner's reasons stay local

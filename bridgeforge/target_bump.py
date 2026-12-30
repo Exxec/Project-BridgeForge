@@ -21,7 +21,7 @@ from . import corpus_coverage as cov
 from .game_version import core_game_version
 from .progress import report
 from .safeio import atomic_write_bytes, atomic_write_json, atomic_write_text
-from .targets import (KNOWN_MOD_GAME_VERSIONS, STATUSES, TargetError, build_dir, core_build, load_target, mod_game_versions,
+from .targets import (KNOWN_MOD_GAME_VERSIONS, STATUSES, TargetError, build_dir, core_build, load_build, load_target, mod_game_versions,
                       record_build, registry, set_target, state_dir)
 
 ACTIVE = ("BREAKS", "RELINK", "REVIEW")
@@ -380,6 +380,8 @@ def add_parser(subcommands) -> None:
 
 def _run_target(args, state: Path) -> int:
     if args.target_action == "set":
+        if args.status == "QUALIFIED" and (load_build(state, core_build(args.core)) or {}).get("status") != "QUALIFIED":
+            raise TargetError("QUALIFIED is what `bridgeforge requalify BUILD --promote` sets, from the evidence (ROADMAP-3 115.2).")
         print(json.dumps(set_target(state, args.core, status=args.status), indent=2))
     elif args.target_action == "export":
         atomic_write_json(args.to, registry(state), indent=2)

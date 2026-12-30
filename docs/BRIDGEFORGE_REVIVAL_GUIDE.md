@@ -900,6 +900,7 @@ Once the owner has decided what to port:
 python -m bridgeforge target-bump "<new starsector-core>" [roots]   # --from defaults to the current target; api-diff, vanilla-migration, target-impact, catalogue and registry entry in bridgeforge-state/targets/<build>/, then the new build becomes the target (resumable)
 python -m bridgeforge retarget                                        # plan: every CLEAN workspace not yet on the target
 python -m bridgeforge retarget --apply                                # gameVersion, +bf.N, a report section ending READY_FOR_LIVE_TEST, a MOD_CHANGELOG line
+python -m bridgeforge requalify [BUILD]                               # may the build be called proven? One answer per gate; --promote sets QUALIFIED
 ```
 
 `retarget` skips archives (they move with `archive --refresh` after a live run), mods that are not CLEAN and mods already

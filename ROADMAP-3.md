@@ -388,7 +388,13 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 115.2 (L) **Requalify on a new Starsector build.** Chain the API comparison, archive compatibility sweep,
   copied-save migration and representative live scenarios. Compare with 113, list affected consumers and
   distinguish failures from unavailable rigs. Require current evidence before promoting the new baseline.
-  Status: OPEN
+  Built 2026-12-30: `requalify [BUILD]` (`bridgeforge/requalify.py`) reads what the other commands left and answers per gate PASSED, FAILED, OUTDATED, NOT_DONE or UNAVAILABLE: the core and its recorded files; the
+  API comparison made with exactly that core; `target-impact` over the archives and `done-audit` against that core; a run on that build, of today's files, for every archived mod the build touches (a verdict other
+  than CLEAN, a call to a changed member, or archived, also again, after the comparison); Salvor's rehearsal on copied saves, whose result now names the core's files. It names the newest KNOWN_GOOD suite record (113) and the
+  projects that use the game's files. It runs none of these checks itself. QUALIFIED, until now set by hand, is set only by `--promote`; `--except GATE=REASON` lets go a gate without evidence, never one that
+  failed, and stays in the build's entry. `target set` still makes a build the one we work on: that is needed before anything can be played on it.
+  Tests: `test_requalify.py`. Real archive, 2026-12-30: 292 of 457 archives have to have been played on RC10 (264 of them were archived again after the comparison), 165 use nothing it changed.
+  Status: PR #456
 
 **116. Reuse verified failure knowledge.**
 - 116.1 (M) **Index reproductions and verified resolutions.** Link normalized signatures to 108.4 cases, affected
@@ -439,7 +445,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   that the snapshot lies on the data's own drive, as Test1's does, and lists what no program can put back. First real run of an earlier form: 1,532 files came back whole in 134 s beside a full test suite, so
   roughly 19 hours for all 776,289. Its review found that a file missing from an archive passed unseen; 20 findings, all repaired. Tests: `test_recovery_rehearsal.py`.
   Still open: its monthly start and the nightly 109 follow-ups (127.2, whose schedules the owner approves), and the pace on a quiet machine.
-  Status: OPEN (built in #447; its monthly start comes with 127.2)
+  Status: DONE 2026-12-30 (#447; its start, every three months, came with 127.2)
 
 **119. Share repository skills between Claude and Codex.** Owner 2026-12-26: "ok add to roadmap then begin implementing
 in recommended order." Start this tooling track with 119, 120 and 121 in that order. Keep the seven-project scope in 107
