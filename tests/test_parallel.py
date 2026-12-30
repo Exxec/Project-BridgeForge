@@ -167,8 +167,10 @@ class CommandTests(unittest.TestCase):
 
 class HelperBuildTests(unittest.TestCase):
     def test_workers_building_the_java_helper_at_once_never_load_half_a_class(self) -> None:
-        if javac_path() is None:
+        javac = javac_path()
+        if javac is None:
             self.skipTest("no javac")
+        jdk = {"JAVA_HOME": str(Path(javac).parent.parent)}  # the one found here: a worktree's product code may find none
         with resolved_temp_dir() as root:
             for number in range(8):
                 _mod(root / "Done" / f"M{number}", f"M{number}", risky=True)
@@ -176,12 +178,13 @@ class HelperBuildTests(unittest.TestCase):
             for attempt in range(2):  # each time with nothing built yet
                 empty = root / f"temp{attempt}"
                 empty.mkdir()
-                with mock.patch.dict(os.environ, {name: str(empty) for name in ("TMP", "TEMP", "TMPDIR")}):
+                with mock.patch.dict(os.environ, {name: str(empty) for name in ("TMP", "TEMP", "TMPDIR")} | jdk):
                     result = done_audit(root / "Done", root / "queue", quiet=True, all_findings=True, jobs=8)
+                broken = [finding for mod in result["mods"] for finding in mod["all_findings"] if finding["id"] == "source-ast-unavailable"]
+                # It failed in 2 full suites under load (2026-12-29) and nothing said why: the next failure does.
+                self.assertEqual([finding["explanation"] for finding in broken], [])
                 self.assertTrue(list(empty.rglob("BridgeforgeAst.class")))
                 self.assertEqual(list(empty.rglob(".build-*")), [])
-                broken = [finding for mod in result["mods"] for finding in mod["all_findings"] if finding["id"] == "source-ast-unavailable"]
-                self.assertEqual(broken, [])
 
     def test_a_finished_class_is_left_alone_and_a_failed_compile_leaves_no_marker(self) -> None:
         with resolved_temp_dir() as root:
