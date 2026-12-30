@@ -7,6 +7,7 @@ import posixpath
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 INCLUDED_DIRS = ("data", "jars", "graphics", "sounds")  # always included; any other top-level folder is too (below)
 # Top-level folders that never ship. Everything else is copied: the game loads resources by path from the mod
@@ -143,7 +144,7 @@ def _declared_jars(mod_info: Path) -> list[str]:
     return [path for entry in entries if entry.strip() and (path := posixpath.normpath(entry.replace("\\", "/").lstrip("./"))).split("/")[0] != ".."]
 
 
-def compare_copies(working_copy: Path, deployed_copy: Path) -> dict[str, object]:
+def compare_copies(working_copy: Path, deployed_copy: Path) -> dict[str, Any]:
     """Hash-compare a mod working copy against its deployed/test-rig copy; never modifies either side."""
     working_root = _find_mod_root(working_copy)
     deployed_root = _find_mod_root(deployed_copy)
@@ -186,7 +187,7 @@ def compare_copies(working_copy: Path, deployed_copy: Path) -> dict[str, object]
     }
 
 
-def sync_copies(working_copy: Path, deployed_copy: Path, prune: bool = False, today: str | None = None) -> dict[str, object]:
+def sync_copies(working_copy: Path, deployed_copy: Path, prune: bool = False, today: str | None = None) -> dict[str, Any]:
     """Make a rig copy match its working copy: copy missing and different files working -> deployed.
 
     Never copies deployed -> working. With `prune`, files only the deployed copy has are moved (not

@@ -1,0 +1,1 @@
+- The type check's list of known errors went from 921 to 300 without a suppression. A case whose bound probe or dependency has no readable `mod_info.json` now says so instead of ending in a Python error (114.3).

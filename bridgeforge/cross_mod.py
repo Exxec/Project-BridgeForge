@@ -4,6 +4,7 @@ import csv
 import re
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 from .models import TargetProfile
 from bridgeforge.scan.scanner import _mod_declared_script_rows, scan_mod
@@ -89,11 +90,11 @@ def analyze_mod_set(mod_directories: list[Path], target: TargetProfile, aliases:
     if shared:
         raise ValueError(f"Cross-mod aliases name several selected directories: {', '.join(shared)}")
     scans = [(directory, scan_mod(directory, target)) for directory in directories]
-    nodes: list[dict[str, object]] = []
+    nodes: list[dict[str, Any]] = []
     id_owners: dict[str, list[str]] = defaultdict(list)
     class_owners: dict[str, list[str]] = defaultdict(list)
     identifier_owners: dict[tuple[str, str], list[str]] = defaultdict(list)
-    node_details: dict[str, dict[str, object]] = {}
+    node_details: dict[str, dict[str, Any]] = {}
     for directory, result in scans:
         metadata_mod_id = str(result.metadata.get("id") or "").strip() or None
         mod_id = aliases.get(directory.name) or metadata_mod_id
@@ -125,7 +126,7 @@ def analyze_mod_set(mod_directories: list[Path], target: TargetProfile, aliases:
         for identifier in campaign.get("defined_entity_ids", []):
             identifier_owners[("entity", identifier)].append(key)
 
-    edges: list[dict[str, object]] = []
+    edges: list[dict[str, Any]] = []
     for node in nodes:
         for dependency in node["declared_dependencies"]:
             owners = id_owners.get(_normalize(dependency), [])
@@ -136,7 +137,7 @@ def analyze_mod_set(mod_directories: list[Path], target: TargetProfile, aliases:
                 "candidates": sorted(owners, key=str.casefold),
             })
 
-    lookups: list[dict[str, object]] = []
+    lookups: list[dict[str, Any]] = []
     for node in nodes:
         result = node_details[node["mod"]]["result"]
         campaign = result.migration_context.get("campaign_identifier_context", {})
@@ -162,7 +163,7 @@ def analyze_mod_set(mod_directories: list[Path], target: TargetProfile, aliases:
     # vanilla-script-shadow-repointable), the collision is resolvable without either mod shadowing
     # vanilla at all: host one reconciled implementation in a shared library (RevenantLib, per the
     # fold-in policy) and repoint each mod's own row at it. `resolution` records which case it is.
-    shadow_collisions: list[dict[str, object]] = []
+    shadow_collisions: list[dict[str, Any]] = []
     if vanilla_core is not None:
         core = Path(vanilla_core).expanduser().resolve()
         shadow_owners: dict[str, dict[str, str | None]] = defaultdict(dict)

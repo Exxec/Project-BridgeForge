@@ -7,6 +7,7 @@ results for the dossier. dossier.py assembles them.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.bytecode.jar_audit import audit_jar
 from bridgeforge.scan.scanner import (
@@ -31,12 +32,12 @@ MAX_LINE_CHARS = 200
 # Inventory
 # ---------------------------------------------------------------------------
 
-def _capped(ids: set[str] | list[str]) -> dict[str, object]:
+def _capped(ids: set[str] | list[str]) -> dict[str, Any]:
     unique_sorted = sorted(set(ids))
     return {"count": len(unique_sorted), "ids": unique_sorted[:MAX_LIST_ITEMS]}
 
 
-def _hull_inventory(root: Path) -> dict[str, object]:
+def _hull_inventory(root: Path) -> dict[str, Any]:
     path = root / "data" / "hulls" / "ship_data.csv"
     entry = _capped(_registered_csv_ids(path) or set())
     with_modules = module_hint = fighter_hint = 0
@@ -55,9 +56,9 @@ def _hull_inventory(root: Path) -> dict[str, object]:
     return entry
 
 
-def _faction_inventory(root: Path) -> dict[str, object]:
+def _faction_inventory(root: Path) -> dict[str, Any]:
     faction_dir = root / "data" / "world" / "factions"
-    entries: list[dict[str, object]] = []
+    entries: list[dict[str, Any]] = []
     if faction_dir.is_dir():
         for path in sorted(faction_dir.glob("*.faction")):
             data = _load_lenient_json_file(path)
@@ -92,7 +93,7 @@ def _faction_inventory(root: Path) -> dict[str, object]:
     return result
 
 
-def _planet_star_inventory(root: Path) -> dict[str, object]:
+def _planet_star_inventory(root: Path) -> dict[str, Any]:
     path = root / "data" / "config" / "planets.json"
     data = _load_lenient_json_file(path)
     planet_ids: list[str] = []
@@ -105,7 +106,7 @@ def _planet_star_inventory(root: Path) -> dict[str, object]:
     return {"planet_types": _capped(planet_ids), "star_types": _capped(star_ids)}
 
 
-def _star_systems_created(root: Path) -> dict[str, object]:
+def _star_systems_created(root: Path) -> dict[str, Any]:
     """Source-level `createStarSystem("id")`/`addStarSystem("id")` literal hints.
 
     Bytecode-only mods (no shipped source) are not covered by this pass: correlating a
@@ -123,7 +124,7 @@ def _star_systems_created(root: Path) -> dict[str, object]:
     return _capped(ids)
 
 
-def _jar_class_inventory(compiled_class_names: set[str]) -> dict[str, object]:
+def _jar_class_inventory(compiled_class_names: set[str]) -> dict[str, Any]:
     names = sorted(compiled_class_names)
     packages = {name.split(".", 1)[0] for name in names if "." in name}
     result = _capped(packages)
@@ -140,7 +141,7 @@ def _loose_script_count(root: Path) -> int:
     return sum(1 for _ in data_dir.rglob("*.java"))
 
 
-def _build_inventory(root: Path, compiled_class_names: set[str]) -> dict[str, object]:
+def _build_inventory(root: Path, compiled_class_names: set[str]) -> dict[str, Any]:
     return {
         "hulls": _hull_inventory(root),
         "weapons": _capped(_registered_csv_ids(root / "data" / "weapons" / "weapon_data.csv") or set()),
@@ -163,7 +164,7 @@ def _truncate_line(text: str) -> str:
     return text if len(text) <= MAX_LINE_CHARS else text[:MAX_LINE_CHARS] + "…"
 
 
-def _jar_audit_artifact(root: Path, jars: list[dict[str, object]], original_jar: Path | None) -> dict[str, object]:
+def _jar_audit_artifact(root: Path, jars: list[dict[str, Any]], original_jar: Path | None) -> dict[str, Any]:
     if original_jar is None:
         return {"not_supplied": True}
     original_path = Path(original_jar).expanduser().resolve()
@@ -192,7 +193,7 @@ def _jar_audit_artifact(root: Path, jars: list[dict[str, object]], original_jar:
     }
 
 
-def _copy_drift_artifact(root: Path, rig: Path | None) -> dict[str, object]:
+def _copy_drift_artifact(root: Path, rig: Path | None) -> dict[str, Any]:
     if rig is None:
         return {"not_supplied": True}
     try:
@@ -209,13 +210,13 @@ def _copy_drift_artifact(root: Path, rig: Path | None) -> dict[str, object]:
     }
 
 
-def _runtime_footprint_artifact(root: Path, save: Path | None, vanilla_core: Path | None) -> dict[str, object]:
+def _runtime_footprint_artifact(root: Path, save: Path | None, vanilla_core: Path | None) -> dict[str, Any]:
     """P3b-J: the mod's live footprint from a real rig save -- classes (save_compat, always
     available) plus objects/scripts/factions/markets (save_inspect, lazily imported since another
     agent may still be building it). Never raises; unavailability is reported, not silenced."""
     if save is None:
         return {"not_supplied": True}
-    result: dict[str, object] = {"not_supplied": False}
+    result: dict[str, Any] = {"not_supplied": False}
     try:
         from bridgeforge.save.save_compat import check_save_compat
 
@@ -269,12 +270,12 @@ def _runtime_footprint_artifact(root: Path, save: Path | None, vanilla_core: Pat
     return result
 
 
-def _performance_artifact(perf: Path | None, log: Path | None, mod_prefixes: list[str] | None) -> dict[str, object]:
+def _performance_artifact(perf: Path | None, log: Path | None, mod_prefixes: list[str] | None) -> dict[str, Any]:
     """P6: an SPW `performance-report.json` summary plus log-spam counts. Lazy import of
     `spw_bridge` so a dossier build never fails when that module (or SPW's report) is absent."""
     if perf is None:
         return {"not_supplied": True}
-    result: dict[str, object] = {"not_supplied": False}
+    result: dict[str, Any] = {"not_supplied": False}
     try:
         from .spw_bridge import SpwBridgeError, ingest_spw_report, log_spam
     except ImportError:
@@ -297,7 +298,7 @@ def _performance_artifact(perf: Path | None, log: Path | None, mod_prefixes: lis
     return result
 
 
-def _log_triage_artifact(log: Path | None) -> dict[str, object]:
+def _log_triage_artifact(log: Path | None) -> dict[str, Any]:
     if log is None:
         return {"not_supplied": True}
     try:

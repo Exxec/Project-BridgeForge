@@ -11,6 +11,7 @@ import time
 import uuid
 
 import psutil
+from typing import Any
 
 from .case_identity import (digest, file_digest, make_receipt, receipt_state, tree_digest,
                             tree_files, validate_record, _working)
@@ -66,7 +67,8 @@ def _read(path: Path) -> dict:
 def _subjects(store: CaseStore, selections: list[dict], output: Path) -> list[dict]:
     if not isinstance(selections, list) or not selections:
         raise ValueError('Nonempty explicit candidate selection required')
-    rows, roots = [], []
+    rows: list[Any] = []
+    roots: list[Any] = []
     for selected in selections:
         if not isinstance(selected, dict) or set(selected) != {'case_id', 'candidate_id'}:
             raise ValueError('Each selection must contain case_id and candidate_id only')
@@ -109,7 +111,8 @@ def _subjects(store: CaseStore, selections: list[dict], output: Path) -> list[di
 
 def _fresh(rows: list[dict]) -> dict[str, str]:
     """One fresh content-hash epoch; shared immutable inputs hashed once per pass."""
-    memo, errors = {}, {}
+    memo: dict[Any, tuple[str, int | None]] = {}
+    errors: dict[Any, Any] = {}
     for row in rows:
         body, view = row['candidate']['content'], row['view']
         try:
@@ -168,7 +171,9 @@ def scan_portfolio(store: CaseStore, selections: list[dict], output: Path, *, me
             raise ValueError('Stale portfolio candidates: ' + json.dumps(errors, sort_keys=True))
         preflight_seconds = time.perf_counter() - began
         config = {'jobs': jobs, 'memory_mib': memory_mib, 'timeout': timeout, 'reuse_parses': reuse_parses}
-        active, completed, pending = {}, {}, []
+        active: dict[Any, Any] = {}
+        completed: dict[Any, Any] = {}
+        pending: list[Any] = []
         peak = maximum = 0
         stop_reason = None
         invocation = uuid.uuid4().hex

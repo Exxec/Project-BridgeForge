@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from .build_tag import DEFAULT_LABEL, BuildTagError, apply_build_tag
 from .copy_drift import compare_copies
@@ -57,7 +58,7 @@ def prepare_test(
     log_name: str | None = None,
     keep_mods: bool = False,
     record_manifest: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Bump/sync a rig test copy from its working copy, then optionally run a boot test.
 
     Never copies rig -> working, never deletes files at the rig, and never launches Starsector
@@ -71,7 +72,7 @@ def prepare_test(
     if not rig_resolved.is_dir():
         raise PrepareTestError(f"{rig_resolved} is not an existing directory.")
 
-    result: dict[str, object] = {
+    result: dict[str, Any] = {
         "schema_version": 1,
         "mode": "PREPARE_TEST",
         "working_dir": str(working_resolved),
@@ -105,7 +106,7 @@ def prepare_test(
     return result
 
 
-def _bring_in_step(result: dict[str, object], working_resolved: Path, rig_resolved: Path, sync: bool) -> None:
+def _bring_in_step(result: dict[str, Any], working_resolved: Path, rig_resolved: Path, sync: bool) -> None:
     """Compare the two copies and, with `sync`, copy working -> rig; fills `result`."""
     drift = compare_copies(working_resolved, rig_resolved)
     result["drift_before_sync"] = drift
@@ -139,8 +140,8 @@ def _bring_in_step(result: dict[str, object], working_resolved: Path, rig_resolv
         result["status"] = "PASS"
 
 
-def _boot(result: dict[str, object], rig: Path, rig_root: Path, mods: list[str], *, timeout: int, log_name: str | None,
-          keep_mods: bool) -> dict[str, object]:
+def _boot(result: dict[str, Any], rig: Path, rig_root: Path, mods: list[str], *, timeout: int, log_name: str | None,
+          keep_mods: bool) -> dict[str, Any]:
     """Boot the rig with `mods` and the mod under test: the boot writes enabled_mods.json from that list, so without its id the game
     passed without ever loading it."""
     from .mod_files import read_mod_info
@@ -161,7 +162,7 @@ def _boot(result: dict[str, object], rig: Path, rig_root: Path, mods: list[str],
     return boot_test_module.run_boot_test(rig, mods, timeout=timeout, log_name=log_name, keep_mods=keep_mods, auto_click=True)
 
 
-def prepared(result: dict[str, object], *, boot_asked: bool) -> bool:
+def prepared(result: dict[str, Any], *, boot_asked: bool) -> bool:
     """The copies are in step and, when a boot was asked for, it passed: a refused, skipped or failed boot exited 0 (106.3 D3)."""
     boot = result.get("boot_test")
     return result["status"] in ("PASS", "SAME_FOLDER") and (not boot_asked or (isinstance(boot, dict) and boot.get("status") == "PASS"))

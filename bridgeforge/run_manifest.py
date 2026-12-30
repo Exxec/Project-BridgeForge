@@ -26,6 +26,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from .boot_test import _is_link
 from .manifest_echo import echo_state, write_run_file
@@ -331,7 +332,7 @@ def prepare_run(rig: Path, run_id: str, kind: str, *, targets: list[str], expect
 
     compared = {mod_id: name for mod_id, name in staged_builds(rig).items() if mod_id in by_id}
     log = rig / "logs" / f"{run_id}.stdout.log"
-    body = {"schema_version": MANIFEST_VERSION, "fileset_algorithm": FILESET_ALGORITHM, "run_id": run_id, "kind": kind,
+    body: dict[str, Any] = {"schema_version": MANIFEST_VERSION, "fileset_algorithm": FILESET_ALGORITHM, "run_id": run_id, "kind": kind,
             "scenario": scenario, "rig": str(rig), "rig_core": str((rig / "starsector-core").resolve()), "core": core_identity(rig / "starsector-core"),
             "enabled": entries, "targets": target_rows, "runtime": runtime_hashes(rig, launcher),
             "core_baseline_sha256": _sha256_file(core_baseline) if core_baseline and Path(core_baseline).is_file() else None,

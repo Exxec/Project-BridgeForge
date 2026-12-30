@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import tempfile
 import uuid
+from typing import Any
 
 from .archive_intake import _sha256, _tree_sha256
 from .boot_test import _is_link
@@ -25,7 +26,7 @@ def promote_mod(mod: str, repo_root: Path, *, original: Path, baseline: Path,
                 behavior_diff: Path, behavior_risks: Path, behavior_unknowns: Path,
                 expected_changes: Path | None = None, vanilla_core: Path | None = None,
                 rig: Path | None = None, corpus_dir: Path | None = None, mods_dir: Path | None = None,
-                policy: Path | None = None, apply: bool = False) -> dict[str, object]:
+                policy: Path | None = None, apply: bool = False) -> dict[str, Any]:
     repo = repo_root.expanduser().resolve()
     folder = operation_root(repo) / _folder_name(mod)
     working = folder / "working"
@@ -37,7 +38,7 @@ def promote_mod(mod: str, repo_root: Path, *, original: Path, baseline: Path,
     if not (reports / "REVIVAL_REPORT.md").is_file():
         reports = working / "reports"
     _physical(reports)
-    result = {"schema_version": 1, "mode": "PROMOTE", "mod": mod,
+    result: dict[str, Any] = {"schema_version": 1, "mode": "PROMOTE", "mod": mod,
               "working": str(working), "apply": apply, "status": "BLOCKED", "blocking_reasons": []}
     try:
         audit = audit_revival(working, reports_dir=reports)
@@ -96,7 +97,7 @@ def promote_mod(mod: str, repo_root: Path, *, original: Path, baseline: Path,
     for path in new_paths:
         if path.exists() and path not in prior:
             raise ValueError(f"promotion would overwrite unrelated content: {path}")
-    options = dict(original=original, baseline=baseline, vanilla_core=vanilla_core, rig=rig,
+    options: dict[str, Any] = dict(original=original, baseline=baseline, vanilla_core=vanilla_core, rig=rig,
                    corpus_dir=corpus_dir, mods_dir=mods_dir, policy_path=policy, behavior_diff_path=behavior_diff,
                    behavior_risks_path=behavior_risks, behavior_unknowns_path=behavior_unknowns,
                    expected_changes_path=expected_changes, require_behavior_evidence=True)

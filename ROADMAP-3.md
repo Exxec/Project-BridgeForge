@@ -224,7 +224,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   library takes from another mod. What the library itself offers is compared between two versions of it by
   `library-users --against` (128.4). Real run, 2026-12-30: RevenantLib is OK on RC3, RC7, RC9 and RC10; on 0.98a-RC8 its drone classes lack `ShipAPI.getBlockedCommands2` and five more, and the three calls of the
   fixers stay OK. The three outcomes: `test_a_removed_method_an_unchanged_consumer_and_a_missing_build`. With `--users` over the 455 readable mods of `Done/`: eight use the library, all OK on RC7, RC9 and RC10. Tests: `test_library_builds.py`.
-  Status: PR #445
+  Status: DONE 2026-12-30 (#445)
 - 110.9 (L) **Learn balance from played battles, with VoidSmith.** Owner, 2026-12-28: "I'd like to combine this with void Smith so it can 'learn' to
   balance things somewhat." BridgeForge plays, VoidSmith judges (it does not simulate combat). First subject: Exotica's Missile Haywire.
   (a) BridgeForge writes each played balance table as a versioned record: subject, build, settings, scenario, samples, what was measured.
@@ -348,11 +348,17 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-30: `tests/run_doc_readers.py` runs each test module by itself under an audit hook that also follows the Python programs it starts, and names a reader the list lacks (NEW) and a listed one that reads
   nothing any more (GONE); `--write` puts the proposal in the file for review. A module that fails is not judged, one that skips tests keeps its entry, and a document it opens without using is named with a reason. The weekly workflow runs it in the first week of a month. Its first use found `test_shared_skills`, which reads the skills and was not in the list.
   Tests: `test_run_doc_readers.py`.
+  The whole list was measured again on 2026-12-30: five more modules read documents and are listed now.
   Status: DONE 2026-12-30 (#443)
 - 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
   The 2026-12-26 check counted 1,073 existing errors in 222 files. Track resolved errors by module, shrink the
   baseline after verified fixes and retain the no-new-errors check. Reject broad suppressions as progress.
-  Status: OPEN
+  First part 2026-12-30: 921 known errors became 300, without a `# type: ignore` or a looser option. 387 went because values read from JSON are now said to be `dict[str, Any]` where they are looked into, instead of
+  `dict[str, object]` (73 files; no gain in safety, only less noise). The other 234 went with a second commit: 36 files gone through by hand, and what the JSON loader and
+  `atomic_write_json` say they take and give, which cleared 73 more in files nobody touched. By hand: checkpoints, run and probe records, archives, the audit of `Done/`, cases, promotion, save
+  and atlas commands. One fault came out: a bound probe or dependency without a readable `mod_info.json` ended in "NoneType is not subscriptable"
+  (now `identified` names it); a scenario whose own mod has no id is refused there too. Still to do: 141 files with one to six errors each.
+  Status: OPEN (921 of the errors became 300 in #446; still open: the other 300)
 
 **115. Qualify packaged releases and new game builds.**
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in
@@ -392,6 +398,12 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   left-out refusal, a turned result, `True` for `False`), tries the week's share (each has a fixed week among 24) in throwaway clones, puts each clone back to the commit after every one, and tells CAUGHT, SURVIVED, TIMED OUT, INVALID, SKIPPED and NOT RUN apart; a module whose tests do not pass unbroken is
   not judged, before the round and once more after it. A mutant that changes nothing is left out under `equivalent`, with its reason. Survivors are named in the run's summary with a warning and do not make it red. The weekly workflow runs it on
   a thrown-away machine, because a broken deletion guard is really run. The seeded bug: `test_a_weak_test_lets_a_fault_live_and_a_strengthened_one_does_not`. Tests: `test_run_mutants.py`.
+  First real round 2026-12-30 (43 of 1,141 mutants in two minutes): 29 caught, 14 survived. Nine were seen by tests the list did not name (it does now), or by none (tests added: a changed probe config or
+  launcher told to the next selection, the default targets of `run-manifest prepare`, a rig held for exactly an hour); three change nothing (`equivalent`); two lost an exit code 2 that `cli.main` gives
+  back, so a returned number is only changed, no longer lost. A run started by hand can take a larger share (`rounds`, `round`).
+  All faults at once, 2026-12-30: 822 of 1,130 caught, 296 survived. The guards of deletes, writes, bounded reads, the idle wait, the pause and accepted findings have tests for theirs now. Two were real: a folder
+  under a root that is itself reached through a link was refused (`check_deletable` compared with the resolved root twice), and a fallback for Python 3.11 could no longer run. The rest (run manifests 76, the
+  failure index 43, the run queue 28, `machine-ready` 18, signatures 12) stay for the weekly rounds.
   Status: DONE 2026-12-30 (#444)
 
 **118. Keep unattended work recoverable.**
@@ -411,7 +423,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   that the snapshot lies on the data's own drive, as Test1's does, and lists what no program can put back. First real run of an earlier form: 1,532 files came back whole in 134 s beside a full test suite, so
   roughly 19 hours for all 776,289. Its review found that a file missing from an archive passed unseen; 20 findings, all repaired. Tests: `test_recovery_rehearsal.py`.
   Still open: its monthly start and the nightly 109 follow-ups (127.2, whose schedules the owner approves), and the pace on a quiet machine.
-  Status: PR #447 (its monthly start comes with 127.2)
+  Status: OPEN (built in #447; its monthly start comes with 127.2)
 
 **119. Share repository skills between Claude and Codex.** Owner 2026-12-26: "ok add to roadmap then begin implementing
 in recommended order." Start this tooling track with 119, 120 and 121 in that order. Keep the seven-project scope in 107
@@ -530,7 +542,12 @@ or failed case against the owning project's tools.
 **126. Maintain skills and verified knowledge.**
 - 126.1 (M) **Add skill-maintainer.** Check paths, versions, CLI examples, discovery parity and approval rules.
   Run safe examples on fixtures. Detect a removed flag and the published-branch conflict in 123.2.
-  Status: OPEN
+  Built 2026-12-30: `bridgeforge skill-check` reads CLAUDE.md, the revival guide, this repository's skills and the machine's own as a session would: every command, subcommand and option must exist, a whole
+  line of a code block is parsed as the command line would, scripts with their flags and paths must be there, `ruff@` must be the pinned one, and advice to rewrite a pushed branch, merge an unnamed head, use the
+  shared stash or throw work away is named unless the words around it forbid it. A command that is taken away is kept in `tests/retired_commands.json`, so a text that still names it is found. The first run over
+  18 files found nothing stale. Its review changed every real mention in them one at a time: options alone in a span, subcommands without a flag and names taken away had gone unseen; now they are seen.
+  Examples are parsed, never run: whether a command works is 114.1's question. The `skill-maintainer` skill says when to use it. Tests: `test_skill_check.py`, which also holds this repository's own texts to it in CI.
+  Status: DONE 2026-12-30 (#449)
 - 126.2 (S) **Add suite-knowledge.** Connect the 116 index to session handoffs. Retrieve a verified solution
   with its scope and reject a stale match. Keep machine-private data local.
   Status: OPEN

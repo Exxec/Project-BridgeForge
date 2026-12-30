@@ -31,6 +31,7 @@ import zipfile
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.bytecode.class_code import ClassCodeError, differences
 from bridgeforge.bytecode.java_toolchain import ClasspathResult, assemble_classpath, find_jdk, run_javac
@@ -379,7 +380,7 @@ def compare_jars(original_bytes: bytes, new_bytes: bytes, allow_changed: list[st
 
     class_changes: list[dict] = []
     unparseable: list[str] = []
-    forbidden_overall: list[dict[str, object]] = []
+    forbidden_overall: list[dict[str, Any]] = []
     for name in common:
         old_info = _parse_class(original_classes[name])
         new_info = _parse_class(new_classes[name])

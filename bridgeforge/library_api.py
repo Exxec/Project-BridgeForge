@@ -4,6 +4,7 @@ import hashlib
 import re
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from .models import TargetProfile
 from bridgeforge.scan.scanner import scan_mod
@@ -168,7 +169,7 @@ def check_dependency_apis(mod_directory: Path, inventories: list[dict], target: 
         validate_library_api_inventory(inventory)
     result = scan_mod(mod_directory, target)
     direct = result.migration_context.get("dependency_compatibility", {}).get("direct_api_dependencies", [])
-    checks: list[dict[str, object]] = []
+    checks: list[dict[str, Any]] = []
     for item in direct:
         dependency = str(item["dependency"])
         imports = list(item.get("imports", []))
@@ -185,7 +186,7 @@ def check_dependency_apis(mod_directory: Path, inventories: list[dict], target: 
         method_checks = _check_imported_method_names(result, imports, inventory)
         checks.append({"dependency": dependency, "declared": bool(item.get("declared")), "imports": imports, "status": "IMPORT_CLASSES_PRESENT" if not missing else "MISSING_IMPORTED_CLASSES", "inventory_identity": inventory.get("identity", {}), "inventory_sha256": inventory.get("sha256"), "missing_imports": missing, "method_checks": method_checks})
     configured = result.migration_context.get("configured_class_integrity", {})
-    configured_checks: list[dict[str, object]] = []
+    configured_checks: list[dict[str, Any]] = []
     for class_name in configured.get("unresolved", []):
         matching = [inventory for inventory in inventories if class_name in _inventory_classes(inventory)]
         if not matching:

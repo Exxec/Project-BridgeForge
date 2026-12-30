@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 
 def fixture_root() -> Path:
@@ -12,7 +13,7 @@ def corpus_baseline_root() -> Path:
     return Path(__file__).parent.parent / "tests" / "fixtures" / "corpus-baselines"
 
 
-def discover_compatibility_fixtures(root: Path | None = None) -> list[dict[str, object]]:
+def discover_compatibility_fixtures(root: Path | None = None) -> list[dict[str, Any]]:
     root = root or fixture_root()
     cases = []
     for expected in sorted(root.glob("*/expected.json")):
@@ -24,7 +25,7 @@ def discover_compatibility_fixtures(root: Path | None = None) -> list[dict[str, 
     return cases
 
 
-def discover_corpus_baselines(root: Path | None = None) -> list[dict[str, object]]:
+def discover_corpus_baselines(root: Path | None = None) -> list[dict[str, Any]]:
     root = root or corpus_baseline_root()
     baselines = []
     for path in sorted(root.glob("*.json")):

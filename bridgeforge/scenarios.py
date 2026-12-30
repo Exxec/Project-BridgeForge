@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from .log_triage import PROBE_LINE_RE
 from bridgeforge.probe.probe_config import build_probe_config
@@ -34,7 +35,7 @@ def list_scenarios() -> list[str]:
     return sorted(p.stem for p in SCENARIOS_DIR.glob("*.json"))
 
 
-def load_scenario(name: str, *, directory: Path | None = None) -> dict[str, object]:
+def load_scenario(name: str, *, directory: Path | None = None) -> dict[str, Any]:
     catalog = Path(directory) if directory is not None else SCENARIOS_DIR
     path = catalog / f"{name}.json"
     if not path.is_file():
@@ -49,7 +50,7 @@ def load_scenario(name: str, *, directory: Path | None = None) -> dict[str, obje
     return data
 
 
-def _resolve_mods(scenario: dict[str, object]) -> tuple[list[str], str | None]:
+def _resolve_mods(scenario: dict[str, Any]) -> tuple[list[str], str | None]:
     """(sorted mod ids to enable, a note if the compat set couldn't be resolved)."""
     mods = set(scenario.get("mods", []) or [])
     mods |= set(scenario.get("extra_mods", []) or [])
@@ -65,7 +66,7 @@ def _resolve_mods(scenario: dict[str, object]) -> tuple[list[str], str | None]:
     return sorted(mods), note
 
 
-def scenario_plan(name: str, runtime_dir: Path, mod_dirs: dict[str, Path]) -> dict[str, object]:
+def scenario_plan(name: str, runtime_dir: Path, mod_dirs: dict[str, Path]) -> dict[str, Any]:
     """Compute the dry-run plan for a named scenario: resolved mods, the probe-config command line
     that would apply its setups/tracking, a preview of the probe config the target mod's own
     inventory would produce, and its snapshot tag (if any).
@@ -94,7 +95,7 @@ def scenario_plan(name: str, runtime_dir: Path, mod_dirs: dict[str, Path]) -> di
         argv += ["--setup", setup]
     argv.append("--dry-run")
 
-    config_preview: dict[str, object] | None = None
+    config_preview: dict[str, Any] | None = None
     config_preview_error: str | None = None
     if subject_dir is not None:
         try:
@@ -166,7 +167,7 @@ def _field_matches(pattern: str, value: str) -> bool:
     return re.search(pattern, value, re.IGNORECASE) is not None
 
 
-def _evaluate_probe_assertion(assertion: dict[str, object], entries: list[dict[str, str]]) -> dict[str, object]:
+def _evaluate_probe_assertion(assertion: dict[str, Any], entries: list[dict[str, str]]) -> dict[str, Any]:
     check_pattern = str(assertion.get("check", "*"))
     status_pattern = str(assertion.get("status", "*"))
     subject_pattern = str(assertion.get("subject_pattern", "*"))
@@ -211,7 +212,7 @@ def _condition_holds(value: object, condition: object) -> bool:
     return value == condition
 
 
-def _evaluate_save_assertion(assertion: dict[str, object], inspection: dict[str, object]) -> dict[str, object]:
+def _evaluate_save_assertion(assertion: dict[str, Any], inspection: dict[str, Any]) -> dict[str, Any]:
     """Best-effort evaluation of a {class, field, condition} assertion against save-inspect's output.
 
     save-inspect's exact return shape is owned by another in-flight roadmap slice
@@ -236,7 +237,7 @@ def _evaluate_save_assertion(assertion: dict[str, object], inspection: dict[str,
 
 
 def scenario_check(name: str, log_path: Path, save_path: Path | None = None, *,
-                   directory: Path | None = None) -> dict[str, object]:
+                   directory: Path | None = None) -> dict[str, Any]:
     """Evaluate a named scenario's expected results against a produced probe log (and, optionally, a
     produced save). Read-only: never launches anything and never modifies the log or the save.
     """
@@ -247,7 +248,7 @@ def scenario_check(name: str, log_path: Path, save_path: Path | None = None, *,
     probe_results = [_evaluate_probe_assertion(assertion, entries) for assertion in expect.get("probe", []) or []]
 
     save_assertions = expect.get("save", []) or []
-    save_results: list[dict[str, object]] = []
+    save_results: list[dict[str, Any]] = []
     save_note: str | None = None
     if save_assertions:
         try:

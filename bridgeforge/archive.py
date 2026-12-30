@@ -251,8 +251,8 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
 
     # 104.16: a junk-named file with a written reason in reports/SHIPPED_CHANGES.json stays (an author's "- Copy" file that is
     # real content, as Arkgneisis' loa_arsstation_core - Copy.ship defines a hull its ship_data.csv uses).
-    kept = set(_recorded_reasons(workspace))
-    junk = [name for name in junk_members(list(_collect(working))) if name not in kept]
+    explained = set(_recorded_reasons(workspace))
+    junk = [name for name in junk_members(list(_collect(working))) if name not in explained]
     if junk:
         shown = ", ".join(junk[:8]) + (f" (+{len(junk) - 8} more)" if len(junk) > 8 else "")
         raise ArchiveError(f"refusing to archive {workspace.name}: junk files in working/ ({shown}). Copies, .old/~ files and desktop.ini "
@@ -355,13 +355,13 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
         diff = since_previous(previous_jars, previous_digests, files)  # read before the previous archive was moved aside or removed
         note += _since_previous_section(previous_version, diff)
     if gates["problems"]:
-        note += override_section(reason, gates["problems"])
+        note += override_section(reason or "", gates["problems"])
     atomic_write_text(target / "ARCHIVE_NOTE.md", note)
     # The mods' own changelog, beside Done/ (the repo root in use; a temp folder in tests).
     from .mod_changelog import add_entry, archived_text
     add_entry(name, archived_text(build, status), version=version,
               day=today or date.today().isoformat(), path=target.parent.parent / "MOD_CHANGELOG.md")
-    if standing:
+    if standing and mod_id:
         from .release import ReleaseError, record_policy_decision
 
         try:

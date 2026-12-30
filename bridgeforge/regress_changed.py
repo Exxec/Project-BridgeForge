@@ -270,7 +270,8 @@ def run_changed(queue: Path, rig: Path, out: Path, commit: str, *, repo_root: Pa
     chosen, skipped = decide_workspaces(queue, changed, rig=rig)
     previous = {name: last_recorded_verdict(queue / name) for name in chosen}
     if runner is None:
-        from .regress import run_regression as runner
+        from .regress import run_regression
+        runner = run_regression
     if chosen:
         result = runner(queue, rig, out, bat=bat, size=size, limit=limit, only=sorted(chosen), quiet=quiet, test_prefix=test_prefix)
     else:

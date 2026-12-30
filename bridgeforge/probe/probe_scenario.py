@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from bridgeforge.safeio import atomic_write_text
 
@@ -64,10 +65,10 @@ def _check_relative_path(raw: object) -> str:
     return path.as_posix()
 
 
-def _validate_settings(raw: object) -> dict[str, dict[str, object]]:
+def _validate_settings(raw: object) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, dict):
         raise ScenarioError("'settings' must be an object {relative json path: {key: value}}.")
-    settings: dict[str, dict[str, object]] = {}
+    settings: dict[str, dict[str, Any]] = {}
     for path, edits in raw.items():
         key = _check_relative_path(path)
         if not isinstance(edits, dict) or not edits:
@@ -76,7 +77,7 @@ def _validate_settings(raw: object) -> dict[str, dict[str, object]]:
     return settings
 
 
-def _validate_step(index: int, raw: object) -> dict[str, object]:
+def _validate_step(index: int, raw: object) -> dict[str, Any]:
     where = f"steps[{index}]"
     if not isinstance(raw, dict) or not isinstance(raw.get("step"), str):
         raise ScenarioError(f"{where} must be an object with a string 'step'.")
@@ -89,7 +90,7 @@ def _validate_step(index: int, raw: object) -> dict[str, object]:
         raise ScenarioError(f"{where} ({name}): unknown key(s) {sorted(keys - required - optional)}.")
     if required - keys:
         raise ScenarioError(f"{where} ({name}): missing key(s) {sorted(required - keys)}.")
-    step: dict[str, object] = {"step": name}
+    step: dict[str, Any] = {"step": name}
     if "days" in raw:
         step["days"] = _number(raw["days"], f"{where}.days", 0, MAX_DAYS, inclusive_low=False)
     for key in ("member_hull_id",):
@@ -105,7 +106,7 @@ def _validate_step(index: int, raw: object) -> dict[str, object]:
     return step
 
 
-def _validate_expect(index: int, raw: object, seen: set[str]) -> dict[str, object]:
+def _validate_expect(index: int, raw: object, seen: set[str]) -> dict[str, Any]:
     where = f"expect[{index}]"
     if not isinstance(raw, dict):
         raise ScenarioError(f"{where} must be an object.")
@@ -125,7 +126,7 @@ def _validate_expect(index: int, raw: object, seen: set[str]) -> dict[str, objec
         raise ScenarioError(f"{where}.line is not a valid regex: {exc}") from exc
     if ("within_days" in raw) == ("within_seconds" in raw):
         raise ScenarioError(f"{where}: give exactly one of within_days or within_seconds.")
-    expectation: dict[str, object] = {"id": ident, "line": pattern, "count_min": _int(raw.get("count_min", 1), f"{where}.count_min", 1, 100000)}
+    expectation: dict[str, Any] = {"id": ident, "line": pattern, "count_min": _int(raw.get("count_min", 1), f"{where}.count_min", 1, 100000)}
     if "within_days" in raw:
         expectation["within_days"] = _number(raw["within_days"], f"{where}.within_days", 0, MAX_DAYS)
     else:
@@ -138,7 +139,7 @@ def _validate_expect(index: int, raw: object, seen: set[str]) -> dict[str, objec
     return expectation
 
 
-def validate_scenario(raw: object) -> dict[str, object]:
+def validate_scenario(raw: object) -> dict[str, Any]:
     """Return the normalized scenario (schema 1) or raise ScenarioError. Never mutates `raw`."""
     if not isinstance(raw, dict):
         raise ScenarioError("a scenario must be a JSON object.")
@@ -152,7 +153,7 @@ def validate_scenario(raw: object) -> dict[str, object]:
     if not isinstance(steps_raw, list) or not isinstance(expect_raw, list):
         raise ScenarioError("'steps' and 'expect' must be lists.")
     steps = [_validate_step(i, s) for i, s in enumerate(steps_raw)]
-    expect: list[dict[str, object]] = []
+    expect: list[dict[str, Any]] = []
     seen: set[str] = set()
     for i, item in enumerate(expect_raw):
         expectation = _validate_expect(i, item, seen)
@@ -167,7 +168,7 @@ def validate_scenario(raw: object) -> dict[str, object]:
     return {"schema": SCHEMA, "settings": settings, "steps": steps, "expect": expect, "pass_requires": list(required)}
 
 
-def load_scenario(path: Path | str) -> dict[str, object]:
+def load_scenario(path: Path | str) -> dict[str, Any]:
     """Read and validate one scenario file; ScenarioError carries the file name."""
     path = Path(path)
     try:
@@ -186,7 +187,7 @@ def scenario_path(working: Path | str) -> Path:
     return Path(working) / SCENARIO_FILE
 
 
-def load_for_working(working: Path | str) -> dict[str, object] | None:
+def load_for_working(working: Path | str) -> dict[str, Any] | None:
     """The working copy's scenario, or None when it has none."""
     path = scenario_path(working)
     return load_scenario(path) if path.is_file() else None
@@ -194,7 +195,7 @@ def load_for_working(working: Path | str) -> dict[str, object] | None:
 
 # ---- staging: edits go to the rig copy only ----------------------------------------------------------------------
 
-def stage_settings(scenario: dict[str, object], rig_copy: Path | str, working: Path | str) -> list[dict[str, object]]:
+def stage_settings(scenario: dict[str, Any], rig_copy: Path | str, working: Path | str) -> list[dict[str, Any]]:
     """Apply `settings` to files of the staged rig copy. Refuses a rig copy that is (or is inside) the working copy, a target that
     escapes the rig copy, and a target file that does not exist there (a scenario edits settings, it does not create files).
     Each file is read leniently (RC8 settings may carry comments) and rewritten as strict JSON; only the named top-level keys change.
@@ -220,7 +221,7 @@ def stage_settings(scenario: dict[str, object], rig_copy: Path | str, working: P
     return staged
 
 
-def probe_config_keys(scenarios: list[dict[str, object]]) -> dict[str, object]:
+def probe_config_keys(scenarios: list[dict[str, Any]]) -> dict[str, Any]:
     """The keys the Java ScenarioRunner reads from bf_probe_config: the steps of every scenario, in order, and the clock flag."""
     return {"scenario_steps": [step for s in scenarios for step in s["steps"]],  # type: ignore[union-attr]
             "scenario_clock": bool(scenarios)}
@@ -253,7 +254,7 @@ def _timeline(lines: list[str]) -> tuple[list[tuple[int, int | None, int | None]
     return rows, start_index, start_index is not None, last_day
 
 
-def evaluate_expectations(log_text: str, scenario: dict[str, object]) -> dict[str, object]:
+def evaluate_expectations(log_text: str, scenario: dict[str, Any]) -> dict[str, Any]:
     """Judge each expectation against the game log. Statuses: PASS (count_min matching lines inside the window, after any `after`
     expectation's satisfying line), FAIL (the window is over, or only late lines matched), NOT_OBSERVED (the log ended before the
     deadline, or the scenario clock never appeared so no window can be measured). Only lines after the probe's first scenario clock
@@ -261,14 +262,14 @@ def evaluate_expectations(log_text: str, scenario: dict[str, object]) -> dict[st
     lines = log_text.splitlines()
     rows, _start, clock_seen, last_day = _timeline(lines)
     last_ms = next((ms for _i, _d, ms in reversed(rows) if ms is not None), None)
-    results: dict[str, dict[str, object]] = {}
+    results: dict[str, dict[str, Any]] = {}
     satisfied_at: dict[str, int] = {}
     for expectation in scenario["expect"]:  # type: ignore[union-attr]
         ident = str(expectation["id"])
         regex = re.compile(str(expectation["line"]))
         by_days = "within_days" in expectation
         limit = float(expectation["within_days" if by_days else "within_seconds"])
-        result: dict[str, object] = {"status": NOT_OBSERVED, "line": expectation["line"], "count_min": expectation["count_min"],
+        result: dict[str, Any] = {"status": NOT_OBSERVED, "line": expectation["line"], "count_min": expectation["count_min"],
                                      ("within_days" if by_days else "within_seconds"): limit, "matched": 0, "evidence": None}
         results[ident] = result
         after = expectation.get("after")
@@ -311,7 +312,7 @@ def evaluate_expectations(log_text: str, scenario: dict[str, object]) -> dict[st
             "clock_seen": clock_seen, "last_clock_day": last_day}
 
 
-def apply_to_verdicts(members: dict[str, dict], blocks: dict[str, dict[str, object]]) -> None:
+def apply_to_verdicts(members: dict[str, dict], blocks: dict[str, dict[str, Any]]) -> None:
     """Fold scenario verdicts into group_report's per-member verdicts (mutates the report's own dicts, which are fresh per call):
     a failed required expectation makes the member FAIL; a required one still NOT_OBSERVED makes a PASS member INCOMPLETE."""
     for mod_id, block in blocks.items():

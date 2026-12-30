@@ -30,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LIST = Path("tests") / "doc_tests.json"
 MODULE_SECONDS = 3600
+SHOWN_CHARACTERS = 4000
 CODE_FOLDERS = ("bridgeforge", "tests", "probe-mod", "tools", ".github")  # as tools/ci-scope.py: Markdown there is input and runs everything
 # Loaded by every Python started with this folder on PYTHONPATH. `mode` is None for os.open, whose flags then say whether it writes.
 HOOK = '''import os, sys
@@ -72,6 +73,8 @@ def read_by(module: str, root: Path, work: Path) -> tuple[list[str], str | None,
         done = subprocess.run([sys.executable, "-m", "unittest", f"tests.{module}"], cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=MODULE_SECONDS, check=False)
         skipped = re.search(r"skipped=\d", done.stderr) is not None
         problem = None if done.returncode == 0 else (done.stderr.strip().splitlines() or ["no output"])[-1]
+        if problem:  # a test that fails here and nowhere else can only be explained from what it said here
+            print(f"--- {module}\n{done.stderr.strip()[-SHOWN_CHARACTERS:]}\n---", flush=True)
     except subprocess.TimeoutExpired:
         problem = "it did not end"
     return documents(out.read_text(encoding="utf-8").splitlines(), root) if out.is_file() else [], problem, skipped

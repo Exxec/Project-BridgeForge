@@ -1,0 +1,1 @@
+- A folder below a root that is itself reached through a link can be deleted by the guarded delete again; it was refused. The guards of deletes, writes, bounded archive reads, the idle wait, the pause and accepted findings now have a test for nearly every small fault in them (117.1). The monthly document job shows what a failing test said.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from ..game_csv import game_rows
 from ..models import ScanResult
@@ -116,7 +117,7 @@ def _entities_never_loaded(root: Path, vanilla_core: Path | None, provider_roots
     own = _load_lenient_json_file(root / _ENTITIES) if (root / _ENTITIES).is_file() else None
     if not isinstance(own, dict):
         return {}
-    entries: dict[str, object] = {}
+    entries: dict[str, Any] = {}
     providers = _dependency_roots(root, provider_roots)
     for folder in [*([vanilla_core] if vanilla_core else []), *providers]:
         data = _load_lenient_json_file(folder / _ENTITIES) if (folder / _ENTITIES).is_file() else None

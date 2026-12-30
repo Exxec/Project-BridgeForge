@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from bridgeforge import safeio
-from bridgeforge.safeio import UnsafePathError, atomic_write_json, atomic_write_text, safe_rmtree, safe_unlink
+from bridgeforge.safeio import UnsafePathError, WriteVerificationError, append_child_output, atomic_write_bytes, atomic_write_json, atomic_write_text, safe_rmtree, safe_unlink, verify_removed, verify_written
 from tests.support import link_dir, resolved_temp_dir
 
 
@@ -34,6 +34,48 @@ class AtomicWriteTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             atomic_write_json(root / "a.json", {"name": "Zörg", "n": [1, 2]})
             self.assertEqual(json.loads((root / "a.json").read_text(encoding="utf-8")), {"name": "Zörg", "n": [1, 2]})
+
+    def test_missing_folders_are_made_and_the_path_is_given_back(self) -> None:
+        with resolved_temp_dir() as root:
+            target = root / "a" / "b" / "c.bin"
+            self.assertEqual(atomic_write_bytes(target, b"x"), target)
+
+    def test_json_is_readable_and_the_same_on_every_system(self) -> None:
+        with resolved_temp_dir() as root:
+            self.assertEqual(atomic_write_json(root / "a.json", {"n": "Zö"}).read_bytes(), '{\n  "n": "Zö"\n}\n'.encode())
+            self.assertEqual(atomic_write_json(root / "b.json", {"n": "Zö"}, indent=None, ensure_ascii=True).read_bytes(), b'{"n": "Z\\u00f6"}\n')
+
+    def test_line_ends_are_kept_as_given_or_the_systems_own(self) -> None:
+        with resolved_temp_dir() as root, mock.patch.object(safeio.os, "linesep", "\r\n"):
+            self.assertEqual(atomic_write_text(root / "given.txt", "a\nb\r\n", newline="").read_bytes(), b"a\nb\r\n")
+            self.assertEqual(atomic_write_text(root / "own.txt", "a\nb\r\n").read_bytes(), b"a\r\nb\r\n")
+
+
+class VerifiedTests(unittest.TestCase):
+    """What the callers rely on before they give up a backup (BUGS.md FIX-001)."""
+
+    def test_a_write_that_did_not_land_is_told(self) -> None:
+        with resolved_temp_dir() as root:
+            (root / "a").write_bytes(b"planned")
+            verify_written(root / "a", b"planned")
+            with self.assertRaisesRegex(WriteVerificationError, "holds 7 bytes, not the 5 planned"):
+                verify_written(root / "a", b"other")
+            with self.assertRaisesRegex(WriteVerificationError, "missing after the write"):
+                verify_written(root / "gone", b"")
+
+    def test_a_removal_that_did_not_happen_is_told(self) -> None:
+        with resolved_temp_dir() as root:
+            verify_removed(root / "gone")
+            (root / "a").write_bytes(b"x")
+            with self.assertRaisesRegex(WriteVerificationError, "still there"):
+                verify_removed(root / "a")
+
+    def test_a_childs_output_is_added_never_replaced(self) -> None:
+        with resolved_temp_dir() as root:
+            for said in (b"one\n", b"two\n"):
+                with append_child_output(root / "log.txt") as log:
+                    log.write(said)
+            self.assertEqual((root / "log.txt").read_bytes(), b"one\ntwo\n")
 
 
 class GuardedDeleteTests(unittest.TestCase):
@@ -92,6 +134,67 @@ class GuardedDeleteTests(unittest.TestCase):
             with self.assertRaises(UnsafePathError):
                 safe_unlink(root / "d", [root])
             self.assertTrue(os.path.isdir(root / "d"))
+            with self.assertRaises(FileNotFoundError):
+                safe_unlink(root / "f.txt", [root], missing_ok=False)
+
+    def test_a_file_is_not_a_tree(self) -> None:
+        with resolved_temp_dir() as root:
+            (root / "f.txt").write_text("x", encoding="utf-8")
+            with self.assertRaisesRegex(UnsafePathError, "use safe_unlink"):
+                safe_rmtree(root / "f.txt", [root])
+            self.assertTrue((root / "f.txt").is_file())
+
+    def test_nothing_behind_a_link_out_of_the_root_is_deleted(self) -> None:
+        """`rig/starsector-core/...` is written inside the rig and lies in the real install."""
+        with resolved_temp_dir() as root:
+            real, rig = root / "real_install", root / "rig"
+            (real / "data").mkdir(parents=True)
+            (real / "data" / "game.csv").write_text("x", encoding="utf-8")
+            rig.mkdir()
+            link_dir(real, rig / "starsector-core")
+            for delete, what in ((safe_rmtree, "data"), (safe_unlink, "data/game.csv")):
+                with self.subTest(what), self.assertRaisesRegex(UnsafePathError, "a link out of them"):
+                    delete(rig / "starsector-core" / what, [rig])
+            self.assertTrue((real / "data" / "game.csv").is_file())
+
+    def test_a_path_or_a_link_outside_the_root_is_refused_though_it_leads_inside(self) -> None:
+        with resolved_temp_dir() as root:
+            allowed = root / "allowed"
+            (allowed / "sub").mkdir(parents=True)
+            (allowed / "sub" / "f.txt").write_text("x", encoding="utf-8")
+            link_dir(allowed / "sub", root / "way_in")
+            for delete, what in ((safe_unlink, root / "way_in" / "f.txt"), (safe_unlink, root / "way_in"), (safe_rmtree, root / "way_in")):
+                with self.subTest(what=what.name, by=delete.__name__), self.assertRaisesRegex(UnsafePathError, "is outside the allowed roots"):
+                    delete(what, [allowed])
+            self.assertTrue((root / "way_in" / "f.txt").is_file())
+
+    def test_a_link_goes_as_a_link_unless_it_is_the_root_itself(self) -> None:
+        with resolved_temp_dir() as root:
+            real, rig = root / "real", root / "rig"
+            real.mkdir()
+            rig.mkdir()
+            (real / "keep.txt").write_text("x", encoding="utf-8")
+            link_dir(real, rig / "link")
+            for delete in (safe_unlink, safe_rmtree):
+                with self.subTest(delete.__name__), self.assertRaises(UnsafePathError):
+                    delete(rig / "link", [rig / "link"])
+            self.assertTrue(safe_unlink(rig / "link", [rig]))
+            self.assertFalse((rig / "link").exists())
+            self.assertTrue((real / "keep.txt").is_file())
+
+    def test_a_root_that_is_reached_through_a_link_still_counts(self) -> None:
+        with resolved_temp_dir() as root:
+            real = root / "real"
+            (real / "old").mkdir(parents=True)
+            link_dir(real, root / "short")
+            self.assertTrue(safe_rmtree(root / "short" / "old", [root / "short"]))
+            self.assertTrue(real.is_dir())
+
+    def test_a_refusal_says_why(self) -> None:
+        with resolved_temp_dir() as root:
+            (root / "d").mkdir()
+            with self.assertRaisesRegex(UnsafePathError, "no allowed roots were given"):
+                safe_rmtree(root / "d", [])
 
 
 

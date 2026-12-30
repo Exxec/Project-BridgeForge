@@ -62,7 +62,7 @@ def discover_loose_scripts(root: Path) -> list[Path]:
     return sorted(path for path in data_dir.rglob("*.java") if "disabled_files" not in path.relative_to(root).parts)
 
 
-def dependency_shadowed_scripts(root: Path, sources: list[Path], dependency_jars: dict[str, list[str]]) -> list[dict[str, object]]:
+def dependency_shadowed_scripts(root: Path, sources: list[Path], dependency_jars: dict[str, list[str]]) -> list[dict[str, Any]]:
     """Loose scripts whose class a declared dependency's jar already compiles (ROADMAP P14 item 12).
 
     All mod jars share one classloader, so the game loads the dependency's class and skips the loose
@@ -163,8 +163,8 @@ def _compiled_harness(javac: Path, janino_cp: str, jars: list[Path]) -> Path | N
     return out
 
 
-def _janino_gap_warnings(sources: list[Path], root: Path) -> list[dict[str, object]]:
-    warnings: list[dict[str, object]] = []
+def _janino_gap_warnings(sources: list[Path], root: Path) -> list[dict[str, Any]]:
+    warnings: list[dict[str, Any]] = []
     for source in sources:
         try:
             text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))

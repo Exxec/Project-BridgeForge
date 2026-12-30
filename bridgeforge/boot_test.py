@@ -6,6 +6,7 @@ import json
 import subprocess
 import time
 from pathlib import Path
+from typing import Any
 
 from .live.window_gone import SHOT_SECONDS, fatal_dialog
 from .log_triage import triage_log
@@ -58,13 +59,13 @@ def watchdog_message(runtime_dir: Path, seconds: float) -> str:
             "started the game. Stopped instead of waiting; read the rig's stdout/stderr log and run the bat by hand.")
 
 
-def _running_java_under(runtime_dir: Path) -> list[dict[str, object]]:
+def _running_java_under(runtime_dir: Path) -> list[dict[str, Any]]:
     """Java.exe processes whose EXECUTABLE PATH is under runtime_dir (matched by path, not name).
 
     A java.exe running elsewhere (e.g. VS Code's Java language server) must never trigger a refusal.
     """
     runtime_str = str(runtime_dir.resolve()).lower()
-    matches: list[dict[str, object]] = []
+    matches: list[dict[str, Any]] = []
     try:
         import psutil  # type: ignore
 
@@ -114,7 +115,7 @@ def _terminate_tree(pid: int) -> None:
         pass
 
 
-def _result(status: str, reason: str | None, log: Path | None = None, errlog: Path | None = None, elapsed: float | None = None, triage: dict | None = None, restored: bool = False) -> dict[str, object]:
+def _result(status: str, reason: str | None, log: Path | None = None, errlog: Path | None = None, elapsed: float | None = None, triage: dict | None = None, restored: bool = False) -> dict[str, Any]:
     return {
         "status": status,
         "reason": reason,

@@ -24,7 +24,7 @@ class Checkpoint:
     def __init__(self, path: Path | None, header: dict):
         self.path, self.header = path, header
         self._regrown = False
-        self.done: dict[str, dict] = self._load() if path else {}
+        self.done: dict[str, dict] = self._load(path) if path else {}
         self._out = None
         if path:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -52,11 +52,11 @@ class Checkpoint:
                 return False
         return True
 
-    def _load(self) -> dict[str, dict]:
-        if not self.path.is_file():
+    def _load(self, path: Path) -> dict[str, dict]:
+        if not path.is_file():
             return {}
         # Bytes, and split at "\n" only: the cut may fall inside a character, and a record may hold U+2028, a line end to splitlines().
-        lines = self.path.read_bytes().split(b"\n")
+        lines = path.read_bytes().split(b"\n")
         try:
             old = json.loads(lines[0])
         except ValueError:

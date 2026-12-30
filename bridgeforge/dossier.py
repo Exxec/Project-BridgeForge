@@ -4,6 +4,7 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from .baseline import load_baseline_keys, split_by_baseline
 from .build_tag import DEFAULT_LABEL, BuildTagError, build_tag
@@ -59,7 +60,7 @@ class DossierError(ValueError):
 # ---------------------------------------------------------------------------
 
 
-def _current_build_tag(root: Path) -> dict[str, object] | None:
+def _current_build_tag(root: Path) -> dict[str, Any] | None:
     """Read (never write) the current `[BF rN]` build tag by consulting build_tag's own bump logic.
 
     `build_tag()` never writes to disk; it always computes the *next* build number (current + 1
@@ -77,7 +78,7 @@ def _current_build_tag(root: Path) -> dict[str, object] | None:
 
 
 
-def _build_identity(root: Path, metadata: dict[str, object]) -> dict[str, object]:
+def _build_identity(root: Path, metadata: dict[str, Any]) -> dict[str, Any]:
     mod_info_path = root / "mod_info.json"
     return {
         "mod_root": str(root),
@@ -118,7 +119,7 @@ def _extract_id_values(evidence: list[str]) -> list[str]:
     return values
 
 
-def _snippet_for_finding(root: Path, finding: Finding, line: int | None, context_lines: int) -> dict[str, object] | None:
+def _snippet_for_finding(root: Path, finding: Finding, line: int | None, context_lines: int) -> dict[str, Any] | None:
     if not finding.file:
         return None
     path = root / finding.file
@@ -145,7 +146,7 @@ def _snippet_for_finding(root: Path, finding: Finding, line: int | None, context
     return None
 
 
-def _build_finding_entries(root: Path, findings: list[Finding], context_lines: int) -> list[dict[str, object]]:
+def _build_finding_entries(root: Path, findings: list[Finding], context_lines: int) -> list[dict[str, Any]]:
     entries = []
     for finding in findings:
         line = _extract_line(finding.evidence)
@@ -180,7 +181,7 @@ def _json_bytes(payload: object) -> bytes:
     return json.dumps(payload, indent=2, sort_keys=True).encode("utf-8")
 
 
-def _fit_entry(entry: dict[str, object], budget_bytes: int) -> dict[str, object]:
+def _fit_entry(entry: dict[str, Any], budget_bytes: int) -> dict[str, Any]:
     """Shrink one finding entry in place until it fits `budget_bytes`, marking what was trimmed.
 
     Nothing is dropped outright: context lines are thinned (farthest from the flagged line first),
@@ -222,11 +223,11 @@ def _fit_entry(entry: dict[str, object], budget_bytes: int) -> dict[str, object]
     return entry
 
 
-def _part_payload(mod_id: str | None, part_number: int, total_parts: int, entries: list[dict[str, object]]) -> dict[str, object]:
+def _part_payload(mod_id: str | None, part_number: int, total_parts: int, entries: list[dict[str, Any]]) -> dict[str, Any]:
     return {"dossier_version": DOSSIER_VERSION, "mod_id": mod_id, "part": part_number, "total_parts": total_parts, "findings": entries}
 
 
-def _pack_entries(mod_id: str | None, entries: list[dict[str, object]], max_kb: float) -> list[list[dict[str, object]]]:
+def _pack_entries(mod_id: str | None, entries: list[dict[str, Any]], max_kb: float) -> list[list[dict[str, Any]]]:
     if not entries:
         return []
     max_bytes = int(max_kb * 1024)
@@ -234,8 +235,8 @@ def _pack_entries(mod_id: str | None, entries: list[dict[str, object]], max_kb: 
     entry_budget = max(200, max_bytes - wrapper_bytes - 64)
     fitted = [_fit_entry(entry, entry_budget) for entry in entries]
 
-    parts: list[list[dict[str, object]]] = []
-    current: list[dict[str, object]] = []
+    parts: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
     for entry in fitted:
         candidate = current + [entry]
         if current and len(_json_bytes(_part_payload(mod_id, 1, 1, candidate))) > max_bytes:
@@ -260,7 +261,7 @@ def _short_explanation(explanation: object) -> str:
     return short
 
 
-def _is_open_question_noise(entry: dict[str, object]) -> bool:
+def _is_open_question_noise(entry: dict[str, Any]) -> bool:
     return (
         entry["id"] in _OPEN_QUESTION_NOISE_IDS
         or entry["classification"] in _OPEN_QUESTION_NOISE_CLASSIFICATIONS
@@ -268,7 +269,7 @@ def _is_open_question_noise(entry: dict[str, object]) -> bool:
     )
 
 
-def _open_questions(entries: list[dict[str, object]]) -> list[str]:
+def _open_questions(entries: list[dict[str, Any]]) -> list[str]:
     """Build open_questions, collapsing an id repeated across many files into one summary line.
 
     Noise findings (see `_is_open_question_noise`) never appear here -- they stay in the parts.
@@ -276,7 +277,7 @@ def _open_questions(entries: list[dict[str, object]]) -> list[str]:
     to one line with a file count and a short "e.g." sample; otherwise each (id, file) gets its own
     line, same as before.
     """
-    by_id: dict[str, list[dict[str, object]]] = {}
+    by_id: dict[str, list[dict[str, Any]]] = {}
     id_order: list[str] = []
     for entry in entries:
         if entry["classification"] not in ("MANUAL", "REVIEW", "UNKNOWN") or entry["fixer_available"]:
@@ -306,7 +307,7 @@ def _open_questions(entries: list[dict[str, object]]) -> list[str]:
             lines.append(f"{finding_id} ×{len(files_seen)} files: {short} (e.g. {sample})")
             continue
 
-        grouped: dict[str, dict[str, object]] = {}
+        grouped: dict[str, dict[str, Any]] = {}
         sub_order: list[str] = []
         for entry in group:
             key = entry["file"] or ""
@@ -342,7 +343,7 @@ def build_dossier(
     discovery_dir: Path | None = None,
     max_kb: float = DEFAULT_MAX_KB,
     context_lines: int = DEFAULT_CONTEXT_LINES,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Build a size-capped, deterministic triage dossier: an index dict plus a list of finding parts."""
     root = _find_mod_root(mod_dir)
     scan_result = scan_mod(root, TargetProfile(), vanilla_core)
@@ -409,7 +410,7 @@ def build_dossier(
         "coverage": ("coverage.json", "coverage"),
         "tests": ("tests.json", "tests"),
     }
-    discovery: dict[str, object] = {}
+    discovery: dict[str, Any] = {}
     discovery_root = discovery_dir.expanduser().resolve() if discovery_dir is not None else None
     for name, (relative, list_key) in discovery_specs.items():
         path = discovery_root / relative if discovery_root is not None else None
@@ -423,7 +424,7 @@ def build_dossier(
         except (OSError, json.JSONDecodeError) as exc:
             discovery[name] = {"status": "INVALID", "path": str(path), "error": str(exc)}
 
-    index: dict[str, object] = {
+    index: dict[str, Any] = {
         "dossier_version": DOSSIER_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "identity": identity,
@@ -506,7 +507,7 @@ def write_dossier(
     discovery_dir: Path | None = None,
     max_kb: float = DEFAULT_MAX_KB,
     context_lines: int = DEFAULT_CONTEXT_LINES,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Build a dossier and write dossier.json/.md plus any dossier.part-*.json/.md to `output`."""
     root = _find_mod_root(mod_dir)
     result = build_dossier(

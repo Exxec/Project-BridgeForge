@@ -81,12 +81,13 @@ def accept_selected(workspace: Path, selectors: list[str], reason: str, findings
     # Accepted at this version with everything it names: a key accepted before details were kept is written again, in full (106.3 B2)
     current = {key for key, version in held.items() if version == mod_version(working) and key in recorded.details and key not in grown}
     added = [key for key in selected if key not in current]
+    stamp = today or date.today().isoformat()
     result = {"workspace": str(workspace), "baseline": str(path), "selected": selected, "added": added,
-              "renewed": [key for key in added if key in held], "already_accepted": [key for key in selected if key in current], "date": today or date.today().isoformat()}
+              "renewed": [key for key in added if key in held], "already_accepted": [key for key in selected if key in current], "date": stamp}
     if not added or dry_run:
         return result
     accept_findings(working, added, reason, _chosen(findings, selectors))
-    _append_review(Path(workspace) / REVIEW_RELATIVE, result["date"], selectors, reason, added)
+    _append_review(Path(workspace) / REVIEW_RELATIVE, stamp, selectors, reason, added)
     return result
 
 

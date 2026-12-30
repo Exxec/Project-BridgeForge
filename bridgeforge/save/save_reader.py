@@ -9,7 +9,7 @@ import zipfile
 import zlib
 from compression import zstd
 from pathlib import Path
-from typing import IO, BinaryIO, Iterator, NamedTuple, TextIO
+from typing import Any, BinaryIO, IO, Iterator, NamedTuple, TextIO
 from xml.etree import ElementTree as ET
 
 """Shared streaming helpers for save-format tooling (roadmap P3b, modules A/E/I/L).
@@ -227,7 +227,7 @@ _BF_NAME_SUFFIX = re.compile(r"\[BF\s+r(\d+)\]\s*$")
 _BF_VERSION_SUFFIX = re.compile(r"\+bf\.(\d+)\s*$")
 
 
-def parse_build_tag(name: str | None, version: str | None) -> dict[str, object]:
+def parse_build_tag(name: str | None, version: str | None) -> dict[str, Any]:
     """Extract our `[BF rN]` name suffix and/or `+bf.N` version suffix, per `build_tag.py`.
 
     Both may be present, absent, or (rarely, if a release stripped one) disagree; both are
@@ -260,7 +260,7 @@ def _text(el: ET.Element | None, tag: str) -> str | None:
     return text or None
 
 
-def _parse_spec(spec: ET.Element) -> dict[str, object]:
+def _parse_spec(spec: ET.Element) -> dict[str, Any]:
     mod_id = _text(spec, "id")
     name = _text(spec, "name")
     dir_name = _text(spec, "dirName")
@@ -288,7 +288,7 @@ def _parse_spec(spec: ET.Element) -> dict[str, object]:
     }
 
 
-def parse_descriptor(save: Path | str) -> dict[str, object]:
+def parse_descriptor(save: Path | str) -> dict[str, Any]:
     """Parse `descriptor.xml`: save identity plus the mod list, with versions and build tags.
 
     `descriptor.xml` is small; this is the one place in this module that uses a full-DOM parse
@@ -301,7 +301,7 @@ def parse_descriptor(save: Path | str) -> dict[str, object]:
     except ET.ParseError as exc:
         raise SaveReadError(f"{descriptor} is not well-formed XML: {exc}") from exc
 
-    specs_by_z: dict[str, dict[str, object]] = {}
+    specs_by_z: dict[str, dict[str, Any]] = {}
     all_mods_el = root.find("allModsEverEnabled")
     if all_mods_el is not None:
         for entry in all_mods_el.findall("EnabledModData"):
@@ -313,7 +313,7 @@ def parse_descriptor(save: Path | str) -> dict[str, object]:
             if z:
                 specs_by_z[z] = info
 
-    enabled_mods: list[dict[str, object]] = []
+    enabled_mods: list[dict[str, Any]] = []
     enabled_el = root.find("enabledMods")
     if enabled_el is not None:
         for entry in enabled_el.findall("EnabledModData"):
@@ -472,7 +472,7 @@ def coerce_scalar(text: str) -> object:
     return text
 
 
-def read_scalar_record(stream: PeekableElements, start_depth: int) -> dict[str, object]:
+def read_scalar_record(stream: PeekableElements, start_depth: int) -> dict[str, Any]:
     """Consume a tracked element's immediate-child scalar fields until its scope ends.
 
     Call right after receiving the tracked start `Element` (whose `len(path) == start_depth`).
@@ -483,7 +483,7 @@ def read_scalar_record(stream: PeekableElements, start_depth: int) -> dict[str, 
     XStream back-reference or resolved-type marker) is recorded under `field@ref`/`field@cl` so
     entity links are visible without dereferencing them.
     """
-    record: dict[str, object] = {}
+    record: dict[str, Any] = {}
     while True:
         nxt = stream.peek()
         if nxt is None or len(nxt.path) <= start_depth:

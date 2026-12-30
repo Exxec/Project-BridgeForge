@@ -443,7 +443,7 @@
       "silent": 5
     },
     "safeio.py": {
-      "silent": 3
+      "silent": 2
     },
     "save/save_compat.py": {
       "silent": 2

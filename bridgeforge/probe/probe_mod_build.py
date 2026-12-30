@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import zipfile
 from pathlib import Path
+from typing import Any
 
 # Deterministic timestamp stamped on every jar entry (matches the ZIP epoch minimum
 # representable in the DOS date format), so two builds from identical sources produce
@@ -113,7 +114,7 @@ def _write_deterministic_jar(class_dir: Path, jar_path: Path) -> list[str]:
     return class_files
 
 
-def build_probe_mod(repo_root: Path, jdk_dir: Path, core_dir: Path, keep_build_dir: bool = False) -> dict[str, object]:
+def build_probe_mod(repo_root: Path, jdk_dir: Path, core_dir: Path, keep_build_dir: bool = False) -> dict[str, Any]:
     """Compile probe-mod/src, jar it deterministically, and test-compile the loose mission source.
 
     Never touches In operation/, Done/, or any real Starsector install: everything is
@@ -212,7 +213,7 @@ VANILLA_MISSION_ICON = Path("data") / "missions" / "afistfulofcredits" / "icon.j
 PROBE_MISSION_ICON = Path("data") / "missions" / "bfprobe_combat" / "icon.jpg"
 
 
-def install_release(repo_root: Path, core_dir: Path | None = None) -> dict[str, object]:
+def install_release(repo_root: Path, core_dir: Path | None = None) -> dict[str, Any]:
     """Assemble the runtime-only release copy (mod_info + jar + data), no source/build files.
 
     `core_dir` (starsector-core) supplies the vanilla mission icon; required when the source tree lacks it.

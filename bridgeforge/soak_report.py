@@ -18,13 +18,14 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 from .log_triage import triage_log
 
 _DAY_RE = re.compile(r"BF-PROBE\|[^|]*\|campaign-day\|INFO\|clock\|daysSinceStart=(?P<days>-?\d+(?:\.\d+)?)")
 
 
-def soak_report(log_path: Path | str, days: float, mods_dir: Path | None = None) -> dict[str, object]:
+def soak_report(log_path: Path | str, days: float, mods_dir: Path | None = None) -> dict[str, Any]:
     path = Path(log_path).expanduser().resolve()
     if not path.is_file():
         raise ValueError(f"{path} is not an existing log file.")

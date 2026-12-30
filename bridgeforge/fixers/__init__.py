@@ -2,6 +2,7 @@ from __future__ import annotations
 import contextlib
 import difflib
 from pathlib import Path
+from typing import Any
 from ..build_tag import _NAME_PATTERN as _NAME_PATTERN, _STRING_LITERAL as _STRING_LITERAL, _find_top_level_key as _find_top_level_key, _string_literal_to_text as _string_literal_to_text, _structural_depths as _structural_depths, _text_to_string_literal as _text_to_string_literal
 from ..safeio import WriteVerificationError as WriteVerificationError, verify_removed as verify_removed, verify_written as verify_written
 from bridgeforge.scan.scanner import DESIGN_TYPE_CSV_TARGETS as DESIGN_TYPE_CSV_TARGETS, FACTION_SPECIAL_ROLE_KEYS as FACTION_SPECIAL_ROLE_KEYS, LEGACY_PERSONALITY_IDS as LEGACY_PERSONALITY_IDS, CUSTOM_UI_PLUGIN_PATTERN as CUSTOM_UI_PLUGIN_PATTERN, MOD_INFO_TRIAGE_BANNER_PATTERN as MOD_INFO_TRIAGE_BANNER_PATTERN, _FULLWIDTH_NUMBER_CHARS as _FULLWIDTH_NUMBER_CHARS, _NUMBER_CELL as _NUMBER_CELL, REMOVED_API_CALLS as REMOVED_API_CALLS, _blank_java_comments as _blank_java_comments, _load_lenient_json_file as _load_lenient_json_file, _parse_json as _parse_json, _read_csv_rows as _read_csv_rows, _read_csv_rows_lenient as _read_csv_rows_lenient, _relative as _relative, _removed_api_call_spans as _removed_api_call_spans, _SOURCE_SET_PERSONALITY as _SOURCE_SET_PERSONALITY, _wing_id_variant_map as _wing_id_variant_map, _wing_ids_set as _wing_ids_set
@@ -218,11 +219,11 @@ def _backup_path(path: Path, finding_id: str) -> Path:
         counter += 1
 
 
-def apply_fix(plan: FixPlan) -> list[dict[str, object]]:
+def apply_fix(plan: FixPlan) -> list[dict[str, Any]]:
     """Write every planned change, keeping a `.pre-bf-fix-<id>.bak` backup per pre-existing file. All of it or none: when a write
     fails, the files written before it are put back, because a second run called half a fix done (a script already rewritten to
     call RevenantLib, its dependency never declared; 106.3 A9)."""
-    applied: list[dict[str, object]] = []
+    applied: list[dict[str, Any]] = []
     begun: list[tuple[FileChange, Path | None]] = []
     new_folders = {folder for change in plan.changes for folder in change.path.parents if not folder.exists()}
     try:
@@ -257,7 +258,7 @@ def _put_back(begun: list[tuple[FileChange, Path | None]]) -> list[str]:
     return left
 
 
-def _write_changes(plan: FixPlan, applied: list[dict[str, object]], begun: list[tuple[FileChange, Path | None]]) -> None:
+def _write_changes(plan: FixPlan, applied: list[dict[str, Any]], begun: list[tuple[FileChange, Path | None]]) -> None:
     copies = {change.after for change in plan.changes if not change.existed_before and not change.removed}
     for change in plan.changes:
         backup: Path | None = None

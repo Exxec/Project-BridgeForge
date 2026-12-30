@@ -32,6 +32,7 @@ import csv
 import io
 import re
 from pathlib import Path
+from typing import Any
 
 from .models import TargetProfile
 from bridgeforge.scan.scanner import (
@@ -141,7 +142,7 @@ def vendor_copy(kind: str, ident: str, from_provider: Path, to_mod: Path, policy
             files_to_copy.append(script_path)
             files_to_copy.extend(_same_mod_script_dependencies(from_provider, script_path))
 
-    copy_plan = []
+    copy_plan: list[dict[str, Any]] = []
     for source_path in files_to_copy:
         relative = _relative(from_provider, source_path)
         target_path = to_mod / relative
@@ -360,7 +361,7 @@ def propose_expected_changes(plan: dict, expected_path: Path, *, build: str, lin
     prefix = prefixes[0] if prefixes else (re.sub(r"[^A-Za-z0-9]", "", mod_id).upper()[:8] or "MOD")
     number = max([int(m.group(1)) for m in (re.fullmatch(rf"EXP-{re.escape(prefix)}-(\d+)", i) for i in ids) if m] + [0])
     added = []
-    deletions = {}
+    deletions: dict[Any, Any] = {}
     for edit in plan["edits"]:
         if edit["action"].startswith("delete this"):
             deletions.setdefault(edit["file"], edit)

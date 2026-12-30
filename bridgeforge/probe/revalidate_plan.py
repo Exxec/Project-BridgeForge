@@ -145,9 +145,9 @@ def _member(archive: dict, record: dict | None, queue: Path, impact: dict, done:
     from bridgeforge.archive import _version_text
 
     folder: Path = archive["folder"]
-    current = (record is not None and isinstance(record.get("verdict"), str) and record.get("id") == archive["id"]
-               and _version_text(record.get("version")) == archive["version"])
-    verdict = record["verdict"] if current else NO_VERDICT.text
+    current = record if (record is not None and isinstance(record.get("verdict"), str) and record.get("id") == archive["id"]
+                         and _version_text(record.get("version")) == archive["version"]) else None
+    verdict = current["verdict"] if current else NO_VERDICT.text
     if not current:
         todo = [f'rerun target-impact, then plan again: bridgeforge target-impact "{impact.get("old_core")}" '
                  f'"{impact.get("new_core")}" "{done}" --write DIR'
@@ -155,12 +155,12 @@ def _member(archive: dict, record: dict | None, queue: Path, impact: dict, done:
     else:
         # target-impact's own next, verbatim, except its workspace step: that one names the queue of the machine and the day the
         # report was made, so it is worked out again here.
-        todo = [str(step) for step in record.get("next") or [] if not _is_setup(str(step))] if verdict != CLEAN else []
+        todo = [str(step) for step in current.get("next") or [] if not _is_setup(str(step))] if verdict != CLEAN else []
     # The queue's copy is restored only when it differs from the archive by evidence (revalidate_steps.queue_copy).
     copy = steps.queue_copy(archive, queue, audit)
     return {"workspace": folder.name, "mod_id": archive["id"], "version": archive["version"], "dependencies": archive["dependencies"],
             "total_conversion": archive["total_conversion"], "archive": str(folder), "verdict": verdict,
-            "fixers_only": bool(current and record.get("fixers_only")), "queue_copy": copy,
+            "fixers_only": bool(current and current.get("fixers_only")), "queue_copy": copy,
             "steps": steps.queue_steps(archive, copy, queue, done) + todo, "current": current}
 
 
@@ -262,19 +262,19 @@ def plan_revalidation(impact: dict, done: Path, queue: Path, *, plan_path: Path 
     for members in by_key.values():
         resolver.resolve(members)
     ordered = {k: sorted(members, key=lambda m: m["workspace"].casefold()) for k, members in by_key.items()}
-    groups = [(_group(ordered[k], keys[k], target_build), ordered[k]) for k in ordered]
-    groups.sort(key=lambda gm: (bool(gm[0]["exempt"]), not gm[0]["live"], gm[0]["validated_by"] is None, gm[0]["validated_by"] or "",
+    pairs = [(_group(ordered[k], keys[k], target_build), ordered[k]) for k in ordered]
+    pairs.sort(key=lambda gm: (bool(gm[0]["exempt"]), not gm[0]["live"], gm[0]["validated_by"] is None, gm[0]["validated_by"] or "",
                                 gm[0]["members"][0]["workspace"].casefold()))
     shown_plan = str(plan_path) if plan_path else "PLAN.json"
-    for number, (group, members) in enumerate(groups, 1):
+    for number, (group, members) in enumerate(pairs, 1):
         group["group"] = number
         group["commands"] = _commands(group, shown_plan, queue, rig, impact, members, target_build)
         # After install, before the smoke: whether the enabled mods link against each other (95.11 follow-up, 2026-12-20). Over
         # the 62 RC10 groups it found two references that fail only when their code runs, both in groups whose smoke passed,
         # so it reports and does not gate the smoke.
         group["link_check"] = None if group["exempt"] else f'bridgeforge probe-group links --queue "{queue}"' + (f' --rig "{rig}"' if rig else "")
-    _note_archived_providers(groups)
-    groups = [group for group, _ in groups]
+    _note_archived_providers(pairs)
+    groups = [group for group, _ in pairs]
     ready = [g["group"] for g in groups if g["live"] and not g["blocked"]]
     rig_arg = f' --rig "{rig}"' if rig else ""
     coverage = cov.tally(len(archives) - len(unread), [s["_reason"] for s in skipped] + unread)
