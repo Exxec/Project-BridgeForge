@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "386f80348b1f8adf9d243b642720876995a7f28e",
+  "date": "2026-12-30",
+  "by": "review of 118.1, 115.1 and 114.2",
+  "scope": [
+    "bridgeforge/machine_ready.py",
+    "bridgeforge/live/run_queue.py",
+    "bridgeforge/live_queue.py",
+    "bridgeforge/test_guard.py",
+    "tools/package_smoke.py",
+    "tests/run_doc_readers.py",
+    "tests/test_machine_ready.py",
+    "tests/test_package_smoke.py",
+    "tests/test_run_doc_readers.py",
+    "tests/test_run_queue.py",
+    ".github/workflows/weekly.yml"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "No real build, no full run of run_doc_readers.py and nothing on Linux was done.",
+    "The repairs themselves (72e64850) had no second reader."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/machine_ready.py",
+      "kind": "K8",
+      "fault": "an all-clear while a queue or game runs, or when the program list cannot be read",
+      "case": "a rig held by a running round",
+      "status": "FIXED",
+      "evidence": "72e64850; test_machine_ready: test_work_that_is_going_on_and_what_is_not_known_are_no_all_clear",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/machine_ready.py",
+      "kind": "other",
+      "fault": "the release command is printed for a run that has just begun",
+      "case": "a run that starts while the page is made",
+      "status": "FIXED",
+      "evidence": "72e64850; test_machine_ready: test_a_run_that_begins_while_the_machine_is_looked_at_keeps_its_rig, test_rigs_that_cannot_be_used",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/live/run_queue.py",
+      "kind": "other",
+      "fault": "an archive starts on a full disk and its failure is final",
+      "case": "the disk fills during the run",
+      "status": "FIXED",
+      "evidence": "72e64850; test_machine_ready: test_a_disk_that_fills_during_a_run_holds_its_record_back_and_not_the_rig",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/machine_ready.py",
+      "kind": "K1",
+      "fault": "a rig without any link to a game, or a mistyped data folder, reads as fine",
+      "case": "no starsector-core",
+      "status": "FIXED",
+      "evidence": "72e64850; test_machine_ready: test_rigs_that_cannot_be_used, test_work_that_is_going_on_and_what_is_not_known_are_no_all_clear",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/machine_ready.py",
+      "kind": "K1",
+      "fault": "an abandoned program in another worktree, below a living shell, or closed to us is not named",
+      "case": "cmd ended, cmd, java",
+      "status": "FIXED",
+      "evidence": "72e64850; test_machine_ready: test_only_old_programs_in_our_folders_whose_starter_ended",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/machine_ready.py",
+      "kind": "other",
+      "fault": "a drive that is not there is a traceback",
+      "case": "Q:/data",
+      "status": "FIXED",
+      "evidence": "72e64850; test_machine_ready: test_low_space_is_judged_at_the_fullest_place_also_for_a_folder_not_made_yet",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/machine_ready.py",
+      "kind": "K1",
+      "fault": "junk in queues.json is dropped without a word",
+      "case": "[\"a\", 5]",
+      "status": "FIXED",
+      "evidence": "72e64850; test_machine_ready: test_the_command",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "tests/test_run_queue.py",
+      "kind": "other",
+      "fault": "the tests depend on this machine's free space",
+      "case": "3 GB free",
+      "status": "FIXED",
+      "evidence": "72e64850; tests/support.room_on_disk",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/live_queue.py",
+      "kind": "K6",
+      "fault": "the plain suite and probe-group live-queue do not look at the disk",
+      "case": "3 GB free",
+      "status": "FIXED",
+      "evidence": "72e64850; test_machine_ready: test_a_group_queue_installs_nothing_on_a_full_disk, test_the_suite_does_not_start_on_a_full_disk",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/live/run_queue.py",
+      "kind": "other",
+      "fault": "asking whether a queue runs can refuse a queue that starts",
+      "case": "both in the same instant",
+      "status": "FIXED",
+      "evidence": "72e64850; test_machine_ready: test_a_queue_that_starts_while_somebody_asks_for_one_is_not_refused",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "tools/package_smoke.py",
+      "kind": "K8",
+      "fault": "the checks inside the environment and after the uninstall are run by no test",
+      "case": "if left: turned into if False:",
+      "status": "FIXED",
+      "evidence": "72e64850; test_package_smoke: test_the_installed_copy_must_come_from_the_environment_and_match_the_commit, test_any_file_or_folder_that_was_not_there_before_is_left_over",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "tools/package_smoke.py",
+      "kind": "K1",
+      "fault": "a file left under another name counts as clean",
+      "case": "tests/support.py in site-packages",
+      "status": "FIXED",
+      "evidence": "72e64850; test_package_smoke: test_any_file_or_folder_that_was_not_there_before_is_left_over",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "tools/package_smoke.py",
+      "kind": "K1",
+      "fault": "PYTHONOPTIMIZE switches the checks off",
+      "case": "PYTHONOPTIMIZE=1",
+      "status": "FIXED",
+      "evidence": "72e64850; test_package_smoke: test_the_installed_copy_must_come_from_the_environment_and_match_the_commit",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": ".github/workflows/weekly.yml",
+      "kind": "other",
+      "fault": "in CI the packages are used inside the checkout",
+      "case": "--keep package-smoke",
+      "status": "FIXED",
+      "evidence": "72e64850; it is kept under runner.temp",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "15",
+      "file": "tests/run_doc_readers.py",
+      "kind": "K4",
+      "fault": "a skipped module counts as one that reads nothing, and --write drops it",
+      "case": "one skipped test",
+      "status": "FIXED",
+      "evidence": "72e64850; test_run_doc_readers: test_a_module_that_skipped_its_reading_test_stays_in_the_list",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "16",
+      "file": "tests/run_doc_readers.py",
+      "kind": "K8",
+      "fault": "an exemption covers every document",
+      "case": "a second document",
+      "status": "FIXED",
+      "evidence": "72e64850; test_run_doc_readers: test_a_module_that_only_opens_a_document_needs_a_written_reason",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "17",
+      "file": "tests/run_doc_readers.py",
+      "kind": "K1",
+      "fault": "copies, long paths and a+ are not seen as reads",
+      "case": "shutil.copy2",
+      "status": "FIXED",
+      "evidence": "72e64850; test_run_doc_readers: test_copies_other_spellings_and_a_plus_are_reads; exists, listings and own PYTHONPATH are named as not seen",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "18",
+      "file": "tests/run_doc_readers.py",
+      "kind": "other",
+      "fault": "what CI runs is not compared",
+      "case": "modules: []",
+      "status": "FIXED",
+      "evidence": "72e64850; test_run_doc_readers: test_what_ci_runs_must_be_what_the_list_says",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "19",
+      "file": "tests/run_doc_readers.py",
+      "kind": "other",
+      "fault": "a document is written down as it was spelled",
+      "case": "DOCS/a.MD",
+      "status": "FIXED",
+      "evidence": "72e64850; test_run_doc_readers: test_copies_other_spellings_and_a_plus_are_reads",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "20",
+      "file": "bridgeforge/test_guard.py",
+      "kind": "K6",
+      "fault": "mass_test starts without a look at the disk",
+      "case": "3 GB free",
+      "status": "LEFT",
+      "evidence": "a mass test plays single short runs and is started by hand; machine-ready says it first",
+      "settled": "2026-12-30"
+    }
+  ]
+}
