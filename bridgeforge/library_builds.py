@@ -253,7 +253,7 @@ def recorded_builds(state: Path) -> list[dict[str, Any]]:
         try:
             entry = json.loads(file.read_text(encoding="utf-8"))
             usable = isinstance(entry, dict) and isinstance(entry.get("core"), str) and isinstance(entry.get("build"), str)
-        except (OSError, ValueError):
+        except (OSError, ValueError):  # the row below says so
             entry, usable = None, False
         found.append(entry if usable else {"build": file.parent.name, "core": f"{file} names no build and core"})
     return found
