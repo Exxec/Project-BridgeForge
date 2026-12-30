@@ -169,7 +169,7 @@ def run_cli(args: argparse.Namespace) -> int:
         from bridgeforge.live.idle_gate import wait
         return wait(args.checks, args.every, say=lambda line: print(line, flush=True))
     else:
-        record = paused()
+        held = paused()
         # `is not None`: a flag holding `{}` still pauses (refusal() refuses it), so status must say so too (review)
-        print(f"PAUSED since {record.get('paused_at')}: {record.get('reason')}" if record is not None else "not paused")
+        print(f"PAUSED since {held.get('paused_at')}: {held.get('reason')}" if held is not None else "not paused")
     return 0

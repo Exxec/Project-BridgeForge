@@ -199,7 +199,7 @@ def pinned_launcher_prefs(values: dict[str, str] | None = None, kept: Path | Non
     others = None if _KEPT.get() else owner_prefs()
     if kept is not None:
         atomic_write_json(kept, {name: {"owner": before.get(name), "pinned": value} for name, value in wanted.items()})
-    write_prefs(wanted)
+    write_prefs({**wanted})
     try:
         yield before
     finally:

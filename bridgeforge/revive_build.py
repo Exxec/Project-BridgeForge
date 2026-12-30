@@ -162,7 +162,7 @@ def relink_then_stamp(workspace: Path, findings: list[dict], *, rescan: Callable
         if applied:
             findings = rescan()
     stamped, stamp = stamp_target_build(working, target, approved=approved, apply=apply and not hold)
-    if hold and (stamp or deferred):
+    if hold and report is not None and (stamp or deferred):
         stamp = {**(stamp or {"from": declared, "to": target}), "state": "HELD",
                  "reason": f"obf-relink {report['state']}: the jars still name {declared}'s internals"}
     if stamped:

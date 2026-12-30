@@ -664,7 +664,7 @@ def _probe_report(args: argparse.Namespace, queue: Path, rig: Path) -> dict | in
 
     try:  # the run's own probe config and enabled list, not whatever the rig holds now (93.29)
         if getattr(args, "config", None) is not None:
-            inputs = {"config": Path(args.config).read_bytes(), "source": f"the config given with --config ({args.config})", "enabled": None}
+            inputs: dict = {"config": Path(args.config).read_bytes(), "source": f"the config given with --config ({args.config})", "enabled": None}
         else:
             inputs = run_inputs(rig, run_id_of_log(args.log))
         config = json.loads(inputs["config"].decode("utf-8"))

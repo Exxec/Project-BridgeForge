@@ -330,9 +330,6 @@
   "bridgeforge/baseline_accept_finding.py": [
    "accept_selected: raise ValueError('give at least one SELECTOR: FINDING_ID[:FILE_PART[:EVIDENCE_PART]].')"
   ],
-  "bridgeforge/baseline_audit.py": [
-   "accept_workspace: raise ValueError(f'{workspace} has no baseline to accept')"
-  ],
   "bridgeforge/behavior_comparison.py": [
    "_vector: raise ValueError('Observed named probe assertions are unavailable')",
    "_approval: raise ValueError('Deviation decision exceeds 1 MiB')",
@@ -1746,12 +1743,6 @@
    "create_runtime_profile: raise ValueError('Scenario marker assertions may not be empty.')",
    "run_runtime_smoke: raise ValueError('No runtime profile found. Create one first.')"
   ],
-  "bridgeforge/safeio.py": [
-   "check_deletable: raise UnsafePathError(f'{lexical} leads to {target}, which is outside the allowed roots (a link out ",
-   "safe_unlink: raise FileNotFoundError(str(raw))",
-   "_lexically_inside: raise UnsafePathError(f'{lexical} is outside the allowed roots')",
-   "safe_rmtree: raise UnsafePathError(f'{target} is a file; use safe_unlink')"
-  ],
   "bridgeforge/save/cmd_save.py": [
    "_run_save_compat: return 2",
    "_run_save_fingerprint: return 2",
@@ -1879,7 +1870,6 @@
    "record: raise ReviewError(f'{source} is no JSON: {exc}') from exc"
   ],
   "bridgeforge/suite_session.py": [
-   "run_cli: return 2",
    "run_cli: return 2"
   ],
   "bridgeforge/suite_skills.py": [
@@ -1989,9 +1979,6 @@
   ],
   "bridgeforge/worktree_tasks.py": [
    "take: raise TaskError('no remote default branch is known; name the commit to start from (--at)')"
-  ],
-  "bridgeforge/zipsafe.py": [
-   "read_limited: raise ZipEntryTooLarge(f'{info.filename}: holds more than the {max_bytes} bytes its header declared'"
   ]
  }
 }

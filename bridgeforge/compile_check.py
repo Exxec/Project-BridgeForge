@@ -15,6 +15,7 @@ import os
 import re
 import tempfile
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -124,7 +125,7 @@ def _cache_dir(name: str) -> Path:
     return Path(tempfile.mkdtemp(prefix=name, dir=_CACHE_ROOT[0]))
 
 
-def _stamp(paths: list[Path]) -> tuple:
+def _stamp(paths: Sequence[Path | str]) -> tuple:
     stamps: list[tuple] = []
     for path in paths:
         try:
@@ -335,7 +336,7 @@ def compile_loose_scripts(root: Path, vanilla_core: Path | None = None, jdk: Pat
     companions = vanilla_loose_scripts(vanilla_core) if vanilla_core is not None else []
     base["vanilla_loose_script_companions"] = len(companions)
     companion_dir, companion_errors, companion_rc = (_compiled_companions(jdk_info.javac, vanilla_core, companions)
-                                                     if companions else (None, [], 0))
+                                                     if companions and vanilla_core is not None else (None, [], 0))
     mod_classpath = classpath_result.classpath() + (os.pathsep + str(companion_dir) if companion_dir else "")
     with tempfile.TemporaryDirectory(prefix="bf-compile-check-") as tmp:
         run = run_javac(jdk_info.javac, mod_classpath, sources, Path(tmp) / "classes")

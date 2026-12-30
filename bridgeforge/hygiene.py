@@ -156,7 +156,7 @@ def _check_interpreter(ruff: list[str] | None) -> dict:
             "ruff": {"available": ruff is not None, "command": " ".join(ruff) if ruff else None, "version": version}}
 
 
-def _run_ruff(top: Path, ruff: list[str], paths: list[str]) -> tuple[list[dict], str | None]:
+def _run_ruff(top: Path, ruff: list[str], paths: list[str] | None) -> tuple[list[dict], str | None]:
     """Ruff findings for `paths` (or the whole folder when `paths` is None), or an error text. Never writes a cache."""
     findings: list[dict] = []
     chunks = [paths[start:start + RUFF_BATCH] for start in range(0, len(paths), RUFF_BATCH)] if paths is not None else [["."]]

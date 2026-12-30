@@ -96,7 +96,10 @@ _INVOKE = re.compile(r"^\s*\d+:\s*invoke\w+\s+#\d+(?:,\s*\d+)?\s+// (?:Interface
 def javap_suspects(listing: str) -> list[tuple[str, str, list[str]]]:
     """(method in class, call, problems) from `javap -c -constants` output. Tracks float pushes since the last invoke:
     fconst/ldc float, and int pushes followed by i2f; any other float-producing instruction makes the value unknown."""
-    found, floats, current, pending_int = [], [], "?", None
+    found: list[tuple[str, str, list[str]]] = []
+    floats: list[float | None] = []
+    current: str = "?"
+    pending_int: float | None = None
     for line in listing.splitlines():
         header = re.match(r"^  (?:public|private|protected|static|final|\s)*[\w.$<>\[\]]+ (\w+)\(", line)
         if header:
@@ -122,7 +125,7 @@ def javap_suspects(listing: str) -> list[tuple[str, str, list[str]]]:
                 floats, pending_int = [], None
                 continue
             count = descriptor.count("F")
-            values = floats[-count:] if count and len(floats) >= count else [None] * count
+            values: list[float | None] = floats[-count:] if count and len(floats) >= count else [None] * count
             if method == "initStar":
                 values = values[:2]
             problems = judge(method, values)

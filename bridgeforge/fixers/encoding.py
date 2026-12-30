@@ -57,6 +57,8 @@ _collected = threading.local()
 
 
 def _record_invalid_byte(exc: UnicodeError) -> tuple[str, int]:
+    if not isinstance(exc, UnicodeDecodeError):  # an encoding error has no byte to skip
+        raise exc
     _collected.offsets.append(exc.start)
     return "", exc.start + 1
 

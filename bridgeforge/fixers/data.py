@@ -25,6 +25,7 @@ import io
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from ..safeio import atomic_write_json
 
@@ -165,7 +166,8 @@ def _approved_row(weapon: str, wpn_path: Path, ctx: _Context):
 def _fix_local_weapon_spec_unregistered(root: Path, options: dict) -> list:
     _f = _fixers()
     ctx = _Context(root, options)
-    additions, refused = [], []
+    refused = []
+    additions: list[tuple[str, list[str], str]] = []
     for weapon, wpn_path in sorted(ctx.unregistered.items()):
         data = _read_wpn(wpn_path)
         if data is None:
@@ -175,14 +177,14 @@ def _fix_local_weapon_spec_unregistered(root: Path, options: dict) -> list:
         if missing:
             refused.append(f"{weapon}: sprite not found: " + ", ".join(missing[:3]))
             continue
-        found = _exact_row(weapon, data, ctx) or _approved_row(weapon, wpn_path, ctx)
+        found: Any = _exact_row(weapon, data, ctx) or _approved_row(weapon, wpn_path, ctx)
         if found is None:
             refused.append(f"{weapon}: no exact row in another version and no owner-approved proposal; "
                            f"draft one with fixers_data.draft_weapon_row_proposals and have the owner approve it")
         elif isinstance(found, str):
             refused.append(f"{weapon}: {found}")
         else:
-            additions.append((weapon, *found))
+            additions.append((weapon, found[0], found[1]))
     if not additions:
         if refused:
             raise _f.FixerError("local-weapon-spec-unregistered: " + "; ".join(refused))

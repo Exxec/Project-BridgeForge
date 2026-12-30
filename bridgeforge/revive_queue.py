@@ -68,10 +68,10 @@ def revive_queue(queue: Path, *, only_status: set[str] | None = None, never_revi
             from concurrent.futures import ProcessPoolExecutor, as_completed
 
             pending = [w for w in workspaces if checkpoint.get(w.name) is None]
-            by_name = {}
+            by_name: dict[str, dict] = {}
             for w in workspaces:
-                if checkpoint.get(w.name) is not None:
-                    by_name[w.name] = checkpoint.get(w.name)
+                if (kept := checkpoint.get(w.name)) is not None:
+                    by_name[w.name] = kept
             done = len(by_name)
             with ProcessPoolExecutor(max_workers=jobs) as pool:
                 futures = {pool.submit(_revive_worker, str(w), str(vanilla_core) if vanilla_core else None, apply, draft_report): w
@@ -86,9 +86,10 @@ def revive_queue(queue: Path, *, only_status: set[str] | None = None, never_revi
             records = [by_name[w.name] for w in workspaces]
             workspaces = []
         for number, workspace in enumerate(workspaces, 1):
-            cached = checkpoint.get(workspace.name)
+            cached = checkpoint.get(workspace.name) or {}
             started = time.perf_counter()
-            if cached is None:
+            took: float | None = None
+            if not cached:
                 try:
                     result = revive_one(workspace, vanilla_core=vanilla_core, apply=apply, draft_report=draft_report)
                     cached = {"workspace": workspace.name, "status": result.get("status"),
@@ -96,12 +97,10 @@ def revive_queue(queue: Path, *, only_status: set[str] | None = None, never_revi
                 except (ReviveError, OSError, ValueError) as exc:
                     cached = {"workspace": workspace.name, "status": "ERROR", "error": str(exc), "blockers": []}
                 checkpoint.add(workspace.name, cached)
-                seconds = time.perf_counter() - started
-            else:
-                seconds = None
+                took = time.perf_counter() - started
             records.append(cached)
             if not quiet:
-                report(number, len(workspaces), workspace.name, cached["status"] or "?", seconds)
+                report(number, len(workspaces), workspace.name, cached["status"] or "?", took)
         counts: dict[str, int] = {}
         for record in records:
             counts[record["status"]] = counts.get(record["status"], 0) + 1

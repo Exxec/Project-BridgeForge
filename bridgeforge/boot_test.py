@@ -335,7 +335,7 @@ def _libs_needed_by_targets(runtime_dir: Path, target_mods: list[str], lib_ids: 
         if not isinstance(dependencies, list):
             needed |= lib_id_set
             continue
-        declared = {dep.get("id") for dep in dependencies if isinstance(dep, dict) and isinstance(dep.get("id"), str)}
+        declared = {dep["id"] for dep in dependencies if isinstance(dep, dict) and isinstance(dep.get("id"), str)}
         needed |= declared & lib_id_set
     return sorted(needed)
 

@@ -251,7 +251,8 @@ def evaluate_upgrade(spec: object, evidence: object, run_identity: object = None
     if result["refusals"]:
         return {**result, "status": "REFUSED"}
     by_name = {s["stage"]: s for s in stages}
-    run_id = run_identity.get("run_id") if isinstance(run_identity, dict) else evidence.get("run_id")
+    named = run_identity if isinstance(run_identity, dict) else evidence
+    run_id = named.get("run_id") if isinstance(named, dict) else None
     judged = fingerprint_judgement(spec, evidence, run_id)
     result["fingerprint_evidence"] = judged
     result["failures"] += judged["failures"]

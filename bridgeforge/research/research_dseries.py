@@ -44,7 +44,7 @@ def load_graph(tree: Path, build: bool) -> tuple[dict | None, dict]:
     command = f'python -m bridgeforge archaeology "{tree}" --output <discovery>/archaeology'
     record = {"name": "archaeology", "tree": tree.name, "command": command}
     graph = _saved_graph(tree, discovery)
-    if graph is not None:
+    if graph is not None and discovery is not None:
         return graph, {**record, "status": "PRESENT", "path": str(discovery / "archaeology" / "architecture.json"), "note": "saved graph, file list and hashes match"}
     if not build:
         return None, {**record, "status": "MISSING", "path": "", "note": "no fresh saved graph; --no-build chosen, so nothing was built"}

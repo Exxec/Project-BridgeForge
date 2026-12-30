@@ -194,14 +194,14 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Real runs, 2026-12-30: all 14 tried give their figures, and 11 of them a mean of 16.75 to 16.98 ms, because the game holds 60 frames a second: what fits into 16.7 ms does not show. So a budget needs a scenario
   heavy enough to pass that. Tests: `test_measured_run.py`; in SPW `test_budget.py` (an overrun, noise, a missing number, and equal runs that must seldom be called over). Open: a real overrun, played three times before and
   after a change.
-  Status: PR #457
+  Status: NEEDS-LIVE (a real overrun, three runs before and three after a change; built in #457 and SPW #12)
 - 110.3 (M) **Check Project Go translations across revisions and mods.** Flag stale translations, broken placeholders,
   inconsistent terminology against a shared glossary and overflow in constrained UI fields. Test two mod versions
   and a second mod sharing terms. Preserve unchanged translations and allow documented exceptions.
   Built 2026-12-30 (Project Go #23): `check-translations` reads one project per mod and, given their previous versions, names stale and lost translations and approved ones that changed; broken placeholders and
   option ids; terms that differ from a shared glossary or between mods; lines over a quarter longer than the longest the game ships in that field (measured on RC10). Exceptions need a reason and hold for one
   text. Three real translations (2,815 texts): 13 broken, 43 glossary, 27 wording, 23 length. Not seen: whether a long line is really cut off. Tests there: `TranslationCheckServiceTest`, `CheckTranslationsCommandTest`.
-  Status: PR #454 (its status; the tool is Project Go #23)
+  Status: DONE 2026-12-30 (#454; the tool is Project Go #23)
 - 110.4 (M) **Rehearse Salvor migrations on a versioned save corpus.** Use local copies only. Validate expected
   changes and unchanged sections after migration, save and reload. Inject a failed migration and prove recovery
   by fingerprint and reload with the original untouched.
@@ -254,13 +254,18 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   (b) built 2026-12-28: the target file came with (a); `balance-verdict RECORD --setting ... --verdict too-weak|right|too-strong --by ... --words "..."` appends what the person who
   played it said to `bridgeforge-state/balance/VERDICTS.jsonl`, beside the rating, and says when the two disagree (then the thresholds are the likely error). A setting nobody
   played is refused; without RECORD it lists the newest verdicts. It moves no threshold. Tests: `test_balance_verdict.py`.
-  Open: VoidSmith's side (c) and the carry-over (d).
+  (c) and (d) built 2026-12-30 in VoidSmith (#20): `balance-propose RECORD --vary NAME` names the value most likely to get the wanted rating, how sure that is and the battle to play next. It takes how far equal battles differ from
+  the repeated ones, assumes only that the share rises or falls along the number, and claims nothing outside the played values. With too few repeats it lists the missing battles: that is its answer to EXORENDER-12, which has one battle
+  of each kind. Verdicts are compared with the target file's bounds; those on other subjects serve as a labelled first guess. Test asked for: `test_balance_fit.py` (a known answer is found; in 50 invented records "95% sure" was wrong in at most a tenth).
+  Open: its first real proposal, which needs repeated battles.
   Moved up by the owner on 2026-12-29: (c) comes before 110.1 to 110.8, because the Missile Haywire marks supply its first real records.
   (e) Added 2026-12-28, for later (owner: "we may have to set voidsmith to produce scenarios to test via bridgeforge then adjust balance based on that"): VoidSmith writes the
   battles to play as a versioned scenario file (setup, settings to try, repeats, what to measure, and why this battle tells the most); BridgeForge checks the file, refuses
   what its test mod cannot stage, plays it behind the usual idle gate and returns a balance record; VoidSmith proposes the next values. A person approves every change of numbers, and a
   round stops at a set number of battles. Needs (c) first, and one test mod that reads its battles from a file instead of compiled Java.
-  Status: OPEN
+  Built 2026-12-30: 128.2 is that test mod, and VoidSmith (#21) writes the next battles as its scenario file from a template (`balance-propose --scenario`): fleets, values, rounds, a limit on the number of battles. A file made from invented data passes this side's shape check.
+  Open: a first round through both, with repeated battles.
+  Status: NEEDS-LIVE (a round of repeated battles from VoidSmith's scenario, then its first proposal)
 
 - 110.10 (M) **Fleet battles for exotics.** Owner 2026-12-29, on the plan below: "Yes this is a good setup." The checks of one mark on standing ships say whether it works, not whether it is fair. Two equal vanilla fleets,
   both flown by the game's AI, one of them with one or two marked ships: a missile-heavy, a mixed and a missile-poor opponent, each played without a mark, with the plain Missile Haywire and with each mark, several times,
@@ -377,7 +382,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Second part 2026-12-30 (#453): 300 became 106 over about a hundred files, again without an ignore or a looser option. Most were lists and dictionaries that never said what they hold. One fault came out: where a class
   has two fields that are called as often, `forwarding-class-method-missing` took its delegate from a set, so another run could write the forwards to the other field; now the first declared one gets them
   (`test_forwarding_methods.py`). Left are mostly calls that only exist on Linux and options that may be missing by their type alone.
-  Status: OPEN (921 of the errors became 300 in #446 and 106 in #453; still open: the other 106)
+  Third part 2026-12-30: the last 106 went, again without an ignore or a looser option, so the baseline is empty and any fault fails. What only Linux has is now behind `sys.platform`, which mypy understands. No wrong result came out;
+  a worker that never started now ends in a sentence instead of "'NoneType' object has no attribute 'pid'".
+  Status: PR #458
 
 **115. Qualify packaged releases and new game builds.**
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in
@@ -400,7 +407,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   projects that use the game's files. It runs none of these checks itself. QUALIFIED, until now set by hand, is set only by `--promote`; `--except GATE=REASON` lets go a gate without evidence, never one that
   failed, and stays in the build's entry. `target set` still makes a build the one we work on: that is needed before anything can be played on it.
   Tests: `test_requalify.py`. Real archive, 2026-12-30: 292 of 457 archives have to have been played on RC10 (264 of them were archived again after the comparison), 165 use nothing it changed.
-  Status: PR #456
+  Status: DONE 2026-12-30 (#456)
 
 **116. Reuse verified failure knowledge.**
 - 116.1 (M) **Index reproductions and verified resolutions.** Link normalized signatures to 108.4 cases, affected
@@ -606,7 +613,7 @@ or failed case against the owning project's tools.
   Owner 2026-12-30, asked whether they are needed when little changes between versions: "yes to the smaller set". The five daily and weekly looks are gone. The archives and the evidence are looked at once per new
   game version (`maintenance run --event game-version --key BUILD`, which `target-bump` names at its end), the shared formats when one changed (`--event format-change --key COMMIT`), the short ones at a session, a
   task, a pull request and a merge. Only the restore keeps a rhythm: every three months, in the free hours of the night. Nothing starts it by itself: `suite-start` names it when it is due.
-  Status: PR #455
+  Status: DONE 2026-12-30 (#455)
 
 **128. Suggestions the owner approved on 2026-12-29.** Asked for "roadmap additions, skills, automation, enhancements" for every project except Exotica; of fifteen
 proposals the owner took the five recommended first ("Yes they sound good"). The fifth, moving 110.9 (c) up, is noted at the end.
@@ -1462,7 +1469,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `na_zgr_makePitch11:...` came back as `zgr_makePitch11:...`; the rule that answers an option is found by that id. `translate-apply`, `translate-batch` and the
   reference prefill compared placeholders only. In a CSV's `options` column they now also compare the ids, in order. The pattern reads 8,059 of vanilla RC10's 8,082 option lines; most of the others are comments. Project Go #23 has the
   same rule. Nightcross itself is active upstream and not ours to repair. Tests: `test_translation.py` `test_a_changed_option_id_is_reported_and_not_applied`, `test_translate_batch.py`.
-  Status: PR #454
+  Status: DONE 2026-12-30 (#454)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

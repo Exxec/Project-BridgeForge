@@ -6,7 +6,7 @@ import random
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from bridgeforge.fixers.encoding import _invalid_utf8_offsets
+from bridgeforge.fixers.encoding import _OFFSET_HANDLER, _invalid_utf8_offsets
 
 
 def _old_loop(raw: bytes) -> list[int]:
@@ -36,6 +36,11 @@ def _cases() -> list[bytes]:
 
 
 class InvalidUtf8OffsetsTests(unittest.TestCase):
+    def test_an_encoding_error_is_not_taken_for_a_bad_byte(self) -> None:
+        _invalid_utf8_offsets(b"")
+        with self.assertRaises(UnicodeEncodeError):
+            "\ud800".encode("utf-8", _OFFSET_HANDLER)
+
     def test_the_one_pass_offsets_equal_the_old_loops(self) -> None:
         for raw in _cases():
             with self.subTest(raw=raw[:60]):

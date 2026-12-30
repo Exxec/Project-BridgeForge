@@ -248,7 +248,7 @@ def _runtime_footprint_artifact(root: Path, save: Path | None, vanilla_core: Pat
             )
             last_error: Exception | None = None
             data = None
-            succeeded = False
+            succeeded: bool | None = False
             for attempt in call_attempts:
                 try:
                     data = attempt()

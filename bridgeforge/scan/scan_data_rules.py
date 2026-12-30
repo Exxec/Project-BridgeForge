@@ -164,7 +164,7 @@ def _rules_whitespace_only_line_cells(text: str) -> list[tuple[int, int, str, st
         return []
     header = [cell[2].strip() for cell in records[0]]
     wanted = [(header.index(name), name) for name in ("conditions", "script") if name in header]
-    found = []
+    found: list[tuple[int, int, str, str]] = []
     for record in records[1:]:
         rule_id = record[0][2].strip() if record else ""
         if not rule_id or rule_id.startswith("#"):

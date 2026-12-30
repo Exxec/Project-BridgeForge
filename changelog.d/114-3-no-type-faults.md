@@ -1,0 +1,1 @@
+- The type check finds no fault left (106 before, 1,073 in the first count), without an ignore or a looser option. A file may still gain none. Waiting for a process that never started now says so (114.3).

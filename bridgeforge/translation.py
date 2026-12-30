@@ -214,11 +214,11 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
                     text = ""
                 cells = list(_csv_cells(text, entry["file"]))
                 header, keys = _csv_row_keys(cells)
-                table: dict[tuple, str] = {}
+                cell_texts: dict[tuple, str] = {}
                 for row, col, s, e, value, q in cells:
                     if row and col < len(header):
-                        table[(keys.get(row), header[col])] = text_of(value)
-                csv_cache[entry["file"]] = table
+                        cell_texts[(keys.get(row), header[col])] = text_of(value)
+                csv_cache[entry["file"]] = cell_texts
             english = csv_cache[entry["file"]].get((entry["context"]["row"], entry["context"]["column"]))
         else:
             if entry["file"] not in json_cache:

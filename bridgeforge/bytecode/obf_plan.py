@@ -238,8 +238,8 @@ def _plan_members(planner: _Planner, class_map: dict[str, str]) -> None:
             if declaring is None and not planner.obf(owner):
                 continue  # a mod class's own member or one inherited from outside the game's internals
             if declaring in planner.mod.uses:
-                target = overrides.get((declaring, name, descriptor))
-                if target is None:
+                target = overrides.get((declaring, name, descriptor)) or {}
+                if not target:
                     continue
             elif declaring is not None:
                 target = {**planner.member_of(declaring, kind, name, descriptor), "declaring": declaring}

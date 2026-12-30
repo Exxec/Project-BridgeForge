@@ -267,6 +267,13 @@ class PortfolioTests(unittest.TestCase):
 
 
 class OwnedProcessTests(unittest.TestCase):
+    def test_a_process_that_never_started_is_named(self):
+        process = AnalysisProcess.__new__(AnalysisProcess)
+        process.job = process.process = None
+        for ask in (lambda: process.pid, process.poll):
+            with self.assertRaisesRegex(RuntimeError, 'never started'):
+                ask()
+
     def test_abrupt_coordinator_death_releases_lease_and_reaps_worker(self):
         with resolved_temp_dir() as root:
             child_script = "import time;from pathlib import Path;from bridgeforge.safeio import atomic_write_json;import os;atomic_write_json(Path('running.json'),{'pid':os.getpid()});time.sleep(60)"

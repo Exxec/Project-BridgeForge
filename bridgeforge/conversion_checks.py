@@ -346,7 +346,7 @@ public class %(class_name)s extends CoreLifecyclePluginImpl {
 
 def lifecycle_plugin_class_name(root: Path) -> str:
     info = _load_lenient_json_file(Path(root) / "mod_info.json")
-    mod_id = info.get("id") if isinstance(info, dict) and isinstance(info.get("id"), str) else Path(root).name
+    mod_id: str = info["id"] if isinstance(info, dict) and isinstance(info.get("id"), str) else Path(root).name
     words = [w for w in re.split(r"[^A-Za-z0-9]+", mod_id) if w]
     return "".join(w[:1].upper() + w[1:] for w in words) + "CoreLifecyclePlugin"
 

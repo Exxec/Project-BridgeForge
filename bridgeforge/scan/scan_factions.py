@@ -450,21 +450,21 @@ def _scan_faction_known_tags(root: Path, result: ScanResult, vanilla_core: Path 
             continue
         for key in _KNOWN_LISTS:
             block = spec.get(key)
-            tags = block.get("tags") if isinstance(block, dict) else None
+            listed_tags = block.get("tags") if isinstance(block, dict) else None
             # A dead tag only costs something when the block gives the faction none of this mod's own items (by id or
             # by a tag a mod item carries): 28 queue mods held 156 findings, mostly dead fighter/weapon tags beside
             # lists that already cover the mod's items (2026-10-05). Exigency's knownShips [exigency_bp, base_bp]
             # still counts: base_bp matched only vanilla hulls, none of Exigency's.
             own_ids, own_tags = _mod_items(root, key)
             listed = {v for k, vals in (block or {}).items() if k != "tags" and isinstance(vals, list) for v in vals if isinstance(v, str)} if isinstance(block, dict) else set()
-            if own_ids and (listed & own_ids or any(isinstance(t, str) and t in own_tags for t in tags or [])):
+            if own_ids and (listed & own_ids or any(isinstance(t, str) and t in own_tags for t in listed_tags or [])):
                 continue
             # Otherwise a dead tag matters when it looks like the mod's own (kadur_theocracy beside kadur_* tags: a
             # renamed tag) or the list gives the faction nothing at all. A tag naming another mod's content (Vayra's
             # Sector lists mayasura_bp, kazeron, westernesse: optional integration) is not flagged (2026-10-05).
-            yields = bool(listed) or any(isinstance(t, str) and t in carried[key] for t in tags or [])
+            yields = bool(listed) or any(isinstance(t, str) and t in carried[key] for t in listed_tags or [])
             own_prefixes = {n.split("_")[0].lower() for n in own_ids | own_tags if "_" in n}
-            for tag in tags or []:
+            for tag in listed_tags or []:
                 if not (isinstance(tag, str) and tag.strip() and tag not in carried[key]):
                     continue
                 if yields and tag.split("_")[0].lower() not in own_prefixes:

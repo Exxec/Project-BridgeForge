@@ -127,7 +127,7 @@ def apply_with_contract(root: Path, document: dict, out_dir: Path | None, in_pla
     else:
         if in_place:
             raise ValueError("LINKED interchange requires a new --out copy; in-place linked application is not supported")
-        target = Path(out_dir).expanduser().resolve()
+        target = Path(out_dir or "").expanduser().resolve()
         if target.exists() or target == root or root in target.parents or target in root.parents:
             raise ValueError("Linked output must be a new directory outside the source")
         with tempfile.TemporaryDirectory(prefix=".bf-linked-", dir=target.parent) as directory:

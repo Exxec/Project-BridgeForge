@@ -7,6 +7,7 @@ decompiled again. A missing Vineflower or JDK is reported as missing, with how t
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import subprocess
@@ -273,13 +274,8 @@ def decompile_report_classes(trees: dict[str, dict], rows: list[dict], matcher: 
     if toolchain is None:
         return {"status": "MISSING", "note": why, "how_to_get": HOW_TO_GET, "classes": [], "candidates": len(rows), "label": STATIC}
     selected = rows[:max_classes]
-    work = tempfile.TemporaryDirectory(prefix="bf-research-cache-") if cache is None else None
-    base = Path(work.name) if work else cache
-    try:
-        classes = _decompile_selected(trees, selected, matcher, base, toolchain)
-    finally:
-        if work:
-            work.cleanup()
+    with contextlib.nullcontext(cache) if cache is not None else tempfile.TemporaryDirectory(prefix="bf-research-cache-") as base:
+        classes = _decompile_selected(trees, selected, matcher, Path(base), toolchain)
     return {"status": "DONE", "vineflower": toolchain.vineflower_version, "jdk": toolchain.jdk, "candidates": len(rows), "decompiled_classes": len(classes),
             "max_classes": max_classes, "cache": str(cache) if cache else "(not kept: no --write)", "classes": classes, "label": STATIC,
             "note": "STATIC derived reading aid (decompiled by Vineflower); the bytecode stays authoritative and this text is never written into a workspace"}

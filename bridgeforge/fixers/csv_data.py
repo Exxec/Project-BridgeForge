@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from bridgeforge.scan.scanner import DESIGN_TYPE_CSV_TARGETS, _FULLWIDTH_NUMBER_CHARS, _NUMBER_CELL, _load_lenient_json_file, _parse_json, _read_csv_rows_lenient, _relative
 from .common import FileChange, FixerError, _csv_escape, _csv_record_texts, _csv_records, _decode, _encode, _field_value, _findings_of, _line_field_spans, _parse_rgb, _raw_csv_spans, _split_terminator, _with_new_cells
@@ -147,7 +148,7 @@ def _fix_csv_missing_design_type_column(root: Path, options: dict) -> list[FileC
         raise FixerError("At least one --id-prefix is required for csv-missing-design-type-column.")
     if not blank and not design_color:
         raise FixerError("--design-color R,G,B is required for csv-missing-design-type-column.")
-    rgb = _parse_rgb(design_color) if not blank else None
+    rgb = _parse_rgb(design_color) if design_color and not blank else None
 
     changes: list[FileChange] = []
     any_csv_fixed = False
@@ -190,7 +191,7 @@ def _fix_csv_missing_design_type_column(root: Path, options: dict) -> list[FileC
     if not any_csv_fixed:
         raise FixerError("Neither ship_data.csv nor weapon_data.csv is missing a tech/manufacturer column.")
 
-    settings_change = None if blank else _add_design_type_color(root / "data" / "config" / "settings.json", design_type, rgb)
+    settings_change = None if rgb is None else _add_design_type_color(root / "data" / "config" / "settings.json", design_type, rgb)
     if settings_change is not None:
         changes.append(settings_change)
     return changes
@@ -222,6 +223,11 @@ def _add_design_type_color(path: Path, name: str, rgb: list[int]) -> FileChange 
     if not isinstance(parsed, dict) or "designTypeColors" not in parsed:
         raise FixerError(f"Edited {path} did not round-trip designTypeColors as expected.")
     return FileChange(path=path, before=raw, after=_encode(new_text, had_bom))
+
+
+def _cell_with(number: str) -> Callable[[re.Match[str]], str]:
+    """The matched cell with `number` in it: its comma and its quotes stay."""
+    return lambda cell: cell[1] + (cell[2] or "") + number + (cell[2] or "")
 
 
 def _fullwidth_cells(path: Path) -> dict[str, str]:
@@ -256,7 +262,7 @@ def _fix_csv_fullwidth_number(root: Path, options: dict) -> list[FileChange]:
         new = text
         for value, number in cells.items():
             cell = re.compile(rf'(^|,)(")?{re.escape(value)}(?(2)")(?=,|\r|\n|$)', re.M)
-            new = cell.sub(lambda m, number=number: m.group(1) + (m.group(2) or "") + number + (m.group(2) or ""), new)
+            new = cell.sub(_cell_with(number), new)
             if cell.search(new) or new.count("\n") != text.count("\n"):
                 raise FixerError(f"{path}: the full-width cell {value!r} could not be rewritten in place; fix it by hand.")
         if new == text:

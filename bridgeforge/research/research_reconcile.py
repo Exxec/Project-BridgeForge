@@ -57,6 +57,7 @@ def container(location: str) -> str:
 
 
 def _row(key: str, atlas: Concept | None, dseries: Concept | None) -> dict:
+    reasons: list[str]
     if atlas is None or dseries is None:
         category, reasons = ("atlas-only", []) if dseries is None else ("dseries-only", [])
     else:

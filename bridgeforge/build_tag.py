@@ -225,7 +225,7 @@ def build_tag(mod_dir: Path, label: str = DEFAULT_LABEL, set_value: int | None =
             new_version_literal = _text_to_string_literal(new_version, raw_value[0])
 
     edits: list[tuple[int, int, str]] = [(name_match.start("value"), name_match.end("value"), new_name_literal)]
-    if version_match is not None and not version_is_object:
+    if version_match is not None and new_version_literal is not None:  # written above for a plain version only
         edits.append((version_match.start("value"), version_match.end("value"), new_version_literal))
     edits.sort(key=lambda item: item[0], reverse=True)
     new_text = text

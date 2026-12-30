@@ -396,14 +396,16 @@ def apply_attempt(workspace: Path, packet: dict, attempt: int, assessment: dict,
         for key in ("packet_sha256", "policy_sha256", "attempt", "working"):
             if now_bound[key] != bound[key]:
                 raise AutoAcceptError(f"{key.split('_')[0]} changed since the attempt was assessed; nothing was applied")
-        entries, payload, journal = [], {}, _journal_path(workspace, packet["id"])
+        entries, journal = [], _journal_path(workspace, packet["id"])
+        payload: dict[str, bytes] = {}
         for name in changed:
             source, target = _safe_target(sandbox, name), _safe_target(working, name)
             before = target.read_bytes() if target.is_file() else b""
             new = _keep_line_endings(before, source.read_bytes()) if source.is_file() else None
             backup = target.with_name(f"{target.name}.pre-bf-escalation-{packet['id']}.bak") if target.is_file() else None
             stage = target.with_name(target.name + ".bf-stage") if new is not None else None
-            payload[name] = new
+            if new is not None:
+                payload[name] = new
             entries.append({"path": name, "target": str(target), "backup": str(backup) if backup else None, "stage": str(stage) if stage else None,
                             "before_sha": _sha(target), "after_sha": hashlib.sha256(new).hexdigest() if new is not None else None, "committed": False})
         try:

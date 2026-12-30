@@ -177,8 +177,8 @@ def verify_reference_rig_manifest(path: Path) -> dict[str, Any]:
     java = manifest.get("bundled_java")
     if isinstance(java, dict):
         java_path = Path(str(java.get("path", "")))
-        actual = _sha256(java_path) if java_path.is_file() else None
-        checks.append({"name": "reference_bundled_java", "status": "PASS" if actual == java.get("sha256") else "FAIL", "detail": f"{java_path}; version={java.get('version') or 'UNKNOWN'}"})
+        found = _sha256(java_path) if java_path.is_file() else None
+        checks.append({"name": "reference_bundled_java", "status": "PASS" if found == java.get("sha256") else "FAIL", "detail": f"{java_path}; version={java.get('version') or 'UNKNOWN'}"})
     else:
         checks.append({"name": "reference_bundled_java", "status": "WARN", "detail": "No bundled Java executable was found at registration."})
     status = "FAIL" if any(item["status"] == "FAIL" for item in checks) else ("WARN" if any(item["status"] == "WARN" for item in checks) else "PASS")

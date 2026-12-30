@@ -81,7 +81,7 @@ ROUND_LINE = re.compile(r"combat-round\|INFO\|round (\d+) of (\d+)")
 class Hands:
     """What the run does to the game; the real one is built from game_click, tests pass fakes."""
 
-    click: Callable[[float, float], None]
+    click: Callable[[float, float], object]
     key: Callable[[int], None]
     scroll: Callable[[float, float, int], None]
     sleep: Callable[[float], None] = time.sleep
