@@ -320,6 +320,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_code_classes` | `(data: bytes, body: int) -> set[int]` | Constant pool indexes a Code attribute's class instructions and catch clauses use (an ldc's too, whatever it loads). |
 | `_collect_csv_column_class_refs` | `(path: Path, column: str, root: Path, references: list[Reference]) -> None` | The column's cells, from the rows the game keeps (RC8-47). |
 | `_commander_can_take` | `(skill: str, listed: list[str], doctrine: dict, vanilla_file: Path, player_only: set[str]) -> bool` | A new fleet's commander can be given `skill` before the load check has taken it out of the list. An absent shuffle probability is 0 (FactionDoctrine reads it with optDouble); a file over a vanilla faction is merged with vanilla's, so its order is not known here. |
+| `_commented_spawns` | `(text: str) -> list[str]` | The commented-out lines that would spawn a fleet, without the comment marks and spaces around them. |
 | `_compiled_without_library` | `(text: str, source: Path, jar_refs: dict[str, set[str]], prefixes) -> bool` | The source's class ships in a jar and that bytecode references nothing of the library, though the source names it: only unused imports, which compile to nothing. Judged from the bytecode, never the text, because a loose script the game compiles itself can fail on an unused import of a missing library. Navarchy of Tania's tania_duel_location and tania_firstmission_intel import Nexerelin classes they never use (ROADMAP-3 item 93.1, 2026-11-17). |
 | `_console_command_classes` | `(root: Path) -> set[str]` | Classes registered in data/console/commands.csv (loaded only by Console Commands). |
 | `_convert_single_quoted_strings` | `(text: str) -> str` | Rewrite `'...'` string tokens (outside double-quoted strings) as `"..."`. |
@@ -586,5 +587,6 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_wing_id_variant_map` | `(path: Path) -> dict[str, str]` | wing_data.csv's own `id` -> `variant` columns: the correct `shipRoles` replacement for a wing id (`shiproles-wing-id`'s fixer). |
 | `_wing_ids_set` | `(path: Path) -> set[str]` | - |
 | `_wing_links` | `(root: Path) -> Iterator[Link]` | - |
+| `_without_the_games_own` | `(commented: list[str], vanilla_core: Path \| None) -> list[str]` | Those lines without the ones the game's own SectorGen.java has as comments too: the pirate spawns of an old version, which other code replaced. A mod that starts from a copy of that file switched nothing off (Adjusted Sector, 2026-12-30, 104.71). |
 | `_without_trailing_commas` | `(text: str) -> str` | - |
 | `_wpn_type_size_index` | `(root: Path, vanilla_core: Path \| None) -> dict[str, dict[str, str]]` | weapon id -> {'type':..., 'size':...} parsed from the actual .wpn spec files. |

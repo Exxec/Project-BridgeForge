@@ -1,0 +1,1 @@
+- `done-audit`, `revive` and `patch-jar-class` look for a mod's libraries in the rig that runs the given core before `In operation/_rig`, so an expansion is no longer reported for what its base mod defines. Commented-out fleet spawns that the game's own sector script has too are not reported (104.71).

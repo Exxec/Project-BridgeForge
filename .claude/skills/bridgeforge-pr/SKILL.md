@@ -76,6 +76,7 @@ part and what failed in it, and records one result for `--suite-line`.
 
 A change to code Salvor imports (`save/`, `live/`, `scan/`, the probe) or to the gene contract: `bridgeforge suite-graph --changed-since origin/main
 --run` runs the sister projects' tests it reaches against this checkout (a few minutes; 111.2).
+After such a merge, `bridgeforge requalify` on Test1 names the evidence that lapsed, and `bridgeforge suite-health` what turned red in another project.
 
 Plain `python` lacks psutil and PATH `java` is Java 8, so use the `.venv` interpreter and JDK 25. From another worktree,
 call the main checkout's `.venv/Scripts/python.exe` by its full path. Read the result from `python -m

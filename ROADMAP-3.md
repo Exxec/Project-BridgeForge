@@ -311,8 +311,10 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   reason, never a pass. Exit 1: the change breaks a test; 2: something it reaches could not be run. Every test of the other project that imports what changed is run, not only the one
   the graph records. Real trial over 40 commits (952 files): 29 test files of Salvor and the contract tests of SPW and RevenantLib pass, in under five minutes; with `genome.gene.validate` broken on purpose, Salvor's `test_gene_saves.py` fails.
   Independent review, same day: six gaps fixed, among them a new break hidden behind an old failure in the same file, and a test with a stand-in counted as proof. Tests: `test_suite_impact_run.py`.
-  Open: binding evidence to the content it was made from so that only affected results lapse, propagation after a merge, and 108.5.
-  Status: OPEN (first part in #423, running the reached tests in PR #461; still open: evidence that lapses by content, propagation after a merge)
+  The rest was looked at on 2026-12-30 and needs no code of its own. Costly evidence already lapses by content and by nothing else: `requalify` compares the core's files for the comparison with the old build, the archive audit and
+  the save rehearsal, and each mod's files for its live run; a suite snapshot is withdrawn only when a change reaches the project that holds it (113.1). A contract pair costs less to run again than to judge. After a merge that touches
+  shared code, `requalify` names what lapsed and `suite-health` (108.5) what turned red; the `bridgeforge-pr` skill says so.
+  Status: DONE 2026-12-30 (#461)
 
 **112. Isolate reproducible failures.** Use 108.4 replay inputs and a qualified 113 baseline.
 - 112.1 (M) **Bisect regressions across revisions.** Hold the other projects and inputs fixed. Recheck both endpoints
@@ -1490,7 +1492,12 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   owner's revivals. With a core given it now runs javac and the game's own Janino, as `revive` does. Over the 68 mods with a guess (42 s) every one of those revivals compiles, one of them with two scripts nothing asks for
   (Musashi-Manufactorum). `mission-variant-not-defined` is low when no mission list of the mod, the game or a dependency names the mission; a mod without a list of its own counted as startable (KIND-STRANGER-Metelson-Industries' jar-only `Test`).
   Tests: `test_done_audit.py`, `test_mission_variant_not_defined.py`.
-  Status: PR #460
+  Status: DONE 2026-12-30 (#460)
+- 104.71 **The libraries came from the old rig, whatever build was asked for** (found 2026-12-30, same audit).
+  `queue_rig_mods` took `In operation/_rig` first. On Test1 that is the RC8 rig, so `done-audit`, `revive` and `patch-jar-class` against RC10 did not see the base mods that lie only in the RC10 rig, and expansions were reported for styles,
+  systems and weapons their base mod defines. The rig whose core is the given one now comes first, `_rig` after it. @RESULT@
+  `campaign-spawn-registration-disabled` leaves out the commented-out pirate spawns the game's own `SectorGen.java` has (line 161 on RC10); Adjusted Sector starts from a copy of it. Tests: `test_queue_rig.py`, `test_scanner.py`.
+  Status: PR #462
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

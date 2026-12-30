@@ -20,7 +20,7 @@ from bridgeforge.lineage import analyze_release_lineage
 from bridgeforge.archive_intake import inspect_zip_archive, stage_zip_archive
 from bridgeforge.library_api import check_dependency_apis, inventory_library_api, match_library_imports
 from bridgeforge.cli import main
-from tests.support import resolved_temp_dir, stub_core
+from tests.support import resolved_temp_dir, stub_core, write_text
 
 
 
@@ -739,6 +739,24 @@ class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object un
             result = scan_mod(root)
             finding = next(item for item in result.findings if item.id == "campaign-spawn-registration-disabled")
             self.assertEqual(finding.file, "src/World.java")
+
+
+    def test_a_spawn_the_game_itself_has_as_a_comment_is_not_one_the_mod_switched_off(self) -> None:
+        # Adjusted Sector starts from a copy of the game's SectorGen.java, old pirate spawns and all (2026-12-30).
+        own = "//\t\tsystem.addSpawnPoint(raiders);\n//\t\t\traiders.spawnFleet();\n"
+
+        def found(commented: str, games: str | None) -> list[list[str]]:
+            with resolved_temp_dir() as root:
+                core = stub_core(root / "core")
+                if games is not None:
+                    write_text(core / "data" / "scripts" / "world" / "SectorGen.java", "class SectorGen {\n" + games + "}\n")
+                write_text(root / "mod" / "mod_info.json", "{}")
+                write_text(root / "mod" / "src" / "World.java", "class World { void generate() {\n" + commented + "} }\n")
+                return [f.evidence[:1] for f in scan_mod(root / "mod", vanilla_core=core).findings if f.id == "campaign-spawn-registration-disabled"]
+
+        self.assertEqual(found(own, own), [])
+        self.assertEqual(found(own + "//  mine.spawnFleet();\n", own), [["1 commented spawn call(s)"]])
+        self.assertEqual(found(own, None), [["2 commented spawn call(s)"]])  # a core without that file excuses nothing
 
 
     def test_scanner_reports_multiplier_expression_passed_to_modify_percent(self) -> None:
