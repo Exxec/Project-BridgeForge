@@ -240,7 +240,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   both flown by the game's AI, one of them with one or two marked ships: a missile-heavy, a mixed and a missile-poor opponent, each played without a mark, with the plain Missile Haywire and with each mark, several times,
   because the AI has no seed. Measured: who wins, ships lost, damage taken, missiles turned, how often the AI used the mark. Needs EXORENDER-17 to pass first. The records go to `balance-record`, and the owner
   shows the results to Shark. Test: two runs without a mark on either side show how far equal fleets differ by chance, and a mark's effect counts only beyond that.
-  2026-12-29: three short trials. In the first two every ship flew home without a shot, because ships made by a script have no crew (RC8-80); the third plays real battles of about two minutes. The first night: three fleets
+  2026-12-29: three short trials. In the first two every ship flew home without a shot, because ships made by a script have no crew (RC8-113); the third plays real battles of about two minutes. The first night: three fleets
   with no mark, the plain system and four marks, twelve rounds with the sides swapped, 216 battles.
   Status: NEEDS-LIVE (the night's 216 battles)
 
