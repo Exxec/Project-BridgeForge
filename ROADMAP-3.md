@@ -385,6 +385,9 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 **120. Synchronize repositories and resume sessions.**
 - 120.1 (M) **Add suite-sync.** Report branches, tracking, dirty files, missing and duplicate clones and open PRs.
   Fetch explicitly and fast-forward only clean eligible branches. Test diverged, detached and offline cases.
+  Built 2026-12-30: `bridgeforge suite-sync [--fetch] [--forward] [--prs]`. A project is known by its `origin`, not by its folder's name. A clone is moved only when it is on the main branch, merely behind, clean and used by no
+  program (a game from its rig counts), judged again just before; a failed fetch is OFFLINE, never up to date. First answer on Test1: BridgeForge, VoidSmith, SPW and Project Go are each cloned twice. A first version from 2026-12-26
+  (`feat/120-suite-session`, no pull request) looked for fixed folder names; from it come the rules for ignored files, for other branches than main and for a git at work. Tests: `test_suite_sync.py`.
   Status: OPEN
 - 120.2 (M) **Add suite-start and suite-finish.** Summarize current work, prior handoff, failed checks, eligible
   roadmap tasks, blockers, machine capacity and Test1 readiness. At closeout check acceptance criteria, tests,
