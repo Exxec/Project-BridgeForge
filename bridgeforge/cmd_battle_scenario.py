@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from .battle_scenario import ScenarioError, battles, compare, compare_lines, play, put_back, read_battles, read_scenario
+from .battle_scenario import ScenarioError, battles, compare, compare_lines, note_lines, play, put_back, read_battles, read_scenario
 from .rig_guard import RigRefused
 from .variant_battles import DEFAULT_BENCHMARK, build, write
 
@@ -56,18 +56,19 @@ def _play(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         print(f"{len(result['battles'])} of {result['planned']} battles played; log {result['log']}")
-        print("\n".join([*(f"FAIL {line}" for line in result["failures"]), *([f"PROBLEM {result['problem']}"] if result["problem"] else []), *compare_lines(result["table"])]))
+        print("\n".join([*(f"FAIL {line}" for line in result["failures"]), *([f"PROBLEM {result['problem']}"] if result["problem"] else []), *compare_lines(result["table"]), *note_lines(scenario)]))
     return 0 if len(result["battles"]) == result["planned"] and not result["problem"] and not result["failures"] else 1
 
 
 def _summary(args: argparse.Namespace) -> int:
-    first = read_scenario(args.scenario, None)["settings"][0]["values"]
+    scenario = read_scenario(args.scenario, None)
+    first = scenario["settings"][0]["values"]
     logs = [log.resolve() for log in args.log]
     if len(set(logs)) < len(logs):
         raise ScenarioError("a log is named twice: its battles would count double")
     rows = [row for log in logs for row in read_battles(log.read_text(encoding="utf-8", errors="replace"))]
     table = compare(rows, first, set(first))
-    print(json.dumps(table, indent=2, ensure_ascii=False) if args.json else "\n".join([f"{len(rows)} battles", *compare_lines(table)]))
+    print(json.dumps(table, indent=2, ensure_ascii=False) if args.json else "\n".join([f"{len(rows)} battles", *compare_lines(table), *note_lines(scenario)]))
     return 0 if rows else 1
 
 
@@ -83,7 +84,7 @@ def _from_variants(args: argparse.Namespace) -> int:
     path = write(scenario, args.to)
     try:
         full = read_scenario(path, args.rig)
-    except ScenarioError:
+    except BaseException:
         path.unlink()  # written a moment ago, and of no use
         raise
     print(f"{path}: {len(full['settings']) - 1} fit(s) and the benchmark's own ship, {battles(full)} battles, at most {full['real_minutes']:g} minutes. Nothing was played.")

@@ -13,7 +13,7 @@ in turn, and how many rounds:
 
 Each fleet fights its own mirror image. A setting's `ship`, a variant id, takes the first ship's place on the tested side only, so the other
 side stays the same for every setting; `variants` holds ship variants no mod has, as their files would read (`variant_battles.py` writes
-such a scenario from VoidSmith's fits). The first setting is the one the others are compared with. `check` refuses what the test mod
+such a scenario from VoidSmith's fits). A setting's `note` is printed beside its results. The first setting is the one the others are compared with. `check` refuses what the test mod
 (`probe-mod/battle-mod`) cannot stage: an unknown key, a ship variant, hull mod or adapter class no listed mod has, a mod the rig lacks
 or whose dependency is not listed. `play` installs the mod with the checked scenario, enables the listed mods and nothing else, plays,
 and puts the rig's mod list back. `summary` compares the settings. The log's BALANCE lines are what `balance-record` reads.
@@ -29,6 +29,7 @@ import statistics
 from pathlib import Path
 from typing import Any
 
+from . import battle_variants
 from .game_csv import game_ids
 from .linkage import _class_names
 from .mod_files import jar_files, read_mod_info
@@ -45,10 +46,8 @@ SCHEMA_VERSION, MAX_BATTLES = 1, 400
 DEFAULTS = {"first_round": 0, "rounds": 1, "battle_seconds": 300, "real_minutes": 60, "speed": 2}
 _LIMITS = {"first_round": (0, 10_000), "rounds": (1, 100), "battle_seconds": (30, 1200), "real_minutes": (1, 600), "speed": (0.25, 4)}
 _KEYS = {"schema_version", "kind", "subject", "why", "mods", "fleets", "settings", "variants", "benchmark", *DEFAULTS}
-_HULL_MOD_LISTS = ("hullMods", "permaMods", "sMods")
-_SETTING_KEYS = {"values", "hullmods", "adapter", "adapter_value", "ship"}
+_SETTING_KEYS = {"values", "hullmods", "adapter", "adapter_value", "ship", "note"}
 _WORD = re.compile(r"[A-Za-z0-9_.+-]+")  # a BALANCE line is split at blanks and `=`
-_FILE_NAME = re.compile(r"[A-Za-z0-9_-]{1,150}")
 _POINTS = re.compile(r"\bBF-BATTLE\|POINTS\|ours=(\S+) theirs=(\S+)")
 _BALANCE = re.compile(r"\bBF-BATTLE\|BALANCE\|(.+)$")
 _FAIL = re.compile(r"\bBF-BATTLE\|FAIL\|(.+)$")
@@ -85,16 +84,7 @@ def _shape_problems(data: dict) -> list[str]:
         problems.append("each fleet needs a name of one word and its ships (variant ids)")
     elif len({f["name"] for f in fleets}) != len(fleets):
         problems.append("two fleets have the same name")
-    return problems + _variant_shape_problems(data.get("variants", [])) + _setting_problems(data.get("settings"))
-
-
-def _variant_shape_problems(variants: object) -> list[str]:
-    """An id becomes a file name in the rig, and modules would name further variants."""
-    if not isinstance(variants, list) or not all(isinstance(v, dict) and isinstance(v.get("variantId"), str) and _FILE_NAME.fullmatch(v["variantId"]) and isinstance(v.get("hullId"), str)
-                                                 and isinstance(v.get("weaponGroups", []), list) and all(isinstance(g, dict) and isinstance(g.get("weapons"), dict) for g in v.get("weaponGroups", []))
-                                                 and all(isinstance(v.get(key, []), list) for key in ("wings", *_HULL_MOD_LISTS)) and not v.get("modules") for v in variants):
-        return ["variants must hold ship variants as in their files, each with a plain variantId and a hullId, and no modules"]
-    return ["two variants have the same variantId"] if len({v["variantId"].casefold() for v in variants}) != len(variants) else []
+    return problems + battle_variants.shape_problems(data.get("variants", [])) + _setting_problems(data.get("settings"))
 
 
 def _setting_problems(settings: object) -> list[str]:
@@ -109,6 +99,8 @@ def _setting_problems(settings: object) -> list[str]:
         problems += [f"setting {number}: unknown key {key}" for key in sorted(set(setting) - _SETTING_KEYS)]
         if "ship" in setting and (not isinstance(setting["ship"], str) or not setting["ship"]):
             problems.append(f"setting {number}: ship must be a variant id")
+        if not isinstance(setting.get("note", ""), str):
+            problems.append(f"setting {number}: note must be a text")
         if not _words(setting.get("hullmods", [])):
             problems.append(f"setting {number}: hullmods must be a list of ids")
         if ("adapter" in setting) != ("adapter_value" in setting) or not all(isinstance(setting.get(key, ""), str) for key in ("adapter", "adapter_value")):
@@ -165,9 +157,9 @@ def _staging_problems(data: dict, rig: Path) -> list[str]:
     ships = {ship for fleet in data["fleets"] for ship in fleet["ships"]} | {setting["ship"] for setting in data["settings"] if "ship" in setting}
     problems += [f"no variant {name}" for name in sorted(_missing_variants(ships - brought, roots))]
     problems += [f"variant {name} is in a mod already" for name in sorted(brought - _missing_variants(brought, roots))]
-    problems += [f"no hull {name.removesuffix('_Hull')}" for name in sorted(_missing_variants({f"{variant['hullId']}_Hull" for variant in own}, roots))]
+    problems += battle_variants.fit_problems(own, roots)
     # A variant that names a weapon the game lacks is a Fatal dialog, a missing hull mod is dropped without a word
-    for what, table_name, wanted in (("hull mod", "hullmods/hull_mods.csv", {name for setting in data["settings"] for name in setting.get("hullmods", [])} | {name for v in own for key in _HULL_MOD_LISTS for name in v.get(key, [])}),
+    for what, table_name, wanted in (("hull mod", "hullmods/hull_mods.csv", {name for setting in data["settings"] for name in setting.get("hullmods", [])} | {name for v in own for key in battle_variants.HULL_MOD_LISTS for name in v.get(key, [])}),
                                      ("weapon", "weapons/weapon_data.csv", {name for v in own for group in v.get("weaponGroups", []) for name in group["weapons"].values()}),
                                      ("wing", "hulls/wing_data.csv", {name for v in own for name in v.get("wings", [])})):
         if wanted:
@@ -323,3 +315,8 @@ def compare_lines(table: list[dict]) -> list[str]:
     if asked >= 10:
         lines.append(f"{asked} comparisons: about {asked / 20:.0f} of them would read `beyond chance` with nothing behind it.")
     return lines
+
+
+def note_lines(scenario: dict) -> list[str]:
+    """What the scenario says about each setting, for example the score somebody predicted: a result is read against it."""
+    return [" ".join(f"{key}={value}" for key, value in sorted(setting["values"].items())) + f": {setting['note']}" for setting in scenario["settings"] if setting.get("note")]

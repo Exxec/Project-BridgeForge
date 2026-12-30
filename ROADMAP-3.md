@@ -195,7 +195,8 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   and with the gene kept, and the fits are ranked by predicted score. Two composed carriers went from about 46 to 74 and 79; a run takes 4 to 6 seconds. Here: `battle-scenario from-variants` writes the battles from
   one or more `legal-variants.json`: the best fits and the benchmark's own ship, each in the same place against the same opponents, from a versioned benchmark (`probe-mod/battle-mod/benchmarks/vanilla-1.json`; a test fails when
   it changes under its name). A variant is taken only when its file is the one the report names, by hash; every hull, weapon, wing and hull mod is looked for in the rig before a start. The game's AI has no seed, so what is matched is
-  the round (side and order), and a difference counts only beyond chance; unequal deployment points are said beside it. Tried on three real hulls without playing; the mod's scripts compile with the game's own compiler. Tests: `test_variant_battles.py`.
+  the round (side and order), and a difference counts only beyond chance; unequal deployment points are said beside it. Tried on seven real reports without playing; the mod's scripts compile with the game's own compiler. An independent review found ten faults in both parts, repaired before this merge
+  (the worst: a variant the game cannot read, or one with a gun in a slot the hull lacks, passed the check). Tests: `test_variant_battles.py`.
   Open: the battles themselves (54 to 72 per hull), and with them whether a better predicted score wins more; the frame cost of a fit with `measured-run`.
   Status: NEEDS-LIVE (fits against benchmark vanilla-1; built in VoidSmith #22 to #24 and PR #465)
 - 110.2 (M) **Compare SPW captures against performance budgets.** Replay matched BridgeForge scenarios before
