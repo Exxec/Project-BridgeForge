@@ -146,6 +146,17 @@ class CommandTests(unittest.TestCase):
                 with self.subTest(wrong):
                     self.assertEqual(self._run(root, *wrong)[0], 2)
 
+    def test_a_used_up_budget_goes_on_from_there_and_the_named_pairs_are_seen_again(self) -> None:
+        with resolved_temp_dir() as root:
+            made = self._projects(root)
+            first = ("--good", made["ours"][0], made["theirs"][0], "--runs", "4")  # the four pairs that say which side it is
+            code, text = self._run(root, *first)
+            self.assertEqual((code, text.count("[")), (1, 4), text)
+            self.assertIn("BUDGET", text)
+            code, text = self._run(root, *first)
+            self.assertEqual((code, text.count("[")), (0, 4), text)  # two new ones, and the two decisive pairs once more
+            self.assertFalse(list((root / "out").glob("*.partial.jsonl")))
+
     def test_the_last_pair_that_fitted_is_where_it_starts(self) -> None:
         with resolved_temp_dir() as root:
             made = self._projects(root)

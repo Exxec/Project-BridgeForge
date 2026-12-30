@@ -125,6 +125,7 @@ LONG_RUNNING_COMMANDS = (
     ("finding-stats",),
     ("suite-bisect",),
     ("minimize-mods",),
+    ("contract-hunt",),
     ("target-bump",),
     ("dependency-graph",),
     ("corpus-recheck",),

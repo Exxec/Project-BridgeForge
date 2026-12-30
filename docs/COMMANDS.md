@@ -1495,7 +1495,7 @@ a pair of projects no longer fits: find out which side's change is enough, which
 | `--good` ('BRIDGEFORGE', 'OTHER') | - | commits of a pair that fitted (default: the last one contract-check --remember kept) |
 | `--bad` ('BRIDGEFORGE', 'OTHER') | default ['main', 'main'] | the pair that does not fit (default: both main branches) |
 | `--from` PROJECT=FOLDER | repeatable | clone this checkout instead of fetching the project from GitHub; repeatable |
-| `--runs` RUNS | default 40 | pairs to run at the most, before the last two are run again (default 40) |
+| `--runs` RUNS | default 40 | pairs to run at the most, before the last two are run again (default 40); the same call again goes on |
 | `--replay` FILE | - | run the decisive pairs of an earlier report again; exit 0 when they answer as it says |
 | `--to` DIR | - | where the report goes (default: bridgeforge-state/contract-hunt) |
 | `--json` | - | - |

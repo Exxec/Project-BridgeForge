@@ -27,9 +27,9 @@ from datetime import date
 from pathlib import Path
 
 from .contract_check import BROKEN, OK, Inaccessible, _run
-from .progress import report
+from .progress import Checkpoint, report
 from .safeio import atomic_write_json
-from .suite_bisect import CHANGED, ENDS, FAILED, FOUND, OTHER_FAILURE, PASSED, UNRESOLVED, BisectError, _discard, line_between, search
+from .suite_bisect import BUDGET, CHANGED, ENDS, FAILED, FOUND, OTHER_FAILURE, PASSED, UNRESOLVED, BisectError, _discard, line_between, search
 from .suite_graph import BRIDGEFORGE, EDGES, _git, _short, affected
 from .suite_restore import address_of, clone_at, clone_history
 
@@ -89,6 +89,22 @@ def asker(contract: str, repo: str, ours: Path, theirs: Path, work: Path, quiet:
     return ask
 
 
+def resuming(ask: Ask, saved: Checkpoint) -> Ask:
+    """`ask`, with the answers of an interrupted or used-up call given again. Only the first time a pair is asked: the second time it is asked to see it once more."""
+    asked: set[Pair] = set()
+
+    def resumed(pair: Pair) -> dict:
+        first, key = pair not in asked, " ".join(pair)
+        asked.add(pair)
+        if first and (row := saved.get(key)) is not None:
+            return {**row, "kept": True}
+        row = ask(pair)
+        saved.add(key, row)
+        return row
+
+    return resumed
+
+
 def _judged(row: dict, fault: str | None) -> str:
     if row["outcome"] == OK:
         return PASSED
@@ -125,7 +141,7 @@ def hunt(good: Pair, bad: Pair, lines: tuple[Callable[[], list[str]], Callable[[
     guilty = []
     for side in enough or moved:
         held = (good if enough else bad)[1 - side]
-        found = _which(side, held, lines[side](), once, known, fault, runs - len(known))
+        found = _which(side, held, lines[side](), once, known, fault, runs - sum(not row.get("kept") for row in known.values()))
         guilty.append({"side": side, "held": held, **found})
         if found["stop"] != FOUND:
             return answer(found["stop"], found["why"], how, guilty)
@@ -146,9 +162,11 @@ def _which(side: int, held: str, commits: list[str], once: Ask, known: dict[Pair
         pair = _pair(side, commit, held)
         new = pair not in known
         row = once(pair)
-        return {"commit": commit, "outcome": _judged(row, fault), "runs": int(new), "exit": 1, "said": row["detail"]}
+        return {"commit": commit, "outcome": _judged(row, fault), "runs": int(new and not row.get("kept")), "exit": 1, "said": row["detail"]}
 
-    found = search(commits, test, runs=max(runs, 0) + 1, cost=1)  # both ends are known by now and cost nothing; search wants room for one before it asks
+    if runs < 1 and len(commits) > 2:
+        return {"stop": BUDGET, "why": "every run was used before this side could be searched", "first_bad": None, "last_good": None, "range": []}
+    found = search(commits, test, runs=max(runs, 1), cost=1)  # both ends are known by now and cost nothing
     return {key: found[key] for key in ("stop", "why", "first_bad", "last_good", "range")}
 
 
@@ -217,7 +235,7 @@ def add_parser(subcommands) -> None:
     parser.add_argument("--good", nargs=2, metavar=("BRIDGEFORGE", "OTHER"), help="commits of a pair that fitted (default: the last one contract-check --remember kept)")
     parser.add_argument("--bad", nargs=2, default=["main", "main"], metavar=("BRIDGEFORGE", "OTHER"), help="the pair that does not fit (default: both main branches)")
     parser.add_argument("--from", dest="sources", action="append", default=[], metavar="PROJECT=FOLDER", help="clone this checkout instead of fetching the project from GitHub; repeatable")
-    parser.add_argument("--runs", type=int, default=RUNS, help=f"pairs to run at the most, before the last two are run again (default {RUNS})")
+    parser.add_argument("--runs", type=int, default=RUNS, help=f"pairs to run at the most, before the last two are run again (default {RUNS}); the same call again goes on")
     parser.add_argument("--replay", type=Path, metavar="FILE", help="run the decisive pairs of an earlier report again; exit 0 when they answer as it says")
     parser.add_argument("--to", type=Path, metavar="DIR", help="where the report goes (default: bridgeforge-state/contract-hunt)")
     parser.add_argument("--json", action="store_true")
@@ -252,15 +270,20 @@ def _hunt(args: argparse.Namespace, work: Path, state: Path) -> dict:
     good, bad = ((_commit(ours, pair[0]), _commit(theirs, pair[1])) for pair in (good_names, args.bad))
     if good == bad:
         raise BisectError("both pairs are the same commits")
-    found = hunt(good, bad, (lambda: line_between(ours, good[0], bad[0]), lambda: line_between(theirs, good[1], bad[1])), ask, args.runs)
+    out = args.to or state / "contract-hunt"
+    name = f"{args.contract}-{_short(args.repo)}-{hashlib.sha256(json.dumps([good, bad]).encode()).hexdigest()[:10]}"
+    asked = {"contract": args.contract, "repo": args.repo, "good": list(good), "bad": list(bad), "python": sys.version}
+    with Checkpoint(out / f"{name}.partial.jsonl", asked) as saved:
+        found = hunt(good, bad, (lambda: line_between(ours, good[0], bad[0]), lambda: line_between(theirs, good[1], bad[1])), resuming(ask, saved), args.runs)
+        if found["stop"] != BUDGET:
+            saved.finish()
     sources = (ours, theirs)
     subjects = {commit: _git(sources[one["side"]], "log", "-1", "--format=%s", commit) or "" for one in found["guilty"] for commit in filter(None, [one["first_bad"], *(row["commit"] for row in one["range"])])}
     makers = {edge.producer for edge in EDGES if edge.what == CONTRACTS[args.contract]}
     guilty = {(BRIDGEFORGE, args.repo)[one["side"]] for one in found["guilty"]}
     result = {"schema_version": 1, "mode": "CONTRACT_HUNT", "contract": args.contract, "repo": args.repo, "good": list(good), "bad": list(bad), **found, "subjects": subjects,
               "readers": [row for maker in sorted(makers & guilty) for row in readers_of(args.contract, maker)]}
-    name = f"{args.contract}-{_short(args.repo)}-{hashlib.sha256(json.dumps([good, bad]).encode()).hexdigest()[:10]}.json"
-    return {**result, "written": str(atomic_write_json((args.to or state / "contract-hunt") / name, result))}
+    return {**result, "written": str(atomic_write_json(out / f"{name}.json", result))}
 
 
 def _replay(args: argparse.Namespace, work: Path) -> int:
