@@ -120,29 +120,53 @@ class RunRecordTests(unittest.TestCase):
         self.assertEqual((untested, current["status"], stale["status"], stale["test_id"]), ("NOT_TESTED", "CURRENT", "STALE", "T1"))
         self.assertEqual(current["provenance"], "BOUND")
 
+    def _again(self, root: Path, first: Path, second: Path):
+        _write(second / "working" / "mod_info.json", '{"id": "s", "version": "1"}')
+
+        def write(spaces: list[Path], manifest_id: str | None = "abc", log: str | None = "log", **seen) -> dict:
+            return write_run_record(root, "T1", spaces, triage={"counts": {}}, verdicts={"m": "PASS", "s": "NOT_ACCEPTED"}, evidence={"log": {"sha256": log}},
+                                    manifest={"manifest_id": manifest_id, "kind": "live", "scenario": "s", "targets": {}, "enabled": [], "runtime": {}, "expected_milestones": []} if manifest_id else None, **seen)
+        return write
+
     def test_recording_one_mod_again_keeps_the_others_of_the_same_run(self) -> None:
+        def named(record: dict) -> list[str]:
+            return [m["workspace"] for m in record["members"]]
+
         with resolved_temp_dir() as root:
             first, second = _workspace(root, "First"), _workspace(root, "Second")
-            _write(second / "working" / "mod_info.json", '{"id": "s", "version": "1"}')
-
-            def write(spaces: list[Path], manifest_id: str | None, noise: int = 0, **seen) -> dict:
-                return write_run_record(root, "T1", spaces, triage={"counts": {"KNOWN-NOISE": noise}}, verdicts={"m": "PASS", "s": "NOT_ACCEPTED"},
-                                        manifest={"manifest_id": manifest_id, "kind": "live", "scenario": "s", "targets": {}, "enabled": [], "runtime": {}, "expected_milestones": []} if manifest_id else None, **seen)
-
-            def named(record: dict) -> list[str]:
-                return [m["workspace"] for m in record["members"]]
-
-            write([first, second], "abc", process_exit_code=0, exercised={"m": 1})
-            again = write([second], "abc")
-            self.assertEqual((named(again), again["process_exit_code"], again["exercised"]), (["Second", "First"], 0, {"m": 1}))
+            write = self._again(root, first, second)
+            write([first, second], process_exit_code=0, process_exit_observed="NATURAL", exercised={"m": 1, "s": 1}, scenario={"m": "a"}, rig_state={"r": 1})
+            again = write([second], exercised={"s": 2}, scenario={"s": "b"})
+            self.assertEqual((named(again), again["exercised"], again["scenario"], again["rig_state"]), (["Second", "First"], {"m": 1, "s": 2}, {"m": "a", "s": "b"}, {"r": 1}))
+            self.assertEqual((again["process_exit_code"], again["process_exit_observed"]), (0, "NATURAL"))
             self.assertEqual(json.loads((root / "_live" / "T1.json").read_text(encoding="utf-8")), again)
             self.assertEqual(len((first / "reports" / "live_runs.jsonl").read_text(encoding="utf-8").splitlines()), 1)
-            self.assertEqual(named(write([first], "abc")), ["First", "Second"])
+            killed = write([first], process_exit_observed="KILLED")
+            self.assertEqual((named(killed), killed["process_exit_code"], killed["process_exit_observed"]), (["First", "Second"], None, "KILLED"))
+            self.assertNotIn("replaced_members", killed)
             self.assertEqual(named(write([first], "other")), ["First"])  # another run that took the name
             self.assertEqual(named(write([second], None)), ["Second"])
+
+    def test_a_second_launch_of_the_same_plan_names_the_others_and_takes_nothing_from_the_first(self) -> None:
+        with resolved_temp_dir() as root:
+            first, second = _workspace(root, "First"), _workspace(root, "Second")
+            write = self._again(root, first, second)
+            write([first, second], exercised={"m": 1})
+            for log in ("another log", None):
+                record = write([second], log=log)
+                self.assertEqual(([m["workspace"] for m in record["members"]], record["replaced_members"], record.get("exercised")), (["Second"], ["First"], None))
+            self.assertNotIn("replaced_members", write([first, second], log="third"))
+
+    def test_an_earlier_record_that_makes_no_sense_does_not_stop_the_recording(self) -> None:
+        with resolved_temp_dir() as root:
+            first, second = _workspace(root, "First"), _workspace(root, "Second")
+            write = self._again(root, first, second)
+            for members in (["x"], [{"mod_id": "a"}], 5):
+                _write(root / "_live" / "T1.json", json.dumps({"manifest_id": "abc", "evidence": {"log": {"sha256": "log"}}, "members": members}))
+                self.assertEqual([m["workspace"] for m in write([first])["members"]], ["First"])
             _write(root / "_live" / "T1.json", "{")
             with contextlib.redirect_stderr(io.StringIO()) as said:
-                self.assertEqual(named(write([first], "abc")), ["First"])
+                write([first])
             self.assertIn("T1.json cannot be read", said.getvalue())
 
     def test_a_record_without_bound_evidence_is_never_current(self) -> None:
