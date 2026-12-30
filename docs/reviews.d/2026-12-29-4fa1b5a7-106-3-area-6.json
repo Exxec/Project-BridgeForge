@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "4fa1b5a730ea6277e6aba4172fc1dcfafcb99883",
+  "date": "2026-12-29",
+  "by": "106.3 area 6",
+  "scope": [
+    "bridgeforge/atlas/",
+    "bridgeforge/corpus/",
+    "bridgeforge/research/"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+  ],
+  "findings": []
+}

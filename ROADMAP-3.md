@@ -412,6 +412,10 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Status: OPEN
 - 122.2 (M) **Add suite-review.** Use the 106 inventory and log to assign independent review, verify findings
   and record unresolved gaps. Demonstrate that changed code invalidates an earlier review.
+  Built 2026-12-29: `bridgeforge suite-review`. A review is a file in `docs/reviews.d/`: its commit, the files it covered, what it did not look at, its findings. A file counts as reviewed only while it is
+  byte for byte the one that was read, so a change takes the review away (`test_a_change_takes_the_review_of_that_file_away_and_no_other`). `next` writes the brief for a fresh reviewer and an empty record,
+  `record` checks the answer, a finding stays UNVERIFIED until `settle` says with what evidence, and `gaps` lists what is open and what no review looked at. The fourteen reviews of 106 and the one of 2026-12-29 are entered,
+  their files taken from the briefs the reviewers had. First answer: outside the tests, 203 files as reviewed, 318 changed since, 135 in no review. Tests: `test_suite_review.py`.
   Status: OPEN
 
 **123. Investigate CI and coordinate PRs.**

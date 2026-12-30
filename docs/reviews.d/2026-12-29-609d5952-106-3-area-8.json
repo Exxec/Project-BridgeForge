@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "609d595277058342bbb5b8d47eb93518702a2de7",
+  "date": "2026-12-29",
+  "by": "106.3 area 8",
+  "scope": [
+    "probe-mod/",
+    "bridgeforge/java/"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+  ],
+  "findings": []
+}

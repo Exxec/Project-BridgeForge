@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "0aeb6292c1b935ee56e289bcfcca6dcf2910e326",
+  "date": "2026-12-28",
+  "by": "106.3 area 3",
+  "scope": [
+    "bridgeforge/scan/"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+  ],
+  "findings": []
+}

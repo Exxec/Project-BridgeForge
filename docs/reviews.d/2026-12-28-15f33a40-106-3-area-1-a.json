@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "15f33a40af711bafc5ed9bf2d82af0bea0d8e1f4",
+  "date": "2026-12-28",
+  "by": "106.3 area 1 a",
+  "scope": [
+    "bridgeforge/fixers/",
+    "bridgeforge/safeio.py",
+    "bridgeforge/zipsafe.py",
+    "bridgeforge/jar_call_rewrites.py",
+    "bridgeforge/signature_rewrites.py",
+    "bridgeforge/forwarding_methods.py",
+    "bridgeforge/delegate_method.py",
+    "bridgeforge/procgen_args.py",
+    "bridgeforge/obf_relink.py",
+    "bridgeforge/vanilla_migration.py",
+    "bridgeforge/provider_renamed_ids.py",
+    "bridgeforge/campaign_layout.py",
+    "bridgeforge/substitutes.py",
+    "bridgeforge/removals.py",
+    "bridgeforge/hand_remove.py",
+    "bridgeforge/strip_plan.py",
+    "bridgeforge/translation.py",
+    "bridgeforge/translation_formats.py",
+    "bridgeforge/translate_batch.py",
+    "bridgeforge/bytecode/jar_patch.py",
+    "bridgeforge/bytecode/bytecode_relink.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+  ],
+  "findings": []
+}

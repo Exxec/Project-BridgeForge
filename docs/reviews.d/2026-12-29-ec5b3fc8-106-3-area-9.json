@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "ec5b3fc8a065ac7af1d41b0297c2a62e1a1b732a",
+  "date": "2026-12-29",
+  "by": "106.3 area 9",
+  "scope": [
+    ".github/",
+    "tools/",
+    ".claude/",
+    "tests/run_partitioned.py",
+    "tests/support.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here.",
+    "The test modules were searched for stand-ins and not read one by one, so they are not in the scope.",
+    "Not reached: the stand-ins of rig_doctor."
+  ],
+  "findings": []
+}

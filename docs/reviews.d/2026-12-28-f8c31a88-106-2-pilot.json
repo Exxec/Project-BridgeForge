@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "f8c31a88af6539da28e1c637c0d77127f11010d2",
+  "date": "2026-12-28",
+  "by": "106.2 pilot",
+  "scope": [
+    "bridgeforge/live/",
+    "bridgeforge/rig/",
+    "bridgeforge/probe/"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The findings and what became of them are in docs/WHOLE_REPO_REVIEW_LOG.md, not here."
+  ],
+  "findings": []
+}
