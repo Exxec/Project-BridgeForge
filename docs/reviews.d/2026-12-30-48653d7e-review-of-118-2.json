@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "48653d7e3f590c95e91671681b9a6a99f6cb8688",
+  "date": "2026-12-30",
+  "by": "review of 118.2",
+  "scope": [
+    "bridgeforge/recovery_rehearsal.py",
+    "bridgeforge/snapshot_restore.py",
+    "tests/test_recovery_rehearsal.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "Nothing was run on Linux; the finding there was reasoned.",
+    "The real snapshot was seen only through its newest record.",
+    "uv's way to the network was not tried.",
+    "The repairs themselves (27f1400b) had no second reader."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "K8",
+      "fault": "a file missing from an archive of the snapshot passes",
+      "case": "current/Done/Alpha/Alpha/data/a.csv deleted",
+      "status": "FIXED",
+      "evidence": "27f1400b; every source is counted by name against the recorded number",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "K8",
+      "fault": "without Done/ here an archive with one deleted file is left out without a word",
+      "case": "Alpha and Beta each with a deleted note, empty root",
+      "status": "FIXED",
+      "evidence": "27f1400b; an archive is gone only when all its files are",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "a read-only file keeps the folder and loses the whole result",
+      "case": "one read-only csv in an archive",
+      "status": "FIXED",
+      "evidence": "27f1400b; _take_away; a folder that stays is named, exit 3",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "K8",
+      "fault": "archives missing from the snapshot pass",
+      "case": "Done/Late made after the snapshot",
+      "status": "FIXED",
+      "evidence": "27f1400b; older ones FAIL, newer ones are NOT CHECKED",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "K8",
+      "fault": "a snapshot older than an archive is not told",
+      "case": "an archive renewed since",
+      "status": "FIXED",
+      "evidence": "27f1400b; named as newer; the snapshot's age is shown",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "K8",
+      "fault": "a snapshot on the data's own drive counts as help against a lost disk",
+      "case": "C: and C:",
+      "status": "FIXED",
+      "evidence": "27f1400b; a WARNING line, and the text says lost data",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/snapshot_restore.py",
+      "kind": "K8",
+      "fault": "a folder that could not be opened is lost when only parts are restored",
+      "case": "unlisted: Done/Alpha or Done/.",
+      "status": "FIXED",
+      "evidence": "27f1400b; _narrowed keeps the part itself and what is above it; the rehearsal says NOT CHECKED",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "the monthly turn does not reach all archives",
+      "case": "one archive more each month",
+      "status": "FIXED",
+      "evidence": "27f1400b; those never tried, or longest ago, come first; a record remembers",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "one empty working copy fails the whole part",
+      "case": "a label with 0 files",
+      "status": "FIXED",
+      "evidence": "27f1400b; named and left out",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "K8",
+      "fault": "missing memory or working copies are not told",
+      "case": "a snapshot without claude-memory",
+      "status": "FIXED",
+      "evidence": "27f1400b; NOT CHECKED",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "the list of handwork leaves out what no snapshot takes",
+      "case": "original/, AGENTS.md, ~/.claude",
+      "status": "FIXED",
+      "evidence": "27f1400b; added",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "on Linux the killed queue's run lives on",
+      "case": "start_new_session twice",
+      "status": "FIXED",
+      "evidence": "27f1400b; its descendants are ended too",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "tests/test_recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "the queue tests fail on a full disk",
+      "case": "3 GB free in the queue's process",
+      "status": "FIXED",
+      "evidence": "27f1400b; asked before; the rehearsed queue does not ask",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "the reason shown for a failed look at the dependencies is the wrong line",
+      "case": "uv offline",
+      "status": "FIXED",
+      "evidence": "27f1400b; the first line that says error",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "one of three measured lists is looked at",
+      "case": "slow_tests.json of 2026-10-23",
+      "status": "FIXED",
+      "evidence": "27f1400b; all three",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "the time for everything is told as if it were measured",
+      "case": "three small archives",
+      "status": "FIXED",
+      "evidence": "27f1400b; called a rough guess",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "17",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "the queue imports from the folder it is started in",
+      "case": "another bridgeforge/ there",
+      "status": "FIXED",
+      "evidence": "27f1400b; it starts in the throwaway folder",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "18",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "K8",
+      "fault": "a damaged snapshot.json reads as no snapshot",
+      "case": "{",
+      "status": "FIXED",
+      "evidence": "27f1400b; exit 2 with the reason",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "19",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "a damaged list of deleted files is a traceback",
+      "case": "Done: null",
+      "status": "FIXED",
+      "evidence": "27f1400b; _recorded_gone refuses it",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "20",
+      "file": "bridgeforge/recovery_rehearsal.py",
+      "kind": "other",
+      "fault": "it starts beside a live run and on a full disk",
+      "case": "a queue at work",
+      "status": "FIXED",
+      "evidence": "27f1400b; busy and low_space",
+      "settled": "2026-12-30"
+    }
+  ]
+}
