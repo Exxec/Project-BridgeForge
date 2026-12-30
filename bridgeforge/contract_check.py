@@ -234,6 +234,7 @@ def add_parser(subcommands) -> None:
                                     "reader, and the readers of the gene contract against this checkout's contract; exit 1 when a pair is broken, 2 when one could not be checked")
     parser.add_argument("--allow-unchecked", action="append", default=[], metavar="REPO", choices=sorted({SPW, *(consumer.repo for consumer in GENE_CONSUMERS)}),
                         help="exit 0 when the only trouble is that this project could not be checked (a CI job without access to the private ones); repeatable")
+    parser.add_argument("--remember", action="store_true", help="keep the commits of each pair that fits in bridgeforge-state, where contract-hunt starts from when one breaks later; not from a checkout with changes")
     parser.add_argument("--json", action="store_true")
 
 
@@ -243,6 +244,13 @@ def run_cli(args: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         rows = check(clone, commit_of(checkout_root()), Path(folder).resolve())
     print(json.dumps({"schema_version": 1, "pairs": rows}, indent=2) + "\n" if args.json else render(rows), end="")
+    if args.remember:
+        from .contract_hunt import remember
+        from .paths import state_dir
+
+        clean = _run(["git", "status", "--porcelain"], checkout_root())
+        kept = remember(rows, state_dir(), clean.returncode == 0 and not clean.stdout.strip())
+        print(f"kept as fitting: {', '.join(kept)}" if kept else "nothing kept: this checkout has changes, or no pair fits", file=sys.stderr)
     code = exit_code(rows)
     if code != 2 or not args.allow_unchecked:
         return code

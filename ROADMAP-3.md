@@ -434,6 +434,10 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Status: OPEN
 - 123.3 (M) **Add contract-guardian and regression-hunter.** Use 108, 111 and 112 to trace an incompatible export
   to affected consumers, minimize the case and identify the offending change with replay evidence.
+  Built 2026-12-29: `contract-check --remember` keeps the commits of each pair that fits, and `bridgeforge contract-hunt CONTRACT PROJECT` starts from there when one breaks. It moves one side alone (the smallest
+  case; when neither alone is enough it says that it takes both), searches that side's main line with 112.1's search while the other is held still, and runs the pair before the commit and the pair with it once more
+  before it names it. The report lists who else reads what that project makes, with tests, and `--replay` runs the two pairs again later. A pair that breaks in another way, or cannot be run, is gone around.
+  Trial on the real BridgeForge and SPW: a renamed field planted third of five commits was named. For game mods the same two halves are `minimize-mods` (112.2) and `suite-bisect` (112.1). Tests: `test_contract_hunt.py`.
   Status: OPEN
 
 **124. Audit evidence and collect decisions.**
