@@ -3134,7 +3134,7 @@ run a plan's groups one after another: install (staging providers, probe save af
 | `--json` | - | - |
 | `--without-last-pass-mods` | - | do not enable the mods a member's last pass had besides its own dependencies (ROADMAP-3 129.5) |
 | `--other-build` REASON | - | the rig's core is not the target build, on purpose; say why (else the command refuses) |
-| `--strict` | - | exit 1 unless every mod passed and nothing needs a look (for `live run-queue`) |
+| `--strict` | - | exit 1 unless every mod passed and nothing needs a look, 40 when the run finished but a finding needs a person (for `live run-queue`) |
 
 ## probe-group regress
 
@@ -3156,7 +3156,7 @@ unattended regression pass: group every LIVE_VALIDATED workspace, then install, 
 | `--queue` QUEUE | - | - |
 | `--json` | - | - |
 | `--other-build` REASON | - | the rig's core is not the target build, on purpose; say why (else the command refuses) |
-| `--strict` | - | exit 1 unless every mod passed and nothing needs a look (for `live run-queue`) |
+| `--strict` | - | exit 1 unless every mod passed and nothing needs a look, 40 when the run finished but a finding needs a person (for `live run-queue`) |
 
 ## probe-group duel
 
@@ -3210,7 +3210,7 @@ per-mod verdicts for a group's run log
 
 | Argument | Notes | Help |
 |---|---|---|
-| `--strict` | - | exit 1 unless every mod passed and nothing needs a look (for `live run-queue`) |
+| `--strict` | - | exit 1 unless every mod passed and nothing needs a look, 40 when the run finished but a finding needs a person (for `live run-queue`) |
 | `log` | - | the run's stdout log (bf-test launch) or the rig's starsector.log |
 | `--rig` RIG | - | - |
 | `--queue` QUEUE | - | - |

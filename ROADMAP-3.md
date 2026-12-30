@@ -476,7 +476,8 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
   Built 2026-12-29: `bridgeforge live run-queue PLAN --write FILE` (`live/run_queue.py`): a run is any command with an id; exit code 0 is a pass. The rig is put back after each run, never under an open game; `--record` runs a
   pass's record step; an interrupted run is played again, a failed one is not. After review: each step is written down first, so a queue that died does what it owes; what a run started ends with it; `report`, `live-queue`
   and `regress` have `--strict`, because they end with 0 also for a FAIL. Tests: `test_run_queue.py`. Not done: `live-queue` itself behind the gate for each group; the first real evening's queue.
-  Status: NEEDS-LIVE (the first evening's queue on Test1)
+  Seen 2026-12-29: queues of a diagnosis with its follow-up, a mod-list bisection and trial battles ran on Test1 and put the rig back; tonight's queue has six runs.
+  Status: NEEDS-LIVE (a whole night's queue on Test1)
 - 128.4 (M) **Build RevenantLib against the target and list who uses what.** Compile it against the target core, correct its game version, and keep a table of revived mods by the classes and methods they call, so
   that a change names the mods to test again. The owning change is made in RevenantLib. Uses 110.8 and 111.1. Test: a removed method names its callers.
   Built 2026-12-29: `bridgeforge library-users LIBRARY [--against NEW]` (`library_users.py`, `library_changes.py`), for any library with a jar. Every use is looked up in both versions as Java does: a call through
@@ -509,7 +510,9 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
 - 129.6 (M) **Finish a run without a person.** After a run: judge it, record and archive a pass under the owner's standing word (never a comparison, gene, composition, experiment or `DIAG-` run), and bring back only what
   needs a decision. Test: a pass, a pass with an open finding, a crash, a `DIAG-` run.
   Found 2026-12-29: `probe-group live-queue --archive` already judges, records and archives a plan's groups. What is left is every other kind of run, which comes with 128.3.
-  Status: OPEN
+  Built 2026-12-29: a queue run that finished and leaves a question ends with 40 (`report --strict` with only failed checks, `followup --run` with items for a person) and reads NEEDS_PERSON: its dependents play, it is
+  never recorded, and `morning-report` lists it. A crash stays FAILED. A plan that would record a `DIAG-` run is refused whole. Tests: `test_run_queue.py` (all four cases), `test_battle_retry.py`.
+  Status: NEEDS-LIVE (a revival's run through `live run-queue --record`)
 - 129.7 (S) **Morning report.** One page: what ran overnight, what passed, what was archived, what needs the owner. Built on `suite-health` and the live ledger. Test: a night with a crash and an interrupted run.
   Built 2026-12-29: `bridgeforge morning-report` (`morning_report.py`), with how each run ended (a Fatal, a person at the computer, cut off), its recorded verdict, the run queues (`live run-queue` now remembers where
   it wrote), the archives, the projects' checks and what waits for the owner. An independent review found nine gaps, the worst a stuck run called finished; on the runs since 26 December the fixed

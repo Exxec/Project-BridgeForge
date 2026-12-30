@@ -144,7 +144,7 @@ def _run_queue(args: argparse.Namespace) -> int:
         return 2
     for row in result["runs"]:
         steps = "".join(f"; {key.replace('_', ' ')}: {row[key]}" for key in ("put_back", "when_passed") if key in row)
-        print(f"{row['result']:8} {row['id']}: {row['detail']}{steps}")
+        print(f"{row['result']:12} {row['id']}: {row['detail']}{steps}")
     if result["stopped"]:
         print(f"Stopped: {result['stopped']}. Not played: {', '.join(result['not_played']) or 'nothing'}. The same command goes on from here.")
     return 1 if result["stopped"] or result["attention"] else 0

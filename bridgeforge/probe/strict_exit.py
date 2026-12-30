@@ -1,16 +1,19 @@
 """The end of a `probe-group` command: its JSON and its exit code (ROADMAP-3 128.3).
 
 `report`, `live-queue` and `regress` end with 0 once they have an answer, also when it is FAIL: a person reads it. A queue of runs reads
-only the exit code, so `--strict` makes anything but a complete pass a 1."""
+only the exit code, so `--strict` makes anything but a complete pass a 1, or a 40 when the game finished and only a finding waits for
+a person's answer (129.6)."""
 from __future__ import annotations
 
 import argparse
 import json
 
+NEEDS_PERSON_EXIT = 40  # no small number: Windows programs end with 3 when they abort or miss a path, and that is a failure
+
 
 def add_strict(*commands: argparse.ArgumentParser) -> None:
     for command in commands:
-        command.add_argument("--strict", action="store_true", help="exit 1 unless every mod passed and nothing needs a look (for `live run-queue`)")
+        command.add_argument("--strict", action="store_true", help="exit 1 unless every mod passed and nothing needs a look, 40 when the run finished but a finding needs a person (for `live run-queue`)")
 
 
 def all_passed(result: dict) -> bool:
@@ -25,9 +28,17 @@ def all_passed(result: dict) -> bool:
     return bool(judged)
 
 
+def only_findings(result: dict) -> bool:
+    """A report of a run that ended as it should, in which a check failed. A crash is no finding, and any other verdict says the run did not show enough."""
+    if result.get("stopped") or result.get("interruption") or result.get("fatal"):
+        return False
+    members = result.get("members")
+    return isinstance(members, dict) and bool(members) and all(verdict["verdict"] in ("PASS", "FAIL") and not verdict.get("crashes") for verdict in members.values())
+
+
 def finish(args: argparse.Namespace, result: dict) -> int:
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     if getattr(args, "strict", False):
-        return 0 if all_passed(result) else 1
+        return 0 if all_passed(result) else NEEDS_PERSON_EXIT if only_findings(result) else 1
     return 1 if args.probe_group_command == "record" and (result.get("stopped") or result.get("left_out")) else 0
