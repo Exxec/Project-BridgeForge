@@ -189,10 +189,11 @@ class TimeoutTests(unittest.TestCase):
                     make(f'"{sys.executable}" "{agent}" "{child}" "{pulse}"', timeout=4)(chunk)
                 self.assertLess(time.monotonic() - started, 20)
                 self.assertIn("started", stopped.exception.output)
-                time.sleep(0.5)
-                beats = pulse.read_text(encoding="utf-8") if pulse.is_file() else ""
-                time.sleep(1)
-                self.assertEqual(beats, pulse.read_text(encoding="utf-8") if pulse.is_file() else "")
+                beats = []  # one that lives beats ten times a second for half a minute; on a busy machine Windows takes a moment to end it
+                while len(beats) < 5 and (len(beats) < 2 or beats[-1] != beats[-2]):
+                    time.sleep(1)
+                    beats.append(pulse.stat().st_size if pulse.is_file() else 0)
+                self.assertEqual(beats[-1], beats[-2])
 
     def test_what_an_agent_leaves_running_is_stopped_when_it_ends(self) -> None:
         with resolved_temp_dir() as root:
