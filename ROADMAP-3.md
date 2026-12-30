@@ -240,7 +240,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   both flown by the game's AI, one of them with one or two marked ships: a missile-heavy, a mixed and a missile-poor opponent, each played without a mark, with the plain Missile Haywire and with each mark, several times,
   because the AI has no seed. Measured: who wins, ships lost, damage taken, missiles turned, how often the AI used the mark. Needs EXORENDER-17 to pass first. The records go to `balance-record`, and the owner
   shows the results to Shark. Test: two runs without a mark on either side show how far equal fleets differ by chance, and a mark's effect counts only beyond that.
-  Status: OPEN
+  2026-12-29: three short trials. In the first two every ship flew home without a shot, because ships made by a script have no crew (RC8-80); the third plays real battles of about two minutes. The first night: three fleets
+  with no mark, the plain system and four marks, twelve rounds with the sides swapped, 216 battles.
+  Status: NEEDS-LIVE (the night's 216 battles)
 
 - 110.11 (M) **The same battles with modded fleets.** Owner 2026-12-29: "do another round of testing with modded fleets from the most popular 5 mods. Especially UAF, diable avianics, arma armetura, scalar tech and possibly
   interstellar imperium ... I'd like to see if it makes any difference". 110.10's battles, each mod's fleet of its own standard loadouts (80 to 90 deployment points) against its mirror image, with the mark on the first
