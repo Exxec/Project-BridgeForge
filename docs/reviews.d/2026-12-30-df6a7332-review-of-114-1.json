@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "df6a7332c86f8135a8cf618c251a1318e76a6768",
+  "date": "2026-12-30",
+  "by": "review of 114.1",
+  "scope": [
+    "tests/behaviour.py",
+    "tests/behaviour_map.py",
+    "tests/test_behaviour_map.py",
+    ".github/workflows/ci.yml",
+    "tests/run_partitioned.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "No run on GitHub, no whole shard under coverage and nothing on Linux was seen.",
+    "The repairs themselves (535a7da5) had no second reader."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": ".github/workflows/ci.yml",
+      "kind": "other",
+      "fault": "the CI step ends with a traceback: the job lacks the package's dependencies",
+      "case": "No module named psutil",
+      "status": "FIXED",
+      "evidence": "535a7da5; test_the_workflow_measures_what_the_map_asks_for; an import error is exit code 2",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "tests/run_partitioned.py",
+      "kind": "other",
+      "fault": "the pre-push hook cannot start the file by its path",
+      "case": "python tests/run_partitioned.py",
+      "status": "FIXED",
+      "evidence": "535a7da5; test_the_hook_can_start_the_file_by_its_path",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "tests/behaviour.py",
+      "kind": "K8",
+      "fault": "--help counts as running a command and a wrong option as seeing it fail",
+      "case": "main([command, '--help'])",
+      "status": "FIXED",
+      "evidence": "535a7da5; test_a_command_is_known_by_its_words_and_how_it_ended; a command no test sees work is now a list of its own",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": ".github/workflows/ci.yml",
+      "kind": "other",
+      "fault": "a second attempt reads the first one's report as a record",
+      "case": "artifact behaviour-map",
+      "status": "FIXED",
+      "evidence": "535a7da5; the report has another name",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "tests/behaviour_map.py",
+      "kind": "K1",
+      "fault": "a missing shard is not noticed",
+      "case": "one record of eight",
+      "status": "FIXED",
+      "evidence": "535a7da5; test_the_shards_are_put_together_and_all_must_be_there",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "tests/behaviour_map.py",
+      "kind": "K8",
+      "fault": "a new unreached refusal takes the place of an old one",
+      "case": "one allowed, another one now",
+      "status": "FIXED",
+      "evidence": "535a7da5; test_one_refusal_does_not_take_the_place_of_another",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "tests/behaviour.py",
+      "kind": "K8",
+      "fault": "a program that never started counts as started",
+      "case": "C:/no/where/javac.exe",
+      "status": "FIXED",
+      "evidence": "535a7da5; test_a_shard_writes_what_its_tests_did",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "tests/behaviour_map.py",
+      "kind": "K1",
+      "fault": "refusals on the line of their own condition, or told to be left out of the coverage, are not seen",
+      "case": "if x: raise ...",
+      "status": "FIXED",
+      "evidence": "535a7da5; test_one_refusal_does_not_take_the_place_of_another; `return 2 if` and `return 1` are named in the docstring as not looked at",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "tests/behaviour.py",
+      "kind": "K1",
+      "fault": "a group that does something by itself can never be listed",
+      "case": "owner-inbox",
+      "status": "FIXED",
+      "evidence": "535a7da5; test_a_command_is_known_by_its_words_and_how_it_ended",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "tests/test_behaviour_map.py",
+      "kind": "K8",
+      "fault": "thirteen broken behaviours pass the tests",
+      "case": "a returned 2 counts as 0",
+      "status": "FIXED",
+      "evidence": "535a7da5; thirteen changes were made again and are caught",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": ".github/workflows/ci.yml",
+      "kind": "K1",
+      "fault": "a coverage below the floor skips the map",
+      "case": "99 % of the floor",
+      "status": "FIXED",
+      "evidence": "535a7da5; a step of its own, with --fail-under=0",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "tests/behaviour.py",
+      "kind": "other",
+      "fault": "what setUp checks counts for a test that checks nothing",
+      "case": "a test with body pass",
+      "status": "LEFT",
+      "evidence": "what setUp checks is checked for each of its tests",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "tests/behaviour.py",
+      "kind": "K8",
+      "fault": "AsyncMock's own assertions and a bare assert do not count",
+      "case": "assert_awaited",
+      "status": "FIXED",
+      "evidence": "535a7da5; AsyncMock counts; a test with only a bare assert stays in the baseline",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "tests/behaviour.py",
+      "kind": "K8",
+      "fault": "a crash counts as seen to fail",
+      "case": "a TypeError in the handler",
+      "status": "FIXED",
+      "evidence": "535a7da5; test_an_uncovered_command_and_a_missing_failure_check_are_named",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "15",
+      "file": "tests/behaviour_map.py",
+      "kind": "other",
+      "fault": "a refusal only Windows reaches is named",
+      "case": "coverage is measured on Ubuntu",
+      "status": "LEFT",
+      "evidence": "measuring coverage on Windows too would cost each run minutes",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "16",
+      "file": "tests/behaviour.py",
+      "kind": "other",
+      "fault": "a failure's traceback shows the recorder",
+      "case": "any failing assertion",
+      "status": "FIXED",
+      "evidence": "535a7da5; unittest leaves the module's frames out",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "17",
+      "file": "tests/run_partitioned.py",
+      "kind": "other",
+      "fault": "the recorder is kept on the class",
+      "case": "a second main() in one process",
+      "status": "FIXED",
+      "evidence": "535a7da5; it belongs to the one result",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "18",
+      "file": "tests/behaviour_map.py",
+      "kind": "other",
+      "fault": "a source that does not parse is a traceback",
+      "case": "a byte order mark",
+      "status": "FIXED",
+      "evidence": "535a7da5; read without the mark; SyntaxError is exit code 2",
+      "settled": "2026-12-30"
+    }
+  ]
+}

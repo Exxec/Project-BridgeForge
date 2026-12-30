@@ -1,0 +1,1 @@
+- `tests/run_mutants.py` breaks critical code a little, one place at a time in throwaway clones, and names what no test noticed; the weekly workflow tries another part of them each week, all in 24 weeks (117.1).

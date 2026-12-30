@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "ed3eb4e6f707340d1d2e4f03414ef2ee87e931f5",
+  "date": "2026-12-30",
+  "by": "review of 117.1",
+  "scope": [
+    "tests/run_mutants.py",
+    "tests/test_run_mutants.py",
+    ".github/workflows/weekly.yml"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "No real round over the ten modules and no run on GitHub was seen.",
+    "The repairs themselves (27d888df) had no second reader."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "tests/run_mutants.py",
+      "kind": "K8",
+      "fault": "what a broken guard deletes stays deleted, and every later mutant reads as CAUGHT",
+      "case": "a guard that keeps a tracked file",
+      "status": "FIXED",
+      "evidence": "27d888df; test_what_a_broken_guard_did_in_the_clone_is_undone_before_the_next, test_tests_that_stop_passing_by_themselves_catch_nothing",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "tests/run_mutants.py",
+      "kind": "other",
+      "fault": "a broken default reaches this user's real live-queue folder",
+      "case": "run_queue: is not -> is",
+      "status": "FIXED",
+      "evidence": "27d888df; test_the_tests_have_folders_of_their_own_and_leave_no_program_running",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "tests/run_mutants.py",
+      "kind": "other",
+      "fault": "programs a failed test started stay behind",
+      "case": "a test that fails before it ends its child",
+      "status": "FIXED",
+      "evidence": "27d888df; the same test",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "tests/run_mutants.py",
+      "kind": "K1",
+      "fault": "the rotation skips mutants when the list changes",
+      "case": "three more mutants a week",
+      "status": "FIXED",
+      "evidence": "27d888df; test_the_rounds_reach_every_mutant_and_a_name_outlives_a_moved_line",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "tests/run_mutants.py",
+      "kind": "K8",
+      "fault": "a reason given for one mutant comes to cover another",
+      "case": "the same comparison put above it",
+      "status": "FIXED",
+      "evidence": "27d888df; the same test",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "tests/run_mutants.py",
+      "kind": "K1",
+      "fault": "a round that proved almost nothing gives no warning",
+      "case": "59 of 60 without an answer",
+      "status": "FIXED",
+      "evidence": "27d888df; test_the_commit_is_judged_and_github_is_told",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "tests/run_mutants.py",
+      "kind": "K8",
+      "fault": "a failed setUpClass is called SKIPPED, and a line a test prints decides",
+      "case": "Ran 0 tests, FAILED (errors=1)",
+      "status": "FIXED",
+      "evidence": "27d888df; test_the_last_words_of_the_tests_decide",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "tests/test_run_mutants.py",
+      "kind": "K8",
+      "fault": "six broken behaviours pass the tests",
+      "case": "the module is not put back",
+      "status": "FIXED",
+      "evidence": "27d888df; five of the six were made again and are caught; the source read from the checkout too",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "tests/run_mutants.py",
+      "kind": "K1",
+      "fault": "places are missed: a `not` before brackets, a line that goes on, a byte order mark, True and False, defaults",
+      "case": "not (a and b)",
+      "status": "FIXED",
+      "evidence": "27d888df; test_brackets_line_ends_marks_and_defaults_are_read_too",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "tests/run_mutants.py",
+      "kind": "K1",
+      "fault": "a module without a mutant is not mentioned",
+      "case": "an empty module",
+      "status": "FIXED",
+      "evidence": "27d888df; test_a_module_without_a_place_to_change_is_named",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "tests/run_mutants.py",
+      "kind": "K1",
+      "fault": "why a mutant was caught is thrown away",
+      "case": "a CAUGHT for the wrong reason",
+      "status": "FIXED",
+      "evidence": "27d888df; the row holds the end of what the tests said",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "tests/run_mutants.py",
+      "kind": "other",
+      "fault": "a clone that cannot be put back is never handed back",
+      "case": "a locked file",
+      "status": "FIXED",
+      "evidence": "27d888df; Clones.whole makes another one; the clone is handed back in every case",
+      "settled": "2026-12-30"
+    }
+  ]
+}

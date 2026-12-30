@@ -68,6 +68,24 @@ jobs:
             ${{ runner.temp }}/package-smoke/dist
           if-no-files-found: ignore
 
+  mutants:
+    # ROADMAP-3 117.1: the week's share of small faults in critical code; the summary names the ones no test noticed.
+    name: Small faults in critical code (windows)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: ./.github/actions/setup-bridgeforge
+        with:
+          install: '".[archives]" "setuptools>=68"'
+      - run: python tests/run_mutants.py --minutes 60 --jobs 4 --report mutants.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: mutants
+          path: mutants.json
+          if-no-files-found: ignore
+
   document-readers:
     # ROADMAP-3 114.2: which tests a pull request of documents must run. In the first week of a month, or when started by hand: a monthly
     # workflow of its own would look like a stopped weekly clock to `suite-health`.

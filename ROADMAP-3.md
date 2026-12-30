@@ -328,14 +328,20 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 114.1 (M) **Map tests to behavior.** Inventory commands, error paths and integration boundaries. Distinguish
   executed assertions, skipped cases and untested behavior. Seed an uncovered command and a missing failure check
   and confirm both appear in the weekly health report.
-  Status: OPEN
+  Built 2026-12-30: `tests/run_partitioned.py --behaviour` writes down which commands the tests run through the command line and how those end, which programs they really start and how many checks each test
+  makes; `tests/behaviour_map.py` joins the shards of both systems with the coverage and names a command no test runs, one no test sees fail or work, a test that ran and checked nothing, and the
+  refusals (`raise`, `return 2`, `parser.error`) no test reaches. A record of every shard must be there. What was so at the start is in `tests/behaviour_baseline.json` and may only become less. It runs in CI's coverage job, on every change
+  instead of once a week: anything new makes that job red, its summary names it, and `suite-health` shows a red main branch in the weekly report. Skipped tests and programs only stand-ins speak for are
+  listed without a limit. The first whole run (6921 tests, both systems, 2026-12-30): 157 commands no test runs through the command line (many are tested by their functions only), 49 no test sees fail, 47 none sees
+  work, 1180 refusals no test reaches, and only 3 tests that check nothing. The seeded command and failure check: `test_an_uncovered_command_and_a_missing_failure_check_are_named`. Tests: `test_behaviour_map.py`.
+  Status: PR #444
 - 114.2 (S) **Rediscover documentation tests monthly.** Trace Markdown reads during the full suite, including
   subprocesses, compare with tests/doc_tests.json and propose a reviewed update. Prove a new reader is selected
   on a documentation-only PR and a removed reader is flagged.
   Built 2026-12-30: `tests/run_doc_readers.py` runs each test module by itself under an audit hook that also follows the Python programs it starts, and names a reader the list lacks (NEW) and a listed one that reads
   nothing any more (GONE); `--write` puts the proposal in the file for review. A module that fails is not judged, one that skips tests keeps its entry, and a document it opens without using is named with a reason. The weekly workflow runs it in the first week of a month. Its first use found `test_shared_skills`, which reads the skills and was not in the list.
   Tests: `test_run_doc_readers.py`.
-  Status: PR #443
+  Status: DONE 2026-12-30 (#443)
 - 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
   The 2026-12-26 check counted 1,073 existing errors in 222 files. Track resolved errors by module, shrink the
   baseline after verified fixes and retain the no-new-errors check. Reject broad suppressions as progress.
@@ -369,13 +375,17 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   machine is written. The five start-up crashes of the RC10 runs are filed and VERIFIED this way (missing `logo`, two runs;
   `orbital_station`; LunaSettingsListener; `hii_tarii_wing`; `swp_shieldbypass`). Tests: `tests/test_failure_index.py` (24).
   Open: 108.4's scenario cases are not linked, since none holds a crash yet; later crashes are filed when they are repaired.
-  Status: PR #443
+  Status: DONE 2026-12-30 (#443)
 
 **117. Check that tests catch broken behavior.**
 - 117.1 (M) **Run weekly mutation tests.** Extend the existing mutation scripts with a rotating, bounded sample
   of critical paths. Require a passing baseline. Report surviving changes separately from timeouts, invalid runs
   and skipped tests. Demonstrate a seeded bug survives a weak assertion and fails after strengthening it.
-  Status: OPEN
+  Built 2026-12-30: `tests/run_mutants.py` finds every place in the critical modules of `tests/mutation_targets.json` where one small change is possible (a comparison, `and`/`or`, `not`, a number, a
+  left-out refusal, a turned result, `True` for `False`), tries the week's share (each has a fixed week among 24) in throwaway clones, puts each clone back to the commit after every one, and tells CAUGHT, SURVIVED, TIMED OUT, INVALID, SKIPPED and NOT RUN apart; a module whose tests do not pass unbroken is
+  not judged, before the round and once more after it. A mutant that changes nothing is left out under `equivalent`, with its reason. Survivors are named in the run's summary with a warning and do not make it red. The weekly workflow runs it on
+  a thrown-away machine, because a broken deletion guard is really run. The seeded bug: `test_a_weak_test_lets_a_fault_live_and_a_strengthened_one_does_not`. Tests: `test_run_mutants.py`.
+  Status: PR #444
 
 **118. Keep unattended work recoverable.**
 - 118.1 (M) **Check workstation readiness.** Before long jobs and in weekly health reports, detect abandoned jobs,
@@ -384,7 +394,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-30: `bridgeforge machine-ready` names a nearly full disk, a queue that ended with work left or a rig not put back, a hold nobody took away, programs whose starter ended, rigs that are held or
   broken, and worktrees that can go; it changes nothing. A queue at work or an open game is said too, and is no all-clear. `live run-queue` stops before a run, and before a record or archive, on a nearly full disk and goes on with the same command; `probe-group live-queue` and `test_guard` refuse there. `suite-start` and
   `morning-report` show what it finds. The weekly check on GitHub (`suite-health`) cannot see this machine, so the morning page is its place. Tests: `test_machine_ready.py`.
-  Status: PR #443
+  Status: DONE 2026-12-30 (#443)
 - 118.2 (M) **Rehearse recovery monthly.** Review dependency drift and coverage discovery, restore a snapshot in
   isolation and resume an interrupted queue. Verify no duplicated launches or missing records. Report recovery
   time, remaining manual steps and drift. Include nightly 109 follow-ups in the queue alongside 108.1 and 108.3.
