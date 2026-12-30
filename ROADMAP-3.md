@@ -592,13 +592,18 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 or failed case against the owning project's tools.
 - 125.1 (M) **Coordinate revival-factory and variant-benchmark.** Batch BridgeForge revivals through validation
   and compare VoidSmith fleets under 110.1. Preserve the owner gate for archiving.
-  Status: OPEN
+  Built 2026-12-30: the `variant-benchmark` skill goes from a gene to ranked fits, a scenario against the fixed benchmark and a reading that keeps prediction and result apart. The revival half exists: `bridgeforge-revive`
+  has `revive-batch` with one decision sheet for the owner, and `live run-queue` plays and records what the standing word covers. A third skill for the two together would only repeat them.
+  Status: PR #466
 - 125.2 (M) **Add performance-investigator and translation-maintainer.** Reproduce SPW regressions and check
   Project Go updates using 110.2 and 110.3.
-  Status: OPEN
+  Built 2026-12-30 with 125.3 as one skill, `suite-tools`: which project's check answers which question, how it is run and what its answer does not prove. One text instead of five, because each part is a few lines
+  and every skill's description is read in every session. `skill-check` proves the BridgeForge commands in it; the other projects' were read from their main branches.
+  Status: PR #466
 - 125.3 (M) **Add save-rehearsal, sprite-validator and api-compatibility.** Exercise disposable Salvor copies,
   SpriteForge geometry checks and RevenantLib consumer reports under 110.4, 110.5 and 110.8.
-  Status: OPEN
+  Built 2026-12-30 as three parts of the `suite-tools` skill (125.2). Sprites have their own skill in SpriteForge, which it points to.
+  Status: PR #466
 - 125.4 (M) **Add release-manager.** Assemble notes, packages, installation proofs and publication previews using
   115. Reject a mismatched artifact and keep publication and tagging subject to authorization.
   Built 2026-12-30: `tools/release_preview.py V --packages FOLDER` takes what `package_smoke.py --keep` left and says whether this commit is ready as version V: committed, in main, one version in all three
