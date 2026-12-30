@@ -395,6 +395,10 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 - 120.2 (M) **Add suite-start and suite-finish.** Summarize current work, prior handoff, failed checks, eligible
   roadmap tasks, blockers, machine capacity and Test1 readiness. At closeout check acceptance criteria, tests,
   review, docs, board and downstream effects. Resume an interrupted session from a verified handoff.
+  Built 2026-12-30: `bridgeforge suite-finish --next TEXT` names the open ends of every worktree that holds work (not committed, only on this machine, not reviewed as it is, the suite not run on it, a stale board, a contract
+  another project reads) and writes a handoff to `bridgeforge-state/handoffs/`; `bridgeforge suite-start` says per worktree whether it is AS LEFT, MOVED ON, CHANGED, IN MAIN or GONE, quotes the recorded next step as a record and
+  not as an order, and adds what is under way, what can start, the owner's questions, the live runs, the clones and the machine. A damaged newest handoff is an error, not replaced by an older one. Skills `suite-start` and
+  `suite-finish`, both begun on `feat/120-session-handoff` (2026-12-26). Tests: `test_suite_session.py`.
   Status: OPEN
 
 **121. Manage worktree lifecycles.**
