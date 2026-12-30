@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "e34a443432fc358b22197a6baccd53bcf154bc32",
+  "date": "2026-12-30",
+  "by": "review of 110.8",
+  "scope": [
+    "bridgeforge/library_builds.py",
+    "tests/test_library_builds.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "The real runs on RC7 and RC9 and a real LIBRARY_USERS.json over Done/ were not seen.",
+    "Whether 0.98a-RC8 really fails in the game with this library was not tried.",
+    "The repairs themselves (02844316) had no second reader."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K8",
+      "fault": "an unreadable class of the library counts as fine",
+      "case": "bf/Drones.class cut to 60 bytes",
+      "status": "FIXED",
+      "evidence": "02844316; read_library refuses it",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K8",
+      "fault": "a mod that reaches the game through a library class is called OK",
+      "case": "extends bf.Base { gone(); }",
+      "status": "FIXED",
+      "evidence": "02844316; through_library; the mods Inherits, OnObject and Duty",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K8",
+      "fault": "what LIBRARY_USERS.json could not judge is dropped",
+      "case": "missing, unread, depend_on_a_user",
+      "status": "FIXED",
+      "evidence": "02844316; _of_mods and _judge",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K8",
+      "fault": "a fixer call the library does not have is OK",
+      "case": "LegacyFleets without createFleet",
+      "status": "FIXED",
+      "evidence": "02844316; the contract is checked against the jar",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/linkage.py",
+      "kind": "K1",
+      "fault": "a game class that is gone but only cast to or asked for is not seen",
+      "case": "o instanceof Gone",
+      "status": "FIXED",
+      "evidence": "02844316; hits looks at every class the library names; the linkage finding itself is unchanged",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K1",
+      "fault": "lambdas are not seen",
+      "case": "a second abstract method in the game's interface",
+      "status": "FIXED",
+      "evidence": "02844316; the classes Lambda, Maker and ByLambda",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K1",
+      "fault": "classes named only in a text are not followed, and a hit mod plugin is not said",
+      "case": "Class.forName(\"bf.Drones\")",
+      "status": "FIXED",
+      "evidence": "02844316; the class ByText; plugin_hit",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K1",
+      "fault": "a loose script's class behind a return value is lost",
+      "case": "G.get().go(null)",
+      "status": "FIXED",
+      "evidence": "02844316; the owners in members are read",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K8",
+      "fault": "an unreadable game class turns a break into OK",
+      "case": "Hull.class cut to 60 bytes",
+      "status": "FIXED",
+      "evidence": "02844316; _unfit",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K8",
+      "fault": "a recorded build with other jars is accepted",
+      "case": "another core_fingerprint",
+      "status": "FIXED",
+      "evidence": "02844316; _unfit",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K8",
+      "fault": "a recorded build disappears without a word",
+      "case": "build.json holding null",
+      "status": "FIXED",
+      "evidence": "02844316; recorded_builds",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K8",
+      "fault": "the build has the library's class itself",
+      "case": "bf.Util in the game",
+      "status": "FIXED",
+      "evidence": "02844316; hits",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "other",
+      "fault": "a jar with ! in its name loses its hits",
+      "case": "li!b.jar",
+      "status": "FIXED",
+      "evidence": "02844316; _class_of",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "other",
+      "fault": "a users file holding a list is a traceback",
+      "case": "[]",
+      "status": "FIXED",
+      "evidence": "02844316; exit 2",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "other",
+      "fault": "BROKEN hides NOT CHECKED in the exit code and the help does not say so",
+      "case": "both at once",
+      "status": "FIXED",
+      "evidence": "02844316; the help and the docstring say the order",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "other",
+      "fault": "what the library takes from another mod is never looked at",
+      "case": "LazyLib",
+      "status": "FIXED",
+      "evidence": "02844316; the docstring and ROADMAP say OK speaks of the game's classes only",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "17",
+      "file": "tests/test_library_builds.py",
+      "kind": "K8",
+      "fault": "twelve broken behaviours pass the tests",
+      "case": "the closure without its uses",
+      "status": "FIXED",
+      "evidence": "02844316; 22 were tried again; those that lived were redundant lines, removed, or a missing lambda case, added",
+      "settled": "2026-12-30"
+    }
+  ]
+}
