@@ -165,7 +165,7 @@ def _ledger_today(manifest: dict, policy_path: Path | None) -> str:
     """The decision describe would give the gene now: the mod's ledger decision, narrowed by a local-only member path."""
     from bridgeforge.licence_ledger import decision, local_only_paths
 
-    provenance = manifest.get("provenance") if isinstance(manifest.get("provenance"), dict) else {}
+    provenance = held if isinstance(held := manifest.get("provenance"), dict) else {}
     mod_id, name = provenance.get("mod_id"), provenance.get("mod_name")
     paths = [m["path"] for m in manifest.get("members") or [] if isinstance(m, dict) and isinstance(m.get("path"), str)]
     if local_only_paths(mod_id, name, paths, policy_path):
@@ -181,7 +181,7 @@ def licences(bank: Bank, policy_path: Path | None = None) -> dict:
     records, unreadable = _current_records(bank)
     for rid, record in records.items():
         manifest = _manifest(bank, record)
-        licence = manifest.get("licence") if isinstance(manifest.get("licence"), dict) else {}
+        licence = held if isinstance(held := manifest.get("licence"), dict) else {}
         banked = str(record.get("licence"))
         row = {"record": rid, **_holder(rid, record, ""), "banked": banked, "reason": licence.get("reason"),
                "mod_decision": licence.get("mod_decision"), "local_only_members": list(licence.get("local_only_members") or [])}

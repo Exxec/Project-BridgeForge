@@ -357,8 +357,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   `dict[str, object]` (73 files; no gain in safety, only less noise). The other 234 went with a second commit: 36 files gone through by hand, and what the JSON loader and
   `atomic_write_json` say they take and give, which cleared 73 more in files nobody touched. By hand: checkpoints, run and probe records, archives, the audit of `Done/`, cases, promotion, save
   and atlas commands. One fault came out: a bound probe or dependency without a readable `mod_info.json` ended in "NoneType is not subscriptable"
-  (now `identified` names it); a scenario whose own mod has no id is refused there too. Still to do: 141 files with one to six errors each.
-  Status: OPEN (921 of the errors became 300 in #446; still open: the other 300)
+  (now `identified` names it); a scenario whose own mod has no id is refused there too. 141 files with one to six errors each were left.
+  Second part 2026-12-30: 300 became 106 over about a hundred files, again without an ignore or a looser option. Most were lists and dictionaries that never said what they hold. One fault came out: where a class
+  has two fields that are called as often, `forwarding-class-method-missing` took its delegate from a set, so another run could write the forwards to the other field; now the first declared one gets them
+  (`test_forwarding_methods.py`). Left are mostly calls that only exist on Linux and options that may be missing by their type alone.
+  Status: OPEN (921 of the errors became 300 in #446 and 106 in the second part; still open: the other 106)
 
 **115. Qualify packaged releases and new game builds.**
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in

@@ -82,7 +82,7 @@ def class_refs(data: bytes) -> tuple[str, frozenset]:
 def read_jar_classes(root: Path, jar: Path, watch: frozenset[str], unread: list[str] | None = None) -> list[ClassRefs]:
     """`unread` takes the jar, or each class in it, that could not be read: without it a caller sees an empty jar."""
     unread = [] if unread is None else unread
-    rel_jar, out = jar.relative_to(root).as_posix(), []
+    rel_jar, out = jar.relative_to(root).as_posix(), list[ClassRefs]()
     try:
         with zipfile.ZipFile(jar) as archive:
             names = [n for n in archive.namelist() if n.endswith(".class")]

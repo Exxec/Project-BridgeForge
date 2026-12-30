@@ -114,7 +114,7 @@ def attribute_frames(crash: dict[str, Any], owner_index: dict[str, str]) -> dict
     """Which mods own the crash's Java frames, nearest the crash first; `top_mod` is the first owned frame's mod."""
     from .log_triage import _frame_owner
 
-    owners: list[dict[str, str]] = []
+    owners: list[dict] = []
     for frame in crash.get("java_frames") or []:
         cls = frame_class(frame)
         owner = _frame_owner(f"\tat {cls}.m(X)", owner_index) if cls else None

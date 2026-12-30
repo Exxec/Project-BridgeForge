@@ -61,7 +61,7 @@ def pull_requests(root: Path, commits: list[dict]) -> list[dict]:
 
 def citing_files(root: Path, pattern: re.Pattern[str]) -> tuple[list[dict], list[dict]]:
     """(tests, documents): tracked files that cite the id, with up to three citing lines each."""
-    tests, docs = [], []
+    tests, docs = list[dict](), list[dict]()
     for relative in _git(root, "ls-files").splitlines():
         path = root / relative
         is_test = relative.startswith("tests/") and relative.endswith((".py", ".json"))

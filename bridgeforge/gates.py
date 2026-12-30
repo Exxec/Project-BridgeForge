@@ -229,7 +229,7 @@ def _compatible(host: Block, group: Block) -> bool:
 def collect_open_gates(repos: list[Path]) -> tuple[list[tuple[str, dict]], list[tuple[str, dict]]]:
     """(rig gates to plan, blocked rig gates) over every repo, as (repo name, gate); closed (PASS, SUPERSEDED) and no-rig gates are
     left out."""
-    planned, blocked = [], []
+    planned, blocked = list[tuple[str, dict]](), list[tuple[str, dict]]()
     for repo in repos:
         data = load_gates(repo)
         for gate in data["gates"]:
@@ -243,8 +243,8 @@ def plan_blocks(gates: list[tuple[str, dict]]) -> list[Block]:
     """Group gates by configuration, fold subset configurations into a larger launch, biggest launches first."""
     groups: dict[tuple, Block] = {}
     for item in gates:
-        key = _config(item[1]["needs"])
-        groups.setdefault(key, Block(*key, gates=[])).gates.append(item)
+        mods, java, launcher, lunalib, save = key = _config(item[1]["needs"])
+        groups.setdefault(key, Block(mods, java, launcher, lunalib, save, [])).gates.append(item)
     ordered = sorted(groups.values(), key=lambda b: (-len(b.mods), not b.save, -len(b.gates), sorted(b.mods)))
     hosts: list[Block] = []
     for group in ordered:

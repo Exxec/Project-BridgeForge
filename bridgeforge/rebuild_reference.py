@@ -61,8 +61,8 @@ def _merge(ref: object, mod: object, cur: object, path: str, conflicts: list[dic
                 merged[key] = value
         return merged
     keyed = [_id_list(value) for value in (ref, mod, cur)]
-    if all(item is not None for item in keyed):
-        ref_by_id, mod_by_id, cur_by_id = keyed
+    ref_by_id, mod_by_id, cur_by_id = keyed
+    if ref_by_id is not None and mod_by_id is not None and cur_by_id is not None:
         merged_list = []
         for key in list(cur_by_id) + [key for key in mod_by_id if key not in cur_by_id]:
             value = _merge(ref_by_id.get(key, _MISSING), mod_by_id.get(key, _MISSING), cur_by_id.get(key, _MISSING),

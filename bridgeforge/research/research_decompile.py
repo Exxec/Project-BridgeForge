@@ -309,7 +309,7 @@ def _decompile_selected(trees: dict[str, dict], selected: list[dict], matcher: M
         for outer in outers:
             info, row = done[outer], versions[(outer, sha)]["row"]
             text = info["path"].read_text(encoding="utf-8", errors="replace") if info["path"] else ""
-            cut = excerpt(text, matcher, info.get("map")) if text else {"kind": "none", "methods": 0, "lines": [], "bytecode": []}
+            cut: dict = excerpt(text, matcher, info.get("map")) if text else {"kind": "none", "methods": 0, "lines": [], "bytecode": []}
             results.append({"class": row["class"], "trees": versions[(outer, sha)]["trees"], "jar": jar.name, "jar_sha256": sha, "status": info["status"], "log": info["log"],
                             "excerpt": {**cut, "lines": [[n, t] for n, t in cut["lines"]]}, "label": STATIC})
     return sorted(results, key=lambda r: (r["class"], r["jar_sha256"]))

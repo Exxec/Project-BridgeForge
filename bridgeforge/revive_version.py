@@ -57,7 +57,7 @@ def wildcard_target_refusal(finding_id: str, target: str | None) -> str | None:
 
 def stamp_pending(build_stamp: dict | None) -> bool:
     """A stamp not written leaves the revival short of its target label: revive is not UNATTENDED_DONE (review of 100.11)."""
-    return bool(build_stamp) and build_stamp["state"] != "APPLIED"
+    return build_stamp is not None and bool(build_stamp) and build_stamp["state"] != "APPLIED"
 
 
 def stamp_target_build(working: Path, target: str, *, approved: set[str], apply: bool) -> tuple[dict | None, dict | None]:

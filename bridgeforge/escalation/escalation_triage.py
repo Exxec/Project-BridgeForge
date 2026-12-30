@@ -110,7 +110,7 @@ def _similarity(left: frozenset[str], right: frozenset[str]) -> float:
 def _near_rulings(rulings: list[dict], finding_id: str, predicate: dict, shapes: frozenset[str], invalid: set[str]) -> list[dict]:
     """Standing rulings on the same finding: the same predicate (`exact`) or most of the same evidence shapes (R4)."""
     target_hash = predicate_hash(predicate)
-    matches = []
+    matches: list[dict] = []
     for ruling in rulings:
         if ruling.get("finding") != finding_id or ruling.get("id") in invalid or ruling.get("derived_from"):
             continue

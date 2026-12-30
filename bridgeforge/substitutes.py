@@ -182,7 +182,7 @@ INDEX_SCHEMA_VERSION = 1
 
 def save_provider_index(providers: list[Provider], path: Path, roots: list[Path]) -> dict:
     """Write the providers' "provides" sets as a corpus artefact (ROADMAP P14 item 2)."""
-    payload = {
+    payload: dict = {
         "schema_version": INDEX_SCHEMA_VERSION, "mode": "PROVIDER_INDEX", "roots": [str(Path(root).resolve()) for root in roots],
         "providers": [{
             "mod_id": p.mod_id, "name": p.name, "path": p.path, "game_version": p.game_version, "version": p.version,
@@ -415,7 +415,7 @@ def classify_chosen_providers(chosen: list[dict]) -> tuple[list[dict], list[dict
     """
     def revivable(item: dict) -> bool:
         state = item.get("workspace")
-        return bool(state) and state.get("manual_findings") is not None and state["manual_findings"] <= REVIVABLE_MANUAL
+        return isinstance(state, dict) and state.get("manual_findings") is not None and state["manual_findings"] <= REVIVABLE_MANUAL
 
     current = [item for item in chosen if item["targets_0.98a"]]
     revive = [item for item in chosen if not item["targets_0.98a"] and revivable(item)]

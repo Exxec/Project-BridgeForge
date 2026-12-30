@@ -10,7 +10,7 @@ from .workspace import workspace_paths
 def doctor(workspace: Path | None = None) -> dict:
     packs = discover_packs()
     incompatible = [pack.id for pack in packs if not compatible(pack)]
-    checks = [
+    checks: list[dict] = [
         {"id": "python", "status": "PASS"},
         {"id": "java", "status": "PASS" if shutil.which("java") else "UNKNOWN"},
         {"id": "javac", "status": "PASS" if shutil.which("javac") else "UNKNOWN"},

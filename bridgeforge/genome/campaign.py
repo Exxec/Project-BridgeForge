@@ -109,8 +109,8 @@ def _reach(classes: dict, plugin: str) -> dict[tuple[str, str], list[str]]:
             calls.setdefault((owner, name), set()).update(t for t in targets if t[0] in classes)
     reached: dict[tuple[str, str], list[str]] = {}
     info = classes.get(plugin)
-    for hook in LIFECYCLE_HOOKS if info else ():
-        if hook not in info.methods:
+    for hook in LIFECYCLE_HOOKS:
+        if info is None or hook not in info.methods:
             continue
         seen, frontier = {(plugin, hook)}, [(plugin, hook)]
         while frontier:
@@ -134,7 +134,7 @@ def registrations(root: Path, generator: str) -> list[dict]:
                         "plugin's other features, so it is not a separable gene")
     classes = _mod_classes(Path(root))
     reached = _reach(classes, plugin)
-    elements = []
+    elements: list[dict] = []
     for owner, info in sorted(classes.items()):
         if owner == internal:
             continue
@@ -156,7 +156,7 @@ def adds_markets(root: Path, generator: str) -> bool:
     from bridgeforge.genome.census import _mod_classes
 
     info = _mod_classes(Path(root)).get(generator.replace(".", "/"))
-    return bool(info) and any(target == _ADD_MARKET for targets in info.method_targets for target in targets)
+    return info is not None and any(target == _ADD_MARKET for targets in info.method_targets for target in targets)
 
 
 def star_system(mod: Path, name: str) -> dict:
@@ -200,7 +200,7 @@ class _CampaignIndex:
         for path in sorted((root / FACTIONS).glob("*.faction")) if root and (root / FACTIONS).is_dir() else []:
             ident = _json_object(path).get("id")
             if isinstance(ident, str) and ident:
-                self.factions.setdefault(ident, path.relative_to(root).as_posix())
+                self.factions.setdefault(ident, path.relative_to(root or path).as_posix())
         graphics = _json_object(root / SETTINGS_FILE).get("graphics") if root else None
         self.graphics = {(category, key): value for category, keys in (graphics if isinstance(graphics, dict) else {}).items()
                          if isinstance(keys, dict) for key, value in keys.items()}

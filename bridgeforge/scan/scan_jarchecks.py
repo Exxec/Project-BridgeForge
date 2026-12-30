@@ -194,7 +194,7 @@ def _scan_bundled_library_classes(root: Path, result: ScanResult) -> None:
                 if any(internal.startswith(prefix) for prefix in prefixes):
                     counts[library] += 1
         for library, count in sorted(counts.items()):
-            prefixes = ", ".join(BUNDLED_LIBRARY_PACKAGE_PREFIXES[library])
+            listed = ", ".join(BUNDLED_LIBRARY_PACKAGE_PREFIXES[library])
             result.add(
                 id="bundled-library-classes",
                 category="dependencies",
@@ -202,7 +202,7 @@ def _scan_bundled_library_classes(root: Path, result: ScanResult) -> None:
                 classification="MANUAL",
                 confidence="DETERMINISTIC",
                 explanation=(
-                    f"This jar contains {count} compiled class(es) under {library}'s package(s) ({prefixes}). "
+                    f"This jar contains {count} compiled class(es) under {library}'s package(s) ({listed}). "
                     f"A rebuild that compiles against {library}'s sources found on the classpath can silently "
                     "bundle its classes into this mod's own jar, duplicating them for every player who also has "
                     f"the real {library} installed. Rebuild against {library} as a provided/compile-only "
@@ -217,7 +217,7 @@ def _core_key(vanilla_core: Path) -> tuple:
     """A vanilla core's identity for the per-process caches below: its resolved path and the API jars' size and modification
     time, so another build or a replaced jar is read again (ROADMAP-3 96.5 P7)."""
     core = Path(vanilla_core).resolve()
-    stamps = []
+    stamps: list[tuple] = []
     for name in ("starfarer.api.jar", "starfarer_obf.jar"):
         try:
             stat = (core / name).stat()

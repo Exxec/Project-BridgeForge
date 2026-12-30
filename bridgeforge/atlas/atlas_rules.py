@@ -161,7 +161,7 @@ def _sig(fact: AFact) -> str:
 def _likely_winner(mods: set[str], names: dict[str, str]) -> str:
     """The game sorts mods by name, as String.compareTo does (RC8-68), puts each mod's folder in front of the ones before it and keeps
     the first row of an id (RC8-55, RC8-97; javap of RC10 `ModManager`), so the last name should win. Not seen in a run: "likely"."""
-    order = sorted(mods, key=lambda mod: names.get(mod, mod).encode("utf-16-be"))
+    order = sorted(mods, key=lambda mod: (names.get(mod) or mod).encode("utf-16-be"))
     if len(order) > 1 and names.get(order[-1], order[-1]) == names.get(order[-2], order[-2]):
         return "and two of them have the same name, so which one wins is not known"
     return f"and mods load in the order of their names, so '{order[-1]}' ({names.get(order[-1], order[-1])}) likely wins"

@@ -179,14 +179,14 @@ def analyze_mod_set(mod_directories: list[Path], target: TargetProfile, aliases:
             )
             for relative, declared_in in _vanilla_script_shadows(directory, core).items():
                 shadow_owners[relative][owner] = declared_in
-        for relative, owners in sorted(shadow_owners.items()):
-            if len(owners) < 2:
+        for relative, declarers in sorted(shadow_owners.items()):
+            if len(declarers) < 2:
                 continue
-            undeclared = sorted(name for name, declared in owners.items() if declared is None)
+            undeclared = sorted(name for name, declared in declarers.items() if declared is None)
             shadow_collisions.append({
                 "path": relative,
-                "owners": sorted(owners, key=str.casefold),
-                "declared_by": {name: declared for name, declared in sorted(owners.items()) if declared},
+                "owners": sorted(declarers, key=str.casefold),
+                "declared_by": {name: declared for name, declared in sorted(declarers.items()) if declared},
                 "undeclared_owners": undeclared,
                 "resolution": "REPOINT_TO_SHARED_LIBRARY" if not undeclared else "NEEDS_ROW_BEFORE_REPOINTING",
             })
@@ -199,8 +199,8 @@ def analyze_mod_set(mod_directories: list[Path], target: TargetProfile, aliases:
             or directory.parent.name
             or directory.name
         )
-        for key, script in _merge_table_rows(directory).items():
-            row_owners[key][owner] = script
+        for row_key, script in _merge_table_rows(directory).items():
+            row_owners[row_key][owner] = script
     row_collisions = [
         {
             "table": table,

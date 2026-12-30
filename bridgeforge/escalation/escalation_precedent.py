@@ -150,7 +150,7 @@ def standing_eligibility(queue: Path, findings: list[dict], mod: str, operation:
     bad = invalid_ids(log, today)
     matching = [r for r in log if r.get("ruling") and not r.get("derived_from") and r.get("id") and r["id"] not in bad
                 and r.get("finding") == predicate["finding"] and r.get("predicate_hash") == result["predicate_hash"]]
-    usable, unusable = [], []
+    usable, unusable = list[tuple[dict, str | None]](), list[tuple[dict, str | None]]()
     for entry in matching:
         problem = predicate_problem(entry)
         (unusable if problem else usable).append((entry, problem))

@@ -192,7 +192,7 @@ def _fix_local_weapon_spec_unregistered(root: Path, options: dict) -> list:
     for weapon, cells, source in additions:
         # No comma or quote: the csv writer would quote the cell, and a row starting `"#` is a row for the game (RC8-47).
         note = re.sub(r'[,"\r\n]', " ", f"# BridgeForge: row for {weapon} from {source}; review")
-        body += _csv_line([note] + [""] * (len(ctx.header) - 1), ctx.newline) + _csv_line(cells, ctx.newline)
+        body += _csv_line([note, *[""] * (len(ctx.header) - 1)], ctx.newline) + _csv_line(cells, ctx.newline)
     return [_f.FileChange(path=ctx.path, before=ctx.raw, after=_f._encode(body, ctx.had_bom))]
 
 

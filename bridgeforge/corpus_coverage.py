@@ -78,7 +78,7 @@ def tally(read: int, skips: Iterable[Reason]) -> dict:
 
 def merge(*tallies: dict) -> dict:
     """One tally from several (target-impact over Done/ and In operation)."""
-    read, unread, by_rule = 0, Counter(), Counter()
+    read, unread, by_rule = 0, Counter[str](), Counter[str]()
     for one in tallies:
         read += one["read"]
         unread.update(one["could_not_read"])

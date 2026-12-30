@@ -238,6 +238,7 @@ def parse_build_tag(name: str | None, version: str | None) -> dict[str, Any]:
     version_match = _BF_VERSION_SUFFIX.search(version) if version else None
     name_build = int(name_match.group(1)) if name_match else None
     version_build = int(version_match.group(1)) if version_match else None
+    build: int | None
     if name_build is not None and version_build is not None:
         build = max(name_build, version_build)
     else:

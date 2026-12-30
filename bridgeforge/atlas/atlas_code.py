@@ -125,10 +125,10 @@ def resolve_constants(facts: list[Fact], constants: dict) -> list[Fact]:
     for fact in facts:
         ref = _EVIDENCE_CONSTREF.search(fact.evidence) if fact.id == "<dynamic>" else None
         value = constants.get((ref.group(1), ref.group(2))) if ref else None
-        if value is None:
+        if ref is None or value is None:
             out.append(fact)
             continue
-        method = re.match(r"method=(\w+)", fact.evidence).group(1)
+        method = fact.evidence.removeprefix("method=").split(" ", 1)[0]
         out.append(Fact(fact.kind, value, fact.action, fact.file, fact.line,
                         f"method={method} constant {ref.group(1)}.{ref.group(2)} = \"{value}\" (mod-defined)", "REVIEW"))
     return out

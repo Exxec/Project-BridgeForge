@@ -147,7 +147,7 @@ def _snippet_for_finding(root: Path, finding: Finding, line: int | None, context
 
 
 def _build_finding_entries(root: Path, findings: list[Finding], context_lines: int) -> list[dict[str, Any]]:
-    entries = []
+    entries: list[dict] = []
     for finding in findings:
         line = _extract_line(finding.evidence)
         entries.append(
@@ -364,7 +364,7 @@ def build_dossier(
     packed_parts = _pack_entries(mod_id, entries, max_kb)
     total_parts = len(packed_parts)
 
-    part_payloads = []
+    part_payloads: list[dict] = []
     part_manifest = []
     for number, part_entries in enumerate(packed_parts, start=1):
         payload = _part_payload(mod_id, number, total_parts, part_entries)
@@ -455,7 +455,7 @@ def build_dossier(
                 "size_bytes": len(detail_json_bytes),
             },
         )
-        slim_inventory = {}
+        slim_inventory: dict = {}
         for key, value in inventory.items():
             if isinstance(value, dict):
                 slim_inventory[key] = {k: v for k, v in value.items() if k not in ("ids", "factions", "top_level_packages")}

@@ -138,7 +138,7 @@ def locked_workspaces(queue: Path) -> list[str]:
     denied' (ROADMAP 60e); the cause is still unknown."""
     import os
 
-    denied = []
+    denied: list[str] = []
     try:
         entries = sorted(os.scandir(queue), key=lambda entry: entry.name)
     except OSError:

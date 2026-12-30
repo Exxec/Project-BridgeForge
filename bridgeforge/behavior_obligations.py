@@ -74,7 +74,7 @@ def plan_behavior_obligations(store: CaseStore, case_id: str, candidate_id: str)
     obligations = []
     for key in sorted(set(originals) | set(current)):
         before, after = originals.get(key), current.get(key)
-        seed = after or before
+        seed = after or before or {}
         obligations.append({'behavior_id': key, 'entry_point': seed['entry_point'],
                             'discovery': 'BOTH' if before and after else 'CANDIDATE_ONLY' if after else 'ORIGINAL_ONLY',
                             'original_static': before, 'candidate_static': after,

@@ -310,7 +310,7 @@ def run_cli(args) -> int:
             print(f"bridgeforge: {args.workspace} has no working/ folder", file=sys.stderr)
             return 2
         rows = [check_workspace(args.workspace, args.vanilla_core, auto_core=True)]
-        result = {"schema": 1, "queue": str(args.workspace), "workspaces": 1, "rows": rows,
+        result: dict = {"schema": 1, "queue": str(args.workspace), "workspaces": 1, "rows": rows,
                   "verdicts": {v: sum(1 for r in rows if r["verdict"] == v) for v in VERDICTS}}
     else:
         if not args.queue.is_dir():

@@ -449,7 +449,7 @@ def copy_plan(plan: dict, to_mod: Path, *, apply: bool = False, allow_partial: b
 
     rows_by_table: dict[str, Any] = {}
     conflicts: list[Any] = []
-    files, stale, skipped = [], [], []
+    files, stale, skipped = [], [], list[str]()
     for entry in plan.get("include", []):
         if entry["what"] == "file":
             source, destination = provider / entry["path"], target / entry["path"]

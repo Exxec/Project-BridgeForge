@@ -61,7 +61,7 @@ def revive_queue(queue: Path, *, only_status: set[str] | None = None, never_revi
               "core_version": core_game_version(vanilla_core), "draft_report": draft_report}
     if restart and (queue / CHECKPOINT_FILE).is_file():
         (queue / CHECKPOINT_FILE).unlink()
-    records = []
+    records: list[dict] = []
     with Checkpoint(queue / CHECKPOINT_FILE, header) as checkpoint:
         if jobs > 1 and revive_one is revive:
             # ROADMAP 49: each workspace's revive writes only inside that workspace, so they run side by side.

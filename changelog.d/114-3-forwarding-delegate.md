@@ -1,0 +1,1 @@
+- The fixer for `forwarding-class-method-missing` forwards to the first declared field when two are called as often; it could pick another one in another run (114.3).

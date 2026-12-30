@@ -123,7 +123,7 @@ def run_cli(args: argparse.Namespace) -> int:
     tolerated = load_baseline(args.baseline)
     new = [v for v in found if v["key"] not in tolerated]
     active = roadmap_pages(Path(args.roadmap))[-1]  # Status lines live on the active (last) page only (item 101)
-    status = status_lint(read_raw(active), load_status_baseline(args.status_baseline)) if active.is_file() else \
+    status: dict = status_lint(read_raw(active), load_status_baseline(args.status_baseline)) if active.is_file() else \
         {"errors": [], "new": [], "stale": [], "statused": [], "tolerated": 0}
     repeated = repeated_rows(Path(args.roadmap).parent / BEHAVIOUR)
     if args.json:

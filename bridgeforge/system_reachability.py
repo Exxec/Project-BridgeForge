@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 import zipfile
 from collections import deque
+from collections.abc import Set
 from pathlib import Path
 
 from bridgeforge.scan.scanner import _load_lenient_json_file, _loaded_mod_jars
@@ -78,7 +79,7 @@ def _source_class_names(text: str, known: set[str]) -> set[str]:
     return {name for name in known if name.rpartition(".")[0] in packages and name.rpartition(".")[2] in words}
 
 
-def entry_names(root: Path, mod_info: dict, known: set[str] = frozenset()) -> set[str]:
+def entry_names(root: Path, mod_info: dict, known: Set[str] = frozenset()) -> set[str]:
     """Dotted class names the mod's entry points name; `known` (dotted jar classes) resolves loose scripts' simple names."""
     names: set[str] = set(_ENGINE_CLASSES)
     plugin = mod_info.get("modPlugin")

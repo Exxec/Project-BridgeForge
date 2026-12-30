@@ -92,7 +92,7 @@ def validate_workspace(workspace: Path, target: TargetProfile) -> dict:
         "findings": [f.__dict__ for f in scan.findings],
     }
     compile_validation = _compile_validation(workspace, working)
-    result = {
+    result: dict = {
         "schema_version": 1,
         "reference_integrity": {"status": "PASS" if reference_intact else "FAILED", "original_file_count": len(original_hashes), "baseline_file_count": len(baseline_hashes)},
         "structural_validation": structural,

@@ -66,7 +66,7 @@ def walk(mod: Path, anchor: str, vanilla_core: Path | None, *, checkpoint_path: 
     from bridgeforge.scan.scan_registry import scanner_identity
 
     # The code that describes is part of the head: an update between two runs mixed old and new manifests (106.3).
-    head = {"command": "gene prove-set", "checks": scanner_identity(), "mod": str(Path(mod).resolve()), "anchor": anchor,
+    head: dict = {"command": "gene prove-set", "checks": scanner_identity(), "mod": str(Path(mod).resolve()), "anchor": anchor,
             "vanilla_core": str(Path(vanilla_core).resolve()) if vanilla_core else None}
     if checkpoint_path is not None:
         from bridgeforge.vendor_plan import VendorPlanError, _mod_root

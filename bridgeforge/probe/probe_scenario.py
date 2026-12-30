@@ -284,7 +284,7 @@ def evaluate_expectations(log_text: str, scenario: dict[str, Any]) -> dict[str, 
                 result["reason"] = f"'after' expectation {after!r} was not satisfied"
                 continue
             floor = satisfied_at[str(after)]
-        inside, late = [], []
+        inside, late = list[int](), list[int]()
         for index, day, ms in rows:
             if index <= floor or not regex.search(lines[index]):
                 continue

@@ -8,7 +8,7 @@ def _shape(reference: dict[str, Any]) -> tuple[object, object]:
     return reference.get("kind"), reference.get("opcode")
 
 
-def _method_shape(method: dict[str, Any], key: str) -> list[object]:
+def _method_shape(method: list[dict[str, Any]], key: str) -> list[object]:
     return [item.get(key) for item in method]
 
 

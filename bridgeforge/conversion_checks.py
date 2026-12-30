@@ -249,7 +249,7 @@ def faction_copy_without_content(source: bytes, tables: dict[str, set[str]], hea
     if hidden_stub_value is not None:
         value = "true" if hidden_stub_value else "false"
         if existing:
-            indent = re.match(r"^\s*", kept[existing[0]]).group(0)
+            indent = kept[existing[0]][:len(kept[existing[0]]) - len(kept[existing[0]].lstrip())]
             kept[existing[0]] = indent + '"showInIntelTab":' + value + ","
         else:
             added.append('\t"showInIntelTab":' + value + ",")
@@ -448,7 +448,7 @@ def faction_copy_without(source: bytes, variants: list[str], header: list[str], 
     lines = source.split(newline)
     entry = re.compile(rb'^\s*"([^"]+)"\s*:\s*[-\d.]+\s*,?\s*(?:#.*)?$')
     drop = [i for i, line in enumerate(lines) if (m := entry.match(line)) and m.group(1).decode() in variants]
-    if {entry.match(lines[i]).group(1).decode() for i in drop} != set(variants):
+    if {m.group(1).decode() for i in drop if (m := entry.match(lines[i]))} != set(variants):
         raise ValueError("a variant is not on a line of its own")
     kept = [line for i, line in enumerate(lines) if i not in set(drop)]
     insert_at = next(i for i, line in enumerate(kept) if line.strip().startswith(b"{")) + 1
@@ -458,7 +458,7 @@ def faction_copy_without(source: bytes, variants: list[str], header: list[str], 
     if hidden_stub_value is not None:
         value = b"true" if hidden_stub_value else b"false"
         if existing:
-            indent = re.match(rb"^\s*", kept[existing[0]]).group(0)
+            indent = kept[existing[0]][:len(kept[existing[0]]) - len(kept[existing[0]].lstrip())]
             kept[existing[0]] = indent + b'"' + flag + b'":' + value + b","
         else:
             added.append(b'\t"' + flag + b'":' + value + b",")

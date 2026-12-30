@@ -70,7 +70,7 @@ def run_runtime_smoke(workspace: Path, execute: bool = False) -> dict:
     try:
         completed = subprocess.run(command, cwd=profile["working_directory"], capture_output=True, text=True, timeout=profile["timeout_seconds"], check=False)
         markers = profile.get("required_markers") or []
-        log_validation = {"status": "NOT_CONFIGURED"}
+        log_validation: dict = {"status": "NOT_CONFIGURED"}
         if profile.get("log_file"):
             log_path = resolve_inside(Path(profile["working_directory"]), profile["log_file"])
             text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""

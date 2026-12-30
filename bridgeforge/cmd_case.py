@@ -20,7 +20,7 @@ def load_inputs(path: Path) -> dict:
             or type(record['schema_version']) is not int or record['schema_version'] != 1
             or not isinstance(record['inputs'], dict) or set(record['inputs']) - set(CONTEXT_ROLES)):
         raise ValueError('Inputs file needs schema_version 1 and supported named inputs groups')
-    inputs = {}
+    inputs: dict = {}
     for role, group in record['inputs'].items():
         if group is None:
             inputs[role] = None

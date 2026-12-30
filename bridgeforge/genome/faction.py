@@ -178,7 +178,7 @@ def _files_named(root: Path, core_root: Path, faction: dict) -> tuple[list[str],
     return sorted(mine), sorted(core), sorted(absent)
 
 
-def _jar_entry(root: Path, jar: object, member: str) -> str:
+def _jar_entry(root: Path, jar: str | Path, member: str) -> str:
     """`<jar, relative to the mod>!<entry>`, the form vendor-plan and the closure give a class (a dependent check skips it)."""
     try:
         return f"{Path(jar).resolve().relative_to(root.resolve()).as_posix()}!{member}"
