@@ -76,14 +76,14 @@ def lines_of(found: dict) -> list[str]:
 def add_parser(subcommands) -> None:
     parser = subcommands.add_parser("suite-skills", help="read-only: the skills of each project's clone for Claude and for Codex, and this machine's own ones, with what is missing")
     parser.add_argument("--in", dest="folders", type=Path, action="append", metavar="FOLDER", help="look for clones directly under it; repeatable (default: as suite-sync)")
-    parser.add_argument("--home", type=Path, default=Path.home(), help="whose own skills (default: this user's)")
+    parser.add_argument("--home", type=Path, help="whose own skills (default: this user's)")
     parser.add_argument("--json", action="store_true")
 
 
 def run_cli(args: argparse.Namespace) -> int:
     """0 when nothing is missing or there twice; 1 when something is; 2 when something could not be read."""
     try:
-        found = inventory(args.folders or _usual_folders(), args.home)
+        found = inventory(args.folders or _usual_folders(), args.home or Path.home())
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"suite-skills: {exc}", file=sys.stderr)
         return 2

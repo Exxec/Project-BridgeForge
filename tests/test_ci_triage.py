@@ -38,6 +38,7 @@ class Hub:
         self.jobs = [{"id": at, "name": name, "conclusion": end, "html_url": f"https://x/job/{at}", "steps": [{"name": step, "conclusion": "failure"}] if step else []}
                      for at, (name, end, _log_) in enumerate(jobs)]
         self.runs = runs or [self.run_of(HEAD, "failure", 7)]
+        self.whole: dict[str, str] = {}  # the API's logs, for a run that is not over
 
     @staticmethod
     def run_of(sha: str, end: str, number: int, event: str = "pull_request") -> dict:
@@ -57,6 +58,9 @@ class Hub:
         if "--log-failed" in text:
             log = self.logs[command[command.index("--job") + 1]]
             return Result(0, log) if log is not None else Result(1, "", "gone")
+        if text.endswith("/logs"):
+            log = self.whole.get(text.split("/")[-2])
+            return Result(0, log) if log else Result(1, "", "gone")
         raise AssertionError(text)
 
 
@@ -101,6 +105,13 @@ class CiTriageTests(unittest.TestCase):
         self.assertIn("the machine was lost", self._of((WIN, "failure", None), step="")[1])
         self.assertIn("cancelled, so it says nothing", self._of((WIN, "cancelled", None))[1])
         self.assertIn("its log could not be read", self._of((WIN, "failure", None))[1])
+
+    def test_a_job_that_failed_is_read_while_the_others_go_on(self) -> None:
+        # PR 441, 2026-12-30: two shards were red for ten minutes and the answer was only PENDING.
+        hub = Hub([(UBU, "failure", None), (WIN, None, None)], runs=[{**Hub.run_of(HEAD, "", 7), "status": "in_progress", "conclusion": None}])  # type: ignore[list-item]
+        hub.whole["0"] = "\n".join(f"2026-12-29T17:13:51.931{at:04d}Z {line}" for at, line in enumerate(FAILED))
+        result = ci_triage.triage(hub, "o/r", 5)
+        self.assertEqual((result["runs"]["verdict"], [row["test"] for row in result["tests"]]), ("PENDING", ["tests.test_gone", "tests.test_x.C.test_a"]))
 
     def test_a_run_waiting_for_approval_and_an_older_commits_green_are_told(self) -> None:
         # Salvor #29, 2026-12-28 (108.6): the dispatched run was green, the PR's own waited for a person.
