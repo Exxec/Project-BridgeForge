@@ -55,7 +55,7 @@ def blended_fill(rgba: list[int] | tuple[int, ...]) -> tuple[int, int, int]:
     """A settings.json `buttonBgDark` [r, g, b, alpha] as the main menu shows it over its black backing: each channel times
     alpha/255. Vanilla's [31,94,112,175] gives the teal is_button_fill was tuned on; a UI theme's own colour gives its own fill."""
     r, g, b, alpha = (list(rgba) + [255])[:4]
-    return tuple(round(c * alpha / 255) for c in (r, g, b))
+    return round(r * alpha / 255), round(g * alpha / 255), round(b * alpha / 255)
 
 
 def is_button_fill(r: int, g: int, b: int, fills: tuple[tuple[int, int, int], ...] = ()) -> bool:

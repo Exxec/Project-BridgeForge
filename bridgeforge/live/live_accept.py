@@ -146,12 +146,12 @@ def accept_run(workspace: Path | str, log: Path | str, *, test_id: str, note: st
         if soak is not None:
             lines.append(f"Soak: {soak['campaign_days_covered']:g} campaign days covered of the {days:g} asked for ({soak['verdict']}).")
         if findings:
-            lines.append(f"Findings accepted by the owner ({'; '.join(findings)}): {accept_findings.strip()}")
+            lines.append(f"Findings accepted by the owner ({'; '.join(findings)}): {(accept_findings or '').strip()}")
         if others and others.get("members"):
             lines.append(f"Not accepted here: the findings of {', '.join(others['members'])}, left out of this record "
                          f"({len(others.get('keys') or [])} probe FAIL line(s), {int(others.get('caught') or 0)} distinct caught exception(s)).")
         lines.append(f"Owner's account: {note.strip()}")
-        lines.append(f"Not exercised: {not_exercised.strip()}" if (not_exercised or "").strip() else "Not exercised: nothing recorded.")
+        lines.append(f"Not exercised: {told}" if (told := (not_exercised or "").strip()) else "Not exercised: nothing recorded.")
         lines += ["", "LIVE_VALIDATED", ""]
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(existing + "\n\n" + "\n".join(lines), encoding="utf-8")

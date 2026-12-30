@@ -110,8 +110,9 @@ def referenced_members(entries: list[tuple | None]) -> set[tuple[str, str, str]]
         for index in (owner_index, name_index, descriptor_index):
             value = entries[index] if 0 < index < len(entries) else None
             values.append(value[1] if value is not None and value[0] == _CONSTANT_UTF8 else None)
-        if all(isinstance(value, str) for value in values):
-            result.add((values[0], values[1], values[2]))
+        owner, name, descriptor = values
+        if isinstance(owner, str) and isinstance(name, str) and isinstance(descriptor, str):
+            result.add((owner, name, descriptor))
     return result
 
 

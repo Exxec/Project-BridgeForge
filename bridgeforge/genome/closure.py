@@ -24,6 +24,7 @@ import hashlib
 import json
 import re
 import zipfile
+from collections.abc import Set
 from pathlib import Path
 
 from bridgeforge.scan.scan_json import _parse_json
@@ -207,7 +208,7 @@ def code_mentions(root: Path, members: list[dict]) -> dict[str, dict[str, set[st
     return found
 
 
-def mention_suspects(root: Path, members: list[dict], vanilla_core: Path | None, own: set[str] = frozenset()) -> list[dict]:
+def mention_suspects(root: Path, members: list[dict], vanilla_core: Path | None, own: Set[str] = frozenset()) -> list[dict]:
     """One suspect per jar class whose code only mentions ids the mod or the core defines (content, faction or campaign ids):
     recorded, not followed (owner 2026-11-20, "Mention = suspect"). An id the gene's code needs elsewhere, or one of the
     gene's own ids (`own`, such as a hull mod's id used as its stat key), is no suspect (review 2026-11-20)."""
@@ -215,7 +216,7 @@ def mention_suspects(root: Path, members: list[dict], vanilla_core: Path | None,
 
 
 def mention_findings(root: Path, members: list[dict], vanilla_core: Path | None,
-                     own: set[str] = frozenset()) -> tuple[list[dict], list[dict]]:
+                     own: Set[str] = frozenset()) -> tuple[list[dict], list[dict]]:
     """(suspects, conditions) for the ids the gene's jar classes only mention (see `mention_suspects`). An id some
     occurrence of which is a check (`literal_sinks.CHECK_SINKS`) is also a condition `{kind: "checks-for", subject:
     "<kind>:<id>", locus, via}`: the gene may act only where that content is present (slice 15, advisor 2026-11-20)."""

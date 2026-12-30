@@ -67,7 +67,7 @@ def parse_fingerprint(text: str) -> dict | None:
         return None
     differing = [s for s in SECTIONS if before.get(s) != after.get(s) or s not in before]
     observed = compare is not None
-    equal = bool(observed and compare["equal_logged"] and not differing and not compare["diff_logged"] and not cut and not systems and not more_systems)
+    equal = bool(compare is not None and compare["equal_logged"] and not differing and not compare["diff_logged"] and not cut and not systems and not more_systems)
     diff = sorted(set(differing) | set(compare["diff_logged"] if compare else [])) if observed else []
     return {"compare_observed": observed, "equal": equal, "diff_sections": diff, "save_returned_true": saved,
             "sections_before": len(before), "sections_after": len(after), "digests_before": before, "digests_after": after,

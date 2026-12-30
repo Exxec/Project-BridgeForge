@@ -137,7 +137,7 @@ def _inputs_stamp(workspace: Path) -> list[list]:
     paths = [reports / REGISTRY_NAME, reports / "revive" / "REVIVE.json", reports / "escalations" / "ledger.jsonl",
              *sorted((reports / "escalations").glob("*.json"))]
     baseline = mod_baseline_path(workspace / "working")
-    stamp = []
+    stamp: list[list] = []
     for path in [*paths, *([baseline] if baseline else [])]:
         try:
             info = path.stat()
@@ -162,7 +162,7 @@ def auto_open(queue: Path, *, policy: Path | None = None, progress=None, checkpo
     counts: dict[str, Counter] = {}
     # The approvals are one string, not a list: Checkpoint takes a longer list for the same run, and one more approved
     # fixer changes NOT_APPROVED rows.
-    header = {"command": "auto-open", "queue": str(queue), "workspaces": [w.name for w in workspaces],
+    header: dict = {"command": "auto-open", "queue": str(queue), "workspaces": [w.name for w in workspaces],
               "approved_fixers": json.dumps(sorted(standing))}
     if checkpoint:
         header["inputs"] = {w.name: _inputs_stamp(w) for w in workspaces}

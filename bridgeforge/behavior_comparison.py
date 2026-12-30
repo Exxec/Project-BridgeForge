@@ -116,7 +116,7 @@ def compare_behavior_scenarios(candidate: dict, reference: dict | None = None, *
     observed = current[2]
     if prior is not None and observed.get('manifest_id') is not None and prior[2].get('manifest_id') == observed['manifest_id']:
         raise ValueError('Candidate and reference are the same run; a run compared with itself shows nothing')
-    content = {'schema': 'bridgeforge.behavior-comparison', 'schema_version': 1,
+    content: dict = {'schema': 'bridgeforge.behavior-comparison', 'schema_version': 1,
                'scope': SCOPE, 'engine_id': engine, 'candidate_observation': observed,
                'reference_observation': prior[2] if prior else None,
                'qualification': 'NOT_EVALUATED', 'feature_preservation': 'UNKNOWN',

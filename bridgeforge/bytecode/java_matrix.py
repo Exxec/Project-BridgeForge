@@ -627,7 +627,7 @@ def run_java_matrix(rig: Path, mods: list[str], variants: list[dict], repeats: i
                 started = time.monotonic()
                 result = boot_test.run_boot_test(target_rig, mods, timeout=timeout, log_name=f"{base}-{variant['id']}-{run}", bat_name=variant["bat"], auto_click=True)
                 seconds = time.monotonic() - started
-                triage = result.get("triage") if isinstance(result.get("triage"), dict) else {}
+                triage = held if isinstance(held := result.get("triage"), dict) else {}
                 row = {"run": run, "status": result["status"], "reason": result.get("reason"), "elapsed_seconds": result.get("elapsed_seconds"), "log": result.get("log"), "triage": triage.get("counts"), "vanilla_shadowing_symptoms": len(triage.get("vanilla_shadowing_symptoms") or [])}
                 if inst is not None:
                     _write_instance(inst, state="done", finished=time.time(), status=row["status"], log=row["log"])

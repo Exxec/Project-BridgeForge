@@ -127,7 +127,7 @@ def triage(root: Path, vanilla_core: Path, reference_core: Path, rulings: list[d
                 continue  # identical to RC8: vanilla-file-identical-copy, not a shadow
             reference = reference_core / relative
             rel = relative.as_posix()
-            entry = {"path": rel, "kind": "no-reference", "approval": "none", "hashes": {"mod": _sha(path), "rc8": _sha(current)},
+            entry: dict = {"path": rel, "kind": "no-reference", "approval": "none", "hashes": {"mod": _sha(path), "rc8": _sha(current)},
                      "mod_vs_rc8": _value_diff(current, path)}
             if reference.is_file():
                 entry["hashes"]["reference"] = _sha(reference)

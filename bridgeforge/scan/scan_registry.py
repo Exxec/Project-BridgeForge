@@ -72,7 +72,7 @@ def _excluded(relative: str) -> bool:
 
 
 def _walk_files(root: Path, incomplete: list[str]) -> list[tuple[str, Path]]:
-    found = []
+    found: list[tuple[str, Path]] = []
     if not root.is_dir():
         incomplete.append(f"{root} is not a folder")
         return found
@@ -357,7 +357,7 @@ def assess(workspace: Path) -> dict:
         report = _resolve_report(workspace, entry.get("report"))
         context = entry.get("context")
         if report is None:
-            result = {"state": "INCOMPLETE", "detail": f"registered report path {entry.get('report')!r} is absolute or escapes the workspace", "report": None, "fingerprint": None}
+            result: dict = {"state": "INCOMPLETE", "detail": f"registered report path {entry.get('report')!r} is absolute or escapes the workspace", "report": None, "fingerprint": None}
         elif not report.is_file():
             result = {"state": "INCOMPLETE", "detail": f"registered report {entry.get('report')} is missing", "report": None, "fingerprint": None}
         else:

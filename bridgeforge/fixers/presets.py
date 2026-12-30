@@ -79,9 +79,9 @@ def _entry_edits(text: str, key: str, missing: dict[str, Any], depths: list[int]
     if empty or ("\n" not in body and "\r" not in body):
         return [(last_code + 1, comma + ("" if empty else " ") + ", ".join(members))]
     first_code = re.search(r"\S", body)
-    indent_source = match.end() + first_code.start()
+    indent_source = match.end() + (first_code.start() if first_code else 0)
     line_start = max(text.rfind("\n", 0, indent_source), text.rfind("\r", 0, indent_source)) + 1
-    indent = re.match(r"[ \t]*", text[line_start:]).group(0)
+    indent = text[line_start:len(text) - len(text[line_start:].lstrip(" \t"))]
     at = _line_end(text, last_code)
     if at > close:
         at = last_code + 1

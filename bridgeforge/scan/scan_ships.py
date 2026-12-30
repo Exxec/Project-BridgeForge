@@ -497,7 +497,7 @@ def _scan_variant_validity(root: Path, result: ScanResult, vanilla_core: Path | 
 
         weapon_op_total = 0.0
         weapon_groups = data.get("weaponGroups") if isinstance(data.get("weaponGroups"), list) else []
-        for group in weapon_groups:
+        for group in weapon_groups or []:
             if not isinstance(group, dict):
                 continue
             weapons = group.get("weapons")
@@ -518,7 +518,7 @@ def _scan_variant_validity(root: Path, result: ScanResult, vanilla_core: Path | 
         cost_column = HULL_MOD_COST_COLUMN_BY_SIZE.get(hull_size, "cost_cruiser")
         hull_mod_total = 0.0
         hull_mods = data.get("hullMods") if isinstance(data.get("hullMods"), list) else []
-        for mod_id in hull_mods:
+        for mod_id in hull_mods or []:
             if not isinstance(mod_id, str) or mod_id in built_in_mods:
                 continue
             hm_row = hull_mod_costs.get(mod_id)
@@ -570,7 +570,7 @@ def _scan_variant_validity(root: Path, result: ScanResult, vanilla_core: Path | 
                 ],
             )
 
-        for group in weapon_groups:
+        for group in weapon_groups or []:
             if not isinstance(group, dict):
                 continue
             weapons = group.get("weapons")
@@ -579,7 +579,7 @@ def _scan_variant_validity(root: Path, result: ScanResult, vanilla_core: Path | 
             for slot_id, weapon_id in weapons.items():
                 if not isinstance(weapon_id, str):
                     continue
-                slot = slot_by_id.get(slot_id)
+                slot = (slot_by_id or {}).get(slot_id)
                 if slot is None:
                     # RC8-17: a weapon in a slot the hull lacks is a Fatal when the ship is drawn ("Slot id [WS 006]
                     # not found on hull [hyperion]", FlowerGod's FGV_hyperion_Attack, FG-SOLO3-20260928). RC8

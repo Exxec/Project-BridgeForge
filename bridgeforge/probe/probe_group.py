@@ -266,7 +266,7 @@ def stage_providers(group: dict, queue: Path, rig: Path) -> list[dict]:
     _refuse_non_rig(rig)
     mods_dir = rig / "mods"
     installed = rig_mod_ids(mods_dir)
-    staged = []
+    staged: list[dict] = []
     for provider in [p for m in group["members"] for p in m.get("stage_providers") or []]:
         if any(s["mod_id"] == provider["mod_id"] for s in staged):
             continue
@@ -763,7 +763,7 @@ def install_group(plan: dict, group_number: int, queue: Path, rig: Path, install
     probe_mission_added = _add_probe_mission_to_replacing_members(rig, {m["mod_id"]: mods_dir / m["workspace"] for m in group["members"]})
     enabled = []
     for member in group["members"]:
-        current = [d.get("id") for d in _mod_info(member_working(member, queue)).get("dependencies") or []
+        current = [d["id"] for d in _mod_info(member_working(member, queue)).get("dependencies") or []
                    if isinstance(d, dict) and isinstance(d.get("id"), str)]
         wanted = [dep for dep in dict.fromkeys([*member["dependencies"], *current]) if dep != member["mod_id"]]
         needed, _ = dependency_closure(mods_dir, wanted)

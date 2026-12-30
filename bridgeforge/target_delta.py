@@ -85,7 +85,7 @@ def touches(folder: Path, jars: list[Path], old_core: Path, new_core: Path) -> d
                     classes.add(owner)
                     if name in changed[owner]:
                         members.add(f"{owner.replace('/', '.')}.{name}")
-            classes.update(n for n in named if n in changed)
+            classes.update(n for n in named if n is not None and n in changed)
     dotted = {name.replace("/", "."): name for name in changed}
     for source in sorted(folder.rglob("*.java")):
         try:

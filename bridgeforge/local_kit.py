@@ -143,7 +143,7 @@ def _build_local_kit(repo: Path, wheel: Path, output: Path, *, quiet: bool, stac
     files = {name: hashed for name, hashed in tree_files(stage).items() if name != 'KIT_MANIFEST.json'}
     if set(files) != published:
         raise ValueError('Unexpected/missing files in partial code kit; refusing publication')
-    content = {'engine_id': engine, 'files': files, 'psutil_version': version,
+    content: dict = {'engine_id': engine, 'files': files, 'psutil_version': version,
                'trial_profile': TARGET, 'trial_platform': 'windows-x64',
                'operator_trial': 'NOT_OBSERVED', 'support_commitment': 'NOT_APPROVED',
                'restrictions': {'publication_authorized': False, 'private_payload_included': False},

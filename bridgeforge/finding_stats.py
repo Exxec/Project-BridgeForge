@@ -108,7 +108,7 @@ def discover_with_skips(roots: list[Path]) -> tuple[list[Path], list[tuple[str, 
 def coverage(records_unscanned: list[dict], scanned: int, passed_over: list[tuple[str, cov.Reason]]) -> dict:
     """The run's tally: discovery's skips plus each workspace not counted, by its record's `skip` id."""
     skips = [reason for _, reason in passed_over]
-    skips += [SKIPS.get(row.get("skip"), UNRECORDED) for row in records_unscanned]
+    skips += [SKIPS.get(str(row.get("skip")), UNRECORDED) for row in records_unscanned]
     return cov.tally(scanned, skips)
 
 
@@ -321,13 +321,13 @@ def finding_stats(roots: list[Path], *, scan: bool = False, vanilla_core: Path |
                 mods_with[finding_id].add(workspace.name)
             mods.append(record)
     unlocks = Counter(mod["blocking"][0] for mod in mods if len(mod["blocking"]) == 1)
-    by_id = [{"id": finding_id, "tier": tier_for(finding_id), "occurrences": occurrences[finding_id],
+    by_id: list[dict] = [{"id": finding_id, "tier": tier_for(finding_id), "occurrences": occurrences[finding_id],
               "mods": len(mods_with[finding_id]), "unlocks": unlocks.get(finding_id, 0)}
              for finding_id in occurrences if tier_for(finding_id) in ACTIONABLE]
     by_id.sort(key=lambda row: (-row["unlocks"], -row["mods"], row["id"]))
     buckets = Counter(mod["bucket"] for mod in mods)
     projected = Counter(mod["projected_bucket"] for mod in mods)
-    promote = [{"id": finding_id, "verified_fixes": len(names), "mods": sorted(set(names)), "tier": tier_for(finding_id)}
+    promote: list[dict] = [{"id": finding_id, "verified_fixes": len(names), "mods": sorted(set(names)), "tier": tier_for(finding_id)}
                for finding_id, names in ai_verified.items() if len(names) >= PROMOTE_AFTER and len(set(names)) >= 2]
     promote.sort(key=lambda row: (-row["verified_fixes"], row["id"]))
     return {

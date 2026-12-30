@@ -64,12 +64,12 @@ def parity_findings(log: Path, config: dict) -> dict[str, dict]:
     """Per mod with expectations: `status` PASS / FAIL / NOT_OBSERVED, `missing` {kind: [ids]} (the probe caps the listed ids, so
     `missing_counts` carries the true number), `excess` {kind: n} from the source-mod counts, and the raw `counts`."""
     expected = config.get("content_parity") or {}
-    result = {mod: {"status": "NOT_OBSERVED", "missing": {}, "missing_counts": {}, "excess": {}, "counts": {}} for mod in expected}
+    result: dict = {mod: {"status": "NOT_OBSERVED", "missing": {}, "missing_counts": {}, "excess": {}, "counts": {}} for mod in expected}
     for line in Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
         match = _PARITY_LINE.search(line)
         if not match or match["mod"] not in result:
             continue
-        entry = result[match["mod"]]
+        entry: dict = result[match["mod"]]
         if entry["status"] == "NOT_OBSERVED":
             entry["status"] = "PASS"
         if match["status"] == "FAIL":

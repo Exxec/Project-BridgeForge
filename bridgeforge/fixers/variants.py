@@ -28,7 +28,7 @@ _JSON_FILLER = re.compile(r"(?:\s+|//[^\n]*|#[^\n]*|/\*.*?\*/)*", re.S)
 def _object_continues(text: str, index: int) -> bool:
     """Whether the object whose `{` ends just before `index` has a member after it (the next character that is not space
     or a comment is not `}`)."""
-    after = _JSON_FILLER.match(text, index).end()
+    after = filler.end() if (filler := _JSON_FILLER.match(text, index)) else index
     return text[after:after + 1] not in ("}", "")
 
 
@@ -289,7 +289,7 @@ def _fix_variant_op_over_budget(root: Path, options: dict) -> list[FileChange]:
     for finding in findings:
         values = {e.split(":", 1)[0]: e.split(":", 1)[1] for e in finding.evidence if ":" in e}
         excess = _float_or(values.get("total-op")) - _float_or(values.get("budget"))
-        path = root / finding.file
+        path = root / str(finding.file)
         if excess <= 0 or not path.is_file():
             continue
         raw = path.read_bytes()
@@ -317,7 +317,7 @@ def _fix_variant_op_over_budget(root: Path, options: dict) -> list[FileChange]:
             refused.append(f"{finding.file} ({excess:.0f} OP over even without flux and hull mods; weapons would have to go)")
             continue
         for key, new in (("fluxCapacitors", caps - cut_caps), ("fluxVents", vents - cut_vents)):
-            text = re.sub(r'("' + key + r'"\s*:\s*)-?\d+(\.\d+)?', lambda m, n=new: m.group(1) + str(n), text, count=1)
+            text = re.sub(r'("' + key + r'"\s*:\s*)-?\d+(\.\d+)?', rf"\g<1>{new}", text, count=1)
         for mod_id in removed_mods:
             text = re.sub(r'\s*"' + re.escape(mod_id) + r'"\s*,', "", text, count=1) if re.search(r'"' + re.escape(mod_id) + r'"\s*,', text) \
                 else re.sub(r',?\s*"' + re.escape(mod_id) + r'"', "", text, count=1)

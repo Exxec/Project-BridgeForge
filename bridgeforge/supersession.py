@@ -323,7 +323,7 @@ def _judge_by_version(workspace: Path, index: dict[str, list[dict]]) -> dict:
     original = _original_info(workspace)
     mod_id = str(working.get("id") or original.get("id") or "").strip()
     ours, ours_game = _version_text(original.get("version") or working.get("version")), str(original.get("gameVersion") or "")
-    record = {"workspace": workspace.name, "mod_id": mod_id, "name": str(original.get("name") or working.get("name") or ""),
+    record: dict = {"workspace": workspace.name, "mod_id": mod_id, "name": str(original.get("name") or working.get("name") or ""),
               "version": ours, "game_version": ours_game, "verdict": "NO_MATCH", "reference": None}
     if not mod_id:
         return {**record, "verdict": "OURS_NOT_READ", "note": "our mod_info.json is unreadable or has no id: compared with nothing"}
@@ -331,7 +331,7 @@ def _judge_by_version(workspace: Path, index: dict[str, list[dict]]) -> dict:
     # revival builds kept in the Downloads archive ("0.2.2-0.98a-revival-r13", Void-Tec, 2026-09-28).
     candidates = [c for c in index.get(mod_id.lower(), []) if not is_our_build(c["version"])]
     if not any(_on_target(c) for c in candidates) and not ours_game.startswith("0.98"):
-        renamed = _same_name_release(workspace, record["name"], index)
+        renamed = _same_name_release(workspace, str(record["name"]), index)
         if renamed is not None:
             return {**record, "verdict": "SUPERSEDED", "matched_by": "name", "reference": renamed,
                     "note": f"same name, released for {renamed['game_version']}; ours is from {ours_game or 'an older game'}"}

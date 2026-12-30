@@ -60,7 +60,7 @@ def _provider_paths(provider_roots: tuple[str, ...]) -> tuple[tuple[str, str], .
     from bridgeforge.mod_files import read_mod_info
     from bridgeforge.scan.scan_classfile import _loaded_mod_jars, iter_class_files_in_jars
 
-    found = set()
+    found: set[tuple[str, str]] = set()
     for root in provider_roots:
         for folder in sorted(p for p in Path(root).iterdir() if p.is_dir()) if Path(root).is_dir() else []:
             info = read_mod_info(folder) or {}

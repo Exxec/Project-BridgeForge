@@ -115,8 +115,8 @@ def scrub_paths(text: str, places: list[tuple[str, Path]]) -> str:
     for label, path in places:
         for form in (Path(path), Path(path).resolve()):
             forms.update({(str(form), label), (form.as_posix(), label), (str(form).replace("\\", "\\\\"), label)})
-    for form, label in sorted(forms, key=lambda pair: (-len(pair[0]), pair[0])):
-        text = text.replace(form, label)
+    for written, label in sorted(forms, key=lambda pair: (-len(pair[0]), pair[0])):
+        text = text.replace(written, label)
     return text
 
 
@@ -207,7 +207,7 @@ class Bank:
         needs = gene["needs"].get("genes") or []
         record = {"manifest": manifest, "identity": gene["identity"], "kind": gene["kind"], "anchor": gene["anchors"][0],
                   "source": source, "build": build, "describer": {"bridgeforge": __version__, "contract": contract_sha256()},
-                  "licence": licence.get("decision"), "members": members, "donor": donor, "needs_genes": sorted(needs),
+                  "licence": (licence or {}).get("decision"), "members": members, "donor": donor, "needs_genes": sorted(needs),
                   "needs_refused": {need: refused[need] for need in needs if need in refused}}
         rid = record_id(manifest, source, build)
         (self.root / "records").mkdir(parents=True, exist_ok=True)

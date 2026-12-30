@@ -57,7 +57,7 @@ def _key(row: dict, fields) -> str:
 
 def find_renamed(old_root: Path, new_root: Path, ids: list[str]) -> list[dict]:
     """For each `kind:id` missing from `new_root` but defined in `old_root`, the new entries that look like it."""
-    results = []
+    results: list[dict] = []
     for item in ids:
         kind, _, ident = item.partition(":")
         if kind not in TABLES:

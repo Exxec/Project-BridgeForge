@@ -521,7 +521,7 @@ def _probe_links(args: argparse.Namespace, queue: Path, rig: Path) -> int:
     from bridgeforge.probe.probe_group import _mod_info
     from bridgeforge.probe.provider_links import check_links, enabled_rig_mods, render_lines
     if args.mod:
-        mods = {}
+        mods: dict = {}
         for folder in args.mod:
             mod_id = _mod_info(folder).get("id")
             if not isinstance(mod_id, str) or not mod_id:

@@ -125,7 +125,7 @@ def _cache_dir(name: str) -> Path:
 
 
 def _stamp(paths: list[Path]) -> tuple:
-    stamps = []
+    stamps: list[tuple] = []
     for path in paths:
         try:
             info = Path(path).stat()

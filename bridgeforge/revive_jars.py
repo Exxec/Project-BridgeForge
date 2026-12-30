@@ -25,7 +25,7 @@ def refusal(finding: str, reason: str, *, unavailable: bool = False, fails_run: 
 
 
 def could_not_run(entry: dict | None) -> bool:
-    return bool(entry) and entry.get("state") == "FIXER_REFUSED" and entry.get("cause") == TOOL_UNAVAILABLE
+    return entry is not None and entry.get("state") == "FIXER_REFUSED" and entry.get("cause") == TOOL_UNAVAILABLE
 
 
 def partial_refusals(entries: list[dict]) -> list[dict]:

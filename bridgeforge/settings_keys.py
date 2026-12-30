@@ -303,7 +303,7 @@ def javap_writes(listing: str) -> set[tuple[str, str]]:
                 for start in reversed(candidates):
                     if _only_adds_one_value(lines[start + 2:i]):
                         if _BOXED_VALUE.search(lines[i - 1][2]):
-                            written.add((_LDC.search(lines[start + 1][2]).group(1).strip(), SETTER_KIND[setter.group(1)]))
+                            written.update((named.group(1).strip(), SETTER_KIND[setter.group(1)]) for named in _LDC.finditer(lines[start + 1][2]))
                         break
                 candidates = []
             elif _STATEMENT_END.match(opcode):

@@ -65,7 +65,7 @@ def kind_counts(root: Path, classes: dict) -> dict[str, int]:
 
 def _mod_classes(root: Path) -> dict:
     """{internal class name: ClassInfo} for the classes of the mod's loaded jars."""
-    classes = {}
+    classes: dict = {}
     for _jar, member, data in iter_class_files_in_jars(_loaded_mod_jars(root)):
         try:
             info = parse_class(data)
@@ -140,13 +140,13 @@ def _bucket(n: int) -> str:
 
 def summarize(rows: list[dict]) -> dict:
     """Corpus aggregates: mods per kind, items per kind, plugin statuses and the per-mod busiest-hook histogram."""
-    mods_with, totals = Counter(), Counter()
+    mods_with, totals = Counter[str](), Counter[str]()
     for row in rows:
         for kind, n in row["kinds"].items():
             mods_with[kind] += 1
             totals[kind] += n
     statuses = Counter((row["plugin"] or {}).get("status", "none") for row in rows)
-    histogram, monolithic = Counter(), 0
+    histogram, monolithic = Counter[str](), 0
     for row in rows:
         hooks = (row["plugin"] or {}).get("hooks")
         if not hooks:

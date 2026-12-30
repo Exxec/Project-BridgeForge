@@ -147,7 +147,7 @@ def _fix_missing_custom_ui_button_pressed_callback(root: Path, options: dict) ->
                 unseen.append(f"{rel} extends {panel.superclass}")
                 continue
             line_start = text.rfind("\n", 0, panel.closing) + 1
-            indent = re.match(r"[ \t]*", text[line_start:]).group(0)
+            indent = text[line_start:len(text) - len(text[line_start:].lstrip(" \t"))]
             inserts.append((panel.closing, f"{indent}    // Required by the 0.98a CustomUIPanelPlugin interface; added by BridgeForge as a no-op (the old API had no button callback).\n"
                                            f"{indent}    public void buttonPressed(Object buttonId) {{}}\n{indent}"))
         new = text

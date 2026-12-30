@@ -163,7 +163,7 @@ def prefill_from_record(document: dict, record_paths: list[Path]) -> dict[str, i
                 continue
             for item in items if isinstance(items, list) else []:
                 if isinstance(item, dict) and isinstance(item.get("zh"), str) and isinstance(item.get("en", item.get("c")), str):
-                    pairs[item["zh"]].add(item.get("en", item.get("c")))
+                    pairs[item["zh"]].add(str(item.get("en", item.get("c"))))
     filled = ambiguous = 0
     for entry in document["entries"]:
         if entry["translation"]:

@@ -126,7 +126,7 @@ def mods_compat(mods_dir: Path, vanilla_core: Path, output: Path, quiet: bool = 
         for record in records:
             for kind, key, detail in record["hooks"]:
                 claims.setdefault((kind, key), []).append({"mod": record["mod"], "detail": detail})
-        conflicts = [{"kind": kind, "key": key, "mods": owners} for (kind, key), owners in sorted(claims.items())
+        conflicts: list[dict] = [{"kind": kind, "key": key, "mods": owners} for (kind, key), owners in sorted(claims.items())
                      if len({o["mod"] for o in owners}) > 1]
         result = {"schema_version": 1, "mode": "MODS_COMPAT", "mods_dir": str(mods_dir), "mods": len(records),
                   "conflicts": conflicts, "records": records}

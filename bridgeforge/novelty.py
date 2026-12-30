@@ -91,11 +91,11 @@ def fingerprint(graph: dict) -> dict:
             for entry in graph.get("no_known_reference") or []}
     weak |= {f"{item.get('id')}: {(item.get('evidence') or ['?'])[0]}" for item in graph.get("scanner_findings", [])
              if any("external-or-core-unresolved" in str(ev) for ev in item.get("evidence") or []) or item.get("id") == "campaign-fleet-reference-missing"}
-    weak = sorted(weak)
+    weak_refs = sorted(weak)
     return {
         "schema_version": SCHEMA_VERSION, "mod_id": graph.get("mod_id"), "input_mod": graph.get("input_mod"),
         "features": {"api": sorted(api), "lifecycle": sorted(lifecycle_features), "structure": sorted(structure), "finding": sorted(findings)},
-        "weak": weak,
+        "weak": weak_refs,
     }
 
 
@@ -111,7 +111,7 @@ def load_corpus(corpus_dir: Path) -> list[dict]:
 
 def compare(fp: dict, corpus: list[dict], examples: int = 8) -> dict:
     others = [item for item in corpus if item.get("mod_id") != fp.get("mod_id")]
-    counts = {category: {} for category in CATEGORIES}
+    counts: dict[str, dict] = {category: {} for category in CATEGORIES}
     for other in others:
         for category in CATEGORIES:
             for feature in set(other.get("features", {}).get(category, [])):

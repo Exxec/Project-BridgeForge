@@ -140,7 +140,7 @@ def check_links(mods: dict[str, Path], core: Path | None = None) -> dict:
         for name, info in own.items():
             classes.setdefault(name, []).append((mod_id, info))
     hierarchy = _Hierarchy(classes, core_index(str(Path(core).resolve())) if core else {})
-    problems, not_judged, judged = [], Counter(), 0
+    problems, not_judged, judged = [], Counter[str](), 0
     for class_name, defs in sorted(classes.items()):
         if len(defs) > 1:
             # Only one copy loads, so a report from the other would be false and a real one twice (review 2026-12-20).

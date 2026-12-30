@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import subprocess
 import unittest
+from unittest import mock
 
 from bridgeforge.fixers import apply_fix, compute_fix
+from bridgeforge import forwarding_methods
 from bridgeforge.forwarding_methods import forwarding_source
 from bridgeforge.scanner import scan_mod
 from tests.support import javac_path, resolved_temp_dir
@@ -84,6 +86,15 @@ class ForwardingMethodTests(unittest.TestCase):
         started = time.process_time()  # CPU seconds: a busy CI runner's wall clock is not the check's cost (96.5 C7)
         missing_forwards(text, {})
         self.assertLess(time.process_time() - started, 2.0)
+
+    def test_of_fields_called_as_often_the_first_declared_gets_the_forwards(self) -> None:
+        """It was taken from a set, so another run could write forwards to another field."""
+        names = ["ship", "other", "last", "big", "wing", "drone", "core", "alt"]
+        calls = "".join(f"  void m{n}() {{ {n}.a(); {n}.b(); {n}.c(); {n}.d(); {n}.e(); }}\n" for n in names)
+        text = "public class D implements ShipAPI {\n" + "".join(f"  private ShipAPI {n};\n" for n in names) + calls + "}\n"
+        with mock.patch.object(forwarding_methods, "_resolve", return_value="x/ShipAPI"), mock.patch.object(forwarding_methods, "_required", return_value=[("gone", "()V")]):
+            found = forwarding_methods.missing_forwards(text, {})
+        self.assertEqual([one["delegate"] for one in found], ["ship"])
 
     def test_without_a_delegate_or_a_core_nothing_is_reported(self) -> None:
         with resolved_temp_dir() as root:

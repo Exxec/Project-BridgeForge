@@ -137,7 +137,7 @@ def _fix_lookup_dereferenced_unguarded(root: Path, options: dict) -> list[FileCh
                 continue
             receiver = re.search(r"([\w.()]*?)\b" + call.group(1) + r"\s*\(", lines[index])
             prefix = receiver.group(1) if receiver else ""
-            indent = re.match(r"[ \t]*", lines[index]).group(0)
+            indent = lines[index][:len(lines[index]) - len(lines[index].lstrip(" \t"))]
             inserts.append((index, [f"{indent}// BridgeForge: a missing system or entity (random sector, total conversion) is skipped.{eol}",
                                     f"{indent}if ({prefix}{call.group(1)}({call.group(2)}) == null) {{{eol}",
                                     f"{indent}    return;{eol}", f"{indent}}}{eol}"]))
