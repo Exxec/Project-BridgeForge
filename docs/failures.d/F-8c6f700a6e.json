@@ -1,14 +1,18 @@
 {
   "schema_version": 1,
   "kind": "failure",
-  "id": "F-4360fcf176",
+  "id": "F-8c6f700a6e",
   "signature": {
     "exception": "NoClassDefFoundError",
     "message": "lunalib/lunaSettings/LunaSettingsListener",
+    "cause": {
+      "exception": "ClassNotFoundException",
+      "message": "lunalib.lunaSettings.LunaSettingsListener"
+    },
     "frames": [
       "org.dark.shaders.util.ShaderLib.init",
       "data.scripts.NCModPlugin.onApplicationLoad",
-      "com.fs.starfarer.loading.ResourceLoaderState.lambda.initMods.~"
+      "com.fs.starfarer.loading.ResourceLoaderState.lambda.initMods"
     ]
   },
   "seen": [
@@ -30,6 +34,7 @@
   "state": "VERIFIED",
   "verified": {
     "date": "2026-12-30",
-    "how": "tests.test_raw_intake_and_lunalib_rule.LunaLibRuleTests.test_any_graphicslib_whose_jar_references_lunalib_gets_it fails on 97374304a457^ and passes on it and on 386f80348b1f"
+    "how": "tests.test_raw_intake_and_lunalib_rule.LunaLibRuleTests.test_any_graphicslib_whose_jar_references_lunalib_gets_it fails on 97374304a457^ and passes on it and on e6b83d55135d",
+    "of": "d83a6d48ec72b69f"
   }
 }

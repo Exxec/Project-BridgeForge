@@ -244,16 +244,19 @@ def _run_soak_report(args: argparse.Namespace) -> int:
     return 0 if result["verdict"] == "PASS" else 1
 
 
-def _seen_before(log: Path) -> list[str]:
-    """What is on file about this log's failures (ROADMAP-3 116.1). Nothing for one that is new: the triage above already shows it."""
+def _seen_before(log: Path, first_line: int = 1) -> list[str]:
+    """What is on file about the failures the triage calls FATAL (ROADMAP-3 116.1); one that is new is said to be new."""
     from ..failure_index import NEW, lines_of, match
     from ..paths import checkout_root
 
     try:
-        judged = [failure for failure in match(checkout_root(), [log])[0]["failures"] if failure["answer"] != NEW]
+        judged = [failure for failure in match(checkout_root(), [log], first_line)[0]["failures"] if failure["fatal"]]
+        lines = [line for failure in judged for line in lines_of(failure)]
     except (OSError, ValueError, KeyError, TypeError) as exc:  # a package without docs/, or a damaged record: the triage stands without it
         return [f"Not compared with the failures on file: {exc}"]
-    return ["On file (`bridgeforge failures`):", *(line for failure in judged for line in lines_of(failure))] if judged else []
+    if all(failure["answer"] == NEW for failure in judged):
+        return ["None of these failures is on file (`bridgeforge failures`)."] if judged else []
+    return ["Compared with the failures on file (`bridgeforge failures`):", *lines]
 
 
 def _run_log_triage(args: argparse.Namespace) -> int:
@@ -283,7 +286,8 @@ def _run_log_triage(args: argparse.Namespace) -> int:
                 print(f"  top mod frame: {event['top_mod_frame']}")
             if event.get("kind") == "jvm-crash" and event.get("top_mod"):
                 print(f"  nearest mod frame: {event['top_mod']} ({event['mod_frames'][0]['class']})")
-        for line in [*unknown_dialog_lines(result), *(_seen_before(args.log) if result["fatal"] else [])]:
+        sessions = result.get("sessions")
+        for line in [*unknown_dialog_lines(result), *(_seen_before(args.log, sessions["first_line"] if isinstance(sessions, dict) else 1) if result["fatal"] else [])]:
             print(line)
         for event in result["mod_errors"]:
             print(f"MOD-ERROR {event.get('source') or 'line ' + str(event['line'])}: {event.get('top_mod_frame') or event['message']}")

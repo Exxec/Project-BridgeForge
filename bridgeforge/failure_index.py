@@ -1,7 +1,6 @@
 """`failures`: was this failure seen before, what caused it, and is its remedy proved? (ROADMAP-3 116.1)
 
-A failure's **signature** is its exception, its message and the first frames that are not a library's, without what differs from run to run and machine to machine:
-folders, numbers, object hashes, line numbers, obfuscated names. A log's failures are compared with two sources:
+A log's failures are compared by their **signature** (`failure_signature.py`), which is the same on every machine and build, with two sources:
 
 - `docs/failures.d/*.json`, one file per signature: where it was seen (run, build, mods), its cause, its remedy, the regression test, and a state.
 - `docs/BUG_CLASSES.md`: a row whose Symptom quotes the message. Those rows name a check by house rule, but not a signature.
@@ -10,15 +9,18 @@ folders, numbers, object hashes, line numbers, obfuscated names. A log's failure
 other names in it, or a registry row quotes it: read it, it may have another cause), or NEW. An ALIKE is never called known.
 
 States: SUGGESTED (somebody's idea), VERIFIED (proved by `failures verify`), MANUAL (a person's decision, which no test can prove). `verify` proves a remedy on a copy:
-a `code` remedy by its test, which must fail on the commit before it and pass on it and now; a `fixer` by a mod's copy (`--copy`), where the finding must be there before
-and be gone after. What does not prove it leaves the state as it was. `match` changes nothing.
+a `code` remedy by its test, which must fail on the commit before it (an assertion, not a missing module) and pass on it and now; a `fixer` by a mod's copy (`--copy`),
+where the scan must report the finding before and not after. What does not prove it leaves the state as it was, and a remedy or test changed later needs a new proof.
+`match` changes nothing. The records are public, so one that would name a person's folder or machine is not written.
 """
 from __future__ import annotations
 
 import argparse
+import getpass
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -28,96 +30,42 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from .failure_signature import FATAL_DIALOG, id_of, of_dialog, place_of, problem_with, says_too_little, signature_of
 from .safeio import atomic_write_json
 
 FOLDER, REGISTRY = Path("docs") / "failures.d", Path("docs") / "BUG_CLASSES.md"
 SAME, ALIKE, NEW = "SAME", "ALIKE", "NEW"
 SUGGESTED, VERIFIED, MANUAL = "SUGGESTED", "VERIFIED", "MANUAL"
 CODE, FIXER, BY_HAND = "code", "fixer", "manual"
-FATAL_DIALOG = "Fatal dialog"
-FRAMES = 4
 QUOTED_WORDS = 4  # a shorter quotation in the registry, such as `SecurityException`, says too little to compare by
 TEST_SECONDS = 1800
-_NOT_THE_PLACE = ("java.", "javax.", "jdk.", "sun.", "org.json.")  # they throw for whoever called them
-_FRAME = re.compile(r"^\s*at\s+(?:[\w.@-]+/)*([\w.$<>]+)\(")
-_KEYWORDS = frozenset("abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new "
-                      "null package private protected public return short static super switch synchronized this throw throws transient try void volatile while".split())
-_ODD = "ÒÓÔÕÖòóôõö"  # letters only the obfuscator uses
-_OBFUSCATED = re.compile(rf"\b[oO0{_ODD}]{{3,}}\b|\b\w*[{_ODD}]\w*\b")
-_DIALOG_END, _DIALOG_CAUSE = "Check starsector.log for more info.", " Cause: "
-_CLASS = re.compile(r"((?:[a-z]\w*\.)+[A-Z][\w$]*(?:Exception|Error)): ?")
 _NAMES = re.compile(r"\[[^\]]*\]|\"[^\"]*\"|'[^']*'|\([^)]*\)")
 _TEST = re.compile(r"tests\.[\w.]+")
 
 
-def _plain(text: str) -> str:
-    """A message without this machine's folders and this run's numbers. A file keeps its own name."""
-    text = _OBFUSCATED.sub("~", text)
-    text = re.sub(r"[A-Za-z]:[\\/](?:[^\\/:*?\"<>|\r\n\[\]]+[\\/])*", "", text)
-    text = re.sub(r"(?<![\w.])/(?:[\w.+-]+/)+", "", text)
-    text = re.sub(r"@[0-9a-f]{4,16}\b|\b0x[0-9a-fA-F]+\b|\b[0-9a-f]{12,64}\b", "#", text)
-    text = re.sub(r"(?<![\w.])-?\d+(?:[.,:]\d+)*(?![\w.])", "#", text)
-    return " ".join(text.split())
+def failures_in(log: Path, first_line: int = 1) -> tuple[list[dict], list[str]]:
+    """(each different failure of a run's log, its dialogs and its error output: {"id", "signature", "said", "count", "fatal"}, the dialogs nobody can judge).
+    Raises ValueError for a file that is no log of a game."""
+    from .log_triage import LINE_RE, _classify_event, _dialogs, _exception_of, _file_beside, _game_threads, _iter_events_and_milestones, _jvm_crashes_beside, _stderr_events
 
-
-def _frame(line: str) -> str | None:
-    """Class and method, or None for a library that throws for its caller. An obfuscated name is another one in the next build of the game."""
-    match = _FRAME.match(line)
-    if match is None or match[1].startswith(_NOT_THE_PLACE):
-        return None
-    parts = ["~" if part in _KEYWORDS or len(part) < 3 and match[1].startswith("com.fs.starfarer.") and part != "fs" or _OBFUSCATED.fullmatch(part) else part for part in re.split(r"[.$]", re.sub(r"\d+$|\$\d+(?=[.$])", "", match[1]))]
-    return ".".join(part for part in parts if part)
-
-
-def _unwrapped(exception: str, message: str) -> tuple[str, str]:
-    """An exception that only passes another one on says that one's name and message as its own."""
-    while match := _CLASS.match(message):
-        exception, message = match[1], message[match.end():]
-    return exception, message.strip()
-
-
-def signature_of(exception: str, message: str, frames: list[str]) -> dict:
-    exception, message = _unwrapped(exception, message)
-    parts: list[list[str]] = [[]]
-    for line in frames:
-        if line.lstrip().startswith("Caused by:"):
-            parts.append([])
-        elif name := _frame(line):
-            parts[-1].append(name)
-    began = next((part for part in reversed(parts) if part), [])  # the innermost cause that has a place at all
-    return {"exception": exception.rpartition(".")[2], "message": _plain(message), "frames": began[:FRAMES]}
-
-
-def place_of(signature: dict) -> str | None:
-    """The first frame whose class and method both have a readable name."""
-    return next((frame for frame in signature["frames"] if "~" not in frame.split(".")[-2:]), None)
-
-
-def id_of(signature: dict) -> str:
-    return "F-" + hashlib.sha256(json.dumps([signature["exception"], signature["message"], place_of(signature)], ensure_ascii=False).encode("utf-8")).hexdigest()[:10]
-
-
-def of_dialog(text: str) -> tuple[str, str]:
-    """(exception, message) of a Fatal dialog, which wraps the exception in others, says its message twice and ends with the same sentence."""
-    said = text.strip().removeprefix("Fatal:").strip().removesuffix(_DIALOG_END).strip()
-    said = said.partition(_DIALOG_CAUSE)[0] if _DIALOG_CAUSE in said else said
-    return _unwrapped(FATAL_DIALOG, said)
-
-
-def failures_in(log: Path) -> list[dict]:
-    """Each different failure of a run's log, its dialogs and its error output: {"id", "signature", "said", "count"}. Raises ValueError for a file without a line."""
-    from .log_triage import _classify_event, _dialogs, _exception_of, _file_beside, _game_threads, _iter_events_and_milestones, _jvm_crashes_beside, _stderr_events
-
-    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-    if not any(line.strip() for line in lines):
-        raise ValueError(f"{log} is empty")
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[first_line - 1:]
+    if not any(LINE_RE.match(line) for line in lines):
+        raise ValueError(f"{log} has no line of a game's log")
     threads = _game_threads(lines)
     found: dict[str, dict] = {}
 
-    def add(exception: str, message: str, frames: list[str]) -> None:
+    def add(exception: str, message: str, frames: list[str], fatal: bool) -> None:
         signature = signature_of(exception, message, frames)
-        row = found.setdefault(id_of(signature), {"id": id_of(signature), "signature": signature, "said": f"{exception}: {message}"[:300], "count": 0})
-        row["count"] += 1
+        row = found.setdefault(id_of(signature), {"id": id_of(signature), "signature": signature, "said": f"{exception}: {message}"[:300], "count": 0, "fatal": False})
+        row.update(count=row["count"] + 1, fatal=row["fatal"] or fatal)
+
+    def in_the_log(exception: str, message: str) -> bool:
+        """The log has the dialog's failure too, with its stack."""
+        dialog = signature_of(exception, message, [])
+        if not re.search(r"\w", dialog["message"].replace("null", "")):
+            return False
+        wanted = {"message": dialog["message"], **({"exception": dialog["exception"]} if exception != FATAL_DIALOG else {})}
+        return any(wanted.items() <= part.items() for row in found.values() if row["fatal"] for part in (row["signature"], row["signature"]["cause"] or {}))
 
     for event in [*_iter_events_and_milestones(lines)[0], *_stderr_events(log)]:
         category = _classify_event(event, (), threads)["category"]
@@ -125,31 +73,56 @@ def failures_in(log: Path) -> list[dict]:
         if category == "KNOWN-NOISE" or named is None and category != "FATAL":
             continue
         exception, message = named or (event.level, event.head_message)
-        add(exception, message, event.frames)
+        add(exception, message, event.frames, category == "FATAL")
     windows = _file_beside(log, ".windows.txt")
-    for dialog in _dialogs(windows)[0] if windows else []:
+    fatals, unknown = _dialogs(windows) if windows else ([], [])
+    for dialog in fatals:
         exception, message = of_dialog(str(dialog["message"]))
-        if not any(row["signature"]["message"] == _plain(message) for row in found.values()):  # the log has it too, with its stack
-            add(exception, message, [])
+        if not in_the_log(exception, message):
+            add(exception, message, [], True)
     for crash in _jvm_crashes_beside(log, None):
         if crash["during_this_log"]:
-            add("JVM crash", str(crash["message"]), [])
-    return list(found.values())
+            add("JVM crash", str(crash["message"]), [], True)
+    return list(found.values()), [f"'{dialog['title']}': {dialog['message']}" for dialog in unknown]
 
 
-def _problem_of(entry: object) -> str | None:
+def proved_of(entry: dict) -> str:
+    """What a proof was made with. A record whose remedy or test was changed afterwards is not proved any more."""
+    return hashlib.sha256(json.dumps([entry["remedy"], entry.get("test")], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
+
+def _problem_of(entry: object, name: str) -> str | None:
     if not isinstance(entry, dict) or entry.get("schema_version") != 1 or entry.get("kind") != "failure":
         return "is no failure record of schema version 1"
-    signature, remedy = entry.get("signature"), entry.get("remedy")
-    if not isinstance(signature, dict) or not all(isinstance(signature.get(key), str) for key in ("exception", "message")) or not isinstance(signature.get("frames"), list):
-        return "has no whole signature"
-    if entry.get("id") != id_of(signature):
-        return "has an id that is not its signature's"
+    signature, remedy, proof = entry.get("signature"), entry.get("remedy"), entry.get("verified")
+    if problem := problem_with(signature):
+        return problem
+    assert isinstance(signature, dict)
+    if not entry.get("id") == id_of(signature) == name:
+        return "has an id that is not its signature's or not its file's"
     if entry.get("state") not in (SUGGESTED, VERIFIED, MANUAL) or not isinstance(remedy, dict) or remedy.get("kind") not in (CODE, FIXER, BY_HAND):
         return "has no state or no remedy that is known here"
-    if (entry["state"] == MANUAL) != (remedy["kind"] == BY_HAND) or entry["state"] == VERIFIED and not entry.get("verified"):
-        return f"cannot be {entry['state']} with a {remedy['kind']} remedy and what it holds as proof"
-    return None if isinstance(entry.get("seen"), list) and isinstance(entry.get("cause"), str) else "does not say where it was seen or why"
+    if not all(isinstance(value, str) and value for value in (entry.get("cause"), remedy.get("what"))) or not isinstance(entry.get("test"), (str, type(None))) or not isinstance(remedy.get("commit"), (str, type(None))):
+        return "does not say in words why it happened and what remedies it"
+    if (entry["state"] == MANUAL) != (remedy["kind"] == BY_HAND):
+        return f"cannot be {entry['state']} with a {remedy['kind']} remedy"
+    if entry["state"] == VERIFIED and (not isinstance(proof, dict) or proof.get("of") != proved_of(entry)):
+        return "is VERIFIED without a proof of the remedy and test it names now: `failures verify` it again"
+    seen = entry.get("seen")
+    return None if isinstance(seen, list) and all(isinstance(one, dict) for one in seen) else "does not say where it was seen"
+
+
+def _file(repo: Path, entry: dict) -> Path:
+    """Write a record. These files are public: what names this machine or its user is refused."""
+    text = json.dumps(entry, ensure_ascii=False)
+    names = [re.escape(name) for name in {getpass.getuser(), platform.node(), Path.home().name} if len(name) > 2]
+    if private := re.search(r"[A-Za-z]:\\\\|/home/|[\\/]Users[\\/]" + "".join(rf"|(?<!\w){name}(?!\w)" for name in names), text, re.IGNORECASE):
+        raise ValueError(f"the record would name a person's folder or machine: ...{text[max(0, private.start() - 40):private.end() + 20]}...")
+    if problem := _problem_of(entry, entry["id"]):
+        raise ValueError(f"the record {problem}")
+    path = repo / FOLDER / f"{entry['id']}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return atomic_write_json(path, entry, indent=2)
 
 
 def read_index(repo: Path) -> dict[str, dict]:
@@ -157,7 +130,7 @@ def read_index(repo: Path) -> dict[str, dict]:
     found = {}
     for path in sorted((repo / FOLDER).glob("*.json")):
         entry = json.loads(path.read_text(encoding="utf-8"))
-        if problem := _problem_of(entry):
+        if problem := _problem_of(entry, path.stem):
             raise ValueError(f"{path.name} {problem}")
         found[entry["id"]] = entry
     return found
@@ -180,6 +153,8 @@ def registry(repo: Path) -> list[dict]:
 
 def judge(failure: dict, index: dict[str, dict], rows: list[dict]) -> dict:
     """The failure with "answer", the records it is like, and in what they differ."""
+    if says_too_little(failure["signature"]):
+        return {**failure, "answer": NEW, "records": [], "why": ["it has no message and no readable place, so nothing can be said about it"]}
     if failure["id"] in index:
         return {**failure, "answer": SAME, "records": [index[failure["id"]]], "why": None}
     here = failure["signature"]
@@ -188,22 +163,25 @@ def judge(failure: dict, index: dict[str, dict], rows: list[dict]) -> dict:
         there = entry["signature"]
         if here["exception"] == there["exception"] and place_of(here) and place_of(here) == place_of(there):
             alike.append(entry)
-            why.append(f"{entry['id']}: the same place, another message")
+            why.append(f"{entry['id']}: the same place, another message or cause")
         elif here["exception"] == there["exception"] and here["message"] and _NAMES.sub("<>", here["message"]) == _NAMES.sub("<>", there["message"]):
             alike.append(entry)
-            why.append(f"{entry['id']}: the same message " + ("with other names in it" if here["message"] != there["message"] else "from another place"))
+            why.append(f"{entry['id']}: the same message " + ("with other names in it" if here["message"] != there["message"] else "from another place or with another cause"))
     quoted = [row for row in rows if row["pattern"].search(failure["said"])]
     why += [f"{row['name']}: the registry quotes this message" for row in quoted]
     return {**failure, "answer": ALIKE if why else NEW, "records": alike, "registry": [{key: row[key] for key in ("name", "cause", "check", "test")} for row in quoted], "why": why}
 
 
-def match(repo: Path, logs: list[Path]) -> list[dict]:
-    index, rows = read_index(repo), registry(repo)
-    return [{"log": str(log), "failures": [judge(failure, index, rows) for failure in failures_in(log)]} for log in logs]
+def match(repo: Path, logs: list[Path], first_line: int = 1) -> list[dict]:
+    index, rows, result = read_index(repo), registry(repo), []
+    for log in logs:
+        failures, unknown = failures_in(log, first_line)
+        result.append({"log": str(log), "failures": [judge(failure, index, rows) for failure in sorted(failures, key=lambda failure: not failure["fatal"])], "unknown_dialogs": unknown})
+    return result
 
 
 def lines_of(judged: dict) -> list[str]:
-    lines = [f"{judged['answer']:5} {judged['id']} x{judged['count']} {judged['said'][:200]}"]
+    lines = [f"{judged['answer']:5} {judged['id']} {'FATAL ' if judged['fatal'] else ''}x{judged['count']} {judged['said'][:200]}"]
     for entry in judged["records"]:
         remedy = entry["remedy"]
         lines.append(f"      {entry['id']} {entry['state']}: {entry['cause']} Remedy ({remedy['kind']}): {remedy['what']}" + (f"; test {entry['test']}" if entry.get("test") else ""))
@@ -212,26 +190,27 @@ def lines_of(judged: dict) -> list[str]:
 
 
 def add(repo: Path, failure: dict, cause: str, remedy: dict, test: str | None, seen: dict) -> Path:
-    """Write a record, or add where it was seen to the one there is. A cause or remedy on file is never written over."""
-    path, index = repo / FOLDER / f"{failure['id']}.json", read_index(repo)
-    old = index.get(failure["id"])
-    if old:
-        if (cause and cause != old["cause"]) or (remedy["what"] and remedy != old["remedy"]):
-            raise ValueError(f"{path.name} has a cause and a remedy; change them there, as a change somebody reviews")
-        entry = {**old, "seen": [*old["seen"], *([seen] if seen not in old["seen"] else [])]}
-    else:
+    """Put a failure on file as a suggestion. One that is on file gets its new run, and what a suggestion still lacked; nothing it says is changed."""
+    old = read_index(repo).get(failure["id"])
+    if old is None:
         if not cause or not remedy["what"]:
             raise ValueError("a new record needs --cause and --remedy")
-        entry = {"schema_version": 1, "kind": "failure", "id": failure["id"], "signature": failure["signature"], "seen": [seen], "cause": cause, "remedy": remedy, "test": test,
-                 "state": MANUAL if remedy["kind"] == BY_HAND else SUGGESTED, "verified": None}
-    if problem := _problem_of(entry):
-        raise ValueError(f"the record {problem}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return atomic_write_json(path, entry, indent=2)
+        return _file(repo, {"schema_version": 1, "kind": "failure", "id": failure["id"], "signature": failure["signature"], "seen": [seen], "cause": cause, "remedy": remedy, "test": test,
+                            "state": MANUAL if remedy["kind"] == BY_HAND else SUGGESTED, "verified": None})
+    asked = {"cause": cause or old["cause"], "what": remedy["what"] or old["remedy"]["what"], "kind": remedy["kind"] if remedy["what"] else old["remedy"]["kind"],
+             "commit": remedy.get("commit") or old["remedy"].get("commit"), "test": test or old.get("test")}
+    held = {"cause": old["cause"], "what": old["remedy"]["what"], "kind": old["remedy"]["kind"], "commit": old["remedy"].get("commit"), "test": old.get("test")}
+    if other := [name for name in asked if held[name] and asked[name] != held[name]]:
+        raise ValueError(f"{old['id']} has a {' and a '.join(other)} already; change it in the file, as a change somebody reviews")
+    if asked != held and old["state"] != SUGGESTED:
+        raise ValueError(f"{old['id']} is {old['state']}; only a suggestion is completed")
+    whole = {**old["remedy"], **({"commit": asked["commit"]} if asked["commit"] else {})}
+    return _file(repo, {**old, "remedy": whole, "test": asked["test"], "seen": [*old["seen"], *([seen] if seen not in old["seen"] else [])]})
 
 
 def _test_at(repo: Path, commit: str, test: str, tests_of: str, work: Path, name: str) -> tuple[bool | None, str]:
-    """(whether the test passes on a clone at `commit` with the tests of `tests_of`, or None when it did not run; the end of what it said)."""
+    """(whether the test passes on a clone at `commit` with the tests of `tests_of`, or None when that says nothing: it did not run, or broke down before it could
+    compare anything, as a test of a module that was not there yet does; the end of what it said)."""
     from .contract_check import project_environment
     from .suite_restore import _run_git, clone_at
 
@@ -243,6 +222,8 @@ def _test_at(repo: Path, commit: str, test: str, tests_of: str, work: Path, name
     ran = re.search(r"^Ran (\d+) tests?", done.stderr, re.MULTILINE)
     if ran is None or ran[1] == "0" or "unittest.loader._FailedTest" in done.stderr or re.search(r"skipped=\d", done.stderr):
         return None, said or f"exit code {done.returncode}"
+    if done.returncode and not re.search(r"failures=\d", done.stderr):
+        return None, said
     return done.returncode == 0, said
 
 
@@ -259,29 +240,30 @@ def prove_code(repo: Path, entry: dict, work: Path) -> str:
         passes, said = _test_at(repo, where, test, tests_of, work, name)
         if passes is not wanted:
             raise ValueError({"before": "the test does not fail without the remedy", "with": "the test does not pass with the remedy", "now": f"the test does not pass at {now[:12]}"}[name]
-                             + (" (it did not run)" if passes is None else "") + f": {said}")
+                             + (" (it did not run, or broke down)" if passes is None else "") + f": {said}")
     return f"{test} fails on {commit[:12]}^ and passes on it and on {now[:12]}"
 
 
 def prove_fixer(entry: dict, mod: Path, work: Path) -> str:
-    """Try the fixer on a copy of a mod that has the fault."""
+    """Try the fixer on a copy of a mod that has the fault: the scan must report it before and not after, and the fixer must leave nothing of it alone."""
     from .fixers import apply_fix, compute_fix
-    from .fixers.common import FixerError
     from .scan.scanner import scan_mod
+
+    def reported() -> int:
+        return sum(found.id == finding for found in scan_mod(copy).findings)
 
     finding, copy = str(entry["remedy"]["what"]), work / "mod"
     shutil.copytree(mod, copy)
-    plan = compute_fix(copy, finding)  # refuses when there is nothing to change: then the copy proves nothing
+    before = reported()
+    if not before:
+        raise ValueError(f"the scan does not report {finding} in this mod, so nothing can show that it is gone")
+    plan = compute_fix(copy, finding)
+    if plan.notes:
+        raise ValueError(f"{finding} left something alone: {plan.notes[0]}")
     apply_fix(plan)
-    try:
-        left = compute_fix(copy, finding).changes
-    except FixerError as exc:  # each fixer has its own words for "nothing to change", so the scan is asked too
-        after = str(exc)
-    else:
-        raise ValueError(f"{finding} still finds {len(left)} file(s) to change after it was applied")
-    if named := [found.file or found.explanation for found in scan_mod(copy).findings if found.id == finding]:
-        raise ValueError(f"the scan still reports {finding} after it was applied: {named[0]}")
-    return f"{finding} changed {len(plan.changes)} file(s) in a copy of {mod.name}; asked again it said: {after}. Whether the game accepts it only a run shows"
+    if after := reported():
+        raise ValueError(f"the scan still reports {finding} {after} time(s) after it was applied")
+    return f"{finding} changed {len(plan.changes)} file(s) in a copy of a mod; the scan reported it {before} time(s) before and not after. Whether the game accepts it only a run shows"
 
 
 def verify(repo: Path, name: str, mod: Path | None) -> dict:
@@ -295,8 +277,8 @@ def verify(repo: Path, name: str, mod: Path | None) -> dict:
         raise ValueError("a fixer is proved on a mod that has the fault: --copy FOLDER")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as held:
         proof = prove_code(repo, entry, Path(held)) if entry["remedy"]["kind"] == CODE else prove_fixer(entry, Path(str(mod)), Path(held))
-    entry = {**entry, "state": VERIFIED, "verified": {"date": date.today().isoformat(), "how": proof}}
-    atomic_write_json(repo / FOLDER / f"{name}.json", entry, indent=2)
+    entry = {**entry, "state": VERIFIED, "verified": {"date": date.today().isoformat(), "how": proof, "of": proved_of(entry)}}
+    _file(repo, entry)
     return entry
 
 
@@ -326,7 +308,7 @@ def add_parser(subcommands) -> None:
 
 
 def _add_from(args: argparse.Namespace, repo: Path) -> dict:
-    found = failures_in(args.log)
+    found = failures_in(args.log)[0]
     chosen = [failure for failure in found if args.id in (None, failure["id"])]
     if len(chosen) != 1:
         raise ValueError(f"name one failure with --id: {', '.join(failure['id'] for failure in found) or 'the log has none'}")
@@ -339,6 +321,7 @@ def _add_from(args: argparse.Namespace, repo: Path) -> dict:
 
 
 def run_cli(args: argparse.Namespace) -> int:
+    from .contract_check import Inaccessible
     from .paths import checkout_root
 
     repo = (args.repo or checkout_root()).resolve()
@@ -349,8 +332,9 @@ def run_cli(args: argparse.Namespace) -> int:
             result = match(repo, args.logs)
             judged = [failure for log in result for failure in log["failures"]]
             for log in result:
-                lines += [f"{os.path.basename(log['log'])}: {len(log['failures'])} different failure(s)" + ("" if log["failures"] else "; that alone does not say the run went well"), *(line for failure in log["failures"] for line in lines_of(failure))]
-            code = 0 if all(failure["answer"] == SAME and failure["records"][0]["state"] != SUGGESTED for failure in judged) else 1
+                lines += [f"{os.path.basename(log['log'])}: {len(log['failures'])} different failure(s)" + ("" if log["failures"] else "; that alone does not say the run went well"), *(line for failure in log["failures"] for line in lines_of(failure)),
+                          *(f"NEW   a dialog no rule knows; read it: {text}" for text in log["unknown_dialogs"])]
+            code = 0 if all(failure["answer"] == SAME and failure["records"][0]["state"] != SUGGESTED for failure in judged) and not any(log["unknown_dialogs"] for log in result) else 1
         elif args.failures_action == "list":
             result = list(read_index(repo).values())
             lines = [f"{entry['id']} {entry['state']:9} {entry['signature']['exception']}: {entry['signature']['message'][:100]} ({len(entry['seen'])} run(s))" for entry in result] or ["No records."]
@@ -360,7 +344,7 @@ def run_cli(args: argparse.Namespace) -> int:
         else:
             result = verify(repo, args.id, args.copy)
             lines = [f"{VERIFIED} {args.id}: {result['verified']['how']}"]
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, Inaccessible) as exc:
         print(f"failures: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(lines))
