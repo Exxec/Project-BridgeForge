@@ -3,6 +3,7 @@
 The default full-suite run also records its result in bridgeforge-state/last-suite.json (gitignored), so a commit
 message can quote it with `python -m bridgeforge.test_guard --suite-line` instead of from memory; the line says so when code
 changed after the suite ran (2026-10-11: a commit message once claimed a failure count the run did not have).
+`--jobs [N]` runs the same suite in N parts at once (129.8), by default half as many as the machine has cores.
 """
 from __future__ import annotations
 
@@ -15,6 +16,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+from bridgeforge.suite_jobs import FINISHED_ENV, default_jobs, run_in_parts
 
 RESULT_FILE = Path("bridgeforge-state") / "last-suite.json"
 # Git does not see these (ignored), and they hold the owner's mods, archives and records. They are too large to hash, so the guard knows only
@@ -127,12 +130,8 @@ def run_recorded_suite(repo: Path, command: list[str]) -> tuple[int, dict]:
     return process.wait(), parse_unittest_output(lines)
 
 
-# `tests.run_partitioned` writes this file when its last test is over. A test that ends the process with exit code 0 looks like a pass otherwise.
-FINISHED_ENV = "BRIDGEFORGE_SUITE_FINISHED"
-
-
 def run_given_command(repo: Path, command: list[str]) -> int:
-    """Run the command after `--`; a test run of ours that ends with 0 before its last test counts as a failure."""
+    """Run the command after `--`; `tests.run_partitioned` writes FINISHED_ENV's file when its last test is over, so a test run of ours that ends with 0 before its last test counts as a failure."""
     with tempfile.TemporaryDirectory() as folder:
         finished = Path(folder) / "finished"
         code = subprocess.call(command, cwd=repo, env={**os.environ, FINISHED_ENV: str(finished)})
@@ -195,8 +194,27 @@ def missing_dependencies(repo: Path) -> list[str]:
     return missing
 
 
+def _parts_asked(args: list[str]) -> tuple[int, Path | None] | None:
+    """`--jobs [N] [--timings FOLDER]`: (how many parts, where their timings go), or None for any other call. Raises ValueError."""
+    if not args or args[0] != "--jobs":
+        return None
+    rest = args[1:]
+    jobs = int(rest.pop(0)) if rest and not rest[0].startswith("--") else default_jobs()
+    timings = Path(rest[1]).resolve() if len(rest) == 2 and rest[0] == "--timings" else None
+    if jobs < 1 or rest and timings is None:
+        raise ValueError("use --jobs [N] [--timings FOLDER], N at least 1")
+    return jobs, timings
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    try:
+        parts = _parts_asked(args)
+    except ValueError as exc:
+        print(f"test_guard: {exc}", file=sys.stderr)
+        return 2
+    if parts:
+        args = []
     if args and args[0] == "--":
         args.pop(0)
     if args == ["--suite-line"]:
@@ -215,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
         if args:
             code = run_given_command(repo, command)
         else:
-            code, counts = run_recorded_suite(repo, command)
+            code, counts = run_in_parts(repo, parts[0], parse_unittest_output, timings=parts[1]) if parts else run_recorded_suite(repo, command)
             if code == 0 and counts["tests"] is None:
                 print("The suite ended with exit code 0 and no count of tests: counted as a failure.", file=sys.stderr)
                 code = 1
