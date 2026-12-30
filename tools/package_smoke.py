@@ -77,7 +77,7 @@ def files_of(home: Path) -> set[str]:
 
 
 def refuse_leftovers(before: set[str], home: Path) -> None:
-    left = sorted(files_of(home) - before)
+    left = sorted(files_of(home) - before - {".lock"})  # uv's own, written while it installs
     if left:
         raise SmokeError(f"left after the uninstall: {left[:3]}")
 
