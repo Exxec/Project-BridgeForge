@@ -2,12 +2,13 @@
 
 Only a run in which the change takes part says anything, so each link is run the way its consumer is tied to BridgeForge:
 
-- it imports our code (a pinned commit): its tests run with this checkout's code in place of the pinned one, uncommitted changes included;
+- it imports our code (a pinned commit): its recorded tests, and every other one that imports what changed, run with this checkout's code in
+  place of the pinned one, uncommitted changes included;
 - it pins our gene contract: the current contract is laid over its copy (`contract_check.gene_result`);
 - it holds a copy of our files, or a pin, equal to what we have now: SAME, nothing it reads changed;
 - anything else, and tests that are not Python, are NOT_RUN with the reason. That is never a pass.
 
-A test that fails is run again with the code of COMMIT. Fails there too: FAILED_BEFORE, not this change's doing. The projects are the fresh clones
+A file with a failing test is run again with the code of COMMIT. Only when each of its failures is there too: FAILED_BEFORE, not this change's doing. The projects are the fresh clones
 `suite-graph` made; their code runs without this process's GitHub tokens.
 """
 from __future__ import annotations
@@ -23,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .contract_check import BROKEN, GENE_CONSUMERS, OK, gene_result, project_environment
+from .suite_impact import tests_that_use
 from .suite_graph import BRIDGEFORGE, COMMIT, CONTRACT, COPY, Edge, first_other
 
 PASSED, SAME, FAILED, FAILED_BEFORE, NOT_RUN = "PASSED", "SAME", "FAILED", "FAILED_BEFORE", "NOT_RUN"
@@ -34,21 +36,20 @@ AT_ONCE = 6
 class Ran:
     outcome: str
     detail: str
+    failures: frozenset[str] = frozenset()  # unittest's own lines, `FAIL: name (module.Class.name)`
 
 
 def judge(code: int, said: str) -> Ran:
     """What one `python -m unittest` run says. Nothing run, or everything skipped, is no pass."""
     ran = re.search(r"^Ran (\d+) tests?\b", said, re.MULTILINE)
     count = int(ran[1]) if ran else 0
-    skipped = sum(int(number) for number in re.findall(r"^(?:OK|FAILED) \(.*?\bskipped=(\d+)", said, re.MULTILINE))
-    if code and count and not skipped >= count:
-        first = next((line for line in said.splitlines() if line.startswith(("FAIL:", "ERROR:"))), f"exit code {code}")
-        return Ran(FAILED, first)
-    if count and skipped < count:
+    failures = [line.strip() for line in said.splitlines() if line.startswith(("FAIL:", "ERROR:", "UNEXPECTED SUCCESS:"))]
+    if code and (failures or not ran or re.search(r"^FAILED\b", said, re.MULTILINE)):  # before the skips: a class that cannot be set up counts as no test run
+        return Ran(FAILED, (failures or said.strip().splitlines() or [f"exit code {code}"])[0 if failures else -1][:300], frozenset(failures))
+    skipped = sum(int(number) for number in re.findall(r"^(?:OK|NO TESTS RAN) \(.*?\bskipped=(\d+)", said, re.MULTILINE))
+    if count > skipped:
         return Ran(PASSED, f"{count} tests" + (f", {skipped} skipped" if skipped else ""))
-    if count:
-        return Ran(NOT_RUN, f"all {count} tests were skipped")
-    return Ran(FAILED if code else NOT_RUN, (said.strip().splitlines() or [f"exit code {code}"])[-1][:300] if code else "it holds no test")
+    return Ran(NOT_RUN, f"all {skipped} tests were skipped" if skipped else "it holds no test")
 
 
 def run_test(folder: Path, test: str, code: Path) -> Ran:
@@ -71,6 +72,11 @@ def code_of(repo: Path, commit: str, folder: Path) -> Path:
     with tarfile.open(fileobj=io.BytesIO(done.stdout)) as packed:
         packed.extractall(folder, filter="data")
     return folder
+
+
+def _own_tests(repo: str) -> list[str]:
+    """The test files `gene_result` runs for this consumer."""
+    return [word.replace(".", "/") + ".py" for one in GENE_CONSUMERS if one.repo == repo and one.copy for word in one.tests if word.startswith("tests.")]
 
 
 def _contract(repo: str, folder: Path) -> Ran:
@@ -102,37 +108,62 @@ def run(result: dict, folders: dict[str, Path | None], edges: tuple[Edge, ...], 
     by_name = {(edge.producer, edge.consumer, edge.what): edge for edge in edges}
     rows: list[dict] = []
     wanted: dict[tuple[str, str], Path] = {}
+    importing: dict[str, Path] = {}
+
+    def add(row: dict, tests: list[str], folder: Path) -> None:
+        for test in tests:
+            row["tests"].append({"test": test})
+            if test.endswith(".py"):
+                wanted[row["consumer"], test] = folder
+
     for reached in result["reached"]:
         edge, folder = by_name[reached["producer"], reached["consumer"], reached["what"]], folders.get(reached["consumer"])
-        row = {"consumer": reached["consumer"], "what": reached["what"], "tests": []}
+        row: dict = {"consumer": reached["consumer"], "what": reached["what"], "tests": []}
         rows.append(row)
         if (why := _why_not(reached, edge, folder)) or folder is None:
             row["tests"].append({"test": None, "outcome": NOT_RUN, "detail": why})
-        elif edge.pin in (CONTRACT, COPY):
-            told = _contract(reached["consumer"], folder) if edge.pin == CONTRACT else _copy(edge, folder, here)
+            continue
+        if edge.pin in (CONTRACT, COPY):
+            told = _contract(edge.consumer, folder) if edge.pin == CONTRACT else _copy(edge, folder, here)
             row["tests"].append({"test": None, "outcome": told.outcome, "detail": told.detail})
+            if edge.pin == CONTRACT and (own := _own_tests(edge.consumer)):  # the contract now lies over its copy, so its other tests read it too
+                add(row, [test for test in edge.tests if test not in own], folder)
+            continue
+        importing[edge.consumer] = folder
+        if edge.stand_in:
+            row["tests"].append({"test": None, "outcome": NOT_RUN, "detail": f"{', '.join(edge.tests)} puts its own answer in our command's place, so its pass says nothing of it"})
         else:
-            for test in edge.tests:
-                row["tests"].append({"test": test})
-                if test.endswith(".py"):
-                    wanted[reached["consumer"], test] = folder
-    told_of: dict[tuple[str, str], Ran] = {}
-    with ThreadPoolExecutor(AT_ONCE) as pool:
-        for key, told in zip(wanted, pool.map(lambda key: run_test(wanted[key], key[1], here), wanted), strict=True):
-            told_of[key] = told
-            say(f"{key[0].removeprefix('Exxec/')} {key[1]}: {told.outcome} ({told.detail})")
-        failed = [key for key, told in told_of.items() if told.outcome == FAILED]
-        if failed:
-            old = before()
-            for key, told in zip(failed, pool.map(lambda key: run_test(wanted[key], key[1], old), failed), strict=True):
-                if told.outcome == FAILED:
-                    told_of[key] = Ran(FAILED_BEFORE, f"{told_of[key].detail}; with the code before the change: {told.detail}")
+            add(row, list(edge.tests), folder)
+    for consumer, folder in importing.items():
+        more = [test for test in tests_that_use(here, folder, result["changed"]) if (consumer, test) not in wanted]
+        if more:
+            rows.append({"consumer": consumer, "what": "its other tests that import what changed", "tests": []})
+            add(rows[-1], more, folder)
+    told_of = _outcomes(wanted, here, before, say)
     for row in rows:
         for test in row["tests"]:
             if "outcome" not in test:
                 told = told_of.get((row["consumer"], test["test"]), Ran(NOT_RUN, "not Python: its own CI runs it"))
                 test |= {"outcome": told.outcome, "detail": told.detail}
     return rows
+
+
+def _outcomes(wanted: dict[tuple[str, str], Path], here: Path, before: Callable[[], Path], say: Callable[[str], None]) -> dict[tuple[str, str], Ran]:
+    told_of: dict[tuple[str, str], Ran] = {}
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        for key, told in zip(wanted, pool.map(lambda key: run_test(wanted[key], key[1], here), wanted), strict=True):
+            told_of[key] = told
+            say(f"[{len(told_of)}/{len(wanted)}] {key[0].removeprefix('Exxec/')} {key[1]}: {told.outcome} ({told.detail})")
+        failed = [key for key, told in told_of.items() if told.outcome == FAILED]
+        if failed:
+            old = before()
+            for key, then in zip(failed, pool.map(lambda key: run_test(wanted[key], key[1], old), failed), strict=True):
+                now = told_of[key]
+                if then.outcome != FAILED:
+                    continue
+                fresh = sorted(now.failures - then.failures)
+                told_of[key] = Ran(FAILED, f"{fresh[0]} (others failed before the change too)", now.failures) if fresh else Ran(FAILED_BEFORE, f"{now.detail}; with the code before the change: {then.detail}")
+    return told_of
 
 
 def exit_code(rows: list[dict]) -> int:

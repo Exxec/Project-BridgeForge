@@ -6,6 +6,7 @@ import io
 import json
 import subprocess
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -24,7 +25,7 @@ EDGES = (Edge("code", BRIDGEFORGE, SALVOR, ("bridgeforge/reader.py",), ("salvor/
 
 
 def _reached(*names: str) -> dict:
-    return {"reached": [{"producer": edge.producer, "consumer": edge.consumer, "what": edge.what} for edge in EDGES if edge.what in names]}
+    return {"changed": [], "reached": [{"producer": edge.producer, "consumer": edge.consumer, "what": edge.what} for edge in EDGES if edge.what in names]}
 
 
 class RunTests(unittest.TestCase):
@@ -37,10 +38,11 @@ class RunTests(unittest.TestCase):
         _write(self.here / "docs/notes/a.md", "one\n")
         _write(self.root / "go/notes/a.md", "one\n")
         _write(self.root / "salvor/tests/test_use.py", USES)
+        self.changed = ["bridgeforge/reader.py"]
         self.folders: dict[str, Path | None] = {BRIDGEFORGE: self.here, SALVOR: self.root / "salvor", GO: self.root / "go", SPW: self.root / "spw"}
 
     def _run(self, *names: str) -> tuple[list[tuple[str, str]], int]:
-        rows = runner.run(_reached(*names), self.folders, EDGES, self.here, lambda: self.old)
+        rows = runner.run({**_reached(*names), "changed": self.changed}, self.folders, EDGES, self.here, lambda: self.old)
         self.text = runner.render(rows)
         return [(test["outcome"], test["detail"]) for row in rows for test in row["tests"]], runner.exit_code(rows)
 
@@ -57,6 +59,34 @@ class RunTests(unittest.TestCase):
         told, code = self._run("code")
         self.assertEqual((told[0][0], code), (FAILED_BEFORE, 2))
         self.assertIn("with the code before the change", told[0][1])
+
+    def test_a_new_break_beside_an_old_one_is_this_changes_doing(self) -> None:
+        _write(self.root / "salvor/tests/test_use.py", USES + "\n    def test_old(self):\n        self.fail('always')\n")
+        self.assertEqual(self._run("code")[0][0][0], FAILED_BEFORE)
+        _write(self.here / "bridgeforge/reader.py", "def answer():\n    return 41\n")
+        told, code = self._run("code")
+        self.assertEqual((told[0][0], code), (FAILED, 1))
+        self.assertIn("FAIL: test_it", told[0][1])
+
+    def test_a_test_nobody_recorded_runs_when_it_imports_what_changed(self) -> None:
+        _write(self.root / "salvor/salvor/__init__.py", "")
+        _write(self.root / "salvor/salvor/more.py", "from bridgeforge.middle import answer\n")
+        _write(self.root / "salvor/tests/test_more.py", USES.replace("bridgeforge.reader", "salvor.more"))
+        _write(self.root / "salvor/tests/test_nothing.py", "import json\n")
+        _write(self.here / "bridgeforge/middle.py", "from .reader import answer\n")
+        _write(self.here / "bridgeforge/other.py", "")
+        self.changed = ["bridgeforge/other.py"]
+        self.assertEqual(self._run("code"), ([(PASSED, "1 tests")], 0))
+        self.changed = ["bridgeforge/reader.py"]
+        _write(self.here / "bridgeforge/reader.py", "def answer():\n    return 41\n")
+        _write(self.root / "salvor/tests/test_use.py", "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        pass\n")
+        told, code = self._run("code")
+        self.assertEqual(([outcome for outcome, _detail in told], code), ([PASSED, FAILED], 1))
+        self.assertIn("its other tests that import what changed: tests/test_more.py", self.text)
+
+    def test_a_test_that_stands_in_for_our_code_does_not_pass_it(self) -> None:
+        rows = runner.run(_reached("code"), self.folders, (replace(EDGES[0], stand_in=True),), self.here, lambda: self.old)
+        self.assertEqual((rows[0]["tests"][0]["outcome"], runner.exit_code(rows)), (NOT_RUN, 2))
 
     def test_a_copy_equal_to_ours_is_the_same_and_another_one_was_not_run(self) -> None:
         self.assertEqual(self._run("notes"), ([(SAME, "its copy equals ours, so nothing it reads changed")], 0))
@@ -83,14 +113,16 @@ class RunTests(unittest.TestCase):
             _write(folder / "bridgeforge-pins/gene-contract.sha256", digest + "\n")
             _write(folder / "tests/test_gene_contract.py", "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        self.fail('no')\n")
             self.assertEqual(runner._contract(repo, folder).outcome, expected, repo)
+        self.assertEqual((runner._own_tests(SPW), runner._own_tests(SALVOR)), (["tests/test_gene_contract.py"], []))
         self.assertEqual({one.repo for one in GENE_CONSUMERS}, {edge.consumer for edge in graph.EDGES if edge.pin == graph.CONTRACT})
 
 
 class JudgeTests(unittest.TestCase):
     def test_only_tests_that_ran_make_a_pass(self) -> None:
         for code, said, outcome in ((0, "Ran 3 tests in 1s\n\nOK\n", PASSED), (0, "Ran 3 tests in 1s\n\nOK (skipped=2)\n", PASSED), (0, "Ran 3 tests in 1s\n\nOK (skipped=3)\n", NOT_RUN),
-                                    (5, "Ran 0 tests in 0s\n\nNO TESTS RAN\n", FAILED), (0, "", NOT_RUN), (1, "ERROR: x\nRan 2 tests in 1s\n\nFAILED (errors=1)\n", FAILED),
-                                    (1, "ERROR: x\nRan 2 tests in 1s\n\nFAILED (errors=1, skipped=1)\n", FAILED), (1, "ImportError: no\n", FAILED)):
+                                    (5, "Ran 0 tests in 0s\n\nNO TESTS RAN\n", NOT_RUN), (5, "Ran 1 test in 0s\n\nNO TESTS RAN (skipped=1)\n", NOT_RUN), (0, "", NOT_RUN), (1, "ERROR: x\nRan 2 tests in 1s\n\nFAILED (errors=1)\n", FAILED),
+                                    (1, "ERROR: x\nRan 2 tests in 1s\n\nFAILED (errors=1, skipped=1)\n", FAILED), (1, "ImportError: no\n", FAILED),
+                                    (1, "ERROR: setUpClass (x)\nRan 1 test in 1s\n\nFAILED (errors=1, skipped=1)\n", FAILED), (1, "Ran 1 test in 1s\n\nFAILED (unexpected successes=1)\n", FAILED)):
             with self.subTest(said=said):
                 self.assertEqual(runner.judge(code, said).outcome, outcome)
         self.assertEqual(runner.judge(1, "ERROR: x\nRan 2 tests in 1s\n").detail, "ERROR: x")

@@ -57,6 +57,38 @@ def taken_from(producer: Path, consumer: Path) -> tuple[str, ...]:
     return tuple(sorted({modules[dotted] for name in sorted({*own.values(), *tests}) for dotted in _imports(consumer, name) if dotted in modules}))
 
 
+def tests_that_use(producer: Path, consumer: Path, changed: list[str]) -> list[str]:
+    """The consumer's test files that import a changed file of the producer, through its own code and the producer's too. When a change is not a module
+    that is there (deleted, a data file, packaging) or some file does not parse: every test that imports the producer at all."""
+    modules, own = _modules(producer), _modules(consumer)
+    packages = {name.split("/")[0] for name in modules.values()}
+    known = set(modules.values())
+    unclear = any(path == "pyproject.toml" or path.split("/")[0] in packages and path not in known for path in changed)
+    found = []
+    for path in sorted((consumer / "tests").rglob("test_*.py")):
+        test = path.relative_to(consumer).as_posix()
+        seen, waiting, used = {test}, [test], set()
+        try:
+            while waiting:
+                for dotted in _imports(consumer, waiting.pop()):
+                    if dotted in modules:
+                        used.add(modules[dotted])
+                    elif dotted in own and own[dotted] not in seen:
+                        seen.add(own[dotted])
+                        waiting.append(own[dotted])
+            reached = set(_behind(producer, tuple(sorted(used)))) if used else set()
+        except SyntaxError:
+            reached, unclear = {test}, True
+        if reached and (unclear or reached & set(changed)):
+            found.append(test)
+    return found
+
+
+@lru_cache(maxsize=256)
+def _behind(folder: Path, names: tuple[str, ...]) -> dict[str, str]:
+    return code_behind(folder, names)
+
+
 def code_behind(folder: Path, names: tuple[str, ...]) -> dict[str, str]:
     """{file: the file that imports it} for the Python files under `names` and everything they import inside the project. Raises SyntaxError
     for a file that cannot be parsed: what it imports is not known."""

@@ -54,6 +54,7 @@ class Edge:
     tests: tuple[str, ...]  # the consumer's tests that notice a break
     pin: str = NO_PIN
     pin_path: str | None = None  # contract, commit: the file holding it; copy: the consumer's copy of `produced[0]`; build: the folder of one file per build
+    stand_in: bool = False  # the consumer's tests put something of their own in the producer's place, so their pass says nothing of it
 
 
 GENE = "docs/contracts/gene"
@@ -69,7 +70,7 @@ EDGES = (
          ("tests/test_provider_contract.py", "tests/test_cycles.py", "tests/test_no_descriptor.py"), COMMIT, "bridgeforge.pin"),
     Edge("in-game probe, built with `-m bridgeforge build-probe-mod`", BRIDGEFORGE, SALVOR,
          ("probe-mod", "bridgeforge/__main__.py", "bridgeforge/cli.py", "bridgeforge/cli_commands.py", "bridgeforge/rig/cmd_rig.py", "bridgeforge/probe"),
-         ("salvor/rig_probe_build.py",), ("tests/test_rig_probe_build.py",), COMMIT, "bridgeforge.pin"),
+         ("salvor/rig_probe_build.py",), ("tests/test_rig_probe_build.py",), COMMIT, "bridgeforge.pin", stand_in=True),
     Edge("frame times of a played run", BRIDGEFORGE, SPW, ("bridgeforge/measured_run.py",), ("spw/budget.py",), ("tests/test_budget.py",)),
     Edge("performance report", SPW, BRIDGEFORGE, ("spw/interchange.py",), ("bridgeforge/spw_bridge.py",), ("tests/test_spw_bridge.py", "tests/test_contract_check.py")),
     Edge("translation method", BRIDGEFORGE, GO, ("fixtures/translation-conformance", "bridgeforge/translation.py"),
