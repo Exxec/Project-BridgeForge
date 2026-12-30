@@ -222,7 +222,8 @@ def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_ro
         covered = is_accepted(data, accepted)
         if all_findings:
             every.append({"id": data["id"], "classification": data["classification"], "file": data.get("file"),
-                          "evidence": (data.get("evidence") or [])[:3], "accepted": covered})
+                          "evidence": (data.get("evidence") or [])[:3], "accepted": covered,
+                          **({"explanation": data["explanation"]} if data["classification"] == "UNKNOWN" else {})})  # only it says why
         if covered:
             continue
         if data["id"] in COMPAT_CLASS:

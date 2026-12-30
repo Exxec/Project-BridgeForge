@@ -234,6 +234,12 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   round stops at a set number of battles. Needs (c) first, and one test mod that reads its battles from a file instead of compiled Java.
   Status: OPEN
 
+- 110.10 (M) **Fleet battles for exotics.** Owner 2026-12-29, on the plan below: "Yes this is a good setup." The checks of one mark on standing ships say whether it works, not whether it is fair. Two equal vanilla fleets,
+  both flown by the game's AI, one of them with one or two marked ships: a missile-heavy, a mixed and a missile-poor opponent, each played without a mark, with the plain Missile Haywire and with each mark, several times,
+  because the AI has no seed. Measured: who wins, ships lost, damage taken, missiles turned, how often the AI used the mark. Needs EXORENDER-17 to pass first. The records go to `balance-record`, and the owner
+  shows the results to Shark. Test: two runs without a mark on either side show how far equal fleets differ by chance, and a mark's effect counts only beyond that.
+  Status: OPEN
+
 **111. Map changes to affected projects.** Use the seven-project scope in 107.
 - 111.1 (M) **Build a dependency graph.** Record producers, consumers, pins, shared fixtures, game APIs and owning
   tests. Check VoidSmith and SpriteForge pins when their integrations start. Detect cycles, unknown edges and
@@ -406,7 +412,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Built 2026-12-29: `bridgeforge owner-inbox` lists the open findings of escalated mods (grouped, with the earlier answers and where a standing ruling covers a mod), the NEEDS-OWNER items and the questions kept with
   `owner-inbox ask`, which were lost with each conversation before. `answer --depends-on FILE` asks again when the file changed; `park MOD` leaves a mod out on the owner's word. `--draft FILE` previews a decision draft. It
   accepts nothing itself. An independent review found eight gaps (an unreadable question left out, an earlier answer written over, advice that hid rulings which disagreed), all fixed. Tests: `test_owner_inbox.py`.
-  Status: PR #436
+  Status: DONE 2026-12-29 (#436)
 
 **125. Add project-specific operating skills.** Each skill must demonstrate one successful case and one refusal
 or failed case against the owning project's tools.
@@ -468,7 +474,7 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   the player's own saves. Test: a key press gives one verdict for the setting that was played.
   Status: OPEN
 - 129.2 (S) **Do 124.2, the decision inbox, early.** The work and its test are in 124.2.
-  Status: PR #436
+  Status: DONE 2026-12-29 (#436)
 - 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always
   wins and input still stops the queue. The gate moves from a personal skill into BridgeForge, with tests. Test: both edges of the window, input inside it, a pause inside it.
   Built 2026-12-29: `bridgeforge live free-hours HH:MM-HH:MM` and `live wait` (`live/idle_gate.py`): 60 s in the hours, 600 s outside, never while a game or Java runs or the idle time is unknown; `live hold`
