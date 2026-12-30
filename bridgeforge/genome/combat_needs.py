@@ -105,7 +105,7 @@ def donor_needs(root: Path, members: list[dict], vanilla_core: Path | None) -> d
         elif core is not None:
             missing.append(f"engine style {ident}: no engine_styles.json defines it (RC8-52)")
     styles = {**_styles(core), **_styles(root)} if core else _styles(root)
-    used = {spec.get("style") for spec in hulls.values() if isinstance(spec.get("style"), str)}
+    used = {spec["style"] for spec in hulls.values() if isinstance(spec.get("style"), str)}
     for name in sorted(used & set(styles)):
         for ident in style_sound_ids(styles[name]):
             named.add(ident)

@@ -113,6 +113,7 @@ def propose_wing_costs(root: Path, vanilla_core: Path | None) -> list[dict[str, 
     own = _costed(wings)
     vanilla = _costed(_read_rows(vanilla_core / relative)) if vanilla_core else []
     proposals = []
+    proposed: int | None
     for blank in (w for w in wings if not w.get("op cost")):
         role, size = blank.get("role", ""), blank.get("num", "")
         mine = [w for w in own if w.get("role", "") == role and w.get("num", "") == size]

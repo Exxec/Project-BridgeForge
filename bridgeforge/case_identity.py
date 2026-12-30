@@ -152,7 +152,7 @@ def _context(inputs: dict[str, dict[str, Path] | None]) -> dict:
             continue
         if not isinstance(group, dict):
             raise ValueError(f'{role}: expected named inputs or None')
-        groups[role] = {}
+        named = groups[role] = dict[str, dict]()
         for name, source in sorted(group.items()):
             if not isinstance(name, str) or not name.strip():
                 raise ValueError(f'{role}: input name required')
@@ -163,7 +163,7 @@ def _context(inputs: dict[str, dict[str, Path] | None]) -> dict:
             else:
                 item = {'kind': 'file', 'sha256': file_digest(path)}
             item['path'] = str(path)
-            groups[role][name] = item
+            named[name] = item
     return {'inputs': groups, 'missing_roles': missing, 'provenance': 'BYTE_BOUND_NOT_QUALIFIED'}
 
 

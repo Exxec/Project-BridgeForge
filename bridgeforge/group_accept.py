@@ -263,9 +263,9 @@ def _key_owner(key: str, member_failures: dict[str, list[str]], owners: LineOwne
         return owners.summary_owner(check, subject, keys)
     if owners.shared(check, subject):
         return None
-    mod_id = owners.owner(check, subject, first_listed=False)
-    if mod_id is not None:
-        return mod_id
+    owner = owners.owner(check, subject, first_listed=False)
+    if owner is not None:
+        return owner
     found = [mod_id for mod_id, lines in member_failures.items() if any(line.startswith(key + "|") for line in lines)]
     return found[0] if len(found) == 1 else None
 

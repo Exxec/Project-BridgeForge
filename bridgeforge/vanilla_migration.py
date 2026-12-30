@@ -53,7 +53,8 @@ def _is_declaration(text: str, start: int) -> bool:
 
 def call_sites(sources: dict[str, str], simple_class: str, name: str) -> dict[str, list[dict]]:
     """{file: [{"line", "args"}]} for calls (not declarations) of `name` (or `new SimpleClass(`)."""
-    pattern, found = _pattern(simple_class, name), dict()
+    pattern = _pattern(simple_class, name)
+    found: dict[str, list[dict]] = {}
     for file, text in sources.items():
         if (simple_class if name == "<init>" else name) not in text:
             continue
@@ -120,11 +121,11 @@ def vanilla_migration(old_core: Path, new_core: Path, api: dict | None = None) -
     from .api_diff import diff_api_jars
     from .api_sources import source_zip_beside
 
-    zips = [source_zip_beside(Path(core)) for core in (old_core, new_core)]
-    if not all(zips):
+    old_zip, new_zip = source_zip_beside(Path(old_core)), source_zip_beside(Path(new_core))
+    if not old_zip or not new_zip:
         raise VanillaMigrationError("both cores need starfarer.api.zip (the API source the game ships) beside starfarer.api.jar.")
     api = api or diff_api_jars(old_core, new_core)
-    old_src, new_src = _sources(zips[0]), _sources(zips[1])
+    old_src, new_src = _sources(old_zip), _sources(new_zip)
     results = []
     for member in changed_members(api):
         simple = member["class"].rsplit(".", 1)[-1]

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 from ..lookup import default_discovery_dir
 from .research_atlas import ATLAS_BUILD, case_migrations, database_implementers, database_status, tree_concepts
@@ -116,7 +117,7 @@ def _atlas_section(trees: dict[str, dict], atlas_db: Path, matcher: Matcher) -> 
         if not status["census"]:
             inputs.append({"name": "atlas-census", "status": "MISSING", "path": status["path"], "command": ATLAS_BUILD, "note": "the database has no census table, so API usage of other mods is not compared"})
     baseline = next((t for t in ("old-tree", "original") if t in trees), None)
-    migrations = {"label": STATIC, "rules": [], "rules_total": 0, "pairs": [], "api_diff": False}
+    migrations: dict[str, Any] = {"label": STATIC, "rules": [], "rules_total": 0, "pairs": [], "api_diff": False}
     command = "python -m bridgeforge atlas migrations OLD_DIR NEW_DIR --write DIR"
     if baseline and "working" in trees:
         migrations = case_migrations(trees[baseline]["path"], trees["working"]["path"], matcher)

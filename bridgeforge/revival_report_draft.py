@@ -139,7 +139,7 @@ def draft_revival_report(mod_dir: Path, vanilla_core: Path | None = None, provid
     safe_count = by_classification.get("SAFE", 0) - sum(1 for finding in standing if finding.classification == "SAFE")
     file_count = len(result.files)
     # `build`, read above, names the core the draft compiled against (96.5 A1: drafts said RC8 for RC7 revivals).
-    compile_text, signature_text = _compile_texts(compile_result, build)
+    compile_text, signature_text = _compile_texts(compile_result or {}, build)
     unknown_findings = [finding for finding in findings if finding.classification == "UNKNOWN"]
     static_text = _static_text(review_count, len(unknown_findings), standing_note)
 

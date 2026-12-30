@@ -38,7 +38,8 @@ def _constant_pool(data: bytes) -> tuple[dict[int, tuple], int] | None:
     if data[:4] != b"\xca\xfe\xba\xbe":
         return None
     count = struct.unpack(">H", data[8:10])[0]
-    pos, index, pool = 10, 1, {}
+    pos, index = 10, 1
+    pool: dict[int, tuple] = {}
     try:
         while index < count:
             tag = data[pos]

@@ -36,10 +36,11 @@ def _resolve_ids(queue: Path, mods_dir: Path, mod_ids: list[str]) -> tuple[dict[
     providers: list[str] = []
     problems: list[str] = []
     for mod_id in dict.fromkeys(mod_ids):
-        if mod_id in owners and owners[mod_id] is None:
+        owner = owners.get(mod_id)
+        if mod_id in owners and owner is None:
             problems.append(f"{mod_id}: two or more workspaces (or rig folders) share this id; remove one")
-        elif owners.get(mod_id) is not None:
-            members[mod_id] = owners[mod_id]
+        elif owner is not None:
+            members[mod_id] = owner
         elif mod_id in installed:
             providers.append(mod_id)
         else:

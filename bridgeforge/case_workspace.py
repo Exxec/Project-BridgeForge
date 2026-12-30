@@ -125,7 +125,7 @@ def open_workspace_view(workspace: Path, *, original_relative: str | None = None
         else:
             # Validate before prefixing so an absolute/drive path cannot be disguised as a child.
             _components(selected_root, 'selected_root')
-            selected = _relative(container, 'extracted/' + selected_root, 'selected_root')
+            selected = _relative(container, f'extracted/{selected_root}', 'selected_root')
         source = 'INTAKE_SELECTION'
     else:
         selected = container

@@ -224,9 +224,9 @@ def _scan_non_ascii_names(root: Path, result: ScanResult) -> None:
             spec = _load_lenient_json_file(path)
             if isinstance(spec, dict):
                 for key in keys:
-                    value = spec.get(key)
-                    if isinstance(value, str) and not value.isascii():
-                        ids.append(f"{_relative(root, path)}: {key}={value}")
+                    spec_id = spec.get(key)
+                    if isinstance(spec_id, str) and not spec_id.isascii():
+                        ids.append(f"{_relative(root, path)}: {key}={spec_id}")
     if ids:
         result.add(id="non-ascii-identifier", category="localization", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation="Spec ids contain non-ASCII characters. Ids are references, not player text: never translate them, and keep them identical everywhere they are used (data files, rules.csv, code, saves). Renaming one breaks existing saves.", evidence=first_items(ids, 25))
     from ..copy_drift import _collect

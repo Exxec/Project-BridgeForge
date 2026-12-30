@@ -42,7 +42,7 @@ def light_index(root: Path | None) -> SimpleNamespace:
 
     present = root is not None and Path(root).is_dir()
     return SimpleNamespace(
-        rows={"hull": _rows(Path(root), "data/hulls/ship_data.csv") if present else {}},
+        rows={"hull": _rows(Path(root), "data/hulls/ship_data.csv") if root is not None and present else {}},
         ship=specs(".ship", "hullId") if present else {},
         skin=specs(".skin", "skinHullId") if present else {},
         system=specs(".system", "id") if present else {})

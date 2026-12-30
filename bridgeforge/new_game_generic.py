@@ -43,7 +43,7 @@ def _times_answered(answered: list[tuple], fingerprint: tuple) -> int:
     return sum(1 for seen in answered if not pages_differ(seen, fingerprint))
 
 
-def run_pages(click: Callable[[float, float], None], sleep: Callable[[float], None], capture: Callable[[], Bitmap | None],
+def run_pages(click: Callable[[float, float], object], sleep: Callable[[float], None], capture: Callable[[], Bitmap | None],
               done: Callable[[], bool], max_pages: int = DEFAULT_MAX_PAGES, pause: float = PAGE_PAUSE_SECONDS,
               shots_dir: Path | None = None) -> list[PageStep]:
     """Click through New Game pages until `done()` (the campaign probe's log line), `max_pages`, or a page that will not change."""

@@ -24,7 +24,8 @@ def _watch_parent(pid: int, created: float):
         except psutil.Error:
             alive = False
         if not alive:
-            os.killpg(os.getpgrp(), signal.SIGKILL)
+            if sys.platform != 'win32':
+                os.killpg(os.getpgrp(), signal.SIGKILL)
         time.sleep(.1)
 
 

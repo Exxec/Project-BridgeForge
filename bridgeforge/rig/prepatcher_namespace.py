@@ -122,8 +122,8 @@ def predicted_table(agent_jar: Path, core: Path) -> dict:
     with zipfile.ZipFile(agent_jar) as agent:
         tables, absent, tie_break = _tables(agent)
     getters = _engine_getters(core)
-    result = (getters.get("getResults") or [None])[0]
-    found = {"matches": [], "tie_break": tie_break, "table": None, "missing": [], "mapped": 0, "get_results": result,
+    result = next(iter(getters.get("getResults") or []), None)
+    found: dict[str, Any] = {"matches": [], "tie_break": tie_break, "table": None, "missing": [], "mapped": 0, "get_results": result,
              "throws": _throws(tables, absent, getters), "unread": []}
     if found["throws"]:
         return found
@@ -134,7 +134,7 @@ def predicted_table(agent_jar: Path, core: Path) -> dict:
         if lacking:
             found.update(matches=matches, throws=f"tied table(s) {', '.join(lacking)} have no row for {CANONICAL_COMBAT_MAP}")
             return found
-        combat = (getters.get("getCombatMap") or [None])[0]
+        combat = next(iter(getters.get("getCombatMap") or []), None)
         matches = [table_id for table_id in matches
                    if combat == f"()L{CANONICAL_COMBAT_MAP if table_id == IDENTITY else tables[table_id][CANONICAL_COMBAT_MAP]};"]
     found["matches"] = matches

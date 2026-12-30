@@ -26,6 +26,7 @@ import shutil
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from .archive_checks import check_reason
 from .jsonl_log import read_records
@@ -335,7 +336,7 @@ def _step_archive(workspace: Path, journal: dict, done_dir: Path, policy_path: P
     # The mod's own zip by its name: the first *.zip was the author-descriptions or readme copy (106.3 B14).
     zip_path = done_dir / workspace.name / shipped_zip_name(workspace.name, journal["new_version"])
     if _archived_folder_matches(done_dir, workspace, journal) and zip_path.is_file():
-        result = {"replaced": None, "reconciled": True}
+        result: dict[str, Any] = {"replaced": None, "reconciled": True}
     else:
         result = archive_mod(workspace, done_dir, policy_path=policy_path, today=journal["day"], refresh=False, move_aside=True,
                              allow_unexplained=(journal.get("allowed_unexplained") or {}).get("reason"))

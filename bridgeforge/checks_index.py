@@ -97,8 +97,9 @@ def _string_tables(tree: ast.Module) -> dict[str, list[tuple[str, ...]]]:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Dict):
             rows = []
             for value in node.value.values:
-                if isinstance(value, ast.Tuple) and all(isinstance(elt, ast.Constant) and isinstance(elt.value, str) for elt in value.elts):
-                    rows.append(tuple(elt.value for elt in value.elts))
+                texts = [elt.value for elt in value.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)] if isinstance(value, ast.Tuple) else []
+                if isinstance(value, ast.Tuple) and len(texts) == len(value.elts):
+                    rows.append(tuple(texts))
             if rows and len(rows) == len(node.value.values):
                 tables[node.targets[0].id] = rows
     return tables

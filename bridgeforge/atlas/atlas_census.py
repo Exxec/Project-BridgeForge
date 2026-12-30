@@ -36,7 +36,7 @@ class Row(NamedTuple):
     area: str
     kind: str  # class | method | field | key | risk | ...
     symbol: str
-    count: int
+    uses: int  # not `count`: every tuple has a method of that name
     example: str
 
 

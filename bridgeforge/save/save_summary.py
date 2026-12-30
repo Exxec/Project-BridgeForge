@@ -52,10 +52,12 @@ def redacted_summary(
         for mod in descriptor["enabled_mods"]
     ]
 
+    save = Path(save)
+    core = Path(vanilla_core) if vanilla_core else None
     checks: list[dict[str, Any]] = []
     for mod_dir in mod_dirs:
-        compat: dict = check_save_compat(save, Path(mod_dir), vanilla_core=vanilla_core)
-        content = check_save_content(save, Path(mod_dir), vanilla_core=vanilla_core)
+        compat: dict = check_save_compat(save, Path(mod_dir), vanilla_core=core)
+        content = check_save_content(save, Path(mod_dir), vanilla_core=core)
         object_counts = inspect_save(save, mod_dir=mod_dir)["mod_object_counts"]
         checks.append(
             {

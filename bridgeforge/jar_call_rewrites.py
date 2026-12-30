@@ -124,7 +124,9 @@ def _rule_open(rule: CallRule, vanilla_core: Path | None) -> bool:
         from . import linkage
         from .api_sources import parameter_names
 
-        info = linkage.core_index(str(Path(vanilla_core).expanduser().resolve())).get(rule.owner) if vanilla_core else None
+        if not vanilla_core:
+            return False
+        info = linkage.core_index(str(Path(vanilla_core).expanduser().resolve())).get(rule.owner)
         if info is None or rule.gate[1] not in info.methods or rule.gate[2] not in info.methods:
             return False
         names = parameter_names(Path(vanilla_core).expanduser().resolve(), rule.meaning.owner, rule.meaning.method, rule.meaning.types)
@@ -134,6 +136,8 @@ def _rule_open(rule: CallRule, vanilla_core: Path | None) -> bool:
     if static is not None:  # the static method the rule calls must be on the target too
         from . import linkage
 
+        if not vanilla_core:
+            return False
         _, owner, member, descriptor = static.split(":")
         info = linkage.core_index(str(Path(vanilla_core).expanduser().resolve())).get(owner)
         return info is not None and (member, descriptor) in info.methods

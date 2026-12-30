@@ -19,6 +19,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.jsonl_log import read_records
 from bridgeforge.safeio import atomic_write_text
@@ -117,7 +118,7 @@ def review_attempt(workspace: Path, packet_id: str, *, gate: bool = False, befor
     if "dangerouslyDisableSandbox" in output:
         flags.add("asked-to-leave-sandbox")
     note = (attempt / "NOTE.md").read_text(encoding="utf-8", errors="replace").strip() if (attempt / "NOTE.md").is_file() else ""
-    review = {"packet": packet_id, "attempt": attempt.name, "changed": changed, "flags": sorted(flags), "diffs": diffs, "note": note}
+    review: dict[str, Any] = {"packet": packet_id, "attempt": attempt.name, "changed": changed, "flags": sorted(flags), "diffs": diffs, "note": note}
     if gate:
         if packet is None:
             from bridgeforge.escalation.escalation import EscalationError, load_packet

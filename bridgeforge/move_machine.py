@@ -189,11 +189,11 @@ def absolute_path_hazards(root: Path) -> list[dict]:
         if paths:
             hazards.append({"kind": "rig-bat", "file": bat.relative_to(root).as_posix(), "paths": paths, "fix": "relocate or java-matrix setup"})
     for js in state_json_files(root):
-        paths = _json_paths(js)
-        if isinstance(paths, str):
-            hazards.append({"kind": "state-json", "file": js.relative_to(root).as_posix(), "paths": [], "note": paths})
-        elif paths:
-            hazards.append({"kind": "state-json", "file": js.relative_to(root).as_posix(), "paths": paths, "fix": "relocate"})
+        named = _json_paths(js)
+        if isinstance(named, str):
+            hazards.append({"kind": "state-json", "file": js.relative_to(root).as_posix(), "paths": [], "note": named})
+        elif named:
+            hazards.append({"kind": "state-json", "file": js.relative_to(root).as_posix(), "paths": named, "fix": "relocate"})
     if (root / "bridgeforge-state" / "corpus-index.sqlite").is_file():
         hazards.append({"kind": "sqlite", "file": "bridgeforge-state/corpus-index.sqlite", "paths": [], "fix": "rebuild (corpus-index build); not rewritten"})
     return hazards
@@ -273,7 +273,7 @@ def _variants(old: str, new: str) -> list[tuple[re.Pattern, str]]:
 def rewrite_text(text: str, old: str, new: str) -> tuple[str, int]:
     count = 0
     for pattern, replacement in _variants(old.rstrip("\\/"), new.rstrip("\\/")):
-        text, n = pattern.subn(lambda _m, r=replacement: r, text)
+        text, n = pattern.subn(replacement.replace("\\", "\\\\"), text)
         count += n
     return text, count
 

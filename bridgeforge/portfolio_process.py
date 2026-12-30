@@ -70,6 +70,8 @@ def _die_with_parent(parent: int):
     counterpart of the Windows kill-on-close job. Without it an abruptly killed coordinator left its worker running
     (Ubuntu CI, test_abrupt_coordinator_death_releases_lease_and_reaps_worker, 2026-10-26). Runs in the child before exec."""
     def setup():
+        if sys.platform == 'win32':
+            return
         import ctypes
         libc = ctypes.CDLL(None, use_errno=True)
         if libc.prctl(1, signal.SIGKILL, 0, 0, 0) != 0:  # 1 = PR_SET_PDEATHSIG
@@ -89,7 +91,7 @@ class AnalysisProcess:
 
     def __init__(self, command: list[str], *, folder: Path, env: dict):
         self.job = _WindowsJob() if os.name == 'nt' else None
-        self.process = None
+        self.process: subprocess.Popen[bytes] | None = None
         try:
             linux = sys.platform.startswith('linux')
             with (folder / 'stderr.log').open('wb') as error:
@@ -106,12 +108,17 @@ class AnalysisProcess:
             self.close()
             raise
 
+    def _started(self) -> subprocess.Popen[bytes]:
+        if self.process is None:
+            raise RuntimeError('The analysis process was never started')
+        return self.process
+
     @property
     def pid(self):
-        return self.process.pid
+        return self._started().pid
 
     def poll(self):
-        return self.process.poll()
+        return self._started().poll()
 
     def rss(self):
         try:
@@ -132,7 +139,7 @@ class AnalysisProcess:
                 pass
         if self.job:
             self.job.close()
-        elif self.process:
+        elif self.process and sys.platform != 'win32':
             try:
                 os.killpg(self.process.pid, signal.SIGKILL)
             except ProcessLookupError:

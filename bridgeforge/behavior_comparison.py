@@ -161,6 +161,6 @@ def compare_behavior_scenarios(candidate: dict, reference: dict | None = None, *
             raise ValueError('Scenario comparison evidence changed during evaluation')
     if engine_identity() != engine:
         raise ValueError('Scenario comparison engine changed during evaluation')
-    if content['deviation_authority'] is not None and file_digest(deviation) != content['deviation_authority']['sha256']:
+    if deviation is not None and content['deviation_authority'] is not None and file_digest(deviation) != content['deviation_authority']['sha256']:
         raise ValueError('Deviation authority changed before publication')
     return {**content, 'comparison_id': digest(content)}

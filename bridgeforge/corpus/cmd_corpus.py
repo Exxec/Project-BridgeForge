@@ -272,7 +272,7 @@ def _run_dependency_graph(args: argparse.Namespace) -> int:
             from ..substitutes import write_dependency_graph
             for written in write_dependency_graph(result, queue):
                 print(f"Written: {written}", file=sys.stderr)
-            if checkpoint.is_file():
+            if checkpoint and checkpoint.is_file():
                 checkpoint.unlink()
     except (ValueError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)

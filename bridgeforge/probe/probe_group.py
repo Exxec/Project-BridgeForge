@@ -302,7 +302,7 @@ def plan_groups(queue: Path, rig: Path, size: int = 8, workspaces: list[Path] | 
     exclude, solo = set(exclude or ()), set(solo or ())
     rig = Path(rig).expanduser().resolve()
     installed = rig_mod_ids(rig / "mods")
-    members, unplaced = [], []
+    members, unplaced = list[dict](), list[dict]()
     for workspace in workspaces if workspaces is not None else ready_workspaces(queue):
         if workspace.name in exclude:
             continue

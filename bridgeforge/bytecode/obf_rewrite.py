@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 import struct
+from typing import Any
 from dataclasses import dataclass, field
 
 from ..atlas.atlas_classfile import ClassFormatError, _read_pool
@@ -63,7 +64,7 @@ class _Pool:
 
     def __init__(self, data: bytes) -> None:
         pool, self.end = _read_pool(data)
-        self.entries: list[list | None] = [None]  # [tag, a, b], [1, text] or [tag, raw]; the slot after a Long/Double is None
+        self.entries: list[Any] = [None]  # [tag, a, b], [1, text] or [tag, raw]; the slot after a Long/Double is None
         for index in range(1, pool.count):
             if index in pool.utf8:
                 self.entries.append([1, pool.raw[index].decode("utf-8", "surrogateescape")])

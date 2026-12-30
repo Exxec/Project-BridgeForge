@@ -80,8 +80,8 @@ def _scan_jar_linkage(root: Path, result: ScanResult, vanilla_core: Path | None,
         jar_name, _, member = entry.partition("!")
         jar_rel = next(_relative(root, j) for j in jars if j.name == jar_name)
         # Calls a bytecode rule rewrites are their own finding, with a fixer (jar_call_rewrites; 0.98.5a-RC3, 2026-11-15).
-        fixable = [(p, matching_rule(p["owner"], p["name"], p["descriptor"], vanilla_core)) for p in all_problems if p["kind"] == "method"]
-        fixable = [(p, rule) for p, rule in fixable if rule is not None]
+        fixable = [(p, rule) for p in all_problems if p["kind"] == "method"
+                   and (rule := matching_rule(p["owner"], p["name"], p["descriptor"], vanilla_core)) is not None]
         rules = [rule for _, rule in fixable] + meaning.get(entry, [])
         if rules:
             result.add(
@@ -384,7 +384,7 @@ def _scan_obfuscated_internal_api_use(root: Path, result: ScanResult, vanilla_co
         if not internal_refs:
             continue
         class_name = (info.this_class or member[:-6]).replace("/", ".")
-        verdict = ""
+        verdict: list[str] = []
         if core is not None:
             checked = classify_internal_references(data, core, own) or {"missing": [], "unverified": [], "resolved": []}
             # A class named only in a descriptor or cast has no member reference: look it up by name.

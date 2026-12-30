@@ -41,7 +41,7 @@ def _fix_wing_op_cost_blank(root: Path, options: dict) -> list[FileChange]:
     core = options.get("vanilla_core")
     if not core and proposals is None:
         raise FixerError("wing-op-cost-blank needs --vanilla-core: the cost is read from the nearest vanilla wing.")
-    vanilla = [] if proposals is not None else [
+    vanilla = [] if proposals is not None or not core else [
                r for r in _csv.DictReader(_io.StringIO((Path(core) / "data/hulls/wing_data.csv").read_text(encoding="utf-8-sig")))
                if r.get("id") and (r.get("op cost") or "").strip()
                # A 0-cost RC8 wing is special-purpose, not a price (mining_drone, borer, terminator): Ironclads'

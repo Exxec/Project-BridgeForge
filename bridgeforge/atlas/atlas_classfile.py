@@ -297,21 +297,21 @@ def last_argument_constants(code: bytes, pool: _Pool, wanted, params: int = 0) -
         return steps[i - 1][1], steps[i - 1][2]
 
     def constant(step: tuple[int | None, int | None]) -> str | None:
-        return pool.string(step[1]) if step[0] in (_LDC, _LDC_W) else None
+        return pool.string(step[1]) if step[0] in (_LDC, _LDC_W) and step[1] is not None else None
 
     assigned: dict[int, set] = {slot: {None} for slot in range(params)}
     for i, (_pc, op, arg) in enumerate(steps):
-        if op == _ASTORE:
+        if op == _ASTORE and arg is not None:
             assigned.setdefault(arg, set()).add(constant(pushed(i)))
     found = []
     for i, (_pc, op, arg) in enumerate(steps):
-        if op not in _INVOKES:
+        if op not in _INVOKES or arg is None:
             continue
         owner, name, descriptor = pool.member(arg)
         if not wanted(owner, name, descriptor):
             continue
         before = pushed(i)
-        if before[0] == _ALOAD:
+        if before[0] == _ALOAD and before[1] is not None:
             values = assigned.get(before[1], set())
             found.append((owner, name, descriptor, next(iter(values)) if len(values) == 1 else None))
         else:

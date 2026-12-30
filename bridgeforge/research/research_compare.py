@@ -112,7 +112,7 @@ def _explains(record: dict, concept: Concept, key: str) -> bool:
             return any(_same_class(name, item) for name in names) or ("." not in "".join(names) and "code-class" in concept.roles and concept_key(item) == key.split("$")[0])
     elif item:
         return any(name.lower() == item.lower() for name in names) or concept_key(item) == key
-    return any(fnmatch.fnmatchcase(name, pattern) for name in names)
+    return pattern is not None and any(fnmatch.fnmatchcase(name, pattern) for name in names)
 
 
 def _record_text(record: dict) -> str:

@@ -715,5 +715,5 @@ def build_coverage(behavior_path: Path, *, baselines: Iterable[Path] = (), diff_
             "status": "NOTHING_TO_COVER" if not rows else "PASS" if counts["OPEN"] == 0 and unknown_open == 0 else "OPEN"}
 
 
-def write_coverage(behavior_path: Path, output: Path, **kwargs: object) -> Path:
+def write_coverage(behavior_path: Path, output: Path, **kwargs: Any) -> Path:
     return _write_json(output.expanduser().resolve(), build_coverage(behavior_path, **kwargs))

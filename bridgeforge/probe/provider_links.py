@@ -97,18 +97,19 @@ class _Hierarchy:
                     return "found", hit
                 stack += [p for p in (hit[1].super_name, *reversed(hit[1].interfaces)) if p]
             return "missing", None
-        seen, interfaces, current = set(), [], owner
-        while current:
-            if current in seen:
+        seen, interfaces = set(), list[str]()
+        parent: str | None = owner
+        while parent:
+            if parent in seen:
                 break
-            seen.add(current)
-            hit = self.lookup(current)
+            seen.add(parent)
+            hit = self.lookup(parent)
             if hit is None or hit[0] == "":
                 return "unknown", None  # the unjudged class itself might declare it, and would win
             if member in hit[1].methods:
                 return "found", hit
             interfaces += hit[1].interfaces
-            current = hit[1].super_name
+            parent = hit[1].super_name
         unknown = False
         while interfaces:
             current = interfaces.pop(0)
@@ -171,7 +172,7 @@ def check_links(mods: dict[str, Path], core: Path | None = None) -> dict:
                 base = {"mod": mod_id, "class": class_name.replace("/", "."), "reference": reference_text(ref, descriptor=kind == "method"), "provider": next(iter(owners))}
                 if state == "missing":
                     problems.append({**base, "problem": "missing"})
-                elif hit[0] and hit[0] != mod_id and (kind, name, descriptor) in hit[1].private_members:
+                elif hit is not None and hit[0] and hit[0] != mod_id and (kind, name, descriptor) in hit[1].private_members:
                     problems.append({**base, "problem": "private", "declared_in": hit[1].name.replace("/", "."), "declared_by": hit[0]})
     return {"mods": sorted(mods), "problems": problems, "not_judged": dict(sorted(not_judged.items())), "judged": judged, "unread": unread}
 
