@@ -69,6 +69,7 @@ EDGES = (
     Edge("in-game probe, built with `-m bridgeforge build-probe-mod`", BRIDGEFORGE, SALVOR,
          ("probe-mod", "bridgeforge/__main__.py", "bridgeforge/cli.py", "bridgeforge/cli_commands.py", "bridgeforge/rig/cmd_rig.py", "bridgeforge/probe"),
          ("salvor/rig_probe_build.py",), ("tests/test_rig_probe_build.py",), COMMIT, "bridgeforge.pin"),
+    Edge("frame times of a played run", BRIDGEFORGE, SPW, ("bridgeforge/measured_run.py",), ("spw/budget.py",), ("tests/test_budget.py",)),
     Edge("performance report", SPW, BRIDGEFORGE, ("spw/interchange.py",), ("bridgeforge/spw_bridge.py",), ("tests/test_spw_bridge.py", "tests/test_contract_check.py")),
     Edge("translation method", BRIDGEFORGE, GO, ("fixtures/translation-conformance", "bridgeforge/translation.py"),
          ("ssmt-cli/src/main/java/com/ssmt/cli/BridgeForgeTranslationCommand.java",), (f"{GO_TESTS}/BridgeForgeTranslationConformanceTest.java",), COPY, "fixtures/translation-conformance"),

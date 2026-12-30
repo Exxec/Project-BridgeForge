@@ -188,7 +188,13 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 110.2 (M) **Compare SPW captures against performance budgets.** Replay matched BridgeForge scenarios before
   and after a change. Report per-mod, per-hull and per-scenario budgets with units, sample sizes, variance and
   confidence intervals. Exercise a real overrun and an inconclusive noisy result. Apply 107.3 to missing data.
-  Status: OPEN
+  Built 2026-12-30: SPW's `budget` judges measured runs of one scenario, before and after a declared change, against a person's budgets for a mod, a hull or the scenario: a highest value, a highest growth, or both. A run is
+  one sample; each figure has its runs, deviation and 95% interval (Student's t, Welch's for growth). OVER and WITHIN need the whole interval on one side, else INCONCLUSIVE; a run without the number is NO_DATA. Another
+  scenario, or a difference nobody declared, is refused. `measured-run` here (`bridgeforge/measured_run.py`) makes the file from a played run's log and manifest, `spw measured-run` from a capture.
+  Real runs, 2026-12-30: all 14 tried give their figures, and 11 of them a mean of 16.75 to 16.98 ms, because the game holds 60 frames a second: what fits into 16.7 ms does not show. So a budget needs a scenario
+  heavy enough to pass that. Tests: `test_measured_run.py`; in SPW `test_budget.py` (an overrun, noise, a missing number, and equal runs that must seldom be called over). Open: a real overrun, played three times before and
+  after a change.
+  Status: PR #457
 - 110.3 (M) **Check Project Go translations across revisions and mods.** Flag stale translations, broken placeholders,
   inconsistent terminology against a shared glossary and overflow in constrained UI fields. Test two mod versions
   and a second mod sharing terms. Preserve unchanged translations and allow documented exceptions.
