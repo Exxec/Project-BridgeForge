@@ -288,6 +288,19 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(self.run_it("resume"), (0, "No pause.\n"))
         self.assertEqual(self.run_it("run", "--preview")[0], 0)
 
+    def test_every_word_says_when_the_approvals_cannot_be_read(self) -> None:
+        self.book(LOOK)
+        self.assertEqual(self.run_it("plan", "--days", "2")[0], 0)
+        _write(self.root / mt.FOLDER / mt.APPROVED, "{")
+        for words in ((), ("plan",), ("report",), ("withdraw", "look"), ("pause", "--reason", "x")):
+            with self.subTest(words):
+                self.assertEqual(self.run_it(*words)[0], 2)
+        self.assertEqual((self.root / mt.FOLDER / mt.APPROVED).read_text(encoding="utf-8"), "{")
+        self.assertFalse((self.root / mt.FOLDER / mt.PAUSE).exists())
+        (self.root / mt.FOLDER / mt.PAUSE).mkdir()  # no pause this program wrote, so it is not taken away
+        self.assertEqual(self.run_it("resume")[0], 2)
+        self.assertTrue((self.root / mt.FOLDER / mt.PAUSE).is_dir())
+
     def test_the_approvals_are_read_again_under_the_lock(self) -> None:
         self.book(LOOK)
         old = mt.Book(self.root)
