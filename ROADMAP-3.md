@@ -403,7 +403,10 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Status: OPEN
 - 124.2 (M) **Add owner-inbox.** Group decisions with recommendations, evidence and blocked work. Reuse standing
   rulings only within scope and preview existing decision drafts. Test a changed dependency that needs fresh review.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge owner-inbox` lists the open findings of escalated mods (grouped, with the earlier answers and where a standing ruling covers a mod), the NEEDS-OWNER items and the questions kept with
+  `owner-inbox ask`, which were lost with each conversation before. `answer --depends-on FILE` asks again when the file changed; `park MOD` leaves a mod out on the owner's word. `--draft FILE` previews a decision draft. It
+  accepts nothing itself. Tests: `test_owner_inbox.py`.
+  Status: PR #436
 
 **125. Add project-specific operating skills.** Each skill must demonstrate one successful case and one refusal
 or failed case against the owning project's tools.
@@ -465,7 +468,7 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   the player's own saves. Test: a key press gives one verdict for the setting that was played.
   Status: OPEN
 - 129.2 (S) **Do 124.2, the decision inbox, early.** The work and its test are in 124.2.
-  Status: OPEN
+  Status: PR #436
 - 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always
   wins and input still stops the queue. The gate moves from a personal skill into BridgeForge, with tests. Test: both edges of the window, input inside it, a pause inside it.
   Built 2026-12-29: `bridgeforge live free-hours HH:MM-HH:MM` and `live wait` (`live/idle_gate.py`): 60 s in the hours, 600 s outside, never while a game or Java runs or the idle time is unknown; `live hold`

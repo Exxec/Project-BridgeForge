@@ -1,0 +1,1 @@
+- `owner-inbox` lists every question that waits for the owner with a recommendation: open findings of escalated mods, NEEDS-OWNER roadmap items, and questions kept with `owner-inbox ask`. An answer that rests on a file is asked again when the file changes, and `park MOD` leaves a mod out (ROADMAP-3 124.2, 129.2).
