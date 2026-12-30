@@ -348,6 +348,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-30: `tests/run_doc_readers.py` runs each test module by itself under an audit hook that also follows the Python programs it starts, and names a reader the list lacks (NEW) and a listed one that reads
   nothing any more (GONE); `--write` puts the proposal in the file for review. A module that fails is not judged, one that skips tests keeps its entry, and a document it opens without using is named with a reason. The weekly workflow runs it in the first week of a month. Its first use found `test_shared_skills`, which reads the skills and was not in the list.
   Tests: `test_run_doc_readers.py`.
+  The whole list was measured again on 2026-12-30: five more modules read documents and are listed now.
   Status: DONE 2026-12-30 (#443)
 - 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
   The 2026-12-26 check counted 1,073 existing errors in 222 files. Track resolved errors by module, shrink the
@@ -392,6 +393,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   left-out refusal, a turned result, `True` for `False`), tries the week's share (each has a fixed week among 24) in throwaway clones, puts each clone back to the commit after every one, and tells CAUGHT, SURVIVED, TIMED OUT, INVALID, SKIPPED and NOT RUN apart; a module whose tests do not pass unbroken is
   not judged, before the round and once more after it. A mutant that changes nothing is left out under `equivalent`, with its reason. Survivors are named in the run's summary with a warning and do not make it red. The weekly workflow runs it on
   a thrown-away machine, because a broken deletion guard is really run. The seeded bug: `test_a_weak_test_lets_a_fault_live_and_a_strengthened_one_does_not`. Tests: `test_run_mutants.py`.
+  First real round 2026-12-30 (43 of 1,141 mutants in two minutes): 29 caught, 14 survived. Nine were seen by tests the list did not name (it does now), or by none (tests added: a changed probe config or
+  launcher told to the next selection, the default targets of `run-manifest prepare`, a rig held for exactly an hour); three change nothing (`equivalent`); two lost an exit code 2 that `cli.main` gives
+  back, so a returned number is only changed, no longer lost. A run started by hand can take a larger share (`rounds`, `round`).
   Status: DONE 2026-12-30 (#444)
 
 **118. Keep unattended work recoverable.**

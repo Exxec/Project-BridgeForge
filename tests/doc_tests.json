@@ -18,6 +18,9 @@
       "docs/CHECKS.md",
       "docs/COMMANDS.md"
     ],
+    "test_crash_log": [
+      "docs/BUG_CLASSES.md"
+    ],
     "test_failure_index": [
       "docs/BUG_CLASSES.md"
     ],
@@ -34,13 +37,30 @@
       "docs/archive/ROADMAP-3-done.md",
       "docs/archive/ROADMAP.md"
     ],
+    "test_log_triage": [
+      "docs/BUG_CLASSES.md"
+    ],
+    "test_review_106_3_area9": [
+      "fixtures/runtime-context/README.md",
+      "fixtures/runtime-context/candidate/reports/REVIVAL_REPORT.md",
+      "fixtures/translation-conformance/README.md",
+      "fixtures/translation-conformance/SCHEMA_V1_EXTENSIONS.md"
+    ],
+    "test_review_106_3_records": [
+      "MOD_CHANGELOG.md"
+    ],
     "test_roadmap_lint": [
       "ROADMAP-3.md",
+      "docs/RC8_BEHAVIOUR.md",
       "docs/archive/ROADMAP-2.md",
+      "docs/archive/ROADMAP-3-done.md",
       "docs/archive/ROADMAP.md"
     ],
     "test_roadmap_status": [
       "ROADMAP-3.md"
+    ],
+    "test_runtime_context_interop": [
+      "fixtures/runtime-context/candidate/reports/REVIVAL_REPORT.md"
     ],
     "test_scan_port": [
       "docs/TEMPLAR_CRUSADE_PLAN.md"
@@ -73,12 +93,17 @@
   "modules": [
     "test_bug_class_registry",
     "test_checks_index",
+    "test_crash_log",
     "test_failure_index",
     "test_finding_stats",
     "test_gene_trace",
     "test_lints_on_real_files",
+    "test_log_triage",
+    "test_review_106_3_area9",
+    "test_review_106_3_records",
     "test_roadmap_lint",
     "test_roadmap_status",
+    "test_runtime_context_interop",
     "test_scan_port",
     "test_shared_skills",
     "test_source_paths",

@@ -5,6 +5,13 @@ on:
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
+    inputs:
+      rounds:
+        description: "Small faults: try them all in this many rounds (24 a week each is the schedule; 1 tries every one)"
+        default: "24"
+      round:
+        description: "Small faults: which of those rounds, from 0 (empty: this week's)"
+        default: ""
 
 permissions:
   contents: read
@@ -78,7 +85,11 @@ jobs:
       - uses: ./.github/actions/setup-bridgeforge
         with:
           install: '".[archives]" "setuptools>=68"'
-      - run: python tests/run_mutants.py --minutes 60 --jobs 4 --report mutants.json
+      - env:
+          ROUNDS: ${{ inputs.rounds || '24' }}
+          ROUND: ${{ inputs.round }}
+        shell: bash
+        run: python tests/run_mutants.py --minutes 60 --jobs 4 --rounds "$ROUNDS" ${ROUND:+--round "$ROUND"} --report mutants.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:

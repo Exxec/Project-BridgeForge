@@ -137,7 +137,7 @@ class _Changes(ast.NodeVisitor):
 
     def visit_Return(self, node: ast.Return) -> None:
         value = node.value
-        if value is not None and not (isinstance(value, ast.Constant) and (value.value is None or isinstance(value.value, bool))):  # True and False: visit_Constant
+        if value is not None and not (isinstance(value, ast.Constant) and (value.value is None or isinstance(value.value, int))):  # a number, True and False: visit_Constant; and `cli.main` takes a lost exit code for 2
             self.change(self.at(value.lineno, value.col_offset), self.at(value.end_lineno, value.end_col_offset), "None", node.lineno)
         self.generic_visit(node)
 

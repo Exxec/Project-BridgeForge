@@ -1,0 +1,1 @@
+- The first weekly round of small faults found tests missing for run manifests, held rigs and baselines; they are added, and a round started by hand can try a larger share, up to all of them (117.1). Five more test modules run for a pull request of documents (114.2).

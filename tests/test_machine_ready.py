@@ -186,6 +186,8 @@ class MachineReadyTests(unittest.TestCase):
             said = "\n".join(faults())
             self.assertIn("5 minutes ago", said)
             self.assertNotIn("release", said)
+            self._hold(60)  # an hour is too long for that
+            self.assertIn("release", faults()[0])
             _write(self.rig / "logs" / OWNER_FILE, json.dumps({"run_id": "N3"}))
             self.assertIn("since when is not known", faults()[0])
             _write(self.rig / "logs" / OWNER_FILE, "{")

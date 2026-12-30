@@ -1,6 +1,8 @@
 """ROADMAP item 75 R1: runs are bound to their staged inputs by a pre-launch manifest; one evaluator decides acceptance. No game starts."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import time
@@ -9,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from bridgeforge import launch, run_manifest
+from bridgeforge.cli import main
 from bridgeforge.run_manifest import ManifestError, evaluate_run, prepare_run, read_manifest, release_run
 from tests.bound_runs import BASIC_LOG, COMBAT, CONTENT_IDS, LOAD, MENU, SAVED, bound_run, make_rig, stage
 from tests.support import resolved_temp_dir
@@ -145,6 +148,33 @@ class NegativeTests(unittest.TestCase):
         self.assertEqual(evidence["status"], "REFUSED")
         self.assertIn("probe_config_sha256", " ".join(evidence["problems"]))
         self.assertIn("launcher_files", " ".join(evidence["problems"]))
+
+    def test_a_changed_probe_config_or_launcher_is_told_to_the_next_selection(self) -> None:
+        with resolved_temp_dir() as root:
+            _, targets = _two(root)
+            rig = make_rig(root, {"lib": []})
+            stage(rig, targets, ["lib"])
+            config, bat = rig / run_manifest.CONFIG_RELATIVE, rig / "run.bat"
+            config.parent.mkdir(parents=True)
+            config.write_text("{}", encoding="utf-8")
+            bat.write_text("java -Xmx2g", encoding="utf-8")
+            summary = run_manifest.summary_for_record(prepare_run(rig, "R-8", "campaign", targets=list(targets), expected=["main_menu"], launcher=bat))
+            before = run_manifest.environment_drift(rig, summary)
+            config.write_text('{"changed": 1}', encoding="utf-8")
+            bat.write_text("java -Xmx8g", encoding="utf-8")
+            after = run_manifest.environment_drift(rig, summary)
+        self.assertEqual((before, after), ([], ["probe config changed since the last run", "launcher file run.bat changed since the last run"]))
+
+    def test_the_command_takes_every_staged_mod_or_the_named_ones(self) -> None:
+        with resolved_temp_dir() as root:
+            _, targets = _two(root)
+            rig = make_rig(root, {"lib": []})
+            stage(rig, targets, ["lib"])
+            for run, words, expected in (("R-ALL", [], ["mod_a", "mod_b"]), ("R-ONE", ["--target", "mod_b"], ["mod_b"])):
+                with self.subTest(run), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(["run-manifest", "prepare", str(rig), run, *words]), 0)
+                    self.assertEqual(sorted(read_manifest(rig, run)["targets"]), expected)
+                    self.assertEqual(main(["run-manifest", "release", str(rig), run]), 0)
 
     def test_launcher_java_command_is_found_on_windows_and_posix_paths(self) -> None:
         # Ubuntu CI (2026-10-26): fixtures bind <jdk>/bin/java; the .exe-only pattern found no command and every bound

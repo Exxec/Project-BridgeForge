@@ -47,7 +47,7 @@ class BaselineAuditTests(unittest.TestCase):
             stamp_baseline(ws / "working" / "reports" / "baseline.json", ws / "working")
             self.assertEqual(load_baseline_keys(ws / "working" / "reports" / "baseline.json"), {"k1", "k2"})
             bare = _workspace(queue, "B", "1.0")
-            self.assertEqual(audit_workspace(bare)["status"], "NO_BASELINE")
+            self.assertEqual([audit_workspace(bare)[key] for key in ("status", "entries", "baseline")], ["NO_BASELINE", 0, None])
             self.assertEqual(summary(audit_queue(queue)), {"OK": 1, "STALE_VERSION": 0, "UNSTAMPED": 0, "NO_BASELINE": 1})
 
     def test_accepting_a_finding_renews_no_other(self) -> None:
