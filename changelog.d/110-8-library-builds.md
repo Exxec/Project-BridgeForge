@@ -1,0 +1,1 @@
+- `bridgeforge library-builds LIBRARY [CORE...]` says on which game builds a library mod such as RevenantLib still finds what it calls, and names the fixers, projects and mods that are hit where it does not; a build that is not on this machine is told apart and never counted as fine (110.8).

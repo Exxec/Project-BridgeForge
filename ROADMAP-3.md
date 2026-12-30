@@ -217,7 +217,12 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 110.8 (M) **Compare game APIs with RevenantLib.** Diff exported signatures across builds and use 111.1 to
   identify affected consumers. Run supported adapters against the build matrix. Demonstrate a removed method,
   an unchanged consumer and a missing build with distinct outcomes.
-  Status: OPEN
+  Built 2026-12-30: `library-builds LIBRARY [CORE...]` looks up every reference of the library's jar in each game build (all recorded ones by default) and the methods the build asks its classes to
+  implement. A class that is hit takes along the library's classes that use it, and from there the calls the fixers write into mods, the consumers 111.1 records and, with `--users`, the mods
+  `library-users` found. OK, BROKEN and NOT CHECKED (a build that is not here, or another one installed over it) are told apart. What the library itself offers is compared between two versions of it by
+  `library-users --against` (128.4). Real run, 2026-12-30: RevenantLib is OK on RC3, RC7, RC9 and RC10; on 0.98a-RC8 its drone classes lack `ShipAPI.getBlockedCommands2` and five more, and the three calls of the
+  fixers stay OK. The three outcomes: `test_a_removed_method_an_unchanged_consumer_and_a_missing_build`. Tests: `test_library_builds.py`.
+  Status: OPEN (built; the mods of `Done/` are still to be looked at once)
 - 110.9 (L) **Learn balance from played battles, with VoidSmith.** Owner, 2026-12-28: "I'd like to combine this with void Smith so it can 'learn' to
   balance things somewhat." BridgeForge plays, VoidSmith judges (it does not simulate combat). First subject: Exotica's Missile Haywire.
   (a) BridgeForge writes each played balance table as a versioned record: subject, build, settings, scenario, samples, what was measured.
