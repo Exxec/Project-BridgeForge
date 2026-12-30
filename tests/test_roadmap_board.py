@@ -177,7 +177,7 @@ class GhTests(unittest.TestCase):
             self.assertIn("#281 is merged", out.getvalue())
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["ROADMAP-3.md"])
             with redirect_stdout(io.StringIO()):
-                self.assertEqual(run_cli(args, gh_runner=lambda argv: "not json"), 1)
+                self.assertEqual(run_cli(args, gh_runner=lambda argv: "not json"), 2)
 
 
 DEST = "docs/archive/ROADMAP-3-done.md"

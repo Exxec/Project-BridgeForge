@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "d512e55cfd808bf3aebfb40ea32729cb2c3b5a12",
+  "date": "2026-12-30",
+  "by": "review of 127",
+  "scope": [
+    "bridgeforge/maintenance.py",
+    "tests/test_maintenance.py",
+    "bridgeforge/live/idle_gate.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "No job was run on the real data; two findings were reasoned from the code.",
+    "Linux was not tried.",
+    "The repairs themselves (ec89b378) had no second reader."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "K8",
+      "fault": "work that found something is recorded as NOTHING FOUND",
+      "case": "done-audit ends with 0 and STALE 1",
+      "status": "FIXED",
+      "evidence": "ec89b378; each job names what its codes and output mean; READ IT where the command cannot say, with its last lines",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "K8",
+      "fault": "a crash counts as done for a week or a month",
+      "case": "an uncaught error ends Python with 1",
+      "status": "FIXED",
+      "evidence": "ec89b378; the starter turns one into 70; roadmap-board --gh returns 2 when it cannot ask",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "other",
+      "fault": "a pause or a withdrawal does not count for the jobs still to come",
+      "case": "pause while job a runs, b still ran",
+      "status": "FIXED",
+      "evidence": "ec89b378; both are read again before each job",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "other",
+      "fault": "a partly checked snapshot makes a monthly job a daily one",
+      "case": "recovery-rehearsal exit 3",
+      "status": "FIXED",
+      "evidence": "ec89b378; PARTLY LOOKED counts as done; a refusal beside a game is PASSED OVER",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/live/idle_gate.py",
+      "kind": "other",
+      "fault": "a waiting live run starts beside a job, and a hold is not seen",
+      "case": "done-audit gives no input for 90 minutes",
+      "status": "FIXED",
+      "evidence": "ec89b378; the job holds a lock the idle gate asks for; a hold stops jobs; contract-check wants the machine alone",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "K8",
+      "fault": "jobs said to look only write files",
+      "case": "Done/DONE_AUDIT.json",
+      "status": "FIXED",
+      "evidence": "ec89b378; `writes` says what, in the plan and at the approval",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "K8",
+      "fault": "from a worktree the approvals are not seen and the jobs get the wrong folder",
+      "case": "no BRIDGEFORGE_DATA_ROOT",
+      "status": "FIXED",
+      "evidence": "ec89b378; home_of finds the main checkout",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "K8",
+      "fault": "a clock that was wrong keeps a job from running",
+      "case": "a record of 2027-06-01",
+      "status": "FIXED",
+      "evidence": "ec89b378; records from more than a day ahead do not count and are told",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "K8",
+      "fault": "the report hides events whose job failed",
+      "case": "PR 1 cut off, PR 2 failed, PR 3 clean",
+      "status": "FIXED",
+      "evidence": "ec89b378; every key that is not done is listed",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "other",
+      "fault": "an event's key is too coarse",
+      "case": "a pull request with new commits",
+      "status": "FIXED",
+      "evidence": "ec89b378; what stands after @ tells two times apart",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "other",
+      "fault": "an approval survives the loss of `alone`",
+      "case": "alone=True dropped",
+      "status": "FIXED",
+      "evidence": "ec89b378; it is part of what is approved",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "other",
+      "fault": "damaged records end the report or cannot be lifted",
+      "case": "a row without detail; a damaged pause",
+      "status": "FIXED",
+      "evidence": "ec89b378; told and counted; resume does not read them",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "K8",
+      "fault": "a second run on the same day hides the failure",
+      "case": "exit 0 and only a date",
+      "status": "FIXED",
+      "evidence": "ec89b378; the line says that the last try failed",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "tests/test_maintenance.py",
+      "kind": "other",
+      "fault": "eight changes to the program live",
+      "case": "_play mocked everywhere",
+      "status": "FIXED",
+      "evidence": "ec89b378; a table of every job's codes, the real starter, the lock, the limit and the folder",
+      "settled": "2026-12-30"
+    }
+  ]
+}

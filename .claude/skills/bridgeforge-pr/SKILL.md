@@ -189,11 +189,6 @@ Merge only green PRs. After merging:
 
 ## Releases
 
-When the owner asks for a release, or after a batch of merged items:
-1. Run `python -m bridgeforge release-notes assemble --version <V>` to move the fragments under the version heading.
-2. Bump the version in pyproject.
-3. Run `python tools/package_smoke.py --keep <new folder>` on the committed version: the packages must work without the checkout. The report has their SHA-256.
-4. Ship it through the same PR route.
-5. Tag only on the owner's word.
+The `release-manager` skill has the steps. Tag and publish only on the owner's word for that version.
 
 `release-notes --check` lists the pending fragments.

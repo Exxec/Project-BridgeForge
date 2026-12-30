@@ -218,7 +218,7 @@ def run_cli(args: argparse.Namespace, gh_runner: Runner = run_gh) -> int:
             pulls = json.loads(gh_runner(list(GH_LIST)))
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f"roadmap-board --gh: could not read the pull requests: {error}")
-            return 1
+            return 2
         findings = gh_findings(text, pulls)
         print(f"{len(findings)} disagreement(s) between Status lines and pull requests")
         for finding in findings:
