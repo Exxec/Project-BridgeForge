@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from .contract_check import BROKEN, GENE_CONSUMERS, OK, gene_result, project_environment
+from .contract_check import BROKEN, GENE_CONSUMERS, OK, gene_result, import_path, project_environment
 from .suite_impact import tests_that_use
 from .suite_graph import BRIDGEFORGE, COMMIT, CONTRACT, COPY, Edge, first_other
 
@@ -60,7 +60,7 @@ def run_test(folder: Path, test: str, code: Path) -> Ran:
     command = [sys.executable, "-m", "unittest", "discover", "-s", place or ".", "-p", name]
     try:
         done = subprocess.run(command, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIMIT, check=False,
-                              env={**project_environment(), "PYTHONPATH": str(code)})
+                              env={**project_environment(), **import_path(folder, code)})
     except subprocess.TimeoutExpired:
         return Ran(NOT_RUN, f"it did not end within {LIMIT} s")
     return judge(done.returncode, done.stderr)

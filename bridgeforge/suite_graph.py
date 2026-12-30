@@ -63,6 +63,8 @@ GO_TESTS = "ssmt-project/src/test/java/com/ssmt/project"
 EDGES = (
     Edge("gene contract", BRIDGEFORGE, SPW, (GENE, "bridgeforge/genome/contract.py"), ("spw/gene_manifest.py",), (SPW_TESTS, "tests/test_gene_cost.py"), CONTRACT, PIN),
     Edge("gene contract", BRIDGEFORGE, REVENANTLIB, (GENE, "bridgeforge/genome/contract.py"), ("tools/gene_contract.py",), (SPW_TESTS,), CONTRACT, PIN),
+    Edge("gene contract", BRIDGEFORGE, VOIDSMITH, (GENE, "bridgeforge/genome/contract.py"), ("src/starsector_variant_generator/core/gene_manifest.py",),
+         ("tests/test_gene_contract.py", "tests/test_gene_variants.py"), CONTRACT, PIN),
     Edge("gene contract", BRIDGEFORGE, GO, (GENE, "bridgeforge/genome/contract.py"), ("ssmt-project/src/main/java/com/ssmt/project/BridgeForgeGeneManifest.java",),
          (f"{GO_TESTS}/BridgeForgeGeneContractTest.java",), CONTRACT, PIN),
     Edge("gene contract", BRIDGEFORGE, SALVOR, (GENE, "bridgeforge/genome/contract.py"), ("salvor/gene_saves.py",), ("tests/test_gene_saves.py",), CONTRACT, PIN),

@@ -1528,7 +1528,7 @@ a pair of projects no longer fits: find out which side's change is enough, which
 | Argument | Notes | Help |
 |---|---|---|
 | `contract` | one of bridgeforge-gene, spw-performance | - |
-| `repo` | - | the other project, as contract-check names it: spw-performance: Exxec/SPW; bridgeforge-gene: Exxec/RevenantLib, Exxec/SPW |
+| `repo` | - | the other project, as contract-check names it: spw-performance: Exxec/SPW; bridgeforge-gene: Exxec/Project-VoidSmith, Exxec/RevenantLib, Exxec/SPW |
 | `--good` ('BRIDGEFORGE', 'OTHER') | - | commits of a pair that fitted (default: the last one contract-check --remember kept) |
 | `--bad` ('BRIDGEFORGE', 'OTHER') | default ['main', 'main'] | the pair that does not fit (default: both main branches) |
 | `--from` PROJECT=FOLDER | repeatable | clone this checkout instead of fetching the project from GitHub; repeatable |
@@ -4526,7 +4526,7 @@ clone the sister projects and run both ends of each contract at their current co
 
 | Argument | Notes | Help |
 |---|---|---|
-| `--allow-unchecked` REPO | repeatable; one of Exxec/Project-Go, Exxec/Project-Salvor, Exxec/RevenantLib, Exxec/SPW | exit 0 when the only trouble is that this project could not be checked (a CI job without access to the private ones); repeatable |
+| `--allow-unchecked` REPO | repeatable; one of Exxec/Project-Go, Exxec/Project-Salvor, Exxec/Project-VoidSmith, Exxec/RevenantLib, Exxec/SPW | exit 0 when the only trouble is that this project could not be checked (a CI job without access to the private ones); repeatable |
 | `--remember` | - | keep the commits of each pair that fits in bridgeforge-state, where contract-hunt starts from when one breaks later; not from a checkout with changes |
 | `--json` | - | - |
 

@@ -188,7 +188,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Maintain a versioned benchmark fleet. Compare generations against fixed opponents with matched seeds,
   record effectiveness and SPW cost, refine weak candidates within a budget
   and present ranked choices. Reject an illegal fit and show a reproducible baseline comparison.
-  Status: OPEN
+  First part built 2026-12-30 (VoidSmith #22): the gene contract is pinned there, and `contract-check` runs its reader. `gene-variants` writes variants for an inserted gene per faction, each read back and
+  judged again, and a knowledge proposal nobody applies; `carrier-check` says whether a composed carrier's ships reach its factions' fleets. The pilot's four amalgam hulls got legal variants for the factions
+  that list weapons; three composed carriers pass. Two reviews found 25 faults, several of them a PASS that was not earned; all repaired before the merge. Facts found: RC8-114 to RC8-117.
+  Open: fits are legal but weak (the cheapest weapons, and no vents beside a weapon whose flux per second the file leaves blank, which is every gun), so next they are refined within a budget and ranked; then the benchmark fleet and battles with matched seeds.
+  Status: OPEN (first part in VoidSmith #22; ranking and refining, then the benchmark battles, are open)
 - 110.2 (M) **Compare SPW captures against performance budgets.** Replay matched BridgeForge scenarios before
   and after a change. Report per-mod, per-hull and per-scenario budgets with units, sample sizes, variance and
   confidence intervals. Exercise a real overrun and an inconclusive noisy result. Apply 107.3 to missing data.
