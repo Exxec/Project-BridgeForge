@@ -412,7 +412,13 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 118.2 (M) **Rehearse recovery monthly.** Review dependency drift and coverage discovery, restore a snapshot in
   isolation and resume an interrupted queue. Verify no duplicated launches or missing records. Report recovery
   time, remaining manual steps and drift. Include nightly 109 follow-ups in the queue alongside 108.1 and 108.3.
-  Status: OPEN
+  Built 2026-12-30: `recovery-rehearsal` counts every file of the newest snapshot by name, then restores Claude's memory, ten archives and ten working copies (those that never came back so far, or longest
+  ago) into a throwaway folder, compares every hash and makes a workspace from each archive; a real `live run-queue` of small programs is killed with all it started in its second run and must go on with
+  FIRST CUT BACK CUT BACK LAST and nothing else; the locked dependencies are asked for newer versions, nothing is written. An archive or working copy the snapshot lacks although it is older is a FAIL. It warns
+  that the snapshot lies on the data's own drive, as Test1's does, and lists what no program can put back. First real run of an earlier form: 1,532 files came back whole in 134 s beside a full test suite, so
+  roughly 19 hours for all 776,289. Its review found that a file missing from an archive passed unseen; 20 findings, all repaired. Tests: `test_recovery_rehearsal.py`.
+  Still open: its monthly start and the nightly 109 follow-ups (127.2, whose schedules the owner approves), and the pace on a quiet machine.
+  Status: PR #447 (its monthly start comes with 127.2)
 
 **119. Share repository skills between Claude and Codex.** Owner 2026-12-26: "ok add to roadmap then begin implementing
 in recommended order." Start this tooling track with 119, 120 and 121 in that order. Keep the seven-project scope in 107

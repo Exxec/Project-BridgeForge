@@ -10,7 +10,7 @@ step() { printf '\n== %s\n' "$1"; }
 
 # The tests that hold a limit read every module, so no changed file points at them; CI failed on one three times for #406 and #408
 # (ROADMAP-3 104.63). They run beside the steps below, each in its own process.
-LIMIT_TESTS="test_module_size test_silent_handlers test_duplication_audit test_safeio_ratchet test_source_paths test_fixers_package test_refactor_imports test_ci_setup"
+LIMIT_TESTS="test_module_size test_silent_handlers test_duplication_audit test_safeio_ratchet test_source_paths test_fixers_package test_refactor_imports test_ci_setup test_walk_order test_jsonl_readers test_csv_reader_ratchet test_game_json_reader_ratchet"
 LIMIT_LOGS="$(mktemp -d)"
 limit_pids=""
 for name in $LIMIT_TESTS; do
