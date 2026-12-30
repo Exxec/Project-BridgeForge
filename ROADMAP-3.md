@@ -1495,8 +1495,9 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Status: DONE 2026-12-30 (#460)
 - 104.71 **The libraries came from the old rig, whatever build was asked for** (found 2026-12-30, same audit).
   `queue_rig_mods` took `In operation/_rig` first. On Test1 that is the RC8 rig, so `done-audit`, `revive` and `patch-jar-class` against RC10 did not see the base mods that lie only in the RC10 rig, and expansions were reported for styles,
-  systems and weapons their base mod defines. The rig whose core is the given one now comes first, `_rig` after it. @RESULT@
-  `campaign-spawn-registration-disabled` leaves out the commented-out pirate spawns the game's own `SectorGen.java` has (line 161 on RC10); Adjusted Sector starts from a copy of it. Tests: `test_queue_rig.py`, `test_scanner.py`.
+  systems and weapons their base mod defines. The rig whose core is the given one now comes first, `_rig` after it. Rerun on the 461 archives: 145 findings in 12 mods are gone (62 hull styles, 55 engine styles,
+  28 weapons, systems and ids), and one is new and real: Bingus Sustem declares IndEvo 4.1.b where the RC10 rig has 5.1.d, so the launcher would switch it off (RC8-23); its passing run did not show that, since runs start the game directly. A lookup the scan calls SAFE because the mod null-checks it no longer keeps an archive from CLEAN (17 of the owner's revivals).
+  `campaign-spawn-registration-disabled` leaves out the commented-out pirate spawns the game's own `SectorGen.java` has (line 161 on RC10); Adjusted Sector starts from a copy of it. Tests: `test_queue_rig.py`, `test_scanner.py`, `test_done_audit.py`.
   Status: PR #462
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).

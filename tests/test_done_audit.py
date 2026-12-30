@@ -105,6 +105,20 @@ class DoneAuditTests(unittest.TestCase):
         self.assertNotIn("loose-script-compile-error", with_core["Good"])
         self.assertNotIn("loose-script-compile-error", without["Broken"])  # nothing to compile against
 
+    def test_a_lookup_the_mod_checks_does_not_keep_an_archive_from_clean(self) -> None:
+        """104.71: 17 of the owner's revivals were listed for lookups the scan itself calls SAFE."""
+        code = "package data.plugins;\npublic class P {{\n    void s() {{\n        StarSystemAPI s = Global.getSector().getStarSystem(\"Corvus\");\n        {}s.getPlanets();\n    }}\n}}\n"
+        with resolved_temp_dir() as root:
+            done = root / "Done"
+            for name, guard in (("Checked", "if (s == null) return;\n        "), ("Bare", "")):
+                _write(done / name / "mod_info.json", f'{{"id": "{name.lower()}", "version": "1"}}')
+                _write(done / name / "data" / "plugins" / "P.java", code.format(guard))
+            by = {r["mod"]: r for r in done_audit(done, root / "queue", quiet=True, all_findings=True)["mods"]}
+        lookup = "hard-coded-campaign-system-reference"
+        self.assertEqual([(h["classification"]) for h in by["Checked"]["all_findings"] if h["id"] == lookup], ["SAFE"])
+        self.assertNotIn(lookup, [h["id"] for h in by["Checked"]["findings"]])
+        self.assertIn(lookup, [h["id"] for h in by["Bare"]["findings"]])
+
     def test_an_accepted_finding_is_listed_and_marked(self) -> None:
         from bridgeforge.baseline import accept_findings, finding_dict_baseline_key
 
