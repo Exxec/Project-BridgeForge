@@ -195,7 +195,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-30 (Project Go #23): `check-translations` reads one project per mod and, given their previous versions, names stale and lost translations and approved ones that changed; broken placeholders and
   option ids; terms that differ from a shared glossary or between mods; lines over a quarter longer than the longest the game ships in that field (measured on RC10). Exceptions need a reason and hold for one
   text. Three real translations (2,815 texts): 13 broken, 43 glossary, 27 wording, 23 length. Not seen: whether a long line is really cut off. Tests there: `TranslationCheckServiceTest`, `CheckTranslationsCommandTest`.
-  Status: PR #23
+  Status: PR #454 (its status; the tool is Project Go #23)
 - 110.4 (M) **Rehearse Salvor migrations on a versioned save corpus.** Use local copies only. Validate expected
   changes and unchanged sections after migration, save and reload. Inject a failed migration and prove recovery
   by fingerprint and reload with the original untouched.
@@ -1447,7 +1447,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   `na_zgr_makePitch11:...` came back as `zgr_makePitch11:...`; the rule that answers an option is found by that id. `translate-apply`, `translate-batch` and the
   reference prefill compared placeholders only. In a CSV's `options` column they now also compare the ids, in order. The pattern reads 8,059 of vanilla RC10's 8,082 option lines; most of the others are comments. Project Go #23 has the
   same rule. Nightcross itself is active upstream and not ours to repair. Tests: `test_translation.py` `test_a_changed_option_id_is_reported_and_not_applied`, `test_translate_batch.py`.
-  Status: OPEN
+  Status: PR #454
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
