@@ -168,5 +168,11 @@ class CommandTests(unittest.TestCase):
                 runner.code_of(self.here, "no-such-commit", root / "x")
 
 
+class RenderTests(unittest.TestCase):
+    def test_what_needs_action_is_told_before_what_passed(self) -> None:
+        rows = [{"consumer": "Exxec/A", "what": "import", "tests": [{"test": name, "outcome": name, "detail": "d"} for name in ("PASSED", "NOT_RUN", "SAME", "FAILED", "FAILED_BEFORE")]}]
+        self.assertEqual([line.split()[0] for line in runner.render(rows).splitlines()], ["FAILED", "FAILED_BEFORE", "NOT_RUN", "PASSED", "SAME"])
+
+
 if __name__ == "__main__":
     unittest.main()

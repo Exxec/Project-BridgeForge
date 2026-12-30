@@ -14,6 +14,7 @@ A file with a failing test is run again with the code of COMMIT. Only when each 
 from __future__ import annotations
 
 import io
+import os
 import re
 import subprocess
 import sys
@@ -29,7 +30,8 @@ from .suite_graph import BRIDGEFORGE, COMMIT, CONTRACT, COPY, Edge, first_other
 
 PASSED, SAME, FAILED, FAILED_BEFORE, NOT_RUN = "PASSED", "SAME", "FAILED", "FAILED_BEFORE", "NOT_RUN"
 LIMIT = 900
-AT_ONCE = 6
+AT_ONCE = max(2, min(12, (os.cpu_count() or 4) // 3))  # each is a Python process that may start Java
+_FIRST = (FAILED, FAILED_BEFORE, NOT_RUN)  # what a reader has to act on comes before what passed
 
 
 @dataclass(frozen=True)
@@ -173,4 +175,5 @@ def exit_code(rows: list[dict]) -> int:
 
 
 def render(rows: list[dict]) -> str:
-    return "".join(f"{test['outcome']:<14}{row['consumer'].removeprefix('Exxec/')}: {row['what']}{': ' + test['test'] if test['test'] else ''}: {test['detail']}\n" for row in rows for test in row["tests"])
+    told = sorted(((test, row) for row in rows for test in row["tests"]), key=lambda pair: _FIRST.index(pair[0]["outcome"]) if pair[0]["outcome"] in _FIRST else len(_FIRST))
+    return "".join(f"{test['outcome']:<14}{row['consumer'].removeprefix('Exxec/')}: {row['what']}{': ' + test['test'] if test['test'] else ''}: {test['detail']}\n" for test, row in told)

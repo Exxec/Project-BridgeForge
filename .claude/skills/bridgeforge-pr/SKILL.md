@@ -75,7 +75,7 @@ export PATH="/c/Program Files/Eclipse Adoptium/jdk-25.0.4.101-hotspot/bin:$PATH"
 part and what failed in it, and records one result for `--suite-line`.
 
 A change to code Salvor imports (`save/`, `live/`, `scan/`, the probe) or to the gene contract: `bridgeforge suite-graph --changed-since origin/main
---run` runs the sister projects' tests it reaches against this checkout (about two minutes; 111.2).
+--run` runs the sister projects' tests it reaches against this checkout (a few minutes; 111.2).
 
 Plain `python` lacks psutil and PATH `java` is Java 8, so use the `.venv` interpreter and JDK 25. From another worktree,
 call the main checkout's `.venv/Scripts/python.exe` by its full path. Read the result from `python -m
