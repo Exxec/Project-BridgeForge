@@ -154,7 +154,7 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   plans up to three different battles for what is missing: which ships and loadouts, how long, the reason and a fingerprint. On FSF ExtendPack's real run (RC10USE-20261225-G8)
   `aEP_WeaponResetCL` is left alone, `XL` needs its end (on `aEP_fga_xiliu`) and `ZL` its start and end (on `aEP_cru_zhongliu`). Six hull mod classes and a campaign class go to a person: no
   battle log shows them. The seed picks the other ships only: the game's own AI has none, so a plan can play out differently. It launches nothing (109.2). Tests: `test_battle_followup.py`.
-  Status: PR #424
+  Status: DONE 2026-12-28 (#424)
 - 109.2 (M) **Run bounded retries and hand off gaps.** Run only on an eligible isolated rig, recheck binding and
   coverage after each attempt and stop on success, crash, repeated scenario or exhausted time/attempt budget.
   Preserve every attempt. Missing behavior stays unresolved with a human review packet. Test each stop condition.
@@ -290,7 +290,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   hash of every jar, and 108.3's newest cost rows. It is KNOWN_GOOD only without a single reason; each reason is FAILED, STALE or MISSING, and what could not be read is MISSING. A pin that lags is stale
   only when what changed since reaches the project that holds it (111.2). The first real record is NOT_KNOWN_GOOD, rightly: Salvor's pin is 61 commits behind and `bridgeforge/scan` changed
   since, and the cost was never measured here (108.3's open part). A label therefore needs a Salvor pin that is up to date and a cost run on the same commit. Tests: `test_suite_snapshot.py`.
-  Status: PR #424
+  Status: DONE 2026-12-28 (#424)
 - 113.2 (M) **Verify, compare and restore snapshots.** Plan BridgeForge suite commands for snapshot, verify,
   compare, restore --dry-run and bisect (112.1). Preview changes before restoring into an isolated destination.
   Detect a substituted artifact, reproduce the baseline checks and prove existing worktrees remain untouched.
@@ -298,7 +298,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   libraries) and compares; a file that differs under the same version or commit is SUBSTITUTED. `restore` shows what it would do, and with `--apply` makes seven new clones; it refuses a folder that holds
   anything or lies in a checkout, and lists the game, Java and libraries that differ, which it never copies. The contracts are checked with the BridgeForge that runs the command, so an exact repeat
   is `verify` from the restored copy. Tests: `test_suite_restore.py`. Open: `bisect` is 112.1.
-  Status: PR #425
+  Status: DONE 2026-12-28 (#425)
 
 **114. Find gaps in tests and type checking.**
 - 114.1 (M) **Map tests to behavior.** Inventory commands, error paths and integration boundaries. Distinguish
@@ -472,7 +472,8 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   and `live go-now` replace the two files the skill's script read. Tests: `test_idle_gate.py`. Open: `live-queue` calls it itself (128.3).
   Status: DONE 2026-12-29 (#431)
 - 129.4 (S) **Merge green pull requests of SPW, SpriteForge and VoidSmith without asking.** Salvor has had this since 2026-12-29; BridgeForge's are merged as needed. It needs the owner's word for each of the three.
-  Status: NEEDS-OWNER (a yes to merging these three projects' pull requests once their checks pass)
+  Owner 2026-12-29: "Yes your approved for permissions like merging/submitting PRs etc for all the repos." Green pull requests of every own project are merged without asking; Exotica's upstream is not one of them.
+  Status: DONE 2026-12-29 (the owner's word, no pull request)
 - 129.5 (S) **Repeat the setup of the last pass.** 104.64 only warns: on 2026-12-29 Void-Tec's run lacked Console Commands and had to be played again. `probe-group install` enables what the last pass had, says so, and
   `--without-last-pass-mods` leaves it out. A mod the rig no longer has is named and not guessed. Test: enabled, left out on request, missing from the rig.
   Built 2026-12-29 in `last_pass_mods.repeat`, for `install`, `live-queue` and `regress`; Prepatcher is not repeated, because it needs its own launcher. Tests: `test_last_pass_mods.py`.
@@ -482,7 +483,10 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   Found 2026-12-29: `probe-group live-queue --archive` already judges, records and archives a plan's groups. What is left is every other kind of run, which comes with 128.3.
   Status: OPEN
 - 129.7 (S) **Morning report.** One page: what ran overnight, what passed, what was archived, what needs the owner. Built on `suite-health` and the live ledger. Test: a night with a crash and an interrupted run.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge morning-report` (`morning_report.py`), with how each run ended (a Fatal, a person at the computer, cut off), its recorded verdict, the run queues (`live run-queue` now remembers where
+  it wrote), the archives, the projects' checks and what waits for the owner. An independent review found nine gaps, the worst a stuck run called finished; on the runs since 26 December the fixed
+  page names every known stuck, crashed and interrupted one. Tests: `test_morning_report.py`.
+  Status: PR #435
 - 129.8 (M) **Shorten the full suite.** `test_review_106_3_bytecode`, `test_behavior_observations` and `test_case_operations` take 1,321 of 6,884 s (`tests/module_timings.json`). Find what they repeat, most likely starting Java
   for the same input, and share it without weakening a test. Test: the same tests run, the mutation checks still catch what they caught.
   Measured 2026-12-29: no single repeat stands out (the slowest module is 4% of the time), and the parts ran 8 at a time on 36 cores. `test_guard --jobs [N]` runs CI's shards at once and records one result; the same
