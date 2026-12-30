@@ -42,6 +42,7 @@ class GeneConsumer:
 GENE_CONSUMERS = (
     GeneConsumer("Exxec/SPW", "tests/fixtures/gene-contract", ("-m", "unittest", "tests.test_gene_contract")),
     GeneConsumer("Exxec/RevenantLib", "fixtures/gene-contract", ("-m", "unittest", "tests.test_gene_contract")),
+    GeneConsumer("Exxec/Project-VoidSmith", "tests/fixtures/gene-contract", ("-m", "unittest", "tests.test_gene_contract")),
     GeneConsumer("Exxec/Project-Go", "fixtures/gene-contract", ()),
     GeneConsumer("Exxec/Project-Salvor", None, ()),
 )
@@ -80,9 +81,15 @@ def project_environment() -> dict[str, str]:
     return {**env, "GIT_TERMINAL_PROMPT": "0", "PYTHONDONTWRITEBYTECODE": "1"}
 
 
+def import_path(folder: Path | None, *first: Path) -> dict[str, str]:
+    """PYTHONPATH for a project's own tests: `first`, then its `src` folder when it keeps its package there (VoidSmith does)."""
+    places = [*first, *([folder / "src"] if folder and (folder / "src").is_dir() else [])]
+    return {"PYTHONPATH": os.pathsep.join(map(str, places))} if places else {}
+
+
 def _run(command: list[str], cwd: Path | None = None, given: str = "") -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=cwd, input=given, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIMIT, check=False,
-                          env=project_environment())
+                          env={**project_environment(), **import_path(cwd)})
 
 
 def clone(repo: str, folder: Path) -> str:

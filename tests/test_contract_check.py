@@ -108,6 +108,16 @@ class ContractCheckTests(unittest.TestCase):
     def test_a_reader_whose_tests_are_gone_does_not_pass(self) -> None:
         self.assertEqual("BROKEN", self._check(reader="import unittest\n")["bridgeforge-gene", "Exxec/SPW"]["outcome"])
 
+    def test_a_reader_kept_below_src_is_found(self) -> None:
+        reader = check.GeneConsumer("Exxec/Any", "copy", ("-m", "unittest", "tests.test_gene_contract"))
+        with resolved_temp_dir() as root:
+            _write(root / "src/reader_pkg/__init__.py", "ANSWER = 42\n")
+            _write(root / "tests/__init__.py", "")
+            _write(root / "tests/test_gene_contract.py", "import unittest\nfrom reader_pkg import ANSWER\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        self.assertEqual(ANSWER, 42)\n")
+            self.assertEqual("OK", check.gene_result(reader, {"gene.schema.json": b"{}"}, "1" * 64, root)["outcome"])
+            self.assertEqual({"PYTHONPATH": os.pathsep.join((str(root), str(root / "src")))}, check.import_path(root, root))
+            self.assertEqual({}, check.import_path(root / "tests"))
+
     def test_a_repository_that_cannot_be_fetched_is_inaccessible_not_ok(self) -> None:
         rows = self._check(missing=("Exxec/RevenantLib",))
         row = rows["bridgeforge-gene", "Exxec/RevenantLib"]
