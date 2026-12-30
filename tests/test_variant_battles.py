@@ -89,6 +89,9 @@ class VariantBattleTests(unittest.TestCase):
         self.assertEqual("lasher_Standard", vb.build([report], self.rig, hull="small")["fleets"][0]["ships"][0])
         with self.assertRaisesRegex(vb.ScenarioError, "no file describes hull nobody"):
             vb.build([self.report("b", (1.0, fit("x", hull="nobody")))], self.rig)
+        _write(self.rig / "mods" / "Host" / "data" / "hulls" / "drone.ship", '{"hullId": "drone", "hullSize": "FIGHTER", "weaponSlots": [{"id": "WS 1"}]}')
+        with self.assertRaisesRegex(vb.ScenarioError, "vanilla-1 has no fleets for a FIGHTER"):
+            vb.build([self.report("c", (1.0, fit("y", hull="drone")))], self.rig)
 
     def test_what_cannot_be_trusted_is_refused(self) -> None:
         good = self.report("a", (50.0, fit("one")))
