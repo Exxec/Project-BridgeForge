@@ -45,7 +45,7 @@
  "board": "aed4f5080cead3ea",
  "boot-test": "f7abc938ea88ec12",
  "bootstrap": "e6acbaadd7de5062",
- "bridgeforge": "ef8e7b6749256792",
+ "bridgeforge": "c24db129b7616bdc",
  "build-input-manifest": "2494f9321fbebc1d",
  "build-plan": "cf52ca36d3928295",
  "build-probe-mod": "824d5e5f030f7862",
@@ -379,5 +379,6 @@
  "verify-shadow": "f948df4d55796e27",
  "who-locks": "f9a7bfcdd507587f",
  "working-tree-layout": "373b990da79228ee",
- "workspace": "e063e54a01c3e5e8"
+ "workspace": "e063e54a01c3e5e8",
+ "worktrees": "cd53e2b9a72ac784"
 }

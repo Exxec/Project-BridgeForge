@@ -392,6 +392,8 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 - 121.1 (M) **Inventory worktrees with worktree-manager.** Distinguish the primary checkout, locked, dirty, missing,
   detached, merged and unmerged work. Check reachability, active jobs and PRs before recommending cleanup.
   Report duplicate checkouts and estimated reclaimable space weekly. Unknown state protects the tree.
+  Built 2026-12-29: `bridgeforge worktrees [REPO ...] [--sizes]`: REMOVABLE only without a changed, new or ignored file, with every commit in the remote's default branch, no program in it, not locked and unused for a day;
+  any doubt is KEEP with the reason. It removes nothing and prints the commands. On Test1: 44 trees in 15 s, 9 removable. An open PR's tree is kept by its unmerged commits. Tests: `test_worktrees.py`.
   Status: OPEN
 - 121.2 (M) **Allocate worktrees and preview retirement.** Assign isolated worktrees to tasks and record ownership.
   Recheck unique commits, ignored evidence, local changes and live sessions immediately before approved cleanup.
