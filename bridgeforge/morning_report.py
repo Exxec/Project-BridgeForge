@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from bridgeforge import paths
+from bridgeforge.jsonl_log import read_records
 from bridgeforge.live import idle_gate
 from bridgeforge.live.interruption import judge_run
 from bridgeforge.live.live_ledger import read_runs
@@ -84,7 +85,7 @@ def read_rig(rig: Path, since: float, verdicts: dict[str, list[str]], running: C
     rows = []
     owner = (rig_owner(rig) or {}).get("run_id")
     open_game = owner is not None and running()  # any Java program: so the run must also have written something lately
-    for path in (rig / "logs").glob(f"*{MANIFEST_SUFFIX}"):
+    for path in sorted((rig / "logs").glob(f"*{MANIFEST_SUFFIX}")):
         name = path.name[: -len(MANIFEST_SUFFIX)]
         files = _files(rig / "logs", name)
         last = max(files.values(), default=0.0)
@@ -102,7 +103,7 @@ def read_rig(rig: Path, since: float, verdicts: dict[str, list[str]], running: C
 def _broken_records(queue: Path, since: float) -> list[str]:
     """`live-ledger` leaves a record it cannot read out; here that would hide a failure."""
     broken = []
-    for path in (queue / "_live").glob("*.json"):
+    for path in sorted((queue / "_live").glob("*.json")):
         if path.stat().st_mtime < since:
             continue
         try:
@@ -132,13 +133,8 @@ def _read_queue(out: Path, at_work: bool) -> dict:
         if result.get("stopped"):
             look.append(f"the queue stopped: {result['stopped']}; not played: {', '.join(result.get('not_played') or []) or 'none'}")
         return {"runs": [f"{row['id']} {row['result']}" for row in result["runs"]], "look": look, "state": "stopped" if result.get("stopped") else "finished"}
-    rows = {}
-    for line in unfinished.read_bytes().split(b"\n")[1:]:
-        try:
-            record = json.loads(line)
-            rows[record["key"]] = {"id": record["key"], **record["value"]}
-        except (ValueError, KeyError, TypeError):  # the line a dying queue did not finish
-            continue
+    lines = read_records(unfinished).records  # the first is the header; a line a dying queue did not finish is left out
+    rows = {str(line["key"]): {"id": line["key"], **line["value"]} for line in lines if isinstance(line.get("value"), dict) and "key" in line}
     runs = [f"{name} {row.get('result') or row.get('step')}" for name, row in rows.items()]
     look = _row_lines([row for row in rows.values() if row.get("result") and needs_a_look(row, False)])
     if at_work:
@@ -171,7 +167,7 @@ def read_queues(state: Path, named: list[Path], since: float, at_work: Callable[
 def read_archived(done: Path, since: float) -> list[str]:
     """The mods archived after `since`, by the first line of their note."""
     rows = []
-    for note in done.glob("*/ARCHIVE_NOTE.md"):
+    for note in sorted(done.glob("*/ARCHIVE_NOTE.md")):
         if note.parent.name.startswith("_") or note.stat().st_mtime < since:
             continue
         title = note.read_text(encoding="utf-8", errors="replace").partition("\n")[0]

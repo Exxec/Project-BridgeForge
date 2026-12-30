@@ -491,7 +491,7 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   for the same input, and share it without weakening a test. Test: the same tests run, the mutation checks still catch what they caught.
   Measured 2026-12-29: no single repeat stands out (the slowest module is 4% of the time), and the parts ran 8 at a time on 36 cores. `test_guard --jobs [N]` runs CI's shards at once and records one result; the same
   tests took 17 minutes in 8 parts and 10.6 in 20. The weights are measured again. Tests: `test_test_guard.py`. Not done: sharing fixtures inside `test_gene_edit`, `test_behavior_observations` and `test_contract_check`.
-  Status: PR #434
+  Status: DONE 2026-12-29 (#434)
 - 129.9 (S) **Find out why `rig-doctor` takes over five minutes.** It ran into post-run's 300 s limit on 2026-12-29. Measure each check first; remember hashes of unchanged files only if hashing is the cause. Test: a
   changed file is still found.
   Found and fixed 2026-12-29: it hashed all 268 mods in the rig that have a working copy (75,000 files a side). It now compares the enabled ones and says how many it left out; `--all-mods` compares all. Tests:
