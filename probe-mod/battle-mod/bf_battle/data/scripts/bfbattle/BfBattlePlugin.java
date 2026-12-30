@@ -29,7 +29,7 @@ import org.lwjgl.util.vector.Vector2f;
 /**
  * BridgeForge battles (rig only, ROADMAP-3 128.2). Reads data/config/bf_battle.json, which `bridgeforge battle-scenario` checked and
  * wrote, and plays its battles one after the other: a fleet against its own mirror image, the first ship of one side carries the
- * setting under test. A round is every fleet with every setting once; each round swaps the sides and starts with another setting, so a
+ * setting under test, or is another ship. A round is every fleet with every setting once; each round swaps the sides and starts with another setting, so a
  * run cut short leaves complete rounds. One "BF-BATTLE|BALANCE|..." line per battle, "BF-BATTLE|FAIL|..." when something could not be
  * done. Loose script: Janino, no generics, no lambdas. Public API only.
  *
@@ -240,6 +240,18 @@ public class BfBattlePlugin implements EveryFrameCombatPlugin {
         return all == 0f ? 0f : left / all;
     }
 
+    private float points(int owner) {
+        float all = 0f;
+        Iterator members = placed.values().iterator();
+        while (members.hasNext()) {
+            FleetMemberAPI member = (FleetMemberAPI) members.next();
+            if (member.getOwner() == owner) {
+                all += member.getDeploymentPointsCost();
+            }
+        }
+        return all;
+    }
+
     /** Ships that left the field alive: no wreck says they were lost. */
     private int wentHome(int owner) {
         List gone = manager(owner).getRetreatedCopy();
@@ -284,6 +296,8 @@ public class BfBattlePlugin implements EveryFrameCombatPlugin {
         if (adapter instanceof Function) {
             line.append(' ').append(((Function) adapter).apply(tested));
         }
+        // A line of its own: `balance-record` takes a number of the BALANCE line it does not know for a setting
+        log("BF-BATTLE|POINTS|ours=" + round(points(us)) + " theirs=" + round(points(them)));
         log("BF-BATTLE|BALANCE|" + line);
         return true;
     }
@@ -327,7 +341,9 @@ public class BfBattlePlugin implements EveryFrameCombatPlugin {
         boolean ours = side == roundNumber() % 2;
         float up = side == 0 ? 1f : -1f;
         for (int i = 0; i < ships.length(); i++) {
-            FleetMemberAPI member = Global.getFactory().createFleetMember(FleetMemberType.SHIP, ships.getString(i));
+            // The ship under test in the first one's place; the other side keeps its own, so every setting meets the same opponent
+            String id = ours && i == 0 && setting().has("ship") ? setting().getString("ship") : ships.getString(i);
+            FleetMemberAPI member = Global.getFactory().createFleetMember(FleetMemberType.SHIP, id);
             member.setShipName("BF " + side + "-" + i);
             member.setOwner(side);
             ShipVariantAPI variant = (ShipVariantAPI) member.getVariant().clone(); // Janino sees an Object
@@ -346,7 +362,7 @@ public class BfBattlePlugin implements EveryFrameCombatPlugin {
                 ship.setOwner(side);
             }
             if (ship.controlsLocked()) {
-                fail("controls-locked", ships.getString(i));
+                fail("controls-locked", id);
             }
             ship.addListener(meters[side]);
             placed.put(ship, member);

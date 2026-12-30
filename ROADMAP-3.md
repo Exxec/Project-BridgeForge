@@ -191,8 +191,14 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   First part built 2026-12-30 (VoidSmith #22): the gene contract is pinned there, and `contract-check` runs its reader. `gene-variants` writes variants for an inserted gene per faction, each read back and
   judged again, and a knowledge proposal nobody applies; `carrier-check` says whether a composed carrier's ships reach its factions' fleets. The pilot's four amalgam hulls got legal variants for the factions
   that list weapons; three composed carriers pass. Two reviews found 25 faults, several of them a PASS that was not earned; all repaired before the merge. Facts found: RC8-114 to RC8-117.
-  Open: fits are legal but weak (the cheapest weapons, and no vents beside a weapon whose flux per second the file leaves blank, which is every gun), so next they are refined within a budget and ranked; then the benchmark fleet and battles with matched seeds.
-  Status: OPEN (first part in VoidSmith #22; ranking and refining, then the benchmark battles, are open)
+  Second part built 2026-12-30. In VoidSmith (#23, #24): every weapon's flux per second is worked out as the game does (RC8-117), so a fit gets its vents; each fit is refined by at most ten changes, from what the faction knows
+  and with the gene kept, and the fits are ranked by predicted score. Two composed carriers went from about 46 to 74 and 79; a run takes 4 to 6 seconds. Here: `battle-scenario from-variants` writes the battles from
+  one or more `legal-variants.json`: the best fits and the benchmark's own ship, each in the same place against the same opponents, from a versioned benchmark (`probe-mod/battle-mod/benchmarks/vanilla-1.json`; a test fails when
+  it changes under its name). A variant is taken only when its file is the one the report names, by hash; every hull, weapon, wing and hull mod is looked for in the rig before a start. The game's AI has no seed, so what is matched is
+  the round (side and order), and a difference counts only beyond chance; unequal deployment points are said beside it. Tried on seven real reports without playing; the mod's scripts compile with the game's own compiler. An independent review found ten faults in both parts, repaired before this merge
+  (the worst: a variant the game cannot read, or one with a gun in a slot the hull lacks, passed the check). Tests: `test_variant_battles.py`.
+  Open: the battles themselves (54 to 72 per hull), and with them whether a better predicted score wins more; the frame cost of a fit with `measured-run`.
+  Status: NEEDS-LIVE (fits against benchmark vanilla-1; built in VoidSmith #22 to #24 and PR #465)
 - 110.2 (M) **Compare SPW captures against performance budgets.** Replay matched BridgeForge scenarios before
   and after a change. Report per-mod, per-hull and per-scenario budgets with units, sample sizes, variance and
   confidence intervals. Exercise a real overrun and an inconclusive noisy result. Apply 107.3 to missing data.

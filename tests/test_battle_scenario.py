@@ -152,7 +152,7 @@ class BattleScenarioTests(unittest.TestCase):
             self.assertFalse((rig / "mods" / bs.FOLDER).exists())
 
     def test_what_an_adapter_adds_does_not_replace_what_was_measured(self) -> None:
-        self.assertEqual(bs.read_battles(_line("Lance", 0.5, 0.25, more=" left=9 mark=other"))[0], {"values": {"mark": "Lance"}, "fleet": "MIXED", "lead": 0.25})
+        self.assertEqual(bs.read_battles(_line("Lance", 0.5, 0.25, more=" left=9 mark=other"))[0], {"values": {"mark": "Lance"}, "fleet": "MIXED", "lead": 0.25, "points": None})
 
     def test_settings_are_compared_with_the_first_and_chance_is_said(self) -> None:
         text = "\n".join([_line("NONE", 0.5 + n / 100, 0.5) for n in range(6)] + [_line("Lance", 0.9 + n / 100, 0.1, more=" turned=7") for n in range(6)] + [_line("ITU", 0.6, 0.5)])

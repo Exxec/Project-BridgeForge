@@ -1,0 +1,29 @@
+{
+ "schema_version": 1,
+ "kind": "battle-benchmark",
+ "name": "vanilla-1",
+ "game": "0.98.5a-RC10",
+ "why": "Small fleets of the game's own loadouts, so that one changed ship shows. The ship under test takes the first ship's place; the other side never changes. A changed fleet is a new file with a new number.",
+ "sizes": {
+  "FRIGATE": [
+   {"name": "ALONE", "ships": ["lasher_Standard"]},
+   {"name": "GUNS", "ships": ["lasher_Standard", "lasher_CS"]},
+   {"name": "MIXED", "ships": ["lasher_Standard", "wolf_CS", "vigilance_Strike"]}
+  ],
+  "DESTROYER": [
+   {"name": "ALONE", "ships": ["hammerhead_Balanced"]},
+   {"name": "GUNS", "ships": ["hammerhead_Balanced", "enforcer_Assault"]},
+   {"name": "MIXED", "ships": ["hammerhead_Balanced", "sunder_CS", "vigilance_Strike"]}
+  ],
+  "CRUISER": [
+   {"name": "ALONE", "ships": ["eagle_Balanced"]},
+   {"name": "GUNS", "ships": ["eagle_Balanced", "enforcer_Assault"]},
+   {"name": "MIXED", "ships": ["eagle_Balanced", "hammerhead_Support", "vigilance_Strike"]}
+  ],
+  "CAPITAL_SHIP": [
+   {"name": "ALONE", "ships": ["conquest_Standard"]},
+   {"name": "GUNS", "ships": ["conquest_Standard", "dominator_Assault"]},
+   {"name": "MIXED", "ships": ["conquest_Standard", "eagle_Assault", "medusa_CS"]}
+  ]
+ }
+}

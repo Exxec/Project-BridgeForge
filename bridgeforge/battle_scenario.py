@@ -11,7 +11,9 @@ in turn, and how many rounds:
                   {"values": {"mark": "ITU"}, "hullmods": ["targetingunit"]}],
      "rounds": 2}
 
-Each fleet fights its own mirror image. The first setting is the one the others are compared with. `check` refuses what the test mod
+Each fleet fights its own mirror image. A setting's `ship`, a variant id, takes the first ship's place on the tested side only, so the other
+side stays the same for every setting; `variants` holds ship variants no mod has, as their files would read (`variant_battles.py` writes
+such a scenario from VoidSmith's fits). A setting's `note` is printed beside its results. The first setting is the one the others are compared with. `check` refuses what the test mod
 (`probe-mod/battle-mod`) cannot stage: an unknown key, a ship variant, hull mod or adapter class no listed mod has, a mod the rig lacks
 or whose dependency is not listed. `play` installs the mod with the checked scenario, enables the listed mods and nothing else, plays,
 and puts the rig's mod list back. `summary` compares the settings. The log's BALANCE lines are what `balance-record` reads.
@@ -27,6 +29,7 @@ import statistics
 from pathlib import Path
 from typing import Any
 
+from . import battle_variants
 from .game_csv import game_ids
 from .linkage import _class_names
 from .mod_files import jar_files, read_mod_info
@@ -42,9 +45,10 @@ BEFORE = "enabled_mods.json.pre-battles.bak"  # there while the rig's own list i
 SCHEMA_VERSION, MAX_BATTLES = 1, 400
 DEFAULTS = {"first_round": 0, "rounds": 1, "battle_seconds": 300, "real_minutes": 60, "speed": 2}
 _LIMITS = {"first_round": (0, 10_000), "rounds": (1, 100), "battle_seconds": (30, 1200), "real_minutes": (1, 600), "speed": (0.25, 4)}
-_KEYS = {"schema_version", "kind", "subject", "why", "mods", "fleets", "settings", *DEFAULTS}
-_SETTING_KEYS = {"values", "hullmods", "adapter", "adapter_value"}
+_KEYS = {"schema_version", "kind", "subject", "why", "mods", "fleets", "settings", "variants", "benchmark", *DEFAULTS}
+_SETTING_KEYS = {"values", "hullmods", "adapter", "adapter_value", "ship", "note"}
 _WORD = re.compile(r"[A-Za-z0-9_.+-]+")  # a BALANCE line is split at blanks and `=`
+_POINTS = re.compile(r"\bBF-BATTLE\|POINTS\|ours=(\S+) theirs=(\S+)")
 _BALANCE = re.compile(r"\bBF-BATTLE\|BALANCE\|(.+)$")
 _FAIL = re.compile(r"\bBF-BATTLE\|FAIL\|(.+)$")
 _PAIR = re.compile(r"(\w+)=(\S+)")
@@ -80,7 +84,7 @@ def _shape_problems(data: dict) -> list[str]:
         problems.append("each fleet needs a name of one word and its ships (variant ids)")
     elif len({f["name"] for f in fleets}) != len(fleets):
         problems.append("two fleets have the same name")
-    return problems + _setting_problems(data.get("settings"))
+    return problems + battle_variants.shape_problems(data.get("variants", [])) + _setting_problems(data.get("settings"))
 
 
 def _setting_problems(settings: object) -> list[str]:
@@ -93,6 +97,10 @@ def _setting_problems(settings: object) -> list[str]:
             problems.append(f"setting {number}: values must name it in single words, and not as one of the measured numbers")
             continue
         problems += [f"setting {number}: unknown key {key}" for key in sorted(set(setting) - _SETTING_KEYS)]
+        if "ship" in setting and (not isinstance(setting["ship"], str) or not setting["ship"]):
+            problems.append(f"setting {number}: ship must be a variant id")
+        if not isinstance(setting.get("note", ""), str):
+            problems.append(f"setting {number}: note must be a text")
         if not _words(setting.get("hullmods", [])):
             problems.append(f"setting {number}: hullmods must be a list of ids")
         if ("adapter" in setting) != ("adapter_value" in setting) or not all(isinstance(setting.get(key, ""), str) for key in ("adapter", "adapter_value")):
@@ -105,7 +113,7 @@ def _setting_problems(settings: object) -> list[str]:
     return problems
 
 
-def _mod_folders(mods: Path) -> dict[str, tuple[Path, dict]]:
+def mod_folders(mods: Path) -> dict[str, tuple[Path, dict]]:
     found: dict[str, tuple[Path, dict]] = {}
     for folder in sorted(path for path in mods.iterdir() if path.is_dir()):
         info = read_mod_info(folder)
@@ -136,7 +144,7 @@ def _has_class(folders: list[tuple[Path, dict]], name: str) -> bool:
 
 def _staging_problems(data: dict, rig: Path) -> list[str]:
     """What the rig cannot put on the field."""
-    known = _mod_folders(rig / "mods")
+    known = mod_folders(rig / "mods")
     problems = [f"mod {mod} is not in the rig" for mod in data["mods"] if mod not in known]
     folders = [known[mod] for mod in data["mods"] if mod in known]
     for _folder, info in folders:
@@ -144,11 +152,19 @@ def _staging_problems(data: dict, rig: Path) -> list[str]:
             if isinstance(needed, dict) and needed.get("id") not in data["mods"]:
                 problems.append(f"mod {info['id']} needs {needed.get('id')}: list it too")
     roots = [rig / "starsector-core", *(folder for folder, _info in folders)]
-    problems += [f"no variant {name}" for name in sorted(_missing_variants({ship for fleet in data["fleets"] for ship in fleet["ships"]}, roots))]
-    wanted = {name for setting in data["settings"] for name in setting.get("hullmods", [])}
-    if wanted:
-        have = {ident for root in roots if (table := root / "data" / "hullmods" / "hull_mods.csv").is_file() for ident in game_ids(table)}
-        problems += [f"no hull mod {name}" for name in sorted(wanted - have)]
+    own = data.get("variants", [])
+    brought = {variant["variantId"] for variant in own}
+    ships = {ship for fleet in data["fleets"] for ship in fleet["ships"]} | {setting["ship"] for setting in data["settings"] if "ship" in setting}
+    problems += [f"no variant {name}" for name in sorted(_missing_variants(ships - brought, roots))]
+    problems += [f"variant {name} is in a mod already" for name in sorted(brought - _missing_variants(brought, roots))]
+    problems += battle_variants.fit_problems(own, roots)
+    # A variant that names a weapon the game lacks is a Fatal dialog, a missing hull mod is dropped without a word
+    for what, table_name, wanted in (("hull mod", "hullmods/hull_mods.csv", {name for setting in data["settings"] for name in setting.get("hullmods", [])} | {name for v in own for key in battle_variants.HULL_MOD_LISTS for name in v.get(key, [])}),
+                                     ("weapon", "weapons/weapon_data.csv", {name for v in own for group in v.get("weaponGroups", []) for name in group["weapons"].values()}),
+                                     ("wing", "hulls/wing_data.csv", {name for v in own for name in v.get("wings", [])})):
+        if wanted:
+            have = {ident for root in roots if (table := root / "data" / table_name).is_file() for ident in game_ids(table)}
+            problems += [f"no {what} {name}" for name in sorted(wanted - have)]
     problems += [f"no class {name} in the listed mods' jars" for name in sorted({s["adapter"] for s in data["settings"] if "adapter" in s}) if not _has_class(folders, name)]
     return problems
 
@@ -185,7 +201,8 @@ def install(rig: Path, scenario: dict, source: Path = SOURCE) -> Path:
     try:
         if state.get("candidates"):
             atomic_write_json(root / RIG_STATE_FILE, {**state, "candidates": {}})
-        target = place_test_mod(root, source, FOLDER, MOD_ID, {CONFIG: json.dumps(scenario, indent=1)})
+        brought = {Path("data/variants") / f"{variant['variantId']}.variant": json.dumps(variant, indent=1) for variant in scenario.get("variants", [])}
+        target = place_test_mod(root, source, FOLDER, MOD_ID, {CONFIG: json.dumps(scenario, indent=1), **brought})
         icon = root / "starsector-core" / "data" / "missions" / "ambush" / "icon.jpg"  # copied in the rig only: no game file is committed
         if icon.is_file():
             shutil.copyfile(icon, target / "data" / "missions" / "bfbattle" / "icon.jpg")
@@ -237,16 +254,21 @@ def play(rig: Path, scenario: dict, test_id: str, *, bat: str, direct=None) -> d
 
 
 def read_battles(text: str) -> list[dict]:
-    """{"values", "fleet", "lead"} of each BALANCE line; lead is what our side kept minus what the other kept, from -1 to 1."""
+    """{"values", "fleet", "lead"} of each BALANCE line; lead is what our side kept minus what the other kept, from -1 to 1. `points` are
+    the deployment points of both sides, None in a log from before they were written."""
     rows = []
+    points = None
     for line in text.splitlines():
+        if said := _POINTS.search(line):
+            points = (float(said[1]), float(said[2]))
         found = _BALANCE.search(line)
         numbers: dict[str, str] = {}
         for key, value in _PAIR.findall(found[1]) if found else ():
             numbers.setdefault(key, value)  # what an adapter adds stands behind what was measured, and must not replace it
         if {"left", "enemy_left", "fleet"} <= set(numbers):
             own = [key for key in numbers if key not in RESULTS]
-            rows.append({"values": {key: numbers[key] for key in own}, "fleet": numbers["fleet"], "lead": float(numbers["left"]) - float(numbers["enemy_left"])})
+            rows.append({"values": {key: numbers[key] for key in own}, "fleet": numbers["fleet"], "lead": float(numbers["left"]) - float(numbers["enemy_left"]), "points": points})
+            points = None
     return rows
 
 
@@ -260,12 +282,15 @@ def compare(rows: list[dict], first: dict | None, names: set[str]) -> list[dict]
     result = []
     for fleet in [*dict.fromkeys(row["fleet"] for row in rows), None]:
         leads: dict[str, list[float]] = {}
+        points: dict[str, list[tuple[float, float]]] = {}
         for row in rows:
             if fleet in (None, row["fleet"]):
                 leads.setdefault(name(row), []).append(row["lead"])
+                points.setdefault(name(row), []).extend([row["points"]] if row.get("points") else [])
         against = leads.get(base, [])
         for setting, values in leads.items():
-            line: dict[str, Any] = {"fleet": fleet or "all", "setting": setting, "battles": len(values), "won": sum(value > 0 for value in values), "lead": round(statistics.mean(values), 3), "gain": None, "error": None, "differs": None}
+            line: dict[str, Any] = {"fleet": fleet or "all", "setting": setting, "battles": len(values), "won": sum(value > 0 for value in values), "lead": round(statistics.mean(values), 3), "gain": None, "error": None, "differs": None,
+                                    "points": [round(statistics.mean(side), 1) for side in zip(*points[setting], strict=True)] or None}
             if setting != base and against:
                 line["gain"] = round(statistics.mean(values) - statistics.mean(against), 3)
                 if min(len(values), len(against)) >= ENOUGH:
@@ -275,12 +300,23 @@ def compare(rows: list[dict], first: dict | None, names: set[str]) -> list[dict]
     return result
 
 
+def _unequal(points: list[float] | None) -> str:
+    """A dearer ship should win: that is said beside the result, not taken out of it."""
+    return f"  [{points[0]:g} deployment points against {points[1]:g}]" if points and points[0] != points[1] else ""
+
+
 def compare_lines(table: list[dict]) -> list[str]:
     said = {True: "beyond chance", False: "within chance", None: ""}
-    lines = [f"{'fleet':12} {'setting':32} {'n':>3} {'won':>4} {'lead':>7} {'gain':>7} {'+-':>6}"]
-    lines += [f"{row['fleet']:12} {row['setting']:32} {row['battles']:3} {row['won']:4} {row['lead']:+7.2f} {'' if row['gain'] is None else format(row['gain'], '+.2f'):>7} "
-              f"{'' if row['error'] is None else format(row['error'], '.2f'):>6} {said[row['differs']]}".rstrip() for row in table]
+    wide = max([32, *(len(row["setting"]) for row in table)])
+    lines = [f"{'fleet':12} {'setting':{wide}} {'n':>3} {'won':>4} {'lead':>7} {'gain':>7} {'+-':>6}"]
+    lines += [f"{row['fleet']:12} {row['setting']:{wide}} {row['battles']:3} {row['won']:4} {row['lead']:+7.2f} {'' if row['gain'] is None else format(row['gain'], '+.2f'):>7} "
+              f"{'' if row['error'] is None else format(row['error'], '.2f'):>6} {said[row['differs']]}{_unequal(row.get('points'))}".rstrip() for row in table]
     asked = sum(row["differs"] is not None for row in table)
     if asked >= 10:
         lines.append(f"{asked} comparisons: about {asked / 20:.0f} of them would read `beyond chance` with nothing behind it.")
     return lines
+
+
+def note_lines(scenario: dict) -> list[str]:
+    """What the scenario says about each setting, for example the score somebody predicted: a result is read against it."""
+    return [" ".join(f"{key}={value}" for key, value in sorted(setting["values"].items())) + f": {setting['note']}" for setting in scenario["settings"] if setting.get("note")]
