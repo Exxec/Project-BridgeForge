@@ -22,7 +22,7 @@ Archived: 56 finished item(s) in `ROADMAP-3-done.md`.
 - [110.7](../ROADMAP-3.md#L211) **Coordinate overnight tests inside BridgeForge**
 - [110.9](../ROADMAP-3.md#L228) **Learn balance from played battles, with VoidSmith**
 - [111.2](../ROADMAP-3.md#L275) **Select tests and invalidate affected evidence** first part in #423; still open: running the selected tests in the other projects
-- [114.3](../ROADMAP-3.md#L353) **Reduce the type error baseline** 921 of the errors became 300 in #446 and 106 in the second part; still open: the other 106
+- [114.3](../ROADMAP-3.md#L353) **Reduce the type error baseline** 921 of the errors became 300 in #446 and 106 in #453; still open: the other 106
 - [115.1](../ROADMAP-3.md#L367) **Install and exercise release artifacts** BridgeForge's part in #443; still open: the packages of the other projects
 - [115.2](../ROADMAP-3.md#L375) **Requalify on a new Starsector build**
 - [118.2](../ROADMAP-3.md#L420) **Rehearse recovery monthly** built in #447; its monthly start comes with 127.2
