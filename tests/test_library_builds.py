@@ -216,6 +216,12 @@ class LibraryBuildsTests(unittest.TestCase):
         code, result = self.run_it(self.root / "new")
         self.assertEqual(code, 2)
         self.assertIn("bf/Drones", result["error"])
+        whole = _built()["lib"]
+        with zipfile.ZipFile(io.BytesIO(whole)) as source:
+            at = source.getinfo("bf/Fine.class").header_offset + 60
+        self.library.write_bytes(whole[:at] + bytes([whole[at] ^ 255]) + whole[at + 1:])
+        code, result = self.run_it(self.root / "new")
+        self.assertEqual((code, "cannot be read whole" in result["error"], "Fine" in result["error"]), (2, True, True))
         self.library.write_bytes(self.altered(b"PK\x05\x06" + bytes(18)))
         self.assertEqual(self.run_it(self.root / "new")[0], 2)
         self.library.write_bytes(_built()["lib"])

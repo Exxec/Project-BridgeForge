@@ -66,7 +66,7 @@ def _is_code(entry: str) -> bool:
 
 def read_library(path: Path) -> LibraryJar:
     """The library, or an error: with a class left out nothing could be called fine."""
-    from .bytecode.jar_audit import ClassFileError, parse_constant_pool
+    from .bytecode.jar_audit import parse_constant_pool
     from .mod_files import read_mod_info
     from .scan.scan_classfile import iter_class_files_in_jars
 
@@ -84,10 +84,7 @@ def read_library(path: Path) -> LibraryJar:
         name = member.removesuffix(".class")
         if name not in classes:
             continue
-        try:
-            pool = parse_constant_pool(data)
-        except ClassFileError as exc:
-            raise LibraryUsersError(f"{jar} cannot be read whole: {name}: {exc}") from exc
+        pool = parse_constant_pool(data)
         named = {_strip_array(one) for one in classes[name].pool_classes}  # supertypes and the owners of members are in the pool too
         lambdas[name] = {interface for interface, _method in _lambdas(pool)}
         uses[name] = ((named | lambdas[name] | _texts(pool)) & classes.keys()) - {name}
