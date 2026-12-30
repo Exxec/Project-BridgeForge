@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import subprocess
 import tempfile
@@ -38,7 +37,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from bridgeforge.agent_command import _Family, kill_tree
+from bridgeforge.agent_command import kill_tree, start_family
 from bridgeforge.live import idle_gate
 from bridgeforge.live.interruption import VERDICT as INTERRUPTED
 from bridgeforge.live.pause import machine_dir
@@ -131,8 +130,7 @@ def execute(command: list[str], log: Path, seconds: float) -> int | None:
     """Run one command with its output added to `log`: its exit code, or None when it had to be stopped. What it started ends too: a
     harness left behind by its .cmd file would go on clicking, or start the game after the rig was put back."""
     with append_child_output(log) as out:
-        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
-        family = _Family(process)
+        process, family = start_family(command, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
         try:
             return process.wait(timeout=seconds)
         except subprocess.TimeoutExpired:  # None says so: the caller writes "stopped after N minutes" into the row

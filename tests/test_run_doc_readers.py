@@ -104,7 +104,7 @@ class DocReaderTests(unittest.TestCase):
         for name, body in ways.items():
             self.module(f"test_{name}", body)
         self.module("test_writes", "open(ROOT / 'docs/A.md', 'a').close()")
-        self.run_it("--write")
+        self.assertEqual(self.run_it("--write", "--jobs", "1")[0], 1)  # one by one: Windows copies no file that another program has open to write
         self.assertEqual(json.loads((self.root / rd.LIST).read_text(encoding="utf-8"))["reads"], {f"test_{name}": ["docs/A.md"] for name in sorted(ways)})
 
     def test_what_ci_runs_must_be_what_the_list_says(self) -> None:

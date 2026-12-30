@@ -147,10 +147,16 @@ class MutantTests(unittest.TestCase):
             self.assertFalse(Path(folder).exists(), folder)  # made for this run, and gone with it
         import psutil
 
+        def alive() -> bool:
+            try:
+                return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+            except psutil.NoSuchProcess:
+                return False
+
         ends = time.monotonic() + 10
-        while psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE and time.monotonic() < ends:
+        while alive() and time.monotonic() < ends:
             time.sleep(0.1)
-        self.assertFalse(psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE)
+        self.assertFalse(alive())
 
     def test_the_last_words_of_the_tests_decide(self) -> None:
         ran = "Ran 1 test in 0.1s\n\n"
