@@ -405,7 +405,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   rulings only within scope and preview existing decision drafts. Test a changed dependency that needs fresh review.
   Built 2026-12-29: `bridgeforge owner-inbox` lists the open findings of escalated mods (grouped, with the earlier answers and where a standing ruling covers a mod), the NEEDS-OWNER items and the questions kept with
   `owner-inbox ask`, which were lost with each conversation before. `answer --depends-on FILE` asks again when the file changed; `park MOD` leaves a mod out on the owner's word. `--draft FILE` previews a decision draft. It
-  accepts nothing itself. Tests: `test_owner_inbox.py`.
+  accepts nothing itself. An independent review found eight gaps (an unreadable question left out, an earlier answer written over, advice that hid rulings which disagreed), all fixed. Tests: `test_owner_inbox.py`.
   Status: PR #436
 
 **125. Add project-specific operating skills.** Each skill must demonstrate one successful case and one refusal

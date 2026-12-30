@@ -1,8 +1,8 @@
 """`owner-inbox`: every question that waits for the owner, in one list with a recommendation (ROADMAP-3 124.2, 129.2).
 
 Three sources, none of which knew of the others:
-- the open findings of escalated mods, grouped as `escalation sheet` groups them, with the answer earlier rulings suggest. A standing
-  ruling is named only where `escalation_precedent.standing_eligibility` allows it for that very mod;
+- the open findings of escalated mods, grouped by question, with what earlier rulings on the same finding said. A standing ruling is named
+  only where `escalation sheet --apply` could use it for that very mod;
 - the roadmap items whose Status is NEEDS-OWNER;
 - questions asked in a conversation, kept with `owner-inbox ask` in `bridgeforge-state/owner-inbox/<ID>.json`: without that they were
   lost whenever the conversation was.
@@ -17,13 +17,16 @@ import argparse
 import json
 import re
 import sys
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
 from .decision import DecisionError, apply_draft, parse_checkboxes
-from .escalation.escalation_sheet import MODS_SEPARATOR, build_sheet
+from .escalation.escalation_precedent import precedents, standing_answer, standing_eligibility
+from .escalation.escalation_sheet import _open_decisions, _packets
 from .file_hash import sha256_file_or_none
 from .paths import ops_dir, state_dir
+from .previous_build import newer_text
 from .report_status import is_closed
 from .roadmap_status import DEFAULT_ACTIVE, analyse, read_raw
 from .safeio import atomic_write_json
@@ -38,8 +41,8 @@ class InboxError(ValueError):
 
 
 def _path(state: Path, name: str) -> Path:
-    if not _ID.fullmatch(name):
-        raise InboxError(f"the name {name!r} must be small letters, digits, '.' or '-'")
+    if not _ID.fullmatch(name) or name == PARKED:  # that file is the list of parked mods
+        raise InboxError(f"the name {name!r} must be small letters, digits, '.' or '-', and not '{PARKED}'")
     return state / FOLDER / f"{name}.json"
 
 
@@ -64,13 +67,18 @@ def _hashes(files: list[str]) -> dict[str, str]:
     return found
 
 
+def _with_history(record: dict) -> list[dict]:
+    """The earlier answers with the present one added: the owner's words are never written over."""
+    earlier = list(record.get("earlier") or [])
+    return [*earlier, {key: record.get(key) for key in ("question", "answer", "answered", "depends_on")}] if record.get("answer") else earlier
+
+
 def ask(state: Path, name: str, question: str, *, recommend: str = "", evidence: list[str] | None = None, blocks: list[str] | None = None, today: str | None = None) -> dict:
     """Keep a question. Asked again under the same name it replaces an open one; an answered one is kept under `earlier`."""
     path = _path(state, name)
     old = _load(path) if path.is_file() else {}
-    earlier = list(old.get("earlier") or []) + ([{key: old.get(key) for key in ("question", "answer", "answered")}] if old.get("answer") else [])
     record = {"schema_version": 1, "id": name, "question": question.strip(), "recommend": recommend, "evidence": evidence or [], "blocks": blocks or [],
-              "asked": today or date.today().isoformat(), "answer": None, "answered": None, "depends_on": {}, "earlier": earlier}
+              "asked": today or date.today().isoformat(), "answer": None, "answered": None, "depends_on": {}, "earlier": _with_history(old)}
     if not record["question"]:
         raise InboxError("a question needs words")
     atomic_write_json(path, record, indent=2)
@@ -83,24 +91,47 @@ def answer(state: Path, name: str, words: str, *, depends_on: list[str] | None =
         raise InboxError(f"no question {name}")
     if not words.strip():
         raise InboxError("an answer needs the owner's words")
-    record = {**_load(path), "answer": words.strip(), "answered": today or date.today().isoformat(), "depends_on": _hashes(depends_on or [])}
+    old = _load(path)
+    record = {**old, "earlier": _with_history(old), "answer": words.strip(), "answered": today or date.today().isoformat(), "depends_on": _hashes(depends_on or [])}
     atomic_write_json(path, record, indent=2)
     return record
+
+
+def _parked(state: Path) -> dict[str, dict]:
+    path = state / FOLDER / f"{PARKED}.json"
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as error:
+        raise InboxError(f"the list of parked mods cannot be read: {error}") from error
+    if not isinstance(kept, dict) or not all(isinstance(row, dict) for row in kept.values()):
+        raise InboxError(f"{path} is not a list of parked mods")
+    return kept
 
 
 def park(state: Path, mod: str, words: str, *, today: str | None = None) -> dict:
     if not words.strip() or not mod.strip():
         raise InboxError("parking a mod needs its workspace name and the owner's words")
-    path = state / FOLDER / f"{PARKED}.json"
-    kept = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    kept = {**kept, mod: {"words": words.strip(), "date": today or date.today().isoformat()}}
-    atomic_write_json(path, kept, indent=2)
+    kept = _parked(state)
+    old = kept.get(mod) or {}
+    earlier = [*(old.get("earlier") or []), {key: old.get(key) for key in ("words", "date")}] if old else []
+    kept = {**kept, mod: {"words": words.strip(), "date": today or date.today().isoformat(), "earlier": earlier}}
+    atomic_write_json(state / FOLDER / f"{PARKED}.json", kept, indent=2)
     return kept[mod]
 
 
 def _changed(record: dict) -> list[str]:
     """The files an answer rests on that are no longer what they were."""
-    return [name for name, digest in (record.get("depends_on") or {}).items() if sha256_file_or_none(Path(name)) != digest]
+    changed = []
+    for name, digest in (record.get("depends_on") or {}).items():
+        try:
+            now = sha256_file_or_none(Path(name))
+        except OSError:  # it cannot be read now: nobody knows whether the answer still holds
+            now = None
+        if now != digest:
+            changed.append(name)
+    return changed
 
 
 def read_questions(state: Path) -> tuple[list[dict], list[str]]:
@@ -122,28 +153,54 @@ def read_questions(state: Path) -> tuple[list[dict], list[str]]:
     return found, broken
 
 
+def _advice(queue: Path, finding: str, mods: set[str]) -> str:
+    """What other mods' rulings on this finding said. They need not have been asked the same question, and the text says so."""
+    earlier = [each for each in precedents(queue, finding) if not each.get("revoked") and not (each["mods"] and set(each["mods"]) <= mods)]
+    if not earlier:
+        return "Nobody has ruled on this finding before."
+    agreed = standing_answer(earlier)
+    if agreed:
+        return f"Suggested: {agreed['answer']}, as {agreed['count']} earlier rulings on this finding (perhaps on another question) all said: {agreed['reason']}"
+    counts = Counter(each["answer"] for each in earlier)
+    return f"Earlier rulings on this finding, too few or not agreed: {', '.join(f'{count} {given}' for given, count in counts.most_common())}; the newest: {earlier[0]['answer']}: {earlier[0]['reason']}"
+
+
+def _questions_of(folder: Path) -> tuple[list[dict], list[str]]:
+    """(a workspace's open questions, its questions that cannot be read). Nothing when it has no revive report or waits for nothing."""
+    try:
+        report = json.loads((folder / "reports" / "revive" / "REVIVE.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return [], []
+    status = report.get("status")
+    if status not in ("ESCALATED", "FIXES_PENDING") or is_closed(folder):
+        return [], []
+    readable = {packet.get("id") for packet in _packets(folder)}
+    lost = [str(packet.get("id")) for packet in report.get("packets") or [] if (packet.get("kind") == "owner" or packet.get("tier") == "decision") and packet.get("id") not in readable]
+    return [{**each, "applies": status == "ESCALATED" and each["tier"] == "decision"} for each in _open_decisions(folder, every_question=True)], lost
+
+
 def read_mods(queue: Path, parked: set[str]) -> tuple[list[dict], list[str], list[str]]:
-    """(open questions about mods, the parked mods left out, the workspaces that cannot be read)."""
-    wanted, left_out, broken = set(), [], []
-    for folder in sorted(queue.iterdir()):
-        report = folder / "reports" / "revive" / "REVIVE.json"
-        if folder.name.startswith("_") or not report.is_file():
-            continue
+    """(open questions about mods, the parked mods left out, what cannot be read). Reads only: it makes no sheet and no checkpoint."""
+    groups: dict[tuple[str, str], dict[str, dict]] = {}
+    left_out, broken = [], []
+    for folder in sorted(each for each in queue.iterdir() if each.is_dir() and not each.name.startswith("_")):
         if folder.name in parked:
             left_out.append(folder.name)
             continue
         try:
-            status = json.loads(report.read_text(encoding="utf-8")).get("status")
-        except (OSError, ValueError, AttributeError) as error:
+            found, lost = _questions_of(folder)
+        except (OSError, ValueError, AttributeError, KeyError, TypeError) as error:
             broken.append(f"{folder.name} cannot be read: {error}")
             continue
-        if status in ("ESCALATED", "FIXES_PENDING") and not is_closed(folder):
-            wanted.add(folder.name)
+        broken += [f"{folder.name}: its question {name} cannot be read" for name in lost]
+        for each in found:
+            groups.setdefault((each["finding"], each["shape"]), {})[folder.name] = each
     rows = []
-    for row in build_sheet(queue, quiet=True, only_mods=wanted) if wanted else []:
-        mods, standing = row["mods"].split(MODS_SEPARATOR), [mod for mod in row["standing_mods"].split(MODS_SEPARATOR) if mod]
-        advice = f"{row['precedent_answer']}: {row['precedent_reason']} ({row['precedent_count']} earlier answer(s))" if row["precedent_answer"] else ""
-        rows.append({"finding": row["finding"], "question": row["shape"], "mods": mods, "recommend": advice, "standing": standing, "newer": row["check_newer"]})
+    for (finding, shape), by_mod in sorted(groups.items(), key=lambda pair: (-len(pair[1]), pair[0])):
+        # `escalation sheet --apply` reads the decision-tier questions of ESCALATED mods only: a ruling "covers" no other.
+        standing = [mod for mod, each in by_mod.items() if each["applies"] and standing_eligibility(queue, each["findings"], mod)["eligible"]]
+        rows.append({"finding": finding, "question": shape, "mods": list(by_mod), "advice": _advice(queue, finding, set(by_mod)), "standing": standing,
+                     "newer": sorted({f"{mod}: {newer_text(e)}" for mod, each in by_mod.items() for e in each.get("check_newer") or []})})
     return rows, left_out, broken
 
 
@@ -163,13 +220,15 @@ def read_drafts(drafts: list[Path]) -> list[dict]:
 def collect(state: Path, queue: Path, roadmap: Path, drafts: list[Path] | None = None) -> dict:
     broken: list[str] = []
     try:
-        parked = json.loads((state / FOLDER / f"{PARKED}.json").read_text(encoding="utf-8")) if (state / FOLDER / f"{PARKED}.json").is_file() else {}
-    except (OSError, ValueError) as error:
-        parked = {}
-        broken.append(f"the list of parked mods cannot be read: {error}")
+        parked = set(_parked(state))
+    except InboxError as error:
+        parked = set()
+        broken.append(str(error))
     questions, unread = read_questions(state)
-    mods, left_out, locked = read_mods(queue, set(parked))
-    items = [{"id": item, "question": status["detail"]} for item, status in analyse(read_raw(roadmap))["statuses"].items() if status["state"] == "NEEDS-OWNER"]
+    mods, left_out, locked = read_mods(queue, parked)
+    plan = analyse(read_raw(roadmap))
+    items = [{"id": item, "question": status["detail"]} for item, status in plan["statuses"].items() if status["state"] == "NEEDS-OWNER"]
+    broken += [f"the roadmap's line {each['line']} ({each['id']}): {each['error']}" for each in plan["errors"]] + [f"roadmap item {item} has no Status line" for item in plan["unstatused"]]
     return {"schema_version": 1, "questions": questions, "roadmap": items, "mods": mods, "drafts": read_drafts(drafts or []), "parked": left_out, "unreadable": [*broken, *unread, *locked]}
 
 
@@ -192,8 +251,7 @@ def render(result: dict) -> str:
         add(f"Roadmap {row['id']}: {row['question']}", [])
     for row in result["mods"]:
         add(f"{row['finding']} in {', '.join(row['mods'])}: {row['question']}",
-            [f"Earlier answers: {row['recommend']}" if row["recommend"] else "No earlier answer to this question.",
-             f"A standing ruling covers: {', '.join(row['standing'])}" if row["standing"] else "", f"The check is newer than the ruling: {row['newer']}" if row["newer"] else ""])
+            [row["advice"], f"A standing ruling covers: {', '.join(row['standing'])} (`escalation sheet --apply` uses it)" if row["standing"] else "", *row["newer"]])
     for row in result["drafts"]:
         add(f"Decision draft {row['draft']}", [f"Cannot be used: {row['problem']}" if row.get("problem") else "", *(f"Would do: {each}" for each in row["would"]), *(f"Not ticked: {each}" for each in row["open"])])
     if result["parked"]:
