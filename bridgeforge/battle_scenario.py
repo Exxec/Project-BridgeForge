@@ -32,7 +32,8 @@ from .linkage import _class_names
 from .mod_files import jar_files, read_mod_info
 from .paths import checkout_root
 from .rig_guard import RigRefused, enabled_mods, place_test_mod, writable_rig
-from .safeio import atomic_write_text, safe_rmtree
+from .run_manifest import RIG_STATE_FILE, read_staging_state
+from .safeio import atomic_write_json, atomic_write_text, safe_rmtree
 
 MOD_ID, FOLDER, LABEL = "bf_battle", "bf-battle", "battle"
 SOURCE = checkout_root() / "probe-mod" / "battle-mod" / MOD_ID
@@ -173,13 +174,17 @@ def battles(scenario: dict) -> int:
 
 
 def install(rig: Path, scenario: dict, source: Path = SOURCE) -> Path:
-    """The test mod with this scenario, and the listed mods and nothing else enabled. The rig's own list is kept until `put_back`."""
+    """The test mod with this scenario, and the listed mods and nothing else enabled. The rig's own list is kept until `put_back`, and so are the
+    revival candidates staged in it: a run whose manifest names one that is not enabled is refused, and these battles are about none."""
     root = writable_rig(rig, "installing the battle mod")
     kept, listed = root / "mods" / BEFORE, root / "mods" / "enabled_mods.json"
     if kept.exists():
         raise RigRefused(f"{kept} is there: earlier battles were not put back; run `bridgeforge battle-scenario put-back` first")
-    atomic_write_text(kept, json.dumps({"enabledMods": enabled_mods(root)}))
+    state = read_staging_state(root)
+    atomic_write_text(kept, json.dumps({"enabledMods": enabled_mods(root), "candidates": state.get("candidates")}))
     try:
+        if state.get("candidates"):
+            atomic_write_json(root / RIG_STATE_FILE, {**state, "candidates": {}})
         target = place_test_mod(root, source, FOLDER, MOD_ID, {CONFIG: json.dumps(scenario, indent=1)})
         icon = root / "starsector-core" / "data" / "missions" / "ambush" / "icon.jpg"  # copied in the rig only: no game file is committed
         if icon.is_file():
@@ -199,7 +204,11 @@ def put_back(rig: Path) -> bool:
         safe_rmtree(target, [root / "mods"])
     if not kept.is_file():
         return False
-    kept.replace(root / "mods" / "enabled_mods.json")
+    before = json.loads(kept.read_text(encoding="utf-8"))
+    if before.get("candidates"):
+        atomic_write_json(root / RIG_STATE_FILE, {**read_staging_state(root), "candidates": before["candidates"]})
+    atomic_write_text(root / "mods" / "enabled_mods.json", json.dumps({"enabledMods": before["enabledMods"]}))
+    kept.unlink()  # last: until both are back, another try starts from it
     return True
 
 

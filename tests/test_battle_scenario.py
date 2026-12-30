@@ -14,6 +14,7 @@ from bridgeforge import battle_scenario as bs
 from bridgeforge import duel_run
 from bridgeforge.cli import main
 from bridgeforge.rig_guard import RigRefused
+from bridgeforge.run_manifest import RIG_STATE_FILE
 from tests.support import link_dir, resolved_temp_dir, write_text as _write
 
 SCENARIO = {"schema_version": 1, "kind": "battle-scenario", "subject": "Test system", "why": "does it help", "mods": ["lib", "tested"],
@@ -81,12 +82,15 @@ class BattleScenarioTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             rig = self.rig(root)
             listed = rig / "mods" / "enabled_mods.json"
+            state, staged = rig / RIG_STATE_FILE, {"schema_version": 1, "candidates": {"somebody": {"working": "w", "workspace": "S"}}}
+            _write(state, json.dumps(staged))
             before, seen = json.loads(listed.read_text(encoding="utf-8")), {}
 
             def run(at: Path, test_id: str, **options: object) -> dict:
                 placed = at / "mods" / "bf-battle"
                 seen.update(enabled=json.loads(listed.read_text(encoding="utf-8"))["enabledMods"], rounds=json.loads((placed / bs.CONFIG).read_text(encoding="utf-8"))["rounds"],
                             icon=(placed / "data" / "missions" / "bfbattle" / "icon.jpg").is_file(), mod=options["mod"].mod_id)
+                self.assertEqual(json.loads(state.read_text(encoding="utf-8"))["candidates"], {})
                 with self.assertRaisesRegex(RigRefused, "not put back"):
                     bs.install(at, {**SCENARIO})
                 log = at / "logs" / f"{test_id}.stdout.log"
@@ -98,6 +102,7 @@ class BattleScenarioTests(unittest.TestCase):
             self.assertEqual(seen, {"enabled": ["lib", "tested", "bf_battle"], "rounds": 2, "icon": True, "mod": "bf_battle"})
             self.assertEqual((result["planned"], len(result["battles"]), result["failures"]), (12, 1, ["controls-locked|eagle_Balanced"]))
             self.assertEqual((json.loads(listed.read_text(encoding="utf-8")), (rig / "mods" / "bf-battle").exists()), (before, False))
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), staged)
             with mock.patch.object(duel_run, "run_duel", side_effect=OSError("gone")), self.assertRaises(OSError):
                 bs.play(rig, bs.read_scenario(self.scenario(root), rig), "T-2", bat="x.bat")
             self.assertEqual(json.loads(listed.read_text(encoding="utf-8")), before)
