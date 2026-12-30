@@ -53,6 +53,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "contract_hunt": ("contract-hunt",),
     "roadmap_next": ("roadmap-next",),
     "suite_sync": ("suite-sync",),
+    "suite_skills": ("suite-skills",),
     "cmd_battle_scenario": ("battle-scenario",),
     "probe.revalidate_plan": ("revalidate-plan",),
     "obf_relink": ("obf-relink",),

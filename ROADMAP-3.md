@@ -376,10 +376,13 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 - 119.1 (S) **Provide Codex entry points for BridgeForge skills.** Maintain one source per skill, generate portable
   discovery files, check drift in CI and verify that script references resolve. Reuse SpriteForge's dual discovery
   convention. Keep machine-specific configuration, memory and credentials outside Git.
+  Built 2026-12-26 on `feat/119-shared-skills`, which nobody opened a pull request for; taken over 2026-12-30: `tools/sync_skills.py --write` makes `.agents/skills/NAME/SKILL.md` from each source, and Lint fails when one is stale,
+  its source is not readable for both, or a script it names is not there. Tests: `test_shared_skills.py`.
   Status: OPEN
 - 119.2 (M) **Extend skill discovery to the suite.** Check the other six repositories for conflicts before adoption.
   Map local test1-run, live-run, bridgeforge-live-triage, gene-boot-run, prepatcher-table and gradle-mutation-check
   to available local instructions. Report missing prerequisites. Verify a fresh checkout and both workstations.
+  Built 2026-12-30: `bridgeforge suite-skills`. On Test1 only SpriteForge has skills besides this repository, and both its sides are the same, so nothing conflicts; the six machine skills are there. Open: the same look on White_Legion.
   Status: OPEN
 
 **120. Synchronize repositories and resume sessions.**

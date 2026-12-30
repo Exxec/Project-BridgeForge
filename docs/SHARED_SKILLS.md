@@ -9,9 +9,8 @@ YAML punctuation. Keep scripts beside the source. Run `python tools/sync_skills.
 the generated `.agents/skills` diff and commit both sides. Running without the flag checks drift.
 An independent entry or orphan requires manual review. The generator never removes files.
 
-Run `python -m tools.suite_layout` on each workstation to inventory sibling clones and local skills.
-It lists the machine instructions available under the current home without copying them. Consult the
-matching local file for an authorized machine task. Missing instructions or prerequisites mean that
-step remains unverified. Keep host details, memory, private configuration and credentials out of Git.
-For a sibling with existing entries, compare its own instructions before adopting this layout.
-The inventory does not modify any repository.
+Run `bridgeforge suite-skills` on each workstation: it finds the clones of the seven projects as
+`suite-sync` does and lists their skills and the machine's own ones. A machine skill that is MISSING or
+INCOMPLETE means that step remains unverified there. Keep host details, memory, private configuration
+and credentials out of Git. TWO SOURCES means both sides were written by hand: compare them before
+adopting this layout. The command modifies nothing.

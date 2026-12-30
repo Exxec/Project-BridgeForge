@@ -1,8 +1,17 @@
+"""One source per skill, an entry for Codex beside it, and what each project and machine offers (ROADMAP-3 119)."""
+import contextlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
 
-from tools.sync_skills import sync
+from bridgeforge import suite_skills
+from bridgeforge.cli import main
+from tests import test_worktrees as made_there  # the module: its test class by name here would be found twice
+from tests.support import resolved_temp_dir, write_text as _write
+from tools.sync_skills import MARK, sync
+
+git = made_there.git
 
 
 class SkillTests(unittest.TestCase):
@@ -29,18 +38,35 @@ class SkillTests(unittest.TestCase):
             self.assertTrue(sync(root, write=True))
             self.assertEqual(dest.read_text(), "independent skill")
 
-    def test_inventory_excludes_unrelated_and_reports_conflicts(self):
-        from tools.suite_layout import inventory
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for name in ("SpriteForge", "unrelated"):
-                repo = root / name
-                (repo / ".git").mkdir(parents=True)
-                for folder in (".agents", ".claude"):
-                    path = repo / folder / "skills/sample/SKILL.md"
-                    path.parent.mkdir(parents=True)
-                    path.write_text(folder)
-            results = list(inventory(root, root))
-            self.assertIn("SpriteForge/sample: different entries, review before adoption", results)
-            self.assertIn("local/test1-run: missing", results)
-            self.assertFalse(any("unrelated" in line for line in results))
+    def test_what_each_project_and_this_machine_offers(self):
+        with resolved_temp_dir() as root:
+            for name, address in (("any name", "https://github.com/Exxec/SpriteForge.git"), ("SPW", "https://github.com/somebody/else")):
+                git(root, "init", "-q", str(root / name))
+                git(root / name, "remote", "add", "origin", address)
+                _write(root / name / ".claude/skills/one/SKILL.md", "Use scripts/a.py and ~/.claude/skills/other/scripts/b.py.")
+            here = root / "any name"
+            _write(here / ".agents/skills/one/SKILL.md", "by hand")
+            _write(here / ".claude/skills/two/SKILL.md", "x")
+            _write(here / ".agents/skills/two/SKILL.md", f"{suite_skills.GENERATED} y")
+            _write(here / ".claude/skills/three/SKILL.md", "x")
+            _write(here / ".agents/skills/four/SKILL.md", "x")
+            _write(root / "home/.claude/skills/test1-run/SKILL.md", "the text stays here")
+            _write(root / "home/.claude/skills/live-run/SKILL.md", "run scripts/gate.sh")
+            found = suite_skills.inventory([root], root / "home")
+            self.assertEqual([row["path"] for row in found["projects"]], [str(here)])
+            self.assertEqual({row["name"]: (row["state"], row["lacking"]) for row in found["projects"][0]["skills"]},
+                             {"one": ("TWO SOURCES", ["scripts/a.py"]), "two": ("BOTH", []), "three": ("CLAUDE ONLY", []), "four": ("CODEX ONLY", [])})
+            self.assertEqual([(row["name"], row["state"]) for row in found["machine"][:3]], [("test1-run", "THERE"), ("live-run", "INCOMPLETE"), ("bridgeforge-live-triage", "MISSING")])
+            self.assertNotIn("the text stays here", str(found))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(main(["suite-skills", "--in", str(root), "--home", str(root / "home")]), 1)
+            self.assertIn("live-run INCOMPLETE (lacks scripts/gate.sh)", out.getvalue())
+            self.assertIn("SPW: no clone here", out.getvalue())
+
+    def test_the_mark_is_the_one_the_generator_writes(self):
+        self.assertEqual(suite_skills.GENERATED, MARK)
+
+
+if __name__ == "__main__":
+    unittest.main()
