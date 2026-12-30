@@ -217,7 +217,14 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 110.8 (M) **Compare game APIs with RevenantLib.** Diff exported signatures across builds and use 111.1 to
   identify affected consumers. Run supported adapters against the build matrix. Demonstrate a removed method,
   an unchanged consumer and a missing build with distinct outcomes.
-  Status: OPEN
+  Built 2026-12-30: `library-builds LIBRARY [CORE...]` looks up every reference of the library's jar in each game build (all recorded ones by default) and the methods the build asks its classes to
+  implement. A class that is hit takes along the library's classes that use it, and from there the calls the fixers write into mods, another project 111.1 records (today none beside BridgeForge) and, with `--users`,
+  the mods `library-users` found: their jars are looked at once more together with the library, because a mod that extends a library class gets game methods and duties through it. OK, BROKEN and NOT CHECKED (a build
+  that is not here, cannot be read whole or is no longer the one recorded; a mod that could not be read) are told apart, and NOT CHECKED has its own exit code (3). OK speaks of the game's classes only, not of what the
+  library takes from another mod. What the library itself offers is compared between two versions of it by
+  `library-users --against` (128.4). Real run, 2026-12-30: RevenantLib is OK on RC3, RC7, RC9 and RC10; on 0.98a-RC8 its drone classes lack `ShipAPI.getBlockedCommands2` and five more, and the three calls of the
+  fixers stay OK. The three outcomes: `test_a_removed_method_an_unchanged_consumer_and_a_missing_build`. With `--users` over the 455 readable mods of `Done/`: eight use the library, all OK on RC7, RC9 and RC10. Tests: `test_library_builds.py`.
+  Status: PR #445
 - 110.9 (L) **Learn balance from played battles, with VoidSmith.** Owner, 2026-12-28: "I'd like to combine this with void Smith so it can 'learn' to
   balance things somewhat." BridgeForge plays, VoidSmith judges (it does not simulate combat). First subject: Exotica's Missile Haywire.
   (a) BridgeForge writes each played balance table as a versioned record: subject, build, settings, scenario, samples, what was measured.
@@ -334,7 +341,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   instead of once a week: anything new makes that job red, its summary names it, and `suite-health` shows a red main branch in the weekly report. Skipped tests and programs only stand-ins speak for are
   listed without a limit. The first whole run (6921 tests, both systems, 2026-12-30): 157 commands no test runs through the command line (many are tested by their functions only), 49 no test sees fail, 47 none sees
   work, 1180 refusals no test reaches, and only 3 tests that check nothing. The seeded command and failure check: `test_an_uncovered_command_and_a_missing_failure_check_are_named`. Tests: `test_behaviour_map.py`.
-  Status: PR #444
+  Status: DONE 2026-12-30 (#444)
 - 114.2 (S) **Rediscover documentation tests monthly.** Trace Markdown reads during the full suite, including
   subprocesses, compare with tests/doc_tests.json and propose a reviewed update. Prove a new reader is selected
   on a documentation-only PR and a removed reader is flagged.
@@ -390,7 +397,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   left-out refusal, a turned result, `True` for `False`), tries the week's share (each has a fixed week among 24) in throwaway clones, puts each clone back to the commit after every one, and tells CAUGHT, SURVIVED, TIMED OUT, INVALID, SKIPPED and NOT RUN apart; a module whose tests do not pass unbroken is
   not judged, before the round and once more after it. A mutant that changes nothing is left out under `equivalent`, with its reason. Survivors are named in the run's summary with a warning and do not make it red. The weekly workflow runs it on
   a thrown-away machine, because a broken deletion guard is really run. The seeded bug: `test_a_weak_test_lets_a_fault_live_and_a_strengthened_one_does_not`. Tests: `test_run_mutants.py`.
-  Status: PR #444
+  Status: DONE 2026-12-30 (#444)
 
 **118. Keep unattended work recoverable.**
 - 118.1 (M) **Check workstation readiness.** Before long jobs and in weekly health reports, detect abandoned jobs,

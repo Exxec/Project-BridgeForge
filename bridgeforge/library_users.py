@@ -385,7 +385,7 @@ def library_users(library: Path, roots: list[Path], against: Path | None = None,
 
 def _result(jar: Path, new: Path | None, changes: list[str] | None, mods: list[tuple[str, Path]], records: dict[str, dict[str, Any]],
             own: list[str], passed_over: list[cov.Reason], classes: int) -> dict[str, Any]:
-    users = [{"mod": label, **records[label]} for label, _ in mods if any(records[label][table] for table in ("classes", "members", "extends", "missing"))]
+    users = [{"mod": label, "folder": str(folder.resolve()), **records[label]} for label, folder in mods if any(records[label][table] for table in ("classes", "members", "extends", "missing"))]
     by_member: dict[str, list[str]] = {}
     broken: dict[str, list[str]] = {}
     for mod in users:
