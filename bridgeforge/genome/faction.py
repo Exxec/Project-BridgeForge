@@ -241,18 +241,18 @@ def _description(root: Path, ident: str) -> tuple[dict | None, dict | None]:
 
 def describe_faction(mod: Path, ident: str, vanilla_core: Path | None, policy_path: Path | None = None) -> dict:
     """The gene manifest of `faction:<ident>`."""
-    from bridgeforge.genome.campaign import _CampaignIndex, _json_object
+    from bridgeforge.genome.campaign import _json_object, campaign_index
     from bridgeforge.substitutes import revival_licence
     from bridgeforge.vendor_plan import KINDS, _mod_root, index_pair
 
     root = _mod_root(mod)
-    own = _CampaignIndex(root)
+    own = campaign_index(root)
     if ident not in own.factions:
         raise GeneError(f"faction:{ident}: {root} ships no .faction file with that id")
     if not vanilla_core:  # without the core a merge fragment would pass for a gene (review 2026-11-20)
         raise GeneError(f"faction:{ident}: give --vanilla-core, which tells a new faction from a core one the mod merges into")
     core_root = Path(vanilla_core).expanduser().resolve()
-    if ident in _CampaignIndex(core_root).factions:
+    if ident in campaign_index(core_root).factions:
         raise GeneError(f"faction:{ident} is a core faction: the mod's file merges into it, so it is not a gene")
     path = own.factions[ident]
     faction = _json_object(root / path)

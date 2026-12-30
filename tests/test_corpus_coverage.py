@@ -102,7 +102,7 @@ class DoneAuditCoverageTests(unittest.TestCase):
                 with (mock.patch("bridgeforge.substitutes.REPO_ROOT", root), mock.patch("bridgeforge.cmd_archive.state_dir", return_value=root / "state"),
                       mock.patch("bridgeforge.done_audit.done_audit", return_value=result) as run, mock.patch("bridgeforge.corpus_coverage.finish", return_value=0),
                       contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err)):
-                    code = main(["done-audit", *words])
+                    code = main(["done-audit", "--jobs", "1", *words])  # a busy machine gets fewer workers and says so
                 return code, run.call_args.kwargs["vanilla_core"] if run.called else "not run", err.getvalue()
 
             self.assertEqual((0, None), judged()[:2])

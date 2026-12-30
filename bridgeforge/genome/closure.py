@@ -220,13 +220,13 @@ def mention_findings(root: Path, members: list[dict], vanilla_core: Path | None,
     """(suspects, conditions) for the ids the gene's jar classes only mention (see `mention_suspects`). An id some
     occurrence of which is a check (`literal_sinks.CHECK_SINKS`) is also a condition `{kind: "checks-for", subject:
     "<kind>:<id>", locus, via}`: the gene may act only where that content is present (slice 15, advisor 2026-11-20)."""
-    from bridgeforge.genome.campaign import _CampaignIndex
+    from bridgeforge.genome.campaign import campaign_index
     from bridgeforge.genome.literal_sinks import CHECK_SINKS
     from bridgeforge.vendor_plan import KINDS, index_pair
 
     core = Path(vanilla_core).expanduser().resolve() if vanilla_core else None
     indexes = index_pair(Path(root), core)
-    campaigns = [_CampaignIndex(Path(root))] + ([_CampaignIndex(core)] if core else [])
+    campaigns = [campaign_index(Path(root))] + ([campaign_index(core)] if core else [])
     needed = code_literals(root, members) | set(own)
     suspects, conditions = [], []
     mentions = code_mentions(root, members)

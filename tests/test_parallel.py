@@ -1,6 +1,8 @@
 """ROADMAP-3 95.9: mods checked side by side give the result one-at-a-time gives, in the same order, and resume the same way."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -15,7 +17,7 @@ from bridgeforge.check_impact import check_impact
 from bridgeforge.corpus.corpus_recheck import corpus_recheck
 from bridgeforge.done_audit import CHECKPOINT, done_audit
 from bridgeforge.finding_stats import finding_stats
-from bridgeforge.parallel import default_jobs, side_by_side
+from bridgeforge.parallel import IN_A_POOL, default_jobs, side_by_side
 from tests.support import javac_path, resolved_temp_dir
 from tests.support import write_text as _write
 
@@ -84,8 +86,33 @@ class SideBySideTests(unittest.TestCase):
 
     def test_the_default_is_half_the_cpus_within_bounds(self) -> None:
         for cpus, jobs in ((None, 1), (1, 1), (4, 2), (36, 16)):
-            with mock.patch("bridgeforge.parallel.os.cpu_count", return_value=cpus):
+            with mock.patch("bridgeforge.parallel.os.cpu_count", return_value=cpus), mock.patch("bridgeforge.parallel.free_share", return_value=(99, "")):
                 self.assertEqual(default_jobs(), jobs)
+                self.assertEqual(default_jobs(6), min(jobs, 6))
+
+    def test_the_default_leaves_what_others_use(self) -> None:
+        """110.6: another session's suite, a game or a pool inside a pool share this machine's processors and memory."""
+        def jobs(busy: float = 0.0, free_gb: float = 64.0, *, live: bool = False, inside: str = "") -> tuple[int, str]:
+            said = io.StringIO()
+            with mock.patch("bridgeforge.parallel.os.cpu_count", return_value=36), mock.patch("psutil.cpu_percent", return_value=busy), \
+                    mock.patch("psutil.virtual_memory", return_value=mock.Mock(available=free_gb * 2**30)), \
+                    mock.patch("bridgeforge.live.idle_gate.queue_at_work", return_value=live), mock.patch.dict(os.environ, {IN_A_POOL: inside}), \
+                    contextlib.redirect_stderr(said):
+                return default_jobs(), said.getvalue()
+
+        self.assertEqual((16, ""), jobs())
+        self.assertEqual((16, ""), jobs(busy=50.0))  # half is free, and more than half is never taken
+        self.assertEqual((9, "bridgeforge: 9 worker(s) and not 16: processors 75% busy (--jobs N decides it)\n"), jobs(busy=75.0))
+        self.assertEqual(1, jobs(busy=100.0)[0])
+        self.assertEqual((4, "bridgeforge: 4 worker(s) and not 16: 12 GB of memory left (--jobs N decides it)\n"), jobs(free_gb=12.0))
+        self.assertEqual(1, jobs(free_gb=2.0)[0])
+        self.assertIn("1 worker(s) and not 16: a live run has this machine", jobs(live=True)[1])
+        self.assertIn("1 worker(s) and not 16: this is a worker itself", jobs(inside="1")[1])
+
+    def test_a_worker_knows_that_it_is_one(self) -> None:
+        self.assertNotIn(IN_A_POOL, os.environ)
+        self.assertEqual({"1"}, {value for _, value, _ in side_by_side(os.getenv, [(n, (IN_A_POOL,)) for n in range(3)], 2)})
+        self.assertNotIn(IN_A_POOL, os.environ)
 
 
 def _mod(folder: Path, name: str, *, risky: bool) -> None:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -20,9 +21,40 @@ DEFAULT_LIMIT = 16
 WINDOWS_LIMIT = 61  # ProcessPoolExecutor takes no more on Windows
 
 
-def default_jobs() -> int:
-    """Worker processes when none are asked for: half the CPUs, up to DEFAULT_LIMIT."""
-    return max(1, min(DEFAULT_LIMIT, (os.cpu_count() or 2) // 2))
+IN_A_POOL = "BRIDGEFORGE_IN_A_POOL"  # set in every worker: what it starts shares the one processor it was given
+LOAD_SECONDS = 0.5
+GB_PER_WORKER = 1.0  # a worker peaked at 0.33 GB, and the Java compiler it may start needs as much again
+GB_LEFT_ALONE = 8.0
+
+
+def free_share() -> tuple[int, str]:
+    """(workers that still fit on this machine, what takes the rest), from how busy its processors and memory are now.
+
+    Measured, not booked: a game, a test suite, another session's scan and a program that is not ours all take from the same machine,
+    and a program that died takes nothing (ROADMAP-3 110.6)."""
+    import psutil
+
+    if os.environ.get(IN_A_POOL):
+        return 1, "this is a worker itself"
+    from bridgeforge.live.idle_gate import queue_at_work
+
+    if queue_at_work():
+        return 1, "a live run has this machine"
+    busy, spare = psutil.cpu_percent(LOAD_SECONDS), psutil.virtual_memory().available / 2**30
+    by_load = int((os.cpu_count() or 2) * (1 - busy / 100))
+    by_memory = int((spare - GB_LEFT_ALONE) / GB_PER_WORKER)
+    return max(1, min(by_load, by_memory)), f"processors {busy:.0f}% busy" if by_load <= by_memory else f"{spare:.0f} GB of memory left"
+
+
+def default_jobs(limit: int = DEFAULT_LIMIT) -> int:
+    """Worker processes when none are asked for: half the CPUs, up to `limit`, and no more than are free now."""
+    usual = max(1, min(limit, (os.cpu_count() or 2) // 2))
+    if usual == 1:
+        return 1
+    free, why = free_share()
+    if free < usual:
+        print(f"bridgeforge: {free} worker(s) and not {usual}: {why} (--jobs N decides it)", file=sys.stderr)
+    return min(usual, free)
 
 
 def _timed(worker: Callable[..., Any], args: tuple) -> tuple[Any, float]:
@@ -35,6 +67,7 @@ def _end_with_parent() -> None:
     workers went on, one agent attempt after another, on a workspace whose lock already read as free (93.17's review, 2026-12-25)."""
     from multiprocessing import parent_process
 
+    os.environ[IN_A_POOL] = "1"
     parent = parent_process()
     if parent is None:
         return
@@ -89,10 +122,10 @@ def positive_int(text: str) -> int:
     return value
 
 
-def add_jobs_argument(command: argparse.ArgumentParser) -> None:
+def add_jobs_argument(command: argparse.ArgumentParser, limit: int = DEFAULT_LIMIT) -> None:
     command.add_argument("--jobs", type=positive_int, default=None, metavar="N",
-                         help=f"worker processes checking mods side by side (default: half the CPUs, up to {DEFAULT_LIMIT}; 1 = one at a time)")
+                         help=f"worker processes checking mods side by side (default: half the CPUs, up to {limit}, fewer when the machine is busy; 1 = one at a time)")
 
 
-def jobs_of(args: argparse.Namespace) -> int:
-    return args.jobs if args.jobs is not None else default_jobs()
+def jobs_of(args: argparse.Namespace, limit: int = DEFAULT_LIMIT) -> int:
+    return args.jobs if args.jobs is not None else default_jobs(limit)
