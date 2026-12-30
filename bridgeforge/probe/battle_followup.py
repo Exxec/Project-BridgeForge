@@ -19,11 +19,13 @@ import copy
 import hashlib
 import json
 import random
+import re
 from pathlib import Path
 
 from .fix_coverage import FOUGHT, USED, FixCoverageError, _Log, _mod_id, _Ships, coverage
 from .fix_coverage import _not_the_run as not_the_run
 from .fix_coverage import not_staged
+from ..scan.scan_class_references import game_class_references
 
 START, END, FIRE, DEPLOY = "start", "end", "fire", "deploy"
 DONE, STARTED_ONLY, NOT_SEEN = "DONE", "STARTED_ONLY", "NOT_SEEN"
@@ -32,6 +34,7 @@ COMPANY = 6  # other ships per attempt, so the ones under test have something to
 LONGEST = 300.0  # seconds; live.rig_config.battle_extra makes the harness wait as long
 BATTLE_KEYS = ("variants", "extra_loadouts", "combat_seconds")  # the part of the probe's config a planned battle replaces
 Loadout = tuple[str, str]  # hull, variant
+_MISSION = re.compile(r"data\.missions\.(\w+)\.MissionDefinition")
 
 
 def _reach(kind: str, ident: str, ships: _Ships) -> list[tuple[str, str]]:
@@ -94,12 +97,17 @@ def _battle(focus: list[Loadout], company: list[Loadout], seed: int, seconds: fl
     return {"seed": seed, **battle, "fingerprint": _fingerprint(battle)}
 
 
-def _why_not(kind: str, ident: str) -> str:
+def _why_not(kind: str, ident: str, named: dict[str, str]) -> str:
+    """`named`: {class: the data file that names it}, so a person knows what to play."""
     if kind == "hullmod":
         return "the log does not show a hull mod working"
     if kind == "wing":
         return "the log does not name the fighters that flew"
-    return "no ship system runs it and no weapon names it, so no battle is known to reach it"
+    if mission := _MISSION.fullmatch(ident):
+        return f"play the mission {mission.group(1)} from the mission list: nothing else runs it"
+    if ident in named:
+        return f"{named[ident]} names it, which no battle of the probe is known to show"
+    return "no ship system runs it, and no weapon or other data names it, so no battle is known to reach it"
 
 
 def plan(workspace: Path, log_text: str, config: dict, *, seed: int = 1, attempts: int = ATTEMPTS) -> dict:
@@ -110,6 +118,7 @@ def plan(workspace: Path, log_text: str, config: dict, *, seed: int = 1, attempt
     ships = _Ships(working, config, log)
     planned, others = _fleet(config, ships)
     carried = {loadout: _carries(ships, *loadout) for loadout in [*planned, *others]}
+    named = {name: file for file, _field, name in game_class_references(working)}
     targets: dict[tuple[str, str], dict] = {}
     human: list[dict] = []
     items: list[dict] = []
@@ -121,7 +130,7 @@ def plan(workspace: Path, log_text: str, config: dict, *, seed: int = 1, attempt
         # `shown`: this log shows the change itself, not only what runs it (never so for an inner class, or a class a weapon names).
         items.append({"item": item, "reach": [list(pair) for pair in reach], "shown": row["evidence"] in (FOUGHT, USED), "why": row["why"]})
         if not reach:
-            human.append({"item": item, "why": _why_not(row["kind"], row["id"])})
+            human.append({"item": item, "why": _why_not(row["kind"], row["id"], named)})
         for kind, ident in reach:
             target = targets.setdefault((kind, ident), {"kind": kind, "id": ident, "for": []})
             target["for"].append(item)

@@ -1,0 +1,1 @@
+- `probe-group followup`: a changed class no battle can show now says what to play instead: the mission by name, or the data file that names the class (ROADMAP-3 109.2).

@@ -170,6 +170,13 @@ class PersonTests(Fixture):
         self.assertEqual(result["attempts"], [])
         return {row["item"]: row["why"] for row in result["human"]}
 
+    def test_a_person_is_told_what_to_play(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self.change(self.fsf(root), Alone="2")
+            _write(ws / "working/data/hullmods/hull_mods.csv", "id,name,script\nracer,Racer,p.Alone\n")
+            self.assertIn("data/hullmods/hull_mods.csv names it", self._human(ws)["class p.Alone"])
+        self.assertIn("play the mission dara_shiptests", battle_followup._why_not("class", "data.missions.dara_shiptests.MissionDefinition", {}))
+
     def test_a_class_nothing_runs(self) -> None:
         with resolved_temp_dir() as root:
             self.assertIn("no ship system runs it", self._human(self.change(self.fsf(root), Alone="2"))["class p.Alone"])
@@ -180,7 +187,7 @@ class PersonTests(Fixture):
             ws = self.change(self.fsf(root), Alone="2")
             for tree in (ws / "original/M", ws / "working"):
                 _write(tree / "data/shipsystems/s_a.system", '{"id": "s_a", "statsScript": "p.Fix", "aiScript": "p.Alone"}')
-            self.assertIn("no ship system runs it", self._human(ws)["class p.Alone"])
+            self.assertIn("s_a.system names it", self._human(ws)["class p.Alone"])
 
     def test_a_system_too_short_to_see(self) -> None:
         with resolved_temp_dir() as root:

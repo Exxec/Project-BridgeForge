@@ -164,7 +164,9 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   first run, or when that run itself crashed (independent review 2026-12-29, 11 findings, and four from the review of the fixes). A change only shown through its user (an inner class) goes to a person. `fix-coverage` now also says when the rig
   did not hold the working copy's files. Reading the harness for it showed that a battle longer than 90 s would have been paused by the harness's own SPACE and given up on at 255 s: it now
   waits as long as the config's battle. Tests: `test_battle_retry.py`, `test_live_run.py`.
-  Status: NEEDS-LIVE (a first real follow-up on the rig)
+  First real follow-up 2026-12-29 (DIAG-FU-20261230-DARA, Disassemble Reassemble): the run had not shown `dara_manta_Freight`; one battle was planned, played and showed it, and the four classes no battle reaches
+  went to a person. Their reason now says what to play (a mission by name, or the data file that names the class).
+  Status: DONE 2026-12-29 (#439)
 - 109.3 (M) **Try unfamiliar complex mods before expanding.** Select two unfamiliar mods with different dependencies.
   Compare manual and targeted runs for observed behaviors, retries, elapsed time and human interventions. Record
   live evidence separately from fixture results and use the gaps to reprioritize 110 before starting it.
@@ -239,6 +241,12 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   because the AI has no seed. Measured: who wins, ships lost, damage taken, missiles turned, how often the AI used the mark. Needs EXORENDER-17 to pass first. The records go to `balance-record`, and the owner
   shows the results to Shark. Test: two runs without a mark on either side show how far equal fleets differ by chance, and a mark's effect counts only beyond that.
   Status: OPEN
+
+- 110.11 (M) **The same battles with modded fleets.** Owner 2026-12-29: "do another round of testing with modded fleets from the most popular 5 mods. Especially UAF, diable avianics, arma armetura, scalar tech and possibly
+  interstellar imperium ... I'd like to see if it makes any difference". 110.10's battles, each mod's fleet of its own standard loadouts (80 to 90 deployment points) against its mirror image, with the mark on the first
+  cruiser. After the vanilla round, which it is compared with. Test: a mark's lead over the same fleets without one, per mod, beside the vanilla lead; a difference counts only beyond chance.
+  Prepared 2026-12-29: the battle mod reads its fleets from a file and says when a variant is missing. Not played yet.
+  Status: NEEDS-LIVE (after 110.10's night)
 
 **111. Map changes to affected projects.** Use the seven-project scope in 107.
 - 111.1 (M) **Build a dependency graph.** Record producers, consumers, pins, shared fixtures, game APIs and owning
