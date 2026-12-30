@@ -187,9 +187,12 @@ def _audit_with_state(folder: Path, queue: Path, *rest) -> dict:
 
 
 def _is_hit(data: dict) -> bool:
-    """Whether an unaccepted finding keeps an archive from CLEAN. What the owner accepted for every mod is no hit by its severity."""
+    """Whether an unaccepted finding keeps an archive from CLEAN. What the owner accepted for every mod is no hit by its severity, and
+    nothing is one that the scan itself calls SAFE: a lookup the mod null-checks survives a missing system (104.71)."""
     from .standing_acceptance import accepts
 
+    if data["classification"] == "SAFE":
+        return False
     if data["id"] in CRASH_CLASS or data["classification"] in ("MANUAL", "UNKNOWN"):
         return True
     return data["classification"] == "REVIEW" and data["severity"] in GRAVE and not accepts(data)

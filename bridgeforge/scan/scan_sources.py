@@ -27,6 +27,23 @@ from .scan_shadowing import _scan_vanilla_script_shadow_repointable
 from .scan_text import _scan_orphaned_fixer_backups, _scan_removed_without_record, _scan_data_encoding, _scan_fullwidth_numbers, _scan_fullwidth_punctuation, _scan_non_ascii_names, _scan_non_english_text, _scan_shippable_work_files
 
 
+def _commented_spawns(text: str) -> list[str]:
+    """The commented-out lines that would spawn a fleet, without the comment marks and spaces around them."""
+    return [line.strip(" \t/") for line in re.findall(r"//[^\r\n]*\b(?:addSpawnPoint|spawnFleet)\s*\([^\r\n]*", text)]
+
+
+def _without_the_games_own(commented: list[str], vanilla_core: Path | None) -> list[str]:
+    """Those lines without the ones the game's own SectorGen.java has as comments too: the pirate spawns of an old version, which other
+    code replaced. A mod that starts from a copy of that file switched nothing off (Adjusted Sector, 2026-12-30, 104.71)."""
+    if vanilla_core is None or not commented:
+        return commented
+    try:
+        own = set(_commented_spawns((vanilla_core / "data" / "scripts" / "world" / "SectorGen.java").read_text(encoding="utf-8", errors="replace")))
+    except OSError:
+        return commented  # a core without that file excuses nothing
+    return [line for line in commented if line not in own]
+
+
 def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = None, provider_roots: list[Path] | None = None) -> None:
     try:
         result.source_facts = analyze_sources(root)
@@ -169,7 +186,7 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                         file=relative,
                         evidence=[integration, *keys] + (["written-or-guarded"] if harmless else []),
                     )
-        commented_spawns = re.findall(r"//[^\r\n]*\b(?:addSpawnPoint|spawnFleet)\s*\(", text)
+        commented_spawns = _without_the_games_own(_commented_spawns(text), vanilla_core)
         uncommented_text = re.sub(r"//[^\r\n]*", "", text)
         active_spawns = re.findall(r"\b(?:addSpawnPoint|spawnFleet)\s*\(", uncommented_text)
         if active_source and commented_spawns and not active_spawns:

@@ -119,7 +119,7 @@ def _provider_roots(working: Path, reference_core: Path | None = None, extra: li
                     vanilla_core: Path | None = None) -> list[Path] | None:
     """Where a declared dependency's classes and content resolve for a scan or a report draft of `working`.
 
-    - The rig's mods/ holds the libraries mods depend on (`queue_rig_mods`: `_rig`, or the rig on `vanilla_core`; 98.23 i).
+    - The rig's mods/ holds the libraries mods depend on (`queue_rig_mods`: the rig on `vanilla_core`, else `_rig`; 98.23 i, 104.71).
     - The queue itself: a dependency revived alongside (Communist Clouds -> Vayra Merged) is not in the rig, and its content read
       as unresolved in mods that already declared it (2026-10-01).
     - The queue's PROVIDER_SOURCES.json folders (ROADMAP 34.25).

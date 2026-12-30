@@ -24,9 +24,19 @@ def _rig(queue: Path, name: str, core: Path) -> Path:
 
 
 class QueueRigModsTests(unittest.TestCase):
-    def test_a_rig_named_rig_wins_over_the_others(self) -> None:
+    def test_a_rig_named_rig_wins_unless_another_one_is_on_the_core(self) -> None:
+        # 104.71: Test1's `_rig` is on RC8, and the base mods of what is checked against RC10 are in the RC10 rig.
         with resolved_temp_dir() as root:
             first = _rig(root / "q", "_rig", root / "old")
+            second = _rig(root / "q", "_rig-0985a", root / "new")
+            self.assertEqual(queue_rig_mods(root / "q", root / "new"), second)
+            self.assertEqual(queue_rig_mods(root / "q", root / "old"), first)
+            self.assertEqual(queue_rig_mods(root / "q", root / "third"), first)
+            self.assertEqual(queue_rig_mods(root / "q"), first)
+
+    def test_a_rig_named_rig_on_the_core_comes_before_another_on_it(self) -> None:
+        with resolved_temp_dir() as root:
+            first = _rig(root / "q", "_rig", root / "new")
             _rig(root / "q", "_rig-0985a", root / "new")
             self.assertEqual(queue_rig_mods(root / "q", root / "new"), first)
 
