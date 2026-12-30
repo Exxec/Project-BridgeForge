@@ -27,7 +27,7 @@ GIT_SECONDS = 120
 GIT_WORKERS = 8
 
 
-def _git(folder: Path, *words: str) -> str:
+def git_of(folder: Path, *words: str) -> str:
     done = subprocess.run(["git", "-C", str(folder), *words], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_SECONDS, check=False,
                           env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})  # a look must not rewrite the index of a tree somebody works in
     if done.returncode:
@@ -38,7 +38,7 @@ def _git(folder: Path, *words: str) -> str:
 def listed(repo: Path) -> list[dict]:
     """What `git worktree list` says, the repository's own checkout first."""
     trees: list[dict] = []
-    for block in _git(repo, "worktree", "list", "--porcelain").split("\n\n"):
+    for block in git_of(repo, "worktree", "list", "--porcelain").split("\n\n"):
         fields = dict(line.partition(" ")[::2] for line in block.splitlines() if line)
         if "worktree" in fields:
             trees.append({"path": fields["worktree"], "head": fields.get("HEAD"), "branch": fields.get("branch", "").removeprefix("refs/heads/") or None,
@@ -46,11 +46,28 @@ def listed(repo: Path) -> list[dict]:
     return trees
 
 
+def owner_file(folder: Path) -> Path:
+    """Where a tree's owner is written down: the tree's own part of the repository, which goes with it."""
+    return Path(git_of(folder, "rev-parse", "--path-format=absolute", "--git-dir").strip()) / "bf-task.json"
+
+
+def owner_of(folder: Path) -> dict | None:
+    """Who took the tree and for what (`worktree take`), or None. A note that cannot be read names nobody but is no free tree."""
+    path = owner_file(folder)
+    if not path.is_file():
+        return None
+    try:
+        note = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        note = None
+    return note if isinstance(note, dict) else {"by": "somebody (the note cannot be read)"}
+
+
 def default_branch(repo: Path) -> str | None:
     """The remote branch finished work ends in, as last fetched."""
     for name in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"):
         try:
-            return _git(repo, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", name).strip() or None
+            return git_of(repo, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", name).strip() or None
         except ValueError:
             continue  # the next name; none at all is said by the caller
     return None
@@ -86,7 +103,7 @@ def _is_cache(folder: Path, relative: str) -> bool:
 
 def _last_used(folder: Path) -> float:
     """When a commit, switch or merge last happened in the tree. The index says nothing: every `git status` writes it."""
-    own = Path(_git(folder, "rev-parse", "--path-format=absolute", "--git-dir").strip())
+    own = Path(git_of(folder, "rev-parse", "--path-format=absolute", "--git-dir").strip())
     return max(path.stat().st_mtime for path in (own / "HEAD", own / "logs" / "HEAD") if path.is_file())
 
 
@@ -94,7 +111,7 @@ def _reasons(tree: dict, target: str | None, running: Iterable[dict], now: float
     folder, reasons = Path(tree["path"]), []
     if tree["locked"]:
         reasons.append("locked")
-    states = [entry for entry in _git(folder, "status", "--porcelain", "-z", "--ignored").split("\0") if entry]
+    states = [entry for entry in git_of(folder, "status", "--porcelain", "-z", "--ignored").split("\0") if entry]
     changed = [entry for entry in states if not entry.startswith("!!")]
     ignored = [entry[3:] for entry in states if entry.startswith("!!") and not _is_cache(folder, entry[3:])]
     if changed:
@@ -103,8 +120,11 @@ def _reasons(tree: dict, target: str | None, running: Iterable[dict], now: float
         reasons.append(f"ignored files: {', '.join(ignored[:3])}{' ...' if len(ignored) > 3 else ''}")
     if target is None:
         reasons.append("no remote default branch is known, so nothing says its commits are merged")
-    elif commits := int(_git(folder, "rev-list", "--count", "HEAD", f"^{target}")):
+    elif commits := int(git_of(folder, "rev-list", "--count", "HEAD", f"^{target}")):
         reasons.append(f"{commits} commit(s) not in {target.removeprefix('refs/remotes/')}")
+    owner = owner_of(folder)
+    if owner and owner.get("start") in (None, tree["head"]):
+        reasons.append(f"taken by {owner.get('by')} for {owner.get('item')}, nothing committed yet")
     users = [program["name"] for program in running if any(_inside(place, tree["path"]) for place in program["places"])]
     if users:
         reasons.append(f"in use by {', '.join(users[:3])}")
@@ -145,12 +165,22 @@ def folder_size(folder: Path) -> int:
     return total
 
 
-def inventory(repo: Path, *, running: list[dict] | None = None, now: float | None = None, sizes: bool = False) -> dict:
-    """{"repo", "target", "trees": [...]} with each tree's state and reasons."""
+def _owner_line(tree: dict) -> str | None:
+    if tree["gone"] or tree["primary"]:
+        return None
+    try:
+        owner = owner_of(Path(tree["path"]))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None  # the reasons already say that the tree cannot be looked at
+    return f"{owner.get('item')}, {owner.get('by')}" if owner else None
+
+
+def inventory(repo: Path, *, only: str | None = None, running: list[dict] | None = None, now: float | None = None, sizes: bool = False) -> dict:
+    """{"repo", "target", "trees": [...]} with each tree's state and reasons. `only` judges the tree of that path alone."""
     trees, target = listed(repo), default_branch(repo)
     seen, moment = programs() if running is None else running, time.time() if now is None else now
     with ThreadPoolExecutor(GIT_WORKERS) as pool:
-        rows = list(pool.map(lambda tree: _judged(tree, target, seen, trees, moment), trees))
+        rows = list(pool.map(lambda tree: {**_judged(tree, target, seen, trees, moment), "owner": _owner_line(tree)}, [t for t in trees if only in (None, t["path"])]))
     for row in rows if sizes else []:
         row["bytes"] = folder_size(Path(row["path"])) if row["state"] == REMOVABLE else None
     return {"repo": trees[0]["path"], "target": target, "trees": rows}
@@ -162,7 +192,7 @@ def report_lines(found: dict) -> list[str]:
     for row in sorted(found["trees"], key=lambda row: (row["state"] != REMOVABLE, row["state"] != GONE)):
         size = f", {row['bytes'] / 1e6:.0f} MB" if row.get("bytes") else ""
         same = f"; same commit as {len(row['same_as'])} other(s)" if row["same_as"] else ""
-        lines.append(f"  {row['state']:9} {row['path']} [{row['branch'] or 'detached'}]{size}{': ' if row['reasons'] else ''}{'; '.join(row['reasons'])}{same}")
+        lines.append(f"  {row['state']:9} {row['path']} [{row['branch'] or 'detached'}{'; ' + row['owner'] if row['owner'] else ''}]{size}{': ' if row['reasons'] else ''}{'; '.join(row['reasons'])}{same}")
     lines += [f'  git -C "{found["repo"]}" worktree remove "{row["path"]}"' for row in found["trees"] if row["state"] == REMOVABLE]
     if counts[GONE]:
         lines.append(f'  git -C "{found["repo"]}" worktree prune')

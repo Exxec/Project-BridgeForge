@@ -398,6 +398,9 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 - 121.2 (M) **Allocate worktrees and preview retirement.** Assign isolated worktrees to tasks and record ownership.
   Recheck unique commits, ignored evidence, local changes and live sessions immediately before approved cleanup.
   Test concurrent allocation and a tree that becomes dirty after preview.
+  Built 2026-12-29: `bridgeforge worktree take ITEM --by WHO` makes a folder and a branch and records whose it is, inside the repository's own files for that tree; of two at once one is refused. `worktree preview FILE`
+  writes down what can go; `worktree retire FILE --yes` judges each again just before removing it, and keeps one that changed, moved, is in use or holds a link to another folder. The branch stays, and git is never forced.
+  A taken tree with nothing committed yet is kept. Tests: `test_worktree_tasks.py`. No existing tree has been removed with it.
   Status: OPEN
 
 **122. Coordinate dependency-aware development.**
