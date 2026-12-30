@@ -76,7 +76,7 @@ def _last_words(lines: list[str]) -> list[str]:
 def judge_job(job: dict, log: str | None) -> dict:
     """What one job that is not green says."""
     steps = [str(step.get("name")) for step in job.get("steps") or [] if step.get("conclusion") == "failure"]
-    row = {"job": str(job.get("name")), "url": job.get("html_url"), "conclusion": job.get("conclusion"), "steps": steps, "tests": {}, "said": []}
+    row: dict = {"job": str(job.get("name")), "url": job.get("html_url"), "conclusion": job.get("conclusion"), "steps": steps, "tests": {}, "said": []}
     if job.get("conclusion") == "cancelled":
         return {**row, "kind": CANCELLED}
     if not steps or steps[0] in _SET_UP:  # no step of ours failed: the machine was lost, or never came up
