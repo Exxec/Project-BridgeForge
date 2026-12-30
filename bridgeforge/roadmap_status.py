@@ -30,6 +30,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from .safeio import atomic_write_json, atomic_write_text
 
@@ -131,10 +132,10 @@ def segment(lines: list[str]) -> list[Item]:
     """Every top-level item, pointer and sub-item of the page, in file order."""
     headers = []
     for i, line in enumerate(lines):
-        if TOP.match(line):
-            headers.append((i, "pointer" if POINTER.match(line) else "top", TOP.match(line).group("id")))
-        elif SUB.match(line):
-            headers.append((i, "sub", SUB.match(line).group("id")))
+        if top := TOP.match(line):
+            headers.append((i, "pointer" if POINTER.match(line) else "top", top.group("id")))
+        elif sub := SUB.match(line):
+            headers.append((i, "sub", sub.group("id")))
     found, parent = [], None
     for i, kind, item_id in headers:
         if kind == "sub":
@@ -172,7 +173,8 @@ def analyse(text: str) -> dict:
     """{"items": [Item], "statuses": {id: status}, "errors": [{"line", "id", "error"}], "unstatused": [id]}."""
     lines = lines_of(text)
     items = segment(lines)
-    errors, statuses = [], {}
+    errors: list[dict[str, Any]] = []
+    statuses: dict[str, dict[str, Any]] = {}
     seen = Counter(item.id for item in items if item.kind != "pointer")
     for item_id, count in sorted(seen.items()):
         if count > 1:
@@ -184,9 +186,9 @@ def analyse(text: str) -> dict:
         parsed = parse_status(m.group("body")) if m else None
         error = (None if parsed else "malformed Status line") if owner and owner.statusable else \
             ("Status line on an item with sub-items" if owner else "Status line outside any statusable item")
-        if error is None and owner.id in statuses:
+        if error is None and owner and owner.id in statuses:
             error = f"second Status line for {owner.id} (first at line {statuses[owner.id]['line']})"
-        if error:
+        if error or not owner or not parsed:
             errors.append({"line": k + 1, "id": owner.id if owner else "", "error": error})
             continue
         statuses[owner.id] = {**parsed, "line": k + 1, "raw": line.strip()[len("Status: "):]}

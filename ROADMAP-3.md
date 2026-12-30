@@ -344,7 +344,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
   The 2026-12-26 check counted 1,073 existing errors in 222 files. Track resolved errors by module, shrink the
   baseline after verified fixes and retain the no-new-errors check. Reject broad suppressions as progress.
-  Status: OPEN
+  First part 2026-12-30: 921 known errors became 300, without a `# type: ignore` or a looser option. 387 went because values read from JSON are now said to be `dict[str, Any]` where they are looked into, instead of
+  `dict[str, object]` (73 files; no gain in safety, only less noise). The other 234 were gone through by hand in 36 files: checkpoints, run and probe records, archives, the audit of `Done/`, cases, promotion, save
+  and atlas commands. One fault came out: a bound probe or dependency without a readable `mod_info.json` ended in "NoneType is not subscriptable"
+  (now `identified` names it). Still to do: 141 files with one to seven errors each.
+  Status: OPEN (300 errors left)
 
 **115. Qualify packaged releases and new game builds.**
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in

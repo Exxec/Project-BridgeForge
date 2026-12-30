@@ -15,6 +15,7 @@ import shutil
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 from typing import BinaryIO
 from typing import Iterable
 
@@ -62,7 +63,7 @@ def atomic_write_text(path: Path | str, text: str, encoding: str = "utf-8", newl
     return atomic_write_bytes(path, data)
 
 
-def atomic_write_json(path: Path | str, data: object, **dumps: object) -> Path:
+def atomic_write_json(path: Path | str, data: object, **dumps: Any) -> Path:
     dumps.setdefault("indent", 2)
     dumps.setdefault("ensure_ascii", False)
     return atomic_write_text(path, json.dumps(data, **dumps) + "\n", newline="")

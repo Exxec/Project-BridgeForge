@@ -422,7 +422,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_list` | `(value: object) -> list` | - |
 | `_lists_nothing` | `(block: object) -> bool` | A known-list block that is there and names nothing: `{"tags": []}`. |
 | `_load` | `(path: Path) -> dict` | The file's object, or {}. A stray non-UTF-8 byte (`data-file-not-utf8`) does not hide it. |
-| `_load_lenient_json_file` | `(path: Path) -> object \| None` | Read a Starsector-legacy JSON file (# comments, trailing commas) or return None. |
+| `_load_lenient_json_file` | `(path: Path) -> Any \| None` | Read a Starsector-legacy JSON file (# comments, trailing commas) or return None. |
 | `_load_rc8_vanilla_loose_script_classes` | `() -> frozenset[str]` | RC8's loose vanilla scripts (all 116: hull mods, ship systems, missions, world generation). |
 | `_loadable_sources` | `(root: Path, sources: dict[str, str]) -> set[str]` | The source classes the game compiles by itself: those at the path their package names. A source under src/ is for the build alone. |
 | `_loaded_faction_paths` | `(root: Path, vanilla_core: Path \| None, dependencies: Iterable[Path]=()) -> set[str] \| None` | `listed_faction_paths` of the mod, the game and the visible dependencies. None when the game is unknown, meaning "treat every faction as loaded". |
@@ -477,8 +477,8 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_own_specs` | `(root: Path, below: list[Path], folder: str, suffix: str) -> dict[str, dict]` | The mod's spec files, each laid over the files of the same path below it, as the game merges them. |
 | `_parse_class_file` | `(data: bytes) -> _ClassFileInfo \| None` | - |
 | `_parse_class_file_uncached` | `(data: bytes) -> _ClassFileInfo \| None` | Parse a .class file's constant pool and method table. |
-| `_parse_json` | `(text: str, object_pairs_hook=None) -> tuple[object, set[str]]` | - |
-| `_parse_json_uncached` | `(text: str, object_pairs_hook=None) -> tuple[object, set[str]]` | Parse JSON the way Starsector's lenient (org.json-based) loader does. |
+| `_parse_json` | `(text: str, object_pairs_hook=None) -> tuple[Any, set[str]]` | - |
+| `_parse_json_uncached` | `(text: str, object_pairs_hook=None) -> tuple[Any, set[str]]` | Parse JSON the way Starsector's lenient (org.json-based) loader does. |
 | `_part` | `(data: dict, key: str) -> dict` | - |
 | `_person_names_duplicate_lines` | `(path: Path) -> list[int]` | 1-based line numbers of rows that repeat an earlier row of the same file (blank rows ignored). |
 | `_planet_types` | `(folders: list[Path]) -> set[str]` | - |

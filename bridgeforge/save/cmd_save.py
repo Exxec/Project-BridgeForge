@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from ..compat_sets import CompatSetError, install_compat_set
 from .save_compat import check_save_compat, compare_builds, SaveCompatError
@@ -340,6 +341,7 @@ def _run_save_readers(args: argparse.Namespace) -> int:
 
 
 def _run_save_snapshot(args: argparse.Namespace) -> int:
+    result: Any  # its shape is the subcommand's
     try:
         if args.snapshot_command == "tag":
             result = snapshot_tag(args.runtime_dir, args.save_name, args.tag)
@@ -370,6 +372,7 @@ def _run_save_snapshot(args: argparse.Namespace) -> int:
 
 
 def _run_scenario(args: argparse.Namespace) -> int:
+    result: Any  # its shape is the subcommand's
     try:
         if args.scenario_command == "list":
             result = list_scenarios()

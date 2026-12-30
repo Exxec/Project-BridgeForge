@@ -9,6 +9,7 @@ import tempfile
 import time
 
 import psutil
+from typing import Any
 
 from .bytecode.java_toolchain import find_jdk
 from .case_identity import digest, file_digest, files_digest, tree_digest, tree_files
@@ -166,7 +167,7 @@ def _worker(working: Path, core: Path, providers: list[Path], body: dict, compil
         env.update(TMP=str(folder), TEMP=str(folder), TMPDIR=str(folder), PYTHONPATH=str(Path(__file__).resolve().parent.parent))
         env['PATH'] = str(python.parent)
         env.pop('JAVA_HOME', None)
-        if needs_java:
+        if needs_java and jdk is not None:
             env['JAVA_HOME'] = str(jdk)
             env['PATH'] = str(jdk / 'bin') + os.pathsep + env['PATH']
         with AnalysisProcess([str(python), '-m', 'bridgeforge.portfolio_worker', str(folder)], folder=folder, env=env) as process:
@@ -208,6 +209,14 @@ def _compile(observed: dict, sources: list[Path], requested: bool, core: Path | 
     return result('PASS', 'Current full loose-source javac and RC8 Janino checks passed', compile=value)
 
 
+def identified(folder: Path) -> dict[str, Any]:
+    """The mod_info.json of a mod that must have an id."""
+    info = _load_lenient_json_file(folder / 'mod_info.json')
+    if not isinstance(info, dict) or not isinstance(info.get('id'), str) or not info['id']:
+        raise ValueError(f'{folder}: mod_info.json has no valid identity')
+    return info
+
+
 def _run_context(body: dict, working: Path, info: dict, manifest: dict, rig: Path) -> dict | None:
     core = _binding(body, 'core', 'starsector', 'tree')
     launcher = _binding(body, 'launcher', 'game', 'file')
@@ -224,11 +233,11 @@ def _run_context(body: dict, working: Path, info: dict, manifest: dict, rig: Pat
     selected = {info['id']: body['payload']['sha256']}
     for item in (body['context']['inputs']['dependencies'] or {}).values():
         path = Path(item['path'])
-        metadata = _load_lenient_json_file(path / 'mod_info.json')
+        metadata = identified(path)
         selected[metadata['id']] = shipped_hash(path)
     probe = _binding(body, 'tools', 'probe', 'tree')
     if probe is not None:
-        metadata = _load_lenient_json_file(probe / 'mod_info.json')
+        metadata = identified(probe)
         if metadata['id'] in selected:
             return result('FAIL', 'Probe identity conflicts with candidate/provider closure')
         selected[metadata['id']] = shipped_hash(probe)
@@ -357,7 +366,7 @@ def qualify_case(store: CaseStore, case_id: str, candidate_id: str, *, run_compi
         else:
             dimensions['source_authority'] = result('PASS', 'Runtime authority is packaged bytes' if jars else 'Runtime authority is current data/loose sources', jars=[str(path) for path in jars])
         dimensions['dependencies'], providers = _dependencies(body, info)
-        observed = _worker(view.working, core, providers, body, bool(run_compile and loose and dimensions['dependencies']['status'] == 'PASS')) if core and dimensions['dependencies']['status'] == 'PASS' else {'error': 'Bound core/provider closure unavailable'}
+        observed: dict[str, Any] = _worker(view.working, core, providers, body, bool(run_compile and loose and dimensions['dependencies']['status'] == 'PASS')) if core and dimensions['dependencies']['status'] == 'PASS' else {'error': 'Bound core/provider closure unavailable'}
         if 'error' in observed:
             dimensions['static'] = result('INCOMPLETE', observed['error'])
             dimensions['api'] = result('INCOMPLETE', observed['error'])

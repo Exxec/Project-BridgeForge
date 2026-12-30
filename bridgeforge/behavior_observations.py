@@ -7,11 +7,10 @@ import re
 from . import scenarios
 from .behavior_obligations import FAMILIES, plan_behavior_obligations
 from .case_identity import digest, file_digest
-from .case_qualification import _live, engine_identity
+from .case_qualification import _live, engine_identity, identified
 from .case_store import CaseStore
 from .case_workspace import _physical
 from .run_manifest import read_manifest
-from .scan.scanner import _load_lenient_json_file
 
 
 def _definition(name: str, plan: dict, candidate: dict, directory: Path | None = None) -> tuple[Path, dict]:
@@ -78,7 +77,7 @@ def observe_behavior_scenario(store: CaseStore, case_id: str, candidate_id: str,
     if manifest['scenario'] != scenario:
         raise ValueError('Run was not prepared for this named behavior scenario')
     view = store.workspace(case_id)
-    info = _load_lenient_json_file(view.working / 'mod_info.json')
+    info = identified(view.working)
     if definition.get('subject_mod') != info.get('id'):
         raise ValueError('Scenario subject does not match candidate mod')
     enabled = {item['id'] for item in manifest['enabled']}
@@ -89,7 +88,7 @@ def observe_behavior_scenario(store: CaseStore, case_id: str, candidate_id: str,
     probe = (candidate['content']['context']['inputs']['tools'] or {}).get('probe')
     probe_ids = set()
     if probe:
-        probe_ids.add(_load_lenient_json_file(Path(probe['path']) / 'mod_info.json')['id'])
+        probe_ids.add(identified(Path(probe['path']))['id'])
     if not declared or not all(isinstance(item, str) for item in declared) or set(declared) != enabled - probe_ids:
         raise ValueError('Scenario enabled mod declaration differs from runtime')
     paths = [path, rig / 'logs' / f'{run_id}.manifest.json', rig / 'logs' / f'{run_id}.completed.json', Path(manifest['log'])]

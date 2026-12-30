@@ -55,7 +55,7 @@ def _audit_matches(audit: dict | None, done: Path, queue: Path) -> bool:
 def audit_by_archive(audit: dict | None, done: Path, queue: Path) -> dict[str, dict] | None:
     """done-audit's records by archive name, each with the audit file's time, or None when the audit is of another Done/ or
     queue (or none was given)."""
-    if not _audit_matches(audit, done, queue):
+    if audit is None or not _audit_matches(audit, done, queue):
         return None
     when = audit.get(AUDIT_TIME)
     return {r["mod"]: {**r, AUDIT_TIME: when} for r in audit.get("mods") or [] if isinstance(r, dict) and isinstance(r.get("mod"), str)}
@@ -136,7 +136,7 @@ def queue_copy(archive: dict, queue: Path, audit: dict[str, dict] | None) -> dic
     stale = record.get("stale") if record else None
     if stale is True:
         return {"state": "differs", "evidence": "done-audit: STALE (shipped files differ from the archive)"}
-    if stale is False:
+    if record and stale is False:
         changed = _changed_since(working, record.get(AUDIT_TIME))
         if changed is False:
             return {"state": "same", "evidence": "done-audit: the shipped files equal the archive's"}
@@ -193,7 +193,7 @@ class ProviderResolver:
         if self.mods is not None and not self.mods.is_dir():
             self.mods = None
         self.installed = rig_mod_ids(self.mods) if self.mods is not None else {}
-        self._index_cache = None
+        self._index_cache: tuple[dict[str, list[Path]], list[dict[str, list[Path]]]] | None = None
 
     @property
     def _index(self):
@@ -212,7 +212,7 @@ class ProviderResolver:
 
         folder = self.installed[mod_id]
         # Text, as Done/ and the queue write it: MagicLib and LazyLib give {"major", "minor", "patch"} (RC10 rig, 2026-12-20).
-        return {"mod_id": mod_id, "folder": folder, "version": _version_text(_mod_info(self.mods / folder).get("version"))}
+        return {"mod_id": mod_id, "folder": folder, "version": _version_text(_mod_info(self.mods / folder).get("version")) if self.mods else ""}
 
     def resolve(self, members: list[dict]) -> None:
         """Stage what `probe-group plan` would (member["stage_providers"]); a dependency no provider covers is a blocking step.

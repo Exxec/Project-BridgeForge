@@ -726,8 +726,8 @@ UNDEPLOYED_SHOWN = 10
 def undeployed_line(undeployed: dict | None) -> str | None:
     """The report's WARN for planned hulls with no `combat-deployment` line (93.67: every planned hull should fight, hidden or
     not), or None when every one deployed or no battle was planned."""
-    missing = (undeployed or {}).get("missing") or []
-    if not missing:
+    missing = undeployed.get("missing") if undeployed else None
+    if not undeployed or not missing:
         return None
     more = f" and {len(missing) - UNDEPLOYED_SHOWN} more" if len(missing) > UNDEPLOYED_SHOWN else ""
     return (f"  WARN combat: {len(missing)} of {undeployed['planned']} planned hulls never deployed (in reserve when the battle "

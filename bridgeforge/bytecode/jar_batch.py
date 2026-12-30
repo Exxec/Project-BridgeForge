@@ -19,6 +19,7 @@ import zipfile
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.bytecode.class_code import Rewrites
 from bridgeforge.bytecode.jar_patch import (NEXT_STEP, NOT_THE_SOURCE, JarPatchError, _decompiled_tree, _only_return_type_relinks, _package_path,
@@ -140,7 +141,8 @@ def _checked(ws: Path, jar_rel: str, sources: list[Path], vanilla_core: Path, re
              **options) -> tuple[dict, list[Path], dict[str, str]]:
     """`_checked_with` the JDK that lets the most sources in; the check names it (`jdk`), for the install."""
     best: tuple[dict, list[Path], dict[str, str]] | None = None
-    for home in [found.home for found in comparison_jdks(vanilla_core)] or [None]:
+    homes: list[Path | None] = [found.home for found in comparison_jdks(vanilla_core)]
+    for home in homes or [None]:
         check, good, differs = _checked_with(ws, jar_rel, sources, vanilla_core, rewrites, jdk=home, **options)
         if best is None or len(good) > len(best[1]):
             best = {**check, "jdk": home}, good, differs
@@ -270,7 +272,7 @@ def relink_workspace(workspace: Path, vanilla_core: Path, *, apply: bool = False
     renames: dict[tuple[str, str, str], str] = {}
     for p in hard:
         new_name = renamed_method(p["owner"], p["name"], p["descriptor"])
-        if new_name and (new_name, p["descriptor"]) in (core.get(p["owner"]).methods if core.get(p["owner"]) else set()):
+        if new_name and (owner := core.get(p["owner"])) and (new_name, p["descriptor"]) in owner.methods:
             renames[(p["owner"], p["name"], p["descriptor"])] = new_name
     hard = [p for p in hard if (p["owner"], p["name"], p["descriptor"]) not in renames]
     result["renamed"] = sorted({f"{o}.{n} -> {v}" for (o, n, _), v in renames.items()})
@@ -514,7 +516,7 @@ def port_interfaces(workspace: Path, vanilla_core: Path, *, apply: bool = False)
     missing = missing_interface_methods(jars, vanilla_core, providers)
     jdk = find_jdk(None)
     java = jdk.javac.with_name("java.exe" if jdk.javac.suffix else "java") if jdk else None
-    result = {"workspace": ws.name, "classes": len(missing), "jars": [], "unported": []}
+    result: dict[str, Any] = {"workspace": ws.name, "classes": len(missing), "jars": [], "unported": []}
     by_jar: dict[str, list[Path]] = {}
     anonymous_done: set[Path] = set()
     superclasses: dict[str, str] = {}  # base class a port gives -> what the class extended
@@ -594,7 +596,7 @@ def port_interfaces(workspace: Path, vanilla_core: Path, *, apply: bool = False)
     # The base-class port swaps the constructor's super call; a ported method gains its parameter, and its body stays.
     rewrites = Rewrites(relinked=True, ported=frozenset({"onHit", "createCustomDialog"}), added=frozenset({"buttonPressed"}), superclass=superclasses,
                         inherited=frozenset(inherited))
-    named = {"allow_removed": sorted(rewrites.ported), "allow_changed": sorted(inherited | superclasses.keys())}
+    named: dict[str, Any] = {"allow_removed": sorted(rewrites.ported), "allow_changed": sorted(inherited | superclasses.keys())}
     for jar_rel, sources in by_jar.items():
         check, good, differs = _checked(ws, jar_rel, sources, vanilla_core, rewrites, **named)
         if good:

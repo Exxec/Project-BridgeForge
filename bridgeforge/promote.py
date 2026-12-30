@@ -38,7 +38,7 @@ def promote_mod(mod: str, repo_root: Path, *, original: Path, baseline: Path,
     if not (reports / "REVIVAL_REPORT.md").is_file():
         reports = working / "reports"
     _physical(reports)
-    result = {"schema_version": 1, "mode": "PROMOTE", "mod": mod,
+    result: dict[str, Any] = {"schema_version": 1, "mode": "PROMOTE", "mod": mod,
               "working": str(working), "apply": apply, "status": "BLOCKED", "blocking_reasons": []}
     try:
         audit = audit_revival(working, reports_dir=reports)
@@ -97,7 +97,7 @@ def promote_mod(mod: str, repo_root: Path, *, original: Path, baseline: Path,
     for path in new_paths:
         if path.exists() and path not in prior:
             raise ValueError(f"promotion would overwrite unrelated content: {path}")
-    options = dict(original=original, baseline=baseline, vanilla_core=vanilla_core, rig=rig,
+    options: dict[str, Any] = dict(original=original, baseline=baseline, vanilla_core=vanilla_core, rig=rig,
                    corpus_dir=corpus_dir, mods_dir=mods_dir, policy_path=policy, behavior_diff_path=behavior_diff,
                    behavior_risks_path=behavior_risks, behavior_unknowns_path=behavior_unknowns,
                    expected_changes_path=expected_changes, require_behavior_evidence=True)

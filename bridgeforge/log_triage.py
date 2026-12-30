@@ -191,7 +191,7 @@ def _iter_events_and_milestones(
     lines: list[str],
 ) -> tuple[list[_Event], dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     events: list[_Event] = []
-    milestones = {"main_menu_reached": False, "finished_saving_count": 0, "campaign_loads": [], "mission_variant_preloads": []}
+    milestones: dict[str, Any] = {"main_menu_reached": False, "finished_saving_count": 0, "campaign_loads": [], "mission_variant_preloads": []}
     shadow_symptoms: list[dict[str, Any]] = []
     probe_entries: list[dict[str, Any]] = []
     current: _Event | None = None
@@ -352,9 +352,9 @@ def class_owner_index(mods_dir: Path, enabled_only: bool = True) -> dict[str, st
     # class's own immediate package, only when exactly one mod uses it, and never the loose-script
     # `data.*` packages (data.scripts, data.hullmods, data.shipsystems...) that nearly every old mod
     # shares -- those once pinned Exigency's frames on SEEKER.
-    for package, owners in package_owners.items():
-        if len(owners) == 1 and not (package == "data" or package.startswith("data.")):
-            index.setdefault(package, next(iter(owners)))
+    for name, owners in package_owners.items():
+        if len(owners) == 1 and not (name == "data" or name.startswith("data.")):
+            index.setdefault(name, next(iter(owners)))
     return index
 
 
@@ -643,7 +643,7 @@ def triage_log(log_path: Path, mod_prefixes: list[str] | None = None, mods_dir: 
         "unknown_dialogs": unknown_dialogs,
         "caveat": FATAL_ABSENCE_CAVEAT,
     }
-    if owner_index is not None:
+    if owner_index is not None and mods_dir is not None:
         result["mods_dir"] = str(Path(mods_dir).expanduser().resolve())
         result["rig_fingerprint"] = _rig_fingerprint(Path(mods_dir))
         result["attribution"] = _summarize_attribution(classified["FATAL"] + classified["MOD-ERROR"] + classified["OTHER"])

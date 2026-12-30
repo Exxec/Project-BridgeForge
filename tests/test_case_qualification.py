@@ -150,6 +150,13 @@ class BoundLiveQualificationTests(unittest.TestCase):
             result = q._live(candidate['content'], view.working, {'id': 'synthetic-s1'}, (rig, manifest['run_id']))
             self.assertEqual(result['status'], 'FAIL', result)
 
+    def test_a_bound_probe_without_an_identity_is_named(self):
+        with resolved_temp_dir() as root:
+            (root / 'mod_info.json').write_text('{"name": "No id"}')
+            for folder in (root, root / 'absent'):
+                with self.assertRaisesRegex(ValueError, 'mod_info.json has no valid identity'):
+                    q.identified(folder)
+
     def test_unbound_runtime_provider_fails_even_when_r1_is_acceptable(self):
         with resolved_temp_dir() as root:
             store, case, candidate, view, rig, manifest = self.prepare(root, extra=True)
