@@ -14,6 +14,7 @@ from bridgeforge.cli import main
 from bridgeforge.live import idle_gate
 from bridgeforge.live.run_queue import KNOWN_FILE, KNOWN_KEPT, LOCK_FOLDER, OWED_FILE, _remember, remembered_queues, run_queue
 from bridgeforge.morning_report import build, render
+from bridgeforge.targets import TargetError
 from tests.support import resolved_temp_dir, write_text as _write
 
 NOW = 1_700_000_000.0  # past, so a file a test writes without a date is newer
@@ -257,6 +258,13 @@ class PageTests(unittest.TestCase):
         self.assertEqual(report["archived"], ["New Mod 1.0"])
         self.assertEqual((report["look"], report["needs_owner"]), (["o/a: LOOK", "roadmap: 1.1: #2 is merged"], ["1.2: a yes"]))
         self.assertIn("1 of 2 healthy", render(report))
+
+    def test_a_target_that_cannot_be_read_is_told_and_the_projects_are_still_asked(self):
+        with mock.patch("bridgeforge.suite_health.current_target", side_effect=TargetError("cannot read target")), \
+                mock.patch("bridgeforge.suite_health.health", return_value=HEALTHY) as asked, resolved_temp_dir() as root:
+            report = _Night(root).report(health=lambda: morning_report._ask_github(root / "ROADMAP.md"))
+        self.assertIsNone(asked.call_args.args[-1])
+        self.assertEqual(report["look"], ["cannot read target"])
 
     def test_the_command_writes_the_page_and_says_whether_somebody_is_needed(self):
         with resolved_temp_dir() as root:

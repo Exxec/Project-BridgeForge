@@ -3931,6 +3931,7 @@ read-only: failed, waiting, stopped and unreadable checks of the seven projects'
 |---|---|---|
 | `--repo` OWNER/NAME | repeatable | only this repository; repeatable (default: the seven projects) |
 | `--roadmap` ROADMAP | default ROADMAP-3.md | - |
+| `--target` BUILD | - | the game build every project should have been checked against (default: this machine's target, `target show`; without one it is not asked) |
 | `--json` | - | print JSON instead of text |
 
 ## morning-report

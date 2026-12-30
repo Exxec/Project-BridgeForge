@@ -194,6 +194,7 @@ def build(rig: Path, queue: Path, done: Path, state: Path, since: float, *, name
     if checks:
         look += [f"{repo['repo']}: {repo['state']}" + (f" ({repo['why']})" if repo.get("why") else "") for repo in checks["repos"] if repo["state"] != "HEALTHY"]
         look += [f"roadmap: {text}" for text in [*checks["roadmap"]["disagree"], *filter(None, [checks["roadmap"].get("error")])]]
+        look += filter(None, [checks.get("target_problem")])
         owner = checks["roadmap"]["needs_owner"]
     return {"schema_version": 1, "since": since, "runs": runs, "queues": queues, "archived": read_archived(done, since), "look": look, "needs_owner": owner,
             "checks": _health_line(checks) if checks else NOT_ASKED}
@@ -241,9 +242,15 @@ def _ask_github(roadmap: Path) -> dict:
     from datetime import timezone
 
     from bridgeforge.merge_train import subprocess_runner
-    from bridgeforge.suite_health import SUITE, health
+    from bridgeforge.suite_health import SUITE, current_target, health
+    from bridgeforge.targets import TargetError
 
-    return health(subprocess_runner, SUITE, roadmap, datetime.now(timezone.utc))
+    problem, target = None, None
+    try:
+        target = current_target()
+    except TargetError as error:
+        problem = str(error)
+    return {**health(subprocess_runner, SUITE, roadmap, datetime.now(timezone.utc), target), "target_problem": problem}
 
 
 def run_cli(args: argparse.Namespace) -> int:
