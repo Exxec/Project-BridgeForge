@@ -1410,7 +1410,7 @@ read-only: why a PR's checks are not green: failed tests once each with the jobs
 | `pr` | - | - |
 | `--repo` OWNER/NAME | default Exxec/Project-BridgeForge | - |
 | `--run-in` CHECKOUT | - | run the failed tests in this checkout: on the PR's commit a reproduction, after a change the check of the fix |
-| `--python` PYTHON | default C:\Users\exxec\Documents\Project BridgeForge\.venv\Scripts\python.exe | interpreter for --run-in (default: the one running this command) |
+| `--python` PYTHON | - | interpreter for --run-in (default: the one running this command) |
 | `--json` | - | - |
 
 ## evidence-audit

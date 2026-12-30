@@ -165,7 +165,8 @@ def run_in(runner: Runner, checkout: Path, head: str, tests: list[str], python: 
         return done.stdout.strip()
 
     commit, changed = git("rev-parse", "HEAD"), bool(git("status", "--porcelain"))
-    done = runner([python, "-c", _EACH_TEST, *tests], checkout)
+    # -B: a source changed within the second of its last run, to the same length, would run as it was; and nothing is left in the checkout.
+    done = runner([python, "-B", "-c", _EACH_TEST, *tests], checkout)
     told = next((line[5:] for line in reversed(done.stdout.splitlines()) if line.startswith("ENDS ")), "{}")
     ends = {test_id(name): how for name, how in json.loads(told).items()}
     results = {test: ends.get(test, "UNKNOWN") for test in tests}
@@ -207,7 +208,7 @@ def add_parser(subcommands) -> None:
     parser.add_argument("pr", type=int)
     parser.add_argument("--repo", default="Exxec/Project-BridgeForge", metavar="OWNER/NAME")
     parser.add_argument("--run-in", type=Path, metavar="CHECKOUT", help="run the failed tests in this checkout: on the PR's commit a reproduction, after a change the check of the fix")
-    parser.add_argument("--python", default=sys.executable, help="interpreter for --run-in (default: the one running this command)")
+    parser.add_argument("--python", help="interpreter for --run-in (default: the one running this command)")
     parser.add_argument("--json", action="store_true")
 
 
@@ -215,7 +216,7 @@ def run_cli(args: argparse.Namespace) -> int:
     try:
         result = triage(subprocess_runner, args.repo, args.pr)
         if args.run_in and result["tests"]:
-            result["local"] = run_in(subprocess_runner, args.run_in, result["runs"]["head"], [row["test"] for row in result["tests"]], args.python)
+            result["local"] = run_in(subprocess_runner, args.run_in, result["runs"]["head"], [row["test"] for row in result["tests"]], args.python or sys.executable)
     except (PlanError, OSError) as error:
         print(f"ci-triage: {error}")
         return 2
