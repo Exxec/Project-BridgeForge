@@ -148,7 +148,7 @@ def _branches(repo: Path, target: str, known: dict[str, str], in_trees: set[str]
         items = items_of(branch, None, subjects, known)
         if any(known[item_id] not in FINISHED for item_id in items):
             rows.append({"branch": name.removeprefix("refs/heads/").removeprefix("refs/remotes/"), "head": head, "items": items, "commits": len(subjects), "last": day})
-    last = set(git_of(repo, "merge-base", "--independent", *{row["head"] for row in rows}).split()) if rows else set()
+    last = set(git_of(repo, "merge-base", "--independent", *{str(row["head"]) for row in rows}).split()) if rows else set()
     return [row for row in rows if row["head"] in last]
 
 
