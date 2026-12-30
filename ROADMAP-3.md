@@ -198,7 +198,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   the round (side and order), and a difference counts only beyond chance; unequal deployment points are said beside it. Tried on seven real reports without playing; the mod's scripts compile with the game's own compiler. An independent review found ten faults in both parts, repaired before this merge
   (the worst: a variant the game cannot read, or one with a gun in a slot the hull lacks, passed the check). Tests: `test_variant_battles.py`.
   Open: the battles themselves (54 to 72 per hull), and with them whether a better predicted score wins more; the frame cost of a fit with `measured-run`.
-  Status: NEEDS-LIVE (fits against benchmark vanilla-1; built in VoidSmith #22 to #24 and PR #465)
+  Status: NEEDS-LIVE (fits against benchmark vanilla-1; built in VoidSmith #22 to #25 and PR #465)
 - 110.2 (M) **Compare SPW captures against performance budgets.** Replay matched BridgeForge scenarios before
   and after a change. Report per-mod, per-hull and per-scenario budgets with units, sample sizes, variance and
   confidence intervals. Exercise a real overrun and an inconclusive noisy result. Apply 107.3 to missing data.

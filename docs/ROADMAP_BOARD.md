@@ -28,7 +28,7 @@ None.
 ## NEEDS-LIVE (10)
 
 - [106.3](../ROADMAP-3.md#L18) **The other areas, highest risk first** one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441
-- [110.1](../ROADMAP-3.md#L186) **Complete VoidSmith phase 58** fits against benchmark vanilla-1; built in VoidSmith #22 to #24 and PR #465
+- [110.1](../ROADMAP-3.md#L186) **Complete VoidSmith phase 58** fits against benchmark vanilla-1; built in VoidSmith #22 to #25 and PR #465
 - [110.2](../ROADMAP-3.md#L202) **Compare SPW captures against performance budgets** a real overrun, three runs before and three after a change; built in #457 and SPW #12
 - [110.4](../ROADMAP-3.md#L219) **Rehearse Salvor migrations on a versioned save corpus** a pack of real saves, loaded, saved and reloaded in the game
 - [110.9](../ROADMAP-3.md#L261) **Learn balance from played battles, with VoidSmith** a round of repeated battles from VoidSmith's scenario, then its first proposal
