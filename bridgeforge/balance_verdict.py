@@ -110,9 +110,8 @@ def _within_a_day(verdicts: list[dict]) -> list[dict]:
 def newest(verdicts: list[dict]) -> list[dict]:
     """The last verdict of each person on each setting and battle of one build of the mod and of the game: by when it was given or played, not by
     which log was read last. Of one day, the one with a time counts by it, and the later line of the file decides the rest."""
-    verdicts = sorted(verdicts, key=lambda v: str(v["date"]))
-    verdicts = [v for day in dict.fromkeys(v["date"] for v in verdicts)
-                for v in _within_a_day([v for v in verdicts if v["date"] == day])]
+    day_of = [(str(v.get("date") or ""), v) for v in verdicts]  # one without a day is the oldest
+    verdicts = [v for day in sorted({day for day, _ in day_of}) for v in _within_a_day([v for each, v in day_of if each == day])]
     kept = {json.dumps([v.get(key) for key in ("subject", "game", "mod_sha256", "settings", "when", "by")], sort_keys=True): v for v in verdicts}
     return list(kept.values())
 
