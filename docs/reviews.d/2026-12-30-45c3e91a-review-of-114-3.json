@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "45c3e91aa34b3c8e0d3386ffd171a4c5e774b401",
+  "date": "2026-12-30",
+  "by": "review of 114.3",
+  "scope": [
+    "bridgeforge/case_qualification.py",
+    "tests/test_case_qualification.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "Two inexact sentences in ROADMAP-3.md were corrected too; a kept review names code only.",
+    "Every changed line of 26c5bf39..45c3e91a was read against its old form; mypy and the tests were not run by the reader.",
+    "The callers of behavior_comparison were not followed."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/case_qualification.py",
+      "kind": "other",
+      "fault": "a case's own mod without an id is refused at two more places than the text says",
+      "case": "observe_behavior_scenario with both ids absent",
+      "status": "FIXED",
+      "evidence": "dda635c4; it is the safe side; the text says it now",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "tests/test_case_qualification.py",
+      "kind": "K8",
+      "fault": "the test calls identified itself, not the place that failed",
+      "case": "the old line put back in _run_context",
+      "status": "FIXED",
+      "evidence": "dda635c4; the test goes through _live; with the old line it errors",
+      "settled": "2026-12-30"
+    }
+  ]
+}
