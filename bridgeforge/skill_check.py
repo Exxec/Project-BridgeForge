@@ -1,26 +1,30 @@
-"""`skill-check`: does what the skills and guides tell a session to type still work? (ROADMAP-3 126.1)
+"""`skill-check`: does what the skills and guides tell a session to type still exist? (ROADMAP-3 126.1)
 
 It reads Markdown as an agent would follow it and compares it with this checkout. Nothing an example says is run.
 
-- **commands**: every `bridgeforge ...` in a code span or a code block, and every span that begins with one of its command names, must name a command, a subcommand and options that exist.
-  A whole line in a code block is also parsed as the command line would (its placeholders filled in), so a missing required option or a wrong choice is found too;
-- **scripts**: `python tools/x.py --flag` and the like: the file must be there and the flag must stand in its text;
-- **paths**: a path below one of the repository's folders must exist (names with a placeholder are passed over); `scripts/...` is looked for beside the skill;
+- **commands**: every `bridgeforge ...` in a code span or block, every span that begins with one of its command names, and every option that stands alone in a span must name a command, a
+  subcommand and options that exist. A whole line in a block is also parsed as the command line would (its placeholders filled in), so a missing required option or a wrong choice is
+  found too. A name that was taken away (`tests/retired_commands.json`, which `python -m tests.test_cli_golden --write` keeps) is found wherever a span begins with it;
+- **scripts**: a Python script or a `-m tests.x` module that is started must be there, and its flags must stand in its text;
+- **paths**: a path below one of the repository's folders, in a code span, a block or a link, must exist; `scripts/...` is looked for beside the skill;
 - **versions**: a `ruff@X` must be the one `pyproject.toml` pins;
-- **rules**: no advice against the house rules: rewriting a pushed branch (123.2), merging a head nobody named, the shared stash, throwing away what is not committed. A sentence that forbids it is fine;
+- **rules**: no advice against the house rules: rewriting a pushed branch (123.2), merging a head nobody named, the shared stash, throwing away what is not committed. Words that forbid
+  it just before or after it, or on the line that opens its list, make it fine;
 - **discovery**: the repository's skills and their Codex entries must match (`tools/sync_skills.py`).
 
-An option called by its short form (`--app` for `--apply`) counts as unknown, as argparse accepts it only by luck. Exit 1 with a finding, 2 when a named file cannot be read.
+What it passes over: names with a placeholder in them, the options of PowerShell and shell scripts, an option alone that belongs to another program (`FOREIGN`), indented code without a fence, and
+whether an example does what the sentence says. An option called by its short form (`--app` for `--apply`) counts as unknown: argparse accepts it only by luck.
+Exit 1 with a finding, 2 when a file cannot be read.
 """
 from __future__ import annotations
 
 import argparse
 import contextlib
-import importlib.util
 import io
 import json
 import re
 import sys
+import types
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -29,22 +33,33 @@ from .paths import checkout_root
 
 GUIDES = ("CLAUDE.md", "docs/BRIDGEFORGE_REVIVAL_GUIDE.md")
 FOLDERS = ("bridgeforge", "docs", "tests", "tools", "probe-mod", ".github", ".claude", ".agents", "changelog.d", "mod-changelog.d")
+RETIRED = Path("tests") / "retired_commands.json"
 CONTINUED = ("\\", "`")  # the last character of a line that goes on, in Bash and in PowerShell
 SAMPLE = "1"  # stands for a placeholder: a number, a name and a path in one
-_FENCE = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*```", re.M | re.S)
-_SPAN = re.compile(r"(?<!`)`([^`]+)`(?!`)")
-_PROGRAM = re.compile(r"^(?:\S*python\S*\s+-m\s+)?bridgeforge\s+(?=\S)")
-_SCRIPT = re.compile(r"\b(?:tools|tests)/[\w./-]+\.py\b")
+OUTPUT_OPTIONS = {"--write", "--to", "--out", "--out-dir", "--output", "--report", "--keep", "-o"}  # what follows need not be there yet
+FOREIGN = {"--force-with-lease", "--java-home", "--match-head-commit", "--no-merge", "--no-verify", "--ps-recorder", "--ff-only", "--exit-status", "--all", "--staged", "--porcelain",
+           "--proc", "--safe-mode", "--sets", "--shard", "--suite-line", "--timings", "--restricted", "--jobs", "--help"}
+_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
+_OPEN = re.compile(r"^[ \t>]*(?:[-*+]\s+|\d+\.\s+)?(`{3,}|~{3,})[^`]*$")
 _FLAG = re.compile(r"^--[a-z][\w-]*$")
 _PATH = re.compile(rf"^(?:{'|'.join(map(re.escape, FOLDERS))}|scripts)/[\w./-]*$")
-_ALLOWED = re.compile(r"\b(?:never|not|no|don't|instead of|without|refuses?|forbidden)\b", re.I)
+_LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)\s]*)?\)")
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_REDIRECTS = (">", ">>", "<", "2>&1", "2>")
+_ENDS = ("|", "||", "&&", ";", "&")
+_STRONG = r"\b(?:never|do not|don't|must not|should not|shouldn't|cannot|can't|avoid|instead of|rather than|refus\w+|forbid\w*|banned|prohibited|not allowed)\b"
+_BEFORE = re.compile(_STRONG + r"[^.!?]{0,80}$|\b(?:no|not)\s+(?:an?\s+)?[`\"*]*$", re.I)
+_AFTER = re.compile(r"^[^.!?\n]{0,60}\b(?:is|are|was|were)\s+(?:never|not|forbidden|refused|banned|prohibited)\b", re.I)
+_ITEM = re.compile(r"\s*(?:[-*+]|\d+\.)\s")
+_GIT = r"\bgit(?:\s+-[Cc]\s+\S+)*\s+"
+_ON_LINE = r"[^\n`;&|]*"
 RULES = (
-    (re.compile(r"\bgit push\b[^\n`;&|]*\s(?:--force(?:-with-lease)?|-f)\b"), "a pushed branch is never rewritten: merge main into it and push plainly"),
-    (re.compile(r"\bgit rebase\b(?! --abort)"), "a pushed branch is never rebased: merge main into it"),
-    (re.compile(r"\bgh pr merge\b(?![^\n`]*--match-head-commit)[^\n`]*\S"), "name the commit that was checked: --match-head-commit"),
-    (re.compile(r"\bgh pr merge\b[^\n`]*--admin\b"), "a merge does not go around its checks"),
-    (re.compile(r"\bgit stash(?: pop| save| push(?![^\n`]* -m)|(?=[ \t]*(?:[;&|`\n]|$)))"), "the stash is shared by every worktree: a work-in-progress commit, or a named stash applied by its id"),
-    (re.compile(r"\bgit (?:reset --hard|clean -\w*f\w*)\b"), "this throws away work that is not committed; look at it first"),
+    (re.compile(_GIT + r"push\b" + _ON_LINE + r"\s(?:--force(?:-with-lease)?(?![\w-])|--mirror\b|-(?!-)\w*f\w*\b|\+\w)"), "a pushed branch is never rewritten: merge main into it and push plainly"),
+    (re.compile(_GIT + r"(?:rebase\b(?!\s+--(?:abort|continue|skip|quit)\b)|pull\b" + _ON_LINE + r"\s--rebase\b)"), "a pushed branch is never rebased: merge main into it"),
+    (re.compile(r"\bgh\s+pr\s+merge\s+(?=[<\d$\"'A-Z-])(?!--help)(?!" + _ON_LINE + r"--match-head-commit)" + _ON_LINE), "name the commit that was checked: --match-head-commit"),
+    (re.compile(r"\bgh\s+pr\s+merge\b" + _ON_LINE + r"--admin\b"), "a merge does not go around its checks"),
+    (re.compile(_GIT + r"stash(?:\s+(?:pop|save|drop|clear|-u|--include-untracked)\b|\s+push\b(?!" + _ON_LINE + r"\s-m\b)|(?=[ \t]*(?:[;&|`\n]|$)))"), "the stash is shared by every worktree: a work-in-progress commit, or a named stash applied by its id"),
+    (re.compile(_GIT + r"(?:reset\b" + _ON_LINE + r"\s--hard\b|clean\b" + _ON_LINE + r"\s(?:-(?!-)\w*f\w*\b|--force\b)|(?:checkout\s+(?:\S+\s+)?--|restore)\s+\.(?=[\s`;]|$))"), "this throws away work that is not committed; look at it first"),
 )
 
 
@@ -64,45 +79,87 @@ class Code:
     whole: bool  # a line of a code block, not a mention in a sentence
 
 
+def _blocks(text: str) -> tuple[list[tuple[int, str]], list[tuple[int, str]], int | None]:
+    """(the lines of code blocks, continuations joined; the paragraphs of everything else; the line of a fence that is never closed), each with its line number."""
+    code: list[tuple[int, str]] = []
+    prose: list[tuple[int, str]] = []
+    fence, opened, joins, fresh = "", 0, False, True
+    for number, row in enumerate(text.splitlines(), 1):
+        opens = _OPEN.match(row)
+        if fence:
+            if opens and opens[1][0] == fence[0] and len(opens[1]) >= len(fence) and row.strip(" \t>") == opens[1]:
+                fence = ""
+            elif code and (joins or code[-1][0] > opened and re.match(r"\s+(?:--|\[--)", row)):
+                code[-1] = (code[-1][0], f"{code[-1][1].rstrip(''.join(CONTINUED))} {row.strip()}")
+                joins = row.endswith(CONTINUED)
+            elif row.strip():
+                code.append((number, row.strip(" \t>")))
+                joins = row.endswith(CONTINUED)
+        elif opens:
+            fence, opened, joins, fresh = opens[1], number, False, True
+        elif not row.strip():
+            fresh = True
+        elif fresh:
+            prose.append((number, row))
+            fresh = False
+        else:
+            prose[-1] = (prose[-1][0], f"{prose[-1][1]}\n{row}")
+    return code, prose, opened if fence else None
+
+
 def code_of(text: str) -> Iterator[Code]:
-    """The lines of the code blocks, continuations joined, and the code spans of everything else."""
-    blank = list(text)
-    for block in _FENCE.finditer(text):
-        line = text.count("\n", 0, block.start(1)) + 1
-        held: list[tuple[int, str]] = []
-        for number, row in enumerate(block[1].splitlines(), line):
-            if held and (held[-1][1].endswith(CONTINUED) or re.match(r"\s+(?:--|\[--)", row)):
-                held[-1] = (held[-1][0], f"{held[-1][1].rstrip(''.join(CONTINUED))} {row.strip()}")
-            else:
-                held.append((number, row.strip()))
-        yield from (Code(number, row, True) for number, row in held if row)
-        for at in range(block.start(), block.end()):
-            if blank[at] != "\n":
-                blank[at] = " "
-    rest = "".join(blank)
-    for span in _SPAN.finditer(rest):
-        if "\n\n" not in span[1]:
-            yield Code(rest.count("\n", 0, span.start()) + 1, " ".join(span[1].split()), False)
+    """The lines of the code blocks and the code spans of everything else. A span ends with its paragraph, so a stray backtick spoils no other one."""
+    code, prose, _open = _blocks(text)
+    yield from (Code(number, row, True) for number, row in code)
+    for number, paragraph in prose:
+        for span in _SPAN.finditer(paragraph):
+            yield Code(number + paragraph.count("\n", 0, span.start()), " ".join(span[2].split()), False)
 
 
-def words_of(command: str) -> list[str]:
-    """The words of one command, up to a comment, a pipe or a second command; placeholders become SAMPLE, an optional part counts as given."""
-    command = re.sub(r"<[^<>]*>", SAMPLE, command)
-    words = []
-    for word in re.findall(r"""(?:"[^"]*"|'[^']*'|[^\s"'])+""", command):
-        if word in ("|", "||", "&&", ";", "&", ">", ">>", "<", "2>&1") or word.startswith("#"):
+def commands_of(text: str) -> list[list[str]]:
+    """The words of each command on a line, up to a comment. Placeholders become SAMPLE, optional parts count as given and alternatives all as said."""
+    text = re.sub(r"<[^<>]*>", SAMPLE, text)
+    text = re.sub(r"(?<=[\w\])}\"'])\s*[|,/]\s*(?=\[?--[a-z])", " ", text)  # --a|--b, [--a | --b], --a/--b
+    found: list[list[str]] = [[]]
+    depth = 0
+    for word in re.findall(r"""(?:"[^"]*"|'[^']*'|[^\s"'])+""", text):
+        bare = re.sub(r""""[^"]*"|'[^']*'""", "", word)
+        if word.startswith("#"):
             break
-        ends = word.endswith(";")
+        if word in _ENDS:
+            if not depth:
+                found.append([])
+            continue
+        depth = max(0, depth + sum(map(bare.count, "[{(")) - sum(map(bare.count, "]})")))
+        ends = bare.endswith(";") and not depth
         word = re.sub(r"""(["'])\.\.\.\1""", SAMPLE, word.strip("[];")).replace('"', "").replace("'", "")
+        word = word.rstrip(")") if "(" not in word else word
         if word and word != "...":
-            words.append(word.removesuffix("...") or SAMPLE)
+            found[-1].append(word.removesuffix("...") or SAMPLE)
         if ends:
-            break
-    return words
+            found.append([])
+    return [words for words in found if words]
+
+
+def program_words(words: list[str]) -> list[str] | None:
+    """What follows `bridgeforge` where it is what the line starts: after an environment, a prompt, `uv run` or a Python's `-m`. None: another program."""
+    at = next((number for number, word in enumerate(words) if re.split(r"[/\\]", word.lstrip("$(`"))[-1].removesuffix(".exe") == "bridgeforge"), None)
+    if at is None:
+        return None
+    before = words[:at]
+    if "-m" in before:
+        before = before[: before.index("-m")] if before[-1] == "-m" else ["another"]
+        return words[at + 1:] if len(before) <= 6 else None
+    return words[at + 1:] if all(word in ("$", ">", "PS>", "uv", "uvx", "run") or re.match(r"\w+=", word) for word in before) else None
 
 
 def _subcommands(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser] | None:
     return next((dict(action.choices) for action in parser._actions if isinstance(action, argparse._SubParsersAction)), None)
+
+
+def _every_option(parser: argparse.ArgumentParser) -> set[str]:
+    own = {option for action in parser._actions for option in action.option_strings}
+    return own.union(*(_every_option(child) for child in (_subcommands(parser) or {}).values()))
 
 
 def _descend(parser: argparse.ArgumentParser, words: list[str]) -> tuple[list[argparse.ArgumentParser], str | None]:
@@ -112,60 +169,93 @@ def _descend(parser: argparse.ArgumentParser, words: list[str]) -> tuple[list[ar
         choices = _subcommands(passed[-1])
         if choices is None or word.startswith("-"):
             break
-        if word in choices:
-            passed.append(choices[word])
-        elif re.fullmatch(r"[a-z][a-z0-9-]*", word):
-            return passed, word
+        parts = word.rstrip(",.:").split("|")
+        if all(part in choices for part in parts):
+            passed.append(choices[parts[0]])
+        elif gone := [part for part in parts if part not in choices and re.fullmatch(r"[a-z][a-z0-9-]*", part)]:
+            return passed, gone[0]
         else:
             break
     return passed, None
 
 
 def _parsed(parser: argparse.ArgumentParser, words: list[str]) -> str | None:
-    """What argparse says against the whole line, unless it is only about a placeholder."""
-    said = io.StringIO()
-    try:
-        with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
-            parser.parse_args(words)
-    except SystemExit as exc:
-        error = said.getvalue().strip().splitlines()[-1:] or [""]
-        reason = error[0].partition("error: ")[2]
-        named = re.search(r"invalid (?:choice|\S+ value): '([^']*)'", reason)
-        placeholder = named is not None and (named[1] == SAMPLE or named[1].isupper() or "|" in named[1])
-        return None if exc.code in (0, None) or placeholder else reason
+    """What argparse says against the whole line. A placeholder it stumbles over is filled in with something it takes, and the rest is read on."""
+    for _try in range(12):
+        said = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
+                parser.parse_args(words)
+            return None
+        except SystemExit as exc:
+            if exc.code in (0, None):
+                return None
+        shown = _ANSI.sub("", said.getvalue()).strip()
+        reason = shown.rpartition("error: ")[2] or shown
+        if "not allowed with argument" in reason:  # `[--a] [--b]`, one or the other
+            return None
+        named = re.search(r"invalid (choice|\S+ value): '([^']*)'(?:, maybe you meant '[^']*'\?)?(?: \(choose from (.*)\))?", reason)
+        if not named or named[2] not in words:
+            return reason
+        choices = [choice.strip(" '") for choice in (named[3] or "").split(",") if choice.strip(" '")]
+        if named[1] == "choice":
+            loud = any(choice.isupper() for choice in choices)
+            if [part for part in named[2].split("|") if part not in choices and part != SAMPLE and not (part.isupper() and not loud) and not part.startswith("{")] or not choices:
+                return reason
+        elif named[2] == SAMPLE:
+            return None  # it wants a date or the like, which no sample is
+        words = [choices[0] if named[1] == "choice" and word == named[2] else SAMPLE if word == named[2] else word for word in words]
     return None
 
 
 def check_command(parser: argparse.ArgumentParser, words: list[str], whole: bool) -> list[str]:
+    words = words[: next((at for at, word in enumerate(words) if word in _REDIRECTS), len(words))]
     passed, unknown = _descend(parser, words)
     if unknown is not None:
         return [f"there is no {'command' if len(passed) == 1 else 'subcommand'} {unknown}"]
     known = {option for part in passed for action in part._actions for option in action.option_strings}
-    after = words[words.index("--"):] if "--" in words else []  # what follows a bare -- belongs to another program
-    flags = [flag for word in words[: len(words) - len(after)] if _FLAG.match(flag := word.partition("=")[0].partition("|")[0].rstrip(",.:"))]
+    own = words[: words.index("--")] if "--" in words else words  # what follows a bare -- belongs to another program
+    flags = [flag for word in own if _FLAG.match(flag := word.partition("=")[0].rstrip(",.:)}"))]
     if gone := [flag for flag in flags if flag not in known]:
-        return [f"{' '.join(words[: len(passed) - 1])} has no {flag}" for flag in gone]
-    reason = _parsed(parser, [word.partition("|")[0] if word.startswith("--") else word for word in words]) if whole and len(passed) > 1 and "…" not in words else None
+        return [f"{' '.join(words[: len(passed) - 1]) or 'bridgeforge'} has no {flag}" for flag in gone]
+    reason = _parsed(parser, words) if whole and len(passed) > 1 and "…" not in words else None
     return [reason] if reason else []
 
 
-def _script_problems(root: Path, text: str) -> list[str]:
-    found = _SCRIPT.search(text)
-    if not found or found[0].endswith("test_x.py") or not re.search(r"python\S*\s+\S*$|^$", text[: found.start()]):
-        return []
-    script = root / found[0]
-    if not script.is_file():
-        return [f"{found[0]} is not there"] if found.start() else []  # named alone it is a path, and told as one
-    source = script.read_text(encoding="utf-8", errors="replace")
-    return [f"{found[0]} has no {word}" for word in words_of(text[found.end():]) if _FLAG.match(word) and f'"{word}"' not in source and f"'{word}'" not in source]
+def _script_problems(root: Path, beside: Path, words: list[str]) -> list[str]:
+    """A Python script or test module that these words start: is it there, and does its text know the flags?"""
+    for number, word in enumerate(words):
+        module = number and words[number - 1] == "-m" and re.fullmatch(r"(?:tests|bridgeforge)\.[\w.]+", word)
+        name = word.replace(".", "/") + ".py" if module else word.removeprefix("./").replace("\\", "/")
+        if not module and not (name.endswith(".py") and _PATH.match(name)) or _is_example(name):
+            continue
+        script = next((place for place in _places(root, beside, name) if place.is_file()), None)
+        if script is None:
+            return [f"{name} is not there"] if module else []  # a path is told as one
+        source = script.read_text(encoding="utf-8", errors="replace")
+        flags = [flag for after in words[number + 1:] if _FLAG.match(flag := after.partition("=")[0].rstrip(",.:)}"))]
+        return [f"{name} has no {flag}" for flag in flags if f'"{flag}"' not in source and f"'{flag}'" not in source and flag != "--help"]
+    return []
 
 
-def _path_problems(root: Path, beside: Path, text: str) -> list[str]:
-    first = text.split()[0] if text.split() else ""
-    if not _PATH.match(first) or re.search(r"test_x\.py$|\.\.\.|/[A-Z]+/", first):
-        return []
-    places = [root / first] if not first.startswith("scripts/") else [beside / first, *(skill / first for skill in (root / ".claude" / "skills").glob("*") if beside == root)]
-    return [] if any(place.exists() for place in places) else [f"{first} is not there"]  # a guide of the root speaks of every skill's scripts
+def _is_example(path: str) -> bool:
+    return bool(re.search(r"test_x\.py$|\.\.\.|/[A-Z]+(?:/|$)|[<>*{}]|/1(?:[./]|$)", path))
+
+
+def _places(root: Path, beside: Path, path: str) -> list[Path]:
+    """Where a path may lie. A guide of the root speaks of every skill's scripts."""
+    if not path.startswith("scripts/"):
+        return [root / path]
+    return [beside / path, *(skill / path for skill in sorted((root / ".claude" / "skills").glob("*")) if beside == root)]
+
+
+def _path_problems(root: Path, beside: Path, words: list[str]) -> list[str]:
+    gone = []
+    for number, word in enumerate(words):
+        path = re.sub(r"(?::\d+(?:-\d+)?|#[\w-]+)$", "", word.replace("\\", "/").removeprefix("./").rstrip(",.:;)"))
+        if _PATH.match(path) and not _is_example(path) and not (number and words[number - 1] in (*OUTPUT_OPTIONS, ">", ">>")) and not any(place.exists() for place in _places(root, beside, path)):
+            gone.append(f"{path} is not there")
+    return gone
 
 
 def pinned_ruff(root: Path) -> str | None:
@@ -176,45 +266,94 @@ def pinned_ruff(root: Path) -> str | None:
     return found[1] if found else None
 
 
-def _sentence(text: str, start: int, end: int) -> str:
-    before, after = text[:start], text[end:]
-    begin = max(before.rfind(mark) for mark in (". ", ".\n", "\n\n", "\n- ", ":\n", "; "))
-    stop = min((at for mark in (". ", ".\n", "\n\n", "\n- ", "; ") if (at := after.find(mark)) >= 0), default=len(after))
-    return before[begin + 1:] + text[start:end] + after[:stop]
+def _forbidden(text: str, start: int, end: int, in_block: bool) -> bool:
+    """Whether the words around it speak against it: its line in a block, else its sentence or the line that opens its list."""
+    line_start = text.rfind("\n", 0, start) + 1
+    if in_block:
+        comment = text[end:].partition("\n")[0].partition("#")[2]
+        return bool(_BEFORE.search(text[line_start:start]) or re.search(_STRONG, comment, re.I))
+    before = re.sub(r"\b(?:e\.g\.|i\.e\.)", "", text[text.rfind("\n\n", 0, start) + 1:start])
+    sentence = re.split(r"[.!?;]\s|(?:^|\n)#[^\n]*|\n\s*(?:[-*+]|\d+\.|\|)\s", before)[-1]
+    if _BEFORE.search(sentence) or _AFTER.match(text[end:]):
+        return True
+    if not _ITEM.match(text[line_start:]):
+        return False
+    above = text[:line_start].splitlines()
+    while above and (not above[-1].strip() or _ITEM.match(above[-1])):
+        above.pop()
+    return bool(above and above[-1].rstrip(" *").endswith(":") and re.search(_STRONG, above[-1], re.I))
+
+
+def _rule_problems(name: str, text: str) -> list[Problem]:
+    joined = re.sub(r"[\\`]\n", "  ", text)  # a wrapped command is one line; every place stays where it is
+    block_lines = {number for number, _row in _blocks(text)[0]}
+    problems = []
+    for pattern, why in RULES:
+        for used in pattern.finditer(joined):
+            line = text.count("\n", 0, used.start()) + 1
+            if not _forbidden(joined, used.start(), used.end(), line in block_lines):
+                problems.append(Problem(name, line, "rule", used[0].strip(), why))
+    return problems
+
+
+def retired_names(root: Path) -> list[str]:
+    path = root / RETIRED
+    return list(json.loads(path.read_text(encoding="utf-8"))["commands"]) if path.is_file() else []
+
+
+def _command_problems(parser: argparse.ArgumentParser, code: Code, retired: list[str], options: set[str]) -> list[str]:
+    commands = _subcommands(parser) or {}
+    below = {name for command in commands.values() for name in _subcommands(command) or {}}  # `record --accept`, without its command
+    found: list[str] = []
+    for words in commands_of(code.text):
+        asked = program_words(words)
+        if asked:
+            found += check_command(parser, asked, code.whole)
+        elif asked is None and not code.whole:
+            text = " ".join(words)
+            if gone := next((name for name in retired if text == name or text.startswith(f"{name} ")), None):
+                found.append(f"{gone} was taken away")
+            elif words[0] in commands and re.fullmatch(r"[\w.-]+", words[0]):
+                found += check_command(parser, words, False) if len(words) > 1 else []
+            elif words[0].startswith("--") or words[0] in below:
+                found += [f"no command has {flag}" for word in words if _FLAG.match(flag := word.partition("=")[0].rstrip(",.:)}")) and flag not in options | FOREIGN]
+            elif re.fullmatch(r"[a-z]+(?:-[a-z0-9]+)+", words[0]) and any(word in options for word in words[1:]):
+                found.append(f"there is no command {words[0]}")
+    return found
 
 
 def check_text(name: str, text: str, parser: argparse.ArgumentParser, root: Path, beside: Path) -> list[Problem]:
     problems: list[Problem] = []
-    commands = _subcommands(parser) or {}
+    retired, options = retired_names(root), _every_option(parser)
     for code in code_of(text):
-        found: list[tuple[str, str]] = []
-        program = _PROGRAM.match(code.text)
-        if program:
-            found += [("command", why) for why in check_command(parser, words_of(code.text[program.end():]), code.whole)]
-        elif not code.whole and code.text.split()[:1] and code.text.split()[0] in commands and " --" in code.text:
-            found += [("command", why) for why in check_command(parser, words_of(code.text), False)]
-        found += [("script", why) for why in _script_problems(root, code.text)]
-        found += [("path", why) for why in _path_problems(root, beside, code.text)]
+        found = [("command", why) for why in _command_problems(parser, code, retired, options)]
+        for words in commands_of(code.text):
+            found += [("script", why) for why in _script_problems(root, beside, words)]
+            found += [("path", why) for why in _path_problems(root, beside, words)]
         problems += [Problem(name, code.line, kind, code.text[:160], why) for kind, why in found]
+    code_lines, prose, unclosed = _blocks(text)
+    if unclosed is not None:
+        problems.append(Problem(name, unclosed, "text", "", "this code block is never closed, so what follows it could not be read rightly"))
+    for number, paragraph in prose:
+        for link in _LINK.finditer(re.sub(r"`[^`\n]*`", lambda span: " " * len(span[0]), paragraph)):
+            target = link[1]
+            if "://" not in target and not target.startswith(("mailto:", "/")) and not _is_example(target) and not (beside / target).exists() and not (root / target).exists():
+                problems.append(Problem(name, number + paragraph.count("\n", 0, link.start()), "path", link[0], f"{target} is not there"))
     pin = pinned_ruff(root)
     for used in re.finditer(r"\bruff@(\d[\d.]*\d)", text):
         if pin and used[1] != pin:
             problems.append(Problem(name, text.count("\n", 0, used.start()) + 1, "version", used[0], f"pyproject.toml pins {pin}"))
-    for pattern, why in RULES:
-        for used in pattern.finditer(text):
-            if not _ALLOWED.search(_sentence(text, used.start(), used.end())):
-                problems.append(Problem(name, text.count("\n", 0, used.start()) + 1, "rule", used[0].strip(), why))
-    return sorted(set(problems), key=lambda row: (row.file, row.line, row.kind, row.why))
+    return sorted({*problems, *_rule_problems(name, text)}, key=lambda row: (row.file, row.line, row.kind, row.why))
 
 
 def _discovery(root: Path) -> list[Problem]:
-    """What `tools/sync_skills.py` says; it is a script of the checkout, not a part of the package."""
+    """What `tools/sync_skills.py` says; it is a script of the checkout, not a part of the package. Compiled here, so that no cache is written."""
     script = root / "tools" / "sync_skills.py"
-    spec = importlib.util.spec_from_file_location("_bf_sync_skills", script) if script.is_file() else None
-    if spec is None or spec.loader is None:
+    if not script.is_file():
         return []
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = types.ModuleType("_bf_sync_skills")
+    module.__file__ = str(script)
+    exec(compile(script.read_text(encoding="utf-8"), str(script), "exec"), module.__dict__)  # noqa: S102 - this repository's own script
     return [Problem("tools/sync_skills.py", 0, "discovery", "", str(said)) for said in module.sync(root)]
 
 
@@ -250,7 +389,7 @@ def run_cli(args: argparse.Namespace) -> int:
         return 2
     try:
         result = skill_check(root, files, discovery=not args.files)
-    except (OSError, UnicodeDecodeError) as exc:
+    except (OSError, ValueError, KeyError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
     if args.json:

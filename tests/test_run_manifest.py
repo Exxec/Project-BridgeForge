@@ -176,6 +176,19 @@ class NegativeTests(unittest.TestCase):
                     self.assertEqual(sorted(read_manifest(rig, run)["targets"]), expected)
                     self.assertEqual(main(["run-manifest", "release", str(rig), run]), 0)
 
+    def test_the_command_refuses_an_owned_rig_and_a_run_that_is_not_its_own(self) -> None:
+        with resolved_temp_dir() as root:
+            _, targets = _two(root)
+            rig = make_rig(root, {"lib": []})
+            stage(rig, targets, ["lib"])
+            prepare_run(rig, "R-1", "campaign", targets=["mod_a"], expected=["main_menu"])
+            for words, named in ((["prepare", str(rig), "R-2"], "R-1"), (["release", str(rig), "R-2"], "no readable manifest for run R-2")):
+                said = io.StringIO()
+                with self.subTest(words[0]), contextlib.redirect_stderr(said):
+                    self.assertEqual(main(["run-manifest", *words]), 2)
+                    self.assertIn(named, said.getvalue())
+            release_run(rig, "R-1")  # still R-1's own: neither refusal took it away
+
     def test_launcher_java_command_is_found_on_windows_and_posix_paths(self) -> None:
         # Ubuntu CI (2026-10-26): fixtures bind <jdk>/bin/java; the .exe-only pattern found no command and every bound
         # case refused with "Launcher selects an unbound Java executable".

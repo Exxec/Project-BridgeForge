@@ -87,6 +87,9 @@ def snapshot() -> dict[str, str]:
             os.environ["COLUMNS"] = previous
 
 
+RETIRED = Path(__file__).with_name("retired_commands.json")
+
+
 class CliGoldenTests(unittest.TestCase):
     def test_every_command_and_option_help_is_unchanged(self) -> None:
         golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
@@ -97,9 +100,17 @@ class CliGoldenTests(unittest.TestCase):
         self.assertEqual((removed, added, changed), ([], [], []),
                          "command line changed; if deliberate run `python -m tests.test_cli_golden --write` and review the diff")
 
+    def test_a_retired_name_is_not_a_command(self) -> None:
+        self.assertEqual(sorted(set(json.loads(RETIRED.read_text(encoding="utf-8"))["commands"]) & set(snapshot())), [])
+
 
 if __name__ == "__main__":
     if "--write" in sys.argv:
+        # A name that is gone is kept, so that `skill-check` finds the texts that still use it (ROADMAP-3 126.1).
+        now = snapshot()
+        held = json.loads(RETIRED.read_text(encoding="utf-8"))
+        gone = sorted(({*held["commands"]} | set(json.loads(GOLDEN.read_text(encoding="utf-8")))) - set(now))
+        RETIRED.write_text(json.dumps({**held, "commands": gone}, indent=1) + "\n", encoding="utf-8", newline="\n")
         GOLDEN.write_text(json.dumps(snapshot(), indent=1, sort_keys=True) + "\n", encoding="utf-8")
         print(f"wrote {GOLDEN} ({len(snapshot())} commands)")
     else:

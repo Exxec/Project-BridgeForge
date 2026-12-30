@@ -1,1 +1,1 @@
-- `bridgeforge skill-check` reads the skills and guides as a session would and names every command, option, script, path or version in them that no longer fits, and any advice against the house rules, such as rebasing a pushed branch (126.1).
+- `bridgeforge skill-check` reads the skills and guides as a session would and names the commands, options, scripts, paths and versions in them that no longer fit, and any advice against the house rules, such as rebasing a pushed branch (126.1).
