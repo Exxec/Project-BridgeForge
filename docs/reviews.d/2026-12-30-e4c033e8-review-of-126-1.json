@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "e4c033e841aa408d19867c88e05ec2220dac2bc1",
+  "date": "2026-12-30",
+  "by": "review of 126.1",
+  "scope": [
+    "bridgeforge/skill_check.py",
+    "tests/test_skill_check.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "Nothing was run on Linux.",
+    "Skills of other projects were not read.",
+    "The repairs themselves (58444207) had no second reader; the reviewer's own measure was run on them again."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "a removed or renamed command in a bare span is never found",
+      "case": "`old-command --apply`",
+      "status": "FIXED",
+      "evidence": "58444207; tests/retired_commands.json keeps every name taken away; a hyphenated unknown name with options is named too",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "options alone in a span and subcommands without a flag are not looked at",
+      "case": "`live stats`, `--gone-flag X`",
+      "status": "FIXED",
+      "evidence": "58444207; both are looked at",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "with colours on, a line that does not parse is no problem",
+      "case": "FORCE_COLOR=1",
+      "status": "FIXED",
+      "evidence": "58444207; colour codes are taken out and an unknown text is shown whole",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "one stray mark silences the rest of the file",
+      "case": "It's a ` tick.",
+      "status": "FIXED",
+      "evidence": "58444207; spans are matched paragraph by paragraph, fences by kind and length, an unclosed one is named",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "wrong choices pass as placeholders",
+      "case": "--status SUPERSEEDED",
+      "status": "FIXED",
+      "evidence": "58444207; each part is compared; upper case is no placeholder where the choices are upper case",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "an 'or' inside brackets ends the command",
+      "case": "[--json | --nope]",
+      "status": "FIXED",
+      "evidence": "58444207; read as alternatives",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "scripts of skills, modules and paths among a command's words are missed",
+      "case": "python -m tests.gone",
+      "status": "FIXED",
+      "evidence": "58444207; every word that is a path is looked at, and a module as its file",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "any 'no' in the sentence excuses forbidden advice",
+      "case": "If there is no conflict, run `git push --force`.",
+      "status": "FIXED",
+      "evidence": "58444207; only words that forbid, near the command; more forms of the four rules",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "other",
+      "fault": "correct text is an alarm",
+      "case": "a merge command over two lines",
+      "status": "FIXED",
+      "evidence": "58444207; continued lines are joined; more forbidding words and forms; a few rare ones are left",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "ways to start the program are not seen",
+      "case": "uv run bridgeforge skan",
+      "status": "FIXED",
+      "evidence": "58444207; the usual prefixes, chains, prompts and fences",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "other",
+      "fault": "it writes a cache folder while it says it runs nothing",
+      "case": "tools/__pycache__",
+      "status": "FIXED",
+      "evidence": "58444207; compiled from the source in memory",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "other",
+      "fault": "the text claims every name is looked at",
+      "case": "the docstring and the skill",
+      "status": "FIXED",
+      "evidence": "58444207; the claim is smaller and the blind spots are listed",
+      "settled": "2026-12-30"
+    }
+  ]
+}
