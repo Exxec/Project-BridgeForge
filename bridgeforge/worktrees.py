@@ -59,7 +59,7 @@ def owner_of(folder: Path) -> dict | None:
     try:
         note = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        note = None
+        note = None  # said below, and `_reasons` keeps the tree
     return note if isinstance(note, dict) else {"by": "somebody (the note cannot be read)"}
 
 
@@ -177,10 +177,11 @@ def _owner_line(tree: dict) -> str | None:
 
 def inventory(repo: Path, *, only: str | None = None, running: list[dict] | None = None, now: float | None = None, sizes: bool = False) -> dict:
     """{"repo", "target", "trees": [...]} with each tree's state and reasons. `only` judges the tree of that path alone."""
-    trees, target = listed(repo), default_branch(repo)
+    trees: list[dict] = listed(repo)
+    target = default_branch(repo)
     seen, moment = programs() if running is None else running, time.time() if now is None else now
     with ThreadPoolExecutor(GIT_WORKERS) as pool:
-        rows = list(pool.map(lambda tree: {**_judged(tree, target, seen, trees, moment), "owner": _owner_line(tree)}, [t for t in trees if only in (None, t["path"])]))
+        rows: list[dict] = list(pool.map(lambda tree: {**_judged(tree, target, seen, trees, moment), "owner": _owner_line(tree)}, [t for t in trees if only in (None, t["path"])]))
     for row in rows if sizes else []:
         row["bytes"] = folder_size(Path(row["path"])) if row["state"] == REMOVABLE else None
     return {"repo": trees[0]["path"], "target": target, "trees": rows}
