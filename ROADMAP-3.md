@@ -33,7 +33,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 8 done 2026-12-29, the Java code (#429): 8 groups and about 20 more from the second review, all fixed; probe 0.3.20 played on RC10 the same day. 117 of 185 mods with loose scripts still PASS, four became UNKNOWN.
   Area 9, tests, CI, hooks and scripts: reviewed 2026-12-29, 21 faults, 18 fixed; three ratchets are left to 106.4. An automated run now closes the game by itself (RC8-112).
   Next: 106.4.
-  Status: PR #441
+  Status: NEEDS-LIVE (one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441)
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.
   Kind K7, 2026-12-29: 70 hand-written CSV reads in 38 modules; `test_csv_reader_ratchet.py` lets the number only shrink, so a new question about what the
@@ -43,7 +43,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Kind K4, 2026-12-29: `test_checks_on_nothing.py` runs every command whose name says it judges something on an empty folder; it must not end with 0 or a traceback. Four did the
   first (`scan-coverage`, `check-impact`, `evidence-audit`, `compile-check`) and three the second (`done-audit`, `preset-check`, `roadmap-lint`); fixed. A new command is covered without being listed.
   K6 and K8 have no form a search can find, so the reviewer brief of `bridgeforge-parallel-items` asks for them by name, with K1 and K4. Of review area 9, only the ratchets that count per file are left as they are.
-  Status: PR #441
+  Status: DONE 2026-12-30 (#441)
 - 106.5 (S) **What the pilot left.** Built 2026-12-28: (a) a run keeps the owner's pinned launcher values in the rig's `logs/owner_launcher_prefs.json`
   (never the licence key), and the next start or `rig-reset --apply` gives back what a killed run left, except a value the owner has changed since; (b) `class_sweep` names a jar
   it cannot read; (c) `boot-test`, its pack matrix and `prepare-test` click Play; (d) a fighter's `.ship` in a subfolder is no longer planned as a ship;
@@ -378,12 +378,12 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   convention. Keep machine-specific configuration, memory and credentials outside Git.
   Built 2026-12-26 on `feat/119-shared-skills`, which nobody opened a pull request for; taken over 2026-12-30: `tools/sync_skills.py --write` makes `.agents/skills/NAME/SKILL.md` from each source, and Lint fails when one is stale,
   its source is not readable for both, or a script it names is not there. Tests: `test_shared_skills.py`.
-  Status: OPEN
+  Status: PR #442
 - 119.2 (M) **Extend skill discovery to the suite.** Check the other six repositories for conflicts before adoption.
   Map local test1-run, live-run, bridgeforge-live-triage, gene-boot-run, prepatcher-table and gradle-mutation-check
   to available local instructions. Report missing prerequisites. Verify a fresh checkout and both workstations.
   Built 2026-12-30: `bridgeforge suite-skills`. On Test1 only SpriteForge has skills besides this repository, and both its sides are the same, so nothing conflicts; the six machine skills are there. Open: the same look on White_Legion.
-  Status: OPEN
+  Status: OPEN (built in #442; still open: the same look on White_Legion)
 
 **120. Synchronize repositories and resume sessions.**
 - 120.1 (M) **Add suite-sync.** Report branches, tracking, dirty files, missing and duplicate clones and open PRs.
@@ -391,7 +391,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Built 2026-12-30: `bridgeforge suite-sync [--fetch] [--forward] [--prs]`. A project is known by its `origin`, not by its folder's name. A clone is moved only when it is on the main branch, merely behind, clean and used by no
   program (a game from its rig counts), judged again just before; a failed fetch is OFFLINE, never up to date. First answer on Test1: BridgeForge, VoidSmith, SPW and Project Go are each cloned twice. A first version from 2026-12-26
   (`feat/120-suite-session`, no pull request) looked for fixed folder names; from it come the rules for ignored files, for other branches than main and for a git at work. Tests: `test_suite_sync.py`.
-  Status: OPEN
+  Status: PR #442
 - 120.2 (M) **Add suite-start and suite-finish.** Summarize current work, prior handoff, failed checks, eligible
   roadmap tasks, blockers, machine capacity and Test1 readiness. At closeout check acceptance criteria, tests,
   review, docs, board and downstream effects. Resume an interrupted session from a verified handoff.
@@ -399,7 +399,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   another project reads) and writes a handoff to `bridgeforge-state/handoffs/`; `bridgeforge suite-start` says per worktree whether it is AS LEFT, MOVED ON, CHANGED, IN MAIN or GONE, quotes the recorded next step as a record and
   not as an order, and adds what is under way, what can start, the owner's questions, the live runs, the clones and the machine. A damaged newest handoff is an error, not replaced by an older one. Skills `suite-start` and
   `suite-finish`, both begun on `feat/120-session-handoff` (2026-12-26). Tests: `test_suite_session.py`.
-  Status: OPEN
+  Status: PR #442
 
 **121. Manage worktree lifecycles.**
 - 121.1 (M) **Inventory worktrees with worktree-manager.** Distinguish the primary checkout, locked, dirty, missing,
@@ -407,14 +407,14 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Report duplicate checkouts and estimated reclaimable space weekly. Unknown state protects the tree.
   Built 2026-12-29: `bridgeforge worktrees [REPO ...] [--sizes]`: REMOVABLE only without a changed, new or ignored file, with every commit in the remote's default branch, no program in it, not locked and unused for a day;
   any doubt is KEEP with the reason. It removes nothing and prints the commands. On Test1: 44 trees in 15 s, 9 removable. An open PR's tree is kept by its unmerged commits. Tests: `test_worktrees.py`.
-  Status: PR #441
+  Status: DONE 2026-12-30 (#441)
 - 121.2 (M) **Allocate worktrees and preview retirement.** Assign isolated worktrees to tasks and record ownership.
   Recheck unique commits, ignored evidence, local changes and live sessions immediately before approved cleanup.
   Test concurrent allocation and a tree that becomes dirty after preview.
   Built 2026-12-29: `bridgeforge worktree take ITEM --by WHO` makes a folder and a branch and records whose it is, inside the repository's own files for that tree; of two at once one is refused. `worktree preview FILE`
   writes down what can go; `worktree retire FILE --yes` judges each again just before removing it, and keeps one that changed, moved, is in use or holds a link to another folder. The branch stays, and git is never forced.
   A taken tree with nothing committed yet is kept. Tests: `test_worktree_tasks.py`. No existing tree has been removed with it.
-  Status: PR #441
+  Status: DONE 2026-12-30 (#441)
 
 **122. Coordinate dependency-aware development.**
 - 122.1 (M) **Build roadmap-executor.** Select eligible tasks using 111, explain dependencies and approval gates,
@@ -424,14 +424,14 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   A branch without a folder counts too, also one only on GitHub. Its reviewer found that way that 106, 119, 120, 121 and 122 had been begun on 2026-12-26 on branches nobody opened a pull request for (`feat/106-review-inventory` holds them all).
   Files changed in two worktrees are named, except what one branch has from the other. With an item it gives the tests of the changed files. At most four at once until 110.6 has measured it; reserving stays
   `worktree take`. That an item is named does not prove that it must come first: the line says which, and a person decides. Tests: `test_roadmap_next.py`.
-  Status: PR #441
+  Status: DONE 2026-12-30 (#441)
 - 122.2 (M) **Add suite-review.** Use the 106 inventory and log to assign independent review, verify findings
   and record unresolved gaps. Demonstrate that changed code invalidates an earlier review.
   Built 2026-12-29: `bridgeforge suite-review`. A review is a file in `docs/reviews.d/`: its commit, the files it covered, what it did not look at, its findings. A file counts as reviewed only while it is
   byte for byte the one that was read, so a change takes the review away (`test_a_change_takes_the_review_of_that_file_away_and_no_other`). `next` writes the brief for a fresh reviewer and an empty record,
   `record` checks the answer, a finding stays UNVERIFIED until `settle` says with what evidence, and `gaps` lists what is open and what no review looked at. The fourteen reviews of 106 and the one of 2026-12-29 are entered,
   their files taken from the briefs the reviewers had. First answer: outside the tests, 203 files as reviewed, 318 changed since, 135 in no review. Tests: `test_suite_review.py`.
-  Status: PR #441
+  Status: DONE 2026-12-30 (#441)
 
 **123. Investigate CI and coordinate PRs.**
 - 123.1 (M) **Add ci-triage.** Classify failed, missing and action-required checks by exact SHA. Reproduce a
@@ -439,21 +439,21 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Built 2026-12-29: `bridgeforge ci-triage PR` starts from `pr-runs` (missing runs, runs waiting for approval), reads each failed job's log and names every failed test once with its reason, its jobs and,
   when only one system failed, that system; known list checks say how they are usually mended. `--run-in CHECKOUT` runs those tests there and says whether that is the PR's commit (a reproduction) or a changed one
   (the check of the fix). Tried on six failed runs of 2026-12-29: every cause was named. Tests: `test_ci_triage.py`, with the Salvor #29 case.
-  Status: PR #441
+  Status: DONE 2026-12-30 (#441)
 - 123.2 (M) **Align merge-train with the PR skill.** Replace published-branch rebases and force pushes with
   main merges. Regenerate outputs, retest and require review of changed commits. Stop on substantive conflicts.
   Verify the reviewed SHA before authorized merges and synchronize clean checkouts afterward.
   Built 2026-12-29: main is merged into the branch, pushed plainly; no rebase and no force-push is left in the tool. Each PR needs `--reviewed PR=SHA`: a head, an unpushed commit or an uncommitted
   change beyond it stops the train. `--sync CHECKOUT` brings a clean checkout of main forward, never while a game runs. A conflict outside `CHANGELOG.md` and the generated files is left for a person. Tests:
   `test_merge_train.py`, one of them on real repositories.
-  Status: PR #441
+  Status: DONE 2026-12-30 (#441)
 - 123.3 (M) **Add contract-guardian and regression-hunter.** Use 108, 111 and 112 to trace an incompatible export
   to affected consumers, minimize the case and identify the offending change with replay evidence.
   Built 2026-12-29: `contract-check --remember` keeps the commits of each pair that fits, and `bridgeforge contract-hunt CONTRACT PROJECT` starts from there when one breaks. It moves one side alone (the smallest
   case; when neither alone is enough it says that it takes both), searches that side's main line with 112.1's search while the other is held still, and runs the pair before the commit and the pair with it once more
   before it names it. The report lists who else reads what that project makes, with tests, and `--replay` runs the two pairs again later. A pair that breaks in another way, or cannot be run, is gone around.
   Trial on the real BridgeForge and SPW: a renamed field planted third of five commits was named. For game mods the same two halves are `minimize-mods` (112.2) and `suite-bisect` (112.1). Tests: `test_contract_hunt.py`.
-  Status: PR #441
+  Status: DONE 2026-12-30 (#441)
 
 **124. Audit evidence and collect decisions.**
 - 124.1 (S) **Add evidence-auditor.** Identify incomplete, contradictory and stale evidence. Report fixture,
@@ -461,7 +461,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Built 2026-12-29: `bridgeforge evidence-audit` compares, for each open workspace, the report's status, the mod's run line, the run record, the
   run's manifest and its log, and says CONTRADICTORY, STALE (files changed, or tested on another build than the target), INCOMPLETE, UNAVAILABLE (recorded, but the file is not on this
   machine) or SOUND. Mods that were played, only started, never run, and unreadable here are listed apart. It changes nothing. Tests: `test_evidence_audit.py`.
-  Status: PR #441
+  Status: DONE 2026-12-30 (#441)
 - 124.2 (M) **Add owner-inbox.** Group decisions with recommendations, evidence and blocked work. Reuse standing
   rulings only within scope and preview existing decision drafts. Test a changed dependency that needs fresh review.
   Built 2026-12-29: `bridgeforge owner-inbox` lists the open findings of escalated mods (grouped, with the earlier answers and where a standing ruling covers a mod), the NEEDS-OWNER items and the questions kept with
