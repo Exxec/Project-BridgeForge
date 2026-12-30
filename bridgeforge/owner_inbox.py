@@ -102,7 +102,7 @@ def _parked(state: Path) -> dict[str, dict]:
     try:
         kept = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return {}
+        return {}  # nobody has parked a mod yet
     except (OSError, ValueError) as error:
         raise InboxError(f"the list of parked mods cannot be read: {error}") from error
     if not isinstance(kept, dict) or not all(isinstance(row, dict) for row in kept.values()):
@@ -170,10 +170,10 @@ def _questions_of(folder: Path) -> tuple[list[dict], list[str]]:
     try:
         report = json.loads((folder / "reports" / "revive" / "REVIVE.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return [], []
+        return [], []  # nothing is asked
     status = report.get("status")
     if status not in ("ESCALATED", "FIXES_PENDING") or is_closed(folder):
-        return [], []
+        return [], []  # nothing is asked
     readable = {packet.get("id") for packet in _packets(folder)}
     lost = [str(packet.get("id")) for packet in report.get("packets") or [] if (packet.get("kind") == "owner" or packet.get("tier") == "decision") and packet.get("id") not in readable]
     return [{**each, "applies": status == "ESCALATED" and each["tier"] == "decision"} for each in _open_decisions(folder, every_question=True)], lost
