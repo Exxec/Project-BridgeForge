@@ -594,7 +594,7 @@ or failed case against the owning project's tools.
   Owner 2026-12-30, asked whether they are needed when little changes between versions: "yes to the smaller set". The five daily and weekly looks are gone. The archives and the evidence are looked at once per new
   game version (`maintenance run --event game-version --key BUILD`, which `target-bump` names at its end), the shared formats when one changed (`--event format-change --key COMMIT`), the short ones at a session, a
   task, a pull request and a merge. Only the restore keeps a rhythm: every three months, in the free hours of the night. Nothing starts it by itself: `suite-start` names it when it is due.
-  Status: OPEN
+  Status: PR #455
 
 **128. Suggestions the owner approved on 2026-12-29.** Asked for "roadmap additions, skills, automation, enhancements" for every project except Exotica; of fifteen
 proposals the owner took the five recommended first ("Yes they sound good"). The fifth, moving 110.9 (c) up, is noted at the end.
