@@ -198,7 +198,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   the round (side and order), and a difference counts only beyond chance; unequal deployment points are said beside it. Tried on seven real reports without playing; the mod's scripts compile with the game's own compiler. An independent review found ten faults in both parts, repaired before this merge
   (the worst: a variant the game cannot read, or one with a gun in a slot the hull lacks, passed the check). Tests: `test_variant_battles.py`.
   Open: the battles themselves (54 to 72 per hull), and with them whether a better predicted score wins more; the frame cost of a fit with `measured-run`.
-  Status: NEEDS-LIVE (fits against benchmark vanilla-1; built in VoidSmith #22 to #24 and PR #465)
+  Status: NEEDS-LIVE (fits against benchmark vanilla-1; built in VoidSmith #22 to #25 and PR #465)
 - 110.2 (M) **Compare SPW captures against performance budgets.** Replay matched BridgeForge scenarios before
   and after a change. Report per-mod, per-hull and per-scenario budgets with units, sample sizes, variance and
   confidence intervals. Exercise a real overrun and an inconclusive noisy result. Apply 107.3 to missing data.
@@ -592,13 +592,18 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 or failed case against the owning project's tools.
 - 125.1 (M) **Coordinate revival-factory and variant-benchmark.** Batch BridgeForge revivals through validation
   and compare VoidSmith fleets under 110.1. Preserve the owner gate for archiving.
-  Status: OPEN
+  Built 2026-12-30: the `variant-benchmark` skill goes from a gene to ranked fits, a scenario against the fixed benchmark and a reading that keeps prediction and result apart. The revival half exists: `bridgeforge-revive`
+  has `revive-batch` with one decision sheet for the owner, and `live run-queue` plays and records what the standing word covers. A third skill for the two together would only repeat them.
+  Status: PR #466
 - 125.2 (M) **Add performance-investigator and translation-maintainer.** Reproduce SPW regressions and check
   Project Go updates using 110.2 and 110.3.
-  Status: OPEN
+  Built 2026-12-30 with 125.3 as one skill, `suite-tools`: which project's check answers which question, how it is run and what its answer does not prove. One text instead of five, because each part is a few lines
+  and every skill's description is read in every session. `skill-check` proves the BridgeForge commands in it; the other projects' were read from their main branches.
+  Status: PR #466
 - 125.3 (M) **Add save-rehearsal, sprite-validator and api-compatibility.** Exercise disposable Salvor copies,
   SpriteForge geometry checks and RevenantLib consumer reports under 110.4, 110.5 and 110.8.
-  Status: OPEN
+  Built 2026-12-30 as three parts of the `suite-tools` skill (125.2). Sprites have their own skill in SpriteForge, which it points to.
+  Status: PR #466
 - 125.4 (M) **Add release-manager.** Assemble notes, packages, installation proofs and publication previews using
   115. Reject a mismatched artifact and keep publication and tagging subject to authorization.
   Built 2026-12-30: `tools/release_preview.py V --packages FOLDER` takes what `package_smoke.py --keep` left and says whether this commit is ready as version V: committed, in main, one version in all three

@@ -89,6 +89,31 @@ class DoneAuditCoverageTests(unittest.TestCase):
         self.assertEqual((result["read"], result["unread"], result["total"]), (2, 2, 7))
         self.assertEqual(result["by_rule"], {cov.UNDERSCORE.text: 2, cov.CLOSED.text: 1})
 
+    def test_this_machines_own_archives_are_judged_against_its_target(self) -> None:
+        with resolved_temp_dir() as root:
+            for folder in ("Done", "In operation", "state", "core", "given"):
+                (root / folder).mkdir()
+            for core in ("core", "given"):
+                _write(root / core / "starfarer.api.jar", "jar")
+            result = {"counts": {}, "coverage": {"read": 1, "unread": 0, "total": 1, "by_rule": {}, "failed": []}}
+
+            def judged(*words: str) -> tuple[int, object, str]:
+                err = io.StringIO()
+                with (mock.patch("bridgeforge.substitutes.REPO_ROOT", root), mock.patch("bridgeforge.cmd_archive.state_dir", return_value=root / "state"),
+                      mock.patch("bridgeforge.done_audit.done_audit", return_value=result) as run, mock.patch("bridgeforge.corpus_coverage.finish", return_value=0),
+                      contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err)):
+                    code = main(["done-audit", *words])
+                return code, run.call_args.kwargs["vanilla_core"] if run.called else "not run", err.getvalue()
+
+            self.assertEqual((0, None), judged()[:2])
+            self.assertIn("no core given", judged()[2])
+            _write(root / "state" / "target.json", json.dumps({"schema_version": 1, "build": "1.0", "core": str(root / "core")}))
+            self.assertEqual((0, root / "core", ""), judged())
+            self.assertEqual((0, root / "given"), judged("--vanilla-core", str(root / "given"))[:2])
+            self.assertEqual((0, None), judged("--done", str(root / "Done"))[:2])  # somebody else's folder: no build is assumed
+            (root / "core" / "starfarer.api.jar").unlink()
+            self.assertEqual((2, "not run"), judged()[:2])
+
     def test_the_cli_fails_when_most_archives_have_no_mod_root(self) -> None:
         with resolved_temp_dir() as root:
             done, queue = root / "Done", root / "queue"

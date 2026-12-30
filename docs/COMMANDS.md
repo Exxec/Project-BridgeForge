@@ -4402,7 +4402,7 @@ re-scan every archived revival in Done/: STALE when the queue copy changed since
 |---|---|---|
 | `--done` DONE | - | default: <repo>/Done |
 | `--queue` QUEUE | - | default: <repo>/In operation |
-| `--vanilla-core` VANILLA_CORE | - | - |
+| `--vanilla-core` VANILLA_CORE | - | the core to judge against (default for this machine's own Done/: the target build; with --done: none, and nothing found then reads NO_CORE) |
 | `--all-findings` | - | also list every finding per archive, accepted ones marked, for findings-diff (ROADMAP-3 98.19) |
 | `--quiet` | - | no per-mod progress lines |
 | `--json` | - | - |

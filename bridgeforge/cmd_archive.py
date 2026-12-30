@@ -13,7 +13,8 @@ from .intake import intake_archive
 from .project_board import project_board, render_board, write_board
 from .promote import promote_mod
 from .release import release_mod, ReleaseError
-from .paths import data_root
+from .paths import data_root, state_dir
+from .targets import TargetError, load_target, target_core
 
 
 def add_parser(subcommands) -> None:
@@ -125,7 +126,7 @@ def add_parser(subcommands) -> None:
     done_audit_cmd = subcommands.add_parser("done-audit", help="re-scan every archived revival in Done/: STALE when the queue copy changed since archiving, plus crash-class and MANUAL/UNKNOWN findings the baseline does not accept (writes Done/DONE_AUDIT.md)")
     done_audit_cmd.add_argument("--done", type=Path, help="default: <repo>/Done")
     done_audit_cmd.add_argument("--queue", type=Path, help="default: <repo>/In operation")
-    done_audit_cmd.add_argument("--vanilla-core", type=Path)
+    done_audit_cmd.add_argument("--vanilla-core", type=Path, help="the core to judge against (default for this machine's own Done/: the target build; with --done: none, and nothing found then reads NO_CORE)")
     done_audit_cmd.add_argument("--all-findings", action="store_true", help="also list every finding per archive, accepted ones marked, for findings-diff (ROADMAP-3 98.19)")
     done_audit_cmd.add_argument("--quiet", action="store_true", help="no per-mod progress lines")
     done_audit_cmd.add_argument("--json", action="store_true")
@@ -541,6 +542,12 @@ def _run_release_policy(args: argparse.Namespace) -> int:
     return 0
 
 
+def _own_target_core() -> Path | None:
+    """The target build this machine recorded, or None where none was: left out by hand, 148 of 461 archives came back unjudged (2026-12-30)."""
+    state = state_dir()
+    return target_core(state) if load_target(state) else None
+
+
 def _run_done_audit(args: argparse.Namespace) -> int:
     from .done_audit import RESULT_MD, done_audit
     from .substitutes import REPO_ROOT
@@ -561,7 +568,14 @@ def _run_done_audit(args: argparse.Namespace) -> int:
         else:
             print("Counts: " + ", ".join(f"{k} {v}" for k, v in result["counts"].items()) + f". Report: {Path(out) / PARITY_MD}")
         return 0
-    result = done_audit(done, args.queue or REPO_ROOT / "In operation", vanilla_core=args.vanilla_core, quiet=args.quiet,
+    try:
+        core = args.vanilla_core or (None if args.done else _own_target_core())
+    except TargetError as exc:
+        print(f"bridgeforge: {exc}", file=sys.stderr)
+        return 2
+    if core is None:
+        print("bridgeforge: no core given: the checks against the game do not run, and an archive with nothing found reads NO_CORE.", file=sys.stderr)
+    result = done_audit(done, args.queue or REPO_ROOT / "In operation", vanilla_core=core, quiet=args.quiet,
                         all_findings=args.all_findings, jobs=jobs_of(args))
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
